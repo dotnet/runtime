@@ -2000,8 +2000,11 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
 
             case NI_Vector_ToVector128Unsafe:
             case NI_Vector_AsVector128Unsafe:
-            case NI_Vector_GetLower:
                 GetEmitter()->emitIns_Mov(ins, emitSize, targetReg, op1Reg, /* canSkip */ true);
+                break;
+
+            case NI_Vector_GetLower:
+                GetEmitter()->emitIns_Mov(ins, emitTypeSize(node), targetReg, op1Reg, /* canSkip */ true);
                 break;
 
             case NI_Sve_AsVector:
@@ -3258,7 +3261,7 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
             case NI_Vector_CreateSequence:
             {
                 emitSize = (opt == INS_OPTS_SCALABLE_D) ? EA_8BYTE : EA_4BYTE;
-                GetEmitter()->emitIns_R_R_R(ins, emitSize, targetReg, op1Reg, op2Reg, opt);
+                GetEmitter()->emitInsSve_R_R_R(ins, emitSize, targetReg, op1Reg, op2Reg, opt);
                 break;
             }
 

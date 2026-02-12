@@ -1065,6 +1065,13 @@ struct HWIntrinsicInfo
         return (flags & HW_Flag_ExplicitMaskedOperation) != 0;
     }
 
+    static bool MayRequireMaskRegister(NamedIntrinsic id)
+    {
+        // Include governing predicates that are introduced during lowering.
+        return ReturnsPerElementMask(id) || IsExplicitMaskedOperation(id) || IsEmbeddedMaskedOperation(id) ||
+               IsOptionalEmbeddedMaskedOperation(id);
+    }
+
     static bool HasScalarInputVariant(NamedIntrinsic id)
     {
         const HWIntrinsicFlag flags = lookupFlags(id);

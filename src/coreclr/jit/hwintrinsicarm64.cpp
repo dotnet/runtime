@@ -397,10 +397,14 @@ void HWIntrinsicInfo::lookupImmBounds(
             case NI_Sve2_MultiplyDoublingWideningSaturateEvenBySelectedScalar:
             case NI_Sve2_MultiplyDoublingWideningSaturateOddBySelectedScalar:
                 // Index is on the half-width vector, hence double the maximum index.
-                immUpperBound = Compiler::getSIMDVectorLength(simdSize, baseType) * 2 - 1;
+                immUpperBound = ((16 / genTypeSize(baseType)) * 2) - 1;
                 break;
             default:
-                immUpperBound = Compiler::getSIMDVectorLength(simdSize, baseType) - 1;
+                // For most indexed operations in SVE, the index is relative to each 128-bit
+                // segment of the vector, not the entire vector. For example, selecting index 2
+                // of Vector<int> may cause v[2] and v[6] to be used in the operation, when
+                // VL == 256-bit.
+                immUpperBound = (16 / genTypeSize(baseType)) - 1;
                 break;
         }
     }
@@ -426,10 +430,13 @@ void HWIntrinsicInfo::lookupImmBounds(
             case NI_AdvSimd_Arm64_StoreSelectedScalar:
             case NI_AdvSimd_Arm64_DuplicateSelectedScalarToVector128:
             case NI_AdvSimd_Arm64_InsertSelectedScalar:
-            case NI_Sve_FusedMultiplyAddBySelectedScalar:
-            case NI_Sve_FusedMultiplySubtractBySelectedScalar:
+                immUpperBound = (simdSize / genTypeSize(baseType)) - 1;
+                break;
+
             case NI_Sve_ExtractVector:
-                immUpperBound = Compiler::getSIMDVectorLength(simdSize, baseType) - 1;
+                // Maximum index is 255 in terms of bytes, the node will
+                // hold the index in terms of T and scale it up to bytes.
+                immUpperBound = (256 / genTypeSize(baseType)) - 1;
                 break;
 
             case NI_Sve_CreateTrueMaskByte:
@@ -1048,34 +1055,18 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
         case NI_Sve_CreateTrueMaskUInt64:
         {
             assert(sig->numArgs == 1);
-            assert(retType == TYP_MASK);
+            assert(varTypeIsArithmetic(simdBaseType));
             op1 = impPopStack().val;
 
-            // Where possible, import a constant vector to allow for optimisations.
+            // Where possible, import a constant mask to allow for optimisations.
             if (op1->IsIntegralConst())
             {
                 int64_t pattern = op1->AsIntConCommon()->IntegralValue();
 
-                if (retType == TYP_SIMD)
+                if ((pattern == SVE_PATTERN_ALL) || (pattern == SVE_PATTERN_POW2))
                 {
-                    if ((pattern == SVE_PATTERN_ALL) || (pattern == SVE_PATTERN_POW2))
-                    {
-                        retNode = gtNewSimdVconNode(retType, simdBaseType, SimdScalableRepeated,
-                                                    SimdAllBitsSetForElementType(simdBaseType));
-                        break;
-                    }
-                }
-                else
-                {
-                    simdmask_t simdVal;
-
-                    if (EvaluateSimdPatternToMask<simd16_t>(simdBaseType, &simdVal, (SveMaskPattern)pattern))
-                    {
-                        GenTreeMskCon* mskCon = gtNewMskConNode(retType);
-                        mskCon->gtSimdMaskVal = simdVal;
-                        retNode               = mskCon;
-                        break;
-                    }
+                    retNode = gtNewSimdTrueMaskNode(simdBaseType);
+                    break;
                 }
             }
 
@@ -1094,7 +1085,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             assert(sig->numArgs == 2);
 
             op2 = impPopStack().val;
-            op1 = impPopStack().val;
+            op1 = impSIMDPopStack();
 
             if (op2->OperIs(GT_CAST))
             {
@@ -1262,7 +1253,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             CORINFO_CLASS_HANDLE    argClass = NO_CLASS_HANDLE;
 
             argType             = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg3, &argClass)));
-            op3                 = impPopStack().val;
+            op3                 = varTypeIsSIMDOrMask(impStackTop(0).val) ? impSIMDPopStack() : impPopStack().val;
             unsigned fieldCount = info.compCompHnd->getClassNumInstanceFields(argClass);
 
             if (op3->TypeIs(TYP_STRUCT))
@@ -1293,7 +1284,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                     impStoreToTemp(tmp, op3, CHECK_SPILL_NONE);
                     op3 = gtNewLclvNode(tmp, argType);
                 }
-                op3 = gtConvertTableOpToFieldList(op3, fieldCount);
+                op3 = gtConvertTableOpToFieldList(op3, fieldCount, getSIMDTypeForSize(simdSize));
             }
 
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
@@ -1324,9 +1315,9 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             ptrType = info.compCompHnd->getChildType(argClass, &tmpClass);
             assert(JitType2PreciseVarType(ptrType) < simdBaseType);
 
-            op3     = impPopStack().val;
+            op3     = impSIMDPopStack();
             op2     = impPopStack().val;
-            op1     = impPopStack().val;
+            op1     = impSIMDPopStack();
             retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, op3, intrinsic, simdBaseType, simdSize);
             retNode->AsHWIntrinsic()->SetAuxiliaryType(JitType2PreciseVarType(ptrType));
             break;
@@ -1367,7 +1358,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
             op2     = getArgForHWIntrinsic(argType, argClass);
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
-            op1     = impPopStack().val;
+            op1     = getArgForHWIntrinsic(argType, argClass);
 
             assert(HWIntrinsicInfo::isImmOp(intrinsic, op2));
             HWIntrinsicInfo::lookupImmBounds(intrinsic, simdSize, simdBaseType, 1, &immLowerBound, &immUpperBound);
@@ -1397,7 +1388,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
             op2     = getArgForHWIntrinsic(argType, argClass);
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
-            op1     = impPopStack().val;
+            op1     = getArgForHWIntrinsic(argType, argClass);
 
             var_types op1BaseType = getBaseTypeOfSIMDType(argClass);
 
@@ -1448,7 +1439,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 op2                   = getArgForHWIntrinsic(argType, argClass);
                 var_types op2BaseType = getBaseTypeOfSIMDType(argClass);
                 argType               = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
-                op1                   = impPopStack().val;
+                op1                   = getArgForHWIntrinsic(argType, argClass);
 
 #ifdef DEBUG
 
@@ -1480,7 +1471,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 argType               = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
                 op2                   = getArgForHWIntrinsic(argType, argClass);
                 argType               = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
-                op1                   = impPopStack().val;
+                op1                   = getArgForHWIntrinsic(argType, argClass);
 
                 assert(varTypeIsSIMD(op3->TypeGet()));
                 retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, op3, op4, intrinsic, simdBaseType, simdSize);
@@ -1590,25 +1581,29 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             assert(sig->numArgs == 2);
             assert(retType != TYP_VOID);
 
-            CORINFO_ARG_LIST_HANDLE arg1     = sig->args;
-            CORINFO_ARG_LIST_HANDLE arg2     = info.compCompHnd->getArgNext(arg1);
-            CORINFO_CLASS_HANDLE    argClass = NO_CLASS_HANDLE;
-            var_types argType1 = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
-            var_types argType2 = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
+            CORINFO_ARG_LIST_HANDLE arg1       = sig->args;
+            CORINFO_ARG_LIST_HANDLE arg2       = info.compCompHnd->getArgNext(arg1);
+            CORINFO_CLASS_HANDLE    tupleClass = info.compCompHnd->getArgClass(sig, arg1);
+            CORINFO_CLASS_HANDLE    indexClass = info.compCompHnd->getArgClass(sig, arg2);
+            var_types               indexType  = getBaseTypeOfSIMDType(indexClass);
 
-            var_types op1BaseType = getBaseTypeOfSIMDType(argClass);
-
-            op2 = impPopStack().val;
+            op2 = impSIMDPopStack();
             op1 = impPopStack().val;
+
+            if (op1->OperIs(GT_CALL, GT_RET_EXPR))
+            {
+                op1 = impNormStructVal(op1, CHECK_SPILL_ALL);
+            }
 
             if (op1->TypeIs(TYP_STRUCT))
             {
                 info.compNeedsConsecutiveRegisters = true;
-                unsigned fieldCount                = info.compCompHnd->getClassNumInstanceFields(argClass);
-                op1                                = gtConvertTableOpToFieldList(op1, fieldCount);
+                unsigned fieldCount                = info.compCompHnd->getClassNumInstanceFields(tupleClass);
+                assert(fieldCount == 2);
+                op1 = gtConvertTableOpToFieldList(op1, fieldCount, getSIMDTypeForSize(simdSize));
             }
             retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, intrinsic, simdBaseType, simdSize);
-            retNode->AsHWIntrinsic()->SetAuxiliaryType(op1BaseType);
+            retNode->AsHWIntrinsic()->SetAuxiliaryType(indexType);
             break;
         }
 
@@ -1625,8 +1620,8 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
 
             JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
             JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
-            op2 = impPopStack().val;
-            op1 = impPopStack().val;
+            op2 = impSIMDPopStack();
+            op1 = impSIMDPopStack();
 
             var_types op1BaseType = getBaseTypeOfSIMDType(argClass);
             retNode               = gtNewSimdHWIntrinsicNode(retType, op1, op2, intrinsic, simdBaseType, simdSize);
@@ -1650,8 +1645,8 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             var_types op2BaseType = getBaseTypeOfSIMDType(argClass);
             assert(op1BaseType == simdBaseType);
 
-            op2 = impPopStack().val;
-            op1 = impPopStack().val;
+            op2 = impSIMDPopStack();
+            op1 = impSIMDPopStack();
 
             retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, intrinsic, simdBaseType, simdSize);
             retNode->AsHWIntrinsic()->SetSimdBaseType(simdBaseType);
@@ -1688,20 +1683,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
 GenTree* Compiler::gtNewSimdTrueMaskNode(var_types simdBaseType)
 {
     // Import as a constant mask
-
-#if defined(DEBUG)
-    if (JitConfig.JitUseScalableVectorT())
-    {
-        return gtNewMskConNode(TYP_MASK, simdBaseType, 1);
-    }
-#endif // DEBUG
-
-    GenTreeMskCon* mskCon = gtNewMskConNode(TYP_MASK);
-
-    bool found = EvaluateSimdPatternToMask<simd16_t>(simdBaseType, &mskCon->gtSimdMaskVal, SveMaskPatternAll);
-    assert(found);
-
-    return mskCon;
+    return gtNewMskConNode(TYP_MASK, simdBaseType, 1);
 }
 
 //------------------------------------------------------------------------
@@ -1713,17 +1695,7 @@ GenTree* Compiler::gtNewSimdTrueMaskNode(var_types simdBaseType)
 GenTree* Compiler::gtNewSimdFalseMaskByteNode()
 {
     // Import as a constant mask 0
-
-#if defined(DEBUG)
-    if (JitConfig.JitUseScalableVectorT())
-    {
-        return gtNewMskConNode(TYP_MASK, TYP_BYTE, 0);
-    }
-#endif // DEBUG
-
-    GenTreeMskCon* mskCon = gtNewMskConNode(TYP_MASK);
-    mskCon->gtSimdMaskVal = simdmask_t::Zero();
-    return mskCon;
+    return gtNewMskConNode(TYP_MASK, TYP_BYTE, 0);
 }
 
 #endif // FEATURE_HW_INTRINSICS

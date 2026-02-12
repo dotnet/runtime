@@ -5703,6 +5703,11 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
 
     unsigned naturalMul = 0;
 #ifdef TARGET_ARM64
+    if (varTypeHasUnknownSize(type))
+    {
+        // TODO-SVE: Implement SVE addressing modes
+        return false;
+    }
     // Multiplier should be a "natural-scale" power of two number which is equal to target's width.
     //
     //   *(ulong*)(data + index * 8); - can be optimized
@@ -9923,6 +9928,7 @@ GenTreeMskCon* Compiler::gtNewMskConNode(var_types type)
 #if defined(TARGET_ARM64)
 GenTreeMskCon* Compiler::gtNewMskConNode(var_types type, var_types baseType, bool index)
 {
+    assert(varTypeIsArithmetic(baseType));
     GenTreeMskCon* mskCon                                    = gtNewMskConNode(type);
     mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableBaseType = baseType;
     mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableIndex    = index;
@@ -11326,9 +11332,7 @@ GenTree* Compiler::gtClone(GenTree* tree, bool complexOK)
 #if defined(FEATURE_SIMD)
         case GT_CNS_VEC:
         {
-            GenTreeVecCon* vecCon = gtNewVconNode(tree->TypeGet());
-            vecCon->gtSimdVal     = tree->AsVecCon()->gtSimdVal;
-            copy                  = vecCon;
+            copy = gtNewVconNode(tree->TypeGet(), &tree->AsVecCon()->gtSimdVal);
             break;
         }
 #endif // FEATURE_SIMD
@@ -11517,9 +11521,7 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
 #if defined(FEATURE_SIMD)
             case GT_CNS_VEC:
             {
-                GenTreeVecCon* vecCon = gtNewVconNode(tree->TypeGet());
-                vecCon->gtSimdVal     = tree->AsVecCon()->gtSimdVal;
-                copy                  = vecCon;
+                copy = gtNewVconNode(tree->TypeGet(), &tree->AsVecCon()->gtSimdVal);
                 goto DONE;
             }
 #endif // FEATURE_SIMD
@@ -14488,18 +14490,14 @@ void Compiler::gtDispConst(GenTree* tree)
         case GT_CNS_MSK:
         {
             GenTreeMskCon* mskCon = tree->AsMskCon();
-#if defined(TARGET_ARM64) && defined(DEBUG)
-            if (JitConfig.JitUseScalableVectorT())
-            {
-                printf("%-6s <0x%x, 0x%x, 0x%x...>",
-                       varTypeName(mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableBaseType),
-                       mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableIndex,
-                       mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableIndex,
-                       mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableIndex);
-                break;
-            }
-#endif // TARGET_ARM64 && DEBUG
+#if defined(TARGET_ARM64)
+            printf("%-6s <0x%x, 0x%x, 0x%x...>", varTypeName(mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableBaseType),
+                   mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableIndex,
+                   mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableIndex,
+                   mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableIndex);
+#else
             printf("<0x%08x, 0x%08x>", mskCon->gtSimdMaskVal.u32[0], mskCon->gtSimdMaskVal.u32[1]);
+#endif // TARGET_ARM64
             break;
         }
 #endif // FEATURE_MASKED_HW_INTRINSICS
@@ -21107,7 +21105,10 @@ bool GenTreeVecCon::TryEvaluateUnaryInPlace(genTreeOps oper, bool scalar, var_ty
 //    baseType - the base type of the constant being checked
 //    other    - the other vector constant to use in the evaluation
 //
-void GenTreeVecCon::EvaluateBinaryInPlace(genTreeOps oper, bool scalar, var_types baseType, GenTreeVecCon* other)
+// Return Value:
+//    True if the constant was evaluated; otherwise, false.
+//
+bool GenTreeVecCon::EvaluateBinaryInPlace(genTreeOps oper, bool scalar, var_types baseType, GenTreeVecCon* other)
 {
     switch (gtType)
     {
@@ -21153,11 +21154,27 @@ void GenTreeVecCon::EvaluateBinaryInPlace(genTreeOps oper, bool scalar, var_type
         }
 #endif // TARGET_XARCH
 
+#if defined(TARGET_ARM64)
+        case TYP_SIMD:
+        {
+            simdscalable_t result = {};
+            if (!TryEvaluateBinarySimdScalable(oper, scalar, baseType, &result, gtSimdScalableVal,
+                                               other->gtSimdScalableVal))
+            {
+                return false;
+            }
+            gtSimdScalableVal = result;
+            break;
+        }
+#endif // TARGET_ARM64
+
         default:
         {
             unreached();
         }
     }
+
+    return true;
 }
 
 //------------------------------------------------------------------------
@@ -21270,6 +21287,36 @@ bool GenTreeVecCon::IsBroadcast(var_types simdBaseType) const
     assert(varTypeIsSIMD(gtType));
     assert(varTypeIsArithmetic(simdBaseType));
 
+#if defined(TARGET_ARM64)
+    if (gtType == TYP_SIMD)
+    {
+        if (gtSimdScalableVal.IsZero() || gtSimdScalableVal.IsAllBitsSet())
+        {
+            return true;
+        }
+
+        if (gtSimdScalableVal.gtSimdScalableBaseType != simdBaseType)
+        {
+            return false;
+        }
+
+        switch (gtSimdScalableVal.gtSimdScalableKind)
+        {
+            case SimdScalableRepeated:
+                return true;
+
+            case SimdScalableSequence:
+                return gtSimdScalableVal.gtSimdScalableStep == 0;
+
+            case SimdScalableScalar:
+                return false;
+
+            default:
+                unreached();
+        }
+    }
+#endif
+
     int elementCount = ElementCount(genTypeSize(gtType), simdBaseType);
 
     switch (simdBaseType)
@@ -21320,6 +21367,18 @@ bool GenTreeVecCon::IsNaN(var_types simdBaseType) const
 {
     assert(varTypeIsFloating(simdBaseType));
 
+#if defined(TARGET_ARM64)
+    if (gtType == TYP_SIMD)
+    {
+        if (!IsBroadcast(simdBaseType))
+        {
+            return false;
+        }
+
+        return FloatingPointUtils::isNaN(GetElementFloating(simdBaseType, 0));
+    }
+#endif
+
     unsigned simdSize = genTypeSize(gtType);
     simd_t   result   = EvaluateSimdIsNaN(simdBaseType, gtSimdVal, simdSize);
     return EvaluateSimdAllWhereAllBitsSet(simdBaseType, result, simdSize);
@@ -21355,6 +21414,18 @@ bool GenTreeVecCon::ContainsNaN(var_types simdBaseType) const
 bool GenTreeVecCon::IsNegativeZero(var_types simdBaseType) const
 {
     assert(varTypeIsFloating(simdBaseType));
+
+#if defined(TARGET_ARM64)
+    if (gtType == TYP_SIMD)
+    {
+        if (!IsBroadcast(simdBaseType))
+        {
+            return false;
+        }
+
+        return FloatingPointUtils::isNegativeZero(GetElementFloating(simdBaseType, 0));
+    }
+#endif
 
     unsigned simdSize = genTypeSize(gtType);
     simd_t   result   = EvaluateSimdIsNegativeZero(simdBaseType, gtSimdVal, simdSize);
@@ -23922,6 +23993,13 @@ GenTree* Compiler::gtNewSimdBinOpNode(
             {
                 simdBaseType = TYP_LONG;
             }
+
+#ifdef TARGET_ARM64
+            if ((simdSize == SIZE_UNKNOWN) && (op == GT_RSZ))
+            {
+                simdBaseType = varTypeToUnsigned(simdBaseType);
+            }
+#endif // TARGET_ARM64
 
             // "over shifting" is platform specific behavior. We will match the C# behavior
             // this requires we mask with (sizeof(T) * 8) - 1 which ensures the shift cannot
@@ -32086,12 +32164,12 @@ GenTree* Compiler::gtNewSimdWithElementNode(
 // Return Value:
 //    The GenTreeFieldList node.
 //
-GenTreeFieldList* Compiler::gtConvertTableOpToFieldList(GenTree* op, unsigned fieldCount)
+GenTreeFieldList* Compiler::gtConvertTableOpToFieldList(GenTree* op, unsigned fieldCount, var_types fieldType)
 {
     unsigned   lclNum    = op->AsLclVar()->GetLclNum();
     LclVarDsc* opVarDsc  = lvaGetDesc(lclNum);
     unsigned   fieldSize = opVarDsc->lvExactSize() / fieldCount;
-    var_types  fieldType = Compiler::getSIMDTypeForSize(fieldSize);
+    fieldType            = (fieldType == TYP_UNDEF) ? Compiler::getSIMDTypeForSize(fieldSize) : fieldType;
 
     GenTreeFieldList* fieldList = new (this, GT_FIELD_LIST) GenTreeFieldList();
     int               offset    = 0;
@@ -36642,6 +36720,27 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
         return tree;
     }
 
+#if defined(TARGET_ARM64)
+    // Folds below interpret every scalable constant using simdBaseType, so reject incompatible operands.
+    for (GenTree* operand : tree->Operands())
+    {
+        if (operand->IsCnsVec() && operand->TypeIs(TYP_SIMD) &&
+            !operand->AsVecCon()->gtSimdScalableVal.CanBeEvaluatedAs(simdBaseType))
+        {
+            return tree;
+        }
+    }
+
+    // TODO-SVE: Validate the one-constant binary folds for scalable vectors.
+    if ((retType == TYP_SIMD) && (opCount == 2) && (oper != GT_NONE))
+    {
+        if (!op1->IsCnsVec() || !op1->TypeIs(TYP_SIMD) || !op2->IsCnsVec() || !op2->TypeIs(TYP_SIMD))
+        {
+            return tree;
+        }
+    }
+#endif // TARGET_ARM64
+
     GenTree* resultNode = tree;
 
     if (opCount == 1)
@@ -36669,7 +36768,18 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
             GenTreeMskCon* mskCon = cnsNode->AsMskCon();
 
 #if defined(TARGET_ARM64)
-            if (retType == TYP_SIMD)
+            if (retType != TYP_SIMD)
+            {
+                simd16_t value = {};
+                if ((retType == TYP_SIMD16) &&
+                    TryEvaluateSimdCvtScalableMaskToFixedVector(simdBaseType, &value, mskCon->gtSimdScalableMaskVal))
+                {
+                    GenTreeVecCon* vector = gtNewVconNode(retType);
+                    vector->gtSimd16Val   = value;
+                    resultNode            = vector;
+                }
+            }
+            else
             {
                 simdscalable_t vecConSimd;
                 if (EvaluateSimdCvtScalableMaskToVector(simdBaseType, &vecConSimd, mskCon->gtSimdScalableMaskVal))
@@ -36677,14 +36787,12 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
                     resultNode = gtNewSimdVconNode(retType, &vecConSimd);
                 }
             }
-            else
-#endif // defined(TARGET_ARM64)
-            {
-                simd_t simdVal;
-                EvaluateSimdCvtMaskToVector(simdBaseType, &simdVal, mskCon->gtSimdMaskVal);
+#else
+            simd_t simdVal;
+            EvaluateSimdCvtMaskToVector(simdBaseType, &simdVal, mskCon->gtSimdMaskVal);
 
-                resultNode = gtNewVconNode(retType, &simdVal);
-            }
+            resultNode = gtNewVconNode(retType, &simdVal);
+#endif // TARGET_ARM64
         }
 #if defined(TARGET_XARCH)
         else if (tree->OperIsConvertVectorToMask())
@@ -36833,10 +36941,19 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
 #error Unsupported platform
 #endif
                 {
-                    // These are all going to a smaller type taking the lowest bits
-                    // or are unsafely going to a larger type, so we just need to retype
-                    // the constant and we're good to go.
+#ifdef TARGET_ARM64
+                    if (cnsNode->TypeIs(TYP_SIMD))
+                    {
+                        assert(ni == NI_Vector_GetLower);
+                        assert(retType == TYP_SIMD16);
 
+                        simd16_t result = cnsNode->AsVecCon()->gtSimdScalableVal.GetLower128();
+                        resultNode      = gtNewVconNode(retType, &result);
+                        break;
+                    }
+#endif // TARGET_ARM64
+
+                    // These fixed-size constants already contain the low bytes of the result.
                     cnsNode->gtType = retType;
                     resultNode      = cnsNode;
                     break;
@@ -37105,6 +37222,8 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
         {
             if (oper != GT_NONE)
             {
+                bool evaluated = true;
+
 #if FEATURE_MASKED_HW_INTRINSICS
                 if (varTypeIsMask(retType))
                 {
@@ -37115,7 +37234,8 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
                     }
                     else
                     {
-                        cnsNode->AsVecCon()->EvaluateBinaryInPlace(oper, isScalar, simdBaseType, otherNode->AsVecCon());
+                        evaluated = cnsNode->AsVecCon()->EvaluateBinaryInPlace(oper, isScalar, simdBaseType,
+                                                                               otherNode->AsVecCon());
                     }
                 }
                 else
@@ -37173,9 +37293,14 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
                         otherNode->AsVecCon()->EvaluateBroadcastInPlace(simdBaseType, scalar);
                     }
 
-                    cnsNode->AsVecCon()->EvaluateBinaryInPlace(oper, isScalar, simdBaseType, otherNode->AsVecCon());
+                    evaluated =
+                        cnsNode->AsVecCon()->EvaluateBinaryInPlace(oper, isScalar, simdBaseType, otherNode->AsVecCon());
                 }
-                resultNode = cnsNode;
+
+                if (evaluated)
+                {
+                    resultNode = cnsNode;
+                }
             }
             else
             {
@@ -37313,17 +37438,21 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
 
                     case NI_Vector_op_Equality:
                     {
-                        cnsNode->AsVecCon()->EvaluateBinaryInPlace(GT_EQ, isScalar, simdBaseType,
-                                                                   otherNode->AsVecCon());
-                        resultNode = gtNewIconNode(cnsNode->AsVecCon()->IsAllBitsSet() ? 1 : 0, retType);
+                        if (cnsNode->AsVecCon()->EvaluateBinaryInPlace(GT_EQ, isScalar, simdBaseType,
+                                                                       otherNode->AsVecCon()))
+                        {
+                            resultNode = gtNewIconNode(cnsNode->AsVecCon()->IsAllBitsSet() ? 1 : 0, retType);
+                        }
                         break;
                     }
 
                     case NI_Vector_op_Inequality:
                     {
-                        cnsNode->AsVecCon()->EvaluateBinaryInPlace(GT_NE, isScalar, simdBaseType,
-                                                                   otherNode->AsVecCon());
-                        resultNode = gtNewIconNode(cnsNode->AsVecCon()->IsZero() ? 0 : 1, retType);
+                        if (cnsNode->AsVecCon()->EvaluateBinaryInPlace(GT_NE, isScalar, simdBaseType,
+                                                                       otherNode->AsVecCon()))
+                        {
+                            resultNode = gtNewIconNode(cnsNode->AsVecCon()->IsZero() ? 0 : 1, retType);
+                        }
                         break;
                     }
 
@@ -38315,8 +38444,6 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
 // Return Value:
 //    Returns a constant mask or the original tree
 //
-// This may only fail to convert for vectors of TYP_SIMD
-//
 GenTree* Compiler::gtFoldExprConvertVecCnsToMask(GenTreeHWIntrinsic* tree, GenTreeVecCon* vecCon)
 {
     assert(tree->OperIsConvertVectorToMask());
@@ -38328,6 +38455,7 @@ GenTree* Compiler::gtFoldExprConvertVecCnsToMask(GenTreeHWIntrinsic* tree, GenTr
 
     switch (vecCon->TypeGet())
     {
+#if defined(TARGET_XARCH)
         case TYP_SIMD8:
         {
             EvaluateSimdCvtVectorToMask<simd8_t>(simdBaseType, &mskCon->gtSimdMaskVal, vecCon->gtSimd8Val);
@@ -38346,7 +38474,6 @@ GenTree* Compiler::gtFoldExprConvertVecCnsToMask(GenTreeHWIntrinsic* tree, GenTr
             break;
         }
 
-#if defined(TARGET_XARCH)
         case TYP_SIMD32:
         {
             EvaluateSimdCvtVectorToMask<simd32_t>(simdBaseType, &mskCon->gtSimdMaskVal, vecCon->gtSimd32Val);
@@ -38360,6 +38487,19 @@ GenTree* Compiler::gtFoldExprConvertVecCnsToMask(GenTreeHWIntrinsic* tree, GenTr
         }
 
 #elif defined(TARGET_ARM64)
+        case TYP_SIMD16:
+        {
+            // With SVE enabled, VectorT128 is only selected when the hardware VL is 128 bits.
+            // A fixed vector in a scalable Vector<T> method need not cover the full predicate.
+            if (!compExactlyDependsOn(InstructionSet_VectorT128) ||
+                !TryEvaluateSimdCvtFixedVectorToScalableMask(simdBaseType, &mskCon->gtSimdScalableMaskVal,
+                                                             vecCon->gtSimd16Val))
+            {
+                return tree;
+            }
+            break;
+        }
+
         case TYP_SIMD:
         {
             if (!EvaluateSimdCvtScalableVectorToMask(simdBaseType, &mskCon->gtSimdScalableMaskVal,
@@ -38545,9 +38685,8 @@ ValueSize ValueSize::FromJitType(var_types type)
 #ifdef TARGET_ARM64
         case TYP_SIMD:
             return ValueSize::Vector();
-            // TODO-SVE: Implement scalable mask
-            // case TYP_MASK:
-            //     return ValueSize::Mask();
+        case TYP_MASK:
+            return ValueSize::Mask();
 #endif
         default:
             assert(genTypeSize(type) != SIZE_UNKNOWN);
@@ -38598,21 +38737,15 @@ bool GenTree::IsTrueMask(var_types simdBaseType) const
 
     if (IsCnsMsk())
     {
-#if defined(DEBUG)
-        if (JitConfig.JitUseScalableVectorT())
+        if (AsMskCon()->gtSimdScalableMaskVal.gtSimdMaskScalableIndex != 1)
         {
-            if (AsMskCon()->gtSimdScalableMaskVal.gtSimdMaskScalableIndex != 1)
-            {
-                return false;
-            }
-
-            // A true mask can be used with a larger type. Eg: A short true mask will be valid for a long vector.
-            var_types maskBaseType = AsMskCon()->gtSimdScalableMaskVal.gtSimdMaskScalableBaseType;
-
-            return (genTypeSize(maskBaseType) <= genTypeSize(simdBaseType));
+            return false;
         }
-#endif // DEBUG
-        return SveMaskPatternAll == EvaluateSimdMaskToPattern<simd16_t>(simdBaseType, AsMskCon()->gtSimdMaskVal);
+
+        // A true mask can be used with a larger type. Eg: A short true mask will be valid for a long vector.
+        var_types maskBaseType = AsMskCon()->gtSimdScalableMaskVal.gtSimdMaskScalableBaseType;
+
+        return (genTypeSize(maskBaseType) <= genTypeSize(simdBaseType));
     }
 #endif
 

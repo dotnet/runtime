@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Optimize>true</Optimize>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="SveIntrinsicImport.cs" />
+    <CLRTestEnvironmentVariable Include="DOTNET_PreferSveToAdvSimd" Value="1" />
+  </ItemGroup>
+</Project>

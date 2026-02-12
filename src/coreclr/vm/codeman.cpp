@@ -1727,23 +1727,16 @@ void EEJitManager::SetCpuInfo()
         uint32_t maxVectorTLength = (maxVectorTBitWidth / 8);
         uint64_t sveLengthFromOS = GetSveLengthFromOS();
 
-        if (sveLengthFromOS == 16
-#ifdef _DEBUG
-            || (CLRConfig::GetConfigValue(CLRConfig::INTERNAL_JitUseScalableVectorT)
-                && ((maxVectorTLength >= sveLengthFromOS) || (maxVectorTBitWidth == 0)))
-#endif
-            )
+        if (((maxVectorTLength >= sveLengthFromOS) || (maxVectorTBitWidth == 0)))
         {
             CPUCompileFlags.Set(InstructionSet_Sve);
 
-#ifdef _DEBUG
-            if (CLRConfig::GetConfigValue(CLRConfig::INTERNAL_JitUseScalableVectorT))
+            if ((sveLengthFromOS > 16) || CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_PreferSveToAdvSimd))
             {
-                // Vector<T> will use SVE instead of NEON.
+                // Vector<T> will use SVE instead of AdvSimd.
                 CPUCompileFlags.Clear(InstructionSet_VectorT128);
                 CPUCompileFlags.Set(InstructionSet_VectorT);
             }
-#endif
 
             if (((cpuFeatures & ARM64IntrinsicConstants_Sve2) != 0) && CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_EnableArm64Sve2))
             {

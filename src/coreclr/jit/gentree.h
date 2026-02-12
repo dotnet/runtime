@@ -7143,7 +7143,7 @@ struct GenTreeVecCon : public GenTree
 #endif // FEATURE_HW_INTRINSICS
 
     bool TryEvaluateUnaryInPlace(genTreeOps oper, bool scalar, var_types baseType);
-    void EvaluateBinaryInPlace(genTreeOps oper, bool scalar, var_types baseType, GenTreeVecCon* other);
+    bool EvaluateBinaryInPlace(genTreeOps oper, bool scalar, var_types baseType, GenTreeVecCon* other);
 
     template <typename TBase>
     void EvaluateBroadcastInPlace(TBase scalar)
@@ -7488,6 +7488,51 @@ struct GenTreeVecCon : public GenTree
             {
                 return EvaluateGetElementFloating<simd64_t>(simdBaseType, gtSimd64Val, index);
             }
+#elif defined(TARGET_ARM64)
+            case TYP_SIMD:
+            {
+                assert(gtSimdScalableVal.CanBeEvaluatedAs(simdBaseType));
+
+                if (simdBaseType == TYP_FLOAT)
+                {
+                    float element = gtSimdScalableVal.gtSimdScalableIndexF32[0];
+
+                    if (gtSimdScalableVal.IsAllBitsSet())
+                    {
+                        uint32_t elementBits = static_cast<uint32_t>(SimdAllBitsSetForElementType(simdBaseType));
+                        memcpy(&element, &elementBits, sizeof(element));
+                    }
+                    else if (gtSimdScalableVal.gtSimdScalableKind == SimdScalableSequence)
+                    {
+                        element += index * gtSimdScalableVal.gtSimdScalableStepF32[0];
+                    }
+                    else if ((gtSimdScalableVal.gtSimdScalableKind == SimdScalableScalar) && (index != 0))
+                    {
+                        element = 0.0f;
+                    }
+
+                    return element;
+                }
+
+                assert(simdBaseType == TYP_DOUBLE);
+                double element = gtSimdScalableVal.gtSimdScalableIndexF64[0];
+
+                if (gtSimdScalableVal.IsAllBitsSet())
+                {
+                    uint64_t elementBits = SimdAllBitsSetForElementType(simdBaseType);
+                    memcpy(&element, &elementBits, sizeof(element));
+                }
+                else if (gtSimdScalableVal.gtSimdScalableKind == SimdScalableSequence)
+                {
+                    element += index * gtSimdScalableVal.gtSimdScalableStepF64[0];
+                }
+                else if ((gtSimdScalableVal.gtSimdScalableKind == SimdScalableScalar) && (index != 0))
+                {
+                    element = 0.0;
+                }
+
+                return element;
+            }
 #endif // TARGET_XARCH
 
             default:
@@ -7525,6 +7570,32 @@ struct GenTreeVecCon : public GenTree
             case TYP_SIMD64:
             {
                 return EvaluateGetElementIntegral<simd64_t>(simdBaseType, gtSimd64Val, index);
+            }
+#elif defined(TARGET_ARM64)
+            case TYP_SIMD:
+            {
+                uint64_t elementBits = gtSimdScalableVal.GetIntegralElementBits(simdBaseType, index);
+
+                switch (simdBaseType)
+                {
+                    case TYP_BYTE:
+                        return static_cast<int8_t>(elementBits);
+                    case TYP_UBYTE:
+                        return static_cast<uint8_t>(elementBits);
+                    case TYP_SHORT:
+                        return static_cast<int16_t>(elementBits);
+                    case TYP_USHORT:
+                        return static_cast<uint16_t>(elementBits);
+                    case TYP_INT:
+                        return static_cast<int32_t>(elementBits);
+                    case TYP_UINT:
+                        return static_cast<uint32_t>(elementBits);
+                    case TYP_LONG:
+                    case TYP_ULONG:
+                        return static_cast<int64_t>(elementBits);
+                    default:
+                        unreached();
+                }
             }
 #endif // TARGET_XARCH
 
@@ -7630,10 +7701,7 @@ struct GenTreeMskCon : public GenTree
         simdmask_t gtSimdMaskVal;
 
 #if defined(TARGET_ARM64)
-        // Variable length masks can not be differentiated by type, as only TYP_MASK is used.
-        // Instead, we assume masks are always fixed length (when JitUseScalableVectorT is not set)
-        // or always unknown length (when JitUseScalableVectorT is set).
-        // TODO-SVE: Eventually all masks on Arm64 should be scalable
+        // Masks on Arm64 are always scalable.
         simdmaskscalable_t gtSimdScalableMaskVal;
 #endif // TARGET_ARM64
     };
@@ -7644,38 +7712,29 @@ struct GenTreeMskCon : public GenTree
 
     bool IsAllBitsSet(var_types simdBaseType = TYP_BYTE) const
     {
-#if defined(TARGET_ARM64) && defined(DEBUG)
-        if (JitConfig.JitUseScalableVectorT())
-        {
-            return gtSimdScalableMaskVal.IsAllBitsSet(simdBaseType);
-        }
-#endif // TARGET_ARM64 && DEBUG
-
+#if defined(TARGET_ARM64)
+        return gtSimdScalableMaskVal.IsAllBitsSet(simdBaseType);
+#else
         return gtSimdMaskVal.IsAllBitsSet();
+#endif // TARGET_ARM64
     }
 
     static bool Equals(const GenTreeMskCon* left, const GenTreeMskCon* right)
     {
-#if defined(TARGET_ARM64) && defined(DEBUG)
-        if (JitConfig.JitUseScalableVectorT())
-        {
-            return left->gtSimdScalableMaskVal == right->gtSimdScalableMaskVal;
-        }
-#endif // TARGET_ARM64 && DEBUG
-
+#if defined(TARGET_ARM64)
+        return left->gtSimdScalableMaskVal == right->gtSimdScalableMaskVal;
+#else
         return left->gtSimdMaskVal == right->gtSimdMaskVal;
+#endif // TARGET_ARM64
     }
 
     bool IsZero() const
     {
-#if defined(TARGET_ARM64) && defined(DEBUG)
-        if (JitConfig.JitUseScalableVectorT())
-        {
-            return gtSimdScalableMaskVal.IsZero();
-        }
-#endif // TARGET_ARM64 && DEBUG
-
+#if defined(TARGET_ARM64)
+        return gtSimdScalableMaskVal.IsZero();
+#else
         return gtSimdMaskVal.IsZero();
+#endif // TARGET_ARM64
     }
 
     GenTreeMskCon(var_types type)
@@ -10328,14 +10387,16 @@ inline var_types GenTree::GetRegTypeByIndex(int regIndex) const
     {
         assert(TypeIs(TYP_STRUCT));
 #ifdef TARGET_ARM64
-        if (AsHWIntrinsic()->GetSimdSize() == 16)
+        switch (AsHWIntrinsic()->GetSimdSize())
         {
-            return TYP_SIMD16;
-        }
-        else
-        {
-            assert(AsHWIntrinsic()->GetSimdSize() == 8);
-            return TYP_SIMD8;
+            case 8:
+                return TYP_SIMD8;
+            case 16:
+                return TYP_SIMD16;
+            case SIZE_UNKNOWN:
+                return TYP_SIMD;
+            default:
+                unreached();
         }
 #elif defined(TARGET_XARCH)
         // At this time, the only multi-reg HW intrinsics all return the type of their

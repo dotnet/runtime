@@ -64,6 +64,7 @@ public class Runtime_34587
         TestLibrary.TestFramework.LogInformation($"  Rdm:           {Rdm.IsSupported}");
         TestLibrary.TestFramework.LogInformation($"  Sha1:          {Sha1.IsSupported}");
         TestLibrary.TestFramework.LogInformation($"  Sha256:        {Sha256.IsSupported}");
+        TestLibrary.TestFramework.LogInformation($"  Sve:           {Sve.IsSupported}");
 
         TestLibrary.TestFramework.LogInformation("Supported Arm64 ISAs:");
         TestLibrary.TestFramework.LogInformation($"  AdvSimd.Arm64: {AdvSimd.Arm64.IsSupported}");
@@ -286,7 +287,13 @@ public class Runtime_34587
         {
             bool succeeded = true;
 
-            if (AdvSimdIsSupported)
+            if (SveIsSupported)
+            {
+                succeeded &= VectorIsHardwareAccelerated;
+                succeeded &= AdvSimdIsSupported;
+                succeeded &= (VectorByteCount >= 16) && (VectorByteCount <= 256);
+            }
+            else if (AdvSimdIsSupported)
             {
                 succeeded &= VectorIsHardwareAccelerated;
                 succeeded &= VectorByteCount == 16;
@@ -833,6 +840,7 @@ public class Runtime_34587
     static bool RdmIsSupported { [MethodImpl(MethodImplOptions.NoInlining)] get { return Rdm.IsSupported; } }
     static bool Sha1IsSupported { [MethodImpl(MethodImplOptions.NoInlining)] get { return Sha1.IsSupported; } }
     static bool Sha256IsSupported { [MethodImpl(MethodImplOptions.NoInlining)] get { return Sha256.IsSupported; } }
+    static bool SveIsSupported { [MethodImpl(MethodImplOptions.NoInlining)] get { return Sve.IsSupported; } }
 
     static bool ArmBaseArm64IsSupported { [MethodImpl(MethodImplOptions.NoInlining)] get { return ArmBase.Arm64.IsSupported; } }
     static bool AdvSimdArm64IsSupported { [MethodImpl(MethodImplOptions.NoInlining)] get { return AdvSimd.Arm64.IsSupported; } }

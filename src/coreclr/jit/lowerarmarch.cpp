@@ -998,76 +998,8 @@ void Lowering::LowerModPow2(GenTree* node)
 //
 GenTree* Lowering::LowerCnsMask(GenTreeMskCon* mask)
 {
-    // For !JitUseScalableVectorT, we need to ensure the mask can be encoded as ptrue/pfalse.
-    // For JitUseScalableVectorT, constant masks use the gtSimdScalableMaskVal encoding, so are always valid.
-
-#if defined(DEBUG)
-    if (JitConfig.JitUseScalableVectorT())
-    {
-        return mask->gtNext;
-    }
-#endif // DEBUG
-
-    // Try every type until a match is found
-
-    if (mask->IsZero())
-    {
-        return mask->gtNext;
-    }
-
-    if (EvaluateSimdMaskToPattern<simd16_t>(TYP_BYTE, mask->gtSimdMaskVal) != SveMaskPatternNone)
-    {
-        return mask->gtNext;
-    }
-
-    if (EvaluateSimdMaskToPattern<simd16_t>(TYP_SHORT, mask->gtSimdMaskVal) != SveMaskPatternNone)
-    {
-        return mask->gtNext;
-    }
-
-    if (EvaluateSimdMaskToPattern<simd16_t>(TYP_INT, mask->gtSimdMaskVal) != SveMaskPatternNone)
-    {
-        return mask->gtNext;
-    }
-
-    if (EvaluateSimdMaskToPattern<simd16_t>(TYP_LONG, mask->gtSimdMaskVal) != SveMaskPatternNone)
-    {
-        return mask->gtNext;
-    }
-
-    // Not a valid pattern, so cannot be created using ptrue/pfalse. Instead the mask will require
-    // loading from memory. There is no way to load to a predicate from memory using a PC relative
-    // address, so instead use a constant vector plus conversion to mask. Using basetype byte will
-    // ensure every entry in the mask is converted.
-
-    LABELEDDISPTREERANGE("lowering cns mask to cns vector (before)", BlockRange(), mask);
-
-    // Create a vector constant
-    GenTreeVecCon* vecCon = m_compiler->gtNewVconNode(TYP_SIMD16);
-    EvaluateSimdCvtMaskToVector<simd16_t>(TYP_BYTE, &vecCon->gtSimd16Val, mask->gtSimdMaskVal);
-    BlockRange().InsertBefore(mask, vecCon);
-
-    // Convert the vector constant to a mask
-    GenTree* convertedVec = m_compiler->gtNewSimdCvtVectorToMaskNode(TYP_MASK, vecCon, TYP_BYTE, 16);
-    BlockRange().InsertBefore(mask, convertedVec->AsHWIntrinsic()->Op(1));
-    BlockRange().InsertBefore(mask, convertedVec);
-
-    // Update use
-    LIR::Use use;
-    if (BlockRange().TryGetUse(mask, &use))
-    {
-        use.ReplaceWith(convertedVec);
-    }
-    else
-    {
-        convertedVec->SetUnusedValue();
-    }
-
-    BlockRange().Remove(mask);
-
-    LABELEDDISPTREERANGE("lowering cns mask to cns vector (after)", BlockRange(), vecCon);
-
-    return vecCon->gtNext;
+    // Scalable mask constants always use an encoding that can be materialized directly.
+    return mask->gtNext;
 }
 
 const int POST_INDEXED_ADDRESSING_MAX_DISTANCE = 16;
@@ -1532,6 +1464,89 @@ GenTree* Lowering::TryLowerSveConvertVectorToMask(GenTreeHWIntrinsic* node)
 }
 
 //----------------------------------------------------------------------------------------------
+// Lowering::TryLowerSveComplementToBitwiseClear: Fold AND with a complemented SVE operand into BIC.
+//
+// Arguments:
+//    node - The NOT or XOR intrinsic producing the complemented operand.
+//    next - The node after the removed complement, if the fold succeeds.
+//
+// Returns:
+//    True if the fold succeeded.
+//
+bool Lowering::TryLowerSveComplementToBitwiseClear(GenTreeHWIntrinsic* node, GenTree** next)
+{
+    NamedIntrinsic intrinsicId = node->GetHWIntrinsicId();
+    assert((intrinsicId == NI_Sve_Not) || (intrinsicId == NI_Sve_Xor) || (intrinsicId == NI_Sve_Xor_Predicates));
+
+    bool     isMask   = intrinsicId == NI_Sve_Xor_Predicates;
+    GenTree* inverted = node->Op(1);
+    GenTree* maskOp   = nullptr;
+    if (intrinsicId != NI_Sve_Not)
+    {
+        maskOp = node->Op(2);
+        if (isMask ? inverted->IsTrueMask(node->GetSimdBaseType()) : inverted->IsVectorAllBitsSet())
+        {
+            std::swap(inverted, maskOp);
+        }
+        if (!(isMask ? maskOp->IsTrueMask(node->GetSimdBaseType()) : maskOp->IsVectorAllBitsSet()))
+        {
+            return false;
+        }
+    }
+
+    LIR::Use use;
+    if (!BlockRange().TryGetUse(node, &use))
+    {
+        return false;
+    }
+
+    GenTreeHWIntrinsic* conversion = nullptr;
+    if (isMask && use.User()->OperIsConvertMaskToVector())
+    {
+        conversion = use.User()->AsHWIntrinsic();
+        if ((genTypeSize(node->GetSimdBaseType()) != genTypeSize(conversion->GetSimdBaseType())) ||
+            !BlockRange().TryGetUse(conversion, &use))
+        {
+            return false;
+        }
+    }
+
+    bool isMaskAnd = isMask && (conversion == nullptr);
+    if (!use.User()->OperIsHWIntrinsic(isMaskAnd ? NI_Sve_And_Predicates : NI_Sve_And))
+    {
+        return false;
+    }
+
+    GenTreeHWIntrinsic* andNode = use.User()->AsHWIntrinsic();
+    if (isMaskAnd && (genTypeSize(node->GetSimdBaseType()) != genTypeSize(andNode->GetSimdBaseType())))
+    {
+        return false;
+    }
+
+    GenTree* complemented = node;
+    if (conversion != nullptr)
+    {
+        // Keep the expansion's element width when the resulting vector is reinterpreted.
+        conversion->Op(1) = inverted;
+        inverted          = conversion;
+        complemented      = conversion;
+    }
+
+    // Combine before lowering wraps the complement in an all-true conditional select.
+    GenTree* other = andNode->Op(1) == complemented ? andNode->Op(2) : andNode->Op(1);
+    andNode->ResetHWIntrinsicId(isMaskAnd ? NI_Sve_BitwiseClear_Predicates : NI_Sve_BitwiseClear, other, inverted);
+
+    GenTree* nextNode = node->gtNext;
+    BlockRange().Remove(node);
+    if (maskOp != nullptr)
+    {
+        BlockRange().Remove(maskOp);
+    }
+    *next = nextNode;
+    return true;
+}
+
+//----------------------------------------------------------------------------------------------
 // Lowering::TryLowerSvePredicateBitwiseClear: Lower SVE mask-shaped vector ANDs to predicate BIC.
 //
 //  Arguments:
@@ -1753,6 +1768,18 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
     switch (intrinsicId)
     {
 #if defined(TARGET_ARM64) && defined(FEATURE_MASKED_HW_INTRINSICS)
+        case NI_Sve_Not:
+        case NI_Sve_Xor:
+        case NI_Sve_Xor_Predicates:
+        {
+            GenTree* next;
+            if (TryLowerSveComplementToBitwiseClear(node, &next))
+            {
+                return next;
+            }
+            break;
+        }
+
         case NI_Sve_ConvertVectorToMask:
         {
             GenTree* next = TryLowerSveConvertVectorToMask(node);
@@ -1992,6 +2019,13 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
 
         case NI_Vector_CreateScalarUnsafe:
         {
+            if (node->GetSimdSize() == SIZE_UNKNOWN)
+            {
+                // Only the first lane is defined, so a scalable broadcast satisfies the contract.
+                node->ResetHWIntrinsicId(NI_Vector_Create, m_compiler, node->Op(1));
+                return LowerHWIntrinsicCreate(node);
+            }
+
             // A floating-point CreateScalarUnsafe is a pure reinterpret: the scalar value already
             // resides in the lowest element of a SIMD register and the upper elements are explicitly
             // undefined ("Unsafe"). When the consumer is another GenTreeHWIntrinsic it reads the
@@ -2543,6 +2577,23 @@ GenTree* Lowering::LowerHWIntrinsicCreate(GenTreeHWIntrinsic* node)
 #ifdef TARGET_ARM64
     if (simdSize == SIZE_UNKNOWN)
     {
+        if (intrinsicId == NI_Vector_CreateScalar)
+        {
+            GenTree* broadcast =
+                m_compiler->gtNewSimdCreateBroadcastNode(simdType, node->Op(1), simdBaseType, simdSize);
+            GenTree* pattern = m_compiler->gtNewIconNode(SVE_PATTERN_VL1);
+            GenTree* firstLane =
+                m_compiler->gtNewSimdHWIntrinsicNode(TYP_MASK, pattern, NI_Sve_CreateTrueMaskByte, TYP_UBYTE, simdSize);
+            GenTree* zero = m_compiler->gtNewZeroConNode(simdType);
+
+            BlockRange().InsertBefore(node, broadcast);
+            BlockRange().InsertBefore(node, pattern);
+            BlockRange().InsertBefore(node, firstLane);
+            BlockRange().InsertBefore(node, zero);
+            node->ResetHWIntrinsicId(NI_Sve_ConditionalSelect, m_compiler, firstLane, broadcast, zero);
+            return broadcast;
+        }
+
         assert(intrinsicId == NI_Vector_Create);
         assert(node->GetOperandCount() == 1);
 

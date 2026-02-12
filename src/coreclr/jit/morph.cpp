@@ -9877,34 +9877,63 @@ GenTree* Compiler::fgOptimizeHWIntrinsic(GenTreeHWIntrinsic* node)
                 break;
             }
 
-            bool     allPreciseReciprocal = true;
-            unsigned elementCount         = GenTreeVecCon::ElementCount(simdSize, simdBaseType);
+            bool allPreciseReciprocal = true;
 
-            if (simdBaseType == TYP_DOUBLE)
+#if defined(TARGET_ARM64)
+            if (op2Cns->TypeIs(TYP_SIMD))
             {
-                for (unsigned i = 0; i < elementCount; i++)
-                {
-                    double val = op2Cns->GetElementFloating(TYP_DOUBLE, i);
+                const simdscalable_t& scalableValue = op2Cns->gtSimdScalableVal;
 
-                    if (!FloatingPointUtils::hasPreciseReciprocal(val))
-                    {
-                        allPreciseReciprocal = false;
-                        break;
-                    }
+                if (scalableValue.IsZero() || scalableValue.IsAllBitsSet() ||
+                    (scalableValue.gtSimdScalableKind != SimdScalableRepeated) ||
+                    (scalableValue.gtSimdScalableBaseType != simdBaseType))
+                {
+                    break;
+                }
+
+                if (simdBaseType == TYP_DOUBLE)
+                {
+                    allPreciseReciprocal =
+                        FloatingPointUtils::hasPreciseReciprocal(scalableValue.gtSimdScalableIndexF64[0]);
+                }
+                else
+                {
+                    assert(simdBaseType == TYP_FLOAT);
+                    allPreciseReciprocal =
+                        FloatingPointUtils::hasPreciseReciprocal(scalableValue.gtSimdScalableIndexF32[0]);
                 }
             }
             else
+#endif // TARGET_ARM64
             {
-                assert(simdBaseType == TYP_FLOAT);
+                unsigned elementCount = GenTreeVecCon::ElementCount(simdSize, simdBaseType);
 
-                for (unsigned i = 0; i < elementCount; i++)
+                if (simdBaseType == TYP_DOUBLE)
                 {
-                    float val = forceCastToFloat(op2Cns->GetElementFloating(TYP_FLOAT, i));
-
-                    if (!FloatingPointUtils::hasPreciseReciprocal(val))
+                    for (unsigned i = 0; i < elementCount; i++)
                     {
-                        allPreciseReciprocal = false;
-                        break;
+                        double val = op2Cns->GetElementFloating(TYP_DOUBLE, i);
+
+                        if (!FloatingPointUtils::hasPreciseReciprocal(val))
+                        {
+                            allPreciseReciprocal = false;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    assert(simdBaseType == TYP_FLOAT);
+
+                    for (unsigned i = 0; i < elementCount; i++)
+                    {
+                        float val = forceCastToFloat(op2Cns->GetElementFloating(TYP_FLOAT, i));
+
+                        if (!FloatingPointUtils::hasPreciseReciprocal(val))
+                        {
+                            allPreciseReciprocal = false;
+                            break;
+                        }
                     }
                 }
             }
@@ -10085,17 +10114,40 @@ GenTree* Compiler::fgOptimizeHWIntrinsic(GenTreeHWIntrinsic* node)
 
                 if ((op1Oper == GT_DIV) && varTypeIsIntegral(simdBaseType))
                 {
-                    bool     canTransform = true;
-                    unsigned elementCount = GenTreeVecCon::ElementCount(simdSize, simdBaseType);
+                    bool           canTransform = true;
+                    GenTreeVecCon* op2Cns       = op2->AsVecCon();
 
-                    for (unsigned i = 0; i < elementCount; i++)
+#if defined(TARGET_ARM64)
+                    if (op2Cns->TypeIs(TYP_SIMD))
                     {
-                        int64_t element = op2->AsVecCon()->GetElementIntegral(simdBaseType, i);
+                        const simdscalable_t& scalableValue = op2Cns->gtSimdScalableVal;
 
-                        if ((element == 1) || (element == -1))
+                        if (!scalableValue.IsZero() && !scalableValue.IsAllBitsSet() &&
+                            ((scalableValue.gtSimdScalableKind != SimdScalableRepeated) ||
+                             (scalableValue.gtSimdScalableBaseType != simdBaseType)))
                         {
-                            canTransform = false;
                             break;
+                        }
+
+                        uint64_t elementBits = scalableValue.GetIntegralElementBits(simdBaseType, 0);
+                        canTransform =
+                            (elementBits != 1) && (!varTypeIsSigned(simdBaseType) ||
+                                                   (elementBits != SimdAllBitsSetForElementType(simdBaseType)));
+                    }
+                    else
+#endif // TARGET_ARM64
+                    {
+                        unsigned elementCount = GenTreeVecCon::ElementCount(simdSize, simdBaseType);
+
+                        for (unsigned i = 0; i < elementCount; i++)
+                        {
+                            int64_t element = op2Cns->GetElementIntegral(simdBaseType, i);
+
+                            if ((element == 1) || (element == -1))
+                            {
+                                canTransform = false;
+                                break;
+                            }
                         }
                     }
 
@@ -10489,7 +10541,12 @@ GenTree* Compiler::fgOptimizeHWIntrinsicAssociative(GenTreeHWIntrinsic* tree)
     GenTree* res = gtNewSimdHWIntrinsicNode(retType, cns1, cns2, intrinsicId, simdBaseType, simdSize);
     res          = gtFoldExprHWIntrinsic(res->AsHWIntrinsic());
 
-    assert(res == cns1);
+    // The fold failed or returned a different node, but we require cns1 to be updated in place.
+    if (res != cns1)
+    {
+        return nullptr;
+    }
+
     assert(res->OperIsConst());
     assert(res->TypeIs(retType));
 

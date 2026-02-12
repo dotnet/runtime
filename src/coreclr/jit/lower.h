@@ -514,6 +514,7 @@ private:
     void LowerHWIntrinsicFusedMultiplyAddScalar(GenTreeHWIntrinsic* node);
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
     GenTree* TryLowerSveConvertVectorToMask(GenTreeHWIntrinsic* node);
+    bool     TryLowerSveComplementToBitwiseClear(GenTreeHWIntrinsic* node, GenTree** next);
     bool     TryLowerSvePredicateBitwiseClear(GenTreeHWIntrinsic* node, NamedIntrinsic* intrinsicId, genTreeOps* oper);
 #endif // FEATURE_MASKED_HW_INTRINSICS
     void     LowerModPow2(GenTree* node);

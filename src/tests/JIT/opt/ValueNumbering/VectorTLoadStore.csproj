@@ -8,6 +8,5 @@
   <ItemGroup>
     <Compile Include="$(MSBuildProjectName).cs" />
     <CLRTestEnvironmentVariable Include="DOTNET_TieredCompilation" Value="0" />
-    <CLRTestEnvironmentVariable Include="DOTNET_JitUseScalableVectorT" Value="1" />
   </ItemGroup>
 </Project>

@@ -2309,13 +2309,11 @@ ValueNum ValueNumStore::VNAllBitsForType(var_types typ, unsigned elementCount)
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
         case TYP_MASK:
         {
-#if defined(TARGET_ARM64) && defined(DEBUG)
-            if (JitConfig.JitUseScalableVectorT())
-            {
-                return VNForSimdMaskScalableCon(simdmaskscalable_t::AllBitsSet());
-            }
-#endif // TARGET_ARM64 && DEBUG
+#if defined(TARGET_ARM64)
+            return VNForSimdMaskScalableCon(simdmaskscalable_t::AllBitsSet());
+#else
             return VNForSimdMaskCon(simdmask_t::AllBitsSet(elementCount));
+#endif // TARGET_ARM64
         }
 #endif // FEATURE_MASKED_HW_INTRINSICS
 #endif // FEATURE_SIMD
@@ -2539,6 +2537,32 @@ bool ValueNumStore::VNIsVectorNaN(var_types simdType, var_types simdBaseType, Va
 {
     assert(varTypeIsSIMD(simdType));
 
+#if defined(TARGET_ARM64)
+    if (simdType == TYP_SIMD)
+    {
+        simdscalable_t scalableVector = GetConstantSimdScalable(valVN);
+
+        if (scalableVector.IsAllBitsSet())
+        {
+            return true;
+        }
+
+        if (scalableVector.IsZero() || (scalableVector.gtSimdScalableKind != SimdScalableRepeated) ||
+            (scalableVector.gtSimdScalableBaseType != simdBaseType))
+        {
+            return false;
+        }
+
+        if (simdBaseType == TYP_FLOAT)
+        {
+            return FloatingPointUtils::isNaN(scalableVector.gtSimdScalableIndexF32[0]);
+        }
+
+        assert(simdBaseType == TYP_DOUBLE);
+        return FloatingPointUtils::isNaN(scalableVector.gtSimdScalableIndexF64[0]);
+    }
+#endif // TARGET_ARM64
+
     simd_t   vector       = GetConstantSimd(valVN);
     uint32_t elementCount = GenTreeVecCon::ElementCount(genTypeSize(simdType), simdBaseType);
 
@@ -2558,6 +2582,28 @@ bool ValueNumStore::VNIsVectorNaN(var_types simdType, var_types simdBaseType, Va
 bool ValueNumStore::VNIsVectorNegativeZero(var_types simdType, var_types simdBaseType, ValueNum valVN)
 {
     assert(varTypeIsSIMD(simdType));
+
+#if defined(TARGET_ARM64)
+    if (simdType == TYP_SIMD)
+    {
+        simdscalable_t scalableVector = GetConstantSimdScalable(valVN);
+
+        if (scalableVector.IsZero() || scalableVector.IsAllBitsSet() ||
+            (scalableVector.gtSimdScalableKind != SimdScalableRepeated) ||
+            (scalableVector.gtSimdScalableBaseType != simdBaseType))
+        {
+            return false;
+        }
+
+        if (simdBaseType == TYP_FLOAT)
+        {
+            return FloatingPointUtils::isNegativeZero(scalableVector.gtSimdScalableIndexF32[0]);
+        }
+
+        assert(simdBaseType == TYP_DOUBLE);
+        return FloatingPointUtils::isNegativeZero(scalableVector.gtSimdScalableIndexF64[0]);
+    }
+#endif // TARGET_ARM64
 
     simd_t   vector       = GetConstantSimd(valVN);
     uint32_t elementCount = GenTreeVecCon::ElementCount(genTypeSize(simdType), simdBaseType);
@@ -8122,6 +8168,18 @@ ValueNum EvaluateUnarySimd(
             EvaluateUnarySimd<simd64_t>(oper, scalar, baseType, &result, arg0);
             return vns->VNForSimd64Con(result);
         }
+#elif defined(TARGET_ARM64)
+        case TYP_SIMD:
+        {
+            simdscalable_t arg0 = vns->GetConstantSimdScalable(arg0VN);
+
+            simdscalable_t result = {};
+            if (!TryEvaluateUnarySimdScalable(oper, scalar, baseType, &result, arg0))
+            {
+                return ValueNumStore::NoVN;
+            }
+            return vns->VNForSimdScalableCon(result);
+        }
 #endif // TARGET_XARCH
 
         default:
@@ -8190,6 +8248,19 @@ ValueNum EvaluateBinarySimd(ValueNumStore* vns,
             simd64_t result = {};
             EvaluateBinarySimd<simd64_t>(oper, scalar, baseType, &result, arg0, arg1);
             return vns->VNForSimd64Con(result);
+        }
+#elif defined(TARGET_ARM64)
+        case TYP_SIMD:
+        {
+            simdscalable_t arg0 = vns->GetConstantSimdScalable(arg0VN);
+            simdscalable_t arg1 = vns->GetConstantSimdScalable(arg1VN);
+
+            simdscalable_t result = {};
+            if (!TryEvaluateBinarySimdScalable(oper, scalar, baseType, &result, arg0, arg1))
+            {
+                return ValueNumStore::NoVN;
+            }
+            return vns->VNForSimdScalableCon(result);
         }
 #endif // TARGET_XARCH
 
@@ -8277,6 +8348,70 @@ ValueNum EvaluateSimdGetElement(
 {
     assert(vns->IsVNConstant(arg0VN));
     assert(simdType == vns->TypeOfVN(arg0VN));
+
+#if defined(TARGET_ARM64)
+    if (simdType == TYP_SIMD)
+    {
+        assert(arg1 == 0);
+
+        simdscalable_t arg0 = vns->GetConstantSimdScalable(arg0VN);
+
+        if (!arg0.CanBeEvaluatedAs(baseType))
+        {
+            return ValueNumStore::NoVN;
+        }
+
+        uint64_t value;
+
+        if (arg0.IsZero())
+        {
+            value = 0;
+        }
+        else if (arg0.IsAllBitsSet())
+        {
+            value = SimdAllBitsSetForElementType(baseType);
+        }
+        else
+        {
+            value = arg0.gtSimdScalableIndex;
+        }
+
+        switch (baseType)
+        {
+            case TYP_FLOAT:
+            {
+                float result;
+                memcpy(&result, &value, sizeof(result));
+                return vns->VNForFloatCon(result);
+            }
+            case TYP_DOUBLE:
+            {
+                double result;
+                memcpy(&result, &value, sizeof(result));
+                return vns->VNForDoubleCon(result);
+            }
+            case TYP_BYTE:
+                return vns->VNForIntCon(static_cast<int8_t>(value));
+            case TYP_SHORT:
+                return vns->VNForIntCon(static_cast<int16_t>(value));
+            case TYP_INT:
+                return vns->VNForIntCon(static_cast<int32_t>(value));
+            case TYP_LONG:
+                return vns->VNForLongCon(static_cast<int64_t>(value));
+            case TYP_UBYTE:
+                return vns->VNForIntCon(static_cast<uint8_t>(value));
+            case TYP_USHORT:
+                return vns->VNForIntCon(static_cast<uint16_t>(value));
+            case TYP_UINT:
+                return vns->VNForIntCon(static_cast<int32_t>(value));
+            case TYP_ULONG:
+                return vns->VNForLongCon(static_cast<int64_t>(value));
+            default:
+                unreached();
+        }
+    }
+#endif // TARGET_ARM64
+
     assert(static_cast<uint32_t>(arg1) < GenTreeVecCon::ElementCount(genTypeSize(simdType), baseType));
 
     switch (simdType)
@@ -8323,6 +8458,11 @@ ValueNum EvaluateSimdCvtMaskToVector(ValueNumStore* vns, var_types simdType, var
 #if defined(TARGET_ARM64)
     if (arg0.IsScalable() && (simdType != TYP_SIMD))
     {
+        simd16_t result = {};
+        if ((simdType == TYP_SIMD16) && TryEvaluateSimdCvtScalableMaskToFixedVector(baseType, &result, arg0.scalable))
+        {
+            return vns->VNForSimd16Con(result);
+        }
         return ValueNumStore::NoVN;
     }
 #endif // TARGET_ARM64
@@ -8391,13 +8531,32 @@ ValueNum EvaluateSimdCvtMaskToVector(ValueNumStore* vns, var_types simdType, var
     }
 }
 
-ValueNum EvaluateSimdCvtVectorToMask(ValueNumStore* vns, var_types simdType, var_types baseType, ValueNum arg0VN)
+ValueNum EvaluateSimdCvtVectorToMask(
+    Compiler* compiler, ValueNumStore* vns, var_types simdType, var_types baseType, ValueNum arg0VN)
 {
+#if defined(TARGET_XARCH)
     simdmask_t result = {};
+#endif
 
     switch (simdType)
     {
 #if defined(TARGET_ARM64)
+        case TYP_SIMD8:
+        case TYP_SIMD12:
+            return ValueNumStore::NoVN;
+
+        case TYP_SIMD16:
+        {
+            simdmaskscalable_t result = {};
+            if (!compiler->compExactlyDependsOn(InstructionSet_VectorT128) ||
+                !TryEvaluateSimdCvtFixedVectorToScalableMask(baseType, &result, vns->GetConstantSimd16(arg0VN)))
+            {
+                return ValueNumStore::NoVN;
+            }
+
+            return vns->VNForSimdMaskScalableCon(result);
+        }
+
         case TYP_SIMD:
         {
             simdscalable_t     arg0              = vns->GetConstantSimdScalable(arg0VN);
@@ -8409,8 +8568,7 @@ ValueNum EvaluateSimdCvtVectorToMask(ValueNumStore* vns, var_types simdType, var
 
             return vns->VNForSimdMaskScalableCon(scalableMaskValue);
         }
-#endif // TARGET_ARM64
-
+#elif defined(TARGET_XARCH)
         case TYP_SIMD8:
         {
             simd8_t arg0 = GetConstantSimd8(vns, baseType, arg0VN);
@@ -8432,7 +8590,6 @@ ValueNum EvaluateSimdCvtVectorToMask(ValueNumStore* vns, var_types simdType, var
             break;
         }
 
-#if defined(TARGET_XARCH)
         case TYP_SIMD32:
         {
             simd32_t arg0 = GetConstantSimd32(vns, baseType, arg0VN);
@@ -8454,7 +8611,9 @@ ValueNum EvaluateSimdCvtVectorToMask(ValueNumStore* vns, var_types simdType, var
         }
     }
 
+#if defined(TARGET_XARCH)
     return vns->VNForSimdMaskCon(result);
+#endif
 }
 #endif // FEATURE_MASKED_HW_INTRINSICS
 
@@ -8492,7 +8651,13 @@ ValueNum ValueNumStore::EvalHWIntrinsicFunUnary(GenTreeHWIntrinsic* tree,
                 return VNForSimdMaskCon(result);
             }
 #endif // FEATURE_MASKED_HW_INTRINSICS
-            return EvaluateUnarySimd(this, oper, isScalar, type, baseType, arg0VN);
+            ValueNum resultVN = EvaluateUnarySimd(this, oper, isScalar, type, baseType, arg0VN);
+            if (resultVN != NoVN)
+            {
+                return resultVN;
+            }
+
+            return VNForFunc(type, func, arg0VN, resultTypeVN);
         }
         else if (tree->OperIsConvertMaskToVector())
         {
@@ -8512,7 +8677,7 @@ ValueNum ValueNumStore::EvalHWIntrinsicFunUnary(GenTreeHWIntrinsic* tree,
         {
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
             var_types simdType = Compiler::getSIMDTypeForSize(simdSize);
-            ValueNum  resultVN = EvaluateSimdCvtVectorToMask(this, simdType, baseType, arg0VN);
+            ValueNum  resultVN = EvaluateSimdCvtVectorToMask(m_compiler, this, simdType, baseType, arg0VN);
             if (resultVN != NoVN)
             {
                 return resultVN;
@@ -8670,6 +8835,12 @@ ValueNum ValueNumStore::EvalHWIntrinsicFunUnary(GenTreeHWIntrinsic* tree,
 
             case NI_Vector_GetLower:
             {
+                if (type == TYP_SIMD16)
+                {
+                    simd16_t result = GetConstantSimdScalable(arg0VN).GetLower128();
+                    return VNForSimd16Con(result);
+                }
+
                 simd8_t result = GetConstantSimd16(arg0VN).v64[0];
                 return VNForSimd8Con(result);
             }
@@ -8892,7 +9063,12 @@ ValueNum ValueNumStore::EvalHWIntrinsicFunUnary(GenTreeHWIntrinsic* tree,
 
             case NI_Vector_ToScalar:
             {
-                return EvaluateSimdGetElement(this, TypeOfVN(arg0VN), baseType, arg0VN, 0);
+                ValueNum resultVN = EvaluateSimdGetElement(this, TypeOfVN(arg0VN), baseType, arg0VN, 0);
+                if (resultVN != NoVN)
+                {
+                    return resultVN;
+                }
+                break;
             }
 
             default:
@@ -8968,10 +9144,14 @@ ValueNum ValueNumStore::EvalHWIntrinsicFunBinary(
                 {
                     var_types simdType   = Compiler::getSIMDTypeForSize(simdSize);
                     ValueNum  simdResult = EvaluateBinarySimd(this, oper, isScalar, simdType, baseType, arg0VN, arg1VN);
-                    ValueNum  resultVN   = EvaluateSimdCvtVectorToMask(this, simdType, baseType, simdResult);
-                    if (resultVN != NoVN)
+                    if (simdResult != NoVN)
                     {
-                        return resultVN;
+                        ValueNum resultVN =
+                            EvaluateSimdCvtVectorToMask(m_compiler, this, simdType, baseType, simdResult);
+                        if (resultVN != NoVN)
+                        {
+                            return resultVN;
+                        }
                     }
 
                     return VNForFunc(type, func, arg0VN, arg1VN, resultTypeVN);
@@ -9026,7 +9206,13 @@ ValueNum ValueNumStore::EvalHWIntrinsicFunBinary(
 #endif // TARGET_XARCH
             }
 
-            return EvaluateBinarySimd(this, oper, isScalar, type, baseType, arg0VN, arg1VN);
+            ValueNum resultVN = EvaluateBinarySimd(this, oper, isScalar, type, baseType, arg0VN, arg1VN);
+            if (resultVN != NoVN)
+            {
+                return resultVN;
+            }
+
+            return VNForFunc(type, func, arg0VN, arg1VN, resultTypeVN);
         }
 
         switch (ni)
@@ -9041,7 +9227,13 @@ ValueNum ValueNumStore::EvalHWIntrinsicFunBinary(
                     // Nothing to fold for out of range indexes
                     break;
                 }
-                return EvaluateSimdGetElement(this, simdType, baseType, arg0VN, index);
+
+                ValueNum resultVN = EvaluateSimdGetElement(this, simdType, baseType, arg0VN, index);
+                if (resultVN != NoVN)
+                {
+                    return resultVN;
+                }
+                break;
             }
 
 #if defined(TARGET_ARM64)
@@ -12851,21 +13043,18 @@ void Compiler::fgValueNumberTreeConst(GenTree* tree)
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
         case TYP_MASK:
         {
-#if defined(TARGET_ARM64) && defined(DEBUG)
-            if (JitConfig.JitUseScalableVectorT())
-            {
-                simdmaskscalable_t simdmaskVal = tree->AsMskCon()->gtSimdScalableMaskVal;
+#if defined(TARGET_ARM64)
+            simdmaskscalable_t simdmaskVal = tree->AsMskCon()->gtSimdScalableMaskVal;
 
-                tree->gtVNPair.SetBoth(vnStore->VNForSimdMaskScalableCon(simdmaskVal));
-                break;
-            }
-#endif // TARGET_ARM64 && DEBUG
-
+            tree->gtVNPair.SetBoth(vnStore->VNForSimdMaskScalableCon(simdmaskVal));
+            break;
+#else
             simdmask_t simdmaskVal;
             memcpy(&simdmaskVal, &tree->AsMskCon()->gtSimdMaskVal, sizeof(simdmask_t));
 
             tree->gtVNPair.SetBoth(vnStore->VNForSimdMaskCon(simdmaskVal));
             break;
+#endif // TARGET_ARM64
         }
 #endif // FEATURE_MASKED_HW_INTRINSICS
 #endif // FEATURE_SIMD

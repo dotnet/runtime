@@ -3419,17 +3419,42 @@ GenTree* Compiler::optVNBasedFoldConstExpr(BasicBlock* block, GenTree* parent, G
         break;
 
 #endif // TARGET_XARCH
+
+#if defined(TARGET_ARM64)
+        case TYP_SIMD:
+        {
+            assert(tree->TypeIs(TYP_SIMD));
+
+            simdscalable_t value = vnStore->ConstantValue<simdscalable_t>(vnCns);
+            conValTree           = gtNewSimdVconNode(tree->TypeGet(), &value);
+            break;
+        }
+#endif // TARGET_ARM64
+
 #endif // FEATURE_SIMD
 
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
         case TYP_MASK:
         {
+#if defined(TARGET_ARM64)
+            simdmaskvalue_t maskValue = vnStore->ConstantValue<simdmaskvalue_t>(vnCns);
+            if (!maskValue.IsScalable())
+            {
+                break;
+            }
+
+            GenTreeMskCon* maskCon         = gtNewMskConNode(tree->TypeGet());
+            maskCon->gtSimdScalableMaskVal = maskValue.scalable;
+
+            conValTree = maskCon;
+#else
             simdmask_t value = vnStore->ConstantValue<simdmask_t>(vnCns);
 
             GenTreeMskCon* mskCon = gtNewMskConNode(tree->TypeGet());
             memcpy(&mskCon->gtSimdMaskVal, &value, sizeof(simdmask_t));
 
             conValTree = mskCon;
+#endif // TARGET_ARM64
             break;
         }
         break;

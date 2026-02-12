@@ -1058,19 +1058,19 @@ private:
     int lvStkOffs; // stack offset of home in bytes.
 
 public:
+    bool IsOnUnknownSizeFrame(Compiler* compiler) const;
+
     int GetStackOffset() const
     {
-        assert(lvValueSize().IsExact() || lvIsOSRLocal);
+        assert(!IsOnUnknownSizeFrame(JitTls::GetCompiler()));
         return lvStkOffs;
     }
 
     void SetStackOffset(int offset)
     {
-        // If the local is a vector or a mask and has unknown size, we have to deal with VL
-        // scaled offsets and shouldn't be using this function. There is an exception for OSR
-        // locals, because OSR is a JIT only feature. We can derive an exact offset in this
-        // situation.
-        assert(lvValueSize().IsExact() || lvIsOSRLocal);
+        // Scalable locals normally use frame indices instead of byte offsets. OSR locals and
+        // fields of dependently promoted structs have fixed offsets in the traditional frame.
+        assert(!IsOnUnknownSizeFrame(JitTls::GetCompiler()));
         lvStkOffs = offset;
     }
 
@@ -3899,7 +3899,7 @@ public:
                                          var_types            simdBaseType);
 
 #ifdef TARGET_ARM64
-    GenTreeFieldList* gtConvertTableOpToFieldList(GenTree* op, unsigned fieldCount);
+    GenTreeFieldList* gtConvertTableOpToFieldList(GenTree* op, unsigned fieldCount, var_types fieldType = TYP_UNDEF);
     GenTreeFieldList* gtConvertParamOpToFieldList(GenTree* op, unsigned fieldCount, CORINFO_CLASS_HANDLE clsHnd);
 #endif
 #endif // FEATURE_HW_INTRINSICS
@@ -4633,9 +4633,10 @@ public:
     //------------------------- UnknownSizeFrame ---------------------------------
 
     void lvaInitUnknownSizeFrame();
+    void SetUnknownSizeFrameUsed();
     void lvaAllocUnknownSizeLocal(unsigned varNum);
 
-    bool compUsesUnknownSizeFrame;
+    bool compUsesUnknownSizeFrame = false;
 
 #if defined(FEATURE_SIMD) && defined(TARGET_ARM64)
     // For ARM64, the UnknownSizeFrame lives at the end of the statically
@@ -4692,7 +4693,7 @@ public:
     //
     //                 ...
     //  |          static space            |
-    //  |        (totalFrameSize)          |
+    //  | (excluding outgoing arguments)   |
     //  +----------------------------------+ x19, begin UnknownSizeFrame
     //  |         mask locals block        |                 ^
     //  |          (nMask * VL/8)          |                 |
@@ -4706,7 +4707,10 @@ public:
     //  +----------------------------------+ end UnknownSizeFrame
     //  |                                  |
     //  |       rest of alloca space       |
-    //                 ...                   sp
+    //                 ...
+    //  +----------------------------------+
+    //  |      outgoing argument area      |
+    //  +----------------------------------+ sp
     struct UnknownSizeFrame
     {
         // Number of allocated vectors/masks. These also represent the end of
@@ -4947,8 +4951,7 @@ public:
     //     True if the local has a stack home on the UnknownSizeFrame.
     bool lvaLocalIsOnUnknownSizeFrame(unsigned varNum)
     {
-        return lvaIsUnknownSizeLocal(varNum)
-        && !lvaIsOSRLocal(varNum) && !lvaIsFieldOfDependentlyPromotedStruct(lvaGetDesc(varNum));
+        return lvaGetDesc(varNum)->IsOnUnknownSizeFrame(this);
     }
 
     bool lvaHaveManyLocals(float percent = 1.0f) const;
@@ -9606,7 +9609,8 @@ public:
         assert(type != TYP_STRUCT);
         // ARM64 ABI FP Callee save registers only require Callee to save lower 8 Bytes
         // For SIMD types longer than 8 bytes Caller is responsible for saving and restoring Upper bytes.
-        return ((type == TYP_SIMD16) || (type == TYP_SIMD12));
+        // TYP_SIMD also needs this treatment because standard PCS calls preserve only the low 8 bytes of z8-z15.
+        return ((type == TYP_SIMD16) || (type == TYP_SIMD12) || (type == TYP_SIMD));
     }
 #else // !defined(TARGET_AMD64) && !defined(TARGET_ARM64)
 #error("Unknown target architecture for FEATURE_PARTIAL_SIMD_CALLEE_SAVE")
@@ -10499,24 +10503,21 @@ public:
             return XMM_REGSIZE_BYTES;
         }
 #elif defined(TARGET_ARM64)
-#if defined(DEBUG)
-        if (JitConfig.JitUseScalableVectorT() && compExactlyDependsOn(InstructionSet_VectorT))
+        if (compExactlyDependsOn(InstructionSet_VectorT))
         {
             return SIZE_UNKNOWN;
         }
+        else if (compExactlyDependsOn(InstructionSet_VectorT128))
+        {
+            return FP_REGSIZE_BYTES;
+        }
         else
-#endif // DEBUG
-            if (compExactlyDependsOn(InstructionSet_VectorT128))
-            {
-                return FP_REGSIZE_BYTES;
-            }
-            else
-            {
-                // TODO: We should be returning 0 here, but there are a number of
-                // places that don't quite get handled correctly in that scenario
+        {
+            // TODO: We should be returning 0 here, but there are a number of
+            // places that don't quite get handled correctly in that scenario
 
-                return FP_REGSIZE_BYTES;
-            }
+            return FP_REGSIZE_BYTES;
+        }
 #elif defined(TARGET_WASMARCH)
         // TODO-WASM: Verify if we need a more complicated condition here
         return FP_REGSIZE_BYTES;
@@ -10714,7 +10715,6 @@ public:
 #if defined(TARGET_ARM64)
         else if (size == SIZE_UNKNOWN)
         {
-            assert(JitConfig.JitUseScalableVectorT());
             simdType = TYP_SIMD;
         }
 #endif
@@ -11031,6 +11031,14 @@ private:
         LclVarDsc* lcl = lvaGetDesc(varNum);
         if (varTypeIsSIMD(lcl))
         {
+#ifdef TARGET_ARM64
+            // SIMD locals on this frame are always aligned due to the frame
+            // arrangement of homogeneous blocks of vectors/masks.
+            if (lvaLocalIsOnUnknownSizeFrame(varNum))
+            {
+                return true;
+            }
+#endif
             // TODO-Cleanup: Can't this use the lvExactSize on the varDsc?
             int alignment = getSIMDTypeAlignment(lcl->TypeGet());
             if (alignment <= STACK_ALIGN)
