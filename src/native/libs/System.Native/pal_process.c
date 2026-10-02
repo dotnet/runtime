@@ -1229,7 +1229,13 @@ int32_t SystemNative_WaitPidExitedNoHang(int32_t pid, int32_t* exitCode, int32_t
         }
         else
         {
+            // Not expected: WUNTRACED and WCONTINUED are not specified, so waitpid should
+            // only report children that exited or were terminated by a signal. However,
+            // when the child is being traced with ptrace (e.g. a user P/Invokes ptrace to
+            // attach a debugger), waitpid reports the child as stopped (WIFSTOPPED) even
+            // without WUNTRACED. Return 0 so we don't report a stopped child as exited.
             assert(false);
+            result = 0;
         }
     }
     return result;
