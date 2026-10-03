@@ -725,6 +725,7 @@ namespace Internal.IL
             TypeDesc exactType = method.OwningType;
 
             bool resolvedConstraint = false;
+            bool resolvedOnConstrainedValueType = false;
             bool forceUseRuntimeLookup = false;
             DefaultInterfaceMethodResolution staticResolution = default;
             MethodDesc runtimeDeterminedTarget = null;
@@ -775,6 +776,7 @@ namespace Internal.IL
                     resolvedConstraint = true;
 
                     exactType = directMethod.OwningType;
+                    resolvedOnConstrainedValueType = !forceUseRuntimeLookup && directMethod.CanUseConstrainedTypeAsContext(constrained);
 
                     _factory.MetadataManager.NoteOverridingMethod(method, directMethod);
                 }
@@ -844,11 +846,12 @@ namespace Internal.IL
 
             bool allowInstParam = opcode != ILOpcode.ldvirtftn && opcode != ILOpcode.ldftn;
 
-            if (directCall && resolvedConstraint && (exactContextNeedsRuntimeLookup || forceUseRuntimeLookup))
+            bool canPassConstrainedTypeArg = allowInstParam && resolvedOnConstrainedValueType;
+            bool needsEntryLookup = forceUseRuntimeLookup || (exactContextNeedsRuntimeLookup && !canPassConstrainedTypeArg);
+
+            if (directCall && resolvedConstraint && needsEntryLookup)
             {
-                // We want to do a direct call to a shared method on a valuetype. We need to provide
-                // a generic context, but the JitInterface doesn't provide a way for us to do it from here.
-                // So we do the next best thing and ask RyuJIT to look up a fat pointer.
+                // Resolve the constraint at runtime, or look up the known target with its instantiation argument.
 
                 if (forceUseRuntimeLookup)
                 {
@@ -901,7 +904,17 @@ namespace Internal.IL
                 }
                 else if (exactContextNeedsRuntimeLookup)
                 {
-                    if (targetMethod.IsSharedByGenericInstantiations && !resolvedConstraint && !referencingArrayAddressMethod)
+                    if (canPassConstrainedTypeArg)
+                    {
+                        // Lookup preparation requests the type handle from the constrained token.
+                        if (_canonMethod.IsSharedByGenericInstantiations && targetMethod.RequiresInstArg())
+                        {
+                            _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.TypeHandle, _constrained), reason);
+                        }
+
+                        _dependencies.Add(_factory.CanonicalEntrypoint(targetMethod), reason);
+                    }
+                    else if (targetMethod.IsSharedByGenericInstantiations && !resolvedConstraint && !referencingArrayAddressMethod)
                     {
                         ISymbolNode instParam = null;
 
