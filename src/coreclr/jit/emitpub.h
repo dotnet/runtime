@@ -70,6 +70,8 @@ unsigned emitSpecifiedOffset(unsigned insCount, unsigned igSize);
 
 UNATIVE_OFFSET emitCodeOffset(void* blockPtr, unsigned codeOffs);
 UNATIVE_OFFSET emitGetCurrentCodeOffsetFrom(insGroup* ig);
+UNATIVE_OFFSET emitGetLastInsCodeOffsetFrom(insGroup* ig);
+void           emitGetLastInsLocation(emitLocation* loc);
 
 #ifdef DEBUG
 const char* emitOffsetToLabel(unsigned offs);

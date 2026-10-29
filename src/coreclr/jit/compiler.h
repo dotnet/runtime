@@ -1814,17 +1814,38 @@ constexpr unsigned ROOT_FUNC_IDX = 0;
 class emitLocation;
 
 #if defined(TARGET_AMD64)
+// Unwind Information V3 for one epilog of a function or funclet. Unlike the prolog, the WODs are
+// filled forwards, in the execution order V3 requires for epilogs. Epilog code offsets are not
+// final until the code is emitted, so the IP offsets are kept as emitter locations; they become
+// offsets from the start of the epilog when the unwind information is emitted. Same limits as the
+// prolog: an epilog undoes the prolog's operations, so it has no more WODs than the prolog does.
+// The WODs need not be in the prolog's order, though (see unwindSetSPFromFrameRegV3).
+struct UnwindEpilogV3
+{
+    UnwindEpilogV3* next;
+    emitLocation*   startLoc;
+    emitLocation*   lastInsLoc; // the instruction that ends the epilog, a ret or a jmp
+    BYTE            wods[UNWIND_INFO_V3_MAX_OPS * sizeof(WOD_ALLOC_HUGE)];
+    unsigned        wodSize;
+    emitLocation*   ipOffsetLocs[UNWIND_INFO_V3_MAX_OPS];
+    unsigned        numOps;
+};
+
 // Unwind Information V3 for a function or funclet. Like the V1 codes in FuncInfoDsc, the prolog
 // WODs and their IP offsets are filled from the end of their arrays backwards, which leaves them
 // in the reverse execution order V3 requires. Maximum of 31 prolog WODs, each at most the size of
-// WOD_ALLOC_HUGE; the JIT emits at most 24 (see "Limits" in unwindamd64.cpp).
+// WOD_ALLOC_HUGE; the JIT emits at most 24 (see "Limits" in unwindamd64.cpp). The epilogs follow,
+// in the order they were generated; at most UNWIND_INFO_V3_MAX_EPILOGS (7) of them.
 struct UnwindInfoV3
 {
-    UNWIND_INFO_V3 header;
-    BYTE           wods[UNWIND_INFO_V3_MAX_OPS * sizeof(WOD_ALLOC_HUGE)];
-    unsigned       wodSlot;
-    BYTE           ipOffsets[UNWIND_INFO_V3_MAX_OPS];
-    unsigned       ipOffsetSlot;
+    UNWIND_INFO_V3  header;
+    BYTE            wods[UNWIND_INFO_V3_MAX_OPS * sizeof(WOD_ALLOC_HUGE)];
+    unsigned        wodSlot;
+    BYTE            ipOffsets[UNWIND_INFO_V3_MAX_OPS];
+    unsigned        ipOffsetSlot;
+    UnwindEpilogV3* epilogs;
+    UnwindEpilogV3* lastEpilog; // the epilog being generated, or the last one generated
+    unsigned        numEpilogs;
 };
 #endif // TARGET_AMD64
 
@@ -10142,6 +10163,18 @@ public:
     void unwindSetFrameReg(regNumber reg, unsigned offset);
     void unwindSaveReg(regNumber reg, unsigned offset);
 
+#if defined(TARGET_XARCH)
+    // Epilog instructions, each described by the prolog operation it undoes. Only AMD64 Unwind
+    // Information V3 describes epilogs; for V1, and on x86, these record nothing.
+    void unwindPop(regNumber reg);
+#if defined(TARGET_AMD64)
+    void unwindPop2(regNumber reg1, regNumber reg2);
+#endif // TARGET_AMD64
+    void unwindDeallocStack(unsigned size);
+    void unwindSetSPFromFrameReg(regNumber reg, unsigned offset, unsigned frameSize);
+    void unwindRestoreReg(regNumber reg, unsigned offset);
+#endif // TARGET_XARCH
+
 #if defined(TARGET_ARM)
     void unwindPushMaskInt(regMaskTP mask);
     void unwindPushMaskFloat(regMaskTP mask);
@@ -10216,13 +10249,25 @@ private:
     void unwindSetFrameRegWindows(regNumber reg, unsigned offset);
     void unwindSaveRegWindows(regNumber reg, unsigned offset);
 
-    void  unwindBegPrologV3();
-    BYTE* unwindAllocWodV3(FuncInfoDsc* func, unsigned size);
+    bool           unwindV3Enabled();
+    UNATIVE_OFFSET unwindGetLastInsOffsetV3(FuncInfoDsc* func);
+    void           unwindBegPrologV3();
+    BYTE*          unwindAllocWodV3(FuncInfoDsc* func, unsigned size);
     void  unwindPushV3(regNumber reg);
     void  unwindPush2V3(regNumber reg1, regNumber reg2);
     void  unwindAllocStackV3(unsigned size);
     void  unwindSetFrameRegV3(regNumber reg, unsigned offset);
     void  unwindSaveRegV3(regNumber reg, unsigned offset);
+
+    void  unwindBegEpilogV3();
+    BYTE* unwindAllocEpilogWodV3(FuncInfoDsc* func, unsigned size);
+    void  unwindPopV3(regNumber reg);
+    void  unwindPop2V3(regNumber reg1, regNumber reg2);
+    void  unwindDeallocStackV3(unsigned size);
+    void  unwindSetSPFromFrameRegV3(regNumber reg, unsigned offset, unsigned frameSize);
+    void          unwindRestoreRegV3(regNumber reg, unsigned offset);
+    void          unwindEndEpilogV3();
+    emitLocation* unwindGetLastInsLocationV3(UnwindEpilogV3* epi);
 
 #ifdef UNIX_AMD64_ABI
     void unwindSaveRegCFI(regNumber reg, unsigned offset);

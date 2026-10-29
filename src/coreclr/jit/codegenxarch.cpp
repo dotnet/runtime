@@ -10302,6 +10302,7 @@ unsigned CodeGen::genPopCalleeSavedRegistersFromMask(regMaskTP rsPopRegs)
     {
         popCount++;
         GetEmitter()->emitIns_R(INS_pop, EA_PTRSIZE, REG_EBX, instOptions);
+        m_compiler->unwindPop(REG_EBX);
     }
     if ((rsPopRegs & RBM_FPBASE) != 0)
     {
@@ -10310,6 +10311,7 @@ unsigned CodeGen::genPopCalleeSavedRegistersFromMask(regMaskTP rsPopRegs)
 
         popCount++;
         GetEmitter()->emitIns_R(INS_pop, EA_PTRSIZE, REG_EBP, instOptions);
+        m_compiler->unwindPop(REG_EBP);
     }
 
 #ifndef UNIX_AMD64_ABI
@@ -10318,11 +10320,13 @@ unsigned CodeGen::genPopCalleeSavedRegistersFromMask(regMaskTP rsPopRegs)
     {
         popCount++;
         GetEmitter()->emitIns_R(INS_pop, EA_PTRSIZE, REG_ESI, instOptions);
+        m_compiler->unwindPop(REG_ESI);
     }
     if ((rsPopRegs & RBM_EDI) != 0)
     {
         popCount++;
         GetEmitter()->emitIns_R(INS_pop, EA_PTRSIZE, REG_EDI, instOptions);
+        m_compiler->unwindPop(REG_EDI);
     }
 #endif // !defined(UNIX_AMD64_ABI)
 
@@ -10333,6 +10337,7 @@ unsigned CodeGen::genPopCalleeSavedRegistersFromMask(regMaskTP rsPopRegs)
         regNumber reg = genFirstRegNumFromMaskAndToggle(popRegs);
         popCount++;
         GetEmitter()->emitIns_R(INS_pop, EA_PTRSIZE, reg, instOptions);
+        m_compiler->unwindPop(reg);
     }
 #endif // TARGET_AMD64
 
@@ -10394,6 +10399,7 @@ unsigned CodeGen::genPopCalleeSavedRegistersFromMaskAPX(regMaskTP rsPopRegs)
         // separately..
         regNumber reg = regStack.Bottom(index++);
         GetEmitter()->emitIns_R(INS_pop, EA_PTRSIZE, reg, INS_OPTS_APX_ppx);
+        m_compiler->unwindPop(reg);
         popCount++;
     }
 
@@ -10402,6 +10408,7 @@ unsigned CodeGen::genPopCalleeSavedRegistersFromMaskAPX(regMaskTP rsPopRegs)
         regNumber reg1 = regStack.Bottom(index++);
         regNumber reg2 = regStack.Bottom(index++);
         GetEmitter()->emitIns_R_R(INS_pop2, EA_PTRSIZE, reg1, reg2, (insOpts)(INS_OPTS_EVEX_nd | INS_OPTS_APX_ppx));
+        m_compiler->unwindPop2(reg1, reg2);
         popCount += 2;
     }
     assert(regStack.Height() == index);
@@ -10409,6 +10416,7 @@ unsigned CodeGen::genPopCalleeSavedRegistersFromMaskAPX(regMaskTP rsPopRegs)
     if (alignReg != REG_NA)
     {
         GetEmitter()->emitIns_R(INS_pop, EA_PTRSIZE, alignReg, INS_OPTS_APX_ppx);
+        m_compiler->unwindPop(alignReg);
         popCount++;
     }
 
@@ -10463,6 +10471,8 @@ void CodeGen::genFnEpilog(BasicBlock* block)
         printf("\n");
     }
 #endif
+
+    m_compiler->unwindBegEpilog();
 
     genClearAvxStateInEpilog();
 
@@ -10567,6 +10577,7 @@ void CodeGen::genFnEpilog(BasicBlock* block)
                 // Add 'm_compiler->compLclFrameSize' to ESP
                 // Generate "add esp, <stack-size>"
                 inst_RV_IV(INS_add, REG_SPBASE, frameSize, EA_PTRSIZE);
+                m_compiler->unwindDeallocStack(frameSize);
             }
         }
 
@@ -10580,6 +10591,7 @@ void CodeGen::genFnEpilog(BasicBlock* block)
         if (doubleAlignOrFramePointerUsed() || m_compiler->opts.IsOSR())
         {
             inst_RV(INS_pop, REG_EBP, TYP_I_IMPL);
+            m_compiler->unwindPop(REG_EBP);
         }
 #endif // TARGET_AMD64
     }
@@ -10686,6 +10698,10 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 #endif
 
                 GetEmitter()->emitIns_R_AR(INS_lea, EA_PTRSIZE, REG_SPBASE, REG_FPBASE, -offset);
+
+                // This undoes both the frame pointer establishment, reported with the same delta in
+                // genFnProlog, and the local frame allocation.
+                m_compiler->unwindSetSPFromFrameReg(REG_FPBASE, genSPtoFPdelta(), m_compiler->compLclFrameSize);
             }
         }
 
@@ -10723,6 +10739,7 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 
         // pop ebp
         inst_RV(INS_pop, REG_EBP, TYP_I_IMPL);
+        m_compiler->unwindPop(REG_EBP);
     }
 
     GetEmitter()->emitStartExitSeq(); // Mark the start of the "return" sequence
@@ -10835,6 +10852,9 @@ void CodeGen::genFnEpilog(BasicBlock* block)
         /* Return, popping our arguments (if any) */
         instGen_Return(stkArgSize);
     }
+
+    // The epilog ends with the ret above, or with the jmp of a CEE_JMP or fast tail call.
+    m_compiler->unwindEndEpilog();
 }
 
 #if defined(TARGET_AMD64)
@@ -10933,7 +10953,8 @@ void CodeGen::genFuncletProlog(BasicBlock* block)
  *
  *  Generates code for an EH funclet epilog.
  *
- *  Note that we don't do anything with unwind codes, because AMD64 only cares about unwind codes for the prolog.
+ *  V1 unwind codes describe only the prolog on AMD64; Unwind Information V3 (JitUnwindV3) also
+ *  describes the epilog.
  */
 
 void CodeGen::genFuncletEpilog(BasicBlock* /* block */)
@@ -10945,10 +10966,15 @@ void CodeGen::genFuncletEpilog(BasicBlock* /* block */)
     }
 #endif
 
+    m_compiler->unwindBegEpilog();
+
     genClearAvxStateInEpilog();
 
     inst_RV_IV(INS_add, REG_SPBASE, genFuncletInfo.fiSpDelta, EA_PTRSIZE);
+    m_compiler->unwindDeallocStack(genFuncletInfo.fiSpDelta);
     instGen_Return(0);
+
+    m_compiler->unwindEndEpilog();
 }
 
 /*****************************************************************************
@@ -11465,6 +11491,11 @@ void CodeGen::genRestoreCalleeSavedFltRegs()
     assert((offset % 16) == 0);
 #endif // TARGET_AMD64
 
+    // The unwind information describes each restore by the save it undoes, so it uses the offset
+    // genPreserveCalleeSavedFltRegs saved the register at, even where the restore uses the frame
+    // pointer.
+    unsigned unwindOffset = lclFrameSize - firstFPRegPadding - XMM_REGSIZE_BYTES;
+
     for (regNumber reg = REG_FLT_CALLEE_SAVED_FIRST; regMask != RBM_NONE; reg = REG_NEXT(reg))
     {
         regMaskTP regBit = genRegMask(reg);
@@ -11472,8 +11503,10 @@ void CodeGen::genRestoreCalleeSavedFltRegs()
         {
             // ABI requires us to restore lower 128-bits of YMM register.
             GetEmitter()->emitIns_R_AR(copyIns, EA_16BYTE, reg, regBase, offset);
+            m_compiler->unwindRestoreReg(reg, unwindOffset);
             regMask &= ~regBit;
             offset -= XMM_REGSIZE_BYTES;
+            unwindOffset -= XMM_REGSIZE_BYTES;
         }
     }
 }

@@ -276,6 +276,12 @@ CONFIG_METHODSET(JitNoProcedureSplittingEH, "JitNoProcedureSplittingEH") // Disa
 CONFIG_METHODSET(JitStressOnly, "JitStressOnly") // Internal Jit stress mode: stress only the specified method(s)
 CONFIG_METHODSET(JitUnwindDump, "JitUnwindDump") // Dump the unwind codes for the method
 
+// Record AMD64 Unwind Information V3 alongside V1, on Windows x64 (see "Unwind Information V3" in
+// unwindamd64.cpp). The V3 information is not reserved or emitted yet, so this only exercises the
+// V3 encoders and their asserts; the generated code and its V1 unwind information are unchanged.
+// Functions with more than 7 epilogs are expected to hit a noway_assert until V3 sub-fragments exist.
+CONFIG_INTEGER(JitUnwindV3, "JitUnwindV3", 0)
+
 //
 // JitDumpFg - dump flowgraph
 //

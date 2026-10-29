@@ -9584,6 +9584,70 @@ UNATIVE_OFFSET emitter::emitGetCurrentCodeOffsetFrom(insGroup* ig)
     return offset + emitCurIGsize;
 }
 
+//------------------------------------------------------------------------
+// emitGetLastInsCodeOffsetFrom: Get the code offset of the start of the last instruction emitted,
+// relative to "ig".
+//
+// The counterpart of emitGetCurrentCodeOffsetFrom for unwind information that records where an
+// instruction starts, but is recorded after the instruction is emitted. The same caveats apply.
+//
+// Arguments:
+//    ig - IG denoting the start of code, "nullptr" for main function prolog
+//
+// Return Value:
+//    Effectively "<code offset of the last instruction> - ig->igOffs".
+//
+UNATIVE_OFFSET emitter::emitGetLastInsCodeOffsetFrom(insGroup* ig)
+{
+    // The last instruction must be in the group being generated. Before the first instruction of
+    // a prolog, emitLastIns can still refer to the method body, which is generated earlier.
+    assert(emitHasLastIns() && (emitLastInsIG == emitCurIG));
+
+    UNATIVE_OFFSET endOffset = emitGetCurrentCodeOffsetFrom(ig);
+    UNATIVE_OFFSET insSize   = emitLastIns->idCodeSize();
+    assert(endOffset >= insSize);
+
+    return endOffset - insSize;
+}
+
+//------------------------------------------------------------------------
+// emitGetLastInsLocation: Get the location of the start of the last instruction emitted.
+//
+// Arguments:
+//    loc - [OUT] the location
+//
+// Notes:
+//    Like emitLocation::CaptureLocation, but for the instruction just emitted rather than the
+//    next one, for code that records an instruction after emitting it. The caller must ensure
+//    that an instruction of its own has been emitted: before that, emitLastIns can still refer to
+//    code generated earlier.
+//
+void emitter::emitGetLastInsLocation(emitLocation* loc)
+{
+    assert(emitHasLastIns());
+
+    insGroup* ig = emitLastInsIG;
+    unsigned  insCnt;
+    unsigned  igSize;
+
+    if (ig == emitCurIG)
+    {
+        insCnt = emitCurIGinsCnt;
+        igSize = emitCurIGsize;
+    }
+    else
+    {
+        // The group has been saved since, so its instruction count and size are final.
+        insCnt = ig->igInsCnt;
+        igSize = ig->igSize;
+    }
+
+    UNATIVE_OFFSET insSize = emitLastIns->idCodeSize();
+    assert((insCnt > 0) && (igSize >= insSize));
+
+    loc->SetLocation(ig, emitSpecifiedOffset(insCnt - 1, igSize - insSize));
+}
+
 /*****************************************************************************
  *
  *  Record the fact that the given register now contains a live GC ref.
