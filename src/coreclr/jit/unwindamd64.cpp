@@ -924,10 +924,6 @@ void Compiler::unwindSaveRegV3(regNumber reg, unsigned offset)
 {
     FuncInfoDsc* func = funCurrentFunc();
 
-    // TODO-Unwind-V3: "offset" is relative to RSP after the fixed allocation, in the epilog as well
-    // as the prolog. Verify that this unwinds correctly when the frame register is reported and RSP
-    // moves in the body (localloc).
-
     if (RBM_CALLEE_SAVED & genRegMask(reg))
     {
         if (genIsValidFloatReg(reg))
