@@ -5987,6 +5987,21 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
 #endif // defined(TARGET_RISCV64)
         }
 
+#if defined(TARGET_ARM64)
+        // Keep the index cast available for lowering to fold into the address as
+        // a UXTW/SXTW extended-register form, instead of materializing a CSE temp.
+        // For a scaled address mode the cast sits under the scale node that was
+        // just marked, while an unscaled one has the cast as the index itself.
+        // xarch has no extending address mode: the extension is an instruction
+        // per use there, so it stays priced by CSE.
+        GenTree* index = noCSE ? op2->gtGetOp1() : op2;
+        if ((index != nullptr) && index->OperIs(GT_CAST) && index->TypeIs(TYP_I_IMPL) && !index->gtOverflow() &&
+            genActualTypeIsInt(index->AsCast()->CastOp()))
+        {
+            index->gtFlags |= GTF_ADDRMODE_NO_CSE;
+        }
+#endif // defined(TARGET_ARM64)
+
         // Finally, adjust the costs on the parenting COMMAs.
         while (addrComma != addr)
         {
