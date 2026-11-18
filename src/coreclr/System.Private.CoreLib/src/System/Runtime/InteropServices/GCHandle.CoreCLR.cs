@@ -26,6 +26,12 @@ namespace System.Runtime.InteropServices
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_InternalAllocWithGCTransition")]
         private static partial IntPtr _InternalAllocWithGCTransition(ObjectHandleOnStack value, GCHandleType type);
 
+        internal static IntPtr InternalAllocRefCounted(object value)
+        {
+            const int HNDTYPE_REFCOUNTED = 5;
+            return InternalAlloc(value, (GCHandleType)HNDTYPE_REFCOUNTED);
+        }
+
         internal static void InternalFree(IntPtr handle)
         {
             if (!_InternalFree(handle))

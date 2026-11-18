@@ -492,7 +492,7 @@ namespace System.Runtime.InteropServices
                 _wrapper = wrapper;
                 _wrappedObject = wrappedObject;
                 _releaser = new ManagedObjectWrapperReleaser(wrapper);
-                _wrapper->HolderHandle = AllocateRefCountedHandle(this);
+                _wrapper->HolderHandle = GCHandle.InternalAllocRefCounted(this);
             }
 
             public IntPtr ComIp => _wrapper->As(in ComWrappers.IID_IUnknown);

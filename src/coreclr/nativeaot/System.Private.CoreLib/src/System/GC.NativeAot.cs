@@ -83,18 +83,17 @@ namespace System
         {
             ArgumentNullException.ThrowIfNull(obj);
 
-            return RuntimeImports.RhGetGeneration(obj);
+            return GetGenerationInternal(obj);
         }
 
-        internal static ulong GetGenerationSize(int gen)
-        {
-            return RuntimeImports.RhGetGenerationSize(gen);
-        }
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern int GetGenerationInternal(object obj);
 
-        internal static int GetLastGCPercentTimeInGC()
-        {
-            return RuntimeImports.RhGetLastGCPercentTimeInGC();
-        }
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern ulong GetGenerationSize(int gen);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern int GetLastGCPercentTimeInGC();
 
         /// <summary>
         /// Returns the current generation number of the target
@@ -109,12 +108,12 @@ namespace System
         {
             // note - this throws an NRE if given a null weak reference. This isn't
             // documented, but it's the behavior of Desktop and CoreCLR.
-            object? obj = RuntimeImports.RhHandleGet(wo.WeakHandle);
+            object? obj = GCHandle.InternalGet(wo.WeakHandle);
             KeepAlive(wo);
 
             ArgumentNullException.ThrowIfNull(obj, nameof(wo));
 
-            return RuntimeImports.RhGetGeneration(obj);
+            return GetGenerationInternal(obj);
         }
 
         // Forces a collection of all generations from 0 through Generation.
@@ -127,7 +126,7 @@ namespace System
         public static void Collect()
         {
             //-1 says to GC all generations.
-            RuntimeImports.RhCollect(-1, InternalGCCollectionMode.Blocking);
+            _Collect(-1, InternalGCCollectionMode.Blocking);
         }
 
         public static void Collect(int generation, GCCollectionMode mode)
@@ -192,8 +191,24 @@ namespace System
                 iInternalModes |= (int)InternalGCCollectionMode.NonBlocking;
             }
 
-            RuntimeImports.RhCollect(generation, (InternalGCCollectionMode)iInternalModes, lowMemoryPressure ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
+            _Collect(generation, (InternalGCCollectionMode)iInternalModes, lowMemoryPressure ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
         }
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_Collect")]
+        internal static partial void _Collect(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
+
+        // Fetch next object which needs finalization or return null if we've reached the end of the list.
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern object GetNextFinalizableObject();
+
+        // Block the current thread until at least one object needs to be finalized (returns true) or
+        // memory is low (returns false and the finalizer thread should initiate a garbage collection).
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFinalizerRequest")]
+        internal static partial uint WaitForFinalizerRequest();
+
+        // Indicate that the current round of finalizations is complete.
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_SignalFinalizationComplete")]
+        internal static partial void SignalFinalizationComplete(uint fCount, int observedFullGcCount);
 
         /// <summary>
         /// Specifies that a garbage collection notification should be raised when conditions are favorable
@@ -223,11 +238,14 @@ namespace System
 
             // This is not documented on MSDN, but CoreCLR throws when the GC's
             // RegisterForFullGCNotification returns false
-            if (!RuntimeImports.RhRegisterForFullGCNotification(maxGenerationThreshold, largeObjectHeapThreshold))
+            if (!_RegisterForFullGCNotification(maxGenerationThreshold, largeObjectHeapThreshold))
             {
                 throw new InvalidOperationException(SR.InvalidOperation_NotWithConcurrentGC);
             }
         }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool _RegisterForFullGCNotification(int maxGenerationThreshold, int largeObjectHeapThreshold);
 
         /// <summary>
         /// Returns the status of a registered notification about whether a blocking garbage collection
@@ -236,7 +254,7 @@ namespace System
         /// <returns>The status of a registered full GC notification</returns>
         public static GCNotificationStatus WaitForFullGCApproach()
         {
-            return (GCNotificationStatus)RuntimeImports.RhWaitForFullGCApproach(-1);
+            return (GCNotificationStatus)_WaitForFullGCApproach(-1);
         }
 
         /// <summary>
@@ -249,7 +267,7 @@ namespace System
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(millisecondsTimeout, -1);
 
-            return (GCNotificationStatus)RuntimeImports.RhWaitForFullGCApproach(millisecondsTimeout);
+            return (GCNotificationStatus)_WaitForFullGCApproach(millisecondsTimeout);
         }
 
         /// <summary>
@@ -259,7 +277,7 @@ namespace System
         /// <returns>The status of a registered full GC notification</returns>
         public static GCNotificationStatus WaitForFullGCComplete()
         {
-            return (GCNotificationStatus)RuntimeImports.RhWaitForFullGCComplete(-1);
+            return (GCNotificationStatus)_WaitForFullGCComplete(-1);
         }
 
         /// <summary>
@@ -272,8 +290,14 @@ namespace System
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(millisecondsTimeout, -1);
 
-            return (GCNotificationStatus)RuntimeImports.RhWaitForFullGCComplete(millisecondsTimeout);
+            return (GCNotificationStatus)_WaitForFullGCComplete(millisecondsTimeout);
         }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern int _WaitForFullGCApproach(int millisecondsTimeout);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern int _WaitForFullGCComplete(int millisecondsTimeout);
 
         /// <summary>
         /// Cancels an outstanding full GC notification.
@@ -282,11 +306,14 @@ namespace System
         /// with concurrent GC enabled</exception>
         public static void CancelFullGCNotification()
         {
-            if (!RuntimeImports.RhCancelFullGCNotification())
+            if (!_CancelFullGCNotification())
             {
                 throw new InvalidOperationException(SR.InvalidOperation_NotWithConcurrentGC);
             }
         }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool _CancelFullGCNotification();
 
         /// <summary>
         /// Attempts to disallow garbage collection during execution of a critical path.
@@ -326,7 +353,7 @@ namespace System
                 pWorkItem->action = new GCHandle<Action>(callback);
                 pWorkItem->callback = &Callback;
 
-                EnableNoGCRegionCallbackStatus status = (EnableNoGCRegionCallbackStatus)RuntimeImports.RhEnableNoGCRegionCallback(pWorkItem, totalSize);
+                EnableNoGCRegionCallbackStatus status = (EnableNoGCRegionCallbackStatus)_EnableNoGCRegionCallback(pWorkItem, totalSize);
                 if (status != EnableNoGCRegionCallbackStatus.Success)
                 {
                     switch (status)
@@ -363,6 +390,9 @@ namespace System
                 NativeMemory.Free(pWorkItem);
             }
         }
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_EnableNoGCRegionCallback")]
+        private static unsafe partial int _EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, long totalSize);
 
         /// <summary>
         /// Attempts to disallow garbage collection during execution of a critical path.
@@ -427,7 +457,7 @@ namespace System
             }
 
             StartNoGCRegionStatus status =
-                (StartNoGCRegionStatus)RuntimeImports.RhStartNoGCRegion(
+                (StartNoGCRegionStatus)_StartNoGCRegion(
                     totalSize,
                     hasLohSize ? Interop.BOOL.TRUE : Interop.BOOL.FALSE,
                     lohSize,
@@ -446,6 +476,11 @@ namespace System
             return true;
         }
 
+        // Enters a no GC region, possibly doing a blocking GC if there
+        // is not enough memory available to satisfy the caller's request.
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_StartNoGCRegion")]
+        private static partial int _StartNoGCRegion(long totalSize, Interop.BOOL hasLohSize, long lohSize, Interop.BOOL disallowFullBlockingGC);
+
         /// <summary>
         /// Exits the current no GC region.
         /// </summary>
@@ -455,7 +490,7 @@ namespace System
         /// exceeding the amount given to <see cref="TryStartNoGCRegion(long)"/></exception>
         public static void EndNoGCRegion()
         {
-            EndNoGCRegionStatus status = (EndNoGCRegionStatus)RuntimeImports.RhEndNoGCRegion();
+            EndNoGCRegionStatus status = (EndNoGCRegionStatus)_EndNoGCRegion();
             if (status == EndNoGCRegionStatus.NotInProgress)
             {
                 throw new InvalidOperationException(
@@ -473,25 +508,40 @@ namespace System
             }
         }
 
+        // Exits a no GC region, possibly doing a GC to clean up the garbage that the caller allocated.
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_EndNoGCRegion")]
+        private static partial int _EndNoGCRegion();
+
         // Block until the next finalization pass is complete.
         public static void WaitForPendingFinalizers()
         {
-            RuntimeImports.RhWaitForPendingFinalizers(Thread.ReentrantWaitsEnabled);
+            _WaitForPendingFinalizers(Thread.ReentrantWaitsEnabled);
         }
+
+        // Wait for all pending finalizers. This must be a p/invoke to avoid starving the GC.
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForPendingFinalizers")]
+        private static partial void _WaitForPendingFinalizers([MarshalAs(UnmanagedType.Bool)] bool allowReentrantWait);
 
         public static void SuppressFinalize(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
-            RuntimeImports.RhSuppressFinalize(obj);
+            SuppressFinalizeInternal(obj);
         }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SuppressFinalizeInternal(object obj);
 
         public static void ReRegisterForFinalize(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
-            RuntimeImports.RhReRegisterForFinalize(obj);
+            if (!_ReRegisterForFinalize(obj))
+                throw new OutOfMemoryException();
         }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool _ReRegisterForFinalize(object obj);
 
         [Intrinsic]
         [MethodImplAttribute(MethodImplOptions.NoInlining)] // disable optimizations
@@ -503,23 +553,47 @@ namespace System
         //
         public static int MaxGeneration
         {
-            get { return RuntimeImports.RhGetMaxGcGeneration(); }
+            get { return GetMaxGeneration(); }
         }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern int GetMaxGeneration();
 
         public static int CollectionCount(int generation)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(generation);
 
-            return RuntimeImports.RhGetGcCollectionCount(generation, false);
+            return _CollectionCount(generation, false);
         }
 
-        private static long GetCurrentObjSize() => RuntimeImports.RhGetCurrentObjSize();
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern int _CollectionCount(int generation, bool getSpecialGCCount);
 
-        private static long GetGCNow() => RuntimeImports.RhGetGCNow();
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern long GetCurrentObjSize();
 
-        private static long GetLastGCStartTime() => RuntimeImports.RhGetLastGCStartTime(2);
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern long GetGCNow();
 
-        private static long GetLastGCDuration() => RuntimeImports.RhGetLastGCDuration(2);
+        private static long GetLastGCStartTime() => GetLastGCStartTime(2);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern long GetLastGCStartTime(int generation);
+
+        private static long GetLastGCDuration() => GetLastGCDuration(2);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern long GetLastGCDuration(int generation);
+
+        private enum GCConfigurationType
+        {
+            Int64,
+            StringUtf8,
+            Boolean
+        }
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_EnumerateConfigurationValues")]
+        private static unsafe partial void _EnumerateConfigurationValues(void* configurationContext, delegate* unmanaged<void*, byte*, byte*, GCConfigurationType, long, void> callback);
 
         internal struct GCConfigurationContext
         {
@@ -527,7 +601,7 @@ namespace System
         }
 
         [UnmanagedCallersOnly]
-        private static unsafe void ConfigCallback(void* configurationContext, byte* name, byte* publicKey, RuntimeImports.GCConfigurationType type, long data)
+        private static unsafe void ConfigCallback(void* configurationContext, byte* name, byte* publicKey, GCConfigurationType type, long data)
         {
             // If the public key is null, it means that the corresponding configuration isn't publicly available
             // and therefore, we shouldn't add it to the configuration dictionary to return to the user.
@@ -546,18 +620,18 @@ namespace System
             string nameAsString = Utf8StringMarshaller.ConvertToManaged(name)!;
             switch (type)
             {
-                case RuntimeImports.GCConfigurationType.Int64:
+                case GCConfigurationType.Int64:
                     configurationDictionary[nameAsString] = data;
                     break;
 
-                case RuntimeImports.GCConfigurationType.StringUtf8:
+                case GCConfigurationType.StringUtf8:
                     {
                         string? dataAsString = Utf8StringMarshaller.ConvertToManaged((byte*)data);
                         configurationDictionary[nameAsString] = dataAsString ?? string.Empty;
                         break;
                     }
 
-                case RuntimeImports.GCConfigurationType.Boolean:
+                case GCConfigurationType.Boolean:
                     configurationDictionary![nameAsString] = data != 0;
                     break;
             }
@@ -575,13 +649,13 @@ namespace System
                 Configurations = new Dictionary<string, object>()
             };
 
-            RuntimeImports.RhEnumerateConfigurationValues(&context, &ConfigCallback);
+            _EnumerateConfigurationValues(&context, &ConfigCallback);
             return context.Configurations!;
         }
 
         public static long GetTotalMemory(bool forceFullCollection)
         {
-            long size = RuntimeImports.RhGetGcTotalMemory();
+            long size = GetTotalMemory();
 
             if (forceFullCollection)
             {
@@ -599,7 +673,7 @@ namespace System
                     GC.WaitForPendingFinalizers();
                     GC.Collect();
 
-                    long newSize = RuntimeImports.RhGetGcTotalMemory();
+                    long newSize = GetTotalMemory();
                     diff = (newSize - size) * 100 / size;
                     size = newSize;
                 }
@@ -608,6 +682,9 @@ namespace System
 
             return size;
         }
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetTotalMemory")]
+        private static partial long GetTotalMemory();
 
         private static unsafe IntPtr _RegisterFrozenSegment(IntPtr sectionAddress, IntPtr sectionSize)
         {
@@ -619,15 +696,19 @@ namespace System
             RuntimeImports.RhUnregisterFrozenSegment(segmentHandle);
         }
 
-        public static long GetAllocatedBytesForCurrentThread()
-        {
-            return RuntimeImports.RhGetAllocatedBytesForCurrentThread();
-        }
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern long GetAllocatedBytesForCurrentThread();
 
         public static long GetTotalAllocatedBytes(bool precise = false)
         {
-            return precise ? RuntimeImports.RhGetTotalAllocatedBytesPrecise() : RuntimeImports.RhGetTotalAllocatedBytes();
+            return precise ? GetTotalAllocatedBytesPrecise() : GetTotalAllocatedBytesApproximate();
         }
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetTotalAllocatedBytesPrecise")]
+        private static partial long GetTotalAllocatedBytesPrecise();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern long GetTotalAllocatedBytesApproximate();
 
         /// <summary>Gets garbage collection memory information.</summary>
         /// <returns>An object that contains information about the garbage collector's memory usage.</returns>
@@ -653,14 +734,15 @@ namespace System
         private static GCMemoryInfo GetGCMemoryInfoUnchecked(GCKind kind)
         {
             var data = new GCMemoryInfoData();
-            RuntimeImports.RhGetMemoryInfo(ref data.GetRawData(), kind);
+            GetMemoryInfo(ref data.GetRawData(), kind);
             return new GCMemoryInfo(data);
         }
 
-        internal static ulong GetSegmentSize()
-        {
-            return RuntimeImports.RhGetGCSegmentSize();
-        }
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void GetMemoryInfo(ref byte info, GCKind kind);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern ulong GetSegmentSize();
 
         /// <summary>
         /// Allocate an array while skipping zero-initialization if possible.
@@ -737,8 +819,11 @@ namespace System
 
         public static TimeSpan GetTotalPauseDuration()
         {
-            return new TimeSpan(RuntimeImports.RhGetTotalPauseDuration());
+            return new TimeSpan(_GetTotalPauseDuration());
         }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern long _GetTotalPauseDuration();
 
         public static void RefreshMemoryLimit()
         {
@@ -750,7 +835,7 @@ namespace System
             ulong heapHardLimitSOHPercent = (AppContext.GetData("GCHeapHardLimitSOHPercent") as ulong?) ?? ulong.MaxValue;
             ulong heapHardLimitLOHPercent = (AppContext.GetData("GCHeapHardLimitLOHPercent") as ulong?) ?? ulong.MaxValue;
             ulong heapHardLimitPOHPercent = (AppContext.GetData("GCHeapHardLimitPOHPercent") as ulong?) ?? ulong.MaxValue;
-            RuntimeImports.GCHeapHardLimitInfo heapHardLimitInfo = new RuntimeImports.GCHeapHardLimitInfo
+            GCHeapHardLimitInfo heapHardLimitInfo = new GCHeapHardLimitInfo
             {
                 HeapHardLimit = heapHardLimit,
                 HeapHardLimitPercent = heapHardLimitPercent,
@@ -761,7 +846,7 @@ namespace System
                 HeapHardLimitLOHPercent = heapHardLimitLOHPercent,
                 HeapHardLimitPOHPercent = heapHardLimitPOHPercent,
             };
-            RefreshMemoryStatus status = (RefreshMemoryStatus)RuntimeImports.RhRefreshMemoryLimit(heapHardLimitInfo);
+            RefreshMemoryStatus status = (RefreshMemoryStatus)_RefreshMemoryLimit(heapHardLimitInfo);
             switch (status)
             {
                 case RefreshMemoryStatus.HardLimitTooLow:
@@ -772,9 +857,22 @@ namespace System
             Debug.Assert(status == RefreshMemoryStatus.Succeeded);
         }
 
-        internal static long GetGenerationBudget(int generation)
+        private struct GCHeapHardLimitInfo
         {
-            return RuntimeImports.RhGetGenerationBudget(generation);
+            internal ulong HeapHardLimit;
+            internal ulong HeapHardLimitPercent;
+            internal ulong HeapHardLimitSOH;
+            internal ulong HeapHardLimitLOH;
+            internal ulong HeapHardLimitPOH;
+            internal ulong HeapHardLimitSOHPercent;
+            internal ulong HeapHardLimitLOHPercent;
+            internal ulong HeapHardLimitPOHPercent;
         }
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RefreshMemoryLimit")]
+        private static partial int _RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo);
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetGenerationBudget")]
+        internal static partial long GetGenerationBudget(int generation);
     }
 }

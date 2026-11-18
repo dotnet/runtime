@@ -113,7 +113,7 @@ void MethodTable::InitializeAsGcFreeType()
     m_uBaseSize = sizeof(Array) + SYNC_BLOCK_SKEW;
 }
 
-EXTERN_C void QCALLTYPE RhCollect(uint32_t uGeneration, uint32_t uMode, UInt32_BOOL lowMemoryP)
+EXTERN_C void QCALLTYPE GC_Collect(uint32_t uGeneration, uint32_t uMode, UInt32_BOOL lowMemoryP)
 {
     // This must be called via p/invoke rather than RuntimeImport to make the stack crawlable.
 
@@ -128,7 +128,7 @@ EXTERN_C void QCALLTYPE RhCollect(uint32_t uGeneration, uint32_t uMode, UInt32_B
     pCurThread->EnablePreemptiveMode();
 }
 
-EXTERN_C int64_t QCALLTYPE RhGetGcTotalMemory()
+EXTERN_C int64_t QCALLTYPE GC_GetTotalMemory()
 {
     // This must be called via p/invoke rather than RuntimeImport to make the stack crawlable.
 
@@ -144,7 +144,7 @@ EXTERN_C int64_t QCALLTYPE RhGetGcTotalMemory()
     return ret;
 }
 
-EXTERN_C int32_t QCALLTYPE RhStartNoGCRegion(int64_t totalSize, UInt32_BOOL hasLohSize, int64_t lohSize, UInt32_BOOL disallowFullBlockingGC)
+EXTERN_C int32_t QCALLTYPE GC_StartNoGCRegion(int64_t totalSize, UInt32_BOOL hasLohSize, int64_t lohSize, UInt32_BOOL disallowFullBlockingGC)
 {
     Thread *pCurThread = ThreadStore::GetCurrentThread();
     ASSERT(!pCurThread->IsCurrentThreadInCooperativeMode());
@@ -159,14 +159,14 @@ EXTERN_C int32_t QCALLTYPE RhStartNoGCRegion(int64_t totalSize, UInt32_BOOL hasL
     return result;
 }
 
-EXTERN_C int32_t QCALLTYPE RhEndNoGCRegion()
+EXTERN_C int32_t QCALLTYPE GC_EndNoGCRegion()
 {
     ASSERT(!ThreadStore::GetCurrentThread()->IsCurrentThreadInCooperativeMode());
 
     return GCHeapUtilities::GetGCHeap()->EndNoGCRegion();
 }
 
-FCIMPL1(void, RhSuppressFinalize, OBJECTREF refObj)
+FCIMPL1(void, GC_SuppressFinalizeInternal, OBJECTREF refObj)
 {
     if (!refObj->GetMethodTable()->HasFinalizer())
         return;
@@ -174,7 +174,7 @@ FCIMPL1(void, RhSuppressFinalize, OBJECTREF refObj)
 }
 FCIMPLEND
 
-FCIMPL1(FC_BOOL_RET, RhReRegisterForFinalize, OBJECTREF refObj)
+FCIMPL1(FC_BOOL_RET, GC__ReRegisterForFinalize, OBJECTREF refObj)
 {
     if (!refObj->GetMethodTable()->HasFinalizer())
         FC_RETURN_BOOL(true);
@@ -182,43 +182,43 @@ FCIMPL1(FC_BOOL_RET, RhReRegisterForFinalize, OBJECTREF refObj)
 }
 FCIMPLEND
 
-FCIMPL0(int32_t, RhGetMaxGcGeneration)
+FCIMPL0(int32_t, GC_GetMaxGeneration)
 {
     return GCHeapUtilities::GetGCHeap()->GetMaxGeneration();
 }
 FCIMPLEND
 
-FCIMPL2(int32_t, RhGetGcCollectionCount, int32_t generation, FC_BOOL_ARG getSpecialGCCount)
+FCIMPL2(int32_t, GC__CollectionCount, int32_t generation, FC_BOOL_ARG getSpecialGCCount)
 {
     return GCHeapUtilities::GetGCHeap()->CollectionCount(generation, FC_ACCESS_BOOL(getSpecialGCCount));
 }
 FCIMPLEND
 
-FCIMPL1(int32_t, RhGetGeneration, OBJECTREF obj)
+FCIMPL1(int32_t, GC_GetGenerationInternal, OBJECTREF obj)
 {
     return GCHeapUtilities::GetGCHeap()->WhichGeneration(obj);
 }
 FCIMPLEND
 
-FCIMPL1(uint64_t, RhGetGenerationSize, int32_t gen)
+FCIMPL1(uint64_t, GC_GetGenerationSize, int32_t gen)
 {
     return static_cast<uint64_t>(GCHeapUtilities::GetGCHeap()->GetLastGCGenerationSize(gen));
 }
 FCIMPLEND
 
-FCIMPL0(int32_t, RhGetLastGCPercentTimeInGC)
+FCIMPL0(int32_t, GC_GetLastGCPercentTimeInGC)
 {
     return GCHeapUtilities::GetGCHeap()->GetLastGCPercentTimeInGC();
 }
 FCIMPLEND
 
-FCIMPL0(int32_t, RhGetGcLatencyMode)
+FCIMPL0(int32_t, GCSettings_GetGCLatencyMode)
 {
     return GCHeapUtilities::GetGCHeap()->GetGcLatencyMode();
 }
 FCIMPLEND
 
-FCIMPL1(int32_t, RhSetGcLatencyMode, int32_t newLatencyMode)
+FCIMPL1(int32_t, GCSettings_SetGCLatencyMode, int32_t newLatencyMode)
 {
     return GCHeapUtilities::GetGCHeap()->SetGcLatencyMode(newLatencyMode);
 }
@@ -230,7 +230,7 @@ FCIMPL1(FC_BOOL_RET, RhIsPromoted, OBJECTREF obj)
 }
 FCIMPLEND
 
-FCIMPL0(FC_BOOL_RET, RhIsServerGc)
+FCIMPL0(FC_BOOL_RET, GCSettings_IsServerGCInternal)
 {
     FC_RETURN_BOOL(GCHeapUtilities::IsServerHeap());
 }
@@ -256,43 +256,43 @@ FCIMPL1(FC_BOOL_RET, RhRegisterObjectiveCMarshalBeginEndCallback, void * pCallba
 FCIMPLEND
 #endif
 
-FCIMPL0(int32_t, RhGetLohCompactionMode)
+FCIMPL0(int32_t, GCSettings_GetLOHCompactionMode)
 {
     return GCHeapUtilities::GetGCHeap()->GetLOHCompactionMode();
 }
 FCIMPLEND
 
-FCIMPL1(void, RhSetLohCompactionMode, int32_t newLohCompactionMode)
+FCIMPL1(void, GCSettings_SetLOHCompactionMode, int32_t newLohCompactionMode)
 {
     GCHeapUtilities::GetGCHeap()->SetLOHCompactionMode(newLohCompactionMode);
 }
 FCIMPLEND
 
-FCIMPL0(int64_t, RhGetCurrentObjSize)
+FCIMPL0(int64_t, GC_GetCurrentObjSize)
 {
     return GCHeapUtilities::GetGCHeap()->GetCurrentObjSize();
 }
 FCIMPLEND
 
-FCIMPL0(int64_t, RhGetGCNow)
+FCIMPL0(int64_t, GC_GetGCNow)
 {
     return GCHeapUtilities::GetGCHeap()->GetNow();
 }
 FCIMPLEND
 
-FCIMPL1(int64_t, RhGetLastGCStartTime, int32_t generation)
+FCIMPL1(int64_t, GC_GetLastGCStartTime, int32_t generation)
 {
     return GCHeapUtilities::GetGCHeap()->GetLastGCStartTime(generation);
 }
 FCIMPLEND
 
-FCIMPL1(int64_t, RhGetLastGCDuration, int32_t generation)
+FCIMPL1(int64_t, GC_GetLastGCDuration, int32_t generation)
 {
     return GCHeapUtilities::GetGCHeap()->GetLastGCDuration(generation);
 }
 FCIMPLEND
 
-FCIMPL2(FC_BOOL_RET, RhRegisterForFullGCNotification, int32_t maxGenerationThreshold, int32_t largeObjectHeapThreshold)
+FCIMPL2(FC_BOOL_RET, GC__RegisterForFullGCNotification, int32_t maxGenerationThreshold, int32_t largeObjectHeapThreshold)
 {
     ASSERT(maxGenerationThreshold >= 1 && maxGenerationThreshold <= 99);
     ASSERT(largeObjectHeapThreshold >= 1 && largeObjectHeapThreshold <= 99);
@@ -300,13 +300,13 @@ FCIMPL2(FC_BOOL_RET, RhRegisterForFullGCNotification, int32_t maxGenerationThres
 }
 FCIMPLEND
 
-FCIMPL0(FC_BOOL_RET, RhCancelFullGCNotification)
+FCIMPL0(FC_BOOL_RET, GC__CancelFullGCNotification)
 {
     FC_RETURN_BOOL(GCHeapUtilities::GetGCHeap()->CancelFullGCNotification());
 }
 FCIMPLEND
 
-FCIMPL1(int32_t, RhWaitForFullGCApproach, int32_t millisecondsTimeout)
+FCIMPL1(int32_t, GC__WaitForFullGCApproach, int32_t millisecondsTimeout)
 {
     ASSERT(millisecondsTimeout >= -1);
     ASSERT(ThreadStore::GetCurrentThread()->IsCurrentThreadInCooperativeMode());
@@ -316,7 +316,7 @@ FCIMPL1(int32_t, RhWaitForFullGCApproach, int32_t millisecondsTimeout)
 }
 FCIMPLEND
 
-FCIMPL1(int32_t, RhWaitForFullGCComplete, int32_t millisecondsTimeout)
+FCIMPL1(int32_t, GC__WaitForFullGCComplete, int32_t millisecondsTimeout)
 {
     ASSERT(millisecondsTimeout >= -1);
     ASSERT(ThreadStore::GetCurrentThread()->IsCurrentThreadInCooperativeMode());
@@ -326,7 +326,7 @@ FCIMPL1(int32_t, RhWaitForFullGCComplete, int32_t millisecondsTimeout)
 }
 FCIMPLEND
 
-FCIMPL0(int64_t, RhGetGCSegmentSize)
+FCIMPL0(int64_t, GC_GetSegmentSize)
 {
     size_t first = GCHeapUtilities::GetGCHeap()->GetValidSegmentSize(true);
     size_t second = GCHeapUtilities::GetGCHeap()->GetValidSegmentSize(false);
@@ -335,7 +335,7 @@ FCIMPL0(int64_t, RhGetGCSegmentSize)
 }
 FCIMPLEND
 
-FCIMPL0(int64_t, RhGetAllocatedBytesForCurrentThread)
+FCIMPL0(int64_t, GC_GetAllocatedBytesForCurrentThread)
 {
     Thread *pThread = ThreadStore::GetCurrentThread();
     gc_alloc_context *ac = pThread->GetAllocContext();
@@ -373,7 +373,7 @@ public:
     uint64_t pauseDurations[2];
 };
 
-FCIMPL2(void, RhGetMemoryInfo, RH_GH_MEMORY_INFO* pData, int kind)
+FCIMPL2(void, GC_GetMemoryInfo, RH_GH_MEMORY_INFO* pData, int kind)
 {
     uint64_t* genInfoRaw = (uint64_t*)&(pData->generationInfo[0]);
     uint64_t* pauseInfoRaw = (uint64_t*)&(pData->pauseDurations[0]);
@@ -410,7 +410,7 @@ MethodTable* GetLastAllocEEType()
     return tls_pLastAllocationEEType;
 }
 
-FCIMPL0(int64_t, RhGetTotalAllocatedBytes)
+FCIMPL0(int64_t, GC_GetTotalAllocatedBytesApproximate)
 {
     uint64_t allocated_bytes = GCHeapUtilities::GetGCHeap()->GetTotalAllocatedBytes() - Thread::GetDeadThreadsNonAllocBytes();
 
@@ -431,7 +431,7 @@ FCIMPL0(int64_t, RhGetTotalAllocatedBytes)
 }
 FCIMPLEND
 
-EXTERN_C void QCALLTYPE RhEnumerateConfigurationValues(void* configurationContext, ConfigurationValueFunc callback)
+EXTERN_C void QCALLTYPE GC_EnumerateConfigurationValues(void* configurationContext, ConfigurationValueFunc callback)
 {
     IGCHeap* pHeap = GCHeapUtilities::GetGCHeap();
     pHeap->EnumerateConfigurationValues(configurationContext, callback);
@@ -440,7 +440,7 @@ EXTERN_C void QCALLTYPE RhEnumerateConfigurationValues(void* configurationContex
 GCHeapHardLimitInfo g_gcHeapHardLimitInfo;
 bool g_gcHeapHardLimitInfoSpecified = false;
 
-EXTERN_C int QCALLTYPE RhRefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo)
+EXTERN_C int QCALLTYPE GC_RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo)
 {
     IGCHeap* pHeap = GCHeapUtilities::GetGCHeap();
     g_gcHeapHardLimitInfo = heapHardLimitInfo;
@@ -448,19 +448,19 @@ EXTERN_C int QCALLTYPE RhRefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInf
     return pHeap->RefreshMemoryLimit();
 }
 
-EXTERN_C uint64_t QCALLTYPE RhGetGenerationBudget(int generation)
+EXTERN_C uint64_t QCALLTYPE GC_GetGenerationBudget(int generation)
 {
     IGCHeap* pHeap = GCHeapUtilities::GetGCHeap();
     return pHeap->GetGenerationBudget(generation);
 }
 
-EXTERN_C enable_no_gc_region_callback_status QCALLTYPE RhEnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* pCallback, int64_t totalSize)
+EXTERN_C enable_no_gc_region_callback_status QCALLTYPE GC_EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* pCallback, int64_t totalSize)
 {
     IGCHeap* pHeap = GCHeapUtilities::GetGCHeap();
     return pHeap->EnableNoGCRegionCallback(pCallback, totalSize);
 }
 
-EXTERN_C int64_t QCALLTYPE RhGetTotalAllocatedBytesPrecise()
+EXTERN_C int64_t QCALLTYPE GC_GetTotalAllocatedBytesPrecise()
 {
     int64_t allocated;
 
@@ -716,13 +716,13 @@ EXTERN_C void QCALLTYPE RhAllocateNewObject(MethodTable* pEEType, uint32_t flags
     pThread->EnablePreemptiveMode();
 }
 
-FCIMPL0(int64_t, RhGetTotalPauseDuration)
+FCIMPL0(int64_t, GC__GetTotalPauseDuration)
 {
     return GCHeapUtilities::GetGCHeap()->GetTotalPauseDuration();
 }
 FCIMPLEND
 
-FCIMPL1(void, RhRegisterForGCReporting, GCFrameRegistration* pRegistration)
+FCIMPL1(void, GCFrameRegistration_RegisterForGCReporting, GCFrameRegistration* pRegistration)
 {
     Thread* pThread = ThreadStore::GetCurrentThread();
 
@@ -733,7 +733,7 @@ FCIMPL1(void, RhRegisterForGCReporting, GCFrameRegistration* pRegistration)
 }
 FCIMPLEND
 
-FCIMPL1(void, RhUnregisterForGCReporting, GCFrameRegistration* pRegistration)
+FCIMPL1(void, GCFrameRegistration_UnregisterForGCReporting, GCFrameRegistration* pRegistration)
 {
     Thread* pThread = pRegistration->m_pThread;
     if (pThread == NULL)

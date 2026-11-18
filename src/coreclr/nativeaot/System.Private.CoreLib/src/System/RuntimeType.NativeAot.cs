@@ -33,7 +33,7 @@ namespace System
         internal RuntimeType(RuntimeTypeInfo runtimeTypeInfo)
         {
             // This needs to be a strong handle to prevent the type from being collected and re-created that would end up leaking the handle.
-            _runtimeTypeInfoHandle = RuntimeImports.RhHandleAlloc(runtimeTypeInfo, GCHandleType.Normal);
+            _runtimeTypeInfoHandle = GCHandle.InternalAlloc(runtimeTypeInfo, GCHandleType.Normal);
         }
 
         internal void DangerousSetUnderlyingEEType(MethodTable* pEEType)
@@ -44,7 +44,7 @@ namespace System
 
         internal void Free()
         {
-            RuntimeImports.RhHandleFree(_runtimeTypeInfoHandle);
+            GCHandle.InternalFree(_runtimeTypeInfoHandle);
         }
 
         internal MethodTable* ToMethodTableMayBeNull() => _pUnderlyingEEType;
@@ -55,7 +55,7 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle != default)
             {
-                object? runtimeTypeInfo = RuntimeImports.RhHandleGet(handle);
+                object? runtimeTypeInfo = GCHandle.InternalGet(handle);
                 if (runtimeTypeInfo != null)
                 {
                     return Unsafe.As<RuntimeTypeInfo>(runtimeTypeInfo);
@@ -75,13 +75,13 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle == default)
             {
-                IntPtr tempHandle = RuntimeImports.RhHandleAlloc(runtimeTypeInfo, GCHandleType.Weak);
+                IntPtr tempHandle = GCHandle.InternalAlloc(runtimeTypeInfo, GCHandleType.Weak);
                 if (Interlocked.CompareExchange(ref _runtimeTypeInfoHandle, tempHandle, default) != default)
-                    RuntimeImports.RhHandleFree(tempHandle);
+                    GCHandle.InternalFree(tempHandle);
             }
             else
             {
-                RuntimeImports.RhHandleSet(handle, runtimeTypeInfo);
+                GCHandle.InternalSet(handle, runtimeTypeInfo);
             }
 
             return runtimeTypeInfo;

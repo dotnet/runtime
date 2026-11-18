@@ -703,12 +703,12 @@ namespace Internal.Runtime.Augments
 
         public static IntPtr RhHandleAlloc(object value, GCHandleType type)
         {
-            return RuntimeImports.RhHandleAlloc(value, type);
+            return GCHandle.InternalAlloc(value, type);
         }
 
         public static void RhHandleFree(IntPtr handle)
         {
-            RuntimeImports.RhHandleFree(handle);
+            GCHandle.InternalFree(handle);
         }
 
         public static void ThrowTypeLoadExceptionWithArgument(ExceptionStringID id, string className, string typeName, string messageArg)

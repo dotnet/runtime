@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
@@ -308,12 +308,12 @@ namespace System.Runtime.InteropServices
             IntPtr handle = _pHandles[_freeIndex];
             if (handle != default)
             {
-                RuntimeImports.RhHandleSet(handle, target);
-                RuntimeImports.RhHandleSetDependentSecondary(handle, dependent);
+                GCHandle.InternalSet(handle, target);
+                DependentHandle.InternalSetDependent(handle, dependent);
             }
             else
             {
-                _pHandles[_freeIndex] = RuntimeImports.RhpHandleAllocDependent(target, dependent);
+                _pHandles[_freeIndex] = DependentHandle._InternalAlloc(target, dependent);
                 if (_pHandles[_freeIndex] == default)
                 {
                     return false;
@@ -363,8 +363,8 @@ namespace System.Runtime.InteropServices
                 IntPtr handle = _pHandles[index];
                 if (handle != default)
                 {
-                    RuntimeImports.RhHandleSet(handle, null);
-                    RuntimeImports.RhHandleSetDependentSecondary(handle, null);
+                    GCHandle.InternalSet(handle, null);
+                    DependentHandle.InternalSetDependent(handle, null);
                 }
             }
 
@@ -381,7 +381,7 @@ namespace System.Runtime.InteropServices
             {
                 if (_pHandles[index] != default)
                 {
-                    RuntimeImports.RhHandleFree(_pHandles[index]);
+                    GCHandle.InternalFree(_pHandles[index]);
                     // Assign them back to null in case the reallocation fails
                     _pHandles[index] = default;
                 }

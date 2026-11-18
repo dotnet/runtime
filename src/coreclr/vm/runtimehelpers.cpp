@@ -168,7 +168,6 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(ComWeakRefToObject)
 #endif // FEATURE_COMINTEROP
 #ifdef FEATURE_COMWRAPPERS
-    DllImportEntry(ComWrappers_AllocateRefCountedHandle)
     DllImportEntry(ComWrappers_GetIReferenceTrackerTargetVftbl)
     DllImportEntry(ComWrappers_GetIUnknownImpl)
     DllImportEntry(ComWrappers_GetTaggedImpl)
@@ -547,7 +546,6 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(NativeRuntimeEventSource_LogWaitHandleWaitStop)
 #endif // FEATURE_PERFTRACING
 #ifdef FEATURE_OBJCMARSHAL
-    DllImportEntry(ObjCMarshal_AllocateReferenceTrackingHandle)
     DllImportEntry(ObjCMarshal_TryInitializeReferenceTracker)
     DllImportEntry(ObjCMarshal_TrySetGlobalMessageSendCallback)
 #endif // FEATURE_OBJCMARSHAL
