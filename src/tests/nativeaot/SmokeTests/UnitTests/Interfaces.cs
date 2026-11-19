@@ -64,6 +64,7 @@ public class Interfaces
         TestSimpleGeneric.Run();
         TestDefaultDynamicStaticNonGeneric.Run();
         TestDefaultDynamicStaticGeneric.Run();
+        TestStaticDefaultInterfaceContext.Run();
         TestDynamicStaticGenericVirtualMethods.Run();
         TestRuntime109496Regression.Run();
         TestRuntime113664Regression.Run();
@@ -1884,6 +1885,57 @@ public class Interfaces
 
             static Type GetAtom1() => typeof(Atom1);
             static Type GetAtom2() => typeof(Atom2);
+        }
+    }
+
+    class TestStaticDefaultInterfaceContext
+    {
+        public interface IOperation
+        {
+            static abstract Type Owner();
+        }
+
+        interface IUnused { }
+
+        interface IDefault<T> : IOperation
+        {
+            static Type IOperation.Owner() => typeof(T);
+        }
+
+        interface ITarget<A, B> : IUnused, IDefault<B> { }
+
+        class Seed : IOperation
+        {
+            public static Type Owner() => typeof(object);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static Type Call<T>() where T : class, IOperation => T.Owner();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static Type Callback<T>() where T : class, IOperation => ((Func<Type>)T.Owner)();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static Type Hide(Type type) => type;
+
+        static void Check(Type target, Type expected)
+        {
+            var call = typeof(TestStaticDefaultInterfaceContext).GetMethod(nameof(Call)).MakeGenericMethod(target);
+            var callback = typeof(TestStaticDefaultInterfaceContext).GetMethod(nameof(Callback)).MakeGenericMethod(target);
+            if ((Type)call.Invoke(null, null) != expected)
+                throw new Exception($"Wrong interface context for call on {target}");
+            if ((Type)callback.Invoke(null, null) != expected)
+                throw new Exception($"Wrong interface context for delegate on {target}");
+        }
+
+        public static void Run()
+        {
+            // Root the shared callers without directly referencing the default implementation.
+            if (Call<Seed>() != typeof(object) || Callback<Seed>() != typeof(object))
+                throw new Exception();
+
+            Check(Hide(typeof(ITarget<object, string>)), typeof(string));
+            Check(Hide(typeof(ITarget<string, object>)), typeof(object));
         }
     }
 

@@ -527,12 +527,22 @@ namespace ILCompiler.DependencyAnalysis
                                 implMethod = implMethod.InstantiateSignature(defType.Instantiation, Instantiation.Empty);
 
                                 MethodDesc defaultIntfMethod = implMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
-                                if (!isStaticInterfaceMethod && defaultIntfMethod.IsCanonicalMethod(CanonicalFormKind.Any))
+                                if (defaultIntfMethod.IsCanonicalMethod(CanonicalFormKind.Any))
                                 {
-                                    // Canonical instance default methods need to go through a thunk that adds the right generic context
-                                    defaultIntfMethod = factory.TypeSystemContext.GetDefaultInterfaceMethodImplementationThunk(defaultIntfMethod, defType.ConvertToCanonForm(CanonicalFormKind.Specific), providingInterfaceDefinitionType, out int providingInterfaceIndex);
+                                    int providingInterfaceIndex;
+                                    if (isStaticInterfaceMethod)
+                                    {
+                                        providingInterfaceIndex = Array.IndexOf(defTypeDefinitionRuntimeInterfaces, providingInterfaceDefinitionType);
+                                        Debug.Assert(providingInterfaceIndex >= 0 || providingInterfaceDefinitionType == defTypeDefinition.InstantiateAsOpen());
+                                    }
+                                    else
+                                    {
+                                        // Instance default methods use a thunk to supply the generic context.
+                                        defaultIntfMethod = factory.TypeSystemContext.GetDefaultInterfaceMethodImplementationThunk(defaultIntfMethod, defType.ConvertToCanonForm(CanonicalFormKind.Specific), providingInterfaceDefinitionType, out providingInterfaceIndex);
+                                    }
 
-                                    // The above thunk will index into interface list to find the right context. Make sure to keep all interfaces prior to this one
+                                    // Both the thunk and static dispatch index into the interface list.
+                                    // Keep the provider and preceding interfaces so the index remains valid.
                                     for (int i = 0; i <= providingInterfaceIndex; i++)
                                     {
                                         sink.Add(new CombinedDependencyListEntry(
