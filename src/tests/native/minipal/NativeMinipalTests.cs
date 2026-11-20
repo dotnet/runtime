@@ -8,6 +8,7 @@ public class NativeMinipalTests
 {
     [Theory]
     [InlineData("fileio")]
+    [InlineData("mountinfo")]
     [InlineData("utf8")]
     [InlineData("u16")]
     public static void RunSuite(string group)
