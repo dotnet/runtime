@@ -66,6 +66,7 @@ class Generics
         Test99198Regression.Run();
         Test102259Regression.Run();
         Test129093Regression.Run();
+        TestDeferredGvmCell.Run();
         Test104913Regression.Run();
         Test105397Regression.Run();
         Test105880Regression.Run();
@@ -4226,6 +4227,82 @@ class Generics
         public static void Run()
         {
             new Gen<object>();
+        }
+    }
+
+    class TestDeferredGvmCell
+    {
+        interface ISource<T> { int Read<U>(int arg); int Id { get; } }
+
+        class Source
+        {
+            public int Read<U>(int arg) => arg + 1;
+            public int Id => 1;
+        }
+
+        sealed class First<T> : Source, ISource<T> { }
+
+        sealed class Second<T> : ISource<T>
+        {
+            public int Read<U>(int arg) => arg + 2;
+            public int Id => 2;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int Known<T>(First<T> source, int arg)
+        {
+            ISource<T> receiver = source;
+            return receiver.Read<int>(arg);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int Unknown<T>(ISource<T> source, int arg) => source.Read<int>(arg);
+
+        // Wasm also uses a dispatch-cell lookup for non-generic interface methods.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int InterfaceCall<T>(ISource<T> source) => source.Id;
+
+        static int s_order;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static ISource<T> Receiver<T>(ISource<T> source) { s_order = 10 * s_order + 1; return source; }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int Argument() => s_order = 10 * s_order + 2;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int Effects<T>(ISource<T> source) => Receiver(source).Read<int>(Argument());
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static Func<int, int> Bind<T>(ISource<T> source) => source.Read<int>;
+
+        public static void Run()
+        {
+            var first = new First<string>();
+            if (Known(first, 40) != 41 || Unknown<string>(first, 40) != 41 ||
+                Unknown<string>(new Second<string>(), 40) != 42 ||
+                Known(new First<object>(), 10) != 11)
+                throw new Exception();
+
+            if (InterfaceCall<string>(first) != 1 || InterfaceCall<string>(new Second<string>()) != 2)
+                throw new Exception();
+            if (Bind<string>(first)(10) != 11 || Effects<string>(first) != 13 || s_order != 12)
+                throw new Exception();
+
+            s_order = 0;
+            try
+            {
+                Effects<string>(null);
+                throw new Exception();
+            }
+            catch (NullReferenceException) when (s_order == 12) { }
+
+            try
+            {
+                Known<string>(null, 0);
+                throw new Exception();
+            }
+            catch (NullReferenceException) { }
         }
     }
 

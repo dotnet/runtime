@@ -1569,7 +1569,9 @@ struct CORINFO_CALL_INFO
     bool                    exactContextNeedsRuntimeLookup; // Set if contextHandle is approx handle. Runtime lookup is required to get the exact handle.
 
     // If kind.CORINFO_VIRTUALCALL_STUB then stubLookup will be set.
-    // For CORINFO_CALL_CODE_POINTER, pass a runtime code-pointer lookup to prepareCallLookup.
+    // For CORINFO_CALL_CODE_POINTER or a CORINFO_VIRTUALCALL_LDVIRTFTN using a dispatch cell,
+    // codePointerLookup describes the target lookup.
+    // Pass runtime entry-point and dispatch-cell lookups to prepareCallLookup before materialization.
     union
     {
         CORINFO_LOOKUP      stubLookup;

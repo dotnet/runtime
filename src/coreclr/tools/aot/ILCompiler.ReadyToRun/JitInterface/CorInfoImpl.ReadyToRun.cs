@@ -2561,7 +2561,7 @@ namespace Internal.JitInterface
 
                 if (pResult->exactContextNeedsRuntimeLookup)
                 {
-                    ComputeRuntimeLookupForSharedGenericToken(DictionaryEntryKind.DispatchStubAddrSlot, ref pResolvedToken, null, originalMethod, HandleToObject(callerHandle), ref pResult->codePointerOrStubLookup);
+                    DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.DispatchCell, ObjectToHandle(originalMethod));
                 }
                 else
                 {
@@ -3240,6 +3240,7 @@ namespace Internal.JitInterface
             {
                 DeferredCallLookupKind.MethodEntry => DictionaryEntryKind.MethodEntrySlot,
                 DeferredCallLookupKind.ConstrainedMethodEntry => DictionaryEntryKind.ConstrainedMethodEntrySlot,
+                DeferredCallLookupKind.DispatchCell => DictionaryEntryKind.DispatchStubAddrSlot,
                 _ => throw new UnreachableException(),
             };
             MethodDesc method = (MethodDesc)HandleToObject(lookup.deferredLookup.data);

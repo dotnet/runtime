@@ -1566,12 +1566,7 @@ namespace Internal.JitInterface
 
                 if (_compilation.NeedsRuntimeLookup(ReadyToRunHelperId.DispatchCell, targetOfLookup))
                 {
-                    ComputeLookup(ref pResolvedToken,
-                        targetOfLookup,
-                        ReadyToRunHelperId.DispatchCell,
-                        HandleToObject(callerHandle),
-                        ref pResult->codePointerOrStubLookup);
-                    Debug.Assert(pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup);
+                    DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.DispatchCell, ObjectToHandle(targetOfLookup));
                 }
                 else
                 {
@@ -1603,12 +1598,8 @@ namespace Internal.JitInterface
 
                 if (pResult->exactContextNeedsRuntimeLookup)
                 {
-                    ComputeLookup(ref pResolvedToken,
-                        GetRuntimeDeterminedObjectForToken(ref pResolvedToken),
-                        ReadyToRunHelperId.DispatchCell,
-                        HandleToObject(callerHandle),
-                        ref pResult->codePointerOrStubLookup);
-                    Debug.Assert(pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup);
+                    object dispatchTarget = GetRuntimeDeterminedObjectForToken(ref pResolvedToken);
+                    DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.DispatchCell, (void*)ObjectToHandle(dispatchTarget));
                 }
                 else
                 {
@@ -1753,6 +1744,10 @@ namespace Internal.JitInterface
                             ReadyToRunHelperId.ConstrainedDirectCall, caller, ref lookup);
                         return;
                     }
+
+                case DeferredCallLookupKind.DispatchCell:
+                    ComputeLookup(ref token, HandleToObject(target), ReadyToRunHelperId.DispatchCell, caller, ref lookup);
+                    return;
 
                 default:
                     throw new UnreachableException();

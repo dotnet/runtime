@@ -1104,6 +1104,7 @@ namespace Internal.JitInterface
             InstantiationArgument = 1,
             MethodEntry,
             ConstrainedMethodEntry,
+            DispatchCell,
         }
 
         private static void DeferCallLookup(ref CORINFO_LOOKUP lookup, DeferredCallLookupKind kind, void* data)
@@ -1127,6 +1128,7 @@ namespace Internal.JitInterface
 
                 case DeferredCallLookupKind.MethodEntry:
                 case DeferredCallLookupKind.ConstrainedMethodEntry:
+                case DeferredCallLookupKind.DispatchCell:
                     PrepareCodePointerOrStubLookup(kind, ref resolvedToken, constrainedToken, HandleToObject(caller), ref lookup);
                     return;
 

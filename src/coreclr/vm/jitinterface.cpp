@@ -4922,6 +4922,7 @@ enum class DeferredCallLookupKind : int32_t
     InstantiationArgument = 1, // The context handle to embed.
     MethodEntry, // The method from the call token.
     ConstrainedMethodEntry,
+    DispatchCell,
 };
 
 static CORINFO_LOOKUP DeferredCallLookup(DeferredCallLookupKind kind, void* data)
@@ -5323,14 +5324,10 @@ void CEEInfo::getCallInfo(
         // We can't make stub calls when we need exact information
         // for interface calls from shared code.
 
-        if (pResult->exactContextNeedsRuntimeLookup && fIsStaticVirtualMethod)
+        if (pResult->exactContextNeedsRuntimeLookup)
         {
-            pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::ConstrainedMethodEntry, pMD);
-        }
-        else if (pResult->exactContextNeedsRuntimeLookup)
-        {
-            ComputeRuntimeLookupForSharedGenericToken(DispatchStubAddrSlot, pResolvedToken, pConstrainedResolvedToken,
-                                                       pMD, GetMethod(callerHandle), &pResult->stubLookup);
+            pResult->stubLookup = DeferredCallLookup(
+                fIsStaticVirtualMethod ? DeferredCallLookupKind::ConstrainedMethodEntry : DeferredCallLookupKind::DispatchCell, pMD);
         }
         else
         {
@@ -5624,6 +5621,10 @@ void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
 
     case DeferredCallLookupKind::ConstrainedMethodEntry:
         prepareMethodLookup(ConstrainedMethodEntrySlot);
+        break;
+
+    case DeferredCallLookupKind::DispatchCell:
+        prepareMethodLookup(DispatchStubAddrSlot);
         break;
 
     default:

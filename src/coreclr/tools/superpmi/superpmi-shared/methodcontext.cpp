@@ -1448,7 +1448,7 @@ void MethodContext::recGetCallInfo(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         value.contextHandle                  = CastHandle(pResult->contextHandle);
         value.exactContextNeedsRuntimeLookup = (DWORD)pResult->exactContextNeedsRuntimeLookup;
 
-        value.stubLookup = SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(&pResult->stubLookup, value.kind == CORINFO_CALL_CODE_POINTER);
+        value.stubLookup = SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(&pResult->stubLookup, /* runtimeLookupIsDeferred */ true);
 
         value.instParamLookup = SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(&pResult->instParamLookup, /* runtimeLookupIsDeferred */ true);
     }
@@ -1497,7 +1497,7 @@ void MethodContext::dmpGetCallInfo(const Agnostic_GetCallInfo& key, const Agnost
         value.contextHandle,
         value.exactContextNeedsRuntimeLookup,
         (bool)value.exactContextNeedsRuntimeLookup ? "true" : "false",
-        SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(value.stubLookup, value.kind == CORINFO_CALL_CODE_POINTER).c_str(),
+        SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(value.stubLookup, /* runtimeLookupIsDeferred */ true).c_str(),
         SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(value.instParamLookup, /* runtimeLookupIsDeferred */ true).c_str(),
         value.exceptionCode);
 }
@@ -1562,7 +1562,7 @@ void MethodContext::repGetCallInfo(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         pResult->nullInstanceCheck = (bool)value.nullInstanceCheck;
         pResult->contextHandle = (CORINFO_CONTEXT_HANDLE)value.contextHandle;
         pResult->exactContextNeedsRuntimeLookup = (bool)value.exactContextNeedsRuntimeLookup;
-        pResult->stubLookup = SpmiRecordsHelper::RestoreCORINFO_LOOKUP(value.stubLookup, value.kind == CORINFO_CALL_CODE_POINTER);
+        pResult->stubLookup = SpmiRecordsHelper::RestoreCORINFO_LOOKUP(value.stubLookup, /* runtimeLookupIsDeferred */ true);
 
         if (pResult->kind == CORINFO_VIRTUALCALL_STUB && !pResult->stubLookup.lookupKind.needsRuntimeLookup)
         {

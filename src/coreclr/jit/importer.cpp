@@ -1316,6 +1316,7 @@ GenTree* Compiler::impCallLookupToTree(CORINFO_RESOLVED_TOKEN* pResolvedToken,
 {
     if (lookup->lookupKind.needsRuntimeLookup)
     {
+        JITDUMP("Preparing deferred call lookup for token %08X\n", pResolvedToken->token);
         info.compCompHnd->prepareCallLookup(pResolvedToken, pConstrainedResolvedToken, info.compMethodHnd, lookup);
     }
     return impLookupToTree(lookup, handleFlags, compileTimeHandle);
@@ -2762,6 +2763,36 @@ bool Compiler::checkTailCallConstraint(OPCODE                  opcode,
     return true; // Yes, tailcall is legal
 }
 
+// Materialize the control expression for an indirect virtual call. The receiver
+// is passed both to the lookup helper and to the target, but evaluated once.
+bool Compiler::impMaterializeVirtualFunctionPointer(GenTreeCall*            call,
+                                                    CORINFO_RESOLVED_TOKEN* token,
+                                                    CORINFO_CALL_INFO*      callInfo)
+{
+    CallArg* thisArg  = call->gtArgs.GetThisArg();
+    GenTree* receiver = thisArg->GetNode();
+    GenTree* copy;
+    GenTree* lookupReceiver =
+        impCloneExpr(receiver, &copy, CHECK_SPILL_ALL, nullptr DEBUGARG("LDVIRTFTN this pointer"));
+    if ((lookupReceiver != receiver) && lookupReceiver->OperIsLocal() && lookupReceiver->TypeIs(TYP_REF))
+    {
+        unsigned lcl                 = lookupReceiver->AsLclVarCommon()->GetLclNum();
+        lvaGetDesc(lcl)->lvSingleDef = 1;
+        lvaSetClass(lcl, receiver);
+    }
+    thisArg->SetEarlyNode(copy);
+    GenTree* target = impImportLdvirtftn(lookupReceiver, token, callInfo);
+    if (target == nullptr)
+    {
+        assert(compDonotInline());
+        return false;
+    }
+    call->gtControlExpr = target;
+    call->gtCallMoreFlags &= ~GTF_CALL_M_PENDING_LDVIRTFTN;
+    call->gtFlags |= (target->gtFlags | copy->gtFlags) & GTF_ALL_EFFECT;
+    return !compDonotInline();
+}
+
 GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
                                       CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                       CORINFO_CALL_INFO*      pCallInfo)
@@ -2778,7 +2809,8 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
     // NativeAOT generic virtual method
     if ((pCallInfo->sig.sigInst.methInstCount != 0) && IsTargetAbi(CORINFO_NATIVEAOT_ABI))
     {
-        GenTree* dispatchCell = impLookupToTree(&pCallInfo->codePointerLookup, GTF_ICON_FTN_ADDR, pCallInfo->hMethod);
+        GenTree* dispatchCell = impCallLookupToTree(pResolvedToken, nullptr, &pCallInfo->codePointerLookup,
+                                                    GTF_ICON_FTN_ADDR, pCallInfo->hMethod);
         if (dispatchCell == nullptr)
         {
             assert(compDonotInline());
@@ -2791,7 +2823,8 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
 #ifdef TARGET_WASMARCH
     else if (IsNativeAot() && isInterface)
     {
-        GenTree* dispatchCell = impLookupToTree(&pCallInfo->codePointerLookup, GTF_ICON_GLOBAL_PTR, nullptr);
+        GenTree* dispatchCell =
+            impCallLookupToTree(pResolvedToken, nullptr, &pCallInfo->codePointerLookup, GTF_ICON_GLOBAL_PTR, nullptr);
         if (dispatchCell == nullptr)
         {
             assert(compDonotInline());
