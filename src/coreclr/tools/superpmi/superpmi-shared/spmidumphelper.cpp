@@ -72,7 +72,14 @@ std::string SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(const Agnostic_CORINFO_L
 {
     std::string kind = DumpAgnostic_CORINFO_LOOKUP_KIND(lookup.lookupKind);
     std::string lookupDescription;
-    if (lookup.lookupKind.needsRuntimeLookup)
+    if (lookup.lookupKind.needsRuntimeLookup && lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_DEFERRED)
+    {
+        char buffer[MAX_BUFFER_SIZE];
+        sprintf_s(buffer, MAX_BUFFER_SIZE, "deferred kind-%u data-%016" PRIX64,
+                  lookup.deferredLookup.kind, lookup.deferredLookup.data);
+        lookupDescription = buffer;
+    }
+    else if (lookup.lookupKind.needsRuntimeLookup)
     {
         lookupDescription = DumpAgnostic_CORINFO_RUNTIME_LOOKUP(lookup.runtimeLookup);
     }
