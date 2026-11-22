@@ -55,6 +55,80 @@ namespace ILCompiler.Metadata
             return rec;
         }
 
+        private bool ContainsStrippedType(Cts.TypeDesc type)
+        {
+            switch (type.Category)
+            {
+                case Cts.TypeFlags.SzArray:
+                case Cts.TypeFlags.Array:
+                case Cts.TypeFlags.ByRef:
+                case Cts.TypeFlags.Pointer:
+                    return ContainsStrippedType(((Cts.ParameterizedType)type).ParameterType);
+
+                case Cts.TypeFlags.FunctionPointer:
+                    {
+                        Cts.MethodSignature pointerSignature = ((Cts.FunctionPointerType)type).Signature;
+
+                        if (ContainsStrippedType(pointerSignature.ReturnType))
+                            return true;
+
+                        for (int i = 0; i < pointerSignature.Length; i++)
+                            if (ContainsStrippedType(pointerSignature[i]))
+                                return true;
+
+                        return false;
+                    }
+
+                case Cts.TypeFlags.SignatureTypeVariable:
+                case Cts.TypeFlags.SignatureMethodVariable:
+                    return false;
+
+                default:
+                    Debug.Assert(type.IsDefType);
+
+                    if (!type.IsTypeDefinition)
+                    {
+                        if (ContainsStrippedType(type.GetTypeDefinition()))
+                            return true;
+
+                        foreach (var arg in type.Instantiation)
+                            if (ContainsStrippedType(arg))
+                                return true;
+
+                        return false;
+                    }
+
+                    return type is Cts.MetadataType typeDef && _policy.IsStripped(typeDef);
+            }
+        }
+
+        public override MetadataRecord HandleTypeWithRealNames(Cts.TypeDesc type)
+        {
+            if (!ContainsStrippedType(type))
+                return HandleType(type);
+
+            if (type.IsDefType && type.IsTypeDefinition)
+                return HandleTypeReferenceWithRealNames((Cts.MetadataType)type);
+
+            var record = new TypeSpecification();
+            WriteTypeSignature(record.Blob, type, useRealNames: true);
+            return record;
+        }
+
+        // A reference with the names of the type and of the types that contain it. The record is not shared with the reference that
+        // HandleType creates, which uses a placeholder name for a type that is not available to reflection.
+        private TypeReference HandleTypeReferenceWithRealNames(Cts.MetadataType entity)
+        {
+            var record = new TypeReference { TypeName = HandleString(entity.GetName()) };
+
+            if (entity.ContainingType is Cts.MetadataType containingType)
+                record.NamespaceOrEnclosingType = HandleTypeReferenceWithRealNames(containingType);
+            else
+                record.NamespaceOrEnclosingType = HandleNamespaceReference(entity.Module, entity.GetNamespace());
+
+            return record;
+        }
+
         private void InitializeTypeSpecification(Cts.TypeDesc entity, TypeSpecification record)
         {
             WriteTypeSignature(record.Blob, entity);
@@ -103,6 +177,17 @@ namespace ILCompiler.Metadata
         private void InitializeTypeRef(Cts.MetadataType entity, TypeReference record)
         {
             Debug.Assert(entity.IsTypeDefinition);
+
+            if (_policy.IsStripped(entity))
+            {
+                // The type is blocked from reflection: its name is not part of the metadata. The references to these types are told
+                // apart (generic methods are identified by their signature), but the names are not meaningful. The hash code of the type
+                // is how the runtime finds its MethodTable in the type map (when the type has one, for example when a custom attribute mentions it).
+                record.NamespaceOrEnclosingType = HandleNamespaceReference(entity.Module, string.Empty);
+                int row = entity is Cts.Ecma.EcmaType ecmaType ? System.Reflection.Metadata.Ecma335.MetadataTokens.GetRowNumber(ecmaType.Handle) : 0;
+                record.TypeName = HandleString("<stripped>" + entity.GetHashCode().ToString("X8") + row.ToString("X"));
+                return;
+            }
 
             if (entity.ContainingType != null)
             {
