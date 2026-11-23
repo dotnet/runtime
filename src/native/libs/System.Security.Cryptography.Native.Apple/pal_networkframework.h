@@ -49,6 +49,8 @@ typedef void* (*ChallengeCallback)(void* context, CFArrayRef acceptableIssuers);
 
 // Initializes global state
 PALEXPORT int32_t AppleCryptoNative_Init(StatusUpdateCallback statusFunc, WriteCallback writeFunc, ChallengeCallback challengeFunc);
+PALEXPORT void* AppleCryptoNative_NwIdentityCreate(void* identity, CFArrayRef intermediateCertificates);
+PALEXPORT void AppleCryptoNative_NwIdentityRelease(void* identity);
 
 PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, uint32_t* cipherSuites, int cipherSuitesLength, void* serverIdentity, int32_t requireClientCert);
 PALEXPORT int32_t AppleCryptoNative_NwConnectionStart(nw_connection_t connection, void* context);

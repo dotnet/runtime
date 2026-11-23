@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
@@ -12,6 +13,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
 using Xunit.Abstractions;
@@ -1129,6 +1131,82 @@ namespace System.Net.Security.Tests
             };
 
             await SslStream_ClientSendsChain_Core(clientOptions, pkiHolder.IssuerChain);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(SslProtocols.Tls12)]
+        [InlineData(SslProtocols.Tls13)]
+        public async Task NetworkFrameworkClient_CertificateContexts_SendChains(SslProtocols protocol)
+        {
+            var psi = new ProcessStartInfo();
+            psi.Environment.Add("DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK", "1");
+            await RemoteExecutor.Invoke(static async protocolValue =>
+            {
+                SslProtocols expectedProtocol = Enum.Parse<SslProtocols>(protocolValue);
+                using Configuration.Certificates.PkiHolder serverPki = Configuration.Certificates.GenerateCertificates(
+                    "server.example", nameof(NetworkFrameworkClient_CertificateContexts_SendChains));
+                using Configuration.Certificates.PkiHolder clientPki = Configuration.Certificates.GenerateCertificates(
+                    "client.example", nameof(NetworkFrameworkClient_CertificateContexts_SendChains), serverCertificate: false);
+                (SslStream client, SslStream server) = TestHelper.GetConnectedSslStreams();
+                using (client)
+                using (server)
+                {
+                    bool clientValidated = false;
+                    bool serverValidated = false;
+                    var clientOptions = new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "server.example",
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                        ClientCertificateContext = clientPki.CreateSslStreamCertificateContext(),
+                        CertificateChainPolicy = new X509ChainPolicy
+                        {
+                            RevocationMode = X509RevocationMode.NoCheck,
+                            TrustMode = X509ChainTrustMode.CustomRootTrust,
+                            CustomTrustStore = { serverPki.IssuerChain[^1] },
+                        },
+                        RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
+                        {
+                            Assert.NotNull(certificate);
+                            Assert.NotNull(chain);
+                            Assert.Contains(serverPki.IssuerChain[0], chain.ChainPolicy.ExtraStore);
+                            Assert.Equal(SslPolicyErrors.None, errors);
+                            clientValidated = true;
+                            return true;
+                        },
+                    };
+                    var serverOptions = new SslServerAuthenticationOptions
+                    {
+                        ServerCertificateContext = serverPki.CreateSslStreamCertificateContext(),
+                        EnabledSslProtocols = expectedProtocol,
+                        ClientCertificateRequired = true,
+                        CertificateChainPolicy = new X509ChainPolicy
+                        {
+                            RevocationMode = X509RevocationMode.NoCheck,
+                            TrustMode = X509ChainTrustMode.CustomRootTrust,
+                            CustomTrustStore = { clientPki.IssuerChain[^1] },
+                        },
+                        RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
+                        {
+                            Assert.NotNull(certificate);
+                            Assert.NotNull(chain);
+                            Assert.Contains(clientPki.IssuerChain[0], chain.ChainPolicy.ExtraStore);
+                            Assert.Equal(SslPolicyErrors.None, errors);
+                            serverValidated = true;
+                            return true;
+                        },
+                    };
+
+                    await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                        client.AuthenticateAsClientAsync(clientOptions),
+                        server.AuthenticateAsServerAsync(serverOptions));
+                    Assert.Equal(expectedProtocol, client.SslProtocol);
+                    Assert.Equal(expectedProtocol, server.SslProtocol);
+                    Assert.True(clientValidated);
+                    Assert.True(serverValidated);
+                    await TestHelper.PingPong(client, server);
+                }
+            }, protocol.ToString(), new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
         }
 
         [Fact]

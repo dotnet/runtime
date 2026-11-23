@@ -18,6 +18,12 @@ internal static partial class Interop
     {
         internal static partial class Tls
         {
+            [LibraryImport(Interop.Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_NwIdentityCreate")]
+            internal static partial SafeNwIdentityHandle NwIdentityCreate(IntPtr identity, SafeCreateHandle intermediateCertificates);
+
+            [LibraryImport(Interop.Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_NwIdentityRelease")]
+            internal static partial void NwIdentityRelease(IntPtr identity);
+
             // Initialize internal shim for NetworkFramework integration
             [LibraryImport(Interop.Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_Init")]
             [return: MarshalAs(UnmanagedType.I4)]
@@ -69,6 +75,18 @@ internal static partial class Interop
     }
 
     // Safe handle classes for Network Framework TLS resources
+    internal sealed class SafeNwIdentityHandle : SafeHandleZeroOrMinusOneIsInvalid
+    {
+        public SafeNwIdentityHandle() : base(ownsHandle: true) { }
+
+        protected override bool ReleaseHandle()
+        {
+            NetworkFramework.Tls.NwIdentityRelease(handle);
+            SetHandle(IntPtr.Zero);
+            return true;
+        }
+    }
+
     internal sealed class SafeNwHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
         public SafeNwHandle() : base(ownsHandle: true) { }

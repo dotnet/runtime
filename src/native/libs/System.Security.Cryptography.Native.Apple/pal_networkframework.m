@@ -32,6 +32,70 @@ static dispatch_queue_t _tlsQueue;
 static dispatch_queue_t _inputQueue;
 static nw_endpoint_t _endpoint;
 
+PALEXPORT void* AppleCryptoNative_NwIdentityCreate(void* identity, CFArrayRef intermediateCertificates)
+{
+    SecCertificateRef leaf = NULL;
+    if (identity == NULL || SecIdentityCopyCertificate((SecIdentityRef)identity, &leaf) != errSecSuccess)
+    {
+        return NULL;
+    }
+
+    CFMutableArrayRef certificates = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    if (certificates == NULL)
+    {
+        CFRelease(leaf);
+        return NULL;
+    }
+
+    CFArrayAppendValue(certificates, leaf);
+    CFRelease(leaf);
+    CFIndex count = intermediateCertificates == NULL ? 0 : CFArrayGetCount(intermediateCertificates);
+    for (CFIndex i = 0; i < count; i++)
+    {
+        CFTypeRef item = CFArrayGetValueAtIndex(intermediateCertificates, i);
+        if (item == NULL)
+        {
+            CFRelease(certificates);
+            return NULL;
+        }
+
+        if (CFGetTypeID(item) == SecIdentityGetTypeID())
+        {
+            SecCertificateRef certificate = NULL;
+            // CFArray returns const values, while the copy API takes a non-const opaque identity.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wcast-qual"
+            OSStatus status = SecIdentityCopyCertificate((SecIdentityRef)item, &certificate);
+#pragma clang diagnostic pop
+            if (status != errSecSuccess)
+            {
+                CFRelease(certificates);
+                return NULL;
+            }
+            CFArrayAppendValue(certificates, certificate);
+            CFRelease(certificate);
+        }
+        else if (CFGetTypeID(item) == SecCertificateGetTypeID())
+        {
+            CFArrayAppendValue(certificates, item);
+        }
+        else
+        {
+            CFRelease(certificates);
+            return NULL;
+        }
+    }
+
+    sec_identity_t result = sec_identity_create_with_certificates((SecIdentityRef)identity, certificates);
+    CFRelease(certificates);
+    return result;
+}
+
+PALEXPORT void AppleCryptoNative_NwIdentityRelease(void* identity)
+{
+    sec_release((sec_identity_t)identity);
+}
+
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
 
@@ -248,16 +312,7 @@ static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const
 
     if (isServer && serverIdentity != NULL)
     {
-        sec_identity_t identity = sec_identity_create((SecIdentityRef)serverIdentity);
-        if (identity != NULL)
-        {
-            sec_protocol_options_set_local_identity(sec_options, identity);
-            sec_release(identity);
-        }
-        else
-        {
-            LOG_ERROR(context, "sec_identity_create returned NULL");
-        }
+        sec_protocol_options_set_local_identity(sec_options, (sec_identity_t)serverIdentity);
     }
 
     tls_protocol_version_t version = PalSslProtocolToTlsProtocolVersion(minTlsProtocol);
@@ -345,21 +400,8 @@ static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const
             CFRelease(acceptableIssuers);
         }
 
-        if (identity != NULL)
-        {
-            // Convert to sec_identity_t and set it
-            SecIdentityRef secIdentityRef = (SecIdentityRef)identity;
-            sec_identity_t sec_identity = sec_identity_create(secIdentityRef);
-            if (sec_identity != NULL)
-            {
-                complete(sec_identity);
-                sec_release(sec_identity);
-            }
-
-            return;
-        }
-
-        complete(NULL);
+        // Managed code owns the identity through the connection lifetime.
+        complete((sec_identity_t)identity);
     }, sessionQueue);
 
     // we accept all certificates here and we will do validation later
