@@ -8,6 +8,7 @@
     <_WasmTimezoneMinipalIncludeRoot>$(_WasmTimezoneSourceRoot)</_WasmTimezoneMinipalIncludeRoot>
   </PropertyGroup>
 
+  <Import Sdk="Microsoft.NET.Sdk.StaticWebAssets" Project="Sdk.targets" Condition="'$(_WasmInTreeImportStaticWebAssets)' == 'true'" />
   <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.targets" Condition="'$(UsingNativeAOT)' != 'true' and '$(UsingMicrosoftNETSdkWebAssembly)' == 'true'" />
 
   <!-- TODO: this breaks runtime tests on Helix due to the file not being there for some reason. Once this is fixed we can remove the UpdateRuntimePack target here -->
@@ -17,6 +18,18 @@
   <Import Project="$(MSBuildThisFileDirectory)WasmApp.InTree.CI.targets" Condition="'$(ContinuousIntegrationBuild)' == 'true'" />
 
   <Import Project="$(MSBuildThisFileDirectory)WasmProducersSource.targets" />
+
+  <!-- The Emscripten cache package only prebuilds the wasm32 system libraries in its frozen cache. In-tree
+       browser-wasm64 builds use the separate unfrozen cache that the native build uses (eng/native/build-commons.sh). -->
+  <Target Name="_WasmInTreeUseWasm64EmscriptenCache"
+          Condition="'$(_CoreCLRBrowserArchitecture)' == 'wasm64' and '$(WasmCachePath)' == '' and '$(ArtifactsObjDir)' != ''"
+          AfterTargets="_WasmSetupEmscripten">
+    <ItemGroup>
+      <EmscriptenEnvVars Include="EM_CACHE=$(ArtifactsObjDir)emscripten-cache-wasm64" />
+      <!-- The in-tree Emscripten config only unfreezes its cache for an empty value. -->
+      <EmscriptenEnvVars Include="EM_FROZEN_CACHE=" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="_ConfigureWasmProducersSource"
           Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(WasmEmitProducersSection)' == 'true' and

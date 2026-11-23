@@ -30,6 +30,7 @@ set(ROLLUP_TS_SOURCES
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/host/host.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/host/index.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/host/per-module.ts"
+    "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/host/pointers.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/host/types.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/assets.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/bootstrap.ts"
@@ -144,7 +145,7 @@ set(ROLLUP_OUTPUTS
 
 add_custom_command(
     OUTPUT ${ROLLUP_OUTPUTS}
-    COMMAND npm run rollup:cmake -- "Configuration:${CMAKE_BUILD_TYPE},ProductVersion:${CMAKE_PRODUCT_VERSION},ContinuousIntegrationBuild:${CMAKE_CONTINUOUS_INTEGRATION_BUILD},StaticLibDestination:${STATIC_LIB_DESTINATION}"
+    COMMAND npm run rollup:cmake -- "Configuration:${CMAKE_BUILD_TYPE},ProductVersion:${CMAKE_PRODUCT_VERSION},ContinuousIntegrationBuild:${CMAKE_CONTINUOUS_INTEGRATION_BUILD},TargetArchitecture:${CLR_CMAKE_TARGET_ARCH},StaticLibDestination:${STATIC_LIB_DESTINATION}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     COMMENT "Running 'npm run rollup' to generate JavaScript bundles"
     DEPENDS ${ROLLUP_TS_SOURCES}
