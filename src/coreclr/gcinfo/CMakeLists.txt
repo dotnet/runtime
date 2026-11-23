@@ -114,6 +114,9 @@ endif (NOT CLR_CMAKE_TARGET_ARCH_RISCV64)
 
 if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
   create_gcinfo_lib(TARGET gcinfo_universal_wasm OS universal ARCH wasm)
+  if (CLR_CROSS_COMPONENTS_BUILD AND CLR_CMAKE_TARGET_ARCH STREQUAL "wasm64")
+    create_gcinfo_lib(TARGET gcinfo_universal_wasm64 OS universal ARCH wasm64)
+  endif()
 endif (CLR_CMAKE_TARGET_ARCH_WASMARCH)
 
 endif()
