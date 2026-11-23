@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup Label="Arch definitions">
     <DefineConstants Condition="'$(Platform)' == 'wasm'">TARGET_32BIT;TARGET_WASMARCH;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 'wasm64'">TARGET_64BIT;TARGET_WASMARCH;TARGET_WASM64;$(DefineConstants)</DefineConstants>
     <DefineConstants Condition="'$(Platform)' == 'x64'">TARGET_64BIT;TARGET_AMD64;$(DefineConstants)</DefineConstants>
     <DefineConstants Condition="'$(Platform)' == 'x86'">TARGET_32BIT;TARGET_X86;$(DefineConstants)</DefineConstants>
     <DefineConstants Condition="'$(Platform)' == 'arm'">TARGET_32BIT;TARGET_ARM;$(DefineConstants)</DefineConstants>
