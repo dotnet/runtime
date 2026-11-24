@@ -1102,6 +1102,8 @@ namespace Internal.JitInterface
         private enum DeferredCallLookupKind
         {
             InstantiationArgument = 1,
+            MethodEntry,
+            ConstrainedMethodEntry,
         }
 
         private static void DeferCallLookup(ref CORINFO_LOOKUP lookup, DeferredCallLookupKind kind, void* data)
@@ -1116,10 +1118,16 @@ namespace Internal.JitInterface
             CORINFO_RESOLVED_TOKEN* constrainedToken, CORINFO_METHOD_STRUCT_* caller, ref CORINFO_LOOKUP lookup)
         {
             Debug.Assert(lookup.lookupKind.needsRuntimeLookup);
-            switch ((DeferredCallLookupKind)lookup.deferredLookup.kind)
+            var kind = (DeferredCallLookupKind)lookup.deferredLookup.kind;
+            switch (kind)
             {
                 case DeferredCallLookupKind.InstantiationArgument:
                     PrepareInstantiationArgumentLookup(ref resolvedToken, constrainedToken, caller, ref lookup);
+                    return;
+
+                case DeferredCallLookupKind.MethodEntry:
+                case DeferredCallLookupKind.ConstrainedMethodEntry:
+                    PrepareCodePointerOrStubLookup(kind, ref resolvedToken, constrainedToken, HandleToObject(caller), ref lookup);
                     return;
 
                 default:

@@ -1473,7 +1473,9 @@ GenTreeCall* Compiler::impReadyToRunHelperToTree(CORINFO_RESOLVED_TOKEN* pResolv
 }
 #endif
 
-GenTree* Compiler::impMethodPointer(CORINFO_CALL_INFO* pCallInfo)
+GenTree* Compiler::impMethodPointer(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                    CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                    CORINFO_CALL_INFO*      pCallInfo)
 {
     GenTree* op1 = nullptr;
 
@@ -1491,7 +1493,8 @@ GenTree* Compiler::impMethodPointer(CORINFO_CALL_INFO* pCallInfo)
             break;
 
         case CORINFO_CALL_CODE_POINTER:
-            op1 = impLookupToTree(&pCallInfo->codePointerLookup, GTF_ICON_FTN_ADDR, pCallInfo->hMethod);
+            op1 = impCallLookupToTree(pResolvedToken, pConstrainedResolvedToken, &pCallInfo->codePointerLookup,
+                                      GTF_ICON_FTN_ADDR, pCallInfo->hMethod);
             break;
 
         default:
@@ -6636,9 +6639,10 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 #ifdef FEATURE_READYTORUN
         bool usingReadyToRunHelper = false;
 #endif
-        CORINFO_RESOLVED_TOKEN resolvedToken;
-        CORINFO_CALL_INFO      callInfo;
-        CORINFO_FIELD_INFO     fieldInfo;
+        CORINFO_RESOLVED_TOKEN  resolvedToken;
+        CORINFO_CALL_INFO       callInfo;
+        CORINFO_FIELD_INFO      fieldInfo;
+        CORINFO_RESOLVED_TOKEN* pLdftnConstrainedToken = nullptr;
 
         typeInfo tiRetVal = typeInfo(); // Default type info
 
@@ -8953,7 +8957,8 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 JITDUMP(" %08X", resolvedToken.token);
 
-                eeGetCallInfo(&resolvedToken, (prefixFlags & PREFIX_CONSTRAINED) ? &constrainedResolvedToken : nullptr,
+                pLdftnConstrainedToken = (prefixFlags & PREFIX_CONSTRAINED) ? &constrainedResolvedToken : nullptr;
+                eeGetCallInfo(&resolvedToken, pLdftnConstrainedToken,
                               CORINFO_CALLINFO_SECURITYCHECKS | CORINFO_CALLINFO_LDFTN, &callInfo);
 
                 // This check really only applies to intrinsic Array.Address methods
@@ -8966,7 +8971,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 impHandleAccessAllowed(callInfo.accessAllowed, &callInfo.callsiteCalloutHelper);
 
             DO_LDFTN:
-                op1 = impMethodPointer(&callInfo);
+                op1 = impMethodPointer(&resolvedToken, pLdftnConstrainedToken, &callInfo);
 
                 if (compDonotInline())
                 {
@@ -8992,7 +8997,8 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 JITDUMP(" %08X", resolvedToken.token);
 
-                eeGetCallInfo(&resolvedToken, nullptr /* constraint typeRef */,
+                pLdftnConstrainedToken = nullptr; // ldvirtftn has no constraint typeRef
+                eeGetCallInfo(&resolvedToken, pLdftnConstrainedToken,
                               CORINFO_CALLINFO_SECURITYCHECKS | CORINFO_CALLINFO_LDFTN | CORINFO_CALLINFO_CALLVIRT,
                               &callInfo);
 

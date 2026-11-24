@@ -2470,16 +2470,15 @@ namespace Internal.JitInterface
                         pResult->kind = CORINFO_CALL_KIND.CORINFO_CALL_CODE_POINTER;
 
                         // For reference types, the constrained type does not affect instance virtual method resolution
-                        DictionaryEntryKind entryKind = (constrainedType != null && (constrainedType.IsValueType || !isCallVirt)
-                            ? DictionaryEntryKind.ConstrainedMethodEntrySlot
-                            : DictionaryEntryKind.MethodEntrySlot);
+                        DeferredCallLookupKind kind = constrainedType != null && (constrainedType.IsValueType || !isCallVirt)
+                            ? DeferredCallLookupKind.ConstrainedMethodEntry : DeferredCallLookupKind.MethodEntry;
 
                         if (isStaticVirtual && exactType.HasInstantiation)
                         {
                             useInstantiatingStub = true;
                         }
 
-                        ComputeRuntimeLookupForSharedGenericToken(entryKind, ref pResolvedToken, pConstrainedResolvedToken, originalMethod, HandleToObject(callerHandle), ref pResult->codePointerOrStubLookup);
+                        DeferCallLookup(ref pResult->codePointerOrStubLookup, kind, ObjectToHandle(originalMethod));
                     }
                 }
                 else
@@ -2515,7 +2514,7 @@ namespace Internal.JitInterface
                     if (pResult->exactContextNeedsRuntimeLookup)
                     {
                         pResult->kind = CORINFO_CALL_KIND.CORINFO_CALL_CODE_POINTER;
-                        ComputeRuntimeLookupForSharedGenericToken(DictionaryEntryKind.ConstrainedMethodEntrySlot, ref pResolvedToken, pConstrainedResolvedToken, originalMethod, HandleToObject(callerHandle), ref pResult->codePointerOrStubLookup);
+                        DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.ConstrainedMethodEntry, ObjectToHandle(originalMethod));
                         useInstantiatingStub = true;
                     }
                     else
@@ -3232,6 +3231,20 @@ namespace Internal.JitInterface
             Debug.Assert(typeHandleImport.RepresentsIndirectionCell);
             ppIndirection = (void*)ObjectToHandle(typeHandleImport);
             return null;
+        }
+
+        private void PrepareCodePointerOrStubLookup(DeferredCallLookupKind kind, ref CORINFO_RESOLVED_TOKEN token,
+            CORINFO_RESOLVED_TOKEN* constrainedToken, MethodDesc caller, ref CORINFO_LOOKUP lookup)
+        {
+            DictionaryEntryKind entryKind = kind switch
+            {
+                DeferredCallLookupKind.MethodEntry => DictionaryEntryKind.MethodEntrySlot,
+                DeferredCallLookupKind.ConstrainedMethodEntry => DictionaryEntryKind.ConstrainedMethodEntrySlot,
+                _ => throw new UnreachableException(),
+            };
+            MethodDesc method = (MethodDesc)HandleToObject(lookup.deferredLookup.data);
+            lookup = default;
+            ComputeRuntimeLookupForSharedGenericToken(entryKind, ref token, constrainedToken, method, caller, ref lookup);
         }
 
         private void embedGenericHandle(ref CORINFO_RESOLVED_TOKEN pResolvedToken, bool fEmbedParent, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_GENERICHANDLE_RESULT pResult)
