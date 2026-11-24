@@ -14,19 +14,15 @@ namespace Microsoft.Win32.SafeHandles
         {
             if (!ThreadPool.UseWindowsThreadPool)
             {
-                _reusableWaitCompletionPacket?.Dispose();
+                Interlocked.Exchange(ref _reusableWaitCompletionPacket, null)?.Dispose();
             }
             return Interop.Kernel32.CloseHandle(handle);
         }
 
         internal WaitCompletionPacket GetWaitCompletionPacket()
         {
-            WaitCompletionPacket? packet = Interlocked.Exchange(ref _reusableWaitCompletionPacket, null);
-            if (packet is null)
-            {
-                return new WaitCompletionPacket(this);
-            }
-            packet.Handle = this;
+            WaitCompletionPacket packet = Interlocked.Exchange(ref _reusableWaitCompletionPacket, null) ?? new();
+            packet.BindHandle(this);
             return packet;
         }
 
@@ -34,8 +30,8 @@ namespace Microsoft.Win32.SafeHandles
         {
             // The cached packet is rooted by its Overlapped (until it's freed by ReleaseHandle),
             // so it must not reference this handle. Otherwise, the handle could never be finalized.
-            packet.Handle = null;
-            if (Interlocked.CompareExchange(ref _reusableWaitCompletionPacket, packet, null) is not null)
+            packet.UnbindHandle();
+            if (!OwnsHandle || Interlocked.CompareExchange(ref _reusableWaitCompletionPacket, packet, null) is not null)
             {
                 packet.Dispose();
             }
@@ -67,33 +63,73 @@ namespace Microsoft.Win32.SafeHandles
 
             private bool _repeating;
 
-            internal SafeWaitHandle? Handle { get; set; } // null while the instance is cached for reuse
+            private SafeWaitHandle? _handle; // null while the instance is cached for reuse
 
-            internal WaitCompletionPacket(SafeWaitHandle handle)
+            internal WaitCompletionPacket()
             {
-                Handle = handle;
-
-                // userData is like pinData in ThreadPoolBoundHandleOverlapped; we can't access it later.
-                // To get the wait completion packet from the native overlapped, we have to use a subclass of Overlapped.
-                _overlapped = new WaitCompletionPacketOverlapped(this).UnsafePack(s_completionCallback, userData: null);
-
-                uint status = Interop.NtDll.NtCreateWaitCompletionPacket(
-                    out _completionPacketHandle,
-                    Interop.NtDll.DesiredAccess.FILE_GENERIC_ALL,
-                    null);
-                if (!Interop.StatusOptions.NT_SUCCESS(status))
+                try
                 {
-                    Overlapped.Free(_overlapped);
-                    Interop.NtDll.ThrowExceptionForNtStatus(status);
+                    // userData is like pinData in ThreadPoolBoundHandleOverlapped; we can't access it later.
+                    // To get the wait completion packet from the native overlapped, we have to use a subclass of Overlapped.
+                    _overlapped = new WaitCompletionPacketOverlapped(this).UnsafePack(s_completionCallback, userData: null);
+
+                    uint status = Interop.NtDll.NtCreateWaitCompletionPacket(
+                        out _completionPacketHandle,
+                        Interop.NtDll.DesiredAccess.FILE_GENERIC_ALL,
+                        null);
+                    if (!Interop.StatusOptions.NT_SUCCESS(status))
+                    {
+                        Interop.NtDll.ThrowExceptionForNtStatus(status);
+                    }
                 }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
+            }
+
+            internal void BindHandle(SafeWaitHandle handle)
+            {
+                Debug.Assert(_handle is null);
+                bool refAdded = false;
+                try
+                {
+                    handle.DangerousAddRef(ref refAdded);
+                    _handle = handle;
+                }
+                catch (System.Exception)
+                {
+                    if (refAdded)
+                    {
+                        handle.DangerousRelease();
+                    }
+                    Dispose();
+                    throw;
+                }
+            }
+
+            internal void UnbindHandle()
+            {
+                Debug.Assert(_handle is not null);
+                _handle.DangerousRelease();
+                _handle = null;
             }
 
             internal void StartWait(RegisteredWaitHandle registeredWaitHandle)
             {
-                _registeredWaitHandle = registeredWaitHandle;
-                _timeout = (uint)registeredWaitHandle.TimeoutDurationMs;
-                _repeating = registeredWaitHandle.Repeating;
-                RestartWait();
+                try
+                {
+                    _lock.Acquire();
+                    _registeredWaitHandle = registeredWaitHandle;
+                    _timeout = (uint)registeredWaitHandle.TimeoutDurationMs;
+                    _repeating = registeredWaitHandle.Repeating;
+                    RestartWait();
+                }
+                finally
+                {
+                    _lock.Release();
+                }
             }
 
             private void RestartTimer()
@@ -114,11 +150,11 @@ namespace Microsoft.Win32.SafeHandles
 
                 _state = State.Pending;
 
-                Debug.Assert(Handle is not null);
+                Debug.Assert(_handle is not null);
                 uint status = Interop.NtDll.NtAssociateWaitCompletionPacket(
                     _completionPacketHandle,
                     PortableThreadPool.ThreadPoolInstance.SelectIOCompletionPortForRegister(),
-                    Handle,
+                    _handle,
                     null,
                     _overlapped,
                     0,
@@ -126,7 +162,7 @@ namespace Microsoft.Win32.SafeHandles
                     null);
                 if (!Interop.StatusOptions.NT_SUCCESS(status))
                 {
-                    Dispose();
+                    DisposeNative();
                     Interop.NtDll.ThrowExceptionForNtStatus(status);
                 }
             }
@@ -153,15 +189,14 @@ namespace Microsoft.Win32.SafeHandles
                 uint status = Interop.NtDll.NtCancelWaitCompletionPacket(
                     _completionPacketHandle,
                     Interop.BOOLEAN.TRUE);
-                if (Interop.StatusOptions.NT_SUCCESS(status))
+                if (status == Interop.StatusOptions.STATUS_SUCCESS)
                 {
                     // The completion packet was cancelled, and removed from the I/O completion port.
                     return true;
                 }
-                if (status is not (Interop.StatusOptions.STATUS_CANCELLED or Interop.StatusOptions.STATUS_PENDING))
-                {
-                    Interop.NtDll.ThrowExceptionForNtStatus(status);
-                }
+                // We can't really throw here, because the wait callback might be queued, and we wouldn't be
+                // able to clean-up the overlapped.
+                Debug.Assert(status is Interop.StatusOptions.STATUS_CANCELLED or Interop.StatusOptions.STATUS_PENDING);
                 return false;
             }
 
@@ -275,8 +310,8 @@ namespace Microsoft.Win32.SafeHandles
                         registeredWaitHandle.WaitForRemoval();
                     }
                     Reset();
-                    Debug.Assert(Handle is not null);
-                    Handle.TryToReuse(this);
+                    Debug.Assert(_handle is not null);
+                    _handle.TryToReuse(this);
                 }
                 else if (transition is StateTransition.Timeout)
                 {
@@ -291,16 +326,32 @@ namespace Microsoft.Win32.SafeHandles
                 }
             }
 
-            internal void Dispose()
+            /// <summary>
+            /// Releases all resources that are not cleaned up by a finalizer.
+            /// </summary>
+            /// <remarks>
+            /// Call this instead of <see cref="Dispose"/> when <see cref="_lock"/> is held.
+            /// </remarks>
+            private void DisposeNative()
             {
-                Reset();
-                _lock.Dispose();
+                // We dispose the timer here, because TimerQueueTimer does not have a finalizer.
                 _timer?.Dispose();
-                Overlapped.Free(_overlapped);
+                if (_overlapped is not null)
+                {
+                    Overlapped.Free(_overlapped);
+                }
                 if (_completionPacketHandle != 0)
                 {
                     Interop.Kernel32.CloseHandle(_completionPacketHandle);
                 }
+                _handle?.DangerousRelease();
+            }
+
+            internal void Dispose()
+            {
+                Reset();
+                _lock.Dispose();
+                DisposeNative();
             }
 
             private void Reset()

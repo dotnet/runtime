@@ -13,6 +13,7 @@ internal static partial class Interop
 
         // Error codes from ntstatus.h
         internal const uint STATUS_SUCCESS                = 0x00000000;
+        internal const uint STATUS_PENDING                = 0x00000103;
         internal const uint STATUS_SOME_NOT_MAPPED        = 0x00000107;
         internal const uint STATUS_NO_MORE_FILES          = 0x80000006;
         internal const uint STATUS_INVALID_PARAMETER      = 0xC000000D;
@@ -26,7 +27,6 @@ internal static partial class Interop
         internal const uint STATUS_NONE_MAPPED            = 0xC0000073;
         internal const uint STATUS_INSUFFICIENT_RESOURCES = 0xC000009A;
         internal const uint STATUS_DISK_FULL              = 0xC000007F;
-        internal const uint STATUS_PENDING                = 0xC0000103;
         internal const uint STATUS_CANCELLED              = 0xC0000120;
         internal const uint STATUS_FILE_TOO_LARGE = 0xC0000904;
     }
