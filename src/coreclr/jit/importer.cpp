@@ -1471,6 +1471,72 @@ GenTreeCall* Compiler::impReadyToRunHelperToTree(CORINFO_RESOLVED_TOKEN* pResolv
 
     return op1;
 }
+
+// Match the scanner's ldftn/newobj pair. Once we inspect a newobj token, the
+// next opcode can reuse it even if it turns out to be an ordinary constructor.
+bool Compiler::impMatchLdftnDelegateCtor(const CORINFO_CALL_INFO& ldftn,
+                                         const BYTE*              methodToken,
+                                         const BYTE*              blockEnd,
+                                         CORINFO_RESOLVED_TOKEN*  nextNewObj)
+{
+    if (!IsNativeAot() || opts.compDbgCode || (ldftn.kind != CORINFO_CALL_CODE_POINTER))
+    {
+        return false;
+    }
+
+    const CORINFO_LOOKUP_KIND& lookup = ldftn.codePointerLookup.lookupKind;
+    if (!lookup.needsRuntimeLookup)
+    {
+        return false;
+    }
+
+    if ((blockEnd - methodToken < (int)(2 * sizeof(mdToken) + 1)) || (methodToken[sizeof(mdToken)] != CEE_NEWOBJ))
+    {
+        return false;
+    }
+
+    // The delegate helper consumes the receiver. The unfused ldftn must also fit on the IL stack.
+    if ((impStackHeight() == 0) || (impStackHeight() >= info.compMaxStack) || !impStackTop().val->TypeIs(TYP_REF))
+    {
+        return false;
+    }
+
+    impResolveToken(methodToken + sizeof(mdToken) + 1, nextNewObj, CORINFO_TOKENKIND_NewObj);
+    return ((info.compCompHnd->getClassAttribs(nextNewObj->hClass) & CORINFO_FLG_DELEGATE) != 0) &&
+           ((info.compCompHnd->getMethodAttribs(nextNewObj->hMethod) & CORINFO_FLG_CONSTRUCTOR) != 0);
+}
+
+// The EE binds the target from its token. A runtime lookup also passes the caller's generic context.
+GenTreeCall* Compiler::impBuildDelegateCtorHelperCall(CORINFO_CLASS_HANDLE clsHnd,
+                                                      methodPointerInfo*   target,
+                                                      GenTree*             delegateObj,
+                                                      GenTree*             receiver)
+{
+    CORINFO_LOOKUP lookup;
+    info.compCompHnd->getReadyToRunDelegateCtorHelper(&target->m_token, target->m_tokenConstraint, clsHnd,
+                                                      info.compMethodHnd, &lookup);
+    if (!lookup.lookupKind.needsRuntimeLookup)
+    {
+        GenTreeCall* call = gtNewHelperCallNode(CORINFO_HELP_READYTORUN_DELEGATE_CTOR, TYP_VOID, delegateObj, receiver);
+        call->setEntryPoint(lookup.constLookup);
+        return call;
+    }
+
+    if (lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED)
+    {
+        assert(compIsForInlining());
+        compInlineResult->NoteFatal(InlineObservation::CALLSITE_GENERIC_DICTIONARY_LOOKUP);
+        return nullptr;
+    }
+
+    assert((lookup.runtimeLookup.indirections == CORINFO_USEHELPER) &&
+           (lookup.runtimeLookup.helper == CORINFO_HELP_READYTORUN_DELEGATE_CTOR));
+    GenTree*     context = getRuntimeContextTree(lookup.lookupKind.runtimeLookupKind);
+    GenTreeCall* call =
+        gtNewHelperCallNode(CORINFO_HELP_READYTORUN_DELEGATE_CTOR, TYP_VOID, delegateObj, receiver, context);
+    call->setEntryPoint(lookup.runtimeLookup.helperEntryPoint);
+    return call;
+}
 #endif
 
 GenTree* Compiler::impMethodPointer(CORINFO_RESOLVED_TOKEN* pResolvedToken,
@@ -6564,8 +6630,13 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
     signed jmpDist;
 
-    /* remember the start of the delegate creation sequence (used for verification) */
-    const BYTE* delegateCreateStart = nullptr;
+    // A lookahead may resolve the constructor even when it turns out not to construct a delegate.
+    struct
+    {
+        CORINFO_RESOLVED_TOKEN ctor;
+        methodPointerInfo*     delegateTarget = nullptr;
+    } pendingNewObj;
+    pendingNewObj.ctor.token = mdTokenNil;
 
     int  prefixFlags = 0;
     bool explicitTailCall, constraintCall, readonlyCall;
@@ -8899,19 +8970,25 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 impHandleAccessAllowed(callInfo.accessAllowed, &callInfo.callsiteCalloutHelper);
 
             DO_LDFTN:
-                op1 = impMethodPointer(&resolvedToken, pLdftnConstrainedToken, &callInfo);
+                mdToken constrainedToken     = prefixFlags & PREFIX_CONSTRAINED ? constrainedResolvedToken.token : 0;
+                methodPointerInfo* heapToken = impAllocateMethodPointerInfo(resolvedToken, constrainedToken);
+                assert(callInfo.hMethod != nullptr);
+                heapToken->m_token.hMethod = callInfo.hMethod;
 
+#ifdef FEATURE_READYTORUN
+                if ((opcode == CEE_LDFTN) &&
+                    impMatchLdftnDelegateCtor(callInfo, codeAddr, codeEndp, &pendingNewObj.ctor))
+                {
+                    pendingNewObj.delegateTarget = heapToken;
+                    break;
+                }
+#endif
+                op1 = impMethodPointer(&resolvedToken, pLdftnConstrainedToken, &callInfo);
                 if (compDonotInline())
                 {
                     return;
                 }
 
-                // Call info may have more precise information about the function than
-                // the resolved token.
-                mdToken constrainedToken     = prefixFlags & PREFIX_CONSTRAINED ? constrainedResolvedToken.token : 0;
-                methodPointerInfo* heapToken = impAllocateMethodPointerInfo(resolvedToken, constrainedToken);
-                assert(callInfo.hMethod != nullptr);
-                heapToken->m_token.hMethod = callInfo.hMethod;
                 impPushOnStack(op1, typeInfo(heapToken));
 
                 break;
@@ -9063,7 +9140,16 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 /* NEWOBJ does not respond to CONSTRAINED */
                 prefixFlags &= ~PREFIX_CONSTRAINED;
 
-                _impResolveToken(CORINFO_TOKENKIND_NewObj);
+                if (pendingNewObj.ctor.token == mdTokenNil)
+                {
+                    _impResolveToken(CORINFO_TOKENKIND_NewObj);
+                }
+                else
+                {
+                    assert(pendingNewObj.ctor.token == getU4LittleEndian(codeAddr));
+                    resolvedToken            = pendingNewObj.ctor;
+                    pendingNewObj.ctor.token = mdTokenNil;
+                }
 
                 eeGetCallInfo(&resolvedToken, nullptr /* constraint typeRef*/,
                               CORINFO_CALLINFO_SECURITYCHECKS | CORINFO_CALLINFO_ALLOWINSTPARAM, &callInfo);
@@ -9277,6 +9363,26 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         newObjThisPtr = gtNewLclvNode(lclNum, TYP_REF);
                     }
                 }
+#ifdef FEATURE_READYTORUN
+                if (pendingNewObj.delegateTarget != nullptr)
+                {
+                    assert(IsNativeAot() && (clsFlags & CORINFO_FLG_DELEGATE) && newObjThisPtr->OperIs(GT_LCL_VAR));
+                    GenTree*             receiver     = impPopStack().val;
+                    CORINFO_CLASS_HANDLE delegateType = info.compCompHnd->getMethodClass(callInfo.hMethod);
+                    GenTree* ctor = impBuildDelegateCtorHelperCall(delegateType, pendingNewObj.delegateTarget,
+                                                                   newObjThisPtr, receiver);
+                    if (ctor == nullptr)
+                    {
+                        return;
+                    }
+                    impAppendTree(ctor, CHECK_SPILL_ALL, impCurStmtDI);
+                    impPushOnStack(gtNewLclvNode(newObjThisPtr->AsLclVar()->GetLclNum(), TYP_REF),
+                                   typeInfo(resolvedToken.hClass));
+                    pendingNewObj.delegateTarget = nullptr;
+                    callTyp                      = TYP_REF;
+                    break;
+                }
+#endif
                 goto CALL;
 
             case CEE_CALLI:
