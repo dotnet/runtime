@@ -4920,6 +4920,8 @@ static void getMethodSigInternal(
 enum class DeferredCallLookupKind : int32_t
 {
     InstantiationArgument = 1, // The context handle to embed.
+    MethodEntry, // The method from the call token.
+    ConstrainedMethodEntry,
 };
 
 static CORINFO_LOOKUP DeferredCallLookup(DeferredCallLookupKind kind, void* data)
@@ -5258,26 +5260,22 @@ void CEEInfo::getCallInfo(
         {
             pResult->kind = CORINFO_CALL_CODE_POINTER;
 
-            DictionaryEntryKind entryKind;
+            DeferredCallLookupKind kind;
             if (constrainedType.IsNull() || ((flags & CORINFO_CALLINFO_CALLVIRT) && !constrainedType.IsValueType()))
             {
                 // For reference types, the constrained type does not affect method resolution on a callvirt, and if there is no
                 // constraint, it doesn't effect it either
-                entryKind = MethodEntrySlot;
+                kind = DeferredCallLookupKind::MethodEntry;
             }
             else
             {
                 // constrained. callvirt case where the constraint type is a valuetype
                 // OR
                 // constrained. call or constrained. ldftn case
-                entryKind = ConstrainedMethodEntrySlot;
+                kind = DeferredCallLookupKind::ConstrainedMethodEntry;
             }
-            ComputeRuntimeLookupForSharedGenericToken(entryKind,
-                                                        pResolvedToken,
-                                                        pConstrainedResolvedToken,
-                                                        pMD,
-                                                        GetMethod(callerHandle),
-                                                        &pResult->codePointerLookup);
+            // Keep the entry kind until import requests the code pointer.
+            pResult->codePointerLookup = DeferredCallLookup(kind, pMD);
         }
         else
         {
@@ -5325,14 +5323,14 @@ void CEEInfo::getCallInfo(
         // We can't make stub calls when we need exact information
         // for interface calls from shared code.
 
-        if (pResult->exactContextNeedsRuntimeLookup)
+        if (pResult->exactContextNeedsRuntimeLookup && fIsStaticVirtualMethod)
         {
-            ComputeRuntimeLookupForSharedGenericToken(fIsStaticVirtualMethod ? ConstrainedMethodEntrySlot : DispatchStubAddrSlot,
-                                                        pResolvedToken,
-                                                        pConstrainedResolvedToken,
-                                                        pMD,
-                                                        GetMethod(callerHandle),
-                                                        &pResult->stubLookup);
+            pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::ConstrainedMethodEntry, pMD);
+        }
+        else if (pResult->exactContextNeedsRuntimeLookup)
+        {
+            ComputeRuntimeLookupForSharedGenericToken(DispatchStubAddrSlot, pResolvedToken, pConstrainedResolvedToken,
+                                                       pMD, GetMethod(callerHandle), &pResult->stubLookup);
         }
         else
         {
@@ -5592,6 +5590,15 @@ void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
 
     _ASSERTE(pLookup->lookupKind.needsRuntimeLookup);
     CORINFO_DEFERRED_LOOKUP request = pLookup->deferredLookup;
+    auto prepareMethodLookup = [&](DictionaryEntryKind entryKind)
+    {
+        MethodDesc* method = (MethodDesc*)request.data;
+        _ASSERTE(method == GetMethod(pResolvedToken->hMethod));
+        *pLookup = {};
+        ComputeRuntimeLookupForSharedGenericToken(entryKind, pResolvedToken, pConstrainedResolvedToken, method,
+                                                  GetMethod(callerHandle), pLookup);
+    };
+
     switch (static_cast<DeferredCallLookupKind>(request.kind))
     {
     case DeferredCallLookupKind::InstantiationArgument:
@@ -5610,6 +5617,14 @@ void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         *pLookup = embedInfo.lookup;
         break;
     }
+
+    case DeferredCallLookupKind::MethodEntry:
+        prepareMethodLookup(MethodEntrySlot);
+        break;
+
+    case DeferredCallLookupKind::ConstrainedMethodEntry:
+        prepareMethodLookup(ConstrainedMethodEntrySlot);
+        break;
 
     default:
         COMPlusThrowHR(E_UNEXPECTED);

@@ -1258,7 +1258,7 @@ struct CORINFO_LOOKUP
 
     union
     {
-        // Used by getCallInfo for an instParamLookup that needs runtime lookup.
+        // EE-private request for a getCallInfo field whose runtime form is deferred.
         CORINFO_DEFERRED_LOOKUP deferredLookup;
 
         // Valid for a prepared runtime lookup.
@@ -1569,7 +1569,7 @@ struct CORINFO_CALL_INFO
     bool                    exactContextNeedsRuntimeLookup; // Set if contextHandle is approx handle. Runtime lookup is required to get the exact handle.
 
     // If kind.CORINFO_VIRTUALCALL_STUB then stubLookup will be set.
-    // If kind.CORINFO_CALL_CODE_POINTER then entryPointLookup will be set.
+    // For CORINFO_CALL_CODE_POINTER, pass a runtime code-pointer lookup to prepareCallLookup.
     union
     {
         CORINFO_LOOKUP      stubLookup;
@@ -3433,7 +3433,7 @@ public:
             ) CORINFO_PURE;
 
     // Returns instructions on how to make the call. See code:CORINFO_CALL_INFO for possible return values.
-    // Resolves the target and its signature. Runtime instantiation argument lookups are always deferred.
+    // See the lookup fields in CORINFO_CALL_INFO for which results require preparation.
     CORINFO_VIRTUAL void getCallInfo(
             // Token info (in)
             CORINFO_RESOLVED_TOKEN * pResolvedToken,

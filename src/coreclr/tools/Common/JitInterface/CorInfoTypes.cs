@@ -1175,7 +1175,7 @@ namespace Internal.JitInterface
         public bool exactContextNeedsRuntimeLookup { get { return _exactContextNeedsRuntimeLookup != 0; } set { _exactContextNeedsRuntimeLookup = value ? (byte)1 : (byte)0; } }
 
         // If kind.CORINFO_VIRTUALCALL_STUB then stubLookup will be set.
-        // If kind.CORINFO_CALL_CODE_POINTER then entryPointLookup will be set.
+        // For CORINFO_CALL_CODE_POINTER, pass a runtime code-pointer lookup to prepareCallLookup.
         public CORINFO_LOOKUP codePointerOrStubLookup;
 
         // getCallInfo returns an EE-private deferredLookup for runtime instantiation arguments.

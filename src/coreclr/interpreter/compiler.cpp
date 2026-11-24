@@ -4994,7 +4994,8 @@ void InterpCompiler::EmitLdftn(CORINFO_RESOLVED_TOKEN* pResolvedToken, bool isVi
     {
         callInfoFlags = (CORINFO_CALLINFO_FLAGS)(CORINFO_CALLINFO_SECURITYCHECKS | CORINFO_CALLINFO_LDFTN);
     }
-    m_compHnd->getCallInfo(pResolvedToken, m_pConstrainedToken, m_methodInfo->ftn, callInfoFlags, &callInfo);
+    CORINFO_RESOLVED_TOKEN* pConstrainedToken = m_pConstrainedToken;
+    m_compHnd->getCallInfo(pResolvedToken, pConstrainedToken, m_methodInfo->ftn, callInfoFlags, &callInfo);
     m_pConstrainedToken = NULL;
 
     // This check really only applies to intrinsic Array.Address methods
@@ -5042,7 +5043,7 @@ void InterpCompiler::EmitLdftn(CORINFO_RESOLVED_TOKEN* pResolvedToken, bool isVi
     }
     else
     {
-        EmitPushCORINFO_LOOKUP(callInfo.codePointerLookup);
+        EmitPushCallLookup(pResolvedToken, pConstrainedToken, callInfo.codePointerLookup);
     }
 }
 
@@ -5788,7 +5789,7 @@ void InterpCompiler::EmitCall(CORINFO_RESOLVED_TOKEN* pConstrainedToken, bool re
                 m_pLastNewIns->SetSVar(callArgs[0]);
             }
 
-            EmitPushCORINFO_LOOKUP(callInfo.codePointerLookup);
+            EmitPushCallLookup(&resolvedCallToken, pConstrainedToken, callInfo.codePointerLookup);
             m_pStackPointer--;
             int codePointerLookupResult = m_pStackPointer[0].var;
 
