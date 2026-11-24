@@ -972,11 +972,11 @@ namespace System.Net.Http
                     _ = connection.EvaluateForEvictionAsync();
                 }
 
-                // HTTP/2: Get the list of available connections under the lock, then evaluate outside of it.
+                // Saturated HTTP/2 connections are not in the available list, but still need eviction evaluation.
                 ReadOnlySpan<Http2Connection> http2Connections = default;
                 lock (SyncObj)
                 {
-                    if (_availableHttp2Connections is { Count: > 0 } http2)
+                    if (_http2ConnectionsForMonitoring is { Count: > 0 } http2)
                     {
                         http2Connections = CollectionsMarshal.AsSpan(http2);
                     }
@@ -1107,8 +1107,8 @@ namespace System.Net.Http
                 // start out saying they've recently been used, to give them a bit of breathing room and time
                 // for the initial collection to be added to it.
                 if (!_usedSinceLastCleanup && _associatedHttp11ConnectionCount == 0 && _associatedHttp2ConnectionCount == 0 &&
-                    // An HTTP/2 connection may still be draining requests (e.g. after a GOAWAY frame) and need heart beats.
-                    (_http2ConnectionsForHeartBeat?.Count ?? 0) == 0)
+                    // An HTTP/2 connection may still be draining requests and need monitoring.
+                    (_http2ConnectionsForMonitoring?.Count ?? 0) == 0)
                 {
                     _disposed = true;
                     return true; // Pool is disposed of.  It should be removed.
