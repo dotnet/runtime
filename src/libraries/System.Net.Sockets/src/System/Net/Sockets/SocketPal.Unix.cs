@@ -633,7 +633,8 @@ namespace System.Net.Sockets
                 try
                 {
                     errno = Interop.Sys.Accept(socket, rawSocketAddress, &sockAddrLen, &fd);
-                    socketAddressLen = sockAddrLen;
+                    // The OS reports the full address length even if it truncated the address to fit the buffer.
+                    socketAddressLen = Math.Min(sockAddrLen, socketAddress.Length);
                 }
                 catch (ObjectDisposedException)
                 {
