@@ -5712,6 +5712,13 @@ public:
                                            var_types               type,
                                            GenTree*                arg1               = nullptr);
 
+    bool impMatchLdftnDelegateCtor(const CORINFO_CALL_INFO& ldftn, const BYTE* methodToken, const BYTE* blockEnd,
+                                   CORINFO_RESOLVED_TOKEN* nextNewObj);
+    GenTreeCall* impBuildDelegateCtorHelperCall(CORINFO_CLASS_HANDLE clsHnd,
+                                                methodPointerInfo*   target,
+                                                GenTree*             delegateObj,
+                                                GenTree*             receiver);
+
     bool impIsCastHelperEligibleForClassProbe(GenTree* tree);
     bool impIsCastHelperMayHaveProfileData(CorInfoHelpFunc helper);
 
