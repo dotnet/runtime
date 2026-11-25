@@ -69,6 +69,28 @@ namespace BasicEventSourceTests
 
         [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/129088", typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid), nameof(PlatformDetection.IsMonoRuntime))]
+        public void ImplicitlyNamedStartStopCreatesActivity()
+        {
+            using ActivityEventListener l = new ActivityEventListener();
+            using EventSource es = new EventSource("SelfDescribingActivityEventSource");
+            l.EnableEvents(es, EventLevel.Verbose);
+
+            // A null event name means the name comes from the payload type.
+            Assert.Equal(Guid.Empty, EventSource.CurrentThreadActivityId);
+            es.Write(null, new EventSourceOptions { Opcode = EventOpcode.Start }, new ImplicitlyNamedActivity { Value = 1 });
+            Assert.NotEqual(Guid.Empty, EventSource.CurrentThreadActivityId);
+            es.Write(null, new EventSourceOptions { Opcode = EventOpcode.Stop }, new ImplicitlyNamedActivity { Value = 1 });
+            Assert.Equal(Guid.Empty, EventSource.CurrentThreadActivityId);
+        }
+
+        [EventData]
+        private struct ImplicitlyNamedActivity
+        {
+            public int Value { get; set; }
+        }
+
+        [Fact]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/129088", typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid), nameof(PlatformDetection.IsMonoRuntime))]
         public async Task ActivityFlowsAsync()
         {
             using ActivityEventListener l = new ActivityEventListener();
