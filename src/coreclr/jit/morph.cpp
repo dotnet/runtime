@@ -5721,6 +5721,50 @@ GenTree* Compiler::fgCreateCallDispatcherAndGetResult(GenTreeCall*          orig
     return comma;
 }
 
+// Materialize a surviving hidden method argument at its use. Re-resolve the
+// MethodSpec in the original inlinee scope, even though morph runs on the root.
+GenTree* Compiler::fgMaterializeMethodContext(GenTreeRuntimeLookup* tree)
+{
+    assert(!compIsForInlining());
+    DeferredMethodLookup* pending = tree->gtDeferredLookup;
+    if (pending->acceptedTarget != nullptr)
+    {
+        if (pending->preparedLookup == nullptr)
+        {
+            JITDUMP("Preparing surviving devirtualized method dictionary\n");
+            CORINFO_GENERICHANDLE_RESULT result;
+            info.compCompHnd->embedGenericHandle(&pending->acceptedTarget->token, false, pending->caller, &result);
+            if (result.lookup.lookupKind.needsRuntimeLookup &&
+                (result.lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED))
+            {
+                IMPL_LIMITATION("EE could not prepare the accepted override's method dictionary");
+            }
+            pending->preparedLookup = new (this, CMK_Inlining) CORINFO_LOOKUP(result.lookup);
+        }
+        return getLookupTree(pending->preparedLookup, GTF_ICON_METHOD_HDL, tree->gtHnd, tree->gtOp1);
+    }
+    if (pending->preparedLookup == nullptr)
+    {
+        CORINFO_RESOLVED_TOKEN token{};
+        token.tokenContext = pending->tokenContext;
+        token.tokenScope   = pending->tokenScope;
+        token.token        = pending->token;
+        token.tokenType    = CORINFO_TOKENKIND_Method;
+        info.compCompHnd->resolveToken(&token);
+
+        CORINFO_CALL_INFO callInfo;
+        info.compCompHnd->getCallInfo(&token, nullptr, pending->caller,
+                                      CORINFO_CALLINFO_ALLOWINSTPARAM | CORINFO_CALLINFO_SECURITYCHECKS, &callInfo);
+        assert(callInfo.kind == CORINFO_CALL && callInfo.sig.hasTypeArg() && callInfo.canForwardTypeArguments);
+        assert(callInfo.instParamLookup.lookupKind.needsRuntimeLookup);
+        assert((size_t)tree->gtHnd == ((size_t)callInfo.contextHandle & ~CORINFO_CONTEXTFLAGS_MASK));
+        info.compCompHnd->prepareCallLookup(&token, nullptr, pending->caller, &callInfo.instParamLookup);
+        pending->preparedLookup = new (this, CMK_Inlining) CORINFO_LOOKUP(callInfo.instParamLookup);
+    }
+
+    return getLookupTree(pending->preparedLookup, GTF_ICON_METHOD_HDL, tree->gtHnd, tree->gtOp1);
+}
+
 //------------------------------------------------------------------------
 // getLookupTree: get a lookup tree
 //
@@ -5728,11 +5772,15 @@ GenTree* Compiler::fgCreateCallDispatcherAndGetResult(GenTreeCall*          orig
 //    pLookup - the lookup to get the tree for
 //    handleFlags - flags to set on the result node
 //    compileTimeHandle - compile-time handle corresponding to the lookup
+//    context - input generic context, or nullptr to use the current method
 //
 // Return Value:
 //    A node representing the lookup tree
 //
-GenTree* Compiler::getLookupTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleFlags, void* compileTimeHandle)
+GenTree* Compiler::getLookupTree(CORINFO_LOOKUP* pLookup,
+                                 GenTreeFlags    handleFlags,
+                                 void*           compileTimeHandle,
+                                 GenTree*        context)
 {
     if (!pLookup->lookupKind.needsRuntimeLookup)
     {
@@ -5752,10 +5800,11 @@ GenTree* Compiler::getLookupTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleFla
             pIndirection = pLookup->constLookup.addr;
         }
 
-        return gtNewIconEmbHndNode(handle, pIndirection, handleFlags, compileTimeHandle);
+        GenTree* tree = gtNewIconEmbHndNode(handle, pIndirection, handleFlags, compileTimeHandle);
+        return (context == nullptr) ? tree : gtWrapWithSideEffects(tree, context, GTF_ALL_EFFECT);
     }
 
-    return getRuntimeLookupTree(pLookup, compileTimeHandle);
+    return getRuntimeLookupTree(pLookup, compileTimeHandle, context);
 }
 
 //------------------------------------------------------------------------
@@ -5764,6 +5813,7 @@ GenTree* Compiler::getLookupTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleFla
 // Arguments:
 //    pLookup - the lookup to get the tree for
 //    compileTimeHandle - compile-time handle corresponding to the lookup
+//    context - input generic context, or nullptr to use the current method
 //
 // Return Value:
 //    A node representing the runtime lookup tree
@@ -7671,34 +7721,11 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
         }
 
         case GT_RUNTIMELOOKUP:
-        {
-            GenTreeRuntimeLookup* node    = tree->AsRuntimeLookup();
-            DeferredMethodLookup* pending = node->gtDeferredLookup;
-            if (pending == nullptr)
+            if (tree->AsRuntimeLookup()->gtDeferredLookup != nullptr)
             {
-                return fgMorphTree(op1);
+                return fgMorphTree(fgMaterializeMethodContext(tree->AsRuntimeLookup()));
             }
-
-            CORINFO_LOOKUP* lookup = &pending->lookup;
-            if (!pending->prepared)
-            {
-                JITDUMP("Preparing surviving devirtualized method dictionary\n");
-                CORINFO_GENERICHANDLE_RESULT embedInfo;
-                info.compCompHnd->embedGenericHandle(&pending->token, false, pending->caller, &embedInfo);
-                pending->lookup   = embedInfo.lookup;
-                pending->prepared = true;
-            }
-            if (!lookup->lookupKind.needsRuntimeLookup)
-            {
-                GenTree* handle = getLookupTree(lookup, GTF_ICON_METHOD_HDL, node->gtHnd);
-                return fgMorphTree(gtWrapWithSideEffects(handle, op1, GTF_ALL_EFFECT));
-            }
-            if (lookup->lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED)
-            {
-                IMPL_LIMITATION("EE could not prepare the accepted override's method dictionary");
-            }
-            return fgMorphTree(getRuntimeLookupTree(lookup, node->gtHnd, op1));
-        }
+            return fgMorphTree(op1);
 
         case GT_COMMA:
             if (op2->OperIsStore() || (op2->OperIs(GT_COMMA) && op2->TypeIs(TYP_VOID)) || fgIsThrow(op2))

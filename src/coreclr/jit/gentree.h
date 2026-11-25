@@ -9209,24 +9209,30 @@ struct GenTreeAllocObj final : public GenTreeUnOp
 #endif
 };
 
-// Represents GT_RUNTIMELOOKUP node
-
-// Saved at the call site until morph sees a surviving use of the hidden argument.
-// The lookup starts as the deferred marker and holds the prepared result afterwards.
-// Clones of the node share the record, so preparation happens at most once.
+// Inputs for re-resolving an ordinary IL MethodSpec if its context survives inlining.
+// An accepted override instead retains the token its devirtualization offer
+// published. Clones share the record, so preparation happens at most once.
 struct DeferredMethodLookup
 {
-    CORINFO_RESOLVED_TOKEN token;
+    struct AcceptedTarget
+    {
+        CORINFO_RESOLVED_TOKEN token;
+    };
+    CORINFO_CONTEXT_HANDLE tokenContext;
+    CORINFO_MODULE_HANDLE  tokenScope;
     CORINFO_METHOD_HANDLE  caller;
-    CORINFO_LOOKUP         lookup;
-    bool                   prepared = false;
+    mdToken                token;
+    CORINFO_LOOKUP*        preparedLookup = nullptr;
+    AcceptedTarget*        acceptedTarget = nullptr;
 };
+
+// Represents GT_RUNTIMELOOKUP node
 
 struct GenTreeRuntimeLookup final : public GenTreeUnOp
 {
     CORINFO_GENERIC_HANDLE   gtHnd;
     CorInfoGenericHandleType gtHndType;
-
+    // While pending, gtOp1 supplies the input dictionary to the lookup.
     DeferredMethodLookup* gtDeferredLookup = nullptr;
 
     GenTreeRuntimeLookup(CORINFO_GENERIC_HANDLE hnd, CorInfoGenericHandleType hndTyp, GenTree* tree)
@@ -9246,6 +9252,7 @@ struct GenTreeRuntimeLookup final : public GenTreeUnOp
     // Return reference to the actual tree that does the lookup
     GenTree*& Lookup()
     {
+        assert(gtDeferredLookup == nullptr);
         return gtOp1;
     }
 

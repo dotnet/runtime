@@ -3457,7 +3457,8 @@ public:
             ) CORINFO_PURE;
 
     // Returns instructions on how to make the call. See code:CORINFO_CALL_INFO for possible return values.
-    // See the lookup fields in CORINFO_CALL_INFO for which results require preparation.
+    // Resolves the target and its signature. Call prepareCallLookup if a deferred
+    // lookup survives optimization and needs to be materialized.
     CORINFO_VIRTUAL void getCallInfo(
             // Token info (in)
             CORINFO_RESOLVED_TOKEN * pResolvedToken,

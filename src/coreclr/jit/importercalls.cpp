@@ -7,32 +7,31 @@
 
 // Map callee method parameters to the parameters of the root caller. Keep the
 // usual dictionary lookup if any argument or enclosing binding is unavailable.
-void Compiler::impRecordForwardedMethodArgs(InlineCandidateInfo* candidate, CORINFO_RESOLVED_TOKEN* token)
+unsigned* Compiler::impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsigned arity)
 {
     InlineCandidateInfo* parent = compIsForInlining() ? impInlineInfo->inlineCandidateInfo : nullptr;
     if ((parent != nullptr) && (parent->rootMethodArgs == nullptr))
     {
-        return;
+        return nullptr;
     }
 
     PCCOR_SIGNATURE sig  = token->pMethodSpec;
     unsigned        size = token->cbMethodSpec;
     if ((sig == nullptr) || (size < 2) || (*sig++ != IMAGE_CEE_CS_CALLCONV_GENERICINST))
     {
-        return;
+        return nullptr;
     }
     size--;
     uint32_t count, bytes;
-    if (FAILED(CorSigUncompressData(sig, size, &count, &bytes)) || (count == 0) ||
-        (count != candidate->methInfo.args.sigInst.methInstCount))
+    if (FAILED(CorSigUncompressData(sig, size, &count, &bytes)) || (count == 0) || (count != arity))
     {
-        return;
+        return nullptr;
     }
     sig += bytes;
     size -= bytes;
     if ((count > size / 2) || (*sig != ELEMENT_TYPE_MVAR))
     {
-        return;
+        return nullptr;
     }
 
     unsigned* args = getAllocator(CMK_Inlining).allocate<unsigned>(count);
@@ -41,14 +40,11 @@ void Compiler::impRecordForwardedMethodArgs(InlineCandidateInfo* candidate, CORI
         uint32_t index;
         if (!impReadMethodTypeParameter(sig, size, &index))
         {
-            return;
+            return nullptr;
         }
         args[i] = (parent == nullptr) ? index : parent->rootMethodArgs[index];
     }
-    if (size == 0)
-    {
-        candidate->rootMethodArgs = args;
-    }
+    return size == 0 ? args : nullptr;
 }
 
 // Keep the input dictionary on the hidden argument. Morph prepares the lookup
@@ -77,8 +73,10 @@ GenTree* Compiler::impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO
     }
     CORINFO_GENERIC_HANDLE handle  = (CORINFO_GENERIC_HANDLE)((size_t)targetContext & ~CORINFO_CONTEXTFLAGS_MASK);
     GenTree*               tree    = gtNewRuntimeLookup(handle, CORINFO_HANDLETYPE_METHOD, getRuntimeContextTree(kind));
-    DeferredMethodLookup*  pending = new (this, CMK_Inlining) DeferredMethodLookup{*token, info.compMethodHnd, {}};
-    tree->AsRuntimeLookup()->gtDeferredLookup     = pending;
+    auto*                  pending = new (this, CMK_Inlining) DeferredMethodLookup{};
+    pending->caller                = info.compMethodHnd;
+    pending->acceptedTarget        = new (this, CMK_Inlining) DeferredMethodLookup::AcceptedTarget{*token};
+    tree->AsRuntimeLookup()->gtDeferredLookup = pending;
     return tree;
 }
 
@@ -299,6 +297,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     const int              tailCallFlags                  = (prefixFlags & PREFIX_TAILCALL);
     const bool             isReadonlyCall                 = (prefixFlags & PREFIX_READONLY) != 0;
 
+    unsigned*             forwardedArgs   = nullptr;
     CORINFO_METHOD_HANDLE forwardedTarget = nullptr;
     methodPointerInfo*    ldftnInfo       = nullptr;
 
@@ -939,11 +938,34 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
             assert(opcode != CEE_CALLI);
 
-            instParam =
-                impGetInstParamArg(pResolvedToken, pConstrainedResolvedToken, callInfo, clsFlags, isReadonlyCall);
-            if ((opcode == CEE_CALL) && callInfo->canForwardTypeArguments)
+            if ((opcode == CEE_CALL) && callInfo->canForwardTypeArguments &&
+                (TypeFromToken(pResolvedToken->token) == mdtMethodSpec) && !IsAot() && !opts.MinOpts())
             {
+                forwardedArgs = impForwardedMethodArgs(pResolvedToken, sig->sigInst.methInstCount);
+            }
+
+            if (forwardedArgs != nullptr)
+            {
+                assert(pConstrainedResolvedToken == nullptr && callInfo->kind == CORINFO_CALL);
+                assert((reinterpret_cast<size_t>(callInfo->contextHandle) & CORINFO_CONTEXTFLAGS_MASK) ==
+                       CORINFO_CONTEXTFLAGS_METHOD);
+                assert(callInfo->instParamLookup.lookupKind.needsRuntimeLookup);
                 forwardedTarget = callInfo->hMethod;
+                // Keep the dictionary expression on the call so the inliner can substitute
+                // or discard it just like any other argument. Morph prepares surviving uses.
+                auto* pending = new (this, CMK_Inlining)
+                    DeferredMethodLookup{pResolvedToken->tokenContext, pResolvedToken->tokenScope, info.compMethodHnd,
+                                         pResolvedToken->token};
+                CORINFO_GENERIC_HANDLE handle =
+                    (CORINFO_GENERIC_HANDLE)((size_t)callInfo->contextHandle & ~CORINFO_CONTEXTFLAGS_MASK);
+                instParam                                      = gtNewRuntimeLookup(handle, CORINFO_HANDLETYPE_METHOD,
+                                                                                    getRuntimeContextTree(CORINFO_LOOKUP_METHODPARAM));
+                instParam->AsRuntimeLookup()->gtDeferredLookup = pending;
+            }
+            else
+            {
+                instParam =
+                    impGetInstParamArg(pResolvedToken, pConstrainedResolvedToken, callInfo, clsFlags, isReadonlyCall);
             }
             if (instParam == nullptr)
             {
@@ -1448,7 +1470,9 @@ DONE:
         if ((forwardedTarget != nullptr) && call->AsCall()->IsInlineCandidate() &&
             !call->AsCall()->IsGuardedDevirtualizationCandidate() && (call->AsCall()->gtCallMethHnd == forwardedTarget))
         {
-            impRecordForwardedMethodArgs(call->AsCall()->GetSingleInlineCandidateInfo(), pResolvedToken);
+            InlineCandidateInfo* candidate = call->AsCall()->GetSingleInlineCandidateInfo();
+            assert(candidate->methInfo.args.sigInst.methInstCount == sig->sigInst.methInstCount);
+            candidate->rootMethodArgs = forwardedArgs;
         }
 
         // If the call is virtual, extra information for possible use during late devirt inlining.
