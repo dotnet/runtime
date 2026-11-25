@@ -1720,28 +1720,15 @@ namespace Internal.JitInterface
             {
                 case DeferredCallLookupKind.MethodEntry:
                     {
-                        if (target != null)
-                        {
-                            ComputeLookup(ref token, HandleToObject(target), ReadyToRunHelperId.MethodEntry, caller, ref lookup);
-                            return;
-                        }
-
-                        // A fat ldftn uses a helper so the scanner need not predict a dictionary slot
-                        // for a function pointer that may only be used to construct a delegate.
-                        if (token.tokenContext != contextFromMethodBeingCompiled())
+                        if (target == null && token.tokenContext != contextFromMethodBeingCompiled())
                         {
                             // The lookup belongs to the inlinee's dictionary.
                             lookup.lookupKind.needsRuntimeLookup = true;
                             lookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
                             return;
                         }
-                        lookup.lookupKind.needsRuntimeLookup = true;
-                        lookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(caller);
-                        lookup.runtimeLookup.indirections = CORINFO.USEHELPER;
-                        lookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_GENERIC_HANDLE;
-                        ISymbolNode entry = GetGenericLookupHelper(lookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.MethodEntry,
-                            caller, GetRuntimeDeterminedObjectForToken(ref token));
-                        lookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(entry);
+                        object method = target == null ? GetRuntimeDeterminedObjectForToken(ref token) : HandleToObject(target);
+                        ComputeLookup(ref token, method, ReadyToRunHelperId.MethodEntry, caller, ref lookup);
                         return;
                     }
 
