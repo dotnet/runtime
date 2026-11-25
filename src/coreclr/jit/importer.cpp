@@ -1287,7 +1287,7 @@ GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
     unsigned           size = token.cbTypeSpec;
     MethodTypeArgument arg;
     if ((sig == nullptr) ||
-        !MethodTypeArgument::TryRead(this, token.tokenScope, sig, size, candidate->rootMethodArgs,
+        !MethodTypeArgument::TryRead(this, token, sig, size, candidate->rootMethodArgs,
                                      info.compMethodInfo->args.sigInst.methInstCount, &arg) ||
         (size != 0))
     {

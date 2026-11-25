@@ -347,6 +347,7 @@ class CEEInfo : public ICorJitInfo
                                MethodDesc*             pDeclaredMethod,
                                MethodDesc*             pTargetMethod,
                                CORINFO_CALL_INFO*      pResult);
+    bool RootCanRetain(LoaderAllocator* pAllocator);
     bool CallSiteBindsInILCaller(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                  MethodDesc*             pILCaller,
                                  MethodDesc*             pDeclaredMethod);

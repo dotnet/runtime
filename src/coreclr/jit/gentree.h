@@ -9219,13 +9219,13 @@ struct MethodTypeArgument
     static constexpr unsigned MaxDepth         = 32;
     static constexpr unsigned MaxSignatureSize = 256;
 
-    static bool TryRead(Compiler*                 comp,
-                        CORINFO_MODULE_HANDLE     scope,
-                        PCCOR_SIGNATURE&          sig,
-                        unsigned&                 size,
-                        const MethodTypeArgument* bindings,
-                        unsigned                  arity,
-                        MethodTypeArgument*       result);
+    static bool TryRead(Compiler*                     comp,
+                        const CORINFO_RESOLVED_TOKEN& source,
+                        PCCOR_SIGNATURE&              sig,
+                        unsigned&                     size,
+                        const MethodTypeArgument*     bindings,
+                        unsigned                      arity,
+                        MethodTypeArgument*           result);
 };
 
 // An ordinary MethodSpec can be re-resolved from its metadata identity. A
