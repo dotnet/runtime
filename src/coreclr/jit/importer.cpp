@@ -1277,16 +1277,24 @@ GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
         return nullptr;
     }
 
-    // ldtoken can also request a method or field handle on a generic type.
-    if ((token.tokenType != CORINFO_TOKENKIND_Ldtoken) || (token.hMethod != nullptr) || (token.hField != nullptr))
+    switch (token.tokenType)
     {
-        return nullptr;
+        case CORINFO_TOKENKIND_Ldtoken:
+            if ((token.hMethod != nullptr) || (token.hField != nullptr))
+            {
+                return nullptr;
+            }
+            break;
+        case CORINFO_TOKENKIND_Casting:
+        case CORINFO_TOKENKIND_Newarr:
+            assert((token.hMethod == nullptr) && (token.hField == nullptr));
+            break;
+        default:
+            return nullptr;
     }
 
-    PCCOR_SIGNATURE    sig  = token.pTypeSpec;
-    unsigned           size = token.cbTypeSpec;
     MethodTypeArgument arg;
-    if ((sig == nullptr) || !MethodTypeArgument::TryRead(this, token, sig, size, &arg) || (size != 0))
+    if (!impReadTokenType(token, &arg))
     {
         return nullptr;
     }
@@ -4378,24 +4386,27 @@ GenTree* Compiler::impImportStaticReadOnlyField(CORINFO_FIELD_HANDLE field, CORI
     return nullptr;
 }
 
-// A generic static helper needs the exact declaring type as its argument.
+// The TypeSpec on a MemberRef describes the class named by the IL. Use it
+// for a declaring-type lookup only when the resolved member belongs to that definition.
+bool Compiler::impReadInlineMemberOwner(const CORINFO_RESOLVED_TOKEN& token, MethodTypeArgument* result)
+{
+    if (!impReadInlineType(token, result))
+    {
+        return false;
+    }
+    assert((token.hField != nullptr) != (token.hMethod != nullptr));
+    CORINFO_CLASS_HANDLE declaring = (token.hField != nullptr) ? info.compCompHnd->getFieldClass(token.hField)
+                                                               : info.compCompHnd->getMethodClass(token.hMethod);
+    return (declaring == token.hClass) ||
+           (info.compCompHnd->getTypeDefinition(declaring) == info.compCompHnd->getTypeDefinition(token.hClass));
+}
+
 GenTree* Compiler::impTryForwardStaticFieldOwner(const CORINFO_RESOLVED_TOKEN& token)
 {
     MethodTypeArgument owner;
-    if (!compIsForInlining() || !impReadInlineType(token, &owner))
-    {
-        return nullptr;
-    }
-
-    // A MemberRef can name an inherited member. Its TypeSpec is useful here
-    // only when it constructs the type that actually declares the field.
-    CORINFO_CLASS_HANDLE declaring = info.compCompHnd->getFieldClass(token.hField);
-    if ((declaring != token.hClass) &&
-        (info.compCompHnd->getTypeDefinition(declaring) != info.compCompHnd->getTypeDefinition(token.hClass)))
-    {
-        return nullptr;
-    }
-    return impDeferredTypeExpression(owner, token.hClass);
+    return (compIsForInlining() && impReadInlineMemberOwner(token, &owner))
+               ? impDeferredTypeExpression(owner, token.hClass)
+               : nullptr;
 }
 
 //------------------------------------------------------------------------
@@ -9510,11 +9521,20 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                             impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("finalizable newobj spill"));
                         }
 
-                        const bool useParent = true;
-                        op1                  = gtNewAllocObjNode(&resolvedToken, info.compMethodHnd, useParent);
-                        if (op1 == nullptr)
+                        MethodTypeArgument allocatedType;
+                        bool               hasAllocatedType = impReadInlineMemberOwner(resolvedToken, &allocatedType);
+                        if (hasAllocatedType && compIsForInlining() && eeIsSharedInst(resolvedToken.hClass))
                         {
-                            return;
+                            GenTree* handle = impDeferredTypeExpression(allocatedType, resolvedToken.hClass);
+                            op1 = gtNewAllocObjNode(newHelper, hasSideEffects, resolvedToken.hClass, TYP_REF, handle);
+                        }
+                        else
+                        {
+                            op1 = gtNewAllocObjNode(&resolvedToken, info.compMethodHnd, /* useParent */ true);
+                            if (op1 == nullptr)
+                            {
+                                return;
+                            }
                         }
 
                         // Flag if this allocation happens within a method that uses the static empty
@@ -9562,8 +9582,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         lvaTable[lclNum].lvSingleDef = 1;
                         JITDUMP("Marked V%02u as a single def local\n", lclNum);
                         lvaSetClass(lclNum, resolvedToken.hClass, true /* is Exact */);
-                        MethodTypeArgument allocatedType;
-                        if (impReadInlineType(resolvedToken, &allocatedType))
+                        if (hasAllocatedType)
                         {
                             lvaSetTypeExpression(lclNum, allocatedType);
                         }
