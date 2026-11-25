@@ -8839,12 +8839,12 @@ void Compiler::considerGuardedDevirtualization(GenTreeCall*            call,
     // Iterate over the guesses
     for (int candidateId = 0; candidateId < candidatesCount; candidateId++)
     {
-        CORINFO_CLASS_HANDLE    likelyClass           = likelyClasses[candidateId];
-        CORINFO_METHOD_HANDLE   likelyMethod          = likelyMethods[candidateId];
-        unsigned                likelihood            = likelihoods[candidateId];
-        const CORINFO_LOOKUP*   pInstParamLookup      = nullptr;
-        CORINFO_RESOLVED_TOKEN* pResolvedToken        = nullptr;
-        CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken = nullptr;
+        CORINFO_CLASS_HANDLE                   likelyClass           = likelyClasses[candidateId];
+        CORINFO_METHOD_HANDLE                  likelyMethod          = likelyMethods[candidateId];
+        unsigned                               likelihood            = likelihoods[candidateId];
+        const CORINFO_DEVIRTUALIZATION_LOOKUP* pInstParamLookup      = nullptr;
+        CORINFO_RESOLVED_TOKEN*                pResolvedToken        = nullptr;
+        CORINFO_RESOLVED_TOKEN*                pUnboxedResolvedToken = nullptr;
 
         CORINFO_CONTEXT_HANDLE        likelyContext = originalContext;
         CORINFO_DEVIRTUALIZATION_INFO dvInfo;
@@ -8996,17 +8996,17 @@ void Compiler::considerGuardedDevirtualization(GenTreeCall*            call,
 //    pResolvedToken - resolved token for methodHandle, used to get R2R call info; nullptr when unavailable
 //    pUnboxedResolvedToken - resolved token for the unboxed entry, paired with pResolvedToken
 //
-void Compiler::addGuardedDevirtualizationCandidate(GenTreeCall*            call,
-                                                   CORINFO_METHOD_HANDLE   methodHandle,
-                                                   CORINFO_CLASS_HANDLE    classHandle,
-                                                   CORINFO_CONTEXT_HANDLE  contextHandle,
-                                                   unsigned                methodAttr,
-                                                   unsigned                classAttr,
-                                                   unsigned                likelihood,
-                                                   const CORINFO_LOOKUP*   instParamLookup,
-                                                   CORINFO_METHOD_HANDLE   originalMethodHandle,
-                                                   CORINFO_RESOLVED_TOKEN* pResolvedToken,
-                                                   CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken)
+void Compiler::addGuardedDevirtualizationCandidate(GenTreeCall*                           call,
+                                                   CORINFO_METHOD_HANDLE                  methodHandle,
+                                                   CORINFO_CLASS_HANDLE                   classHandle,
+                                                   CORINFO_CONTEXT_HANDLE                 contextHandle,
+                                                   unsigned                               methodAttr,
+                                                   unsigned                               classAttr,
+                                                   unsigned                               likelihood,
+                                                   const CORINFO_DEVIRTUALIZATION_LOOKUP* instParamLookup,
+                                                   CORINFO_METHOD_HANDLE                  originalMethodHandle,
+                                                   CORINFO_RESOLVED_TOKEN*                pResolvedToken,
+                                                   CORINFO_RESOLVED_TOKEN*                pUnboxedResolvedToken)
 {
     // This transformation only makes sense for delegate and virtual calls
     assert(call->IsDelegateInvoke() || call->IsVirtual());
@@ -10167,6 +10167,19 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
 
     JITDUMP("    %s; can devirtualize\n", note);
 
+    if (dvInfo.instParamLookup.fromEntryToken)
+    {
+        // Only the accepted direct target needs its dictionary lookup.
+        CORINFO_GENERICHANDLE_RESULT embedInfo;
+        info.compCompHnd->embedGenericHandle(pDerivedResolvedToken, false, info.compMethodHnd, &embedInfo);
+        if (embedInfo.lookup.lookupKind.needsRuntimeLookup &&
+            (embedInfo.lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED))
+        {
+            return;
+        }
+        dvInfo.instParamLookup = {embedInfo.lookup, false};
+    }
+
     DevirtualizedCallInfo dcInfo;
     dcInfo.tokenLookupContext    = exactContext;
     dcInfo.pInstParamLookup      = &dvInfo.instParamLookup;
@@ -10445,7 +10458,8 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                         CORINFO_METHOD_HANDLE exactMethodHandle =
                             (CORINFO_METHOD_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
 
-                        instParam = getLookupTree(dcInfo->pInstParamLookup, GTF_ICON_METHOD_HDL, exactMethodHandle);
+                        instParam =
+                            getLookupTree(&dcInfo->pInstParamLookup->lookup, GTF_ICON_METHOD_HDL, exactMethodHandle);
                         JITDUMP("revising call to invoke unboxed entry with additional method desc arg\n");
                     }
                     else if (madeLocalCopy)
@@ -10543,7 +10557,7 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                 CORINFO_METHOD_HANDLE exactMethodHandle =
                     (CORINFO_METHOD_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
 
-                instParam = getLookupTree(dcInfo->pInstParamLookup, GTF_ICON_METHOD_HDL, exactMethodHandle);
+                instParam = getLookupTree(&dcInfo->pInstParamLookup->lookup, GTF_ICON_METHOD_HDL, exactMethodHandle);
             }
             else
             {
@@ -10552,7 +10566,7 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                 CORINFO_CLASS_HANDLE exactClassHandle =
                     (CORINFO_CLASS_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
 
-                instParam = getLookupTree(dcInfo->pInstParamLookup, GTF_ICON_CLASS_HDL, exactClassHandle);
+                instParam = getLookupTree(&dcInfo->pInstParamLookup->lookup, GTF_ICON_CLASS_HDL, exactClassHandle);
             }
         }
     }

@@ -1580,7 +1580,7 @@ namespace Internal.JitInterface
             info->devirtualizedMethod = null;
             info->tokenLookupContext = null;
             info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_UNKNOWN;
-            info->instParamLookup = default(CORINFO_LOOKUP);
+            info->instParamLookup = default;
 
             TypeDesc objType = HandleToObject(info->objClass);
 
@@ -1761,7 +1761,7 @@ namespace Internal.JitInterface
                 }
 
                 MethodWithToken originalImplWithToken = new MethodWithToken(originalImpl, methodWithTokenImpl.Token, null, false, null, null);
-                info->instParamLookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.MethodDictionary, originalImplWithToken));
+                info->instParamLookup.lookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.MethodDictionary, originalImplWithToken));
 #else
                 // We could produce a method generic dictionary constant lookup for originalImpl,
                 // but due to IL scanner limitations, we cannot devirtualize shared generic virtual methods right now.
@@ -1774,9 +1774,9 @@ namespace Internal.JitInterface
                 if (!unboxingStub)
                 {
 #if READYTORUN
-                    info->instParamLookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.TypeDictionary, originalImpl.OwningType));
+                    info->instParamLookup.lookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.TypeDictionary, originalImpl.OwningType));
 #else
-                    info->instParamLookup.constLookup = CreateConstLookupToSymbol(_compilation.NodeFactory.ConstructedTypeSymbol(originalImpl.OwningType));
+                    info->instParamLookup.lookup.constLookup = CreateConstLookupToSymbol(_compilation.NodeFactory.ConstructedTypeSymbol(originalImpl.OwningType));
 #endif
                 }
             }

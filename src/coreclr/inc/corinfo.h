@@ -1606,6 +1606,14 @@ enum CORINFO_DEVIRTUALIZATION_DETAIL
     CORINFO_DEVIRTUALIZATION_COUNT,                                // sentinel for maximum value
 };
 
+// A devirtualized entry either supplies its lookup directly or supplies the token
+// to embed if the JIT accepts the entry and needs its method dictionary.
+struct CORINFO_DEVIRTUALIZATION_LOOKUP
+{
+    CORINFO_LOOKUP lookup;
+    bool           fromEntryToken;
+};
+
 struct CORINFO_DEVIRTUALIZATION_INFO
 {
     //
@@ -1629,13 +1637,17 @@ struct CORINFO_DEVIRTUALIZATION_INFO
     //   an R2R image.
     // - instParamLookup contains all the information necessary to pass the instantiation parameter for
     //   the devirtualized method or its unboxed entry point.
+    //   A runtime lookup belongs to the entry whose resolved token is published.
+    //   Offering a deferred lookup commits the EE to completing it through embedGenericHandle on
+    //   that token for any caller sharing the queried context. The JIT accepts or declines the
+    //   entry without further queries.
     //
     CORINFO_METHOD_HANDLE           devirtualizedMethod;
     CORINFO_CONTEXT_HANDLE          tokenLookupContext;
     CORINFO_DEVIRTUALIZATION_DETAIL detail;
     CORINFO_RESOLVED_TOKEN          resolvedTokenDevirtualizedMethod;
     CORINFO_RESOLVED_TOKEN          resolvedTokenDevirtualizedUnboxedMethod;
-    CORINFO_LOOKUP                  instParamLookup;
+    CORINFO_DEVIRTUALIZATION_LOOKUP instParamLookup;
 };
 
 //----------------------------------------------------------------------------

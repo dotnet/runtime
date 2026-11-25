@@ -1206,6 +1206,12 @@ namespace Internal.JitInterface
         CORINFO_DEVIRTUALIZATION_COUNT,                                // sentinel for maximum value
     }
 
+    public unsafe struct CORINFO_DEVIRTUALIZATION_LOOKUP
+    {
+        public CORINFO_LOOKUP lookup;
+        public byte fromEntryToken; // Native bool
+    }
+
     public unsafe struct CORINFO_DEVIRTUALIZATION_INFO
     {
         //
@@ -1229,13 +1235,17 @@ namespace Internal.JitInterface
         //   an R2R image.
         // - instParamLookup contains all the information necessary to pass the instantiation parameter for
         //   the devirtualized method or its unboxed entry point.
+        //   A runtime lookup belongs to the entry whose resolved token is published.
+        //   Offering a deferred lookup commits the EE to completing it through embedGenericHandle on
+        //   that token for any caller sharing the queried context. The JIT accepts or declines the
+        //   entry without further queries.
         //
         public CORINFO_METHOD_STRUCT_* devirtualizedMethod;
         public CORINFO_CONTEXT_STRUCT* tokenLookupContext;
         public CORINFO_DEVIRTUALIZATION_DETAIL detail;
         public CORINFO_RESOLVED_TOKEN resolvedTokenDevirtualizedMethod;
         public CORINFO_RESOLVED_TOKEN resolvedTokenDevirtualizedUnboxedMethod;
-        public CORINFO_LOOKUP instParamLookup;
+        public CORINFO_DEVIRTUALIZATION_LOOKUP instParamLookup;
     }
 
     //----------------------------------------------------------------------------
