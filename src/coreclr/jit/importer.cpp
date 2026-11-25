@@ -1272,7 +1272,7 @@ GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
 {
     assert(compIsForInlining());
     InlineCandidateInfo* candidate = impInlineInfo->inlineCandidateInfo;
-    if (candidate->rootMethodArgs == nullptr)
+    if (!candidate->HasRootTypeArguments())
     {
         return nullptr;
     }
@@ -1300,6 +1300,7 @@ GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
     GenTree*  tree           = gtNewRuntimeLookup((CORINFO_GENERIC_HANDLE)token.hClass, CORINFO_HANDLETYPE_CLASS,
                                                   root->getRuntimeContextTree(root->impRuntimeContextKind()));
     auto*     pending        = new (this, CMK_Inlining) DeferredHandleLookup{};
+    pending->kind            = DeferredHandleLookup::Kind::TypeExpression;
     pending->type.expression = arg;
     tree->AsRuntimeLookup()->gtDeferredLookup = pending;
     JITDUMP("Forward inlinee type as a root signature (%u bytes)\n", arg.signatureSize);

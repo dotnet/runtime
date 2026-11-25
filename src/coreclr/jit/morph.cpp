@@ -5726,11 +5726,12 @@ GenTree* Compiler::fgCreateCallDispatcherAndGetResult(GenTreeCall*          orig
 GenTree* Compiler::fgMaterializeDeferredLookup(GenTreeRuntimeLookup* tree)
 {
     assert(!compIsForInlining());
-    DeferredHandleLookup* pending = tree->gtDeferredLookup;
+    DeferredHandleLookup* pending        = tree->gtDeferredLookup;
+    const bool            typeExpression = pending->kind == DeferredHandleLookup::Kind::TypeExpression;
     if (pending->preparedLookup == nullptr)
     {
         CORINFO_LOOKUP lookup;
-        if (tree->IsClassHandle())
+        if (typeExpression)
         {
             const MethodTypeArgument arg = pending->type.expression;
             CORINFO_RESOLVED_TOKEN   expression{};
@@ -5744,7 +5745,7 @@ GenTree* Compiler::fgMaterializeDeferredLookup(GenTreeRuntimeLookup* tree)
             lookup                          = result.lookup;
             pending->type.compileTimeHandle = result.compileTimeHandle;
         }
-        else if (pending->devirtualized)
+        else if (pending->kind == DeferredHandleLookup::Kind::DevirtualizedMethodContext)
         {
             JITDUMP("Preparing surviving devirtualized method dictionary\n");
             CORINFO_GENERICHANDLE_RESULT result;
@@ -5777,11 +5778,12 @@ GenTree* Compiler::fgMaterializeDeferredLookup(GenTreeRuntimeLookup* tree)
         pending->preparedLookup = new (this, CMK_Inlining) CORINFO_LOOKUP(lookup);
     }
 
-    if (tree->IsClassHandle())
+    if (typeExpression)
     {
         return getLookupTree(pending->preparedLookup, GTF_ICON_CLASS_HDL, pending->type.compileTimeHandle, tree->gtOp1);
     }
-    return getLookupTree(pending->preparedLookup, GTF_ICON_METHOD_HDL, tree->gtHnd, tree->gtOp1);
+    return getLookupTree(pending->preparedLookup, tree->IsClassHandle() ? GTF_ICON_CLASS_HDL : GTF_ICON_METHOD_HDL,
+                         tree->gtHnd, tree->gtOp1);
 }
 
 //------------------------------------------------------------------------

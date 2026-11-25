@@ -608,6 +608,12 @@ struct InlineCandidateInfo : public HandleHistogramProfileCandidateInfo
     // Each inlinee method and declaring-type argument expressed in the root method context.
     MethodTypeArgument* rootClassArgs  = nullptr;
     MethodTypeArgument* rootMethodArgs = nullptr;
+
+    bool HasRootTypeArguments() const
+    {
+        return (rootClassArgs != nullptr) || (rootMethodArgs != nullptr);
+    }
+
     CORINFO_METHOD_INFO methInfo;
 
     // the logical IL caller of this inlinee.

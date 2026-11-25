@@ -5778,15 +5778,29 @@ bool CEEInfo::CallSiteBindsInILCaller(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         return false;
     }
 
-    // The root reinterprets the member's MethodSpec.
-    if (!pDeclaredMethod->HasMethodInstantiation() || (pResolvedToken->pMethodSpec == nullptr))
+    // The root reinterprets the member's MethodSpec, or for a method without its own
+    // instantiation the TypeSpec of the owner named by a MemberRef.
+    if (pDeclaredMethod->HasMethodInstantiation()
+            ? (pResolvedToken->pMethodSpec == nullptr)
+            : ((TypeFromToken(pResolvedToken->token) != mdtMemberRef) || (pResolvedToken->pTypeSpec == nullptr)))
     {
         return false;
     }
 
-    // The token must have been resolved in the caller's own context.
+    // The token must have been resolved in the caller's own context, or for a caller
+    // without method parameters in its declaring type's.
     MethodDesc* pContextMethod = GetMethodFromContext(pResolvedToken->tokenContext);
-    return (pContextMethod != nullptr) && pContextMethod->HasSameMethodDefAs(pILCaller);
+    if (pContextMethod != nullptr)
+    {
+        return pContextMethod->HasSameMethodDefAs(pILCaller);
+    }
+    if (pILCaller->HasMethodInstantiation())
+    {
+        return false;
+    }
+    TypeHandle contextType = GetTypeFromContext(pResolvedToken->tokenContext);
+    return !contextType.IsNull() && !contextType.IsTypeDesc() &&
+           contextType.AsMethodTable()->HasSameTypeDefAs(pILCaller->GetMethodTable());
 }
 
 void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
