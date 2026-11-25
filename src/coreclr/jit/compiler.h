@@ -6074,7 +6074,7 @@ private:
     bool fgFoldInlineTypeChecks();
     friend class InlineTypeCheckWalker;
 
-    MethodTypeArgument* impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsigned arity);
+    MethodTypeArgument* impForwardedTypeArgs(const CORINFO_RESOLVED_TOKEN& token, unsigned arity, CORINFO_METHOD_HANDLE declaringMethod);
     void impMarkInlineCandidate(GenTree*               call,
                                 CORINFO_CONTEXT_HANDLE exactContextHnd,
                                 CORINFO_CALL_INFO*     callInfo,

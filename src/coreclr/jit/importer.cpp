@@ -1286,10 +1286,7 @@ GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
     PCCOR_SIGNATURE    sig  = token.pTypeSpec;
     unsigned           size = token.cbTypeSpec;
     MethodTypeArgument arg;
-    if ((sig == nullptr) ||
-        !MethodTypeArgument::TryRead(this, token, sig, size, candidate->rootMethodArgs,
-                                     info.compMethodInfo->args.sigInst.methInstCount, &arg) ||
-        (size != 0))
+    if ((sig == nullptr) || !MethodTypeArgument::TryRead(this, token, sig, size, &arg) || (size != 0))
     {
         return nullptr;
     }
