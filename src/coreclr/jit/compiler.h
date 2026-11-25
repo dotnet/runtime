@@ -5686,7 +5686,6 @@ public:
 
     GenTree* impNormStructVal(GenTree* structVal, unsigned curLevel);
 
-    bool impReadMethodTypeParameter(PCCOR_SIGNATURE& sig, unsigned& size, uint32_t* index);
     GenTree* impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token);
     GenTree* impTokenToHandle(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                               bool*                   pRuntimeLookup = nullptr,
@@ -6046,7 +6045,7 @@ private:
 
     void impConvertToUserCallAndMarkForInlining(GenTreeCall* call);
     GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext, CORINFO_METHOD_HANDLE selectedBody = nullptr);
-    unsigned* impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsigned arity);
+    MethodTypeArgument* impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsigned arity);
     void impMarkInlineCandidate(GenTree*               call,
                                 CORINFO_CONTEXT_HANDLE exactContextHnd,
                                 CORINFO_CALL_INFO*     callInfo,
@@ -7438,7 +7437,7 @@ private:
     GenTree* fgCreateCallDispatcherAndGetResult(GenTreeCall*          origCall,
                                                 CORINFO_METHOD_HANDLE callTargetStubHnd,
                                                 CORINFO_METHOD_HANDLE dispatcherHnd);
-    GenTree* fgMaterializeMethodContext(GenTreeRuntimeLookup* tree);
+    GenTree* fgMaterializeDeferredLookup(GenTreeRuntimeLookup* tree);
     GenTree* getLookupTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleFlags, void* compileTimeHandle, GenTree* context = nullptr);
     GenTree* getRuntimeLookupTree(CORINFO_LOOKUP* pLookup, void* compileTimeHandle, GenTree* context = nullptr);
     GenTree* getVirtMethodPointerTree(GenTree*                thisPtr,

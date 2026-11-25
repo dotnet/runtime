@@ -605,8 +605,8 @@ struct InlineCandidateInfo : public HandleHistogramProfileCandidateInfo
     CORINFO_METHOD_HANDLE  guardedAssessedMethodHandle;       // the method evaluated for inlining
     unsigned               likelihood;
 
-    // One root method parameter per inlinee method parameter, when all are forwarded.
-    unsigned*           rootMethodArgs = nullptr;
+    // Each inlinee method argument expressed in the root method context.
+    MethodTypeArgument* rootMethodArgs = nullptr;
     CORINFO_METHOD_INFO methInfo;
 
     // the logical IL caller of this inlinee.
