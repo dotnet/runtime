@@ -1287,7 +1287,7 @@ GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
     unsigned           size = token.cbTypeSpec;
     MethodTypeArgument arg;
     if ((sig == nullptr) ||
-        !MethodTypeArgument::TryRead(sig, size, candidate->rootMethodArgs,
+        !MethodTypeArgument::TryRead(this, token.tokenScope, sig, size, candidate->rootMethodArgs,
                                      info.compMethodInfo->args.sigInst.methInstCount, &arg) ||
         (size != 0))
     {
@@ -1305,7 +1305,7 @@ GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
     auto*     pending        = new (this, CMK_Inlining) DeferredHandleLookup{};
     pending->type.expression = arg;
     tree->AsRuntimeLookup()->gtDeferredLookup = pending;
-    JITDUMP("Forward inlinee array type as root !!%u with %u SZARRAYs\n", arg.index, arg.arrayDepth);
+    JITDUMP("Forward inlinee type as a root signature (%u bytes)\n", arg.signatureSize);
     return tree;
 }
 
