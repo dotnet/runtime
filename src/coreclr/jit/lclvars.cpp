@@ -2936,6 +2936,7 @@ void Compiler::lvaSetTypeExpression(unsigned lclNum, const MethodTypeArgument& t
         root->lvaTypeExpressions = new (alloc) LocalTypeExpressionMap(alloc);
     }
     root->lvaTypeExpressions->Set(lclNum, type);
+    Metrics.InlineTypeAllocation++;
 }
 
 //------------------------------------------------------------------------

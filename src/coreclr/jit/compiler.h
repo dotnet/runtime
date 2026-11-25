@@ -6060,8 +6060,19 @@ private:
 
     void impConvertToUserCallAndMarkForInlining(GenTreeCall* call);
     GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext, CORINFO_METHOD_HANDLE selectedBody = nullptr);
+    struct InlineTypeCheck
+    {
+        MethodTypeArgument target;
+        GenTree* handle;
+        CorInfoHelpFunc helper;
+    };
+    using TypeCheckMap = JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, InlineTypeCheck>;
+    TypeCheckMap* impTypeChecks = nullptr;
     bool impReadInlineType(const CORINFO_RESOLVED_TOKEN& token, MethodTypeArgument* result);
     bool impMatchesInlineType(GenTree* value, const CORINFO_RESOLVED_TOKEN& token);
+    void impRememberTypeCheck(GenTree* check, GenTree* value, GenTree* handle, const CORINFO_RESOLVED_TOKEN& token);
+    bool fgFoldInlineTypeChecks();
+    friend class InlineTypeCheckWalker;
 
     MethodTypeArgument* impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsigned arity);
     void impMarkInlineCandidate(GenTree*               call,
