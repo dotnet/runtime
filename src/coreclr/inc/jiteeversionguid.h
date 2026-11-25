@@ -37,11 +37,11 @@
 
 #include <minipal/guid.h>
 
-constexpr GUID JITEEVersionIdentifier = { /* 8191f0ac-5e53-5ae6-9bbb-fee5e6c72260 */
-    0x8191f0ac,
-    0x5e53,
-    0x5ae6,
-    {0x9b, 0xbb, 0xfe, 0xe5, 0xe6, 0xc7, 0x22, 0x60}
+constexpr GUID JITEEVersionIdentifier = { /* 4d430759-bdbb-5254-bc06-f0fcc7494def */
+    0x4d430759,
+    0xbdbb,
+    0x5254,
+    {0xbc, 0x06, 0xf0, 0xfc, 0xc7, 0x49, 0x4d, 0xef}
   };
 
 #endif // JIT_EE_VERSIONING_GUID_H

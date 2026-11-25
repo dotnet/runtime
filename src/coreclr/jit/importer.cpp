@@ -13,6 +13,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 */
 
 #include "jitpch.h"
+#include "cor.h"
 #ifdef _MSC_VER
 #pragma hdrstop
 #endif
@@ -1267,6 +1268,69 @@ GenTree* Compiler::impNormStructVal(GenTree* structVal, unsigned curLevel)
     return structVal;
 }
 
+// Read one !!n from a signature in the current method's context.
+bool Compiler::impReadMethodTypeParameter(PCCOR_SIGNATURE& sig, unsigned& size, uint32_t* index)
+{
+    if ((size < 2) || (*sig != ELEMENT_TYPE_MVAR))
+    {
+        return false;
+    }
+    uint32_t bytes;
+    if (FAILED(CorSigUncompressData(sig + 1, size - 1, index, &bytes)) ||
+        (*index >= info.compMethodInfo->args.sigInst.methInstCount))
+    {
+        return false;
+    }
+    sig += 1 + bytes;
+    size -= 1 + bytes;
+    return true;
+}
+
+// Try to express an inlinee's type handle in the root caller's generic context.
+GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
+{
+    assert(compIsForInlining());
+    InlineCandidateInfo* candidate = impInlineInfo->inlineCandidateInfo;
+    if (candidate->rootMethodArgs == nullptr)
+    {
+        return nullptr;
+    }
+
+    // ldtoken can also request a method or field handle on a generic type.
+    if ((token.tokenType != CORINFO_TOKENKIND_Ldtoken) || (token.hMethod != nullptr) || (token.hField != nullptr))
+    {
+        return nullptr;
+    }
+
+    PCCOR_SIGNATURE sig  = token.pTypeSpec;
+    unsigned        size = token.cbTypeSpec;
+    uint32_t        index;
+    if (!impReadMethodTypeParameter(sig, size, &index) || (size != 0))
+    {
+        return nullptr;
+    }
+
+    if (!eeIsSharedInst(token.hClass))
+    {
+        return nullptr;
+    }
+
+    Compiler*              root         = impInlineRoot();
+    BYTE                   signature[5] = {ELEMENT_TYPE_MVAR};
+    CORINFO_RESOLVED_TOKEN expression{};
+    expression.tokenType    = CORINFO_TOKENKIND_TypeExpression;
+    expression.tokenScope   = root->info.compScopeHnd;
+    expression.tokenContext = METHOD_BEING_COMPILED_CONTEXT();
+    expression.pTypeSpec    = signature;
+    expression.cbTypeSpec   = 1 + CorSigCompressData(candidate->rootMethodArgs[index], signature + 1);
+
+    CORINFO_GENERICHANDLE_RESULT result;
+    info.compCompHnd->embedGenericHandle(&expression, false, root->info.compMethodHnd, &result);
+    assert(result.lookup.lookupKind.needsRuntimeLookup);
+    GenTree* handle = root->impRuntimeLookupToTree(&result.lookup, result.compileTimeHandle);
+    return gtNewRuntimeLookup(result.compileTimeHandle, result.handleType, handle);
+}
+
 /******************************************************************************/
 // Given a type token, generate code that will evaluate to the correct
 // handle representation of that token (type handle, field handle, or method handle)
@@ -1283,6 +1347,19 @@ GenTree* Compiler::impTokenToHandle(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                     bool                    importParent /* = false */)
 {
     assert(!fgGlobalMorph);
+
+    if (compIsForInlining() && !importParent)
+    {
+        GenTree* forwarded = impTryForwardTypeHandle(*pResolvedToken);
+        if (forwarded != nullptr)
+        {
+            if (pRuntimeLookup != nullptr)
+            {
+                *pRuntimeLookup = true;
+            }
+            return forwarded;
+        }
+    }
 
     CORINFO_GENERICHANDLE_RESULT embedInfo;
     info.compCompHnd->embedGenericHandle(pResolvedToken, importParent, info.compMethodHnd, &embedInfo);

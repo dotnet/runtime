@@ -5686,6 +5686,8 @@ public:
 
     GenTree* impNormStructVal(GenTree* structVal, unsigned curLevel);
 
+    bool impReadMethodTypeParameter(PCCOR_SIGNATURE& sig, unsigned& size, uint32_t* index);
+    GenTree* impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token);
     GenTree* impTokenToHandle(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                               bool*                   pRuntimeLookup = nullptr,
                               bool                    importParent   = false);
@@ -6044,6 +6046,7 @@ private:
 
     void impConvertToUserCallAndMarkForInlining(GenTreeCall* call);
     GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext);
+    void impRecordForwardedMethodArgs(InlineCandidateInfo* candidate, CORINFO_RESOLVED_TOKEN* token);
     void impMarkInlineCandidate(GenTree*               call,
                                 CORINFO_CONTEXT_HANDLE exactContextHnd,
                                 CORINFO_CALL_INFO*     callInfo,

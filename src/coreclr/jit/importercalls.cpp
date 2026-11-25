@@ -2,7 +2,54 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #include "jitpch.h"
+#include "cor.h"
 #include "async.h"
+
+// Map callee method parameters to the parameters of the root caller. Keep the
+// usual dictionary lookup if any argument or enclosing binding is unavailable.
+void Compiler::impRecordForwardedMethodArgs(InlineCandidateInfo* candidate, CORINFO_RESOLVED_TOKEN* token)
+{
+    InlineCandidateInfo* parent = compIsForInlining() ? impInlineInfo->inlineCandidateInfo : nullptr;
+    if ((parent != nullptr) && (parent->rootMethodArgs == nullptr))
+    {
+        return;
+    }
+
+    PCCOR_SIGNATURE sig  = token->pMethodSpec;
+    unsigned        size = token->cbMethodSpec;
+    if ((sig == nullptr) || (size < 2) || (*sig++ != IMAGE_CEE_CS_CALLCONV_GENERICINST))
+    {
+        return;
+    }
+    size--;
+    uint32_t count, bytes;
+    if (FAILED(CorSigUncompressData(sig, size, &count, &bytes)) || (count == 0) ||
+        (count != candidate->methInfo.args.sigInst.methInstCount))
+    {
+        return;
+    }
+    sig += bytes;
+    size -= bytes;
+    if ((count > size / 2) || (*sig != ELEMENT_TYPE_MVAR))
+    {
+        return;
+    }
+
+    unsigned* args = getAllocator(CMK_Inlining).allocate<unsigned>(count);
+    for (unsigned i = 0; i < count; i++)
+    {
+        uint32_t index;
+        if (!impReadMethodTypeParameter(sig, size, &index))
+        {
+            return;
+        }
+        args[i] = (parent == nullptr) ? index : parent->rootMethodArgs[index];
+    }
+    if (size == 0)
+    {
+        candidate->rootMethodArgs = args;
+    }
+}
 
 // Keep the input dictionary on the hidden argument. Morph prepares the lookup
 // only if the argument is still used after inlining.
@@ -252,7 +299,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     const int              tailCallFlags                  = (prefixFlags & PREFIX_TAILCALL);
     const bool             isReadonlyCall                 = (prefixFlags & PREFIX_READONLY) != 0;
 
-    methodPointerInfo* ldftnInfo = nullptr;
+    CORINFO_METHOD_HANDLE forwardedTarget = nullptr;
+    methodPointerInfo*    ldftnInfo       = nullptr;
 
     // Synchronized methods need to call CORINFO_HELP_MON_EXIT at the end. We could
     // do that before tailcalls, but that is probably not the intended
@@ -893,6 +941,10 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
             instParam =
                 impGetInstParamArg(pResolvedToken, pConstrainedResolvedToken, callInfo, clsFlags, isReadonlyCall);
+            if ((opcode == CEE_CALL) && callInfo->canForwardTypeArguments)
+            {
+                forwardedTarget = callInfo->hMethod;
+            }
             if (instParam == nullptr)
             {
                 assert(compDonotInline());
@@ -1392,6 +1444,12 @@ DONE:
 
         // Is it an inline candidate?
         impMarkInlineCandidate(call, exactContextHnd, callInfo, compInlineContext);
+
+        if ((forwardedTarget != nullptr) && call->AsCall()->IsInlineCandidate() &&
+            !call->AsCall()->IsGuardedDevirtualizationCandidate() && (call->AsCall()->gtCallMethHnd == forwardedTarget))
+        {
+            impRecordForwardedMethodArgs(call->AsCall()->GetSingleInlineCandidateInfo(), pResolvedToken);
+        }
 
         // If the call is virtual, extra information for possible use during late devirt inlining.
         //

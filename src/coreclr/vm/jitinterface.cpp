@@ -2752,10 +2752,52 @@ void CEEInfo::embedGenericHandle(
 
     JIT_TO_EE_TRANSITION();
 
-    embedGenericHandleInternal(pResolvedToken, fEmbedParent, callerHandle, pResult);
+    switch (pResolvedToken->tokenType)
+    {
+        case CORINFO_TOKENKIND_TypeExpression:
+        {
+            // A TypeSpec the JIT composed, interpreted in the root method's context.
+            // Resolve the type here, keep activation for types from other modules,
+            // then embed it like an ordinary resolved type token.
+            _ASSERTE(IsRootExpressionToken(pResolvedToken, callerHandle) && !fEmbedParent &&
+                     (pResolvedToken->pTypeSpec != nullptr) && (pResolvedToken->cbTypeSpec > 0));
+            CORINFO_RESOLVED_TOKEN expression = *pResolvedToken;
+            Module* module = GetModule(expression.tokenScope);
+            SigTypeContext context;
+            GetTypeContext(expression.tokenContext, &context);
+            SigPointer sig(expression.pTypeSpec, expression.cbTypeSpec);
+            TypeHandle type = sig.GetTypeHandleThrowing(module, &context);
+            if (!module->IsSystem())
+            {
+                EnsureActive(type);
+            }
+            expression.hClass = CORINFO_CLASS_HANDLE(type.AsPtr());
+            embedGenericHandleInternal(&expression, fEmbedParent, callerHandle, pResult);
+            break;
+        }
+
+        default:
+            embedGenericHandleInternal(pResolvedToken, fEmbedParent, callerHandle, pResult);
+            break;
+    }
 
     EE_TO_JIT_TRANSITION();
 }
+
+#ifdef _DEBUG
+//---------------------------------------------------------------------------------------
+// IsRootExpressionToken:
+//    Every expression token is composed by the JIT in the root method's own scope and
+//    context, with its content carried in signature blobs rather than a metadata token.
+//
+bool CEEInfo::IsRootExpressionToken(CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_HANDLE callerHandle)
+{
+    return (pResolvedToken->token == mdTokenNil) &&
+           (pResolvedToken->tokenContext == METHOD_BEING_COMPILED_CONTEXT()) &&
+           (GetMethod(callerHandle) == m_pMethodBeingCompiled) &&
+           (pResolvedToken->tokenScope == GetScopeHandle(m_pMethodBeingCompiled));
+}
+#endif // _DEBUG
 
 void CEEInfo::embedGenericHandleInternal(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                          bool fEmbedParent,
@@ -5600,6 +5642,7 @@ void CEEInfo::getCallInfo(
         }
     }
 
+    pResult->canForwardTypeArguments = false;
     pResult->instParamLookup = {};
     if (pResult->sig.hasTypeArg() && pResult->exactContextNeedsRuntimeLookup)
     {
@@ -5612,7 +5655,108 @@ void CEEInfo::getCallInfo(
             (CORINFO_GENERIC_HANDLE)((SIZE_T)pResult->contextHandle & ~CORINFO_CONTEXTFLAGS_MASK);
     }
 
+    SetCallForwardingInfo(flags, pResolvedToken, pConstrainedResolvedToken, callerHandle, pMD, pTargetMD, pResult);
+
     EE_TO_JIT_TRANSITION();
+}
+
+//---------------------------------------------------------------------------------------
+// SetCallForwardingInfo:
+//    Record whether an inlining JIT may reinterpret this call site's generic bindings
+//    in a shared root method. Runs once the call's kind, signature and context are
+//    settled, and changes nothing about how the call is made.
+//
+// Arguments:
+//    flags                     - the getCallInfo request flags
+//    pResolvedToken            - the call site's resolved token
+//    pConstrainedResolvedToken - the constrained prefix token, if any
+//    callerHandle              - the IL caller
+//    pDeclaredMethod           - the method the token resolves to
+//    pTargetMethod             - the resolved implementation
+//    pResult                   - call info whose forwarding fields are set
+//
+void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
+                                    CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                    CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                    CORINFO_METHOD_HANDLE   callerHandle,
+                                    MethodDesc*             pDeclaredMethod,
+                                    MethodDesc*             pTargetMethod,
+                                    CORINFO_CALL_INFO*      pResult)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (pConstrainedResolvedToken != nullptr)
+    {
+        return;
+    }
+
+    bool needsContext     = pResult->sig.hasTypeArg() && pResult->exactContextNeedsRuntimeLookup;
+    bool hiddenContextArg = needsContext && (pResult->kind == CORINFO_CALL);
+    if (!hiddenContextArg)
+    {
+        return;
+    }
+
+    // The callee must read its generic context from the forwarded argument, never from
+    // a class instance the root cannot substitute.
+    if (!pDeclaredMethod->IsStatic())
+    {
+        return;
+    }
+
+    // The token must still resolve to the method the call will run.
+    if (!pDeclaredMethod->HasSameMethodDefAs(pTargetMethod))
+    {
+        return;
+    }
+
+    MethodDesc* pILCaller = GetMethod(callerHandle);
+    if (!pILCaller->RequiresInstMethodDescArg() || !CallSiteBindsInILCaller(pResolvedToken, pILCaller, pDeclaredMethod))
+    {
+        return;
+    }
+
+    pResult->canForwardTypeArguments = true;
+}
+
+//---------------------------------------------------------------------------------------
+// CallSiteBindsInILCaller:
+//    Check whether a call site's token still describes the call in the IL caller's own
+//    scope and context. When it does, a shared root method that inlines the caller can
+//    reinterpret the token's generic bindings under the root's runtime context.
+//
+// Arguments:
+//    pResolvedToken  - the call site's resolved token
+//    pILCaller       - the method whose IL contains the call site
+//    pDeclaredMethod - the method the token resolves to
+//
+bool CEEInfo::CallSiteBindsInILCaller(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                      MethodDesc*             pILCaller,
+                                      MethodDesc*             pDeclaredMethod)
+{
+    STANDARD_VM_CONTRACT;
+
+    // Only shared IL from a real module has bindings worth reinterpreting.
+    if (!pILCaller->IsSharedByGenericInstantiations() || pILCaller->IsILStub() || pILCaller->IsDynamicMethod() ||
+        (pResolvedToken->tokenScope != GetScopeHandle(pILCaller)))
+    {
+        return false;
+    }
+
+    if (pResolvedToken->tokenType != CORINFO_TOKENKIND_Method)
+    {
+        return false;
+    }
+
+    // The root reinterprets the member's MethodSpec.
+    if (!pDeclaredMethod->HasMethodInstantiation() || (pResolvedToken->pMethodSpec == nullptr))
+    {
+        return false;
+    }
+
+    // The token must have been resolved in the caller's own context.
+    MethodDesc* pContextMethod = GetMethodFromContext(pResolvedToken->tokenContext);
+    return (pContextMethod != nullptr) && pContextMethod->HasSameMethodDefAs(pILCaller);
 }
 
 void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
