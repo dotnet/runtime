@@ -249,7 +249,7 @@ bool Compiler::impReadInlineType(const CORINFO_RESOLVED_TOKEN& token, MethodType
             return false;
         }
     }
-    else if ((info.compMethodInfo->options & CORINFO_GENERICS_CTXT_MASK) != CORINFO_GENERICS_CTXT_FROM_METHODDESC)
+    else if (impRuntimeContextKind() == CORINFO_LOOKUP_NOT_SUPPORTED)
     {
         return false;
     }
@@ -363,22 +363,10 @@ GenTree* Compiler::impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token,
 {
     assert(((size_t)targetContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD);
     const bool                  devirtualized = selectedBody != nullptr;
-    CORINFO_RUNTIME_LOOKUP_KIND contextKind   = CORINFO_LOOKUP_METHODPARAM;
-    if (devirtualized)
+    CORINFO_RUNTIME_LOOKUP_KIND contextKind   = impRuntimeContextKind();
+    if (contextKind == CORINFO_LOOKUP_NOT_SUPPORTED)
     {
-        switch (info.compMethodInfo->options & CORINFO_GENERICS_CTXT_MASK)
-        {
-            case CORINFO_GENERICS_CTXT_FROM_METHODDESC:
-                break;
-            case CORINFO_GENERICS_CTXT_FROM_METHODTABLE:
-                contextKind = CORINFO_LOOKUP_CLASSPARAM;
-                break;
-            case CORINFO_GENERICS_CTXT_FROM_THIS:
-                contextKind = CORINFO_LOOKUP_THISOBJ;
-                break;
-            default:
-                return nullptr;
-        }
+        return nullptr;
     }
 
     auto* pending   = new (this, CMK_Inlining) DeferredHandleLookup{};

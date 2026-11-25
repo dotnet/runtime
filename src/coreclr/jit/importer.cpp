@@ -1298,7 +1298,7 @@ GenTree* Compiler::impTryForwardTypeHandle(const CORINFO_RESOLVED_TOKEN& token)
 
     Compiler* root           = impInlineRoot();
     GenTree*  tree           = gtNewRuntimeLookup((CORINFO_GENERIC_HANDLE)token.hClass, CORINFO_HANDLETYPE_CLASS,
-                                                  root->getRuntimeContextTree(CORINFO_LOOKUP_METHODPARAM));
+                                                  root->getRuntimeContextTree(root->impRuntimeContextKind()));
     auto*     pending        = new (this, CMK_Inlining) DeferredHandleLookup{};
     pending->type.expression = arg;
     tree->AsRuntimeLookup()->gtDeferredLookup = pending;
@@ -1621,6 +1621,22 @@ GenTree* Compiler::impMethodPointer(CORINFO_RESOLVED_TOKEN* pResolvedToken,
     }
 
     return op1;
+}
+
+// Return the source of this method's generic context, including when it is itself an inlinee.
+CORINFO_RUNTIME_LOOKUP_KIND Compiler::impRuntimeContextKind() const
+{
+    switch (info.compMethodInfo->options & CORINFO_GENERICS_CTXT_MASK)
+    {
+        case CORINFO_GENERICS_CTXT_FROM_METHODDESC:
+            return CORINFO_LOOKUP_METHODPARAM;
+        case CORINFO_GENERICS_CTXT_FROM_METHODTABLE:
+            return CORINFO_LOOKUP_CLASSPARAM;
+        case CORINFO_GENERICS_CTXT_FROM_THIS:
+            return CORINFO_LOOKUP_THISOBJ;
+        default:
+            return CORINFO_LOOKUP_NOT_SUPPORTED;
+    }
 }
 
 //------------------------------------------------------------------------

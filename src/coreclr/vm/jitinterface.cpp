@@ -5727,7 +5727,7 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
     }
 
     MethodDesc* pILCaller = GetMethod(callerHandle);
-    if (!pILCaller->RequiresInstMethodDescArg() || !CallSiteBindsInILCaller(pResolvedToken, pILCaller, pDeclaredMethod))
+    if (!CallSiteBindsInILCaller(pResolvedToken, pILCaller, pDeclaredMethod))
     {
         return;
     }
