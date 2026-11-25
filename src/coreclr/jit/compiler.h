@@ -5006,6 +5006,21 @@ public:
     void lvaUpdateClass(unsigned varNum, CORINFO_CLASS_HANDLE clsHnd, bool isExact = false, bool singleDefOnly = true);
     void lvaUpdateClass(unsigned varNum, GenTree* tree, CORINFO_CLASS_HANDLE stackHandle = nullptr);
 
+    // Root-relative type expressions proven for single-definition reference locals by
+    // allocations the inliner observed. Owned beside the class handle updates. The
+    // table stays sparse and callers receive the facts by value.
+    void lvaSetTypeExpression(unsigned lclNum, const MethodTypeArgument& type);
+    void lvaCopyTypeExpression(unsigned dstLclNum, GenTree* value);
+    bool lvaLookupTypeExpression(unsigned lclNum, MethodTypeArgument* pType);
+    bool lvaLookupTypeExpression(GenTree* value, MethodTypeArgument* pType);
+    void lvaForgetTypeExpressions(unsigned firstLclNum);
+
+private:
+    using LocalTypeExpressionMap = JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, MethodTypeArgument>;
+    LocalTypeExpressionMap* lvaTypeExpressions = nullptr;
+
+public:
+
 #define MAX_NumOfFieldsInPromotableStruct 4 // Maximum number of fields in promotable struct
 
     // Info about struct type fields.
@@ -6045,6 +6060,9 @@ private:
 
     void impConvertToUserCallAndMarkForInlining(GenTreeCall* call);
     GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext, CORINFO_METHOD_HANDLE selectedBody = nullptr);
+    bool impReadInlineType(const CORINFO_RESOLVED_TOKEN& token, MethodTypeArgument* result);
+    bool impMatchesInlineType(GenTree* value, const CORINFO_RESOLVED_TOKEN& token);
+
     MethodTypeArgument* impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsigned arity);
     void impMarkInlineCandidate(GenTree*               call,
                                 CORINFO_CONTEXT_HANDLE exactContextHnd,

@@ -192,6 +192,34 @@ bool MethodTypeArgument::TryRead(Compiler*                     comp,
     return builder.Compose(sig, size, result);
 }
 
+// Compose a constructed type from this inlinee in the root method's context.
+bool Compiler::impReadInlineType(const CORINFO_RESOLVED_TOKEN& token, MethodTypeArgument* result)
+{
+    if (!compIsForInlining() || (token.pTypeSpec == nullptr) || (token.cbTypeSpec == 0) ||
+        (*token.pTypeSpec != ELEMENT_TYPE_GENERICINST) || (token.tokenScope != info.compScopeHnd) ||
+        (token.tokenContext != impTokenLookupContextHandle))
+    {
+        return false;
+    }
+
+    InlineCandidateInfo* candidate = impInlineInfo->inlineCandidateInfo;
+    PCCOR_SIGNATURE      sig       = token.pTypeSpec;
+    unsigned             size      = token.cbTypeSpec;
+    return (candidate->rootMethodArgs != nullptr) &&
+           MethodTypeArgument::TryRead(this, token, sig, size, candidate->rootMethodArgs,
+                                       info.compMethodInfo->args.sigInst.methInstCount, result) &&
+           (size == 0);
+}
+
+bool Compiler::impMatchesInlineType(GenTree* value, const CORINFO_RESOLVED_TOKEN& token)
+{
+    MethodTypeArgument source;
+    MethodTypeArgument target;
+    return lvaLookupTypeExpression(value, &source) && impReadInlineType(token, &target) &&
+           (source.signatureSize == target.signatureSize) &&
+           (memcmp(source.signature, target.signature, target.signatureSize) == 0);
+}
+
 // Map callee method parameters to the parameters of the root caller. Keep the
 // usual dictionary lookup if any argument or enclosing binding is unavailable.
 MethodTypeArgument* Compiler::impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsigned arity)

@@ -2920,6 +2920,113 @@ void Compiler::lvaUpdateClass(unsigned varNum, GenTree* tree, CORINFO_CLASS_HAND
 }
 
 //------------------------------------------------------------------------
+// lvaSetTypeExpression: remember the root-relative type expression an allocation
+//    proved for the local receiving the new object.
+//
+// Arguments:
+//    lclNum - the local receiving the allocation
+//    type   - the allocated type, expressed against the root method's parameters
+//
+void Compiler::lvaSetTypeExpression(unsigned lclNum, const MethodTypeArgument& type)
+{
+    Compiler* root = impInlineRoot();
+    if (root->lvaTypeExpressions == nullptr)
+    {
+        CompAllocator alloc      = root->getAllocator(CMK_Inlining);
+        root->lvaTypeExpressions = new (alloc) LocalTypeExpressionMap(alloc);
+    }
+    root->lvaTypeExpressions->Set(lclNum, type);
+}
+
+//------------------------------------------------------------------------
+// lvaLookupTypeExpression: the single-definition import proof. A single
+//    definition local that never had its address taken can stand for the
+//    allocation that defined it, so every eligibility rule lives here.
+//
+// Arguments:
+//    lclNum - the local to query
+//    pType  - [out] the fact, when the lookup succeeds
+//
+// Return Value:
+//    True when the local can stand for its allocation and carries a fact.
+//
+bool Compiler::lvaLookupTypeExpression(unsigned lclNum, MethodTypeArgument* pType)
+{
+    LocalTypeExpressionMap* types = impInlineRoot()->lvaTypeExpressions;
+    if (types == nullptr)
+    {
+        return false;
+    }
+    LclVarDsc* const lcl = lvaGetDesc(lclNum);
+    if (!lcl->lvSingleDef || lcl->lvHasLdAddrOp || lcl->IsAddressExposed())
+    {
+        return false;
+    }
+    return types->Lookup(lclNum, pType);
+}
+
+//------------------------------------------------------------------------
+// lvaLookupTypeExpression: recognize a reference-local read and query the
+//    local it names.
+//
+// Arguments:
+//    value - the tree that may read such a local
+//    pType - [out] the fact, when the lookup succeeds
+//
+bool Compiler::lvaLookupTypeExpression(GenTree* value, MethodTypeArgument* pType)
+{
+    return value->OperIs(GT_LCL_VAR) && value->TypeIs(TYP_REF) &&
+           lvaLookupTypeExpression(value->AsLclVar()->GetLclNum(), pType);
+}
+
+//------------------------------------------------------------------------
+// lvaCopyTypeExpression: a local copy propagates the source's fact when the
+//    destination can also stand for the allocation.
+//
+// Arguments:
+//    dstLclNum - the local receiving the copy
+//    value     - the copied tree
+//
+void Compiler::lvaCopyTypeExpression(unsigned dstLclNum, GenTree* value)
+{
+    Compiler* root = impInlineRoot();
+    if (root->lvaTypeExpressions == nullptr)
+    {
+        return;
+    }
+    LclVarDsc* const dst = lvaGetDesc(dstLclNum);
+    assert(dst->lvSingleDef);
+    MethodTypeArgument type;
+    if (dst->lvIsParam || dst->lvHasLdAddrOp || dst->IsAddressExposed() || !lvaLookupTypeExpression(value, &type))
+    {
+        return;
+    }
+    // The lookup copied the fact out, so growing the table here is harmless.
+    root->lvaTypeExpressions->Set(dstLclNum, type);
+}
+
+//------------------------------------------------------------------------
+// lvaForgetTypeExpressions: a failed inline discards its locals, so forget
+//    their facts before the numbers are reused. Locals below the given number
+//    belong to callers and keep their facts.
+//
+// Arguments:
+//    firstLclNum - the first discarded local
+//
+void Compiler::lvaForgetTypeExpressions(unsigned firstLclNum)
+{
+    LocalTypeExpressionMap* types = impInlineRoot()->lvaTypeExpressions;
+    if (types == nullptr)
+    {
+        return;
+    }
+    for (unsigned lclNum = firstLclNum; lclNum < lvaCount; lclNum++)
+    {
+        types->Remove(lclNum);
+    }
+}
+
+//------------------------------------------------------------------------
 // lvaLclStackHomeSize: returns size of stack home of a local variable, in bytes
 //
 // Arguments:

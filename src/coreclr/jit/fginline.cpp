@@ -770,6 +770,8 @@ private:
 
                     m_madeChanges                    = true;
                     m_compiler->hasUpdatedTypeLocals = true;
+
+                    m_compiler->lvaCopyTypeExpression(lclNum, value);
                 }
             }
 
@@ -1327,6 +1329,7 @@ void Compiler::fgMorphCallInlineHelper(GenTreeCall* call, InlineResult* result, 
         // Undo some changes made during the inlining attempt.
         // Zero out the used locals
         memset((void*)(lvaTable + startVars), 0, (lvaCount - startVars) * sizeof(*lvaTable));
+        lvaForgetTypeExpressions(startVars);
         for (unsigned i = startVars; i < lvaCount; i++)
         {
             new (&lvaTable[i], jitstd::placement_t()) LclVarDsc(); // call the constructor.

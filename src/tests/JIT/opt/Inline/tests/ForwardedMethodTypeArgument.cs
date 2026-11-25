@@ -92,9 +92,108 @@ public class ForwardedMethodTypeArgument
         public static Type Forward<U>(bool owner) => owner ? Inner<T>() : Inner<U>();
     }
 
+    private sealed class Box<T>
+    {
+        public Box() => s_constructions++;
+    }
+
+    private static int s_constructions;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static object Make<T>() => new Box<T>();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsBox<U>(object value) => value is Box<U>;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Same<T>() => IsBox<T>(Make<T>());
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Other<T, U>() => IsBox<U>(Make<T>());
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Observe(object value) => GC.KeepAlive(value);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Copied<T>()
+    {
+        object value = Make<T>();
+        Observe(value);
+        return IsBox<T>(value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Choose<T, U>(bool first) => IsBox<T>(first ? Make<T>() : Make<U>());
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Clear(ref object value) => value = null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Cleared<T>()
+    {
+        object value = Make<T>();
+        Clear(ref value);
+        return IsBox<T>(value);
+    }
+
+    private sealed class Plain { }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object MakePlain() => new Plain();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Opaque(int value) => value;
+
+    // A dynamic stackalloc cannot become a fixed local, and its callsite below sits
+    // in a loop, where inlining a localloc can never become legal. The inline
+    // therefore fails only during importation, after the allocations have already
+    // recorded facts for a run of consecutive local numbers.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AbortedFacts<T>()
+    {
+        GC.KeepAlive(new Box<T>());
+        GC.KeepAlive(new Box<T>());
+        GC.KeepAlive(new Box<T>());
+        GC.KeepAlive(new Box<T>());
+        Span<byte> scratch = stackalloc byte[Opaque(8)];
+        scratch[0] = 1;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TestLocal<U>()
+    {
+        object value = MakePlain();
+        Observe(value);
+        return value is Box<U>;
+    }
+
+    // The rolled back inline must take its facts with it. The next inlines reuse
+    // those local numbers for a value whose allocation the jit cannot see, so
+    // only a stale fact could fold this test to true.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool FailedInlineThenReuse<T>()
+    {
+        for (int i = Opaque(2); i > 0; i--)
+        {
+            AbortedFacts<T>();
+        }
+        return TestLocal<T>();
+    }
+
     [Fact]
     public static void TestEntryPoint()
     {
+        int before = s_constructions;
+        Assert.True(Same<string>());
+        Assert.True(Copied<string>());
+        Assert.True(Other<string, string>());
+        Assert.False(Other<string, object>());
+        Assert.True(Choose<string, object>(true));
+        Assert.False(Choose<string, object>(false));
+        Assert.False(Cleared<string>());
+        Assert.False(FailedInlineThenReuse<string>());
+        Assert.Equal(before + 15, s_constructions);
+
         Assert.Equal(typeof(string), Outer<string, object>(true));
         Assert.Equal(typeof(object), Outer<string, object>(false));
         Assert.Equal(typeof(object), Outer<object, string>(true));
