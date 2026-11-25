@@ -304,8 +304,8 @@ namespace ILLink.Tasks
                 var paths = new SourceRootPathMap(SourceRoots);
                 foreach (var (physical, logical) in paths.Roots)
                 {
-                    if (physical.IndexOf('"') >= 0 || logical.IndexOf('"') >= 0 ||
-                        (Path.DirectorySeparatorChar == '/' && physical.IndexOf('\\') >= 0))
+                    if (ContainsChar(physical, '"') || ContainsChar(logical, '"') ||
+                        (Path.DirectorySeparatorChar == '/' && ContainsChar(physical, '\\')))
                     {
                         pathDependentReason = "SourceRoots containing quotes or Unix backslashes are not supported.";
                         return new SourceRootPathMap(null);
@@ -320,6 +320,13 @@ namespace ILLink.Tasks
                 pathDependentReason = ex.Message;
                 return new SourceRootPathMap(null);
             }
+
+            static bool ContainsChar(string value, char c) =>
+#if NET
+                value.Contains(c);
+#else
+                value.IndexOf(c) >= 0;
+#endif
         }
 
         private protected override InvocationDescription? DescribeInvocation(string pathToTool, string responseFileCommands, string commandLineCommands)
