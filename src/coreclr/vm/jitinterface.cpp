@@ -2793,18 +2793,23 @@ void CEEInfo::embedGenericHandle(
         }
 
         case CORINFO_TOKENKIND_MethodEntryExpression:
+        case CORINFO_TOKENKIND_DispatchStubExpression:
         {
             // A method-based slot request: the callable entry of a generic method from
-            // its composed MethodSpec. It reuses the slot kind and method template of
-            // the lookup the IL caller would have used.
-            _ASSERTE(IsRootExpressionToken(pResolvedToken, callerHandle) && !fEmbedParent &&
-                     (pResolvedToken->pMethodSpec != nullptr));
+            // its composed MethodSpec, or the dispatch cell of an interface method from
+            // its owner's TypeSpec. Both reuse the slot kind and method template of the
+            // lookup the IL caller would have used.
+            bool dispatchCell = pResolvedToken->tokenType == CORINFO_TOKENKIND_DispatchStubExpression;
+            _ASSERTE(IsRootExpressionToken(pResolvedToken, callerHandle) && !fEmbedParent);
+            _ASSERTE(dispatchCell ? (pResolvedToken->pTypeSpec != nullptr && pResolvedToken->pMethodSpec == nullptr &&
+                                     GetMethod(pResolvedToken->hMethod)->IsInterface())
+                                  : (pResolvedToken->pMethodSpec != nullptr));
             *pResult = {};
             pResult->handleType = CORINFO_HANDLETYPE_UNKNOWN;
             pResult->compileTimeHandle = (CORINFO_GENERIC_HANDLE)pResolvedToken->hMethod;
-            ComputeRuntimeLookupForSharedGenericToken(MethodEntrySlot, pResolvedToken, nullptr,
-                                                      GetMethod(pResolvedToken->hMethod), m_pMethodBeingCompiled,
-                                                      &pResult->lookup);
+            ComputeRuntimeLookupForSharedGenericToken(dispatchCell ? DispatchStubAddrSlot : MethodEntrySlot,
+                                                      pResolvedToken, nullptr, GetMethod(pResolvedToken->hMethod),
+                                                      m_pMethodBeingCompiled, &pResult->lookup);
             break;
         }
 
@@ -5747,14 +5752,17 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
         ((pResult->kind == CORINFO_CALL) || (pResult->kind == CORINFO_VIRTUALCALL_LDVIRTFTN)) &&
         !declaringType->IsValueType() && (!declaringType->IsInterface() || interfaceGvm) &&
         !declaringType->IsDelegate() && !declaringType->IsArray();
-    if (!hiddenContextArg && !methodEntry && !receiverContext)
+    bool dispatchCell = (pResult->kind == CORINFO_VIRTUALCALL_STUB) && pResult->exactContextNeedsRuntimeLookup &&
+        !pDeclaredMethod->IsStatic() && declaringType->IsInterface() && !declaringType->HasVariance() &&
+        !pDeclaredMethod->HasMethodInstantiation();
+    if (!hiddenContextArg && !methodEntry && !receiverContext && !dispatchCell)
     {
         return;
     }
 
-    // The callee must read its generic context from the forwarded argument or a
-    // qualifying receiver, never from a class instance the root cannot substitute.
-    if (!receiverContext && !pDeclaredMethod->IsStatic() &&
+    // The callee must read its generic context from the forwarded argument, the cell or
+    // a qualifying receiver, never from a class instance the root cannot substitute.
+    if (!receiverContext && !dispatchCell && !pDeclaredMethod->IsStatic() &&
         !(declaringType->IsValueType() && !pDeclaredMethod->IsUnboxingStub()))
     {
         return;
@@ -5773,7 +5781,7 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
     }
 
     pResult->canForwardTypeArguments = true;
-    if (pDeclaredMethod->HasMethodInstantiation())
+    if (pDeclaredMethod->HasMethodInstantiation() || dispatchCell)
     {
         pResult->canForwardMethodContext = RootCanRetainMethodSlot(pResolvedToken, pDeclaredMethod);
     }

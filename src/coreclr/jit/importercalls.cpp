@@ -521,7 +521,7 @@ GenTree* Compiler::impTryRootCallContext(const CORINFO_RESOLVED_TOKEN& token,
         return owner.signature != nullptr ? impDeferredTypeExpression(owner, token.hClass) : nullptr;
     }
 
-    return impComposeMethodExpression(token, callInfo, owner, methodArgs, DeferredHandleLookup::Kind::MethodExpression,
+    return impComposeMethodExpression(token, callInfo, owner, methodArgs, CORINFO_TOKENKIND_MethodExpression,
                                       (CORINFO_GENERIC_HANDLE)((size_t)callInfo.contextHandle &
                                                                ~CORINFO_CONTEXTFLAGS_MASK));
 }
@@ -546,9 +546,28 @@ GenTree* Compiler::impTryRootMethodEntry(const CORINFO_RESOLVED_TOKEN& token,
     {
         return nullptr;
     }
-    return impComposeMethodExpression(token, callInfo, owner, methodArgs,
-                                      DeferredHandleLookup::Kind::MethodEntryExpression,
+    return impComposeMethodExpression(token, callInfo, owner, methodArgs, CORINFO_TOKENKIND_MethodEntryExpression,
                                       (CORINFO_GENERIC_HANDLE)callInfo.hMethod);
+}
+
+// Compose the dispatch cell of an inlined shared interface call in the root context.
+// Asked by call import when the dispatch survives import-time devirtualization.
+GenTree* Compiler::impTryRootDispatchCell(const CORINFO_RESOLVED_TOKEN& token, const CORINFO_CALL_INFO& callInfo)
+{
+    if (!compIsForInlining() || !callInfo.canForwardMethodContext ||
+        (impRuntimeContextKind() == CORINFO_LOOKUP_THISOBJ))
+    {
+        return nullptr;
+    }
+
+    MethodTypeArgument owner;
+    if (!impReadInlineMemberOwner(token, &owner))
+    {
+        return nullptr;
+    }
+    assert(token.pMethodSpec == nullptr);
+    return impDeferredMethodExpression(token, owner, nullptr, 0, CORINFO_TOKENKIND_DispatchStubExpression,
+                                       (CORINFO_GENERIC_HANDLE)callInfo.hMethod);
 }
 
 // Build the composed MethodSpec of an inlined method and defer the matching
@@ -557,7 +576,7 @@ GenTree* Compiler::impComposeMethodExpression(const CORINFO_RESOLVED_TOKEN& toke
                                               const CORINFO_CALL_INFO&      callInfo,
                                               const MethodTypeArgument&     owner,
                                               const MethodTypeArgument*     methodArgs,
-                                              DeferredHandleLookup::Kind    kind,
+                                              CorInfoTokenKind              kind,
                                               CORINFO_GENERIC_HANDLE        handle)
 {
     unsigned arity                                      = callInfo.sig.sigInst.methInstCount;
@@ -576,16 +595,25 @@ GenTree* Compiler::impComposeMethodExpression(const CORINFO_RESOLVED_TOKEN& toke
 
     BYTE* signature = getAllocator(CMK_Inlining).allocate<BYTE>(size);
     memcpy(signature, spec, size);
+    return impDeferredMethodExpression(token, owner, signature, size, kind, handle);
+}
+
+GenTree* Compiler::impDeferredMethodExpression(const CORINFO_RESOLVED_TOKEN& token,
+                                               const MethodTypeArgument&     owner,
+                                               PCCOR_SIGNATURE               methodSpec,
+                                               unsigned                      size,
+                                               CorInfoTokenKind              kind,
+                                               CORINFO_GENERIC_HANDLE        handle)
+{
     auto* pending             = new (this, CMK_Inlining) DeferredHandleLookup{};
-    pending->kind             = kind;
+    pending->kind             = DeferredHandleLookup::Kind::MethodExpression;
     pending->methodExpression = new (this, CMK_Inlining)
-        DeferredHandleLookup::MethodExpression{token.hMethod, token.hClass, owner, signature, size};
-    Compiler* root = impInlineRoot();
-    GenTree*  tree =
-        gtNewRuntimeLookup(handle,
-                           kind == DeferredHandleLookup::Kind::MethodExpression ? CORINFO_HANDLETYPE_METHOD
-                                                                                : CORINFO_HANDLETYPE_UNKNOWN,
-                           root->getRuntimeContextTree(root->impRuntimeContextKind()));
+        DeferredHandleLookup::MethodExpression{token.hMethod, token.hClass, owner, methodSpec, size, kind};
+    Compiler* root                            = impInlineRoot();
+    GenTree*  tree                            = gtNewRuntimeLookup(handle,
+                                       kind == CORINFO_TOKENKIND_MethodExpression ? CORINFO_HANDLETYPE_METHOD
+                                                                                                              : CORINFO_HANDLETYPE_UNKNOWN,
+                                                                   root->getRuntimeContextTree(root->impRuntimeContextKind()));
     tree->AsRuntimeLookup()->gtDeferredLookup = pending;
     return tree;
 }
@@ -1719,8 +1747,13 @@ DEVIRT:
         callInfo->stubLookup.lookupKind.needsRuntimeLookup && call->AsCall()->IsVirtualStub())
     {
         // Only surviving interface dispatches need a dictionary slot.
-        GenTree* stubAddr = impCallLookupToTree(pResolvedToken, pConstrainedResolvedToken, &callInfo->stubLookup,
-                                                GTF_ICON_FTN_ADDR, methHnd);
+        GenTree* stubAddr = impTryRootDispatchCell(*pResolvedToken, *callInfo);
+        assert((stubAddr == nullptr) || (pConstrainedResolvedToken == nullptr));
+        if (stubAddr == nullptr)
+        {
+            stubAddr = impCallLookupToTree(pResolvedToken, pConstrainedResolvedToken, &callInfo->stubLookup,
+                                           GTF_ICON_FTN_ADDR, methHnd);
+        }
         if (compDonotInline())
         {
             return TYP_UNDEF;

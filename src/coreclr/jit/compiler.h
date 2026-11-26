@@ -6073,7 +6073,10 @@ private:
                                    const MethodTypeArgument* methodArgs);
     GenTree* impComposeMethodExpression(const CORINFO_RESOLVED_TOKEN& token, const CORINFO_CALL_INFO& callInfo,
                                         const MethodTypeArgument& owner, const MethodTypeArgument* methodArgs,
-                                        DeferredHandleLookup::Kind kind, CORINFO_GENERIC_HANDLE handle);
+                                        CorInfoTokenKind kind, CORINFO_GENERIC_HANDLE handle);
+    GenTree* impTryRootDispatchCell(const CORINFO_RESOLVED_TOKEN& token, const CORINFO_CALL_INFO& callInfo);
+    GenTree* impDeferredMethodExpression(const CORINFO_RESOLVED_TOKEN& token, const MethodTypeArgument& owner,
+                                         PCCOR_SIGNATURE methodSpec, unsigned size, CorInfoTokenKind kind, CORINFO_GENERIC_HANDLE handle);
     struct InlineTypeCheck
     {
         MethodTypeArgument target;
