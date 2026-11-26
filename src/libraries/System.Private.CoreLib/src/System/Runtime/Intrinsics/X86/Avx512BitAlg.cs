@@ -69,13 +69,13 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>__mmask64,_mm512_mask_bitshuffle_epi64_mask(__mmask64, __m512i, __m512i)</para>
         ///   <para>VPSHUFBITQMB k1{k2}, zmm2, zmm3/m512</para>
         /// </summary>
-        public static Vector512<byte> MaskShuffleBits(Vector512<byte> mask, Vector512<ulong> value, Vector512<byte> control) => ShuffleBits(mask, value, control);
+        public static Vector512<byte> MaskShuffleBits(Vector512<byte> mask, Vector512<ulong> value, Vector512<byte> control) => MaskShuffleBits(mask, value, control);
 
         /// <summary>
         ///   <para>__mmask64 _mm512_mask_bitshuffle_epi64_mask(__mmask64, __m512i, __m512i)</para>
         ///   <para>VPSHUFBITQMB k1{k2}, zmm2, zmm3/m512</para>
         /// </summary>
-        public static Vector512<sbyte> MaskShuffleBits(Vector512<sbyte> mask, Vector512<long> value, Vector512<sbyte> control) => ShuffleBits(mask, value, control);
+        public static Vector512<sbyte> MaskShuffleBits(Vector512<sbyte> mask, Vector512<long> value, Vector512<sbyte> control) => MaskShuffleBits(mask, value, control);
 
         [Intrinsic]
         public new abstract class VL : Avx512BW.VL
@@ -127,13 +127,13 @@ namespace System.Runtime.Intrinsics.X86
             ///   <para>__mmask32,_mm256_mask_bitshuffle_epi64_mask(__mmask64, __m256i, __m256i)</para>
             ///   <para>VPSHUFBITQMB k1{k2}, ymm2, ymm3/m256</para>
             /// </summary>
-            public static Vector256<byte> MaskShuffleBits(Vector256<byte> mask, Vector256<ulong> value, Vector256<byte> control) => ShuffleBits(mask, value, control);
+            public static Vector256<byte> MaskShuffleBits(Vector256<byte> mask, Vector256<ulong> value, Vector256<byte> control) => MaskShuffleBits(mask, value, control);
 
             /// <summary>
             ///   <para>__mmask32 _mm256_mask_bitshuffle_epi64_mask(__mmask64, __m256i, __m256i)</para>
             ///   <para>VPSHUFBITQMB k1{k2}, ymm2, ymm3/m256</para>
             /// </summary>
-            public static Vector256<sbyte> MaskShuffleBits(Vector256<sbyte> mask, Vector256<long> value, Vector256<sbyte> control) => ShuffleBits(mask, value, control);
+            public static Vector256<sbyte> MaskShuffleBits(Vector256<sbyte> mask, Vector256<long> value, Vector256<sbyte> control) => MaskShuffleBits(mask, value, control);
 
             /// <summary>
             ///   <para>__m128i _mm128_popcnt_epi8(__m128i)</para>
@@ -175,13 +175,13 @@ namespace System.Runtime.Intrinsics.X86
             ///   <para>__mmask16 _mm_mask_bitshuffle_epi64_mask(__mmask64, __m128i, __m128i)</para>
             ///   <para>VPSHUFBITQMB k1{k2}, xmm2, xmm3/m128</para>
             /// </summary>
-            public static Vector128<byte> MaskShuffleBits(Vector128<byte> mask, Vector128<ulong> value, Vector128<byte> control) => ShuffleBits(mask, value, control);
+            public static Vector128<byte> MaskShuffleBits(Vector128<byte> mask, Vector128<ulong> value, Vector128<byte> control) => MaskShuffleBits(mask, value, control);
 
             /// <summary>
             ///   <para>__mmask16 _mm_mask_bitshuffle_epi64_mask(__mmask64, __m128i, __m128i)</para>
             ///   <para>VPSHUFBITQMB k1{k2}, xmm2, xmm3/m128</para>
             /// </summary>
-            public static Vector128<sbyte> MaskShuffleBits(Vector128<sbyte> mask, Vector128<long> value, Vector128<sbyte> control) => ShuffleBits(mask, value, control);
+            public static Vector128<sbyte> MaskShuffleBits(Vector128<sbyte> mask, Vector128<long> value, Vector128<sbyte> control) => MaskShuffleBits(mask, value, control);
         }
     }
 }
