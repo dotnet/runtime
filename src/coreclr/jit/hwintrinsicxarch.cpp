@@ -2613,6 +2613,32 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             break;
         }
 
+        case NI_AVX512v3_ShuffleBits:
+        {
+            assert(sig->numArgs == 2);
+
+            op2 = impSIMDPopStack();
+            op1 = impSIMDPopStack();
+
+            retType = TYP_MASK;
+            retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, intrinsic, simdBaseType, simdSize);
+            break;
+        }
+
+        case NI_AVX512v3_MaskShuffleBits:
+        {
+            assert(sig->numArgs == 3);
+
+            GenTree* control = impSIMDPopStack();
+            GenTree* value   = impSIMDPopStack();
+            GenTree* mask    = impSIMDPopStack();
+
+            retType = TYP_MASK;
+            mask    = gtNewSimdCvtVectorToMaskNode(TYP_MASK, mask, simdBaseType, simdSize);
+            retNode = gtNewSimdHWIntrinsicNode(retType, value, control, mask, intrinsic, simdBaseType, simdSize);
+            break;
+        }
+
         case NI_AVX512_MaskLoad:
         case NI_AVX512_MaskLoadAligned:
         {

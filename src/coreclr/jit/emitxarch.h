@@ -282,6 +282,7 @@ bool HasKMaskRegisterDest(instruction ins) const
         case INS_vgatherqps:
         case INS_vgatherdpd:
         case INS_vgatherqpd:
+        case INS_vpshufbitqmb:
         // KMOV can be promoted to EVEX with APX.
         case INS_kmovb_msk:
         case INS_kmovw_msk:
