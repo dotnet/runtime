@@ -6067,6 +6067,11 @@ private:
     GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext, CORINFO_METHOD_HANDLE selectedBody = nullptr);
     GenTree* impTryRootCallContext(const CORINFO_RESOLVED_TOKEN& token, const CORINFO_CALL_INFO& callInfo,
                                    const MethodTypeArgument* methodArgs);
+    GenTree* impTryRootMethodEntry(const CORINFO_RESOLVED_TOKEN& token, const CORINFO_CALL_INFO& callInfo,
+                                   const MethodTypeArgument* methodArgs);
+    GenTree* impComposeMethodExpression(const CORINFO_RESOLVED_TOKEN& token, const CORINFO_CALL_INFO& callInfo,
+                                        const MethodTypeArgument& owner, const MethodTypeArgument* methodArgs,
+                                        DeferredHandleLookup::Kind kind, CORINFO_GENERIC_HANDLE handle);
     struct InlineTypeCheck
     {
         MethodTypeArgument target;

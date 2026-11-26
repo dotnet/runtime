@@ -412,6 +412,45 @@ GenTree* Compiler::impTryRootCallContext(const CORINFO_RESOLVED_TOKEN& token,
         return owner.signature != nullptr ? impDeferredTypeExpression(owner, token.hClass) : nullptr;
     }
 
+    return impComposeMethodExpression(token, callInfo, owner, methodArgs, DeferredHandleLookup::Kind::MethodExpression,
+                                      (CORINFO_GENERIC_HANDLE)((size_t)callInfo.contextHandle &
+                                                               ~CORINFO_CONTEXTFLAGS_MASK));
+}
+
+// Compose the callable entry of an inlined generic MethodSpec directly in the root
+// context. Asked by ldftn import when the entry would otherwise need the inlinee's
+// dictionary.
+GenTree* Compiler::impTryRootMethodEntry(const CORINFO_RESOLVED_TOKEN& token,
+                                         const CORINFO_CALL_INFO&      callInfo,
+                                         const MethodTypeArgument*     methodArgs)
+{
+    assert(compIsForInlining() && callInfo.canForwardTypeArguments);
+    assert(callInfo.kind == CORINFO_CALL_CODE_POINTER);
+    if ((methodArgs == nullptr) || !callInfo.canForwardMethodContext)
+    {
+        return nullptr;
+    }
+
+    MethodTypeArgument owner{};
+    if (((token.pTypeSpec != nullptr) || (callInfo.sig.sigInst.classInstCount != 0)) &&
+        !impReadInlineMemberOwner(token, &owner))
+    {
+        return nullptr;
+    }
+    return impComposeMethodExpression(token, callInfo, owner, methodArgs,
+                                      DeferredHandleLookup::Kind::MethodEntryExpression,
+                                      (CORINFO_GENERIC_HANDLE)callInfo.hMethod);
+}
+
+// Build the composed MethodSpec of an inlined method and defer the matching
+// dictionary request in the root context.
+GenTree* Compiler::impComposeMethodExpression(const CORINFO_RESOLVED_TOKEN& token,
+                                              const CORINFO_CALL_INFO&      callInfo,
+                                              const MethodTypeArgument&     owner,
+                                              const MethodTypeArgument*     methodArgs,
+                                              DeferredHandleLookup::Kind    kind,
+                                              CORINFO_GENERIC_HANDLE        handle)
+{
     unsigned arity                                      = callInfo.sig.sigInst.methInstCount;
     BYTE     spec[MethodTypeArgument::MaxSignatureSize] = {IMAGE_CEE_CS_CALLCONV_GENERICINST};
     unsigned size                                       = 1 + CorSigCompressData(arity, spec + 1);
@@ -429,14 +468,15 @@ GenTree* Compiler::impTryRootCallContext(const CORINFO_RESOLVED_TOKEN& token,
     BYTE* signature = getAllocator(CMK_Inlining).allocate<BYTE>(size);
     memcpy(signature, spec, size);
     auto* pending             = new (this, CMK_Inlining) DeferredHandleLookup{};
-    pending->kind             = DeferredHandleLookup::Kind::MethodExpression;
+    pending->kind             = kind;
     pending->methodExpression = new (this, CMK_Inlining)
         DeferredHandleLookup::MethodExpression{token.hMethod, token.hClass, owner, signature, size};
-    Compiler*              root = impInlineRoot();
-    CORINFO_GENERIC_HANDLE handle =
-        (CORINFO_GENERIC_HANDLE)((size_t)callInfo.contextHandle & ~CORINFO_CONTEXTFLAGS_MASK);
-    GenTree* tree                             = gtNewRuntimeLookup(handle, CORINFO_HANDLETYPE_METHOD,
-                                                                   root->getRuntimeContextTree(root->impRuntimeContextKind()));
+    Compiler* root = impInlineRoot();
+    GenTree*  tree =
+        gtNewRuntimeLookup(handle,
+                           kind == DeferredHandleLookup::Kind::MethodExpression ? CORINFO_HANDLETYPE_METHOD
+                                                                                : CORINFO_HANDLETYPE_UNKNOWN,
+                           root->getRuntimeContextTree(root->impRuntimeContextKind()));
     tree->AsRuntimeLookup()->gtDeferredLookup = pending;
     return tree;
 }

@@ -1509,6 +1509,7 @@ enum CorInfoTokenKind
 
     // A resolved method template with its owner and MethodSpec expressed in the root context.
     CORINFO_TOKENKIND_MethodExpression = 0x10000 | CORINFO_TOKENKIND_Method,
+    CORINFO_TOKENKIND_MethodEntryExpression = 0x20000 | CORINFO_TOKENKIND_Method,
 
     // Signature-only query to embedGenericHandle in the root method context.
     CORINFO_TOKENKIND_TypeExpression = 0x4000 | CORINFO_TOKENKIND_Class,
@@ -1582,7 +1583,7 @@ struct CORINFO_CALL_INFO
     // call that takes a hidden argument, the context handle's tag tells the JIT which
     // argument the callee consumes, a method dictionary or its declaring type.
     bool canForwardTypeArguments;
-    // The root dictionary can retain this ordinary MethodSpec's template.
+    // The root dictionary can retain this MethodSpec for a direct call context or an unconstrained ldftn entry.
     bool canForwardMethodContext;
 
     // If kind.CORINFO_VIRTUALCALL_STUB then stubLookup will be set.
@@ -3425,6 +3426,7 @@ public:
     // returned by resolveToken(TypeExpressionDefinition).
     // A MethodExpression additionally supplies pMethodSpec in that same context and the
     // resolved hMethod/hClass of a call for which getCallInfo set canForwardMethodContext.
+    // MethodEntryExpression uses the same inputs to obtain the callable entry for ldftn.
     CORINFO_VIRTUAL void embedGenericHandle(
             CORINFO_RESOLVED_TOKEN *        pResolvedToken,
             bool                            fEmbedParent, // `true` - embeds parent type handle of the field/method handle

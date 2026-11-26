@@ -2792,6 +2792,22 @@ void CEEInfo::embedGenericHandle(
             break;
         }
 
+        case CORINFO_TOKENKIND_MethodEntryExpression:
+        {
+            // A method-based slot request: the callable entry of a generic method from
+            // its composed MethodSpec. It reuses the slot kind and method template of
+            // the lookup the IL caller would have used.
+            _ASSERTE(IsRootExpressionToken(pResolvedToken, callerHandle) && !fEmbedParent &&
+                     (pResolvedToken->pMethodSpec != nullptr));
+            *pResult = {};
+            pResult->handleType = CORINFO_HANDLETYPE_UNKNOWN;
+            pResult->compileTimeHandle = (CORINFO_GENERIC_HANDLE)pResolvedToken->hMethod;
+            ComputeRuntimeLookupForSharedGenericToken(MethodEntrySlot, pResolvedToken, nullptr,
+                                                      GetMethod(pResolvedToken->hMethod), m_pMethodBeingCompiled,
+                                                      &pResult->lookup);
+            break;
+        }
+
         case CORINFO_TOKENKIND_MethodExpression:
             // A MethodSpec the JIT composed, interpreted in the root method's context.
             // It shares the ordinary method embedding, which encodes the slot from the
@@ -5719,7 +5735,9 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
 
     bool needsContext     = pResult->sig.hasTypeArg() && pResult->exactContextNeedsRuntimeLookup;
     bool hiddenContextArg = needsContext && (pResult->kind == CORINFO_CALL);
-    if (!hiddenContextArg)
+    bool methodEntry      = (flags & CORINFO_CALLINFO_LDFTN) && !(flags & CORINFO_CALLINFO_CALLVIRT) &&
+        (pResult->kind == CORINFO_CALL_CODE_POINTER) && pDeclaredMethod->HasMethodInstantiation();
+    if (!hiddenContextArg && !methodEntry)
     {
         return;
     }
