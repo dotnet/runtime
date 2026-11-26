@@ -1112,7 +1112,7 @@ void CEEInfo::resolveToken(/* IN, OUT */ CORINFO_RESOLVED_TOKEN * pResolvedToken
         // This definition can become part of the root method's dictionary layout. A
         // definition from a dynamic scope, an instantiated form, or an allocator the
         // root cannot retain leaves the lookup in its original context instead.
-        if (IsDynamicScope(pResolvedToken->tokenScope) || !th.IsGenericTypeDefinition() ||
+        if (IsDynamicScope(pResolvedToken->tokenScope) || (th.HasInstantiation() && !th.IsGenericTypeDefinition()) ||
             !RootCanRetain(th.GetLoaderAllocator()))
         {
             pResolvedToken->hClass = nullptr;
