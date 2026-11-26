@@ -395,6 +395,34 @@ public class ForwardedMethodTypeArgument
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool Agree<T>(bool first) => IsBox<T>(first ? Make<T>() : MakeOther<T>());
 
+    private class Receiver<A, B>
+    {
+        internal readonly Type Constructed;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Receiver() => Constructed = typeof(KeyValuePair<A, B>);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Type Read() => Kept<List<B>>();
+
+        public virtual Type Select<K>() => typeof(Tuple<A, B, K>);
+    }
+
+    private sealed class SwappedReceiver<A, B> : Receiver<B, B>
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public override Type Select<K>() => typeof(Tuple<A, B, K>);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type FromReceiver<T>(Receiver<int, T> value) => value.Read();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type FromConstructor<T>() => new Receiver<int, T>().Constructed;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type FromOverride<T>(SwappedReceiver<int, long> value) => value.Select<T[]>();
+
     private class Reader<T> { public virtual int Read() => 37; }
     private sealed class OtherReader<T> : Reader<T> { public override int Read() => 13; }
 
@@ -410,9 +438,42 @@ public class ForwardedMethodTypeArgument
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int UnknownReceiver<T>(object value) => Read<T>(value);
 
+    private class LocalPickerBase
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public virtual Type Pick<K>() => typeof(K[]);
+    }
+
+    private sealed class LocalPicker : LocalPickerBase
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public override Type Pick<K>() => typeof(K);
+    }
+
+    // The relay and its call site live in the bridge module while the root does not.
+    // The override sits on a non-generic class, so the devirtualized method arguments
+    // bind in the root without copying any declaring-type handles across modules.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type CrossModulePick<T>(ForwardedArgumentPicker picker) =>
+        ForwardedArgumentBridge.PickRelay<T>(picker);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type SameModulePick<T>(LocalPicker picker) => picker.Pick<T[]>();
+
     [Fact]
     public static void TestEntryPoint()
     {
+        Assert.Equal(typeof(string[]), CrossModulePick<string>(new ForwardedArgumentPicker()));
+        Assert.Equal(typeof(object[]), CrossModulePick<object>(new ForwardedArgumentPicker()));
+        Assert.Throws<NullReferenceException>(() => CrossModulePick<string>(null));
+        Assert.Equal(typeof(string[]), SameModulePick<string>(new LocalPicker()));
+        Assert.Equal(typeof(object[]), SameModulePick<object>(new LocalPicker()));
+        Assert.Equal(typeof(List<string>), FromReceiver(new Receiver<int, string>()));
+        Assert.Equal(typeof(List<object>), FromReceiver(new Receiver<int, object>()));
+        Assert.Throws<NullReferenceException>(() => FromReceiver<string>(null));
+        Assert.Equal(typeof(KeyValuePair<int, string>), FromConstructor<string>());
+        Assert.Equal(typeof(Tuple<int, long, string[]>), FromOverride<string>(new SwappedReceiver<int, long>()));
+        Assert.Equal(typeof(Tuple<int, long, object[]>), FromOverride<object>(new SwappedReceiver<int, long>()));
         var firstEntry = NestedEntry<string, object>();
         var secondEntry = NestedEntry<object, string>();
         Assert.Equal(typeof(Dictionary<object[], List<string>>), firstEntry());

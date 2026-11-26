@@ -1579,9 +1579,11 @@ struct CORINFO_CALL_INFO
     // Context for inlining and hidden arg
     CORINFO_CONTEXT_HANDLE  contextHandle;
     bool                    exactContextNeedsRuntimeLookup; // Set if contextHandle is approx handle. Runtime lookup is required to get the exact handle.
-    // The token can supply argument bindings for inlining. For a forwardable direct
-    // call that takes a hidden argument, the context handle's tag tells the JIT which
-    // argument the callee consumes, a method dictionary or its declaring type.
+    // The token can supply argument bindings for inlining. An override supplies its
+    // own declaring type. For a forwardable direct call that takes a hidden argument,
+    // the context handle's tag tells the JIT which argument the callee consumes, a
+    // method dictionary or its declaring type. A direct instance call can also
+    // qualify through its receiver alone.
     bool canForwardTypeArguments;
     // The root dictionary can retain this MethodSpec for a direct call context or an unconstrained ldftn entry.
     bool canForwardMethodContext;

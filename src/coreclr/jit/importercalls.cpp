@@ -43,6 +43,12 @@ bool GetParameterBinding(Compiler* comp, CorElementType kind, unsigned index, co
     return true;
 }
 
+// A call or constructor can have a fixed argument beside an open one.
+bool IsCallTypeOperand(CorInfoTokenKind kind)
+{
+    return (kind == CORINFO_TOKENKIND_Method) || (kind == CORINFO_TOKENKIND_NewObj);
+}
+
 // Read a class/value-type marker followed by its TypeDefOrRef.
 bool ReadNamedTypeToken(PCCOR_SIGNATURE& sig, unsigned& size, mdToken* token)
 {
@@ -195,9 +201,7 @@ public:
         {
             m_bytes[m_length++] = ELEMENT_TYPE_SZARRAY;
         }
-        // A method's owner or one of its arguments can be closed even when the
-        // full MethodSpec is open. Keep those operands when composing the call.
-        if (!Read(sig, size, vector ? 1 : 0) || (!m_usesParameter && (m_source.tokenType != CORINFO_TOKENKIND_Method)))
+        if (!Read(sig, size, vector ? 1 : 0) || (!m_usesParameter && !IsCallTypeOperand(m_source.tokenType)))
         {
             return false;
         }
@@ -237,7 +241,7 @@ bool MethodTypeArgument::TryRead(Compiler*                     comp,
             (binding == nullptr) ? MethodTypeArgument{static_cast<unsigned short>(sig - start), 0, start} : *binding;
         return true;
     }
-    if ((kind != ELEMENT_TYPE_SZARRAY) && (kind != ELEMENT_TYPE_GENERICINST))
+    if (!IsCallTypeOperand(source.tokenType) && (kind != ELEMENT_TYPE_SZARRAY) && (kind != ELEMENT_TYPE_GENERICINST))
     {
         return false;
     }
@@ -384,6 +388,103 @@ MethodTypeArgument* Compiler::impForwardedTypeArgs(const CORINFO_RESOLVED_TOKEN&
     return size == 0 ? args : nullptr;
 }
 
+// Attach argument bindings only to an inline candidate whose body we have identified.
+void Compiler::impBindInlineTypeArguments(GenTreeCall*                  call,
+                                          const CORINFO_RESOLVED_TOKEN& token,
+                                          const CORINFO_CALL_INFO&      callInfo,
+                                          CORINFO_METHOD_HANDLE         forwardedTarget,
+                                          MethodTypeArgument*           methodArgs,
+                                          MethodTypeArgument*           ownerArgs)
+{
+    if (!call->IsInlineCandidate() || call->IsGuardedDevirtualizationCandidate())
+    {
+        return;
+    }
+    if (!callInfo.canForwardTypeArguments || IsAot() || opts.MinOpts())
+    {
+        return;
+    }
+
+    // Import can replace the call target after its arguments have been bound.
+    CORINFO_METHOD_HANDLE target = call->gtCallMethHnd;
+    if ((target != callInfo.hMethod) || ((forwardedTarget != nullptr) && (forwardedTarget != target)))
+    {
+        return;
+    }
+    if ((impInlineRoot()->impRuntimeContextKind() == CORINFO_LOOKUP_NOT_SUPPORTED) ||
+        (compIsForInlining() && !impInlineInfo->inlineCandidateInfo->HasRootTypeArguments()))
+    {
+        return;
+    }
+
+    InlineCandidateInfo*    candidate = call->GetSingleInlineCandidateInfo();
+    const CORINFO_SIG_INST& inst      = candidate->methInfo.args.sigInst;
+    if (forwardedTarget == nullptr)
+    {
+        methodArgs = impForwardedTypeArgs(token, inst.methInstCount, nullptr);
+    }
+    if (callInfo.kind == CORINFO_CALL)
+    {
+        if ((forwardedTarget == nullptr) &&
+            !info.compCompHnd->haveSameMethodDefinition(token.hMethod, call->gtCallMethHnd))
+        {
+            return;
+        }
+        if (ownerArgs == nullptr)
+        {
+            ownerArgs = impForwardedTypeArgs(token, inst.classInstCount, call->gtCallMethHnd);
+        }
+    }
+    else
+    {
+        // A resolved GVM keeps the original MethodSpec, but the override can
+        // have an entirely different declaring type from the IL MemberRef.
+        CallArg* arg = call->gtArgs.FindWellKnownArg(WellKnownArg::InstParam);
+        if ((arg == nullptr) || !arg->GetNode()->OperIs(GT_RUNTIMELOOKUP))
+        {
+            return;
+        }
+        DeferredHandleLookup* lookup = arg->GetNode()->AsRuntimeLookup()->gtDeferredLookup;
+        if ((lookup == nullptr) || (lookup->kind != DeferredHandleLookup::Kind::DevirtualizedMethodContext) ||
+            (lookup->target.selectedBody != call->gtCallMethHnd))
+        {
+            return;
+        }
+        if (methodArgs == nullptr)
+        {
+            return;
+        }
+        if (inst.classInstCount != 0)
+        {
+            // The offer's token names the exact override owner in that token's
+            // module. Only a root in that same module can retain the copied
+            // declaring-type handles in its dictionary. Method arguments alone
+            // bind without them.
+            if (lookup->target.token->tokenScope != impInlineRoot()->info.compScopeHnd)
+            {
+                return;
+            }
+            ownerArgs = getAllocator(CMK_Inlining).allocate<MethodTypeArgument>(inst.classInstCount);
+            BYTE* sig = getAllocator(CMK_Inlining).allocate<BYTE>(inst.classInstCount * (1 + sizeof(target_size_t)));
+            for (unsigned i = 0; i < inst.classInstCount; i++, sig += 1 + sizeof(target_size_t))
+            {
+                CORINFO_CLASS_HANDLE type =
+                    info.compCompHnd->getTypeInstantiationArgument(lookup->target.token->hClass, i);
+                if (type == nullptr)
+                {
+                    return;
+                }
+                target_size_t handle = static_cast<target_size_t>(reinterpret_cast<uintptr_t>(type));
+                sig[0]               = ELEMENT_TYPE_INTERNAL;
+                memcpy(sig + 1, &handle, sizeof(handle));
+                ownerArgs[i] = {1 + sizeof(handle), 0, sig};
+            }
+        }
+    }
+    candidate->rootMethodArgs = methodArgs;
+    candidate->rootClassArgs  = ownerArgs;
+}
+
 // A surviving call inside an inlinee can request its dictionary directly from the root
 // when both the declaring type and every method argument have a root-relative binding.
 GenTree* Compiler::impTryRootCallContext(const CORINFO_RESOLVED_TOKEN& token,
@@ -397,6 +498,14 @@ GenTree* Compiler::impTryRootCallContext(const CORINFO_RESOLVED_TOKEN& token,
     // argument to compose, the method's own dictionary or its declaring type.
     const bool method = ((size_t)callInfo.contextHandle & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD;
     if (method && ((methodArgs == nullptr) || !callInfo.canForwardMethodContext))
+    {
+        return nullptr;
+    }
+
+    // A receiver already supplies a class dictionary and its load checks for null.
+    // Keep it when the alternative is another class dictionary lookup of the same method.
+    if (method && (impRuntimeContextKind() == CORINFO_LOOKUP_THISOBJ) &&
+        (impInlineRoot()->impRuntimeContextKind() != CORINFO_LOOKUP_METHODPARAM))
     {
         return nullptr;
     }
@@ -1379,7 +1488,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
             assert(opcode != CEE_CALLI);
 
-            if ((opcode == CEE_CALL) && callInfo->canForwardTypeArguments && !IsAot() && !opts.MinOpts())
+            if ((opcode == CEE_CALL) && callInfo->canForwardTypeArguments && callInfo->exactContextNeedsRuntimeLookup &&
+                (callInfo->kind == CORINFO_CALL) && !IsAot() && !opts.MinOpts())
             {
                 methodArgs = impForwardedTypeArgs(*pResolvedToken, sig->sigInst.methInstCount, nullptr);
                 if (methodArgs == nullptr)
@@ -1677,6 +1787,8 @@ DEVIRT:
 
                 // Is it an inline candidate?
                 impMarkInlineCandidate(call, exactContextHnd, callInfo, compInlineContext);
+                impBindInlineTypeArguments(call->AsCall(), *pResolvedToken, *callInfo, forwardedTarget, methodArgs,
+                                           ownerArgs);
             }
 
             // append the call node.
@@ -1905,19 +2017,10 @@ DONE:
         // Is it an inline candidate?
         impMarkInlineCandidate(call, exactContextHnd, callInfo, compInlineContext);
 
-        if ((forwardedTarget != nullptr) && call->AsCall()->IsInlineCandidate() &&
-            !call->AsCall()->IsGuardedDevirtualizationCandidate() && (call->AsCall()->gtCallMethHnd == forwardedTarget))
+        if (opcode != CEE_CALLI)
         {
-            InlineCandidateInfo* candidate = call->AsCall()->GetSingleInlineCandidateInfo();
-            assert(candidate->methInfo.args.sigInst.methInstCount == sig->sigInst.methInstCount);
-            assert((ownerArgs == nullptr) ||
-                   (candidate->methInfo.args.sigInst.classInstCount == sig->sigInst.classInstCount));
-            candidate->rootMethodArgs = methodArgs;
-            candidate->rootClassArgs =
-                ownerArgs != nullptr
-                    ? ownerArgs
-                    : impForwardedTypeArgs(*pResolvedToken, candidate->methInfo.args.sigInst.classInstCount,
-                                           forwardedTarget);
+            impBindInlineTypeArguments(call->AsCall(), *pResolvedToken, *callInfo, forwardedTarget, methodArgs,
+                                       ownerArgs);
         }
 
         // If the call is virtual, extra information for possible use during late devirt inlining.

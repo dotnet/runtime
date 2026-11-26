@@ -8,8 +8,23 @@ public sealed class ForwardedArgumentBox<T> { }
 public enum ForwardedArgumentMode : byte { First }
 public sealed class ForwardedArgumentTag { }
 
+public class ForwardedArgumentPickerBase
+{
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public virtual Type Pick<K>() => typeof(K[]);
+}
+
+public sealed class ForwardedArgumentPicker : ForwardedArgumentPickerBase
+{
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public override Type Pick<K>() => typeof(K);
+}
+
 public static class ForwardedArgumentBridge
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Type PickRelay<T>(ForwardedArgumentPicker picker) => picker.Pick<T[]>();
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Type Wrap<T>() => typeof(ForwardedArgumentBox<T>);
 

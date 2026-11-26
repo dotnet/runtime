@@ -5737,15 +5737,22 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
     bool hiddenContextArg = needsContext && (pResult->kind == CORINFO_CALL);
     bool methodEntry      = (flags & CORINFO_CALLINFO_LDFTN) && !(flags & CORINFO_CALLINFO_CALLVIRT) &&
         (pResult->kind == CORINFO_CALL_CODE_POINTER) && pDeclaredMethod->HasMethodInstantiation();
-    if (!hiddenContextArg && !methodEntry)
+    // A class instance call can bind the inlinee's type parameters even when its
+    // generic context comes from this rather than a hidden argument, so a direct
+    // instance call can also qualify through its receiver.
+    MethodTable* declaringType   = pDeclaredMethod->GetMethodTable();
+    bool         receiverContext = !(flags & CORINFO_CALLINFO_LDFTN) && !pDeclaredMethod->IsStatic() &&
+        (pResult->kind == CORINFO_CALL) && !declaringType->IsValueType() && !declaringType->IsInterface() &&
+        !declaringType->IsDelegate() && !declaringType->IsArray();
+    if (!hiddenContextArg && !methodEntry && !receiverContext)
     {
         return;
     }
 
-    // The callee must read its generic context from the forwarded argument, never from
-    // a class instance the root cannot substitute.
-    MethodTable* declaringType = pDeclaredMethod->GetMethodTable();
-    if (!pDeclaredMethod->IsStatic() && !(declaringType->IsValueType() && !pDeclaredMethod->IsUnboxingStub()))
+    // The callee must read its generic context from the forwarded argument or a
+    // qualifying receiver, never from a class instance the root cannot substitute.
+    if (!receiverContext && !pDeclaredMethod->IsStatic() &&
+        !(declaringType->IsValueType() && !pDeclaredMethod->IsUnboxingStub()))
     {
         return;
     }
@@ -5757,7 +5764,7 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
     }
 
     MethodDesc* pILCaller = GetMethod(callerHandle);
-    if (!CallSiteBindsInILCaller(pResolvedToken, pILCaller, pDeclaredMethod))
+    if (!CallSiteBindsInILCaller(pResolvedToken, pILCaller, pDeclaredMethod, receiverContext))
     {
         return;
     }
@@ -5824,10 +5831,13 @@ bool CEEInfo::RootCanRetain(LoaderAllocator* pAllocator)
 //    pResolvedToken  - the call site's resolved token
 //    pILCaller       - the method whose IL contains the call site
 //    pDeclaredMethod - the method the token resolves to
+//    fromReceiver    - the call can derive the callee's context from its receiver,
+//                      which also admits constructor tokens
 //
 bool CEEInfo::CallSiteBindsInILCaller(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                       MethodDesc*             pILCaller,
-                                      MethodDesc*             pDeclaredMethod)
+                                      MethodDesc*             pDeclaredMethod,
+                                      bool                    fromReceiver)
 {
     STANDARD_VM_CONTRACT;
 
@@ -5838,7 +5848,8 @@ bool CEEInfo::CallSiteBindsInILCaller(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         return false;
     }
 
-    if (pResolvedToken->tokenType != CORINFO_TOKENKIND_Method)
+    if ((pResolvedToken->tokenType != CORINFO_TOKENKIND_Method) &&
+        !(fromReceiver && (pResolvedToken->tokenType == CORINFO_TOKENKIND_NewObj)))
     {
         return false;
     }

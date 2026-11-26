@@ -351,7 +351,8 @@ class CEEInfo : public ICorJitInfo
     bool RootCanRetainMethodSlot(CORINFO_RESOLVED_TOKEN* pResolvedToken, MethodDesc* pDeclaredMethod);
     bool CallSiteBindsInILCaller(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                  MethodDesc*             pILCaller,
-                                 MethodDesc*             pDeclaredMethod);
+                                 MethodDesc*             pDeclaredMethod,
+                                 bool                    fromReceiver);
 #ifdef _DEBUG
     bool IsRootExpressionToken(CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_HANDLE callerHandle);
 #endif
