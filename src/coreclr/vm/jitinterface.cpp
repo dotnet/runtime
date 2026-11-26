@@ -5740,9 +5740,12 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
     // A class instance call can bind the inlinee's type parameters even when its
     // generic context comes from this rather than a hidden argument, so a direct
     // instance call can also qualify through its receiver.
-    MethodTable* declaringType   = pDeclaredMethod->GetMethodTable();
-    bool         receiverContext = !(flags & CORINFO_CALLINFO_LDFTN) && !pDeclaredMethod->IsStatic() &&
-        (pResult->kind == CORINFO_CALL) && !declaringType->IsValueType() && !declaringType->IsInterface() &&
+    MethodTable* declaringType = pDeclaredMethod->GetMethodTable();
+    bool         interfaceGvm  = (pResult->kind == CORINFO_VIRTUALCALL_LDVIRTFTN) &&
+        pDeclaredMethod->HasMethodInstantiation() && !declaringType->HasVariance();
+    bool receiverContext = !(flags & CORINFO_CALLINFO_LDFTN) && !pDeclaredMethod->IsStatic() &&
+        ((pResult->kind == CORINFO_CALL) || (pResult->kind == CORINFO_VIRTUALCALL_LDVIRTFTN)) &&
+        !declaringType->IsValueType() && (!declaringType->IsInterface() || interfaceGvm) &&
         !declaringType->IsDelegate() && !declaringType->IsArray();
     if (!hiddenContextArg && !methodEntry && !receiverContext)
     {
