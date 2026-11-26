@@ -3985,6 +3985,7 @@ public:
     }
 
     GenTree* gtNewNullCheck(GenTree* addr);
+    unsigned gtImplicitNullCheckLocal(GenTree* tree);
 
     var_types gtTypeForNullCheck(GenTree* tree);
     void gtChangeOperToNullCheck(GenTree* tree);
@@ -6093,6 +6094,7 @@ private:
     bool impReadTokenType(const CORINFO_RESOLVED_TOKEN& token, MethodTypeArgument* result);
 
     MethodTypeArgument* impForwardedTypeArgs(const CORINFO_RESOLVED_TOKEN& token, unsigned arity, CORINFO_METHOD_HANDLE declaringMethod);
+    GenTree* fgPrepareEarlyLookup(GenTreeCall* call);
     void impMarkInlineCandidate(GenTree*               call,
                                 CORINFO_CONTEXT_HANDLE exactContextHnd,
                                 CORINFO_CALL_INFO*     callInfo,
