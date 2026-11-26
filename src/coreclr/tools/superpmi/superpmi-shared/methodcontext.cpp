@@ -1452,6 +1452,7 @@ void MethodContext::recGetCallInfo(CORINFO_RESOLVED_TOKEN* pResolvedToken,
 
         value.instParamLookup = SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(&pResult->instParamLookup, /* runtimeLookupIsDeferred */ true);
         value.canForwardTypeArguments = pResult->canForwardTypeArguments;
+        value.canForwardMethodContext = pResult->canForwardMethodContext;
     }
 
     value.exceptionCode = (DWORD)exceptionCode;
@@ -1572,6 +1573,7 @@ void MethodContext::repGetCallInfo(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         }
         pResult->instParamLookup = SpmiRecordsHelper::RestoreCORINFO_LOOKUP(value.instParamLookup, /* runtimeLookupIsDeferred */ true);
         pResult->canForwardTypeArguments = value.canForwardTypeArguments != 0;
+        pResult->canForwardMethodContext = value.canForwardMethodContext != 0;
     }
 
     *exceptionCode = (DWORD)value.exceptionCode;

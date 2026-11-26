@@ -2792,6 +2792,14 @@ void CEEInfo::embedGenericHandle(
             break;
         }
 
+        case CORINFO_TOKENKIND_MethodExpression:
+            // A MethodSpec the JIT composed, interpreted in the root method's context.
+            // It shares the ordinary method embedding, which encodes the slot from the
+            // composed spec with the original method as its template.
+            _ASSERTE(IsRootExpressionToken(pResolvedToken, callerHandle) && !fEmbedParent &&
+                     (pResolvedToken->pMethodSpec != nullptr));
+            FALLTHROUGH;
+
         default:
             embedGenericHandleInternal(pResolvedToken, fEmbedParent, callerHandle, pResult);
             break;
@@ -2846,8 +2854,10 @@ void CEEInfo::embedGenericHandleInternal(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         pTemplateMD = pMD;
 
         // Runtime lookup is only required for stubs. Regular entrypoints are always the same shared MethodDescs.
-        fRuntimeLookup = pMD->IsWrapperStub() &&
-            (th.IsSharedByGenericInstantiations() || TypeHandle::IsCanonicalSubtypeInstantiation(methodInst));
+        // A composed MethodSpec always needs the lookup, its exact instantiation only exists in the root.
+        fRuntimeLookup = (pResolvedToken->tokenType == CORINFO_TOKENKIND_MethodExpression) ||
+            (pMD->IsWrapperStub() &&
+             (th.IsSharedByGenericInstantiations() || TypeHandle::IsCanonicalSubtypeInstantiation(methodInst)));
     }
     else
     if (!fEmbedParent && pResolvedToken->hField != NULL)
@@ -5659,6 +5669,7 @@ void CEEInfo::getCallInfo(
     }
 
     pResult->canForwardTypeArguments = false;
+    pResult->canForwardMethodContext = false;
     pResult->instParamLookup = {};
     if (pResult->sig.hasTypeArg() && pResult->exactContextNeedsRuntimeLookup)
     {
@@ -5734,6 +5745,41 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
     }
 
     pResult->canForwardTypeArguments = true;
+    if (pDeclaredMethod->HasMethodInstantiation())
+    {
+        pResult->canForwardMethodContext = RootCanRetainMethodSlot(pResolvedToken, pDeclaredMethod);
+    }
+}
+
+//---------------------------------------------------------------------------------------
+// RootCanRetainMethodSlot:
+//    Check whether a method-based slot for the declared method could be encoded in the
+//    root method's own dictionary. The slot embeds the declaring owner and the method,
+//    so every handle must outlive the root method's loader allocator.
+//
+// Arguments:
+//    pResolvedToken  - the call site's resolved token
+//    pDeclaredMethod - the method the token resolves to
+//
+bool CEEInfo::RootCanRetainMethodSlot(CORINFO_RESOLVED_TOKEN* pResolvedToken, MethodDesc* pDeclaredMethod)
+{
+    STANDARD_VM_CONTRACT;
+
+    TypeHandle owner(pResolvedToken->hClass);
+    if (owner.IsTypeDesc() || !owner.AsMethodTable()->HasSameTypeDefAs(pDeclaredMethod->GetMethodTable()))
+    {
+        return false;
+    }
+
+    // An instantiated owner is re-encoded from the member's TypeSpec.
+    if (owner.HasInstantiation() && (pResolvedToken->pTypeSpec == nullptr))
+    {
+        return false;
+    }
+
+    return RootCanRetain(pDeclaredMethod->GetLoaderAllocator()) &&
+           RootCanRetain(pDeclaredMethod->GetMethodTable()->GetLoaderAllocator()) &&
+           RootCanRetain(owner.GetLoaderAllocator());
 }
 
 //---------------------------------------------------------------------------------------

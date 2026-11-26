@@ -6065,6 +6065,8 @@ private:
 
     void impConvertToUserCallAndMarkForInlining(GenTreeCall* call);
     GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext, CORINFO_METHOD_HANDLE selectedBody = nullptr);
+    GenTree* impTryRootCallContext(const CORINFO_RESOLVED_TOKEN& token, const CORINFO_CALL_INFO& callInfo,
+                                   const MethodTypeArgument* methodArgs);
     struct InlineTypeCheck
     {
         MethodTypeArgument target;

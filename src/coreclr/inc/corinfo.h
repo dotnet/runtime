@@ -1507,6 +1507,9 @@ enum CorInfoTokenKind
     // token comes from devirtualizing a method
     CORINFO_TOKENKIND_DevirtualizedMethod = 0x800 | CORINFO_TOKENKIND_Method,
 
+    // A resolved method template with its owner and MethodSpec expressed in the root context.
+    CORINFO_TOKENKIND_MethodExpression = 0x10000 | CORINFO_TOKENKIND_Method,
+
     // Signature-only query to embedGenericHandle in the root method context.
     CORINFO_TOKENKIND_TypeExpression = 0x4000 | CORINFO_TOKENKIND_Class,
 
@@ -1575,8 +1578,12 @@ struct CORINFO_CALL_INFO
     // Context for inlining and hidden arg
     CORINFO_CONTEXT_HANDLE  contextHandle;
     bool                    exactContextNeedsRuntimeLookup; // Set if contextHandle is approx handle. Runtime lookup is required to get the exact handle.
-    // The token can supply argument bindings for inlining.
+    // The token can supply argument bindings for inlining. For a forwardable direct
+    // call that takes a hidden argument, the context handle's tag tells the JIT which
+    // argument the callee consumes, a method dictionary or its declaring type.
     bool canForwardTypeArguments;
+    // The root dictionary can retain this ordinary MethodSpec's template.
+    bool canForwardMethodContext;
 
     // If kind.CORINFO_VIRTUALCALL_STUB then stubLookup will be set.
     // For CORINFO_CALL_CODE_POINTER or a CORINFO_VIRTUALCALL_LDVIRTFTN using a dispatch cell,
@@ -3416,6 +3423,8 @@ public:
     // without a metadata token. Metadata tokens are relative to tokenScope. A GENERICINST may
     // also name a definition from another scope using INTERNAL and the opaque class handle
     // returned by resolveToken(TypeExpressionDefinition).
+    // A MethodExpression additionally supplies pMethodSpec in that same context and the
+    // resolved hMethod/hClass of a call for which getCallInfo set canForwardMethodContext.
     CORINFO_VIRTUAL void embedGenericHandle(
             CORINFO_RESOLVED_TOKEN *        pResolvedToken,
             bool                            fEmbedParent, // `true` - embeds parent type handle of the field/method handle
