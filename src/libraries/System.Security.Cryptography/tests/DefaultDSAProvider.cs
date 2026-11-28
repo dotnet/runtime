@@ -31,6 +31,12 @@ namespace System.Security.Cryptography.Dsa.Tests
         {
             get
             {
+#if NET
+                if (OperatingSystem.IsAndroid() && !OperatingSystem.IsAndroidVersionAtLeast(26))
+                {
+                    return false;
+                }
+#endif
                 return PlatformSupport.IsDSASupported;
             }
         }

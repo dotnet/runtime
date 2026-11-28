@@ -26,7 +26,7 @@ namespace System.Security.Cryptography
             private Lazy<SafeDsaHandle>? _key;
 
             public DSAAndroid()
-                : this(2048)
+                : this(OperatingSystem.IsAndroidVersionAtLeast(26) ? 2048 : 1024)
             {
             }
 
@@ -384,7 +384,8 @@ namespace System.Security.Cryptography
 
             internal SafeDsaHandle DuplicateKeyHandle() => GetKey().DuplicateHandle();
 
-            private static readonly KeySizes[] s_legalKeySizes = new KeySizes[] { new KeySizes(minSize: 1024, maxSize: 3072, skipSize: 1024) };
+            // Android 7 can generate larger keys with a 160-bit Q that its signer rejects.
+            private static readonly KeySizes[] s_legalKeySizes = new KeySizes[] { new KeySizes(minSize: 1024, maxSize: OperatingSystem.IsAndroidVersionAtLeast(26) ? 3072 : 1024, skipSize: 1024) };
         }
     }
 }
