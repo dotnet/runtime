@@ -26,6 +26,17 @@ endif(CLR_CMAKE_TARGET_ARCH_I386)
 
 add_library_clr(gcinfo OBJECT ${GCINFO_SOURCES})
 
+if (FEATURE_INTERPRETER_DIRECT_CALLS)
+  target_include_directories(gcinfo PRIVATE
+    ../vm
+    ../vm/${ARCH_SOURCES_DIR}
+    ../interop/inc
+    ${CLR_SRC_NATIVE_DIR}
+    ${RUNTIME_DIR}
+  )
+  add_dependencies(gcinfo eventing_headers)
+endif()
+
 install (FILES gcinfoencoder.cpp
                DESTINATION gcinfo)
 
@@ -87,8 +98,8 @@ if (NOT CLR_CMAKE_TARGET_ARCH_RISCV64)
   create_gcinfo_lib(TARGET gcinfo_win_x86 OS win ARCH x86)
 endif (NOT CLR_CMAKE_TARGET_ARCH_RISCV64)
 
-if (CLR_CMAKE_TARGET_ARCH_WASM)
+if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
   create_gcinfo_lib(TARGET gcinfo_unix_wasm OS browser ARCH wasm)
   create_gcinfo_lib(TARGET gcinfo_universal_wasm OS universal ARCH wasm)
   install_clr(TARGETS gcinfo_unix_wasm DESTINATIONS sharedFramework COMPONENT runtime)
-endif (CLR_CMAKE_TARGET_ARCH_WASM)
+endif (CLR_CMAKE_TARGET_ARCH_WASMARCH)
