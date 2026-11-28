@@ -1020,10 +1020,11 @@ GenTree* Lowering::LowerSwitch(GenTree* node)
     afterDefaultCondBlock->inheritWeight(originalSwitchBB);
     afterDefaultCondBlock->scaleBBWeight(switchLikelihood);
 
-    // With at most four cases, prefer direct branches over a jump table. A switch with
-    // two in-range targets can still use a bit test.
-    const unsigned inRangeTargetCount = targetCnt - ((defaultEdge->getDupCount() == 0) ? 1 : 0);
-    bool useJumpSequence = (jumpCnt < minSwitchTabJumpCnt) || ((jumpCnt - 1 <= 4) && (inRangeTargetCount > 2));
+    // Prefer direct branches for small switches. Leave two in-range targets eligible for a bit test.
+    constexpr unsigned maxJumpSequenceCases = TargetArchitecture::IsArm64 ? 7 : (TargetArchitecture::IsX64 ? 3 : 4);
+    const unsigned     inRangeTargetCount   = targetCnt - ((defaultEdge->getDupCount() == 0) ? 1 : 0);
+    bool               useJumpSequence =
+        (jumpCnt < minSwitchTabJumpCnt) || ((jumpCnt - 1 <= maxJumpSequenceCases) && (inRangeTargetCount > 2));
 
     if (TargetOS::IsUnix && TargetArchitecture::IsArm32)
     {
