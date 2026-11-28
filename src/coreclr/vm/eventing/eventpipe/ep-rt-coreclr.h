@@ -21,17 +21,18 @@
 #ifdef HOST_WINDOWS
 #include <windows.h>
 #else // !HOST_WINDOWS
-#include <fcntl.h>
-#include <sys/stat.h>
+#include <errno.h>
 #include <unistd.h>
 #endif // HOST_WINDOWS
 
 #include "ProcessEnvironment.h"
 #include <minipal/cpucount.h>
+#include <minipal/fileio.h>
 #include <minipal/guid.h>
 #include <minipal/strings.h>
 #include <minipal/time.h>
 #include <minipal.h>
+#include <minipal/thread.h>
 
 #ifdef TARGET_UNIX
 #include <sys/time.h>
@@ -515,7 +516,7 @@ void
 ep_rt_provider_invoke_callback (
 	EventPipeCallback callback_func,
 	const uint8_t *source_id,
-	unsigned long is_enabled,
+	uint32_t is_enabled,
 	uint8_t level,
 	uint64_t match_any_keywords,
 	uint64_t match_all_keywords,
@@ -1163,7 +1164,7 @@ uint32_t
 ep_rt_current_process_get_id (void)
 {
 	STATIC_CONTRACT_NOTHROW;
-	return static_cast<uint32_t>(GetCurrentProcessId ());
+	return minipal_get_current_process_id();
 }
 
 static
@@ -1207,11 +1208,7 @@ ep_rt_current_thread_get_id (void)
 {
 	STATIC_CONTRACT_NOTHROW;
 
-#ifdef TARGET_UNIX
-	return static_cast<ep_rt_thread_id_t>(::PAL_GetCurrentOSThreadId ());
-#else
-	return static_cast<ep_rt_thread_id_t>(::GetCurrentThreadId ());
-#endif
+	return static_cast<ep_rt_thread_id_t>(minipal_get_current_thread_id ());
 }
 
 static
@@ -1335,24 +1332,13 @@ ep_rt_file_open_write (const ep_char8_t *path)
 	STATIC_CONTRACT_NOTHROW;
 
     if (!path)
-        return INVALID_HANDLE_VALUE;
+        return NULL;
 
-#ifdef HOST_WINDOWS
-    ep_char16_t *path_utf16 = ep_rt_utf8_to_utf16le_string (path);
-    if (!path_utf16)
-        return INVALID_HANDLE_VALUE;
+    intptr_t file_handle = minipal_create_owner_only_file_for_overwrite (path);
+    if (file_handle == -1)
+        return NULL;
 
-    HANDLE res = ::CreateFileW (reinterpret_cast<LPCWSTR>(path_utf16), GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    ep_rt_utf16_string_free (path_utf16);
-    return static_cast<ep_rt_file_handle_t>(res);
-#else // !HOST_WINDOWS
-    mode_t perms = S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH;
-    int fd = creat (path, perms);
-    if (fd == -1)
-        return INVALID_HANDLE_VALUE;
-
-    return (ep_rt_file_handle_t)(ptrdiff_t)fd;
-#endif // HOST_WINDOWS
+    return reinterpret_cast<ep_rt_file_handle_t>(file_handle);
 }
 
 static
@@ -1361,6 +1347,7 @@ bool
 ep_rt_file_close (ep_rt_file_handle_t file_handle)
 {
 	STATIC_CONTRACT_NOTHROW;
+	ep_return_false_if_nok (file_handle != NULL);
 
 #ifdef HOST_WINDOWS
     return ::CloseHandle (file_handle) != FALSE;

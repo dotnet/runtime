@@ -116,6 +116,7 @@
 //     boxing this describes this feature.
 
 #include "common.h"
+#include <minipal/thread.h>
 #include "CLREventBase.h"
 
 #include "vars.hpp"
@@ -180,7 +181,7 @@
 #include "stringarraylist.h"
 #include "stubhelpers.h"
 #include "pregeneratedstringthunks.h"
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #include "wasm/helpers.hpp"
 #endif
 
@@ -256,7 +257,7 @@ HRESULT g_EEStartupStatus = S_OK;
 Volatile<BOOL> g_fEEStarted = FALSE;
 
 // The OS thread ID of the thread currently performing EE startup, or 0 if there is no such thread.
-DWORD   g_dwStartupThreadId = 0;
+size_t  g_startupThreadId = 0;
 
 // Event to synchronize EE shutdown.
 static CLREvent * g_pEEShutDownEvent;
@@ -308,13 +309,13 @@ HRESULT EnsureEEStarted()
             // And if EEStartup already failed before, we don't do it again.
             if (!g_fEEStarted && !g_fEEInit && SUCCEEDED (g_EEStartupStatus))
             {
-                g_dwStartupThreadId = GetCurrentThreadId();
+                g_startupThreadId = minipal_get_current_thread_id();
 
                 EEStartup();
                 bStarted=g_fEEStarted;
                 hr = g_EEStartupStatus;
 
-                g_dwStartupThreadId = 0;
+                g_startupThreadId = 0;
             }
             else
             {
@@ -350,7 +351,7 @@ HRESULT EnsureEEStarted()
         // is already affinitized by the code above.  So if we get that particular OS thread ID, we know for sure
         // we are really the startup thread.
         //
-        if (g_EEStartupLock.IsHeld() && g_dwStartupThreadId != GetCurrentThreadId())
+        if (g_EEStartupLock.IsHeld() && g_startupThreadId != minipal_get_current_thread_id())
         {
             DangerousNonHostedSpinLockHolder lockHolder = g_EEStartupLock.TakeLock();
         }
@@ -694,7 +695,7 @@ void EEStartupHelper()
 
         Thread::StaticInitialize();
 
-#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASM)
+#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASMARCH)
         InitCallStubGenerator();
 #endif // FEATURE_INTERPRETER
 
@@ -721,9 +722,9 @@ void EEStartupHelper()
         InitializePendingThunkResolutionLock();
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         InitializeWasmThunkCaches();
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifdef TARGET_UNIX
         ExecutableAllocator::InitPreferredRange();
@@ -909,7 +910,7 @@ void EEStartupHelper()
         // Initialize the debugging services. This must be done before any
         // EE thread objects are created, and before any classes or
         // modules are loaded.
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         InitializeDebugger(); // throws on error
 #endif
 #endif // DEBUGGING_SUPPORTED
