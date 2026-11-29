@@ -596,6 +596,8 @@ void stomp_write_barrier_ephemeral (uint8_t* ephemeral_low, uint8_t* ephemeral_h
 
     WriteBarrierParameters args = {};
     args.operation = WriteBarrierOp::StompEphemeral;
+    // Region expansion can happen on a mutator thread; hosts must not assume the EE is suspended.
+    args.is_runtime_suspended = false;
     args.ephemeral_low = ephemeral_low;
     args.ephemeral_high = ephemeral_high;
 #ifdef USE_REGIONS
