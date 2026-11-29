@@ -5058,6 +5058,17 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         }
     }
 
+#ifdef TARGET_WASMARCH
+    // Tracked non-GC Wasm locals survive calls. Keep the stack estimate when EH may require a stack home.
+    if ((CodeOptKind() != Compiler::SMALL_CODE) && candidate->LiveAcrossCall() && canEnregister &&
+        !varTypeIsGC(candidate->Expr()) && m_compiler->compEnregLocals() && (m_compiler->compHndBBtabCount == 0) &&
+        (m_compiler->lvaTrackedCount < (unsigned)JitConfig.JitMaxLocalsToTrack()))
+    {
+        cse_use_cost   = 1;
+        extra_yes_cost = 0;
+    }
+#endif
+
     // Equal VNs need not have equally expensive trees. Price the expressions
     // actually removed at uses, not the candidate's first occurrence (often a def).
     // Earlier CSEs may also have reduced these trees' costs.
