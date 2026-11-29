@@ -5210,6 +5210,7 @@ private:
         PREFIX_TASK_AWAIT_CONTINUE_ON_CAPTURED_CONTEXT = 0x00000100,
         PREFIX_IS_ASYNC_VERSION_TAIL_AWAIT = 0x00000200,
         PREFIX_IS_ADAPTED_FROM_VALUETASK = 0x00000400,
+        PREFIX_TAILCALL_IMPLICIT_POP = 0x00000800, // implicit tail call via "call; pop; ret" in a void method
     };
 
     static void impValidateMemoryAccessOpcode(const BYTE* codeAddr, const BYTE* codeEndp, bool volatilePrefix);
@@ -6041,6 +6042,7 @@ private:
                                       InlineResult*          inlineResult);
 
     bool impTailCallRetTypeCompatible(bool                     allowWidening,
+                                      bool                     hasPop,
                                       var_types                callerRetType,
                                       CORINFO_CLASS_HANDLE     callerRetTypeClass,
                                       CorInfoCallConvExtension callerCallConv,
@@ -6048,11 +6050,19 @@ private:
                                       CORINFO_CLASS_HANDLE     calleeRetTypeClass,
                                       CorInfoCallConvExtension calleeCallConv);
 
-    bool impIsTailCallILPattern(
-        bool tailPrefixed, OPCODE curOpcode, const BYTE* codeAddrOfNextOpcode, const BYTE* codeEnd, bool isRecursive);
+    bool impIsTailCallILPattern(bool        tailPrefixed,
+                                OPCODE      curOpcode,
+                                const BYTE* codeAddrOfNextOpcode,
+                                const BYTE* codeEnd,
+                                bool        isRecursive,
+                                bool*       hasPop = nullptr);
 
-    bool impIsImplicitTailCallCandidate(
-        OPCODE curOpcode, const BYTE* codeAddrOfNextOpcode, const BYTE* codeEnd, int prefixFlags, bool isRecursive);
+    bool impIsImplicitTailCallCandidate(OPCODE      curOpcode,
+                                        const BYTE* codeAddrOfNextOpcode,
+                                        const BYTE* codeEnd,
+                                        int         prefixFlags,
+                                        bool        isRecursive,
+                                        bool*       hasPop);
 
     methodPointerInfo* impAllocateMethodPointerInfo(const CORINFO_RESOLVED_TOKEN& token, mdToken tokenConstrained);
 

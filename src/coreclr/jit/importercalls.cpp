@@ -448,7 +448,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
             // But don't do this under SuperPMI replay, because it's unlikely we'll have
             // the right data in the MethodContext in that case.
 
-            const bool isTailCall = canTailCall && (tailCallFlags != 0);
+            const bool isTailCall =
+                canTailCall && (tailCallFlags != 0) && ((prefixFlags & PREFIX_TAILCALL_IMPLICIT_POP) == 0);
 
 #if defined(FEATURE_READYTORUN)
             CORINFO_CONST_LOOKUP entryPoint;
@@ -1310,10 +1311,11 @@ DONE:
         // functions we don't want to require this detail of the calling convention to bubble up to helper
         // infrastructure.
         bool allowWidening = isImplicitTailCall && !call->AsCall()->IsAsync();
+        bool hasPop        = (prefixFlags & PREFIX_TAILCALL_IMPLICIT_POP) != 0;
         if (canTailCall &&
-            !impTailCallRetTypeCompatible(allowWidening, info.compRetType, info.compMethodInfo->args.retTypeClass,
-                                          info.compCallConv, callRetTyp, sig->retTypeClass,
-                                          call->AsCall()->GetUnmanagedCallConv()))
+            !impTailCallRetTypeCompatible(allowWidening, hasPop, info.compRetType,
+                                          info.compMethodInfo->args.retTypeClass, info.compCallConv, callRetTyp,
+                                          sig->retTypeClass, call->AsCall()->GetUnmanagedCallConv()))
         {
             canTailCall             = false;
             szCanTailCallFailReason = "Return types are not tail call compatible";
@@ -10946,7 +10948,8 @@ CORINFO_CLASS_HANDLE Compiler::impGetSpecialIntrinsicExactReturnType(GenTreeCall
 //                      we don't want explicit tailcalls to depend on this
 //                      detail of the managed calling convention.
 //                      Also allows a void caller to ignore the callee's
-//                      (non-struct) return value.
+//                      (non-struct) return value when 'hasPop' is true.
+//     hasPop        -- whether the call is followed by 'pop; ret' in a void caller
 //     callerRetType -- the caller's return type
 //     callerRetTypeClass - the caller's return struct type
 //     callerCallConv -- calling convention of the caller
@@ -10961,6 +10964,7 @@ CORINFO_CLASS_HANDLE Compiler::impGetSpecialIntrinsicExactReturnType(GenTreeCall
 //     Note that here we don't check compatibility in IL Verifier sense, but on the
 //     lines of return types getting returned in the same return register.
 bool Compiler::impTailCallRetTypeCompatible(bool                     allowWidening,
+                                            bool                     hasPop,
                                             var_types                callerRetType,
                                             CORINFO_CLASS_HANDLE     callerRetTypeClass,
                                             CorInfoCallConvExtension callerCallConv,
@@ -10968,6 +10972,16 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
                                             CORINFO_CLASS_HANDLE     calleeRetTypeClass,
                                             CorInfoCallConvExtension calleeCallConv)
 {
+    bool isManaged =
+        (callerCallConv == CorInfoCallConvExtension::Managed) && (calleeCallConv == CorInfoCallConvExtension::Managed);
+
+    if (hasPop)
+    {
+        // "call; pop; ret" in a void method: the call must push a non-struct value for 'pop' to discard.
+        assert(callerRetType == TYP_VOID);
+        return allowWidening && isManaged && (calleeRetType != TYP_VOID) && !varTypeIsStruct(calleeRetType);
+    }
+
     // Early out if the types are the same.
     if (callerRetType == calleeRetType)
     {
@@ -10977,9 +10991,6 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
     // For integral types the managed calling convention dictates that callee
     // will widen the return value to 4 bytes, so we can allow implicit widening
     // in managed to managed tailcalls when dealing with <= 4 bytes.
-    bool isManaged =
-        (callerCallConv == CorInfoCallConvExtension::Managed) && (calleeCallConv == CorInfoCallConvExtension::Managed);
-
     if (allowWidening && isManaged && varTypeIsIntegral(callerRetType) && varTypeIsIntegral(calleeRetType) &&
         (genTypeSize(callerRetType) <= 4) && (genTypeSize(calleeRetType) <= genTypeSize(callerRetType)))
     {
@@ -10992,11 +11003,9 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
         return true;
     }
 
-    // A void caller of an opportunistic tailcall ("call; pop; ret") doesn't care about the callee's return
-    // registers. Struct returns are rejected since they may need a return buffer the caller can't provide.
     if (allowWidening && (callerRetType == TYP_VOID))
     {
-        return !varTypeIsStruct(calleeRetType);
+        return false;
     }
 
 #ifdef TARGET_64BIT

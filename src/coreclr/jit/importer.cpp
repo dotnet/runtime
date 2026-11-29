@@ -4564,9 +4564,18 @@ void Compiler::impInsertHelperCall(CORINFO_HELPER_DESC* helperInfo)
  * to a supported tail call IL pattern.
  *
  */
-bool Compiler::impIsTailCallILPattern(
-    bool tailPrefixed, OPCODE curOpcode, const BYTE* codeAddrOfNextOpcode, const BYTE* codeEnd, bool isRecursive)
+bool Compiler::impIsTailCallILPattern(bool        tailPrefixed,
+                                      OPCODE      curOpcode,
+                                      const BYTE* codeAddrOfNextOpcode,
+                                      const BYTE* codeEnd,
+                                      bool        isRecursive,
+                                      bool*       hasPop)
 {
+    if (hasPop != nullptr)
+    {
+        *hasPop = false;
+    }
+
     // Bail out if the current opcode is not a call.
     if (!impOpcodeIsCallOpcode(curOpcode))
     {
@@ -4595,12 +4604,15 @@ bool Compiler::impIsTailCallILPattern(
     // Void methods may discard the callee's return value via "call; pop; ret" (implicit tail calls only).
     if (!tailPrefixed && (nextOpcode == CEE_POP) && (info.compRetType == TYP_VOID))
     {
-        codeAddrOfNextOpcode++;
-        if (codeAddrOfNextOpcode >= codeEnd)
+        if ((codeAddrOfNextOpcode + 1 < codeEnd) && ((OPCODE)getU1LittleEndian(codeAddrOfNextOpcode + 1) == CEE_RET))
         {
-            return false;
+            if (hasPop != nullptr)
+            {
+                *hasPop = true;
+            }
+            return true;
         }
-        nextOpcode = (OPCODE)getU1LittleEndian(codeAddrOfNextOpcode);
+        return false;
     }
 
     return (nextOpcode == CEE_RET);
@@ -4611,9 +4623,14 @@ bool Compiler::impIsTailCallILPattern(
  * Determine whether the call could be converted to an implicit tail call
  *
  */
-bool Compiler::impIsImplicitTailCallCandidate(
-    OPCODE opcode, const BYTE* codeAddrOfNextOpcode, const BYTE* codeEnd, int prefixFlags, bool isRecursive)
+bool Compiler::impIsImplicitTailCallCandidate(OPCODE      opcode,
+                                              const BYTE* codeAddrOfNextOpcode,
+                                              const BYTE* codeEnd,
+                                              int         prefixFlags,
+                                              bool        isRecursive,
+                                              bool*       hasPop)
 {
+    *hasPop = false;
 
 #if FEATURE_TAILCALL_OPT
     if (!opts.compTailCallOpt)
@@ -4641,7 +4658,7 @@ bool Compiler::impIsImplicitTailCallCandidate(
 #endif // !FEATURE_TAILCALL_OPT_SHARED_RETURN
 
     // must be call+ret or call+pop+ret
-    if (!impIsTailCallILPattern(false, opcode, codeAddrOfNextOpcode, codeEnd, isRecursive) &&
+    if (!impIsTailCallILPattern(false, opcode, codeAddrOfNextOpcode, codeEnd, isRecursive, hasPop) &&
         ((prefixFlags & PREFIX_IS_ASYNC_VERSION_TAIL_AWAIT) == 0))
     {
         return false;
@@ -9484,9 +9501,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 //
                 // Note that when running under tail call stress, a call marked as explicit
                 // tail prefixed will not be considered for implicit tail calling.
+                bool hasTailCallPop;
+                hasTailCallPop = false;
                 if (passedStressModeValidation &&
-                    impIsImplicitTailCallCandidate(opcode, codeAddr + sz, codeEndp, prefixFlags, isRecursive))
+                    impIsImplicitTailCallCandidate(opcode, codeAddr + sz, codeEndp, prefixFlags, isRecursive,
+                                                   &hasTailCallPop))
                 {
+                    const int implicitTailFlags =
+                        PREFIX_TAILCALL_IMPLICIT | (hasTailCallPop ? PREFIX_TAILCALL_IMPLICIT_POP : 0);
                     if (compIsForInlining())
                     {
 #if FEATURE_TAILCALL_OPT_SHARED_RETURN
@@ -9497,14 +9519,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         if (impInlineInfo->iciCall->IsImplicitTailCall())
                         {
                             JITDUMP("\n (Inline Implicit Tail call: prefixFlags |= PREFIX_TAILCALL_IMPLICIT)");
-                            prefixFlags |= PREFIX_TAILCALL_IMPLICIT;
+                            prefixFlags |= implicitTailFlags;
                         }
 #endif // FEATURE_TAILCALL_OPT_SHARED_RETURN
                     }
                     else
                     {
                         JITDUMP("\n (Implicit Tail call: prefixFlags |= PREFIX_TAILCALL_IMPLICIT)");
-                        prefixFlags |= PREFIX_TAILCALL_IMPLICIT;
+                        prefixFlags |= implicitTailFlags;
                     }
                 }
 
