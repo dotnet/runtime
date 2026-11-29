@@ -8530,6 +8530,225 @@ namespace System.Text.Json.Tests
             Assert.Contains("\"nested\":", json);
             Assert.Contains("\"key\": \"value\"", json);
         }
+
+        public static IEnumerable<object[]> EscapeStringBoundaryTestData()
+        {
+            int[] runLengths = [0, 1, 2, 7, 8, 15, 16, 17, 23, 24, 25, 31, 32, 33, 63, 64, 65, 128, 257];
+            string[] escapes = ["\n", "\r", "\t", "\\", "\b", "\f", "\"", "<", ">", "&", "'", "+", "`", "\0", "\u001F", "\u007F"];
+
+            foreach (JavaScriptEncoder encoder in new JavaScriptEncoder[] { null, JavaScriptEncoder.Default })
+            {
+                foreach (int runLength in runLengths)
+                {
+                    string safeRun = new string('a', runLength);
+                    yield return new object[] { encoder, "\n" + safeRun };
+                    yield return new object[] { encoder, "<" + safeRun + ">" };
+                    yield return new object[] { encoder, safeRun + "\n" + safeRun + "\"" + safeRun };
+                    yield return new object[] { encoder, "<" + safeRun + "\u00E9" + safeRun + "\n" };
+                    yield return new object[] { encoder, "\n" + safeRun + "\uD83D\uDE00" + safeRun };
+                }
+
+                var allAscii = new StringBuilder(128 * 20);
+                for (int i = 0; i <= 0x7F; i++)
+                {
+                    allAscii.Append((char)i);
+                    if ((i & 3) == 0)
+                    {
+                        allAscii.Append('x', i % 35);
+                    }
+                }
+                yield return new object[] { encoder, allAscii.ToString() };
+                yield return new object[] { encoder, string.Concat(escapes) };
+                yield return new object[] { encoder, "\u00E9" + new string('b', 40) + "\n" + new string('c', 40) + "<" };
+                yield return new object[] { encoder, "\uD83D\uDE00" + new string('b', 40) + "\"" };
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(EscapeStringBoundaryTestData))]
+        public static void WriteStringValue_DefaultEncoder_MatchesJavaScriptEncoderDefault(JavaScriptEncoder encoder, string value)
+        {
+            string expected = $"\"{JavaScriptEncoder.Default.Encode(value)}\"";
+            var options = new JsonWriterOptions { Encoder = encoder };
+
+            var utf16Output = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(utf16Output, options))
+            {
+                writer.WriteStringValue(value);
+                writer.Flush();
+            }
+            Assert.Equal(expected, Encoding.UTF8.GetString(utf16Output.WrittenSpan.ToArray()));
+
+            byte[] utf8Value = Encoding.UTF8.GetBytes(value);
+            var utf8Output = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(utf8Output, options))
+            {
+                writer.WriteStringValue(utf8Value);
+                writer.Flush();
+            }
+            Assert.Equal(expected, Encoding.UTF8.GetString(utf8Output.WrittenSpan.ToArray()));
+
+            JsonEncodedText encodedFromChars = JsonEncodedText.Encode(value.AsSpan(), encoder);
+            JsonEncodedText encodedFromUtf8 = JsonEncodedText.Encode(utf8Value, encoder);
+            Assert.Equal(JavaScriptEncoder.Default.Encode(value), encodedFromChars.Value);
+            Assert.Equal(encodedFromChars, encodedFromUtf8);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(15)]
+        [InlineData(16)]
+        [InlineData(17)]
+        [InlineData(31)]
+        [InlineData(32)]
+        [InlineData(33)]
+        [InlineData(65)]
+        public static void WriteStringValue_InvalidUtf8AfterAsciiEscapes_MatchesDefaultEncoder(int safeRunLength)
+        {
+            byte[] safe = Encoding.ASCII.GetBytes(new string('a', safeRunLength));
+            byte[][] invalidSuffixes =
+            [
+                [0x80],
+                [0xC3, 0x28],
+                [0xE2, 0x80],
+                [0xF0, 0x9F, 0x98],
+                [0xFF, (byte)'<', (byte)'b'],
+            ];
+
+            foreach (byte[] suffix in invalidSuffixes)
+            {
+                byte[] input = new byte[1 + safe.Length + suffix.Length];
+                input[0] = (byte)'<';
+                safe.CopyTo(input, 1);
+                suffix.CopyTo(input, 1 + safe.Length);
+
+                byte[] expectedBuf = new byte[input.Length * MaxExpansionFactorWhileEscaping];
+                OperationStatus status = JavaScriptEncoder.Default.EncodeUtf8(input, expectedBuf, out int consumed, out int written, isFinalBlock: true);
+                Assert.Equal(OperationStatus.Done, status);
+                Assert.Equal(input.Length, consumed);
+                string expected = $"\"{Encoding.UTF8.GetString(expectedBuf, 0, written)}\"";
+
+                foreach (JavaScriptEncoder encoder in new JavaScriptEncoder[] { null, JavaScriptEncoder.Default })
+                {
+                    var output = new ArrayBufferWriter<byte>();
+                    using (var writer = new Utf8JsonWriter(output, new JsonWriterOptions { Encoder = encoder }))
+                    {
+                        writer.WriteStringValue(input);
+                        writer.Flush();
+                    }
+                    Assert.Equal(expected, Encoding.UTF8.GetString(output.WrittenSpan.ToArray()));
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(15)]
+        [InlineData(16)]
+        [InlineData(17)]
+        [InlineData(23)]
+        [InlineData(24)]
+        [InlineData(25)]
+        [InlineData(31)]
+        [InlineData(32)]
+        [InlineData(33)]
+        [InlineData(65)]
+        public static void WriteStringValueSegment_SplitMultiByteAndSurrogateAfterAsciiEscapes(int safeRunLength)
+        {
+            string safe = new string('a', safeRunLength);
+            string fullText = "\n" + safe + "\uD83D\uDE00" + safe + "<end>";
+            string expected = $"\"{JavaScriptEncoder.Default.Encode(fullText)}\"";
+
+            foreach (JavaScriptEncoder encoder in new JavaScriptEncoder[] { null, JavaScriptEncoder.Default })
+            {
+                var options = new JsonWriterOptions { Encoder = encoder };
+
+                int utf16Split = 1 + safeRunLength + 1;
+                var utf16Output = new ArrayBufferWriter<byte>();
+                using (var writer = new Utf8JsonWriter(utf16Output, options))
+                {
+                    writer.WriteStringValueSegment(fullText.AsSpan(0, utf16Split), isFinalSegment: false);
+                    writer.WriteStringValueSegment(fullText.AsSpan(utf16Split), isFinalSegment: true);
+                    writer.Flush();
+                }
+                Assert.Equal(expected, Encoding.UTF8.GetString(utf16Output.WrittenSpan.ToArray()));
+
+                byte[] fullUtf8 = Encoding.UTF8.GetBytes(fullText);
+                for (int splitOffset = 1; splitOffset <= 3; splitOffset++)
+                {
+                    int utf8Split = 1 + safeRunLength + splitOffset;
+                    var utf8Output = new ArrayBufferWriter<byte>();
+                    using (var writer = new Utf8JsonWriter(utf8Output, options))
+                    {
+                        writer.WriteStringValueSegment(fullUtf8.AsSpan(0, utf8Split), isFinalSegment: false);
+                        writer.WriteStringValueSegment(fullUtf8.AsSpan(utf8Split), isFinalSegment: true);
+                        writer.Flush();
+                    }
+                    Assert.Equal(expected, Encoding.UTF8.GetString(utf8Output.WrittenSpan.ToArray()));
+                }
+
+                string withUnpairedSurrogates = "<" + safe + "\uD800" + safe + "\uDC00" + safe + ">";
+                char[] expectedUnpaired = new char[withUnpairedSurrogates.Length * MaxExpansionFactorWhileEscaping];
+                OperationStatus status = JavaScriptEncoder.Default.Encode(withUnpairedSurrogates, expectedUnpaired, out int consumed, out int written, isFinalBlock: true);
+                Assert.Equal(OperationStatus.Done, status);
+                Assert.Equal(withUnpairedSurrogates.Length, consumed);
+                string expectedUnpairedJson = $"\"{new string(expectedUnpaired, 0, written)}\"";
+
+                var unpairedOutput = new ArrayBufferWriter<byte>();
+                using (var writer = new Utf8JsonWriter(unpairedOutput, options))
+                {
+                    writer.WriteStringValue(withUnpairedSurrogates);
+                    writer.Flush();
+                }
+                Assert.Equal(expectedUnpairedJson, Encoding.UTF8.GetString(unpairedOutput.WrittenSpan.ToArray()));
+            }
+        }
+
+        [Fact]
+        public static void WriteStringValue_CustomEncoderDoesNotUseDefaultFastPath()
+        {
+            string payload = "<div class=\"a\">" + new string('x', 40) + "a+b'&`\u00E9</div>";
+            byte[] utf8Payload = Encoding.UTF8.GetBytes(payload);
+            string expectedRelaxed = $"\"{JavaScriptEncoder.UnsafeRelaxedJsonEscaping.Encode(payload)}\"";
+
+            var relaxedUtf16 = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(relaxedUtf16, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            {
+                writer.WriteStringValue(payload);
+                writer.Flush();
+            }
+            Assert.Equal(expectedRelaxed, Encoding.UTF8.GetString(relaxedUtf16.WrittenSpan.ToArray()));
+
+            var relaxedUtf8 = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(relaxedUtf8, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            {
+                writer.WriteStringValue(utf8Payload);
+                writer.Flush();
+            }
+            Assert.Equal(expectedRelaxed, Encoding.UTF8.GetString(relaxedUtf8.WrittenSpan.ToArray()));
+
+            var customEncoder = new JsonEncodedTextTests.CustomEncoderAllowingPlusSign();
+            string customPayload = "a+" + new string('x', 32) + "<+";
+            string expectedCustom = "\"a+" + new string('x', 32) + "\\u003C+\"";
+
+            var customUtf16 = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(customUtf16, new JsonWriterOptions { Encoder = customEncoder }))
+            {
+                writer.WriteStringValue(customPayload);
+                writer.Flush();
+            }
+            Assert.Equal(expectedCustom, Encoding.UTF8.GetString(customUtf16.WrittenSpan.ToArray()));
+
+            var customUtf8 = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(customUtf8, new JsonWriterOptions { Encoder = customEncoder }))
+            {
+                writer.WriteStringValue(Encoding.UTF8.GetBytes(customPayload));
+                writer.Flush();
+            }
+            Assert.Equal(expectedCustom, Encoding.UTF8.GetString(customUtf8.WrittenSpan.ToArray()));
+        }
     }
 
     public static class WriterHelpers
