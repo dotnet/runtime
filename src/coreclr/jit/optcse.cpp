@@ -868,6 +868,8 @@ bool Compiler::optValnumCSE_Locate(CSE_HeuristicCommon* heuristic)
     {
         /* Make the block publicly available */
         compCurBB = block;
+        // With JitOptRepeat, an earlier CSE pass may have replaced the block's only helper call with a temp.
+        block->RemoveFlags(BBF_HAS_CALL);
 
         /* Walk the statement trees in this basic block */
         for (Statement* const stmt : block->NonPhiStatements())
@@ -878,6 +880,11 @@ bool Compiler::optValnumCSE_Locate(CSE_HeuristicCommon* heuristic)
             bool stmtHasArrLenCandidate = false;
             for (GenTree* const tree : stmt->TreeList())
             {
+                if (tree->IsCall())
+                {
+                    block->SetFlags(BBF_HAS_CALL);
+                }
+
                 if (!heuristic->ConsiderTree(tree, isReturn))
                 {
                     continue;

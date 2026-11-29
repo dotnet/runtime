@@ -6403,8 +6403,6 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
             GenTree* result = gtNewLclvNode(tmpNum, lvaTable[tmpNum].lvType);
             result->gtFlags |= GTF_DONT_CSE;
 
-            compCurBB->SetFlags(BBF_HAS_CALL); // This block has a call
-
             JITDUMP("\nInserting store of a multi-reg call result to a temp:\n");
             DISPSTMT(storeStmt);
 
@@ -6477,8 +6475,6 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
         }
     }
 
-    // Couldn't inline - remember that this BB contains method calls
-
     // Regardless of the state of the basic block with respect to GC safe point,
     // we will always insert a GC Poll for scenarios involving a suppressed GC
     // transition. Only mark the block for GC Poll insertion on the first morph.
@@ -6516,8 +6512,6 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
             return fgMorphTree(optTree);
         }
     }
-
-    compCurBB->SetFlags(BBF_HAS_CALL); // This block has a call
 
     // From this point on disallow shared temps to be reused until we are done
     // processing the call.
