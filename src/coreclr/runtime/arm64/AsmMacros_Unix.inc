@@ -385,8 +385,9 @@ C_FUNC(\Name):
         __PWTB_StackAlloc = __PWTB_TransitionBlock
         __PWTB_ArgumentRegisters = __PWTB_StackAlloc + 104
         __PWTB_ArgumentRegister_FirstArg = __PWTB_ArgumentRegisters + 8
+        __PWTB_TransitionBlockSize = 176
 
-        PROLOG_SAVE_REG_PAIR_INDEXED   fp, lr, -176
+        PROLOG_SAVE_REG_PAIR_INDEXED   fp, lr, -__PWTB_TransitionBlockSize
         // Spill callee saved registers
         PROLOG_SAVE_REG_PAIR   x19, x20, 16
         PROLOG_SAVE_REG_PAIR   x21, x22, 32
@@ -419,14 +420,14 @@ C_FUNC(\Name):
 .macro EPILOG_WITH_TRANSITION_BLOCK_RETURN
 
         add sp, sp, __PWTB_StackAlloc
-        .cfi_def_cfa sp, 176
+        .cfi_def_cfa sp, __PWTB_TransitionBlockSize
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG_PAIR   x21, x22, 32
         EPILOG_RESTORE_REG_PAIR   x23, x24, 48
         EPILOG_RESTORE_REG_PAIR   x25, x26, 64
         EPILOG_RESTORE_REG_PAIR   x27, x28, 80
-        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 176
+        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, __PWTB_TransitionBlockSize
         ret
 
 .endm
@@ -435,14 +436,14 @@ C_FUNC(\Name):
 .macro EPILOG_WITH_TRANSITION_BLOCK_RETURN_SKIP_SWIFT_ERROR
 
         add sp, sp, __PWTB_StackAlloc
-        .cfi_def_cfa sp, 176
+        .cfi_def_cfa sp, __PWTB_TransitionBlockSize
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG   x22, 40
         EPILOG_RESTORE_REG_PAIR   x23, x24, 48
         EPILOG_RESTORE_REG_PAIR   x25, x26, 64
         EPILOG_RESTORE_REG_PAIR   x27, x28, 80
-        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 176
+        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, __PWTB_TransitionBlockSize
         ret
 
 .endm
@@ -460,13 +461,13 @@ C_FUNC(\Name):
         RESTORE_ARGUMENT_REGISTERS        sp, __PWTB_ArgumentRegisters
 
         add sp, sp, __PWTB_StackAlloc
-        .cfi_def_cfa sp, 176
+        .cfi_def_cfa sp, __PWTB_TransitionBlockSize
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG_PAIR   x21, x22, 32
         EPILOG_RESTORE_REG_PAIR   x23, x24, 48
         EPILOG_RESTORE_REG_PAIR   x25, x26, 64
         EPILOG_RESTORE_REG_PAIR   x27, x28, 80
-        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 176
+        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, __PWTB_TransitionBlockSize
 
 .endm
