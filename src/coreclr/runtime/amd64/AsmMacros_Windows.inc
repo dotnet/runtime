@@ -1,6 +1,9 @@
 ; Licensed to the .NET Foundation under one or more agreements.
 ; The .NET Foundation licenses this file to you under the MIT license.
 
+; Size of the home area for the register arguments that the Windows x64 ABI requires callers to allocate
+SIZEOF_ARGUMENT_SHADOW_SPACE equ 20h
+
 ;
 ; Define macros to build unwind data for prologues.
 ;
@@ -379,7 +382,7 @@ GC_ALLOC_FINALIZE               equ 1
 
 PROLOG_WITH_TRANSITION_BLOCK macro extraLocals := <0>, calleeSavedFloatRegs := <DoNotPushCalleeSavedFloatRegs>, stackAllocOnEntry := <0>, stackAllocSpill1, stackAllocSpill2, stackAllocSpill3
 
-        __PWTB_FloatArgumentRegisters = SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES + extraLocals
+        __PWTB_FloatArgumentRegisters = SIZEOF_ARGUMENT_SHADOW_SPACE + extraLocals
 
         if (__PWTB_FloatArgumentRegisters mod 16) ne 0
         __PWTB_FloatArgumentRegisters = __PWTB_FloatArgumentRegisters + 8

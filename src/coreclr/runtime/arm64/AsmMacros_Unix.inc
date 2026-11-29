@@ -418,7 +418,8 @@ C_FUNC(\Name):
 
 .macro EPILOG_WITH_TRANSITION_BLOCK_RETURN
 
-        EPILOG_STACK_FREE                 __PWTB_StackAlloc
+        add sp, sp, __PWTB_StackAlloc
+        .cfi_def_cfa sp, 176
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG_PAIR   x21, x22, 32
@@ -433,7 +434,8 @@ C_FUNC(\Name):
 // Same as EPILOG_WITH_TRANSITION_BLOCK_RETURN but skips restoring x21 (SwiftError)
 .macro EPILOG_WITH_TRANSITION_BLOCK_RETURN_SKIP_SWIFT_ERROR
 
-        EPILOG_STACK_FREE                 __PWTB_StackAlloc
+        add sp, sp, __PWTB_StackAlloc
+        .cfi_def_cfa sp, 176
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG   x22, 40
@@ -457,7 +459,8 @@ C_FUNC(\Name):
 
         RESTORE_ARGUMENT_REGISTERS        sp, __PWTB_ArgumentRegisters
 
-        EPILOG_STACK_FREE                 __PWTB_StackAlloc
+        add sp, sp, __PWTB_StackAlloc
+        .cfi_def_cfa sp, 176
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG_PAIR   x21, x22, 32

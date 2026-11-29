@@ -166,37 +166,29 @@ LEAF_END DispatchName, _TEXT
         INTERFACE_DISPATCH RhpInterfaceDispatchGuarded, 1, 0, r11, edx
         INTERFACE_DISPATCH RhpDispatchResolve, 0, 1, rdx, r11d
 
-;;
-;; RhpInterfaceDispatchSlow / RhpInterfaceDispatchSlowGuarded
-;;
-;; Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
-;; 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with the original
-;; arguments. The guarded variant validates the target with Control Flow Guard first.
-;;
-;; INPUT:  rcx, rdx, r8, r9, xmm0-xmm3, stack space: arguments as normal
-;;         r11: interface dispatch cell
-;;
-;; NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout. The stack walker reports
-;; the argument registers homed by the TransitionBlock prolog and the stack passed arguments conservatively.
-;;
-INTERFACE_DISPATCH_SLOW macro FunctionName, ValidateTarget
+;; Macro that generates slow path for an interface dispatch.
+;; FunctionName: the name of the dispatch entry point
+;; Guarded: if non-zero, validate indirect call targets using Control Flow Guard
+INTERFACE_DISPATCH_SLOW macro FunctionName, Guarded
 
+;; r11: interface dispatch cell, arguments passed in registers and stack space as normal
 NESTED_ENTRY Rhp&FunctionName, _TEXT
 
+        ;; NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout
         PROLOG_WITH_TRANSITION_BLOCK
 
+        ;; rcx still contains 'this'
         mov             rdx, r11
         call            RhpCidResolve
 
 ALTERNATE_ENTRY ReturnFrom&FunctionName
 
-if ValidateTarget ne 0
-        ;; Validate the target address using Control Flow Guard before tail-calling it.
+if Guarded ne 0
         ;; The validator takes the target in rcx and preserves rcx, r10, and all float registers.
         mov             rcx, rax
         call            [__guard_check_icall_fptr]
         mov             rax, rcx
-endif ; ValidateTarget
+endif
 
         EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
         TAILJMP_RAX
@@ -207,6 +199,5 @@ NESTED_END Rhp&FunctionName, _TEXT
 
         INTERFACE_DISPATCH_SLOW InterfaceDispatchSlow, 0
         INTERFACE_DISPATCH_SLOW InterfaceDispatchSlowGuarded, 1
-
 
 end

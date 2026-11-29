@@ -58,7 +58,7 @@ OFFSETOF__ee_alloc_context  EQU OFFSETOF__RuntimeThreadLocals__ee_alloc_context
 ; the PROLOG_WITH_TRANSITION_BLOCK macro for the stack layout.
 PUSH_COOP_PINVOKE_FRAME macro target
 
-        __PWTB_StackAlloc = SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES + 8 ; alignment to make the stack 16b aligned
+        __PWTB_StackAlloc = SIZEOF_ARGUMENT_SHADOW_SPACE + 8 ; alignment to make the stack 16b aligned
         __PWTB_TransitionBlock = __PWTB_StackAlloc
 
         PUSH_CALLEE_SAVED_REGISTERS

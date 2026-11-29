@@ -143,25 +143,13 @@ LOCAL_LABEL(ResolveInterfaceMethod):
 
 LEAF_END RhpDispatchResolve, _TEXT
 
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//
-// RhpInterfaceDispatchSlow
-//
-// Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
-// 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with the original
-// arguments.
-//
-// INPUT:  r0-r3, d0-d7, stack space: arguments as normal
-//         r12: interface dispatch cell
-//
-// NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout. The stack walker reports
-// everything between the base of the TransitionBlock and the top of the stack passed arguments conservatively.
-//
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// r12: interface dispatch cell, arguments passed in registers and stack space as normal
 NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
 
+        // NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout
         PROLOG_WITH_TRANSITION_BLOCK
 
+        // r0 still contains 'this'
         mov         r1, r12
 
         // Make the ReturnFromInterfaceDispatchSlow label 4 byte aligned
