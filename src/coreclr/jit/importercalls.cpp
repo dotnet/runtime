@@ -10945,6 +10945,8 @@ CORINFO_CLASS_HANDLE Compiler::impGetSpecialIntrinsicExactReturnType(GenTreeCall
 //                      The managed calling convention allows this, but
 //                      we don't want explicit tailcalls to depend on this
 //                      detail of the managed calling convention.
+//                      Also allows a void caller to ignore the callee's
+//                      (non-struct) return value.
 //     callerRetType -- the caller's return type
 //     callerRetTypeClass - the caller's return struct type
 //     callerCallConv -- calling convention of the caller
@@ -10988,6 +10990,13 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
     if ((callerRetTypeClass != nullptr) && (callerRetTypeClass == calleeRetTypeClass))
     {
         return true;
+    }
+
+    // A void caller of an opportunistic tailcall ("call; pop; ret") doesn't care about the callee's return
+    // registers. Struct returns are rejected since they may need a return buffer the caller can't provide.
+    if (allowWidening && (callerRetType == TYP_VOID))
+    {
+        return !varTypeIsStruct(calleeRetType);
     }
 
 #ifdef TARGET_64BIT

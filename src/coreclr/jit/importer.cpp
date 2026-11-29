@@ -4592,6 +4592,17 @@ bool Compiler::impIsTailCallILPattern(
 
     OPCODE nextOpcode = (OPCODE)getU1LittleEndian(codeAddrOfNextOpcode);
 
+    // Void methods may discard the callee's return value via "call; pop; ret" (implicit tail calls only).
+    if (!tailPrefixed && (nextOpcode == CEE_POP) && (info.compRetType == TYP_VOID))
+    {
+        codeAddrOfNextOpcode++;
+        if (codeAddrOfNextOpcode >= codeEnd)
+        {
+            return false;
+        }
+        nextOpcode = (OPCODE)getU1LittleEndian(codeAddrOfNextOpcode);
+    }
+
     return (nextOpcode == CEE_RET);
 }
 
