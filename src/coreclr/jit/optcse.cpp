@@ -4650,6 +4650,28 @@ static bool CanReplaceInput(Compiler* compiler, CSEdsc* dsc)
 }
 
 //------------------------------------------------------------------------
+// StoreNeedsRegisterValue: Does this store consume a materialized integer result?
+//
+static bool StoreNeedsRegisterValue(GenTree* store, GenTree* value)
+{
+    if (!store->OperIsStore() || (store->Data() != value) || !varTypeIsIntegral(value) || !varTypeIsSingleReg(value) ||
+        !store->TypeIs(value->TypeGet()))
+    {
+        return false;
+    }
+
+    if (value->OperIs(GT_CALL, GT_IND) || GenTree::OperIsArrMetaData(value->OperGet()))
+    {
+        return true;
+    }
+
+    // Arithmetic on locals or constants cannot fold into an indirect memory update.
+    return value->OperIsBinary() && !value->OperIs(GT_COMMA, GT_INTRINSIC) && !value->OperIsCompare() &&
+           value->gtGetOp1()->OperIs(GT_LCL_VAR, GT_CNS_INT) && (value->gtGetOp2IfPresent() != nullptr) &&
+           value->gtGetOp2()->OperIs(GT_LCL_VAR, GT_CNS_INT);
+}
+
+//------------------------------------------------------------------------
 // PromotionCheck: decide whether to perform this CSE
 //
 // Arguments:
@@ -5039,23 +5061,30 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     // Equal VNs need not have equally expensive trees. Price the expressions
     // actually removed at uses, not the candidate's first occurrence (often a def).
     // Earlier CSEs may also have reduced these trees' costs.
-    CSEdsc*    dsc      = candidate->CseDsc();
-    unsigned   useCount = 0;
-    const bool canDiscountUse =
-        (cse_use_cost > 1) && canEnregister && !candidate->LiveAcrossCall() && (CodeOptKind() != Compiler::SMALL_CODE);
-    const bool replacesInput = canDiscountUse && candidate->IsConservative() && CanReplaceInput(m_compiler, dsc);
-    weight_t   useDiscount   = 0;
+    CSEdsc*    dsc         = candidate->CseDsc();
+    unsigned   useCount    = 0;
+    const bool canDiscount = canEnregister && !candidate->LiveAcrossCall() && (CodeOptKind() != Compiler::SMALL_CODE);
+    const bool canDiscountUse = canDiscount && (cse_use_cost > 1);
+    const bool canDiscountDef = canDiscount && (cse_def_cost > 1);
+    const bool replacesInput  = canDiscountUse && candidate->IsConservative() && CanReplaceInput(m_compiler, dsc);
+    weight_t   useDiscount    = 0;
+    weight_t   defDiscount    = 0;
 
     for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
     {
-        GenTree* tree = occurrence->tslTree;
-        if (!IS_CSE_USE(tree->gtCSEnum))
-        {
-            continue;
-        }
+        GenTree* tree  = occurrence->tslTree;
         unsigned index = GET_CSE_INDEX(tree->gtCSEnum);
         if (index != candidate->CseIndex())
         {
+            continue;
+        }
+        if (IS_CSE_DEF(tree->gtCSEnum))
+        {
+            if (canDiscountDef && StoreNeedsRegisterValue(occurrence->tslStmt->GetRootNode(), tree))
+            {
+                // The store already needs the result. Retain the remaining cost of keeping the temp live.
+                defDiscount += occurrence->tslBlock->getBBWeight(m_compiler);
+            }
             continue;
         }
         useCount++;
@@ -5093,6 +5122,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     yes_cse_cost += extra_yes_cost;
 
     yes_cse_cost -= useDiscount;
+    yes_cse_cost -= defDiscount;
 
     // Accept ties even when floating-point profile weights leave a rounding-sized difference.
     const bool profitable = (yes_cse_cost <= no_cse_cost) ||
@@ -5108,6 +5138,10 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         printf("def_cost=%d, use_cost=%d, extra_no_cost=%d, extra_yes_cost=%d\n", cse_def_cost, cse_use_cost,
                extra_no_cost, extra_yes_cost);
 
+        if (defDiscount != 0)
+        {
+            printf("Register reuse discounts weighted CSE definition cost by %f\n", defDiscount);
+        }
         if (useDiscount != 0)
         {
             printf("Register reuse discounts weighted CSE use cost by %f\n", useDiscount);
