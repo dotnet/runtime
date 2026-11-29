@@ -4572,6 +4572,84 @@ void CSE_Heuristic::SortCandidates()
 }
 
 //------------------------------------------------------------------------
+// CanReplaceInput: Can the CSE result occupy the register of a local used by
+// every occurrence of the expression?
+//
+static bool CanReplaceInput(Compiler* compiler, CSEdsc* dsc)
+{
+    GenTree* first = dsc->csdTreeList.tslTree;
+    if ((dsc->csdDefCount != 1) || !first->OperIsSimple() || !varTypeUsesIntReg(first) || first->TypeIs(TYP_STRUCT) ||
+        (genTypeSize(first->TypeGet()) > TARGET_POINTER_SIZE))
+    {
+        return false;
+    }
+
+    for (GenTree* operand : first->Operands())
+    {
+        if (!operand->OperIs(GT_LCL_VAR) || !varTypeUsesIntReg(operand) || !varTypeIsSingleReg(operand) ||
+            operand->TypeIs(TYP_STRUCT) || !operand->AsLclVar()->HasSsaName())
+        {
+            continue;
+        }
+
+        GenTreeLclVar* local  = operand->AsLclVar();
+        LclVarDsc*     varDsc = compiler->lvaGetDesc(local);
+        if (!varDsc->lvTracked || varDsc->lvIsStructField || varDsc->lvImplicitlyReferenced || varDsc->lvPinned ||
+            !varDsc->IsEnregisterableLcl())
+        {
+            continue;
+        }
+
+        // Each occurrence must account for a use of this SSA definition. A saturated count cannot establish that.
+        LclSsaVarDsc* ssa = varDsc->GetPerSsaData(local->GetSsaNum());
+        if ((ssa->GetDefNode() == nullptr) || (ssa->GetNumUses() == USHRT_MAX) ||
+            (ssa->GetNumUses() != 1u + dsc->csdUseCount))
+        {
+            continue;
+        }
+
+        bool allUseLocal = true;
+        for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
+        {
+            GenTree* tree  = occurrence->tslTree;
+            unsigned index = GET_CSE_INDEX(tree->gtCSEnum);
+            if (index != dsc->csdIndex)
+            {
+                continue;
+            }
+
+            // Re-entering the CSE definition's block must also redefine the input.
+            if (!tree->OperIsSimple() || (IS_CSE_DEF(tree->gtCSEnum) && (occurrence->tslBlock != ssa->GetBlock())))
+            {
+                allUseLocal = false;
+                break;
+            }
+
+            bool usesLocal = false;
+            for (GenTree* child : tree->Operands())
+            {
+                if (child->OperIs(GT_LCL_VAR) && (child->AsLclVar()->GetLclNum() == local->GetLclNum()) &&
+                    (child->AsLclVar()->GetSsaNum() == local->GetSsaNum()))
+                {
+                    usesLocal = true;
+                    break;
+                }
+            }
+            if (!usesLocal)
+            {
+                allUseLocal = false;
+                break;
+            }
+        }
+        if (allUseLocal)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+//------------------------------------------------------------------------
 // PromotionCheck: decide whether to perform this CSE
 //
 // Arguments:
@@ -4965,7 +5043,8 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     unsigned   useCount = 0;
     const bool canDiscountUse =
         (cse_use_cost > 1) && canEnregister && !candidate->LiveAcrossCall() && (CodeOptKind() != Compiler::SMALL_CODE);
-    weight_t useDiscount = 0;
+    const bool replacesInput = canDiscountUse && candidate->IsConservative() && CanReplaceInput(m_compiler, dsc);
+    weight_t   useDiscount   = 0;
 
     for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
     {
@@ -4993,8 +5072,9 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
             {
                 // At the sole use, a copy into a local can share the destination's register.
                 GenTree* root = occurrence->tslStmt->GetRootNode();
-                if ((dsc->csdUseCount == 1) && root->OperIs(GT_STORE_LCL_VAR) && (root->AsLclVar()->Data() == tree) &&
-                    m_compiler->lvaGetDesc(root->AsLclVar())->IsEnregisterableLcl())
+                if (replacesInput ||
+                    ((dsc->csdUseCount == 1) && root->OperIs(GT_STORE_LCL_VAR) && (root->AsLclVar()->Data() == tree) &&
+                     m_compiler->lvaGetDesc(root->AsLclVar())->IsEnregisterableLcl()))
                 {
                     useDiscount += weight * (cse_use_cost - 1);
                 }
