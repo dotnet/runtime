@@ -5105,6 +5105,12 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
                 // The load already produces a register value. Credit the capture only as often as it can be reused.
                 defDiscount += min(candidate->DefCount(), candidate->UseCount());
             }
+            if ((CodeOptKind() != Compiler::SMALL_CODE) && candidate->IsSharedConst() && (cse_def_cost > 1) &&
+                tree->IsIntegralConst() && (tree->GetCostEx() > 1) && ((tree->gtFlags & GTF_MAKE_CSE) == 0))
+            {
+                // The constant already needs a register for its instruction sequence.
+                defDiscount += occurrence->tslBlock->getBBWeight(m_compiler);
+            }
 #endif
             if (canDiscountDef && StoreNeedsRegisterValue(occurrence->tslStmt->GetRootNode(), tree))
             {
@@ -5148,6 +5154,14 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     yes_cse_cost += extra_yes_cost;
 
     yes_cse_cost -= useDiscount;
+#ifdef TARGET_ARM64
+    if (candidate->IsSharedConst())
+    {
+        // Reserve the first weighted use per definition for the cost of keeping the base live.
+        weight_t repeatUses = max(0.0, candidate->UseCount() - candidate->DefCount());
+        defDiscount         = min(defDiscount, repeatUses);
+    }
+#endif
     yes_cse_cost -= defDiscount;
 
     // Accept ties even when floating-point profile weights leave a rounding-sized difference.
