@@ -4177,8 +4177,8 @@ bool Compiler::fgCanFastTailCall(GenTreeCall* callee, const char** failReason)
     if (callee->IsTailPrefixedCall())
     {
         var_types retType = info.compRetType;
-        assert(impTailCallRetTypeCompatible(false, false, retType, info.compMethodInfo->args.retTypeClass,
-                                            info.compCallConv, (var_types)callee->gtReturnType, callee->gtRetClsHnd,
+        assert(impTailCallRetTypeCompatible(false, retType, info.compMethodInfo->args.retTypeClass, info.compCallConv,
+                                            (var_types)callee->gtReturnType, callee->gtRetClsHnd,
                                             callee->GetUnmanagedCallConv()));
     }
 #endif

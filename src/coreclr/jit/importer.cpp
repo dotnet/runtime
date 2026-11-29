@@ -4561,7 +4561,7 @@ void Compiler::impInsertHelperCall(CORINFO_HELPER_DESC* helperInfo)
 /********************************************************************************
  *
  * Returns true if the current opcode and and the opcodes following it correspond
- * to a supported tail call IL pattern.
+ * to a supported tail call IL pattern. Sets '*hasPop' to true for "call; pop; ret".
  *
  */
 bool Compiler::impIsTailCallILPattern(bool        tailPrefixed,
@@ -4571,11 +4571,6 @@ bool Compiler::impIsTailCallILPattern(bool        tailPrefixed,
                                       bool        isRecursive,
                                       bool*       hasPop)
 {
-    if (hasPop != nullptr)
-    {
-        *hasPop = false;
-    }
-
     // Bail out if the current opcode is not a call.
     if (!impOpcodeIsCallOpcode(curOpcode))
     {
@@ -9491,7 +9486,9 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 // This is split up to avoid goto flow warnings.
                 bool isRecursive;
-                isRecursive = !compIsForInlining() && (callInfo.hMethod == info.compMethodHnd);
+                bool hasTailCallPop;
+                isRecursive    = !compIsForInlining() && (callInfo.hMethod == info.compMethodHnd);
+                hasTailCallPop = false;
 
                 // If we've already disqualified this call as a tail call under tail call stress,
                 // don't consider it for implicit tail calling either.
@@ -9501,8 +9498,6 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 //
                 // Note that when running under tail call stress, a call marked as explicit
                 // tail prefixed will not be considered for implicit tail calling.
-                bool hasTailCallPop;
-                hasTailCallPop = false;
                 if (passedStressModeValidation &&
                     impIsImplicitTailCallCandidate(opcode, codeAddr + sz, codeEndp, prefixFlags, isRecursive,
                                                    &hasTailCallPop))
