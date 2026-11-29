@@ -423,6 +423,15 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
         assert(args->ephemeral_high != nullptr);
         g_ephemeral_low = args->ephemeral_low;
         g_ephemeral_high = args->ephemeral_high;
+
+#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+        if (!is_runtime_suspended)
+        {
+            // If runtime is not suspended, force all threads to observe the updated ephemeral bounds
+            // before relying on them in subsequent write barrier operations.
+            minipal_memory_barrier_process_wide();
+        }
+#endif
         return;
     case WriteBarrierOp::Initialize:
         // This operation should only be invoked once, upon initialization.
