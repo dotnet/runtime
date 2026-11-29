@@ -65,9 +65,23 @@ internal ref struct BlobReader(ReadOnlySpan<byte> blob)
 
     public ConstantStringValueHandle ReadStringHandle() => new ConstantStringValueHandle((int)ReadUnsigned());
 
+    // ECMA-335 II.23.2.
+    private int ReadCompressedInteger()
+    {
+        byte first = ReadByte();
+        if ((first & 0x80) == 0)
+            return first;
+        if ((first & 0x40) == 0)
+            return ((first & 0x3f) << 8) | ReadByte();
+        if ((first & 0x20) == 0)
+            return ((first & 0x1f) << 24) | (ReadByte() << 16) | (ReadByte() << 8) | ReadByte();
+
+        throw new BadImageFormatException();
+    }
+
     public Handle ReadTypeHandle()
     {
-        uint value = ReadUnsigned();
+        int value = ReadCompressedInteger();
         HandleType type = (TypeDefOrRefOrSpecTag)(value & 3) switch
         {
             TypeDefOrRefOrSpecTag.TypeDefinition => HandleType.TypeDefinition,
@@ -75,6 +89,6 @@ internal ref struct BlobReader(ReadOnlySpan<byte> blob)
             TypeDefOrRefOrSpecTag.TypeSpecification => HandleType.TypeSpecification,
             _ => throw new BadImageFormatException(),
         };
-        return new Handle(type, (int)(value >> 2));
+        return new Handle(type, value >> 2);
     }
 }

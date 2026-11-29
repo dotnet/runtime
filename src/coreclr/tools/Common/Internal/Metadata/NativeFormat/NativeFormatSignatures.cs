@@ -5,8 +5,6 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Internal.NativeFormat;
-
 using CorElementType = System.Reflection.CorElementType;
 using MdSigCallingConvention = System.Reflection.MdSigCallingConvention;
 
@@ -20,7 +18,7 @@ internal enum TypeDefOrRefOrSpecTag : byte
 }
 
 // Signature blobs follow ECMA-335 II.23.2, except that TypeDefOrRefOrSpecEncoded tokens contain
-// NativeFormat offsets and use NativeFormat integer encoding.
+// NativeFormat offsets.
 // SigPointer and SigParser mirror CoreCLR's SigPointer and SigParser (src/coreclr/inc/sigparser.h)
 // so that signature parsing can be shared with CoreCLR's System.Private.CoreLib.
 
@@ -129,12 +127,10 @@ public unsafe struct SigParser
         return 0;
     }
 
-    // ECMA-335 II.23.2.8, with NativeFormat offsets and integer encoding.
+    // ECMA-335 II.23.2.8, with NativeFormat offsets.
     public Handle GetToken()
     {
-        byte* ptr = _ptr;
-        uint rawValue = NativePrimitiveDecoder.DecodeUnsigned(ref ptr, _ptr + _len);
-        SkipBytes((uint)(ptr - _ptr));
+        int rawValue = GetData();
         HandleType type = (TypeDefOrRefOrSpecTag)(rawValue & 3) switch
         {
             TypeDefOrRefOrSpecTag.TypeDefinition => HandleType.TypeDefinition,
@@ -142,7 +138,7 @@ public unsafe struct SigParser
             TypeDefOrRefOrSpecTag.TypeSpecification => HandleType.TypeSpecification,
             _ => throw new BadImageFormatException(),
         };
-        return new Handle(type, (int)(rawValue >> 2));
+        return new Handle(type, rawValue >> 2);
     }
 
     public void SkipExactlyOne()
