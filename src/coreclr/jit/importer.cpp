@@ -2706,6 +2706,11 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
     }
 #ifdef TARGET_WASMARCH
     else if (IsNativeAot() && isInterface)
+#elif defined(TARGET_X86)
+    // Interface calls in funclets, see impImportCall
+    else if (IsNativeAot() && isInterface && (pCallInfo->kind == CORINFO_VIRTUALCALL_STUB))
+#endif
+#if defined(TARGET_WASMARCH) || defined(TARGET_X86)
     {
         GenTree* dispatchCell = impLookupToTree(&pCallInfo->codePointerLookup, GTF_ICON_GLOBAL_PTR, nullptr);
         if (dispatchCell == nullptr)

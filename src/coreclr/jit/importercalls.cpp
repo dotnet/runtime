@@ -502,7 +502,23 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
         exactContextHnd                = callInfo->contextHandle;
         exactContextNeedsRuntimeLookup = callInfo->exactContextNeedsRuntimeLookup;
 
-        switch (callInfo->kind)
+        CORINFO_CALL_KIND callKind = callInfo->kind;
+
+#ifdef TARGET_X86
+        // The interface dispatch slow path cannot unwind into funclets on x86 since it does not know the size of the
+        // callee-popped arguments. Resolve the target from the dispatch cell with a helper call instead.
+        if ((callKind == CORINFO_VIRTUALCALL_STUB) && IsNativeAot() &&
+            (compIsForInlining() ? impInlineInfo->iciBlock : compCurBB)->hasHndIndex())
+        {
+            callKind = CORINFO_VIRTUALCALL_LDVIRTFTN;
+            if (!callInfo->stubLookup.lookupKind.needsRuntimeLookup)
+            {
+                callInfo->stubLookup.constLookup.accessType = IAT_VALUE;
+            }
+        }
+#endif
+
+        switch (callKind)
         {
             case CORINFO_VIRTUALCALL_STUB:
             {
