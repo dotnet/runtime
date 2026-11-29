@@ -4654,8 +4654,8 @@ static bool CanReplaceInput(Compiler* compiler, CSEdsc* dsc)
 //
 static bool StoreNeedsRegisterValue(GenTree* store, GenTree* value)
 {
-    if (!store->OperIsStore() || (store->Data() != value) || !varTypeIsIntegral(value) || !varTypeIsSingleReg(value) ||
-        !store->TypeIs(value->TypeGet()))
+    if (!store->OperIsStore() || (store->Data()->gtEffectiveVal() != value) || !varTypeIsIntegral(value) ||
+        !varTypeIsSingleReg(value) || !store->TypeIs(value->TypeGet()))
     {
         return false;
     }
