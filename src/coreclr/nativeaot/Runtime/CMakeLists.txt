@@ -63,7 +63,6 @@ set(COMMON_RUNTIME_SOURCES
     SyncClean.cpp
     thread.cpp
     threadstore.cpp
-    UniversalTransitionHelpers.cpp
     yieldprocessornormalized.cpp
 
     ${GC_DIR}/gceventstatus.cpp
@@ -311,7 +310,6 @@ if(NOT FEATURE_PORTABLE_HELPERS)
     ${ARCH_SOURCES_DIR}/GcProbe.${ASM_SUFFIX}
     ${RUNTIME_DIR}/${ARCH_SOURCES_DIR}/MiscStubs.${ASM_SUFFIX}
     ${ARCH_SOURCES_DIR}/PInvoke.${ASM_SUFFIX}
-    ${ARCH_SOURCES_DIR}/InterfaceDispatchSlow.${ASM_SUFFIX}
     ${RUNTIME_DIR}/${ARCH_SOURCES_DIR}/WriteBarriers.${ASM_SUFFIX}
   )
 

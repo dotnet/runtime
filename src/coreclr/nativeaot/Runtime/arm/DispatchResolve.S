@@ -142,3 +142,40 @@ LOCAL_LABEL(ResolveInterfaceMethod):
         b           C_FUNC(RhpResolveInterfaceMethod)
 
 LEAF_END RhpDispatchResolve, _TEXT
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//
+// RhpInterfaceDispatchSlow
+//
+// Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
+// location of the 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with
+// the original arguments.
+//
+// INPUT:  r0-r3, d0-d7, stack space: arguments as normal
+//         r12: interface dispatch cell
+//
+// NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout. The stack walker reports
+// everything between the base of the TransitionBlock and the top of the stack passed arguments conservatively.
+//
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////
+NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
+
+        PROLOG_WITH_TRANSITION_BLOCK
+
+        add         r0, sp, #__PWTB_ArgumentRegisters
+        mov         r1, r12
+
+        // Make the ReturnFromInterfaceDispatchSlow label 4 byte aligned
+        .balign 4
+        bl          C_FUNC(RhpCidResolve)
+
+GLOBAL_LABEL ReturnFromInterfaceDispatchSlow
+
+        // Move the result (the target address) to r12 so it doesn't get overridden when we restore the
+        // argument registers. Additionally make sure the thumb2 bit is set.
+        orr         r12, r0, #1
+
+        EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+        EPILOG_BRANCH_REG r12
+
+NESTED_END RhpInterfaceDispatchSlow, _TEXT

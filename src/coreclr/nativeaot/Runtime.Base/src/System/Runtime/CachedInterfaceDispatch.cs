@@ -63,9 +63,8 @@ namespace System.Runtime
 #endif
 
         [RuntimeExport("RhpCidResolve")]
-        private static IntPtr RhpCidResolve(IntPtr callerTransitionBlockParam, IntPtr pCell)
+        private static IntPtr RhpCidResolve(IntPtr locationOfThisPointer, IntPtr pCell)
         {
-            IntPtr locationOfThisPointer = callerTransitionBlockParam + TransitionBlock.GetThisOffset();
             object pObject = *(object*)locationOfThisPointer;
             IntPtr dispatchResolveTarget = RhpCidResolve_Worker(pObject, pCell);
             return dispatchResolveTarget;

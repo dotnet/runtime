@@ -131,3 +131,31 @@ LEAF_END \DispatchName, _TEXT
 
         INTERFACE_DISPATCH RhpInterfaceDispatch, 0, r11
         INTERFACE_DISPATCH RhpDispatchResolve, 1, rsi
+
+//
+// RhpInterfaceDispatchSlow
+//
+// Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
+// location of the 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with
+// the original arguments.
+//
+// INPUT:  rdi, rsi, rdx, rcx, r8, r9, xmm0-xmm7, stack space: arguments as normal
+//         r11: interface dispatch cell
+//
+// NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout. The stack walker reports
+// everything between the base of the TransitionBlock and the top of the stack passed arguments conservatively.
+//
+NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
+
+        PROLOG_WITH_TRANSITION_BLOCK
+
+        lea             rdi, [rsp + __PWTB_ArgumentRegisters]
+        mov             rsi, r11
+        call            C_FUNC(RhpCidResolve)
+
+ALTERNATE_ENTRY ReturnFromInterfaceDispatchSlow
+
+        EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+        TAILJMP_RAX
+
+NESTED_END RhpInterfaceDispatchSlow, _TEXT
