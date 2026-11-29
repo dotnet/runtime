@@ -5380,15 +5380,13 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
 
     FireEtwGCRestartEEBegin_V1(GetClrInstanceId());
 
-#if defined(TARGET_ARM) || defined(TARGET_ARM64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
     // Flush the store buffers on all CPUs, to ensure that they all see changes made
-    // by the GC threads. This only matters on weak memory ordered processors as
-    // the strong memory ordered processors wouldn't have reordered the relevant reads.
-    // This is needed to synchronize threads that were running in preemptive mode while
-    // the runtime was suspended and that will return to cooperative mode after the runtime
-    // is restarted.
+    // by the GC threads. This is required on weakly ordered processors to synchronize
+    // threads that were running in preemptive mode while the runtime was suspended
+    // and that will return to cooperative mode after the runtime is restarted.
     minipal_memory_barrier_process_wide();
-#endif //TARGET_ARM || TARGET_ARM64
+#endif // TARGET_ARM || TARGET_ARM64 || TARGET_LOONGARCH64 || TARGET_RISCV64
 
     //
     // SyncClean::CleanUp reclaims resources that are safe to free only
