@@ -161,7 +161,7 @@ namespace System
                     customModifiers.Add(modifierType.Resolve(_reader, _typeContext).ToType());
             }
 
-            // Match CoreCLR's reverse metadata order for custom modifiers.
+            // Reflection returns custom modifiers in reverse signature order.
             customModifiers.AsSpan().Reverse();
             return customModifiers.ToArray();
         }

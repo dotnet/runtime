@@ -4,8 +4,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Internal.NativeFormat;
+
+using Ecma = System.Reflection.Metadata;
+using MdSigCallingConvention = System.Reflection.MdSigCallingConvention;
 
 namespace Internal.Metadata.NativeFormat.Writer;
 
@@ -22,7 +26,13 @@ public sealed class MetadataBlob : IEquatable<MetadataBlob>
         public readonly bool IsTyped = isTyped;
 
         public uint EncodedValue => Record is null ? 0 :
-            IsTyped ? (uint)Record.HandleOffset : (uint)Record.HandleType | ((uint)Record.HandleOffset << 7);
+            IsTyped ? (uint)Record.HandleOffset : ((uint)Record.HandleOffset << 2) | Record.HandleType switch
+            {
+                HandleType.TypeDefinition => (uint)TypeDefOrRefOrSpecTag.TypeDefinition,
+                HandleType.TypeReference => (uint)TypeDefOrRefOrSpecTag.TypeReference,
+                HandleType.TypeSpecification => (uint)TypeDefOrRefOrSpecTag.TypeSpecification,
+                _ => throw new InvalidOperationException(),
+            };
     }
 
     public void WriteByte(byte value)
@@ -127,6 +137,109 @@ public sealed class MetadataBlob : IEquatable<MetadataBlob>
             builder.Append(_bytes[offset++].ToString("X2"));
 
         return builder.ToString();
+    }
+
+    internal unsafe string FormatSignature(bool isTypeSignature, string name = "")
+    {
+        fixed (byte* bytes = CollectionsMarshal.AsSpan(_bytes))
+        {
+            Ecma.BlobReader reader = new Ecma.BlobReader(bytes, _bytes.Count);
+            int referenceIndex = 0;
+            return isTypeSignature
+                ? FormatType(ref reader, ref referenceIndex)
+                : FormatMethod(ref reader, ref referenceIndex, name);
+        }
+    }
+
+    private string FormatMethod(ref Ecma.BlobReader reader, ref int referenceIndex, string name)
+    {
+        Ecma.SignatureHeader header = reader.ReadSignatureHeader();
+        if (header.Kind == Ecma.SignatureKind.Field)
+            return FormatType(ref reader, ref referenceIndex);
+
+        int arity = header.IsGeneric ? reader.ReadCompressedInteger() : 0;
+        int count = reader.ReadCompressedInteger();
+        MdSigCallingConvention convention = (MdSigCallingConvention)header.RawValue & ~MdSigCallingConvention.Generic;
+        StringBuilder builder = new StringBuilder();
+        if (convention != MdSigCallingConvention.Default)
+            builder.Append('[').Append(convention).Append("] ");
+        builder.Append(FormatType(ref reader, ref referenceIndex));
+        if (name.Length != 0)
+            builder.Append(' ').Append(name);
+        if (arity != 0)
+            builder.Append('`').Append(arity);
+        builder.Append('(');
+        for (int i = 0; i < count; i++)
+        {
+            if (i != 0)
+                builder.Append(", ");
+            builder.Append(FormatType(ref reader, ref referenceIndex));
+        }
+        return builder.Append(')').ToString();
+    }
+
+    private string FormatType(ref Ecma.BlobReader reader, ref int referenceIndex)
+    {
+        Ecma.SignatureTypeCode code = reader.ReadSignatureTypeCode();
+        switch (code)
+        {
+            case Ecma.SignatureTypeCode.TypeHandle:
+                return FormatTypeReference(reader.Offset, ref referenceIndex);
+            case Ecma.SignatureTypeCode.OptionalModifier:
+            case Ecma.SignatureTypeCode.RequiredModifier:
+                string modifier = FormatTypeReference(reader.Offset, ref referenceIndex);
+                return "[" + (code == Ecma.SignatureTypeCode.OptionalModifier ? "opt : " : "req : ") + modifier + "] " +
+                    FormatType(ref reader, ref referenceIndex);
+            case Ecma.SignatureTypeCode.ByReference:
+                return "ref " + FormatType(ref reader, ref referenceIndex);
+            case Ecma.SignatureTypeCode.Pointer:
+                return FormatType(ref reader, ref referenceIndex) + "*";
+            case Ecma.SignatureTypeCode.SZArray:
+                return FormatType(ref reader, ref referenceIndex) + "[]";
+            case Ecma.SignatureTypeCode.Array:
+                string element = FormatType(ref reader, ref referenceIndex);
+                int rank = reader.ReadCompressedInteger();
+                if (rank != 0)
+                {
+                    int sizes = reader.ReadCompressedInteger();
+                    for (int i = 0; i < sizes; i++)
+                        reader.ReadCompressedInteger();
+                    int bounds = reader.ReadCompressedInteger();
+                    for (int i = 0; i < bounds; i++)
+                        reader.ReadCompressedSignedInteger();
+                }
+                return element + "[" + (rank > 1 ? new string(',', rank - 1) : "*") + "]";
+            case Ecma.SignatureTypeCode.GenericTypeParameter:
+                return "!" + reader.ReadCompressedInteger();
+            case Ecma.SignatureTypeCode.GenericMethodParameter:
+                return "!!" + reader.ReadCompressedInteger();
+            case Ecma.SignatureTypeCode.GenericTypeInstance:
+                StringBuilder builder = new StringBuilder(FormatType(ref reader, ref referenceIndex));
+                int count = reader.ReadCompressedInteger();
+                builder.Append('<');
+                for (int i = 0; i < count; i++)
+                {
+                    if (i != 0)
+                        builder.Append(", ");
+                    builder.Append(FormatType(ref reader, ref referenceIndex));
+                }
+                return builder.Append('>').ToString();
+            case Ecma.SignatureTypeCode.FunctionPointer:
+                return "method " + FormatMethod(ref reader, ref referenceIndex, "") + "*";
+            case Ecma.SignatureTypeCode.Sentinel:
+                return "..., " + FormatType(ref reader, ref referenceIndex);
+            default:
+                Debug.Assert(code is >= Ecma.SignatureTypeCode.Void and <= Ecma.SignatureTypeCode.Object);
+                return code.ToString();
+        }
+    }
+
+    private string FormatTypeReference(int offset, ref int referenceIndex)
+    {
+        // Type handles are relocations, not bytes in the unlinked signature.
+        HandleReference reference = _references[referenceIndex++];
+        Debug.Assert(reference.Offset == offset && !reference.IsTyped);
+        return reference.Record.ToString(false);
     }
 
     public override int GetHashCode()

@@ -41,7 +41,6 @@ internal partial class Transform<TPolicy>
 
     private void WriteTypeSignature(MetadataBlob blob, Cts.TypeDesc type)
     {
-        // ECMA-335 II.23.2.12. Compound expressions are inline; only named types relocate.
         CorElementType code;
         switch (type.Category)
         {
@@ -154,7 +153,7 @@ internal partial class Transform<TPolicy>
                 int bounds = reader.ReadCompressedInteger();
                 for (int i = 0; i < bounds; i++)
                     reader.ReadCompressedSignedInteger();
-                // Preserve the existing rank-only normalization of array shapes.
+                // Omit sizes and lower bounds. They are never used by Native AOT reflection.
                 blob.WriteCompressedInteger(0);
                 blob.WriteCompressedInteger(0);
                 return;

@@ -793,7 +793,7 @@ namespace Internal.Metadata.NativeFormat.Writer
     {
         public override string ToString()
         {
-            return Blob.ToString();
+            return Blob.FormatSignature(isTypeSignature: true);
         }
     }
 
@@ -847,12 +847,12 @@ namespace Internal.Metadata.NativeFormat.Writer
     {
         public override string ToString()
         {
-            return ToString(" ");
+            return ToString("");
         }
 
         public string ToString(string name)
         {
-            return name + " " + Blob.ToString();
+            return Blob.FormatSignature(isTypeSignature: false, name);
         }
     }
 
@@ -860,7 +860,7 @@ namespace Internal.Metadata.NativeFormat.Writer
     {
         public override string ToString()
         {
-            return Blob.ToString();
+            return Blob.FormatSignature(isTypeSignature: false);
         }
     }
 
@@ -868,7 +868,7 @@ namespace Internal.Metadata.NativeFormat.Writer
     {
         public override string ToString()
         {
-            return Blob.ToString();
+            return Blob.FormatSignature(isTypeSignature: false);
         }
     }
 
