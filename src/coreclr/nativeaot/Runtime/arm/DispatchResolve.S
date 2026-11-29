@@ -148,8 +148,8 @@ LEAF_END RhpDispatchResolve, _TEXT
 // RhpInterfaceDispatchSlow
 //
 // Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
-// location of the 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with
-// the original arguments.
+// 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with the original
+// arguments.
 //
 // INPUT:  r0-r3, d0-d7, stack space: arguments as normal
 //         r12: interface dispatch cell
@@ -162,7 +162,6 @@ NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
 
         PROLOG_WITH_TRANSITION_BLOCK
 
-        add         r0, sp, #__PWTB_ArgumentRegisters
         mov         r1, r12
 
         // Make the ReturnFromInterfaceDispatchSlow label 4 byte aligned

@@ -114,7 +114,7 @@ LOCAL_LABEL(ProbeMiss\@):
 
 LOCAL_LABEL(CacheMiss\@):
 .if \ReturnTarget
-        jmp     C_FUNC(RhpCidResolve_Worker)
+        jmp     C_FUNC(RhpCidResolve)
 .else
         mov     r9,  [rsp - 32]
         mov     r8,  [rsp - 24]
@@ -136,8 +136,8 @@ LEAF_END \DispatchName, _TEXT
 // RhpInterfaceDispatchSlow
 //
 // Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
-// location of the 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with
-// the original arguments.
+// 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with the original
+// arguments.
 //
 // INPUT:  rdi, rsi, rdx, rcx, r8, r9, xmm0-xmm7, stack space: arguments as normal
 //         r11: interface dispatch cell
@@ -149,7 +149,6 @@ NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
 
         PROLOG_WITH_TRANSITION_BLOCK
 
-        lea             rdi, [rsp + __PWTB_ArgumentRegisters]
         mov             rsi, r11
         call            C_FUNC(RhpCidResolve)
 

@@ -34,8 +34,8 @@ LEAF_END RhpDispatchResolve, _TEXT
 // RhpInterfaceDispatchSlow
 //
 // Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
-// location of the 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with
-// the original arguments.
+// 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with the original
+// arguments.
 //
 // INPUT:  a0-a7, f0-f7, stack space: arguments as normal
 //         t8: interface dispatch cell
@@ -47,7 +47,6 @@ LEAF_END RhpDispatchResolve, _TEXT
 
         PROLOG_WITH_TRANSITION_BLOCK
 
-        addi.d  $a0, $sp, __PWTB_ArgumentRegisters
         ori     $a1, $t8, 0
         bl      C_FUNC(RhpCidResolve)
 

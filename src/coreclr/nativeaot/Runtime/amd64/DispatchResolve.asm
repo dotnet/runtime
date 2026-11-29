@@ -5,7 +5,6 @@ include AsmMacros.inc
 
 
 EXTERN RhpCidResolve : PROC
-EXTERN RhpCidResolve_Worker : PROC
 
 EXTERN g_pDispatchCache : QWORD
 
@@ -143,7 +142,7 @@ endif
 if ReturnTarget ne 0
         mov     rcx, [rsp + 8h]
         mov     rdx, DispatchCellReg
-        jmp     RhpCidResolve_Worker
+        jmp     RhpCidResolve
 else
         mov     r9, [rsp + 20h]
         mov     r8, [rsp + 18h]
@@ -171,8 +170,8 @@ LEAF_END DispatchName, _TEXT
 ;; RhpInterfaceDispatchSlow / RhpInterfaceDispatchSlowGuarded
 ;;
 ;; Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
-;; location of the 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with
-;; the original arguments. The guarded variant validates the target with Control Flow Guard first.
+;; 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with the original
+;; arguments. The guarded variant validates the target with Control Flow Guard first.
 ;;
 ;; INPUT:  rcx, rdx, r8, r9, xmm0-xmm3, stack space: arguments as normal
 ;;         r11: interface dispatch cell
@@ -186,7 +185,6 @@ NESTED_ENTRY Rhp&FunctionName, _TEXT
 
         PROLOG_WITH_TRANSITION_BLOCK
 
-        lea             rcx, [rsp + __PWTB_ArgumentRegisters]
         mov             rdx, r11
         call            RhpCidResolve
 

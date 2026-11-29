@@ -6,7 +6,6 @@
     TEXTAREA
 
     EXTERN RhpCidResolve
-    EXTERN RhpCidResolve_Worker
 
     EXTERN __guard_dispatch_icall_fptr
     EXTERN __guard_check_icall_fptr
@@ -141,7 +140,7 @@
 
 4       ;; CacheMiss / SlowPath
     IF "$ReturnTarget" != "0"
-        b       RhpCidResolve_Worker
+        b       RhpCidResolve
     ELSE
     IF "$Guarded" != "0"
         b       RhpInterfaceDispatchSlowGuarded
@@ -162,8 +161,8 @@
 ;; RhpInterfaceDispatchSlow / RhpInterfaceDispatchSlowGuarded
 ;;
 ;; Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
-;; location of the 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with
-;; the original arguments. The guarded variant validates the target with Control Flow Guard first.
+;; 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with the original
+;; arguments. The guarded variant validates the target with Control Flow Guard first.
 ;;
 ;; INPUT:  x0-x8, q0-q7, stack space: arguments as normal
 ;;         x11: interface dispatch cell
@@ -178,7 +177,6 @@
 
         PROLOG_WITH_TRANSITION_BLOCK
 
-        add         x0, sp, #__PWTB_ArgumentRegister_FirstArg
         mov         x1, x11
         bl          RhpCidResolve
 

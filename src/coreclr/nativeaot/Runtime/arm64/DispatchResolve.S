@@ -114,7 +114,7 @@ LOCAL_LABEL(ProbeMiss\@):
 
 LOCAL_LABEL(CacheMiss\@):
 .if \ReturnTarget
-        b       C_FUNC(RhpCidResolve_Worker)
+        b       C_FUNC(RhpCidResolve)
 .else
         // DispatchCellReg (x11) contains the indirection cell address
         b       C_FUNC(RhpInterfaceDispatchSlow)
@@ -131,8 +131,8 @@ LEAF_END \DispatchName, _TEXT
 // RhpInterfaceDispatchSlow
 //
 // Saves the arguments in a TransitionBlock (see PROLOG_WITH_TRANSITION_BLOCK), calls RhpCidResolve with the
-// location of the 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with
-// the original arguments.
+// 'this' argument to resolve the interface dispatch cell and then jumps to the resolved target with the original
+// arguments.
 //
 // INPUT:  x0-x8, q0-q7, stack space: arguments as normal
 //         x11: interface dispatch cell
@@ -144,7 +144,6 @@ LEAF_END \DispatchName, _TEXT
 
         PROLOG_WITH_TRANSITION_BLOCK
 
-        add         x0, sp, #__PWTB_ArgumentRegister_FirstArg
         mov         x1, x11
         bl          C_FUNC(RhpCidResolve)
 

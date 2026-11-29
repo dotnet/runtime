@@ -8,7 +8,6 @@
 
 include AsmMacros.inc
 
-EXTERN RhpCidResolve_Worker : PROC
 EXTERN RhpCidResolve : PROC
 
 EXTERN _g_pDispatchCache : DWORD
@@ -246,15 +245,15 @@ ALTERNATE_ENTRY _RhpDispatchResolve
         pop     edi
         pop     esi
         pop     ebx
-        jmp     RhpCidResolve_Worker
+        jmp     RhpCidResolve
 
 RhpDispatchResolve ENDP
 
 ;;
 ;; RhpInterfaceDispatchSlow
 ;;
-;; Saves the argument registers, calls RhpCidResolve with the location of the 'this' argument to resolve the
-;; interface dispatch cell and then jumps to the resolved target with the original arguments.
+;; Saves the argument registers, calls RhpCidResolve with the 'this' argument to resolve the interface dispatch
+;; cell and then jumps to the resolved target with the original arguments.
 ;;
 ;; INPUT:  ecx, edx, stack space two pops down: arguments as normal
 ;;         first register sized field on the stack is the interface dispatch cell, followed by the caller's EBP and
@@ -292,7 +291,6 @@ ALTERNATE_ENTRY _RhpInterfaceDispatchSlow@0
         ; Call out to RhpCidResolve, while storing and reporting arguments to the GC.
         ;
         mov  edx, [ebp-4]    ; Get the interface dispatch cell
-        lea  ecx, [ebp-8]    ; Get the location of the ecx ('this') value pushed above
         call RhpCidResolve
 
 ALTERNATE_ENTRY _ReturnFromInterfaceDispatchSlow
