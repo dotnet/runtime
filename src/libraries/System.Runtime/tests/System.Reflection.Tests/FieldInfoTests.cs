@@ -163,6 +163,21 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
+        public void GetValue_EnumLiteralFieldOnOpenGenericType_ReturnsUnderlyingValue()
+        {
+            // An enum nested in a generic type definition is an open generic type, so its constants
+            // can't be boxed as the enum and are returned as the underlying type instead.
+            // https://github.com/dotnet/runtime/issues/7976
+            Type openEnumType = typeof(FI_GenericEnumContainer<>.FI_NestedEnum);
+            Assert.True(openEnumType.ContainsGenericParameters);
+
+            FieldInfo fieldInfo = GetField(openEnumType, nameof(FI_GenericEnumContainer<int>.FI_NestedEnum.One));
+            object value = fieldInfo.GetValue(null);
+
+            Assert.Equal((byte)1, Assert.IsType<byte>(value));
+        }
+
+        [Fact]
         public void GetAndSetValueTypeFromStatic()
         {
             FieldInfo fieldInfo = GetField(typeof(FieldInfoTests), nameof(s_myStruct_GetAndSet));
@@ -777,6 +792,11 @@ namespace System.Reflection.Tests
         public class FI_FieldArraySubClassC : FI_FieldArray { }
 
         public class FI_GenericClass<T> { public FI_GenericClass() { } }
+
+        public class FI_GenericEnumContainer<T>
+        {
+            public enum FI_NestedEnum : byte { Zero = 0, One = 1 }
+        }
 
         public class FI_GenericClassField<T>
         {
