@@ -1003,6 +1003,22 @@ public class R2RTestSuites
     }
 
     [Fact]
+    public void GenericParameterNamesDoNotCollide()
+    {
+        var assembly = new CompiledAssembly
+        {
+            AssemblyName = nameof(GenericParameterNamesDoNotCollide),
+            SourceResourceNames = ["VirtualMethodGenerics/GenericParameterNames.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(GenericParameterNamesDoNotCollide),
+            [
+                new(nameof(GenericParameterNamesDoNotCollide), [new CrossgenAssembly(assembly)])
+            ]));
+    }
+
+    [Fact]
     public void GenericTypeConstraintsAllowVariantParameters()
     {
         var genericTypeConstraints = new CompiledAssembly
@@ -1394,6 +1410,59 @@ public class R2RTestSuites
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    [InlineData("StoreReference", 1)]
+    [InlineData("CopyReferences", 2)]
+    public void WasmHelperCellLoadsFoldOffsets(string methodName, int expectedLoads)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmHelperCellLoadsFoldOffsets),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmHelperCellLoadsFoldOffsets),
+            [
+                new(nameof(WasmHelperCellLoadsFoldOffsets), [new CrossgenAssembly(input)])
+                {
+                    OutputFileExtension = ".wasm",
+                    Options = [Crossgen2Option.Optimize],
+                    Validate = reader =>
+                    {
+                        ReadyToRunMethod method = Assert.Single(R2RAssert.GetAllMethods(reader),
+                            method => method.SignatureString.Contains(methodName, StringComparison.Ordinal));
+                        RuntimeFunction root = Assert.Single(method.RuntimeFunctions);
+                        WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+                        uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)root.Id);
+                        int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
+                        WebcilImageReader.WasmFunctionInfo body =
+                            Assert.IsType<WebcilImageReader.WasmFunctionInfo>(webcilReader.GetWasmFunctionBody(functionIndex));
+                        ReadOnlySpan<byte> code = body.Image.AsSpan(body.InstructionOffset, body.InstructionLength);
+
+                        // global.get imageBase; i32.load align=1, followed by its relocated offset.
+                        ReadOnlySpan<byte> prefix = [0x23, 0x01, 0x28, 0x00];
+                        int loads = 0;
+                        while (code.IndexOf(prefix) is int position && position >= 0)
+                        {
+                            code = code[(position + prefix.Length)..];
+                            int offset = 0;
+                            while ((code[offset++] & 0x80) != 0)
+                            {
+                            }
+                            // Loading the entrypoint immediately follows the helper-cell load.
+                            if (code[offset..] is [0x28, 0x00, 0x00, 0x11, ..])
+                            {
+                                Assert.NotEqual((byte)0, code[0]);
+                                loads++;
+                            }
+                        }
+                        Assert.Equal(expectedLoads, loads);
+                    },
+                },
+            ]));
     }
 
     [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
@@ -1805,11 +1874,11 @@ public class R2RTestSuites
 
             static void AssertFrameGcSlot(ReadyToRunMethod method, NativeVarInfo record)
             {
-                ILCompiler.Reflection.ReadyToRun.Amd64.GcInfo gcInfo =
-                    Assert.IsType<ILCompiler.Reflection.ReadyToRun.Amd64.GcInfo>(method.GcInfo);
-                Assert.Equal(0u, gcInfo.SlotTable.NumRegisters);
-                ILCompiler.Reflection.ReadyToRun.Amd64.GcSlotTable.GcSlot slot = Assert.Single(
-                    gcInfo.SlotTable.GcSlots,
+                ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo gcInfo =
+                    Assert.IsType<ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo>(method.GcInfo);
+                Assert.Equal(0u, gcInfo.NumRegisters);
+                ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcSlot slot = Assert.Single(
+                    gcInfo.Slots,
                     candidate => candidate.StackSlot?.SpOffset == record.VariableLocation.Data2);
                 Assert.Equal(GcStackSlotBase.GC_FRAMEREG_REL, slot.StackSlot.Base);
             }
@@ -2537,6 +2606,54 @@ public class R2RTestSuites
             string diag;
             Assert.True(R2RAssert.HasManifestRef(reader, "AsyncInlineableLib", out diag), diag);
             Assert.True(R2RAssert.HasCrossModuleInlinedMethod(reader, "TestAsyncInline", "GetValueAsync", out diag), diag);
+        }
+    }
+
+    /// <summary>
+    /// Tests inlining the async variant of a synchronous task-returning method from an --opt-cross-module
+    /// library into runtime-async code. The variant's IL is rewritten so that its tokens refer to the
+    /// mutable module, so they must be resolved there rather than in the library's own metadata.
+    /// </summary>
+    [Fact]
+    public void AsyncVariantCrossModuleInlining()
+    {
+        var asyncVariantInlineeLib = new CompiledAssembly
+        {
+            AssemblyName = "AsyncVariantInlineeLib",
+            SourceResourceNames = ["CrossModuleInlining/Dependencies/AsyncVariantInlineeLib.cs"],
+            Features = { RuntimeAsyncFeature },
+        };
+        var consumer = new CompiledAssembly
+        {
+            AssemblyName = "AsyncVariantInlineeConsumer",
+            SourceResourceNames = ["CrossModuleInlining/AsyncVariantInlineeConsumer.cs"],
+            References = [asyncVariantInlineeLib],
+            Features = { RuntimeAsyncFeature },
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AsyncVariantCrossModuleInlining),
+            [
+                new(consumer.AssemblyName,
+                [
+                    new CrossgenAssembly(consumer),
+                    new CrossgenAssembly(asyncVariantInlineeLib)
+                    {
+                        Kind = Crossgen2InputKind.Reference,
+                        Options = [Crossgen2AssemblyOption.CrossModuleOptimization],
+                    },
+                ])
+                {
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            string diag;
+            Assert.True(R2RAssert.HasManifestRef(reader, "AsyncVariantInlineeLib", out diag), diag);
+            Assert.True(R2RAssert.HasCrossModuleInlinedMethod(reader, "AwaitInlined", "GetValueTask", out diag), diag);
+            Assert.True(R2RAssert.HasCrossModuleInlinedMethod(reader, "AwaitInlined", "GetCanceledOrValue", out diag), diag);
         }
     }
 

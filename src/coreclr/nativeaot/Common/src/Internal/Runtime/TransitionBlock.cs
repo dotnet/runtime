@@ -34,7 +34,7 @@ namespace Internal.Runtime
 #elif TARGET_X86
             // ecx follows edx at the base of the transition frame
             return 4;
-#elif TARGET_WASM
+#elif TARGET_WASMARCH
             return 4;
 #else
 #error Unknown architecture!
