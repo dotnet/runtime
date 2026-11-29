@@ -5091,6 +5091,14 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         }
         if (IS_CSE_DEF(tree->gtCSEnum))
         {
+#ifdef TARGET_ARM64
+            if (canDiscount && candidate->IsAggressive() && (dsc->csdDefCount == 1) && tree->OperIs(GT_IND) &&
+                varTypeIsIntegral(tree))
+            {
+                // The load already produces a register value. Credit the capture only as often as it can be reused.
+                defDiscount += min(candidate->DefCount(), candidate->UseCount());
+            }
+#endif
             if (canDiscountDef && StoreNeedsRegisterValue(occurrence->tslStmt->GetRootNode(), tree))
             {
                 // The store already needs the result. Retain the remaining cost of keeping the temp live.
