@@ -4961,8 +4961,12 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     // Equal VNs need not have equally expensive trees. Price the expressions
     // actually removed at uses, not the candidate's first occurrence (often a def).
     // Earlier CSEs may also have reduced these trees' costs.
-    CSEdsc*  dsc      = candidate->CseDsc();
-    unsigned useCount = 0;
+    CSEdsc*    dsc      = candidate->CseDsc();
+    unsigned   useCount = 0;
+    const bool canDiscountUse =
+        (cse_use_cost > 1) && canEnregister && !candidate->LiveAcrossCall() && (CodeOptKind() != Compiler::SMALL_CODE);
+    weight_t useDiscount = 0;
+
     for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
     {
         GenTree* tree = occurrence->tslTree;
@@ -4982,7 +4986,19 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         }
         else
         {
-            no_cse_cost += occurrence->tslBlock->getBBWeight(m_compiler) * tree->GetCostEx();
+            weight_t weight = occurrence->tslBlock->getBBWeight(m_compiler);
+            no_cse_cost += weight * tree->GetCostEx();
+
+            if (canDiscountUse && varTypeIsSingleReg(tree) && !tree->TypeIs(TYP_STRUCT))
+            {
+                // At the sole use, a copy into a local can share the destination's register.
+                GenTree* root = occurrence->tslStmt->GetRootNode();
+                if ((dsc->csdUseCount == 1) && root->OperIs(GT_STORE_LCL_VAR) && (root->AsLclVar()->Data() == tree) &&
+                    m_compiler->lvaGetDesc(root->AsLclVar())->IsEnregisterableLcl())
+                {
+                    useDiscount += weight * (cse_use_cost - 1);
+                }
+            }
         }
         if (tree->GetCostSz() > cse_use_cost)
         {
@@ -4995,6 +5011,8 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
 
     no_cse_cost += extra_no_cost;
     yes_cse_cost += extra_yes_cost;
+
+    yes_cse_cost -= useDiscount;
 
     // Accept ties even when floating-point profile weights leave a rounding-sized difference.
     const bool profitable = (yes_cse_cost <= no_cse_cost) ||
@@ -5010,6 +5028,10 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         printf("def_cost=%d, use_cost=%d, extra_no_cost=%d, extra_yes_cost=%d\n", cse_def_cost, cse_use_cost,
                extra_no_cost, extra_yes_cost);
 
+        if (useDiscount != 0)
+        {
+            printf("Register reuse discounts weighted CSE use cost by %f\n", useDiscount);
+        }
         printf("CSE cost savings check (%f >= %f) %s\n", no_cse_cost, yes_cse_cost, profitable ? "passes" : "fails");
     }
 #endif // DEBUG
