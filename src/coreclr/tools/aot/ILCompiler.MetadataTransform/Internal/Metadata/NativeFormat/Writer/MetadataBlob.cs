@@ -33,35 +33,6 @@ public sealed class MetadataBlob : IEquatable<MetadataBlob>
                 HandleType.TypeSpecification => (uint)TypeDefOrRefOrSpecTag.TypeSpecification,
                 _ => throw new InvalidOperationException(),
             };
-
-        public int EncodedSize => IsTyped ? NativePrimitiveEncoder.GetUnsignedEncodingSize(EncodedValue) :
-            EncodedValue <= 0x7f ? 1 : EncodedValue <= 0x3fff ? 2 : 4;
-
-        public void Save(NativeWriter writer)
-        {
-            uint value = EncodedValue;
-            if (IsTyped)
-            {
-                writer.WriteUnsigned(value);
-            }
-            else if (value <= 0x7f)
-            {
-                writer.WriteByte((byte)value);
-            }
-            else if (value <= 0x3fff)
-            {
-                writer.WriteByte((byte)((value >> 8) | 0x80));
-                writer.WriteByte((byte)value);
-            }
-            else
-            {
-                Debug.Assert(value <= 0x1fffffff);
-                writer.WriteByte((byte)((value >> 24) | 0xc0));
-                writer.WriteByte((byte)(value >> 16));
-                writer.WriteByte((byte)(value >> 8));
-                writer.WriteByte((byte)value);
-            }
-        }
     }
 
     public void WriteByte(byte value)
@@ -77,7 +48,7 @@ public sealed class MetadataBlob : IEquatable<MetadataBlob>
             _bytes.Add(value);
     }
 
-    // ECMA-335 II.23.2.
+    // ECMA-335 II.23.2; type operands continue to use relocatable native handles.
     public void WriteCompressedInteger(int value)
     {
         Debug.Assert((uint)value <= 0x1fffffff);
@@ -292,7 +263,7 @@ public sealed class MetadataBlob : IEquatable<MetadataBlob>
     {
         uint length = (uint)_bytes.Count;
         foreach (HandleReference reference in _references)
-            length = checked(length + (uint)reference.EncodedSize);
+            length = checked(length + (uint)NativePrimitiveEncoder.GetUnsignedEncodingSize(reference.EncodedValue));
 
         writer.WriteUnsigned(length);
         int offset = 0;
@@ -301,7 +272,7 @@ public sealed class MetadataBlob : IEquatable<MetadataBlob>
             while (offset < reference.Offset)
                 writer.WriteByte(_bytes[offset++]);
 
-            reference.Save(writer);
+            writer.WriteUnsigned(reference.EncodedValue);
         }
 
         while (offset < _bytes.Count)
