@@ -8184,8 +8184,7 @@ protected:
     //
     bool lclNumIsCSE(unsigned lclNum) const
     {
-        const LclVarDsc* varDsc = lvaGetDesc(lclNum);
-        return varDsc->lvIsCSE && !varDsc->lvIsCSEReuse;
+        return lvaGetDesc(lclNum)->lvIsCSE;
     }
 
 #ifdef DEBUG
