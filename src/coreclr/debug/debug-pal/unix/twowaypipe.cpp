@@ -3,6 +3,8 @@
 
 #include <pal.h>
 #include "volatile.h"
+#include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/types.h>
@@ -15,9 +17,28 @@
 static inline int mkfifo(const char *path, mode_t mode) { (void)path; (void)mode; errno = ENOTSUP; return -1; }
 #endif
 
-// Pipe names stored for use in AbortPipeServerImpl().
+// The server (debuggee) always publishes, under the pipe names, a FIFO pair that no client has connected to.
+// A new pair is built under temporary names and renamed over the pipe names when the server starts and as
+// soon as a client connects; when that connection ends the server listens on the pair already published.
+// This means:
+//  * The "-in" name exists for as long as the server is running, which dbgshim relies on to decide that the
+//    runtime has started (RegisterForRuntimeStartup).
+//  * A client can never open the pair of a connection that is in progress or has ended, where nobody would
+//    service it. A client that arrives while another one is connected waits for the server to finish with
+//    that connection.
+
+// Pipe names stored for use in AbortPipeServerImpl() and for publishing new pairs.
 static char s_serverInPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverOutPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+static char s_serverInPipeTempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+static char s_serverOutPipeTempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+
+// Identity of the FIFOs published under the pipe names, while no client has connected to them. Only accessed
+// by the thread that creates and connects the server pipe.
+static bool s_publishedInValid = false;
+static bool s_publishedOutValid = false;
+static dev_t s_publishedInDev, s_publishedOutDev;
+static ino_t s_publishedInIno, s_publishedOutIno;
 
 // Cleans up the named pipe connection so no tmp files are left behind. Does only
 // the minimum and must be safe to call at any time. Called during PAL ExitProcess,
@@ -29,10 +50,95 @@ static void AbortPipeServerImpl()
     // That includes ASSERT and TRACE macros.
     unlink(s_serverInPipeName);
     unlink(s_serverOutPipeName);
+    unlink(s_serverInPipeTempName);
+    unlink(s_serverOutPipeTempName);
 }
 
 // Defined here and extern-declared in dbgtransportsession.h for use by Debugger::CleanupTransportSocket().
 void (*g_pfnAbortTransportCallback)(void) = nullptr;
+
+static bool GetTempPipeName(char *tempName, const char *name)
+{
+    int length = snprintf(tempName, MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH, "%s.next", name);
+    return length > 0 && length < MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH;
+}
+
+static bool CreateFifo(const char *name, struct stat *fifoStat)
+{
+    unlink(name);
+    if (mkfifo(name, S_IRWXU) == -1)
+    {
+        return false;
+    }
+
+    if (lstat(name, fifoStat) == -1)
+    {
+        unlink(name);
+        return false;
+    }
+
+    return true;
+}
+
+static bool IsPublishedFifo(const char *name, dev_t dev, ino_t ino)
+{
+    struct stat fifoStat;
+    return lstat(name, &fifoStat) == 0 && S_ISFIFO(fifoStat.st_mode) && fifoStat.st_dev == dev && fifoStat.st_ino == ino;
+}
+
+// Builds a new FIFO under the temporary name and atomically replaces the pipe name with it.
+static bool PublishFifo(const char *tempName, const char *name, dev_t *dev, ino_t *ino)
+{
+    struct stat fifoStat;
+    if (!CreateFifo(tempName, &fifoStat))
+    {
+        return false;
+    }
+
+    if (rename(tempName, name) == -1)
+    {
+        unlink(tempName);
+        return false;
+    }
+
+    *dev = fifoStat.st_dev;
+    *ino = fifoStat.st_ino;
+    return true;
+}
+
+// Makes the pipe names refer to FIFOs that no client has connected to, publishing new ones where needed.
+// A published "-in" is never replaced, since a client may already be waiting on it.
+static bool PublishServerPipes()
+{
+    if (!s_publishedInValid || !IsPublishedFifo(s_serverInPipeName, s_publishedInDev, s_publishedInIno))
+    {
+        // "-out" must belong to the same generation as "-in".
+        s_publishedInValid = false;
+        s_publishedOutValid = false;
+
+        // Publish "-in" first. Clients open "-in" first and block until the server opens it, which only
+        // happens after "-out" has been published as well.
+        if (!PublishFifo(s_serverInPipeTempName, s_serverInPipeName, &s_publishedInDev, &s_publishedInIno))
+        {
+            return false;
+        }
+
+        s_publishedInValid = true;
+    }
+
+    if (!s_publishedOutValid || !IsPublishedFifo(s_serverOutPipeName, s_publishedOutDev, s_publishedOutIno))
+    {
+        s_publishedOutValid = false;
+        if (!PublishFifo(s_serverOutPipeTempName, s_serverOutPipeName, &s_publishedOutDev, &s_publishedOutIno))
+        {
+            return false;
+        }
+
+        s_publishedOutValid = true;
+    }
+
+    return true;
+}
 
 // Creates a server side of the pipe.
 // Id is used to create pipes names and uniquely identify the pipe on the machine.
@@ -48,28 +154,25 @@ bool TwoWayPipe::CreateServer(const ProcessDescriptor& pd)
 
     // Keep a static copy so AbortPipeServerImpl() can unlink them without going through
     // the TwoWayPipe instance, which may be concurrently updated by the worker thread.
-    // Only do this the first time CreateServer() is called; subsequent calls recreate the
-    // pipe with the same names, so the static buffers remain valid.
+    // Only do this the first time CreateServer() is called; subsequent calls use the
+    // same names, so the static buffers remain valid.
     if (g_pfnAbortTransportCallback == nullptr)
     {
+        if (!GetTempPipeName(s_serverInPipeTempName, m_inPipeName) ||
+            !GetTempPipeName(s_serverOutPipeTempName, m_outPipeName))
+        {
+            return false;
+        }
+
         memcpy(s_serverInPipeName, m_inPipeName, sizeof(s_serverInPipeName));
         memcpy(s_serverOutPipeName, m_outPipeName, sizeof(s_serverOutPipeName));
         VolatileStore(&g_pfnAbortTransportCallback, static_cast<void(*)(void)>(AbortPipeServerImpl));
     }
 
-    unlink(m_inPipeName);
-
-    if (mkfifo(m_inPipeName, S_IRWXU) == -1)
+    // Listen on the FIFOs published by an earlier call or connection if they are still in place, since a
+    // client may already be waiting on them. Otherwise publish new ones.
+    if (!PublishServerPipes())
     {
-        return false;
-    }
-
-
-    unlink(m_outPipeName);
-
-    if (mkfifo(m_outPipeName, S_IRWXU) == -1)
-    {
-        unlink(m_inPipeName);
         return false;
     }
 
@@ -133,11 +236,20 @@ bool TwoWayPipe::WaitForConnection()
         return false;
     }
 
-    // Remove the names now that the client is connected. Otherwise a client that starts while this
-    // connection is being torn down (e.g. a new debugger session right after the previous one closed)
-    // can open these pipes, which will never service it, instead of the ones created for it next.
-    unlink(m_inPipeName);
-    unlink(m_outPipeName);
+    // A client is connected to the published FIFOs, so publish new ones for the next client.
+    dev_t connectedInDev = s_publishedInDev, connectedOutDev = s_publishedOutDev;
+    ino_t connectedInIno = s_publishedInIno, connectedOutIno = s_publishedOutIno;
+    s_publishedInValid = false;
+    s_publishedOutValid = false;
+    if (!PublishServerPipes())
+    {
+        // Don't leave this connection's FIFOs reachable, where a new client would never be serviced. The next
+        // CreateServer() publishes the missing ones.
+        if (IsPublishedFifo(m_inPipeName, connectedInDev, connectedInIno))
+            unlink(m_inPipeName);
+        if (IsPublishedFifo(m_outPipeName, connectedOutDev, connectedOutIno))
+            unlink(m_outPipeName);
+    }
 
     m_state = ServerConnected;
     return true;
@@ -205,12 +317,9 @@ bool TwoWayPipe::Disconnect()
     // since it is called from signal handlers.
     // That includes ASSERT and TRACE macros.
 
-    if (m_state == ServerConnected || m_state == Created)
-    {
-        unlink(m_inPipeName);
-        unlink(m_outPipeName);
-    }
-
+    // The server does not remove the pipe names here. They refer to the pair published for the next client,
+    // which the server listens on next. The names are removed when the server shuts down
+    // (g_pfnAbortTransportCallback).
     m_state = NotInitialized;
     return true;
 }

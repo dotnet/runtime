@@ -214,6 +214,16 @@ void DbgTransportSession::Shutdown()
         } // Leave m_sStateLock
     }
 
+#if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    // Connection resets keep the pipe names published for the next debugger. No debugger will be accepted
+    // from now on, so remove them.
+    void (*pfnAbortTransport)(void) = VolatileLoad(&g_pfnAbortTransportCallback);
+    if (pfnAbortTransport != NULL)
+    {
+        pfnAbortTransport();
+    }
+#endif // !RIGHT_SIDE_COMPILE && HOST_UNIX
+
     // The transport instance is no longer valid
     Release();
 }
@@ -1349,9 +1359,8 @@ void DbgTransportSession::TransportWorker()
     HRESULT hr;
 
 #ifndef RIGHT_SIDE_COMPILE
-    // Init() created the server channel before the runtime announced itself to the debugger, so the RS may
-    // already be opening those pipes. Use it for the first connection instead of recreating the pipes,
-    // which would strand an RS that opened the original ones.
+    // Init() created the server channel before the runtime announced itself to the debugger. Use it for the
+    // first connection.
     bool fUseInitialChannel = (m_channel != NULL);
 #endif // !RIGHT_SIDE_COMPILE
 
@@ -2177,6 +2186,18 @@ void DbgTransportSession::TransportWorker()
     // Close the connection if we haven't done so already.
     if (m_channel != NULL)
         m_channel->CloseConnection();
+
+#if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    // Shutdown() may have removed the pipe names while this thread was publishing new ones for the next
+    // debugger. This thread no longer publishes any, so remove them now.
+    {
+        void (*pfnAbortTransport)(void) = VolatileLoad(&g_pfnAbortTransportCallback);
+        if (pfnAbortTransport != NULL)
+        {
+            pfnAbortTransport();
+        }
+    }
+#endif // !RIGHT_SIDE_COMPILE && HOST_UNIX
 
     // Drain any remaining entries in the send queue (aborting them when they need completions).
     {
