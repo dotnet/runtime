@@ -76,8 +76,14 @@ namespace System.Text.Json.Nodes
         /// </exception>
         public void Insert(int index, JsonNode? item)
         {
+            List<JsonNode?> list = List;
+            if ((uint)index > (uint)list.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
             item?.AssignParent(this);
-            List.Insert(index, item);
+            list.Insert(index, item);
         }
 
         /// <summary>
