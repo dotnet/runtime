@@ -570,38 +570,6 @@ public abstract partial class JsonCreationHandlingTests : SerializerTests
             new DerivedClass_DerivingFrom_BaseClassWithPolymorphismOnSerializationOnly { DerivedClassProp = "original" };
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PreferredPopulate_PolymorphicDeclaringTypePopulatesNonPolymorphicProperty(bool configureOnType)
-    {
-        JsonSerializerOptions options = Serializer.CreateOptions(
-            configure: options => options.PreferredObjectCreationHandling = configureOnType ? JsonObjectCreationHandling.Replace : JsonObjectCreationHandling.Populate,
-            modifier: typeInfo =>
-            {
-                if (configureOnType && (typeInfo.Type == typeof(PolymorphicClassWithPopulatableProperty) ||
-                    typeInfo.Type == typeof(DerivedPolymorphicClassWithPopulatableProperty)))
-                {
-                    typeInfo.PreferredPropertyObjectCreationHandling = JsonObjectCreationHandling.Populate;
-                }
-            });
-
-        string json = """{"Values":[2],"Next":{"$type":"derived","Values":[3]}}""";
-        var obj = await Serializer.DeserializeWrapper<PolymorphicClassWithPopulatableProperty>(json, options);
-        Assert.Equal(new[] { 1, 2 }, obj.Values);
-        var next = Assert.IsType<DerivedPolymorphicClassWithPopulatableProperty>(obj.Next);
-        Assert.Equal(new[] { 1, 3 }, next.Values);
-    }
-
-    [JsonDerivedType(typeof(DerivedPolymorphicClassWithPopulatableProperty), "derived")]
-    public class PolymorphicClassWithPopulatableProperty
-    {
-        public List<int> Values { get; } = new() { 1 };
-        public PolymorphicClassWithPopulatableProperty Next { get; set; }
-    }
-
-    public class DerivedPolymorphicClassWithPopulatableProperty : PolymorphicClassWithPopulatableProperty;
-
     [Fact]
     public async Task CreationHandlingSetWithAttribute_CannotPopulateOrSerialize_ClassWithEnabledPolymorphismOnBothSerializationAndDeserializationRecursive()
     {

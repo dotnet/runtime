@@ -632,6 +632,7 @@ namespace System.Text.Json.Serialization.Metadata
                     EffectiveConverter.CanPopulate &&
                     Get is not null &&
                     (!PropertyType.IsValueType || Set is not null) &&
+                    !DeclaringTypeInfo.SupportsPolymorphicDeserialization &&
                     !JsonTypeInfo.SupportsPolymorphicDeserialization &&
                     !(Set is null && IgnoreReadOnlyMember);
 
