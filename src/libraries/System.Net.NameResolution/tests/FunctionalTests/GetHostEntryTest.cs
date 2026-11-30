@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -277,7 +278,7 @@ namespace System.Net.NameResolution.Tests
         [InlineData(1)]
         [InlineData(2)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/107339", TestPlatforms.Wasi)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124079", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst | TestPlatforms.Android)]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/124079", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
         public async Task DnsGetHostEntry_LocalHost_ReturnsFqdnAndLoopbackIPs(int mode)
         {
             IPHostEntry entry = mode switch
@@ -291,6 +292,33 @@ namespace System.Net.NameResolution.Tests
             Assert.True(entry.HostName.Length > 0, "Empty host name");
             Assert.True(entry.AddressList.Length >= 1, "No local IPs");
             Assert.All(entry.AddressList, addr => Assert.True(IPAddress.IsLoopback(addr), "Not a loopback address: " + addr));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid))]
+        [InlineData(AddressFamily.Unspecified)]
+        [InlineData(AddressFamily.InterNetwork)]
+        public async Task Dns_EmptyHostName_IncludesLocalInterfaceAddress(AddressFamily family)
+        {
+            if (!string.Equals(Dns.GetHostName(), "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SkipTestException("The machine's host name is not localhost.");
+            }
+
+            IPAddress address = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+
+            if (address is null)
+            {
+                throw new SkipTestException("No active non-loopback IPv4 interface is available.");
+            }
+
+            Assert.Contains(address, Dns.GetHostEntry("", family).AddressList);
+            Assert.Contains(address, (await Dns.GetHostEntryAsync("", family)).AddressList);
+            Assert.Contains(address, Dns.GetHostAddresses("", family));
+            Assert.Contains(address, await Dns.GetHostAddressesAsync("", family));
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
@@ -374,9 +402,9 @@ namespace System.Net.NameResolution.Tests
         {
             // The subdomain goes to OS resolver first. If it fails (likely on most systems),
             // it falls back to resolving plain "localhost", which should return loopback addresses.
-            // On Apple mobile platforms the OS resolver may return non-loopback addresses
+            // On Android/Apple mobile platforms the OS resolver may return non-loopback addresses
             // for *.localhost.
-            bool requireLoopback = !PlatformDetection.IsAppleMobile;
+            bool requireLoopback = !PlatformDetection.IsAppleMobile && !PlatformDetection.IsAndroid;
 
             IPHostEntry entry = Dns.GetHostEntry(hostName);
             Assert.True(entry.AddressList.Length >= 1, "Expected at least one address");
@@ -422,16 +450,17 @@ namespace System.Net.NameResolution.Tests
             await Assert.ThrowsAnyAsync<Exception>(() => Dns.GetHostEntryAsync(hostName));
         }
 
-        // "localhost." is equivalent to plain "localhost".
-        // The OS resolver is tried first, falling back to plain "localhost" if resolution fails or returns no addresses.
-        [Fact]
-        public async Task DnsGetHostEntry_LocalhostWithTrailingDot_ReturnsLoopback()
+        // "localhost." is resolved by the OS first, with fallback to plain "localhost" on failure or an empty result.
+        [Theory]
+        [InlineData("localhost.")]
+        [InlineData("LOCALHOST.")]
+        public async Task DnsGetHostEntry_LocalhostWithTrailingDot_ReturnsLoopback(string hostName)
         {
-            IPHostEntry entry = Dns.GetHostEntry("localhost.");
+            IPHostEntry entry = Dns.GetHostEntry(hostName);
             Assert.True(entry.AddressList.Length >= 1, "Expected at least one address");
             Assert.All(entry.AddressList, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
 
-            entry = await Dns.GetHostEntryAsync("localhost.");
+            entry = await Dns.GetHostEntryAsync(hostName);
             Assert.True(entry.AddressList.Length >= 1, "Expected at least one address");
             Assert.All(entry.AddressList, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
         }
@@ -473,13 +502,13 @@ namespace System.Net.NameResolution.Tests
         // 1. The OS resolver is tried first for subdomains
         // 2. The OS may return different results (e.g., both IPv4+IPv6 vs IPv4 only)
         // 3. Different systems configure localhost differently
-        // On Apple mobile the OS resolver may return non-loopback addresses
+        // On Android and Apple mobile the OS resolver may return non-loopback addresses
         // for both plain "localhost" and "*.localhost" (e.g. link-local IPv6 or
         // multicast DNS results), so we only require any address to be returned there.
         [Fact]
         public async Task DnsGetHostEntry_LocalhostAndSubdomain_BothReturnLoopback()
         {
-            bool requireLoopback = !PlatformDetection.IsAppleMobile;
+            bool requireLoopback = !PlatformDetection.IsAppleMobile && !PlatformDetection.IsAndroid;
 
             IPHostEntry localhostEntry = Dns.GetHostEntry("localhost");
             IPHostEntry subdomainEntry = Dns.GetHostEntry("foo.localhost");
@@ -511,7 +540,7 @@ namespace System.Net.NameResolution.Tests
         [InlineData("bar.test.localhost.")]
         public async Task DnsGetHostEntry_LocalhostSubdomainWithTrailingDot_ReturnsLoopback(string hostName)
         {
-            bool requireLoopback = !PlatformDetection.IsAppleMobile;
+            bool requireLoopback = !PlatformDetection.IsAppleMobile && !PlatformDetection.IsAndroid;
 
             IPHostEntry entry = Dns.GetHostEntry(hostName);
             Assert.True(entry.AddressList.Length >= 1, "Expected at least one address");

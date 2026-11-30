@@ -314,18 +314,19 @@ static int32_t CopySockAddrToIPAddress(sockaddr* addr, sa_family_t family, IPAdd
 #if HAVE_GETIFADDRS
 // Determines whether the result of resolving 'address' should be augmented with the local
 // interface addresses, which happens when 'address' refers to the machine's own host name.
-static bool ShouldAugmentWithInterfaceAddresses(const char* address, const char* hostName)
+static bool ShouldAugmentWithInterfaceAddresses(const char* address, const char* hostName, bool localMachine)
 {
+    (void)localMachine;
+
     if (strcasecmp(address, hostName) != 0)
     {
         return false;
     }
 
 #ifdef TARGET_ANDROID
-    // Per RFC 6761, "localhost" must resolve to loopback addresses only. On Android gethostname()
-    // can itself return "localhost", which would otherwise cause non-loopback interface addresses
-    // to leak into the result for "localhost" (and, via the *.localhost fallback, "*.localhost").
-    if (strcasecmp(address, "localhost") == 0)
+    // Android may report localhost as its host name, but resolving localhost should not
+    // add the addresses of the machine's other interfaces.
+    if (!localMachine && (strcasecmp(address, "localhost") == 0 || strcasecmp(address, "localhost.") == 0))
     {
         return false;
     }
@@ -335,8 +336,10 @@ static bool ShouldAugmentWithInterfaceAddresses(const char* address, const char*
 }
 #endif
 
-int32_t SystemNative_GetHostEntryForName(const uint8_t* address, int32_t addressFamily, HostEntry* entry)
+static int32_t GetHostEntryForName(const uint8_t* address, int32_t addressFamily, HostEntry* entry, bool localMachine)
 {
+    (void)localMachine;
+
     if (address == NULL || entry == NULL)
     {
         return GetAddrInfoErrorFlags_EAI_BADARG;
@@ -402,7 +405,7 @@ int32_t SystemNative_GetHostEntryForName(const uint8_t* address, int32_t address
 
     // Augment the result with the local interface addresses when resolving the machine's own
     // host name (see ShouldAugmentWithInterfaceAddresses for platform-specific exceptions).
-    if (result == 0 && ShouldAugmentWithInterfaceAddresses((const char*)address, name))
+    if (result == 0 && ShouldAugmentWithInterfaceAddresses((const char*)address, name, localMachine))
     {
         // Get all interface addresses if the host name corresponds to the local host.
         result = getifaddrs(&addrs);
@@ -533,6 +536,16 @@ cleanup:
     }
 
     return ret;
+}
+
+int32_t SystemNative_GetHostEntryForName(const uint8_t* address, int32_t addressFamily, HostEntry* entry)
+{
+    return GetHostEntryForName(address, addressFamily, entry, false);
+}
+
+int32_t SystemNative_GetHostEntryForLocalMachine(const uint8_t* address, int32_t addressFamily, HostEntry* entry)
+{
+    return GetHostEntryForName(address, addressFamily, entry, true);
 }
 
 void SystemNative_FreeHostEntry(HostEntry* entry)

@@ -235,9 +235,9 @@ namespace System.Net.NameResolution.Tests
         {
             // The subdomain goes to OS resolver first. If it fails (likely on most systems),
             // it falls back to resolving plain "localhost", which should return loopback addresses.
-            // On Apple mobile platforms the OS resolver may return non-loopback addresses
+            // On Android/Apple mobile platforms the OS resolver may return non-loopback addresses
             // for *.localhost.
-            bool requireLoopback = !PlatformDetection.IsAppleMobile;
+            bool requireLoopback = !PlatformDetection.IsAppleMobile && !PlatformDetection.IsAndroid;
 
             IPAddress[] addresses = Dns.GetHostAddresses(hostName);
             Assert.True(addresses.Length >= 1, "Expected at least one address");
@@ -291,13 +291,13 @@ namespace System.Net.NameResolution.Tests
         // 1. The OS resolver is tried first for subdomains
         // 2. The OS may return different results (e.g., both IPv4+IPv6 vs IPv4 only)
         // 3. Different systems configure localhost differently
-        // On Apple mobile the OS resolver may return non-loopback addresses
+        // On Android and Apple mobile the OS resolver may return non-loopback addresses
         // for both plain "localhost" and "*.localhost" (e.g. link-local IPv6 or
         // multicast DNS results), so we only require any address to be returned there.
         [Fact]
         public async Task DnsGetHostAddresses_LocalhostAndSubdomain_BothReturnLoopback()
         {
-            bool requireLoopback = !PlatformDetection.IsAppleMobile;
+            bool requireLoopback = !PlatformDetection.IsAppleMobile && !PlatformDetection.IsAndroid;
 
             IPAddress[] localhostAddresses = Dns.GetHostAddresses("localhost");
             IPAddress[] subdomainAddresses = Dns.GetHostAddresses("foo.localhost");
@@ -328,7 +328,7 @@ namespace System.Net.NameResolution.Tests
         [InlineData("bar.test.localhost.")]
         public async Task DnsGetHostAddresses_LocalhostSubdomainWithTrailingDot_ReturnsLoopback(string hostName)
         {
-            bool requireLoopback = !PlatformDetection.IsAppleMobile;
+            bool requireLoopback = !PlatformDetection.IsAppleMobile && !PlatformDetection.IsAndroid;
 
             IPAddress[] addresses = Dns.GetHostAddresses(hostName);
             Assert.True(addresses.Length >= 1, "Expected at least one address");
@@ -370,15 +370,31 @@ namespace System.Net.NameResolution.Tests
             await Assert.ThrowsAnyAsync<Exception>(() => Dns.GetHostAddressesAsync(hostName));
         }
 
-        // "localhost." is resolved by the OS first, with fallback to plain "localhost" on failure or an empty result.
-        [Fact]
-        public async Task DnsGetHostAddresses_LocalhostWithTrailingDot_ReturnsLoopback()
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid))]
+        [InlineData("localhost")]
+        [InlineData("LOCALHOST")]
+        public async Task DnsGetHostAddresses_LocalhostOnAndroid_ReturnsLoopback(string hostName)
         {
-            IPAddress[] addresses = Dns.GetHostAddresses("localhost.");
+            IPAddress[] addresses = Dns.GetHostAddresses(hostName);
+            Assert.NotEmpty(addresses);
+            Assert.All(addresses, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
+
+            addresses = await Dns.GetHostAddressesAsync(hostName);
+            Assert.NotEmpty(addresses);
+            Assert.All(addresses, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
+        }
+
+        // "localhost." is resolved by the OS first, with fallback to plain "localhost" on failure or an empty result.
+        [Theory]
+        [InlineData("localhost.")]
+        [InlineData("LOCALHOST.")]
+        public async Task DnsGetHostAddresses_LocalhostWithTrailingDot_ReturnsLoopback(string hostName)
+        {
+            IPAddress[] addresses = Dns.GetHostAddresses(hostName);
             Assert.True(addresses.Length >= 1, "Expected at least one address");
             Assert.All(addresses, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
 
-            addresses = await Dns.GetHostAddressesAsync("localhost.");
+            addresses = await Dns.GetHostAddressesAsync(hostName);
             Assert.True(addresses.Length >= 1, "Expected at least one address");
             Assert.All(addresses, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
         }

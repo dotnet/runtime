@@ -148,6 +148,7 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_CreateNetworkChangeListenerSocket)
 #endif // !defined(TARGET_WASMARCH) && !defined(TARGET_WASI)
     DllImportEntry(SystemNative_GetHostEntryForName)
+    DllImportEntry(SystemNative_GetHostEntryForLocalMachine)
     DllImportEntry(SystemNative_FreeHostEntry)
     DllImportEntry(SystemNative_GetNameInfo)
     DllImportEntry(SystemNative_GetDomainName)
