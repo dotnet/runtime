@@ -8494,7 +8494,7 @@ public:
 
     PhaseStatus           optRedundantBranches();
     bool                  optRedundantRelop(BasicBlock* const block);
-    bool                  optRedundantDominatingBranch(BasicBlock* const block);
+    bool                  optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
     bool                  optRedundantBranch(BasicBlock* const block);
     bool                  optJumpThreadDom(BasicBlock* const block,
                                            BasicBlock* const domBlock,
