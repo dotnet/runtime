@@ -228,7 +228,7 @@ public abstract class BlazorWasmTestBase : WasmTemplateTestsBase
         await base.RunForBuildWithDotnetRun(runOptions with {
             ExecuteAfterLoaded = runOptions.ExecuteAfterLoaded ?? _executeAfterLoaded,
             ServerEnvironment = GetServerEnvironment(runOptions.ServerEnvironment),
-            ExtraArgs = IsCoreClrRuntime && !runOptions.ExtraArgs.Contains("--apply-cop-headers", StringComparison.Ordinal)
+            ExtraArgs = !runOptions.ExtraArgs.Contains("--apply-cop-headers", StringComparison.Ordinal)
                 ? runOptions.ExtraArgs + " --apply-cop-headers"
                 : runOptions.ExtraArgs
         });

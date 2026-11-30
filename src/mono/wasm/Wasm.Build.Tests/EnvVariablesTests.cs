@@ -32,8 +32,6 @@ public class EnvVariablesTests : WasmTemplateTestsBase
         {
             ExecuteAfterLoaded = async (_, page) =>
             {
-                if (!IsCoreClrRuntime)
-                    return;
                 Assert.True(await page.EvaluateAsync<bool>("crossOriginIsolated"));
                 var response = await page.APIRequest.GetAsync(page.Url);
                 Assert.Equal("same-origin", response.Headers["cross-origin-opener-policy"]);

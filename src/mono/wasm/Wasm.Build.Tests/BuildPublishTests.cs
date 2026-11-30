@@ -21,22 +21,22 @@ namespace Wasm.Build.Tests
         {
         }
 
-        [ConditionalFact(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+        [Fact]
         [TestCategory("no-workload")]
         public Task SharedMemoryIsAppOwnedAndOptIn() => SharedMemoryIsAppOwnedAndOptInCore(nativeRelink: false);
 
-        [ConditionalFact(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
-        [TestCategory("native"), TestCategory("coreclr"), TestCategory("workload")]
+        [Fact]
+        [TestCategory("native"), TestCategory("workload")]
         public Task SharedMemoryIsAppOwnedAndOptInNativeRelink() => SharedMemoryIsAppOwnedAndOptInCore(nativeRelink: true);
 
-        [ConditionalFact(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+        [Fact]
         [TestCategory("no-workload")]
         public Task DefaultWorkerHosting() => SharedMemoryIsAppOwnedAndOptInCore(nativeRelink: false, useDefault: true);
 
         private async Task SharedMemoryIsAppOwnedAndOptInCore(bool nativeRelink, bool useDefault = false)
         {
             const Configuration Config = Configuration.Debug;
-            ProjectInfo info = CreateWasmTemplateProject(Template.WasmBrowser, Config, aot: false, "shared_opt_in", addFrameworkArg: true,
+            ProjectInfo info = CreateWasmTemplateProject(Template.WasmBrowser, Config, "shared_opt_in", addFrameworkArg: true,
                 extraProperties: "<PublishReadyToRun>true</PublishReadyToRun><WasmFingerprintAssets>true</WasmFingerprintAssets>",
                 extraItems: IsUsingWorkloads ? "" : $"""
                     <PackageReference Include="Microsoft.NET.Runtime.WebAssembly.Sdk"
@@ -157,16 +157,6 @@ namespace Wasm.Build.Tests
         }
 
         [Theory]
-        [BuildAndRun(config: Configuration.Debug, aot: true)]
-        [TestCategory("native"), TestCategory("mono")]
-        public void Wasm_CannotAOT_InDebug(Configuration config, bool aot)
-        {
-            ProjectInfo info = CopyTestAsset(config, aot, TestAsset.WasmBasicTestApp, "no_aot_in_debug");
-            (string _, string buildOutput) = PublishProject(info, config, new PublishOptions(AOT: aot, ExpectSuccess: false));
-            Assert.Contains("AOT is not supported in debug configuration", buildOutput);
-        }
-
-        [Theory]
         [BuildAndRun(config: Configuration.Release)]
         [BuildAndRun(config: Configuration.Debug)]
         public async Task BuildThenPublishNoAOT(Configuration config, bool aot)
@@ -186,6 +176,7 @@ namespace Wasm.Build.Tests
 
         [Theory]
         [BuildAndRun(config: Configuration.Release, aot: true)]
+        // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
         [TestCategory("native"), TestCategory("mono")]
         public async Task BuildThenPublishWithAOT(Configuration config, bool aot)
         {

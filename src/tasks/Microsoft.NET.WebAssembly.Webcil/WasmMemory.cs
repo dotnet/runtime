@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 
 namespace Microsoft.NET.WebAssembly.Webcil;
 
@@ -20,8 +21,12 @@ public static class WasmMemory
         reader.ReadSection(8);
 
         var memoryFlags = new List<int>();
+        int producersStart = -1;
+        int buildIdStart = -1;
+        int buildIdOffset = -1;
         while (!reader.AtEnd)
         {
+            int sectionStart = reader.Position;
             byte section = reader.ReadByte();
             uint length = reader.ReadUInt32();
             Reader payload = reader.ReadSection(length);
@@ -71,6 +76,18 @@ public static class WasmMemory
                 }
                 payload.RequireEnd();
             }
+            else if (section == 0 && !payload.AtEnd)
+            {
+                uint nameLength = payload.ReadUInt32();
+                Reader name = payload.ReadSection(nameLength);
+                if (name.Matches("producers"))
+                    producersStart = sectionStart;
+                else if (reader.AtEnd && name.Matches("build_id") && payload.ReadUInt32() == 32 && payload.Remaining == 32)
+                {
+                    buildIdStart = sectionStart;
+                    buildIdOffset = payload.Position;
+                }
+            }
         }
 
         if (memoryFlags.Count != 1)
@@ -78,7 +95,28 @@ public static class WasmMemory
 
         byte[] result = (byte[])image.Clone();
         result[memoryFlags[0]] |= 2;
+        if (buildIdOffset >= 0 && result[memoryFlags[0]] != image[memoryFlags[0]])
+            UpdateContentBuildId(image, result, producersStart, buildIdStart, buildIdOffset);
         return result;
+    }
+
+    private static void UpdateContentBuildId(byte[] image, byte[] result, int producersStart, int buildIdStart, int buildIdOffset)
+    {
+        using SHA256 sha = SHA256.Create();
+        // Crossgen2 hashes the module before producers; wasm-opt post-processing hashes through producers.
+        // Leave linker IDs and payload-only IDs unchanged.
+        if (producersStart >= 0 && HasBuildId(sha.ComputeHash(image, 0, producersStart)))
+            sha.ComputeHash(result, 0, producersStart).CopyTo(result, buildIdOffset);
+        else if (HasBuildId(sha.ComputeHash(image, 0, buildIdStart)))
+            sha.ComputeHash(result, 0, buildIdStart).CopyTo(result, buildIdOffset);
+
+        bool HasBuildId(byte[] hash)
+        {
+            for (int i = 0; i < hash.Length; i++)
+                if (hash[i] != image[buildIdOffset + i])
+                    return false;
+            return true;
+        }
     }
 
     private sealed class Reader
@@ -87,6 +125,7 @@ public static class WasmMemory
         private readonly int _end;
         public int Position { get; private set; }
         public bool AtEnd => Position == _end;
+        public int Remaining => _end - Position;
 
         public Reader(byte[] image) : this(image, 0, image.Length) { }
 
@@ -132,6 +171,16 @@ public static class WasmMemory
         }
 
         public void SkipName() => ReadSection(ReadUInt32());
+
+        public bool Matches(string name)
+        {
+            if (Remaining != name.Length)
+                return false;
+            for (int i = 0; i < name.Length; i++)
+                if (_image[Position + i] != name[i])
+                    return false;
+            return true;
+        }
 
         public void RequireEnd()
         {

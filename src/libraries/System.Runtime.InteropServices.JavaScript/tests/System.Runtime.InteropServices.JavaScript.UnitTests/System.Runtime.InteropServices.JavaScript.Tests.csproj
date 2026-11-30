@@ -36,11 +36,6 @@
   <PropertyGroup Condition="'$(WasmTestWithWorker)' != ''">
     <WasmRunInWorker>$(WasmTestWithWorker)</WasmRunInWorker>
   </PropertyGroup>
-  <Target Name="ValidateWorkerInteropTests" BeforeTargets="PrepareForBuild"
-          Condition="'$(WasmTestWithWorker)' == 'true'">
-    <Error Condition="'$(RuntimeFlavor)' != 'CoreCLR'"
-           Text="WasmTestWithWorker currently requires CoreCLR." />
-  </Target>
 
   <!-- Make debugging easier -->
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
