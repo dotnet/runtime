@@ -13,3 +13,10 @@ dispatch, incomplete initialization, and other missing lifetime proofs are repor
 verification mode. Validation-only calls may rely on a delegate's declared readonly parameters;
 full verification additionally requires a proof that cannot be bypassed by reflection or unverified
 delegate construction.
+
+Full verification accepts unresolved virtual and interface calls with no byref or lifetime-bearing
+actual inputs, including the receiver: their results cannot refer to the caller's stack. This does
+not include delegate calls, whose binding rules can weaken readonly return signatures.
+The same caveat applies to writable-byref interface returns: a delegate's runtime `Invoke` can
+implement an interface method. Those calls still need a fixed target; readonly byref returns
+carrying the required signature modifier can use the input-free rule.

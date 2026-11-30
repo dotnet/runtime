@@ -899,12 +899,39 @@ namespace Internal.IL
             return target?.OwningType.IsValueType == true ? target : null;
         }
 
+        static bool HasLifetimeInputs(StackValue[] arguments)
+        {
+            foreach (StackValue argument in arguments)
+            {
+                if (argument.Kind == StackValueKind.ByRef || HasLifetimeContents(argument.Type))
+                    return true;
+            }
+            return false;
+        }
+
         StackValue ApplyCallLifetimes(MethodDesc method, StackValue[] arguments, TypeDesc resultType,
             bool exactTarget, bool needsLifetimeContract)
         {
             StackValue result = StackValue.CreateFromType(resultType);
             if (arguments is null)
                 return result;
+
+            if (needsLifetimeContract && !exactTarget && method.IsVirtual &&
+                !method.OwningType.IsDelegate && !HasLifetimeInputs(arguments) &&
+                (!method.OwningType.IsInterface || result.Kind != StackValueKind.ByRef ||
+                    HasReadOnlySignatureModifier(method.Signature, 0)))
+            {
+                // GC references and scalars cannot expose the caller's stack. III.1.7.7.1
+                // prevents a boxed implementation from escaping this through a scoped
+                // declaration; an unscoped box must retain heap lifetime if this escapes.
+                // https://github.com/dotnet/runtime/blob/39af09b99dce41f861f8e5bc8fd86533f40409ea/docs/design/specs/Ecma-335-Augments.md#iii1771-version-11-and-above-escaping-this-from-value-type-instance-methods
+                // Invoke can implement an interface method. Delegate binding can weaken
+                // readonly returns, so a writable byref interface result still needs proof.
+                if (result.Kind == StackValueKind.ByRef && HasReadOnlySignatureModifier(method.Signature, 0))
+                    result.SetIsReadOnly();
+                return result.WithLifetime(LifetimeScope.Global, LifetimeScope.Global, target: -1,
+                    capacity: LifetimeScope.Global);
+            }
 
             LifetimeContract contract = GetLifetimeContract(method);
             if (result.Kind == StackValueKind.ByRef && contract.ReadOnlyReturn)

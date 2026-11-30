@@ -468,6 +468,92 @@
     }
 }
 
+.class interface public abstract auto ansi INoInputsBuffer
+{
+    .method public hidebysig newslot abstract virtual instance valuetype [System.Runtime]System.Span`1<int32> GetSpan(int32 length) cil managed {}
+    .method public hidebysig newslot abstract virtual instance valuetype [System.Runtime]System.Span`1<int32> WithReference(int32& input) cil managed {}
+    .method public hidebysig newslot abstract virtual instance valuetype [System.Runtime]System.Span`1<int32> WithSpan(valuetype [System.Runtime]System.Span`1<int32> input) cil managed {}
+    .method public hidebysig newslot abstract virtual instance valuetype [System.Runtime]System.Span`1<int32> WithGeneric<byreflike T>(!!T input) cil managed {}
+    .method public hidebysig newslot abstract virtual instance valuetype [System.Runtime]System.Span`1<!!T> Generic<T>() cil managed {}
+    .method public hidebysig newslot abstract virtual instance object& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) ReadOnlyReference() cil managed {}
+    .method public hidebysig newslot virtual instance valuetype [System.Runtime]System.Span`1<int32> DefaultSpan() cil managed
+    {
+        .locals init (valuetype [System.Runtime]System.Span`1<int32> result)
+        ldloc.0
+        ret
+    }
+}
+
+.class public abstract auto ansi NoInputsPreamble extends [System.Runtime]System.Object
+{
+    .method public hidebysig newslot specialname abstract virtual instance valuetype [System.Runtime]System.ReadOnlySpan`1<uint8> get_Preamble() cil managed {}
+    .property instance valuetype [System.Runtime]System.ReadOnlySpan`1<uint8> Preamble()
+    {
+        .get instance valuetype [System.Runtime]System.ReadOnlySpan`1<uint8> NoInputsPreamble::get_Preamble()
+    }
+    .method public hidebysig newslot abstract virtual instance int32& Reference() cil managed {}
+    .method public hidebysig newslot abstract virtual instance valuetype RefCarrier& Carrier() cil managed {}
+    .method public hidebysig newslot abstract virtual instance object& AttributeReference() cil managed
+    {
+        .param [0]
+        .custom instance void [System.Runtime]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor() = ( 01 00 00 00 )
+    }
+    .method public hidebysig newslot abstract virtual instance object& InvalidContract() cil managed
+    {
+        .param [0]
+        .custom instance void [System.Runtime]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor() = ( 01 00 01 00 )
+    }
+}
+
+.class public auto ansi sealed NoInputsSpanDelegate extends [System.Runtime]System.MulticastDelegate
+{
+    .method public hidebysig specialname rtspecialname instance void .ctor(object target, native int fn) runtime managed {}
+    .method public hidebysig newslot virtual instance valuetype [System.Runtime]System.Span`1<int32> Invoke() runtime managed {}
+}
+
+.class public auto ansi sealed NoInputsReferenceDelegate extends [System.Runtime]System.MulticastDelegate
+{
+    .method public hidebysig specialname rtspecialname instance void .ctor(object target, native int fn) runtime managed {}
+    .method public hidebysig newslot virtual instance object& Invoke() runtime managed {}
+}
+
+.class interface public abstract auto ansi INoInputsDelegateReference
+{
+    .method public hidebysig newslot abstract virtual instance object& Reference() cil managed {}
+}
+
+.class interface public abstract auto ansi INoInputsUnscopedReference
+{
+    .method public hidebysig newslot abstract virtual instance int32& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) Reference() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+    }
+}
+
+.class public sequential ansi sealed beforefieldinit NoInputsUnscopedValue
+        extends [System.Runtime]System.ValueType implements INoInputsUnscopedReference
+{
+    .field public int32 Value
+    .method public hidebysig newslot virtual final instance int32& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) Reference() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda int32 NoInputsUnscopedValue::Value
+        ret
+    }
+    .method public hidebysig instance int32& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) 'special.NoInputsUnscopedImplementation.Reference_Valid'() cil managed { ret }
+}
+
+.class public auto ansi sealed NoInputsInterfaceDelegate extends [System.Runtime]System.MulticastDelegate
+        implements INoInputsDelegateReference
+{
+    .method public hidebysig specialname rtspecialname instance void .ctor(object target, native int fn) runtime managed {}
+    .method public hidebysig newslot virtual instance object& Invoke() runtime managed
+    {
+        .override method instance object& INoInputsDelegateReference::Reference()
+    }
+}
+
 .class interface public abstract auto ansi ITypedReferenceConsumer
 {
     .method public hidebysig newslot abstract virtual instance void Consume(typedref input) cil managed {}
@@ -1005,6 +1091,179 @@
         ret
     }
 
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.NoInputsInterface_Valid(class INoInputsBuffer target) cil managed
+    {
+        ldarg.0
+        ldc.i4.1
+        callvirt instance valuetype [System.Runtime]System.Span`1<int32> INoInputsBuffer::GetSpan(int32)
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.ReadOnlySpan`1<uint8> Return.NoInputsPreamble_Valid(class NoInputsPreamble target) cil managed
+    {
+        ldarg.0
+        callvirt instance valuetype [System.Runtime]System.ReadOnlySpan`1<uint8> NoInputsPreamble::get_Preamble()
+        ret
+    }
+
+    .method public hidebysig static int32& Return.NoInputsByRef_Valid(class NoInputsPreamble target) cil managed
+    {
+        ldarg.0
+        callvirt instance int32& NoInputsPreamble::Reference()
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.NoInputsDefaultInterface_Valid(class INoInputsBuffer target) cil managed
+    {
+        ldarg.0
+        callvirt instance valuetype [System.Runtime]System.Span`1<int32> INoInputsBuffer::DefaultSpan()
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<!!T> Return.NoInputsGenericVirtual_Valid<T>(class INoInputsBuffer target) cil managed
+    {
+        ldarg.0
+        callvirt instance valuetype [System.Runtime]System.Span`1<!!T> INoInputsBuffer::Generic<!!T>()
+        ret
+    }
+
+    .method public hidebysig static int32& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) Return.NoInputsUnscopedBox_Valid() cil managed
+    {
+        .locals init (valuetype NoInputsUnscopedValue local)
+        ldloc.0
+        box NoInputsUnscopedValue
+        callvirt instance int32& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) INoInputsUnscopedReference::Reference()
+        ret
+    }
+
+    .method public hidebysig static valuetype RefCarrier& Return.NoInputsByRefContents_Valid(class NoInputsPreamble target) cil managed
+    {
+        .locals init (int32 local, valuetype RefCarrier carrier)
+        ldloca.s carrier
+        ldloca.s local
+        stfld int32& RefCarrier::Item
+        ldarg.0
+        callvirt instance valuetype RefCarrier& NoInputsPreamble::Carrier()
+        ret
+    }
+
+    .method public hidebysig static object& Return.NoInputsInvalidContract_Valid(class NoInputsPreamble target) cil managed
+    {
+        ldarg.0
+        callvirt instance object& NoInputsPreamble::InvalidContract()
+        ret
+    }
+
+    .method public hidebysig static void Return.NoInputsAttributeReturnWritable_Valid(class NoInputsPreamble target) cil managed
+    {
+        ldarg.0
+        callvirt instance object& NoInputsPreamble::AttributeReference()
+        ldnull
+        stind.ref
+        ret
+    }
+
+    .method public hidebysig static object& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) Return.NoInputsReadOnlyReturn_Valid(class INoInputsBuffer target) cil managed
+    {
+        ldarg.0
+        callvirt instance object& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) INoInputsBuffer::ReadOnlyReference()
+        ret
+    }
+
+    .method public hidebysig static void Return.NoInputsReadOnlyWrite_Invalid_ReadOnlyIllegalWrite(class INoInputsBuffer target) cil managed
+    {
+        ldarg.0
+        callvirt instance object& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) INoInputsBuffer::ReadOnlyReference()
+        ldnull
+        stind.ref
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.NoInputsReferenceArgument_Invalid_Unverifiable_Validation_Valid(class INoInputsBuffer target, int32& input) cil managed
+    {
+        ldarg.0
+        ldarg.1
+        callvirt instance valuetype [System.Runtime]System.Span`1<int32> INoInputsBuffer::WithReference(int32&)
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.NoInputsSpanArgument_Invalid_Unverifiable_Validation_Valid(class INoInputsBuffer target, valuetype [System.Runtime]System.Span`1<int32> input) cil managed
+    {
+        ldarg.0
+        ldarg.1
+        callvirt instance valuetype [System.Runtime]System.Span`1<int32> INoInputsBuffer::WithSpan(valuetype [System.Runtime]System.Span`1<int32>)
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.NoInputsGenericArgument_Invalid_Unverifiable_Validation_Valid<byreflike T>(class INoInputsBuffer target, !!T input) cil managed
+    {
+        ldarg.0
+        ldarg.1
+        callvirt instance valuetype [System.Runtime]System.Span`1<int32> INoInputsBuffer::WithGeneric<!!T>(!!0)
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.NoInputsConstrainedReceiver_Invalid_Unverifiable_Validation_Valid<(INoInputsBuffer) T>(!!T& target) cil managed
+    {
+        ldarg.0
+        ldc.i4.1
+        constrained. !!T
+        callvirt instance valuetype [System.Runtime]System.Span`1<int32> INoInputsBuffer::GetSpan(int32)
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.NoInputsDelegate_Invalid_Unverifiable_Validation_Valid(class NoInputsSpanDelegate target) cil managed
+    {
+        ldarg.0
+        callvirt instance valuetype [System.Runtime]System.Span`1<int32> NoInputsSpanDelegate::Invoke()
+        ret
+    }
+
+    .method public hidebysig static object& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) NoInputsReadOnlyTarget() cil managed
+    {
+        .locals init (object[] input)
+        ldc.i4.1
+        newarr [System.Runtime]System.String
+        stloc.0
+        ldloc.0
+        ldc.i4.0
+        readonly.
+        ldelema [System.Runtime]System.Object
+        ret
+    }
+
+    .method public hidebysig static object& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) 'special.NoInputsReadonlyTarget.NoInputsReadOnlyTarget_Valid'() cil managed { ret }
+
+    .method public hidebysig static void Return.NoInputsDelegateReadonlyReturn_Invalid_Unverifiable_Validation_Valid() cil managed
+    {
+        ldtoken NoInputsReferenceDelegate
+        call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
+        ldtoken ReturnTestsType
+        call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
+        ldstr "NoInputsReadOnlyTarget"
+        call class [System.Runtime]System.Delegate [System.Runtime]System.Delegate::CreateDelegate(class [System.Runtime]System.Type, class [System.Runtime]System.Type, string)
+        castclass NoInputsReferenceDelegate
+        callvirt instance object& NoInputsReferenceDelegate::Invoke()
+        newobj instance void [System.Runtime]System.Object::.ctor()
+        stind.ref
+        ret
+    }
+
+    .method public hidebysig static void Return.NoInputsInterfaceDelegateReadonlyReturn_Invalid_Unverifiable_Validation_Valid() cil managed
+    {
+        ldtoken NoInputsInterfaceDelegate
+        call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
+        ldtoken ReturnTestsType
+        call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
+        ldstr "NoInputsReadOnlyTarget"
+        call class [System.Runtime]System.Delegate [System.Runtime]System.Delegate::CreateDelegate(class [System.Runtime]System.Type, class [System.Runtime]System.Type, string)
+        castclass INoInputsDelegateReference
+        callvirt instance object& INoInputsDelegateReference::Reference()
+        newobj instance void [System.Runtime]System.Object::.ctor()
+        stind.ref
+        ret
+    }
+
     .method public hidebysig static int32& Return.ValidationSplitUnknownReturn_Invalid_ReturnPtrToStack_Validation_Valid(typedref input) cil managed
     {
         ldarg.0
@@ -1012,7 +1271,7 @@
         ret
     }
 
-    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.ValidationSplitDispatch_Invalid_Unverifiable_Validation_Valid(class Round776WriterBase writer) cil managed
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.ValidationSplitDispatch_Valid(class Round776WriterBase writer) cil managed
     {
         ldarg.0
         callvirt instance valuetype [System.Runtime]System.Span`1<int32> Round776WriterBase::GetSpan()
@@ -1046,7 +1305,7 @@
         ret
     }
 
-    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.Round776BaseDeclaredVirtual_Invalid_Unverifiable_Validation_Valid(class Round776SealedWriter writer) cil managed
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.Round776BaseDeclaredVirtual_Valid(class Round776SealedWriter writer) cil managed
     {
         ldarg.0
         callvirt instance valuetype [System.Runtime]System.Span`1<int32> Round776WriterBase::GetSpan()
