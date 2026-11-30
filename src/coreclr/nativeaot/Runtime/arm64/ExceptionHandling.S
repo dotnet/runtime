@@ -23,7 +23,6 @@
             stp x3, x1, [sp]   // x3 is the SP and x1 is the IP of the fault site
         .else
             PROLOG_STACK_ALLOC 0x50
-            .cfi_adjust_cfa_offset 0x50
             stp x3, lr, [sp]   // x3 is the SP and lr is the IP of the fault site
         .endif
         stp d8, d9, [sp, #0x10]
@@ -39,7 +38,7 @@
         PROLOG_SAVE_REG_PAIR x27, x28, 0x60
         // } end PAL_LIMITED_CONTEXT
 
-        PROLOG_STACK_ALLOC STACKSIZEOF_ExInfo
+        sub sp, sp, STACKSIZEOF_ExInfo
     .endm
 
 #define rsp_offsetof_ExInfo  0

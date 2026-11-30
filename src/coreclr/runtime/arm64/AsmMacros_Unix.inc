@@ -130,6 +130,7 @@ C_FUNC(\Name):
 
 .macro PROLOG_STACK_ALLOC Size
         sub sp, sp, \Size
+        .cfi_adjust_cfa_offset \Size
 .endm
 
 .macro EPILOG_STACK_FREE Size
@@ -396,7 +397,7 @@ C_FUNC(\Name):
         PROLOG_SAVE_REG_PAIR   x27, x28, 80
 
         // Allocate space for the rest of the frame
-        PROLOG_STACK_ALLOC  __PWTB_StackAlloc
+        sub sp, sp, __PWTB_StackAlloc
 
         .if (\SaveGPArgs == 1)
                 // Spill argument registers.

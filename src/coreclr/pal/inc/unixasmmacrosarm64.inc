@@ -87,7 +87,7 @@
         PROLOG_SAVE_REG_PAIR   x27, x28, 80
 
         // Allocate space for FloatArgumentRegisters (128) + FP callee-saved (64) = 192 bytes
-        PROLOG_STACK_ALLOC 192
+        sub sp, sp, 192
 
         // Save argument registers (x8, x0-x7) at offset 296 from sp (192 + 104)
         SAVE_ARGUMENT_REGISTERS sp, 296

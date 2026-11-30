@@ -191,7 +191,7 @@ GenerateRedirectedHandledJITCaseStub GCStress
         //
 
         PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -16
-        PROLOG_STACK_ALLOC  FaultingExceptionFrame_StackAlloc
+        sub sp, sp, FaultingExceptionFrame_StackAlloc
 
         // At this point, the stack maybe misaligned if the thread abort was asynchronously
         // triggered in the prolog or epilog of the managed method. For such a case, we must
