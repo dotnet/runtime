@@ -399,7 +399,6 @@ namespace ILLink.Shared.TrimAnalysis
 #endif
                     break;
 
-
                 //
                 // System.Type
                 //
