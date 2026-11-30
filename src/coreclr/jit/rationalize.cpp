@@ -374,7 +374,7 @@ void Rationalizer::RewriteHWIntrinsicAsUserCall(GenTree**             use,
         }
 #endif // TARGET_XARCH
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
         case NI_Vector_CreateGeometricSequence:
         {
             assert(operandCount == 2);
@@ -410,7 +410,7 @@ void Rationalizer::RewriteHWIntrinsicAsUserCall(GenTree**             use,
             }
             break;
         }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
         case NI_Vector_Shuffle:
         case NI_Vector_ShuffleNative:
@@ -2836,7 +2836,7 @@ void Rationalizer::RewriteParameterField(BasicBlock* block, GenTreeLclFld* fld)
         // width is shorter, because various places in the JIT will type
         // accesses larger to generate smaller code.
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         var_types fullWidthType = genActualType(regSegment->GetRegisterType());
 #else
         var_types fullWidthType = TYP_I_IMPL;
