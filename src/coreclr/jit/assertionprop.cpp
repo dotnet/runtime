@@ -3478,6 +3478,50 @@ GenTree* Compiler::optVNBasedFoldConstExpr(BasicBlock* block, GenTree* parent, G
 }
 
 //------------------------------------------------------------------------------
+// lclHasSingleSsaStoreDef: Checks if a local in SSA has exactly one store definition
+//
+// Arguments:
+//    varDsc - the local's descriptor
+//
+// Returns:
+//    True if exactly one SSA definition has a defining store node
+//
+static bool lclHasSingleSsaStoreDef(LclVarDsc* varDsc)
+{
+    unsigned storeDefs = 0;
+    for (unsigned i = 0; i < varDsc->lvPerSsaData.GetCount(); i++)
+    {
+        if (varDsc->lvPerSsaData.GetSsaDefByIndex(i)->GetDefNode() != nullptr)
+        {
+            storeDefs++;
+        }
+    }
+    return storeDefs == 1;
+}
+
+//------------------------------------------------------------------------------
+// isCheapIntegralConstant: Estimate the cost of substituting an integer constant
+//
+// Arguments:
+//    value - the constant's value
+//
+// Returns:
+//    True if the value is cheap enough on this target to replace a register read.
+//
+static bool isCheapIntegralConstant(ssize_t value)
+{
+#if defined(TARGET_ARM64)
+    return emitter::emitIns_valid_imm_for_add(value, EA_8BYTE) || emitter::emitIns_valid_imm_for_mov(value, EA_8BYTE);
+#elif defined(TARGET_AMD64)
+    return GenTreeIntConCommon::FitsInI32(value);
+#elif defined(TARGET_X86)
+    return true;
+#else
+    return (value >= -0x10000) && (value <= 0xFFFF);
+#endif
+}
+
+//------------------------------------------------------------------------------
 // optIsProfitableToSubstitute: Checks if value worth substituting to dest
 //
 // Arguments:
@@ -3508,6 +3552,18 @@ bool Compiler::optIsProfitableToSubstitute(GenTree* dest, BasicBlock* destBlock,
     }
 
     const GenTreeLclVar* lcl = dest->AsLclVar();
+
+    // A reused local with multiple stores may stay in a register after this use is folded.
+    // Keep the register read if substituting the constant would materialize it again at greater cost.
+    LclVarDsc* const lclDsc = lvaGetDesc(lcl);
+    if (lclDsc->lvIsCSE && !lclDsc->lvDoNotEnregister && !lclDsc->lvHasLdAddrOp && !lclHasSingleSsaStoreDef(lclDsc))
+    {
+        gtPrepareCost(value);
+        if (value->IsIconHandle() || (value->GetCostEx() > 1) || (value->GetCostSz() > 4))
+        {
+            return false;
+        }
+    }
 
     if (value->IsCnsVec())
     {
@@ -3614,9 +3670,20 @@ GenTree* Compiler::optConstantAssertionProp(const AssertionDsc&  curAssertion,
 
     if (lclNumIsCSE(lclNum))
     {
+        // Propagation can eliminate a single-store local or save a load from a stack local.
+        // For other reused locals, compare the cost of the immediate with a register read.
+        LclVarDsc* const varDsc     = lvaGetDesc(lclNum);
+        bool             cheapConst = false;
+        if ((curAssertion.GetOp2().GetKind() == O2K_CONST_INT) && !curAssertion.GetOp2().HasIconFlag())
+        {
+            cheapConst = isCheapIntegralConstant((ssize_t)curAssertion.GetOp2().GetIntConstant());
+        }
+        const bool reuseAllows = varDsc->lvIsCSEReuse && (cheapConst || varDsc->lvDoNotEnregister ||
+                                                          varDsc->lvHasLdAddrOp || lclHasSingleSsaStoreDef(varDsc));
+
         // Ignore the CSE flag in Global Assertion Prop for checked bound as those usually
         // unlock more opportunities for BCE.
-        if (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree)))
+        if (!reuseAllows && (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree))))
         {
             return nullptr;
         }
@@ -6687,12 +6754,15 @@ Compiler::fgWalkResult Compiler::optVNBasedFoldCurStmt(BasicBlock* block,
 
         case GT_LCL_VAR:
         case GT_LCL_FLD:
-            // Let's not conflict with CSE (to save the movw/movt).
-            if (lclNumIsCSE(tree->AsLclVarCommon()->GetLclNum()))
+        {
+            // Preserve fresh CSE temps. For reused locals, optIsProfitableToSubstitute checks the replacement cost.
+            LclVarDsc* const lclDsc = lvaGetDesc(tree->AsLclVarCommon()->GetLclNum());
+            if (lclDsc->lvIsCSE && !lclDsc->lvIsCSEReuse)
             {
                 return WALK_CONTINUE;
             }
             break;
+        }
 
         case GT_CALL:
             // The checks aren't for correctness, but to avoid unnecessary work.
