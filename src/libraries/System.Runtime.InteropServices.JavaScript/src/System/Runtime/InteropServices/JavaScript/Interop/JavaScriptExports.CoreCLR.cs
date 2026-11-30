@@ -27,7 +27,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 // when we arrive here, we are on the thread which owns the proxies or on IO thread
                 var ctx = argException.ToManagedContext;
-                ctx.ReleaseJSOwnedObjectByGCHandle(arg1.slot.GCHandle);
+                ctx.ReleaseJSOwnedObjectByGCHandle(arg1.slot.Value.Handle.Value);
             }
             catch (Exception ex)
             {
@@ -47,7 +47,7 @@ namespace System.Runtime.InteropServices.JavaScript
             // arg_4 set by JS caller when there are arguments
             try
             {
-                GCHandle callback_gc_handle = (GCHandle)arg1.slot.GCHandle;
+                GCHandle callback_gc_handle = (GCHandle)arg1.slot.Value.Handle.Value;
                 if (callback_gc_handle.Target is JSHostImplementation.ToManagedCallback callback)
                 {
                     // arg_2, arg_3, arg_4, argResult are processed by the callback
@@ -78,11 +78,11 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 // when we arrive here, we are on the thread which owns the proxies or on IO thread
                 var ctx = argException.ToManagedContext;
-                var holder = ctx.GetPromiseHolder(arg1.slot.GCHandle);
+                var holder = ctx.GetPromiseHolder(arg1.slot.Value.Handle.Value);
                 JSHostImplementation.ToManagedCallback callback;
 
                 callback = holder.Callback!;
-                ctx.ReleasePromiseHolder(arg1.slot.GCHandle);
+                ctx.ReleasePromiseHolder(arg1.slot.Value.Handle.Value);
 
                 // arg_2, arg_3 are processed by the callback
                 // JSProxyContext.PopOperation() is called by the callback
@@ -106,7 +106,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 // when we arrive here, we are on the thread which owns the proxies
                 argException.AssertCurrentThreadContext();
 
-                GCHandle exception_gc_handle = (GCHandle)arg1.slot.GCHandle;
+                GCHandle exception_gc_handle = (GCHandle)arg1.slot.Value.Handle.Value;
                 if (exception_gc_handle.Target is Exception exception)
                 {
                     argResult.ToJS(exception.StackTrace);

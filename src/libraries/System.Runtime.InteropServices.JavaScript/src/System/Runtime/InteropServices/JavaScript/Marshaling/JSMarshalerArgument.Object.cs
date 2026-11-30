@@ -29,7 +29,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             else if (slot.Kind == MarshalerKind.Object)
             {
-                value = ((GCHandle)slot.GCHandle).Target;
+                value = ((GCHandle)slot.Value.Handle.Value).Target;
             }
             else if (slot.Kind == MarshalerKind.Boolean)
             {
@@ -337,7 +337,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 slot.Kind = MarshalerKind.Object;
                 var ctx = ToJSContext;
-                slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(value);
+                slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(value);
             }
         }
 
@@ -358,7 +358,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             value = new object?[slot.Length];
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.IntPtrValue;
+            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.Value.IntPtrValue;
             for (int i = 0; i < slot.Length; i++)
             {
                 ref JSMarshalerArgument arg = ref payload[i];
@@ -367,9 +367,9 @@ namespace System.Runtime.InteropServices.JavaScript
                 value[i] = val;
             }
 #if !ENABLE_JS_INTEROP_BY_VALUE
-            Interop.Runtime.DeregisterGCRoot(slot.IntPtrValue);
+            Interop.Runtime.DeregisterGCRoot(slot.Value.IntPtrValue);
 #endif
-            NativeMemory.Free((void*)slot.IntPtrValue);
+            NativeMemory.Free((void*)slot.Value.IntPtrValue);
         }
 
         /// <summary>
@@ -388,7 +388,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             slot.Length = value.Length;
-            int bytes = value.Length * sizeof(JSMarshalerArgument);
+            int bytes = checked(value.Length * sizeof(JSMarshalerArgument));
             slot.Kind = MarshalerKind.Array;
             JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
             Unsafe.InitBlock(payload, 0, (uint)bytes);
@@ -403,7 +403,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value[i] = val;
             }
             slot.ElementKind = MarshalerKind.Object;
-            slot.IntPtrValue = (IntPtr)payload;
+            slot.Value.IntPtrValue = (IntPtr)payload;
         }
     }
 }
