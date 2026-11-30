@@ -2112,7 +2112,7 @@ namespace Internal.IL
                     {
                         LifetimeContract contract = GetLifetimeContract(_method);
                         if (_lifetimeContract is null && contract.ReadOnlyReturn)
-                            LifetimeCheck(contract.Valid);
+                            LifetimeUnverifiable(contract.Valid);
                         if (contract.ReadOnlyReturn)
                             declared.SetIsReadOnly();
                     }
@@ -2120,10 +2120,10 @@ namespace Internal.IL
 
                     if (HasLifetime(expectedReturnType))
                     {
-                        LifetimeCheck(!IsRestrictedLifetimeType(expectedReturnType) &&
-                            ValueLifetime(actualReturnType) >= LifetimeScope.ReturnOnly &&
-                            (!expectedReturnType.IsByRef || ReadLifetime(actualReturnType) >= LifetimeScope.ReturnOnly),
-                            VerifierError.ReturnPtrToStack);
+                        LifetimeUnverifiable(!IsRestrictedLifetimeType(expectedReturnType), VerifierError.ReturnPtrToStack);
+                        CheckLifetimeEscape(ValueLifetime(actualReturnType), LifetimeScope.ReturnOnly, VerifierError.ReturnPtrToStack);
+                        if (expectedReturnType.IsByRef)
+                            CheckLifetimeEscape(ReadLifetime(actualReturnType), LifetimeScope.ReturnOnly, VerifierError.ReturnPtrToStack);
                     }
                 }
             }
@@ -2424,7 +2424,7 @@ namespace Internal.IL
             Check(_method.OwningType.CanAccess(field, instance), VerifierError.FieldAccess);
 
             if (HasLifetime(field.FieldType))
-                LifetimeCheck(contentsScope != LifetimeScope.Unknown);
+                LifetimeUnverifiable(contentsScope != LifetimeScope.Unknown);
             StackValue value = StackValue.CreateFromType(field.FieldType).WithLifetime(contentsScope);
             if (IsReadOnlyLifetimeField(field))
                 value.SetIsReadOnly();
@@ -2435,7 +2435,7 @@ namespace Internal.IL
         {
             var field = ResolveFieldToken(token);
             CheckLifetimeField(field);
-            LifetimeCheck(!field.FieldType.IsByRef);
+            LifetimeInvalid(!field.FieldType.IsByRef);
             bool isPermanentHome = false;
             StackValue lifetimeAddress = StackValue.CreateByRef(field.FieldType)
                 .WithLifetime(LifetimeScope.Global, capacity: LifetimeScope.Global);
@@ -2582,7 +2582,7 @@ namespace Internal.IL
             }
             LifetimeScope contents = ReadLifetime(address);
             if (HasLifetime(type))
-                LifetimeCheck(contents != LifetimeScope.Unknown);
+                LifetimeUnverifiable(contents != LifetimeScope.Unknown);
             Push(StackValue.CreateFromType(type).WithLifetime(contents));
         }
 
@@ -2657,8 +2657,9 @@ namespace Internal.IL
 
             var targetType = StackValue.CreateFromType(type);
 
-            Check(!IsByRefLike(targetType) ||
-                type is GenericParameterDesc && IsSupportedGenericBox(type), VerifierError.BoxByRef, targetType);
+            if (!ValidationOnly || type is not GenericParameterDesc)
+                Check(!IsByRefLike(targetType) ||
+                    type is GenericParameterDesc && IsSupportedGenericBox(type), VerifierError.BoxByRef, targetType);
 
             Check(type.IsPrimitive || targetType.Kind == StackValueKind.ObjRef ||
                 type.IsGenericParameter || type.IsValueType, VerifierError.ExpectedValClassObjRefVariable);
@@ -3226,7 +3227,7 @@ namespace Internal.IL
 
             // Only tracked value cells can be invalidated after a callee writes through the typed reference.
             if (HasLifetimeContents(type))
-                LifetimeCheck(ptr.LifetimeTarget > 0 && ptr.LifetimeTarget - 1 < _variableCount);
+                LifetimeUnverifiable(ptr.LifetimeTarget > 0 && ptr.LifetimeTarget - 1 < _variableCount);
 
             Push(StackValue.CreateValueType(GetWellKnownType(WellKnownType.TypedReference)));
         }

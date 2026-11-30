@@ -18,7 +18,7 @@
 .class public auto ansi beforefieldinit CalliTests
         extends [System.Runtime]System.Object
 {
-    .method public hidebysig static void Lifetime.Round776ExternalSetterPartial_Invalid_Unverifiable.Unverifiable.Unverifiable([out] valuetype [ReturnTests]FollowupSetterCarrier& output, valuetype [ReturnTests]RefCarrier input) cil managed
+    .method public hidebysig static void Lifetime.Round776ExternalSetterPartial_Invalid_Unverifiable.Unverifiable.Unverifiable_Validation_Valid([out] valuetype [ReturnTests]FollowupSetterCarrier& output, valuetype [ReturnTests]RefCarrier input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -180,14 +180,14 @@
         ret
     }
 
-    .method public hidebysig static int32& Calli.ByRefReturn_Invalid_Unverifiable.ReturnPtrToStack_Validation_ReturnPtrToStack(method int32& *() f) cil managed
+    .method public hidebysig static int32& Calli.ByRefReturn_Invalid_Unverifiable.ReturnPtrToStack_Validation_Valid(method int32& *() f) cil managed
     {
         ldarg.0
         calli int32&()
         ret
     }
 
-    .method public hidebysig static valuetype [ReturnTests]RefCarrier Calli.UnknownMutation_Invalid_Unverifiable.ReturnPtrToStack_Validation_ReturnPtrToStack() cil managed
+    .method public hidebysig static valuetype [ReturnTests]RefCarrier Calli.UnknownMutation_Invalid_Unverifiable.ReturnPtrToStack_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype [ReturnTests]RefCarrier)
         ldloca.s 1

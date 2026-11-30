@@ -9,7 +9,7 @@
 
 .class public auto ansi RefSafetyRulesDuplicateType extends [System.Runtime]System.Object
 {
-    .method public hidebysig static int32& DuplicateVersion_Invalid_ReturnPtrToStack(int32& input) cil managed
+    .method public hidebysig static int32& DuplicateVersion_Invalid_ReturnPtrToStack_Validation_Valid(int32& input) cil managed
     {
         ldarg.0
         ret
@@ -29,7 +29,7 @@
         ret
     }
 
-    .method public hidebysig static void DuplicateVersionOutputMissing_Invalid_Unverifiable([out] valuetype DuplicateCarrier& output) cil managed
+    .method public hidebysig static void DuplicateVersionOutputMissing_Invalid_Unverifiable_Validation_Valid([out] valuetype DuplicateCarrier& output) cil managed
     {
         ret
     }
@@ -41,7 +41,7 @@
         ret
     }
 
-    .method public hidebysig static void DuplicateVersionCapture_Invalid_Unverifiable(valuetype DuplicateCarrier& output, int32& input) cil managed
+    .method public hidebysig static void DuplicateVersionCapture_Invalid_Unverifiable_Validation_Valid(valuetype DuplicateCarrier& output, int32& input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -49,7 +49,7 @@
         ret
     }
 
-    .method public hidebysig static int32& DuplicateVersionContents_Invalid_Unverifiable.ReturnPtrToStack(valuetype DuplicateCarrier input) cil managed
+    .method public hidebysig static int32& DuplicateVersionContents_Invalid_Unverifiable.ReturnPtrToStack_Validation_Valid(valuetype DuplicateCarrier input) cil managed
     {
         ldarg.0
         ldfld int32& DuplicateCarrier::Item

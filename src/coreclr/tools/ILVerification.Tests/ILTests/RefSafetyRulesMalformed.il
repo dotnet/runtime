@@ -15,7 +15,7 @@
         ret
     }
 
-    .method public hidebysig static int32& IdentityMalformedVersion_Invalid_ReturnPtrToStack(int32& input) cil managed
+    .method public hidebysig static int32& IdentityMalformedVersion_Invalid_ReturnPtrToStack_Validation_Valid(int32& input) cil managed
     {
         ldarg.0
         ret
@@ -28,10 +28,10 @@
         ret
     }
 
-    .method public hidebysig static int32& CallMalformedVersion_Invalid_Unverifiable.ReturnPtrToStack(int32& input) cil managed
+    .method public hidebysig static int32& CallMalformedVersion_Invalid_Unverifiable.ReturnPtrToStack_Validation_Valid(int32& input) cil managed
     {
         ldarg.0
-        call int32& RefSafetyRulesMalformedType::IdentityMalformedVersion_Invalid_ReturnPtrToStack(int32&)
+        call int32& RefSafetyRulesMalformedType::IdentityMalformedVersion_Invalid_ReturnPtrToStack_Validation_Valid(int32&)
         ret
     }
 }

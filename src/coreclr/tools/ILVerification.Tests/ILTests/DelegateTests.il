@@ -248,7 +248,7 @@
         ret
     }
 
-    .method public hidebysig static void Delegate.Round776CovariantDelegateChain_Invalid_DelegateCtor.StackUnexpected(object[] input) cil managed
+    .method public hidebysig static void Delegate.Round776CovariantDelegateChain_Invalid_DelegateCtor.StackUnexpected_Validation_DelegateCtor(object[] input) cil managed
     {
         ldnull
         ldftn void Round776DelegateCases::Write(object&, object)
@@ -262,7 +262,7 @@
         ret
     }
 
-    .method public hidebysig static void Delegate.Round776ReadonlyInvoke_Invalid_StackUnexpected(class Round776RequiredDelegate action, object[] input) cil managed
+    .method public hidebysig static void Delegate.Round776ReadonlyInvoke_Invalid_StackUnexpected_Validation_Valid(class Round776RequiredDelegate action, object[] input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -387,7 +387,7 @@
         ret
     }
 
-    .method public hidebysig static void Delegate.Opus2e46ReflectionDelegate_Invalid_StackUnexpected(object[] input) cil managed
+    .method public hidebysig static void Delegate.Opus2e46ReflectionDelegate_Invalid_StackUnexpected_Validation_Valid(object[] input) cil managed
     {
         ldtoken Round776SingleReadonlyDelegate
         call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
@@ -404,7 +404,7 @@
         ret
     }
 
-    .method public hidebysig static void Delegate.Opus2e46ReflectionDelegateModreq_Invalid_StackUnexpected(object[] input) cil managed
+    .method public hidebysig static void Delegate.Opus2e46ReflectionDelegateModreq_Invalid_StackUnexpected_Validation_Valid(object[] input) cil managed
     {
         ldtoken Round776RequiredDelegate
         call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)

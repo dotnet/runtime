@@ -8,7 +8,7 @@
 
 .class public auto ansi RefSafetyRulesUnknownType extends [System.Runtime]System.Object
 {
-    .method public hidebysig static int32& UnknownVersion_Invalid_ReturnPtrToStack(int32& input) cil managed
+    .method public hidebysig static int32& UnknownVersion_Invalid_ReturnPtrToStack_Validation_Valid(int32& input) cil managed
     {
         ldarg.0
         ret

@@ -66,9 +66,9 @@ namespace Internal.IL
         void CheckLifetimeField(FieldDesc field)
         {
             if (HasLifetime(field.FieldType))
-                LifetimeCheck(!field.IsStatic && HasLifetimeContents(field.OwningType));
+                LifetimeInvalid(!field.IsStatic && HasLifetimeContents(field.OwningType));
             if (field.FieldType.IsByRef)
-                LifetimeCheck(!HasLifetime(((ByRefType)field.FieldType).ParameterType));
+                LifetimeInvalid(!HasLifetime(((ByRefType)field.FieldType).ParameterType));
         }
 
         static bool IsRestrictedLifetimeType(TypeDesc type)
@@ -86,10 +86,26 @@ namespace Internal.IL
                 metadata.Namespace == "System"u8 && metadata.Name == "TypedReference"u8;
         }
 
-        void LifetimeCheck(bool condition, VerifierError error = VerifierError.Unverifiable)
+        void LifetimeInvalid(bool condition, VerifierError error = VerifierError.Unverifiable)
         {
             if (!condition)
                 (_lifetimeErrors ??= new()).Add((_currentInstructionOffset, error));
+        }
+
+        void LifetimeUnverifiable(bool condition, VerifierError error = VerifierError.Unverifiable)
+        {
+            if (!ValidationOnly)
+                LifetimeInvalid(condition, error);
+        }
+
+        void CheckLifetimeEscape(LifetimeScope scope, LifetimeScope required,
+            VerifierError error = VerifierError.Unverifiable)
+        {
+            // Unknown is a missing proof, not evidence that the value is frame-bound.
+            if (scope == LifetimeScope.Function)
+                LifetimeInvalid(scope >= required, error);
+            else
+                LifetimeUnverifiable(scope >= required, error);
         }
 
         void ReportLifetimeErrors()
@@ -453,7 +469,9 @@ namespace Internal.IL
                     _initialLifetimeMemory[target] = CreateInitialReferentLifetime(referent, contents, _lifetimeContract.Outputs[i]);
                     // Invalid metadata cannot grant escape permission or permit a
                     // capture into storage that may outlive this invocation.
-                    value = value.WithLifetime(_lifetimeContract.Valid ? _lifetimeContract.References[i] : LifetimeScope.Function,
+                    LifetimeScope references = _lifetimeContract.Valid ? _lifetimeContract.References[i] :
+                        ValidationOnly ? LifetimeScope.Unknown : LifetimeScope.Function;
+                    value = value.WithLifetime(references,
                         contents, target + 1, true, _lifetimeContract.Valid ? _lifetimeContract.Contents[i] : LifetimeScope.Global);
                 }
                 else
@@ -726,12 +744,12 @@ namespace Internal.IL
             if (whole && HasLifetimeContents(type))
                 // A whole assignment supplies every field's contents bound, including default.
                 value.ContentsScope = scope;
-            LifetimeCheck(scope >= address.LifetimeCapacity);
-            LifetimeCheck(scope >= address.LifetimeWriteFloor);
+            CheckLifetimeEscape(scope, address.LifetimeCapacity);
+            CheckLifetimeEscape(scope, address.LifetimeWriteFloor);
             if (address.LifetimeTarget < 0)
             {
                 // Other copies of an untracked address retain this contents snapshot.
-                LifetimeCheck(scope >= address.ContentsScope);
+                CheckLifetimeEscape(scope, address.ContentsScope);
                 return;
             }
             if (address.LifetimeTarget > 0)
@@ -769,7 +787,7 @@ namespace Internal.IL
             {
                 int cell = _variableCount + i;
                 if (_lifetimeContract.Outputs[i] && HasLifetimeContents(_lifetimeCellTypes[cell]))
-                    LifetimeCheck(_lifetimeMemory[cell].EscapeScope >= LifetimeScope.ReturnOnly);
+                    CheckLifetimeEscape(_lifetimeMemory[cell].EscapeScope, LifetimeScope.ReturnOnly);
             }
         }
 
@@ -809,15 +827,16 @@ namespace Internal.IL
 
         bool CanPassReadOnlyReference(MethodDesc method, int slot, bool exactTarget)
         {
-            // Reflection and unverified code can bypass delegate construction checks.
-            if (method.OwningType.IsDelegate)
+            // Reflection and unverified code can bypass construction checks. Only
+            // verification requires proof beyond Invoke's declared readonly contract.
+            if (method.OwningType.IsDelegate && !ValidationOnly)
                 return false;
             LifetimeContract contract = GetLifetimeContract(method);
             if (!contract.Valid || !contract.ReadOnly[slot])
                 return false;
 
             // Unresolved bindings need a modifier that signature matching preserves.
-            if (exactTarget)
+            if (exactTarget || method.OwningType.IsDelegate)
                 return true;
             int firstParameter = method.Signature.IsStatic ? 0 : 1;
             return slot >= firstParameter &&
@@ -891,11 +910,11 @@ namespace Internal.IL
             if (result.Kind == StackValueKind.ByRef && contract.ReadOnlyReturn)
                 result.SetIsReadOnly();
             if (needsLifetimeContract)
-                LifetimeCheck(contract.Valid && !method.OwningType.IsDelegate &&
+                LifetimeUnverifiable(contract.Valid && !method.OwningType.IsDelegate &&
                     (HasFixedMethodTarget(method) || exactTarget));
             if (exactTarget && contract.Valid && contract.StoredField is FieldDesc field)
             {
-                LifetimeCheck(!contract.ReadOnly[0] && !arguments[0].IsReadOnly, VerifierError.ReadOnlyIllegalWrite);
+                LifetimeInvalid(!contract.ReadOnly[0] && !arguments[0].IsReadOnly, VerifierError.ReadOnlyIllegalWrite);
                 StoreFieldLifetime(arguments[0], arguments[1], field);
                 return result;
             }
@@ -911,9 +930,9 @@ namespace Internal.IL
                 StackValue argument = arguments[i];
                 if (!contract.Outputs[i] && argument.Kind == StackValueKind.ByRef && HasLifetimeContents(argument.Type) &&
                     HasUninitializedLifetimeTarget(argument))
-                    LifetimeCheck(ReadLifetime(argument) != LifetimeScope.Unknown);
+                    LifetimeUnverifiable(ReadLifetime(argument) != LifetimeScope.Unknown);
                 if (!contract.ReadOnly[i] && argument.IsReadOnly && HasLifetimeContents(argument.Type))
-                    LifetimeCheck(false, VerifierError.ReadOnlyIllegalWrite);
+                    LifetimeInvalid(false, VerifierError.ReadOnlyIllegalWrite);
                 if (!contract.Outputs[i] && contract.Contents[i] >= LifetimeScope.ReturnOnly)
                     returned = Narrower(returned, ReadLifetime(argument));
                 if (argument.Kind == StackValueKind.ByRef && contract.References[i] >= LifetimeScope.ReturnOnly)

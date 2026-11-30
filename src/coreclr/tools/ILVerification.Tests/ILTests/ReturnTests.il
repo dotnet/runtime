@@ -277,14 +277,14 @@
 
     .method public hidebysig instance void 'special.CarrierConstructor..ctor_Valid'(int32& input) cil managed { ret }
 
-    .method public hidebysig instance void Return.TypedReferenceThisEscape_Invalid_Unverifiable() cil managed
+    .method public hidebysig instance void Return.TypedReferenceThisEscape_Invalid_Unverifiable_Validation_Valid() cil managed
     {
         .locals init ([0] int32)
         ldarg.0
         mkrefany RefCarrier
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ret
     }
 
@@ -378,7 +378,7 @@
         ret
     }
 
-    .method public hidebysig instance void 'special.Review5705FieldInitConstructorSibling..ctor_Invalid_Unverifiable'(int32 mode) cil managed { ret }
+    .method public hidebysig instance void 'special.Review5705FieldInitConstructorSibling..ctor_Invalid_Unverifiable_Validation_Valid'(int32 mode) cil managed { ret }
 }
 
 .class public sequential ansi sealed beforefieldinit NestedOuterCarrier
@@ -885,7 +885,7 @@
 
     .field private valuetype Struct instanceStruct
 
-    .method public hidebysig static int32& Return.Opus2e46EscapeSealedInterface_Invalid_Unverifiable(class IOpus2e46Sealed target) cil managed
+    .method public hidebysig static int32& Return.Opus2e46EscapeSealedInterface_Invalid_Unverifiable_Validation_Valid(class IOpus2e46Sealed target) cil managed
     {
         .locals init ([0] int32)
         ldarg.0
@@ -894,7 +894,7 @@
         ret
     }
 
-    .method public hidebysig static int32& Return.Opus2e46EscapeFinalInterface_Invalid_Unverifiable(class IOpus2e46Final target) cil managed
+    .method public hidebysig static int32& Return.Opus2e46EscapeFinalInterface_Invalid_Unverifiable_Validation_Valid(class IOpus2e46Final target) cil managed
     {
         .locals init ([0] int32)
         ldarg.0
@@ -998,7 +998,55 @@
         ret
     }
 
-    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.Round776BaseDeclaredVirtual_Invalid_Unverifiable(class Round776SealedWriter writer) cil managed
+    .method public hidebysig static int32& Return.ValidationSplitLocalEscape_Invalid_ReturnPtrToStack() cil managed
+    {
+        .locals init (int32 local)
+        ldloca.s local
+        ret
+    }
+
+    .method public hidebysig static int32& Return.ValidationSplitUnknownReturn_Invalid_ReturnPtrToStack_Validation_Valid(typedref input) cil managed
+    {
+        ldarg.0
+        refanyval [System.Runtime]System.Int32
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.ValidationSplitDispatch_Invalid_Unverifiable_Validation_Valid(class Round776WriterBase writer) cil managed
+    {
+        ldarg.0
+        callvirt instance valuetype [System.Runtime]System.Span`1<int32> Round776WriterBase::GetSpan()
+        ret
+    }
+
+    .method public hidebysig static void Return.ValidationSplitLocalStore_Invalid_Unverifiable(valuetype RefCarrier& output) cil managed
+    {
+        .locals init (int32 local)
+        ldarg.0
+        ldloca.s local
+        stfld int32& RefCarrier::Item
+        ret
+    }
+
+    .method public hidebysig static void Return.ValidationSplitUnknownStore_Invalid_Unverifiable_Validation_Valid(valuetype RefCarrier& output, typedref input) cil managed
+    {
+        ldarg.0
+        ldarg.1
+        refanyval [System.Runtime]System.Int32
+        stfld int32& RefCarrier::Item
+        ret
+    }
+
+    .method public hidebysig static valuetype RefCarrier& Return.ValidationSplitLocalAddressUnknownContents_Invalid_Unverifiable.ReturnPtrToStack_Validation_ReturnPtrToStack(method void *() target) cil managed
+    {
+        .locals init (valuetype RefCarrier local)
+        ldarg.0
+        calli void()
+        ldloca.s local
+        ret
+    }
+
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.Round776BaseDeclaredVirtual_Invalid_Unverifiable_Validation_Valid(class Round776SealedWriter writer) cil managed
     {
         ldarg.0
         callvirt instance valuetype [System.Runtime]System.Span`1<int32> Round776WriterBase::GetSpan()
@@ -1015,7 +1063,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Round5706MergedOutputReadonlyRead_Invalid_Unverifiable(bool choose, [out] valuetype RefPairCarrier& first, [out] valuetype RefPairCarrier& second) cil managed
+    .method public hidebysig static void Return.Round5706MergedOutputReadonlyRead_Invalid_Unverifiable_Validation_Valid(bool choose, [out] valuetype RefPairCarrier& first, [out] valuetype RefPairCarrier& second) cil managed
     {
         ldarg.0
         brtrue.s takeFirst
@@ -1049,7 +1097,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Round5706WeakMergedOutputReadonlyRead_Invalid_Unverifiable(bool choose, [out] valuetype RefPairCarrier& first, [out] valuetype RefPairCarrier& second) cil managed
+    .method public hidebysig static void Return.Round5706WeakMergedOutputReadonlyRead_Invalid_Unverifiable_Validation_Valid(bool choose, [out] valuetype RefPairCarrier& first, [out] valuetype RefPairCarrier& second) cil managed
     {
         .locals init ([0] valuetype RefPairCarrier&)
         .try
@@ -1383,7 +1431,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Followup5705WrongFieldSetterOutput_Invalid_Unverifiable([out] valuetype FollowupSetterCarrier& output, valuetype RefCarrier input) cil managed
+    .method public hidebysig static void Return.Followup5705WrongFieldSetterOutput_Invalid_Unverifiable_Validation_Valid([out] valuetype FollowupSetterCarrier& output, valuetype RefCarrier input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -1394,7 +1442,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Followup5705NontrivialSetterOutput_Invalid_Unverifiable.Unverifiable([out] valuetype FollowupSetterCarrier& output, valuetype RefCarrier input) cil managed
+    .method public hidebysig static void Return.Followup5705NontrivialSetterOutput_Invalid_Unverifiable.Unverifiable_Validation_Valid([out] valuetype FollowupSetterCarrier& output, valuetype RefCarrier input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -1402,7 +1450,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Followup5705ReadingSetterOutput_Invalid_Unverifiable.Unverifiable([out] valuetype FollowupSetterCarrier& output, valuetype RefCarrier input) cil managed
+    .method public hidebysig static void Return.Followup5705ReadingSetterOutput_Invalid_Unverifiable.Unverifiable_Validation_Valid([out] valuetype FollowupSetterCarrier& output, valuetype RefCarrier input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -1458,7 +1506,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Followup5705AmbiguousConstrained_Invalid_Unverifiable(valuetype FollowupAmbiguousCarrier`2<int32, int32>& input) cil managed
+    .method public hidebysig static void Return.Followup5705AmbiguousConstrained_Invalid_Unverifiable_Validation_Valid(valuetype FollowupAmbiguousCarrier`2<int32, int32>& input) cil managed
     {
         ldarg.0
         constrained. valuetype FollowupAmbiguousCarrier`2<int32, int32>
@@ -1466,7 +1514,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Followup5705AmbiguousOpenConstrained_Invalid_Unverifiable<T>(valuetype FollowupAmbiguousCarrier`2<!!T, int32>& input) cil managed
+    .method public hidebysig static void Return.Followup5705AmbiguousOpenConstrained_Invalid_Unverifiable_Validation_Valid<T>(valuetype FollowupAmbiguousCarrier`2<!!T, int32>& input) cil managed
     {
         ldarg.0
         constrained. valuetype FollowupAmbiguousCarrier`2<!!T, int32>
@@ -1482,7 +1530,7 @@
         ret
     }
 
-    .method public hidebysig static valuetype RefPairCarrier Return.Review5705ReceiverOnlyPartialOutputEscape_Invalid_Unverifiable.Unverifiable.Unverifiable.Unverifiable.Unverifiable.ReturnPtrToStack([out] valuetype RefPairCarrier& output, int32& input) cil managed
+    .method public hidebysig static valuetype RefPairCarrier Return.Review5705ReceiverOnlyPartialOutputEscape_Invalid_Unverifiable.Unverifiable.Unverifiable.Unverifiable.Unverifiable.ReturnPtrToStack_Validation_Valid([out] valuetype RefPairCarrier& output, int32& input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -1641,7 +1689,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Review5705FieldInitSiblingOutput_Invalid_Unverifiable([out] valuetype OuterCarrier& output) cil managed
+    .method public hidebysig static void Return.Review5705FieldInitSiblingOutput_Invalid_Unverifiable_Validation_Valid([out] valuetype OuterCarrier& output) cil managed
     {
         ldarg.0
         ldflda valuetype RefCarrier OuterCarrier::A
@@ -1649,7 +1697,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Review5705NestedFieldInitOutput_Invalid_Unverifiable([out] valuetype NestedOuterCarrier& output) cil managed
+    .method public hidebysig static void Return.Review5705NestedFieldInitOutput_Invalid_Unverifiable_Validation_Valid([out] valuetype NestedOuterCarrier& output) cil managed
     {
         ldarg.0
         ldflda valuetype OuterCarrier NestedOuterCarrier::Value
@@ -1658,7 +1706,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.Review5705MergedFieldInitOutput_Invalid_Unverifiable(bool choose, [out] valuetype OuterCarrier& output) cil managed
+    .method public hidebysig static void Return.Review5705MergedFieldInitOutput_Invalid_Unverifiable_Validation_Valid(bool choose, [out] valuetype OuterCarrier& output) cil managed
     {
         ldarg.1
         ldarg.0
@@ -1948,7 +1996,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.ExceptionOutputConditional_Invalid_Unverifiable(bool choose, [out] valuetype RefCarrier& output) cil managed
+    .method public hidebysig static void Return.ExceptionOutputConditional_Invalid_Unverifiable_Validation_Valid(bool choose, [out] valuetype RefCarrier& output) cil managed
     {
         .try
         {
@@ -1967,7 +2015,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.ExceptionOutputHandlerOnly_Invalid_Unverifiable([out] valuetype RefCarrier& output) cil managed
+    .method public hidebysig static void Return.ExceptionOutputHandlerOnly_Invalid_Unverifiable_Validation_Valid([out] valuetype RefCarrier& output) cil managed
     {
         .try
         {
@@ -2101,7 +2149,7 @@
         ldarg.0
         ldloca.s 0
         newobj instance void valuetype [System.Runtime]System.Span`1<int32>::.ctor(!0&)
-        call void ReturnTestsType::Return.StoreTypedSpan_Invalid_Unverifiable(typedref, valuetype [System.Runtime]System.Span`1<int32>)
+        call void ReturnTestsType::Return.StoreTypedSpan_Invalid_Unverifiable_Validation_Valid(typedref, valuetype [System.Runtime]System.Span`1<int32>)
         ret
     }
 
@@ -2141,7 +2189,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.AddressUnassignedOutputField_Invalid_Unverifiable([out] valuetype SpanPairCarrier& output, valuetype [System.Runtime]System.Span`1<int32> input) cil managed
+    .method public hidebysig static void Return.AddressUnassignedOutputField_Invalid_Unverifiable_Validation_Valid([out] valuetype SpanPairCarrier& output, valuetype [System.Runtime]System.Span`1<int32> input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -2194,7 +2242,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.ConstructorOutputEscape_Invalid_Unverifiable(valuetype RefCarrier& destination, int32& input) cil managed
+    .method public hidebysig static void Return.ConstructorOutputEscape_Invalid_Unverifiable_Validation_Valid(valuetype RefCarrier& destination, int32& input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -2481,7 +2529,7 @@
         ret
     }
 
-    .method public hidebysig static object Return.BoxGenericRefLike_Invalid_BoxByRef<byreflike T>(!!T input) cil managed
+    .method public hidebysig static object Return.BoxGenericRefLike_Invalid_BoxByRef_Validation_Valid<byreflike T>(!!T input) cil managed
     {
         ldarg.0
         box !!T
@@ -2551,7 +2599,7 @@
         ret
     }
 
-    .method public hidebysig static object Return.GenericBoxWrongUnbox_Invalid_BoxByRef<byreflike T>(!!T input) cil managed
+    .method public hidebysig static object Return.GenericBoxWrongUnbox_Invalid_BoxByRef_Validation_Valid<byreflike T>(!!T input) cil managed
     {
         ldarg.0
         box !!T
@@ -2559,7 +2607,7 @@
         ret
     }
 
-    .method public hidebysig static !!T Return.GenericBoxWrongTypeTest_Invalid_BoxByRef<byreflike T>(!!T input) cil managed
+    .method public hidebysig static !!T Return.GenericBoxWrongTypeTest_Invalid_BoxByRef_Validation_Valid<byreflike T>(!!T input) cil managed
     {
         ldarg.0
         box !!T
@@ -2568,7 +2616,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.StoreTypedCarrier_Invalid_Unverifiable(typedref destination, valuetype RefCarrier input) cil managed
+    .method public hidebysig static void Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref destination, valuetype RefCarrier input) cil managed
     {
         ldarg.0
         refanyval RefCarrier
@@ -2584,7 +2632,7 @@
         ldarg.0
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ret
     }
 
@@ -2597,14 +2645,14 @@
         ret
     }
 
-    .method public hidebysig static void Return.TypedReferenceParameterEscape_Invalid_Unverifiable(valuetype RefCarrier& destination) cil managed
+    .method public hidebysig static void Return.TypedReferenceParameterEscape_Invalid_Unverifiable_Validation_Valid(valuetype RefCarrier& destination) cil managed
     {
         .locals init ([0] int32)
         ldarg.0
         mkrefany RefCarrier
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ret
     }
 
@@ -2625,7 +2673,7 @@
         mkrefany RefCarrier
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ret
     }
 
@@ -2636,11 +2684,11 @@
         mkrefany RefCarrier
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ret
     }
 
-    .method public hidebysig static int32& Return.TypedReferenceSnapshotEscape_Invalid_Unverifiable() cil managed
+    .method public hidebysig static int32& Return.TypedReferenceSnapshotEscape_Invalid_Unverifiable_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype OuterCarrier)
         ldloc.1
@@ -2649,12 +2697,12 @@
         mkrefany RefCarrier
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ldfld int32& RefCarrier::Item
         ret
     }
 
-    .method public hidebysig static int32& Return.TypedReferenceTrackedAliasEscape_Invalid_Unverifiable.ReturnPtrToStack() cil managed
+    .method public hidebysig static int32& Return.TypedReferenceTrackedAliasEscape_Invalid_Unverifiable.ReturnPtrToStack_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype OuterCarrier)
         ldloca.s 1
@@ -2663,12 +2711,12 @@
         mkrefany RefCarrier
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ldfld int32& RefCarrier::Item
         ret
     }
 
-    .method public hidebysig static valuetype RefCarrier Return.TypedReferenceDeferredEscape_Invalid_ReturnPtrToStack() cil managed
+    .method public hidebysig static valuetype RefCarrier Return.TypedReferenceDeferredEscape_Invalid_ReturnPtrToStack_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype RefCarrier, [2] typedref)
         ldloca.s 1
@@ -2677,12 +2725,12 @@
         ldloc.2
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ldloc.1
         ret
     }
 
-    .method public hidebysig static void Return.StoreTypedCarrierByRef_Invalid_Unverifiable.Unverifiable(typedref& destination, valuetype RefCarrier input) cil managed
+    .method public hidebysig static void Return.StoreTypedCarrierByRef_Invalid_Unverifiable.Unverifiable_Validation_Valid(typedref& destination, valuetype RefCarrier input) cil managed
     {
         ldarg.0
         ldobj [System.Runtime]System.TypedReference
@@ -2692,7 +2740,7 @@
         ret
     }
 
-    .method public hidebysig static valuetype RefCarrier Return.TypedReferenceByRefEscape_Invalid_ReturnPtrToStack() cil managed
+    .method public hidebysig static valuetype RefCarrier Return.TypedReferenceByRefEscape_Invalid_ReturnPtrToStack_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype RefCarrier, [2] typedref)
         ldloca.s 1
@@ -2701,7 +2749,7 @@
         ldloca.s 2
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrierByRef_Invalid_Unverifiable.Unverifiable(typedref&, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrierByRef_Invalid_Unverifiable.Unverifiable_Validation_Valid(typedref&, valuetype RefCarrier)
         ldloc.1
         ret
     }
@@ -2736,19 +2784,19 @@
         ret
     }
 
-    .method public hidebysig static valuetype RefCarrier Return.TypedReferenceEscape_Invalid_ReturnPtrToStack() cil managed
+    .method public hidebysig static valuetype RefCarrier Return.TypedReferenceEscape_Invalid_ReturnPtrToStack_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype RefCarrier)
         ldloca.s 1
         mkrefany RefCarrier
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ldloc.1
         ret
     }
 
-    .method public hidebysig static valuetype RefCarrier Return.TypedReferenceAfterResetEscape_Invalid_ReturnPtrToStack() cil managed
+    .method public hidebysig static valuetype RefCarrier Return.TypedReferenceAfterResetEscape_Invalid_ReturnPtrToStack_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype RefCarrier)
         ldloca.s 1
@@ -2757,12 +2805,12 @@
         initobj RefCarrier
         ldloca.s 0
         newobj instance void RefCarrier::.ctor(int32&)
-        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable(typedref, valuetype RefCarrier)
+        call void ReturnTestsType::Return.StoreTypedCarrier_Invalid_Unverifiable_Validation_Valid(typedref, valuetype RefCarrier)
         ldloc.1
         ret
     }
 
-    .method public hidebysig static void Return.StoreTypedSpan_Invalid_Unverifiable(typedref destination, valuetype [System.Runtime]System.Span`1<int32> input) cil managed
+    .method public hidebysig static void Return.StoreTypedSpan_Invalid_Unverifiable_Validation_Valid(typedref destination, valuetype [System.Runtime]System.Span`1<int32> input) cil managed
     {
         ldarg.0
         refanyval valuetype [System.Runtime]System.Span`1<int32>
@@ -2771,14 +2819,14 @@
         ret
     }
 
-    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.TypedReferenceSpanEscape_Invalid_ReturnPtrToStack() cil managed
+    .method public hidebysig static valuetype [System.Runtime]System.Span`1<int32> Return.TypedReferenceSpanEscape_Invalid_ReturnPtrToStack_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype [System.Runtime]System.Span`1<int32>)
         ldloca.s 1
         mkrefany valuetype [System.Runtime]System.Span`1<int32>
         ldloca.s 0
         newobj instance void valuetype [System.Runtime]System.Span`1<int32>::.ctor(!0&)
-        call void ReturnTestsType::Return.StoreTypedSpan_Invalid_Unverifiable(typedref, valuetype [System.Runtime]System.Span`1<int32>)
+        call void ReturnTestsType::Return.StoreTypedSpan_Invalid_Unverifiable_Validation_Valid(typedref, valuetype [System.Runtime]System.Span`1<int32>)
         ldloc.1
         ret
     }
@@ -2854,7 +2902,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.ReadUnassignedOutputField_Invalid_Unverifiable([out] valuetype RefPairCarrier& output, int32& input) cil managed
+    .method public hidebysig static void Return.ReadUnassignedOutputField_Invalid_Unverifiable_Validation_Valid([out] valuetype RefPairCarrier& output, int32& input) cil managed
     {
         ldarg.0
         ldarg.1
@@ -2867,7 +2915,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.ReadConditionalOutputField_Invalid_Unverifiable(bool choose, [out] valuetype RefPairCarrier& output, int32& input) cil managed
+    .method public hidebysig static void Return.ReadConditionalOutputField_Invalid_Unverifiable_Validation_Valid(bool choose, [out] valuetype RefPairCarrier& output, int32& input) cil managed
     {
         ldarg.0
         brtrue.s first
@@ -2960,7 +3008,7 @@
         ret
     }
 
-    .method public hidebysig static bool Return.GenericBoxBranchBoundary_Invalid_BoxByRef<byreflike T>(!!T input, bool choose) cil managed
+    .method public hidebysig static bool Return.GenericBoxBranchBoundary_Invalid_BoxByRef_Validation_Valid<byreflike T>(!!T input, bool choose) cil managed
     {
         ldarg.1
         brfalse.s other
@@ -2978,7 +3026,7 @@
         br.s test
     }
 
-    .method public hidebysig static bool Return.GenericBoxTypeTestBoundary_Invalid_BoxByRef<byreflike T>(!!T input, bool choose) cil managed
+    .method public hidebysig static bool Return.GenericBoxTypeTestBoundary_Invalid_BoxByRef_Validation_Valid<byreflike T>(!!T input, bool choose) cil managed
     {
         ldarg.1
         brfalse.s other
@@ -2997,7 +3045,7 @@
         br.s test
     }
 
-    .method public hidebysig static void Return.GenericBoxUnboxBoundary_Invalid_BoxByRef<byreflike T>(!!T input, bool choose) cil managed
+    .method public hidebysig static void Return.GenericBoxUnboxBoundary_Invalid_BoxByRef_Validation_Valid<byreflike T>(!!T input, bool choose) cil managed
     {
         ldarg.1
         brfalse.s other
@@ -3012,7 +3060,7 @@
         br.s test
     }
 
-    .method public hidebysig static void Return.GenericBoxTypeUnboxBoundary_Invalid_BoxByRef<byreflike T>(!!T input, bool choose) cil managed
+    .method public hidebysig static void Return.GenericBoxTypeUnboxBoundary_Invalid_BoxByRef_Validation_Valid<byreflike T>(!!T input, bool choose) cil managed
     {
         ldarg.1
         brfalse.s other
@@ -3259,7 +3307,7 @@
         ret
     }
 
-    .method public hidebysig static valuetype RefCarrier Return.DelegateScopeMismatch_Invalid_Unverifiable() cil managed
+    .method public hidebysig static valuetype RefCarrier Return.DelegateScopeMismatch_Invalid_Unverifiable_Validation_Valid() cil managed
     {
         .locals init ([0] int32, [1] valuetype RefCarrier)
         ldnull
@@ -3283,7 +3331,7 @@
         ret
     }
 
-    .method public hidebysig static !!T Return.OpenConstrainedDispatch_Invalid_Unverifiable<byreflike (IRefMutator) T>(!!T& input, int32& source) cil managed
+    .method public hidebysig static !!T Return.OpenConstrainedDispatch_Invalid_Unverifiable_Validation_Valid<byreflike (IRefMutator) T>(!!T& input, int32& source) cil managed
     {
         .param [2]
         .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
@@ -3583,7 +3631,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.OutReadBeforeWrite_Invalid_Unverifiable([out] valuetype RefCarrier& destination) cil managed
+    .method public hidebysig static void Return.OutReadBeforeWrite_Invalid_Unverifiable_Validation_Valid([out] valuetype RefCarrier& destination) cil managed
     {
         ldarg.0
         ldfld int32& RefCarrier::Item
@@ -3604,7 +3652,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.PartialOutPair_Invalid_Unverifiable([out] valuetype RefPairCarrier& destination, int32& first) cil managed
+    .method public hidebysig static void Return.PartialOutPair_Invalid_Unverifiable_Validation_Valid([out] valuetype RefPairCarrier& destination, int32& first) cil managed
     {
         ldarg.0
         ldarg.1
@@ -3612,7 +3660,7 @@
         ret
     }
 
-    .method public hidebysig static void Return.BranchOutPair_Invalid_Unverifiable(bool choose, [out] valuetype RefPairCarrier& destination, int32& source) cil managed
+    .method public hidebysig static void Return.BranchOutPair_Invalid_Unverifiable_Validation_Valid(bool choose, [out] valuetype RefPairCarrier& destination, int32& source) cil managed
     {
         ldarg.0
         brtrue.s first
@@ -3635,7 +3683,7 @@
         ret
     }
 
-    .method public hidebysig static int32& Return.Round136722MalformedScopedEscape_Invalid_ReturnPtrToStack(int32& input) cil managed
+    .method public hidebysig static int32& Return.Round136722MalformedScopedEscape_Invalid_ReturnPtrToStack_Validation_Valid(int32& input) cil managed
     {
         .param [1]
         .custom instance void [System.Runtime]System.Runtime.CompilerServices.ScopedRefAttribute::.ctor() = ( 01 00 01 00 )
