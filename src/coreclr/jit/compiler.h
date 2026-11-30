@@ -5087,6 +5087,14 @@ public:
         LclVarDsc* varDsc = lvaGetDesc(varNum);
         assert(varDsc->TypeIs(TYP_SIMD12));
 
+        // OSR promoted fields store into exact field slots in the Tier0 frame.
+        // Widening them to SIMD16 would allow 16-byte stores to overwrite the
+        // bytes following the field.
+        if (varDsc->lvIsOSRLocal && varDsc->lvIsStructField)
+        {
+            return false;
+        }
+
         unsigned stackHomeSize = lvaLclStackHomeSize(varNum);
 
         // We make local variable SIMD12 types 16 bytes instead of just 12.
