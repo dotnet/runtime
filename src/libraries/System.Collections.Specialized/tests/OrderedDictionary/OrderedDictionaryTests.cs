@@ -343,6 +343,29 @@ namespace System.Collections.Specialized.Tests
             Assert.Throws<ArgumentNullException>(() => { var a = d[null]; });
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AsReadOnly_ReflectsChangesToInitiallyEmptyDictionary(bool accessValuesFirst)
+        {
+            var dictionary = new OrderedDictionary(StringComparer.OrdinalIgnoreCase);
+            if (accessValuesFirst)
+            {
+                _ = dictionary.Values;
+            }
+
+            OrderedDictionary view = dictionary.AsReadOnly();
+            dictionary.Add("key", 1);
+
+            Assert.Equal(1, view.Count);
+            Assert.Equal(1, view["KEY"]);
+            Assert.Equal(1, view[0]);
+            dictionary[0] = 2;
+            Assert.Equal(2, view["KEY"]);
+            dictionary.Remove("key");
+            Assert.Empty(view);
+        }
+
         // public void Clear();
         [Fact]
         public void ClearTests()

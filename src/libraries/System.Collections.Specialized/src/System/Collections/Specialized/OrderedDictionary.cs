@@ -59,8 +59,8 @@ namespace System.Collections.Specialized
             Debug.Assert(dictionary != null);
 
             _readOnly = true;
-            _objectsArray = dictionary._objectsArray;
-            _objectsTable = dictionary._objectsTable;
+            _objectsArray = dictionary.EnsureObjectsArray();
+            _objectsTable = dictionary.EnsureObjectsTable();
             _comparer = dictionary._comparer;
             _initialCapacity = dictionary._initialCapacity;
         }
