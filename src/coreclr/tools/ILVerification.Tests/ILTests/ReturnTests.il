@@ -16,6 +16,186 @@
 .module ReturnTests.dll
 .custom instance void [System.Runtime]System.Runtime.CompilerServices.RefSafetyRulesAttribute::.ctor(int32) = ( 01 00 0B 00 00 00 00 00 )
 
+.class interface public abstract auto ansi IRound136722Scoped
+{
+    .method public hidebysig newslot abstract virtual instance int32& Get() cil managed {}
+}
+
+.class interface public abstract auto ansi IRound136722Unscoped
+{
+    .method public hidebysig newslot abstract virtual instance int32& Get() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+    }
+}
+
+.class interface public abstract auto ansi IRound136722Generic<T>
+{
+    .method public hidebysig newslot abstract virtual instance !0& Get() cil managed {}
+}
+
+.class interface public abstract auto ansi IRound136722GenericUnscoped<T>
+{
+    .method public hidebysig newslot abstract virtual instance !0& Get() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+    }
+}
+
+.class interface public abstract auto ansi IRound136722Property
+{
+    .method public hidebysig newslot specialname abstract virtual instance int32& get_Value() cil managed {}
+    .property instance int32& Value()
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        .get instance int32& IRound136722Property::get_Value()
+    }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722Explicit
+        extends [System.Runtime]System.ValueType implements IRound136722Scoped
+{
+    .field public int32 Value
+    .method public hidebysig newslot virtual final instance int32& Return.Round136722Explicit_Invalid_ReturnPtrToStack() cil managed
+    {
+        .override method instance int32& IRound136722Scoped::Get()
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda int32 Round136722Explicit::Value
+        ret
+    }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722Implicit
+        extends [System.Runtime]System.ValueType implements IRound136722Scoped
+{
+    .field public int32 Value
+    .method public hidebysig newslot virtual final instance int32& Get() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda int32 Round136722Implicit::Value
+        ret
+    }
+    .method public hidebysig instance int32& 'special.Round136722Implicit.Get_Invalid_ReturnPtrToStack'() cil managed { ret }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722ExplicitAllowed
+        extends [System.Runtime]System.ValueType implements IRound136722Unscoped
+{
+    .field public int32 Value
+    .method public hidebysig newslot virtual final instance int32& Return.Round136722ExplicitAllowed_Valid() cil managed
+    {
+        .override method instance int32& IRound136722Unscoped::Get()
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda int32 Round136722ExplicitAllowed::Value
+        ret
+    }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722ExplicitMixed
+        extends [System.Runtime]System.ValueType implements IRound136722Unscoped, IRound136722Scoped
+{
+    .field public int32 Value
+    .method public hidebysig newslot virtual final instance int32& Return.Round136722ExplicitMixed_Invalid_ReturnPtrToStack() cil managed
+    {
+        .override method instance int32& IRound136722Unscoped::Get()
+        .override method instance int32& IRound136722Scoped::Get()
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda int32 Round136722ExplicitMixed::Value
+        ret
+    }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722Allowed
+        extends [System.Runtime]System.ValueType implements IRound136722Unscoped
+{
+    .field public int32 Value
+    .method public hidebysig newslot virtual final instance int32& Get() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda int32 Round136722Allowed::Value
+        ret
+    }
+    .method public hidebysig instance int32& 'special.Round136722Allowed.Get_Valid'() cil managed { ret }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722Generic<T>
+        extends [System.Runtime]System.ValueType implements class IRound136722Generic<!0>
+{
+    .field public !0 Value
+    .method public hidebysig newslot virtual final instance !0& Get() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda !0 valuetype Round136722Generic<!0>::Value
+        ret
+    }
+    .method public hidebysig instance !0& 'special.Round136722Generic.Get_Invalid_ReturnPtrToStack'() cil managed { ret }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722Property
+        extends [System.Runtime]System.ValueType implements IRound136722Property
+{
+    .field public int32 Value
+    .method public hidebysig newslot virtual final instance int32& get_Value() cil managed
+    {
+        ldarg.0
+        ldflda int32 Round136722Property::Value
+        ret
+    }
+    .property instance int32& Reference()
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        .get instance int32& Round136722Property::get_Value()
+    }
+    .method public hidebysig instance int32& 'special.Round136722Property.get_Value_Valid'() cil managed { ret }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722GenericAllowed<T>
+        extends [System.Runtime]System.ValueType implements class IRound136722GenericUnscoped<!0>
+{
+    .field public !0 Value
+    .method public hidebysig newslot virtual final instance !0& Get() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda !0 valuetype Round136722GenericAllowed<!0>::Value
+        ret
+    }
+    .method public hidebysig instance !0& 'special.Round136722GenericAllowed.Get_Valid'() cil managed { ret }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722Mixed
+        extends [System.Runtime]System.ValueType implements IRound136722Unscoped, IRound136722Scoped
+{
+    .field public int32 Value
+    .method public hidebysig newslot virtual final instance int32& Get() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda int32 Round136722Mixed::Value
+        ret
+    }
+    .method public hidebysig instance int32& 'special.Round136722Mixed.Get_Invalid_ReturnPtrToStack'() cil managed { ret }
+}
+
+.class public sequential ansi sealed beforefieldinit Round136722Standalone
+        extends [System.Runtime]System.ValueType
+{
+    .field public int32 Value
+    .method public hidebysig instance int32& Return.Round136722Standalone_Valid() cil managed
+    {
+        .custom instance void [System.Runtime]System.Diagnostics.CodeAnalysis.UnscopedRefAttribute::.ctor() = ( 01 00 00 00 )
+        ldarg.0
+        ldflda int32 Round136722Standalone::Value
+        ret
+    }
+}
+
 .class public sequential ansi sealed beforefieldinit Struct
         extends [System.Runtime]System.ValueType
 {
@@ -3448,10 +3628,18 @@
         ret
     }
 
-    .method public hidebysig static void Return.MalformedScoped_Invalid_Unverifiable(int32& input) cil managed
+    .method public hidebysig static void Return.MalformedScoped_Valid(int32& input) cil managed
     {
         .param [1]
         .custom instance void [System.Runtime]System.Runtime.CompilerServices.ScopedRefAttribute::.ctor() = ( 01 00 01 00 )
+        ret
+    }
+
+    .method public hidebysig static int32& Return.Round136722MalformedScopedEscape_Invalid_ReturnPtrToStack(int32& input) cil managed
+    {
+        .param [1]
+        .custom instance void [System.Runtime]System.Runtime.CompilerServices.ScopedRefAttribute::.ctor() = ( 01 00 01 00 )
+        ldarg.0
         ret
     }
 

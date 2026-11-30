@@ -139,7 +139,7 @@ namespace Internal.IL
                         continue;
                     BlobReader blob = reader.GetBlobReader(reader.GetCustomAttribute(rules).Value);
                     modern = blob.Length == 8 && blob.ReadUInt16() == 1 &&
-                        blob.ReadInt32() == 11 && blob.ReadUInt16() == 0;
+                        blob.ReadInt32() >= 11 && blob.ReadUInt16() == 0;
                     contract.Valid &= modern && !found;
                     found = true;
                 }
@@ -299,6 +299,70 @@ namespace Internal.IL
 
         static bool HasUnscopedReceiver(EcmaMethod method, LifetimeContract contract)
         {
+            try
+            {
+                if (!HasUnscopedReceiverAttribute(method, contract))
+                    return false;
+
+                // ECMA-335 augments III.1.7.7.1 requires the annotation on every
+                // overridden declaration, including interface implementations.
+                MetadataReader reader = method.MetadataReader;
+                foreach (MethodImplementationHandle handle in reader.GetTypeDefinition(method.OwningType.Handle).GetMethodImplementations())
+                {
+                    MethodImplementation implementation = reader.GetMethodImplementation(handle);
+                    if (method.Module.GetObject(implementation.MethodBody) is not MethodDesc body)
+                        return false;
+                    if (body.GetTypicalMethodDefinition() == method &&
+                        (method.Module.GetObject(implementation.MethodDeclaration) is not MethodDesc declaration ||
+                         !HasUnscopedReceiverAttribute(declaration, contract)))
+                        return false;
+                }
+
+                foreach (DefType iface in method.OwningType.RuntimeInterfaces)
+                {
+                    foreach (MethodDesc declaration in iface.GetMethods())
+                    {
+                        if (!declaration.IsVirtual)
+                            continue;
+                        MethodDesc target = declaration.Signature.IsStatic ?
+                            method.OwningType.ResolveInterfaceMethodToStaticVirtualMethodOnType(declaration) :
+                            method.OwningType.ResolveInterfaceMethodTarget(declaration);
+                        if (target is null)
+                            method.OwningType.ResolveInterfaceMethodToDefaultImplementationOnType(declaration, out target);
+                        if (target?.GetTypicalMethodDefinition() == method &&
+                            !HasUnscopedReceiverAttribute(declaration, contract))
+                            return false;
+                    }
+                }
+
+                if (method.IsVirtual && !method.IsNewSlot)
+                {
+                    for (TypeDesc type = method.OwningType.BaseType; type is not null; type = type.BaseType)
+                    {
+                        foreach (MethodDesc declaration in type.GetVirtualMethods())
+                        {
+                            if (method.OwningType.FindVirtualFunctionTargetMethodOnObjectType(declaration)?.GetTypicalMethodDefinition() == method &&
+                                !HasUnscopedReceiverAttribute(declaration, contract))
+                                return false;
+                        }
+                    }
+                }
+                return true;
+            }
+            catch (BadImageFormatException)
+            {
+                return false;
+            }
+            catch (TypeSystemException)
+            {
+                return false;
+            }
+        }
+
+        static bool HasUnscopedReceiverAttribute(MethodDesc declaration, LifetimeContract contract)
+        {
+            if (declaration.GetTypicalMethodDefinition() is not EcmaMethod method)
+                return false;
             MetadataReader reader = method.MetadataReader;
             bool unscoped = HasLifetimeMarker(reader,
                 reader.GetMethodDefinition(method.Handle).GetCustomAttributes(),
@@ -365,7 +429,6 @@ namespace Internal.IL
                 return;
             }
             _lifetimeContract = GetLifetimeContract(_method);
-            LifetimeCheck(_lifetimeContract.Valid);
             _lifetimeCellTypes = new TypeDesc[_variableCount + _argumentCount];
             _initialLifetimeMemory = new StackValue[_lifetimeCellTypes.Length];
 
@@ -375,20 +438,23 @@ namespace Internal.IL
                 TypeDesc type = GetVarType(argument ? i : i - _argumentCount, argument);
                 _lifetimeCellTypes[i] = type;
                 StackValue value = StackValue.CreateFromType(type);
-                LifetimeScope scope = argument ? _lifetimeContract.Contents[i] :
+                LifetimeScope scope = argument ?
+                    _lifetimeContract.Valid ? _lifetimeContract.Contents[i] : LifetimeScope.Unknown :
                     _initLocals ? LifetimeScope.Global : LifetimeScope.Unknown;
                 if (argument && type.IsByRef)
                 {
                     TypeDesc referent = ((ByRefType)type).ParameterType;
                     int target = _variableCount + i;
                     _lifetimeCellTypes[target] = referent;
-                    LifetimeScope contents = _lifetimeContract.Outputs[i] ?
+                    LifetimeScope contents = !_lifetimeContract.Valid || _lifetimeContract.Outputs[i] ?
                         LifetimeScope.Unknown : _lifetimeContract.Contents[i];
                     if (IsRestrictedLifetimeType(referent))
                         contents = LifetimeScope.Unknown;
                     _initialLifetimeMemory[target] = CreateInitialReferentLifetime(referent, contents, _lifetimeContract.Outputs[i]);
-                    value = value.WithLifetime(_lifetimeContract.References[i], contents, target + 1, true,
-                        _lifetimeContract.Contents[i]);
+                    // Invalid metadata cannot grant escape permission or permit a
+                    // capture into storage that may outlive this invocation.
+                    value = value.WithLifetime(_lifetimeContract.Valid ? _lifetimeContract.References[i] : LifetimeScope.Function,
+                        contents, target + 1, true, _lifetimeContract.Valid ? _lifetimeContract.Contents[i] : LifetimeScope.Global);
                 }
                 else
                 {

@@ -9,9 +9,56 @@
 
 .class public auto ansi RefSafetyRulesDuplicateType extends [System.Runtime]System.Object
 {
-    .method public hidebysig static int32& DuplicateVersion_Invalid_Unverifiable(int32& input) cil managed
+    .method public hidebysig static int32& DuplicateVersion_Invalid_ReturnPtrToStack(int32& input) cil managed
     {
         ldarg.0
         ret
     }
+
+    .method public hidebysig static int32 ReadDuplicateVersion_Valid(int32& input) cil managed
+    {
+        ldarg.0
+        ldind.i4
+        ret
+    }
+
+    .method public hidebysig static int32& DuplicateVersionLocalEscape_Invalid_ReturnPtrToStack() cil managed
+    {
+        .locals init (int32 local)
+        ldloca.s local
+        ret
+    }
+
+    .method public hidebysig static void DuplicateVersionOutputMissing_Invalid_Unverifiable([out] valuetype DuplicateCarrier& output) cil managed
+    {
+        ret
+    }
+
+    .method public hidebysig static void DuplicateVersionOutputInitialized_Valid([out] valuetype DuplicateCarrier& output) cil managed
+    {
+        ldarg.0
+        initobj DuplicateCarrier
+        ret
+    }
+
+    .method public hidebysig static void DuplicateVersionCapture_Invalid_Unverifiable(valuetype DuplicateCarrier& output, int32& input) cil managed
+    {
+        ldarg.0
+        ldarg.1
+        stfld int32& DuplicateCarrier::Item
+        ret
+    }
+
+    .method public hidebysig static int32& DuplicateVersionContents_Invalid_Unverifiable.ReturnPtrToStack(valuetype DuplicateCarrier input) cil managed
+    {
+        ldarg.0
+        ldfld int32& DuplicateCarrier::Item
+        ret
+    }
+}
+
+.class public sequential ansi sealed beforefieldinit DuplicateCarrier extends [System.Runtime]System.ValueType
+{
+    .custom instance void [System.Runtime]System.Runtime.CompilerServices.IsByRefLikeAttribute::.ctor() = ( 01 00 00 00 )
+    .field public int32& Item
 }
