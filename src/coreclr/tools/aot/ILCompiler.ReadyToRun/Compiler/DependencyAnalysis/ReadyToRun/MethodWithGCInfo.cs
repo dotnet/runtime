@@ -83,6 +83,20 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 #if DEBUG
             Debug.Assert(!_precodeFixupsFinalized);
 #endif
+            if (mapOffset is not null && _wasmBranchHints is not null)
+            {
+                // Hint offsets are relative to each frame's body, after its padded size prefix.
+                for (int i = 0; i < _wasmBranchHints.Count; i++)
+                {
+                    WasmBranchHint hint = _wasmBranchHints[i];
+                    int frameIndex = checked((int)hint.FunctionOrdinal);
+                    int bodyStart = checked(_frameInfos[frameIndex].StartOffset + DeferredWasmCallRewriter.BodySizePrefixLength);
+                    int newBodyStart = checked(frames[frameIndex].StartOffset + DeferredWasmCallRewriter.BodySizePrefixLength);
+                    int newOffset = checked(mapOffset(checked(bodyStart + (int)hint.CodeOffset)) - newBodyStart);
+                    _wasmBranchHints[i] = new WasmBranchHint(hint.FunctionOrdinal, checked((uint)newOffset), hint.IsLikelyTaken);
+                }
+            }
+
             _methodCode = code;
             _frameInfos = frames;
             if (locations is not null)
