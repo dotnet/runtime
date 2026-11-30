@@ -124,6 +124,7 @@ void CodeGen::genBeginFnProlog()
         GetEmitter()->emitIns_I_Ty(INS_local_decl, decl.Count, decl.Type, localsCount);
         localsCount += decl.Count;
     }
+    m_compiler->Metrics.WasmLocals += static_cast<int>(localsCount);
 }
 
 //------------------------------------------------------------------------
@@ -618,6 +619,7 @@ void CodeGen::genFuncletProlog(BasicBlock* block)
         GetEmitter()->emitIns_I_Ty(INS_local_decl, decl.Count, decl.Type, localsCount);
         localsCount += decl.Count;
     }
+    m_compiler->Metrics.WasmLocals += static_cast<int>(localsCount);
 
     // All the funclet params are used from their home registers, so nothing
     // needs homing here.
