@@ -1612,8 +1612,10 @@ namespace Internal.JitInterface
                 && ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0
                     || _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32))
             {
-                bool isWasm = _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32;
-                pResult->kind = isWasm
+                // On x86, the interface dispatch slow path cannot unwind to the caller since it does not know the size of
+                // the callee-popped arguments, so the target is resolved with a helper call instead.
+                bool resolveWithHelper = _compilation.TypeSystemContext.Target.Architecture is TargetArchitecture.Wasm32 or TargetArchitecture.X86;
+                pResult->kind = resolveWithHelper
                     ? CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_LDVIRTFTN
                     : CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_STUB;
 
@@ -1630,7 +1632,7 @@ namespace Internal.JitInterface
                 {
                     pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = false;
                     pResult->codePointerOrStubLookup.constLookup.accessType =
-                        isWasm ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
+                        resolveWithHelper ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     pResult->codePointerOrStubLookup.constLookup.addr = (void*)ObjectToHandle(
                         _compilation.NodeFactory.DispatchCell(targetMethod
@@ -1641,7 +1643,7 @@ namespace Internal.JitInterface
 #pragma warning restore SA1001, SA1113, SA1115 // Commas should be spaced correctly
                 }
 
-                pResult->nullInstanceCheck = isWasm;
+                pResult->nullInstanceCheck = resolveWithHelper;
             }
             else if ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0)
             {
