@@ -245,6 +245,7 @@ namespace System.ComponentModel
             }
             _properties[index] = value;
             Count++;
+            _cachedFoundProperties = null;
         }
 
         public void Remove(PropertyDescriptor? value)
@@ -275,6 +276,7 @@ namespace System.ComponentModel
             }
             _properties[Count - 1] = null!;
             Count--;
+            _cachedFoundProperties = null;
         }
 
         /// <summary>
@@ -495,10 +497,7 @@ namespace System.ComponentModel
                 {
                     EnsurePropsOwned();
                     _properties[index] = (PropertyDescriptor)value!;
-                    if (_cachedFoundProperties != null && key is string)
-                    {
-                        _cachedFoundProperties[key] = value;
-                    }
+                    _cachedFoundProperties = null;
                 }
             }
         }
@@ -583,6 +582,7 @@ namespace System.ComponentModel
 
                 EnsurePropsOwned();
                 _properties[index] = (PropertyDescriptor)value!;
+                _cachedFoundProperties = null;
             }
         }
 
