@@ -17,12 +17,10 @@
         mov x3, sp
 
         // Setup a PAL_LIMITED_CONTEXT on the stack {
+        PROLOG_STACK_ALLOC 0x50
         .if \exceptionType == HARDWARE_EXCEPTION
-            sub sp,sp,#0x50
-            .cfi_adjust_cfa_offset 0x50
             stp x3, x1, [sp]   // x3 is the SP and x1 is the IP of the fault site
         .else
-            PROLOG_STACK_ALLOC 0x50
             stp x3, lr, [sp]   // x3 is the SP and lr is the IP of the fault site
         .endif
         stp d8, d9, [sp, #0x10]
