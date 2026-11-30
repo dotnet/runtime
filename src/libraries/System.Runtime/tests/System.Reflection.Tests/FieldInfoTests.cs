@@ -162,13 +162,11 @@ namespace System.Reflection.Tests
             }
         }
 
-        // NativeAOT throws PlatformNotSupportedException for field access on types with ContainsGenericParameters.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
+        [Fact]
         public void GetValue_EnumLiteralFieldOnOpenGenericType_ReturnsUnderlyingValue()
         {
             // An enum nested in a generic type definition is an open generic type, so its constants
             // can't be boxed as the enum and are returned as the underlying type instead.
-            // https://github.com/dotnet/runtime/issues/7976
             Type openEnumType = typeof(FI_GenericEnumContainer<>.FI_NestedEnum);
             Assert.True(openEnumType.ContainsGenericParameters);
 
