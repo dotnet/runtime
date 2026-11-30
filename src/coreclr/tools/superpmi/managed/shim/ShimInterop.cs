@@ -20,7 +20,7 @@ internal static unsafe partial class ShimInterop
         public delegate* unmanaged<IntPtr, IntPtr, CORINFO_METHOD_INFO*, uint, IntPtr*, IntPtr> beginCompile;
         public delegate* unmanaged<IntPtr, IntPtr, CorJitResult, byte*, uint, void> endCompile;
         public delegate* unmanaged<IntPtr, CORINFO_OS, void> setTargetOS;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CONST_LOOKUP*, CORINFO_CONST_LOOKUP*, uint, void> recordUpdateEntryPointForTailCall;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CONST_LOOKUP*, CORINFO_CONST_LOOKUP*, void> recordUpdateEntryPointForTailCall;
     }
 
     [StructLayout(LayoutKind.Sequential)]

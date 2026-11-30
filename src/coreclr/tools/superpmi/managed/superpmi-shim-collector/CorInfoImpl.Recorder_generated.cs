@@ -204,188 +204,188 @@ internal unsafe partial class CorInfoImpl
             s_callbacks.getSpecialCopyHelper = &_getSpecialCopyHelper;
         }
 
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte, uint, void> isIntrinsic;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte, uint, void> canValueClassInstancePointerEscape;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte, uint, void> notifyMethodInfoUsage;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, uint, void> getMethodAttribs;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CorInfoMethodRuntimeFlags, uint, void> setMethodAttribs;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_SIG_INFO*, CORINFO_CLASS_STRUCT_*, uint, void> getMethodSig;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte, void> isIntrinsic;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte, void> canValueClassInstancePointerEscape;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte, void> notifyMethodInfoUsage;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, void> getMethodAttribs;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CorInfoMethodRuntimeFlags, void> setMethodAttribs;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_SIG_INFO*, CORINFO_CLASS_STRUCT_*, void> getMethodSig;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_INFO*, CORINFO_CONTEXT_STRUCT*, byte, uint, void> getMethodInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, byte, uint, void> haveSameMethodDefinition;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getTypeDefinition;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, byte, void> haveSameMethodDefinition;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getTypeDefinition;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, CorInfoInline, uint, void> canInline;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, uint, void> beginInlining;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, CorInfoInline, byte*, uint, void> reportInliningDecision;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, byte, byte, uint, void> canTailCall;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, byte, CorInfoTailCall, byte*, uint, void> reportTailCallDecision;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, CORINFO_EH_CLAUSE*, uint, void> getEHinfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getMethodClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint*, uint*, bool*, uint, void> getMethodVTableOffset;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_DEVIRTUALIZATION_INFO*, byte, uint, void> resolveVirtualMethod;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, bool*, CORINFO_METHOD_STRUCT_*, uint, void> getAsyncOtherVariant;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getDefaultComparerClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getDefaultEqualityComparerClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getSZArrayHelperEnumeratorClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, CORINFO_GENERICHANDLE_RESULT*, uint, void> expandRawHandleIntrinsic;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, void> isIntrinsicType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_SIG_INFO*, bool*, CorInfoCallConvExtension, uint, void> getUnmanagedCallConv;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_SIG_INFO*, byte, uint, void> pInvokeMarshalingRequired;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_METHOD_STRUCT_*, byte, uint, void> satisfiesMethodConstraints;
-        public delegate* unmanaged<IntPtr, IntPtr*, IntPtr*, IntPtr**, uint, void> getGSCookie;
-        public delegate* unmanaged<IntPtr, IntPtr*, PatchpointInfo*, uint, void> setPatchpointInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, uint*, PatchpointInfo*, uint, void> getOSRInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, void> beginInlining;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, CorInfoInline, byte*, void> reportInliningDecision;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, byte, byte, void> canTailCall;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_METHOD_STRUCT_*, byte, CorInfoTailCall, byte*, void> reportTailCallDecision;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, CORINFO_EH_CLAUSE*, void> getEHinfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getMethodClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint*, uint*, bool*, void> getMethodVTableOffset;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_DEVIRTUALIZATION_INFO*, byte, void> resolveVirtualMethod;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, bool*, CORINFO_METHOD_STRUCT_*, void> getAsyncOtherVariant;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getDefaultComparerClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getDefaultEqualityComparerClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getSZArrayHelperEnumeratorClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, CORINFO_GENERICHANDLE_RESULT*, void> expandRawHandleIntrinsic;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, void> isIntrinsicType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_SIG_INFO*, bool*, CorInfoCallConvExtension, void> getUnmanagedCallConv;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_SIG_INFO*, byte, void> pInvokeMarshalingRequired;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_METHOD_STRUCT_*, byte, void> satisfiesMethodConstraints;
+        public delegate* unmanaged<IntPtr, IntPtr*, IntPtr*, IntPtr**, void> getGSCookie;
+        public delegate* unmanaged<IntPtr, IntPtr*, PatchpointInfo*, void> setPatchpointInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, uint*, PatchpointInfo*, void> getOSRInfo;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, uint, void> resolveToken;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, uint, CORINFO_CONTEXT_STRUCT*, CORINFO_SIG_INFO*, uint, void> findSig;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, uint, CORINFO_CONTEXT_STRUCT*, CORINFO_SIG_INFO*, uint, void> findCallSiteSig;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_CLASS_STRUCT_*, uint, void> getTokenTypeAsHandle;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, uint, char*, int, int, int, uint, void> getStringLiteral;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, byte*, nuint, nuint*, nuint, uint, void> printObjectDescription;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoType, uint, void> asCorInfoType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte**, byte*, uint, void> getClassNameFromMetadata;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, CORINFO_CLASS_STRUCT_*, uint, void> getTypeInstantiationArgument;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, CORINFO_CLASS_STRUCT_*, uint, void> getMethodInstantiationArgument;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte*, nuint, nuint*, nuint, uint, void> printClassName;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, void> isValueClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, void> isByRefLike;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, void> isSharedInst;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, uint, void> getClassAttribs;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte*, uint, void> getClassAssemblyName;
-        public delegate* unmanaged<IntPtr, IntPtr*, nuint, void*, uint, void> LongLifetimeMalloc;
-        public delegate* unmanaged<IntPtr, IntPtr*, void*, uint, void> LongLifetimeFree;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CONST_LOOKUP*, int*, byte, uint, void> getIsClassInitedFlagAddress;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, void*, uint, void> getClassThreadStaticDynamicInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, void*, uint, void> getClassStaticDynamicInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, CORINFO_CONST_LOOKUP*, byte, uint, void> getStaticBaseAddress;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, uint, void> getClassSize;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, uint, void> getHeapClassSize;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, void> canAllocateOnStack;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, uint, void> getClassAlignmentRequirement;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte*, uint, uint, void> getClassGClayout;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, uint, void> getClassNumInstanceFields;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, int, CORINFO_FIELD_STRUCT_*, uint, void> getFieldInClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_TYPE_LAYOUT_NODE*, nuint*, GetTypeLayoutResult, uint, void> getTypeLayout;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte*, byte, byte, uint, void> checkMethodModifier;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, uint, CORINFO_CONTEXT_STRUCT*, CORINFO_SIG_INFO*, void> findSig;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, uint, CORINFO_CONTEXT_STRUCT*, CORINFO_SIG_INFO*, void> findCallSiteSig;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_CLASS_STRUCT_*, void> getTokenTypeAsHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, uint, char*, int, int, int, void> getStringLiteral;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, byte*, nuint, nuint*, nuint, void> printObjectDescription;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoType, void> asCorInfoType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte**, byte*, void> getClassNameFromMetadata;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, CORINFO_CLASS_STRUCT_*, void> getTypeInstantiationArgument;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, CORINFO_CLASS_STRUCT_*, void> getMethodInstantiationArgument;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte*, nuint, nuint*, nuint, void> printClassName;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, void> isValueClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, void> isByRefLike;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, void> isSharedInst;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, void> getClassAttribs;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte*, void> getClassAssemblyName;
+        public delegate* unmanaged<IntPtr, IntPtr*, nuint, void*, void> LongLifetimeMalloc;
+        public delegate* unmanaged<IntPtr, IntPtr*, void*, void> LongLifetimeFree;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CONST_LOOKUP*, int*, byte, void> getIsClassInitedFlagAddress;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, void*, void> getClassThreadStaticDynamicInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, void*, void> getClassStaticDynamicInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, CORINFO_CONST_LOOKUP*, byte, void> getStaticBaseAddress;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, void> getClassSize;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, void> getHeapClassSize;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, void> canAllocateOnStack;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, void> getClassAlignmentRequirement;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte*, uint, void> getClassGClayout;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, void> getClassNumInstanceFields;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, int, CORINFO_FIELD_STRUCT_*, void> getFieldInClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_TYPE_LAYOUT_NODE*, nuint*, GetTypeLayoutResult, void> getTypeLayout;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte*, byte, byte, void> checkMethodModifier;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, bool*, CorInfoHelpFunc, uint, void> getNewHelper;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHelpFunc, uint, void> getNewArrHelper;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, byte, CorInfoHelpFunc, uint, void> getCastingHelper;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHelpFunc, uint, void> getSharedCCtorHelper;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getTypeForBox;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHelpFunc, uint, void> getBoxHelper;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHelpFunc, uint, void> getUnBoxHelper;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_OBJECT_STRUCT_*, uint, void> getRuntimeTypePointer;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, byte, uint, void> isObjectImmutable;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, int, ushort*, byte, uint, void> getStringChar;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getObjectType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CorInfoHelpFunc, CORINFO_METHOD_STRUCT_*, CORINFO_CONST_LOOKUP*, byte, uint, void> getReadyToRunHelper;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, mdToken, CORINFO_CLASS_STRUCT_*, CORINFO_METHOD_STRUCT_*, CORINFO_LOOKUP*, uint, void> getReadyToRunDelegateCtorHelper;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, CORINFO_METHOD_STRUCT_*, CORINFO_CONTEXT_STRUCT*, CorInfoInitClassResult, uint, void> initClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CorInfoClassId, CORINFO_CLASS_STRUCT_*, uint, void> getBuiltinClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoType, uint, void> getTypeForPrimitiveValueClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoType, uint, void> getTypeForPrimitiveNumericClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, byte, uint, void> canCast;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, TypeCompareState, uint, void> compareTypesForCast;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, TypeCompareState, uint, void> compareTypesForEquality;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, byte, uint, void> isMoreSpecificType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, void> isExactType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, TypeCompareState, uint, void> isGenericType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, TypeCompareState, uint, void> isNullableType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_**, TypeCompareState, uint, void> isEnum;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getParentType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_**, CorInfoType, uint, void> getChildType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, uint, void> isSDArray;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, uint, void> getArrayRank;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CorInfoArrayIntrinsic, uint, void> getArrayIntrinsicID;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, uint, void*, uint, void> getArrayInitializationData;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, CORINFO_HELPER_DESC*, CorInfoIsAccessAllowedResult, uint, void> canAccessClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte*, nuint, nuint*, nuint, uint, void> printFieldName;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getFieldClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, CORINFO_CLASS_STRUCT_**, CORINFO_CLASS_STRUCT_*, CorInfoType, uint, void> getFieldType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, uint, uint, void> getFieldOffset;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, CORINFO_ACCESS_FLAGS, CORINFO_FIELD_INFO*, uint, void> getFieldInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte, uint, uint, void> getThreadLocalFieldInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_THREAD_STATIC_BLOCKS_INFO*, uint, void> getThreadLocalStaticBlocksInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_THREAD_STATIC_INFO_NATIVEAOT*, uint, void> getThreadLocalStaticInfo_NativeAOT;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte, uint, void> isFieldStatic;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, int, uint, void> getArrayOrStringLength;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint*, uint**, BoundaryTypes*, uint, void> getBoundaries;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, OffsetMapping*, uint, void> setBoundaries;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint*, ILVarInfo**, bool*, uint, void> getVars;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, NativeVarInfo*, uint, void> setVars;
-        public delegate* unmanaged<IntPtr, IntPtr*, InlineTreeNode*, uint, RichOffsetMapping*, uint, uint, void> reportRichMappings;
-        public delegate* unmanaged<IntPtr, IntPtr*, AsyncInfo*, AsyncSuspensionPoint*, AsyncContinuationVarInfo*, uint, uint, void> reportAsyncDebugInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, byte*, void*, nuint, uint, void> reportMetadata;
-        public delegate* unmanaged<IntPtr, IntPtr*, nuint, void*, uint, void> allocateArray;
-        public delegate* unmanaged<IntPtr, IntPtr*, void*, uint, void> freeArray;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_ARG_LIST_STRUCT_*, CORINFO_ARG_LIST_STRUCT_*, uint, void> getArgNext;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHelpFunc, void> getNewArrHelper;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, byte, CorInfoHelpFunc, void> getCastingHelper;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHelpFunc, void> getSharedCCtorHelper;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getTypeForBox;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHelpFunc, void> getBoxHelper;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHelpFunc, void> getUnBoxHelper;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_OBJECT_STRUCT_*, void> getRuntimeTypePointer;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, byte, void> isObjectImmutable;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, int, ushort*, byte, void> getStringChar;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getObjectType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CorInfoHelpFunc, CORINFO_METHOD_STRUCT_*, CORINFO_CONST_LOOKUP*, byte, void> getReadyToRunHelper;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, mdToken, CORINFO_CLASS_STRUCT_*, CORINFO_METHOD_STRUCT_*, CORINFO_LOOKUP*, void> getReadyToRunDelegateCtorHelper;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, CORINFO_METHOD_STRUCT_*, CORINFO_CONTEXT_STRUCT*, CorInfoInitClassResult, void> initClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CorInfoClassId, CORINFO_CLASS_STRUCT_*, void> getBuiltinClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoType, void> getTypeForPrimitiveValueClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoType, void> getTypeForPrimitiveNumericClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, byte, void> canCast;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, TypeCompareState, void> compareTypesForCast;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, TypeCompareState, void> compareTypesForEquality;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, byte, void> isMoreSpecificType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, void> isExactType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, TypeCompareState, void> isGenericType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, TypeCompareState, void> isNullableType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_**, TypeCompareState, void> isEnum;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getParentType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_CLASS_STRUCT_**, CorInfoType, void> getChildType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, byte, void> isSDArray;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, uint, void> getArrayRank;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CorInfoArrayIntrinsic, void> getArrayIntrinsicID;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, uint, void*, void> getArrayInitializationData;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, CORINFO_HELPER_DESC*, CorInfoIsAccessAllowedResult, void> canAccessClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte*, nuint, nuint*, nuint, void> printFieldName;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, CORINFO_CLASS_STRUCT_*, void> getFieldClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, CORINFO_CLASS_STRUCT_**, CORINFO_CLASS_STRUCT_*, CorInfoType, void> getFieldType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, uint, void> getFieldOffset;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, CORINFO_ACCESS_FLAGS, CORINFO_FIELD_INFO*, void> getFieldInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte, uint, void> getThreadLocalFieldInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_THREAD_STATIC_BLOCKS_INFO*, void> getThreadLocalStaticBlocksInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_THREAD_STATIC_INFO_NATIVEAOT*, void> getThreadLocalStaticInfo_NativeAOT;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte, void> isFieldStatic;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, int, void> getArrayOrStringLength;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint*, uint**, BoundaryTypes*, void> getBoundaries;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, OffsetMapping*, void> setBoundaries;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint*, ILVarInfo**, bool*, void> getVars;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, NativeVarInfo*, void> setVars;
+        public delegate* unmanaged<IntPtr, IntPtr*, InlineTreeNode*, uint, RichOffsetMapping*, uint, void> reportRichMappings;
+        public delegate* unmanaged<IntPtr, IntPtr*, AsyncInfo*, AsyncSuspensionPoint*, AsyncContinuationVarInfo*, uint, void> reportAsyncDebugInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, byte*, void*, nuint, void> reportMetadata;
+        public delegate* unmanaged<IntPtr, IntPtr*, nuint, void*, void> allocateArray;
+        public delegate* unmanaged<IntPtr, IntPtr*, void*, void> freeArray;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_ARG_LIST_STRUCT_*, CORINFO_ARG_LIST_STRUCT_*, void> getArgNext;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, CORINFO_ARG_LIST_STRUCT_*, CORINFO_CLASS_STRUCT_**, CorInfoTypeWithMod, uint, void> getArgType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, int, CORINFO_CLASS_STRUCT_**, int, uint, void> getExactClasses;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, int, CORINFO_CLASS_STRUCT_**, int, void> getExactClasses;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, CORINFO_ARG_LIST_STRUCT_*, CORINFO_CLASS_STRUCT_*, uint, void> getArgClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHFAElemType, uint, void> getHFAType;
-        public delegate* unmanaged<IntPtr, IntPtr*, void*, void*, byte, uint, void> runWithErrorTrap;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_EE_INFO*, uint, void> getEEInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_ASYNC_INFO*, uint, void> getAsyncInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CONTEXT_STRUCT**, CORINFO_LOOKUP*, CORINFO_METHOD_STRUCT_*, uint, void> getAwaitReturnCall;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_RESOLVED_TOKEN*, byte, CORINFO_CONTEXT_STRUCT**, CORINFO_LOOKUP*, CORINFO_METHOD_STRUCT_*, uint, void> getAwaitAwaiterInContinuationCall;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, mdToken, uint, void> getMethodDefFromMethod;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte*, nuint, nuint*, nuint, uint, void> printMethodName;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte**, byte**, byte**, nuint, byte*, uint, void> getMethodNameFromMetadata;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, uint, void> getMethodHash;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, SYSTEMV_AMD64_CORINFO_STRUCT_REG_PASSING_DESCRIPTOR*, byte, uint, void> getSystemVAmd64PassStructInRegisterDescriptor;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_SWIFT_LOWERING*, uint, void> getSwiftLowering;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_FPSTRUCT_LOWERING*, uint, void> getFpStructLowering;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoWasmType, uint, void> getWasmLowering;
-        public delegate* unmanaged<IntPtr, IntPtr*, void*, uint, uint, void> getAddressAlignment;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_WASM_WELLKNOWN_GLOBALS*, uint, void> getWasmWellKnownGlobals;
-        public delegate* unmanaged<IntPtr, IntPtr*, void**, uint, uint, void> getThreadTLSIndex;
-        public delegate* unmanaged<IntPtr, IntPtr*, void**, int*, uint, void> getAddrOfCaptureThreadGlobal;
-        public delegate* unmanaged<IntPtr, IntPtr*, CorInfoHelpFunc, CORINFO_CONST_LOOKUP*, CORINFO_METHOD_STRUCT_**, uint, void> getHelperFtn;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CONST_LOOKUP*, CORINFO_ACCESS_FLAGS, uint, void> getFunctionEntryPoint;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte, CORINFO_CONST_LOOKUP*, uint, void> getFunctionFixedEntryPoint;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, void**, CORINFO_MODULE_STRUCT_*, uint, void> embedModuleHandle;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, void**, CORINFO_CLASS_STRUCT_*, uint, void> embedClassHandle;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, void**, CORINFO_METHOD_STRUCT_*, uint, void> embedMethodHandle;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, void**, CORINFO_FIELD_STRUCT_*, uint, void> embedFieldHandle;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, byte, CORINFO_METHOD_STRUCT_*, CORINFO_GENERICHANDLE_RESULT*, uint, void> embedGenericHandle;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_LOOKUP_KIND*, uint, void> getLocationOfThisType;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CONST_LOOKUP*, uint, void> getAddressOfPInvokeTarget;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, void*, uint, void> GetCookieForInterpreterCalliSig;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_JUST_MY_CODE_HANDLE_**, CORINFO_JUST_MY_CODE_HANDLE_*, uint, void> getJustMyCodeHandle;
-        public delegate* unmanaged<IntPtr, IntPtr*, bool*, void**, bool*, uint, void> GetProfilingHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoHFAElemType, void> getHFAType;
+        public delegate* unmanaged<IntPtr, IntPtr*, void*, void*, byte, void> runWithErrorTrap;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_EE_INFO*, void> getEEInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_ASYNC_INFO*, void> getAsyncInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CONTEXT_STRUCT**, CORINFO_LOOKUP*, CORINFO_METHOD_STRUCT_*, void> getAwaitReturnCall;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_RESOLVED_TOKEN*, byte, CORINFO_CONTEXT_STRUCT**, CORINFO_LOOKUP*, CORINFO_METHOD_STRUCT_*, void> getAwaitAwaiterInContinuationCall;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, mdToken, void> getMethodDefFromMethod;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte*, nuint, nuint*, nuint, void> printMethodName;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte**, byte**, byte**, nuint, byte*, void> getMethodNameFromMetadata;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, void> getMethodHash;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, SYSTEMV_AMD64_CORINFO_STRUCT_REG_PASSING_DESCRIPTOR*, byte, void> getSystemVAmd64PassStructInRegisterDescriptor;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_SWIFT_LOWERING*, void> getSwiftLowering;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_FPSTRUCT_LOWERING*, void> getFpStructLowering;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CorInfoWasmType, void> getWasmLowering;
+        public delegate* unmanaged<IntPtr, IntPtr*, void*, uint, void> getAddressAlignment;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_WASM_WELLKNOWN_GLOBALS*, void> getWasmWellKnownGlobals;
+        public delegate* unmanaged<IntPtr, IntPtr*, void**, uint, void> getThreadTLSIndex;
+        public delegate* unmanaged<IntPtr, IntPtr*, void**, int*, void> getAddrOfCaptureThreadGlobal;
+        public delegate* unmanaged<IntPtr, IntPtr*, CorInfoHelpFunc, CORINFO_CONST_LOOKUP*, CORINFO_METHOD_STRUCT_**, void> getHelperFtn;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CONST_LOOKUP*, CORINFO_ACCESS_FLAGS, void> getFunctionEntryPoint;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, byte, CORINFO_CONST_LOOKUP*, void> getFunctionFixedEntryPoint;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, void**, CORINFO_MODULE_STRUCT_*, void> embedModuleHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, void**, CORINFO_CLASS_STRUCT_*, void> embedClassHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, void**, CORINFO_METHOD_STRUCT_*, void> embedMethodHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, void**, CORINFO_FIELD_STRUCT_*, void> embedFieldHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, byte, CORINFO_METHOD_STRUCT_*, CORINFO_GENERICHANDLE_RESULT*, void> embedGenericHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_LOOKUP_KIND*, void> getLocationOfThisType;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CONST_LOOKUP*, void> getAddressOfPInvokeTarget;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, void*, void> GetCookieForInterpreterCalliSig;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_JUST_MY_CODE_HANDLE_**, CORINFO_JUST_MY_CODE_HANDLE_*, void> getJustMyCodeHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, bool*, void**, bool*, void> GetProfilingHandle;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, CORINFO_CALLINFO_FLAGS, CORINFO_CALL_INFO*, uint, void> getCallInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte*, int, int, byte, byte, uint, void> getStaticFieldContent;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, byte*, int, int, byte, uint, void> getObjectContent;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte*, CORINFO_CLASS_STRUCT_*, uint, void> getStaticFieldCurrentClass;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, CORINFO_METHOD_STRUCT_*, void**, IntPtr, uint, void> getVarArgsHandle;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, mdToken, void**, InfoAccessType, uint, void> constructStringLiteral;
-        public delegate* unmanaged<IntPtr, IntPtr*, void**, InfoAccessType, uint, void> emptyStringLiteral;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, void**, uint, uint, void> getFieldThreadLocalStoreID;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CLASS_STRUCT_*, CORINFO_METHOD_STRUCT_*, DelegateCtorArgs*, CORINFO_METHOD_STRUCT_*, uint, void> GetDelegateCtor;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, void> MethodCompileComplete;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_SIG_INFO*, CORINFO_GET_TAILCALL_HELPERS_FLAGS, CORINFO_TAILCALL_HELPERS*, byte, uint, void> getTailCallHelpers;
-        public delegate* unmanaged<IntPtr, IntPtr*, nuint, bool*, nuint, CORINFO_CLASS_STRUCT_*, uint, void> getContinuationType;
-        public delegate* unmanaged<IntPtr, IntPtr*, void**, CORINFO_METHOD_STRUCT_*, uint, void> getAsyncResumptionStub;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, byte, byte, uint, void> convertPInvokeCalliToCall;
-        public delegate* unmanaged<IntPtr, IntPtr*, InstructionSet, byte, byte, byte, uint, void> notifyInstructionSetUsage;
-        public delegate* unmanaged<IntPtr, IntPtr*, AllocMemArgs*, uint, void> allocMem;
-        public delegate* unmanaged<IntPtr, IntPtr*, byte, byte, uint, uint, void> reserveUnwindInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, byte*, byte*, uint, uint, uint, byte*, CorJitFuncKind, uint, void> allocUnwindInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, nuint, void*, uint, void> allocGCInfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, uint, uint, void> setEHcount;
-        public delegate* unmanaged<IntPtr, IntPtr*, uint, CORINFO_EH_CLAUSE*, uint, void> setEHinfo;
-        public delegate* unmanaged<IntPtr, IntPtr*, uint, byte*, IntPtr, byte, uint, void> logMsg;
-        public delegate* unmanaged<IntPtr, IntPtr*, byte*, int, byte*, uint, void> doAssert;
-        public delegate* unmanaged<IntPtr, IntPtr*, CorJitResult, uint, void> reportFatalError;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, PgoInstrumentationSchema**, uint*, byte**, PgoSource*, bool*, HRESULT, uint, void> getPgoInstrumentationResults;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, PgoInstrumentationSchema*, uint, byte**, HRESULT, uint, void> allocPgoInstrumentationBySchema;
-        public delegate* unmanaged<IntPtr, IntPtr*, uint, CORINFO_SIG_INFO*, CORINFO_METHOD_STRUCT_*, uint, void> recordCallSite;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, uint, void> recordWasmManagedCallSig;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, uint, void> recordWasmVirtualFunctionPointerLookup;
-        public delegate* unmanaged<IntPtr, IntPtr*, void*, void*, void*, CorInfoReloc, int, uint, void> recordRelocation;
-        public delegate* unmanaged<IntPtr, IntPtr*, void*, CorInfoReloc, uint, void> getRelocTypeHint;
-        public delegate* unmanaged<IntPtr, IntPtr*, uint, uint, void> getExpectedTargetArchitecture;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORJIT_FLAGS*, uint, uint, uint, void> getJitFlags;
-        public delegate* unmanaged<IntPtr, IntPtr*, CorInfoWasmType*, nuint, CORINFO_WASM_TYPE_SYMBOL_STRUCT_*, uint, void> getWasmTypeSymbol;
-        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_METHOD_STRUCT_*, uint, void> getSpecialCopyHelper;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte*, int, int, byte, byte, void> getStaticFieldContent;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, byte*, int, int, byte, void> getObjectContent;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte*, CORINFO_CLASS_STRUCT_*, void> getStaticFieldCurrentClass;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, CORINFO_METHOD_STRUCT_*, void**, IntPtr, void> getVarArgsHandle;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, mdToken, void**, InfoAccessType, void> constructStringLiteral;
+        public delegate* unmanaged<IntPtr, IntPtr*, void**, InfoAccessType, void> emptyStringLiteral;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, void**, uint, void> getFieldThreadLocalStoreID;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CLASS_STRUCT_*, CORINFO_METHOD_STRUCT_*, DelegateCtorArgs*, CORINFO_METHOD_STRUCT_*, void> GetDelegateCtor;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, void> MethodCompileComplete;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_SIG_INFO*, CORINFO_GET_TAILCALL_HELPERS_FLAGS, CORINFO_TAILCALL_HELPERS*, byte, void> getTailCallHelpers;
+        public delegate* unmanaged<IntPtr, IntPtr*, nuint, bool*, nuint, CORINFO_CLASS_STRUCT_*, void> getContinuationType;
+        public delegate* unmanaged<IntPtr, IntPtr*, void**, CORINFO_METHOD_STRUCT_*, void> getAsyncResumptionStub;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, byte, byte, void> convertPInvokeCalliToCall;
+        public delegate* unmanaged<IntPtr, IntPtr*, InstructionSet, byte, byte, byte, void> notifyInstructionSetUsage;
+        public delegate* unmanaged<IntPtr, IntPtr*, AllocMemArgs*, void> allocMem;
+        public delegate* unmanaged<IntPtr, IntPtr*, byte, byte, uint, void> reserveUnwindInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, byte*, byte*, uint, uint, uint, byte*, CorJitFuncKind, void> allocUnwindInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, nuint, void*, void> allocGCInfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, uint, void> setEHcount;
+        public delegate* unmanaged<IntPtr, IntPtr*, uint, CORINFO_EH_CLAUSE*, void> setEHinfo;
+        public delegate* unmanaged<IntPtr, IntPtr*, uint, byte*, IntPtr, byte, void> logMsg;
+        public delegate* unmanaged<IntPtr, IntPtr*, byte*, int, byte*, void> doAssert;
+        public delegate* unmanaged<IntPtr, IntPtr*, CorJitResult, void> reportFatalError;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, PgoInstrumentationSchema**, uint*, byte**, PgoSource*, bool*, HRESULT, void> getPgoInstrumentationResults;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, PgoInstrumentationSchema*, uint, byte**, HRESULT, void> allocPgoInstrumentationBySchema;
+        public delegate* unmanaged<IntPtr, IntPtr*, uint, CORINFO_SIG_INFO*, CORINFO_METHOD_STRUCT_*, void> recordCallSite;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, void> recordWasmManagedCallSig;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, void> recordWasmVirtualFunctionPointerLookup;
+        public delegate* unmanaged<IntPtr, IntPtr*, void*, void*, void*, CorInfoReloc, int, void> recordRelocation;
+        public delegate* unmanaged<IntPtr, IntPtr*, void*, CorInfoReloc, void> getRelocTypeHint;
+        public delegate* unmanaged<IntPtr, IntPtr*, uint, void> getExpectedTargetArchitecture;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORJIT_FLAGS*, uint, uint, void> getJitFlags;
+        public delegate* unmanaged<IntPtr, IntPtr*, CorInfoWasmType*, nuint, CORINFO_WASM_TYPE_SYMBOL_STRUCT_*, void> getWasmTypeSymbol;
+        public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_CLASS_STRUCT_*, CORINFO_METHOD_STRUCT_*, void> getSpecialCopyHelper;
     }
 
     private static IntPtr GetRecorderCallbacks()
@@ -394,14 +394,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isIntrinsic(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte result, uint exceptionCode)
+    private static void _isIntrinsic(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isIntrinsic");
-            if (exceptionCode == 0)
-                _this.isIntrinsic(ftn, result != 0);
+            _this.isIntrinsic(ftn, result != 0);
         }
         catch (Exception ex)
         {
@@ -410,14 +409,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _canValueClassInstancePointerEscape(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte result, uint exceptionCode)
+    private static void _canValueClassInstancePointerEscape(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("canValueClassInstancePointerEscape");
-            if (exceptionCode == 0)
-                _this.canValueClassInstancePointerEscape(ftn, result != 0);
+            _this.canValueClassInstancePointerEscape(ftn, result != 0);
         }
         catch (Exception ex)
         {
@@ -426,14 +424,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _notifyMethodInfoUsage(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte result, uint exceptionCode)
+    private static void _notifyMethodInfoUsage(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("notifyMethodInfoUsage");
-            if (exceptionCode == 0)
-                _this.notifyMethodInfoUsage(ftn, result != 0);
+            _this.notifyMethodInfoUsage(ftn, result != 0);
         }
         catch (Exception ex)
         {
@@ -442,14 +439,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getMethodAttribs(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint result, uint exceptionCode)
+    private static void _getMethodAttribs(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getMethodAttribs");
-            if (exceptionCode == 0)
-                _this.getMethodAttribs(ftn, result);
+            _this.getMethodAttribs(ftn, result);
         }
         catch (Exception ex)
         {
@@ -458,14 +454,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _setMethodAttribs(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, CorInfoMethodRuntimeFlags attribs, uint exceptionCode)
+    private static void _setMethodAttribs(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, CorInfoMethodRuntimeFlags attribs)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("setMethodAttribs");
-            if (exceptionCode == 0)
-                _this.setMethodAttribs(ftn, attribs);
+            _this.setMethodAttribs(ftn, attribs);
         }
         catch (Exception ex)
         {
@@ -474,14 +469,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getMethodSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, CORINFO_SIG_INFO* sig, CORINFO_CLASS_STRUCT_* memberParent, uint exceptionCode)
+    private static void _getMethodSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, CORINFO_SIG_INFO* sig, CORINFO_CLASS_STRUCT_* memberParent)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getMethodSig");
-            if (exceptionCode == 0)
-                _this.getMethodSig(ftn, sig, memberParent);
+            _this.getMethodSig(ftn, sig, memberParent);
         }
         catch (Exception ex)
         {
@@ -505,14 +499,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _haveSameMethodDefinition(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* meth1Hnd, CORINFO_METHOD_STRUCT_* meth2Hnd, byte result, uint exceptionCode)
+    private static void _haveSameMethodDefinition(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* meth1Hnd, CORINFO_METHOD_STRUCT_* meth2Hnd, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("haveSameMethodDefinition");
-            if (exceptionCode == 0)
-                _this.haveSameMethodDefinition(meth1Hnd, meth2Hnd, result != 0);
+            _this.haveSameMethodDefinition(meth1Hnd, meth2Hnd, result != 0);
         }
         catch (Exception ex)
         {
@@ -521,14 +514,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getTypeDefinition(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* type, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getTypeDefinition(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* type, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getTypeDefinition");
-            if (exceptionCode == 0)
-                _this.getTypeDefinition(type, result);
+            _this.getTypeDefinition(type, result);
         }
         catch (Exception ex)
         {
@@ -552,14 +544,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _beginInlining(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd, uint exceptionCode)
+    private static void _beginInlining(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("beginInlining");
-            if (exceptionCode == 0)
-                _this.beginInlining(inlinerHnd, inlineeHnd);
+            _this.beginInlining(inlinerHnd, inlineeHnd);
         }
         catch (Exception ex)
         {
@@ -568,14 +559,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _reportInliningDecision(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd, CorInfoInline inlineResult, byte* reason, uint exceptionCode)
+    private static void _reportInliningDecision(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd, CorInfoInline inlineResult, byte* reason)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("reportInliningDecision");
-            if (exceptionCode == 0)
-                _this.reportInliningDecision(inlinerHnd, inlineeHnd, inlineResult, reason);
+            _this.reportInliningDecision(inlinerHnd, inlineeHnd, inlineResult, reason);
         }
         catch (Exception ex)
         {
@@ -584,14 +574,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _canTailCall(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* callerHnd, CORINFO_METHOD_STRUCT_* declaredCalleeHnd, CORINFO_METHOD_STRUCT_* exactCalleeHnd, byte fIsTailPrefix, byte result, uint exceptionCode)
+    private static void _canTailCall(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* callerHnd, CORINFO_METHOD_STRUCT_* declaredCalleeHnd, CORINFO_METHOD_STRUCT_* exactCalleeHnd, byte fIsTailPrefix, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("canTailCall");
-            if (exceptionCode == 0)
-                _this.canTailCall(callerHnd, declaredCalleeHnd, exactCalleeHnd, fIsTailPrefix != 0, result != 0);
+            _this.canTailCall(callerHnd, declaredCalleeHnd, exactCalleeHnd, fIsTailPrefix != 0, result != 0);
         }
         catch (Exception ex)
         {
@@ -600,14 +589,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _reportTailCallDecision(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* callerHnd, CORINFO_METHOD_STRUCT_* calleeHnd, byte fIsTailPrefix, CorInfoTailCall tailCallResult, byte* reason, uint exceptionCode)
+    private static void _reportTailCallDecision(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* callerHnd, CORINFO_METHOD_STRUCT_* calleeHnd, byte fIsTailPrefix, CorInfoTailCall tailCallResult, byte* reason)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("reportTailCallDecision");
-            if (exceptionCode == 0)
-                _this.reportTailCallDecision(callerHnd, calleeHnd, fIsTailPrefix != 0, tailCallResult, reason);
+            _this.reportTailCallDecision(callerHnd, calleeHnd, fIsTailPrefix != 0, tailCallResult, reason);
         }
         catch (Exception ex)
         {
@@ -616,14 +604,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getEHinfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint EHnumber, CORINFO_EH_CLAUSE* clause, uint exceptionCode)
+    private static void _getEHinfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint EHnumber, CORINFO_EH_CLAUSE* clause)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getEHinfo");
-            if (exceptionCode == 0)
-                _this.getEHinfo(ftn, EHnumber, ref *clause);
+            _this.getEHinfo(ftn, EHnumber, ref *clause);
         }
         catch (Exception ex)
         {
@@ -632,14 +619,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getMethodClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getMethodClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getMethodClass");
-            if (exceptionCode == 0)
-                _this.getMethodClass(method, result);
+            _this.getMethodClass(method, result);
         }
         catch (Exception ex)
         {
@@ -648,14 +634,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getMethodVTableOffset(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, uint* offsetOfIndirection, uint* offsetAfterIndirection, bool* isRelative, uint exceptionCode)
+    private static void _getMethodVTableOffset(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, uint* offsetOfIndirection, uint* offsetAfterIndirection, bool* isRelative)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getMethodVTableOffset");
-            if (exceptionCode == 0)
-                _this.getMethodVTableOffset(method, ref *offsetOfIndirection, ref *offsetAfterIndirection, ref *isRelative);
+            _this.getMethodVTableOffset(method, ref *offsetOfIndirection, ref *offsetAfterIndirection, ref *isRelative);
         }
         catch (Exception ex)
         {
@@ -664,14 +649,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _resolveVirtualMethod(IntPtr thisHandle, IntPtr* ppException, CORINFO_DEVIRTUALIZATION_INFO* info, byte result, uint exceptionCode)
+    private static void _resolveVirtualMethod(IntPtr thisHandle, IntPtr* ppException, CORINFO_DEVIRTUALIZATION_INFO* info, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("resolveVirtualMethod");
-            if (exceptionCode == 0)
-                _this.resolveVirtualMethod(info, result != 0);
+            _this.resolveVirtualMethod(info, result != 0);
         }
         catch (Exception ex)
         {
@@ -680,14 +664,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAsyncOtherVariant(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, bool* variantIsThunk, CORINFO_METHOD_STRUCT_* result, uint exceptionCode)
+    private static void _getAsyncOtherVariant(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, bool* variantIsThunk, CORINFO_METHOD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAsyncOtherVariant");
-            if (exceptionCode == 0)
-                _this.getAsyncOtherVariant(ftn, ref *variantIsThunk, result);
+            _this.getAsyncOtherVariant(ftn, ref *variantIsThunk, result);
         }
         catch (Exception ex)
         {
@@ -696,14 +679,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getDefaultComparerClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* elemType, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getDefaultComparerClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* elemType, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getDefaultComparerClass");
-            if (exceptionCode == 0)
-                _this.getDefaultComparerClass(elemType, result);
+            _this.getDefaultComparerClass(elemType, result);
         }
         catch (Exception ex)
         {
@@ -712,14 +694,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getDefaultEqualityComparerClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* elemType, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getDefaultEqualityComparerClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* elemType, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getDefaultEqualityComparerClass");
-            if (exceptionCode == 0)
-                _this.getDefaultEqualityComparerClass(elemType, result);
+            _this.getDefaultEqualityComparerClass(elemType, result);
         }
         catch (Exception ex)
         {
@@ -728,14 +709,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getSZArrayHelperEnumeratorClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* elemType, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getSZArrayHelperEnumeratorClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* elemType, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getSZArrayHelperEnumeratorClass");
-            if (exceptionCode == 0)
-                _this.getSZArrayHelperEnumeratorClass(elemType, result);
+            _this.getSZArrayHelperEnumeratorClass(elemType, result);
         }
         catch (Exception ex)
         {
@@ -744,14 +724,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _expandRawHandleIntrinsic(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_GENERICHANDLE_RESULT* pResult, uint exceptionCode)
+    private static void _expandRawHandleIntrinsic(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_GENERICHANDLE_RESULT* pResult)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("expandRawHandleIntrinsic");
-            if (exceptionCode == 0)
-                _this.expandRawHandleIntrinsic(ref *pResolvedToken, callerHandle, ref *pResult);
+            _this.expandRawHandleIntrinsic(ref *pResolvedToken, callerHandle, ref *pResult);
         }
         catch (Exception ex)
         {
@@ -760,14 +739,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isIntrinsicType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* classHnd, byte result, uint exceptionCode)
+    private static void _isIntrinsicType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* classHnd, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isIntrinsicType");
-            if (exceptionCode == 0)
-                _this.isIntrinsicType(classHnd, result != 0);
+            _this.isIntrinsicType(classHnd, result != 0);
         }
         catch (Exception ex)
         {
@@ -776,14 +754,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getUnmanagedCallConv(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_SIG_INFO* callSiteSig, bool* pSuppressGCTransition, CorInfoCallConvExtension result, uint exceptionCode)
+    private static void _getUnmanagedCallConv(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_SIG_INFO* callSiteSig, bool* pSuppressGCTransition, CorInfoCallConvExtension result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getUnmanagedCallConv");
-            if (exceptionCode == 0)
-                _this.getUnmanagedCallConv(method, callSiteSig, ref *pSuppressGCTransition, result);
+            _this.getUnmanagedCallConv(method, callSiteSig, ref *pSuppressGCTransition, result);
         }
         catch (Exception ex)
         {
@@ -792,14 +769,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _pInvokeMarshalingRequired(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_SIG_INFO* callSiteSig, byte result, uint exceptionCode)
+    private static void _pInvokeMarshalingRequired(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_SIG_INFO* callSiteSig, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("pInvokeMarshalingRequired");
-            if (exceptionCode == 0)
-                _this.pInvokeMarshalingRequired(method, callSiteSig, result != 0);
+            _this.pInvokeMarshalingRequired(method, callSiteSig, result != 0);
         }
         catch (Exception ex)
         {
@@ -808,14 +784,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _satisfiesMethodConstraints(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* parent, CORINFO_METHOD_STRUCT_* method, byte result, uint exceptionCode)
+    private static void _satisfiesMethodConstraints(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* parent, CORINFO_METHOD_STRUCT_* method, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("satisfiesMethodConstraints");
-            if (exceptionCode == 0)
-                _this.satisfiesMethodConstraints(parent, method, result != 0);
+            _this.satisfiesMethodConstraints(parent, method, result != 0);
         }
         catch (Exception ex)
         {
@@ -824,14 +799,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getGSCookie(IntPtr thisHandle, IntPtr* ppException, IntPtr* pCookieVal, IntPtr** ppCookieVal, uint exceptionCode)
+    private static void _getGSCookie(IntPtr thisHandle, IntPtr* ppException, IntPtr* pCookieVal, IntPtr** ppCookieVal)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getGSCookie");
-            if (exceptionCode == 0)
-                _this.getGSCookie(pCookieVal, ppCookieVal);
+            _this.getGSCookie(pCookieVal, ppCookieVal);
         }
         catch (Exception ex)
         {
@@ -840,14 +814,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _setPatchpointInfo(IntPtr thisHandle, IntPtr* ppException, PatchpointInfo* patchpointInfo, uint exceptionCode)
+    private static void _setPatchpointInfo(IntPtr thisHandle, IntPtr* ppException, PatchpointInfo* patchpointInfo)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("setPatchpointInfo");
-            if (exceptionCode == 0)
-                _this.setPatchpointInfo(patchpointInfo);
+            _this.setPatchpointInfo(patchpointInfo);
         }
         catch (Exception ex)
         {
@@ -856,14 +829,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getOSRInfo(IntPtr thisHandle, IntPtr* ppException, uint* ilOffset, PatchpointInfo* result, uint exceptionCode)
+    private static void _getOSRInfo(IntPtr thisHandle, IntPtr* ppException, uint* ilOffset, PatchpointInfo* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getOSRInfo");
-            if (exceptionCode == 0)
-                _this.getOSRInfo(ref *ilOffset, result);
+            _this.getOSRInfo(ref *ilOffset, result);
         }
         catch (Exception ex)
         {
@@ -887,14 +859,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _findSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* module, uint sigTOK, CORINFO_CONTEXT_STRUCT* context, CORINFO_SIG_INFO* sig, uint exceptionCode)
+    private static void _findSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* module, uint sigTOK, CORINFO_CONTEXT_STRUCT* context, CORINFO_SIG_INFO* sig)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("findSig");
-            if (exceptionCode == 0)
-                _this.findSig(module, sigTOK, context, sig);
+            _this.findSig(module, sigTOK, context, sig);
         }
         catch (Exception ex)
         {
@@ -903,14 +874,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _findCallSiteSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* module, uint methTOK, CORINFO_CONTEXT_STRUCT* context, CORINFO_SIG_INFO* sig, uint exceptionCode)
+    private static void _findCallSiteSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* module, uint methTOK, CORINFO_CONTEXT_STRUCT* context, CORINFO_SIG_INFO* sig)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("findCallSiteSig");
-            if (exceptionCode == 0)
-                _this.findCallSiteSig(module, methTOK, context, sig);
+            _this.findCallSiteSig(module, methTOK, context, sig);
         }
         catch (Exception ex)
         {
@@ -919,14 +889,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getTokenTypeAsHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getTokenTypeAsHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getTokenTypeAsHandle");
-            if (exceptionCode == 0)
-                _this.getTokenTypeAsHandle(ref *pResolvedToken, result);
+            _this.getTokenTypeAsHandle(ref *pResolvedToken, result);
         }
         catch (Exception ex)
         {
@@ -935,14 +904,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getStringLiteral(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* module, uint metaTOK, char* buffer, int bufferSize, int startIndex, int result, uint exceptionCode)
+    private static void _getStringLiteral(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* module, uint metaTOK, char* buffer, int bufferSize, int startIndex, int result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getStringLiteral");
-            if (exceptionCode == 0)
-                _this.getStringLiteral(module, metaTOK, buffer, bufferSize, startIndex, result);
+            _this.getStringLiteral(module, metaTOK, buffer, bufferSize, startIndex, result);
         }
         catch (Exception ex)
         {
@@ -951,14 +919,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _printObjectDescription(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* handle, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize, nuint result, uint exceptionCode)
+    private static void _printObjectDescription(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* handle, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize, nuint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("printObjectDescription");
-            if (exceptionCode == 0)
-                _this.printObjectDescription(handle, buffer, bufferSize, pRequiredBufferSize, result);
+            _this.printObjectDescription(handle, buffer, bufferSize, pRequiredBufferSize, result);
         }
         catch (Exception ex)
         {
@@ -967,14 +934,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _asCorInfoType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoType result, uint exceptionCode)
+    private static void _asCorInfoType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("asCorInfoType");
-            if (exceptionCode == 0)
-                _this.asCorInfoType(cls, result);
+            _this.asCorInfoType(cls, result);
         }
         catch (Exception ex)
         {
@@ -983,14 +949,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassNameFromMetadata(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte** namespaceName, byte* result, uint exceptionCode)
+    private static void _getClassNameFromMetadata(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte** namespaceName, byte* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassNameFromMetadata");
-            if (exceptionCode == 0)
-                _this.getClassNameFromMetadata(cls, namespaceName, result);
+            _this.getClassNameFromMetadata(cls, namespaceName, result);
         }
         catch (Exception ex)
         {
@@ -999,14 +964,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getTypeInstantiationArgument(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint index, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getTypeInstantiationArgument(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint index, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getTypeInstantiationArgument");
-            if (exceptionCode == 0)
-                _this.getTypeInstantiationArgument(cls, index, result);
+            _this.getTypeInstantiationArgument(cls, index, result);
         }
         catch (Exception ex)
         {
@@ -1015,14 +979,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getMethodInstantiationArgument(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint index, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getMethodInstantiationArgument(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint index, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getMethodInstantiationArgument");
-            if (exceptionCode == 0)
-                _this.getMethodInstantiationArgument(ftn, index, result);
+            _this.getMethodInstantiationArgument(ftn, index, result);
         }
         catch (Exception ex)
         {
@@ -1031,14 +994,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _printClassName(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize, nuint result, uint exceptionCode)
+    private static void _printClassName(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize, nuint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("printClassName");
-            if (exceptionCode == 0)
-                _this.printClassName(cls, buffer, bufferSize, pRequiredBufferSize, result);
+            _this.printClassName(cls, buffer, bufferSize, pRequiredBufferSize, result);
         }
         catch (Exception ex)
         {
@@ -1047,14 +1009,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isValueClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result, uint exceptionCode)
+    private static void _isValueClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isValueClass");
-            if (exceptionCode == 0)
-                _this.isValueClass(cls, result != 0);
+            _this.isValueClass(cls, result != 0);
         }
         catch (Exception ex)
         {
@@ -1063,14 +1024,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isByRefLike(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result, uint exceptionCode)
+    private static void _isByRefLike(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isByRefLike");
-            if (exceptionCode == 0)
-                _this.isByRefLike(cls, result != 0);
+            _this.isByRefLike(cls, result != 0);
         }
         catch (Exception ex)
         {
@@ -1079,14 +1039,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isSharedInst(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result, uint exceptionCode)
+    private static void _isSharedInst(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isSharedInst");
-            if (exceptionCode == 0)
-                _this.isSharedInst(cls, result != 0);
+            _this.isSharedInst(cls, result != 0);
         }
         catch (Exception ex)
         {
@@ -1095,14 +1054,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassAttribs(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result, uint exceptionCode)
+    private static void _getClassAttribs(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassAttribs");
-            if (exceptionCode == 0)
-                _this.getClassAttribs(cls, result);
+            _this.getClassAttribs(cls, result);
         }
         catch (Exception ex)
         {
@@ -1111,14 +1069,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassAssemblyName(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte* result, uint exceptionCode)
+    private static void _getClassAssemblyName(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassAssemblyName");
-            if (exceptionCode == 0)
-                _this.getClassAssemblyName(cls, result);
+            _this.getClassAssemblyName(cls, result);
         }
         catch (Exception ex)
         {
@@ -1127,14 +1084,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _LongLifetimeMalloc(IntPtr thisHandle, IntPtr* ppException, nuint sz, void* result, uint exceptionCode)
+    private static void _LongLifetimeMalloc(IntPtr thisHandle, IntPtr* ppException, nuint sz, void* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("LongLifetimeMalloc");
-            if (exceptionCode == 0)
-                _this.LongLifetimeMalloc(sz, result);
+            _this.LongLifetimeMalloc(sz, result);
         }
         catch (Exception ex)
         {
@@ -1143,14 +1099,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _LongLifetimeFree(IntPtr thisHandle, IntPtr* ppException, void* obj, uint exceptionCode)
+    private static void _LongLifetimeFree(IntPtr thisHandle, IntPtr* ppException, void* obj)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("LongLifetimeFree");
-            if (exceptionCode == 0)
-                _this.LongLifetimeFree(obj);
+            _this.LongLifetimeFree(obj);
         }
         catch (Exception ex)
         {
@@ -1159,14 +1114,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getIsClassInitedFlagAddress(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_CONST_LOOKUP* addr, int* offset, byte result, uint exceptionCode)
+    private static void _getIsClassInitedFlagAddress(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_CONST_LOOKUP* addr, int* offset, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getIsClassInitedFlagAddress");
-            if (exceptionCode == 0)
-                _this.getIsClassInitedFlagAddress(cls, ref *addr, ref *offset, result != 0);
+            _this.getIsClassInitedFlagAddress(cls, ref *addr, ref *offset, result != 0);
         }
         catch (Exception ex)
         {
@@ -1175,14 +1129,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassThreadStaticDynamicInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clr, void* result, uint exceptionCode)
+    private static void _getClassThreadStaticDynamicInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clr, void* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassThreadStaticDynamicInfo");
-            if (exceptionCode == 0)
-                _this.getClassThreadStaticDynamicInfo(clr, result);
+            _this.getClassThreadStaticDynamicInfo(clr, result);
         }
         catch (Exception ex)
         {
@@ -1191,14 +1144,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassStaticDynamicInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clr, void* result, uint exceptionCode)
+    private static void _getClassStaticDynamicInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clr, void* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassStaticDynamicInfo");
-            if (exceptionCode == 0)
-                _this.getClassStaticDynamicInfo(clr, result);
+            _this.getClassStaticDynamicInfo(clr, result);
         }
         catch (Exception ex)
         {
@@ -1207,14 +1159,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getStaticBaseAddress(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte isGc, CORINFO_CONST_LOOKUP* addr, byte result, uint exceptionCode)
+    private static void _getStaticBaseAddress(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte isGc, CORINFO_CONST_LOOKUP* addr, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getStaticBaseAddress");
-            if (exceptionCode == 0)
-                _this.getStaticBaseAddress(cls, isGc != 0, ref *addr, result != 0);
+            _this.getStaticBaseAddress(cls, isGc != 0, ref *addr, result != 0);
         }
         catch (Exception ex)
         {
@@ -1223,14 +1174,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassSize(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result, uint exceptionCode)
+    private static void _getClassSize(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassSize");
-            if (exceptionCode == 0)
-                _this.getClassSize(cls, result);
+            _this.getClassSize(cls, result);
         }
         catch (Exception ex)
         {
@@ -1239,14 +1189,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getHeapClassSize(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result, uint exceptionCode)
+    private static void _getHeapClassSize(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getHeapClassSize");
-            if (exceptionCode == 0)
-                _this.getHeapClassSize(cls, result);
+            _this.getHeapClassSize(cls, result);
         }
         catch (Exception ex)
         {
@@ -1255,14 +1204,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _canAllocateOnStack(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result, uint exceptionCode)
+    private static void _canAllocateOnStack(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("canAllocateOnStack");
-            if (exceptionCode == 0)
-                _this.canAllocateOnStack(cls, result != 0);
+            _this.canAllocateOnStack(cls, result != 0);
         }
         catch (Exception ex)
         {
@@ -1271,14 +1219,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassAlignmentRequirement(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte fDoubleAlignHint, uint result, uint exceptionCode)
+    private static void _getClassAlignmentRequirement(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte fDoubleAlignHint, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassAlignmentRequirement");
-            if (exceptionCode == 0)
-                _this.getClassAlignmentRequirement(cls, fDoubleAlignHint != 0, result);
+            _this.getClassAlignmentRequirement(cls, fDoubleAlignHint != 0, result);
         }
         catch (Exception ex)
         {
@@ -1287,14 +1234,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassGClayout(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte* gcPtrs, uint result, uint exceptionCode)
+    private static void _getClassGClayout(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte* gcPtrs, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassGClayout");
-            if (exceptionCode == 0)
-                _this.getClassGClayout(cls, gcPtrs, result);
+            _this.getClassGClayout(cls, gcPtrs, result);
         }
         catch (Exception ex)
         {
@@ -1303,14 +1249,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getClassNumInstanceFields(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result, uint exceptionCode)
+    private static void _getClassNumInstanceFields(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getClassNumInstanceFields");
-            if (exceptionCode == 0)
-                _this.getClassNumInstanceFields(cls, result);
+            _this.getClassNumInstanceFields(cls, result);
         }
         catch (Exception ex)
         {
@@ -1319,14 +1264,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFieldInClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clsHnd, int num, CORINFO_FIELD_STRUCT_* result, uint exceptionCode)
+    private static void _getFieldInClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clsHnd, int num, CORINFO_FIELD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFieldInClass");
-            if (exceptionCode == 0)
-                _this.getFieldInClass(clsHnd, num, result);
+            _this.getFieldInClass(clsHnd, num, result);
         }
         catch (Exception ex)
         {
@@ -1335,14 +1279,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getTypeLayout(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* typeHnd, CORINFO_TYPE_LAYOUT_NODE* treeNodes, nuint* numTreeNodes, GetTypeLayoutResult result, uint exceptionCode)
+    private static void _getTypeLayout(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* typeHnd, CORINFO_TYPE_LAYOUT_NODE* treeNodes, nuint* numTreeNodes, GetTypeLayoutResult result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getTypeLayout");
-            if (exceptionCode == 0)
-                _this.getTypeLayout(typeHnd, treeNodes, numTreeNodes, result);
+            _this.getTypeLayout(typeHnd, treeNodes, numTreeNodes, result);
         }
         catch (Exception ex)
         {
@@ -1351,14 +1294,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _checkMethodModifier(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* hMethod, byte* modifier, byte fOptional, byte result, uint exceptionCode)
+    private static void _checkMethodModifier(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* hMethod, byte* modifier, byte fOptional, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("checkMethodModifier");
-            if (exceptionCode == 0)
-                _this.checkMethodModifier(hMethod, modifier, fOptional != 0, result != 0);
+            _this.checkMethodModifier(hMethod, modifier, fOptional != 0, result != 0);
         }
         catch (Exception ex)
         {
@@ -1382,14 +1324,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getNewArrHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* arrayCls, CorInfoHelpFunc result, uint exceptionCode)
+    private static void _getNewArrHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* arrayCls, CorInfoHelpFunc result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getNewArrHelper");
-            if (exceptionCode == 0)
-                _this.getNewArrHelper(arrayCls, result);
+            _this.getNewArrHelper(arrayCls, result);
         }
         catch (Exception ex)
         {
@@ -1398,14 +1339,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getCastingHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, byte fThrowing, CorInfoHelpFunc result, uint exceptionCode)
+    private static void _getCastingHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, byte fThrowing, CorInfoHelpFunc result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getCastingHelper");
-            if (exceptionCode == 0)
-                _this.getCastingHelper(ref *pResolvedToken, fThrowing != 0, result);
+            _this.getCastingHelper(ref *pResolvedToken, fThrowing != 0, result);
         }
         catch (Exception ex)
         {
@@ -1414,14 +1354,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getSharedCCtorHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clsHnd, CorInfoHelpFunc result, uint exceptionCode)
+    private static void _getSharedCCtorHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clsHnd, CorInfoHelpFunc result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getSharedCCtorHelper");
-            if (exceptionCode == 0)
-                _this.getSharedCCtorHelper(clsHnd, result);
+            _this.getSharedCCtorHelper(clsHnd, result);
         }
         catch (Exception ex)
         {
@@ -1430,14 +1369,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getTypeForBox(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getTypeForBox(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getTypeForBox");
-            if (exceptionCode == 0)
-                _this.getTypeForBox(cls, result);
+            _this.getTypeForBox(cls, result);
         }
         catch (Exception ex)
         {
@@ -1446,14 +1384,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getBoxHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoHelpFunc result, uint exceptionCode)
+    private static void _getBoxHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoHelpFunc result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getBoxHelper");
-            if (exceptionCode == 0)
-                _this.getBoxHelper(cls, result);
+            _this.getBoxHelper(cls, result);
         }
         catch (Exception ex)
         {
@@ -1462,14 +1399,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getUnBoxHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoHelpFunc result, uint exceptionCode)
+    private static void _getUnBoxHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoHelpFunc result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getUnBoxHelper");
-            if (exceptionCode == 0)
-                _this.getUnBoxHelper(cls, result);
+            _this.getUnBoxHelper(cls, result);
         }
         catch (Exception ex)
         {
@@ -1478,14 +1414,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getRuntimeTypePointer(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_OBJECT_STRUCT_* result, uint exceptionCode)
+    private static void _getRuntimeTypePointer(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_OBJECT_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getRuntimeTypePointer");
-            if (exceptionCode == 0)
-                _this.getRuntimeTypePointer(cls, result);
+            _this.getRuntimeTypePointer(cls, result);
         }
         catch (Exception ex)
         {
@@ -1494,14 +1429,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isObjectImmutable(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* objPtr, byte result, uint exceptionCode)
+    private static void _isObjectImmutable(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* objPtr, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isObjectImmutable");
-            if (exceptionCode == 0)
-                _this.isObjectImmutable(objPtr, result != 0);
+            _this.isObjectImmutable(objPtr, result != 0);
         }
         catch (Exception ex)
         {
@@ -1510,14 +1444,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getStringChar(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* strObj, int index, ushort* value, byte result, uint exceptionCode)
+    private static void _getStringChar(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* strObj, int index, ushort* value, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getStringChar");
-            if (exceptionCode == 0)
-                _this.getStringChar(strObj, index, value, result != 0);
+            _this.getStringChar(strObj, index, value, result != 0);
         }
         catch (Exception ex)
         {
@@ -1526,14 +1459,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getObjectType(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* objPtr, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getObjectType(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* objPtr, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getObjectType");
-            if (exceptionCode == 0)
-                _this.getObjectType(objPtr, result);
+            _this.getObjectType(objPtr, result);
         }
         catch (Exception ex)
         {
@@ -1542,14 +1474,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getReadyToRunHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CorInfoHelpFunc id, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_CONST_LOOKUP* pLookup, byte result, uint exceptionCode)
+    private static void _getReadyToRunHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CorInfoHelpFunc id, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_CONST_LOOKUP* pLookup, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getReadyToRunHelper");
-            if (exceptionCode == 0)
-                _this.getReadyToRunHelper(ref *pResolvedToken, id, callerHandle, ref *pLookup, result != 0);
+            _this.getReadyToRunHelper(ref *pResolvedToken, id, callerHandle, ref *pLookup, result != 0);
         }
         catch (Exception ex)
         {
@@ -1558,14 +1489,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getReadyToRunDelegateCtorHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pTargetMethod, mdToken targetConstraint, CORINFO_CLASS_STRUCT_* delegateType, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_LOOKUP* pLookup, uint exceptionCode)
+    private static void _getReadyToRunDelegateCtorHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pTargetMethod, mdToken targetConstraint, CORINFO_CLASS_STRUCT_* delegateType, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_LOOKUP* pLookup)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getReadyToRunDelegateCtorHelper");
-            if (exceptionCode == 0)
-                _this.getReadyToRunDelegateCtorHelper(ref *pTargetMethod, targetConstraint, delegateType, callerHandle, ref *pLookup);
+            _this.getReadyToRunDelegateCtorHelper(ref *pTargetMethod, targetConstraint, delegateType, callerHandle, ref *pLookup);
         }
         catch (Exception ex)
         {
@@ -1574,14 +1504,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _initClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, CORINFO_METHOD_STRUCT_* method, CORINFO_CONTEXT_STRUCT* context, CorInfoInitClassResult result, uint exceptionCode)
+    private static void _initClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, CORINFO_METHOD_STRUCT_* method, CORINFO_CONTEXT_STRUCT* context, CorInfoInitClassResult result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("initClass");
-            if (exceptionCode == 0)
-                _this.initClass(field, method, context, result);
+            _this.initClass(field, method, context, result);
         }
         catch (Exception ex)
         {
@@ -1590,14 +1519,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getBuiltinClass(IntPtr thisHandle, IntPtr* ppException, CorInfoClassId classId, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getBuiltinClass(IntPtr thisHandle, IntPtr* ppException, CorInfoClassId classId, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getBuiltinClass");
-            if (exceptionCode == 0)
-                _this.getBuiltinClass(classId, result);
+            _this.getBuiltinClass(classId, result);
         }
         catch (Exception ex)
         {
@@ -1606,14 +1534,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getTypeForPrimitiveValueClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoType result, uint exceptionCode)
+    private static void _getTypeForPrimitiveValueClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getTypeForPrimitiveValueClass");
-            if (exceptionCode == 0)
-                _this.getTypeForPrimitiveValueClass(cls, result);
+            _this.getTypeForPrimitiveValueClass(cls, result);
         }
         catch (Exception ex)
         {
@@ -1622,14 +1549,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getTypeForPrimitiveNumericClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoType result, uint exceptionCode)
+    private static void _getTypeForPrimitiveNumericClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CorInfoType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getTypeForPrimitiveNumericClass");
-            if (exceptionCode == 0)
-                _this.getTypeForPrimitiveNumericClass(cls, result);
+            _this.getTypeForPrimitiveNumericClass(cls, result);
         }
         catch (Exception ex)
         {
@@ -1638,14 +1564,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _canCast(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* child, CORINFO_CLASS_STRUCT_* parent, byte result, uint exceptionCode)
+    private static void _canCast(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* child, CORINFO_CLASS_STRUCT_* parent, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("canCast");
-            if (exceptionCode == 0)
-                _this.canCast(child, parent, result != 0);
+            _this.canCast(child, parent, result != 0);
         }
         catch (Exception ex)
         {
@@ -1654,14 +1579,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _compareTypesForCast(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* fromClass, CORINFO_CLASS_STRUCT_* toClass, TypeCompareState result, uint exceptionCode)
+    private static void _compareTypesForCast(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* fromClass, CORINFO_CLASS_STRUCT_* toClass, TypeCompareState result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("compareTypesForCast");
-            if (exceptionCode == 0)
-                _this.compareTypesForCast(fromClass, toClass, result);
+            _this.compareTypesForCast(fromClass, toClass, result);
         }
         catch (Exception ex)
         {
@@ -1670,14 +1594,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _compareTypesForEquality(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls1, CORINFO_CLASS_STRUCT_* cls2, TypeCompareState result, uint exceptionCode)
+    private static void _compareTypesForEquality(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls1, CORINFO_CLASS_STRUCT_* cls2, TypeCompareState result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("compareTypesForEquality");
-            if (exceptionCode == 0)
-                _this.compareTypesForEquality(cls1, cls2, result);
+            _this.compareTypesForEquality(cls1, cls2, result);
         }
         catch (Exception ex)
         {
@@ -1686,14 +1609,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isMoreSpecificType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls1, CORINFO_CLASS_STRUCT_* cls2, byte result, uint exceptionCode)
+    private static void _isMoreSpecificType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls1, CORINFO_CLASS_STRUCT_* cls2, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isMoreSpecificType");
-            if (exceptionCode == 0)
-                _this.isMoreSpecificType(cls1, cls2, result != 0);
+            _this.isMoreSpecificType(cls1, cls2, result != 0);
         }
         catch (Exception ex)
         {
@@ -1702,14 +1624,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isExactType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result, uint exceptionCode)
+    private static void _isExactType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isExactType");
-            if (exceptionCode == 0)
-                _this.isExactType(cls, result != 0);
+            _this.isExactType(cls, result != 0);
         }
         catch (Exception ex)
         {
@@ -1718,14 +1639,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isGenericType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, TypeCompareState result, uint exceptionCode)
+    private static void _isGenericType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, TypeCompareState result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isGenericType");
-            if (exceptionCode == 0)
-                _this.isGenericType(cls, result);
+            _this.isGenericType(cls, result);
         }
         catch (Exception ex)
         {
@@ -1734,14 +1654,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isNullableType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, TypeCompareState result, uint exceptionCode)
+    private static void _isNullableType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, TypeCompareState result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isNullableType");
-            if (exceptionCode == 0)
-                _this.isNullableType(cls, result);
+            _this.isNullableType(cls, result);
         }
         catch (Exception ex)
         {
@@ -1750,14 +1669,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isEnum(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_CLASS_STRUCT_** underlyingType, TypeCompareState result, uint exceptionCode)
+    private static void _isEnum(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_CLASS_STRUCT_** underlyingType, TypeCompareState result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isEnum");
-            if (exceptionCode == 0)
-                _this.isEnum(cls, underlyingType, result);
+            _this.isEnum(cls, underlyingType, result);
         }
         catch (Exception ex)
         {
@@ -1766,14 +1684,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getParentType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getParentType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getParentType");
-            if (exceptionCode == 0)
-                _this.getParentType(cls, result);
+            _this.getParentType(cls, result);
         }
         catch (Exception ex)
         {
@@ -1782,14 +1699,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getChildType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_CLASS_STRUCT_** clsRet, CorInfoType result, uint exceptionCode)
+    private static void _getChildType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_CLASS_STRUCT_** clsRet, CorInfoType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getChildType");
-            if (exceptionCode == 0)
-                _this.getChildType(clsHnd, clsRet, result);
+            _this.getChildType(clsHnd, clsRet, result);
         }
         catch (Exception ex)
         {
@@ -1798,14 +1714,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isSDArray(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result, uint exceptionCode)
+    private static void _isSDArray(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isSDArray");
-            if (exceptionCode == 0)
-                _this.isSDArray(cls, result != 0);
+            _this.isSDArray(cls, result != 0);
         }
         catch (Exception ex)
         {
@@ -1814,14 +1729,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getArrayRank(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result, uint exceptionCode)
+    private static void _getArrayRank(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* cls, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getArrayRank");
-            if (exceptionCode == 0)
-                _this.getArrayRank(cls, result);
+            _this.getArrayRank(cls, result);
         }
         catch (Exception ex)
         {
@@ -1830,14 +1744,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getArrayIntrinsicID(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, CorInfoArrayIntrinsic result, uint exceptionCode)
+    private static void _getArrayIntrinsicID(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, CorInfoArrayIntrinsic result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getArrayIntrinsicID");
-            if (exceptionCode == 0)
-                _this.getArrayIntrinsicID(ftn, result);
+            _this.getArrayIntrinsicID(ftn, result);
         }
         catch (Exception ex)
         {
@@ -1846,14 +1759,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getArrayInitializationData(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, uint size, void* result, uint exceptionCode)
+    private static void _getArrayInitializationData(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, uint size, void* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getArrayInitializationData");
-            if (exceptionCode == 0)
-                _this.getArrayInitializationData(field, size, result);
+            _this.getArrayInitializationData(field, size, result);
         }
         catch (Exception ex)
         {
@@ -1862,14 +1774,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _canAccessClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_HELPER_DESC* pAccessHelper, CorInfoIsAccessAllowedResult result, uint exceptionCode)
+    private static void _canAccessClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_HELPER_DESC* pAccessHelper, CorInfoIsAccessAllowedResult result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("canAccessClass");
-            if (exceptionCode == 0)
-                _this.canAccessClass(ref *pResolvedToken, callerHandle, ref *pAccessHelper, result);
+            _this.canAccessClass(ref *pResolvedToken, callerHandle, ref *pAccessHelper, result);
         }
         catch (Exception ex)
         {
@@ -1878,14 +1789,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _printFieldName(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize, nuint result, uint exceptionCode)
+    private static void _printFieldName(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize, nuint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("printFieldName");
-            if (exceptionCode == 0)
-                _this.printFieldName(field, buffer, bufferSize, pRequiredBufferSize, result);
+            _this.printFieldName(field, buffer, bufferSize, pRequiredBufferSize, result);
         }
         catch (Exception ex)
         {
@@ -1894,14 +1804,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFieldClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getFieldClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFieldClass");
-            if (exceptionCode == 0)
-                _this.getFieldClass(field, result);
+            _this.getFieldClass(field, result);
         }
         catch (Exception ex)
         {
@@ -1910,14 +1819,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFieldType(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, CORINFO_CLASS_STRUCT_** structType, CORINFO_CLASS_STRUCT_* fieldOwnerHint, CorInfoType result, uint exceptionCode)
+    private static void _getFieldType(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, CORINFO_CLASS_STRUCT_** structType, CORINFO_CLASS_STRUCT_* fieldOwnerHint, CorInfoType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFieldType");
-            if (exceptionCode == 0)
-                _this.getFieldType(field, structType, fieldOwnerHint, result);
+            _this.getFieldType(field, structType, fieldOwnerHint, result);
         }
         catch (Exception ex)
         {
@@ -1926,14 +1834,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFieldOffset(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, uint result, uint exceptionCode)
+    private static void _getFieldOffset(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFieldOffset");
-            if (exceptionCode == 0)
-                _this.getFieldOffset(field, result);
+            _this.getFieldOffset(field, result);
         }
         catch (Exception ex)
         {
@@ -1942,14 +1849,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFieldInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_ACCESS_FLAGS flags, CORINFO_FIELD_INFO* pResult, uint exceptionCode)
+    private static void _getFieldInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_ACCESS_FLAGS flags, CORINFO_FIELD_INFO* pResult)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFieldInfo");
-            if (exceptionCode == 0)
-                _this.getFieldInfo(ref *pResolvedToken, callerHandle, flags, pResult);
+            _this.getFieldInfo(ref *pResolvedToken, callerHandle, flags, pResult);
         }
         catch (Exception ex)
         {
@@ -1958,14 +1864,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getThreadLocalFieldInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, byte isGCtype, uint result, uint exceptionCode)
+    private static void _getThreadLocalFieldInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, byte isGCtype, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getThreadLocalFieldInfo");
-            if (exceptionCode == 0)
-                _this.getThreadLocalFieldInfo(field, isGCtype != 0, result);
+            _this.getThreadLocalFieldInfo(field, isGCtype != 0, result);
         }
         catch (Exception ex)
         {
@@ -1974,14 +1879,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getThreadLocalStaticBlocksInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_THREAD_STATIC_BLOCKS_INFO* pInfo, uint exceptionCode)
+    private static void _getThreadLocalStaticBlocksInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_THREAD_STATIC_BLOCKS_INFO* pInfo)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getThreadLocalStaticBlocksInfo");
-            if (exceptionCode == 0)
-                _this.getThreadLocalStaticBlocksInfo(pInfo);
+            _this.getThreadLocalStaticBlocksInfo(pInfo);
         }
         catch (Exception ex)
         {
@@ -1990,14 +1894,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getThreadLocalStaticInfo_NativeAOT(IntPtr thisHandle, IntPtr* ppException, CORINFO_THREAD_STATIC_INFO_NATIVEAOT* pInfo, uint exceptionCode)
+    private static void _getThreadLocalStaticInfo_NativeAOT(IntPtr thisHandle, IntPtr* ppException, CORINFO_THREAD_STATIC_INFO_NATIVEAOT* pInfo)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getThreadLocalStaticInfo_NativeAOT");
-            if (exceptionCode == 0)
-                _this.getThreadLocalStaticInfo_NativeAOT(pInfo);
+            _this.getThreadLocalStaticInfo_NativeAOT(pInfo);
         }
         catch (Exception ex)
         {
@@ -2006,14 +1909,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _isFieldStatic(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* fldHnd, byte result, uint exceptionCode)
+    private static void _isFieldStatic(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* fldHnd, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("isFieldStatic");
-            if (exceptionCode == 0)
-                _this.isFieldStatic(fldHnd, result != 0);
+            _this.isFieldStatic(fldHnd, result != 0);
         }
         catch (Exception ex)
         {
@@ -2022,14 +1924,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getArrayOrStringLength(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* objHnd, int result, uint exceptionCode)
+    private static void _getArrayOrStringLength(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* objHnd, int result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getArrayOrStringLength");
-            if (exceptionCode == 0)
-                _this.getArrayOrStringLength(objHnd, result);
+            _this.getArrayOrStringLength(objHnd, result);
         }
         catch (Exception ex)
         {
@@ -2038,14 +1939,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getBoundaries(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint* cILOffsets, uint** pILOffsets, BoundaryTypes* implicitBoundaries, uint exceptionCode)
+    private static void _getBoundaries(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint* cILOffsets, uint** pILOffsets, BoundaryTypes* implicitBoundaries)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getBoundaries");
-            if (exceptionCode == 0)
-                _this.getBoundaries(ftn, ref *cILOffsets, ref *pILOffsets, implicitBoundaries);
+            _this.getBoundaries(ftn, ref *cILOffsets, ref *pILOffsets, implicitBoundaries);
         }
         catch (Exception ex)
         {
@@ -2054,14 +1954,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _setBoundaries(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint cMap, OffsetMapping* pMap, uint exceptionCode)
+    private static void _setBoundaries(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint cMap, OffsetMapping* pMap)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("setBoundaries");
-            if (exceptionCode == 0)
-                _this.setBoundaries(ftn, cMap, pMap);
+            _this.setBoundaries(ftn, cMap, pMap);
         }
         catch (Exception ex)
         {
@@ -2070,14 +1969,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getVars(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint* cVars, ILVarInfo** vars, bool* extendOthers, uint exceptionCode)
+    private static void _getVars(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint* cVars, ILVarInfo** vars, bool* extendOthers)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getVars");
-            if (exceptionCode == 0)
-                _this.getVars(ftn, ref *cVars, vars, ref *extendOthers);
+            _this.getVars(ftn, ref *cVars, vars, ref *extendOthers);
         }
         catch (Exception ex)
         {
@@ -2086,14 +1984,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _setVars(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint cVars, NativeVarInfo* vars, uint exceptionCode)
+    private static void _setVars(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint cVars, NativeVarInfo* vars)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("setVars");
-            if (exceptionCode == 0)
-                _this.setVars(ftn, cVars, vars);
+            _this.setVars(ftn, cVars, vars);
         }
         catch (Exception ex)
         {
@@ -2102,14 +1999,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _reportRichMappings(IntPtr thisHandle, IntPtr* ppException, InlineTreeNode* inlineTreeNodes, uint numInlineTreeNodes, RichOffsetMapping* mappings, uint numMappings, uint exceptionCode)
+    private static void _reportRichMappings(IntPtr thisHandle, IntPtr* ppException, InlineTreeNode* inlineTreeNodes, uint numInlineTreeNodes, RichOffsetMapping* mappings, uint numMappings)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("reportRichMappings");
-            if (exceptionCode == 0)
-                _this.reportRichMappings(inlineTreeNodes, numInlineTreeNodes, mappings, numMappings);
+            _this.reportRichMappings(inlineTreeNodes, numInlineTreeNodes, mappings, numMappings);
         }
         catch (Exception ex)
         {
@@ -2118,14 +2014,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _reportAsyncDebugInfo(IntPtr thisHandle, IntPtr* ppException, AsyncInfo* asyncInfo, AsyncSuspensionPoint* suspensionPoints, AsyncContinuationVarInfo* vars, uint numVars, uint exceptionCode)
+    private static void _reportAsyncDebugInfo(IntPtr thisHandle, IntPtr* ppException, AsyncInfo* asyncInfo, AsyncSuspensionPoint* suspensionPoints, AsyncContinuationVarInfo* vars, uint numVars)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("reportAsyncDebugInfo");
-            if (exceptionCode == 0)
-                _this.reportAsyncDebugInfo(asyncInfo, suspensionPoints, vars, numVars);
+            _this.reportAsyncDebugInfo(asyncInfo, suspensionPoints, vars, numVars);
         }
         catch (Exception ex)
         {
@@ -2134,14 +2029,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _reportMetadata(IntPtr thisHandle, IntPtr* ppException, byte* key, void* value, nuint length, uint exceptionCode)
+    private static void _reportMetadata(IntPtr thisHandle, IntPtr* ppException, byte* key, void* value, nuint length)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("reportMetadata");
-            if (exceptionCode == 0)
-                _this.reportMetadata(key, value, length);
+            _this.reportMetadata(key, value, length);
         }
         catch (Exception ex)
         {
@@ -2150,14 +2044,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _allocateArray(IntPtr thisHandle, IntPtr* ppException, nuint cBytes, void* result, uint exceptionCode)
+    private static void _allocateArray(IntPtr thisHandle, IntPtr* ppException, nuint cBytes, void* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("allocateArray");
-            if (exceptionCode == 0)
-                _this.allocateArray(cBytes, result);
+            _this.allocateArray(cBytes, result);
         }
         catch (Exception ex)
         {
@@ -2166,14 +2059,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _freeArray(IntPtr thisHandle, IntPtr* ppException, void* array, uint exceptionCode)
+    private static void _freeArray(IntPtr thisHandle, IntPtr* ppException, void* array)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("freeArray");
-            if (exceptionCode == 0)
-                _this.freeArray(array);
+            _this.freeArray(array);
         }
         catch (Exception ex)
         {
@@ -2182,14 +2074,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getArgNext(IntPtr thisHandle, IntPtr* ppException, CORINFO_ARG_LIST_STRUCT_* args, CORINFO_ARG_LIST_STRUCT_* result, uint exceptionCode)
+    private static void _getArgNext(IntPtr thisHandle, IntPtr* ppException, CORINFO_ARG_LIST_STRUCT_* args, CORINFO_ARG_LIST_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getArgNext");
-            if (exceptionCode == 0)
-                _this.getArgNext(args, result);
+            _this.getArgNext(args, result);
         }
         catch (Exception ex)
         {
@@ -2213,14 +2104,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getExactClasses(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* baseType, int maxExactClasses, CORINFO_CLASS_STRUCT_** exactClsRet, int result, uint exceptionCode)
+    private static void _getExactClasses(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* baseType, int maxExactClasses, CORINFO_CLASS_STRUCT_** exactClsRet, int result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getExactClasses");
-            if (exceptionCode == 0)
-                _this.getExactClasses(baseType, maxExactClasses, exactClsRet, result);
+            _this.getExactClasses(baseType, maxExactClasses, exactClsRet, result);
         }
         catch (Exception ex)
         {
@@ -2244,14 +2134,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getHFAType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* hClass, CorInfoHFAElemType result, uint exceptionCode)
+    private static void _getHFAType(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* hClass, CorInfoHFAElemType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getHFAType");
-            if (exceptionCode == 0)
-                _this.getHFAType(hClass, result);
+            _this.getHFAType(hClass, result);
         }
         catch (Exception ex)
         {
@@ -2260,14 +2149,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _runWithErrorTrap(IntPtr thisHandle, IntPtr* ppException, void* function, void* parameter, byte result, uint exceptionCode)
+    private static void _runWithErrorTrap(IntPtr thisHandle, IntPtr* ppException, void* function, void* parameter, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("runWithErrorTrap");
-            if (exceptionCode == 0)
-                _this.runWithErrorTrap(function, parameter, result != 0);
+            _this.runWithErrorTrap(function, parameter, result != 0);
         }
         catch (Exception ex)
         {
@@ -2276,14 +2164,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getEEInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_EE_INFO* pEEInfoOut, uint exceptionCode)
+    private static void _getEEInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_EE_INFO* pEEInfoOut)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getEEInfo");
-            if (exceptionCode == 0)
-                _this.getEEInfo(ref *pEEInfoOut);
+            _this.getEEInfo(ref *pEEInfoOut);
         }
         catch (Exception ex)
         {
@@ -2292,14 +2179,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAsyncInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_ASYNC_INFO* pAsyncInfoOut, uint exceptionCode)
+    private static void _getAsyncInfo(IntPtr thisHandle, IntPtr* ppException, CORINFO_ASYNC_INFO* pAsyncInfoOut)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAsyncInfo");
-            if (exceptionCode == 0)
-                _this.getAsyncInfo(ref *pAsyncInfoOut);
+            _this.getAsyncInfo(ref *pAsyncInfoOut);
         }
         catch (Exception ex)
         {
@@ -2308,14 +2194,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAwaitReturnCall(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_CONTEXT_STRUCT** contextHandle, CORINFO_LOOKUP* instArg, CORINFO_METHOD_STRUCT_* result, uint exceptionCode)
+    private static void _getAwaitReturnCall(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_CONTEXT_STRUCT** contextHandle, CORINFO_LOOKUP* instArg, CORINFO_METHOD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAwaitReturnCall");
-            if (exceptionCode == 0)
-                _this.getAwaitReturnCall(callerHandle, contextHandle, ref *instArg, result);
+            _this.getAwaitReturnCall(callerHandle, contextHandle, ref *instArg, result);
         }
         catch (Exception ex)
         {
@@ -2324,14 +2209,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAwaitAwaiterInContinuationCall(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_RESOLVED_TOKEN* pResolvedToken, byte isUnsafe, CORINFO_CONTEXT_STRUCT** contextHandle, CORINFO_LOOKUP* instArg, CORINFO_METHOD_STRUCT_* result, uint exceptionCode)
+    private static void _getAwaitAwaiterInContinuationCall(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_RESOLVED_TOKEN* pResolvedToken, byte isUnsafe, CORINFO_CONTEXT_STRUCT** contextHandle, CORINFO_LOOKUP* instArg, CORINFO_METHOD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAwaitAwaiterInContinuationCall");
-            if (exceptionCode == 0)
-                _this.getAwaitAwaiterInContinuationCall(callerHandle, ref *pResolvedToken, isUnsafe != 0, contextHandle, ref *instArg, result);
+            _this.getAwaitAwaiterInContinuationCall(callerHandle, ref *pResolvedToken, isUnsafe != 0, contextHandle, ref *instArg, result);
         }
         catch (Exception ex)
         {
@@ -2340,14 +2224,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getMethodDefFromMethod(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* hMethod, mdToken result, uint exceptionCode)
+    private static void _getMethodDefFromMethod(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* hMethod, mdToken result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getMethodDefFromMethod");
-            if (exceptionCode == 0)
-                _this.getMethodDefFromMethod(hMethod, result);
+            _this.getMethodDefFromMethod(hMethod, result);
         }
         catch (Exception ex)
         {
@@ -2356,14 +2239,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _printMethodName(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize, nuint result, uint exceptionCode)
+    private static void _printMethodName(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize, nuint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("printMethodName");
-            if (exceptionCode == 0)
-                _this.printMethodName(ftn, buffer, bufferSize, pRequiredBufferSize, result);
+            _this.printMethodName(ftn, buffer, bufferSize, pRequiredBufferSize, result);
         }
         catch (Exception ex)
         {
@@ -2372,14 +2254,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getMethodNameFromMetadata(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte** className, byte** namespaceName, byte** enclosingClassNames, nuint maxEnclosingClassNames, byte* result, uint exceptionCode)
+    private static void _getMethodNameFromMetadata(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte** className, byte** namespaceName, byte** enclosingClassNames, nuint maxEnclosingClassNames, byte* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getMethodNameFromMetadata");
-            if (exceptionCode == 0)
-                _this.getMethodNameFromMetadata(ftn, className, namespaceName, enclosingClassNames, maxEnclosingClassNames, result);
+            _this.getMethodNameFromMetadata(ftn, className, namespaceName, enclosingClassNames, maxEnclosingClassNames, result);
         }
         catch (Exception ex)
         {
@@ -2388,14 +2269,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getMethodHash(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint result, uint exceptionCode)
+    private static void _getMethodHash(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getMethodHash");
-            if (exceptionCode == 0)
-                _this.getMethodHash(ftn, result);
+            _this.getMethodHash(ftn, result);
         }
         catch (Exception ex)
         {
@@ -2404,14 +2284,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getSystemVAmd64PassStructInRegisterDescriptor(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* structHnd, SYSTEMV_AMD64_CORINFO_STRUCT_REG_PASSING_DESCRIPTOR* structPassInRegDescPtr, byte result, uint exceptionCode)
+    private static void _getSystemVAmd64PassStructInRegisterDescriptor(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* structHnd, SYSTEMV_AMD64_CORINFO_STRUCT_REG_PASSING_DESCRIPTOR* structPassInRegDescPtr, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getSystemVAmd64PassStructInRegisterDescriptor");
-            if (exceptionCode == 0)
-                _this.getSystemVAmd64PassStructInRegisterDescriptor(structHnd, structPassInRegDescPtr, result != 0);
+            _this.getSystemVAmd64PassStructInRegisterDescriptor(structHnd, structPassInRegDescPtr, result != 0);
         }
         catch (Exception ex)
         {
@@ -2420,14 +2299,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getSwiftLowering(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* structHnd, CORINFO_SWIFT_LOWERING* pLowering, uint exceptionCode)
+    private static void _getSwiftLowering(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* structHnd, CORINFO_SWIFT_LOWERING* pLowering)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getSwiftLowering");
-            if (exceptionCode == 0)
-                _this.getSwiftLowering(structHnd, ref *pLowering);
+            _this.getSwiftLowering(structHnd, ref *pLowering);
         }
         catch (Exception ex)
         {
@@ -2436,14 +2314,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFpStructLowering(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* structHnd, CORINFO_FPSTRUCT_LOWERING* pLowering, uint exceptionCode)
+    private static void _getFpStructLowering(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* structHnd, CORINFO_FPSTRUCT_LOWERING* pLowering)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFpStructLowering");
-            if (exceptionCode == 0)
-                _this.getFpStructLowering(structHnd, ref *pLowering);
+            _this.getFpStructLowering(structHnd, ref *pLowering);
         }
         catch (Exception ex)
         {
@@ -2452,14 +2329,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getWasmLowering(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* structHnd, CorInfoWasmType result, uint exceptionCode)
+    private static void _getWasmLowering(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* structHnd, CorInfoWasmType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getWasmLowering");
-            if (exceptionCode == 0)
-                _this.getWasmLowering(structHnd, result);
+            _this.getWasmLowering(structHnd, result);
         }
         catch (Exception ex)
         {
@@ -2468,14 +2344,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAddressAlignment(IntPtr thisHandle, IntPtr* ppException, void* address, uint result, uint exceptionCode)
+    private static void _getAddressAlignment(IntPtr thisHandle, IntPtr* ppException, void* address, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAddressAlignment");
-            if (exceptionCode == 0)
-                _this.getAddressAlignment(address, result);
+            _this.getAddressAlignment(address, result);
         }
         catch (Exception ex)
         {
@@ -2484,14 +2359,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getWasmWellKnownGlobals(IntPtr thisHandle, IntPtr* ppException, CORINFO_WASM_WELLKNOWN_GLOBALS* pWellKnownGlobalsOut, uint exceptionCode)
+    private static void _getWasmWellKnownGlobals(IntPtr thisHandle, IntPtr* ppException, CORINFO_WASM_WELLKNOWN_GLOBALS* pWellKnownGlobalsOut)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getWasmWellKnownGlobals");
-            if (exceptionCode == 0)
-                _this.getWasmWellKnownGlobals(ref *pWellKnownGlobalsOut);
+            _this.getWasmWellKnownGlobals(ref *pWellKnownGlobalsOut);
         }
         catch (Exception ex)
         {
@@ -2500,14 +2374,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getThreadTLSIndex(IntPtr thisHandle, IntPtr* ppException, void** ppIndirection, uint result, uint exceptionCode)
+    private static void _getThreadTLSIndex(IntPtr thisHandle, IntPtr* ppException, void** ppIndirection, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getThreadTLSIndex");
-            if (exceptionCode == 0)
-                _this.getThreadTLSIndex(ref *ppIndirection, result);
+            _this.getThreadTLSIndex(ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2516,14 +2389,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAddrOfCaptureThreadGlobal(IntPtr thisHandle, IntPtr* ppException, void** ppIndirection, int* result, uint exceptionCode)
+    private static void _getAddrOfCaptureThreadGlobal(IntPtr thisHandle, IntPtr* ppException, void** ppIndirection, int* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAddrOfCaptureThreadGlobal");
-            if (exceptionCode == 0)
-                _this.getAddrOfCaptureThreadGlobal(ref *ppIndirection, result);
+            _this.getAddrOfCaptureThreadGlobal(ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2532,14 +2404,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getHelperFtn(IntPtr thisHandle, IntPtr* ppException, CorInfoHelpFunc ftnNum, CORINFO_CONST_LOOKUP* pNativeEntrypoint, CORINFO_METHOD_STRUCT_** pMethod, uint exceptionCode)
+    private static void _getHelperFtn(IntPtr thisHandle, IntPtr* ppException, CorInfoHelpFunc ftnNum, CORINFO_CONST_LOOKUP* pNativeEntrypoint, CORINFO_METHOD_STRUCT_** pMethod)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getHelperFtn");
-            if (exceptionCode == 0)
-                _this.getHelperFtn(ftnNum, pNativeEntrypoint, pMethod);
+            _this.getHelperFtn(ftnNum, pNativeEntrypoint, pMethod);
         }
         catch (Exception ex)
         {
@@ -2548,14 +2419,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFunctionEntryPoint(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, CORINFO_CONST_LOOKUP* pResult, CORINFO_ACCESS_FLAGS accessFlags, uint exceptionCode)
+    private static void _getFunctionEntryPoint(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, CORINFO_CONST_LOOKUP* pResult, CORINFO_ACCESS_FLAGS accessFlags)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFunctionEntryPoint");
-            if (exceptionCode == 0)
-                _this.getFunctionEntryPoint(ftn, ref *pResult, accessFlags);
+            _this.getFunctionEntryPoint(ftn, ref *pResult, accessFlags);
         }
         catch (Exception ex)
         {
@@ -2564,14 +2434,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFunctionFixedEntryPoint(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte isUnsafeFunctionPointer, CORINFO_CONST_LOOKUP* pResult, uint exceptionCode)
+    private static void _getFunctionFixedEntryPoint(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftn, byte isUnsafeFunctionPointer, CORINFO_CONST_LOOKUP* pResult)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFunctionFixedEntryPoint");
-            if (exceptionCode == 0)
-                _this.getFunctionFixedEntryPoint(ftn, isUnsafeFunctionPointer != 0, ref *pResult);
+            _this.getFunctionFixedEntryPoint(ftn, isUnsafeFunctionPointer != 0, ref *pResult);
         }
         catch (Exception ex)
         {
@@ -2580,14 +2449,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _embedModuleHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* handle, void** ppIndirection, CORINFO_MODULE_STRUCT_* result, uint exceptionCode)
+    private static void _embedModuleHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* handle, void** ppIndirection, CORINFO_MODULE_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("embedModuleHandle");
-            if (exceptionCode == 0)
-                _this.embedModuleHandle(handle, ref *ppIndirection, result);
+            _this.embedModuleHandle(handle, ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2596,14 +2464,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _embedClassHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* handle, void** ppIndirection, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _embedClassHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* handle, void** ppIndirection, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("embedClassHandle");
-            if (exceptionCode == 0)
-                _this.embedClassHandle(handle, ref *ppIndirection, result);
+            _this.embedClassHandle(handle, ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2612,14 +2479,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _embedMethodHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* handle, void** ppIndirection, CORINFO_METHOD_STRUCT_* result, uint exceptionCode)
+    private static void _embedMethodHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* handle, void** ppIndirection, CORINFO_METHOD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("embedMethodHandle");
-            if (exceptionCode == 0)
-                _this.embedMethodHandle(handle, ref *ppIndirection, result);
+            _this.embedMethodHandle(handle, ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2628,14 +2494,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _embedFieldHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* handle, void** ppIndirection, CORINFO_FIELD_STRUCT_* result, uint exceptionCode)
+    private static void _embedFieldHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* handle, void** ppIndirection, CORINFO_FIELD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("embedFieldHandle");
-            if (exceptionCode == 0)
-                _this.embedFieldHandle(handle, ref *ppIndirection, result);
+            _this.embedFieldHandle(handle, ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2644,14 +2509,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _embedGenericHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, byte fEmbedParent, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_GENERICHANDLE_RESULT* pResult, uint exceptionCode)
+    private static void _embedGenericHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, byte fEmbedParent, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_GENERICHANDLE_RESULT* pResult)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("embedGenericHandle");
-            if (exceptionCode == 0)
-                _this.embedGenericHandle(ref *pResolvedToken, fEmbedParent != 0, callerHandle, ref *pResult);
+            _this.embedGenericHandle(ref *pResolvedToken, fEmbedParent != 0, callerHandle, ref *pResult);
         }
         catch (Exception ex)
         {
@@ -2660,14 +2524,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getLocationOfThisType(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* context, CORINFO_LOOKUP_KIND* pLookupKind, uint exceptionCode)
+    private static void _getLocationOfThisType(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* context, CORINFO_LOOKUP_KIND* pLookupKind)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getLocationOfThisType");
-            if (exceptionCode == 0)
-                _this.getLocationOfThisType(context, ref *pLookupKind);
+            _this.getLocationOfThisType(context, ref *pLookupKind);
         }
         catch (Exception ex)
         {
@@ -2676,14 +2539,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAddressOfPInvokeTarget(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_CONST_LOOKUP* pLookup, uint exceptionCode)
+    private static void _getAddressOfPInvokeTarget(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_CONST_LOOKUP* pLookup)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAddressOfPInvokeTarget");
-            if (exceptionCode == 0)
-                _this.getAddressOfPInvokeTarget(method, ref *pLookup);
+            _this.getAddressOfPInvokeTarget(method, ref *pLookup);
         }
         catch (Exception ex)
         {
@@ -2692,14 +2554,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _GetCookieForInterpreterCalliSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_SIG_INFO* szMetaSig, void* result, uint exceptionCode)
+    private static void _GetCookieForInterpreterCalliSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_SIG_INFO* szMetaSig, void* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("GetCookieForInterpreterCalliSig");
-            if (exceptionCode == 0)
-                _this.GetCookieForInterpreterCalliSig(szMetaSig, result);
+            _this.GetCookieForInterpreterCalliSig(szMetaSig, result);
         }
         catch (Exception ex)
         {
@@ -2708,14 +2569,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getJustMyCodeHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_JUST_MY_CODE_HANDLE_** ppIndirection, CORINFO_JUST_MY_CODE_HANDLE_* result, uint exceptionCode)
+    private static void _getJustMyCodeHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, CORINFO_JUST_MY_CODE_HANDLE_** ppIndirection, CORINFO_JUST_MY_CODE_HANDLE_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getJustMyCodeHandle");
-            if (exceptionCode == 0)
-                _this.getJustMyCodeHandle(method, ref *ppIndirection, result);
+            _this.getJustMyCodeHandle(method, ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2724,14 +2584,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _GetProfilingHandle(IntPtr thisHandle, IntPtr* ppException, bool* pbHookFunction, void** pProfilerHandle, bool* pbIndirectedHandles, uint exceptionCode)
+    private static void _GetProfilingHandle(IntPtr thisHandle, IntPtr* ppException, bool* pbHookFunction, void** pProfilerHandle, bool* pbIndirectedHandles)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("GetProfilingHandle");
-            if (exceptionCode == 0)
-                _this.GetProfilingHandle(ref *pbHookFunction, ref *pProfilerHandle, ref *pbIndirectedHandles);
+            _this.GetProfilingHandle(ref *pbHookFunction, ref *pProfilerHandle, ref *pbIndirectedHandles);
         }
         catch (Exception ex)
         {
@@ -2755,14 +2614,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getStaticFieldContent(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, byte* buffer, int bufferSize, int valueOffset, byte ignoreMovableObjects, byte result, uint exceptionCode)
+    private static void _getStaticFieldContent(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, byte* buffer, int bufferSize, int valueOffset, byte ignoreMovableObjects, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getStaticFieldContent");
-            if (exceptionCode == 0)
-                _this.getStaticFieldContent(field, buffer, bufferSize, valueOffset, ignoreMovableObjects != 0, result != 0);
+            _this.getStaticFieldContent(field, buffer, bufferSize, valueOffset, ignoreMovableObjects != 0, result != 0);
         }
         catch (Exception ex)
         {
@@ -2771,14 +2629,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getObjectContent(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* obj, byte* buffer, int bufferSize, int valueOffset, byte result, uint exceptionCode)
+    private static void _getObjectContent(IntPtr thisHandle, IntPtr* ppException, CORINFO_OBJECT_STRUCT_* obj, byte* buffer, int bufferSize, int valueOffset, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getObjectContent");
-            if (exceptionCode == 0)
-                _this.getObjectContent(obj, buffer, bufferSize, valueOffset, result != 0);
+            _this.getObjectContent(obj, buffer, bufferSize, valueOffset, result != 0);
         }
         catch (Exception ex)
         {
@@ -2787,14 +2644,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getStaticFieldCurrentClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, byte* pIsSpeculative, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getStaticFieldCurrentClass(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, byte* pIsSpeculative, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getStaticFieldCurrentClass");
-            if (exceptionCode == 0)
-                _this.getStaticFieldCurrentClass(field, pIsSpeculative, result);
+            _this.getStaticFieldCurrentClass(field, pIsSpeculative, result);
         }
         catch (Exception ex)
         {
@@ -2803,14 +2659,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getVarArgsHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_SIG_INFO* pSig, CORINFO_METHOD_STRUCT_* methHnd, void** ppIndirection, IntPtr result, uint exceptionCode)
+    private static void _getVarArgsHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_SIG_INFO* pSig, CORINFO_METHOD_STRUCT_* methHnd, void** ppIndirection, IntPtr result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getVarArgsHandle");
-            if (exceptionCode == 0)
-                _this.getVarArgsHandle(pSig, methHnd, ref *ppIndirection, result);
+            _this.getVarArgsHandle(pSig, methHnd, ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2819,14 +2674,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _constructStringLiteral(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* module, mdToken metaTok, void** ppValue, InfoAccessType result, uint exceptionCode)
+    private static void _constructStringLiteral(IntPtr thisHandle, IntPtr* ppException, CORINFO_MODULE_STRUCT_* module, mdToken metaTok, void** ppValue, InfoAccessType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("constructStringLiteral");
-            if (exceptionCode == 0)
-                _this.constructStringLiteral(module, metaTok, ref *ppValue, result);
+            _this.constructStringLiteral(module, metaTok, ref *ppValue, result);
         }
         catch (Exception ex)
         {
@@ -2835,14 +2689,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _emptyStringLiteral(IntPtr thisHandle, IntPtr* ppException, void** ppValue, InfoAccessType result, uint exceptionCode)
+    private static void _emptyStringLiteral(IntPtr thisHandle, IntPtr* ppException, void** ppValue, InfoAccessType result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("emptyStringLiteral");
-            if (exceptionCode == 0)
-                _this.emptyStringLiteral(ref *ppValue, result);
+            _this.emptyStringLiteral(ref *ppValue, result);
         }
         catch (Exception ex)
         {
@@ -2851,14 +2704,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getFieldThreadLocalStoreID(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, void** ppIndirection, uint result, uint exceptionCode)
+    private static void _getFieldThreadLocalStoreID(IntPtr thisHandle, IntPtr* ppException, CORINFO_FIELD_STRUCT_* field, void** ppIndirection, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getFieldThreadLocalStoreID");
-            if (exceptionCode == 0)
-                _this.getFieldThreadLocalStoreID(field, ref *ppIndirection, result);
+            _this.getFieldThreadLocalStoreID(field, ref *ppIndirection, result);
         }
         catch (Exception ex)
         {
@@ -2867,14 +2719,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _GetDelegateCtor(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_METHOD_STRUCT_* targetMethodHnd, DelegateCtorArgs* pCtorData, CORINFO_METHOD_STRUCT_* result, uint exceptionCode)
+    private static void _GetDelegateCtor(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_METHOD_STRUCT_* targetMethodHnd, DelegateCtorArgs* pCtorData, CORINFO_METHOD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("GetDelegateCtor");
-            if (exceptionCode == 0)
-                _this.GetDelegateCtor(methHnd, clsHnd, targetMethodHnd, ref *pCtorData, result);
+            _this.GetDelegateCtor(methHnd, clsHnd, targetMethodHnd, ref *pCtorData, result);
         }
         catch (Exception ex)
         {
@@ -2883,14 +2734,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _MethodCompileComplete(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* methHnd, uint exceptionCode)
+    private static void _MethodCompileComplete(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* methHnd)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("MethodCompileComplete");
-            if (exceptionCode == 0)
-                _this.MethodCompileComplete(methHnd);
+            _this.MethodCompileComplete(methHnd);
         }
         catch (Exception ex)
         {
@@ -2899,14 +2749,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getTailCallHelpers(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* callToken, CORINFO_SIG_INFO* sig, CORINFO_GET_TAILCALL_HELPERS_FLAGS flags, CORINFO_TAILCALL_HELPERS* pResult, byte result, uint exceptionCode)
+    private static void _getTailCallHelpers(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* callToken, CORINFO_SIG_INFO* sig, CORINFO_GET_TAILCALL_HELPERS_FLAGS flags, CORINFO_TAILCALL_HELPERS* pResult, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getTailCallHelpers");
-            if (exceptionCode == 0)
-                _this.getTailCallHelpers(ref *callToken, sig, flags, ref *pResult, result != 0);
+            _this.getTailCallHelpers(ref *callToken, sig, flags, ref *pResult, result != 0);
         }
         catch (Exception ex)
         {
@@ -2915,14 +2764,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getContinuationType(IntPtr thisHandle, IntPtr* ppException, nuint dataSize, bool* objRefs, nuint objRefsSize, CORINFO_CLASS_STRUCT_* result, uint exceptionCode)
+    private static void _getContinuationType(IntPtr thisHandle, IntPtr* ppException, nuint dataSize, bool* objRefs, nuint objRefsSize, CORINFO_CLASS_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getContinuationType");
-            if (exceptionCode == 0)
-                _this.getContinuationType(dataSize, ref *objRefs, objRefsSize, result);
+            _this.getContinuationType(dataSize, ref *objRefs, objRefsSize, result);
         }
         catch (Exception ex)
         {
@@ -2931,14 +2779,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAsyncResumptionStub(IntPtr thisHandle, IntPtr* ppException, void** entryPoint, CORINFO_METHOD_STRUCT_* result, uint exceptionCode)
+    private static void _getAsyncResumptionStub(IntPtr thisHandle, IntPtr* ppException, void** entryPoint, CORINFO_METHOD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAsyncResumptionStub");
-            if (exceptionCode == 0)
-                _this.getAsyncResumptionStub(ref *entryPoint, result);
+            _this.getAsyncResumptionStub(ref *entryPoint, result);
         }
         catch (Exception ex)
         {
@@ -2947,14 +2794,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _convertPInvokeCalliToCall(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, byte mustConvert, byte result, uint exceptionCode)
+    private static void _convertPInvokeCalliToCall(IntPtr thisHandle, IntPtr* ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, byte mustConvert, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("convertPInvokeCalliToCall");
-            if (exceptionCode == 0)
-                _this.convertPInvokeCalliToCall(ref *pResolvedToken, mustConvert != 0, result != 0);
+            _this.convertPInvokeCalliToCall(ref *pResolvedToken, mustConvert != 0, result != 0);
         }
         catch (Exception ex)
         {
@@ -2963,14 +2809,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _notifyInstructionSetUsage(IntPtr thisHandle, IntPtr* ppException, InstructionSet instructionSet, byte supportEnabled, byte preserveNegativeDependency, byte result, uint exceptionCode)
+    private static void _notifyInstructionSetUsage(IntPtr thisHandle, IntPtr* ppException, InstructionSet instructionSet, byte supportEnabled, byte preserveNegativeDependency, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("notifyInstructionSetUsage");
-            if (exceptionCode == 0)
-                _this.notifyInstructionSetUsage(instructionSet, supportEnabled != 0, preserveNegativeDependency != 0, result != 0);
+            _this.notifyInstructionSetUsage(instructionSet, supportEnabled != 0, preserveNegativeDependency != 0, result != 0);
         }
         catch (Exception ex)
         {
@@ -2979,14 +2824,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _allocMem(IntPtr thisHandle, IntPtr* ppException, AllocMemArgs* pArgs, uint exceptionCode)
+    private static void _allocMem(IntPtr thisHandle, IntPtr* ppException, AllocMemArgs* pArgs)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("allocMem");
-            if (exceptionCode == 0)
-                _this.allocMem(ref *pArgs);
+            _this.allocMem(ref *pArgs);
         }
         catch (Exception ex)
         {
@@ -2995,14 +2839,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _reserveUnwindInfo(IntPtr thisHandle, IntPtr* ppException, byte isFunclet, byte isColdCode, uint unwindSize, uint exceptionCode)
+    private static void _reserveUnwindInfo(IntPtr thisHandle, IntPtr* ppException, byte isFunclet, byte isColdCode, uint unwindSize)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("reserveUnwindInfo");
-            if (exceptionCode == 0)
-                _this.reserveUnwindInfo(isFunclet != 0, isColdCode != 0, unwindSize);
+            _this.reserveUnwindInfo(isFunclet != 0, isColdCode != 0, unwindSize);
         }
         catch (Exception ex)
         {
@@ -3011,14 +2854,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _allocUnwindInfo(IntPtr thisHandle, IntPtr* ppException, byte* pHotCode, byte* pColdCode, uint startOffset, uint endOffset, uint unwindSize, byte* pUnwindBlock, CorJitFuncKind funcKind, uint exceptionCode)
+    private static void _allocUnwindInfo(IntPtr thisHandle, IntPtr* ppException, byte* pHotCode, byte* pColdCode, uint startOffset, uint endOffset, uint unwindSize, byte* pUnwindBlock, CorJitFuncKind funcKind)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("allocUnwindInfo");
-            if (exceptionCode == 0)
-                _this.allocUnwindInfo(pHotCode, pColdCode, startOffset, endOffset, unwindSize, pUnwindBlock, funcKind);
+            _this.allocUnwindInfo(pHotCode, pColdCode, startOffset, endOffset, unwindSize, pUnwindBlock, funcKind);
         }
         catch (Exception ex)
         {
@@ -3027,14 +2869,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _allocGCInfo(IntPtr thisHandle, IntPtr* ppException, nuint size, void* result, uint exceptionCode)
+    private static void _allocGCInfo(IntPtr thisHandle, IntPtr* ppException, nuint size, void* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("allocGCInfo");
-            if (exceptionCode == 0)
-                _this.allocGCInfo(size, result);
+            _this.allocGCInfo(size, result);
         }
         catch (Exception ex)
         {
@@ -3043,14 +2884,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _setEHcount(IntPtr thisHandle, IntPtr* ppException, uint cEH, uint exceptionCode)
+    private static void _setEHcount(IntPtr thisHandle, IntPtr* ppException, uint cEH)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("setEHcount");
-            if (exceptionCode == 0)
-                _this.setEHcount(cEH);
+            _this.setEHcount(cEH);
         }
         catch (Exception ex)
         {
@@ -3059,14 +2899,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _setEHinfo(IntPtr thisHandle, IntPtr* ppException, uint EHnumber, CORINFO_EH_CLAUSE* clause, uint exceptionCode)
+    private static void _setEHinfo(IntPtr thisHandle, IntPtr* ppException, uint EHnumber, CORINFO_EH_CLAUSE* clause)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("setEHinfo");
-            if (exceptionCode == 0)
-                _this.setEHinfo(EHnumber, ref *clause);
+            _this.setEHinfo(EHnumber, ref *clause);
         }
         catch (Exception ex)
         {
@@ -3075,14 +2914,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _logMsg(IntPtr thisHandle, IntPtr* ppException, uint level, byte* fmt, IntPtr args, byte result, uint exceptionCode)
+    private static void _logMsg(IntPtr thisHandle, IntPtr* ppException, uint level, byte* fmt, IntPtr args, byte result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("logMsg");
-            if (exceptionCode == 0)
-                _this.logMsg(level, fmt, args, result != 0);
+            _this.logMsg(level, fmt, args, result != 0);
         }
         catch (Exception ex)
         {
@@ -3091,14 +2929,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _doAssert(IntPtr thisHandle, IntPtr* ppException, byte* szFile, int iLine, byte* szExpr, uint exceptionCode)
+    private static void _doAssert(IntPtr thisHandle, IntPtr* ppException, byte* szFile, int iLine, byte* szExpr)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("doAssert");
-            if (exceptionCode == 0)
-                _this.doAssert(szFile, iLine, szExpr);
+            _this.doAssert(szFile, iLine, szExpr);
         }
         catch (Exception ex)
         {
@@ -3107,14 +2944,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _reportFatalError(IntPtr thisHandle, IntPtr* ppException, CorJitResult result, uint exceptionCode)
+    private static void _reportFatalError(IntPtr thisHandle, IntPtr* ppException, CorJitResult result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("reportFatalError");
-            if (exceptionCode == 0)
-                _this.reportFatalError(result);
+            _this.reportFatalError(result);
         }
         catch (Exception ex)
         {
@@ -3123,14 +2959,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getPgoInstrumentationResults(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftnHnd, PgoInstrumentationSchema** pSchema, uint* pCountSchemaItems, byte** pInstrumentationData, PgoSource* pPgoSource, bool* pDynamicPgo, HRESULT result, uint exceptionCode)
+    private static void _getPgoInstrumentationResults(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftnHnd, PgoInstrumentationSchema** pSchema, uint* pCountSchemaItems, byte** pInstrumentationData, PgoSource* pPgoSource, bool* pDynamicPgo, HRESULT result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getPgoInstrumentationResults");
-            if (exceptionCode == 0)
-                _this.getPgoInstrumentationResults(ftnHnd, ref *pSchema, ref *pCountSchemaItems, pInstrumentationData, ref *pPgoSource, ref *pDynamicPgo, result);
+            _this.getPgoInstrumentationResults(ftnHnd, ref *pSchema, ref *pCountSchemaItems, pInstrumentationData, ref *pPgoSource, ref *pDynamicPgo, result);
         }
         catch (Exception ex)
         {
@@ -3139,14 +2974,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _allocPgoInstrumentationBySchema(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftnHnd, PgoInstrumentationSchema* pSchema, uint countSchemaItems, byte** pInstrumentationData, HRESULT result, uint exceptionCode)
+    private static void _allocPgoInstrumentationBySchema(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* ftnHnd, PgoInstrumentationSchema* pSchema, uint countSchemaItems, byte** pInstrumentationData, HRESULT result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("allocPgoInstrumentationBySchema");
-            if (exceptionCode == 0)
-                _this.allocPgoInstrumentationBySchema(ftnHnd, pSchema, countSchemaItems, pInstrumentationData, result);
+            _this.allocPgoInstrumentationBySchema(ftnHnd, pSchema, countSchemaItems, pInstrumentationData, result);
         }
         catch (Exception ex)
         {
@@ -3155,14 +2989,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _recordCallSite(IntPtr thisHandle, IntPtr* ppException, uint instrOffset, CORINFO_SIG_INFO* callSig, CORINFO_METHOD_STRUCT_* methodHandle, uint exceptionCode)
+    private static void _recordCallSite(IntPtr thisHandle, IntPtr* ppException, uint instrOffset, CORINFO_SIG_INFO* callSig, CORINFO_METHOD_STRUCT_* methodHandle)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("recordCallSite");
-            if (exceptionCode == 0)
-                _this.recordCallSite(instrOffset, callSig, methodHandle);
+            _this.recordCallSite(instrOffset, callSig, methodHandle);
         }
         catch (Exception ex)
         {
@@ -3171,14 +3004,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _recordWasmManagedCallSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_SIG_INFO* callSig, uint exceptionCode)
+    private static void _recordWasmManagedCallSig(IntPtr thisHandle, IntPtr* ppException, CORINFO_SIG_INFO* callSig)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("recordWasmManagedCallSig");
-            if (exceptionCode == 0)
-                _this.recordWasmManagedCallSig(callSig);
+            _this.recordWasmManagedCallSig(callSig);
         }
         catch (Exception ex)
         {
@@ -3187,14 +3019,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _recordWasmVirtualFunctionPointerLookup(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method, uint exceptionCode)
+    private static void _recordWasmVirtualFunctionPointerLookup(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* method)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("recordWasmVirtualFunctionPointerLookup");
-            if (exceptionCode == 0)
-                _this.recordWasmVirtualFunctionPointerLookup(method);
+            _this.recordWasmVirtualFunctionPointerLookup(method);
         }
         catch (Exception ex)
         {
@@ -3203,14 +3034,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _recordRelocation(IntPtr thisHandle, IntPtr* ppException, void* location, void* locationRW, void* target, CorInfoReloc fRelocType, int addlDelta, uint exceptionCode)
+    private static void _recordRelocation(IntPtr thisHandle, IntPtr* ppException, void* location, void* locationRW, void* target, CorInfoReloc fRelocType, int addlDelta)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("recordRelocation");
-            if (exceptionCode == 0)
-                _this.recordRelocation(location, locationRW, target, fRelocType, addlDelta);
+            _this.recordRelocation(location, locationRW, target, fRelocType, addlDelta);
         }
         catch (Exception ex)
         {
@@ -3219,14 +3049,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getRelocTypeHint(IntPtr thisHandle, IntPtr* ppException, void* target, CorInfoReloc result, uint exceptionCode)
+    private static void _getRelocTypeHint(IntPtr thisHandle, IntPtr* ppException, void* target, CorInfoReloc result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getRelocTypeHint");
-            if (exceptionCode == 0)
-                _this.getRelocTypeHint(target, result);
+            _this.getRelocTypeHint(target, result);
         }
         catch (Exception ex)
         {
@@ -3235,14 +3064,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getExpectedTargetArchitecture(IntPtr thisHandle, IntPtr* ppException, uint result, uint exceptionCode)
+    private static void _getExpectedTargetArchitecture(IntPtr thisHandle, IntPtr* ppException, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getExpectedTargetArchitecture");
-            if (exceptionCode == 0)
-                _this.getExpectedTargetArchitecture(result);
+            _this.getExpectedTargetArchitecture(result);
         }
         catch (Exception ex)
         {
@@ -3251,14 +3079,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getJitFlags(IntPtr thisHandle, IntPtr* ppException, CORJIT_FLAGS* flags, uint sizeInBytes, uint result, uint exceptionCode)
+    private static void _getJitFlags(IntPtr thisHandle, IntPtr* ppException, CORJIT_FLAGS* flags, uint sizeInBytes, uint result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getJitFlags");
-            if (exceptionCode == 0)
-                _this.getJitFlags(ref *flags, sizeInBytes, result);
+            _this.getJitFlags(ref *flags, sizeInBytes, result);
         }
         catch (Exception ex)
         {
@@ -3267,14 +3094,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getWasmTypeSymbol(IntPtr thisHandle, IntPtr* ppException, CorInfoWasmType* types, nuint typesSize, CORINFO_WASM_TYPE_SYMBOL_STRUCT_* result, uint exceptionCode)
+    private static void _getWasmTypeSymbol(IntPtr thisHandle, IntPtr* ppException, CorInfoWasmType* types, nuint typesSize, CORINFO_WASM_TYPE_SYMBOL_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getWasmTypeSymbol");
-            if (exceptionCode == 0)
-                _this.getWasmTypeSymbol(types, typesSize, result);
+            _this.getWasmTypeSymbol(types, typesSize, result);
         }
         catch (Exception ex)
         {
@@ -3283,14 +3109,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getSpecialCopyHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* type, CORINFO_METHOD_STRUCT_* result, uint exceptionCode)
+    private static void _getSpecialCopyHelper(IntPtr thisHandle, IntPtr* ppException, CORINFO_CLASS_STRUCT_* type, CORINFO_METHOD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getSpecialCopyHelper");
-            if (exceptionCode == 0)
-                _this.getSpecialCopyHelper(type, result);
+            _this.getSpecialCopyHelper(type, result);
         }
         catch (Exception ex)
         {

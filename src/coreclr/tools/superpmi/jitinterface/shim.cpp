@@ -32,6 +32,14 @@
 #include "jitinterface_generated.h"
 #include "../../../inc/corjithost.h"
 
+#ifdef JIT_FAULT_GUARD
+using JitFaultGuard::OutsideJit;
+#else
+struct OutsideJit
+{
+};
+#endif
+
 static const WCHAR s_emptyMessage[1] = {};
 
 // The code of an exception that the EE threw for a query of the shim itself, or an error of the managed shim. The errors are thrown as CapturedException*, so that the shim doesn't take the CorInfoExceptionClass* that
@@ -138,7 +146,7 @@ static void CallRecordingException(FCall& call, FRecord& recordException)
 
 // Records updateEntryPointForTailCall, with the entry point from before the call too.
 typedef void (*RecordUpdateEntryPointForTailCallCallback)(void* thisHandle, CorInfoExceptionClass** ppException,
-    CORINFO_CONST_LOOKUP* origEntryPoint, CORINFO_CONST_LOOKUP* entryPoint, uint32_t exceptionCode);
+    CORINFO_CONST_LOOKUP* origEntryPoint, CORINFO_CONST_LOOKUP* entryPoint);
 
 #include "icorjitinfo_recorder_generated.h"
 
@@ -148,8 +156,9 @@ typedef void (*OnCallCallback)(const char* name);
 // The ICorJitInfo that the JIT gets from the shims. Each method calls the EE's, and then (Recording) passes the
 // arguments and the result to the managed collector's recorder; or (otherwise) only forwards the call, after counting
 // it with onCall if any (superpmi-shim-simple and superpmi-shim-counter). The EE's exceptions propagate from the EE to
-// the JIT (and then to the EE again) through native frames only: the recorder gets the code of the exception while it
-// propagates, but not the exception.
+// the JIT (and then to the EE again) through native frames only. For the few methods whose exceptions are recorded,
+// the recorder gets the code of the exception while it propagates, but not the exception; for the others, the call
+// isn't recorded when the EE throws.
 template <bool Recording>
 class ShimJitInfo : public ICorJitInfo
 {
@@ -185,25 +194,52 @@ private:
             _onCall(name);
     }
 
-    // Has the managed collector record the call, with the code of the exception that the EE threw (0 if none).
-    template <typename FCallback>
-    void Record(uint32_t exceptionCode, FCallback& callback)
+    // An error of the collector escapes to the JIT, as the errors of the managed JIT-EE interface do; but not
+    // while an exception of the EE propagates.
+    static void OnRecorded(CorInfoExceptionClass* pException, bool canThrow)
     {
-        CorInfoExceptionClass* pException = nullptr;
-        callback(&pException, exceptionCode);
         if (pException == nullptr)
             return;
 
-        // An error of the collector escapes to the JIT, as the errors of the managed JIT-EE interface do; but not
-        // while an exception of the EE propagates.
-        if (exceptionCode == 0 && Shim_IsError(pException))
+        if (canThrow && Shim_IsError(pException))
             throw AsCaptured(pException);
         Shim_FreeException(pException);
+    }
+
+    // Has the managed collector record the call.
+    template <typename FCallback>
+    void Record(FCallback& callback)
+    {
+        CorInfoExceptionClass* pException = nullptr;
+        callback(&pException);
+        OnRecorded(pException, true);
+    }
+
+    // Has the managed collector record the call, with the code of the exception that the EE threw (0 if none).
+    template <typename FCallback>
+    void RecordException(uint32_t exceptionCode, FCallback& callback)
+    {
+        CorInfoExceptionClass* pException = nullptr;
+        callback(&pException, exceptionCode);
+        OnRecorded(pException, exceptionCode == 0);
     }
 
     template <typename FCall, typename FCallback>
     void CallThenRecord(const char* name, FCall call, FCallback callback)
     {
+        OutsideJit outsideJit;
+        if constexpr (!Recording)
+            OnCall(name);
+        call();
+        if constexpr (Recording)
+            Record(callback);
+    }
+
+    // As CallThenRecord, but also records the call when the EE throws, with the code of the exception.
+    template <typename FCall, typename FCallback>
+    void CallThenRecordException(const char* name, FCall call, FCallback callback)
+    {
+        OutsideJit outsideJit;
         if constexpr (!Recording)
         {
             OnCall(name);
@@ -211,20 +247,22 @@ private:
         }
         else
         {
-            auto recordException = [&](uint32_t code) { Record(code, callback); };
+            auto recordException = [&](uint32_t code) { RecordException(code, callback); };
             CallRecordingException(call, recordException);
-            Record(0, callback);
+            RecordException(0, callback);
         }
     }
 
-    // Records the call, which the caller then makes.
-    template <typename FCallback>
-    void RecordBefore(const char* name, FCallback callback)
+    // Records the call, and then makes it.
+    template <typename FCallback, typename FCall>
+    void RecordThenCall(const char* name, FCallback callback, FCall call)
     {
+        OutsideJit outsideJit;
         if constexpr (!Recording)
             OnCall(name);
         else
-            Record(0, callback);
+            Record(callback);
+        call();
     }
 
 public:
@@ -241,7 +279,7 @@ public:
         {
             CorInfoHelpFunc result{};
             bool hasSideEffects = false;
-            CallThenRecord("getNewHelper",
+            CallThenRecordException("getNewHelper",
                 [&]() { result = _original->getNewHelper(classHandle, &hasSideEffects); },
                 [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getNewHelper(_thisHandle, ppException, classHandle, &hasSideEffects, result, exceptionCode); });
             if (pHasSideEffects != nullptr)
@@ -263,7 +301,7 @@ public:
             CORINFO_CLASS_HANDLE tempUnderlyingType = nullptr;
             CallThenRecord("isEnum",
                 [&]() { result = _original->isEnum(cls, &tempUnderlyingType); },
-                [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isEnum(_thisHandle, ppException, cls, &tempUnderlyingType, result, exceptionCode); });
+                [&](CorInfoExceptionClass** ppException) { _recorder->isEnum(_thisHandle, ppException, cls, &tempUnderlyingType, result); });
             if (underlyingType != nullptr)
                 *underlyingType = tempUnderlyingType;
             return result;
@@ -283,7 +321,7 @@ public:
             CORINFO_METHOD_HANDLE method = nullptr;
             CallThenRecord("getHelperFtn",
                 [&]() { _original->getHelperFtn(ftnNum, &nativeEntrypoint, &method); },
-                [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getHelperFtn(_thisHandle, ppException, ftnNum, &nativeEntrypoint, &method, exceptionCode); });
+                [&](CorInfoExceptionClass** ppException) { _recorder->getHelperFtn(_thisHandle, ppException, ftnNum, &nativeEntrypoint, &method); });
             if (pNativeEntrypoint != nullptr)
                 *pNativeEntrypoint = nativeEntrypoint;
             if (pMethod != nullptr)
@@ -294,7 +332,7 @@ public:
     CorInfoTypeWithMod getArgType(CORINFO_SIG_INFO* sig, CORINFO_ARG_LIST_HANDLE args, CORINFO_CLASS_HANDLE* vcTypeRet) override
     {
         CorInfoTypeWithMod result{};
-        CallThenRecord("getArgType",
+        CallThenRecordException("getArgType",
             [&]() { result = _original->getArgType(sig, args, vcTypeRet); },
             [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getArgType(_thisHandle, ppException, sig, args, vcTypeRet, result, exceptionCode); });
 
@@ -315,7 +353,7 @@ public:
         CORINFO_CONST_LOOKUP origEntryPoint = *entryPoint;
         CallThenRecord("updateEntryPointForTailCall",
             [&]() { _original->updateEntryPointForTailCall(entryPoint); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recordUpdateEntryPointForTailCall(_thisHandle, ppException, &origEntryPoint, entryPoint, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recordUpdateEntryPointForTailCall(_thisHandle, ppException, &origEntryPoint, entryPoint); });
     }
 
     // The collector's error trap for its own errors, which the EE's exceptions go through.
@@ -534,18 +572,18 @@ public:
         // Ends the recording when the JIT returns, or when an exception escapes it (as the destructors run while
         // the exception unwinds, also for the structured exceptions with /EHa).
 #ifdef JIT_FAULT_GUARD
-        // Elsewhere than on Windows, a fault of the JIT (such as a segmentation fault) doesn't unwind: the recording
-        // ends when the JIT is abandoned, and then the process ends, as it would without the collector.
+        // Elsewhere than on Windows, a fault of the JIT (such as a segmentation fault) doesn't unwind: the JIT is
+        // abandoned, the recording ends, and then the signal ends the process, as it would without the collector.
         int signal;
         {
             EndCompile end = {this, jitInfoHandle, nativeEntry, nativeSizeOfCode, CORJIT_INTERNALERROR};
             auto call = [&]() { end.result = _jit->compileMethod(&jitInfo, info, flags, nativeEntry, nativeSizeOfCode); };
-            int code = 0;
-            signal = JitFaultGuard::CallCatchingJitFaults(_jit, call, &code);
+            signal = JitFaultGuard::CallCatchingJitFaults(call);
             if (signal == 0)
                 return end.result;
         }
         fprintf(stderr, "SuperPMI collector: the JIT failed with signal %d (%s); the method context was saved.\n", signal, strsignal(signal));
+        JitFaultGuard::Raise(signal);
         abort();
 #else
         EndCompile end = {this, jitInfoHandle, nativeEntry, nativeSizeOfCode, CORJIT_INTERNALERROR};
@@ -578,6 +616,8 @@ struct JitHostCallbacks
     void (*freeStringConfigValue)(void* thisHandle, const char* value);
 };
 
+// The JIT host of the collector. The JIT calls it while it compiles, so the calls are outside of the JIT.
+// The JIT calls its host while it compiles: the calls are outside of the JIT, for the fault guard.
 class JitHostWrapper : public ICorJitHost
 {
     ICorJitHost* _original;
@@ -592,26 +632,31 @@ public:
 
     void* allocateMemory(size_t size) override
     {
+        OutsideJit outsideJit;
         return _original->allocateMemory(size);
     }
 
     void freeMemory(void* block) override
     {
+        OutsideJit outsideJit;
         _original->freeMemory(block);
     }
 
     int getIntConfigValue(const char* name, int defaultValue) override
     {
+        OutsideJit outsideJit;
         return _callbacks->getIntConfigValue(_thisHandle, name, defaultValue);
     }
 
     const char* getStringConfigValue(const char* name) override
     {
+        OutsideJit outsideJit;
         return _callbacks->getStringConfigValue(_thisHandle, name);
     }
 
     void freeStringConfigValue(const char* value) override
     {
+        OutsideJit outsideJit;
         _callbacks->freeStringConfigValue(_thisHandle, value);
     }
 };

@@ -129,14 +129,13 @@ internal sealed unsafe partial class CorInfoImpl
     // from before the call.
     [UnmanagedCallersOnly]
     public static void RecordUpdateEntryPointForTailCallCallback(IntPtr thisHandle, IntPtr* ppException, CORINFO_CONST_LOOKUP* origEntryPoint,
-        CORINFO_CONST_LOOKUP* entryPoint, uint exceptionCode)
+        CORINFO_CONST_LOOKUP* entryPoint)
     {
         CorInfoImpl _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("updateEntryPointForTailCall");
-            if (exceptionCode == 0)
-                _this.recordUpdateEntryPointForTailCall(*origEntryPoint, *entryPoint);
+            _this.recordUpdateEntryPointForTailCall(*origEntryPoint, *entryPoint);
         }
         catch (Exception ex)
         {

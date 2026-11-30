@@ -5,15 +5,15 @@
 // To regenerate run the gen script in src/coreclr/tools/Common/JitInterface/ThunkGenerator
 // and follow the instructions in docs/project/updating-jitinterface.md
 
-// Included in the class body of ShimJitInfo by shim.cpp, which defines CallThenRecord, RecordBefore and the
-// manual methods.
+// Included in the class body of ShimJitInfo by shim.cpp, which defines CallThenRecord, CallThenRecordException,
+// RecordThenCall and the manual methods.
 
     bool isIntrinsic(CORINFO_METHOD_HANDLE ftn) override
     {
         bool result{};
         CallThenRecord("isIntrinsic",
             [&]() { result = _original->isIntrinsic(ftn); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isIntrinsic(_thisHandle, ppException, ftn, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isIntrinsic(_thisHandle, ppException, ftn, result); });
         return result;
     }
 
@@ -22,7 +22,7 @@
         bool result{};
         CallThenRecord("canValueClassInstancePointerEscape",
             [&]() { result = _original->canValueClassInstancePointerEscape(ftn); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->canValueClassInstancePointerEscape(_thisHandle, ppException, ftn, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->canValueClassInstancePointerEscape(_thisHandle, ppException, ftn, result); });
         return result;
     }
 
@@ -31,7 +31,7 @@
         bool result{};
         CallThenRecord("notifyMethodInfoUsage",
             [&]() { result = _original->notifyMethodInfoUsage(ftn); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->notifyMethodInfoUsage(_thisHandle, ppException, ftn, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->notifyMethodInfoUsage(_thisHandle, ppException, ftn, result); });
         return result;
     }
 
@@ -40,7 +40,7 @@
         uint32_t result{};
         CallThenRecord("getMethodAttribs",
             [&]() { result = _original->getMethodAttribs(ftn); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodAttribs(_thisHandle, ppException, ftn, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getMethodAttribs(_thisHandle, ppException, ftn, result); });
         return result;
     }
 
@@ -48,20 +48,20 @@
     {
         CallThenRecord("setMethodAttribs",
             [&]() { _original->setMethodAttribs(ftn, attribs); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->setMethodAttribs(_thisHandle, ppException, ftn, attribs, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->setMethodAttribs(_thisHandle, ppException, ftn, attribs); });
     }
 
     void getMethodSig(CORINFO_METHOD_HANDLE ftn, CORINFO_SIG_INFO* sig, CORINFO_CLASS_HANDLE memberParent) override
     {
         CallThenRecord("getMethodSig",
             [&]() { _original->getMethodSig(ftn, sig, memberParent); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodSig(_thisHandle, ppException, ftn, sig, memberParent, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getMethodSig(_thisHandle, ppException, ftn, sig, memberParent); });
     }
 
     bool getMethodInfo(CORINFO_METHOD_HANDLE ftn, CORINFO_METHOD_INFO* info, CORINFO_CONTEXT_HANDLE context) override
     {
         bool result{};
-        CallThenRecord("getMethodInfo",
+        CallThenRecordException("getMethodInfo",
             [&]() { result = _original->getMethodInfo(ftn, info, context); },
             [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodInfo(_thisHandle, ppException, ftn, info, context, result, exceptionCode); });
         return result;
@@ -72,7 +72,7 @@
         bool result{};
         CallThenRecord("haveSameMethodDefinition",
             [&]() { result = _original->haveSameMethodDefinition(meth1Hnd, meth2Hnd); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->haveSameMethodDefinition(_thisHandle, ppException, meth1Hnd, meth2Hnd, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->haveSameMethodDefinition(_thisHandle, ppException, meth1Hnd, meth2Hnd, result); });
         return result;
     }
 
@@ -81,14 +81,14 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getTypeDefinition",
             [&]() { result = _original->getTypeDefinition(type); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getTypeDefinition(_thisHandle, ppException, type, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getTypeDefinition(_thisHandle, ppException, type, result); });
         return result;
     }
 
     CorInfoInline canInline(CORINFO_METHOD_HANDLE callerHnd, CORINFO_METHOD_HANDLE calleeHnd) override
     {
         CorInfoInline result{};
-        CallThenRecord("canInline",
+        CallThenRecordException("canInline",
             [&]() { result = _original->canInline(callerHnd, calleeHnd); },
             [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->canInline(_thisHandle, ppException, callerHnd, calleeHnd, result, exceptionCode); });
         return result;
@@ -98,14 +98,14 @@
     {
         CallThenRecord("beginInlining",
             [&]() { _original->beginInlining(inlinerHnd, inlineeHnd); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->beginInlining(_thisHandle, ppException, inlinerHnd, inlineeHnd, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->beginInlining(_thisHandle, ppException, inlinerHnd, inlineeHnd); });
     }
 
     void reportInliningDecision(CORINFO_METHOD_HANDLE inlinerHnd, CORINFO_METHOD_HANDLE inlineeHnd, CorInfoInline inlineResult, const char* reason) override
     {
         CallThenRecord("reportInliningDecision",
             [&]() { _original->reportInliningDecision(inlinerHnd, inlineeHnd, inlineResult, reason); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->reportInliningDecision(_thisHandle, ppException, inlinerHnd, inlineeHnd, inlineResult, reason, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->reportInliningDecision(_thisHandle, ppException, inlinerHnd, inlineeHnd, inlineResult, reason); });
     }
 
     bool canTailCall(CORINFO_METHOD_HANDLE callerHnd, CORINFO_METHOD_HANDLE declaredCalleeHnd, CORINFO_METHOD_HANDLE exactCalleeHnd, bool fIsTailPrefix) override
@@ -113,7 +113,7 @@
         bool result{};
         CallThenRecord("canTailCall",
             [&]() { result = _original->canTailCall(callerHnd, declaredCalleeHnd, exactCalleeHnd, fIsTailPrefix); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->canTailCall(_thisHandle, ppException, callerHnd, declaredCalleeHnd, exactCalleeHnd, fIsTailPrefix, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->canTailCall(_thisHandle, ppException, callerHnd, declaredCalleeHnd, exactCalleeHnd, fIsTailPrefix, result); });
         return result;
     }
 
@@ -121,14 +121,14 @@
     {
         CallThenRecord("reportTailCallDecision",
             [&]() { _original->reportTailCallDecision(callerHnd, calleeHnd, fIsTailPrefix, tailCallResult, reason); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->reportTailCallDecision(_thisHandle, ppException, callerHnd, calleeHnd, fIsTailPrefix, tailCallResult, reason, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->reportTailCallDecision(_thisHandle, ppException, callerHnd, calleeHnd, fIsTailPrefix, tailCallResult, reason); });
     }
 
     void getEHinfo(CORINFO_METHOD_HANDLE ftn, unsigned EHnumber, CORINFO_EH_CLAUSE* clause) override
     {
         CallThenRecord("getEHinfo",
             [&]() { _original->getEHinfo(ftn, EHnumber, clause); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getEHinfo(_thisHandle, ppException, ftn, EHnumber, clause, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getEHinfo(_thisHandle, ppException, ftn, EHnumber, clause); });
     }
 
     CORINFO_CLASS_HANDLE getMethodClass(CORINFO_METHOD_HANDLE method) override
@@ -136,7 +136,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getMethodClass",
             [&]() { result = _original->getMethodClass(method); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodClass(_thisHandle, ppException, method, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getMethodClass(_thisHandle, ppException, method, result); });
         return result;
     }
 
@@ -144,7 +144,7 @@
     {
         CallThenRecord("getMethodVTableOffset",
             [&]() { _original->getMethodVTableOffset(method, offsetOfIndirection, offsetAfterIndirection, isRelative); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodVTableOffset(_thisHandle, ppException, method, offsetOfIndirection, offsetAfterIndirection, isRelative, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getMethodVTableOffset(_thisHandle, ppException, method, offsetOfIndirection, offsetAfterIndirection, isRelative); });
     }
 
     bool resolveVirtualMethod(CORINFO_DEVIRTUALIZATION_INFO* info) override
@@ -152,7 +152,7 @@
         bool result{};
         CallThenRecord("resolveVirtualMethod",
             [&]() { result = _original->resolveVirtualMethod(info); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->resolveVirtualMethod(_thisHandle, ppException, info, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->resolveVirtualMethod(_thisHandle, ppException, info, result); });
         return result;
     }
 
@@ -161,7 +161,7 @@
         CORINFO_METHOD_HANDLE result{};
         CallThenRecord("getAsyncOtherVariant",
             [&]() { result = _original->getAsyncOtherVariant(ftn, variantIsThunk); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getAsyncOtherVariant(_thisHandle, ppException, ftn, variantIsThunk, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAsyncOtherVariant(_thisHandle, ppException, ftn, variantIsThunk, result); });
         return result;
     }
 
@@ -170,7 +170,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getDefaultComparerClass",
             [&]() { result = _original->getDefaultComparerClass(elemType); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getDefaultComparerClass(_thisHandle, ppException, elemType, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getDefaultComparerClass(_thisHandle, ppException, elemType, result); });
         return result;
     }
 
@@ -179,7 +179,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getDefaultEqualityComparerClass",
             [&]() { result = _original->getDefaultEqualityComparerClass(elemType); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getDefaultEqualityComparerClass(_thisHandle, ppException, elemType, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getDefaultEqualityComparerClass(_thisHandle, ppException, elemType, result); });
         return result;
     }
 
@@ -188,7 +188,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getSZArrayHelperEnumeratorClass",
             [&]() { result = _original->getSZArrayHelperEnumeratorClass(elemType); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getSZArrayHelperEnumeratorClass(_thisHandle, ppException, elemType, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getSZArrayHelperEnumeratorClass(_thisHandle, ppException, elemType, result); });
         return result;
     }
 
@@ -196,7 +196,7 @@
     {
         CallThenRecord("expandRawHandleIntrinsic",
             [&]() { _original->expandRawHandleIntrinsic(pResolvedToken, callerHandle, pResult); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->expandRawHandleIntrinsic(_thisHandle, ppException, pResolvedToken, callerHandle, pResult, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->expandRawHandleIntrinsic(_thisHandle, ppException, pResolvedToken, callerHandle, pResult); });
     }
 
     bool isIntrinsicType(CORINFO_CLASS_HANDLE classHnd) override
@@ -204,7 +204,7 @@
         bool result{};
         CallThenRecord("isIntrinsicType",
             [&]() { result = _original->isIntrinsicType(classHnd); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isIntrinsicType(_thisHandle, ppException, classHnd, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isIntrinsicType(_thisHandle, ppException, classHnd, result); });
         return result;
     }
 
@@ -213,7 +213,7 @@
         CorInfoCallConvExtension result{};
         CallThenRecord("getUnmanagedCallConv",
             [&]() { result = _original->getUnmanagedCallConv(method, callSiteSig, pSuppressGCTransition); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getUnmanagedCallConv(_thisHandle, ppException, method, callSiteSig, pSuppressGCTransition, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getUnmanagedCallConv(_thisHandle, ppException, method, callSiteSig, pSuppressGCTransition, result); });
         return result;
     }
 
@@ -222,7 +222,7 @@
         bool result{};
         CallThenRecord("pInvokeMarshalingRequired",
             [&]() { result = _original->pInvokeMarshalingRequired(method, callSiteSig); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->pInvokeMarshalingRequired(_thisHandle, ppException, method, callSiteSig, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->pInvokeMarshalingRequired(_thisHandle, ppException, method, callSiteSig, result); });
         return result;
     }
 
@@ -231,7 +231,7 @@
         bool result{};
         CallThenRecord("satisfiesMethodConstraints",
             [&]() { result = _original->satisfiesMethodConstraints(parent, method); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->satisfiesMethodConstraints(_thisHandle, ppException, parent, method, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->satisfiesMethodConstraints(_thisHandle, ppException, parent, method, result); });
         return result;
     }
 
@@ -239,13 +239,14 @@
     {
         CallThenRecord("getGSCookie",
             [&]() { _original->getGSCookie(pCookieVal, ppCookieVal); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getGSCookie(_thisHandle, ppException, pCookieVal, ppCookieVal, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getGSCookie(_thisHandle, ppException, pCookieVal, ppCookieVal); });
     }
 
     void setPatchpointInfo(PatchpointInfo* patchpointInfo) override
     {
-        RecordBefore("setPatchpointInfo", [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->setPatchpointInfo(_thisHandle, ppException, patchpointInfo, exceptionCode); });
-        _original->setPatchpointInfo(patchpointInfo);
+        RecordThenCall("setPatchpointInfo",
+            [&](CorInfoExceptionClass** ppException) { _recorder->setPatchpointInfo(_thisHandle, ppException, patchpointInfo); },
+            [&]() { _original->setPatchpointInfo(patchpointInfo); });
     }
 
     PatchpointInfo* getOSRInfo(unsigned* ilOffset) override
@@ -253,13 +254,13 @@
         PatchpointInfo* result{};
         CallThenRecord("getOSRInfo",
             [&]() { result = _original->getOSRInfo(ilOffset); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getOSRInfo(_thisHandle, ppException, ilOffset, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getOSRInfo(_thisHandle, ppException, ilOffset, result); });
         return result;
     }
 
     void resolveToken(CORINFO_RESOLVED_TOKEN* pResolvedToken) override
     {
-        CallThenRecord("resolveToken",
+        CallThenRecordException("resolveToken",
             [&]() { _original->resolveToken(pResolvedToken); },
             [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->resolveToken(_thisHandle, ppException, pResolvedToken, exceptionCode); });
     }
@@ -268,14 +269,14 @@
     {
         CallThenRecord("findSig",
             [&]() { _original->findSig(module, sigTOK, context, sig); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->findSig(_thisHandle, ppException, module, sigTOK, context, sig, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->findSig(_thisHandle, ppException, module, sigTOK, context, sig); });
     }
 
     void findCallSiteSig(CORINFO_MODULE_HANDLE module, unsigned methTOK, CORINFO_CONTEXT_HANDLE context, CORINFO_SIG_INFO* sig) override
     {
         CallThenRecord("findCallSiteSig",
             [&]() { _original->findCallSiteSig(module, methTOK, context, sig); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->findCallSiteSig(_thisHandle, ppException, module, methTOK, context, sig, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->findCallSiteSig(_thisHandle, ppException, module, methTOK, context, sig); });
     }
 
     CORINFO_CLASS_HANDLE getTokenTypeAsHandle(CORINFO_RESOLVED_TOKEN* pResolvedToken) override
@@ -283,7 +284,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getTokenTypeAsHandle",
             [&]() { result = _original->getTokenTypeAsHandle(pResolvedToken); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getTokenTypeAsHandle(_thisHandle, ppException, pResolvedToken, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getTokenTypeAsHandle(_thisHandle, ppException, pResolvedToken, result); });
         return result;
     }
 
@@ -292,7 +293,7 @@
         int result{};
         CallThenRecord("getStringLiteral",
             [&]() { result = _original->getStringLiteral(module, metaTOK, buffer, bufferSize, startIndex); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getStringLiteral(_thisHandle, ppException, module, metaTOK, buffer, bufferSize, startIndex, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getStringLiteral(_thisHandle, ppException, module, metaTOK, buffer, bufferSize, startIndex, result); });
         return result;
     }
 
@@ -301,7 +302,7 @@
         size_t result{};
         CallThenRecord("printObjectDescription",
             [&]() { result = _original->printObjectDescription(handle, buffer, bufferSize, pRequiredBufferSize); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->printObjectDescription(_thisHandle, ppException, handle, buffer, bufferSize, pRequiredBufferSize, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->printObjectDescription(_thisHandle, ppException, handle, buffer, bufferSize, pRequiredBufferSize, result); });
         return result;
     }
 
@@ -310,7 +311,7 @@
         CorInfoType result{};
         CallThenRecord("asCorInfoType",
             [&]() { result = _original->asCorInfoType(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->asCorInfoType(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->asCorInfoType(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -319,7 +320,7 @@
         const char* result{};
         CallThenRecord("getClassNameFromMetadata",
             [&]() { result = _original->getClassNameFromMetadata(cls, namespaceName); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassNameFromMetadata(_thisHandle, ppException, cls, namespaceName, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassNameFromMetadata(_thisHandle, ppException, cls, namespaceName, result); });
         return result;
     }
 
@@ -328,7 +329,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getTypeInstantiationArgument",
             [&]() { result = _original->getTypeInstantiationArgument(cls, index); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getTypeInstantiationArgument(_thisHandle, ppException, cls, index, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getTypeInstantiationArgument(_thisHandle, ppException, cls, index, result); });
         return result;
     }
 
@@ -337,7 +338,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getMethodInstantiationArgument",
             [&]() { result = _original->getMethodInstantiationArgument(ftn, index); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodInstantiationArgument(_thisHandle, ppException, ftn, index, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getMethodInstantiationArgument(_thisHandle, ppException, ftn, index, result); });
         return result;
     }
 
@@ -346,7 +347,7 @@
         size_t result{};
         CallThenRecord("printClassName",
             [&]() { result = _original->printClassName(cls, buffer, bufferSize, pRequiredBufferSize); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->printClassName(_thisHandle, ppException, cls, buffer, bufferSize, pRequiredBufferSize, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->printClassName(_thisHandle, ppException, cls, buffer, bufferSize, pRequiredBufferSize, result); });
         return result;
     }
 
@@ -355,7 +356,7 @@
         bool result{};
         CallThenRecord("isValueClass",
             [&]() { result = _original->isValueClass(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isValueClass(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isValueClass(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -364,7 +365,7 @@
         bool result{};
         CallThenRecord("isByRefLike",
             [&]() { result = _original->isByRefLike(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isByRefLike(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isByRefLike(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -373,7 +374,7 @@
         bool result{};
         CallThenRecord("isSharedInst",
             [&]() { result = _original->isSharedInst(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isSharedInst(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isSharedInst(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -382,7 +383,7 @@
         uint32_t result{};
         CallThenRecord("getClassAttribs",
             [&]() { result = _original->getClassAttribs(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassAttribs(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassAttribs(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -391,7 +392,7 @@
         const char* result{};
         CallThenRecord("getClassAssemblyName",
             [&]() { result = _original->getClassAssemblyName(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassAssemblyName(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassAssemblyName(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -400,7 +401,7 @@
         void* result{};
         CallThenRecord("LongLifetimeMalloc",
             [&]() { result = _original->LongLifetimeMalloc(sz); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->LongLifetimeMalloc(_thisHandle, ppException, sz, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->LongLifetimeMalloc(_thisHandle, ppException, sz, result); });
         return result;
     }
 
@@ -408,7 +409,7 @@
     {
         CallThenRecord("LongLifetimeFree",
             [&]() { _original->LongLifetimeFree(obj); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->LongLifetimeFree(_thisHandle, ppException, obj, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->LongLifetimeFree(_thisHandle, ppException, obj); });
     }
 
     bool getIsClassInitedFlagAddress(CORINFO_CLASS_HANDLE cls, CORINFO_CONST_LOOKUP* addr, int* offset) override
@@ -416,7 +417,7 @@
         bool result{};
         CallThenRecord("getIsClassInitedFlagAddress",
             [&]() { result = _original->getIsClassInitedFlagAddress(cls, addr, offset); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getIsClassInitedFlagAddress(_thisHandle, ppException, cls, addr, offset, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getIsClassInitedFlagAddress(_thisHandle, ppException, cls, addr, offset, result); });
         return result;
     }
 
@@ -425,7 +426,7 @@
         void* result{};
         CallThenRecord("getClassThreadStaticDynamicInfo",
             [&]() { result = _original->getClassThreadStaticDynamicInfo(clr); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassThreadStaticDynamicInfo(_thisHandle, ppException, clr, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassThreadStaticDynamicInfo(_thisHandle, ppException, clr, result); });
         return result;
     }
 
@@ -434,7 +435,7 @@
         void* result{};
         CallThenRecord("getClassStaticDynamicInfo",
             [&]() { result = _original->getClassStaticDynamicInfo(clr); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassStaticDynamicInfo(_thisHandle, ppException, clr, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassStaticDynamicInfo(_thisHandle, ppException, clr, result); });
         return result;
     }
 
@@ -443,7 +444,7 @@
         bool result{};
         CallThenRecord("getStaticBaseAddress",
             [&]() { result = _original->getStaticBaseAddress(cls, isGc, addr); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getStaticBaseAddress(_thisHandle, ppException, cls, isGc, addr, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getStaticBaseAddress(_thisHandle, ppException, cls, isGc, addr, result); });
         return result;
     }
 
@@ -452,7 +453,7 @@
         unsigned result{};
         CallThenRecord("getClassSize",
             [&]() { result = _original->getClassSize(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassSize(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassSize(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -461,7 +462,7 @@
         unsigned result{};
         CallThenRecord("getHeapClassSize",
             [&]() { result = _original->getHeapClassSize(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getHeapClassSize(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getHeapClassSize(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -470,7 +471,7 @@
         bool result{};
         CallThenRecord("canAllocateOnStack",
             [&]() { result = _original->canAllocateOnStack(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->canAllocateOnStack(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->canAllocateOnStack(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -479,7 +480,7 @@
         unsigned result{};
         CallThenRecord("getClassAlignmentRequirement",
             [&]() { result = _original->getClassAlignmentRequirement(cls, fDoubleAlignHint); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassAlignmentRequirement(_thisHandle, ppException, cls, fDoubleAlignHint, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassAlignmentRequirement(_thisHandle, ppException, cls, fDoubleAlignHint, result); });
         return result;
     }
 
@@ -488,7 +489,7 @@
         unsigned result{};
         CallThenRecord("getClassGClayout",
             [&]() { result = _original->getClassGClayout(cls, gcPtrs); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassGClayout(_thisHandle, ppException, cls, gcPtrs, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassGClayout(_thisHandle, ppException, cls, gcPtrs, result); });
         return result;
     }
 
@@ -497,7 +498,7 @@
         unsigned result{};
         CallThenRecord("getClassNumInstanceFields",
             [&]() { result = _original->getClassNumInstanceFields(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getClassNumInstanceFields(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getClassNumInstanceFields(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -506,7 +507,7 @@
         CORINFO_FIELD_HANDLE result{};
         CallThenRecord("getFieldInClass",
             [&]() { result = _original->getFieldInClass(clsHnd, num); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFieldInClass(_thisHandle, ppException, clsHnd, num, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFieldInClass(_thisHandle, ppException, clsHnd, num, result); });
         return result;
     }
 
@@ -515,7 +516,7 @@
         GetTypeLayoutResult result{};
         CallThenRecord("getTypeLayout",
             [&]() { result = _original->getTypeLayout(typeHnd, treeNodes, numTreeNodes); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getTypeLayout(_thisHandle, ppException, typeHnd, treeNodes, numTreeNodes, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getTypeLayout(_thisHandle, ppException, typeHnd, treeNodes, numTreeNodes, result); });
         return result;
     }
 
@@ -524,7 +525,7 @@
         bool result{};
         CallThenRecord("checkMethodModifier",
             [&]() { result = _original->checkMethodModifier(hMethod, modifier, fOptional); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->checkMethodModifier(_thisHandle, ppException, hMethod, modifier, fOptional, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->checkMethodModifier(_thisHandle, ppException, hMethod, modifier, fOptional, result); });
         return result;
     }
 
@@ -533,7 +534,7 @@
         CorInfoHelpFunc result{};
         CallThenRecord("getNewArrHelper",
             [&]() { result = _original->getNewArrHelper(arrayCls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getNewArrHelper(_thisHandle, ppException, arrayCls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getNewArrHelper(_thisHandle, ppException, arrayCls, result); });
         return result;
     }
 
@@ -542,7 +543,7 @@
         CorInfoHelpFunc result{};
         CallThenRecord("getCastingHelper",
             [&]() { result = _original->getCastingHelper(pResolvedToken, fThrowing); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getCastingHelper(_thisHandle, ppException, pResolvedToken, fThrowing, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getCastingHelper(_thisHandle, ppException, pResolvedToken, fThrowing, result); });
         return result;
     }
 
@@ -551,7 +552,7 @@
         CorInfoHelpFunc result{};
         CallThenRecord("getSharedCCtorHelper",
             [&]() { result = _original->getSharedCCtorHelper(clsHnd); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getSharedCCtorHelper(_thisHandle, ppException, clsHnd, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getSharedCCtorHelper(_thisHandle, ppException, clsHnd, result); });
         return result;
     }
 
@@ -560,7 +561,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getTypeForBox",
             [&]() { result = _original->getTypeForBox(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getTypeForBox(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getTypeForBox(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -569,7 +570,7 @@
         CorInfoHelpFunc result{};
         CallThenRecord("getBoxHelper",
             [&]() { result = _original->getBoxHelper(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getBoxHelper(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getBoxHelper(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -578,7 +579,7 @@
         CorInfoHelpFunc result{};
         CallThenRecord("getUnBoxHelper",
             [&]() { result = _original->getUnBoxHelper(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getUnBoxHelper(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getUnBoxHelper(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -587,7 +588,7 @@
         CORINFO_OBJECT_HANDLE result{};
         CallThenRecord("getRuntimeTypePointer",
             [&]() { result = _original->getRuntimeTypePointer(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getRuntimeTypePointer(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getRuntimeTypePointer(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -596,7 +597,7 @@
         bool result{};
         CallThenRecord("isObjectImmutable",
             [&]() { result = _original->isObjectImmutable(objPtr); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isObjectImmutable(_thisHandle, ppException, objPtr, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isObjectImmutable(_thisHandle, ppException, objPtr, result); });
         return result;
     }
 
@@ -605,7 +606,7 @@
         bool result{};
         CallThenRecord("getStringChar",
             [&]() { result = _original->getStringChar(strObj, index, value); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getStringChar(_thisHandle, ppException, strObj, index, value, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getStringChar(_thisHandle, ppException, strObj, index, value, result); });
         return result;
     }
 
@@ -614,7 +615,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getObjectType",
             [&]() { result = _original->getObjectType(objPtr); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getObjectType(_thisHandle, ppException, objPtr, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getObjectType(_thisHandle, ppException, objPtr, result); });
         return result;
     }
 
@@ -623,7 +624,7 @@
         bool result{};
         CallThenRecord("getReadyToRunHelper",
             [&]() { result = _original->getReadyToRunHelper(pResolvedToken, id, callerHandle, pLookup); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getReadyToRunHelper(_thisHandle, ppException, pResolvedToken, id, callerHandle, pLookup, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getReadyToRunHelper(_thisHandle, ppException, pResolvedToken, id, callerHandle, pLookup, result); });
         return result;
     }
 
@@ -631,7 +632,7 @@
     {
         CallThenRecord("getReadyToRunDelegateCtorHelper",
             [&]() { _original->getReadyToRunDelegateCtorHelper(pTargetMethod, targetConstraint, delegateType, callerHandle, pLookup); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getReadyToRunDelegateCtorHelper(_thisHandle, ppException, pTargetMethod, targetConstraint, delegateType, callerHandle, pLookup, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getReadyToRunDelegateCtorHelper(_thisHandle, ppException, pTargetMethod, targetConstraint, delegateType, callerHandle, pLookup); });
     }
 
     CorInfoInitClassResult initClass(CORINFO_FIELD_HANDLE field, CORINFO_METHOD_HANDLE method, CORINFO_CONTEXT_HANDLE context) override
@@ -639,7 +640,7 @@
         CorInfoInitClassResult result{};
         CallThenRecord("initClass",
             [&]() { result = _original->initClass(field, method, context); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->initClass(_thisHandle, ppException, field, method, context, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->initClass(_thisHandle, ppException, field, method, context, result); });
         return result;
     }
 
@@ -648,7 +649,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getBuiltinClass",
             [&]() { result = _original->getBuiltinClass(classId); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getBuiltinClass(_thisHandle, ppException, classId, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getBuiltinClass(_thisHandle, ppException, classId, result); });
         return result;
     }
 
@@ -657,7 +658,7 @@
         CorInfoType result{};
         CallThenRecord("getTypeForPrimitiveValueClass",
             [&]() { result = _original->getTypeForPrimitiveValueClass(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getTypeForPrimitiveValueClass(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getTypeForPrimitiveValueClass(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -666,7 +667,7 @@
         CorInfoType result{};
         CallThenRecord("getTypeForPrimitiveNumericClass",
             [&]() { result = _original->getTypeForPrimitiveNumericClass(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getTypeForPrimitiveNumericClass(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getTypeForPrimitiveNumericClass(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -675,7 +676,7 @@
         bool result{};
         CallThenRecord("canCast",
             [&]() { result = _original->canCast(child, parent); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->canCast(_thisHandle, ppException, child, parent, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->canCast(_thisHandle, ppException, child, parent, result); });
         return result;
     }
 
@@ -684,7 +685,7 @@
         TypeCompareState result{};
         CallThenRecord("compareTypesForCast",
             [&]() { result = _original->compareTypesForCast(fromClass, toClass); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->compareTypesForCast(_thisHandle, ppException, fromClass, toClass, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->compareTypesForCast(_thisHandle, ppException, fromClass, toClass, result); });
         return result;
     }
 
@@ -693,7 +694,7 @@
         TypeCompareState result{};
         CallThenRecord("compareTypesForEquality",
             [&]() { result = _original->compareTypesForEquality(cls1, cls2); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->compareTypesForEquality(_thisHandle, ppException, cls1, cls2, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->compareTypesForEquality(_thisHandle, ppException, cls1, cls2, result); });
         return result;
     }
 
@@ -702,7 +703,7 @@
         bool result{};
         CallThenRecord("isMoreSpecificType",
             [&]() { result = _original->isMoreSpecificType(cls1, cls2); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isMoreSpecificType(_thisHandle, ppException, cls1, cls2, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isMoreSpecificType(_thisHandle, ppException, cls1, cls2, result); });
         return result;
     }
 
@@ -711,7 +712,7 @@
         bool result{};
         CallThenRecord("isExactType",
             [&]() { result = _original->isExactType(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isExactType(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isExactType(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -720,7 +721,7 @@
         TypeCompareState result{};
         CallThenRecord("isGenericType",
             [&]() { result = _original->isGenericType(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isGenericType(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isGenericType(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -729,7 +730,7 @@
         TypeCompareState result{};
         CallThenRecord("isNullableType",
             [&]() { result = _original->isNullableType(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isNullableType(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isNullableType(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -738,7 +739,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getParentType",
             [&]() { result = _original->getParentType(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getParentType(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getParentType(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -747,7 +748,7 @@
         CorInfoType result{};
         CallThenRecord("getChildType",
             [&]() { result = _original->getChildType(clsHnd, clsRet); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getChildType(_thisHandle, ppException, clsHnd, clsRet, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getChildType(_thisHandle, ppException, clsHnd, clsRet, result); });
         return result;
     }
 
@@ -756,7 +757,7 @@
         bool result{};
         CallThenRecord("isSDArray",
             [&]() { result = _original->isSDArray(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isSDArray(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isSDArray(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -765,7 +766,7 @@
         unsigned result{};
         CallThenRecord("getArrayRank",
             [&]() { result = _original->getArrayRank(cls); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getArrayRank(_thisHandle, ppException, cls, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getArrayRank(_thisHandle, ppException, cls, result); });
         return result;
     }
 
@@ -774,7 +775,7 @@
         CorInfoArrayIntrinsic result{};
         CallThenRecord("getArrayIntrinsicID",
             [&]() { result = _original->getArrayIntrinsicID(ftn); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getArrayIntrinsicID(_thisHandle, ppException, ftn, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getArrayIntrinsicID(_thisHandle, ppException, ftn, result); });
         return result;
     }
 
@@ -783,7 +784,7 @@
         void* result{};
         CallThenRecord("getArrayInitializationData",
             [&]() { result = _original->getArrayInitializationData(field, size); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getArrayInitializationData(_thisHandle, ppException, field, size, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getArrayInitializationData(_thisHandle, ppException, field, size, result); });
         return result;
     }
 
@@ -792,7 +793,7 @@
         CorInfoIsAccessAllowedResult result{};
         CallThenRecord("canAccessClass",
             [&]() { result = _original->canAccessClass(pResolvedToken, callerHandle, pAccessHelper); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->canAccessClass(_thisHandle, ppException, pResolvedToken, callerHandle, pAccessHelper, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->canAccessClass(_thisHandle, ppException, pResolvedToken, callerHandle, pAccessHelper, result); });
         return result;
     }
 
@@ -801,7 +802,7 @@
         size_t result{};
         CallThenRecord("printFieldName",
             [&]() { result = _original->printFieldName(field, buffer, bufferSize, pRequiredBufferSize); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->printFieldName(_thisHandle, ppException, field, buffer, bufferSize, pRequiredBufferSize, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->printFieldName(_thisHandle, ppException, field, buffer, bufferSize, pRequiredBufferSize, result); });
         return result;
     }
 
@@ -810,7 +811,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getFieldClass",
             [&]() { result = _original->getFieldClass(field); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFieldClass(_thisHandle, ppException, field, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFieldClass(_thisHandle, ppException, field, result); });
         return result;
     }
 
@@ -819,7 +820,7 @@
         CorInfoType result{};
         CallThenRecord("getFieldType",
             [&]() { result = _original->getFieldType(field, structType, fieldOwnerHint); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFieldType(_thisHandle, ppException, field, structType, fieldOwnerHint, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFieldType(_thisHandle, ppException, field, structType, fieldOwnerHint, result); });
         return result;
     }
 
@@ -828,7 +829,7 @@
         unsigned result{};
         CallThenRecord("getFieldOffset",
             [&]() { result = _original->getFieldOffset(field); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFieldOffset(_thisHandle, ppException, field, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFieldOffset(_thisHandle, ppException, field, result); });
         return result;
     }
 
@@ -836,7 +837,7 @@
     {
         CallThenRecord("getFieldInfo",
             [&]() { _original->getFieldInfo(pResolvedToken, callerHandle, flags, pResult); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFieldInfo(_thisHandle, ppException, pResolvedToken, callerHandle, flags, pResult, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFieldInfo(_thisHandle, ppException, pResolvedToken, callerHandle, flags, pResult); });
     }
 
     uint32_t getThreadLocalFieldInfo(CORINFO_FIELD_HANDLE field, bool isGCtype) override
@@ -844,7 +845,7 @@
         uint32_t result{};
         CallThenRecord("getThreadLocalFieldInfo",
             [&]() { result = _original->getThreadLocalFieldInfo(field, isGCtype); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getThreadLocalFieldInfo(_thisHandle, ppException, field, isGCtype, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getThreadLocalFieldInfo(_thisHandle, ppException, field, isGCtype, result); });
         return result;
     }
 
@@ -852,14 +853,14 @@
     {
         CallThenRecord("getThreadLocalStaticBlocksInfo",
             [&]() { _original->getThreadLocalStaticBlocksInfo(pInfo); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getThreadLocalStaticBlocksInfo(_thisHandle, ppException, pInfo, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getThreadLocalStaticBlocksInfo(_thisHandle, ppException, pInfo); });
     }
 
     void getThreadLocalStaticInfo_NativeAOT(CORINFO_THREAD_STATIC_INFO_NATIVEAOT* pInfo) override
     {
         CallThenRecord("getThreadLocalStaticInfo_NativeAOT",
             [&]() { _original->getThreadLocalStaticInfo_NativeAOT(pInfo); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getThreadLocalStaticInfo_NativeAOT(_thisHandle, ppException, pInfo, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getThreadLocalStaticInfo_NativeAOT(_thisHandle, ppException, pInfo); });
     }
 
     bool isFieldStatic(CORINFO_FIELD_HANDLE fldHnd) override
@@ -867,7 +868,7 @@
         bool result{};
         CallThenRecord("isFieldStatic",
             [&]() { result = _original->isFieldStatic(fldHnd); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->isFieldStatic(_thisHandle, ppException, fldHnd, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->isFieldStatic(_thisHandle, ppException, fldHnd, result); });
         return result;
     }
 
@@ -876,7 +877,7 @@
         int result{};
         CallThenRecord("getArrayOrStringLength",
             [&]() { result = _original->getArrayOrStringLength(objHnd); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getArrayOrStringLength(_thisHandle, ppException, objHnd, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getArrayOrStringLength(_thisHandle, ppException, objHnd, result); });
         return result;
     }
 
@@ -884,47 +885,49 @@
     {
         CallThenRecord("getBoundaries",
             [&]() { _original->getBoundaries(ftn, cILOffsets, pILOffsets, implicitBoundaries); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getBoundaries(_thisHandle, ppException, ftn, cILOffsets, pILOffsets, implicitBoundaries, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getBoundaries(_thisHandle, ppException, ftn, cILOffsets, pILOffsets, implicitBoundaries); });
     }
 
     void setBoundaries(CORINFO_METHOD_HANDLE ftn, uint32_t cMap, ICorDebugInfo::OffsetMapping* pMap) override
     {
-        RecordBefore("setBoundaries", [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->setBoundaries(_thisHandle, ppException, ftn, cMap, pMap, exceptionCode); });
-        _original->setBoundaries(ftn, cMap, pMap);
+        RecordThenCall("setBoundaries",
+            [&](CorInfoExceptionClass** ppException) { _recorder->setBoundaries(_thisHandle, ppException, ftn, cMap, pMap); },
+            [&]() { _original->setBoundaries(ftn, cMap, pMap); });
     }
 
     void getVars(CORINFO_METHOD_HANDLE ftn, uint32_t* cVars, ICorDebugInfo::ILVarInfo** vars, bool* extendOthers) override
     {
         CallThenRecord("getVars",
             [&]() { _original->getVars(ftn, cVars, vars, extendOthers); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getVars(_thisHandle, ppException, ftn, cVars, vars, extendOthers, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getVars(_thisHandle, ppException, ftn, cVars, vars, extendOthers); });
     }
 
     void setVars(CORINFO_METHOD_HANDLE ftn, uint32_t cVars, ICorDebugInfo::NativeVarInfo* vars) override
     {
-        RecordBefore("setVars", [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->setVars(_thisHandle, ppException, ftn, cVars, vars, exceptionCode); });
-        _original->setVars(ftn, cVars, vars);
+        RecordThenCall("setVars",
+            [&](CorInfoExceptionClass** ppException) { _recorder->setVars(_thisHandle, ppException, ftn, cVars, vars); },
+            [&]() { _original->setVars(ftn, cVars, vars); });
     }
 
     void reportRichMappings(ICorDebugInfo::InlineTreeNode* inlineTreeNodes, uint32_t numInlineTreeNodes, ICorDebugInfo::RichOffsetMapping* mappings, uint32_t numMappings) override
     {
         CallThenRecord("reportRichMappings",
             [&]() { _original->reportRichMappings(inlineTreeNodes, numInlineTreeNodes, mappings, numMappings); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->reportRichMappings(_thisHandle, ppException, inlineTreeNodes, numInlineTreeNodes, mappings, numMappings, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->reportRichMappings(_thisHandle, ppException, inlineTreeNodes, numInlineTreeNodes, mappings, numMappings); });
     }
 
     void reportAsyncDebugInfo(ICorDebugInfo::AsyncInfo* asyncInfo, ICorDebugInfo::AsyncSuspensionPoint* suspensionPoints, ICorDebugInfo::AsyncContinuationVarInfo* vars, uint32_t numVars) override
     {
         CallThenRecord("reportAsyncDebugInfo",
             [&]() { _original->reportAsyncDebugInfo(asyncInfo, suspensionPoints, vars, numVars); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->reportAsyncDebugInfo(_thisHandle, ppException, asyncInfo, suspensionPoints, vars, numVars, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->reportAsyncDebugInfo(_thisHandle, ppException, asyncInfo, suspensionPoints, vars, numVars); });
     }
 
     void reportMetadata(const char* key, const void* value, size_t length) override
     {
         CallThenRecord("reportMetadata",
             [&]() { _original->reportMetadata(key, value, length); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->reportMetadata(_thisHandle, ppException, key, value, length, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->reportMetadata(_thisHandle, ppException, key, value, length); });
     }
 
     void* allocateArray(size_t cBytes) override
@@ -932,7 +935,7 @@
         void* result{};
         CallThenRecord("allocateArray",
             [&]() { result = _original->allocateArray(cBytes); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->allocateArray(_thisHandle, ppException, cBytes, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->allocateArray(_thisHandle, ppException, cBytes, result); });
         return result;
     }
 
@@ -940,7 +943,7 @@
     {
         CallThenRecord("freeArray",
             [&]() { _original->freeArray(array); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->freeArray(_thisHandle, ppException, array, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->freeArray(_thisHandle, ppException, array); });
     }
 
     CORINFO_ARG_LIST_HANDLE getArgNext(CORINFO_ARG_LIST_HANDLE args) override
@@ -948,7 +951,7 @@
         CORINFO_ARG_LIST_HANDLE result{};
         CallThenRecord("getArgNext",
             [&]() { result = _original->getArgNext(args); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getArgNext(_thisHandle, ppException, args, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getArgNext(_thisHandle, ppException, args, result); });
         return result;
     }
 
@@ -957,14 +960,14 @@
         int result{};
         CallThenRecord("getExactClasses",
             [&]() { result = _original->getExactClasses(baseType, maxExactClasses, exactClsRet); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getExactClasses(_thisHandle, ppException, baseType, maxExactClasses, exactClsRet, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getExactClasses(_thisHandle, ppException, baseType, maxExactClasses, exactClsRet, result); });
         return result;
     }
 
     CORINFO_CLASS_HANDLE getArgClass(CORINFO_SIG_INFO* sig, CORINFO_ARG_LIST_HANDLE args) override
     {
         CORINFO_CLASS_HANDLE result{};
-        CallThenRecord("getArgClass",
+        CallThenRecordException("getArgClass",
             [&]() { result = _original->getArgClass(sig, args); },
             [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getArgClass(_thisHandle, ppException, sig, args, result, exceptionCode); });
         return result;
@@ -975,7 +978,7 @@
         CorInfoHFAElemType result{};
         CallThenRecord("getHFAType",
             [&]() { result = _original->getHFAType(hClass); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getHFAType(_thisHandle, ppException, hClass, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getHFAType(_thisHandle, ppException, hClass, result); });
         return result;
     }
 
@@ -984,7 +987,7 @@
         bool result{};
         CallThenRecord("runWithErrorTrap",
             [&]() { result = _original->runWithErrorTrap(function, parameter); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->runWithErrorTrap(_thisHandle, ppException, function, parameter, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->runWithErrorTrap(_thisHandle, ppException, function, parameter, result); });
         return result;
     }
 
@@ -992,14 +995,14 @@
     {
         CallThenRecord("getEEInfo",
             [&]() { _original->getEEInfo(pEEInfoOut); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getEEInfo(_thisHandle, ppException, pEEInfoOut, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getEEInfo(_thisHandle, ppException, pEEInfoOut); });
     }
 
     void getAsyncInfo(CORINFO_ASYNC_INFO* pAsyncInfoOut) override
     {
         CallThenRecord("getAsyncInfo",
             [&]() { _original->getAsyncInfo(pAsyncInfoOut); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getAsyncInfo(_thisHandle, ppException, pAsyncInfoOut, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAsyncInfo(_thisHandle, ppException, pAsyncInfoOut); });
     }
 
     CORINFO_METHOD_HANDLE getAwaitReturnCall(CORINFO_METHOD_HANDLE callerHandle, CORINFO_CONTEXT_HANDLE* contextHandle, CORINFO_LOOKUP* instArg) override
@@ -1007,7 +1010,7 @@
         CORINFO_METHOD_HANDLE result{};
         CallThenRecord("getAwaitReturnCall",
             [&]() { result = _original->getAwaitReturnCall(callerHandle, contextHandle, instArg); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getAwaitReturnCall(_thisHandle, ppException, callerHandle, contextHandle, instArg, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAwaitReturnCall(_thisHandle, ppException, callerHandle, contextHandle, instArg, result); });
         return result;
     }
 
@@ -1016,7 +1019,7 @@
         CORINFO_METHOD_HANDLE result{};
         CallThenRecord("getAwaitAwaiterInContinuationCall",
             [&]() { result = _original->getAwaitAwaiterInContinuationCall(callerHandle, pResolvedToken, isUnsafe, contextHandle, instArg); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getAwaitAwaiterInContinuationCall(_thisHandle, ppException, callerHandle, pResolvedToken, isUnsafe, contextHandle, instArg, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAwaitAwaiterInContinuationCall(_thisHandle, ppException, callerHandle, pResolvedToken, isUnsafe, contextHandle, instArg, result); });
         return result;
     }
 
@@ -1025,7 +1028,7 @@
         mdMethodDef result{};
         CallThenRecord("getMethodDefFromMethod",
             [&]() { result = _original->getMethodDefFromMethod(hMethod); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodDefFromMethod(_thisHandle, ppException, hMethod, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getMethodDefFromMethod(_thisHandle, ppException, hMethod, result); });
         return result;
     }
 
@@ -1034,7 +1037,7 @@
         size_t result{};
         CallThenRecord("printMethodName",
             [&]() { result = _original->printMethodName(ftn, buffer, bufferSize, pRequiredBufferSize); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->printMethodName(_thisHandle, ppException, ftn, buffer, bufferSize, pRequiredBufferSize, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->printMethodName(_thisHandle, ppException, ftn, buffer, bufferSize, pRequiredBufferSize, result); });
         return result;
     }
 
@@ -1043,7 +1046,7 @@
         const char* result{};
         CallThenRecord("getMethodNameFromMetadata",
             [&]() { result = _original->getMethodNameFromMetadata(ftn, className, namespaceName, enclosingClassNames, maxEnclosingClassNames); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodNameFromMetadata(_thisHandle, ppException, ftn, className, namespaceName, enclosingClassNames, maxEnclosingClassNames, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getMethodNameFromMetadata(_thisHandle, ppException, ftn, className, namespaceName, enclosingClassNames, maxEnclosingClassNames, result); });
         return result;
     }
 
@@ -1052,7 +1055,7 @@
         unsigned result{};
         CallThenRecord("getMethodHash",
             [&]() { result = _original->getMethodHash(ftn); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getMethodHash(_thisHandle, ppException, ftn, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getMethodHash(_thisHandle, ppException, ftn, result); });
         return result;
     }
 
@@ -1061,7 +1064,7 @@
         bool result{};
         CallThenRecord("getSystemVAmd64PassStructInRegisterDescriptor",
             [&]() { result = _original->getSystemVAmd64PassStructInRegisterDescriptor(structHnd, structPassInRegDescPtr); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getSystemVAmd64PassStructInRegisterDescriptor(_thisHandle, ppException, structHnd, structPassInRegDescPtr, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getSystemVAmd64PassStructInRegisterDescriptor(_thisHandle, ppException, structHnd, structPassInRegDescPtr, result); });
         return result;
     }
 
@@ -1069,14 +1072,14 @@
     {
         CallThenRecord("getSwiftLowering",
             [&]() { _original->getSwiftLowering(structHnd, pLowering); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getSwiftLowering(_thisHandle, ppException, structHnd, pLowering, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getSwiftLowering(_thisHandle, ppException, structHnd, pLowering); });
     }
 
     void getFpStructLowering(CORINFO_CLASS_HANDLE structHnd, CORINFO_FPSTRUCT_LOWERING* pLowering) override
     {
         CallThenRecord("getFpStructLowering",
             [&]() { _original->getFpStructLowering(structHnd, pLowering); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFpStructLowering(_thisHandle, ppException, structHnd, pLowering, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFpStructLowering(_thisHandle, ppException, structHnd, pLowering); });
     }
 
     CorInfoWasmType getWasmLowering(CORINFO_CLASS_HANDLE structHnd) override
@@ -1084,7 +1087,7 @@
         CorInfoWasmType result{};
         CallThenRecord("getWasmLowering",
             [&]() { result = _original->getWasmLowering(structHnd); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getWasmLowering(_thisHandle, ppException, structHnd, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getWasmLowering(_thisHandle, ppException, structHnd, result); });
         return result;
     }
 
@@ -1093,7 +1096,7 @@
         uint32_t result{};
         CallThenRecord("getAddressAlignment",
             [&]() { result = _original->getAddressAlignment(address); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getAddressAlignment(_thisHandle, ppException, address, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAddressAlignment(_thisHandle, ppException, address, result); });
         return result;
     }
 
@@ -1101,7 +1104,7 @@
     {
         CallThenRecord("getWasmWellKnownGlobals",
             [&]() { _original->getWasmWellKnownGlobals(pWellKnownGlobalsOut); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getWasmWellKnownGlobals(_thisHandle, ppException, pWellKnownGlobalsOut, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getWasmWellKnownGlobals(_thisHandle, ppException, pWellKnownGlobalsOut); });
     }
 
     uint32_t getThreadTLSIndex(void** ppIndirection) override
@@ -1109,7 +1112,7 @@
         uint32_t result{};
         CallThenRecord("getThreadTLSIndex",
             [&]() { result = _original->getThreadTLSIndex(ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getThreadTLSIndex(_thisHandle, ppException, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getThreadTLSIndex(_thisHandle, ppException, ppIndirection, result); });
         return result;
     }
 
@@ -1118,7 +1121,7 @@
         int32_t* result{};
         CallThenRecord("getAddrOfCaptureThreadGlobal",
             [&]() { result = _original->getAddrOfCaptureThreadGlobal(ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getAddrOfCaptureThreadGlobal(_thisHandle, ppException, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAddrOfCaptureThreadGlobal(_thisHandle, ppException, ppIndirection, result); });
         return result;
     }
 
@@ -1126,14 +1129,14 @@
     {
         CallThenRecord("getFunctionEntryPoint",
             [&]() { _original->getFunctionEntryPoint(ftn, pResult, accessFlags); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFunctionEntryPoint(_thisHandle, ppException, ftn, pResult, accessFlags, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFunctionEntryPoint(_thisHandle, ppException, ftn, pResult, accessFlags); });
     }
 
     void getFunctionFixedEntryPoint(CORINFO_METHOD_HANDLE ftn, bool isUnsafeFunctionPointer, CORINFO_CONST_LOOKUP* pResult) override
     {
         CallThenRecord("getFunctionFixedEntryPoint",
             [&]() { _original->getFunctionFixedEntryPoint(ftn, isUnsafeFunctionPointer, pResult); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFunctionFixedEntryPoint(_thisHandle, ppException, ftn, isUnsafeFunctionPointer, pResult, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFunctionFixedEntryPoint(_thisHandle, ppException, ftn, isUnsafeFunctionPointer, pResult); });
     }
 
     CORINFO_MODULE_HANDLE embedModuleHandle(CORINFO_MODULE_HANDLE handle, void** ppIndirection) override
@@ -1141,7 +1144,7 @@
         CORINFO_MODULE_HANDLE result{};
         CallThenRecord("embedModuleHandle",
             [&]() { result = _original->embedModuleHandle(handle, ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->embedModuleHandle(_thisHandle, ppException, handle, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->embedModuleHandle(_thisHandle, ppException, handle, ppIndirection, result); });
         return result;
     }
 
@@ -1150,7 +1153,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("embedClassHandle",
             [&]() { result = _original->embedClassHandle(handle, ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->embedClassHandle(_thisHandle, ppException, handle, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->embedClassHandle(_thisHandle, ppException, handle, ppIndirection, result); });
         return result;
     }
 
@@ -1159,7 +1162,7 @@
         CORINFO_METHOD_HANDLE result{};
         CallThenRecord("embedMethodHandle",
             [&]() { result = _original->embedMethodHandle(handle, ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->embedMethodHandle(_thisHandle, ppException, handle, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->embedMethodHandle(_thisHandle, ppException, handle, ppIndirection, result); });
         return result;
     }
 
@@ -1168,7 +1171,7 @@
         CORINFO_FIELD_HANDLE result{};
         CallThenRecord("embedFieldHandle",
             [&]() { result = _original->embedFieldHandle(handle, ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->embedFieldHandle(_thisHandle, ppException, handle, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->embedFieldHandle(_thisHandle, ppException, handle, ppIndirection, result); });
         return result;
     }
 
@@ -1176,21 +1179,21 @@
     {
         CallThenRecord("embedGenericHandle",
             [&]() { _original->embedGenericHandle(pResolvedToken, fEmbedParent, callerHandle, pResult); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->embedGenericHandle(_thisHandle, ppException, pResolvedToken, fEmbedParent, callerHandle, pResult, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->embedGenericHandle(_thisHandle, ppException, pResolvedToken, fEmbedParent, callerHandle, pResult); });
     }
 
     void getLocationOfThisType(CORINFO_METHOD_HANDLE context, CORINFO_LOOKUP_KIND* pLookupKind) override
     {
         CallThenRecord("getLocationOfThisType",
             [&]() { _original->getLocationOfThisType(context, pLookupKind); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getLocationOfThisType(_thisHandle, ppException, context, pLookupKind, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getLocationOfThisType(_thisHandle, ppException, context, pLookupKind); });
     }
 
     void getAddressOfPInvokeTarget(CORINFO_METHOD_HANDLE method, CORINFO_CONST_LOOKUP* pLookup) override
     {
         CallThenRecord("getAddressOfPInvokeTarget",
             [&]() { _original->getAddressOfPInvokeTarget(method, pLookup); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getAddressOfPInvokeTarget(_thisHandle, ppException, method, pLookup, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAddressOfPInvokeTarget(_thisHandle, ppException, method, pLookup); });
     }
 
     void* GetCookieForInterpreterCalliSig(CORINFO_SIG_INFO* szMetaSig) override
@@ -1198,7 +1201,7 @@
         void* result{};
         CallThenRecord("GetCookieForInterpreterCalliSig",
             [&]() { result = _original->GetCookieForInterpreterCalliSig(szMetaSig); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->GetCookieForInterpreterCalliSig(_thisHandle, ppException, szMetaSig, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->GetCookieForInterpreterCalliSig(_thisHandle, ppException, szMetaSig, result); });
         return result;
     }
 
@@ -1207,7 +1210,7 @@
         CORINFO_JUST_MY_CODE_HANDLE result{};
         CallThenRecord("getJustMyCodeHandle",
             [&]() { result = _original->getJustMyCodeHandle(method, ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getJustMyCodeHandle(_thisHandle, ppException, method, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getJustMyCodeHandle(_thisHandle, ppException, method, ppIndirection, result); });
         return result;
     }
 
@@ -1215,12 +1218,12 @@
     {
         CallThenRecord("GetProfilingHandle",
             [&]() { _original->GetProfilingHandle(pbHookFunction, pProfilerHandle, pbIndirectedHandles); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->GetProfilingHandle(_thisHandle, ppException, pbHookFunction, pProfilerHandle, pbIndirectedHandles, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->GetProfilingHandle(_thisHandle, ppException, pbHookFunction, pProfilerHandle, pbIndirectedHandles); });
     }
 
     void getCallInfo(CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken, CORINFO_METHOD_HANDLE callerHandle, CORINFO_CALLINFO_FLAGS flags, CORINFO_CALL_INFO* pResult) override
     {
-        CallThenRecord("getCallInfo",
+        CallThenRecordException("getCallInfo",
             [&]() { _original->getCallInfo(pResolvedToken, pConstrainedResolvedToken, callerHandle, flags, pResult); },
             [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getCallInfo(_thisHandle, ppException, pResolvedToken, pConstrainedResolvedToken, callerHandle, flags, pResult, exceptionCode); });
     }
@@ -1230,7 +1233,7 @@
         bool result{};
         CallThenRecord("getStaticFieldContent",
             [&]() { result = _original->getStaticFieldContent(field, buffer, bufferSize, valueOffset, ignoreMovableObjects); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getStaticFieldContent(_thisHandle, ppException, field, buffer, bufferSize, valueOffset, ignoreMovableObjects, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getStaticFieldContent(_thisHandle, ppException, field, buffer, bufferSize, valueOffset, ignoreMovableObjects, result); });
         return result;
     }
 
@@ -1239,7 +1242,7 @@
         bool result{};
         CallThenRecord("getObjectContent",
             [&]() { result = _original->getObjectContent(obj, buffer, bufferSize, valueOffset); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getObjectContent(_thisHandle, ppException, obj, buffer, bufferSize, valueOffset, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getObjectContent(_thisHandle, ppException, obj, buffer, bufferSize, valueOffset, result); });
         return result;
     }
 
@@ -1248,7 +1251,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getStaticFieldCurrentClass",
             [&]() { result = _original->getStaticFieldCurrentClass(field, pIsSpeculative); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getStaticFieldCurrentClass(_thisHandle, ppException, field, pIsSpeculative, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getStaticFieldCurrentClass(_thisHandle, ppException, field, pIsSpeculative, result); });
         return result;
     }
 
@@ -1257,7 +1260,7 @@
         CORINFO_VARARGS_HANDLE result{};
         CallThenRecord("getVarArgsHandle",
             [&]() { result = _original->getVarArgsHandle(pSig, methHnd, ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getVarArgsHandle(_thisHandle, ppException, pSig, methHnd, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getVarArgsHandle(_thisHandle, ppException, pSig, methHnd, ppIndirection, result); });
         return result;
     }
 
@@ -1266,7 +1269,7 @@
         InfoAccessType result{};
         CallThenRecord("constructStringLiteral",
             [&]() { result = _original->constructStringLiteral(module, metaTok, ppValue); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->constructStringLiteral(_thisHandle, ppException, module, metaTok, ppValue, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->constructStringLiteral(_thisHandle, ppException, module, metaTok, ppValue, result); });
         return result;
     }
 
@@ -1275,7 +1278,7 @@
         InfoAccessType result{};
         CallThenRecord("emptyStringLiteral",
             [&]() { result = _original->emptyStringLiteral(ppValue); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->emptyStringLiteral(_thisHandle, ppException, ppValue, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->emptyStringLiteral(_thisHandle, ppException, ppValue, result); });
         return result;
     }
 
@@ -1284,7 +1287,7 @@
         uint32_t result{};
         CallThenRecord("getFieldThreadLocalStoreID",
             [&]() { result = _original->getFieldThreadLocalStoreID(field, ppIndirection); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getFieldThreadLocalStoreID(_thisHandle, ppException, field, ppIndirection, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getFieldThreadLocalStoreID(_thisHandle, ppException, field, ppIndirection, result); });
         return result;
     }
 
@@ -1293,7 +1296,7 @@
         CORINFO_METHOD_HANDLE result{};
         CallThenRecord("GetDelegateCtor",
             [&]() { result = _original->GetDelegateCtor(methHnd, clsHnd, targetMethodHnd, pCtorData); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->GetDelegateCtor(_thisHandle, ppException, methHnd, clsHnd, targetMethodHnd, pCtorData, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->GetDelegateCtor(_thisHandle, ppException, methHnd, clsHnd, targetMethodHnd, pCtorData, result); });
         return result;
     }
 
@@ -1301,7 +1304,7 @@
     {
         CallThenRecord("MethodCompileComplete",
             [&]() { _original->MethodCompileComplete(methHnd); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->MethodCompileComplete(_thisHandle, ppException, methHnd, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->MethodCompileComplete(_thisHandle, ppException, methHnd); });
     }
 
     bool getTailCallHelpers(CORINFO_RESOLVED_TOKEN* callToken, CORINFO_SIG_INFO* sig, CORINFO_GET_TAILCALL_HELPERS_FLAGS flags, CORINFO_TAILCALL_HELPERS* pResult) override
@@ -1309,7 +1312,7 @@
         bool result{};
         CallThenRecord("getTailCallHelpers",
             [&]() { result = _original->getTailCallHelpers(callToken, sig, flags, pResult); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getTailCallHelpers(_thisHandle, ppException, callToken, sig, flags, pResult, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getTailCallHelpers(_thisHandle, ppException, callToken, sig, flags, pResult, result); });
         return result;
     }
 
@@ -1318,7 +1321,7 @@
         CORINFO_CLASS_HANDLE result{};
         CallThenRecord("getContinuationType",
             [&]() { result = _original->getContinuationType(dataSize, objRefs, objRefsSize); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getContinuationType(_thisHandle, ppException, dataSize, objRefs, objRefsSize, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getContinuationType(_thisHandle, ppException, dataSize, objRefs, objRefsSize, result); });
         return result;
     }
 
@@ -1327,7 +1330,7 @@
         CORINFO_METHOD_HANDLE result{};
         CallThenRecord("getAsyncResumptionStub",
             [&]() { result = _original->getAsyncResumptionStub(entryPoint); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getAsyncResumptionStub(_thisHandle, ppException, entryPoint, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAsyncResumptionStub(_thisHandle, ppException, entryPoint, result); });
         return result;
     }
 
@@ -1336,7 +1339,7 @@
         bool result{};
         CallThenRecord("convertPInvokeCalliToCall",
             [&]() { result = _original->convertPInvokeCalliToCall(pResolvedToken, mustConvert); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->convertPInvokeCalliToCall(_thisHandle, ppException, pResolvedToken, mustConvert, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->convertPInvokeCalliToCall(_thisHandle, ppException, pResolvedToken, mustConvert, result); });
         return result;
     }
 
@@ -1345,7 +1348,7 @@
         bool result{};
         CallThenRecord("notifyInstructionSetUsage",
             [&]() { result = _original->notifyInstructionSetUsage(instructionSet, supportEnabled, preserveNegativeDependency); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->notifyInstructionSetUsage(_thisHandle, ppException, instructionSet, supportEnabled, preserveNegativeDependency, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->notifyInstructionSetUsage(_thisHandle, ppException, instructionSet, supportEnabled, preserveNegativeDependency, result); });
         return result;
     }
 
@@ -1353,21 +1356,21 @@
     {
         CallThenRecord("allocMem",
             [&]() { _original->allocMem(pArgs); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->allocMem(_thisHandle, ppException, pArgs, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->allocMem(_thisHandle, ppException, pArgs); });
     }
 
     void reserveUnwindInfo(bool isFunclet, bool isColdCode, uint32_t unwindSize) override
     {
         CallThenRecord("reserveUnwindInfo",
             [&]() { _original->reserveUnwindInfo(isFunclet, isColdCode, unwindSize); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->reserveUnwindInfo(_thisHandle, ppException, isFunclet, isColdCode, unwindSize, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->reserveUnwindInfo(_thisHandle, ppException, isFunclet, isColdCode, unwindSize); });
     }
 
     void allocUnwindInfo(uint8_t* pHotCode, uint8_t* pColdCode, uint32_t startOffset, uint32_t endOffset, uint32_t unwindSize, uint8_t* pUnwindBlock, CorJitFuncKind funcKind) override
     {
         CallThenRecord("allocUnwindInfo",
             [&]() { _original->allocUnwindInfo(pHotCode, pColdCode, startOffset, endOffset, unwindSize, pUnwindBlock, funcKind); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->allocUnwindInfo(_thisHandle, ppException, pHotCode, pColdCode, startOffset, endOffset, unwindSize, pUnwindBlock, funcKind, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->allocUnwindInfo(_thisHandle, ppException, pHotCode, pColdCode, startOffset, endOffset, unwindSize, pUnwindBlock, funcKind); });
     }
 
     void* allocGCInfo(size_t size) override
@@ -1375,7 +1378,7 @@
         void* result{};
         CallThenRecord("allocGCInfo",
             [&]() { result = _original->allocGCInfo(size); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->allocGCInfo(_thisHandle, ppException, size, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->allocGCInfo(_thisHandle, ppException, size, result); });
         return result;
     }
 
@@ -1383,14 +1386,14 @@
     {
         CallThenRecord("setEHcount",
             [&]() { _original->setEHcount(cEH); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->setEHcount(_thisHandle, ppException, cEH, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->setEHcount(_thisHandle, ppException, cEH); });
     }
 
     void setEHinfo(unsigned EHnumber, const CORINFO_EH_CLAUSE* clause) override
     {
         CallThenRecord("setEHinfo",
             [&]() { _original->setEHinfo(EHnumber, clause); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->setEHinfo(_thisHandle, ppException, EHnumber, clause, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->setEHinfo(_thisHandle, ppException, EHnumber, clause); });
     }
 
     bool logMsg(unsigned level, const char* fmt, va_list args) override
@@ -1398,21 +1401,24 @@
         bool result{};
         CallThenRecord("logMsg",
             [&]() { result = _original->logMsg(level, fmt, args); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->logMsg(_thisHandle, ppException, level, fmt, args, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->logMsg(_thisHandle, ppException, level, fmt, args, result); });
         return result;
     }
 
     int doAssert(const char* szFile, int iLine, const char* szExpr) override
     {
-        RecordBefore("doAssert", [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->doAssert(_thisHandle, ppException, szFile, iLine, szExpr, exceptionCode); });
-        return _original->doAssert(szFile, iLine, szExpr);
+        int result{};
+        RecordThenCall("doAssert",
+            [&](CorInfoExceptionClass** ppException) { _recorder->doAssert(_thisHandle, ppException, szFile, iLine, szExpr); },
+            [&]() { result = _original->doAssert(szFile, iLine, szExpr); });
+        return result;
     }
 
     void reportFatalError(CorJitResult result) override
     {
         CallThenRecord("reportFatalError",
             [&]() { _original->reportFatalError(result); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->reportFatalError(_thisHandle, ppException, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->reportFatalError(_thisHandle, ppException, result); });
     }
 
     JITINTERFACE_HRESULT getPgoInstrumentationResults(CORINFO_METHOD_HANDLE ftnHnd, ICorJitInfo::PgoInstrumentationSchema** pSchema, uint32_t* pCountSchemaItems, uint8_t** pInstrumentationData, ICorJitInfo::PgoSource* pPgoSource, bool* pDynamicPgo) override
@@ -1420,7 +1426,7 @@
         JITINTERFACE_HRESULT result{};
         CallThenRecord("getPgoInstrumentationResults",
             [&]() { result = _original->getPgoInstrumentationResults(ftnHnd, pSchema, pCountSchemaItems, pInstrumentationData, pPgoSource, pDynamicPgo); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getPgoInstrumentationResults(_thisHandle, ppException, ftnHnd, pSchema, pCountSchemaItems, pInstrumentationData, pPgoSource, pDynamicPgo, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getPgoInstrumentationResults(_thisHandle, ppException, ftnHnd, pSchema, pCountSchemaItems, pInstrumentationData, pPgoSource, pDynamicPgo, result); });
         return result;
     }
 
@@ -1429,7 +1435,7 @@
         JITINTERFACE_HRESULT result{};
         CallThenRecord("allocPgoInstrumentationBySchema",
             [&]() { result = _original->allocPgoInstrumentationBySchema(ftnHnd, pSchema, countSchemaItems, pInstrumentationData); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->allocPgoInstrumentationBySchema(_thisHandle, ppException, ftnHnd, pSchema, countSchemaItems, pInstrumentationData, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->allocPgoInstrumentationBySchema(_thisHandle, ppException, ftnHnd, pSchema, countSchemaItems, pInstrumentationData, result); });
         return result;
     }
 
@@ -1437,28 +1443,28 @@
     {
         CallThenRecord("recordCallSite",
             [&]() { _original->recordCallSite(instrOffset, callSig, methodHandle); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->recordCallSite(_thisHandle, ppException, instrOffset, callSig, methodHandle, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->recordCallSite(_thisHandle, ppException, instrOffset, callSig, methodHandle); });
     }
 
     void recordWasmManagedCallSig(CORINFO_SIG_INFO* callSig) override
     {
         CallThenRecord("recordWasmManagedCallSig",
             [&]() { _original->recordWasmManagedCallSig(callSig); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->recordWasmManagedCallSig(_thisHandle, ppException, callSig, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->recordWasmManagedCallSig(_thisHandle, ppException, callSig); });
     }
 
     void recordWasmVirtualFunctionPointerLookup(CORINFO_METHOD_HANDLE method) override
     {
         CallThenRecord("recordWasmVirtualFunctionPointerLookup",
             [&]() { _original->recordWasmVirtualFunctionPointerLookup(method); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->recordWasmVirtualFunctionPointerLookup(_thisHandle, ppException, method, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->recordWasmVirtualFunctionPointerLookup(_thisHandle, ppException, method); });
     }
 
     void recordRelocation(void* location, void* locationRW, void* target, CorInfoReloc fRelocType, int32_t addlDelta) override
     {
         CallThenRecord("recordRelocation",
             [&]() { _original->recordRelocation(location, locationRW, target, fRelocType, addlDelta); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->recordRelocation(_thisHandle, ppException, location, locationRW, target, fRelocType, addlDelta, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->recordRelocation(_thisHandle, ppException, location, locationRW, target, fRelocType, addlDelta); });
     }
 
     CorInfoReloc getRelocTypeHint(void* target) override
@@ -1466,7 +1472,7 @@
         CorInfoReloc result{};
         CallThenRecord("getRelocTypeHint",
             [&]() { result = _original->getRelocTypeHint(target); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getRelocTypeHint(_thisHandle, ppException, target, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getRelocTypeHint(_thisHandle, ppException, target, result); });
         return result;
     }
 
@@ -1475,7 +1481,7 @@
         uint32_t result{};
         CallThenRecord("getExpectedTargetArchitecture",
             [&]() { result = _original->getExpectedTargetArchitecture(); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getExpectedTargetArchitecture(_thisHandle, ppException, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getExpectedTargetArchitecture(_thisHandle, ppException, result); });
         return result;
     }
 
@@ -1484,7 +1490,7 @@
         uint32_t result{};
         CallThenRecord("getJitFlags",
             [&]() { result = _original->getJitFlags(flags, sizeInBytes); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getJitFlags(_thisHandle, ppException, flags, sizeInBytes, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getJitFlags(_thisHandle, ppException, flags, sizeInBytes, result); });
         return result;
     }
 
@@ -1493,7 +1499,7 @@
         CORINFO_WASM_TYPE_SYMBOL_HANDLE result{};
         CallThenRecord("getWasmTypeSymbol",
             [&]() { result = _original->getWasmTypeSymbol(types, typesSize); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getWasmTypeSymbol(_thisHandle, ppException, types, typesSize, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getWasmTypeSymbol(_thisHandle, ppException, types, typesSize, result); });
         return result;
     }
 
@@ -1502,6 +1508,6 @@
         CORINFO_METHOD_HANDLE result{};
         CallThenRecord("getSpecialCopyHelper",
             [&]() { result = _original->getSpecialCopyHelper(type); },
-            [&](CorInfoExceptionClass** ppException, uint32_t exceptionCode) { _recorder->getSpecialCopyHelper(_thisHandle, ppException, type, result, exceptionCode); });
+            [&](CorInfoExceptionClass** ppException) { _recorder->getSpecialCopyHelper(_thisHandle, ppException, type, result); });
         return result;
     }
