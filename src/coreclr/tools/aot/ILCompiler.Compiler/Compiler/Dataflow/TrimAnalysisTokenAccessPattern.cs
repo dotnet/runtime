@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
@@ -29,6 +29,11 @@ namespace ILCompiler.Dataflow
             {
                 case MethodDesc method:
                     reflectionMarker.CheckAndWarnOnReflectionAccess(Origin, method, ReflectionMarker.AccessKind.TokenAccess);
+#if !ILTRIM
+                    // The delegate type passed to CreateDelegate through a function pointer or a delegate is not known
+                    if (ReflectionMethodBodyScanner.IsCreateDelegate(method))
+                        reflectionMarker.Dependencies.Add(reflectionMarker.Factory.DelegateInvokeReflectedOnUnknownType, "CreateDelegate accessed by token");
+#endif
                     break;
 
                 case FieldDesc field:
