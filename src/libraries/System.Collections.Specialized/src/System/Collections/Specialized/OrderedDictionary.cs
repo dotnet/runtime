@@ -4,6 +4,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.Serialization;
+using System.Threading;
 
 namespace System.Collections.Specialized
 {
@@ -24,8 +25,7 @@ namespace System.Collections.Specialized
     [System.Runtime.CompilerServices.TypeForwardedFrom("System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
     public class OrderedDictionary : IOrderedDictionary, ISerializable, IDeserializationCallback
     {
-        private ArrayList? _objectsArray;
-        private Hashtable? _objectsTable;
+        private Storage? _storage;
         private int _initialCapacity;
         private IEqualityComparer? _comparer;
         private bool _readOnly;
@@ -59,8 +59,7 @@ namespace System.Collections.Specialized
             Debug.Assert(dictionary != null);
 
             _readOnly = true;
-            _objectsArray = dictionary.EnsureObjectsArray();
-            _objectsTable = dictionary.EnsureObjectsTable();
+            _storage = dictionary.EnsureStorage();
             _comparer = dictionary._comparer;
             _initialCapacity = dictionary._initialCapacity;
         }
@@ -78,17 +77,7 @@ namespace System.Collections.Specialized
         /// <devdoc>
         /// Gets the size of the table.
         /// </devdoc>
-        public int Count
-        {
-            get
-            {
-                if (_objectsArray == null)
-                {
-                    return 0;
-                }
-                return _objectsArray.Count;
-            }
-        }
+        public int Count => _storage?.Entries?.Count ?? 0;
 
         /// <devdoc>
         /// Indicates that the collection can grow.
@@ -136,9 +125,18 @@ namespace System.Collections.Specialized
             }
         }
 
-        private ArrayList EnsureObjectsArray() => _objectsArray ??= new ArrayList(_initialCapacity);
+        // Read-only views share the same storage even before either backing collection is needed.
+        private sealed class Storage
+        {
+            internal ArrayList? Entries;
+            internal Hashtable? Table;
+        }
 
-        private Hashtable EnsureObjectsTable() => _objectsTable ??= new Hashtable(_initialCapacity, _comparer);
+        private Storage EnsureStorage() => LazyInitializer.EnsureInitialized(ref _storage, static () => new Storage());
+
+        private ArrayList EnsureObjectsArray() => EnsureStorage().Entries ??= new ArrayList(_initialCapacity);
+
+        private Hashtable EnsureObjectsTable() => EnsureStorage().Table ??= new Hashtable(_initialCapacity, _comparer);
 
         /// <devdoc>
         /// The SyncRoot object.  Not used because IsSynchronized is false
@@ -161,7 +159,7 @@ namespace System.Collections.Specialized
                 {
                     throw new NotSupportedException(SR.OrderedDictionary_ReadOnly);
                 }
-                if (_objectsArray == null || index < 0 || index >= _objectsArray.Count)
+                if ((uint)index >= (uint)Count)
                 {
                     throw new ArgumentOutOfRangeException(nameof(index));
                 }
@@ -178,14 +176,7 @@ namespace System.Collections.Specialized
         /// </devdoc>
         public object? this[object key]
         {
-            get
-            {
-                if (_objectsTable == null)
-                {
-                    return null;
-                }
-                return _objectsTable[key];
-            }
+            get => _storage?.Table?[key];
             set
             {
                 if (_readOnly)
@@ -242,8 +233,8 @@ namespace System.Collections.Specialized
             {
                 throw new NotSupportedException(SR.OrderedDictionary_ReadOnly);
             }
-            _objectsTable?.Clear();
-            _objectsArray?.Clear();
+            _storage?.Table?.Clear();
+            _storage?.Entries?.Clear();
         }
 
         /// <devdoc>
@@ -261,11 +252,7 @@ namespace System.Collections.Specialized
         {
             ArgumentNullException.ThrowIfNull(key);
 
-            if (_objectsTable == null)
-            {
-                return false;
-            }
-            return _objectsTable.Contains(key);
+            return _storage?.Table?.Contains(key) ?? false;
         }
 
         /// <devdoc>
@@ -279,13 +266,14 @@ namespace System.Collections.Specialized
 
         private int IndexOfKey(object key)
         {
-            if (_objectsArray == null)
+            ArrayList? entries = _storage?.Entries;
+            if (entries == null)
             {
                 return -1;
             }
-            for (int i = 0; i < _objectsArray.Count; i++)
+            for (int i = 0; i < entries.Count; i++)
             {
-                object o = ((DictionaryEntry)_objectsArray[i]!).Key;
+                object o = ((DictionaryEntry)entries[i]!).Key;
                 if (_comparer != null)
                 {
                     if (_comparer.Equals(o, key))

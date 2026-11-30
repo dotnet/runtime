@@ -355,6 +355,7 @@ namespace System.Collections.Specialized.Tests
             }
 
             OrderedDictionary view = dictionary.AsReadOnly();
+            OrderedDictionary nestedView = view.AsReadOnly();
             dictionary.Add("key", 1);
 
             Assert.Equal(1, view.Count);
@@ -362,8 +363,37 @@ namespace System.Collections.Specialized.Tests
             Assert.Equal(1, view[0]);
             dictionary[0] = 2;
             Assert.Equal(2, view["KEY"]);
+            Assert.Equal(2, nestedView["KEY"]);
             dictionary.Remove("key");
             Assert.Empty(view);
+            Assert.Empty(nestedView);
+        }
+
+        [Fact]
+        public void AsReadOnly_KeysFromEmptyViewReflectSourceChanges()
+        {
+            var dictionary = new OrderedDictionary(5);
+            OrderedDictionary view = dictionary.AsReadOnly().AsReadOnly();
+            ICollection keys = view.Keys;
+
+            dictionary.Add("key", 1);
+            Assert.Equal("key", Assert.Single(keys));
+            dictionary.Clear();
+            Assert.Empty(keys);
+        }
+
+        [Fact]
+        public void AsReadOnly_PreservesDeferredCapacityValidation()
+        {
+            var dictionary = new OrderedDictionary(-1);
+            OrderedDictionary view = dictionary.AsReadOnly().AsReadOnly();
+
+            Assert.True(view.IsReadOnly);
+            Assert.Equal(0, view.Count);
+            Assert.False(view.Contains("key"));
+            Assert.Null(view["key"]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => dictionary.Add("key", 1));
+            Assert.Equal(0, view.Count);
         }
 
         // public void Clear();
