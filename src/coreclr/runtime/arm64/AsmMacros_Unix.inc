@@ -188,6 +188,9 @@ C_FUNC(\Name):
 .endm
 
 .macro EPILOG_RESTORE_REG_PAIR_INDEXED reg1, reg2, ofs
+        .ifc \reg1, fp
+        .cfi_def_cfa_register sp
+        .endif
         ldp \reg1, \reg2, [sp], \ofs
         .cfi_restore \reg1
         .cfi_restore \reg2
@@ -421,7 +424,6 @@ C_FUNC(\Name):
 .macro EPILOG_WITH_TRANSITION_BLOCK_RETURN
 
         add sp, sp, __PWTB_StackAlloc
-        .cfi_def_cfa sp, __PWTB_TransitionBlockSize
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG_PAIR   x21, x22, 32
@@ -437,7 +439,6 @@ C_FUNC(\Name):
 .macro EPILOG_WITH_TRANSITION_BLOCK_RETURN_SKIP_SWIFT_ERROR
 
         add sp, sp, __PWTB_StackAlloc
-        .cfi_def_cfa sp, __PWTB_TransitionBlockSize
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG   x22, 40
@@ -462,7 +463,6 @@ C_FUNC(\Name):
         RESTORE_ARGUMENT_REGISTERS        sp, __PWTB_ArgumentRegisters
 
         add sp, sp, __PWTB_StackAlloc
-        .cfi_def_cfa sp, __PWTB_TransitionBlockSize
 
         EPILOG_RESTORE_REG_PAIR   x19, x20, 16
         EPILOG_RESTORE_REG_PAIR   x21, x22, 32

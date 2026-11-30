@@ -380,7 +380,10 @@ C_FUNC(DelayLoad_Helper\suffix):
     bl C_FUNC(DynamicHelperWorker)
     cbnz x0, LOCAL_LABEL(FakeProlog\suffix\()_0)
     ldr x0, [sp, #__PWTB_ArgumentRegister_FirstArg]
+    .cfi_remember_state
     EPILOG_WITH_TRANSITION_BLOCK_RETURN
+    .cfi_restore_state
+    .cfi_def_cfa_offset __PWTB_TransitionBlockSize // workaround cfi_restore_state bug
 LOCAL_LABEL(FakeProlog\suffix\()_0):
     mov x12, x0
     EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
