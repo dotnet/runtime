@@ -5,7 +5,6 @@ namespace Runtime_136373
 
 open System
 open System.Runtime.CompilerServices
-open Xunit
 
 type D = delegate of obj * obj * obj * obj * obj * obj * obj * obj -> obj
 
@@ -19,12 +18,7 @@ module Test =
     let private Invoke(value: obj) =
         (Maker.Make value).Invoke(null, null, null, null, null, null, null, value)
 
-    [<Fact>]
-    let TestEntryPoint() =
-        let value = obj()
-        Assert.Same(value, Invoke value)
-
     [<EntryPoint>]
     let main _ =
-        TestEntryPoint()
-        100
+        let value = obj()
+        if Object.ReferenceEquals(value, Invoke value) then 100 else 101
