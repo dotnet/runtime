@@ -237,12 +237,21 @@ void DbgTransportSession::Neuter()
 // and semaphores when the debugger detects the debuggee process  exited.
 void DbgTransportSession::CleanupTargetProcess()
 {
-    if (m_channel == NULL)
+    // The transport thread owns m_channel and may replace it at any time, so take a reference under the
+    // state lock rather than using or releasing the transport thread's reference.
+    IDebugChannel* channel;
+    {
+        TransportLockHolder sLockHolder(m_sStateLock);
+        channel = m_channel;
+        if (channel != NULL)
+            (void)channel->AddRef();
+    }
+
+    if (channel == NULL)
         return;
 
-    (void)m_channel->CloseConnection();
-    (void)m_channel->Release();
-    m_channel = NULL;
+    (void)channel->CleanupTarget();
+    (void)channel->Release();
 }
 
 // On the RS it may be useful to wait and see if the session can reach the SS_Open state. If the target
@@ -1339,6 +1348,13 @@ void DbgTransportSession::TransportWorker()
 
     HRESULT hr;
 
+#ifndef RIGHT_SIDE_COMPILE
+    // Init() created the server channel before the runtime announced itself to the debugger, so the RS may
+    // already be opening those pipes. Use it for the first connection instead of recreating the pipes,
+    // which would strand an RS that opened the original ones.
+    bool fUseInitialChannel = (m_channel != NULL);
+#endif // !RIGHT_SIDE_COMPILE
+
     // Loop until shutdown. Each loop iteration involves forming a connection (or waiting for one to form)
     // followed by processing incoming messages on that connection until there's a failure (either here of
     // from a send on another thread) or the session shuts down. The connection is then closed and discarded
@@ -1352,11 +1368,23 @@ void DbgTransportSession::TransportWorker()
         DbgTransportLog(LC_Proxy, "Forming new connection");
 
         // Clear out any existing connection.
-        if (m_channel != NULL)
+        if (m_channel != NULL
+#ifndef RIGHT_SIDE_COMPILE
+            && !fUseInitialChannel
+#endif // !RIGHT_SIDE_COMPILE
+            )
         {
-            (void)m_channel->CloseConnection();
-            (void)m_channel->Release();
-            m_channel = NULL;
+            // Detach the channel under the state lock so that threads that access it under the lock (e.g.
+            // Shutdown() and CleanupTargetProcess()) never see a released channel.
+            IDebugChannel* channel;
+            {
+                TransportLockHolder sLockHolder(m_sStateLock);
+                channel = m_channel;
+                m_channel = NULL;
+            }
+
+            (void)channel->CloseConnection();
+            (void)channel->Release();
         }
 
 #ifdef RIGHT_SIDE_COMPILE
@@ -1371,9 +1399,12 @@ void DbgTransportSession::TransportWorker()
         }
         else
         {
-            hr = ConnectToChannel(m_pd, &m_channel);
+            IDebugChannel* channel = NULL;
+            hr = ConnectToChannel(m_pd, &channel);
             if (SUCCEEDED(hr))
             {
+                TransportLockHolder sLockHolder(m_sStateLock);
+                m_channel = channel;
                 eStatus = SCS_Success;
             }
             else
@@ -1400,7 +1431,16 @@ void DbgTransportSession::TransportWorker()
         else
         {
             BOOL isConnected = FALSE;
-            hr = CreateChannel(ProcessDescriptor::FromCurrentProcess(), &m_channel);
+            if (fUseInitialChannel)
+            {
+                fUseInitialChannel = false;
+                hr = S_OK;
+            }
+            else
+            {
+                hr = CreateChannel(ProcessDescriptor::FromCurrentProcess(), &m_channel);
+            }
+
             if (SUCCEEDED(hr))
             {
                 (void)m_channel->WaitForConnection(/* timeoutMilliseconds */ -1, &isConnected);
@@ -2706,11 +2746,6 @@ public:
         , m_pipe{}
     { }
 
-    ~DbgTransportPipeChannel()
-    {
-        m_pipe.CleanupTargetProcess();
-    }
-
     TwoWayPipe& Pipe() { return m_pipe; }
 
 public: // IDebugChannel
@@ -2726,6 +2761,12 @@ public: // IDebugChannel
     HRESULT STDMETHODCALLTYPE CloseConnection() override
     {
         m_pipe.Disconnect();
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE CleanupTarget() override
+    {
+        m_pipe.CleanupTargetProcess();
         return S_OK;
     }
 

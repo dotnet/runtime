@@ -336,6 +336,10 @@ public:
 
     virtual HRESULT STDMETHODCALLTYPE CloseConnection() = 0;
 
+    // Used by the RS to remove the resources the target created for the channel once the target
+    // process has exited.
+    virtual HRESULT STDMETHODCALLTYPE CleanupTarget() = 0;
+
     virtual HRESULT STDMETHODCALLTYPE Read(
         /* [out] */ BYTE *buffer,
         /* [in] */ DWORD size) = 0;

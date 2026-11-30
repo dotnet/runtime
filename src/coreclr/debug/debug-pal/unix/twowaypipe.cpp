@@ -133,6 +133,12 @@ bool TwoWayPipe::WaitForConnection()
         return false;
     }
 
+    // Remove the names now that the client is connected. Otherwise a client that starts while this
+    // connection is being torn down (e.g. a new debugger session right after the previous one closed)
+    // can open these pipes, which will never service it, instead of the ones created for it next.
+    unlink(m_inPipeName);
+    unlink(m_outPipeName);
+
     m_state = ServerConnected;
     return true;
 }
@@ -207,6 +213,21 @@ bool TwoWayPipe::Disconnect()
 
     m_state = NotInitialized;
     return true;
+}
+
+void TwoWayPipe::CloseHandles()
+{
+    if (m_inboundPipe != INVALID_PIPE)
+    {
+        close(m_inboundPipe);
+        m_inboundPipe = INVALID_PIPE;
+    }
+
+    if (m_outboundPipe != INVALID_PIPE)
+    {
+        close(m_outboundPipe);
+        m_outboundPipe = INVALID_PIPE;
+    }
 }
 
 // Used by debugger side (RS) to cleanup the target (LS) named pipes

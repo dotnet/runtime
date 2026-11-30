@@ -41,6 +41,9 @@ public:
     ~TwoWayPipe()
     {
         Disconnect();
+#ifdef HOST_UNIX
+        CloseHandles();
+#endif // HOST_UNIX
     }
 
     // Creates a server side of the pipe.
@@ -83,6 +86,9 @@ private:
     State m_state;
 
 #ifdef HOST_UNIX
+    // Closes the FIFO descriptors so the peer observes EOF. Disconnect() does not close them because it can
+    // run on another thread while the owner is blocked on them, so this is only called on destruction.
+    void CloseHandles();
 
     int m_inboundPipe, m_outboundPipe;      // two one sided pipes used for communication
     char m_inPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];   // filename of the inbound pipe
