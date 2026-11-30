@@ -281,6 +281,19 @@ namespace System.Text.Json.Nodes.Tests
             Assert.Null(array[1]);
         }
 
+        [Fact]
+        public static void SetItem_NullOverNull_InvalidatesEnumerator()
+        {
+            JsonArray array = [null, 1];
+            using IEnumerator<JsonNode?> enumerator = array.GetEnumerator();
+            Assert.True(enumerator.MoveNext());
+            Assert.Null(enumerator.Current);
+
+            array[0] = null;
+
+            Assert.Throws<InvalidOperationException>(() => enumerator.MoveNext());
+        }
+
         [Theory]
         [InlineData(-1)]
         [InlineData(2)]

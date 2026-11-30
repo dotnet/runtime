@@ -228,7 +228,7 @@ namespace System.Text.Json.Nodes
         {
             List<JsonNode?> list = List;
             JsonNode? existing = list[index];
-            if (ReferenceEquals(existing, value))
+            if (value is not null && ReferenceEquals(existing, value))
             {
                 return;
             }
