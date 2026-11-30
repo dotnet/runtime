@@ -1580,6 +1580,8 @@ void ReplaceVisitor::HandleStructStore(GenTree** use)
             return m_compiler->gtNewStoreLclFldNode(dstLcl->GetLclNum(), rem.Type, rem.Offset, value);
         };
 
+        // Morph requires the GT_STORE_LCL_VARS containing a tail-call candidate to remain
+        // the statement root, so do not wrap it in a GT_COMMA.
         if (src->IsCall() && src->AsCall()->CanTailCall())
         {
             assert(use == m_currentStmt->GetRootNodePointer());
