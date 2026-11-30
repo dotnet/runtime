@@ -1176,16 +1176,10 @@ bool ObjectAllocator::CanAllocateLclVarOnStack(unsigned int         lclNum,
 {
     assert(preliminaryCheck || m_AnalysisDone);
 
-    bool enableBoxedValueClasses = true;
-    bool enableRefClasses        = true;
-    bool enableArrays            = true;
-    *reason                      = "[ok]";
-
-#ifdef DEBUG
-    enableBoxedValueClasses = (JitConfig.JitObjectStackAllocationBoxedValueClass() != 0);
-    enableRefClasses        = (JitConfig.JitObjectStackAllocationRefClass() != 0);
-    enableArrays            = (JitConfig.JitObjectStackAllocationArray() != 0);
-#endif
+    const bool enableBoxedValueClasses = (JitConfig.JitObjectStackAllocationBoxedValueClass() != 0);
+    const bool enableRefClasses        = (JitConfig.JitObjectStackAllocationRefClass() != 0);
+    const bool enableArrays            = (JitConfig.JitObjectStackAllocationArray() != 0);
+    *reason                            = "[ok]";
 
     unsigned classSize = 0;
 
