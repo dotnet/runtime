@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
@@ -11,11 +12,24 @@ namespace System.Globalization.Tests
 {
     public class JapaneseCalendarTests : CalendarTestBase
     {
+        private const string GlobalizationInteropTypeName = "Interop+Globalization, System.Private.CoreLib";
+        private const string EraInfoArrayTypeName = "System.Globalization.EraInfo[], System.Private.CoreLib";
+
         public override Calendar Calendar => new JapaneseCalendar();
 
         public override DateTime MinSupportedDateTime => new DateTime(1868, 10, 23);
 
         public override bool SkipErasTest => true;
+
+        [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetLatestJapaneseEra")]
+        private static extern int GetLatestJapaneseEra([UnsafeAccessorType(GlobalizationInteropTypeName)] object? _);
+
+        [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetJapaneseEraStartDate")]
+        private static extern bool GetJapaneseEraStartDate(JapaneseCalendar? _, int era, out DateTime dateTime);
+
+        [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "IcuGetJapaneseEras")]
+        [return: UnsafeAccessorType(EraInfoArrayTypeName)]
+        private static extern object? IcuGetJapaneseEras(JapaneseCalendar? _);
 
         [Fact]
         public void Eras_Get_ReturnsAtLeastFour()
@@ -49,9 +63,7 @@ namespace System.Globalization.Tests
             }
 
             string[] names = (string[])nameArgs[3];
-            Type interop = coreLib.GetType("Interop+Globalization");
-            int latestEra = (int)interop.GetMethod("GetLatestJapaneseEra", Flags).Invoke(null, null);
-            MethodInfo getStartDate = typeof(JapaneseCalendar).GetMethod("GetJapaneseEraStartDate", Flags);
+            int latestEra = GetLatestJapaneseEra(null);
             if (latestEra < MeijiIcuEra || latestEra >= names.Length)
             {
                 throw new SkipTestException("ICU Japanese era data is incomplete.");
@@ -59,13 +71,11 @@ namespace System.Globalization.Tests
 
             for (int era = MeijiIcuEra; era <= latestEra; era++)
             {
-                object[] startArgs = [era, default(DateTime)];
-                if (string.IsNullOrEmpty(names[era]) || !(bool)getStartDate.Invoke(null, startArgs))
+                if (string.IsNullOrEmpty(names[era]) || !GetJapaneseEraStartDate(null, era, out DateTime start))
                 {
                     throw new SkipTestException("ICU Japanese era data is incomplete.");
                 }
 
-                DateTime start = (DateTime)startArgs[1];
                 if (era == MeijiIcuEra ? start.Year != MinSupportedDateTime.Year : start < MinSupportedDateTime)
                 {
                     throw new SkipTestException("ICU Japanese era data does not cover the supported range.");
@@ -73,9 +83,7 @@ namespace System.Globalization.Tests
             }
 
             // Until ICU adds another era, the public era list matches the fallback.
-            MethodInfo getIcuEras = typeof(JapaneseCalendar).GetMethod("IcuGetJapaneseEras", Flags);
-            Assert.NotNull(getIcuEras);
-            Assert.NotNull(getIcuEras.Invoke(null, null));
+            Assert.NotNull(IcuGetJapaneseEras(null));
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
