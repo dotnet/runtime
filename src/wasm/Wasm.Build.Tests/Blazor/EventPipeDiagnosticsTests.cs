@@ -131,9 +131,10 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     }
 
     [Theory]
-    [InlineData(Configuration.Debug)]
-    [InlineData(Configuration.Release)]
-    public async Task BlazorEventPipeTestWithInterpPgo(Configuration config)
+    [InlineData(Configuration.Debug, true)]
+    [InlineData(Configuration.Release, true)]
+    [InlineData(Configuration.Release, false)]
+    public async Task BlazorEventPipeTestWithInterpPgo(Configuration config, bool instrumentInterpreter)
     {
         // Disabling ReadyToRun isolates ordinary interpreter fallback from compiled bodies.
         // The SDK instrumentation property remains reserved for ReadyToRun producer publishes.
@@ -145,10 +146,10 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
                 <PublishTrimmed>false</PublishTrimmed>
                 <WBTDevServer>true</WBTDevServer>
             ";
-        string extraItems = """
+        string extraItems = instrumentInterpreter ? """
             <WasmEnvironmentVariable Include="DOTNET_InterpPGO" Value="1" />
             <WasmEnvironmentVariable Include="DOTNET_InterpPGOMethods" Value="*Counter:IncrementCount" />
-            """;
+            """ : "";
 
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "blazor_interp_pgo", extraProperties: extraProperties, extraItems: extraItems);
 
@@ -158,12 +159,15 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
 
         async Task CollectInterpPgoTest(IPage page)
         {
-            Assert.Equal("1", await page.EvaluateAsync<string>(
+            Assert.Equal(instrumentInterpreter ? "1" : "", await page.EvaluateAsync<string>(
                 "globalThis.getDotnetRuntime(0).getConfig().environmentVariables.DOTNET_InterpPGO ?? ''"));
             await SetupCounterPage(page, "pgo.nettrace",
                 "globalThis.getDotnetRuntime(0).collectPgoTrace({ durationSeconds: 5.0 })", uploadTrace: false);
+            if (!instrumentInterpreter)
+                await page.Locator("text=\"Click me\"").ClickAsync();
             await ClickAndCollect(page, Path.Combine(info.LogPath, "pgo.nettrace"));
-            Assert.Equal("Current count: 5", await page.Locator("p[role='status']").InnerHTMLAsync());
+            Assert.Equal($"Current count: {(instrumentInterpreter ? 5 : 6)}",
+                await page.Locator("p[role='status']").InnerHTMLAsync());
         }
 
         await RunForBuildWithDotnetRun(new BlazorRunOptions(
@@ -173,7 +177,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
             CheckCounter: false
         ));
 
-        ValidateInterpPgoTrace(info, config, "pgo.nettrace", "IncrementCount");
+        ValidateInterpPgoTrace(info, config, "pgo.nettrace", "IncrementCount", instrumentInterpreter);
     }
 
     [Theory]
@@ -202,10 +206,46 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
             extraItems: DiagnosticsProjectReference + """
                 <PublishReadyToRunPgoFiles Include="$(WasmBuildTestReadyToRunProfile)" Condition="'$(WasmBuildTestReadyToRunProfile)' != ''" />
                 <WasmEnvironmentVariable Include="DOTNET_EventPipeThreadSamplingRate" Value="2147483647" />
+                <Compile Remove="FallbackLibrary\**\*.cs" />
+                <ProjectReference Include="FallbackLibrary\FallbackLibrary.csproj" />
+                <PublishReadyToRunExclude Include="FallbackLibrary.dll" Condition="'$(WasmBuildTestConsumePgo)' != 'true' and '$(PublishReadyToRunComposite)' != 'true'" />
                 """);
 
         ReplaceFile(Path.Combine("Pages", "Counter.razor"),
             Path.Combine(_projectDir, "..", "DiagnosticsScenarios", "PgoCounter.razor"));
+        string fallbackDirectory = Path.Combine(_projectDir, "FallbackLibrary");
+        Directory.CreateDirectory(fallbackDirectory);
+        File.WriteAllText(Path.Combine(fallbackDirectory, "FallbackLibrary.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>{DefaultTargetFrameworkForBlazor}</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(fallbackDirectory, "Fallback.cs"), """
+            // Licensed to the .NET Foundation under one or more agreements.
+            // The .NET Foundation licenses this file to you under the MIT license.
+
+            using System.Runtime.CompilerServices;
+
+            namespace FallbackLibrary;
+
+            public static class WasmPgoScenarios
+            {
+                [MethodImpl(MethodImplOptions.NoInlining)]
+                public static int InterpOnly(int value) => value * 7;
+            }
+            """);
+        File.AppendAllText(Path.Combine(_projectDir, "Pages", "Counter.razor"), """
+
+            @code {
+                protected override void OnInitialized()
+                {
+                    if (FallbackLibrary.WasmPgoScenarios.InterpOnly(6) != 42)
+                        throw new System.Exception("Fallback method returned an unexpected result");
+                }
+            }
+            """);
         string buildArgs = GetPgoBuildArgs(config);
         (_, string buildOutput) = BlazorPublish(info, config, new PublishOptions(
             UseCache: false, AssertAppBundle: false,
@@ -253,7 +293,8 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
                 }
             }));
 
-        string mibcPath = CreatePgoProfile(info, config, buildOutput, tracePath, producerMvids);
+        string mibcPath = CreatePgoProfile(info, config, buildOutput, tracePath, producerMvids,
+            interpretedFallback: !composite);
         if (cpuSampling)
             AssertReadyToRunCpuSamples(info, "pgo-producer-cpu.nettrace");
 
@@ -276,6 +317,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         AssertCompilerInlines("pgo-consumed.jit.txt", "DirectCalls", 2, withPgo: 2);
         AssertCompilerInlines("pgo-consumed.jit.txt", "FoldedCalls", 1, withPgo: 1);
         AssertConsumedTypeProfiles("pgo-consumed.jit.txt");
+        Assert.Contains("; ReadyToRun compilation", GetCompilerMethodListing("pgo-consumed.jit.txt", "InterpOnly"));
         await RunForPublishWithWebServer(new BlazorRunOptions(config, CheckCounter: false, TimeoutSeconds: 60,
             Test: async page =>
             {
@@ -477,7 +519,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     }
 
     private (string MibcPath, JsonElement[] Methods) CreateMibc(ProjectInfo info, string tracePath, string referenceDir,
-        string name)
+        string name, string extraArgs = "")
     {
         Assert.True(File.Exists(tracePath), $"Missing trace: {tracePath}");
         // dotnet-pgo is deployed next to the test by the _AddDotnetPgoToTestPayload target.
@@ -486,7 +528,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         string mibcPath = Path.Combine(info.LogPath, name + ".mibc");
         string dumpPath = Path.Combine(info.LogPath, name + ".json");
         foreach (string args in new[] {
-            $"create-mibc --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"",
+            $"create-mibc {extraArgs} --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"",
             $"dump --input \"{mibcPath}\" --output \"{dumpPath}\"" })
         {
             using var command = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir);
@@ -504,7 +546,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
             .ToArray();
 
     private string CreatePgoProfile(ProjectInfo info, Configuration config, string buildOutput, string tracePath,
-        IReadOnlyDictionary<string, Guid> publishedMvids)
+        IReadOnlyDictionary<string, Guid> publishedMvids, bool interpretedFallback)
     {
         Assert.True(File.Exists(tracePath), $"Missing trace: {tracePath}");
         string referenceDir = CopyPgoReferences(info, config, buildOutput, publishedMvids, "basic-block-references");
@@ -523,11 +565,19 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
             Assert.Equal(0, il.Length - 1 + (sbyte)il[^2]);
         }
 
-        (string mibcPath, JsonElement[] allMethods) = CreateMibc(info, tracePath, referenceDir, "basic-block");
+        JsonElement[] ordinaryMethods = CreateMibc(info, tracePath, referenceDir, "ordinary").Methods;
+        if (interpretedFallback)
+            Assert.DoesNotContain(ordinaryMethods, method =>
+                method.GetProperty("Method").GetString()!.Contains("FallbackLibrary.WasmPgoScenarios.InterpOnly(", StringComparison.Ordinal));
+        (string mibcPath, JsonElement[] allMethods) = CreateMibc(info, tracePath, referenceDir, "basic-block", "--include-interpreted-rundown");
         AssertTypeHistograms(allMethods);
         JsonElement[] methods = allMethods
             .Where(method => method.GetProperty("Method").GetString()!.Contains("BlazorBasicTestApp.WasmPgoScenarios.", StringComparison.Ordinal))
             .ToArray();
+        JsonElement ordinaryHelper = Assert.Single(ordinaryMethods, method => IsMethod(method, "Helper") &&
+            method.GetProperty("Method").GetString()!.Contains("BlazorBasicTestApp.WasmPgoScenarios.", StringComparison.Ordinal));
+        Assert.Equal(ordinaryHelper.GetProperty("InstrumentationData").GetRawText(),
+            Assert.Single(methods, method => IsMethod(method, "Helper")).GetProperty("InstrumentationData").GetRawText());
         AssertEdgeCounts(Assert.Single(methods, method => IsMethod(method, "Helper")), 15);
         AssertEdgeCounts(Assert.Single(methods, method => IsMethod(method, "NestedInlinee")), 15);
         AssertEdgeCounts(Assert.Single(methods, method => IsMethod(method, "DirectCalls")), 1, loopIterations: 10);
@@ -550,6 +600,13 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         Assert.Equal(5L, sampleCount.GetProperty("Data").GetInt64());
         Assert.Equal(new[] { "4", "4", "4", "8", "8" }, GetHistogramSamples(samples).Order(StringComparer.Ordinal));
         AssertEdgeCounts(Assert.Single(methods, method => IsMethod(method, "CompareBytes")), 5);
+        JsonElement fallback = Assert.Single(allMethods, method =>
+            method.GetProperty("Method").GetString()!.Contains("FallbackLibrary.WasmPgoScenarios.InterpOnly(", StringComparison.Ordinal));
+        if (interpretedFallback)
+            Assert.False(fallback.TryGetProperty("InstrumentationData", out _), fallback.ToString());
+        else
+            AssertEdgeCounts(fallback, 1);
+        Assert.False(fallback.TryGetProperty("ExclusiveWeight", out _), fallback.ToString());
         Assert.DoesNotContain(methods, method => IsMethod(method, "NeverCalled"));
         JsonElement[] generics = methods.Where(method => IsMethod(method, "GenericEntries")).ToArray();
         Assert.Equal(2, generics.Length);
@@ -710,7 +767,8 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         }
     }
 
-    private void ValidateInterpPgoTrace(ProjectInfo info, Configuration config, string traceFileName, string expectedMethod)
+    private void ValidateInterpPgoTrace(ProjectInfo info, Configuration config, string traceFileName,
+        string expectedMethod, bool instrumentInterpreter)
     {
         string tracePath = Path.GetFullPath(Path.Combine(info.LogPath, traceFileName));
         Assert.True(File.Exists(tracePath), $"PGO trace {tracePath} was not created");
@@ -720,7 +778,18 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         string referenceDir = Path.Combine(_projectDir, "bin", config.ToString(), DefaultTargetFrameworkForBlazor);
         Assert.True(Directory.Exists(referenceDir), $"Reference assembly directory {referenceDir} was not found");
 
-        JsonElement[] methods = CreateMibc(info, tracePath, referenceDir, "pgo").Methods;
+        string discoveryArgs = instrumentInterpreter ? "" :
+            $"--include-interpreted-rundown --include-methods \"\\.{Regex.Escape(expectedMethod)}\\(\"";
+        JsonElement[] methods = CreateMibc(info, tracePath, referenceDir, "pgo", discoveryArgs).Methods;
+        if (!instrumentInterpreter)
+        {
+            JsonElement presence = Assert.Single(methods);
+            Assert.Contains("." + expectedMethod + "(", presence.GetProperty("Method").GetString(), StringComparison.Ordinal);
+            Assert.False(presence.TryGetProperty("InstrumentationData", out _), presence.ToString());
+            Assert.False(presence.TryGetProperty("ExclusiveWeight", out _), presence.ToString());
+
+            return;
+        }
         JsonElement method = Assert.Single(methods
             .Where(element => element.TryGetProperty("InstrumentationData", out JsonElement instrumentation) &&
                 instrumentation.EnumerateArray().Any(record =>
