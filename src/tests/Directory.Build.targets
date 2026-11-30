@@ -270,12 +270,10 @@
       <!-- Don't copy out-of-process test components to the merged wrapper output folder -->
       <MergedWrapperReferenceFolders Remove="@(OutOfProcessTestFolders)" />
       <!-- For merged project wrappers, include native libraries in all project references -->
-      <!-- Dynamic libraries only. On browser a static archive in a wrapper's output directory has
-           no consumer: only a corerun links one, and a merged wrapper never builds a corerun,
-           because the hook in Common/CLRTest.WasmCorerun.targets needs the project's own
-           @(CMakeProjectReference). Tests merged into a wrapper keep their native code unlinked and
-           gate on PlatformDetection.PlatformDoesNotSupportNativeTestAssets instead. -->
       <MergedWrapperReferenceFiles Include="%(MergedWrapperReferenceFolders.Identity)/*$(LibSuffix)" Condition="'@(MergedWrapperReferenceFolders)' != ''" />
+      <!-- WebAssembly links native test code statically, so the wrapper links the archives of the
+           tests merged into it (see Common/CLRTest.WasmNativeLibraries.targets). -->
+      <MergedWrapperReferenceFiles Include="%(MergedWrapperReferenceFolders.Identity)/*$(StaticLibSuffix)" Condition="'@(MergedWrapperReferenceFolders)' != '' and '$(TargetArchitecture)' == 'wasm'" />
     </ItemGroup>
     <Copy SourceFiles="@(MergedWrapperReferenceFiles)"
         DestinationFiles="@(MergedWrapperReferenceFiles->'$(OutDir)/%(FileName)%(Extension)')"

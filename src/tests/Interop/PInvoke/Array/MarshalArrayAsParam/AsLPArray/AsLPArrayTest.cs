@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using TestLibrary;
 using Xunit;
@@ -44,6 +45,7 @@ public class ArrayMarshal
     private static extern bool CStyle_Array_Int([MarshalAs(UnmanagedType.LPArray)] int[] actual, int cActual);
 
     [DllImport("MarshalArrayLPArrayNative")]
+    [SupportedOSPlatform("windows")]
     private static extern bool CStyle_Array_Object([MarshalAs(UnmanagedType.LPArray)] object[] actual, int cActual);
 
     [DllImport("MarshalArrayLPArrayNative")]
@@ -95,6 +97,7 @@ public class ArrayMarshal
     private static extern bool CStyle_Array_Int_In([In, MarshalAs(UnmanagedType.LPArray)] int[] actual, int cActual);
 
     [DllImport("MarshalArrayLPArrayNative", EntryPoint = "CStyle_Array_Object")]
+    [SupportedOSPlatform("windows")]
     private static extern bool CStyle_Array_Object_In(
         [In, MarshalAs(UnmanagedType.LPArray)] object[] actual, int cActual);
 
@@ -153,6 +156,7 @@ public class ArrayMarshal
     private static extern bool CStyle_Array_Int_InOut_ZeroLength([In, Out, MarshalAs(UnmanagedType.LPArray)] int[] actual);
 
     [DllImport("MarshalArrayLPArrayNative")]
+    [SupportedOSPlatform("windows")]
     private static extern bool CStyle_Array_Object_InOut([In, Out, MarshalAs(UnmanagedType.LPArray)] object[] actual, int cActual);
 
     [DllImport("MarshalArrayLPArrayNative")]
@@ -207,6 +211,7 @@ public class ArrayMarshal
     private static extern bool CStyle_Array_Int_Out_ZeroLength([Out, MarshalAs(UnmanagedType.LPArray)] int[] actual);
 
     [DllImport("MarshalArrayLPArrayNative")]
+    [SupportedOSPlatform("windows")]
     private static extern bool CStyle_Array_Object_Out([Out, MarshalAs(UnmanagedType.LPArray)] object[] actual, int cActual);
 
     [DllImport("MarshalArrayLPArrayNative")]

@@ -267,12 +267,6 @@ public class Test
                 UTF8StringBuilderTests.TestOutStringBuilderParameter(utf8Strings[i], i);
         }
 
-        // utf8 string as struct fields
-        UTF8StructMarshalling.TestUTF8StructMarshalling(utf8Strings);
-
-        // delegate
-        UTF8DelegateMarshalling.TestUTF8DelegateMarshalling();
-
         // https://github.com/dotnet/runtime/issues/123529
         if (!TestLibrary.Utilities.IsNativeAot)
         {
@@ -283,6 +277,23 @@ public class Test
 
         // String.Empty tests
         UTF8StringTests.EmptyStringTest();
+    }
+
+    [Fact]
+    [OuterLoop]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
+    public static void StructFields()
+    {
+        UTF8StructMarshalling.TestUTF8StructMarshalling(utf8Strings);
+    }
+
+    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsDynamicEntrypointSupported))]
+    [OuterLoop]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
+    public static void Delegate()
+    {
+        UTF8DelegateMarshalling.TestUTF8DelegateMarshalling();
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.Is64BitProcess))]
