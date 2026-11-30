@@ -42,8 +42,6 @@ GTNODE(LCL_ADDR         , GenTreeLclFld      ,0,0,GTK_LEAF)             // local
 //   - Destination i is defined from source register i.
 //   - Each destination's Offset equals its source register's offset within the source.
 //   - Each destination has a type that can be captured from its source register.
-//   - Lowering establishes this form, extracting from captured registers or spilling the source to a
-//     struct temp when destinations do not map directly.
 GTNODE(STORE_LCL_VARS   , GenTreeStoreLclVars,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE)
 
 //-----------------------------------------------------------------------------

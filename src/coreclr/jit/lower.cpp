@@ -6354,8 +6354,7 @@ bool Lowering::IsDirectReturnRegisterDestination(var_types type, var_types regTy
 //
 bool Lowering::IsReturnRegisterCaptureType(var_types type, var_types regType)
 {
-    return IsDirectReturnRegisterDestination(type, regType) ||
-           ((type == TYP_INT) && varTypeIsSmall(regType) && varTypeIsIntegral(regType));
+    return IsDirectReturnRegisterDestination(type, regType) || ((type == TYP_INT) && varTypeIsSmall(regType));
 }
 
 //----------------------------------------------------------------------------------------------

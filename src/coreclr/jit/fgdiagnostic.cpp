@@ -3343,7 +3343,8 @@ void Compiler::fgDebugCheckInitBB()
 //    store - The GT_STORE_LCL_VARS node to check.
 //
 // Notes:
-//    The register allocator only supports one use of each source register.
+//    Disjoint destination ranges ensure each source byte is used at most once,
+//    establishing the same single-use invariant as the rest of the IR.
 //
 void Compiler::fgDebugCheckStoreLclVarsDisjoint(GenTreeStoreLclVars* store)
 {
