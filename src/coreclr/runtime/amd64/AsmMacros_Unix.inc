@@ -291,33 +291,25 @@ C_FUNC(\Name\()_End):
         .byte 0xE0
 .endm
 
+//-----------------------------------------------------------------------------
+// The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+//
+// PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+// (i.e. don't modify RSP after calling this). The locals must be 8 byte aligned.
+//
 // Stack layout:
 //
-// (stack parameters)
-// ...
-// return address
-// CalleeSavedRegisters::rbp
-// CalleeSavedRegisters::rbx
-// CalleeSavedRegisters::r15
-// CalleeSavedRegisters::r14
-// CalleeSavedRegisters::r13
-// CalleeSavedRegisters::r12
-// ArgumentRegisters::r9
-// ArgumentRegisters::r8
-// ArgumentRegisters::rcx
-// ArgumentRegisters::rdx
-// ArgumentRegisters::rsi
-// ArgumentRegisters::rdi    <- __PWTB_StackAlloc, __PWTB_TransitionBlock
-// padding to align xmm save area
-// xmm7
-// xmm6
-// xmm5
-// xmm4
-// xmm3
-// xmm2
-// xmm1
-// xmm0                      <- __PWTB_FloatArgumentRegisters
-// extra locals + padding to qword align
+// extra locals
+// FloatArgumentRegisters (xmm0 - xmm7)
+// padding
+// struct TransitionBlock
+// {
+//     ArgumentRegisters (rdi, rsi, rdx, rcx, r8, r9)
+//     CalleeSavedRegisters (r12 - r15, rbx, rbp)
+//     return address
+// }
+// Stack arguments
+//
 .macro PROLOG_WITH_TRANSITION_BLOCK extraLocals = 0, stackAllocOnEntry = 0, stackAllocSpill1, stackAllocSpill2, stackAllocSpill3
 
         set_cfa_register rsp, 8

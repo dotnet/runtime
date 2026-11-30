@@ -233,41 +233,26 @@ C_FUNC(\Name):
 3:
 .endm
 
+//-----------------------------------------------------------------------------
+// The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+//
+// PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+// (i.e. don't modify SP after calling this).
+//
 // Stack layout:
 //
-// (stack parameters)
-// ...
-// ArgumentRegisters::r3
-// ArgumentRegisters::r2
-// ArgumentRegisters::r1
-// ArgumentRegisters::r0
-// CalleeSavedRegisters::lr
-// CalleeSavedRegisters::r11
-// CalleeSavedRegisters::r10
-// CalleeSavedRegisters::r9
-// CalleeSavedRegisters::r8
-// CalleeSavedRegisters::r7    <- r7
-// CalleeSavedRegisters::r6
-// CalleeSavedRegisters::r5
-// CalleeSavedRegisters::r4    <- __PWTB_StackAlloc, __PWTB_TransitionBlock
-// padding to align float save area
-// d7
-// d6
-// d5
-// d4
-// d3
-// d2
-// d1
-// d0                          <- __PWTB_FloatArgumentRegisters
-// Optional: Callee saved floating point registers (if pushCalleeSavedFloatRegs=1)
-//   d15
-//   d14
-//   d13
-//   d12
-//   d11
-//   d10
-//   d9
-//   d8                        <- __PWTB_FloatCalleeSavedRegisters
+// extra locals
+// FloatCalleeSavedRegisters (d8 - d15) if pushCalleeSavedFloatRegs=1
+// FloatArgumentRegisters (d0 - d7) if saveFpArgs=1
+// padding
+// struct TransitionBlock
+// {
+//     CalleeSavedRegisters (r4 - r11, lr)
+//     ArgumentRegisters (r0 - r3)
+// }
+// Stack arguments
+//
+// r7 points at the saved r7 in CalleeSavedRegisters.
 //
 // pushCalleeSavedFloatRegs - Optional parameter. If set to 1, the macro will also save
 //                            the callee-saved floating point registers (d8-d15) to the stack.

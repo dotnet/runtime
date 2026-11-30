@@ -310,42 +310,22 @@ C_FUNC(\Name\()_End):
 .endm
 
 //-----------------------------------------------------------------------------
-// Define the prolog for a TransitionBlock-based method. This macro should be called first in the method and
-// comprises the entire prolog.The locals must be 8 byte aligned
+// The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
 //
-// Save_argument_registers:
-//            GPR_a7
-//            GPR_a6
-//            GPR_a5
-//            GPR_a4
-//            GPR_a3
-//            GPR_a2
-//            GPR_a1
-//            GPR_a0
+// PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+// (i.e. don't modify SP after calling this). The locals must be 8 byte aligned.
 //
-// General Registers:
-//            GPR_s8
-//            GPR_s7
-//            GPR_s6
-//            GPR_s5
-//            GPR_s4
-//            GPR_s3
-//            GPR_s2
-//            GPR_s1
-//            GPR_s0
-//            GPR_ra
-//            GPR_fp
+// Stack layout:
 //
-// Float Point:
-//            FPR_f31 / fs7
-//            FPR_f30 / fs6
-//            FPR_f29 / fs5
-//            FPR_f28 / fs4
-//            FPR_f27 / fs3
-//            FPR_f26 / fs2
-//            FPR_f25 / fs1
-//            FPR_f24 / fs0
-// Extra:
+// extra locals
+// FloatArgumentRegisters (fa0 - fa7) if SaveFPRegs=1
+// struct TransitionBlock
+// {
+//     CalleeSavedRegisters (fp, ra, s0 - s8)
+//     padding
+//     ArgumentRegisters (a0 - a7)
+// }
+// Stack arguments
 //
 .macro PROLOG_WITH_TRANSITION_BLOCK extraParameters = 0, extraLocals = 0, SaveFPRegs = 1
 

@@ -347,39 +347,27 @@ endm
 ;; GC type flags
 GC_ALLOC_FINALIZE               equ 1
 
+;-----------------------------------------------------------------------------
+; The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+;
+; PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+; (i.e. don't modify RSP after calling this). The locals must be 8 byte aligned.
+;
 ; Stack layout:
 ;
-; (stack parameters)
-; ...
-; r9
-; r8
-; rdx
-; rcx                       <- __PWTB_ArgumentRegisters
-; return address
-; CalleeSavedRegisters::r15
-; CalleeSavedRegisters::r14
-; CalleeSavedRegisters::r13
-; CalleeSavedRegisters::r12
-; CalleeSavedRegisters::rbp
-; CalleeSavedRegisters::rbx
-; CalleeSavedRegisters::rsi
-; CalleeSavedRegisters::rdi <- __PWTB_StackAlloc
-; padding to align xmm save area
-; xmm3
-; xmm2
-; xmm1
-; xmm0                      <- __PWTB_FloatArgumentRegisters
-; Optional: Callee saved floating point registers
-;   xmm15
-;   .
-;   .
-;   xmm6
-; extra locals + padding to qword align
-; callee's r9
-; callee's r8
-; callee's rdx
-; callee's rcx
-
+; outgoing argument shadow space (rcx, rdx, r8, r9)
+; extra locals
+; FloatCalleeSavedRegisters (xmm6 - xmm15) if calleeSavedFloatRegs=PushCalleeSavedFloatRegs
+; FloatArgumentRegisters (xmm0 - xmm3)
+; padding
+; struct TransitionBlock
+; {
+;     CalleeSavedRegisters (rdi, rsi, rbx, rbp, r12 - r15)
+;     return address
+; }
+; ArgumentRegisters (rcx, rdx, r8, r9) in the caller's shadow space
+; Stack arguments
+;
 PROLOG_WITH_TRANSITION_BLOCK macro extraLocals := <0>, calleeSavedFloatRegs := <DoNotPushCalleeSavedFloatRegs>, stackAllocOnEntry := <0>, stackAllocSpill1, stackAllocSpill2, stackAllocSpill3
 
         __PWTB_FloatArgumentRegisters = SIZEOF_ARGUMENT_SHADOW_SPACE + extraLocals

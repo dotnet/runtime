@@ -257,12 +257,24 @@ GC_ALLOC_ALIGN8_BIAS            equ 4
 GC_ALLOC_ALIGN8                 equ 8
 
 ;-----------------------------------------------------------------------------
-; The following group of macros assist in implementing prologs and epilogs for methods that set up some
-; subclass of TransitionFrame. They ensure that the SP is 16-byte aligned at the conclusion of the prolog
-
-;-----------------------------------------------------------------------------
-; Define the prolog for a TransitionFrame-based method. This macro should be called first in the method and
-; comprises the entire prolog (i.e. don't modify SP after calling this).The locals must be 8 byte aligned
+; The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+;
+; PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+; (i.e. don't modify SP after calling this). The locals must be 8 byte aligned.
+;
+; Stack layout:
+;
+; extra locals
+; FloatCalleeSavedRegisters (d8 - d15) if $pushCalleeSavedFloatRegs=PushCalleeSavedFloatRegs
+; FloatArgumentRegisters (q0 - q7) if $SaveFPArgs
+; struct TransitionBlock
+; {
+;     CalleeSavedRegisters (fp, lr, x19 - x28)
+;     padding
+;     RetBuffReg (x8)
+;     ArgumentRegisters (x0 - x7)
+; }
+; Stack arguments
 ;
 ; $pushCalleeSavedFloatRegs - Optional parameter. If set to PushCalleeSavedFloatRegs, the macro will also save
 ;                             the callee-saved floating point registers (d8-d15) to the stack. These registers
@@ -310,7 +322,7 @@ __PWTB_TransitionBlock SETA __PWTB_FloatArgumentRegisters
         ENDIF
 
 __PWTB_StackAlloc SETA __PWTB_TransitionBlock
-__PWTB_ArgumentRegisters SETA __PWTB_StackAlloc + 104
+__PWTB_ArgumentRegisters SETA __PWTB_StackAlloc + 12 * 8 + 8 ; CalleeSavedRegisters + padding
 __PWTB_ArgumentRegister_FirstArg SETA __PWTB_ArgumentRegisters + 8
 
         PROLOG_SAVE_REG_PAIR   fp, lr, #-176!

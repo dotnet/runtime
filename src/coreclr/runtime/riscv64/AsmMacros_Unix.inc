@@ -342,50 +342,23 @@ C_FUNC(\Name):
 .endm
 
 //-----------------------------------------------------------------------------
-// Define the prolog for a TransitionBlock-based method. This macro should be called first in the method and
-// comprises the entire prolog.The locals must be 8 byte aligned
+// The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
 //
-// Save_argument_registers:
-//            GPR_a7
-//            GPR_a6
-//            GPR_a5
-//            GPR_a4
-//            GPR_a3
-//            GPR_a2
-//            GPR_a1
-//            GPR_a0
+// PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+// (i.e. don't modify SP after calling this). The locals must be 8 byte aligned.
 //
-// Callee Saved Registers:
-//            GPR_gp
-//            GPR_tp
-//            GPR_s11
-//            GPR_s10
-//            GPR_s9
-//            GPR_s8
-//            GPR_s7
-//            GPR_s6
-//            GPR_s5
-//            GPR_s4
-//            GPR_s3
-//            GPR_s2
-//            GPR_s1
-//            GPR_ra
-//            GPR_fp
+// Stack layout:
 //
-// Float Point:
-//            FPR_f27 / fs11
-//            FPR_f26 / fs10
-//            FPR_f25 / fs9
-//            FPR_f24 / fs8
-//            FPR_f23 / fs7
-//            FPR_f22 / fs6
-//            FPR_f21 / fs5
-//            FPR_f20 / fs4
-//            FPR_f19 / fs3
-//            FPR_f18 / fs2
-//            FPR_f9 / fs1
-//            FPR_f8 / fs0
-// Extra:
+// extra locals
+// FloatCalleeSavedRegisters (fs0 - fs11) if pushCalleeSavedFloatRegs=1
+// FloatArgumentRegisters (fa0 - fa7) if SaveFPRegs=1
+// struct TransitionBlock
+// {
+//     CalleeSavedRegisters (fp, ra, s1 - s11, tp, gp)
+//     padding
+//     ArgumentRegisters (a0 - a7)
+// }
+// Stack arguments
 //
 // pushCalleeSavedFloatRegs - Optional parameter. If set to 1, the macro will also save
 //                            the callee-saved floating point registers (fs0-fs11) to the stack.

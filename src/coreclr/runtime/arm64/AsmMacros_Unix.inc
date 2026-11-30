@@ -311,53 +311,24 @@ C_FUNC(\Name):
 .endm
 
 //-----------------------------------------------------------------------------
-// Define the prolog for a TransitionFrame-based method. This macro should be called first in the method and
-// comprises the entire prolog (i.e. don't modify SP after calling this).The locals must be 8 byte aligned
+// The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+//
+// PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+// (i.e. don't modify SP after calling this). The locals must be 8 byte aligned.
 //
 // Stack layout:
 //
-// (stack parameters)
-// ...
-// fp
-// lr
-// CalleeSavedRegisters::x28
-// CalleeSavedRegisters::x27
-// CalleeSavedRegisters::x26
-// CalleeSavedRegisters::x25
-// CalleeSavedRegisters::x24
-// CalleeSavedRegisters::x23
-// CalleeSavedRegisters::x22
-// CalleeSavedRegisters::x21
-// CalleeSavedRegisters::x20
-// CalleeSavedRegisters::x19
-// CalleeSavedRegisters::x30 (Lr)
-// CalleeSavedRegisters::x29 (Fp)
-// ArgumentRegisters::x7
-// ArgumentRegisters::x6
-// ArgumentRegisters::x5
-// ArgumentRegisters::x4
-// ArgumentRegisters::x3
-// ArgumentRegisters::x2
-// ArgumentRegisters::x1
-// ArgumentRegisters::x0
-// ArgumentRegisters::x8
-// FloatRegisters::q7
-// FloatRegisters::q6
-// FloatRegisters::q5
-// FloatRegisters::q4
-// FloatRegisters::q3
-// FloatRegisters::q2
-// FloatRegisters::q1
-// FloatRegisters::q0
-// Optional: Callee saved floating point registers (if pushCalleeSavedFloatRegs=1)
-//   d15
-//   d14
-//   d13
-//   d12
-//   d11
-//   d10
-//   d9
-//   d8
+// extra locals
+// FloatCalleeSavedRegisters (d8 - d15) if pushCalleeSavedFloatRegs=1
+// FloatArgumentRegisters (q0 - q7)
+// struct TransitionBlock
+// {
+//     CalleeSavedRegisters (fp, lr, x19 - x28)
+//     padding
+//     RetBuffReg (x8)
+//     ArgumentRegisters (x0 - x7)
+// }
+// Stack arguments
 //
 // pushCalleeSavedFloatRegs - Optional parameter. If set to 1, the macro will also save
 //                            the callee-saved floating point registers (d8-d15) to the stack.
@@ -380,14 +351,12 @@ C_FUNC(\Name):
                 __PWTB_FloatArgumentRegisters = __PWTB_FloatCalleeSavedRegisters
         .endif
 
-        __PWTB_TransitionBlock = __PWTB_FloatArgumentRegisters
-
         // Always reserve space for the FP arg regs, even if they are not saved in the PROLOG_WITH_TRANSITION_BLOCK
         // Some code using this macro saves them optionally
-        __PWTB_TransitionBlock = __PWTB_TransitionBlock + SIZEOF__FloatArgumentRegisters
+        __PWTB_TransitionBlock = __PWTB_FloatArgumentRegisters + SIZEOF__FloatArgumentRegisters
 
         __PWTB_StackAlloc = __PWTB_TransitionBlock
-        __PWTB_ArgumentRegisters = __PWTB_StackAlloc + 104
+        __PWTB_ArgumentRegisters = __PWTB_StackAlloc + 12 * 8 + 8 // CalleeSavedRegisters + padding
         __PWTB_ArgumentRegister_FirstArg = __PWTB_ArgumentRegisters + 8
         __PWTB_TransitionBlockSize = 176
 
