@@ -63,10 +63,10 @@ public class Runtime_138484
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int Draw(IReadOnlyList<OsrGroup> groups, OsrFrustum view)
     {
-        _items.Clear();
-
         for (int frame = 0; frame < 3000; frame++)
         {
+            _items.Clear();
+
             for (int m = 0; m < groups.Count; m++)
             {
                 if (groups[m].Parts is not { } parts)
@@ -127,6 +127,6 @@ public class Runtime_138484
 
         OsrFrustum view = new(new Plane(new Vector3(0, 1, 0), 0));
         var drawer = new Runtime_138484();
-        Assert.Equal(400 * 8 * 3000, drawer.Draw(groups, view));
+        Assert.Equal(400 * 8, drawer.Draw(groups, view));
     }
 }

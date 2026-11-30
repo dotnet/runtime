@@ -2063,8 +2063,17 @@ void CodeGen::genSpillLocal(unsigned varNum, var_types type, GenTreeLclVar* lclN
     {
         // Store local variable to its home location.
         // Ensure that lclVar stores are typed correctly.
-        GetEmitter()->emitIns_S_R(ins_Store(type, m_compiler->isSIMDTypeLocalAligned(varNum)), emitTypeSize(type),
-                                  regNum, varNum, 0);
+#if defined(FEATURE_SIMD)
+        if (type == TYP_SIMD12)
+        {
+            GetEmitter()->emitStoreSimd12ToLclOffset(varNum, 0, regNum, lclNode);
+        }
+        else
+#endif
+        {
+            GetEmitter()->emitIns_S_R(ins_Store(type, m_compiler->isSIMDTypeLocalAligned(varNum)), emitTypeSize(type),
+                                      regNum, varNum, 0);
+        }
     }
 }
 #endif // !TARGET_WASM

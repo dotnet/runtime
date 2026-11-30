@@ -9,5 +9,6 @@
     <CLRTestEnvironmentVariable Include="DOTNET_TieredCompilation" Value="1" />
     <CLRTestEnvironmentVariable Include="DOTNET_TC_QuickJitForLoops" Value="1" />
     <CLRTestEnvironmentVariable Include="DOTNET_TC_OnStackReplacement" Value="1" />
+    <CLRTestEnvironmentVariable Include="DOTNET_JitStressRegs" Value="3" />
   </ItemGroup>
 </Project>
