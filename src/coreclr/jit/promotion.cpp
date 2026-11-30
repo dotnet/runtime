@@ -288,17 +288,9 @@ void AggregateInfoMap::Add(AggregateInfo* agg)
 //   Pointer to the aggregate information, or nullptr if the local is not
 //   physically promoted.
 //
-// Remarks:
-//   Locals created after the map was built return nullptr, including remainder
-//   scratch locals read by inserted statements that the replacer visits.
-//
 AggregateInfo* AggregateInfoMap::Lookup(unsigned lclNum)
 {
-    if (lclNum >= m_numLocals)
-    {
-        return nullptr;
-    }
-
+    assert(lclNum < m_numLocals);
     unsigned index = m_lclNumToAggregateIndex[lclNum];
 
     if (index == UINT_MAX)
@@ -2104,6 +2096,7 @@ void ReplaceVisitor::EndBlock()
 void ReplaceVisitor::StartStatement(Statement* stmt)
 {
     m_currentStmt       = stmt;
+    m_lastProcessedStmt = stmt;
     m_madeChanges       = false;
     m_mayHaveForwardSub = false;
 
@@ -2134,7 +2127,7 @@ Compiler::fgWalkResult ReplaceVisitor::PostOrderVisit(GenTree** use, GenTree* us
         if (tree->TypeIs(TYP_STRUCT))
         {
             // Struct stores can be decomposed directly into accesses of the replacements.
-            HandleStructStore(use, user);
+            HandleStructStore(use);
         }
         else if (tree->OperIsLocalStore())
         {
@@ -3214,7 +3207,7 @@ PhaseStatus Promotion::Run()
         DBEXEC(m_compiler->verbose, bb->dspBlockHeader());
         JITDUMP("\n");
 
-        for (Statement* stmt : bb->Statements())
+        for (Statement* stmt = bb->firstStmt(); stmt != nullptr;)
         {
             replacer.StartStatement(stmt);
 
@@ -3238,6 +3231,8 @@ PhaseStatus Promotion::Run()
                     m_compiler->fgRemoveStmt(bb, stmt->GetPrevStmt());
                 }
             }
+
+            stmt = replacer.GetLastProcessedStatement()->GetNextStmt();
         }
 
         replacer.EndBlock();

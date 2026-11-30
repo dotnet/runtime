@@ -44,6 +44,21 @@ public:
         m_head       = stmt;
     }
 
+    void InsertBefore(Compiler* comp, BasicBlock* block, Statement* anchor)
+    {
+        const DebugInfo debugInfo = anchor->GetDebugInfo();
+        for (GenTree* tree = m_head; tree != nullptr;)
+        {
+            GenTree*   next = tree->gtNext;
+            Statement* stmt = comp->fgNewStmtFromTree(tree, debugInfo);
+            comp->fgInsertStmtBefore(block, anchor, stmt);
+            anchor = stmt;
+            tree   = next;
+        }
+
+        m_head = nullptr;
+    }
+
     GenTree* ToCommaTree(Compiler* comp)
     {
         if (m_head == nullptr)
@@ -1398,10 +1413,9 @@ unsigned ReplaceVisitor::GetCallRemainderScratch(var_types type, jitstd::vector<
 //   Handle a store that may be between struct locals with replacements.
 //
 // Parameters:
-//   use  - The store's use
-//   user - The store's user
+//   use - The store's use
 //
-void ReplaceVisitor::HandleStructStore(GenTree** use, GenTree* user)
+void ReplaceVisitor::HandleStructStore(GenTree** use)
 {
     GenTree* store = *use;
 
@@ -1429,12 +1443,10 @@ void ReplaceVisitor::HandleStructStore(GenTree** use, GenTree* user)
 
 #if HAS_FIXED_REGISTER_SET
     // Sources not handled by field-by-field decomposition below define replacements
-    // and layout-based remainder scratch locals via GT_STORE_LCL_VARS. Tail call
-    // candidates are statement-root stores defining a whole local.
+    // and layout-based remainder scratch locals via GT_STORE_LCL_VARS.
     if (dstInvolvesReplacements && !src->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_BLK) && !src->IsConstInitVal())
     {
-        bool isTailCallCandidate = src->IsCall() && src->AsCall()->CanTailCall();
-        assert(!isTailCallCandidate || (user == nullptr));
+        bool isRootStore = use == m_currentStmt->GetRootNodePointer();
         assert(!src->IsCall() || !src->AsCall()->ShouldHaveRetBufArg());
 
         unsigned start = dstLcl->GetLclOffs();
@@ -1473,8 +1485,6 @@ void ReplaceVisitor::HandleStructStore(GenTree** use, GenTree* user)
         // As in field-by-field decomposition, write back partial replacements if
         // needed, store their overlapping bytes through the remainder, and read them back later.
         auto handlePartialOverlap = [&](Replacement& rep) {
-            // Tail call candidate stores define the whole local, so partial overlaps cannot occur.
-            assert(!isTailCallCandidate);
             JITDUMP("*** Block operation partially overlaps with replacement V%02u (%s) of destination\n", rep.LclNum,
                     rep.Description);
 
@@ -1571,29 +1581,21 @@ void ReplaceVisitor::HandleStructStore(GenTree** use, GenTree* user)
             return m_compiler->gtNewStoreLclFldNode(dstLcl->GetLclNum(), rem.Type, rem.Offset, value);
         };
 
-        if (isTailCallCandidate)
+        // Avoid creating GT_COMMA nodes when standalone statements can preserve the order.
+        if (isRootStore)
         {
-            // Morph replaces the statement root with the call and removes following
-            // statements on tail call success. Keep preceding effects in a separate
-            // statement and each remainder store in its own following statement, in order.
-            GenTree* before = result.ToCommaTree(m_compiler);
-            if (!before->IsNothingNode())
-            {
-                m_compiler->fgInsertStmtBefore(m_currentBlock, m_currentStmt, m_compiler->fgNewStmtFromTree(before));
-            }
+            result.InsertBefore(m_compiler, m_currentBlock, m_currentStmt);
 
-            *use                   = defs;
-            Statement* insertAfter = m_currentStmt;
+            *use = defs;
             for (const Remainder& rem : remainder)
             {
                 Statement* stmt = m_compiler->fgNewStmtFromTree(createRemainderStore(rem));
-                m_compiler->fgInsertStmtAfter(m_currentBlock, insertAfter, stmt);
-                insertAfter = stmt;
+                m_compiler->fgInsertStmtAfter(m_currentBlock, m_lastProcessedStmt, stmt);
+                m_lastProcessedStmt = stmt;
             }
         }
         else
         {
-            // A single comma tree also supports stores nested within another expression.
             result.AddStatement(defs);
             for (const Remainder& rem : remainder)
             {

@@ -246,6 +246,7 @@ class ReplaceVisitor : public GenTreeVisitor<ReplaceVisitor>
     bool               m_madeChanges       = false;
     bool               m_mayHaveForwardSub = false;
     Statement*         m_currentStmt       = nullptr;
+    Statement*         m_lastProcessedStmt = nullptr;
     BasicBlock*        m_currentBlock      = nullptr;
 
     FlowGraphDfsTree* m_dfsTree;
@@ -311,6 +312,11 @@ public:
     void EndBlock();
     void StartStatement(Statement* stmt);
 
+    Statement* GetLastProcessedStatement() const
+    {
+        return m_lastProcessedStmt;
+    }
+
     fgWalkResult PostOrderVisit(GenTree** use, GenTree* user);
 
 private:
@@ -354,7 +360,7 @@ private:
     void              WriteBackBeforeUse(GenTree** use, unsigned lcl, unsigned offs, unsigned size);
     void              MarkForReadBack(GenTreeLclVarCommon* lcl, unsigned size DEBUGARG(const char* reason));
 
-    void HandleStructStore(GenTree** use, GenTree* user);
+    void HandleStructStore(GenTree** use);
     bool OverlappingReplacements(GenTreeLclVarCommon* lcl,
                                  Replacement**        firstReplacement,
                                  Replacement**        endReplacement = nullptr);
