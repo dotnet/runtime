@@ -4,7 +4,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.Serialization;
-using System.Threading;
 
 namespace System.Collections.Specialized
 {
@@ -25,7 +24,7 @@ namespace System.Collections.Specialized
     [System.Runtime.CompilerServices.TypeForwardedFrom("System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
     public class OrderedDictionary : IOrderedDictionary, ISerializable, IDeserializationCallback
     {
-        private Storage? _storage;
+        private readonly Storage _storage;
         private int _initialCapacity;
         private IEqualityComparer? _comparer;
         private bool _readOnly;
@@ -50,6 +49,7 @@ namespace System.Collections.Specialized
 
         public OrderedDictionary(int capacity, IEqualityComparer? comparer)
         {
+            _storage = new Storage();
             _initialCapacity = capacity;
             _comparer = comparer;
         }
@@ -59,7 +59,7 @@ namespace System.Collections.Specialized
             Debug.Assert(dictionary != null);
 
             _readOnly = true;
-            _storage = dictionary.EnsureStorage();
+            _storage = dictionary._storage;
             _comparer = dictionary._comparer;
             _initialCapacity = dictionary._initialCapacity;
         }
@@ -71,13 +71,14 @@ namespace System.Collections.Specialized
             // We can't do anything with the keys and values until the entire graph has been deserialized
             // and getting Counts and objects won't fail.  For the time being, we'll just cache this.
             // The graph is not valid until OnDeserialization has been called.
+            _storage = new Storage();
             _siInfo = info;
         }
 
         /// <devdoc>
         /// Gets the size of the table.
         /// </devdoc>
-        public int Count => _storage?.Entries?.Count ?? 0;
+        public int Count => _storage.Entries?.Count ?? 0;
 
         /// <devdoc>
         /// Indicates that the collection can grow.
@@ -132,11 +133,9 @@ namespace System.Collections.Specialized
             internal Hashtable? Table;
         }
 
-        private Storage EnsureStorage() => LazyInitializer.EnsureInitialized(ref _storage, static () => new Storage());
+        private ArrayList EnsureObjectsArray() => _storage.Entries ??= new ArrayList(_initialCapacity);
 
-        private ArrayList EnsureObjectsArray() => EnsureStorage().Entries ??= new ArrayList(_initialCapacity);
-
-        private Hashtable EnsureObjectsTable() => EnsureStorage().Table ??= new Hashtable(_initialCapacity, _comparer);
+        private Hashtable EnsureObjectsTable() => _storage.Table ??= new Hashtable(_initialCapacity, _comparer);
 
         /// <devdoc>
         /// The SyncRoot object.  Not used because IsSynchronized is false
@@ -176,7 +175,7 @@ namespace System.Collections.Specialized
         /// </devdoc>
         public object? this[object key]
         {
-            get => _storage?.Table?[key];
+            get => _storage.Table?[key];
             set
             {
                 if (_readOnly)
@@ -233,8 +232,8 @@ namespace System.Collections.Specialized
             {
                 throw new NotSupportedException(SR.OrderedDictionary_ReadOnly);
             }
-            _storage?.Table?.Clear();
-            _storage?.Entries?.Clear();
+            _storage.Table?.Clear();
+            _storage.Entries?.Clear();
         }
 
         /// <devdoc>
@@ -252,7 +251,7 @@ namespace System.Collections.Specialized
         {
             ArgumentNullException.ThrowIfNull(key);
 
-            return _storage?.Table?.Contains(key) ?? false;
+            return _storage.Table?.Contains(key) ?? false;
         }
 
         /// <devdoc>
@@ -266,7 +265,7 @@ namespace System.Collections.Specialized
 
         private int IndexOfKey(object key)
         {
-            ArrayList? entries = _storage?.Entries;
+            ArrayList? entries = _storage.Entries;
             if (entries == null)
             {
                 return -1;
