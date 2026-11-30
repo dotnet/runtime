@@ -13246,9 +13246,8 @@ void LinearScan::RegisterSelection::try_SPILL_COST()
 
     for (SingleTypeRegSet spillCandidates = candidates; spillCandidates != RBM_NONE;)
     {
-        regNumber        spillCandidateRegNum = genFirstRegNumFromMask(spillCandidates, regType);
+        regNumber        spillCandidateRegNum = genFirstRegNumFromMaskAndToggle(spillCandidates, regType);
         SingleTypeRegSet spillCandidateBit    = genSingleTypeRegMask(spillCandidateRegNum);
-        spillCandidates ^= spillCandidateBit;
 
         weight_t currentSpillWeight;
         if (!spillCandidateCost(spillCandidateRegNum, &currentSpillWeight))
