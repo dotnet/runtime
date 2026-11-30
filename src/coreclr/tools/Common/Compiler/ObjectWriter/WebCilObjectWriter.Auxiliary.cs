@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using ILCompiler.DependencyAnalysis;
 using ILCompiler.DependencyAnalysis.ReadyToRun;
@@ -269,6 +270,11 @@ namespace ILCompiler.ObjectWriter
             ulong codeContentFileOffset = GetSectionContentFileOffset(auxiliaryOutput, partition.AuxiliaryCode);
             partition.AuxiliaryCode.EmitToStream(auxiliaryOutput);
             partition.AuxiliaryNameSection?.EmitToStream(auxiliaryOutput);
+
+            Span<byte> auxiliaryBuildId = stackalloc byte[SHA256.HashSizeInBytes];
+            ComputeModuleHash(auxiliaryOutput, auxiliaryBuildId);
+            EmitProducersSection(auxiliaryOutput);
+            EmitBuildIdSection(auxiliaryOutput, auxiliaryBuildId);
             return codeContentFileOffset;
         }
 
