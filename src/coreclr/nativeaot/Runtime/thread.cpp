@@ -29,6 +29,7 @@
 #include "GcEnum.h"
 #include "NativeContext.h"
 #include "minipal/time.h"
+#include "minipal/thread.h"
 
 #ifndef DACCESS_COMPILE
 
@@ -231,7 +232,7 @@ void Thread::Construct()
     m_pTransitionFrame = TOP_OF_STACK_MARKER;
     m_pDeferredTransitionFrame = TOP_OF_STACK_MARKER;
 
-    m_threadId = PalGetCurrentOSThreadId();
+    m_threadId = minipal_get_current_thread_id();
 
 #if TARGET_WINDOWS
     m_hOSThread = INVALID_HANDLE_VALUE;
@@ -1303,7 +1304,7 @@ FCIMPL1(void, RhpReversePInvokeReturn, ReversePInvokeFrame * pFrame)
 }
 FCIMPLEND
 
-#if defined(FEATURE_PORTABLE_HELPERS) && !defined(HOST_WASM)
+#if defined(FEATURE_PORTABLE_HELPERS) && !defined(HOST_WASMARCH)
 
 FCIMPL1(void, RhpPInvoke, PInvokeTransitionFrame* pFrame)
 {
@@ -1319,7 +1320,7 @@ FCIMPL1(void, RhpPInvokeReturn, PInvokeTransitionFrame* pFrame)
 }
 FCIMPLEND
 
-#endif // FEATURE_PORTABLE_HELPERS && !HOST_WASM
+#endif // FEATURE_PORTABLE_HELPERS && !HOST_WASMARCH
 
 #endif // !DACCESS_COMPILE
 
