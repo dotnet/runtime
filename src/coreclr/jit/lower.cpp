@@ -374,8 +374,8 @@ GenTree* Lowering::LowerNode(GenTree* node)
             return LowerStoreIndirCommon(node->AsStoreInd());
 
         case GT_CNS_INT:
-            // Frozen objects are never moved or collected, so they don't need to be reported to the GC.
-            if (node->TypeIs(TYP_REF) && node->IsIconHandle(GTF_ICON_OBJ_HDL))
+            // Null and frozen objects are never moved or collected, so they don't need to be reported to the GC.
+            if (node->TypeIs(TYP_REF) && (node->IsIconHandle(GTF_ICON_OBJ_HDL) || node->IsIntegralConst(0)))
             {
                 node->ChangeType(TYP_I_IMPL);
             }
