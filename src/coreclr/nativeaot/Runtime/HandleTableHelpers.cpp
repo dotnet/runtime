@@ -9,31 +9,31 @@
 #include "interoplibinterface.h"
 
 
-FCIMPL2(OBJECTHANDLE, GCHandle__InternalAlloc, Object *pObject, int type)
+FCIMPL2(OBJECTHANDLE, GCHandle_AllocNoThrow, Object *pObject, int type)
 {
     return GCHandleUtilities::GetGlobalHandleStore()->CreateHandleOfType(pObject, (HandleType)type);
 }
 FCIMPLEND
 
-FCIMPL2(OBJECTHANDLE, DependentHandle__InternalAlloc, Object *pPrimary, Object *pSecondary)
+FCIMPL2(OBJECTHANDLE, DependentHandle_AllocNoThrow, Object *pPrimary, Object *pSecondary)
 {
     return GCHandleUtilities::GetGlobalHandleStore()->CreateDependentHandle(pPrimary, pSecondary);
 }
 FCIMPLEND
 
-FCIMPL1(void, GCHandle_InternalFree, OBJECTHANDLE handle)
+FCIMPL1(void, GCHandle_FreeHandle, OBJECTHANDLE handle)
 {
     GCHandleUtilities::GetGCHandleManager()->DestroyHandleOfUnknownType(handle);
 }
 FCIMPLEND
 
-FCIMPL1(Object *, GCHandle_InternalGetWithDebugValidation, OBJECTHANDLE handle)
+FCIMPL1(Object *, GCHandle_GetTargetWithDebugValidation, OBJECTHANDLE handle)
 {
     return ObjectFromHandle(handle);
 }
 FCIMPLEND
 
-FCIMPL2(Object *, DependentHandle_InternalGetTargetAndDependent, OBJECTHANDLE handle, Object **ppSecondary)
+FCIMPL2(Object *, DependentHandle_GetTargetAndDependent, OBJECTHANDLE handle, Object **ppSecondary)
 {
     Object *pPrimary = ObjectFromHandle(handle);
     *ppSecondary = (pPrimary != NULL) ? GCHandleUtilities::GetGCHandleManager()->GetDependentHandleSecondary(handle) : NULL;
@@ -41,13 +41,13 @@ FCIMPL2(Object *, DependentHandle_InternalGetTargetAndDependent, OBJECTHANDLE ha
 }
 FCIMPLEND
 
-FCIMPL2(void, DependentHandle_InternalSetDependent, OBJECTHANDLE handle, Object *pSecondary)
+FCIMPL2(void, DependentHandle_SetDependent, OBJECTHANDLE handle, Object *pSecondary)
 {
     GCHandleUtilities::GetGCHandleManager()->SetDependentHandleSecondary(handle, pSecondary);
 }
 FCIMPLEND
 
-FCIMPL2(void, GCHandle_InternalSet, OBJECTHANDLE handle, Object *pObject)
+FCIMPL2(void, GCHandle_SetTarget, OBJECTHANDLE handle, Object *pObject)
 {
     GCHandleUtilities::GetGCHandleManager()->StoreObjectInHandle(handle, pObject);
 }
@@ -65,13 +65,13 @@ FCIMPL2(void, RhUnregisterRefCountedHandleCallback, void * pCallout, MethodTable
 }
 FCIMPLEND
 
-FCIMPL2(OBJECTHANDLE, GCHandle__InternalAllocCrossReference, Object *pPrimary, void *pContext)
+FCIMPL2(OBJECTHANDLE, GCHandle_AllocCrossReferenceNoThrow, Object *pPrimary, void *pContext)
 {
     return GCHandleUtilities::GetGlobalHandleStore()->CreateHandleWithExtraInfo(pPrimary, HNDTYPE_CROSSREFERENCE, pContext);
 }
 FCIMPLEND
 
-FCIMPL2(FC_BOOL_RET, GCHandle_InternalTryGetCrossReferenceContext, OBJECTHANDLE handle, void **pContext)
+FCIMPL2(FC_BOOL_RET, GCHandle_TryGetCrossReferenceContext, OBJECTHANDLE handle, void **pContext)
 {
     *pContext = nullptr;
 

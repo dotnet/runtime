@@ -308,12 +308,12 @@ namespace System.Runtime.InteropServices
             IntPtr handle = _pHandles[_freeIndex];
             if (handle != default)
             {
-                GCHandle.InternalSet(handle, target);
-                DependentHandle.InternalSetDependent(handle, dependent);
+                GCHandle.SetTarget(handle, target);
+                DependentHandle.SetDependent(handle, dependent);
             }
             else
             {
-                _pHandles[_freeIndex] = DependentHandle._InternalAlloc(target, dependent);
+                _pHandles[_freeIndex] = DependentHandle.AllocNoThrow(target, dependent);
                 if (_pHandles[_freeIndex] == default)
                 {
                     return false;
@@ -363,8 +363,8 @@ namespace System.Runtime.InteropServices
                 IntPtr handle = _pHandles[index];
                 if (handle != default)
                 {
-                    GCHandle.InternalSet(handle, null);
-                    DependentHandle.InternalSetDependent(handle, null);
+                    GCHandle.SetTarget(handle, null);
+                    DependentHandle.SetDependent(handle, null);
                 }
             }
 
@@ -381,7 +381,7 @@ namespace System.Runtime.InteropServices
             {
                 if (_pHandles[index] != default)
                 {
-                    GCHandle.InternalFree(_pHandles[index]);
+                    GCHandle.FreeHandle(_pHandles[index]);
                     // Assign them back to null in case the reallocation fails
                     _pHandles[index] = default;
                 }

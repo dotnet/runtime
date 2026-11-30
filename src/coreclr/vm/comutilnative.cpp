@@ -506,7 +506,7 @@ FCIMPL0(INT64, GC_GetLastGCDuration)
 }
 FCIMPLEND
 
-FCIMPL0(INT64, GC__GetTotalPauseDuration)
+FCIMPL0(INT64, GC_GetTotalPauseDurationTicks)
 {
     FCALL_CONTRACT;
 
@@ -579,7 +579,7 @@ FCIMPL1(void, GCSettings_SetLOHCompactionMode, int newLOHCompactionyMode)
 FCIMPLEND
 
 
-FCIMPL2(FC_BOOL_RET, GC__RegisterForFullGCNotification, UINT32 gen2Percentage, UINT32 lohPercentage)
+FCIMPL2(FC_BOOL_RET, GC_TryRegisterForFullGCNotification, UINT32 gen2Percentage, UINT32 lohPercentage)
 {
     FCALL_CONTRACT;
 
@@ -587,7 +587,7 @@ FCIMPL2(FC_BOOL_RET, GC__RegisterForFullGCNotification, UINT32 gen2Percentage, U
 }
 FCIMPLEND
 
-FCIMPL0(FC_BOOL_RET, GC__CancelFullGCNotification)
+FCIMPL0(FC_BOOL_RET, GC_TryCancelFullGCNotification)
 {
     FCALL_CONTRACT;
 
@@ -631,12 +631,12 @@ extern "C" int QCALLTYPE GCInterface_WaitForFullGCComplete(int millisecondsTimeo
     return result;
 }
 
-/*================================GetGenerationInternal=================================
+/*================================GetObjectGeneration=================================
 **Action: Returns the generation in which args->obj is found.
 **Returns: The generation in which args->obj is found.
 **Arguments: args->obj -- The object to locate.
 ==============================================================================*/
-FCIMPL1(int, GC_GetGenerationInternal, Object* objUNSAFE)
+FCIMPL1(int, GC_GetObjectGeneration, Object* objUNSAFE)
 {
     FCALL_CONTRACT;
     _ASSERTE(objUNSAFE != NULL);

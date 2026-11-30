@@ -16,7 +16,7 @@ namespace System
         internal static extern int _CollectionCount(int generation, bool getSpecialGCCount);
 
         [DllImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_Collect")]
-        internal static extern void _Collect(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
+        internal static extern void CollectCore(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
 
         // Fetch next object which needs finalization or return null if we've reached the end of the list.
         [MethodImpl(MethodImplOptions.InternalCall)]

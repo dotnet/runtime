@@ -121,7 +121,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
         {
             // Defer to GetOrCreateReferenceTrackingMemory for argument/state validation.
             taggedMemory = GetOrCreateReferenceTrackingMemory(obj);
-            return GCHandle.FromIntPtr(GCHandle.InternalAllocRefCounted(obj));
+            return GCHandle.FromIntPtr(GCHandle.AllocRefCountedHandle(obj));
         }
 
         /// <summary>
@@ -245,17 +245,17 @@ namespace System.Runtime.InteropServices.ObjectiveC
                     return;
                 }
 
-                IntPtr newHandle = GCHandle.InternalAlloc(o, GCHandleType.WeakTrackResurrection);
+                IntPtr newHandle = GCHandle.AllocHandle(o, GCHandleType.WeakTrackResurrection);
                 if (Interlocked.CompareExchange(ref _longWeakHandle, newHandle, IntPtr.Zero) != IntPtr.Zero)
                 {
-                    GCHandle.InternalFree(newHandle);
+                    GCHandle.FreeHandle(newHandle);
                 }
             }
 
             unsafe ~ObjcTrackingInformation()
             {
                 IntPtr longWeakHandle = Volatile.Read(ref _longWeakHandle);
-                if (longWeakHandle != IntPtr.Zero && GCHandle.InternalGet(longWeakHandle) != null)
+                if (longWeakHandle != IntPtr.Zero && GCHandle.GetTarget(longWeakHandle) != null)
                 {
                     GC.ReRegisterForFinalize(this);
                     return;
@@ -270,7 +270,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
                 longWeakHandle = Interlocked.Exchange(ref _longWeakHandle, IntPtr.Zero);
                 if (longWeakHandle != IntPtr.Zero)
                 {
-                    GCHandle.InternalFree(longWeakHandle);
+                    GCHandle.FreeHandle(longWeakHandle);
                 }
             }
         }

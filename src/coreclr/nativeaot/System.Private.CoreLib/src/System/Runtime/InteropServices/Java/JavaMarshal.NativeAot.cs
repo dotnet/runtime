@@ -65,7 +65,7 @@ namespace System.Runtime.InteropServices.Java
         public static unsafe GCHandle CreateReferenceTrackingHandle(object obj, void* context)
         {
             ArgumentNullException.ThrowIfNull(obj);
-            return GCHandle.FromIntPtr(GCHandle.InternalAllocCrossReference(obj, (IntPtr)context));
+            return GCHandle.FromIntPtr(GCHandle.AllocCrossReferenceHandle(obj, (IntPtr)context));
         }
 
         /// <summary>
@@ -84,7 +84,7 @@ namespace System.Runtime.InteropServices.Java
         {
             IntPtr handle = GCHandle.ToIntPtr(obj);
             if (handle == IntPtr.Zero
-                || !GCHandle.InternalTryGetCrossReferenceContext(handle, out nint context))
+                || !GCHandle.TryGetCrossReferenceContext(handle, out nint context))
             {
                 throw new InvalidOperationException(SR.InvalidOperation_IncorrectGCHandleType);
             }

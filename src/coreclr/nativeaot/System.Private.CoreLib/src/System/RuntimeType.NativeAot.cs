@@ -33,7 +33,7 @@ namespace System
         internal RuntimeType(RuntimeTypeInfo runtimeTypeInfo)
         {
             // This needs to be a strong handle to prevent the type from being collected and re-created that would end up leaking the handle.
-            _runtimeTypeInfoHandle = GCHandle.InternalAlloc(runtimeTypeInfo, GCHandleType.Normal);
+            _runtimeTypeInfoHandle = GCHandle.AllocHandle(runtimeTypeInfo, GCHandleType.Normal);
         }
 
         internal void DangerousSetUnderlyingEEType(MethodTable* pEEType)
@@ -44,7 +44,7 @@ namespace System
 
         internal void Free()
         {
-            GCHandle.InternalFree(_runtimeTypeInfoHandle);
+            GCHandle.FreeHandle(_runtimeTypeInfoHandle);
         }
 
         internal MethodTable* ToMethodTableMayBeNull() => _pUnderlyingEEType;
@@ -55,7 +55,7 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle != default)
             {
-                object? runtimeTypeInfo = GCHandle.InternalGet(handle);
+                object? runtimeTypeInfo = GCHandle.GetTarget(handle);
                 if (runtimeTypeInfo != null)
                 {
                     return Unsafe.As<RuntimeTypeInfo>(runtimeTypeInfo);
@@ -75,13 +75,13 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle == default)
             {
-                IntPtr tempHandle = GCHandle.InternalAlloc(runtimeTypeInfo, GCHandleType.Weak);
+                IntPtr tempHandle = GCHandle.AllocHandle(runtimeTypeInfo, GCHandleType.Weak);
                 if (Interlocked.CompareExchange(ref _runtimeTypeInfoHandle, tempHandle, default) != default)
-                    GCHandle.InternalFree(tempHandle);
+                    GCHandle.FreeHandle(tempHandle);
             }
             else
             {
-                GCHandle.InternalSet(handle, runtimeTypeInfo);
+                GCHandle.SetTarget(handle, runtimeTypeInfo);
             }
 
             return runtimeTypeInfo;

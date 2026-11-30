@@ -7,74 +7,80 @@ namespace System.Runtime.InteropServices
 {
     public partial struct GCHandle
     {
-        internal static IntPtr InternalAlloc(object? value, GCHandleType type)
+        internal static IntPtr AllocHandle(object? value, GCHandleType type)
         {
-            IntPtr handle = _InternalAlloc(value, type);
+            IntPtr handle = AllocNoThrow(value, type);
             if (handle == IntPtr.Zero)
                 throw new OutOfMemoryException();
             return handle;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr _InternalAlloc(object? value, GCHandleType type);
+        private static extern IntPtr AllocNoThrow(object? value, GCHandleType type);
 
-        internal static IntPtr InternalAllocRefCounted(object value)
+        internal static IntPtr AllocRefCountedHandle(object value)
         {
             const int HNDTYPE_REFCOUNTED = 5;
-            return InternalAlloc(value, (GCHandleType)HNDTYPE_REFCOUNTED);
+            return AllocHandle(value, (GCHandleType)HNDTYPE_REFCOUNTED);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void InternalFree(IntPtr handle);
+        internal static extern void FreeHandle(IntPtr handle);
 
-        internal static unsafe object? InternalGet(IntPtr handle)
+        internal static unsafe object? GetTarget(IntPtr handle)
         {
 #if DEBUG
             // The runtime performs additional checks in debug builds
-            return InternalGetWithDebugValidation(handle);
+            return GetTargetWithDebugValidation(handle);
 #else
             return Unsafe.As<IntPtr, object?>(ref *(IntPtr*)(nint)handle);
 #endif
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? InternalGetWithDebugValidation(IntPtr handle);
+        private static extern object? GetTargetWithDebugValidation(IntPtr handle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void InternalSet(IntPtr handle, object? value);
+        internal static extern void SetTarget(IntPtr handle, object? value);
 
-        internal static IntPtr InternalAllocCrossReference(object value, IntPtr context)
+        internal static IntPtr AllocCrossReferenceHandle(object value, IntPtr context)
         {
-            IntPtr handle = _InternalAllocCrossReference(value, context);
+            IntPtr handle = AllocCrossReferenceNoThrow(value, context);
             if (handle == IntPtr.Zero)
                 throw new OutOfMemoryException();
             return handle;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr _InternalAllocCrossReference(object value, IntPtr context);
+        private static extern IntPtr AllocCrossReferenceNoThrow(object value, IntPtr context);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern bool InternalTryGetCrossReferenceContext(IntPtr handle, out IntPtr context);
+        internal static extern bool TryGetCrossReferenceContext(IntPtr handle, out IntPtr context);
 
 #if FEATURE_JAVAMARSHAL
-        internal static unsafe object? InternalGetBridgeWait(IntPtr handle)
+        internal static object? GetTargetWithBridgeWait(IntPtr handle)
         {
             object? target = null;
 
-            if (InternalTryGetBridgeWait(handle, ref target))
+            if (TryGetTargetWithBridgeWait(handle, ref target))
                 return target;
 
-            InternalGetBridgeWait(handle, &target);
+            return GetTargetWithBridgeWaitSlow(handle);
+        }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static unsafe object? GetTargetWithBridgeWaitSlow(IntPtr handle)
+        {
+            object? target = null;
+            GetTargetWithBridgeWait(handle, &target);
             return target;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool InternalTryGetBridgeWait(IntPtr handle, ref object? result);
+        private static extern bool TryGetTargetWithBridgeWait(IntPtr handle, ref object? result);
 
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_InternalGetBridgeWait")]
-        private static unsafe partial void InternalGetBridgeWait(IntPtr handle, object?* result);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_GetTargetWithBridgeWait")]
+        private static unsafe partial void GetTargetWithBridgeWait(IntPtr handle, object?* result);
 #endif
     }
 }

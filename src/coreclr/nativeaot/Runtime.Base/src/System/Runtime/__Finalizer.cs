@@ -51,7 +51,7 @@ namespace System.Runtime
             {
                 // GC.WaitForFinalizerRequest() returned false and indicated that memory is low. We help
                 // out by initiating a garbage collection and then go back to waiting for another request.
-                GC._Collect(0, InternalGCCollectionMode.Blocking, lowMemoryP: Interop.BOOL.TRUE);
+                GC.CollectCore(0, InternalGCCollectionMode.Blocking, lowMemoryP: Interop.BOOL.TRUE);
             }
         }
 

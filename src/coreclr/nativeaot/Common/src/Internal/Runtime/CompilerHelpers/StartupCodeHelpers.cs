@@ -39,7 +39,7 @@ namespace Internal.Runtime.CompilerHelpers
                 InitializeGlobalTablesForModule(modules[i], i, gcStaticBaseSpines);
             }
 
-            s_moduleGCStaticsSpines = GCHandle.InternalAlloc(gcStaticBaseSpines, GCHandleType.Normal);
+            s_moduleGCStaticsSpines = GCHandle.AllocHandle(gcStaticBaseSpines, GCHandleType.Normal);
 
             // We are now at a stage where we can use GC statics - publish the list of modules
             // so that the eager constructors can access it.

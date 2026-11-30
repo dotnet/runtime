@@ -93,12 +93,12 @@ namespace System
         /// validates both.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_StartNoGCRegion")]
-        internal static unsafe partial int _StartNoGCRegion(long totalSize, [MarshalAs(UnmanagedType.Bool)] bool lohSizeKnown, long lohSize, [MarshalAs(UnmanagedType.Bool)] bool disallowFullBlockingGC);
+        internal static unsafe partial int StartNoGCRegion(long totalSize, [MarshalAs(UnmanagedType.Bool)] bool lohSizeKnown, long lohSize, [MarshalAs(UnmanagedType.Bool)] bool disallowFullBlockingGC);
 
         /// <safety>QCall that ends the no-GC region and returns a status code; it takes no arguments and accesses no caller-supplied memory.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_EndNoGCRegion")]
-        internal static safe partial int _EndNoGCRegion();
+        internal static safe partial int EndNoGCRegionInternal();
 
         // keep in sync with GC_ALLOC_FLAGS in gcinterface.h
         internal enum GC_ALLOC_FLAGS
@@ -122,7 +122,7 @@ namespace System
         /// is the audited entry point that validates it.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_Collect")]
-        private static unsafe partial void _Collect(int generation, int mode, [MarshalAs(UnmanagedType.U1)] bool lowMemoryPressure);
+        private static unsafe partial void CollectCore(int generation, int mode, [MarshalAs(UnmanagedType.U1)] bool lowMemoryPressure);
 
         /// <safety>FCall that returns the maximum supported generation number as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -168,11 +168,11 @@ namespace System
         public static int GetGeneration(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
-            return GetGenerationInternal(obj);
+            return GetObjectGeneration(obj);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetGenerationInternal(object obj);
+        private static extern int GetObjectGeneration(object obj);
 
         // Forces a collection of all generations from 0 through Generation.
         //
@@ -186,7 +186,7 @@ namespace System
         public static void Collect()
         {
             // -1 says to GC all generations.
-            _Collect(-1, (int)InternalGCCollectionMode.Blocking, lowMemoryPressure: false);
+            CollectCore(-1, (int)InternalGCCollectionMode.Blocking, lowMemoryPressure: false);
         }
 
         public static void Collect(int generation, GCCollectionMode mode)
@@ -251,7 +251,7 @@ namespace System
                 iInternalModes |= (int)InternalGCCollectionMode.NonBlocking;
             }
 
-            _Collect(generation, (int)iInternalModes, lowMemoryPressure);
+            CollectCore(generation, (int)iInternalModes, lowMemoryPressure);
         }
 
         public static int CollectionCount(int generation)
@@ -306,7 +306,7 @@ namespace System
         public static int GetGeneration(WeakReference wo)
         {
             // Note - This throws an NRE if given a null weak reference.
-            object? obj = GCHandle.InternalGet(wo.WeakHandle);
+            object? obj = GCHandle.GetTarget(wo.WeakHandle);
             KeepAlive(wo);
 
             ArgumentNullException.ThrowIfNull(obj, nameof(wo));
@@ -354,12 +354,12 @@ namespace System
         /// <safety>QCall that blocks until pending finalizers drain; it takes no arguments and accesses no caller-supplied memory.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_WaitForPendingFinalizers")]
-        private static safe partial void _WaitForPendingFinalizers();
+        private static safe partial void WaitForPendingFinalizersInternal();
 
         public static void WaitForPendingFinalizers()
         {
             // QCalls can not be exposed directly, need to wrap it.
-            _WaitForPendingFinalizers();
+            WaitForPendingFinalizersInternal();
         }
 
         // Indicates that the system should not call the Finalize() method on
@@ -457,21 +457,21 @@ namespace System
 
         /// <safety>FCall that enables full-GC notifications from scalar percentage arguments and returns a status flag; it accesses no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe bool _RegisterForFullGCNotification(int maxGenerationPercentage, int largeObjectHeapPercentage);
+        private static extern safe bool TryRegisterForFullGCNotification(int maxGenerationPercentage, int largeObjectHeapPercentage);
 
         /// <safety>FCall that cancels full-GC notifications and returns a status flag; it takes no arguments and accesses no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe bool _CancelFullGCNotification();
+        private static extern safe bool TryCancelFullGCNotification();
 
         /// <safety>QCall that waits for an approaching full GC using a scalar timeout and returns a status code; it accesses no caller-supplied memory.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_WaitForFullGCApproach")]
-        private static safe partial int _WaitForFullGCApproach(int millisecondsTimeout);
+        private static safe partial int WaitForFullGCApproachInternal(int millisecondsTimeout);
 
         /// <safety>QCall that waits for full-GC completion using a scalar timeout and returns a status code; it accesses no caller-supplied memory.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_WaitForFullGCComplete")]
-        private static safe partial int _WaitForFullGCComplete(int millisecondsTimeout);
+        private static safe partial int WaitForFullGCCompleteInternal(int millisecondsTimeout);
 
         public static void RegisterForFullGCNotification(int maxGenerationThreshold, int largeObjectHeapThreshold)
         {
@@ -493,7 +493,7 @@ namespace System
                                                           99));
             }
 
-            if (!_RegisterForFullGCNotification(maxGenerationThreshold, largeObjectHeapThreshold))
+            if (!TryRegisterForFullGCNotification(maxGenerationThreshold, largeObjectHeapThreshold))
             {
                 throw new InvalidOperationException(SR.InvalidOperation_NotWithConcurrentGC);
             }
@@ -501,7 +501,7 @@ namespace System
 
         public static void CancelFullGCNotification()
         {
-            if (!_CancelFullGCNotification())
+            if (!TryCancelFullGCNotification())
             {
                 throw new InvalidOperationException(SR.InvalidOperation_NotWithConcurrentGC);
             }
@@ -509,25 +509,25 @@ namespace System
 
         public static GCNotificationStatus WaitForFullGCApproach()
         {
-            return (GCNotificationStatus)_WaitForFullGCApproach(-1);
+            return (GCNotificationStatus)WaitForFullGCApproachInternal(-1);
         }
 
         public static GCNotificationStatus WaitForFullGCApproach(int millisecondsTimeout)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(millisecondsTimeout, -1);
 
-            return (GCNotificationStatus)_WaitForFullGCApproach(millisecondsTimeout);
+            return (GCNotificationStatus)WaitForFullGCApproachInternal(millisecondsTimeout);
         }
 
         public static GCNotificationStatus WaitForFullGCComplete()
         {
-            return (GCNotificationStatus)_WaitForFullGCComplete(-1);
+            return (GCNotificationStatus)WaitForFullGCCompleteInternal(-1);
         }
 
         public static GCNotificationStatus WaitForFullGCComplete(int millisecondsTimeout)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(millisecondsTimeout, -1);
-            return (GCNotificationStatus)_WaitForFullGCComplete(millisecondsTimeout);
+            return (GCNotificationStatus)WaitForFullGCCompleteInternal(millisecondsTimeout);
         }
 
         private enum StartNoGCRegionStatus
@@ -557,7 +557,7 @@ namespace System
                 ArgumentOutOfRangeException.ThrowIfGreaterThan(lohSize, totalSize);
             }
 
-            StartNoGCRegionStatus status = (StartNoGCRegionStatus)_StartNoGCRegion(totalSize, hasLohSize, lohSize, disallowFullBlockingGC);
+            StartNoGCRegionStatus status = (StartNoGCRegionStatus)StartNoGCRegion(totalSize, hasLohSize, lohSize, disallowFullBlockingGC);
             switch (status)
             {
                 case StartNoGCRegionStatus.NotEnoughMemory:
@@ -594,7 +594,7 @@ namespace System
 
         public static void EndNoGCRegion()
         {
-            EndNoGCRegionStatus status = (EndNoGCRegionStatus)_EndNoGCRegion();
+            EndNoGCRegionStatus status = (EndNoGCRegionStatus)EndNoGCRegionInternal();
             if (status == EndNoGCRegionStatus.NotInProgress)
                 throw new InvalidOperationException(SR.InvalidOperationException_NoGCRegionNotInProgress);
             else if (status == EndNoGCRegionStatus.GCInduced)
@@ -651,7 +651,7 @@ namespace System
                 pWorkItem->action = new GCHandle<Action>(callback);
                 pWorkItem->callback = &Callback;
 
-                EnableNoGCRegionCallbackStatus status = (EnableNoGCRegionCallbackStatus)_EnableNoGCRegionCallback(pWorkItem, totalSize);
+                EnableNoGCRegionCallbackStatus status = (EnableNoGCRegionCallbackStatus)EnableNoGCRegionCallback(pWorkItem, totalSize);
                 if (status != EnableNoGCRegionCallbackStatus.Success)
                 {
                     switch (status)
@@ -691,18 +691,13 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_EnableNoGCRegionCallback")]
-        private static unsafe partial EnableNoGCRegionCallbackStatus _EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, long totalSize);
-
-        internal static long GetGenerationBudget(int generation)
-        {
-            return _GetGenerationBudget(generation);
-        }
+        private static unsafe partial EnableNoGCRegionCallbackStatus EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, long totalSize);
 
         /// <safety>The GC indexes its per-generation dynamic data with <paramref name="generation"/> without
         /// bounds-checking it, so the caller must pass an existing generation number.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_GetGenerationBudget")]
-        internal static unsafe partial long _GetGenerationBudget(int generation);
+        internal static unsafe partial long GetGenerationBudget(int generation);
 
         /// <summary>
         /// Allocate an array while skipping zero-initialization if possible.
@@ -770,7 +765,7 @@ namespace System
 
         /// <safety>FCall that returns the cumulative GC pause duration as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe long _GetTotalPauseDuration();
+        private static extern safe long GetTotalPauseDurationTicks();
 
         /// <summary>
         /// Gets the total amount of time paused in GC since the beginning of the process.
@@ -778,7 +773,7 @@ namespace System
         /// <returns> The total amount of time paused in GC since the beginning of the process.</returns>
         public static TimeSpan GetTotalPauseDuration()
         {
-            return new TimeSpan(_GetTotalPauseDuration());
+            return new TimeSpan(GetTotalPauseDurationTicks());
         }
 
         internal struct GCConfigurationContext
@@ -835,7 +830,7 @@ namespace System
                 Configurations = new Dictionary<string, object>()
             };
 
-            _EnumerateConfigurationValues(&context, &ConfigCallback);
+            EnumerateConfigurationValues(&context, &ConfigCallback);
             return context.Configurations!;
         }
 
@@ -849,7 +844,7 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCInterface_EnumerateConfigurationValues")]
-        internal static unsafe partial void _EnumerateConfigurationValues(void* configurationDictionary, delegate* unmanaged<void*, byte*, byte*, GCConfigurationType, long, void> callback);
+        internal static unsafe partial void EnumerateConfigurationValues(void* configurationDictionary, delegate* unmanaged<void*, byte*, byte*, GCConfigurationType, long, void> callback);
 
         internal enum RefreshMemoryStatus
         {

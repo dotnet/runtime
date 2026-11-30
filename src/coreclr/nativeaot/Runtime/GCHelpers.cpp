@@ -174,7 +174,7 @@ FCIMPL1(void, GC_SuppressFinalizeInternal, OBJECTREF refObj)
 }
 FCIMPLEND
 
-FCIMPL1(FC_BOOL_RET, GC__ReRegisterForFinalize, OBJECTREF refObj)
+FCIMPL1(FC_BOOL_RET, GC_TryReRegisterForFinalize, OBJECTREF refObj)
 {
     if (!refObj->GetMethodTable()->HasFinalizer())
         FC_RETURN_BOOL(true);
@@ -194,7 +194,7 @@ FCIMPL2(int32_t, GC__CollectionCount, int32_t generation, FC_BOOL_ARG getSpecial
 }
 FCIMPLEND
 
-FCIMPL1(int32_t, GC_GetGenerationInternal, OBJECTREF obj)
+FCIMPL1(int32_t, GC_GetObjectGeneration, OBJECTREF obj)
 {
     return GCHeapUtilities::GetGCHeap()->WhichGeneration(obj);
 }
@@ -292,7 +292,7 @@ FCIMPL1(int64_t, GC_GetLastGCDuration, int32_t generation)
 }
 FCIMPLEND
 
-FCIMPL2(FC_BOOL_RET, GC__RegisterForFullGCNotification, int32_t maxGenerationThreshold, int32_t largeObjectHeapThreshold)
+FCIMPL2(FC_BOOL_RET, GC_TryRegisterForFullGCNotification, int32_t maxGenerationThreshold, int32_t largeObjectHeapThreshold)
 {
     ASSERT(maxGenerationThreshold >= 1 && maxGenerationThreshold <= 99);
     ASSERT(largeObjectHeapThreshold >= 1 && largeObjectHeapThreshold <= 99);
@@ -300,13 +300,13 @@ FCIMPL2(FC_BOOL_RET, GC__RegisterForFullGCNotification, int32_t maxGenerationThr
 }
 FCIMPLEND
 
-FCIMPL0(FC_BOOL_RET, GC__CancelFullGCNotification)
+FCIMPL0(FC_BOOL_RET, GC_TryCancelFullGCNotification)
 {
     FC_RETURN_BOOL(GCHeapUtilities::GetGCHeap()->CancelFullGCNotification());
 }
 FCIMPLEND
 
-FCIMPL1(int32_t, GC__WaitForFullGCApproach, int32_t millisecondsTimeout)
+FCIMPL1(int32_t, GC_WaitForFullGCApproachInternal, int32_t millisecondsTimeout)
 {
     ASSERT(millisecondsTimeout >= -1);
     ASSERT(ThreadStore::GetCurrentThread()->IsCurrentThreadInCooperativeMode());
@@ -316,7 +316,7 @@ FCIMPL1(int32_t, GC__WaitForFullGCApproach, int32_t millisecondsTimeout)
 }
 FCIMPLEND
 
-FCIMPL1(int32_t, GC__WaitForFullGCComplete, int32_t millisecondsTimeout)
+FCIMPL1(int32_t, GC_WaitForFullGCCompleteInternal, int32_t millisecondsTimeout)
 {
     ASSERT(millisecondsTimeout >= -1);
     ASSERT(ThreadStore::GetCurrentThread()->IsCurrentThreadInCooperativeMode());
@@ -440,7 +440,7 @@ EXTERN_C void QCALLTYPE GC_EnumerateConfigurationValues(void* configurationConte
 GCHeapHardLimitInfo g_gcHeapHardLimitInfo;
 bool g_gcHeapHardLimitInfoSpecified = false;
 
-EXTERN_C int QCALLTYPE GC_RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo)
+EXTERN_C int QCALLTYPE GC_RefreshMemoryLimitCore(GCHeapHardLimitInfo heapHardLimitInfo)
 {
     IGCHeap* pHeap = GCHeapUtilities::GetGCHeap();
     g_gcHeapHardLimitInfo = heapHardLimitInfo;
@@ -716,7 +716,7 @@ EXTERN_C void QCALLTYPE RhAllocateNewObject(MethodTable* pEEType, uint32_t flags
     pThread->EnablePreemptiveMode();
 }
 
-FCIMPL0(int64_t, GC__GetTotalPauseDuration)
+FCIMPL0(int64_t, GC_GetTotalPauseDurationTicks)
 {
     return GCHeapUtilities::GetGCHeap()->GetTotalPauseDuration();
 }

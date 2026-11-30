@@ -7,15 +7,15 @@ namespace System.Runtime.InteropServices
 {
     internal struct GCHandle
     {
-        internal static IntPtr InternalAlloc(object value, GCHandleType type)
+        internal static IntPtr AllocHandle(object value, GCHandleType type)
         {
-            IntPtr handle = _InternalAlloc(value, type);
+            IntPtr handle = AllocNoThrow(value, type);
             if (handle == IntPtr.Zero)
                 throw new OutOfMemoryException();
             return handle;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr _InternalAlloc(object value, GCHandleType type);
+        private static extern IntPtr AllocNoThrow(object value, GCHandleType type);
     }
 }

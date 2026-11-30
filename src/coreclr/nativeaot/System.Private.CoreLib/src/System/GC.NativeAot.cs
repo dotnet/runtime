@@ -83,11 +83,11 @@ namespace System
         {
             ArgumentNullException.ThrowIfNull(obj);
 
-            return GetGenerationInternal(obj);
+            return GetObjectGeneration(obj);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetGenerationInternal(object obj);
+        private static extern int GetObjectGeneration(object obj);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern ulong GetGenerationSize(int gen);
@@ -108,12 +108,12 @@ namespace System
         {
             // note - this throws an NRE if given a null weak reference. This isn't
             // documented, but it's the behavior of Desktop and CoreCLR.
-            object? obj = GCHandle.InternalGet(wo.WeakHandle);
+            object? obj = GCHandle.GetTarget(wo.WeakHandle);
             KeepAlive(wo);
 
             ArgumentNullException.ThrowIfNull(obj, nameof(wo));
 
-            return GetGenerationInternal(obj);
+            return GetObjectGeneration(obj);
         }
 
         // Forces a collection of all generations from 0 through Generation.
@@ -126,7 +126,7 @@ namespace System
         public static void Collect()
         {
             //-1 says to GC all generations.
-            _Collect(-1, InternalGCCollectionMode.Blocking);
+            CollectCore(-1, InternalGCCollectionMode.Blocking);
         }
 
         public static void Collect(int generation, GCCollectionMode mode)
@@ -191,11 +191,11 @@ namespace System
                 iInternalModes |= (int)InternalGCCollectionMode.NonBlocking;
             }
 
-            _Collect(generation, (InternalGCCollectionMode)iInternalModes, lowMemoryPressure ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
+            CollectCore(generation, (InternalGCCollectionMode)iInternalModes, lowMemoryPressure ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
         }
 
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_Collect")]
-        internal static partial void _Collect(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
+        internal static partial void CollectCore(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
 
         // Fetch next object which needs finalization or return null if we've reached the end of the list.
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -238,14 +238,14 @@ namespace System
 
             // This is not documented on MSDN, but CoreCLR throws when the GC's
             // RegisterForFullGCNotification returns false
-            if (!_RegisterForFullGCNotification(maxGenerationThreshold, largeObjectHeapThreshold))
+            if (!TryRegisterForFullGCNotification(maxGenerationThreshold, largeObjectHeapThreshold))
             {
                 throw new InvalidOperationException(SR.InvalidOperation_NotWithConcurrentGC);
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool _RegisterForFullGCNotification(int maxGenerationThreshold, int largeObjectHeapThreshold);
+        private static extern bool TryRegisterForFullGCNotification(int maxGenerationThreshold, int largeObjectHeapThreshold);
 
         /// <summary>
         /// Returns the status of a registered notification about whether a blocking garbage collection
@@ -254,7 +254,7 @@ namespace System
         /// <returns>The status of a registered full GC notification</returns>
         public static GCNotificationStatus WaitForFullGCApproach()
         {
-            return (GCNotificationStatus)_WaitForFullGCApproach(-1);
+            return (GCNotificationStatus)WaitForFullGCApproachInternal(-1);
         }
 
         /// <summary>
@@ -267,7 +267,7 @@ namespace System
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(millisecondsTimeout, -1);
 
-            return (GCNotificationStatus)_WaitForFullGCApproach(millisecondsTimeout);
+            return (GCNotificationStatus)WaitForFullGCApproachInternal(millisecondsTimeout);
         }
 
         /// <summary>
@@ -277,7 +277,7 @@ namespace System
         /// <returns>The status of a registered full GC notification</returns>
         public static GCNotificationStatus WaitForFullGCComplete()
         {
-            return (GCNotificationStatus)_WaitForFullGCComplete(-1);
+            return (GCNotificationStatus)WaitForFullGCCompleteInternal(-1);
         }
 
         /// <summary>
@@ -290,14 +290,14 @@ namespace System
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(millisecondsTimeout, -1);
 
-            return (GCNotificationStatus)_WaitForFullGCComplete(millisecondsTimeout);
+            return (GCNotificationStatus)WaitForFullGCCompleteInternal(millisecondsTimeout);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int _WaitForFullGCApproach(int millisecondsTimeout);
+        private static extern int WaitForFullGCApproachInternal(int millisecondsTimeout);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int _WaitForFullGCComplete(int millisecondsTimeout);
+        private static extern int WaitForFullGCCompleteInternal(int millisecondsTimeout);
 
         /// <summary>
         /// Cancels an outstanding full GC notification.
@@ -306,14 +306,14 @@ namespace System
         /// with concurrent GC enabled</exception>
         public static void CancelFullGCNotification()
         {
-            if (!_CancelFullGCNotification())
+            if (!TryCancelFullGCNotification())
             {
                 throw new InvalidOperationException(SR.InvalidOperation_NotWithConcurrentGC);
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool _CancelFullGCNotification();
+        private static extern bool TryCancelFullGCNotification();
 
         /// <summary>
         /// Attempts to disallow garbage collection during execution of a critical path.
@@ -353,7 +353,7 @@ namespace System
                 pWorkItem->action = new GCHandle<Action>(callback);
                 pWorkItem->callback = &Callback;
 
-                EnableNoGCRegionCallbackStatus status = (EnableNoGCRegionCallbackStatus)_EnableNoGCRegionCallback(pWorkItem, totalSize);
+                EnableNoGCRegionCallbackStatus status = (EnableNoGCRegionCallbackStatus)EnableNoGCRegionCallback(pWorkItem, totalSize);
                 if (status != EnableNoGCRegionCallbackStatus.Success)
                 {
                     switch (status)
@@ -392,7 +392,7 @@ namespace System
         }
 
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_EnableNoGCRegionCallback")]
-        private static unsafe partial int _EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, long totalSize);
+        private static unsafe partial int EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, long totalSize);
 
         /// <summary>
         /// Attempts to disallow garbage collection during execution of a critical path.
@@ -457,7 +457,7 @@ namespace System
             }
 
             StartNoGCRegionStatus status =
-                (StartNoGCRegionStatus)_StartNoGCRegion(
+                (StartNoGCRegionStatus)StartNoGCRegion(
                     totalSize,
                     hasLohSize ? Interop.BOOL.TRUE : Interop.BOOL.FALSE,
                     lohSize,
@@ -479,7 +479,7 @@ namespace System
         // Enters a no GC region, possibly doing a blocking GC if there
         // is not enough memory available to satisfy the caller's request.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_StartNoGCRegion")]
-        private static partial int _StartNoGCRegion(long totalSize, Interop.BOOL hasLohSize, long lohSize, Interop.BOOL disallowFullBlockingGC);
+        private static partial int StartNoGCRegion(long totalSize, Interop.BOOL hasLohSize, long lohSize, Interop.BOOL disallowFullBlockingGC);
 
         /// <summary>
         /// Exits the current no GC region.
@@ -490,7 +490,7 @@ namespace System
         /// exceeding the amount given to <see cref="TryStartNoGCRegion(long)"/></exception>
         public static void EndNoGCRegion()
         {
-            EndNoGCRegionStatus status = (EndNoGCRegionStatus)_EndNoGCRegion();
+            EndNoGCRegionStatus status = (EndNoGCRegionStatus)EndNoGCRegionInternal();
             if (status == EndNoGCRegionStatus.NotInProgress)
             {
                 throw new InvalidOperationException(
@@ -510,17 +510,17 @@ namespace System
 
         // Exits a no GC region, possibly doing a GC to clean up the garbage that the caller allocated.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_EndNoGCRegion")]
-        private static partial int _EndNoGCRegion();
+        private static partial int EndNoGCRegionInternal();
 
         // Block until the next finalization pass is complete.
         public static void WaitForPendingFinalizers()
         {
-            _WaitForPendingFinalizers(Thread.ReentrantWaitsEnabled);
+            WaitForPendingFinalizersInternal(Thread.ReentrantWaitsEnabled);
         }
 
         // Wait for all pending finalizers. This must be a p/invoke to avoid starving the GC.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForPendingFinalizers")]
-        private static partial void _WaitForPendingFinalizers([MarshalAs(UnmanagedType.Bool)] bool allowReentrantWait);
+        private static partial void WaitForPendingFinalizersInternal([MarshalAs(UnmanagedType.Bool)] bool allowReentrantWait);
 
         public static void SuppressFinalize(object obj)
         {
@@ -536,12 +536,12 @@ namespace System
         {
             ArgumentNullException.ThrowIfNull(obj);
 
-            if (!_ReRegisterForFinalize(obj))
+            if (!TryReRegisterForFinalize(obj))
                 throw new OutOfMemoryException();
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool _ReRegisterForFinalize(object obj);
+        private static extern bool TryReRegisterForFinalize(object obj);
 
         [Intrinsic]
         [MethodImplAttribute(MethodImplOptions.NoInlining)] // disable optimizations
@@ -593,7 +593,7 @@ namespace System
         }
 
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_EnumerateConfigurationValues")]
-        private static unsafe partial void _EnumerateConfigurationValues(void* configurationContext, delegate* unmanaged<void*, byte*, byte*, GCConfigurationType, long, void> callback);
+        private static unsafe partial void EnumerateConfigurationValues(void* configurationContext, delegate* unmanaged<void*, byte*, byte*, GCConfigurationType, long, void> callback);
 
         internal struct GCConfigurationContext
         {
@@ -649,7 +649,7 @@ namespace System
                 Configurations = new Dictionary<string, object>()
             };
 
-            _EnumerateConfigurationValues(&context, &ConfigCallback);
+            EnumerateConfigurationValues(&context, &ConfigCallback);
             return context.Configurations!;
         }
 
@@ -819,11 +819,11 @@ namespace System
 
         public static TimeSpan GetTotalPauseDuration()
         {
-            return new TimeSpan(_GetTotalPauseDuration());
+            return new TimeSpan(GetTotalPauseDurationTicks());
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long _GetTotalPauseDuration();
+        private static extern long GetTotalPauseDurationTicks();
 
         public static void RefreshMemoryLimit()
         {
@@ -846,7 +846,7 @@ namespace System
                 HeapHardLimitLOHPercent = heapHardLimitLOHPercent,
                 HeapHardLimitPOHPercent = heapHardLimitPOHPercent,
             };
-            RefreshMemoryStatus status = (RefreshMemoryStatus)_RefreshMemoryLimit(heapHardLimitInfo);
+            RefreshMemoryStatus status = (RefreshMemoryStatus)RefreshMemoryLimitCore(heapHardLimitInfo);
             switch (status)
             {
                 case RefreshMemoryStatus.HardLimitTooLow:
@@ -869,8 +869,8 @@ namespace System
             internal ulong HeapHardLimitPOHPercent;
         }
 
-        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RefreshMemoryLimit")]
-        private static partial int _RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo);
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RefreshMemoryLimitCore")]
+        private static partial int RefreshMemoryLimitCore(GCHeapHardLimitInfo heapHardLimitInfo);
 
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetGenerationBudget")]
         internal static partial long GetGenerationBudget(int generation);
