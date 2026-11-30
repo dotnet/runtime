@@ -5087,18 +5087,11 @@ public:
         LclVarDsc* varDsc = lvaGetDesc(varNum);
         assert(varDsc->TypeIs(TYP_SIMD12));
 
-        // OSR promoted fields store into exact field slots in the Tier0 frame.
-        // Widening them to SIMD16 would allow 16-byte stores to overwrite the
-        // bytes following the field.
-        if (varDsc->lvIsOSRLocal && varDsc->lvIsStructField)
-        {
-            return false;
-        }
-
         unsigned stackHomeSize = lvaLclStackHomeSize(varNum);
 
         // We make local variable SIMD12 types 16 bytes instead of just 12.
-        // lvaLclStackHomeSize() will return 16 bytes for SIMD12, even for fields.
+        // lvaLclStackHomeSize() will return 16 bytes for SIMD12, even for fields,
+        // except for fields of OSR locals, whose homes are not padded.
         // However, we can't do that mapping if the var is a dependently promoted struct field.
         // Such a field must remain its exact size within its parent struct unless it is a single
         // field *and* it is the only field in a struct of 16 bytes.

@@ -9272,7 +9272,6 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
             if (node->TypeIs(TYP_SIMD12))
             {
                 assert(compiler->lvaIsFieldOfDependentlyPromotedStruct(varDsc) ||
-                       (varDsc->lvIsOSRLocal && varDsc->lvIsStructField) ||
                        (compiler->lvaLclStackHomeSize(node->AsLclVar()->GetLclNum()) == 12));
             }
 #endif // FEATURE_SIMD && TARGET_64BIT

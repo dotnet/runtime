@@ -2066,7 +2066,7 @@ void CodeGen::genSpillLocal(unsigned varNum, var_types type, GenTreeLclVar* lclN
 #if defined(FEATURE_SIMD)
         if (type == TYP_SIMD12)
         {
-            GetEmitter()->emitStoreSimd12ToLclOffset(varNum, 0, regNum, lclNode);
+            GetEmitter()->emitStoreSimd12ToLclOffset(varNum, 0, regNum, nullptr);
         }
         else
 #endif
