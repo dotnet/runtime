@@ -609,7 +609,7 @@ namespace System.ComponentModel
 
             public object Key => _owner[_index].Name;
 
-            public object Value => _owner[_index].Name;
+            public object Value => _owner[_index];
 
             public bool MoveNext()
             {
