@@ -227,6 +227,31 @@ namespace System.ComponentModel.Tests
         }
 
         [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void Find_AfterSettingDescriptorToNull_SkipsNullEntry(bool ignoreCase, bool useDictionary)
+        {
+            var major = new MockPropertyDescriptor("Major");
+            var minor = new MockPropertyDescriptor("Minor");
+            var collection = new PropertyDescriptorCollection(new PropertyDescriptor[] { major, minor });
+            string name = ignoreCase ? "MINOR" : "Minor";
+            Assert.Same(minor, collection.Find(name, ignoreCase));
+
+            if (useDictionary)
+            {
+                ((IDictionary)collection)[major.Name] = null;
+            }
+            else
+            {
+                ((IList)collection)[0] = null;
+            }
+
+            Assert.Same(minor, collection.Find(name, ignoreCase));
+        }
+
+        [Theory]
         [InlineData(false)]
         [InlineData(true)]
         public void Find_AfterReplacingDescriptor_UsesCurrentNames(bool useDictionary)

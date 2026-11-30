@@ -205,6 +205,11 @@ namespace System.ComponentModel
                 //
                 for (int i = 0; i < Count; i++)
                 {
+                    if (_properties[i] is null)
+                    {
+                        continue;
+                    }
+
                     if (ignoreCase)
                     {
                         if (string.Equals(_properties[i].Name, name, StringComparison.OrdinalIgnoreCase))
