@@ -2859,6 +2859,29 @@ namespace System.IO.Compression.Tests
             await Assert.ThrowsAsync<ObjectDisposedException>(() => entry.OpenAsync(FileAccess.Read));
         }
 
+        [Theory]
+        [InlineData(ZipArchiveMode.Read, false)]
+        [InlineData(ZipArchiveMode.Read, true)]
+        [InlineData(ZipArchiveMode.Update, true)]
+        public static void GetEntry_DisposedArchive_Throws(ZipArchiveMode mode, bool readEntryBeforeDisposal)
+        {
+            using MemoryStream stream = new();
+            using (ZipArchive creator = new(stream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                creator.CreateEntry("entry");
+            }
+
+            stream.Position = 0;
+            ZipArchive archive = new(stream, mode, leaveOpen: true);
+            if (readEntryBeforeDisposal)
+            {
+                Assert.NotNull(archive.GetEntry("entry"));
+            }
+
+            archive.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => archive.GetEntry("entry"));
+        }
+
         public enum NegativeZip64Field { UncompressedSize, CompressedSize, LocalHeaderOffset }
 
         public static IEnumerable<object[]> Zip64ExtraField_NegativeField_Data() =>
