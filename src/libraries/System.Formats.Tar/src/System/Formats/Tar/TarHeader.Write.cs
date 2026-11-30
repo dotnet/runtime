@@ -564,48 +564,17 @@ namespace System.Formats.Tar
                 return WriteLeftAlignedBytesAndGetChecksum(pathNameBytes, buffer.Slice(FieldLocations.Name, FieldLengths.Name));
             }
 
-            int lastIdx = pathNameBytes.LastIndexOfAny(PathInternal.Utf8DirectorySeparators);
-            scoped ReadOnlySpan<byte> name;
-            scoped ReadOnlySpan<byte> prefix;
-
-            if (lastIdx < 1) // splitting at the root is not allowed.
-            {
-                name = pathNameBytes;
-                prefix = default;
-            }
-            else
-            {
-                name = pathNameBytes.Slice(lastIdx + 1);
-                prefix = pathNameBytes.Slice(0, lastIdx);
-            }
-
-            // At this point path name is > 100.
-            // Attempt to split it in a way it can use prefix.
-            while (prefix.Length - name.Length > FieldLengths.Prefix)
-            {
-                lastIdx = prefix.LastIndexOfAny(PathInternal.Utf8DirectorySeparators);
-                if (lastIdx < 1)
-                {
-                    break;
-                }
-
-                name = pathNameBytes.Slice(lastIdx + 1);
-                prefix = pathNameBytes.Slice(0, lastIdx);
-            }
-
-            if (prefix.Length <= FieldLengths.Prefix && name.Length <= FieldLengths.Name)
-            {
-                Debug.Assert(prefix.Length != 1 || !PathInternal.Utf8DirectorySeparators.Contains(prefix[0]));
-
-                int checksum = WriteLeftAlignedBytesAndGetChecksum(prefix, buffer.Slice(FieldLocations.Prefix, FieldLengths.Prefix));
-                checksum += WriteLeftAlignedBytesAndGetChecksum(name, buffer.Slice(FieldLocations.Name, FieldLengths.Name));
-
-                return checksum;
-            }
-            else
+            // The last separator that fits the prefix field leaves the shortest possible name.
+            int separator = pathNameBytes.Slice(0, Math.Min(pathNameBytes.Length, FieldLengths.Prefix + 1))
+                .LastIndexOfAny(PathInternal.Utf8DirectorySeparators);
+            if (separator < 1 || pathNameBytes.Length - separator - 1 > FieldLengths.Name)
             {
                 throw new ArgumentException(SR.Format(SR.TarEntryFieldExceedsMaxLength, nameof(TarEntry.Name)), ArgNameEntry);
             }
+
+            int checksum = WriteLeftAlignedBytesAndGetChecksum(pathNameBytes.Slice(0, separator), buffer.Slice(FieldLocations.Prefix, FieldLengths.Prefix));
+            checksum += WriteLeftAlignedBytesAndGetChecksum(pathNameBytes.Slice(separator + 1), buffer.Slice(FieldLocations.Name, FieldLengths.Name));
+            return checksum;
         }
 
         // Writes all the common fields shared by all formats into the specified spans.
