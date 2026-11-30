@@ -265,5 +265,66 @@ namespace System.Diagnostics.Tests
             Thread.Sleep(Timeout.Infinite);
             return RemoteExecutor.SuccessExitCode;
         }
+
+        private const string LongPathExecutableName = "LongPathCmd.exe";
+
+        private static string GetRelativeLongDirectoryPath()
+            => Path.Combine(new string('a', 100), new string('b', 100), new string('c', 100));
+
+        private string CreateExecutableInLongDirectory()
+        {
+            string longDirectory = Path.Combine(TestDirectory, GetRelativeLongDirectoryPath());
+            Directory.CreateDirectory(longDirectory);
+
+            string executablePath = Path.Combine(longDirectory, LongPathExecutableName);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), executablePath);
+
+            Assert.True(executablePath.Length > Interop.Kernel32.MAX_PATH);
+            return executablePath;
+        }
+
+        private static void StartAndAssertExitCode(string fileName)
+        {
+            const int ExpectedExitCode = 42;
+
+            using Process process = Process.Start(new ProcessStartInfo(fileName, $"/c exit /b {ExpectedExitCode}") { UseShellExecute = false });
+            Assert.True(process.WaitForExit(WaitInMS));
+            Assert.Equal(ExpectedExitCode, process.ExitCode);
+        }
+
+        [Fact]
+        public void Start_FullyQualifiedLongPath()
+        {
+            StartAndAssertExitCode(CreateExecutableInLongDirectory());
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void Start_RelativeLongPath()
+        {
+            CreateExecutableInLongDirectory();
+
+            RemoteExecutor.Invoke(static (string currentDirectory) =>
+            {
+                Directory.SetCurrentDirectory(currentDirectory);
+
+                string relativePath = Path.Combine(GetRelativeLongDirectoryPath(), LongPathExecutableName);
+                Assert.True(relativePath.Length > Interop.Kernel32.MAX_PATH);
+
+                StartAndAssertExitCode(relativePath);
+            }, TestDirectory).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void Start_ShortFileNameResolvedFromPathToLongPath()
+        {
+            string longDirectory = Path.GetDirectoryName(CreateExecutableInLongDirectory())!;
+
+            RemoteExecutor.Invoke(static (string pathDirectory) =>
+            {
+                Environment.SetEnvironmentVariable("PATH", $"{pathDirectory}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}");
+
+                StartAndAssertExitCode(LongPathExecutableName);
+            }, longDirectory).Dispose();
+        }
     }
 }
