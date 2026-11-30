@@ -2593,12 +2593,11 @@ void CodeGen::genCodeForNullCheck(GenTreeIndir* tree)
 {
     GenTree* const addr = tree->Addr();
 
-    if (addr->isContained())
+    if (addr->isContained() && addr->IsIntegralConst(0))
     {
-        // Lowering contains the address only when it is a constant null, so the
-        // null check always throws.
+        // Lowering contains a constant null address, so the null check always throws.
         //
-        assert(addr->IsIntegralConst(0) && ((tree->gtFlags & GTF_IND_NONFAULTING) == 0));
+        assert((tree->gtFlags & GTF_IND_NONFAULTING) == 0);
         genJumpToThrowHlpBlk(SCK_NULL_CHECK, /* unconditional */ true);
         return;
     }
