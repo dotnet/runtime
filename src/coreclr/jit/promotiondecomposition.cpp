@@ -1446,7 +1446,6 @@ void ReplaceVisitor::HandleStructStore(GenTree** use)
     // and layout-based remainder scratch locals via GT_STORE_LCL_VARS.
     if (dstInvolvesReplacements && !src->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_BLK) && !src->IsConstInitVal())
     {
-        bool isRootStore = use == m_currentStmt->GetRootNodePointer();
         assert(!src->IsCall() || !src->AsCall()->ShouldHaveRetBufArg());
 
         unsigned start = dstLcl->GetLclOffs();
@@ -1581,9 +1580,9 @@ void ReplaceVisitor::HandleStructStore(GenTree** use)
             return m_compiler->gtNewStoreLclFldNode(dstLcl->GetLclNum(), rem.Type, rem.Offset, value);
         };
 
-        // Avoid creating GT_COMMA nodes when standalone statements can preserve the order.
-        if (isRootStore)
+        if (src->IsCall() && src->AsCall()->CanTailCall())
         {
+            assert(use == m_currentStmt->GetRootNodePointer());
             result.InsertBefore(m_compiler, m_currentBlock, m_currentStmt);
 
             *use                   = defs;
