@@ -1941,7 +1941,8 @@ namespace System.IO.Compression
                 else // _compressedBytes path - copying unchanged entry data
                 {
                     bool emptyEncryptedEntry = _uncompressedSize == 0 && Encryption != ZipEncryptionMethod.None;
-                    if (_uncompressedSize == 0 && !emptyEncryptedEntry)
+                    bool isEmptyUnencryptedEntry = _uncompressedSize == 0 && !emptyEncryptedEntry;
+                    if (isEmptyUnencryptedEntry)
                     {
                         // reset size to ensure proper central directory size header
                         _compressedSize = 0;
@@ -1966,7 +1967,7 @@ namespace System.IO.Compression
                             Encryption = ZipEncryptionMethod.None;
                         }
 
-                        WriteLocalFileHeader(isEmptyFile: _uncompressedSize == 0 && !emptyEncryptedEntry, forceWrite: true);
+                        WriteLocalFileHeader(isEmptyFile: isEmptyUnencryptedEntry, forceWrite: true);
 
                         // WriteLocalFileHeaderInitialize may have cleared the DataDescriptor flag
                         // (because Encryption was temporarily set to None and the stream is seekable).
@@ -1993,10 +1994,15 @@ namespace System.IO.Compression
                     }
                     finally
                     {
-                        // Restore original state
+                        // Restore original state. Empty unencrypted entries keep the Stored method that
+                        // was written to the local header (their data is dropped), so the central
+                        // directory header stays consistent with it.
                         _generalPurposeBitFlag = savedFlags;
                         Encryption = savedEncryption;
-                        CompressionMethod = savedCompressionMethod;
+                        if (!isEmptyUnencryptedEntry)
+                        {
+                            CompressionMethod = savedCompressionMethod;
+                        }
                     }
 
                     // according to ZIP specs, zero-byte unencrypted files MUST NOT include file data
@@ -2025,7 +2031,9 @@ namespace System.IO.Compression
                     // since the descriptor bytes remain on disk after the compressed data.
                     bool preserveDataDescriptor = _originallyInArchive
                         && (_generalPurposeBitFlag & BitFlagValues.DataDescriptor) != 0;
-                    WriteLocalFileHeader(isEmptyFile: _uncompressedSize == 0, forceWrite: forceWrite, preserveDataDescriptor: preserveDataDescriptor);
+                    // Original entries keep their on-disk data here, so the header must describe that
+                    // data rather than treat it as a newly-created empty file.
+                    WriteLocalFileHeader(isEmptyFile: _uncompressedSize == 0 && !_originallyInArchive, forceWrite: forceWrite, preserveDataDescriptor: preserveDataDescriptor);
 
                     // Advance the stream past the compressed data and any trailing data descriptor
                     // by seeking to the pre-computed end-of-entry boundary.

@@ -1813,6 +1813,100 @@ namespace System.IO.Compression.Tests
             await DisposeZipArchive(async, readArchive);
         }
 
+        public static IEnumerable<object[]> Get_EmptyDeflatedEntryScenarios_Data()
+        {
+            foreach (bool async in _bools)
+            {
+                yield return new object[] { "DeleteEntryBeforeEmptyEntry", async };
+                yield return new object[] { "TouchEntryBeforeEmptyEntryAndAppend", async };
+                yield return new object[] { "TouchEmptyEntry", async };
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Get_EmptyDeflatedEntryScenarios_Data))]
+        public static async Task Update_EmptyDeflatedEntry_LocalAndCentralHeadersAgree(string scenario, bool async)
+        {
+            // This is the exact archive attached to the original bug report
+            // (https://github.com/dotnet/runtime/issues/138223), kept verbatim so the test
+            // reproduces the reported scenario. It was created by Python's zipfile: "README.txt" followed
+            // by an empty "__init__.py", both marked as Deflate. The empty entry carries a 2-byte empty
+            // deflate payload.
+            byte[] zip = Convert.FromBase64String(
+                "UEsDBBQAAAAIAAAAIVDl1F0/BQAAAAMAAAAKAAAAUkVBRE1FLnR4dMvPSQEAUEsDBBQAAAAIAAAAIVAA" +
+                "AAAAAgAAAAAAAAALAAAAX19pbml0X18ucHkDAFBLAQIUAxQAAAAIAAAAIVDl1F0/BQAAAAMAAAAKAAAA" +
+                "AAAAAAAAAACAAQAAAABSRUFETUUudHh0UEsBAhQDFAAAAAgAAAAhUAAAAAACAAAAAAAAAAsAAAAAAAAA" +
+                "AAAAAIABLQAAAF9faW5pdF9fLnB5UEsFBgAAAAACAAIAcQAAAFgAAAAAAA==");
+            using MemoryStream ms = new MemoryStream();
+            ms.Write(zip);
+
+            DateTimeOffset newTime = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            Action<ZipArchive> update = scenario switch
+            {
+                "DeleteEntryBeforeEmptyEntry" => a => a.GetEntry("README.txt").Delete(),
+                "TouchEntryBeforeEmptyEntryAndAppend" => a =>
+                {
+                    a.GetEntry("README.txt").LastWriteTime = newTime;
+                    a.CreateEntry("added.txt");
+                },
+                "TouchEmptyEntry" => a => a.GetEntry("__init__.py").LastWriteTime = newTime,
+                _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
+            };
+
+            ms.Position = 0;
+            ZipArchive archive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            update(archive);
+            await DisposeZipArchive(async, archive);
+
+            AssertLocalAndCentralHeadersAgree(ms.ToArray());
+
+            ms.Position = 0;
+            ZipArchive readArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            foreach (ZipArchiveEntry entry in readArchive.Entries)
+            {
+                Assert.Equal(entry.Length, (await ReadEntryContents(async, entry)).Length);
+            }
+            await DisposeZipArchive(async, readArchive);
+        }
+
+        // Walks the central directory of a small, non-Zip64, comment-less archive and verifies that each
+        // local file header agrees with its central directory header. Both headers store the same 20 bytes
+        // in the same order (flags, compression method, last-modified time and date, CRC-32, compressed and
+        // uncompressed sizes), at offset 6 of the local header and offset 8 of the central directory header.
+        // Other offsets follow APPNOTE.TXT 4.3.12 (central directory header) and 4.3.16 (end of central directory).
+        private static void AssertLocalAndCentralHeadersAgree(byte[] zip)
+        {
+            ReadOnlySpan<byte> endOfCentralDirectorySignature = [0x50, 0x4B, 0x05, 0x06];
+            const int EndOfCentralDirectorySize = 22;
+            const int OffsetOfStartOfCentralDirectoryPosition = 16;
+            const int SharedFieldsLength = 20;
+            const int LocalHeaderSharedFieldsPosition = 6;
+            const int CentralHeaderSharedFieldsPosition = 8;
+            const int FileNameLengthPosition = 28;
+            const int RelativeOffsetOfLocalHeaderPosition = 42;
+            const int CentralHeaderFixedSize = 46;
+
+            int eocd = zip.Length - EndOfCentralDirectorySize;
+            Assert.True(zip.AsSpan(eocd).StartsWith(endOfCentralDirectorySignature));
+            int cd = (int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(eocd + OffsetOfStartOfCentralDirectoryPosition));
+
+            while (cd < eocd)
+            {
+                // The file name, extra field and comment lengths are consecutive ushorts.
+                int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(cd + FileNameLengthPosition));
+                int extraLength = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(cd + FileNameLengthPosition + 2));
+                int commentLength = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(cd + FileNameLengthPosition + 4));
+                string name = Encoding.ASCII.GetString(zip, cd + CentralHeaderFixedSize, nameLength);
+                int lh = (int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(cd + RelativeOffsetOfLocalHeaderPosition));
+
+                Assert.True(
+                    zip.AsSpan(lh + LocalHeaderSharedFieldsPosition, SharedFieldsLength).SequenceEqual(zip.AsSpan(cd + CentralHeaderSharedFieldsPosition, SharedFieldsLength)),
+                    $"Local and central directory headers disagree for '{name}'.");
+
+                cd += CentralHeaderFixedSize + nameLength + extraLength + commentLength;
+            }
+        }
+
         private static async Task CreateZipCryptoArchive(bool async, Stream stream, string password)
         {
             ZipArchive archive = await CreateZipArchive(async, stream, ZipArchiveMode.Create, leaveOpen: true);
