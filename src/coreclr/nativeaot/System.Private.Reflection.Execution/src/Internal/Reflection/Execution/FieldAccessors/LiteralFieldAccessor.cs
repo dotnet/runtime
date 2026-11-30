@@ -9,7 +9,7 @@ namespace Internal.Reflection.Execution.FieldAccessors
     internal sealed class LiteralFieldAccessor : StaticFieldAccessor
     {
         public LiteralFieldAccessor(object value)
-            : base(IntPtr.Zero, default)
+            : base(IntPtr.Zero)
         {
             _value = value;
         }
