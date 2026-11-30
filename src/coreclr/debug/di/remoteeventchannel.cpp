@@ -32,6 +32,9 @@ public:
     // Called when the debugger is detaching.
     virtual void Detach();
 
+    // Called after the LS has acknowledged DB_IPCE_DETACH_FROM_PROCESS.
+    virtual void OnLeftSideDetached();
+
     // Delete the event channel and clean up all the resources it owns.  This function can only be called once.
     virtual void Delete();
 
@@ -197,6 +200,13 @@ void RemoteEventChannel::Detach()
 {
     // This is a nop for Mac debugging because we don't use RSEA/RSER.
     return;
+}
+
+// The RS does not create any resources in the debuggee for this channel.
+//
+// virtual
+void RemoteEventChannel::OnLeftSideDetached()
+{
 }
 
 // Delete the event channel and clean up all the resources it owns.  This function can only be called once.

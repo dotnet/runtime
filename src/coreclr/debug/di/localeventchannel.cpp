@@ -31,6 +31,9 @@ public:
     // Called when the debugger is detaching.
     virtual void Detach();
 
+    // Called after the LS has acknowledged DB_IPCE_DETACH_FROM_PROCESS.
+    virtual void OnLeftSideDetached();
+
     // Delete the event channel and clean up all the resources it owns.  This function can only be called once.
     virtual void Delete();
 
@@ -104,6 +107,8 @@ private:
 
     // handle of the debuggee process
     HANDLE        m_hTargetProc;
+
+    bool m_needsRemoteHandleCleanup = false;
 
     // local buffer for the DCB on the RS
     DebuggerIPCControlBlock * m_pDCBBuffer;
@@ -181,6 +186,7 @@ HRESULT LocalEventChannel::Init(HANDLE hTargetProc)
     {
         return HRESULT_FROM_GetLastError();
     }
+    m_needsRemoteHandleCleanup = true;
 
     IfFailRet(UpdateLeftSideDCBField(&(m_pDCBBuffer->m_rightSideProcessHandle),
                                      sizeof(m_pDCBBuffer->m_rightSideProcessHandle)));
@@ -225,12 +231,20 @@ void LocalEventChannel::Detach()
     }
 }
 
+// The LS closes m_rightSideProcessHandle in RightSideDetach() before acknowledging the detach.
+//
+// virtual
+void LocalEventChannel::OnLeftSideDetached()
+{
+    m_needsRemoteHandleCleanup = false;
+}
+
 // Delete the event channel and clean up all the resources it owns.  This function can only be called once.
 //
 // virtual
 void LocalEventChannel::Delete()
 {
-    if (m_hTargetProc != NULL)
+    if (m_needsRemoteHandleCleanup)
     {
         m_pDCBBuffer->m_rightSideProcessHandle.CloseInRemoteProcess(m_hTargetProc);
         UpdateLeftSideDCBField(&(m_pDCBBuffer->m_rightSideProcessHandle), sizeof(m_pDCBBuffer->m_rightSideProcessHandle));

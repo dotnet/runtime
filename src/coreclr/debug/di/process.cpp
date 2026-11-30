@@ -3051,6 +3051,11 @@ void CordbProcess::DetachShim()
         InitIPCEvent(pIPCEvent, DB_IPCE_DETACH_FROM_PROCESS, true, VMPTR_AppDomain::NullPtr());
 
         hr = m_cordb->SendIPCEvent(this, pIPCEvent, CorDBIPC_BUFFER_SIZE);
+
+        // Success means the LS acknowledged the detach, and it has already released its RS resources.
+        if (SUCCEEDED(hr))
+            GetEventChannel()->OnLeftSideDetached();
+
 #ifdef OUT_OF_PROCESS_SETTHREADCONTEXT
         if (hr == CORDBG_E_PROCESS_TERMINATED)
         {
