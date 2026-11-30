@@ -441,6 +441,17 @@ static NOINLINE CallStubHeader *InvokeManagedMethodHelper(MethodDesc *pMD, PCODE
     return pResult;
 }
 
+#ifdef DEBUGGING_SUPPORTED
+// Compiled targets do not execute the interpreter's MethodEnter probe.
+static void NotifyDebuggerOfCompiledCall(PCODE target)
+{
+    if (CORDebuggerTraceCall() && GetThread()->PreemptiveGCDisabled())
+    {
+        g_pDebugInterface->TraceCall(reinterpret_cast<const BYTE*>(target));
+    }
+}
+#endif // DEBUGGING_SUPPORTED
+
 void InvokeManagedMethod(MethodDesc *pMD, int8_t *pArgs, int8_t *pRet, PCODE target, Object** pContinuationRet)
 {
     CONTRACTL
@@ -486,11 +497,7 @@ void InvokeManagedMethod(MethodDesc *pMD, int8_t *pArgs, int8_t *pRet, PCODE tar
     }
 
 #ifdef DEBUGGING_SUPPORTED
-    // Compiled targets do not execute the interpreter's MethodEnter probe.
-    if (CORDebuggerTraceCall() && GetThread()->PreemptiveGCDisabled())
-    {
-        g_pDebugInterface->TraceCall(reinterpret_cast<const BYTE*>(pHeader->GetTarget()));
-    }
+    NotifyDebuggerOfCompiledCall(pHeader->GetTarget());
 #endif // DEBUGGING_SUPPORTED
 
     pHeader->Invoke(pHeader->Routines, pArgs, pRet, pHeader->TotalStackSize, pContinuationRet);
@@ -550,6 +557,10 @@ void InvokeDelegateInvokeMethod(MethodDesc *pMDDelegateInvoke, int8_t *pArgs, in
         pContinuationRet = &continuationUnused;
     }
 
+#ifdef DEBUGGING_SUPPORTED
+    NotifyDebuggerOfCompiledCall(target);
+#endif // DEBUGGING_SUPPORTED
+
     pHeader->Invoke(pHeader->Routines, pArgs, pRet, pHeader->TotalStackSize, pContinuationRet);
 }
 
@@ -602,6 +613,10 @@ void InvokeCalliStub(PCODE ftn, InterpreterCalliCookie cookie, int8_t *pArgs, in
     {
         pContinuationRet = &continuationUnused;
     }
+
+#ifdef DEBUGGING_SUPPORTED
+    NotifyDebuggerOfCompiledCall(ftn);
+#endif // DEBUGGING_SUPPORTED
 
     pHeader->Invoke(pHeader->Routines, pArgs, pRet, pHeader->TotalStackSize, pContinuationRet);
 }
@@ -3610,6 +3625,13 @@ SWITCH_OPCODE:
                     }
                     else
                     {
+#ifdef DEBUGGING_SUPPORTED
+                        // Notify before the transition; the notification is skipped once preemptive.
+                        if (callTarget != (PCODE)NULL)
+                        {
+                            NotifyDebuggerOfCompiledCall(callTarget);
+                        }
+#endif // DEBUGGING_SUPPORTED
                         InvokeUnmanagedMethodWithTransition(targetMethod, stack, pFrame, callArgsAddress, returnValueAddress, callTarget);
                     }
 

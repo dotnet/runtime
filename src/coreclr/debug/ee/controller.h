@@ -1339,8 +1339,9 @@ public:
     void EnableMethodEnter();
     void DisableMethodEnter();
 
-    bool ActivateTracepoint(DebuggerTracepointType type);
+    bool ActivateTracepoint(DebuggerTracepointType type, FramePointer fp);
     void DeactivateTracepoint(DebuggerTracepointType type);
+    bool MatchTracepointFrame(DebuggerTracepointType type, Thread *thread);
     bool IsTracepointEnabled(DebuggerTracepointType type)
     {
         LIMITED_METHOD_CONTRACT;
@@ -1484,6 +1485,7 @@ private:
     bool                m_deleted;
     bool                m_fEnableMethodEnter;
     bool                m_tracepoints[DEBUGGER_TRACEPOINT_MAX];
+    FramePointer        m_tracepointFPs[DEBUGGER_TRACEPOINT_MAX];
 
 #endif // !DACCESS_COMPILE
 };

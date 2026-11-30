@@ -22,6 +22,10 @@
 
 #include <type_traits>
 
+#if defined(_DEBUG) && defined(HOST_OSX) && defined(HOST_ARM64)
+#include <dlfcn.h>
+#endif
+
 const char *GetTType( TraceType tt);
 
 #define IsSingleStep(exception) ((exception) == EXCEPTION_SINGLE_STEP)
@@ -1129,7 +1133,8 @@ DebuggerController::DebuggerController(Thread * pThread, AppDomain * pAppDomain)
     m_eventQueuedCount(0),
     m_deleted(false),
     m_fEnableMethodEnter(false),
-    m_tracepoints{}
+    m_tracepoints{},
+    m_tracepointFPs{}
 {
     CONTRACTL
     {
@@ -1495,7 +1500,8 @@ bool DebuggerController::BindPatch(DebuggerControllerPatch *patch,
 // Hardened Runtime does not allow to be written.
 static bool IsImmutableRuntimeCode(PCODE address)
 {
-    if (g_pEEInterface->IsIPInModule(GetClrModuleBase(), address))
+    Dl_info info;
+    if (dladdr((void*)address, &info) != 0 && info.dli_fbase == GetClrModuleBase())
     {
         return true;
     }
@@ -2760,7 +2766,15 @@ bool DebuggerController::PatchTrace(TraceDestination *trace,
         return true;
 
     case TRACE_TRACEPOINT:
-        return ActivateTracepoint(trace->GetTracepointType());
+        // The import tracepoint always resolves to native code. Without STOP_UNMANAGED, let
+        // the caller step over the call so a target resolved by another thread can't strand us.
+        if (trace->GetTracepointType() == DEBUGGER_TRACEPOINT_PINVOKE_IMPORT && !fStopInUnmanaged)
+        {
+            LOG((LF_CORDB, LL_INFO10000, "DC::PT: decided to NOT subscribe to PINVOKE_IMPORT\n"));
+            return false;
+        }
+
+        return ActivateTracepoint(trace->GetTracepointType(), fp);
 
     case TRACE_OTHER:
         LOG((LF_CORDB, LL_INFO10000,
@@ -4301,7 +4315,7 @@ void DebuggerController::DispatchMethodEnter(void * pIP, FramePointer fp)
 
 }
 
-bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type)
+bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type, FramePointer fp)
 {
     CONTRACTL
     {
@@ -4317,9 +4331,15 @@ bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type)
         DWORD* counter = DebuggerTracepointHelpers::GetCounterAddress(type);
         VolatileStoreWithoutBarrier(counter, *counter + 1);
         m_tracepoints[type] = true;
-        LOG((LF_CORDB, LL_INFO10000, "DC::ActivateTracepoint: %p enabled %s\n",
+        m_tracepointFPs[type] = fp;
+        LOG((LF_CORDB, LL_INFO10000, "DC::ActivateTracepoint: %p enabled %s fp=%p\n",
             this,
-            DebuggerTracepointHelpers::ToString(type)));
+            DebuggerTracepointHelpers::ToString(type),
+            fp.GetSPValue()));
+    }
+    else if (IsCloserToLeaf(fp, m_tracepointFPs[type]))
+    {
+        m_tracepointFPs[type] = fp;
     }
 
     return true;
@@ -4342,10 +4362,60 @@ void DebuggerController::DeactivateTracepoint(DebuggerTracepointType type)
         _ASSERTE(*counter > 0);
         VolatileStoreWithoutBarrier(counter, *counter - 1);
         m_tracepoints[type] = false;
+        m_tracepointFPs[type] = LEAF_MOST_FRAME;
         LOG((LF_CORDB, LL_INFO10000, "DC::DeactivateTracepoint: %p disabled %s\n",
             this,
             DebuggerTracepointHelpers::ToString(type)));
     }
+}
+
+// Mirrors the frame affinity check MatchPatch applies to frame patches.
+bool DebuggerController::MatchTracepointFrame(DebuggerTracepointType type, Thread *thread)
+{
+    CONTRACTL
+    {
+        THROWS;
+        GC_NOTRIGGER;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    FramePointer fp = m_tracepointFPs[type];
+    if (fp == LEAF_MOST_FRAME)
+    {
+        return true;
+    }
+
+    DebuggerControllerPatch patch = {};
+    patch.trace.InitForTracepoint(type);
+
+    StackTraceTicket ticket(&patch);
+    ControllerStackInfo info;
+    info.GetStackInfo(ticket, thread, LEAF_MOST_FRAME, NULL);
+
+    while (info.HasReturnFrame() && IsCloserToLeaf(info.GetReturnFrame().fp, fp))
+    {
+        FrameInfo &returnFrame = info.GetReturnFrame();
+
+        // Unoptimized code can leave runtime helper frames between the producer and the subscribed frame.
+        bool isHelperFrame = returnFrame.HasMethodFrame() &&
+            ((returnFrame.md->IsILStub() && !returnFrame.md->AsDynamicMethodDesc()->IsMulticastStub()) ||
+             returnFrame.md->GetMethodTable() == CoreLibBinder::GetClassIfExist(CLASS__STUBHELPERS));
+        if (!isHelperFrame)
+        {
+            LOG((LF_CORDB, LL_INFO10000, "DC::MatchTracepointFrame: controller=%p %s frame not matched (current=%p, expected=%p)\n",
+                this,
+                DebuggerTracepointHelpers::ToString(type),
+                returnFrame.fp.GetSPValue(),
+                fp.GetSPValue()));
+
+            return false;
+        }
+
+        info.GetStackInfo(ticket, thread, returnFrame.fp, NULL);
+    }
+
+    return true;
 }
 
 void DebuggerController::DispatchTracepoint(DebuggerTracepointArgs *args)
@@ -4384,15 +4454,18 @@ void DebuggerController::DispatchTracepoint(DebuggerTracepointArgs *args)
         {
             if ((p->GetThread() == NULL) || (p->GetThread() == pThread))
             {
-                LOG((LF_CORDB, LL_INFO10000, "DC::DispatchTracepoint: %s controller=%p thread=%p delivered\n",
-                    DebuggerTracepointHelpers::ToString(args->type),
-                    p,
-                    pThread));
-
                 bool failed = false;
                 EX_TRY
                 {
-                    p->TriggerTracepoint(args);
+                    if (p->MatchTracepointFrame(args->type, pThread))
+                    {
+                        LOG((LF_CORDB, LL_INFO10000, "DC::DispatchTracepoint: %s controller=%p thread=%p delivered\n",
+                            DebuggerTracepointHelpers::ToString(args->type),
+                            p,
+                            pThread));
+
+                        p->TriggerTracepoint(args);
+                    }
                 }
                 EX_CATCH
                 {
@@ -8445,6 +8518,7 @@ void DebuggerStepper::TriggerTracepoint(DebuggerTracepointArgs *args)
     bool terminalMulticastTracepoint = false;
     if (args->type == DEBUGGER_TRACEPOINT_MULTICAST_DELEGATE)
     {
+        GCX_ASSERT_COOP();
         DebuggerTracepointArgsT2<DELEGATEREF, INT32> *multicastArgs =
             static_cast<DebuggerTracepointArgsT2<DELEGATEREF, INT32> *>(args);
         terminalMulticastTracepoint = multicastArgs->arg2 == multicastArgs->arg1->GetExtraData();
@@ -8487,7 +8561,11 @@ void DebuggerStepper::TriggerTracepoint(DebuggerTracepointArgs *args)
     EnableTraceCall(fp);
     EnableUnwind(fp);
 
-    m_reason = STEP_NORMAL;
+    // A terminal multicast tracepoint leaves the finished stub, so keep TrapStepOut's reason.
+    if (!terminalMulticastTracepoint)
+    {
+        m_reason = STEP_NORMAL;
+    }
 }
 
 // Prepare for sending an event.

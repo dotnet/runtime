@@ -1943,7 +1943,7 @@ static PCODE PreStubWorker_Preemptive(
         if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
         {
             DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PRE_STUB, pbRetVal);
-            g_pDebugger->DispatchTracepoint(&args);
+            g_pDebugInterface->DispatchTracepoint(&args);
         }
 #endif // DEBUGGING_SUPPORTED
     }
@@ -2074,7 +2074,7 @@ extern "C" PCODE STDCALL PreStubWorker(TransitionBlock* pTransitionBlock, Method
             if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
             {
                 DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PRE_STUB, pbRetVal);
-                g_pDebugger->DispatchTracepoint(&args);
+                g_pDebugInterface->DispatchTracepoint(&args);
             }
 #endif // DEBUGGING_SUPPORTED
         }
@@ -3371,7 +3371,7 @@ EXTERN_C PCODE STDCALL ExternalMethodFixupWorker(
     if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_EXTERNAL_METHOD_FIXUP))
     {
         DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_EXTERNAL_METHOD_FIXUP, pCode);
-        g_pDebugger->DispatchTracepoint(&args);
+        g_pDebugInterface->DispatchTracepoint(&args);
     }
 #endif // DEBUGGING_SUPPORTED
     // Ready to return

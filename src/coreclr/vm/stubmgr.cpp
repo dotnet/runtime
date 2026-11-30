@@ -1081,6 +1081,9 @@ BOOL PrecodeStubManager::CheckIsStub_Internal(PCODE stubStartAddress)
 #ifdef HAS_THISPTR_RETBUF_PRECODE
             case PRECODE_THISPTR_RETBUF:
 #endif // HAS_THISPTR_RETBUF_PRECODE
+#ifdef FEATURE_INTERPRETER
+            case PRECODE_INTERPRETER:
+#endif // FEATURE_INTERPRETER
                 return TRUE;
             default:
                 return FALSE;
@@ -1155,6 +1158,19 @@ BOOL PrecodeStubManager::DoTraceStub(PCODE stubStartAddress,
         case PRECODE_THISPTR_RETBUF:
             break;
 #endif // HAS_THISPTR_RETBUF_PRECODE
+
+#ifdef FEATURE_INTERPRETER
+        case PRECODE_INTERPRETER:
+#ifndef DACCESS_COMPILE
+            // Bind to the interpreted method rather than patching the precode.
+            trace->InitForUnjittedMethod(pPrecode->GetMethodDesc());
+            LOG_TRACE_DESTINATION(trace, stubStartAddress, "PrecodeStubManager::DoTraceStub - interpreter");
+            return TRUE;
+#else
+            // The bytecode already exists, so DAC would wait for a compilation notification that never arrives.
+            return FALSE;
+#endif // !DACCESS_COMPILE
+#endif // FEATURE_INTERPRETER
 
         default:
             _ASSERTE_IMPL(!"DoTraceStub: Unexpected precode type");
@@ -1994,6 +2010,11 @@ BOOL PInvokeStubManager::DoTraceStub(PCODE stubStartAddress,
     else
 #endif // TARGET_UNIX && HAS_PINVOKE_IMPORT_PRECODE
     {
+        // Note: The PInvoke target may not yet be resolved if it uses lazy binding
+        // (PRECODE_PINVOKE_IMPORT). In that case, GetPInvokeTarget() returns the
+        // precode address. There is a narrow race where the target gets resolved
+        // between this read and the debugger setting a breakpoint, but this is
+        // low priority to address.
         trace->InitForUnmanaged(target);
     }
 

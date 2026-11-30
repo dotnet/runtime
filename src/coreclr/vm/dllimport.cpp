@@ -39,7 +39,7 @@
 #include "pinvokeoverride.h"
 #include "nativelibrary.h"
 #include "interoplibinterface.h"
-#include "../debug/ee/debugger.h"
+#include "dbginterface.h"
 
 #include <formattype.h>
 #include "../md/compiler/custattr.h"
@@ -6206,7 +6206,7 @@ EXTERN_C void* PInvokeImportWorker(PInvokeMethodDesc* pMD)
     if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PINVOKE_IMPORT))
     {
         DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PINVOKE_IMPORT, (PCODE)pMD->GetPInvokeTarget());
-        g_pDebugger->DispatchTracepoint(&args);
+        g_pDebugInterface->DispatchTracepoint(&args);
     }
 #endif // DEBUGGING_SUPPORTED
 

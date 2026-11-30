@@ -706,7 +706,7 @@ extern "C" void QCALLTYPE StubHelpers_MulticastDebuggerTraceHelper(QCall::Object
     {
         DebuggerTracepointArgsT2<DELEGATEREF, INT32> args(
             DEBUGGER_TRACEPOINT_MULTICAST_DELEGATE, (DELEGATEREF)element.Get(), count);
-        g_pDebugger->DispatchTracepoint(&args);
+        g_pDebugInterface->DispatchTracepoint(&args);
     }
 #endif // DEBUGGING_SUPPORTED
 
