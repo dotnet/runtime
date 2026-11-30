@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
 
@@ -268,16 +269,31 @@ namespace System.Diagnostics.Tests
 
         private const string LongPathExecutableName = "LongPathCmd.exe";
 
+        private static readonly Lazy<bool> s_areLongPathsEnabled = new(() =>
+        {
+            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\FileSystem");
+            return key?.GetValue("LongPathsEnabled") is int value && value != 0;
+        });
+
+        private static bool AreLongPathsEnabled => s_areLongPathsEnabled.Value;
+
+        private static bool AreLongPathsEnabledAndRemoteExecutorSupported => AreLongPathsEnabled && RemoteExecutor.IsSupported;
+
         private static string GetRelativeLongDirectoryPath()
             => Path.Combine(new string('a', 100), new string('b', 100), new string('c', 100));
+
+        private static string CopyCmdTo(string executablePath)
+        {
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), executablePath);
+            return executablePath;
+        }
 
         private string CreateExecutableInLongDirectory()
         {
             string longDirectory = Path.Combine(TestDirectory, GetRelativeLongDirectoryPath());
             Directory.CreateDirectory(longDirectory);
 
-            string executablePath = Path.Combine(longDirectory, LongPathExecutableName);
-            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), executablePath);
+            string executablePath = CopyCmdTo(Path.Combine(longDirectory, LongPathExecutableName));
 
             Assert.True(executablePath.Length > Interop.Kernel32.MAX_PATH);
             return executablePath;
@@ -287,18 +303,40 @@ namespace System.Diagnostics.Tests
         {
             const int ExpectedExitCode = 42;
 
-            using Process process = Process.Start(new ProcessStartInfo(fileName, $"/c exit /b {ExpectedExitCode}") { UseShellExecute = false });
+            using Process process = Process.Start(new ProcessStartInfo(fileName, $"/d /c exit /b {ExpectedExitCode}") { UseShellExecute = false });
             Assert.True(process.WaitForExit(WaitInMS));
             Assert.Equal(ExpectedExitCode, process.ExitCode);
         }
 
-        [Fact]
+        [ConditionalFact(typeof(ProcessTests), nameof(AreLongPathsEnabled))]
         public void Start_FullyQualifiedLongPath()
         {
             StartAndAssertExitCode(CreateExecutableInLongDirectory());
         }
 
-        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [ConditionalFact(typeof(ProcessTests), nameof(AreLongPathsEnabled))]
+        public void Start_FullyQualifiedPathOfMaxPathLength()
+        {
+            const string Extension = ".exe";
+            string fileName = new string('a', Interop.Kernel32.MAX_PATH - TestDirectory.Length - 1 - Extension.Length) + Extension;
+            string executablePath = CopyCmdTo(Path.Combine(TestDirectory, fileName));
+            Assert.Equal(Interop.Kernel32.MAX_PATH, executablePath.Length);
+
+            StartAndAssertExitCode(executablePath);
+        }
+
+        [Fact]
+        public void Start_QuotedFileNameWithLongArguments()
+        {
+            // Legacy callers can embed arguments in a quoted FileName; Windows must keep parsing the executable out of it.
+            string fileName = $"\"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /d /c \"exit /b 42{new string(' ', Interop.Kernel32.MAX_PATH)}\"";
+
+            using Process process = Process.Start(new ProcessStartInfo(fileName) { UseShellExecute = false });
+            Assert.True(process.WaitForExit(WaitInMS));
+            Assert.Equal(42, process.ExitCode);
+        }
+
+        [ConditionalFact(typeof(ProcessTests), nameof(AreLongPathsEnabledAndRemoteExecutorSupported))]
         public void Start_RelativeLongPath()
         {
             CreateExecutableInLongDirectory();

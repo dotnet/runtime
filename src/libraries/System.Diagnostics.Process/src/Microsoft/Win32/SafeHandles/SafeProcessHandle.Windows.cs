@@ -212,7 +212,8 @@ namespace Microsoft.Win32.SafeHandles
             ValueStringBuilder commandLine = new(stackalloc char[256]);
             ProcessUtils.BuildCommandLine(startInfo, ref commandLine);
             ReadOnlySpan<char> fileName = startInfo.FileName.AsSpan().Trim().Trim('"');
-            string? applicationName = fileName.Length > Interop.Kernel32.MAX_PATH ? fileName.ToString() : null;
+            // MAX_PATH includes the null terminator. A FileName with inner quotes may contain arguments, so let Windows parse it.
+            string? applicationName = fileName.Length >= Interop.Kernel32.MAX_PATH && !fileName.Contains('"') ? fileName.ToString() : null;
 
             Interop.Kernel32.STARTUPINFOEX startupInfoEx = default;
             Interop.Kernel32.PROCESS_INFORMATION processInfo = default;
@@ -375,7 +376,7 @@ namespace Microsoft.Win32.SafeHandles
                                 startInfo.Domain,
                                 (passwordPtr != IntPtr.Zero) ? passwordPtr : (IntPtr)passwordInClearTextPtr,
                                 logonFlags,
-                                applicationName,     // null unless FileName is longer than MAX_PATH
+                                applicationName,     // null unless FileName is too long for lpCommandLine
                                 commandLinePtr,
                                 creationFlags,
                                 environmentBlockPtr,
@@ -400,7 +401,7 @@ namespace Microsoft.Win32.SafeHandles
                     fixed (char* commandLinePtr = &commandLine.GetPinnableReference())
                     {
                         retVal = Interop.Kernel32.CreateProcess(
-                            applicationName,     // null unless FileName is longer than MAX_PATH
+                            applicationName,     // null unless FileName is too long for lpCommandLine
                             commandLinePtr,      // pointer to the command line string
                             ref unused_SecAttrs, // address to process security attributes, we don't need to inherit the handle
                             ref unused_SecAttrs, // address to thread security attributes.
