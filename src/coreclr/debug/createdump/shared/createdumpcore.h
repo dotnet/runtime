@@ -108,6 +108,7 @@ typedef struct
     enum AppModelType AppModel;
     bool CreateDump;
     bool CrashReport;
+    bool TrimSharedCache;
     int Pid;
     int CrashThread;
     int Signal;

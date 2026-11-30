@@ -28,6 +28,10 @@ private:
     uint64_t m_contractDescriptorAddress;           // address of the runtime contract descriptor
 #ifdef __APPLE__
     std::set<MemoryRegion> m_allMemoryRegions;      // all memory regions on MacOS
+    bool m_trimSharedCache;                         // leave the read-only dyld shared cache regions out of a full dump
+    uint64_t m_sharedCacheStart;                    // dyld shared cache address range when trimming
+    uint64_t m_sharedCacheEnd;
+    std::string m_dyldPath;                         // path of the dyld module
 #endif
     std::vector<ThreadInfo*> m_threads;             // threads found and suspended
     std::set<ModuleRegion> m_moduleMappings;        // module memory mappings
@@ -104,6 +108,8 @@ public:
 private:
 #ifdef __APPLE__
     bool EnumerateMemoryRegions();
+    void FindSharedCacheRange(uint64_t dyldInfoAddress);
+    bool IsTrimmedSharedCacheRegion(const MemoryRegion& region) const;
     bool InitializeOtherMappings();
     void VisitModule(MachOModule& module);
     void VisitSegment(MachOModule& module, const segment_command_64& segment);

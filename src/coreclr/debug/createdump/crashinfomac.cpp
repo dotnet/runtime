@@ -178,8 +178,91 @@ CrashInfo::EnumerateMemoryRegions()
         return false;
     }
 
+    if (m_trimSharedCache)
+    {
+        FindSharedCacheRange(dyld_info.all_image_info_addr);
+    }
+
     TRACE("EnumerateMemoryRegions: cbAllMemoryRegions %06llx native cbModuleMappings %06llx\n", cbAllMemoryRegions / PAGE_SIZE, m_cbModuleMappings / PAGE_SIZE);
     return true;
+}
+
+//
+// Find the address range of the dyld shared cache. The shared region is a run of adjacent top-level
+// map entries: nested submaps holding the shared mappings, with the task's private copies of the
+// cache's data mappings between them. The range is bounded by the first and last submaps of the
+// run that contains the cache's base address.
+//
+void
+CrashInfo::FindSharedCacheRange(uint64_t dyldInfoAddress)
+{
+    dyld_all_image_infos dyldInfo;
+    size_t read = 0;
+    if (!ReadProcessMemory(dyldInfoAddress, &dyldInfo, sizeof(dyldInfo), &read) || read != sizeof(dyldInfo) ||
+        dyldInfo.version < 15 || dyldInfo.sharedCacheBaseAddress == 0)
+    {
+        printf_status("Could not find the dyld shared cache; it will not be trimmed from the dump\n");
+        return;
+    }
+    uint64_t sharedCacheBase = dyldInfo.sharedCacheBaseAddress;
+
+    mach_vm_address_t address = 0;
+    uint64_t previousEnd = 0;
+    uint64_t runStart = 0;
+    uint64_t runEnd = 0;
+    while (address < MACH_VM_MAX_ADDRESS)
+    {
+        vm_region_submap_info_data_64_t info;
+        mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
+        mach_vm_size_t size = 0;
+        natural_t depth = 0;
+        if (::mach_vm_region_recurse(Task(), &address, &size, &depth, (vm_region_recurse_info_t)&info, &count) != KERN_SUCCESS)
+        {
+            break;
+        }
+        if (address != previousEnd)
+        {
+            if (runStart <= sharedCacheBase && sharedCacheBase < runEnd)
+            {
+                break;
+            }
+            runStart = runEnd = 0;
+        }
+        if (info.is_submap)
+        {
+            if (runEnd == 0)
+            {
+                runStart = address;
+            }
+            runEnd = address + size;
+        }
+        previousEnd = address + size;
+        address += size;
+    }
+
+    if (runStart <= sharedCacheBase && sharedCacheBase < runEnd)
+    {
+        m_sharedCacheStart = runStart;
+        m_sharedCacheEnd = runEnd;
+        TRACE("FindSharedCacheRange: base %016llx range %016llx - %016llx\n", (unsigned long long)sharedCacheBase, (unsigned long long)runStart, (unsigned long long)runEnd);
+    }
+    else
+    {
+        printf_status("Could not find the dyld shared cache region at %016llx; it will not be trimmed from the dump\n", (unsigned long long)sharedCacheBase);
+    }
+}
+
+//
+// Returns true if the region is read-only dyld shared cache memory left out of a trimmed full dump.
+// LLDB and SOS read it from the cache on the machine analyzing the dump.
+//
+bool
+CrashInfo::IsTrimmedSharedCacheRegion(const MemoryRegion& region) const
+{
+    return m_sharedCacheStart < m_sharedCacheEnd &&
+        (region.Permissions() & PF_W) == 0 &&
+        region.StartAddress() >= m_sharedCacheStart &&
+        region.EndAddress() <= m_sharedCacheEnd;
 }
 
 bool
@@ -234,8 +317,20 @@ CrashInfo::InitializeOtherMappings()
     }
     TRACE("OtherMappings: %06llx\n", cbOtherMappings / PAGE_SIZE);
 
+    // When trimming, the read-only shared cache regions are left out except for dyld's own segments:
+    // dyld runs from the shared cache on newer macOS and LLDB needs its image to find the loaded modules.
+    // Each module's header and load commands were already added to the dump when the modules were enumerated.
+    uint64_t cbTrimmed = 0;
+    size_t trimmedCount = 0;
     for (const ModuleRegion& mapping : m_moduleMappings)
     {
+        if (IsTrimmedSharedCacheRegion(mapping) && !mapping.FileNameEquals(m_dyldPath.c_str()))
+        {
+            TRACE_VERBOSE("Trimmed: %016llx - %016llx %s\n", (unsigned long long)mapping.StartAddress(), (unsigned long long)mapping.EndAddress(), mapping.FileName());
+            cbTrimmed += mapping.Size();
+            trimmedCount++;
+            continue;
+        }
         if (!m_processInfo.AddMapping(mapping))
         {
             return false;
@@ -243,10 +338,24 @@ CrashInfo::InitializeOtherMappings()
     }
     for (const MemoryRegion& mapping : m_otherMappings)
     {
+        if (IsTrimmedSharedCacheRegion(mapping))
+        {
+            if ((mapping.Permissions() & (PF_R | PF_X)) != 0)
+            {
+                TRACE_VERBOSE("Trimmed: %016llx - %016llx\n", (unsigned long long)mapping.StartAddress(), (unsigned long long)mapping.EndAddress());
+                cbTrimmed += mapping.Size();
+                trimmedCount++;
+            }
+            continue;
+        }
         if (!m_processInfo.AddMapping(mapping))
         {
             return false;
         }
+    }
+    if (m_trimSharedCache)
+    {
+        printf_status("Trimmed %zu read-only dyld shared cache regions (%" PRIu64 " MB) from the dump\n", trimmedCount, cbTrimmed / (1024 * 1024));
     }
     return true;
 }
@@ -259,6 +368,10 @@ void CrashInfo::VisitModule(MachOModule& module)
     if (*Name() == '\0' && module.Header().filetype == MH_EXECUTE)
     {
         m_processInfo.SetName(GetFileName(module.Name()).c_str());
+    }
+    if (module.Header().filetype == MH_DYLINKER)
+    {
+        m_dyldPath = module.Name();
     }
     // Save the runtime module path
     if (m_coreclrPath.empty())
