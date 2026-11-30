@@ -1831,7 +1831,8 @@ namespace System.IO.Compression.Tests
             // (https://github.com/dotnet/runtime/issues/138223), kept verbatim so the test
             // reproduces the reported scenario. It was created by Python's zipfile: "README.txt" followed
             // by an empty "__init__.py", both marked as Deflate. The empty entry carries a 2-byte empty
-            // deflate payload.
+            // deflate payload. ZipArchive cannot produce such an archive itself, because it always writes
+            // empty entries as Stored with no data, so the bytes are embedded here instead.
             byte[] zip = Convert.FromBase64String(
                 "UEsDBBQAAAAIAAAAIVDl1F0/BQAAAAMAAAAKAAAAUkVBRE1FLnR4dMvPSQEAUEsDBBQAAAAIAAAAIVAA" +
                 "AAAAAgAAAAAAAAALAAAAX19pbml0X18ucHkDAFBLAQIUAxQAAAAIAAAAIVDl1F0/BQAAAAMAAAAKAAAA" +
