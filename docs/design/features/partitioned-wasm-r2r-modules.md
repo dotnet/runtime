@@ -36,6 +36,9 @@ activated, the runtime can run fixups and enable executing R2R code for individu
 
 Metadata and activation status of auxiliary modules are stored in the AuxiliaryModuleMetadata section in the primary module.
 
+The primary and auxiliary Wasm modules each end with `producers` and `build_id` custom sections.
+Each build ID is the SHA-256 hash of that module before these two sections are appended.
+
 ## Method Activation Flow
 
 > [!NOTE]
