@@ -43,15 +43,6 @@ namespace System.Runtime
         internal static extern bool RhIsPromoted(object obj);
 
         [LibraryImport(RuntimeLibrary)]
-        internal static unsafe partial IntPtr RhRegisterFrozenSegment(void* pSegmentStart, nuint allocSize, nuint commitSize, nuint reservedSize);
-
-        [LibraryImport(RuntimeLibrary)]
-        internal static unsafe partial void RhUpdateFrozenSegment(IntPtr seg, void* allocated, void* committed);
-
-        [LibraryImport(RuntimeLibrary)]
-        internal static partial void RhUnregisterFrozenSegment(IntPtr pSegmentHandle);
-
-        [LibraryImport(RuntimeLibrary)]
         internal static unsafe partial void RhAllocateNewArray(MethodTable* pArrayEEType, uint numElements, uint flags, void* pResult);
 
         [LibraryImport(RuntimeLibrary)]

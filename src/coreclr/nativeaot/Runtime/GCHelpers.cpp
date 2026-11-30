@@ -440,7 +440,7 @@ EXTERN_C void QCALLTYPE GC_EnumerateConfigurationValues(void* configurationConte
 GCHeapHardLimitInfo g_gcHeapHardLimitInfo;
 bool g_gcHeapHardLimitInfoSpecified = false;
 
-EXTERN_C int QCALLTYPE GC_RefreshMemoryLimitCore(GCHeapHardLimitInfo heapHardLimitInfo)
+EXTERN_C int QCALLTYPE GC_RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo)
 {
     IGCHeap* pHeap = GCHeapUtilities::GetGCHeap();
     g_gcHeapHardLimitInfo = heapHardLimitInfo;
@@ -744,7 +744,7 @@ FCIMPL1(void, GCFrameRegistration_UnregisterForGCReporting, GCFrameRegistration*
 }
 FCIMPLEND
 
-EXTERN_C void* QCALLTYPE RhRegisterFrozenSegment(void* pSection, size_t allocSize, size_t commitSize, size_t reservedSize)
+EXTERN_C void* QCALLTYPE GC_RegisterFrozenSegment(void* pSection, size_t allocSize, size_t commitSize, size_t reservedSize)
 {
     ASSERT(allocSize <= commitSize);
     ASSERT(commitSize <= reservedSize);
@@ -760,14 +760,14 @@ EXTERN_C void* QCALLTYPE RhRegisterFrozenSegment(void* pSection, size_t allocSiz
     return GCHeapUtilities::GetGCHeap()->RegisterFrozenSegment(&seginfo);
 }
 
-EXTERN_C void QCALLTYPE RhUpdateFrozenSegment(void* pSegmentHandle, uint8_t* allocated, uint8_t* committed)
+EXTERN_C void QCALLTYPE GC_UpdateFrozenSegment(void* pSegmentHandle, uint8_t* allocated, uint8_t* committed)
 {
     ASSERT(allocated <= committed);
 
     GCHeapUtilities::GetGCHeap()->UpdateFrozenSegment((segment_handle)pSegmentHandle, allocated, committed);
 }
 
-EXTERN_C void QCALLTYPE RhUnregisterFrozenSegment(void* pSegmentHandle)
+EXTERN_C void QCALLTYPE GC_UnregisterFrozenSegment(void* pSegmentHandle)
 {
     GCHeapUtilities::GetGCHeap()->UnregisterFrozenSegment((segment_handle)pSegmentHandle);
 }

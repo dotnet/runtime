@@ -22,12 +22,6 @@ namespace System.Runtime
     {
         internal const string RuntimeLibrary = "*";
 
-        [DllImport(RuntimeLibrary)]
-        internal static extern unsafe IntPtr RhRegisterFrozenSegment(void* pSegmentStart, nuint allocSize, nuint commitSize, nuint reservedSize);
-
-        [DllImport(RuntimeLibrary)]
-        internal static extern unsafe void RhUpdateFrozenSegment(IntPtr seg, void* allocated, void* committed);
-
         [RuntimeImport(EntryPoint = "RhpGetModuleSection")]
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         private static extern IntPtr RhGetModuleSection(ref TypeManagerHandle module, ReadyToRunSectionType section, out int length);

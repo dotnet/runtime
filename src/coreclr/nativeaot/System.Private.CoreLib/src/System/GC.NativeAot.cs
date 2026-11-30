@@ -686,14 +686,23 @@ namespace System
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetTotalMemory")]
         private static partial long GetTotalMemory();
 
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RegisterFrozenSegment")]
+        internal static unsafe partial IntPtr RegisterFrozenSegment(void* pSegmentStart, nuint allocSize, nuint commitSize, nuint reservedSize);
+
         private static unsafe IntPtr _RegisterFrozenSegment(IntPtr sectionAddress, IntPtr sectionSize)
         {
-            return RuntimeImports.RhRegisterFrozenSegment((void*)sectionAddress, (nuint)sectionSize, (nuint)sectionSize, (nuint)sectionSize);
+            return RegisterFrozenSegment((void*)sectionAddress, (nuint)sectionSize, (nuint)sectionSize, (nuint)sectionSize);
         }
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_UpdateFrozenSegment")]
+        internal static unsafe partial void UpdateFrozenSegment(IntPtr seg, void* allocated, void* committed);
+
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_UnregisterFrozenSegment")]
+        internal static partial void UnregisterFrozenSegment(IntPtr segmentHandle);
 
         private static void _UnregisterFrozenSegment(IntPtr segmentHandle)
         {
-            RuntimeImports.RhUnregisterFrozenSegment(segmentHandle);
+            UnregisterFrozenSegment(segmentHandle);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -846,7 +855,7 @@ namespace System
                 HeapHardLimitLOHPercent = heapHardLimitLOHPercent,
                 HeapHardLimitPOHPercent = heapHardLimitPOHPercent,
             };
-            RefreshMemoryStatus status = (RefreshMemoryStatus)RefreshMemoryLimitCore(heapHardLimitInfo);
+            RefreshMemoryStatus status = (RefreshMemoryStatus)_RefreshMemoryLimit(heapHardLimitInfo);
             switch (status)
             {
                 case RefreshMemoryStatus.HardLimitTooLow:
@@ -869,8 +878,8 @@ namespace System
             internal ulong HeapHardLimitPOHPercent;
         }
 
-        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RefreshMemoryLimitCore")]
-        private static partial int RefreshMemoryLimitCore(GCHeapHardLimitInfo heapHardLimitInfo);
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RefreshMemoryLimit")]
+        private static partial int _RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo);
 
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetGenerationBudget")]
         internal static partial long GetGenerationBudget(int generation);

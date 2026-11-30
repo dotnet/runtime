@@ -18,6 +18,9 @@ namespace System
         [DllImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_Collect")]
         internal static extern void CollectCore(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
 
+        [DllImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RegisterFrozenSegment")]
+        internal static extern unsafe IntPtr RegisterFrozenSegment(void* pSegmentStart, nuint allocSize, nuint commitSize, nuint reservedSize);
+
         // Fetch next object which needs finalization or return null if we've reached the end of the list.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern object GetNextFinalizableObject();

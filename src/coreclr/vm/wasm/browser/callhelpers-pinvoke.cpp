@@ -458,27 +458,16 @@ extern "C" {
     void RuntimeHelper_GCHandle_SetTarget (uintptr_t, void *, void *, uintptr_t) __asm__("GCHandle_SetTarget");
     void * RuntimeHelper_GCHandle_TryAlloc (uintptr_t, void *, int32_t, uintptr_t) __asm__("GCHandle_TryAlloc");
     int32_t RuntimeHelper_GCHandle_TryFree (uintptr_t, void *, uintptr_t) __asm__("GCHandle_TryFree");
-    void RuntimeHelper_GCInterface_AllocateNewArray (void *, int32_t, int32_t, void *, void *) __asm__("GCInterface_AllocateNewArray");
-    void RuntimeHelper_GCInterface_Collect (int32_t, int32_t, uint32_t, void *) __asm__("GCInterface_Collect");
-    int32_t RuntimeHelper_GCInterface_EnableNoGCRegionCallback (void *, int64_t, void *) __asm__("GCInterface_EnableNoGCRegionCallback");
-    int32_t RuntimeHelper_GCInterface_EndNoGCRegion (void *) __asm__("GCInterface_EndNoGCRegion");
-    void RuntimeHelper_GCInterface_EnumerateConfigurationValues (void *, void *, void *) __asm__("GCInterface_EnumerateConfigurationValues");
-    void * RuntimeHelper_GCInterface_GetNextFinalizableObject (void *, void *) __asm__("GCInterface_GetNextFinalizableObject");
-    int64_t RuntimeHelper_GCInterface_GetTotalAllocatedBytesPrecise (void *) __asm__("GCInterface_GetTotalAllocatedBytesPrecise");
-    int64_t RuntimeHelper_GCInterface_GetTotalMemory (void *) __asm__("GCInterface_GetTotalMemory");
-    void RuntimeHelper_GCInterface_ReRegisterForFinalize (void *, void *) __asm__("GCInterface_ReRegisterForFinalize");
-    int32_t RuntimeHelper_GCInterface_RefreshMemoryLimit (void *, void *) __asm__("GCInterface_RefreshMemoryLimit");
-    void * RuntimeHelper_GCInterface_RegisterFrozenSegment (void *, void *, void *) __asm__("GCInterface_RegisterFrozenSegment");
-    int32_t RuntimeHelper_GCInterface_StartNoGCRegion (int64_t, int32_t, int64_t, int32_t, void *) __asm__("GCInterface_StartNoGCRegion");
-    void RuntimeHelper_GCInterface_UnregisterFrozenSegment (void *, void *) __asm__("GCInterface_UnregisterFrozenSegment");
-    int32_t RuntimeHelper_GCInterface_WaitForFullGCApproach (int32_t, void *) __asm__("GCInterface_WaitForFullGCApproach");
-    int32_t RuntimeHelper_GCInterface_WaitForFullGCComplete (int32_t, void *) __asm__("GCInterface_WaitForFullGCComplete");
-    void RuntimeHelper_GCInterface_WaitForPendingFinalizers (void *) __asm__("GCInterface_WaitForPendingFinalizers");
     int32_t RuntimeHelper_GCSettings_GetGCLatencyMode (uintptr_t, uintptr_t) __asm__("GCSettings_GetGCLatencyMode");
     int32_t RuntimeHelper_GCSettings_GetLOHCompactionMode (uintptr_t, uintptr_t) __asm__("GCSettings_GetLOHCompactionMode");
     int32_t RuntimeHelper_GCSettings_SetGCLatencyMode (uintptr_t, int32_t, uintptr_t) __asm__("GCSettings_SetGCLatencyMode");
     void RuntimeHelper_GCSettings_SetLOHCompactionMode (uintptr_t, int32_t, uintptr_t) __asm__("GCSettings_SetLOHCompactionMode");
     int32_t RuntimeHelper_GCSettings_get_IsServerGC (uintptr_t, uintptr_t) __asm__("GCSettings_get_IsServerGC");
+    void RuntimeHelper_GC_AllocateNewArray (void *, int32_t, int32_t, void *, void *) __asm__("GC_AllocateNewArray");
+    void RuntimeHelper_GC_Collect (int32_t, int32_t, uint32_t, void *) __asm__("GC_Collect");
+    int32_t RuntimeHelper_GC_EnableNoGCRegionCallback (void *, int64_t, void *) __asm__("GC_EnableNoGCRegionCallback");
+    int32_t RuntimeHelper_GC_EndNoGCRegion (void *) __asm__("GC_EndNoGCRegion");
+    void RuntimeHelper_GC_EnumerateConfigurationValues (void *, void *, void *) __asm__("GC_EnumerateConfigurationValues");
     int64_t RuntimeHelper_GC_GetAllocatedBytesForCurrentThread (uintptr_t, uintptr_t) __asm__("GC_GetAllocatedBytesForCurrentThread");
     int64_t RuntimeHelper_GC_GetCurrentObjSize (uintptr_t, uintptr_t) __asm__("GC_GetCurrentObjSize");
     int64_t RuntimeHelper_GC_GetGCNow (uintptr_t, uintptr_t) __asm__("GC_GetGCNow");
@@ -486,13 +475,24 @@ extern "C" {
     int64_t RuntimeHelper_GC_GetLastGCStartTime (uintptr_t, uintptr_t) __asm__("GC_GetLastGCStartTime");
     int32_t RuntimeHelper_GC_GetMaxGeneration (uintptr_t, uintptr_t) __asm__("GC_GetMaxGeneration");
     void RuntimeHelper_GC_GetMemoryInfo (uintptr_t, void *, int32_t, uintptr_t) __asm__("GC_GetMemoryInfo");
+    void * RuntimeHelper_GC_GetNextFinalizableObject (void *, void *) __asm__("GC_GetNextFinalizableObject");
     int32_t RuntimeHelper_GC_GetObjectGeneration (uintptr_t, void *, uintptr_t) __asm__("GC_GetObjectGeneration");
     uint64_t RuntimeHelper_GC_GetSegmentSize (uintptr_t, uintptr_t) __asm__("GC_GetSegmentSize");
     int64_t RuntimeHelper_GC_GetTotalAllocatedBytesApproximate (uintptr_t, uintptr_t) __asm__("GC_GetTotalAllocatedBytesApproximate");
+    int64_t RuntimeHelper_GC_GetTotalAllocatedBytesPrecise (void *) __asm__("GC_GetTotalAllocatedBytesPrecise");
+    int64_t RuntimeHelper_GC_GetTotalMemory (void *) __asm__("GC_GetTotalMemory");
     int64_t RuntimeHelper_GC_GetTotalPauseDurationTicks (uintptr_t, uintptr_t) __asm__("GC_GetTotalPauseDurationTicks");
+    void RuntimeHelper_GC_ReRegisterForFinalize (void *, void *) __asm__("GC_ReRegisterForFinalize");
+    int32_t RuntimeHelper_GC_RefreshMemoryLimit (void *, void *) __asm__("GC_RefreshMemoryLimit");
+    void * RuntimeHelper_GC_RegisterFrozenSegment (void *, void *, void *) __asm__("GC_RegisterFrozenSegment");
+    int32_t RuntimeHelper_GC_StartNoGCRegion (int64_t, int32_t, int64_t, int32_t, void *) __asm__("GC_StartNoGCRegion");
     void RuntimeHelper_GC_SuppressFinalizeInternal (uintptr_t, void *, uintptr_t) __asm__("GC_SuppressFinalizeInternal");
     int32_t RuntimeHelper_GC_TryCancelFullGCNotification (uintptr_t, uintptr_t) __asm__("GC_TryCancelFullGCNotification");
     int32_t RuntimeHelper_GC_TryRegisterForFullGCNotification (uintptr_t, int32_t, int32_t, uintptr_t) __asm__("GC_TryRegisterForFullGCNotification");
+    void RuntimeHelper_GC_UnregisterFrozenSegment (void *, void *) __asm__("GC_UnregisterFrozenSegment");
+    int32_t RuntimeHelper_GC_WaitForFullGCApproach (int32_t, void *) __asm__("GC_WaitForFullGCApproach");
+    int32_t RuntimeHelper_GC_WaitForFullGCComplete (int32_t, void *) __asm__("GC_WaitForFullGCComplete");
+    void RuntimeHelper_GC_WaitForPendingFinalizers (void *) __asm__("GC_WaitForPendingFinalizers");
     int32_t RuntimeHelper_GC__CollectionCount (uintptr_t, int32_t, int32_t, uintptr_t) __asm__("GC__CollectionCount");
     void * RuntimeHelper_GenericHandleWorker (void *, void *, void *, uint32_t, void *, void *) __asm__("GenericHandleWorker");
     void * RuntimeHelper_GetCurrentExInfo () __asm__("GetCurrentExInfo");
@@ -964,27 +964,16 @@ static const Entry s_RuntimeHelpers[] = {
     { "GCHandle_SetTarget", (void*)&RuntimeHelper_GCHandle_SetTarget },
     { "GCHandle_TryAlloc", (void*)&RuntimeHelper_GCHandle_TryAlloc },
     { "GCHandle_TryFree", (void*)&RuntimeHelper_GCHandle_TryFree },
-    { "GCInterface_AllocateNewArray", (void*)&RuntimeHelper_GCInterface_AllocateNewArray },
-    { "GCInterface_Collect", (void*)&RuntimeHelper_GCInterface_Collect },
-    { "GCInterface_EnableNoGCRegionCallback", (void*)&RuntimeHelper_GCInterface_EnableNoGCRegionCallback },
-    { "GCInterface_EndNoGCRegion", (void*)&RuntimeHelper_GCInterface_EndNoGCRegion },
-    { "GCInterface_EnumerateConfigurationValues", (void*)&RuntimeHelper_GCInterface_EnumerateConfigurationValues },
-    { "GCInterface_GetNextFinalizableObject", (void*)&RuntimeHelper_GCInterface_GetNextFinalizableObject },
-    { "GCInterface_GetTotalAllocatedBytesPrecise", (void*)&RuntimeHelper_GCInterface_GetTotalAllocatedBytesPrecise },
-    { "GCInterface_GetTotalMemory", (void*)&RuntimeHelper_GCInterface_GetTotalMemory },
-    { "GCInterface_ReRegisterForFinalize", (void*)&RuntimeHelper_GCInterface_ReRegisterForFinalize },
-    { "GCInterface_RefreshMemoryLimit", (void*)&RuntimeHelper_GCInterface_RefreshMemoryLimit },
-    { "GCInterface_RegisterFrozenSegment", (void*)&RuntimeHelper_GCInterface_RegisterFrozenSegment },
-    { "GCInterface_StartNoGCRegion", (void*)&RuntimeHelper_GCInterface_StartNoGCRegion },
-    { "GCInterface_UnregisterFrozenSegment", (void*)&RuntimeHelper_GCInterface_UnregisterFrozenSegment },
-    { "GCInterface_WaitForFullGCApproach", (void*)&RuntimeHelper_GCInterface_WaitForFullGCApproach },
-    { "GCInterface_WaitForFullGCComplete", (void*)&RuntimeHelper_GCInterface_WaitForFullGCComplete },
-    { "GCInterface_WaitForPendingFinalizers", (void*)&RuntimeHelper_GCInterface_WaitForPendingFinalizers },
     { "GCSettings_GetGCLatencyMode", (void*)&RuntimeHelper_GCSettings_GetGCLatencyMode },
     { "GCSettings_GetLOHCompactionMode", (void*)&RuntimeHelper_GCSettings_GetLOHCompactionMode },
     { "GCSettings_SetGCLatencyMode", (void*)&RuntimeHelper_GCSettings_SetGCLatencyMode },
     { "GCSettings_SetLOHCompactionMode", (void*)&RuntimeHelper_GCSettings_SetLOHCompactionMode },
     { "GCSettings_get_IsServerGC", (void*)&RuntimeHelper_GCSettings_get_IsServerGC },
+    { "GC_AllocateNewArray", (void*)&RuntimeHelper_GC_AllocateNewArray },
+    { "GC_Collect", (void*)&RuntimeHelper_GC_Collect },
+    { "GC_EnableNoGCRegionCallback", (void*)&RuntimeHelper_GC_EnableNoGCRegionCallback },
+    { "GC_EndNoGCRegion", (void*)&RuntimeHelper_GC_EndNoGCRegion },
+    { "GC_EnumerateConfigurationValues", (void*)&RuntimeHelper_GC_EnumerateConfigurationValues },
     { "GC_GetAllocatedBytesForCurrentThread", (void*)&RuntimeHelper_GC_GetAllocatedBytesForCurrentThread },
     { "GC_GetCurrentObjSize", (void*)&RuntimeHelper_GC_GetCurrentObjSize },
     { "GC_GetGCNow", (void*)&RuntimeHelper_GC_GetGCNow },
@@ -992,13 +981,24 @@ static const Entry s_RuntimeHelpers[] = {
     { "GC_GetLastGCStartTime", (void*)&RuntimeHelper_GC_GetLastGCStartTime },
     { "GC_GetMaxGeneration", (void*)&RuntimeHelper_GC_GetMaxGeneration },
     { "GC_GetMemoryInfo", (void*)&RuntimeHelper_GC_GetMemoryInfo },
+    { "GC_GetNextFinalizableObject", (void*)&RuntimeHelper_GC_GetNextFinalizableObject },
     { "GC_GetObjectGeneration", (void*)&RuntimeHelper_GC_GetObjectGeneration },
     { "GC_GetSegmentSize", (void*)&RuntimeHelper_GC_GetSegmentSize },
     { "GC_GetTotalAllocatedBytesApproximate", (void*)&RuntimeHelper_GC_GetTotalAllocatedBytesApproximate },
+    { "GC_GetTotalAllocatedBytesPrecise", (void*)&RuntimeHelper_GC_GetTotalAllocatedBytesPrecise },
+    { "GC_GetTotalMemory", (void*)&RuntimeHelper_GC_GetTotalMemory },
     { "GC_GetTotalPauseDurationTicks", (void*)&RuntimeHelper_GC_GetTotalPauseDurationTicks },
+    { "GC_ReRegisterForFinalize", (void*)&RuntimeHelper_GC_ReRegisterForFinalize },
+    { "GC_RefreshMemoryLimit", (void*)&RuntimeHelper_GC_RefreshMemoryLimit },
+    { "GC_RegisterFrozenSegment", (void*)&RuntimeHelper_GC_RegisterFrozenSegment },
+    { "GC_StartNoGCRegion", (void*)&RuntimeHelper_GC_StartNoGCRegion },
     { "GC_SuppressFinalizeInternal", (void*)&RuntimeHelper_GC_SuppressFinalizeInternal },
     { "GC_TryCancelFullGCNotification", (void*)&RuntimeHelper_GC_TryCancelFullGCNotification },
     { "GC_TryRegisterForFullGCNotification", (void*)&RuntimeHelper_GC_TryRegisterForFullGCNotification },
+    { "GC_UnregisterFrozenSegment", (void*)&RuntimeHelper_GC_UnregisterFrozenSegment },
+    { "GC_WaitForFullGCApproach", (void*)&RuntimeHelper_GC_WaitForFullGCApproach },
+    { "GC_WaitForFullGCComplete", (void*)&RuntimeHelper_GC_WaitForFullGCComplete },
+    { "GC_WaitForPendingFinalizers", (void*)&RuntimeHelper_GC_WaitForPendingFinalizers },
     { "GC__CollectionCount", (void*)&RuntimeHelper_GC__CollectionCount },
     { "GenericHandleWorker", (void*)&RuntimeHelper_GenericHandleWorker },
     { "GetCurrentExInfo", (void*)&RuntimeHelper_GetCurrentExInfo },
