@@ -36,19 +36,12 @@ public partial class LibraryInitializerTests : WasmTemplateTestsBase
         );
     }
 
-    [GeneratedRegex("MONO_WASM: Failed to invoke 'onRuntimeConfigLoaded' on library initializer '../WasmBasicTestApp.[a-z0-9]+.lib.module.js': Error: Error thrown from library initializer")]
-    private static partial Regex AbortStartupOnErrorRegex { get; }
-
     [GeneratedRegex("Aborting startup, reason: Error: Failed to invoke 'onRuntimeReady' on library initializer '(\\.\\./)?WasmBasicTestApp(\\.[a-z0-9]+)?\\.lib\\.module\\.js': Error thrown from library initializer")]
     private static partial Regex AbortStartupOnErrorCoreClrRegex { get; }
 
     [Fact, TestCategory("bundler-friendly")]
     public async Task AbortStartupOnError()
     {
-        bool isCoreClr = IsCoreClrRuntime;
-        string queryParam = isCoreClr ? "throwErrorOnReady" : "throwError";
-        Regex expectedRegex = isCoreClr ? AbortStartupOnErrorCoreClrRegex : AbortStartupOnErrorRegex;
-
         Configuration config = Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "LibraryInitializerTests_AbortStartupOnError");
         PublishProject(info, config);
@@ -56,11 +49,11 @@ public partial class LibraryInitializerTests : WasmTemplateTestsBase
         BrowserRunOptions options = new(
             config,
             TestScenario: "LibraryInitializerTest",
-            BrowserQueryString: new NameValueCollection { { queryParam, "true" } },
+            BrowserQueryString: new NameValueCollection { { "throwErrorOnReady", "true" } },
             ExpectedExitCode: 1);
         RunResult result = await RunForPublishWithWebServer(options);
         Assert.True(
-            result.ConsoleOutput.Any(m => expectedRegex.IsMatch(m)),
+            result.ConsoleOutput.Any(m => AbortStartupOnErrorCoreClrRegex.IsMatch(m)),
             $"The library initializer test didn't emit expected error message.\nConsole output:\n{string.Join("\n", result.ConsoleOutput)}");
     }
 
@@ -75,7 +68,7 @@ public partial class LibraryInitializerTests : WasmTemplateTestsBase
         Assert.Contains("resources.libraryInitializers.length=1", result.TestOutput);
     }
 
-    [Fact, TestCategory("no-workload"), TestCategory("coreclr")]
+    [Fact, TestCategory("no-workload")]
     public async Task JSExportFromAssemblyProvider()
     {
         Configuration config = Configuration.Debug;
@@ -92,7 +85,7 @@ public partial class LibraryInitializerTests : WasmTemplateTestsBase
             result.TestOutput.Where(static message => message.StartsWith("lazy:", StringComparison.Ordinal)));
     }
 
-    [Theory, TestCategory("no-workload"), TestCategory("coreclr")]
+    [Theory, TestCategory("no-workload")]
     [InlineData(Configuration.Debug, "net10.0", "10.0.0")]
     [InlineData(Configuration.Release, "net10.0", "10.0.0")]
     [InlineData(Configuration.Debug, "net11.0", "11.0.0")]

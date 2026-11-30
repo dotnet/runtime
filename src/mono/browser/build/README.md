@@ -2,10 +2,9 @@
 
 This usually consists of taking the built assemblies, and related files, and generating an app bundle.
 
-Runtime discovery reads only the requested assembly's local type map, including
-its ReadyToRun map when available. It does not follow assembly-target edges or
-require unrelated lazy assemblies to have been downloaded. For trimmed publishes,
-see [rooting JSExport type maps](../../wasm/features.md#rooting-jsexport-type-maps).
+Runtime discovery starts at the requested assembly, using its ReadyToRun type
+map when available and following explicit assembly-target edges. For trimmed
+publishes, see [rooting JSExport type maps](../../wasm/features.md#rooting-jsexport-type-maps).
 
 The Browser build supplies an external linker descriptor for the native
 `BindAssemblyExports` callback. This is separate from application type-map roots:
@@ -18,9 +17,9 @@ enumerating the type map. Discovery activates the provider and publishes deferre
 functions without binding methods. The generated catalog method registers signature
 metadata through an internal unsafe-accessor bridge. JavaScript copies that metadata
 before the temporary native buffers are freed and creates marshalers on first use.
-Managed discovery forwards the catalog strings
-unchanged to JavaScript, which derives the export paths, hashes, method IDs and aliases
-using the CoreCLR interop parser. The first overload in catalog order supplies
+The generator emits each signature only in the catalog method. Managed discovery
+forwards the catalog strings unchanged to JavaScript, which parses the export
+paths and hashes and uses numeric indexes. The first overload in catalog order supplies
 the plain-name alias. Each pending invocation handle identifies the provider and
 its catalog index. CoreCLR invokes that provider's `Bind(string methodId)`
 inside the first actual managed invocation, preserving
@@ -53,7 +52,6 @@ A dotnet wasm app has some native wasm files (`dotnet.wasm`, and `dotnet.js`). H
         - dotnet.wasm is relinked with the native libraries
 2. Publish
     - dotnet.wasm is relinked with the native libraries, and updated pinvoke/icalls from the trimmed assemblies
-    - if `RunAOTCompilation=true`, then the relinking includes AOT'ed assemblies
 
 ## `Build`
 
@@ -108,9 +106,6 @@ the specified `@(WasmAssembliesToBundle)` are directly passed to
 `WasmAppBuilder`.
 	- If the project needs assembly dependencies to be resolved, then
 	set `$(WasmResolveAssembliesBeforeBuild) == true`.
-  - Should you need to run the AOT toolset, ensure `$(RunAOTCompilation) == true`
-  and set `$(WasmAOTDir)` to the directory that you want to AOT. Make sure that both
-  `@(WasmAssembliesToBundle)` and `$(WasmAOTDir)` are absolute paths.
 
 - Assemblies to be bundled with the app are set via
 `@(WasmAssembliesToBundle)` (which optionally will have dependencies
@@ -144,13 +139,11 @@ Refer to `WasmApp.targets` for more information about the properties/items used 
 
 For example, if the wasm targets are using a new task, then references to that
 need to be updated in a few places. Essentially, look for existing references
-to `MonoAOTCompiler`, or `WasmAppBuilder` in the relevant files, and duplicate
+to `WasmAppBuilder` in the relevant files, and duplicate
 them for the new task assembly.
 
 1. The task assembly dir, and its path need to be in two properties:
     ```xml
-    <MonoTargetsTasksDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsBinDir)', 'MonoTargetsTasks', 'Debug', 'net'))</MonoTargetsTasksDir>
-    <MonoTargetsTasksAssemblyPath>$([MSBuild]::NormalizePath('$(MonoTargetsTasksDir)', 'MonoTargetsTasks.dll'))</MonoTargetsTasksAssemblyPath>
     ```
 
     And this needs to be set in:
@@ -159,7 +152,7 @@ them for the new task assembly.
     - `src/mono/wasm/build/WasmApp.LocalBuild.targets`
     - `src/tests/Common/wasm-test-runner/WasmTestRunner.proj`
 
-2. The new dependency (eg. task assembly) needs to be sent to helix as a payload, see `src/libraries/sendtohelixhelp.proj`. Use `MonoAOTCompiler` as an example.
+2. The new dependency (eg. task assembly) needs to be sent to helix as a payload, see `src/libraries/sendtohelixhelp.proj`.
 
 3. Make changes similar to the one for existing dependent tasks in
    - `eng/testing/linker/trimmingTests.targets`,
