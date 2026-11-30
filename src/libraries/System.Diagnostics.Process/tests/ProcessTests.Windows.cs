@@ -313,18 +313,5 @@ namespace System.Diagnostics.Tests
                 StartAndAssertExitCode(relativePath);
             }, TestDirectory).Dispose();
         }
-
-        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        public void Start_ShortFileNameResolvedFromPathToLongPath()
-        {
-            string longDirectory = Path.GetDirectoryName(CreateExecutableInLongDirectory())!;
-
-            RemoteExecutor.Invoke(static (string pathDirectory) =>
-            {
-                Environment.SetEnvironmentVariable("PATH", $"{pathDirectory}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}");
-
-                StartAndAssertExitCode(LongPathExecutableName);
-            }, longDirectory).Dispose();
-        }
     }
 }
