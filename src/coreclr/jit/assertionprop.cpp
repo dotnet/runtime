@@ -5250,19 +5250,22 @@ bool Compiler::optAssertionIsNonNull(GenTree* op, ASSERT_VALARG_TP assertions)
     }
 
     op = op->gtEffectiveVal();
-    if (!op->OperIs(GT_LCL_VAR))
-    {
-        return false;
-    }
 
-    // If local assertion prop use lcl comparison, else use VN comparison.
+    // Global assertions are keyed on VNs, so they apply to any node. Local assertions are keyed on locals.
+    // Only walk reaching assertions for locals, to limit throughput cost.
     if (!optLocalAssertionProp)
     {
-        ValueNum vn = vnStore->VNConservativeNormalValue(op->gtVNPair);
-        return optAssertionVNIsNonNull(vn, assertions);
+        ValueNum vn = optConservativeNormalVN(op);
+        return op->OperIs(GT_LCL_VAR) ? optAssertionVNIsNonNull(vn, assertions)
+                                      : optAssertionVNIsNonNull(vn, assertions, /* budget */ 0);
     }
     else
     {
+        if (!op->OperIs(GT_LCL_VAR))
+        {
+            return false;
+        }
+
         if (BitVecOps::MayBeUninit(assertions))
         {
             return false;
