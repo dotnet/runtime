@@ -778,6 +778,62 @@ public class R2RTestSuites
         }
     }
 
+    /// <summary>
+    /// An awaited constrained call in a runtime-async method resolves to the async variant of the shared
+    /// method body. The import names that variant by its primary method's token and omits the constrained type.
+    /// </summary>
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsNotWasmTarget))]
+    public void ResolvedConstrainedAsyncCallImportsOmitConstrainedType()
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(ResolvedConstrainedAsyncCallImportsOmitConstrainedType),
+            SourceResourceNames = ["ConstrainedCalls/ResolvedConstrainedAsyncCall.cs"],
+            Features = { RuntimeAsyncFeature },
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(ResolvedConstrainedAsyncCallImportsOmitConstrainedType),
+            [
+                new(nameof(ResolvedConstrainedAsyncCallImportsOmitConstrainedType), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--codegenopt", "JitNoInline=1"],
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            SignatureFormattingOptions formatting = new();
+            bool foundAsyncDisposeAsync = false;
+            foreach (ReadyToRunImportSection section in reader.ImportSections)
+            {
+                foreach (ReadyToRunImportSection.ImportSectionEntry entry in section.Entries)
+                {
+                    if (entry.Signature is not { FixupKind: ReadyToRunFixupKind.MethodEntry } entrySignature)
+                    {
+                        continue;
+                    }
+
+                    string signature = entrySignature.ToString(formatting);
+                    if (!signature.Contains("[ASYNC]", StringComparison.Ordinal)
+                        || !signature.Contains("ConstrainedCalls.ExplicitAsyncDisposable`1", StringComparison.Ordinal)
+                        || !signature.Contains("DisposeAsync", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    foundAsyncDisposeAsync = true;
+                    Assert.DoesNotContain("AsyncMarker", signature, StringComparison.Ordinal);
+                    Assert.DoesNotContain(" @ ", signature, StringComparison.Ordinal);
+                }
+            }
+
+            Assert.True(foundAsyncDisposeAsync, "Expected an [ASYNC] MethodEntry import for ExplicitAsyncDisposable`1.DisposeAsync");
+        }
+    }
+
     [Fact]
     public void CallSignaturesDoNotRequireTypeHandleFixups()
     {

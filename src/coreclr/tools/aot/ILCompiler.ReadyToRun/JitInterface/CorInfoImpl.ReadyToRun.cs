@@ -1592,12 +1592,17 @@ namespace Internal.JitInterface
         /// runtime cannot resolve the call differently, and decoding the constraint would load the exact
         /// constrained type (and its instantiation arguments) for no benefit.
         /// </summary>
-        private MethodWithToken ComputeCallTargetMethodWithToken(MethodDesc method, ref CORINFO_RESOLVED_TOKEN pResolvedToken, TypeDesc constrainedType, bool resolvedConstraint, bool unboxing, bool useInstantiatingStub)
+        /// <remarks>
+        /// Async variants are named by their primary method's token; the signature carries the async flag.
+        /// Instantiating stubs (e.g. <c>constrained. ldftn</c> on a generic value type) are fine as well: the
+        /// method is exact rather than canonical, so the signature encodes its exact owning type.
+        /// </remarks>
+        private MethodWithToken ComputeCallTargetMethodWithToken(MethodDesc method, ref CORINFO_RESOLVED_TOKEN pResolvedToken, TypeDesc constrainedType, bool resolvedConstraint, bool unboxing)
         {
-            // Unboxing and instantiating stubs need the exact owning type, which a shared-code target
-            // cannot express without the constraint.
-            if (constrainedType != null && resolvedConstraint && !unboxing && !useInstantiatingStub
-                && method.IsPrimaryMethodDesc()
+            // Resolving an instance constraint never yields an unboxing stub or an abstract method; keep
+            // the general encoding for them in case that changes.
+            if (constrainedType != null && resolvedConstraint && !unboxing
+                && (method.IsPrimaryMethodDesc() || method.IsAsyncVariant())
                 && !method.IsAbstract
                 && _compilation.NodeFactory.CompilationModuleGroup.VersionsWithMethodBody(method))
             {
@@ -2857,7 +2862,7 @@ namespace Internal.JitInterface
                             // surviving call sites may carry different tokens after JIT transformations.
                             // See #DeferredWasmCallFinalization and #DeferredWasmCallRewriting.
                             MethodWithToken targetMethodWithToken = ComputeCallTargetMethodWithToken(
-                                nonUnboxingMethod, ref resolvedToken, constrainedType, resolvedConstraint, unboxing: false, useInstantiatingStub: false);
+                                nonUnboxingMethod, ref resolvedToken, constrainedType, resolvedConstraint, unboxing: false);
                             ISymbolNode fallback = _compilation.NodeFactory.MethodEntrypoint(
                                 targetMethodWithToken, isInstantiatingStub: false,
                                 isPrecodeImportRequired: false, isJumpableImportRequired: false);
@@ -2874,7 +2879,7 @@ namespace Internal.JitInterface
                             // READYTORUN: FUTURE: Direct calls if possible
                             pResult->codePointerOrStubLookup.constLookup = CreateConstLookupToSymbol(
                                 _compilation.NodeFactory.MethodEntrypoint(
-                                    ComputeCallTargetMethodWithToken(nonUnboxingMethod, ref resolvedToken, constrainedType, resolvedConstraint, unboxing: isUnboxingStub, useInstantiatingStub),
+                                    ComputeCallTargetMethodWithToken(nonUnboxingMethod, ref resolvedToken, constrainedType, resolvedConstraint, unboxing: isUnboxingStub),
                                     isInstantiatingStub: useInstantiatingStub,
                                     isPrecodeImportRequired: (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) != 0,
                                     isJumpableImportRequired: false));
@@ -2928,7 +2933,7 @@ namespace Internal.JitInterface
                     {
                         pResult->instParamLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(
                             ReadyToRunHelperId.MethodDictionary,
-                            ComputeCallTargetMethodWithToken(targetMethod, ref resolvedToken, constrainedType, resolvedConstraint, unboxing: false, useInstantiatingStub: false)));
+                            ComputeCallTargetMethodWithToken(targetMethod, ref resolvedToken, constrainedType, resolvedConstraint, unboxing: false)));
                     }
                     else
                     {
@@ -2937,7 +2942,7 @@ namespace Internal.JitInterface
                         {
                             instParamLookup = _compilation.SymbolNodeFactory.CreateReadyToRunHelper(
                                 ReadyToRunHelperId.DeclaringTypeHandle,
-                                ComputeCallTargetMethodWithToken(targetMethod, ref resolvedToken, constrainedType, resolvedConstraint, unboxing: false, useInstantiatingStub: false));
+                                ComputeCallTargetMethodWithToken(targetMethod, ref resolvedToken, constrainedType, resolvedConstraint, unboxing: false));
                         }
                         else
                         {
