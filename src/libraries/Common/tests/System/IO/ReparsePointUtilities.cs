@@ -91,7 +91,7 @@ public static partial class MountHelper
         }
         else
         {
-            symLinkProcess.StartInfo.FileName = "/bin/ln";
+            symLinkProcess.StartInfo.FileName = LnPath;
             symLinkProcess.StartInfo.Arguments = string.Format("-s \"{0}\" \"{1}\"", targetPath, linkPath);
         }
         symLinkProcess.StartInfo.UseShellExecute = false;
@@ -103,6 +103,14 @@ public static partial class MountHelper
 
         return (symLinkProcess.ExitCode == 0);
     }
+
+    // Android versions before 10 have no /bin; command-line tools are under /system/bin.
+    private static string LnPath =>
+#if NETFRAMEWORK
+        "/bin/ln";
+#else
+        OperatingSystem.IsAndroid() ? "/system/bin/ln" : "/bin/ln";
+#endif
 
     /// <summary>On Windows, creates a junction using command line tools.</summary>
     public static bool CreateJunction(string junctionPath, string targetPath)
