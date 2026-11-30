@@ -1586,12 +1586,13 @@ void ReplaceVisitor::HandleStructStore(GenTree** use)
         {
             result.InsertBefore(m_compiler, m_currentBlock, m_currentStmt);
 
-            *use = defs;
+            *use                   = defs;
+            Statement* insertAfter = m_currentStmt;
             for (const Remainder& rem : remainder)
             {
                 Statement* stmt = m_compiler->fgNewStmtFromTree(createRemainderStore(rem));
-                m_compiler->fgInsertStmtAfter(m_currentBlock, m_lastProcessedStmt, stmt);
-                m_lastProcessedStmt = stmt;
+                m_compiler->fgInsertStmtAfter(m_currentBlock, insertAfter, stmt);
+                insertAfter = stmt;
             }
         }
         else
