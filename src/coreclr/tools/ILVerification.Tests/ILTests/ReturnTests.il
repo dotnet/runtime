@@ -1681,7 +1681,7 @@
         ret
     }
 
-    .method public hidebysig static int32& Return.Review5705CalliPreservesRef_Invalid_Unverifiable(method void *() target, int32& reference) cil managed
+    .method public hidebysig static int32& Return.Review5705CalliPreservesRef_Invalid_Unverifiable_Validation_Valid(method void *() target, int32& reference) cil managed
     {
         ldarg.0
         calli void()
