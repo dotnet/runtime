@@ -72,7 +72,7 @@
     <DefineConstants>$(DefineConstants);TARGET_RISCV64</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Platform)' == 'wasm'">
-    <DefineConstants>$(DefineConstants);TARGET_WASM</DefineConstants>
+    <DefineConstants>$(DefineConstants);TARGET_WASMARCH</DefineConstants>
   </PropertyGroup>
 
   <!-- Configuration specific properties -->
@@ -133,6 +133,7 @@
     <Compile Include="$(BclSourcesRoot)\System\Delegate.CoreCLR.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\Debugger.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\Debugger.FunctionEvaluation.cs" />
+    <Compile Include="$(BclSourcesRoot)\System\Diagnostics\Debugger.FunctionEvaluation.TypeDataWalk.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\EditAndContinueHelper.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\ICustomDebuggerNotification.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\StackFrame.CoreCLR.cs" />

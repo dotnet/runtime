@@ -85,7 +85,7 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte Exchange(ref byte location1, byte value)
         {
-#if (MONO && (TARGET_AMD64 || TARGET_ARM64 || TARGET_WASM)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
+#if (MONO && (TARGET_AMD64 || TARGET_ARM64 || TARGET_WASMARCH)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
             return Exchange(ref location1, value); // Must expand intrinsic
 #else
 #if TARGET_LOONGARCH64
@@ -130,7 +130,7 @@ namespace System.Threading
         [CLSCompliant(false)]
         public static ushort Exchange(ref ushort location1, ushort value)
         {
-#if ((MONO && (TARGET_AMD64 || TARGET_ARM64 || TARGET_WASM)) || !MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
+#if ((MONO && (TARGET_AMD64 || TARGET_ARM64 || TARGET_WASMARCH)) || !MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
             return Exchange(ref location1, value); // Must expand intrinsic
 #else
 #if TARGET_LOONGARCH64
@@ -333,7 +333,7 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte CompareExchange(ref byte location1, byte value, byte comparand)
         {
-#if (MONO && (TARGET_ARM64 || TARGET_AMD64 || TARGET_WASM)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
+#if (MONO && (TARGET_ARM64 || TARGET_AMD64 || TARGET_WASMARCH)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
             return CompareExchange(ref location1, value, comparand); // Must expand intrinsic
 #else
 #if TARGET_LOONGARCH64
@@ -382,7 +382,7 @@ namespace System.Threading
         [CLSCompliant(false)]
         public static ushort CompareExchange(ref ushort location1, ushort value, ushort comparand)
         {
-#if (MONO && (TARGET_ARM64 || TARGET_AMD64 || TARGET_WASM)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
+#if (MONO && (TARGET_ARM64 || TARGET_AMD64 || TARGET_WASMARCH)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
             return CompareExchange(ref location1, value, comparand); // Must expand intrinsic
 #else
 #if TARGET_LOONGARCH64
