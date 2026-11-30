@@ -2051,6 +2051,24 @@ namespace System.Numerics.Tensors.Tests
         }
 
         [Fact]
+        public void CopySign_MinValueToPositive_Throws()
+        {
+            Assert.All(Helpers.TensorLengths, tensorLength =>
+            {
+                using BoundedMemory<T> sign = CreateTensor(tensorLength);
+                sign.Span.Fill(One);
+                using BoundedMemory<T> destination = CreateTensor(tensorLength);
+
+                foreach (int index in new[] { 0, tensorLength / 2, tensorLength - 1 })
+                {
+                    using BoundedMemory<T> x = CreateAndFillTensor(tensorLength);
+                    x[index] = MinValue;
+                    Assert.Throws<OverflowException>(() => TensorPrimitives.CopySign<T>(x.Span, sign.Span, destination.Span));
+                }
+            });
+        }
+
+        [Fact]
         public void SumOfMagnitudes_MinValue_Throws()
         {
             Assert.All(Helpers.TensorLengths, tensorLength =>
