@@ -157,6 +157,7 @@ set( JIT_SOURCES
   jiteh.cpp
   jithashtable.cpp
   jitmetadata.cpp
+  knownbitsanalysis.cpp
   layout.cpp
   lclmorph.cpp
   lclvars.cpp
@@ -387,6 +388,8 @@ set( JIT_HEADERS
   jitmetadatalist.h
   jitpch.h
   jitstd.h
+  knownbits.h
+  knownbitsanalysis.h
   lir.h
   loopcloning.h
   loopcloningopts.h
@@ -571,7 +574,7 @@ elseif(CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
 elseif(CLR_CMAKE_TARGET_ARCH_RISCV64)
   set(JIT_ARCH_SOURCES ${JIT_RISCV64_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_RISCV64_HEADERS})
-elseif(CLR_CMAKE_TARGET_ARCH_WASM)
+elseif(CLR_CMAKE_TARGET_ARCH_WASMARCH)
   set(JIT_ARCH_SOURCES ${JIT_WASM_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_WASM_HEADERS})
 else()
@@ -739,9 +742,9 @@ if (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
   endif(CLR_CMAKE_BUILD_COMMUNITY_ALTJITS EQUAL 1)
 endif (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
 
-if (CLR_CMAKE_TARGET_ARCH_WASM)
+if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
   create_standalone_jit(TARGET clrjit_universal_wasm_${ARCH_HOST_NAME} OS universal ARCH wasm)
-endif (CLR_CMAKE_TARGET_ARCH_WASM)
+endif (CLR_CMAKE_TARGET_ARCH_WASMARCH)
 
 if (CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
   create_standalone_jit(TARGET clrjit_unix_loongarch64_${ARCH_HOST_NAME} OS unix ARCH loongarch64)
