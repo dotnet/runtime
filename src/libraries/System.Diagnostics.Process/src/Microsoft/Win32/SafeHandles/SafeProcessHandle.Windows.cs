@@ -211,6 +211,8 @@ namespace Microsoft.Win32.SafeHandles
 
             ValueStringBuilder commandLine = new(stackalloc char[256]);
             ProcessUtils.BuildCommandLine(startInfo, ref commandLine);
+            ReadOnlySpan<char> fileName = startInfo.FileName.AsSpan().Trim().Trim('"');
+            string? applicationName = fileName.Length > Interop.Kernel32.MAX_PATH ? fileName.ToString() : null;
 
             Interop.Kernel32.STARTUPINFOEX startupInfoEx = default;
             Interop.Kernel32.PROCESS_INFORMATION processInfo = default;
@@ -373,7 +375,7 @@ namespace Microsoft.Win32.SafeHandles
                                 startInfo.Domain,
                                 (passwordPtr != IntPtr.Zero) ? passwordPtr : (IntPtr)passwordInClearTextPtr,
                                 logonFlags,
-                                null,                // we don't need this since all the info is in commandLine
+                                applicationName,     // null unless FileName is longer than MAX_PATH
                                 commandLinePtr,
                                 creationFlags,
                                 environmentBlockPtr,
@@ -398,7 +400,7 @@ namespace Microsoft.Win32.SafeHandles
                     fixed (char* commandLinePtr = &commandLine.GetPinnableReference())
                     {
                         retVal = Interop.Kernel32.CreateProcess(
-                            null,                // we don't need this since all the info is in commandLine
+                            applicationName,     // null unless FileName is longer than MAX_PATH
                             commandLinePtr,      // pointer to the command line string
                             ref unused_SecAttrs, // address to process security attributes, we don't need to inherit the handle
                             ref unused_SecAttrs, // address to thread security attributes.
