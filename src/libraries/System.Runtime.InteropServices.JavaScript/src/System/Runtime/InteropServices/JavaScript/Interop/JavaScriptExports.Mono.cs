@@ -106,7 +106,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 // when we arrive here, we are on the thread which owns the proxies or on IO thread
                 var ctx = arg_exc.ToManagedContext;
-                ctx.ReleaseJSOwnedObjectByGCHandle(arg_1.slot.GCHandle);
+                ctx.ReleaseJSOwnedObjectByGCHandle(arg_1.slot.Value.Handle.Value);
             }
             catch (Exception ex)
             {
@@ -145,7 +145,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 }
 #endif
 
-                GCHandle callback_gc_handle = (GCHandle)arg_1.slot.GCHandle;
+                GCHandle callback_gc_handle = (GCHandle)arg_1.slot.Value.Handle.Value;
                 if (callback_gc_handle.Target is JSHostImplementation.ToManagedCallback callback)
                 {
                     // arg_2, arg_3, arg_4, arg_res are processed by the callback
@@ -190,7 +190,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 // when we arrive here, we are on the thread which owns the proxies or on IO thread
                 var ctx = arg_exc.ToManagedContext;
-                var holder = ctx.GetPromiseHolder(arg_1.slot.GCHandle);
+                var holder = ctx.GetPromiseHolder(arg_1.slot.Value.Handle.Value);
                 JSHostImplementation.ToManagedCallback callback;
 
 #if FEATURE_WASM_MANAGED_THREADS
@@ -212,11 +212,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 lock (ctx)
                 {
                     callback = holder.Callback!;
-                    ctx.ReleasePromiseHolder(arg_1.slot.GCHandle);
+                    ctx.ReleasePromiseHolder(arg_1.slot.Value.Handle.Value);
                 }
 #else
                 callback = holder.Callback!;
-                ctx.ReleasePromiseHolder(arg_1.slot.GCHandle);
+                ctx.ReleasePromiseHolder(arg_1.slot.Value.Handle.Value);
 #endif
 
                 // arg_2, arg_3 are processed by the callback
@@ -240,7 +240,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 // when we arrive here, we are on the thread which owns the proxies
                 arg_exc.AssertCurrentThreadContext();
 
-                GCHandle exception_gc_handle = (GCHandle)arg_1.slot.GCHandle;
+                GCHandle exception_gc_handle = (GCHandle)arg_1.slot.Value.Handle.Value;
                 if (exception_gc_handle.Target is Exception exception)
                 {
                     arg_res.ToJS(exception.StackTrace);
@@ -270,10 +270,10 @@ namespace System.Runtime.InteropServices.JavaScript
 
             try
             {
-                JSProxyContext.ThreadBlockingMode = (JSHostImplementation.JSThreadBlockingMode)arg_2.slot.Int32Value;
+                JSProxyContext.ThreadBlockingMode = (JSHostImplementation.JSThreadBlockingMode)arg_2.slot.Value.Int32Value;
                 var jsSynchronizationContext = JSSynchronizationContext.InstallWebWorkerInterop(true, CancellationToken.None);
-                jsSynchronizationContext.ProxyContext.JSNativeTID = arg_1.slot.IntPtrValue;
-                arg_res.slot.GCHandle = jsSynchronizationContext.ProxyContext.ContextHandle;
+                jsSynchronizationContext.ProxyContext.JSNativeTID = arg_1.slot.Value.IntPtrValue;
+                arg_res.slot.Value.Handle.Value = jsSynchronizationContext.ProxyContext.ContextHandle;
             }
             catch (Exception ex)
             {

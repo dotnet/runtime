@@ -310,9 +310,9 @@ namespace System.Runtime.InteropServices.JavaScript
                 var holder = targetContext.CreatePromiseHolder();
                 preCreatedHolder = holder;
                 res.slot.Type = MarshalerType.TaskPreCreated;
-                res.slot.GCHandle = holder.GCHandle;
+                res.slot.Value.Handle.Value = holder.GCHandle;
 #if FEATURE_WASM_MANAGED_THREADS
-                res.slot.IntPtrValue = (IntPtr)holder.State;
+                res.slot.Value.IntPtrValue = (IntPtr)holder.State;
 #endif
             }
 #if FEATURE_WASM_MANAGED_THREADS

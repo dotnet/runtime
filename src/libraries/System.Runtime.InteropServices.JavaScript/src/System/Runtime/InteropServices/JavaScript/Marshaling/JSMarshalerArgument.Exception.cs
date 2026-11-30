@@ -26,17 +26,17 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 // this is managed exception round-trip
 #pragma warning disable CS8600 // Converting null literal or possible null value to non-nullable type.
-                value = (Exception)((GCHandle)slot.GCHandle).Target;
+                value = (Exception)((GCHandle)slot.Value.Handle.Value).Target;
 #pragma warning restore CS8600 // Converting null literal or possible null value to non-nullable type.
                 return;
             }
 
             JSObject? jsException = null;
-            if (slot.JSHandle != IntPtr.Zero)
+            if (slot.Value.Handle.Value != IntPtr.Zero)
             {
                 // this is JSException round-trip
                 var ctx = ToManagedContext;
-                jsException = ctx.CreateCSOwnedProxy(slot.JSHandle);
+                jsException = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             }
 
             string? message;
@@ -87,7 +87,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
                     // this is JSException roundtrip
                     slot.Type = MarshalerType.JSException;
-                    slot.JSHandle = jsException.JSHandle;
+                    slot.Value.Handle.Value = jsException.JSHandle;
                 }
                 else
                 {
@@ -95,7 +95,7 @@ namespace System.Runtime.InteropServices.JavaScript
                     slot.Type = MarshalerType.Exception;
 
                     var ctx = ToJSContext;
-                    slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cpy);
+                    slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cpy);
                 }
             }
         }

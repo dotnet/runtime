@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.Int16Value;
+            value = slot.Value.Int16Value;
         }
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(short value)
         {
             slot.Type = MarshalerType.Int16;
-            slot.Int16Value = value;
+            slot.Value.Int16Value = value;
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.Int16Value;
+            value = slot.Value.Int16Value;
         }
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Type = MarshalerType.Int16;
-                slot.Int16Value = value.Value;
+                slot.Value.Int16Value = value.Value;
             }
             else
             {

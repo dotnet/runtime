@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.IntPtrValue;
+            value = slot.Value.IntPtrValue;
         }
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(IntPtr value)
         {
             slot.Type = MarshalerType.IntPtr;
-            slot.IntPtrValue = value;
+            slot.Value.IntPtrValue = value;
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.IntPtrValue;
+            value = slot.Value.IntPtrValue;
         }
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Type = MarshalerType.IntPtr;
-                slot.IntPtrValue = value.Value;
+                slot.Value.IntPtrValue = value.Value;
             }
             else
             {
@@ -93,7 +93,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = (byte*)slot.IntPtrValue;
+            value = (byte*)slot.Value.IntPtrValue;
         }
 
         /// <summary>
@@ -107,7 +107,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public unsafe void ToJS(void* value)
         {
             slot.Type = MarshalerType.IntPtr;
-            slot.IntPtrValue = (IntPtr)value;
+            slot.Value.IntPtrValue = (IntPtr)value;
         }
     }
 }

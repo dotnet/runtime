@@ -25,7 +25,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = (long)slot.DoubleValue;
+            value = (long)slot.Value.DoubleValue;
         }
 
         /// <summary>
@@ -44,7 +44,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             slot.Type = MarshalerType.Int52;
-            slot.DoubleValue = value;
+            slot.Value.DoubleValue = value;
         }
 
         /// <summary>
@@ -62,7 +62,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = (long)slot.DoubleValue;
+            value = (long)slot.Value.DoubleValue;
         }
 
         /// <summary>
@@ -82,7 +82,7 @@ namespace System.Runtime.InteropServices.JavaScript
                     throw new OverflowException(SR.Format(SR.ValueOutOf52BitRange, value, I52_MIN_VALUE, I52_MAX_VALUE));
                 }
                 slot.Type = MarshalerType.Int52;
-                slot.DoubleValue = value.Value;
+                slot.Value.DoubleValue = value.Value;
             }
             else
             {

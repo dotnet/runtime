@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.BooleanValue;
+            value = slot.Value.BooleanValue;
         }
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(bool value)
         {
             slot.Type = MarshalerType.Boolean;
-            slot.BooleanValue = value;
+            slot.Value.BooleanValue = value;
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.BooleanValue;
+            value = slot.Value.BooleanValue;
         }
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Type = MarshalerType.Boolean;
-                slot.BooleanValue = value.Value;
+                slot.Value.BooleanValue = value.Value;
             }
             else
             {
