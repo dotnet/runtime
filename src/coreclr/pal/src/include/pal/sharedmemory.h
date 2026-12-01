@@ -130,7 +130,7 @@ private:
     static int Open(SharedMemorySystemCallErrors *errors, LPCSTR path, int flags, mode_t mode = static_cast<mode_t>(0));
     static int OpenAt(SharedMemorySystemCallErrors *errors, int directoryFileDescriptor, LPCSTR name, LPCSTR path, int flags, mode_t mode = static_cast<mode_t>(0));
 public:
-    static int OpenDirectory(SharedMemorySystemCallErrors *errors, LPCSTR path);
+    static int OpenDirectory(SharedMemorySystemCallErrors *errors, LPCSTR path, bool allowSymlinks = false);
     static int EnsureDirectoryExistsAt(SharedMemorySystemCallErrors *errors, int parentDirectoryFileDescriptor, LPCSTR name, LPCSTR path, const SharedMemoryId *id, bool createIfNotExist = true);
     static int CreateOrOpenFileAt(SharedMemorySystemCallErrors *errors, int directoryFileDescriptor, LPCSTR name, LPCSTR path, const SharedMemoryId *id, bool createIfNotExist = true, bool *createdRef = nullptr);
     static void CloseFile(int fileDescriptor);

@@ -531,12 +531,18 @@ int SharedMemoryHelpers::OpenAt(
     throw SharedMemoryException(static_cast<DWORD>(sharedMemoryError));
 }
 
-int SharedMemoryHelpers::OpenDirectory(SharedMemorySystemCallErrors *errors, LPCSTR path)
+int SharedMemoryHelpers::OpenDirectory(SharedMemorySystemCallErrors *errors, LPCSTR path, bool allowSymlinks)
 {
     _ASSERTE(path != nullptr);
     _ASSERTE(path[0] != '\0');
 
-    int fileDescriptor = Open(errors, path, O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC);
+    int flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC;
+    if (!allowSymlinks)
+    {
+        flags |= O_NOFOLLOW;
+    }
+
+    int fileDescriptor = Open(errors, path, flags);
     _ASSERTE(fileDescriptor != -1 || errno == ENOENT);
     return fileDescriptor;
 }
@@ -1769,23 +1775,21 @@ void SharedMemoryManager::AcquireCreationDeletionFileLock(SharedMemorySystemCall
         // Validate the selected system directory
         PathCharString dirPath;
         SharedMemoryHelpers::VerifyStringOperation(SharedMemoryHelpers::BuildSharedFilesSystemPath(dirPath, id));
-        if (!SharedMemoryHelpers::EnsureDirectoryExists(
-                errors,
-                dirPath,
-                id,
-                false /* isGlobalLockAcquired */,
-                false /* createIfNotExist */))
+        // The configured system directory may be a symlink, such as /tmp on macOS.
+        int systemDirectoryFileDescriptor = SharedMemoryHelpers::OpenDirectory(errors, dirPath, true /* allowSymlinks */);
+        if (systemDirectoryFileDescriptor == -1)
         {
             _ASSERTE(errno == ENOENT);
             if (errors != nullptr)
             {
                 errors->Append(
-                    "openat(AT_FDCWD, \"%s\", O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC) == -1; errno == ENOENT;",
+                    "open(\"%s\", O_RDONLY | O_DIRECTORY | O_CLOEXEC) == -1; errno == ENOENT;",
                     (const char *)dirPath);
             }
 
             throw SharedMemoryException(static_cast<DWORD>(SharedMemoryError::IO));
         }
+        SharedMemoryHelpers::CloseFile(systemDirectoryFileDescriptor);
 
         // Create the runtime temp directory
         SharedMemoryHelpers::VerifyStringOperation(SharedMemoryHelpers::BuildSharedFilesRootPath(dirPath, id));
