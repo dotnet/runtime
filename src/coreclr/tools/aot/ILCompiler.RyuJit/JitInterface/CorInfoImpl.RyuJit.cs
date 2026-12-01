@@ -447,19 +447,20 @@ namespace Internal.JitInterface
             {
                 pLookup.lookupKind.needsRuntimeLookup = true;
 
-                if (pTargetMethod.tokenContext != contextFromMethodBeingCompiled())
+                MethodDesc contextMethod = HandleToObject(callerHandle);
+                pLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(contextMethod);
+                ISymbolNode helper = GetGenericLookupHelper(pLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.DelegateCtor, contextMethod, delegateInfo);
+                if (pTargetMethod.tokenContext != contextFromMethodBeingCompiled() &&
+                    (delegateInfo.NeedsVirtualMethodUseTracking || helper is not ReadyToRunGenericHelperNode node ||
+                     !node.HasFixedDictionarySlot(_compilation.NodeFactory)))
                 {
                     pLookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
+                    return;
                 }
-                else
-                {
-                    MethodDesc contextMethod = HandleToObject(callerHandle);
-                    pLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(contextMethod);
-                    pLookup.runtimeLookup.indirections = CORINFO.USEHELPER;
-                    pLookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_DELEGATE_CTOR;
-                    ISymbolNode helper = GetGenericLookupHelper(pLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.DelegateCtor, contextMethod, delegateInfo);
-                    pLookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(helper);
-                }
+
+                pLookup.runtimeLookup.indirections = CORINFO.USEHELPER;
+                pLookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_DELEGATE_CTOR;
+                pLookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(helper);
             }
             else
             {

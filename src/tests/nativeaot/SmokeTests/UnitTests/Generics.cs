@@ -4265,10 +4265,16 @@ class Generics
             public static Func<Type> GetDelegate() => new Func<Type>(Gen<T>.DelegateTarget);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Func<Type> GetDelegate<U>() => new Func<Type>(Gen<U>.DelegateTarget);
+
         class Caller<X>
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
             public static nint Run() => GetPtr<X>();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Func<Type> MethodContextDelegate() => GetDelegate<X[]>();
 
             [MethodImpl(MethodImplOptions.NoInlining)]
             public static nint TypeContextPointer() => Holder<X>.GetPtr();
@@ -4287,6 +4293,9 @@ class Generics
                 throw new Exception();
             if (((delegate*<Type>)Caller<object>.TypeContextPointer())() != typeof(object) ||
                 ((delegate*<Type>)Caller<string>.TypeContextPointer())() != typeof(string))
+                throw new Exception();
+            if (Caller<object>.MethodContextDelegate()() != typeof(object[]) ||
+                Caller<string>.MethodContextDelegate()() != typeof(string[]))
                 throw new Exception();
             if (Caller<object>.TypeContextDelegate()() != typeof(object) ||
                 Caller<string>.TypeContextDelegate()() != typeof(string))

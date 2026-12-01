@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 using Internal.IL;
 using Internal.Text;
@@ -127,6 +128,12 @@ namespace ILCompiler.DependencyAnalysis
         }
 
 #nullable enable
+        public bool HasFixedDictionarySlot(NodeFactory factory)
+        {
+            DictionaryLayoutNode layout = factory.GenericDictionaryLayout(_dictionaryOwner);
+            return layout.HasFixedSlots && layout.FixedEntries.Contains(_lookupSignature);
+        }
+
         public void AddDependencies(
             DependencySink sink,
             NodeFactory factory,
@@ -158,6 +165,11 @@ namespace ILCompiler.DependencyAnalysis
                 case ReadyToRunHelperId.DelegateCtor:
                     {
                         DelegateCreationInfo createInfo = (DelegateCreationInfo)_target;
+                        // The helper's dictionary marks the target for each concrete instantiation.
+                        // After inlining, the calling method's arguments may belong to a different dictionary.
+                        if (!createInfo.NeedsVirtualMethodUseTracking && HasFixedDictionarySlot(factory))
+                            return;
+
                         if (createInfo.NeedsVirtualMethodUseTracking)
                         {
                             MethodDesc instantiatedTargetMethod = createInfo.TargetMethod.GetNonRuntimeDeterminedMethodFromRuntimeDeterminedMethodViaSubstitution(typeInstantiation, methodInstantiation);
