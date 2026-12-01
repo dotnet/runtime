@@ -401,9 +401,6 @@ internal sealed partial class Dasm
         PrintLine(Indent + UNSCOPE());
     }
 
-    /// <summary>tdForwarder: the exported type is a type forwarder.</summary>
-    private const TypeAttributes TypeAttributeForwarder = (TypeAttributes)0x00200000;
-
     private void DumpExportedTypes()
     {
         foreach (ExportedTypeHandle h in _md.ExportedTypes)

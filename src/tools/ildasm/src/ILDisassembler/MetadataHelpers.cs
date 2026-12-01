@@ -92,11 +92,13 @@ internal static class MetadataHelpers
     /// CorSigUncompressToken: reads a TypeDefOrRefOrSpecEncoded value and advances past it. The raw token may not refer
     /// to an existing row; the invalid fourth tag keeps the row number for error messages.
     /// </summary>
-    public static int UncompressToken(ReadOnlySpan<byte> sig, ref int offset)
-    {
-        uint value = UncompressData(sig, ref offset);
-        return TypeDefOrRefTokenTypes[(int)(value & 3)] | (int)(value >> 2);
-    }
+    public static int UncompressToken(ReadOnlySpan<byte> sig, ref int offset) => TypeDefOrRefOrSpecToken(UncompressData(sig, ref offset));
+
+    /// <summary>
+    /// The raw token of a decoded TypeDefOrRefOrSpecEncoded value: the tag in the low 2 bits selects the token type, the
+    /// row number is not checked.
+    /// </summary>
+    public static int TypeDefOrRefOrSpecToken(uint value) => TypeDefOrRefTokenTypes[(int)(value & 3)] | (int)(value >> 2);
 
     /// <summary>
     /// CorSigUncompressSignedInt: reads a compressed signed integer (the sign bit rotated into the lowest bit) and
@@ -106,12 +108,20 @@ internal static class MetadataHelpers
     {
         int start = offset;
         uint value = UncompressData(sig, ref offset);
+        return DecodeCompressedSignedInteger(value, offset - start);
+    }
+
+    /// <summary>
+    /// The signed integer of a compressed value read in <paramref name="length"/> bytes: the sign bit is rotated into the
+    /// lowest bit, and the value is sign-extended from the number of value bits of the encoding (6, 13 or 28).
+    /// </summary>
+    public static int DecodeCompressedSignedInteger(uint value, int length)
+    {
         bool negative = (value & 1) != 0;
         value >>= 1;
         if (negative)
         {
-            // Sign-extends from the number of value bits of the encoding: 6, 13 or 28.
-            value |= (offset - start) switch
+            value |= length switch
             {
                 1 => 0xFFFFFFC0,
                 2 => 0xFFFFE000,
@@ -246,6 +256,49 @@ internal static class MetadataHelpers
         }
 
         return max < (1 << (16 - tagBits)) ? 2 : 4;
+    }
+
+    /// <summary>ELEMENT_TYPE_CLASS, which <see cref="SignatureTypeCode"/> only defines as <see cref="SignatureTypeKind.Class"/>.</summary>
+    public const SignatureTypeCode ClassTypeCode = (SignatureTypeCode)SignatureTypeKind.Class;
+
+    /// <summary>ELEMENT_TYPE_VALUETYPE, which <see cref="SignatureTypeCode"/> only defines as <see cref="SignatureTypeKind.ValueType"/>.</summary>
+    public const SignatureTypeCode ValueTypeTypeCode = (SignatureTypeCode)SignatureTypeKind.ValueType;
+
+    /// <summary>tdForwarder: the exported type is a type forwarder. <see cref="TypeAttributes"/> does not define it.</summary>
+    public const TypeAttributes TypeAttributeForwarder = (TypeAttributes)0x00200000;
+
+    /// <summary>dclRequest: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
+    public const DeclarativeSecurityAction SecurityActionRequest = (DeclarativeSecurityAction)1;
+
+    /// <summary>dclPrejitGrant: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
+    public const DeclarativeSecurityAction SecurityActionPrejitGrant = (DeclarativeSecurityAction)11;
+
+    /// <summary>dclPrejitDenied: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
+    public const DeclarativeSecurityAction SecurityActionPrejitDeny = (DeclarativeSecurityAction)12;
+
+    /// <summary>dclNonCasDemand: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
+    public const DeclarativeSecurityAction SecurityActionNonCasDemand = (DeclarativeSecurityAction)13;
+
+    /// <summary>dclNonCasLinkDemand: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
+    public const DeclarativeSecurityAction SecurityActionNonCasLinkDemand = (DeclarativeSecurityAction)14;
+
+    /// <summary>dclNonCasInheritance: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
+    public const DeclarativeSecurityAction SecurityActionNonCasInheritance = (DeclarativeSecurityAction)15;
+
+    /// <summary>The element types (CorElementType) that <see cref="SignatureTypeCode"/> does not define: the modifier bit and the native image (ZapSig) values.</summary>
+    extension(SignatureTypeCode)
+    {
+        /// <summary>ELEMENT_TYPE_MODIFIER: the bit of the modifier element types (sentinel, pinned).</summary>
+        public static SignatureTypeCode Modifier => (SignatureTypeCode)0x40;
+
+        /// <summary>ELEMENT_TYPE_NATIVE_VALUETYPE_ZAPSIG: a native value type, in native image signatures.</summary>
+        public static SignatureTypeCode NativeValueTypeZapSig => (SignatureTypeCode)0x3d;
+
+        /// <summary>ELEMENT_TYPE_CANON_ZAPSIG: System.__Canon, in native image signatures.</summary>
+        public static SignatureTypeCode CanonZapSig => (SignatureTypeCode)0x3e;
+
+        /// <summary>ELEMENT_TYPE_MODULE_ZAPSIG: a type of another module, in native image signatures.</summary>
+        public static SignatureTypeCode ModuleZapSig => (SignatureTypeCode)0x3f;
     }
 
     /// <summary>The native types of marshaling descriptors (CorNativeType) that <see cref="UnmanagedType"/> does not define.</summary>

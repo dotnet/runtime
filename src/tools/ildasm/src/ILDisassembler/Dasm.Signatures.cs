@@ -17,9 +17,6 @@ namespace ILDisassembler;
 /// <summary>Signature formatting.</summary>
 internal sealed partial class Dasm
 {
-    private const SignatureTypeCode ClassTypeCode = (SignatureTypeCode)SignatureTypeKind.Class;
-    private const SignatureTypeCode ValueTypeTypeCode = (SignatureTypeCode)SignatureTypeKind.ValueType;
-
     /// <summary>The kind of a calling convention value read as a compressed integer.</summary>
     private static SignatureKind KindOf(uint callConv) => (SignatureKind)(callConv & SignatureHeader.CallingConventionOrKindMask);
 

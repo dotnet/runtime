@@ -470,10 +470,4 @@ internal sealed partial class Dasm
         => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : 0;
 
     private static string Pad10(string s) => s.Length >= 10 ? s : s.PadRight(10);
-
-    internal static string X8(int v) => v.ToString("X8", CultureInfo.InvariantCulture);
-
-    internal static string X8(uint v) => v.ToString("X8", CultureInfo.InvariantCulture);
-
-    internal static string x8(uint v) => v.ToString("x8", CultureInfo.InvariantCulture);
 }

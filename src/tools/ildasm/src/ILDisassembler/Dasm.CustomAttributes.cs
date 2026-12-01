@@ -341,12 +341,4 @@ internal sealed partial class Dasm
             DumpCustomAttributes(h);
         }
     }
-
-    /// <summary>The CorDeclSecurity actions that DeclarativeSecurityAction does not define.</summary>
-    private const DeclarativeSecurityAction SecurityActionRequest = (DeclarativeSecurityAction)1;
-    private const DeclarativeSecurityAction SecurityActionPrejitGrant = (DeclarativeSecurityAction)11;
-    private const DeclarativeSecurityAction SecurityActionPrejitDeny = (DeclarativeSecurityAction)12;
-    private const DeclarativeSecurityAction SecurityActionNonCasDemand = (DeclarativeSecurityAction)13;
-    private const DeclarativeSecurityAction SecurityActionNonCasLinkDemand = (DeclarativeSecurityAction)14;
-    private const DeclarativeSecurityAction SecurityActionNonCasInheritance = (DeclarativeSecurityAction)15;
 }
