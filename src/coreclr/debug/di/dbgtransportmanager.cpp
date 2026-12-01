@@ -12,6 +12,17 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <stdio.h>
+#include <string.h>
+#elif defined(__APPLE__) || defined(__FreeBSD__)
+#include <sys/proc.h>
+#include <sys/types.h>
+#include <sys/sysctl.h>
+#if defined(__FreeBSD__)
+#include <sys/user.h>
+#endif // __FreeBSD__
+#endif // __linux__
 #endif // HOST_UNIX
 
 DbgTransportTarget g_DbgTransportTarget{};
@@ -19,6 +30,44 @@ DbgTransportTarget g_DbgTransportTarget{};
 #ifdef HOST_UNIX
 // Polling interval for the per-process exit poller thread.
 static const useconds_t s_processExitPollIntervalUsec = 250 * 1000;
+
+static bool IsProcessZombie(pid_t processId)
+{
+#if defined(__linux__)
+    char statFileName[64];
+    snprintf(statFileName, sizeof(statFileName), "/proc/%d/stat", processId);
+    FILE* statFile = fopen(statFileName, "r");
+    if (statFile == NULL)
+        return false;
+
+    char statLine[4096];
+    bool isZombie = false;
+    if (fgets(statLine, sizeof(statLine), statFile) != NULL)
+    {
+        // The comm field is parenthesized and may contain spaces or parentheses; the state follows its last ')'.
+        char* commEnd = strrchr(statLine, ')');
+        isZombie = commEnd != NULL && commEnd[1] == ' ' && commEnd[2] == 'Z';
+    }
+
+    fclose(statFile);
+    return isZombie;
+#elif defined(__APPLE__) || defined(__FreeBSD__)
+    struct kinfo_proc info = {};
+    size_t size = sizeof(info);
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)processId };
+    if (sysctl(mib, sizeof(mib) / sizeof(*mib), &info, &size, nullptr, 0) != 0)
+        return false;
+
+#if defined(__APPLE__)
+    return info.kp_proc.p_stat == SZOMB;
+#else // __FreeBSD__
+    return info.ki_stat == SZOMB;
+#endif
+#else
+    (void)processId;
+    return false;
+#endif
+}
 
 // Polls the target PID for exit. waitpid is identity-stable for child processes; kill is a
 // best-effort fallback for non-children and can race PID reuse.
@@ -50,7 +99,8 @@ void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
                 killResult = kill(entry->m_dwPID, 0);
             } while (killResult == -1 && errno == EINTR);
 
-            exited = killResult == -1 && errno == ESRCH;
+            int killError = errno;
+            exited = (killResult == -1 && killError == ESRCH) || IsProcessZombie(entry->m_dwPID);
         }
 
         if (exited)

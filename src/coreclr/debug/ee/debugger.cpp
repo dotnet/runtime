@@ -15,6 +15,9 @@
 #if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
 #include <fcntl.h>
 #include <semaphore.h>
+#if defined(TARGET_UNIX)
+#include <unistd.h>
+#endif // TARGET_UNIX
 #include <minipal/transportname.h>
 #include "processdescriptor.h"
 #endif

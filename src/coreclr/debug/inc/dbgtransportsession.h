@@ -668,6 +668,11 @@ private:
 
     WaitHandle *m_hProcessExited = NULL;     // wait which will be signaled when the debuggee is terminated
 
+#ifdef HOST_UNIX
+    // Retains the target's pipe names independently of m_channel, which is replaced on each connect attempt.
+    IDebugChannel* m_cleanupChannel = NULL;
+#endif // HOST_UNIX
+
     bool              m_fDebuggerAttached;
 #endif
 
