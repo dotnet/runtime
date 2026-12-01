@@ -34,6 +34,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override string LookupString => "M" + _wasmSignature.SignatureString;
 
+        private static readonly WasmSignature s_thunkSignature32 = new WasmSignature(new WasmFuncType(new([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32]), new([])), "viii");
+        private static readonly WasmSignature s_thunkSignature64 = new WasmSignature(new WasmFuncType(new([WasmValueType.I64, WasmValueType.I64, WasmValueType.I64]), new([])), "vlll");
+
         private readonly WasmSignature _thunkSignature;
         MethodSignature INodeWithTypeSignature.Signature => WasmLowering.RaiseSignature(_thunkSignature, _context);
         bool INodeWithTypeSignature.IsUnmanagedCallersOnly => false;
@@ -45,8 +48,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             _context = factory.TypeSystemContext;
             _wasmSignature = wasmSignature;
             _targetTypeNode = factory.WasmTypeNode(wasmSignature);
-            WasmTargetPtr ptr = new WasmTargetPtr(factory.Target.PointerSize);
-            _thunkSignature = new WasmSignature(new WasmFuncType(new([ptr.Type, ptr.Type, ptr.Type]), new([])), ptr.Is64Bit ? "vlll" : "viii");
+            _thunkSignature = factory.Target.PointerSize == 8 ? s_thunkSignature64 : s_thunkSignature32;
         }
 
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
