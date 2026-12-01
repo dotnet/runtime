@@ -13,9 +13,8 @@ using System.Text;
 namespace ILDisassembler;
 
 /// <summary>
-/// Decoding helpers shared by the disassemblers: little-endian reads, the compressed integers and tokens of signatures
-/// (ECMA-335 II.23.2), metadata tokens read from the image, and the metadata table rows that System.Reflection.Metadata
-/// does not expose.
+/// Decoding helpers shared by the disassemblers: little-endian reads, metadata tokens read from the image, and the
+/// metadata table rows that System.Reflection.Metadata does not expose.
 /// </summary>
 internal static class MetadataHelpers
 {
@@ -35,108 +34,8 @@ internal static class MetadataHelpers
         return Encoding.UTF8.GetString(z < 0 ? data : data.Slice(0, z));
     }
 
-    /// <summary>
-    /// Decodes a compressed unsigned integer (ECMA-335 II.23.2): 1, 2 or 4 big-endian bytes whose high bits give the
-    /// size.
-    /// </summary>
-    /// <returns>The number of bytes read; 0, with <see cref="uint.MaxValue"/>, on an invalid encoding.</returns>
-    public static int DecodeCompressedInteger(ReadOnlySpan<byte> data, out uint value)
-    {
-        byte first = data[0];
-        if ((first & 0x80) == 0)
-        {
-            value = first;
-            return 1;
-        }
-
-        if ((first & 0xC0) == 0x80)
-        {
-            value = BinaryPrimitives.ReadUInt16BigEndian(data) & 0x3FFFu;
-            return 2;
-        }
-
-        if ((first & 0xE0) == 0xC0)
-        {
-            value = BinaryPrimitives.ReadUInt32BigEndian(data) & 0x1FFFFFFFu;
-            return 4;
-        }
-
-        value = uint.MaxValue;
-        return 0;
-    }
-
-    /// <summary>
-    /// CorSigUncompressData: reads a compressed unsigned integer at <paramref name="offset"/> and advances past it. An
-    /// invalid encoding reads as <see cref="uint.MaxValue"/> and consumes one byte.
-    /// </summary>
-    public static uint UncompressData(ReadOnlySpan<byte> sig, ref int offset)
-    {
-        int length = DecodeCompressedInteger(sig.Slice(offset), out uint value);
-        offset += Math.Max(length, 1);
-        return value;
-    }
-
-    /// <summary>The token type of an invalid (fourth) TypeDefOrRefOrSpecEncoded tag (mdtBaseType).</summary>
-    public const int InvalidTypeDefOrRefTokenType = 0x72000000;
-
-    /// <summary>The token types of the TypeDefOrRefOrSpecEncoded tags (ECMA-335 II.23.2.8).</summary>
-    private static ReadOnlySpan<int> TypeDefOrRefTokenTypes =>
-    [
-        0x02000000, // TypeDef
-        0x01000000, // TypeRef
-        0x1B000000, // TypeSpec
-        InvalidTypeDefOrRefTokenType,
-    ];
-
-    /// <summary>
-    /// CorSigUncompressToken: reads a TypeDefOrRefOrSpecEncoded value and advances past it. The raw token may not refer
-    /// to an existing row; the invalid fourth tag keeps the row number for error messages.
-    /// </summary>
-    public static int UncompressToken(ReadOnlySpan<byte> sig, ref int offset) => TypeDefOrRefOrSpecToken(UncompressData(sig, ref offset));
-
-    /// <summary>
-    /// The raw token of a decoded TypeDefOrRefOrSpecEncoded value: the tag in the low 2 bits selects the token type, the
-    /// row number is not checked.
-    /// </summary>
-    public static int TypeDefOrRefOrSpecToken(uint value) => TypeDefOrRefTokenTypes[(int)(value & 3)] | (int)(value >> 2);
-
-    /// <summary>
-    /// CorSigUncompressSignedInt: reads a compressed signed integer (the sign bit rotated into the lowest bit) and
-    /// advances past it.
-    /// </summary>
-    public static int UncompressSignedInt(ReadOnlySpan<byte> sig, ref int offset)
-    {
-        int start = offset;
-        uint value = UncompressData(sig, ref offset);
-        return DecodeCompressedSignedInteger(value, offset - start);
-    }
-
-    /// <summary>
-    /// The signed integer of a compressed value read in <paramref name="length"/> bytes: the sign bit is rotated into the
-    /// lowest bit, and the value is sign-extended from the number of value bits of the encoding (6, 13 or 28).
-    /// </summary>
-    public static int DecodeCompressedSignedInteger(uint value, int length)
-    {
-        bool negative = (value & 1) != 0;
-        value >>= 1;
-        if (negative)
-        {
-            value |= length switch
-            {
-                1 => 0xFFFFFFC0,
-                2 => 0xFFFFE000,
-                _ => 0xF0000000,
-            };
-        }
-
-        return (int)value;
-    }
-
     /// <summary>The row id bits of a metadata token.</summary>
     public const int RowIdMask = 0x00FFFFFF;
-
-    /// <summary>The token type bits of a metadata token.</summary>
-    private const uint TokenTypeMask = 0xFF000000;
 
     /// <summary>The token type of user strings (mdtString); the tokens below it are the tokens of the tables.</summary>
     private const uint UserStringTokenType = 0x70000000;
@@ -146,9 +45,6 @@ internal static class MetadataHelpers
 
     /// <summary>Whether a token read from the image has the token type of a metadata table.</summary>
     public static bool IsEntityToken(int token) => (uint)token < UserStringTokenType;
-
-    /// <summary>Whether a token read from the image is a user string token.</summary>
-    public static bool IsUserStringToken(int token) => ((uint)token & TokenTypeMask) == UserStringTokenType;
 
     /// <summary>Whether a token read from the image has the token type of the table of <paramref name="kind"/>.</summary>
     public static bool HasTokenKind(int token, HandleKind kind) => IsEntityToken(token) && MetadataTokens.EntityHandle(token).Kind == kind;

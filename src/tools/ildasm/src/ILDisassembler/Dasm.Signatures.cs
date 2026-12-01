@@ -17,9 +17,6 @@ namespace ILDisassembler;
 /// <summary>Signature formatting.</summary>
 internal sealed partial class Dasm
 {
-    /// <summary>The kind of a calling convention value read as a compressed integer.</summary>
-    private static SignatureKind KindOf(uint callConv) => (SignatureKind)(callConv & SignatureHeader.CallingConventionOrKindMask);
-
     // The owners used to resolve !n and !!n to generic parameter names.
     private EntityHandle _varOwner;
     private EntityHandle _mvarOwner;
@@ -45,15 +42,18 @@ internal sealed partial class Dasm
     /// <summary>
     /// PrettyPrintSig: returns the formatted signature appended to 'prefix'; name==null means a local var sig.
     /// </summary>
-    private string PrettyPrintSig(byte[] sig, string? name, string prefix = "", SigLabel? label = null, bool printTyArity = false)
+    private unsafe string PrettyPrintSig(byte[] sig, string? name, string prefix = "", SigLabel? label = null, bool printTyArity = false)
     {
         StringBuilder sb = new(prefix);
         try
         {
-            int p = 0;
-            PrettyPrintSignature(sig, ref p, sig.Length, name, sb, label, printTyArity);
+            fixed (byte* p = sig)
+            {
+                BlobReader r = new(p, sig.Length);
+                PrettyPrintSignature(ref r, name, sb, label, printTyArity);
+            }
         }
-        catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException or BadImageFormatException)
+        catch (Exception e) when (e is IndexOutOfRangeException or BadImageFormatException)
         {
             sb.Clear();
             sb.Append("ERROR PARSING THE SIGNATURE");
@@ -62,11 +62,11 @@ internal sealed partial class Dasm
         return sb.ToString();
     }
 
-    private void PrettyPrintSignature(byte[] sig, ref int p, int typeLen, string? name, StringBuilder builder, SigLabel? label, bool printTyArity)
+    /// <summary>Formats the method, field or local signature at the reader, which ends with the blob.</summary>
+    private void PrettyPrintSignature(ref BlobReader r, string? name, StringBuilder builder, SigLabel? label, bool printTyArity)
     {
-        uint numArgs;
-        uint numTyArgs = 0;
-        int typeEnd = Math.Min(p + typeLen, sig.Length);
+        int numArgs;
+        int numTyArgs = 0;
         int ixArg = 0;
         string openpar = "(";
         string closepar = ")";
@@ -82,11 +82,11 @@ internal sealed partial class Dasm
 
         if (name is not null)
         {
-            SignatureHeader header = new(sig[p++]);
+            SignatureHeader header = r.ReadSignatureHeader();
 
             if (header.Kind == SignatureKind.Field)
             {
-                PrettyPrintType(sig, ref p, builder);
+                PrettyPrintType(ref r, builder);
                 if (name.Length != 0)
                 {
                     builder.Append($" {name}");
@@ -130,22 +130,22 @@ internal sealed partial class Dasm
 
             if (header.IsGeneric)
             {
-                numTyArgs = UncompressData(sig, ref p);
+                numTyArgs = r.ReadCompressedInteger();
             }
 
-            numArgs = UncompressData(sig, ref p);
+            numArgs = r.ReadCompressedInteger();
             if (header.Kind != SignatureKind.MethodSpecification)
             {
                 // return type
                 if (argNames is not null)
                 {
-                    builder.Append(DumpParamAttr(argNames[ixArg + (int)numArgs].Attr));
+                    builder.Append(DumpParamAttr(argNames[ixArg + numArgs].Attr));
                 }
 
-                PrettyPrintType(sig, ref p, builder);
+                PrettyPrintType(ref r, builder);
                 if (argNames is not null)
                 {
-                    builder.Append($" {DumpMarshaling(argNames[ixArg + (int)numArgs].Param)}");
+                    builder.Append($" {DumpMarshaling(argNames[ixArg + numArgs].Param)}");
                 }
 
                 if (name.Length != 0)
@@ -161,18 +161,18 @@ internal sealed partial class Dasm
         }
         else
         {
-            p++; // SignatureKind.LocalVariables
-            numArgs = UncompressData(sig, ref p);
+            r.ReadSignatureHeader(); // SignatureKind.LocalVariables
+            numArgs = r.ReadCompressedInteger();
         }
 
         builder.Append(openpar);
 
         bool needComma = false;
-        while (p < typeEnd)
+        while (r.RemainingBytes > 0)
         {
             if (name is not null)
             {
-                if ((SignatureTypeCode)sig[p] == SignatureTypeCode.Sentinel)
+                if ((SignatureTypeCode)PeekByte(r) == SignatureTypeCode.Sentinel)
                 {
                     if (needComma)
                     {
@@ -180,7 +180,7 @@ internal sealed partial class Dasm
                     }
 
                     builder.Append("...");
-                    p++;
+                    r.ReadByte();
                 }
                 else
                 {
@@ -199,7 +199,7 @@ internal sealed partial class Dasm
                         builder.Append(DumpParamAttr(argNames[ixArg].Attr));
                     }
 
-                    PrettyPrintType(sig, ref p, builder);
+                    PrettyPrintType(ref r, builder);
                     if (label is not null)
                     {
                         if (argNames is not null)
@@ -225,7 +225,7 @@ internal sealed partial class Dasm
 
                 if (argNames is not null && (uint)argNames[ixArg].Attr == 0xFFFFFFFF)
                 {
-                    PrettyPrintType(sig, ref p, new StringBuilder());
+                    PrettyPrintType(ref r, new StringBuilder());
                     ixArg++;
                     numArgs--;
                     continue;
@@ -241,7 +241,7 @@ internal sealed partial class Dasm
                     builder.Append(InvariantCulture, $"[{((int)argNames[ixArg].Attr)}] ");
                 }
 
-                PrettyPrintType(sig, ref p, builder);
+                PrettyPrintType(ref r, builder);
                 if (label is not null)
                 {
                     if (argNames is not null)
@@ -268,14 +268,23 @@ internal sealed partial class Dasm
         builder.Append(closepar);
     }
 
-    private void PrettyPrintType(byte[] sig, ref int p, StringBuilder builder)
+    private static byte PeekByte(BlobReader r) => r.ReadByte();
+
+    /// <summary>A TypeDefOrRefOrSpecEncoded token (ECMA-335 II.23.2.8).</summary>
+    private static EntityHandle ReadTypeHandle(ref BlobReader r)
+    {
+        EntityHandle h = r.ReadTypeHandle();
+        return h.Kind == HandleKind.ModuleDefinition ? throw new BadImageFormatException() : h;
+    }
+
+    private void PrettyPrintType(ref BlobReader r, StringBuilder builder)
     {
         StringBuilder appendix = new();
         bool reiterate;
         do
         {
             reiterate = false;
-            SignatureTypeCode typ = (SignatureTypeCode)sig[p++];
+            SignatureTypeCode typ = (SignatureTypeCode)r.ReadByte();
             string? str = typ switch
             {
                 SignatureTypeCode.Void => "void",
@@ -310,17 +319,7 @@ internal sealed partial class Dasm
                 case ClassTypeCode:
                 {
                     builder.Append(KEYWORD(typ == ValueTypeTypeCode ? "valuetype " : "class "));
-                    int tk = UncompressToken(sig, ref p);
-                    // A nil row.
-                    if ((tk & 0xFFFFFF) == 0)
-                    {
-                        builder.Append("[ERROR! NIL TOKEN]");
-                    }
-                    else
-                    {
-                        PrettyPrintSigClass(builder, tk);
-                    }
-
+                    PrettyPrintClass(builder, ReadTypeHandle(ref r));
                     break;
                 }
 
@@ -330,77 +329,14 @@ internal sealed partial class Dasm
                     break;
 
                 case SignatureTypeCode.Array:
-                {
-                    PrettyPrintType(sig, ref p, builder);
-                    uint rank = UncompressData(sig, ref p);
-                    if (rank == 0)
-                    {
-                        builder.Append(ERRORMSG("[BAD: RANK == 0!]"));
-                    }
-                    else
-                    {
-                        int[] lowerBounds = new int[rank];
-                        int[] sizes = new int[rank];
-                        uint numSizes = UncompressData(sig, ref p);
-                        for (uint i = 0; i < numSizes; i++)
-                        {
-                            uint s = UncompressData(sig, ref p);
-                            if (i < rank)
-                            {
-                                sizes[i] = (int)s;
-                            }
-                        }
-
-                        uint numLowBounds = UncompressData(sig, ref p);
-                        for (uint i = 0; i < numLowBounds; i++)
-                        {
-                            int lb = UncompressSignedInt(sig, ref p);
-                            if (i < rank)
-                            {
-                                lowerBounds[i] = lb;
-                            }
-                        }
-
-                        builder.Append('[');
-                        if (rank == 1 && numSizes == 0 && numLowBounds == 0)
-                        {
-                            builder.Append("...");
-                        }
-                        else
-                        {
-                            for (uint i = 0; i < rank; i++)
-                            {
-                                if (lowerBounds[i] == 0 && i < numSizes)
-                                {
-                                    builder.Append(sizes[i].ToString(CultureInfo.InvariantCulture));
-                                }
-                                else if (i < numLowBounds)
-                                {
-                                    builder.Append(lowerBounds[i].ToString(CultureInfo.InvariantCulture));
-                                    builder.Append("...");
-                                    if (i < numSizes)
-                                    {
-                                        builder.Append((lowerBounds[i] + sizes[i] - 1).ToString(CultureInfo.InvariantCulture));
-                                    }
-                                }
-
-                                if (i < rank - 1)
-                                {
-                                    builder.Append(',');
-                                }
-                            }
-                        }
-
-                        builder.Append(']');
-                    }
-
+                    PrettyPrintType(ref r, builder);
+                    AppendArrayShape(builder, ReadArrayShape(ref r));
                     break;
-                }
 
                 case SignatureTypeCode.GenericTypeParameter:
                 {
                     builder.Append('!');
-                    int n = (int)UncompressData(sig, ref p);
+                    int n = r.ReadCompressedInteger();
                     if (!PrettyPrintGP(_varOwner, builder, n))
                     {
                         builder.Append(n.ToString(CultureInfo.InvariantCulture));
@@ -412,7 +348,7 @@ internal sealed partial class Dasm
                 case SignatureTypeCode.GenericMethodParameter:
                 {
                     builder.Append("!!");
-                    int n = (int)UncompressData(sig, ref p);
+                    int n = r.ReadCompressedInteger();
                     if (!PrettyPrintGP(_mvarOwner, builder, n))
                     {
                         builder.Append(n.ToString(CultureInfo.InvariantCulture));
@@ -423,14 +359,14 @@ internal sealed partial class Dasm
 
                 case SignatureTypeCode.FunctionPointer:
                     builder.Append(KEYWORD("method "));
-                    PrettyPrintSignature(sig, ref p, 0x7FFF, "*", builder, null, false);
+                    PrettyPrintSignature(ref r, "*", builder, null, false);
                     break;
 
                 case SignatureTypeCode.GenericTypeInstance:
                 {
-                    PrettyPrintType(sig, ref p, builder);
+                    PrettyPrintType(ref r, builder);
                     builder.Append(LTN());
-                    uint numArgs = UncompressData(sig, ref p);
+                    int numArgs = r.ReadCompressedInteger();
                     bool needComma = false;
                     while (numArgs-- > 0)
                     {
@@ -439,7 +375,7 @@ internal sealed partial class Dasm
                             builder.Append(',');
                         }
 
-                        PrettyPrintType(sig, ref p, builder);
+                        PrettyPrintType(ref r, builder);
                         needComma = true;
                     }
 
@@ -450,10 +386,10 @@ internal sealed partial class Dasm
                 case SignatureTypeCode.OptionalModifier:
                 case SignatureTypeCode.RequiredModifier:
                 {
-                    int tk = UncompressToken(sig, ref p);
+                    EntityHandle modifier = ReadTypeHandle(ref r);
                     StringBuilder tmp = new();
                     tmp.Append(KEYWORD(typ == SignatureTypeCode.OptionalModifier ? " modopt(" : " modreq("));
-                    PrettyPrintSigClass(tmp, tk);
+                    PrettyPrintClass(tmp, modifier);
                     tmp.Append(')');
                     appendix.Insert(0, tmp.ToString());
                     reiterate = true;
@@ -476,11 +412,7 @@ internal sealed partial class Dasm
                     break;
 
                 default:
-                    if (typ != SignatureTypeCode.Invalid)
-                    {
-                        builder.Append(ERRORMSG($"/* UNKNOWN TYPE (0x{(byte)typ:X})*/"));
-                    }
-
+                    builder.Append(ERRORMSG($"/* UNKNOWN TYPE (0x{(byte)typ:X})*/"));
                     break;
             }
         }
@@ -489,26 +421,67 @@ internal sealed partial class Dasm
         builder.Append(appendix);
     }
 
+    /// <summary>An ArrayShape (ECMA-335 II.23.2.13), read as <see cref="SignatureDecoder{TType, TGenericContext}"/> does.</summary>
+    private static ArrayShape ReadArrayShape(ref BlobReader r)
+    {
+        int rank = r.ReadCompressedInteger();
+        ImmutableArray<int>.Builder sizes = ImmutableArray.CreateBuilder<int>(r.ReadCompressedInteger());
+        for (int i = 0; i < sizes.Capacity; i++)
+        {
+            sizes.Add(r.ReadCompressedInteger());
+        }
+
+        ImmutableArray<int>.Builder lowerBounds = ImmutableArray.CreateBuilder<int>(r.ReadCompressedInteger());
+        for (int i = 0; i < lowerBounds.Capacity; i++)
+        {
+            lowerBounds.Add(r.ReadCompressedSignedInteger());
+        }
+
+        return new ArrayShape(rank, sizes.MoveToImmutable(), lowerBounds.MoveToImmutable());
+    }
+
+    /// <summary>The bounds of an array: "[...]" for a single dimension without bounds, lower...upper or the size of each dimension.</summary>
+    internal static void AppendArrayShape(StringBuilder builder, ArrayShape shape)
+    {
+        builder.Append('[');
+        if (shape.Rank == 1 && shape.Sizes.IsEmpty && shape.LowerBounds.IsEmpty)
+        {
+            builder.Append("...");
+        }
+        else
+        {
+            for (int i = 0; i < shape.Rank; i++)
+            {
+                int lowerBound = i < shape.LowerBounds.Length ? shape.LowerBounds[i] : 0;
+                if (lowerBound == 0 && i < shape.Sizes.Length)
+                {
+                    builder.Append(shape.Sizes[i].ToString(CultureInfo.InvariantCulture));
+                }
+                else if (i < shape.LowerBounds.Length)
+                {
+                    builder.Append(lowerBound.ToString(CultureInfo.InvariantCulture));
+                    builder.Append("...");
+                    if (i < shape.Sizes.Length)
+                    {
+                        builder.Append((lowerBound + shape.Sizes[i] - 1).ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+
+                if (i < shape.Rank - 1)
+                {
+                    builder.Append(',');
+                }
+            }
+        }
+
+        builder.Append(']');
+    }
+
     internal string PrettyPrintClass(EntityHandle h)
     {
         StringBuilder sb = new();
         PrettyPrintClass(sb, h);
         return sb.ToString();
-    }
-
-    /// <summary>
-    /// A TypeDefOrRefOrSpecEncoded token read from a signature, which may not refer to an existing row.
-    /// </summary>
-    private void PrettyPrintSigClass(StringBuilder builder, int tk)
-    {
-        if (TryGetHandle(tk, out EntityHandle h))
-        {
-            PrettyPrintClass(builder, h);
-        }
-        else
-        {
-            builder.Append(ERRORMSG($" [ERROR: INVALID TOKEN 0x{tk:X8}] "));
-        }
     }
 
     internal void PrettyPrintClass(StringBuilder builder, EntityHandle h)
@@ -634,9 +607,16 @@ internal sealed partial class Dasm
 
             case HandleKind.TypeSpecification:
             {
-                byte[] sig = Blob(_md.GetTypeSpecification((TypeSpecificationHandle)h).Signature);
-                int p = 0;
-                PrettyPrintType(sig, ref p, builder);
+                BlobReader r = _md.GetBlobReader(_md.GetTypeSpecification((TypeSpecificationHandle)h).Signature);
+                try
+                {
+                    PrettyPrintType(ref r, builder);
+                }
+                catch (BadImageFormatException)
+                {
+                    builder.Append(ERRORMSG($" [ERROR: INVALID TYPE SIGNATURE 0x{Token(h):X8}] "));
+                }
+
                 if (_options.ShowTokens)
                 {
                     builder.Append(COMMENT($"{Token(h):X8}", CommentFormat.MultiLine));
@@ -834,7 +814,7 @@ internal sealed partial class Dasm
         {
             return FormatMarshaling(blob);
         }
-        catch (Exception e) when (e is MarshalDirectiveException or IndexOutOfRangeException or ArgumentOutOfRangeException)
+        catch (BadImageFormatException)
         {
             StringBuilder sb = new();
             sb.Append($" {KEYWORD("marshal")}({{");
@@ -848,55 +828,47 @@ internal sealed partial class Dasm
         }
     }
 
-    private string FormatMarshaling(byte[] sig)
+    private unsafe string FormatMarshaling(byte[] sig)
     {
-        int cb = sig.Length;
-        int cur = 0;
+        fixed (byte* p = sig)
+        {
+            BlobReader r = new(p, sig.Length);
+            return FormatMarshaling(ref r);
+        }
+    }
+
+    private string FormatMarshaling(ref BlobReader r)
+    {
         uint ulData = 0;
         bool addAsterisk = false;
         bool addBrackets = false;
         StringBuilder buf = new();
         buf.Append($" {KEYWORD("marshal")}(");
 
-        uint Uncompress()
-        {
-            uint v = UncompressData(sig, ref cur);
-            if (v == 0xFFFFFFFF)
-            {
-                throw new MarshalDirectiveException();
-            }
+        static uint Uncompress(ref BlobReader r) => (uint)r.ReadCompressedInteger();
 
-            return v;
+        static string SimpleType(ref BlobReader r, out uint data)
+        {
+            data = Uncompress(ref r);
+            return SimpleNativeType((UnmanagedType)data) ?? throw new BadImageFormatException();
         }
 
-        string SimpleType(out uint data)
-        {
-            data = Uncompress();
-            return SimpleNativeType((UnmanagedType)data) ?? throw new MarshalDirectiveException();
-        }
+        static string ReadString(ref BlobReader r) => Encoding.UTF8.GetString(r.ReadBytes(r.ReadCompressedInteger()));
 
-        string ReadString()
-        {
-            int len = (int)GetLength(sig, ref cur);
-            string s = len == 0 ? "" : Encoding.UTF8.GetString(sig, cur, Math.Min(len, sig.Length - cur));
-            cur += len;
-            return s;
-        }
-
-        void AppendBrackets(bool readFlags)
+        void AppendBrackets(ref BlobReader r, bool readFlags)
         {
             uint sizeParam = 0xFFFFFFFF;
             uint sizeConst = 0xFFFFFFFF;
             buf.Append('[');
-            if (cur < cb)
+            if (r.RemainingBytes > 0)
             {
-                sizeParam = ulData = Uncompress();
-                if (cur < cb)
+                sizeParam = ulData = Uncompress(ref r);
+                if (r.RemainingBytes > 0)
                 {
-                    sizeConst = ulData = Uncompress();
-                    if (readFlags && cur < cb)
+                    sizeConst = ulData = Uncompress(ref r);
+                    if (readFlags && r.RemainingBytes > 0)
                     {
-                        ulData = Uncompress();
+                        ulData = Uncompress(ref r);
                         if ((ulData & 1) == 0)
                         {
                             sizeParam = 0xFFFFFFFF;
@@ -918,10 +890,10 @@ internal sealed partial class Dasm
             buf.Append(']');
         }
 
-        while (cur < cb)
+        while (r.RemainingBytes > 0)
         {
             ulData = (uint)UnmanagedType.Max;
-            string sz = SimpleType(out ulData);
+            string sz = SimpleType(ref r, out ulData);
             if (sz.Length == 0)
             {
                 UnmanagedType nativeType = (UnmanagedType)ulData;
@@ -935,12 +907,12 @@ internal sealed partial class Dasm
                     {
                         buf.Append(KEYWORD(" safearray"));
                         ulData = (uint)VarEnum.VT_EMPTY;
-                        if (cur < cb)
+                        if (r.RemainingBytes > 0)
                         {
-                            ulData = Uncompress();
+                            ulData = Uncompress(ref r);
                         }
 
-                        string vt = VariantTypeName((VarEnum)(ulData & 0x0FFF)) ?? throw new MarshalDirectiveException();
+                        string vt = VariantTypeName((VarEnum)(ulData & 0x0FFF)) ?? throw new BadImageFormatException();
                         buf.Append(KEYWORD(vt));
                         string suffix = (VarEnum)(ulData & 0xF000) switch
                         {
@@ -954,9 +926,9 @@ internal sealed partial class Dasm
                             _ => "",
                         };
                         buf.Append(KEYWORD(suffix));
-                        if (cur < cb)
+                        if (r.RemainingBytes > 0)
                         {
-                            string udt = ReadString();
+                            string udt = ReadString(ref r);
                             if (udt.Length != 0)
                             {
                                 buf.Append($", \"{UnquotedProperName(udt)}\"");
@@ -972,9 +944,9 @@ internal sealed partial class Dasm
 
                     case UnmanagedType.ByValTStr:
                         buf.Append($"{KEYWORD(" fixed sysstring")} [");
-                        if (cur < cb)
+                        if (r.RemainingBytes > 0)
                         {
-                            ulData = Uncompress();
+                            ulData = Uncompress(ref r);
                             buf.Append(((int)ulData).ToString(CultureInfo.InvariantCulture));
                         }
 
@@ -983,16 +955,16 @@ internal sealed partial class Dasm
 
                     case UnmanagedType.ByValArray:
                         buf.Append($"{KEYWORD(" fixed array")} [");
-                        if (cur < cb)
+                        if (r.RemainingBytes > 0)
                         {
-                            ulData = Uncompress();
+                            ulData = Uncompress(ref r);
                             buf.Append(((int)ulData).ToString(CultureInfo.InvariantCulture));
                         }
 
                         buf.Append(']');
-                        if (cur < cb)
+                        if (r.RemainingBytes > 0)
                         {
-                            sz = SimpleType(out ulData);
+                            sz = SimpleType(ref r, out ulData);
                         }
 
                         break;
@@ -1007,9 +979,9 @@ internal sealed partial class Dasm
                             _ => " idispatch",
                         }));
                         sz = " ";
-                        if (cur < cb)
+                        if (r.RemainingBytes > 0)
                         {
-                            ulData = Uncompress();
+                            ulData = Uncompress(ref r);
                             buf.Append(InvariantCulture, $"({KEYWORD("iidparam")} = {((int)ulData)})");
                         }
 
@@ -1018,52 +990,47 @@ internal sealed partial class Dasm
                     case UnmanagedType.CustomMarshaler:
                     {
                         buf.Append($"{KEYWORD(" custom")} (");
-                        string guid = ReadString();
+                        string guid = ReadString(ref r);
                         bool fourStrings = guid.Length != 0;
                         if (fourStrings)
                         {
                             buf.Append($"\"{UnquotedProperName(guid)}\",");
                         }
 
-                        if (cur >= cb)
+                        if (r.RemainingBytes == 0)
                         {
-                            throw new MarshalDirectiveException();
+                            throw new BadImageFormatException();
                         }
 
-                        string nativeName = ReadString();
+                        string nativeName = ReadString(ref r);
                         if (fourStrings)
                         {
                             buf.Append($"\"{(nativeName.Length != 0 ? UnquotedProperName(nativeName) : "")}\",");
                         }
 
-                        if (cur >= cb)
+                        if (r.RemainingBytes == 0)
                         {
-                            throw new MarshalDirectiveException();
+                            throw new BadImageFormatException();
                         }
 
-                        string marshaler = ReadString();
+                        string marshaler = ReadString(ref r);
                         buf.Append($"\"{(marshaler.Length != 0 ? UnquotedProperName(marshaler) : "")}\",");
-                        if (cur >= cb)
+                        if (r.RemainingBytes == 0)
                         {
-                            throw new MarshalDirectiveException();
+                            throw new BadImageFormatException();
                         }
 
-                        int cookieLen = (int)GetLength(sig, ref cur);
-                        if (cur + cookieLen > cb)
-                        {
-                            throw new MarshalDirectiveException();
-                        }
-
+                        byte[] cookie = r.ReadBytes(r.ReadCompressedInteger());
                         buf.Append('"');
-                        for (int i = 0; i < cookieLen; i++, cur++)
+                        for (int i = 0; i < cookie.Length; i++)
                         {
-                            if (sig[cur] == 0 && i < cookieLen - 1)
+                            if (cookie[i] == 0 && i < cookie.Length - 1)
                             {
                                 buf.Append("\\0");
                             }
                             else
                             {
-                                buf.Append((char)sig[cur]);
+                                buf.Append((char)cookie[i]);
                             }
                         }
 
@@ -1086,7 +1053,7 @@ internal sealed partial class Dasm
                 if (addBrackets)
                 {
                     addBrackets = false;
-                    AppendBrackets(readFlags: true);
+                    AppendBrackets(ref r, readFlags: true);
                 }
             }
 
@@ -1103,7 +1070,7 @@ internal sealed partial class Dasm
 
         if (addBrackets)
         {
-            AppendBrackets(readFlags: false);
+            AppendBrackets(ref r, readFlags: false);
         }
 
         buf.Append(") ");
@@ -1111,19 +1078,4 @@ internal sealed partial class Dasm
     }
 
 #pragma warning restore CS0618
-
-    /// <summary>
-    /// The compressed length prefix of a marshaling string, and advances past it; nothing is read at the end of the
-    /// descriptor or from an invalid prefix, whose length is 0.
-    /// </summary>
-    private static uint GetLength(byte[] b, ref int p)
-    {
-        if (p >= b.Length)
-        {
-            return 0;
-        }
-
-        p += DecodeCompressedInteger(b.AsSpan(p), out uint length);
-        return length == uint.MaxValue ? 0 : length;
-    }
 }

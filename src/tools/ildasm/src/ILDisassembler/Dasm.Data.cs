@@ -36,7 +36,7 @@ internal sealed partial class Dasm
         SectionHeader? sh = SectionOf(ptr);
         if (sh is not null)
         {
-            // The computed size can over-estimate (auto layout); the data cannot extend past its section.
+            // The data cannot extend past its section.
             ulong sectionEnd = (ulong)(uint)sh.Value.VirtualAddress + (uint)sh.Value.VirtualSize;
             if (size != UnknownSize && ptr + (ulong)size > sectionEnd)
             {
@@ -61,152 +61,74 @@ internal sealed partial class Dasm
         }
     }
 
-    /// <summary>
-    /// The size of the data of an RVA field, computed from the layout like the runtime does for sequential and
-    /// explicit layout (an upper bound for auto layout, which only ever packs tighter). 0xFFFFFFFF means unknown: the data then extends to the next label.
-    /// </summary>
+    /// <summary>The size of data whose size is not known: it then extends to the next label.</summary>
     private const uint UnknownSize = 0xFFFFFFFF;
 
-    private readonly Dictionary<TypeDefinitionHandle, (uint Size, uint Align)> _valueTypeLayouts = new();
-
+    /// <summary>
+    /// The size of the data of an RVA field, as IL rewriters determine it: the size of a primitive type or a pointer, or
+    /// the class size of a value type of this module with a ClassLayout row; otherwise unknown.
+    /// </summary>
     private uint SizeOfField(FieldDefinitionHandle field)
     {
-        if (field.IsNil)
-        {
-            return UnknownSize;
-        }
-
-        byte[] sig = Blob(_md.GetFieldDefinition(field).Signature);
         try
         {
-            int p = 0;
-            if (sig.Length == 0 || KindOf(UncompressData(sig, ref p)) != SignatureKind.Field)
+            BlobReader r = _md.GetBlobReader(_md.GetFieldDefinition(field).Signature);
+            if (r.ReadSignatureHeader().Kind != SignatureKind.Field)
             {
                 return UnknownSize;
             }
 
-            return LayoutOfType(sig, ref p, 0).Size;
+            while (true)
+            {
+                // Not ReadSignatureTypeCode, which does not tell value types from classes.
+                switch ((SignatureTypeCode)r.ReadByte())
+                {
+                    case SignatureTypeCode.Boolean:
+                    case SignatureTypeCode.SByte:
+                    case SignatureTypeCode.Byte:
+                        return 1;
+                    case SignatureTypeCode.Char:
+                    case SignatureTypeCode.Int16:
+                    case SignatureTypeCode.UInt16:
+                        return 2;
+                    case SignatureTypeCode.Int32:
+                    case SignatureTypeCode.UInt32:
+                    case SignatureTypeCode.Single:
+                        return 4;
+                    case SignatureTypeCode.Int64:
+                    case SignatureTypeCode.UInt64:
+                    case SignatureTypeCode.Double:
+                        return 8;
+                    case SignatureTypeCode.Pointer:
+                    case SignatureTypeCode.FunctionPointer:
+                    case SignatureTypeCode.IntPtr:
+                    case SignatureTypeCode.UIntPtr:
+                        return IsPE32 ? 4u : 8u;
+                    case SignatureTypeCode.OptionalModifier:
+                    case SignatureTypeCode.RequiredModifier:
+                        r.ReadTypeHandle();
+                        continue;
+                    case ValueTypeTypeCode:
+                        EntityHandle h = r.ReadTypeHandle();
+                        if (h.Kind == HandleKind.TypeDefinition && IsValid(h) && HasClassLayoutRow((TypeDefinitionHandle)h))
+                        {
+                            int size = _md.GetTypeDefinition((TypeDefinitionHandle)h).GetLayout().Size;
+                            if (size > 0)
+                            {
+                                return (uint)size;
+                            }
+                        }
+
+                        return UnknownSize;
+                    default:
+                        return UnknownSize;
+                }
+            }
         }
-        catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException)
+        catch (BadImageFormatException)
         {
             return UnknownSize;
         }
-    }
-
-    private (uint Size, uint Align) LayoutOfType(byte[] sig, ref int p, int depth)
-    {
-        uint ptrSize = IsPE32 ? 4u : 8u;
-        while (true)
-        {
-            SignatureTypeCode typ = (SignatureTypeCode)sig[p++];
-            switch (typ)
-            {
-                case SignatureTypeCode.Boolean:
-                case SignatureTypeCode.SByte:
-                case SignatureTypeCode.Byte:
-                    return (1, 1);
-                case SignatureTypeCode.Char:
-                case SignatureTypeCode.Int16:
-                case SignatureTypeCode.UInt16:
-                    return (2, 2);
-                case SignatureTypeCode.Int32:
-                case SignatureTypeCode.UInt32:
-                case SignatureTypeCode.Single:
-                    return (4, 4);
-                case SignatureTypeCode.Int64:
-                case SignatureTypeCode.UInt64:
-                case SignatureTypeCode.Double:
-                    return (8, 8);
-                case SignatureTypeCode.Object:
-                case SignatureTypeCode.String:
-                case ClassTypeCode:
-                case SignatureTypeCode.Pointer:
-                case SignatureTypeCode.ByReference:
-                case SignatureTypeCode.FunctionPointer:
-                case SignatureTypeCode.IntPtr:
-                case SignatureTypeCode.UIntPtr:
-                case SignatureTypeCode.SZArray:
-                case SignatureTypeCode.Array:
-                    return (ptrSize, ptrSize);
-                case SignatureTypeCode.TypedReference:
-                    return (ptrSize * 2, ptrSize);
-                case ValueTypeTypeCode:
-                {
-                    int tk = UncompressToken(sig, ref p);
-                    return depth <= 64 && TryGetHandle(tk, out EntityHandle h) && h.Kind == HandleKind.TypeDefinition
-                        ? LayoutOfValueType((TypeDefinitionHandle)h, depth + 1)
-                        : (UnknownSize, 1);
-                }
-
-                case SignatureTypeCode.OptionalModifier:
-                case SignatureTypeCode.RequiredModifier:
-                    UncompressToken(sig, ref p);
-                    continue;
-                case SignatureTypeCode.Pinned:
-                    continue;
-                default:
-                    // void, generic parameters and instantiations, and anything unexpected.
-                    return (UnknownSize, 1);
-            }
-        }
-    }
-
-    /// <summary>
-    /// A speculative layout of a value type of this module, used only to size the data of RVA fields: it depends on
-    /// implementation details of the runtime's sequential and explicit layout (alignment, packing, padding), and auto
-    /// layout is treated like sequential. The type system of the image is not closed (types of other assemblies have no
-    /// known layout), so the runtime's layout algorithm cannot be reused.
-    /// </summary>
-    private (uint Size, uint Align) LayoutOfValueType(TypeDefinitionHandle type, int depth)
-    {
-        if (_valueTypeLayouts.TryGetValue(type, out (uint, uint) known))
-        {
-            return known;
-        }
-
-        // Guards against cycles through invalid metadata.
-        _valueTypeLayouts[type] = (UnknownSize, 1);
-        TypeDefinition td = _md.GetTypeDefinition(type);
-        bool hasLayout = HasClassLayoutRow(type);
-        TypeLayout layout = td.GetLayout();
-        uint pack = hasLayout && layout.PackingSize != 0 ? (uint)layout.PackingSize : 8;
-        uint classSize = hasLayout ? (uint)layout.Size : 0;
-        bool isExplicit = (td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout;
-        uint size = 0;
-        uint align = 1;
-        foreach (FieldDefinitionHandle fh in td.GetFields())
-        {
-            FieldDefinition fd = _md.GetFieldDefinition(fh);
-            if ((fd.Attributes & (FieldAttributes.Static | FieldAttributes.Literal)) != 0)
-            {
-                continue;
-            }
-
-            byte[] fsig = Blob(fd.Signature);
-            int p = 1;
-            (uint fieldSize, uint fieldAlign) = LayoutOfType(fsig, ref p, depth);
-            if (fieldSize == UnknownSize)
-            {
-                return _valueTypeLayouts[type] = (UnknownSize, 1);
-            }
-
-            fieldAlign = Math.Min(fieldAlign, pack);
-            align = Math.Max(align, fieldAlign);
-            if (isExplicit)
-            {
-                int offset = fd.GetOffset();
-                size = Math.Max(size, (offset < 0 ? 0 : (uint)offset) + fieldSize);
-            }
-            else
-            {
-                // Not AlignUp: a packing size read from the metadata need not be a power of 2.
-                size = (size + fieldAlign - 1) / fieldAlign * fieldAlign + fieldSize;
-            }
-        }
-
-        size = (size + align - 1) / align * align;
-        size = Math.Max(Math.Max(size, classSize), 1);
-        return _valueTypeLayouts[type] = (size, align);
     }
 
     /// <summary>.data sections for everything referenced via DumpDataPtr.</summary>

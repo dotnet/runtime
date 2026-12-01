@@ -33,33 +33,30 @@ internal sealed partial class Dasm
     /// </summary>
     private bool TryGetHandle(int token, out EntityHandle h)
     {
-        // Rejects user string, heap and virtual tokens, which are not entities.
-        if (IsEntityToken(token))
-        {
-            h = MetadataTokens.EntityHandle(token);
-            if (IsValid(h))
-            {
-                return true;
-            }
-        }
-
-        h = default;
-        return false;
+        bool valid = TryGetHandle(token, out Handle handle) && handle.Kind != HandleKind.UserString;
+        h = valid ? (EntityHandle)handle : default;
+        return valid;
     }
 
     /// <summary>Like <see cref="TryGetHandle(int, out EntityHandle)"/>, accepting user strings too (ldstr).</summary>
     private bool TryGetHandle(int token, out Handle h)
     {
-        if (IsUserStringToken(token))
+        // The high bit of a handle marks a virtual one, which no image token refers to; MetadataTokens.Handle rejects
+        // the heap token types.
+        if (token >= 0)
         {
-            UserStringHandle us = MetadataTokens.UserStringHandle(RowId(token));
-            h = us;
-            return IsValid(us);
+            try
+            {
+                h = MetadataTokens.Handle(token);
+                return h.Kind == HandleKind.UserString ? IsValid((UserStringHandle)h) : IsValid((EntityHandle)h);
+            }
+            catch (ArgumentException)
+            {
+            }
         }
 
-        bool valid = TryGetHandle(token, out EntityHandle eh);
-        h = eh;
-        return valid;
+        h = default;
+        return false;
     }
 
     internal int RowCount(TableIndex t) => _md.GetTableRowCount(t);

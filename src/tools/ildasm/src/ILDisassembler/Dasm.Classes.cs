@@ -44,8 +44,14 @@ internal sealed partial class Dasm
 
         foreach (EntityHandle h in members)
         {
-            bool ret;
-            if (IsValid(h))
+            bool ret = false;
+            if (!IsValid(h))
+            {
+                PrintLine(ERRORMSG($"INVALID MEMBER TOKEN: 0x{Token(h):X8}"));
+                continue;
+            }
+
+            try
             {
                 ret = h.Kind switch
                 {
@@ -56,10 +62,9 @@ internal sealed partial class Dasm
                     _ => false,
                 };
             }
-            else
+            catch (BadImageFormatException)
             {
-                PrintLine(ERRORMSG($"INVALID MEMBER TOKEN: 0x{Token(h):X8}"));
-                ret = false;
+                PrintLine(ERRORMSG($"{Indent}// ERROR: bad metadata in member 0x{Token(h):X8}"));
             }
 
             if (ret && _mode == DumpMode.ClassMethodSig)

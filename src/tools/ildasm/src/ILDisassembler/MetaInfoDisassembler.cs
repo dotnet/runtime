@@ -4,6 +4,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -18,13 +19,10 @@ namespace ILDisassembler;
 
 /// <summary>
 /// /METADATA[=&lt;specifier&gt;]: the MetaInfo dump. The metadata is read with System.Reflection.Metadata; the raw dumps
-/// (RAW, SCHEMA, MDHEADER, CSV, STATS, HEAPS) also show the stored layout of the tables and heaps. If the metadata cannot
-/// be read, the dump stops with an error line and the rest of the disassembly goes on.
+/// (RAW, SCHEMA, MDHEADER, CSV, STATS, HEAPS) also show the stored layout of the tables and heaps. The output is
+/// free-form, for information only. A signature or custom attribute that cannot be decoded is shown with an error line;
+/// if the metadata cannot be read, the dump stops with an error line and the rest of the disassembly goes on.
 /// </summary>
-/// <remarks>
-/// The dump reproduces the MetaInfo text format, which differs from the IL syntax of <see cref="Dasm"/> (type names,
-/// flags, signatures, custom attribute arguments), so only the decoding is shared with it.
-/// </remarks>
 internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 {
     private readonly string[] _filters;
@@ -398,8 +396,9 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
         /// <summary>The text of the line being built, which starts with "// ".</summary>
         private readonly StringBuilder _line = new("// ");
 
-        /// <summary>The element types appended by <see cref="GetOneElementType"/>.</summary>
-        private readonly StringBuilder _sigBuf = new();
+        private readonly ElementTypeProvider _elementTypes;
+        private readonly TypeNameProvider _typeNames;
+        private readonly CustomAttributeTypeProvider _customAttributeTypes;
 
         private readonly List<StreamHeader> _streams = new();
         private int _tablesStreamOffset = -1;
@@ -414,6 +413,9 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             _options = options;
             _md = dasm.Metadata;
             _entryPointToken = dasm.PE.PEHeaders.CorHeader?.EntryPointTokenOrRelativeVirtualAddress ?? 0;
+            _elementTypes = new ElementTypeProvider(this);
+            _typeNames = new TypeNameProvider(this);
+            _customAttributeTypes = new CustomAttributeTypeProvider(this);
         }
 
         /// <summary>
@@ -435,9 +437,8 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
                 if (_line[i] == '\n')
                 {
                     _dasm.PrintLine(_line.ToString(0, i));
-                    string rest = _line.ToString(i + 1, _line.Length - i - 1);
-                    _line.Clear().Append($"// {rest}");
-                    break;
+                    _line.Remove(0, i + 1).Insert(0, "// ");
+                    i = 2;
                 }
             }
         }
@@ -454,16 +455,6 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 
         /// <summary>printf("%#08x"): hex padded to 8 characters with the 0x prefix, except for 0.</summary>
         private static string AlternateHex08(uint value) => value == 0 ? "00000000" : $"0x{value:x6}";
-
-        /// <summary>
-        /// Stops the dump where MetaInfo stops on a failed call; the message, the name of that call, is not printed.
-        /// </summary>
-        private sealed class DumpAbortedException : Exception
-        {
-            public DumpAbortedException(string message) : base(message)
-            {
-            }
-        }
 
         /// <summary>
         /// The token of a handle, as compared with tokens read from the image. A nil handle keeps its token type, which
@@ -522,103 +513,8 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             return new BlobReader(start + offset, _md.GetHeapSize(heap) - offset).ReadCompressedInteger();
         }
 
-        /// <summary>A byte of the data; past its end, 0.</summary>
-        private static byte ByteAt(ReadOnlySpan<byte> data, long index) => (ulong)index < (ulong)data.Length ? data[(int)index] : (byte)0;
-
-        /// <summary>Copies the bytes at the offset into <paramref name="destination"/>; the bytes past the end of the data are 0.</summary>
-        private static void CopyZeroExtended(ReadOnlySpan<byte> data, long offset, Span<byte> destination)
-        {
-            for (int i = 0; i < destination.Length; i++)
-            {
-                destination[i] = ByteAt(data, offset + i);
-            }
-        }
-
-        /// <summary>
-        /// The data, extended with zeros to <paramref name="length"/> bytes: some dumps show the bytes past the end of the
-        /// data as 0.
-        /// </summary>
-        private static ReadOnlySpan<byte> ZeroExtended(ReadOnlySpan<byte> data, int length)
-        {
-            if (length <= data.Length)
-            {
-                return data.Slice(0, length);
-            }
-
-            byte[] extended = new byte[length];
-            data.CopyTo(extended);
-            return extended;
-        }
-
-        /// <summary>Reads a little-endian value of up to 8 bytes at the offset; the bytes past the end of the data are 0.</summary>
-        private static ulong ReadZeroExtended(ReadOnlySpan<byte> data, int offset, int size)
-        {
-            Span<byte> bytes = stackalloc byte[sizeof(ulong)];
-            bytes.Clear();
-            CopyZeroExtended(data, offset, bytes.Slice(0, size));
-            return BinaryPrimitives.ReadUInt64LittleEndian(bytes);
-        }
-
-        /// <summary>
-        /// <see cref="DecodeCompressedInteger"/> at the offset, with the bytes past the end of the data read as 0.
-        /// </summary>
-        private static int DecodeCompressedIntegerAt(ReadOnlySpan<byte> data, long offset, out uint value)
-        {
-            Span<byte> bytes = stackalloc byte[sizeof(uint)];
-            CopyZeroExtended(data, offset, bytes);
-            return DecodeCompressedInteger(bytes, out value);
-        }
-
-        /// <summary>
-        /// CorSigUncompressData(PCCOR_SIGNATURE, ULONG*): the size read, or <see cref="uint.MaxValue"/> (with 0) on an
-        /// invalid encoding.
-        /// </summary>
-        private static uint Uncompress(ReadOnlySpan<byte> sig, long offset, out uint value)
-        {
-            int length = DecodeCompressedIntegerAt(sig, offset, out value);
-            if (length == 0)
-            {
-                value = 0;
-                return uint.MaxValue;
-            }
-
-            return (uint)length;
-        }
-
-        /// <summary>
-        /// CorSigUncompressData(PCCOR_SIGNATURE&amp;): advances past the value, without validation: any first byte that
-        /// does not start a 1 or 2 byte encoding starts a 4 byte one.
-        /// </summary>
-        private static uint ReadCompressedUnchecked(ReadOnlySpan<byte> sig, ref long offset)
-        {
-            Span<byte> bytes = stackalloc byte[sizeof(uint)];
-            CopyZeroExtended(sig, offset, bytes);
-            int length = DecodeCompressedInteger(bytes, out uint value);
-            if (length == 0)
-            {
-                value = BinaryPrimitives.ReadUInt32BigEndian(bytes) & 0x1FFFFFFF;
-                length = sizeof(uint);
-            }
-
-            offset += length;
-            return value;
-        }
-
-        /// <summary>Reads a TypeDefOrRefOrSpecEncoded token like <see cref="Uncompress"/>.</summary>
-        private static uint UncompressToken(ReadOnlySpan<byte> sig, long offset, out int token)
-        {
-            uint size = Uncompress(sig, offset, out uint value);
-            token = TypeDefOrRefOrSpecToken(value);
-            return size;
-        }
-
-        /// <summary>Reads a compressed signed integer like <see cref="Uncompress"/>.</summary>
-        private static uint UncompressSignedInt(ReadOnlySpan<byte> sig, long offset, out int value)
-        {
-            uint size = Uncompress(sig, offset, out uint data);
-            value = size == uint.MaxValue ? 0 : DecodeCompressedSignedInteger(data, (int)size);
-            return size;
-        }
+        /// <summary>The first <paramref name="length"/> bytes of the data, or all of it when it is shorter.</summary>
+        private static ReadOnlySpan<byte> Prefix(ReadOnlySpan<byte> data, int length) => data.Slice(0, Math.Min(length, data.Length));
 
         /// <summary>"Namespace.Name", or the name alone when there is no namespace.</summary>
         private static string FullName(string ns, string name) => ns.Length == 0 ? name : $"{ns}.{name}";
@@ -751,10 +647,6 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             {
                 DisplayMDCore();
             }
-            catch (DumpAbortedException)
-            {
-                // MetaInfo stops here; there is nothing more to show.
-            }
             catch (Exception e) when (e is BadImageFormatException or ArgumentException)
             {
                 // The line being built is dropped along with the rest of the dump.
@@ -803,7 +695,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
         {
             if (!TryGetStringBytes(1, out ReadOnlySpan<byte> bytes))
             {
-                throw new DumpAbortedException("GetString() failed.");
+                return;
             }
 
             string s = Encoding.UTF8.GetString(bytes);
@@ -817,7 +709,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
         {
             if (_md.GetTableRowCount(TableIndex.Module) == 0)
             {
-                throw new DumpAbortedException("GetScopeProps failed.");
+                throw new BadImageFormatException("The Module table is empty.");
             }
 
             ModuleDefinition module = _md.GetModuleDefinition();
@@ -891,7 +783,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
                 case HandleKind.FieldDefinition:
                     if (!_dasm.IsValid(h))
                     {
-                        throw new DumpAbortedException("GetMemberProps failed.");
+                        throw new BadImageFormatException($"Invalid member token 0x{Token(h):x8}.");
                     }
 
                     return h.Kind == HandleKind.MethodDefinition
@@ -908,7 +800,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
         {
             if (!_dasm.IsValid(h))
             {
-                throw new DumpAbortedException("GetMemberRefProps failed.");
+                throw new BadImageFormatException($"Invalid member token 0x{Token(h):x8}.");
             }
 
             return _md.GetString(_md.GetMemberReference(h).Name);
@@ -1021,7 +913,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
         {
             if (!_dasm.IsValid(h))
             {
-                throw new DumpAbortedException("GetMethodProps failed.");
+                throw new BadImageFormatException($"Invalid method token 0x{Token(h):x8}.");
             }
 
             MethodDefinition m = _md.GetMethodDefinition(h);
@@ -1286,14 +1178,23 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 
                 WriteLine($"TypeDef #{n++} ({Token(h):x8})");
                 WriteLine(Dashes);
-                DisplayTypeDefInfo(h);
+                try
+                {
+                    DisplayTypeDefInfo(h);
+                }
+                catch (BadImageFormatException e)
+                {
+                    WriteLine("");
+                    WriteLine($"\tERROR: {e.Message}");
+                }
+
                 WriteLine("");
             }
         }
 
         private void DisplayTypeDefProps(TypeDefinitionHandle h, TypeDefinition t)
         {
-            string name = TypeDefOrRefFullName(h) ?? throw new DumpAbortedException("GetTypeDefProps failed.");
+            string name = TypeDefOrRefFullName(h) ?? throw new BadImageFormatException($"Invalid type token 0x{Token(h):x8}.");
             TypeAttributes flags = t.Attributes;
             // A nil base type shows as a nil TypeRef.
             EntityHandle extends = t.BaseType.IsNil ? MetadataTokens.EntityHandle(TableIndex.TypeRef, 0) : t.BaseType;
@@ -1481,7 +1382,15 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             {
                 WriteLine($"{prefix}CustomAttribute #{n++} ({Token(h):x8})");
                 WriteLine($"{prefix}{Dashes}");
-                DisplayCustomAttributeInfo(_md.GetCustomAttribute(h), prefix);
+                try
+                {
+                    DisplayCustomAttributeInfo(_md.GetCustomAttribute(h), prefix);
+                }
+                catch (BadImageFormatException e)
+                {
+                    WriteLine($"{prefix}\tERROR: {e.Message}");
+                    WriteLine("");
+                }
             }
         }
 
@@ -1493,31 +1402,31 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 
             EntityHandle type = ctor;
             string? methodName = null;
-            ReadOnlySpan<byte> sig = default;
+            BlobHandle sig = default;
             bool hasSig = false;
             switch (ctor.Kind)
             {
                 case HandleKind.MemberReference:
                     if (!_dasm.IsValid(ctor))
                     {
-                        throw new DumpAbortedException("GetNameFromToken failed.");
+                        throw new BadImageFormatException($"Invalid constructor token 0x{Token(ctor):x8}.");
                     }
 
                     MemberReference mr = _md.GetMemberReference((MemberReferenceHandle)ctor);
                     methodName = _md.GetString(mr.Name);
-                    sig = BlobBytes(mr.Signature);
+                    sig = mr.Signature;
                     hasSig = true;
                     type = mr.Parent;
                     break;
                 case HandleKind.MethodDefinition:
                     if (!_dasm.IsValid(ctor))
                     {
-                        throw new DumpAbortedException("GetNameFromToken failed.");
+                        throw new BadImageFormatException($"Invalid constructor token 0x{Token(ctor):x8}.");
                     }
 
                     MethodDefinition md = _md.GetMethodDefinition((MethodDefinitionHandle)ctor);
                     methodName = _md.GetString(md.Name);
-                    sig = BlobBytes(md.Signature);
+                    sig = md.Signature;
                     hasSig = true;
                     type = md.GetDeclaringType();
                     break;
@@ -1525,18 +1434,14 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 
             string typeName = type.Kind switch
             {
-                HandleKind.TypeDefinition => TypeDefOrRefFullName(type) ?? throw new DumpAbortedException("GetTypeDefProps failed."),
-                HandleKind.TypeReference => TypeDefOrRefFullName(type) ?? throw new DumpAbortedException("GetTypeRefProps failed."),
+                HandleKind.TypeDefinition or HandleKind.TypeReference => TypeDefOrRefFullName(type) ?? throw new BadImageFormatException($"Invalid type token 0x{Token(type):x8}."),
                 _ => "",
             };
 
             Write($"{prefix}\tCustomAttributeName: {typeName}");
             if (hasSig && methodName is not null)
             {
-                string pretty = PrettyPrintSignature(sig, methodName);
-                // The UTF-16 text is converted into a buffer of 2 bytes per character plus 3.
-                int limit = 2 * (pretty.Length + 1) + 1;
-                Write($" :: {(Encoding.UTF8.GetByteCount(pretty) + 1 <= limit ? pretty : "")}");
+                Write($" :: {PrettyPrintSignature(sig, methodName)}");
             }
 
             bool coff = typeName == "__DecoratedName";
@@ -1555,181 +1460,91 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 
             if (hasSig)
             {
-                DecodeCustomAttributeArgs(sig, value, prefix);
+                DecodeCustomAttributeArgs(ca, prefix);
             }
 
             WriteLine("");
         }
 
-        /// <summary>
-        /// Decodes the constructor arguments of a custom attribute blob, the common cases only: the numbers, strings and
-        /// types up to the first argument of another type. A value that does not fit in the blob repeats the previous
-        /// value of its size.
-        /// </summary>
-        private void DecodeCustomAttributeArgs(ReadOnlySpan<byte> sig, ReadOnlySpan<byte> value, string prefix)
+        /// <summary>The type of a custom attribute argument: its name, and its handle to resolve an enum of this module.</summary>
+        private sealed record CustomAttributeArgumentType(string Name, EntityHandle Handle = default);
+
+        private sealed class CustomAttributeTypeProvider(MetaInfo m) : ICustomAttributeTypeProvider<CustomAttributeArgumentType>
         {
-            long ps = 0;
-            ReadCompressedUnchecked(sig, ref ps);
-            uint paramCount = ReadCompressedUnchecked(sig, ref ps);
-            if (ReadCompressedUnchecked(sig, ref ps) != (uint)SignatureTypeCode.Void)
+            public CustomAttributeArgumentType GetPrimitiveType(PrimitiveTypeCode typeCode) => new(typeCode.ToString());
+
+            public CustomAttributeArgumentType GetSystemType() => new("System.Type");
+
+            public CustomAttributeArgumentType GetSZArrayType(CustomAttributeArgumentType elementType) => new($"{elementType.Name}[]");
+
+            public CustomAttributeArgumentType GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => new(m.TypeDefOrRefName(handle), handle);
+
+            public CustomAttributeArgumentType GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => new(m.TypeDefOrRefName(handle), handle);
+
+            public CustomAttributeArgumentType GetTypeFromSerializedName(string name) => new(name);
+
+            public PrimitiveTypeCode GetUnderlyingEnumType(CustomAttributeArgumentType type)
+                => VerbalCustomAttributeDisassembler.UnderlyingTypeOfEnum(m._dasm, type.Handle)
+                    ?? throw new BadImageFormatException($"The underlying type of enum {type.Name} is unknown.");
+
+            public bool IsSystemType(CustomAttributeArgumentType type) => type.Name == "System.Type";
+        }
+
+        /// <summary>The constructor and named arguments of a custom attribute, decoded by <see cref="CustomAttribute.DecodeValue"/>.</summary>
+        private void DecodeCustomAttributeArgs(CustomAttribute ca, string prefix)
+        {
+            CustomAttributeValue<CustomAttributeArgumentType> value;
+            try
             {
+                value = ca.DecodeValue(_customAttributeTypes);
+            }
+            catch (BadImageFormatException e)
+            {
+                WriteLine($"{prefix}\tctor args: <can not decode: {e.Message}>");
                 return;
             }
 
-            // The arguments follow the prolog, when the blob has one.
-            int length = value.Length;
-            int cur = length >= 2 ? 2 : 0;
-            uint u1 = 0, u2 = 0, u4 = 0;
-            ulong u8 = 0;
-            string? str = null;
-
-            Write($"{prefix}\tctor args: (");
-            for (uint i = 0; i < paramCount; ++i)
+            StringBuilder sb = new($"{prefix}\tctor args: (");
+            for (int i = 0; i < value.FixedArguments.Length; i++)
             {
-                uint data = ReadCompressedUnchecked(sig, ref ps);
-                if (i != 0)
+                sb.Append(i == 0 ? "" : ", ").Append(FormatArgument(value.FixedArguments[i]));
+            }
+
+            WriteLine(sb.Append(')').ToString());
+            if (value.NamedArguments.Length != 0)
+            {
+                sb.Clear().Append($"{prefix}\tnamed args: (");
+                for (int i = 0; i < value.NamedArguments.Length; i++)
                 {
-                    Write(", ");
+                    CustomAttributeNamedArgument<CustomAttributeArgumentType> arg = value.NamedArguments[i];
+                    sb.Append(i == 0 ? "" : ", ").Append($"{arg.Name} = ").Append(FormatArgument(new(arg.Type, arg.Value)));
                 }
 
-                bool again;
-                do
-                {
-                    again = false;
-                    SignatureTypeCode code = data <= byte.MaxValue ? (SignatureTypeCode)data : SignatureTypeCode.Invalid;
-                    switch (code)
-                    {
-                        case SignatureTypeCode.Object:
-                            // A boxed value: the type of the value comes first.
-                            if (length - cur >= 1)
-                            {
-                                u1 = value[cur];
-                                cur += 1;
-                            }
-
-                            data = u1;
-                            again = true;
-                            break;
-                        case SignatureTypeCode.SByte:
-                        case SignatureTypeCode.Byte:
-                            if (length - cur >= 1)
-                            {
-                                u1 = value[cur];
-                                cur += 1;
-                            }
-
-                            Write($"{u1}");
-                            break;
-                        case SignatureTypeCode.Int16:
-                        case SignatureTypeCode.UInt16:
-                            if (length - cur >= 2)
-                            {
-                                u2 = ReadUInt16(value, cur);
-                                cur += 2;
-                            }
-
-                            Write($"{u2}");
-                            break;
-                        case SignatureTypeCode.Int32:
-                        case SignatureTypeCode.UInt32:
-                            if (length - cur >= 4)
-                            {
-                                u4 = ReadUInt32(value, cur);
-                                cur += 4;
-                            }
-
-                            Write(((int)u4).ToString(InvariantCulture));
-                            break;
-                        case SignatureTypeCode.String:
-                            str = CustomAttributeString(value, ref cur, str);
-                            Write($"\"{str ?? "(null)"}\"");
-                            break;
-                        case ClassTypeCode:
-                            // Only System.Type, stored as a string.
-                            ReadCompressedUnchecked(sig, ref ps);
-                            str = CustomAttributeString(value, ref cur, str);
-                            Write($"typeof({str ?? "(null)"})");
-                            break;
-                        case (SignatureTypeCode)SerializationTypeCode.Type:
-                            str = CustomAttributeString(value, ref cur, str);
-                            Write($"typeof({str ?? "(null)"})");
-                            break;
-                        case SignatureTypeCode.Int64:
-                        case SignatureTypeCode.UInt64:
-                            if (length - cur >= 8)
-                            {
-                                u8 = ReadUInt64(value, cur);
-                                cur += 8;
-                            }
-
-                            Write($"0x{u8:x}");
-                            break;
-                        case SignatureTypeCode.Single:
-                            // Read without a bounds check.
-                            Write(FormatF(BitConverter.Int32BitsToSingle((int)ReadZeroExtended(value, cur, sizeof(float)))));
-                            cur += sizeof(float);
-                            break;
-                        case SignatureTypeCode.Double:
-                            // Read without a bounds check.
-                            Write(FormatF(BitConverter.Int64BitsToDouble((long)ReadZeroExtended(value, cur, sizeof(double)))));
-                            cur += sizeof(double);
-                            break;
-                        default:
-                            i = paramCount;
-                            Write(" <can not decode> ");
-                            break;
-                    }
-                }
-                while (again);
+                WriteLine(sb.Append(')').ToString());
             }
-
-            WriteLine(")");
         }
 
-        /// <summary>
-        /// A string of a custom attribute blob, printed with "%s": the text runs to the next NUL in the blob. On failure
-        /// the previous string is printed again.
-        /// </summary>
-        private static string? CustomAttributeString(ReadOnlySpan<byte> value, ref int cur, string? previous)
+        /// <summary>A custom attribute argument: a number, "string", 'c', typeof(T), null or [elements].</summary>
+        private static string FormatArgument(CustomAttributeTypedArgument<CustomAttributeArgumentType> arg) => arg.Value switch
         {
-            int length = value.Length;
-            if (length - cur <= 0)
-            {
-                return previous;
-            }
+            null => "null",
+            CustomAttributeArgumentType type => $"typeof({type.Name})",
+            string s => $"\"{s}\"",
+            char c => $"'{c}'",
+            bool b => b ? "true" : "false",
+            float f => f.ToString("R", InvariantCulture),
+            double d => d.ToString("R", InvariantCulture),
+            ImmutableArray<CustomAttributeTypedArgument<CustomAttributeArgumentType>> elements => $"[{string.Join(", ", ElementsOf(elements))}]",
+            IFormattable f => f.ToString(null, InvariantCulture),
+            object o => o.ToString() ?? "",
+        };
 
-            if (value[cur] == 0xFF)
-            {
-                // The null string.
-                cur++;
-                return null;
-            }
-
-            int prefix = DecodeCompressedIntegerAt(value, cur, out uint size);
-            if (prefix == 0 || cur + prefix > length || size > (uint)(length - cur - prefix))
-            {
-                return previous;
-            }
-
-            int start = cur + prefix;
-            cur = start + (int)size;
-            return CString(value.Slice(start));
-        }
-
-        /// <summary>printf("%f")</summary>
-        private static string FormatF(double v)
+        private static IEnumerable<string> ElementsOf(ImmutableArray<CustomAttributeTypedArgument<CustomAttributeArgumentType>> elements)
         {
-            if (double.IsNaN(v))
+            foreach (CustomAttributeTypedArgument<CustomAttributeArgumentType> e in elements)
             {
-                return BitConverter.DoubleToInt64Bits(v) < 0 ? "-nan" : "nan";
+                yield return FormatArgument(e);
             }
-
-            if (double.IsInfinity(v))
-            {
-                return v < 0 ? "-inf" : "inf";
-            }
-
-            return v.ToString("F6", InvariantCulture);
         }
 
         private void DisplayPermissions(DeclarativeSecurityAttributeHandleCollection permissions, string prefix)
@@ -1793,47 +1608,8 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             "NATIVE_TYPE_LPSTRUCT", "NATIVE_TYPE_CUSTOMMARSHALER", "NATIVE_TYPE_ERROR",
         ];
 
-        /// <summary>
-        /// Reads a compressed integer of a marshaling descriptor and advances past it; false, with the position set to
-        /// <see cref="uint.MaxValue"/>, on an invalid encoding.
-        /// </summary>
-        private static bool TryReadCompressed(ReadOnlySpan<byte> blob, ref uint position, out uint value)
-        {
-            int length = DecodeCompressedIntegerAt(blob, position, out value);
-            if (length == 0)
-            {
-                value = 0;
-                position = uint.MaxValue;
-                return false;
-            }
-
-            position += (uint)length;
-            return true;
-        }
-
-        /// <summary>CPackedLen::GetLength: a compressed length, 0 (read in 1 byte) on an invalid encoding.</summary>
-        private static uint ReadPackedLength(ReadOnlySpan<byte> blob, ref uint position)
-        {
-            int length = DecodeCompressedIntegerAt(blob, position, out uint value);
-            if (length == 0)
-            {
-                value = 0;
-                length = 1;
-            }
-
-            position += (uint)length;
-            return value;
-        }
-
-        /// <summary>A string with a packed length, up to its first NUL.</summary>
-        private static string ReadPackedString(ReadOnlySpan<byte> blob, ref uint position)
-        {
-            uint length = ReadPackedLength(blob, ref position);
-            ReadOnlySpan<byte> s = position < (uint)blob.Length ? blob.Slice((int)position) : default;
-            position += length;
-            // The bytes past the end of the blob read as 0, which ends the string.
-            return CString(s.Slice(0, (int)Math.Min(length, (uint)s.Length)));
-        }
+        /// <summary>A string with a compressed length, up to its first NUL.</summary>
+        private static string ReadPackedString(ref BlobReader r) => CString(r.ReadBytes(r.ReadCompressedInteger()));
 
         private void DisplayFieldMarshal(BlobHandle descriptor)
         {
@@ -1842,88 +1618,52 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
                 return;
             }
 
-            ReadOnlySpan<byte> blob = BlobBytes(descriptor);
-            uint position = 0;
-            while (position < (uint)blob.Length)
+            BlobReader r = _md.GetBlobReader(descriptor);
+            try
             {
-                if (!TryDescribeNativeType(blob, ref position, out string description, out uint last))
+                while (r.RemainingBytes > 0)
                 {
-                    break;
-                }
-
-                WriteLine($"\t\t\t\t{description}");
-                if (last >= (uint)UnmanagedType.Max)
-                {
-                    break;
+                    WriteLine($"\t\t\t\t{DescribeNativeType(ref r)}");
                 }
             }
-
-            if (position == uint.MaxValue)
+            catch (BadImageFormatException)
             {
                 StringBuilder sb = new("\t\t\t\t{");
-                foreach (byte b in blob)
+                foreach (byte b in BlobBytes(descriptor))
                 {
                     sb.Append($" {b:X2}");
                 }
 
-                Write(sb.ToString());
-                WriteLine(" }");
+                WriteLine(sb.Append(" }").ToString());
             }
         }
 
-        /// <summary>
-        /// Describes the native type at the position and its arguments; false, with the position set to
-        /// <see cref="uint.MaxValue"/>, when they cannot be read.
-        /// </summary>
-        /// <param name="last">The last value read.</param>
-        private static bool TryDescribeNativeType(ReadOnlySpan<byte> blob, ref uint position, out string description, out uint last)
+        /// <summary>Describes the native type at the reader and its arguments (ECMA-335 II.23.4).</summary>
+        private static string DescribeNativeType(ref BlobReader r)
         {
-            description = "";
-            uint length = (uint)blob.Length;
-            if (!TryReadCompressed(blob, ref position, out last))
+            int type = r.ReadCompressedInteger();
+            if (type >= s_nativeTypeNames.Length)
             {
-                return false;
+                throw new BadImageFormatException();
             }
 
-            if (last >= s_nativeTypeNames.Length)
-            {
-                position = uint.MaxValue;
-                return false;
-            }
-
-            StringBuilder desc = new();
-            desc.Append($"{s_nativeTypeNames[last]} ");
-            switch ((UnmanagedType)last)
+            StringBuilder desc = new($"{s_nativeTypeNames[type]} ");
+            switch ((UnmanagedType)type)
             {
                 case UnmanagedType.ByValTStr:
-                    if (position < length)
+                    if (r.RemainingBytes > 0)
                     {
-                        if (!TryReadCompressed(blob, ref position, out last))
-                        {
-                            return false;
-                        }
-
-                        desc.Append($"{{StringElementCount: {last}}} ");
+                        desc.Append($"{{StringElementCount: {r.ReadCompressedInteger()}}} ");
                     }
 
                     break;
                 case UnmanagedType.ByValArray:
-                    if (position < length)
+                    if (r.RemainingBytes > 0)
                     {
-                        if (!TryReadCompressed(blob, ref position, out last))
+                        desc.Append($"{{ArrayElementCount: {r.ReadCompressedInteger()}");
+                        if (r.RemainingBytes > 0)
                         {
-                            return false;
-                        }
-
-                        desc.Append($"{{ArrayElementCount: {last}");
-                        if (position < length)
-                        {
-                            if (!TryReadCompressed(blob, ref position, out last))
-                            {
-                                return false;
-                            }
-
-                            desc.Append($", ArrayElementType(NT): {last}");
+                            desc.Append($", ArrayElementType(NT): {r.ReadCompressedInteger()}");
                         }
 
                         desc.Append('}');
@@ -1931,19 +1671,22 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 
                     break;
                 case UnmanagedType.LPArray:
-                    if (position < length)
+                    if (r.RemainingBytes > 0)
                     {
-                        if (!TryReadCompressed(blob, ref position, out last))
-                        {
-                            return false;
-                        }
-
                         // NATIVE_TYPE_MAX as the element type means that it is not specified.
-                        bool elementTypeSpecified = last != (uint)UnmanagedType.Max;
-                        desc.Append(elementTypeSpecified ? $"{{ArrayElementType(NT): {last}" : "{");
-                        if (!TryAppendArrayArguments(blob, ref position, desc, elementTypeSpecified, ref last))
+                        int elementType = r.ReadCompressedInteger();
+                        bool elementTypeSpecified = elementType != (int)UnmanagedType.Max;
+                        desc.Append(elementTypeSpecified ? $"{{ArrayElementType(NT): {elementType}" : "{");
+                        string separator = elementTypeSpecified ? ", " : "";
+                        foreach (string name in (ReadOnlySpan<string>)["SizeParamIndex", "SizeParamMultiplier", "SizeConst"])
                         {
-                            return false;
+                            if (r.RemainingBytes == 0)
+                            {
+                                break;
+                            }
+
+                            desc.Append($"{separator}{name}: {r.ReadCompressedInteger()}");
+                            separator = ", ";
                         }
 
                         desc.Append('}');
@@ -1951,104 +1694,25 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 
                     break;
                 case UnmanagedType.SafeArray:
-                    if (position < length)
+                    if (r.RemainingBytes > 0)
                     {
-                        if (!TryReadCompressed(blob, ref position, out last))
-                        {
-                            return false;
-                        }
-
-                        desc.Append($"{{SafeArraySubType(VT): {last}, ");
-                        desc.Append(position < length ? $"ElementTypeName: {ReadPackedString(blob, ref position)}}}" : "ElementTypeName: }");
+                        desc.Append($"{{SafeArraySubType(VT): {r.ReadCompressedInteger()}, ");
+                        desc.Append(r.RemainingBytes > 0 ? $"ElementTypeName: {ReadPackedString(ref r)}}}" : "ElementTypeName: }");
                     }
 
                     break;
                 case UnmanagedType.CustomMarshaler:
-                    desc.Append($"{{Typelib: {ReadPackedString(blob, ref position)}, ");
-                    desc.Append($"Native: {ReadPackedString(blob, ref position)}, ");
-                    desc.Append($"Marshaler: {ReadPackedString(blob, ref position)}, ");
-                    desc.Append("Cookie: ");
-                    AppendCookie(blob, ref position, desc);
-                    desc.Append('}');
+                    desc.Append($"{{Typelib: {ReadPackedString(ref r)}, ");
+                    desc.Append($"Native: {ReadPackedString(ref r)}, ");
+                    desc.Append($"Marshaler: {ReadPackedString(ref r)}, ");
+                    // The cookie, with its NULs but the last shown as \0.
+                    byte[] cookie = r.ReadBytes(r.ReadCompressedInteger());
+                    string text = Encoding.Latin1.GetString(cookie);
+                    desc.Append("Cookie: ").Append(text.Length == 0 ? "" : text[..^1].Replace("\0", "\\0") + text[^1]).Append('}');
                     break;
             }
 
-            description = desc.ToString();
-            return true;
-        }
-
-        /// <summary>The SizeParamIndex, SizeParamMultiplier and SizeConst of an array, as far as they are present.</summary>
-        private static bool TryAppendArrayArguments(ReadOnlySpan<byte> blob, ref uint position, StringBuilder desc, bool elementTypeSpecified, ref uint last)
-        {
-            uint length = (uint)blob.Length;
-            if (position >= length)
-            {
-                return true;
-            }
-
-            if (elementTypeSpecified)
-            {
-                desc.Append(", ");
-            }
-
-            if (!TryReadCompressed(blob, ref position, out last))
-            {
-                return false;
-            }
-
-            desc.Append($"SizeParamIndex: {last}");
-            if (position >= length)
-            {
-                return true;
-            }
-
-            if (!TryReadCompressed(blob, ref position, out last))
-            {
-                return false;
-            }
-
-            desc.Append($", SizeParamMultiplier: {last}");
-            if (position >= length)
-            {
-                return true;
-            }
-
-            if (!TryReadCompressed(blob, ref position, out last))
-            {
-                return false;
-            }
-
-            desc.Append($", SizeConst: {last}");
-            return true;
-        }
-
-        /// <summary>The cookie of a custom marshaler, with its NULs but the last shown as \0.</summary>
-        private static void AppendCookie(ReadOnlySpan<byte> blob, ref uint position, StringBuilder desc)
-        {
-            uint length = ReadPackedLength(blob, ref position);
-            if (length == 0)
-            {
-                return;
-            }
-
-            List<byte> bytes = new();
-            for (uint i = 0; i < length - 1; i++, position++)
-            {
-                byte c = ByteAt(blob, position);
-                if (c == 0)
-                {
-                    bytes.Add((byte)'\\');
-                    bytes.Add((byte)'0');
-                }
-                else
-                {
-                    bytes.Add(c);
-                }
-            }
-
-            bytes.Add(ByteAt(blob, position));
-            position++;
-            desc.Append(Encoding.Latin1.GetString(bytes.ToArray()));
+            return desc.ToString();
         }
 
         private void DisplayPinvokeInfo(MethodDefinition m)
@@ -2104,673 +1768,264 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             "[UNMANAGED]", "[GENERICINST]", "[NATIVEVARARG]", "[INVALID]", "[INVALID]", "[INVALID]", "[INVALID]",
         ];
 
-        /// <summary>The calling convention bits of a signature header read as a compressed integer.</summary>
-        private static uint KindBits(uint header) => header & SignatureHeader.CallingConventionOrKindMask;
+        private static string CallingConventionName(SignatureHeader header) => s_callingConventionNames[header.RawValue & SignatureHeader.CallingConventionOrKindMask];
 
-        private static bool HasAttribute(uint header, SignatureAttributes attribute) => (header & (uint)attribute) != 0;
-
-        /// <summary>The position and remaining size of the signature that <see cref="DisplaySignature"/> walks.</summary>
-        private struct SignatureCursor
+        /// <summary>The types of the arguments, with the sentinel before the first optional one of a vararg signature.</summary>
+        private static IEnumerable<string> Parameters(MethodSignature<string> sig, string sentinel)
         {
-            /// <summary>The position in the signature.</summary>
-            public uint Position;
-
-            /// <summary>The bytes left after the position.</summary>
-            public uint Remaining;
-
-            /// <summary>The size of the last element read.</summary>
-            public uint LastSize;
-
-            /// <summary>Whether an element type could not be read.</summary>
-            public bool Failed;
-
-            /// <summary>Moves past the last element read; false if it does not fit in the signature.</summary>
-            public bool Advance()
+            for (int i = 0; i < sig.ParameterTypes.Length; i++)
             {
-                if (LastSize > Remaining)
+                yield return i == sig.RequiredParameterCount ? sentinel + sig.ParameterTypes[i] : sig.ParameterTypes[i];
+            }
+        }
+
+        /// <summary>The element types of <see cref="DisplaySignature"/>, such as " ByRef ValueClass N.T" or " SZArray I4".</summary>
+        private sealed class ElementTypeProvider(MetaInfo m) : ISignatureTypeProvider<string, object?>
+        {
+            private static string Kind(byte rawTypeKind) => rawTypeKind switch
+            {
+                (byte)SignatureTypeKind.ValueType => " ValueClass",
+                (byte)SignatureTypeKind.Class => " Class",
+                _ => "",
+            };
+
+            public string GetPrimitiveType(PrimitiveTypeCode typeCode) => $" {s_elementTypeNames[(int)typeCode]}";
+
+            public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => $"{Kind(rawTypeKind)} {m.TypeDefOrRefName(handle)}";
+
+            public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => $"{Kind(rawTypeKind)} {m.TypeDefOrRefName(handle)}";
+
+            public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) => $"{Kind(rawTypeKind)} {Token(handle),8:x}";
+
+            public string GetSZArrayType(string elementType) => $" SZArray{elementType}";
+
+            public string GetArrayType(string elementType, ArrayShape shape)
+            {
+                StringBuilder sb = new($" MDArray{elementType} {shape.Rank} {shape.Sizes.Length}");
+                foreach (int size in shape.Sizes)
                 {
-                    return false;
+                    sb.Append(InvariantCulture, $" {size}");
                 }
 
-                Position += LastSize;
-                Remaining -= LastSize;
-                return true;
+                sb.Append(InvariantCulture, $" {shape.LowerBounds.Length}");
+                foreach (int lowerBound in shape.LowerBounds)
+                {
+                    sb.Append(InvariantCulture, $" {lowerBound}");
+                }
+
+                return sb.ToString();
+            }
+
+            public string GetByReferenceType(string elementType) => $" ByRef{elementType}";
+
+            public string GetPointerType(string elementType) => $" Ptr{elementType}";
+
+            public string GetPinnedType(string elementType) => $"PINNED{elementType}";
+
+            public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => $" GenericInst{genericType}<{string.Join(",", typeArguments)}>";
+
+            public string GetGenericTypeParameter(object? genericContext, int index) => $" Var!{index}";
+
+            public string GetGenericMethodParameter(object? genericContext, int index) => $" MVar!!{index}";
+
+            public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => $" {(isRequired ? "CMOD_REQD" : "CMOD_OPT")}{modifier}{unmodifiedType}";
+
+            public string GetFunctionPointerType(MethodSignature<string> signature)
+            {
+                SignatureHeader h = signature.Header;
+                return $" FNPTR{(h.HasExplicitThis ? " explicit" : "")}{(h.IsInstance ? " hasThis" : "")} {CallingConventionName(h)}{signature.ReturnType}({string.Join(",", Parameters(signature, "<ELEMENT_TYPE_SENTINEL>"))} )";
             }
         }
 
         /// <summary>
         /// Shows the calling convention, the types and the arguments of a signature, then, with HEX or when the signature
-        /// is malformed, its bytes.
+        /// cannot be read completely, its bytes.
         /// </summary>
-        private void DisplaySignature(ReadOnlySpan<byte> sig, string prefix)
+        private unsafe void DisplaySignature(ReadOnlySpan<byte> sig, string prefix)
         {
-            SignatureCursor cursor = new() { Remaining = (uint)sig.Length };
-            _sigBuf.Clear();
-            if (DisplaySignatureElements(sig, prefix, ref cursor))
+            bool failed = false;
+            int remaining;
+            fixed (byte* p = sig)
             {
-                cursor.LastSize = 0;
+                BlobReader r = new(p, sig.Length);
+                try
+                {
+                    DisplaySignatureElements(ref r, prefix);
+                }
+                catch (BadImageFormatException e)
+                {
+                    WriteLine($"{prefix}\t\tERROR IN SIGNATURE:  {e.Message}");
+                    failed = true;
+                }
+
+                remaining = r.RemainingBytes;
             }
 
-            bool dumpBytes = true;
-            if ((_options & MetadataDumpOptions.MoreHex) != 0 || cursor.Remaining != 0)
+            if (!failed && remaining != 0)
             {
-                if (cursor.LastSize > cursor.Remaining)
-                {
-                    WriteLine("\tERROR IN SIGNATURE:  Signature should be larger.");
-                }
-                else if (cursor.LastSize < cursor.Remaining)
-                {
-                    Write($"\tERROR IN SIGNATURE:  Not all of signature blob was consumed.  {cursor.Remaining} byte(s) remain");
-                    if (cursor.Remaining < 4)
-                    {
-                        Write(": ");
-                        StringBuilder sb = new();
-                        for (; cursor.Remaining != 0; ++cursor.Position, --cursor.Remaining)
-                        {
-                            sb.Append($"{ByteAt(sig, cursor.Position):x2} ");
-                        }
-
-                        Write(sb.ToString());
-                        dumpBytes = false;
-                    }
-
-                    WriteLine("");
-                }
-
-                if (dumpBytes)
-                {
-                    DumpHex($"{prefix}\t\tSignature ", sig, false, 24);
-                }
+                WriteLine($"\tERROR IN SIGNATURE:  Not all of signature blob was consumed.  {remaining} byte(s) remain");
             }
 
-            if (cursor.Failed)
+            if (failed || remaining != 0 || (_options & MetadataDumpOptions.MoreHex) != 0)
             {
-                throw new DumpAbortedException("ERROR!! Bad signature blob value!");
+                DumpHex($"{prefix}\t\tSignature ", sig, false, 24);
             }
         }
 
-        /// <summary>The elements of <see cref="DisplaySignature"/>; false if it stops early.</summary>
-        private bool DisplaySignatureElements(ReadOnlySpan<byte> sig, string prefix, ref SignatureCursor cursor)
+        private void DisplaySignatureElements(ref BlobReader r, string prefix)
         {
-            cursor.LastSize = Uncompress(sig, 0, out uint header);
-            WriteLine($"{prefix}\t\tCallCnvntn: {s_callingConventionNames[KindBits(header)]}");
-            if (!cursor.Advance())
-            {
-                return false;
-            }
-
-            if (HasAttribute(header, SignatureAttributes.Instance))
+            BlobReader peek = r;
+            SignatureHeader header = peek.ReadSignatureHeader();
+            WriteLine($"{prefix}\t\tCallCnvntn: {CallingConventionName(header)}");
+            if (header.IsInstance)
             {
                 WriteLine($"{prefix}\t\thasThis ");
             }
 
-            if (HasAttribute(header, SignatureAttributes.ExplicitThis))
+            if (header.HasExplicitThis)
             {
                 WriteLine($"{prefix}\t\texplicit ");
             }
 
-            if (HasAttribute(header, SignatureAttributes.Generic))
+            if (header.IsGeneric)
             {
                 WriteLine($"{prefix}\t\tgeneric ");
             }
 
-            _sigBuf.Clear();
-            if (KindBits(header) == (uint)SignatureKind.Field)
+            SignatureDecoder<string, object?> decoder = new(_elementTypes, _md, null);
+            switch (header.Kind)
             {
-                if (!TryDisplayElementType(sig, ref cursor, $"{prefix}\t\tField type: "))
+                case SignatureKind.Field:
+                    WriteLine($"{prefix}\t\tField type: {decoder.DecodeFieldSignature(ref r)}");
+                    break;
+                case SignatureKind.LocalVariables:
+                    DisplayArguments(decoder.DecodeLocalSignature(ref r), prefix);
+                    break;
+                case SignatureKind.MethodSpecification:
+                    DisplayArguments(decoder.DecodeMethodSpecificationSignature(ref r), prefix);
+                    break;
+                case SignatureKind.Method:
+                case SignatureKind.Property:
                 {
-                    return false;
-                }
-
-                return true;
-            }
-
-            if (HasAttribute(header, SignatureAttributes.Generic))
-            {
-                cursor.LastSize = Uncompress(sig, cursor.Position, out uint typeArity);
-                if (!cursor.Advance())
-                {
-                    return false;
-                }
-
-                WriteLine($"{prefix}\t\tType Arity:{typeArity} ");
-            }
-
-            cursor.LastSize = Uncompress(sig, cursor.Position, out uint argCount);
-            if (!cursor.Advance())
-            {
-                return false;
-            }
-
-            // The whole header is compared: local and instantiation signatures have no return type.
-            if (header != (uint)SignatureKind.LocalVariables && header != (uint)SignatureKind.MethodSpecification)
-            {
-                if (!TryDisplayElementType(sig, ref cursor, $"{prefix}\t\tReturnType:"))
-                {
-                    return false;
-                }
-            }
-
-            WriteLine(cursor.Remaining != 0 ? $"{prefix}\t\t{argCount} Arguments" : $"{prefix}\t\tNo arguments.");
-
-            uint i = 0;
-            while (i < argCount && cursor.Remaining > 0)
-            {
-                ++i;
-                _sigBuf.Clear();
-                if (!TryDisplayElementType(sig, ref cursor, $"{prefix}\t\t\tArgument #{i}: "))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        /// <summary>Shows the label and the element type at the cursor and moves past it; false if the signature ends.</summary>
-        private bool TryDisplayElementType(ReadOnlySpan<byte> sig, ref SignatureCursor cursor, string label)
-        {
-            if (!GetOneElementType(sig, cursor.Position, cursor.Remaining, ref cursor.LastSize))
-            {
-                cursor.Failed = true;
-                return false;
-            }
-
-            WriteLine($"{label}{_sigBuf}");
-            return cursor.Advance();
-        }
-
-        /// <summary>
-        /// Appends the element type at <paramref name="start"/> to <see cref="_sigBuf"/>; false if it cannot be read. The
-        /// size is not set when the element type is not recognized at all.
-        /// </summary>
-        /// <remarks>
-        /// The error handling is part of the output: a nested element type that cannot be read ends its enclosing one,
-        /// which is still shown as far as it was read.
-        /// </remarks>
-        private bool GetOneElementType(ReadOnlySpan<byte> sig, uint start, uint length, ref uint size)
-        {
-            uint read = 0;
-            bool? ok = AppendElementType(sig, start, length, ref read);
-            if (ok is null)
-            {
-                return false;
-            }
-
-            size = read;
-            return ok.Value && read <= length;
-        }
-
-        /// <summary>
-        /// The element type of <see cref="GetOneElementType"/>: true if read (as far as possible), false if invalid, null if
-        /// not recognized.
-        /// </summary>
-        private bool? AppendElementType(ReadOnlySpan<byte> sig, uint start, uint length, ref uint read)
-        {
-            uint size = Uncompress(sig, start, out uint code);
-            read += size;
-
-            if (HasCode(code, SignatureTypeCode.Modifier))
-            {
-                if (code == (uint)SignatureTypeCode.Sentinel)
-                {
-                    _sigBuf.Append("<ELEMENT_TYPE_SENTINEL>");
-                }
-                else if (code == (uint)SignatureTypeCode.Pinned)
-                {
-                    _sigBuf.Append("PINNED");
-                }
-                else
-                {
-                    return false;
-                }
-
-                AppendNestedElementType(sig, start, length, ref read);
-                return true;
-            }
-
-            if (code >= (uint)s_elementTypeNames.Length)
-            {
-                return false;
-            }
-
-            while (code == (uint)SignatureTypeCode.Pointer || code == (uint)SignatureTypeCode.ByReference)
-            {
-                _sigBuf.Append($" {s_elementTypeNames[code]}");
-                size = Uncompress(sig, start + read, out code);
-                read += size;
-            }
-
-            _sigBuf.Append(' ');
-            if (code >= (uint)s_elementTypeNames.Length)
-            {
-                return false;
-            }
-
-            _sigBuf.Append(s_elementTypeNames[code]);
-            switch ((SignatureTypeCode)code)
-            {
-                case < SignatureTypeCode.Pointer:
-                case SignatureTypeCode.TypedReference:
-                case SignatureTypeCode.Object:
-                case SignatureTypeCode.IntPtr:
-                case SignatureTypeCode.UIntPtr:
-                    return true;
-
-                case ValueTypeTypeCode:
-                case ClassTypeCode:
-                case SignatureTypeCode.RequiredModifier:
-                case SignatureTypeCode.OptionalModifier:
-                {
-                    size = UncompressToken(sig, start + read, out int token);
-                    read += size;
-                    if (HasTokenKind(token, HandleKind.TypeDefinition) || HasTokenKind(token, HandleKind.TypeReference))
+                    MethodSignature<string> method = decoder.DecodeMethodSignature(ref r);
+                    if (header.IsGeneric)
                     {
-                        _sigBuf.Append($" {TypeDefOrRefName(MetadataTokens.EntityHandle(token))}");
-                    }
-                    else
-                    {
-                        _sigBuf.Append($" {token,8:x}");
+                        WriteLine($"{prefix}\t\tType Arity:{method.GenericParameterCount} ");
                     }
 
-                    if ((SignatureTypeCode)code is SignatureTypeCode.RequiredModifier or SignatureTypeCode.OptionalModifier)
-                    {
-                        AppendNestedElementType(sig, start, length, ref read);
-                    }
-
-                    return true;
+                    WriteLine($"{prefix}\t\tReturnType:{method.ReturnType}");
+                    DisplayArguments(ImmutableArray.CreateRange(Parameters(method, "<ELEMENT_TYPE_SENTINEL>")), prefix);
+                    break;
                 }
-
-                case SignatureTypeCode.SZArray:
-                    AppendNestedElementType(sig, start, length, ref read);
-                    return true;
-
-                case SignatureTypeCode.GenericTypeInstance:
-                {
-                    if (!AppendNestedElementType(sig, start, length, ref read))
-                    {
-                        return true;
-                    }
-
-                    size = Uncompress(sig, start + read, out uint argCount);
-                    read += size;
-                    _sigBuf.Append('<');
-                    if (!AppendNestedElementTypes(sig, start, length, ref read, argCount))
-                    {
-                        return true;
-                    }
-
-                    _sigBuf.Append('>');
-                    return true;
-                }
-
-                case SignatureTypeCode.GenericTypeParameter:
-                case SignatureTypeCode.GenericMethodParameter:
-                {
-                    size = Uncompress(sig, start + read, out uint index);
-                    read += size;
-                    _sigBuf.Append($"{((SignatureTypeCode)code == SignatureTypeCode.GenericTypeParameter ? "!" : "!!")}{(int)index}");
-                    return true;
-                }
-
-                case SignatureTypeCode.FunctionPointer:
-                {
-                    size = Uncompress(sig, start + read, out uint header);
-                    read += size;
-                    if (HasAttribute(header, SignatureAttributes.ExplicitThis))
-                    {
-                        _sigBuf.Append(" explicit");
-                    }
-
-                    if (HasAttribute(header, SignatureAttributes.Instance))
-                    {
-                        _sigBuf.Append(" hasThis");
-                    }
-
-                    _sigBuf.Append($" {s_callingConventionNames[KindBits(header)]}");
-                    size = Uncompress(sig, start + read, out uint argCount);
-                    read += size;
-                    if (!AppendNestedElementType(sig, start, length, ref read))
-                    {
-                        return true;
-                    }
-
-                    _sigBuf.Append('(');
-                    if (!AppendNestedElementTypes(sig, start, length, ref read, argCount))
-                    {
-                        return true;
-                    }
-
-                    _sigBuf.Append(" )");
-                    return true;
-                }
-
-                case SignatureTypeCode.Array:
-                    AppendArrayShape(sig, start, length, ref read);
-                    return true;
 
                 default:
-                    return null;
+                    throw new BadImageFormatException($"Unknown signature kind 0x{header.RawValue:x2}.");
             }
         }
 
-        private static bool HasCode(uint code, SignatureTypeCode bit) => (code & (uint)bit) != 0;
-
-        /// <summary>Appends the nested element type and moves past it; false (without moving) if it cannot be read.</summary>
-        private bool AppendNestedElementType(ReadOnlySpan<byte> sig, uint start, uint length, ref uint read)
+        private void DisplayArguments(ImmutableArray<string> arguments, string prefix)
         {
-            uint size = 0;
-            if (!GetOneElementType(sig, start + read, length - read, ref size))
+            WriteLine(arguments.Length != 0 ? $"{prefix}\t\t{arguments.Length} Arguments" : $"{prefix}\t\tNo arguments.");
+            for (int i = 0; i < arguments.Length; i++)
             {
-                return false;
+                WriteLine($"{prefix}\t\t\tArgument #{i + 1}: {arguments[i]}");
             }
-
-            read += size;
-            return true;
         }
 
-        /// <summary>Appends a comma-separated list of nested element types; false if one cannot be read or the signature ends.</summary>
-        private bool AppendNestedElementTypes(ReadOnlySpan<byte> sig, uint start, uint length, ref uint read, uint count)
+        /// <summary>The IL-like type names of <see cref="PrettyPrintSignature"/>, such as "value class N.T" or "int32[]".</summary>
+        private sealed class TypeNameProvider(MetaInfo m) : ISignatureTypeProvider<string, object?>
         {
-            while (count > 0)
+            private static string Kind(byte rawTypeKind) => rawTypeKind switch
             {
-                if (read > length || !AppendNestedElementType(sig, start, length, ref read))
-                {
-                    return false;
-                }
+                (byte)SignatureTypeKind.ValueType => "value class ",
+                (byte)SignatureTypeKind.Class => "class ",
+                _ => "",
+            };
 
-                --count;
-                if (count > 0)
-                {
-                    _sigBuf.Append(',');
-                }
+            public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode switch
+            {
+                PrimitiveTypeCode.Void => "void",
+                PrimitiveTypeCode.Boolean => "bool",
+                PrimitiveTypeCode.Char => "wchar",
+                PrimitiveTypeCode.SByte => "int8",
+                PrimitiveTypeCode.Byte => "unsigned int8",
+                PrimitiveTypeCode.Int16 => "int16",
+                PrimitiveTypeCode.UInt16 => "unsigned int16",
+                PrimitiveTypeCode.Int32 => "int32",
+                PrimitiveTypeCode.UInt32 => "unsigned int32",
+                PrimitiveTypeCode.Int64 => "int64",
+                PrimitiveTypeCode.UInt64 => "unsigned int64",
+                PrimitiveTypeCode.Single => "float32",
+                PrimitiveTypeCode.Double => "float64",
+                PrimitiveTypeCode.UIntPtr => "unsigned int",
+                PrimitiveTypeCode.IntPtr => "int",
+                PrimitiveTypeCode.Object => "class System.Object",
+                PrimitiveTypeCode.String => "class System.String",
+                PrimitiveTypeCode.TypedReference => "refany",
+                _ => typeCode.ToString(),
+            };
+
+            public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => Kind(rawTypeKind) + m.TypeDefOrRefName(handle);
+
+            public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => Kind(rawTypeKind) + m.TypeDefOrRefName(handle);
+
+            public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) => $"{Kind(rawTypeKind)}[TypeSpec {Token(handle):x8}]";
+
+            public string GetSZArrayType(string elementType) => $"{elementType}[]";
+
+            public string GetArrayType(string elementType, ArrayShape shape)
+            {
+                StringBuilder sb = new(elementType);
+                Dasm.AppendArrayShape(sb, shape);
+                return sb.ToString();
             }
 
-            return true;
+            public string GetByReferenceType(string elementType) => $"{elementType}&";
+
+            public string GetPointerType(string elementType) => $"{elementType}*";
+
+            public string GetPinnedType(string elementType) => $"{elementType} pinned";
+
+            public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => $"{genericType}<{string.Join(",", typeArguments)}>";
+
+            public string GetGenericTypeParameter(object? genericContext, int index) => $"!{index}";
+
+            public string GetGenericMethodParameter(object? genericContext, int index) => $"!!{index}";
+
+            public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => $"{unmodifiedType} {(isRequired ? "modreq" : "modopt")}({modifier})";
+
+            public string GetFunctionPointerType(MethodSignature<string> signature) => $"method {FormatMethodSignature(signature, "*")}";
         }
 
-        /// <summary>The element type, rank, sizes and lower bounds of an array (ECMA-335 II.23.2.13).</summary>
-        private void AppendArrayShape(ReadOnlySpan<byte> sig, uint start, uint length, ref uint read)
-        {
-            if (!AppendNestedElementType(sig, start, length, ref read))
-            {
-                return;
-            }
-
-            uint size = Uncompress(sig, start + read, out uint rank);
-            read += size;
-            _sigBuf.Append($" {(int)rank}");
-            if (rank == 0)
-            {
-                return;
-            }
-
-            size = Uncompress(sig, start + read, out uint sizeCount);
-            read += size;
-            _sigBuf.Append($" {(int)sizeCount}");
-            for (; sizeCount != 0; sizeCount--)
-            {
-                size = Uncompress(sig, start + read, out uint arraySize);
-                _sigBuf.Append($" {(int)arraySize}");
-                read += size;
-            }
-
-            size = Uncompress(sig, start + read, out uint lowerBoundCount);
-            read += size;
-            _sigBuf.Append($" {(int)lowerBoundCount}");
-            for (; lowerBoundCount != 0; lowerBoundCount--)
-            {
-                size = UncompressSignedInt(sig, start + read, out int lowerBound);
-                _sigBuf.Append(InvariantCulture, $" {lowerBound}");
-                read += size;
-            }
-        }
-
-        /// <summary>
-        /// The calling convention keywords of <see cref="PrettyPrintSignature(ReadOnlySpan{byte}, string)"/>, indexed by the
-        /// kind bits of the signature header; null for an invalid one.
-        /// </summary>
-        private static readonly string?[] s_callingConventionKeywords =
+        /// <summary>The calling convention keywords, indexed by the kind bits of the signature header.</summary>
+        private static readonly string[] s_callingConventionKeywords =
         [
-            "", "unmanaged cdecl ", "unmanaged stdcall ", "unmanaged thiscall ", "unmanaged fastcall ", "vararg ",
-            "<error> ", "<error> ", "", "", "", "native vararg ", null,
+            "", "unmanaged cdecl ", "unmanaged stdcall ", "unmanaged thiscall ", "unmanaged fastcall ", "vararg ", "", "", "",
+            "unmanaged ", "", "native vararg ", "", "", "", "",
         ];
 
-        /// <summary>The text of a member signature with the member name, as shown with the custom attribute constructors.</summary>
-        private string PrettyPrintSignature(ReadOnlySpan<byte> sig, string name)
+        private static string FormatMethodSignature(MethodSignature<string> sig, string name)
         {
-            StringBuilder builder = new();
-            long p = 0;
-            PrettyPrintSignature(sig, ref p, sig.Length, name, builder);
-            return builder.ToString();
+            SignatureHeader h = sig.Header;
+            string instance = h.IsInstance ? "instance " : "";
+            string generic = h.IsGeneric ? "generic " : "";
+            string callConv = s_callingConventionKeywords[h.RawValue & SignatureHeader.CallingConventionOrKindMask];
+            string separator = name.Length != 0 ? " " : "";
+            return $"{instance}{generic}{callConv}{sig.ReturnType}{separator}{name}({string.Join(",", Parameters(sig, "...,"))})";
         }
 
-        /// <summary>
-        /// Appends the signature at <paramref name="p"/> and moves past it. Reading past <paramref name="end"/> reads zeros;
-        /// unknown element types print nothing.
-        /// </summary>
-        private void PrettyPrintSignature(ReadOnlySpan<byte> sig, ref long p, long end, string name, StringBuilder builder)
+        /// <summary>The text of a method signature with the method name, as shown with the custom attribute constructors.</summary>
+        private string PrettyPrintSignature(BlobHandle sig, string name)
         {
-            uint header = ReadCompressedUnchecked(sig, ref p);
-            if (KindBits(header) == (uint)SignatureKind.Field)
+            try
             {
-                PrettyPrintType(sig, ref p, end, builder);
-                if (name.Length != 0)
-                {
-                    builder.Append($" {name}");
-                }
-
-                return;
+                BlobReader r = _md.GetBlobReader(sig);
+                return FormatMethodSignature(new SignatureDecoder<string, object?>(_typeNames, _md, null).DecodeMethodSignature(ref r), name);
             }
-
-            if (HasAttribute(header, SignatureAttributes.Instance))
+            catch (BadImageFormatException)
             {
-                builder.Append("instance ");
+                return "<invalid signature>";
             }
-
-            if (HasAttribute(header, SignatureAttributes.Generic))
-            {
-                builder.Append("generic ");
-                ReadCompressedUnchecked(sig, ref p);
-            }
-
-            if (KindBits(header) < s_callingConventionKeywords.Length)
-            {
-                builder.Append(s_callingConventionKeywords[KindBits(header)] ?? throw new DumpAbortedException("PrettyPrintSig"));
-            }
-
-            uint argCount = ReadCompressedUnchecked(sig, ref p);
-            PrettyPrintType(sig, ref p, end, builder);
-            if (name.Length != 0)
-            {
-                builder.Append($" {name}");
-            }
-
-            builder.Append('(');
-            bool needComma = false;
-            while (argCount != 0 && p < end)
-            {
-                if (needComma)
-                {
-                    builder.Append(',');
-                }
-
-                if (ByteAt(sig, p) == (byte)SignatureTypeCode.Sentinel)
-                {
-                    builder.Append("...");
-                    p++;
-                }
-                else
-                {
-                    PrettyPrintType(sig, ref p, end, builder);
-                    --argCount;
-                }
-
-                needComma = true;
-            }
-
-            builder.Append(')');
-        }
-
-        private void PrettyPrintType(ReadOnlySpan<byte> sig, ref long p, long end, StringBuilder builder)
-        {
-            SignatureTypeCode code = (SignatureTypeCode)ByteAt(sig, p++);
-            string? keyword = code switch
-            {
-                SignatureTypeCode.Void => "void",
-                SignatureTypeCode.Boolean => "bool",
-                SignatureTypeCode.Char => "wchar",
-                SignatureTypeCode.SByte => "int8",
-                SignatureTypeCode.Byte => "unsigned int8",
-                SignatureTypeCode.Int16 => "int16",
-                SignatureTypeCode.UInt16 => "unsigned int16",
-                SignatureTypeCode.Int32 => "int32",
-                SignatureTypeCode.UInt32 => "unsigned int32",
-                SignatureTypeCode.Int64 => "int64",
-                SignatureTypeCode.UInt64 => "unsigned int64",
-                SignatureTypeCode.Single => "float32",
-                SignatureTypeCode.Double => "float64",
-                SignatureTypeCode.UIntPtr => "unsigned int",
-                SignatureTypeCode.IntPtr => "int",
-                SignatureTypeCode.Object => "class System.Object",
-                SignatureTypeCode.String => "class System.String",
-                SignatureTypeCode.TypedReference => "refany",
-                _ when code == SignatureTypeCode.CanonZapSig => "class System.__Canon",
-                _ => null,
-            };
-            if (keyword is not null)
-            {
-                builder.Append(keyword);
-                return;
-            }
-
-            switch (code)
-            {
-                case ValueTypeTypeCode:
-                case ClassTypeCode:
-                {
-                    int token = TypeDefOrRefOrSpecToken(ReadCompressedUnchecked(sig, ref p));
-                    builder.Append(code == ValueTypeTypeCode ? "value class " : "class ");
-                    builder.Append(HasTokenKind(token, HandleKind.TypeDefinition) || HasTokenKind(token, HandleKind.TypeReference)
-                        ? TypeDefOrRefFullName(MetadataTokens.EntityHandle(token)) ?? ""
-                        : "<UNKNOWN>");
-                    break;
-                }
-
-                case SignatureTypeCode.SZArray:
-                    PrettyPrintType(sig, ref p, end, builder);
-                    builder.Append("[]");
-                    break;
-                case SignatureTypeCode.Array:
-                    PrettyPrintArrayShape(sig, ref p, end, builder);
-                    break;
-                case SignatureTypeCode.GenericMethodParameter:
-                    builder.Append($"!!{(int)ReadCompressedUnchecked(sig, ref p)}");
-                    break;
-                case SignatureTypeCode.GenericTypeParameter:
-                    builder.Append($"!{(int)ReadCompressedUnchecked(sig, ref p)}");
-                    break;
-                case SignatureTypeCode.GenericTypeInstance:
-                {
-                    PrettyPrintType(sig, ref p, end, builder);
-                    uint count = ReadCompressedUnchecked(sig, ref p);
-                    builder.Append('<');
-                    for (uint i = 0; i < count; i++)
-                    {
-                        if (i > 0)
-                        {
-                            builder.Append(',');
-                        }
-
-                        PrettyPrintType(sig, ref p, end, builder);
-                    }
-
-                    builder.Append('>');
-                    break;
-                }
-
-                case SignatureTypeCode.FunctionPointer:
-                    // COMPAT: the text so far is replaced by the method signature, without "fnptr" or a name.
-                    builder.Clear();
-                    PrettyPrintSignature(sig, ref p, end, "", builder);
-                    break;
-                case SignatureTypeCode.Pinned:
-                    PrettyPrintType(sig, ref p, end, builder);
-                    builder.Append(" pinned");
-                    break;
-                case SignatureTypeCode.Pointer:
-                    PrettyPrintType(sig, ref p, end, builder);
-                    builder.Append('*');
-                    break;
-                case SignatureTypeCode.ByReference:
-                    PrettyPrintType(sig, ref p, end, builder);
-                    builder.Append('&');
-                    break;
-                case var _ when code == SignatureTypeCode.ModuleZapSig:
-                {
-                    uint module = ReadCompressedUnchecked(sig, ref p);
-                    int token = TypeDefOrRefOrSpecToken(ReadCompressedUnchecked(sig, ref p));
-                    builder.Append($"[module#{(int)module}, token#{token:X8}]");
-                    break;
-                }
-
-                case var _ when code == SignatureTypeCode.NativeValueTypeZapSig:
-                    builder.Append("native ");
-                    PrettyPrintType(sig, ref p, end, builder);
-                    break;
-            }
-        }
-
-        /// <summary>The element type and the bounds of an array: "[lower...upper]" for each dimension with both.</summary>
-        private void PrettyPrintArrayShape(ReadOnlySpan<byte> sig, ref long p, long end, StringBuilder builder)
-        {
-            PrettyPrintType(sig, ref p, end, builder);
-            uint rank = ReadCompressedUnchecked(sig, ref p);
-            if (rank == 0)
-            {
-                builder.Append("[??]");
-                return;
-            }
-
-            int[] lowerBounds = new int[rank];
-            int[] sizes = new int[rank];
-            uint sizeCount = ReadCompressedUnchecked(sig, ref p);
-            for (uint i = 0; i < sizeCount; i++)
-            {
-                uint size = ReadCompressedUnchecked(sig, ref p);
-                if (i < rank)
-                {
-                    sizes[i] = (int)size;
-                }
-            }
-
-            // COMPAT: the lower bounds are read as unsigned values.
-            uint lowerBoundCount = ReadCompressedUnchecked(sig, ref p);
-            for (uint i = 0; i < lowerBoundCount; i++)
-            {
-                uint lowerBound = ReadCompressedUnchecked(sig, ref p);
-                if (i < rank)
-                {
-                    lowerBounds[i] = (int)lowerBound;
-                }
-            }
-
-            builder.Append('[');
-            for (uint i = 0; i < rank; i++)
-            {
-                if (sizes[i] != 0 && lowerBounds[i] != 0)
-                {
-                    // COMPAT: the upper bound is one more than the last index.
-                    builder.Append(InvariantCulture, $"{lowerBounds[i]}...{lowerBounds[i] + sizes[i] + 1}");
-                }
-
-                if (i < rank - 1)
-                {
-                    builder.Append(',');
-                }
-            }
-
-            builder.Append(']');
         }
 
         private void DisplayTypeRefs()
@@ -2808,15 +2063,20 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
 
         private void DisplayTypeSpecInfo(TypeSpecificationHandle h, string prefix)
         {
-            _sigBuf.Clear();
-            ReadOnlySpan<byte> sig = BlobBytes(_md.GetTypeSpecification(h).Signature);
-            uint size = 0;
-            if (!GetOneElementType(sig, 0, (uint)sig.Length, ref size))
+            BlobHandle blob = _md.GetTypeSpecification(h).Signature;
+            BlobReader r = _md.GetBlobReader(blob);
+            ReadOnlySpan<byte> sig = BlobBytes(blob);
+            string type;
+            try
             {
-                return;
+                type = new SignatureDecoder<string, object?>(_elementTypes, _md, null).DecodeType(ref r, allowTypeSpecifications: true);
+            }
+            catch (BadImageFormatException e)
+            {
+                type = $" ERROR IN SIGNATURE: {e.Message}";
             }
 
-            WriteLine($"{prefix}\tTypeSpec :{_sigBuf}");
+            WriteLine($"{prefix}\tTypeSpec :{type}");
             if ((_options & MetadataDumpOptions.MoreHex) != 0)
             {
                 DumpHex($"{prefix}\tSignature", sig, false, 24);
@@ -3031,12 +2291,6 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
                     WriteLine("User Strings");
                     WriteLine(Dashes);
                     first = false;
-                }
-
-                // The entry is the UTF-16 text and a final byte.
-                if (size % 2 == 0)
-                {
-                    throw new DumpAbortedException("GetUserString failed.");
                 }
 
                 Write($"{MetadataTokens.GetToken(h):x8} : ({value.Length,2}) L\"");
@@ -3399,7 +2653,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
                     size = _streams[0].Offset;
                 }
 
-                DumpHex("        ", ZeroExtended(metadata, size), true, 16);
+                DumpHex("        ", Prefix(metadata, size), true, 16);
             }
 
             int index = 0;
@@ -3414,7 +2668,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
                 WriteLine($"Metadata header: {tables[TablesHeaderMajorVersionOffset]}.{tables[TablesHeaderMinorVersionOffset]}, heaps: 0x{tables[TablesHeaderHeapSizesOffset]:x2}, rid: 0x{tables[TablesHeaderReservedOffset]:x2}, valid: 0x{ReadUInt64(tables, TablesHeaderValidOffset):x16}, sorted: 0x{ReadUInt64(tables, TablesHeaderSortedOffset):x16}");
                 if ((_options & MetadataDumpOptions.MoreHex) != 0)
                 {
-                    DumpHex("        ", ZeroExtended(tables, TablesHeaderSize), true, 16);
+                    DumpHex("        ", Prefix(tables, TablesHeaderSize), true, 16);
                 }
             }
 
@@ -3537,7 +2791,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
                 {
                     // The entry with its terminating NUL.
                     ReadOnlySpan<byte> entry = offset < (uint)heap.Length ? heap.Slice((int)offset) : default;
-                    DumpHex($"{offset:x8}", ZeroExtended(entry, s.Length + 1), true, 16);
+                    DumpHex($"{offset:x8}", Prefix(entry, s.Length + 1), true, 16);
                 }
                 else if (s.Length != 0)
                 {

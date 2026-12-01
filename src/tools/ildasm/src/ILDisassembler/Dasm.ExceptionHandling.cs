@@ -221,9 +221,8 @@ internal sealed partial class Dasm
 
     private string PrettyPrintCatchType(EHClause e)
     {
-        StringBuilder builder = new();
-        PrettyPrintSigClass(builder, (int)e.ClassTokenOrFilterOffset);
-        return builder.ToString();
+        int tk = (int)e.ClassTokenOrFilterOffset;
+        return TryGetHandle(tk, out EntityHandle h) ? PrettyPrintClass(h) : ERRORMSG($" [ERROR: INVALID TOKEN 0x{tk:X8}] ");
     }
 
     /// <summary>Closes the handler blocks that end at <paramref name="pc"/> and opens the blocks that start there.</summary>

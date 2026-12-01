@@ -409,6 +409,46 @@ public class RegressionTests
         Assert.Contains("has no valid CLR header", error.ToString());
     }
 
+    // Invalid IL or metadata is disassembled as far as possible: a method body that cannot be decoded yields a
+    // diagnostic, and the rest of the module is still disassembled.
+    [Fact]
+    public void MalformedMethodBodyYieldsADiagnostic()
+    {
+        byte[] image = RoundTripTests.Assemble(Prolog + """
+            .class public C extends [System.Runtime]System.Object
+            {
+              .method public static int32 Bad() cil managed
+              {
+                .locals init (int32)
+                .maxstack 1
+                ldc.i4.1
+                ret
+              }
+
+              .method public static void Good() cil managed
+              {
+                ret
+              }
+            }
+            """);
+
+        int rva;
+        int fileOffset;
+        using (PEReader pe = new(new MemoryStream(image)))
+        {
+            MetadataReader md = pe.GetMetadataReader();
+            rva = md.MethodDefinitions.Select(md.GetMethodDefinition).Single(m => md.GetString(m.Name) == "Bad").RelativeVirtualAddress;
+            SectionHeader section = pe.PEHeaders.SectionHeaders.Single(s => rva >= s.VirtualAddress && rva < s.VirtualAddress + s.VirtualSize);
+            fileOffset = rva - section.VirtualAddress + section.PointerToRawData;
+        }
+
+        // A local signature token that is not a StandAloneSig token.
+        BitConverter.GetBytes(0x7F000001).CopyTo(image, fileOffset + 8);
+        string il = RoundTripTests.Disassemble(image);
+        Assert.Contains($"// ERROR: bad method body at RVA 0x{rva:X8}", il);
+        Assert.Contains("end of method C::Good", il);
+    }
+
     private sealed class NoMetadataPEBuilder() : PEBuilder(PEHeaderBuilder.CreateLibraryHeader(), deterministicIdProvider: null)
     {
         protected override System.Collections.Immutable.ImmutableArray<Section> CreateSections()

@@ -354,17 +354,13 @@ internal sealed partial class Dasm
         buff = DumpGenericPars(method, ProperName(buff), false);
 
         // Argument names and attributes: names[n] for parameter n+1, names[numArgs] for the return value.
-        int numArgs;
+        BlobReader sigReader = _md.GetBlobReader(md.Signature);
+        if (sigReader.ReadSignatureHeader().IsGeneric)
         {
-            int p = 0;
-            uint callConv = UncompressData(sig, ref p);
-            if ((callConv & (uint)SignatureAttributes.Generic) != 0)
-            {
-                UncompressData(sig, ref p);
-            }
-
-            numArgs = (int)UncompressData(sig, ref p) + 1;
+            sigReader.ReadCompressedInteger();
         }
+
+        int numArgs = sigReader.ReadCompressedInteger() + 1;
 
         ParameterHandleCollection paramHandles = md.GetParameters();
         int ulArgs = Math.Max(paramHandles.Count, numArgs);
@@ -585,7 +581,17 @@ internal sealed partial class Dasm
     /// <param name="names">The names of the arguments; empty when the method has no parameter rows nor arguments.</param>
     private void DisassembleWrapper(uint rva, MethodDefinitionHandle method, ReadOnlySpan<ParamDescriptor> names)
     {
-        MethodBody? body = DecodeMethodBody(rva);
+        MethodBody? body;
+        try
+        {
+            body = DecodeMethodBody(rva);
+        }
+        catch (BadImageFormatException)
+        {
+            PrintLine(ERRORMSG($"{Indent}// ERROR: bad method body at RVA 0x{rva:X8}"));
+            return;
+        }
+
         if (body is null)
         {
             PrintError($"INVALID METHOD ADDRESS: 0x{0:X8} (RVA: 0x{rva:X8})");

@@ -157,7 +157,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
     /// <summary>
     /// The underlying type of an enum defined in this module, or null (enums of other assemblies cannot be resolved).
     /// </summary>
-    private static PrimitiveTypeCode? UnderlyingTypeOfEnum(Dasm dasm, EntityHandle type)
+    internal static PrimitiveTypeCode? UnderlyingTypeOfEnum(Dasm dasm, EntityHandle type)
     {
         if (type.Kind != HandleKind.TypeDefinition || !dasm.IsValid(type))
         {

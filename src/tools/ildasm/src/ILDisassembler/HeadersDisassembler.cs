@@ -137,7 +137,6 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
             dasm.PrintLine($"// Size of heap commit:            0x{pe.SizeOfHeapCommit:x16}");
         }
 
-        dasm.PrintLine("// Loader flags:                   0x00000000");
         dasm.PrintLine($"// Directories:                    0x{(uint)pe.NumberOfRvaAndSizes:x8}");
         DumpDirectory(dasm, "Export Directory:          ", pe.ExportTableDirectory);
         DumpDirectory(dasm, "Import Directory:          ", pe.ImportTableDirectory);

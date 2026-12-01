@@ -17,18 +17,19 @@ internal sealed partial class Dasm
 {
     private void DumpLocals(MethodBody method)
     {
-        if (method.LocalVariablesSignatureToken == 0)
+        StandaloneSignatureHandle h = method.LocalSignature;
+        if (h.IsNil)
         {
             return;
         }
 
-        if (!TryGetHandle(method.LocalVariablesSignatureToken, out EntityHandle h) || h.Kind != HandleKind.StandaloneSignature)
+        if (!IsValid(h))
         {
-            PrintLine("Invalid record");
+            PrintLine(ERRORMSG($"{Indent}// ERROR: invalid local signature token 0x{Token(h):X8}"));
             return;
         }
 
-        byte[] sig = Blob(_md.GetStandaloneSignature((StandaloneSignatureHandle)h).Signature);
+        byte[] sig = Blob(_md.GetStandaloneSignature(h).Signature);
         StringBuilder builder = new();
         builder.Append($"{Indent}{KEYWORD(".locals ")}");
         if (_options.ShowTokens)
@@ -657,8 +658,7 @@ internal sealed partial class Dasm
 
                     int tk = (int)ReadUInt32(code, (int)pc);
                     pc += sizeof(int);
-                    bool isSignature = HasTokenKind(tk, HandleKind.StandaloneSignature);
-                    if (isSignature && TryGetHandle(tk, out EntityHandle sigHandle))
+                    if (TryGetHandle(tk, out EntityHandle sigHandle) && sigHandle.Kind == HandleKind.StandaloneSignature)
                     {
                         builder.Append($"{Pad10(name)} {PrettyPrintSig(Blob(_md.GetStandaloneSignature((StandaloneSignatureHandle)sigHandle).Signature), "")}");
                         if (_options.ShowTokens)
@@ -666,14 +666,9 @@ internal sealed partial class Dasm
                             builder.Append(COMMENT($"{tk:X8}", CommentFormat.MultiLine, " "));
                         }
                     }
-                    else if (isSignature)
-                    {
-                        builder.Clear();
-                        builder.Append(COMMENT($"ERROR: Invalid {tk:X8} record", CommentFormat.SingleLine));
-                    }
                     else
                     {
-                        builder.Append(ERRORMSG($"{Pad10(name)} 0x{tk:X8} // ERROR: invalid token type"));
+                        builder.Append(ERRORMSG($"{Pad10(name)} 0x{tk:X8} // ERROR: invalid token"));
                     }
 
                     break;
