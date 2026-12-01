@@ -1425,12 +1425,18 @@ namespace Internal.JitInterface
                 {
                     pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = true;
 
-                    // If this is from a different context, abort. The ReadyToRun helper needs to declare
-                    // its dependencies in terms of the dictionary it will be placed in, but the runtime
+                    // If this is from a different context, we can't use a ReadyToRun helper. The helper needs to
+                    // declare its dependencies in terms of the dictionary it will be placed in, but the runtime
                     // determined method we computed is expressed in terms of the inlinee's generic context.
+                    // A lookup into the inlinee's own dictionary doesn't have this problem, so use that if the
+                    // dictionary layout allows it (ComputeLookup aborts the inline otherwise).
                     if (pResolvedToken.tokenContext != contextFromMethodBeingCompiled())
                     {
-                        pResult->codePointerOrStubLookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
+                        ComputeLookup(ref pResolvedToken,
+                            GetRuntimeDeterminedObjectForToken(ref pResolvedToken),
+                            ReadyToRunHelperId.MethodEntry,
+                            HandleToObject(callerHandle),
+                            ref pResult->codePointerOrStubLookup);
                     }
                     else
                     {

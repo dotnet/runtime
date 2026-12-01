@@ -4247,11 +4247,27 @@ class Generics
             public static nint Run() => GetPtr<X>();
         }
 
+        class Holder<U>
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static unsafe nint GetPtr() => (nint)(delegate*<Type>)&Gen<U>.Method;
+        }
+
+        class TypeCaller<X>
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static nint Run() => Holder<X>.GetPtr();
+        }
+
         public static unsafe void Run()
         {
             if (((delegate*<Type>)Caller<object>.Run())() != typeof(object))
                 throw new Exception();
             if (((delegate*<Type>)Caller<string>.Run())() != typeof(string))
+                throw new Exception();
+            if (((delegate*<Type>)TypeCaller<object>.Run())() != typeof(object))
+                throw new Exception();
+            if (((delegate*<Type>)TypeCaller<string>.Run())() != typeof(string))
                 throw new Exception();
         }
     }
