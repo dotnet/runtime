@@ -431,45 +431,111 @@ globalThis.getDotnetRuntime(0).collectPgoTrace()
 globalThis.getDotnetRuntime(0).collectPgoTrace({durationSeconds: 30})
 ```
 
-This captures a startup PGO trace on the CoreCLR interpreter. To arm the trace before the first
-managed method compiles, set `DOTNET_DiagnosticPorts=js://pgo`. The trace always contains the method
-list; to also capture **block counts** the interpreter must be instrumented, which is enabled with
-`DOTNET_InterpPGO=1`:
+#### CoreCLR profile-guided ReadyToRun publishing
+
+Set `PublishReadyToRunPgoInstrumentation=true` to instrument compiled CoreCLR ReadyToRun
+methods, including inlined bodies, with 64-bit sparse-edge counters. This setting is
+independent of `WasmPerformanceInstrumentation`, which controls CPU sampling.
+
+Configure the producer in a single-threaded Browser/CoreCLR project:
+
+```xml
+<PropertyGroup>
+  <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+  <PublishReadyToRun>true</PublishReadyToRun>
+  <EnableDiagnostics>true</EnableDiagnostics>
+  <PublishReadyToRunPgoInstrumentation>true</PublishReadyToRunPgoInstrumentation>
+</PropertyGroup>
+```
+
+Publish, rather than running a development build:
+
+```console
+dotnet publish -c Release
+```
+
+The publish compiles both application and framework assemblies with instrumentation,
+using a wasm-capable crossgen2 matching the runtime. Publishing rejects threads and
+disabled diagnostics with this property set. Builds and publishes without ReadyToRun
+ignore the property. In composite builds, all original IL bodies are preserved even
+when `--strip-il-bodies` is specified.
+
+Besides edge counts, instrumented methods collect:
+
+- sampled integer arguments at `Memmove` and `SequenceEqual` call sites
+  (disable with crossgen2 `--codegenopt:JitProfileValues=0`);
+- receiver types at virtual and interface calls and input types at `isinst` and
+  `castclass` sites, which can drive guarded devirtualization on republish
+  (`--codegenopt:JitClassProfiling=0` disables all type probes,
+  `--codegenopt:JitProfileCasts=0` only the cast probes);
+- delegate target methods, which can drive guarded inlining of closed instance
+  targets on republish (`--codegenopt:JitDelegateProfiling=0`).
+
+Run the published app in Chrome (or another supported browser), exercise representative
+workloads, and call:
+
+```js
+await globalThis.getDotnetRuntime(0).collectPgoTrace({ durationSeconds: 30 })
+```
+
+Counters accumulate from startup. Stopping the PGO session exports them along with the
+module/method information needed by the profile tool. To arm the startup trace before
+managed execution, use:
 
 ```xml
 <ItemGroup>
   <WasmEnvironmentVariable Include="DOTNET_DiagnosticPorts" Value="js://pgo" />
-  <WasmEnvironmentVariable Include="DOTNET_InterpPGO" Value="1" />
 </ItemGroup>
 ```
 
-Instrumentation can be scoped to a subset of methods with `DOTNET_InterpPGOMethods` (standard MethodSet
-filter format; empty = all methods) to bound overhead during bring-up.
+The publish property does not enable interpreter counters; leave `DOTNET_InterpPGO` off
+for R2R training. If both the interpreter and R2R code record counters for the same
+method, `dotnet-pgo` warns and omits that method's counters.
 
 Convert the downloaded `xxx.nettrace` into an `.mibc` with `dotnet-pgo` (installed via
 `dotnet tool install --global dotnet-pgo`, or from `artifacts/bin/coreclr/<host-os>.<arch>.<config>/dotnet-pgo/`
 in a runtime build):
 
 ```console
-dotnet-pgo create-mibc --trace xxx.nettrace --reference <trimmed-IL-dlls>/*.dll --output app.mibc
+dotnet-pgo create-mibc --trace xxx.nettrace --reference "<matching-IL-directory>/*.dll" --output app.mibc
+dotnet-pgo dump --input app.mibc --output app.json
 ```
 
-The resulting `.mibc` drives a profile-guided crossgen2 build.
+Disable producer instrumentation for the consumer publish and provide the measured profile:
 
-#### Referencing the right (IL-trimmed) assemblies
+```xml
+<ItemGroup>
+  <PublishReadyToRunPgoFiles Include="app.mibc" />
+</ItemGroup>
+```
+
+```console
+dotnet publish -c Release -p:PublishReadyToRunPgoInstrumentation=false
+```
+
+Keep the same application IL and runtime-pack IL between producer and consumer.
+
+#### Referencing the matching IL assemblies
 
 `--reference` must point at assemblies whose **MVID** matches the modules recorded in the trace, otherwise
 `dotnet-pgo` reports `Dll mismatch ...` (or `Unknown ModuleID` for the affected methods). On browser/wasm
-the assemblies loaded by the runtime are the **IL-trimmed** ones: `PublishTrimmed`/ILLink rewrites each
+with trimming enabled, the assemblies loaded by the runtime are the **IL-trimmed** ones: ILLink rewrites each
 assembly and **generates a fresh MVID**, then those trimmed DLLs are converted to the fingerprinted
 `*.wasm` files in `_framework` (webcil preserves the MVID byte-for-byte). So the trace records the
 **trimmed** MVIDs, which do **not** match the untrimmed assemblies in the runtime pack
-(`microsoft.netcore.app.runtime.browser-wasm/.../runtimes/browser-wasm/native/*.dll`).
+(`microsoft.netcore.app.runtime.browser-wasm/.../runtimes/browser-wasm/lib/<TFM>/*.dll`).
 
 Point `--reference` at the ILLink trim output instead:
 
 - Published app: `obj/<Config>/<TFM>/browser-wasm/linked/*.dll`
 - In this repo's WASM samples: `artifacts/obj/mono/<App>/browser.wasm.<Config>/linked/*.dll`
+
+With `PublishTrimmed=false`, use the unchanged app build DLLs and the IL DLLs from
+the runtime pack actually selected for publishing. Do not assume the pack's TFM
+matches the app TFM. Read the boot-listed Webcil assets to discover their assembly
+names and MVIDs, then match those against candidate IL assemblies. Composite owner
+images and unlisted compiler artifacts are not original IL-reference assemblies;
+exclude them rather than treating a zero MVID as a matching reference.
 
 If a method's assembly is not among the references, `dotnet-pgo` skips it with an `Unknown ModuleID`
 warning; pass every trimmed assembly the app exercised to capture all of them. `dotnet-pgo dump --input app.mibc`
