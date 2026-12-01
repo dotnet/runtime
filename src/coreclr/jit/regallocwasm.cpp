@@ -1308,8 +1308,10 @@ void WasmRegAlloc::AssignIntervals(jitstd::vector<Interval*>& intervals, Physica
     };
 
     auto laterEnd = [](Interval* a, Interval* b) {
-        return a->end > b->end;
+        // Compare intervals by end first to expire old intervals earlier then by tracked index to break ties.
+        return (a->end != b->end) ? a->end > b->end : a->trackedIdx > b->trackedIdx;
     };
+
     PriorityQueue<Interval*, decltype(laterEnd)> activeQueue(m_compiler->getAllocator(CMK_LSRA), laterEnd);
 
     auto expireOld = [&](Interval* current) {
@@ -1325,7 +1327,8 @@ void WasmRegAlloc::AssignIntervals(jitstd::vector<Interval*>& intervals, Physica
     };
 
     jitstd::sort(intervals.begin(), intervals.end(), [](Interval* a, Interval* b) {
-        return a->start < b->start;
+        // Sort intervals by start first to process earlier intervals first, then use tracked index to break ties.
+        return (a->start != b->start) ? a->start < b->start : a->trackedIdx < b->trackedIdx;
     });
 
     for (Interval* interval : intervals)
