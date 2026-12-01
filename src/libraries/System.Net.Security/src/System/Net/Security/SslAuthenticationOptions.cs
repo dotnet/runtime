@@ -327,10 +327,6 @@ namespace System.Net.Security
             {
                 CertificateContext.ReleaseResources();
             }
-
-#if TARGET_ANDROID
-            SslStreamProxy?.Dispose();
-#endif
         }
     }
 }
