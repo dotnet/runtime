@@ -69,8 +69,8 @@ static bool IsProcessZombie(pid_t processId)
 #endif
 }
 
-// Polls the target PID for exit. waitpid is identity-stable for child processes; kill is a
-// best-effort fallback for non-children and can race PID reuse.
+// Polls the target PID for exit without consuming the exit status of a child process.
+// The kill-based fallback for non-children can race PID reuse.
 /* static */
 void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
 {
@@ -80,18 +80,20 @@ void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
     {
         bool exited = false;
 
-        int status;
-        pid_t r;
+#ifdef WNOWAIT
+        siginfo_t info = {};
+        int r;
         do
         {
-            r = waitpid(entry->m_dwPID, &status, WNOHANG);
+            r = waitid(P_PID, entry->m_dwPID, &info, WEXITED | WNOHANG | WNOWAIT);
         } while (r == -1 && errno == EINTR);
 
-        if (r == (pid_t)entry->m_dwPID)
+        if (r == 0)
         {
-            exited = WIFEXITED(status) || WIFSIGNALED(status);
+            exited = info.si_pid == (pid_t)entry->m_dwPID;
         }
-        else if (r == -1 && errno == ECHILD)
+        else
+#endif // WNOWAIT
         {
             int killResult;
             do

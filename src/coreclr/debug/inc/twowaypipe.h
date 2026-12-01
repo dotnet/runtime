@@ -58,7 +58,11 @@ public:
     // Connects to a previously opened server side of the pipe.
     // pd is used to locate the pipe on the machine.
     // true - success, false - failure (use GetLastError() for more details)
+#ifdef HOST_UNIX
+    bool Connect(const ProcessDescriptor& pd, bool (*shouldAbort)(void*), void* abortContext);
+#else
     bool Connect(const ProcessDescriptor& pd);
+#endif // HOST_UNIX
 
 #ifdef HOST_UNIX
     // Initializes the target names without opening the pipes. Used to retain cleanup information after the
@@ -100,7 +104,7 @@ private:
     // owner is blocked on them, so it leaves the descriptors open; this helper is used on failed connects
     // and when the owning channel is destroyed.
     void CloseHandles();
-    bool AcquireClientLock();
+    bool AcquireClientLock(bool *missing);
     bool AcquirePublishLock();
     bool IsClientConnectedToPublishedPipes() const;
     bool IsServerConnectedToPublishedPipes() const;

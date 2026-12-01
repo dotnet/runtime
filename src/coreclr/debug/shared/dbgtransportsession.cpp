@@ -35,7 +35,11 @@ HRESULT CreateChannel(
 
 HRESULT ConnectToChannel(
     /* [in] */ const ProcessDescriptor& procDesc,
-    /* [out] */ IDebugChannel** ppChannel);
+    /* [out] */ IDebugChannel** ppChannel
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    , bool (*shouldAbort)(void*), void* abortContext
+#endif
+    );
 
 #if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
 HRESULT CreateTargetCleanupChannel(
@@ -1448,7 +1452,20 @@ void DbgTransportSession::TransportWorker()
         else
         {
             IDebugChannel* channel = NULL;
+#ifdef HOST_UNIX
+            auto shouldAbort = [](void* context) {
+                DbgTransportSession* session = static_cast<DbgTransportSession*>(context);
+                {
+                    TransportLockHolder lock(session->m_sStateLock);
+                    if (session->m_eState == SS_Closed)
+                        return true;
+                }
+                return WaitHandle::Wait(*session->m_hProcessExited, 0) != WaitHandle::Timeout;
+            };
+            hr = ConnectToChannel(m_pd, &channel, shouldAbort, this);
+#else
             hr = ConnectToChannel(m_pd, &channel);
+#endif // HOST_UNIX
             if (SUCCEEDED(hr))
             {
                 TransportLockHolder sLockHolder(m_sStateLock);
@@ -1467,8 +1484,12 @@ void DbgTransportSession::TransportWorker()
         {
             DbgTransportLog(LC_Proxy, "AllocateConnection() failed with %u\n", eStatus);
             DBG_TRANSPORT_INC_STAT(MiscErrors);
-#ifdef RIGHT_SIDE_COMPILE
-            int32_t waitResult = WaitHandle::Wait(*m_hProcessExited, 100);
+#ifdef HOST_UNIX
+            constexpr int32_t retryDelayMilliseconds = 100;
+#else
+            constexpr int32_t retryDelayMilliseconds = 1000;
+#endif
+            int32_t waitResult = WaitHandle::Wait(*m_hProcessExited, retryDelayMilliseconds);
             if (waitResult == 0)
             {
                 SetSessionState(SS_Closed);
@@ -1480,9 +1501,6 @@ void DbgTransportSession::TransportWorker()
                 SetSessionState(SS_Closed);
                 break;
             }
-#else
-            minipal_sleep(1000);
-#endif // RIGHT_SIDE_COMPILE
             continue;
         }
 #else // RIGHT_SIDE_COMPILE
@@ -2922,13 +2940,23 @@ HRESULT CreateChannel(
 
 HRESULT ConnectToChannel(
     /* [in] */ const ProcessDescriptor& procDesc,
-    /* [out] */ IDebugChannel** ppChannel)
+    /* [out] */ IDebugChannel** ppChannel
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    , bool (*shouldAbort)(void*), void* abortContext
+#endif
+    )
 {
     DbgTransportPipeChannel* channel = new (nothrow) DbgTransportPipeChannel();
     if (channel == NULL)
         return E_OUTOFMEMORY;
 
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    if (!channel->Pipe().Connect(procDesc, shouldAbort, abortContext))
+#elif defined(HOST_UNIX)
+    if (!channel->Pipe().Connect(procDesc, nullptr, nullptr))
+#else
     if (!channel->Pipe().Connect(procDesc))
+#endif
     {
         (void)channel->Release();
         return E_OUTOFMEMORY;

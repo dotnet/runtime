@@ -14,9 +14,6 @@
 #include <sys/stat.h>
 #include <signal.h>
 #include <limits.h>
-#ifndef TARGET_WASI
-#include <poll.h>
-#endif // !TARGET_WASI
 #include <minipal/time.h>
 #include <pal_assert.h>
 #include "twowaypipe.h"
@@ -40,6 +37,7 @@ static char s_serverInPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverOutPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverInPipeTempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverOutPipeTempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+static char s_serverClientLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverPublishLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static int s_serverPublishLock = INVALID_PIPE;
 static volatile sig_atomic_t s_serverAbortRequested = 0;
@@ -60,10 +58,14 @@ static void AbortPipeServerImpl()
     // since it is called from signal handlers.
     // That includes ASSERT and TRACE macros.
     s_serverAbortRequested = 1;
+    // Remove the FIFO names before the lock files so a client cannot mistake a stopped server for a
+    // legacy server and connect to a still-published FIFO.
     unlink(s_serverInPipeName);
     unlink(s_serverOutPipeName);
     unlink(s_serverInPipeTempName);
     unlink(s_serverOutPipeTempName);
+    unlink(s_serverClientLockName);
+    unlink(s_serverPublishLockName);
 }
 
 // Defined here and extern-declared in dbgtransportsession.h for use by Debugger::CleanupTransportSocket().
@@ -107,44 +109,32 @@ static bool IsSameNamedFifo(int fd, const char *name)
     return matches;
 }
 
-static bool WaitForPipeWriter(int fd)
+static bool IsDifferentNamedFifo(int fd, const char *name)
 {
-#ifdef TARGET_WASI
-    (void)fd;
-    return false;
-#else
-    constexpr uint32_t timeoutMilliseconds = 5000;
-    constexpr uint32_t pollIntervalMilliseconds = 10;
-    uint32_t waitedMilliseconds = 0;
-    while (waitedMilliseconds < timeoutMilliseconds)
+    struct stat fdStat, nameStat;
+    return fstat(fd, &fdStat) == 0 && S_ISFIFO(fdStat.st_mode) &&
+        lstat(name, &nameStat) == 0 && S_ISFIFO(nameStat.st_mode) &&
+        (fdStat.st_dev != nameStat.st_dev || fdStat.st_ino != nameStat.st_ino);
+}
+
+static bool WaitForPipeWriter(int fd, bool (*shouldAbort)(void*), void* abortContext)
+{
+    for (uint32_t waitedMilliseconds = 0; waitedMilliseconds < 5000; waitedMilliseconds += 10)
     {
-        struct pollfd pollInfo = {};
-        pollInfo.fd = fd;
-        pollInfo.events = POLLIN;
-
-        int result = poll(&pollInfo, 1, pollIntervalMilliseconds);
-        if (result == -1)
-        {
-            if (errno == EINTR)
-                continue;
+        if (shouldAbort != nullptr && shouldAbort(abortContext))
             return false;
-        }
 
-        if (result == 0 || (pollInfo.revents & POLLIN) != 0 ||
-            (pollInfo.revents & (POLLHUP | POLLERR | POLLNVAL)) == 0)
-        {
+        char byte;
+        ssize_t result = read(fd, &byte, 1);
+        if (result == -1 && (errno == EAGAIN || errno == EWOULDBLOCK))
             return true;
-        }
-
-        if ((pollInfo.revents & (POLLERR | POLLNVAL)) != 0)
+        if (result != 0 && !(result == -1 && errno == EINTR))
             return false;
 
-        minipal_sleep(pollIntervalMilliseconds);
-        waitedMilliseconds += pollIntervalMilliseconds;
+        minipal_sleep(10);
     }
 
     return false;
-#endif // TARGET_WASI
 }
 
 static int InitializeServerLockFile(const char *name)
@@ -183,10 +173,13 @@ static int InitializeServerLockFile(const char *name)
 #endif // TARGET_WASI
 }
 
-static int OpenLockFile(const char *name)
+static int OpenLockFile(const char *name, bool *missing)
 {
+    if (missing != nullptr)
+        *missing = false;
 #ifdef TARGET_WASI
     (void)name;
+    errno = ENOTSUP;
     return INVALID_PIPE;
 #else
     int flags = O_RDWR | O_CLOEXEC;
@@ -195,7 +188,11 @@ static int OpenLockFile(const char *name)
 #endif
     int fd = open(name, flags);
     if (fd == INVALID_PIPE)
+    {
+        if (missing != nullptr && errno == ENOENT)
+            *missing = true;
         return INVALID_PIPE;
+    }
 
     struct stat fdStat, pathStat;
     if (fstat(fd, &fdStat) != 0 || lstat(name, &pathStat) != 0 ||
@@ -210,14 +207,17 @@ static int OpenLockFile(const char *name)
 #endif // TARGET_WASI
 }
 
-static int OpenLockedFile(const char *name, int operation)
+static int OpenLockedFile(const char *name, int operation, bool *missing = nullptr)
 {
 #ifdef TARGET_WASI
     (void)name;
     (void)operation;
+    if (missing != nullptr)
+        *missing = false;
+    errno = ENOTSUP;
     return INVALID_PIPE;
 #else
-    int fd = OpenLockFile(name);
+    int fd = OpenLockFile(name, missing);
     if (fd == INVALID_PIPE)
         return INVALID_PIPE;
 
@@ -364,9 +364,8 @@ bool TwoWayPipe::CreateServer(const ProcessDescriptor& pd)
             return false;
         }
 
-        char clientLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
-        GetTransportPipeName(clientLockName, pd.m_Pid, pd.m_ApplicationGroupId, "lk");
-        int clientLock = InitializeServerLockFile(clientLockName);
+        GetTransportPipeName(s_serverClientLockName, pd.m_Pid, pd.m_ApplicationGroupId, "lk");
+        int clientLock = InitializeServerLockFile(s_serverClientLockName);
         if (clientLock == INVALID_PIPE)
         {
             close(s_serverPublishLock);
@@ -394,7 +393,7 @@ bool TwoWayPipe::CreateServer(const ProcessDescriptor& pd)
 // Connects to a previously opened server side of the pipe.
 // Id is used to locate the pipe on the machine.
 // true - success, false - failure (use GetLastError() for more details)
-bool TwoWayPipe::Connect(const ProcessDescriptor& pd)
+bool TwoWayPipe::Connect(const ProcessDescriptor& pd, bool (*shouldAbort)(void*), void* abortContext)
 {
     _ASSERTE(m_state == NotInitialized);
     if (m_state != NotInitialized)
@@ -404,11 +403,21 @@ bool TwoWayPipe::Connect(const ProcessDescriptor& pd)
     {
         return false;
     }
-    if (!AcquireClientLock())
+    bool legacyServer = false;
+    bool clientLockMissing = false;
+    if (!AcquireClientLock(&clientLockMissing))
     {
-        return false;
+        if (!clientLockMissing)
+            return false;
+
+        struct stat publishLockStat;
+        if (lstat(m_publishLockName, &publishLockStat) == 0 || errno != ENOENT)
+            return false;
+
+        // Older runtimes don't publish lock files or rotate their FIFOs after accepting a client.
+        legacyServer = true;
     }
-    if (!AcquirePublishLock())
+    if (!legacyServer && !AcquirePublishLock())
     {
         CloseHandles();
         return false;
@@ -430,6 +439,17 @@ bool TwoWayPipe::Connect(const ProcessDescriptor& pd)
         return false;
     }
 
+    if (legacyServer)
+    {
+        struct stat lockStat;
+        if (lstat(m_clientLockName, &lockStat) == 0 || errno != ENOENT ||
+            lstat(m_publishLockName, &lockStat) == 0 || errno != ENOENT)
+        {
+            CloseHandles();
+            return false;
+        }
+    }
+
     // The two FIFO names are replaced separately. Reject a mixed-generation pair instead of keeping one end
     // of an old generation while the other end waits for the server to service a different generation.
     if (!IsClientConnectedToPublishedPipes())
@@ -438,10 +458,9 @@ bool TwoWayPipe::Connect(const ProcessDescriptor& pd)
         return false;
     }
 
-    // O_RDONLY | O_NONBLOCK succeeds even when the FIFO has no writer. Wait until the server has
-    // opened its outbound end before treating this connection as established; otherwise reads can
-    // return EOF and a reconnect can send another SessionRequest through the same FIFO generation.
-    if (!WaitForPipeWriter(m_inboundPipe))
+    // A nonblocking read returns EOF until the server opens its writer. Unlike poll(), an EAGAIN
+    // result proves that a writer exists even on platforms which don't report an initial POLLHUP.
+    if (legacyServer && !WaitForPipeWriter(m_inboundPipe, shouldAbort, abortContext))
     {
         CloseHandles();
         return false;
@@ -461,19 +480,31 @@ bool TwoWayPipe::Connect(const ProcessDescriptor& pd)
         return false;
     }
 
+    if (legacyServer)
+    {
+        m_state = ClientConnected;
+        return true;
+    }
+
     close(m_publishLock);
     m_publishLock = INVALID_PIPE;
 
     // The server publishes the next FIFO generation after it has opened both ends of this connection.
-    // Keep this client exclusive until that publication completes, or a reconnect can reuse the same
-    // generation before the server starts servicing it.
+    // Keep this client exclusive until both replacement FIFOs are visible under the publication lock.
     bool nextGenerationPublished = false;
     for (uint32_t waitedMilliseconds = 0; waitedMilliseconds < 5000; waitedMilliseconds += 10)
     {
-        if (!IsClientConnectedToPublishedPipes())
-        {
-            nextGenerationPublished = true;
+        if (shouldAbort != nullptr && shouldAbort(abortContext))
             break;
+
+        if (AcquirePublishLock())
+        {
+            nextGenerationPublished = IsDifferentNamedFifo(m_outboundPipe, m_outPipeName) &&
+                IsDifferentNamedFifo(m_inboundPipe, m_inPipeName);
+            close(m_publishLock);
+            m_publishLock = INVALID_PIPE;
+            if (nextGenerationPublished)
+                break;
         }
 
         minipal_sleep(10);
@@ -485,6 +516,8 @@ bool TwoWayPipe::Connect(const ProcessDescriptor& pd)
         return false;
     }
 
+    close(m_clientLock);
+    m_clientLock = INVALID_PIPE;
     m_state = ClientConnected;
     return true;
 
@@ -504,14 +537,16 @@ bool TwoWayPipe::SetTargetProcess(const ProcessDescriptor& pd)
     return true;
 }
 
-bool TwoWayPipe::AcquireClientLock()
+bool TwoWayPipe::AcquireClientLock(bool *missing)
 {
 #ifdef TARGET_WASI
+    *missing = false;
+    errno = ENOTSUP;
     return false;
 #else
-    // The lock file is intentionally left in place. Unlinking it while another client has it open could
-    // let that client and a later client lock different inodes for the same target.
-    m_clientLock = OpenLockedFile(m_clientLockName, LOCK_EX | LOCK_NB);
+    // The lock file remains in place while the server is alive. Unlinking it earlier could let two clients
+    // lock different inodes for the same target.
+    m_clientLock = OpenLockedFile(m_clientLockName, LOCK_EX | LOCK_NB, missing);
     return m_clientLock != INVALID_PIPE;
 #endif // TARGET_WASI
 }
