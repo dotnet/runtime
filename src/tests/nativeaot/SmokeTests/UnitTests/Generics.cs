@@ -66,6 +66,7 @@ class Generics
         Test99198Regression.Run();
         Test102259Regression.Run();
         Test129093Regression.Run();
+        TestInlinedInterfaceDelegate.Run();
         Test104913Regression.Run();
         Test105397Regression.Run();
         Test105880Regression.Run();
@@ -4300,6 +4301,44 @@ class Generics
             if (Caller<object>.TypeContextDelegate()() != typeof(object) ||
                 Caller<string>.TypeContextDelegate()() != typeof(string))
                 throw new Exception();
+        }
+    }
+
+    class TestInlinedInterfaceDelegate
+    {
+        interface ISource<T> { Type Get(); }
+        sealed class First<T> : ISource<T> { public Type Get() => typeof(T); }
+        sealed class Second<T> : ISource<T[]> { public Type Get() => typeof(T[][]); }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Func<Type> Bind<U>(ISource<U> source) => source.Get;
+
+        interface IRunner { void Check(); }
+        sealed class Runner<T> : IRunner
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static Func<Type> Create(ISource<T[]> source) => Bind(source);
+
+            public void Check()
+            {
+                Func<Type> first = Create(new First<T[]>());
+                Func<Type> second = Create(new Second<T>());
+                if (first() != typeof(T[]) || second() != typeof(T[][]) ||
+                    first.Method.DeclaringType != typeof(First<T[]>) ||
+                    second.Method.DeclaringType != typeof(Second<T>) || first.Method.Name != nameof(ISource<T>.Get))
+                    throw new Exception();
+            }
+        }
+
+        sealed class Marker { }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static Type GetArgument() => typeof(Marker);
+
+        public static void Run()
+        {
+            Type runtimeType = typeof(Runner<>).MakeGenericType(GetArgument());
+            ((IRunner)Activator.CreateInstance(runtimeType)).Check();
         }
     }
 

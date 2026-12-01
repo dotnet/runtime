@@ -451,8 +451,7 @@ namespace Internal.JitInterface
                 pLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(contextMethod);
                 ISymbolNode helper = GetGenericLookupHelper(pLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.DelegateCtor, contextMethod, delegateInfo);
                 if (pTargetMethod.tokenContext != contextFromMethodBeingCompiled() &&
-                    (delegateInfo.NeedsVirtualMethodUseTracking || helper is not ReadyToRunGenericHelperNode node ||
-                     !node.HasFixedDictionarySlot(_compilation.NodeFactory)))
+                    (helper is not ReadyToRunGenericHelperNode node || !node.HasFixedDictionarySlot(_compilation.NodeFactory)))
                 {
                     pLookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
                     return;
