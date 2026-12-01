@@ -3227,10 +3227,12 @@ void InterpCompiler::EmitLeave(int32_t ilOffset, int32_t target)
     }
     InterpBasicBlock *pTargetBB = m_ppOffsetToBB[target];
 
-    // Mark a backward leave target as a loop head here, while pTargetBB is still the real IL block: below it
-    // may be redirected to a finally call island, which shares its IL offset with another block.
-    if (target < ilOffset && pTargetBB != NULL)
+    // Poll and mark the loop head before redirecting the branch through any finally call islands.
+    if (target <= ilOffset && pTargetBB != NULL)
+    {
+        AddIns(INTOP_SAFEPOINT);
         pTargetBB->isBackwardBranchTarget = true;
+    }
 
     m_pStackPointer = m_pStackBase;
 
@@ -10414,6 +10416,7 @@ retry_emit:
 
                 InterpBasicBlock **targetBBTable = getAllocator(IMK_SwitchTable).allocate<InterpBasicBlock*>(n);
                 uint32_t *targetOffsets = getAllocator(IMK_SwitchTable).allocate<uint32_t>(n);
+                bool hasBackEdge = false;
 
                 for (uint32_t i = 0; i < n; i++)
                 {
@@ -10424,7 +10427,10 @@ retry_emit:
                     // Offsets are relative to the instruction after the switch, so a negative one is a
                     // backward branch, i.e. a loop head.
                     if (offset < 0)
+                    {
                         targetBB->isBackwardBranchTarget = true;
+                        hasBackEdge = true;
+                    }
                     targetOffsets[i] = target;
                     targetBBTable[i] = targetBB;
                     m_ip += 4;
@@ -10459,6 +10465,9 @@ retry_emit:
                     EmitConv(m_pStackPointer, StackTypeI4, INTOP_CONV_U4_U8_SAT);
                 }
 #endif // TARGET_64BIT
+
+                if (hasBackEdge)
+                    AddIns(INTOP_SAFEPOINT);
 
                 AddInsExplicit(INTOP_SWITCH, n + 3);
                 m_pLastNewIns->data[0] = n;

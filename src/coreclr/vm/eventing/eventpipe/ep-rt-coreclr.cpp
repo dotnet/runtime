@@ -79,7 +79,10 @@ stack_walk_callback (
 	MethodDesc *method = frame->GetFunction ();
 #ifdef FEATURE_MULTITHREADING
 	if (ep_stack_contents_is_empty (stack_contents) &&
-		(method == CoreLibBinder::GetExistingMethod (METHOD__THREAD__POLLGC) ||
+		(
+#ifndef TARGET_WASMARCH
+		 method == CoreLibBinder::GetExistingMethod (METHOD__THREAD__POLLGC) ||
+#endif // !TARGET_WASMARCH
 		 method == CoreLibBinder::GetExistingMethod (METHOD__THREAD__POLLGC_WORKER))) {
 		// Omit leading polling transitions, preserving the caller and the event.
 		return SWA_CONTINUE;

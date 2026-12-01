@@ -66,7 +66,9 @@ operations on that thread can also stall the UI.
 The threaded pack runs IL through the interpreter. ReadyToRun and cross-thread
 JavaScript interop are not supported in this configuration. Binding a JavaScript
 import on a managed worker reports an error. Browser diagnostic ports
-(`DOTNET_DiagnosticPorts`) are also not supported. The runtime uses
+(`DOTNET_DiagnosticPorts`) are also not supported. Apps with
+`EventSourceSupport=true` can still receive runtime events through an
+in-process `EventListener`. The runtime uses
 blocking workstation GC and does not support cancellation via
 `ControlledExecution.Run`. Calls with a noncancellable token are still
 supported. The shared Browser reference pack still describes the default,

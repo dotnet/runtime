@@ -102,13 +102,19 @@ public class GetTotalMemoryConcurrent
                 int id = Environment.CurrentManagedThreadId;
                 var root = new[] { id };
                 threadIds[index] = id;
-                started.Signal();
 
+                bool firstIteration = true;
                 while (Volatile.Read(ref stop) == 0)
                 {
                     if (index == 0)
                     {
                         GC.KeepAlive(new byte[1024]);
+                    }
+
+                    if (firstIteration)
+                    {
+                        firstIteration = false;
+                        started.Signal();
                     }
                 }
 
@@ -141,6 +147,65 @@ public class GetTotalMemoryConcurrent
         Assert.NotEqual(threadIds[0], threadIds[1]);
         Assert.Equal(threadIds[0], observedRoots[0]);
         Assert.Equal(threadIds[1], observedRoots[1]);
+    }
+
+    [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void CollectGen0AfterWorkerWrites(bool bulkCopy)
+    {
+        const int WorkerCount = 2;
+        const int ReferenceCount = 32;
+        var destinations = new object[WorkerCount][];
+        var witnesses = new WeakReference<object>[WorkerCount][];
+        var workers = new Thread[WorkerCount];
+
+        for (int i = 0; i < WorkerCount; i++)
+        {
+            // LOH destinations are old even if the interpreter pins them as stack roots.
+            object[] destination = destinations[i] = new object[32 * 1024];
+            var weakReferences = witnesses[i] = new WeakReference<object>[ReferenceCount];
+            Assert.Equal(GC.MaxGeneration, GC.GetGeneration(destination));
+            workers[i] = new Thread(() => WriteReferences(destination, weakReferences, bulkCopy)) { IsBackground = true };
+        }
+
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+        int gen0Collections = GC.CollectionCount(0);
+        int gen1Collections = GC.CollectionCount(1);
+
+        foreach (Thread worker in workers)
+            worker.Start();
+        foreach (Thread worker in workers)
+            Assert.True(worker.Join(TimeSpan.FromSeconds(15)), "A write-barrier worker did not stop.");
+
+        // The writers (and the bulk-copy sources) are gone. Only the old arrays root the referents.
+        Assert.Equal(gen0Collections, GC.CollectionCount(0));
+        GC.Collect(0, GCCollectionMode.Forced, blocking: true);
+        Assert.Equal(gen0Collections + 1, GC.CollectionCount(0));
+        Assert.Equal(gen1Collections, GC.CollectionCount(1));
+
+        for (int i = 0; i < WorkerCount; i++)
+        {
+            for (int j = 0; j < ReferenceCount; j++)
+            {
+                Assert.True(witnesses[i][j].TryGetTarget(out object expected), $"Worker {i}, reference {j} was collected.");
+                Assert.Same(expected, destinations[i][j]);
+            }
+        }
+    }
+
+    private static void WriteReferences(object[] destination, WeakReference<object>[] witnesses, bool bulkCopy)
+    {
+        object[] target = bulkCopy ? new object[witnesses.Length] : destination;
+        for (int i = 0; i < witnesses.Length; i++)
+        {
+            object value = new object();
+            witnesses[i] = new WeakReference<object>(value);
+            target[i] = value;
+        }
+
+        if (bulkCopy)
+            Array.Copy(target, destination, target.Length);
     }
 
     // Keeps a large ring of pinned tiny objects alive, refreshing the oldest one each iteration, and

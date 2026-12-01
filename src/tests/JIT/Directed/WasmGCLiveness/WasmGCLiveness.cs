@@ -3,6 +3,8 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading;
+using TestLibrary;
 using Xunit;
 
 // These portable correctness tests target Wasm GC-reference home selection.
@@ -89,6 +91,34 @@ public class WasmGCLiveness
             _ => throw new ArgumentOutOfRangeException(nameof(scenario))
         };
         Assert.Equal(expected, actual);
+    }
+
+    [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMultithreadingSupported))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void CollectWhileWorkerLoopsOnBackwardEdge(bool useLeave)
+    {
+        int started = 0;
+        int stop = 0;
+        var worker = new Thread(() =>
+        {
+            if (useLeave)
+                BackwardEdges.LeaveLoop(ref started, ref stop);
+            else
+                BackwardEdges.SwitchLoop(ref started, ref stop);
+        }) { IsBackground = true };
+
+        worker.Start();
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref started) != 0, TimeSpan.FromSeconds(15)), "The worker did not enter the loop.");
+            GC.Collect(0, GCCollectionMode.Forced, blocking: true);
+        }
+        finally
+        {
+            Volatile.Write(ref stop, 1);
+        }
+        Assert.True(worker.Join(TimeSpan.FromSeconds(15)), "The worker did not leave the loop.");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
