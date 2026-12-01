@@ -1798,8 +1798,34 @@ static_assert(CLR_SEM_MAX_NAMELEN <= MAX_PATH);
 static const char* RuntimeStartupSemaphoreName = "st";
 static const char* RuntimeContinueSemaphoreName = "co";
 
-static void CreateSemaphoreName(char semName[CLR_SEM_MAX_NAMELEN], const char *semaphoreName, DWORD pid, UINT64 disambiguationKey)
+static void CreateSemaphoreName(char semName[CLR_SEM_MAX_NAMELEN], const char *semaphoreName,
+                                 DWORD pid, UINT64 disambiguationKey, const char *applicationGroupId)
 {
+#ifdef __APPLE__
+    if (applicationGroupId != nullptr)
+    {
+        unsigned char processId[sizeof(disambiguationKey) + sizeof(pid)];
+        memcpy(processId, &disambiguationKey, sizeof(disambiguationKey));
+        memcpy(processId + sizeof(disambiguationKey), &pid, sizeof(pid));
+
+        constexpr size_t extraLength = (sizeof(processId) + 6) / 7;
+        static_assert(MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH + 1 + 2 + sizeof(processId) + extraLength + 1 <= CLR_SEM_MAX_NAMELEN);
+        int length = snprintf(semName, CLR_SEM_MAX_NAMELEN, "%s/%s", applicationGroupId, semaphoreName);
+        _ASSERTE(length > 0 && length < CLR_SEM_MAX_NAMELEN);
+        char *encoded = semName + length;
+        unsigned char *extra = reinterpret_cast<unsigned char *>(encoded + sizeof(processId));
+        memset(extra, 0x80, extraLength);
+
+        // Match dbgshim's compact encoding: replace zero bytes and record them in seven-bit groups.
+        for (size_t i = 0; i < sizeof(processId); i++)
+        {
+            encoded[i] = processId[i] != 0 ? processId[i] : 1;
+            extra[i / 7] |= (processId[i] == 0 ? 1 : 0) << (i % 7);
+        }
+        encoded[sizeof(processId) + extraLength] = '\0';
+        return;
+    }
+#endif // __APPLE__
 #if defined(__NetBSD__)
     int length = snprintf(semName, CLR_SEM_MAX_NAMELEN, "/clr%s%08llx", semaphoreName, (unsigned long long)((pid ^ disambiguationKey) & 0xffffffff));
 #else
@@ -1896,9 +1922,9 @@ static RuntimeEventsOverPipes NotifyRuntimeUsingPipes()
     int startupPipeFd = -1;
     int continuePipeFd = -1;
     size_t offset = 0;
-    DWORD pid = minipal_get_current_process_id();
+    ProcessDescriptor process = ProcessDescriptor::FromCurrentProcess();
 
-    GetTransportPipeName(continuePipeName, pid, nullptr, RuntimeContinuePipeName);
+    GetTransportPipeName(continuePipeName, process.m_Pid, process.m_ApplicationGroupId, RuntimeContinuePipeName);
 
     continuePipeFd = OpenPipe(continuePipeName, O_RDONLY);
     if (continuePipeFd == -1)
@@ -1912,7 +1938,7 @@ static RuntimeEventsOverPipes NotifyRuntimeUsingPipes()
         goto exit;
     }
 
-    GetTransportPipeName(startupPipeName, pid, nullptr, RuntimeStartupPipeName);
+    GetTransportPipeName(startupPipeName, process.m_Pid, process.m_ApplicationGroupId, RuntimeStartupPipeName);
 
     startupPipeFd = OpenPipe(startupPipeName, O_WRONLY);
     if (startupPipeFd == -1)
@@ -1995,14 +2021,16 @@ static bool NotifyRuntimeUsingSemaphores()
     sem_t *startupSem = SEM_FAILED;
     sem_t *continueSem = SEM_FAILED;
     bool launched = false;
-    DWORD pid = minipal_get_current_process_id();
+    ProcessDescriptor process = ProcessDescriptor::FromCurrentProcess();
 
     // On failure the key is 0. Anyone else making the semaphore name is expected to fail too and use 0.
     uint64_t processIdDisambiguationKey;
-    minipal_get_process_id_disambiguation_key(pid, &processIdDisambiguationKey);
+    minipal_get_process_id_disambiguation_key(process.m_Pid, &processIdDisambiguationKey);
 
-    CreateSemaphoreName(startupSemName, RuntimeStartupSemaphoreName, pid, processIdDisambiguationKey);
-    CreateSemaphoreName(continueSemName, RuntimeContinueSemaphoreName, pid, processIdDisambiguationKey);
+    CreateSemaphoreName(startupSemName, RuntimeStartupSemaphoreName, process.m_Pid,
+                        processIdDisambiguationKey, process.m_ApplicationGroupId);
+    CreateSemaphoreName(continueSemName, RuntimeContinueSemaphoreName, process.m_Pid,
+                        processIdDisambiguationKey, process.m_ApplicationGroupId);
 
     // Open the debugger startup semaphore. If it doesn't exists, then we do nothing and return
     startupSem = sem_open(startupSemName, 0);
@@ -2115,6 +2143,11 @@ HRESULT Debugger::Startup(void)
     HRESULT hr = S_OK;
 
     _ASSERTE(g_pEEInterface != NULL);
+
+#ifdef TARGET_UNIX
+    DWORD error = ProcessDescriptor::InitializeApplicationGroupId();
+    IfFailThrow(HRESULT_FROM_WIN32(error));
+#endif // TARGET_UNIX
 
     DebuggerStartUp startup{this};
 

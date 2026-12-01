@@ -65,6 +65,37 @@ public class TestConfigTester
         }
     }
 
+    [ActiveIssue("Requires CoreCLR startup through corerun.", typeof(Utilities), nameof(Utilities.IsNativeAot))]
+    [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsOSX))]
+    [InlineData(14, "0x80070057")]
+    [InlineData(13, "0x80070003")]
+    public static void InvalidApplicationGroup(int length, string expectedError)
+    {
+        ProcessStartInfo startInfo = new(GetCorerunPath());
+        startInfo.InheritedHandles = [];
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
+        startInfo.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "TestConfig.dll"));
+        startInfo.ArgumentList.Add(nameof(TestConfig.Verify_ServerGC_Env_Disable));
+        startInfo.Environment["DOTNET_SANDBOX_APPLICATION_GROUP_ID"] = Guid.NewGuid().ToString("N").Substring(0, length);
+        startInfo.Environment["DOTNET_gcServer"] = "0";
+
+        using Process process = Process.Start(startInfo)!;
+        string standardError = string.Empty;
+        foreach (ProcessOutputLine line in process.ReadAllLines())
+        {
+            if (line.StandardError)
+            {
+                standardError += line.Content + Environment.NewLine;
+            }
+        }
+
+        ProcessExitStatus status = process.WaitForExitStatus();
+        Console.WriteLine($"Application group length {length}: exit {status.ExitCode}, expected {expectedError}");
+        Assert.NotEqual(TestConfig.Success, status.ExitCode);
+        Assert.Contains($"coreclr_initialize failed - Error: {expectedError}", standardError);
+    }
+
     static string GetCorerunPath()
     {
         string corerunName = "corerun";
