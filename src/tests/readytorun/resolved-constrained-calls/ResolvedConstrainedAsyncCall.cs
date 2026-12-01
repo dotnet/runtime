@@ -12,33 +12,41 @@ using Xunit;
 
 public sealed class Marker { }
 
+public sealed class Recorder
+{
+    public Type LastType;
+}
+
 // C# binds a public DisposeAsync by pattern, so 'await using' only emits a constrained call for an
 // explicit interface implementation.
 public struct ExplicitAsyncDisposable<T> : IAsyncDisposable
 {
+    private readonly Recorder _recorder;
+
+    public ExplicitAsyncDisposable(Recorder recorder) => _recorder = recorder;
+
+    // Completes synchronously so the test does not block on browser, which is single-threaded.
     [MethodImpl(MethodImplOptions.NoInlining)]
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
-        await Task.Yield();
-        ResolvedConstrainedAsyncCall.LastType = typeof(T);
+        await Task.CompletedTask;
+        _recorder.LastType = typeof(T);
     }
 }
 
 public static class ResolvedConstrainedAsyncCall
 {
-    public static Type LastType;
-
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task AwaitUsing()
+    private static async Task AwaitUsing(Recorder recorder)
     {
-        await using (new ExplicitAsyncDisposable<Marker>()) { }
+        await using (new ExplicitAsyncDisposable<Marker>(recorder)) { }
     }
 
     [Fact]
     public static void TestEntryPoint()
     {
-        LastType = null;
-        AwaitUsing().GetAwaiter().GetResult();
-        Assert.Equal(typeof(Marker), LastType);
+        Recorder recorder = new Recorder();
+        AwaitUsing(recorder).GetAwaiter().GetResult();
+        Assert.Equal(typeof(Marker), recorder.LastType);
     }
 }

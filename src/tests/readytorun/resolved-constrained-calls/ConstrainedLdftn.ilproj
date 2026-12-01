@@ -3,8 +3,9 @@
     <!-- Needed for AlwaysUseCrossGen2 and CLRTestTargetUnsupported -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <AlwaysUseCrossGen2>true</AlwaysUseCrossGen2>
-    <!-- TODO: Re-enable when WASM R2R generic ldtoken calls no longer fail with a function-signature mismatch.
-         Tracked by https://github.com/dotnet/runtime/issues/131321. -->
+    <!-- TODO: Re-enable on WASM once crossgen2 registers the R2R-to-interpreter thunks for managed helpers called
+         from R2R code. typeof(T) calls the interpreted CoreLib helper through a missing thunk and fails with a
+         function signature mismatch. See https://github.com/dotnet/runtime/issues/134949. -->
     <CLRTestTargetUnsupported Condition="'$(TargetArchitecture)' == 'wasm'">true</CLRTestTargetUnsupported>
   </PropertyGroup>
   <ItemGroup>

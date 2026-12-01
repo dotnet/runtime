@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- Needed for AlwaysUseCrossGen2 and CLRTestTargetUnsupported -->
+    <!-- Needed for AlwaysUseCrossGen2 -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <AlwaysUseCrossGen2>true</AlwaysUseCrossGen2>
     <Features>$(Features);runtime-async=on</Features>
-    <CLRTestTargetUnsupported Condition="'$(TargetArchitecture)' == 'wasm'">true</CLRTestTargetUnsupported>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(MSBuildProjectName).cs" />
