@@ -600,12 +600,6 @@ namespace Internal.IL
                 Invalid(error);
         }
 
-        void Unverifiable(VerifierError error, object found, object expected)
-        {
-            if (!ValidationOnly)
-                Invalid(error, found, expected);
-        }
-
         // Check for a rule that only verifiable IL must follow.
         bool CheckVerifiable(bool cond, VerifierError error)
         {
@@ -1609,9 +1603,8 @@ namespace Internal.IL
                         constrained = _constrained;
 
                         // The constrained type must implement the interface declaring the static virtual method
-                        // (a Verifiability rule of the augmented III.2.1).
                         if (!constrained.CanCastTo(method.OwningType))
-                            Unverifiable(VerifierError.ConstrainedTypeNoInterfaceImpl, constrained, method.OwningType);
+                            Invalid(VerifierError.ConstrainedTypeNoInterfaceImpl, constrained, method.OwningType);
                     }
                 }
 
@@ -1928,7 +1921,7 @@ namespace Internal.IL
                 {
                     ClearPendingPrefix(Prefix.Constrained);
                     if (!_constrained.CanCastTo(method.OwningType))
-                        Unverifiable(VerifierError.ConstrainedTypeNoInterfaceImpl, _constrained, method.OwningType);
+                        Invalid(VerifierError.ConstrainedTypeNoInterfaceImpl, _constrained, method.OwningType);
                 }
                 else
                 {
@@ -2812,8 +2805,7 @@ namespace Internal.IL
 
             var result = Pop(allowUninitThis: true);
             Check(result.Kind == StackValueKind.Int32, VerifierError.StackUnexpected, result);
-            // Only the Verifiability paragraph of III.3.34 requires the value to be the only item.
-            CheckVerifiable(_stackTop == 0, VerifierError.EndfilterStack);
+            Check(_stackTop == 0, VerifierError.EndfilterStack);
         }
 
         void ImportCpBlk()
