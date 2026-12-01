@@ -97,10 +97,23 @@ namespace System.Net.Security
         {
         }
 
-        private ProtocolToken CreateShutdownToken()
+        private void ReturnReadBufferIfIdle()
         {
-            return new ProtocolToken();
         }
+
+        private void ReturnReadBufferIfDisposed()
+        {
+        }
+
+        private ValueTask ShutdownAsyncInternal<TIOAdapter>(bool isDisposing)
+            where TIOAdapter : IReadWriteAdapter
+        {
+            _shutdown = true;
+            return default;
+        }
+
+        private ValueTask TryShutdownOnDisposeAsync<TIOAdapter>()
+            where TIOAdapter : IReadWriteAdapter => default;
 
         internal static X509Certificate2? FindCertificateWithPrivateKey(object instance, bool isServer, X509Certificate certificate)
         {

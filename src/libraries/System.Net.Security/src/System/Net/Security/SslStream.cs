@@ -45,8 +45,16 @@ namespace System.Net.Security
         private static readonly ExceptionDispatchInfo s_disposedSentinel = ExceptionDispatchInfo.Capture(new ObjectDisposedException(nameof(SslStream), (string?)null));
 
         private ExceptionDispatchInfo? _exception;
-        private bool _shutdown;
+        private volatile bool _shutdown;
         private bool _handshakeCompleted;
+        // 0 = not started, 1 = in progress, 2 = completed.
+        private int _disposeState;
+        private TaskCompletionSource? _disposeCompletion;
+        private Exception? _disposeError;
+
+#if TARGET_APPLE
+        internal bool IsDisposed => Volatile.Read(ref _disposeState) != 0;
+#endif
 
         // FrameOverhead = 5 byte header + HMAC trailer + padding (if block cipher)
         // HMAC: 32 bytes for SHA-256 or 20 bytes for SHA-1 or 16 bytes for the MD5
@@ -453,15 +461,9 @@ namespace System.Net.Security
         {
             ThrowIfExceptionalOrNotAuthenticatedOrShutdown();
 
-            ProtocolToken token = CreateShutdownToken();
-            _shutdown = true;
-            if (token.Size > 0 && token.Payload != null)
-            {
-                return InnerStream.WriteAsync(new ReadOnlyMemory<byte>(token.Payload, 0, token.Size), default).AsTask();
-            }
-
-            return Task.CompletedTask;
+            return ShutdownAsyncInternal<AsyncReadWriteAdapter>(isDisposing: false).AsTask();
         }
+
         #endregion
 
         public override bool IsAuthenticated => IsValidContext && _exception == null && _handshakeCompleted;
@@ -708,25 +710,135 @@ namespace System.Net.Security
 
         protected override void Dispose(bool disposing)
         {
+            int previousState = Interlocked.CompareExchange(ref _disposeState, 1, 0);
+            if (previousState != 0)
+            {
+                if (previousState == 2)
+                {
+                    ReturnReadBufferIfIdle();
+                }
+                return;
+            }
+
+            Exception? error = null;
             try
             {
-                CloseInternal();
+                try
+                {
+                    if (disposing)
+                    {
+                        TryShutdownOnDisposeAsync<SyncReadWriteAdapter>().GetAwaiter().GetResult();
+                    }
+                }
+                finally
+                {
+                    try
+                    {
+                        CloseInternal();
+                    }
+                    finally
+                    {
+                        base.Dispose(disposing);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                error = e;
+                throw;
             }
             finally
             {
-                base.Dispose(disposing);
+                CompleteDispose(error);
             }
         }
 
         public override async ValueTask DisposeAsync()
         {
+            int previousState = Interlocked.CompareExchange(ref _disposeState, 1, 0);
+            if (previousState != 0)
+            {
+                try
+                {
+                    if (previousState == 1)
+                    {
+                        await WaitForDisposeAsync().ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    ReturnReadBufferIfIdle();
+                }
+                return;
+            }
+
+            Exception? error = null;
             try
             {
-                CloseInternal();
+                try
+                {
+                    await TryShutdownOnDisposeAsync<AsyncReadWriteAdapter>().ConfigureAwait(false);
+                }
+                finally
+                {
+                    try
+                    {
+                        CloseInternal();
+                    }
+                    finally
+                    {
+                        await base.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                error = e;
+                throw;
             }
             finally
             {
-                await base.DisposeAsync().ConfigureAwait(false);
+                CompleteDispose(error);
+            }
+        }
+
+        private ValueTask WaitForDisposeAsync()
+        {
+            if (Volatile.Read(ref _disposeState) == 2)
+            {
+                return _disposeError is Exception error ? ValueTask.FromException(error) : default;
+            }
+
+            TaskCompletionSource completion = LazyInitializer.EnsureInitialized(
+                ref _disposeCompletion, static () => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+            if (Volatile.Read(ref _disposeState) == 2)
+            {
+                SetDisposeCompletion(completion);
+            }
+
+            return new ValueTask(completion.Task);
+        }
+
+        private void CompleteDispose(Exception? error)
+        {
+            _disposeError = error;
+            Interlocked.Exchange(ref _disposeState, 2);
+            if (Volatile.Read(ref _disposeCompletion) is TaskCompletionSource completion)
+            {
+                SetDisposeCompletion(completion);
+            }
+        }
+
+        private void SetDisposeCompletion(TaskCompletionSource completion)
+        {
+            if (_disposeError is Exception error)
+            {
+                completion.TrySetException(error);
+            }
+            else
+            {
+                completion.TrySetResult();
             }
         }
 
@@ -748,14 +860,18 @@ namespace System.Net.Security
         public override int ReadByte()
         {
             ThrowIfExceptionalOrNotAuthenticated();
-            if (Interlocked.Exchange(ref _nestedRead, NestedState.StreamInUse) == NestedState.StreamInUse)
+            NestedState previousState = Interlocked.CompareExchange(ref _nestedRead, NestedState.StreamInUse, NestedState.StreamNotInUse);
+            if (previousState != NestedState.StreamNotInUse)
             {
+                ObjectDisposedException.ThrowIf(previousState == NestedState.StreamDisposed, this);
                 throw new NotSupportedException(SR.Format(SR.net_io_invalidnestedcall, "read"));
             }
 
             // If there's any data in the buffer, take one byte, and we're done.
             try
             {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeState) != 0, this);
+
                 if (_buffer.DecryptedLength > 0)
                 {
                     int b = _buffer.DecryptedSpan[0];
@@ -770,6 +886,7 @@ namespace System.Net.Security
                 // reset the read tracking.  If we weren't able to read a byte, the
                 // subsequent call to Read will set the flag again.
                 _nestedRead = NestedState.StreamNotInUse;
+                ReturnReadBufferIfDisposed();
             }
 
             // Otherwise, fall back to reading a byte via Read, the same way Stream.ReadByte does.
