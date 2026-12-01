@@ -2938,7 +2938,8 @@ namespace System.Net.Http.Functional.Tests
                 await LoopbackServer.CreateServerAsync(async (server, uri) =>
                 {
                     Task<HttpResponseMessage> firstRequest = client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
-                    LoopbackServer.Connection peer = await server.EstablishConnectionAsync();
+                    // Disposed when the scenario returns, after the first-chance observation window has closed.
+                    await using LoopbackServer.Connection peer = await server.EstablishConnectionAsync();
                     await peer.ReadRequestHeaderAndSendResponseAsync(content: "first");
                     IdleConnection idle;
                     using (HttpResponseMessage first = await firstRequest)
@@ -2960,7 +2961,7 @@ namespace System.Net.Http.Functional.Tests
                     }
 
                     // The idle read-ahead is pending, and on the idle-aware transport its socket receive is in flight.
-                    ValueTask<int> readAhead = idle.WaitUntilReadAheadPending();
+                    idle.WaitUntilReadAheadPending();
 
                     if (reuse)
                     {
@@ -2990,8 +2991,13 @@ namespace System.Net.Http.Functional.Tests
                                 break;
 
                             case "ReuseThenCancel":
+                                // The peer sends nothing, so the inherited receive stays pending until the cancellation tears it down.
+                                idle.WaitUntilRequestAwaitsInheritedReceive();
                                 cts.Cancel();
-                                await Assert.ThrowsAnyAsync<TaskCanceledException>(() => secondRequest);
+                                TaskCanceledException canceled = await Assert.ThrowsAnyAsync<TaskCanceledException>(() => secondRequest);
+                                Assert.Equal(cts.Token, canceled.CancellationToken);
+                                // The canceled request owned the adopted receive; the connection is torn down with it.
+                                idle.WaitUntilConnectionClosed();
                                 break;
 
                             case "ReuseThenReset":
@@ -3028,12 +3034,12 @@ namespace System.Net.Http.Functional.Tests
 
                     if (scenario == "RemoteCloseNotify")
                     {
-                        idle.WaitUntilReadAheadCompletedByPeer(readAhead);
+                        idle.WaitUntilReadAheadCompletedByPeer();
                     }
                     else
                     {
-                        // The aborted read has drained, and only then was the SslStream disposed.
-                        idle.WaitUntilRetired(readAhead);
+                        // The aborted read has drained and the SslStream has been disposed.
+                        idle.WaitUntilRetired();
                     }
 
                     Volatile.Write(ref observing, 0);
@@ -3045,7 +3051,6 @@ namespace System.Net.Http.Functional.Tests
                             // A reset delivered to the idle receive before retirement is the peer's error, not the abort caused by retirement,
                             // so it isn't reported as EOF.
                             Assert.Contains(firstChanceExceptions, e => e is IOException && FindSocketError(e) == SocketError.ConnectionReset);
-                            Assert.True(readAhead.AsTask().IsFaulted);
                         }
                         else
                         {
@@ -3053,7 +3058,6 @@ namespace System.Net.Http.Functional.Tests
                             // Retirement won the race before that receive, so the read-ahead completes as EOF without throwing.
                             Assert.Equal(SocketError.Success, resetCompletion);
                             Assert.True(firstChanceExceptions.IsEmpty, string.Join(Environment.NewLine, firstChanceExceptions));
-                            Assert.Equal(0, await readAhead);
                         }
 
                         idle.AssertIdleAwareTransportSelected();
@@ -3064,6 +3068,7 @@ namespace System.Net.Http.Functional.Tests
 
                     if (scenario == "RemoteCloseNotify")
                     {
+                        idle.AssertIdleAwareTransportSelected();
                         Assert.Equal(0, idle.IdleReceiveBufferLength);
                     }
                     else
@@ -3112,6 +3117,7 @@ namespace System.Net.Http.Functional.Tests
         {
             private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic;
             private const int ReadAheadStarted = 1;
+            private const int ReadAheadCompletionReserved = 2;
             private const int ReadAheadCompleted = 3;
 
             private readonly object _connection;
@@ -3119,6 +3125,7 @@ namespace System.Net.Http.Functional.Tests
             private readonly object _idleConnections;
             private readonly SslStream _sslStream;
             private readonly object? _transport;
+            private SocketAsyncEventArgs? _idleReceive;
 
             public IdleConnection(Stream responseBody)
             {
@@ -3136,11 +3143,14 @@ namespace System.Net.Http.Functional.Tests
 
             private int Status => (int)_type.GetField("_readAheadTaskStatus", Fields)!.GetValue(_connection)!;
 
+            // Only peeked while the read-ahead is pending and unowned; once a consumer takes it, it's observed through Status instead.
             private ValueTask<int> ReadAheadTask => (ValueTask<int>)_type.GetField("_readAheadTask", Fields)!.GetValue(_connection)!;
 
             private object? Transport(string field) => _transport!.GetType().GetField(field, Fields)!.GetValue(_transport);
 
             private bool ReceiveInFlight => _transport is null || (bool)Transport("_inFlight")!;
+
+            private bool TransportReleased => _transport is null || (!(bool)Transport("_inFlight")! && Transport("_args") is null && (bool)Transport("_disposed")!);
 
             public void AssertIdleAwareTransportSelected() => Assert.NotNull(_transport);
 
@@ -3155,27 +3165,42 @@ namespace System.Net.Http.Functional.Tests
 
             public bool CheckUsabilityOnScavenge() => (bool)_type.GetMethod("CheckUsabilityOnScavenge")!.Invoke(_connection, null)!;
 
-            public ValueTask<int> WaitUntilReadAheadPending()
+            public void WaitUntilReadAheadPending()
             {
-                ValueTask<int> readAhead = default;
                 Assert.True(SpinWait.SpinUntil(() =>
-                {
                     // The status is published before the task is stored, so a default (completed) task means it isn't stored yet.
-                    readAhead = ReadAheadTask;
-                    return Status == ReadAheadStarted && !readAhead.IsCompleted && ReceiveInFlight;
-                }, TestHelper.PassingTestTimeout), "The idle read-ahead did not start.");
-                return readAhead;
+                    Status == ReadAheadStarted && !ReadAheadTask.IsCompleted && ReceiveInFlight,
+                    TestHelper.PassingTestTimeout), "The idle read-ahead did not start.");
+                _idleReceive = _transport is null ? null : (SocketAsyncEventArgs)Transport("_args")!;
             }
 
-            public void WaitUntilRetired(ValueTask<int> readAhead) =>
+            // Waits until the reusing request has taken the pending read-ahead and is awaiting it, while the socket receive the idle
+            // read-ahead issued is still the one in flight. Once reached, this state only changes when that receive completes.
+            public void WaitUntilRequestAwaitsInheritedReceive()
+            {
+                AssertIdleAwareTransportSelected();
+                Assert.NotNull(_idleReceive);
+                FieldInfo operating = typeof(SocketAsyncEventArgs).GetField("_operating", Fields)!;
                 Assert.True(SpinWait.SpinUntil(() =>
-                    readAhead.IsCompleted &&
-                    IsSslStreamDisposed &&
-                    (_transport is null || (!(bool)Transport("_inFlight")! && Transport("_args") is null && (bool)Transport("_disposed")!)),
-                    TestHelper.PassingTestTimeout), "The idle connection was not retired.");
+                    // SendAsync clears the stored task when it takes ownership, and only resets the status once the read completes.
+                    ReadAheadTask.Equals(default(ValueTask<int>)) && Status == ReadAheadCompletionReserved,
+                    TestHelper.PassingTestTimeout), "The request did not take the idle read-ahead.");
+                Assert.Same(_idleReceive, Transport("_args"));
+                Assert.True((bool)Transport("_inFlight")!);
+                Assert.NotEqual(0, Convert.ToInt32(operating.GetValue(_idleReceive)));
+                Assert.Equal(ReadAheadCompletionReserved, Status);
+            }
 
-            public void WaitUntilReadAheadCompletedByPeer(ValueTask<int> readAhead) =>
-                Assert.True(SpinWait.SpinUntil(() => readAhead.IsCompleted && Status == ReadAheadCompleted, TestHelper.PassingTestTimeout),
+            public void WaitUntilRetired() =>
+                Assert.True(SpinWait.SpinUntil(() => Status == ReadAheadCompleted && IsSslStreamDisposed && TransportReleased, TestHelper.PassingTestTimeout),
+                    "The idle connection was not retired.");
+
+            public void WaitUntilConnectionClosed() =>
+                Assert.True(SpinWait.SpinUntil(() => IsSslStreamDisposed && TransportReleased, TestHelper.PassingTestTimeout),
+                    "The connection was not closed.");
+
+            public void WaitUntilReadAheadCompletedByPeer() =>
+                Assert.True(SpinWait.SpinUntil(() => Status == ReadAheadCompleted, TestHelper.PassingTestTimeout),
                     "The idle read-ahead did not observe the peer's close_notify.");
 
             // Holds the transport's lock so that a completed receive can't be processed until the connection has been retired.
@@ -3196,6 +3221,12 @@ namespace System.Net.Http.Functional.Tests
                     Assert.True(completion is SocketError.ConnectionReset || (completion is SocketError.Success && args.BytesTransferred == 0), $"Unexpected completion: {completion}");
                     Assert.True((bool)Transport("_inFlight")!);
                     ((IDisposable)_connection).Dispose();
+
+                    // The transport is closed, but its completion can't be processed yet, so the SslStream must not have been disposed
+                    // and the read-ahead must not have completed.
+                    Assert.True((bool)Transport("_disposed")!);
+                    Assert.True(_sslStream.IsAuthenticated);
+                    Assert.Equal(ReadAheadCompletionReserved, Status);
                     return completion;
                 }
                 finally
