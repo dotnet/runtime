@@ -345,21 +345,18 @@ C_FUNC(\Name\()_End):
 
 
         __PWTB_CalleeSavedRegisters = __PWTB_TransitionBlock
-        __PWTB_ArgumentRegisters = __PWTB_TransitionBlock + 96
+        __PWTB_ArgumentRegisters = __PWTB_TransitionBlock + 11 * 8 + 8 // CalleeSavedRegisters + padding
+        __PWTB_StackAlloc = __PWTB_ArgumentRegisters + 8 * 8
 
-        // Including fp, ra, s0-s8, padding, and (a0-a7)arguments. (1+1+9+1)*8 + 8*8.
-        __PWTB_StackAlloc = __PWTB_TransitionBlock + 96 + 64
         PROLOG_STACK_ALLOC __PWTB_StackAlloc
         //                   $fp,$ra
         PROLOG_SAVE_REG_PAIR  22, 1, __PWTB_CalleeSavedRegisters, 1
 
-        // First, Spill argument registers.
         SAVE_ARGUMENT_REGISTERS        $sp, __PWTB_ArgumentRegisters
 
-        // Then, Spill callee saved registers.  $sp=$r3.
+        //                             $sp
         SAVE_CALLEESAVED_REGISTERS     3, __PWTB_CalleeSavedRegisters
 
-        // saving is f12-19.
         .if (__PWTB_SaveFPArgs == 1)
             SAVE_FLOAT_ARGUMENT_REGISTERS $sp, __PWTB_FloatArgumentRegisters
         .endif

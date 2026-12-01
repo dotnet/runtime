@@ -390,25 +390,21 @@ C_FUNC(\Name):
 
 
     __PWTB_CalleeSavedRegisters = __PWTB_TransitionBlock
-    __PWTB_ArgumentRegisters = __PWTB_TransitionBlock + 120 + 8
+    __PWTB_ArgumentRegisters = __PWTB_TransitionBlock + 15 * 8 + 8 // CalleeSavedRegisters + padding
+    __PWTB_StackAlloc = __PWTB_ArgumentRegisters + 8 * 8
 
-    // Including fp, ra, s1-s11, tp, gp, padding and (a0-a7)arguments. (1+1+11+1+1)*8 + 8 + 8*8.
-    __PWTB_StackAlloc = __PWTB_TransitionBlock + 120 + 8 + 64
     PROLOG_STACK_ALLOC __PWTB_StackAlloc
     PROLOG_SAVE_REG_PAIR  fp, ra, __PWTB_CalleeSavedRegisters, 1
 
-    // First, Spill argument registers.
     SAVE_ARGUMENT_REGISTERS        sp, __PWTB_ArgumentRegisters
 
-    // Then, Spill callee saved registers.  sp=r2.
     SAVE_CALLEESAVED_REGISTERS     sp, __PWTB_CalleeSavedRegisters
 
-    // saving is f10-17.
     .if (__PWTB_SaveFPArgs == 1)
         SAVE_FLOAT_ARGUMENT_REGISTERS sp, __PWTB_FloatArgumentRegisters
     .endif
 
-    // Save callee-saved floating point registers if requested (fs0-fs11)
+    // Save callee-saved floating point registers if requested
     .if (__PWTB_PushCalleeSavedFloatRegs == 1)
         fsd     fs0, (__PWTB_FloatCalleeSavedRegisters)(sp)
         fsd     fs1, (__PWTB_FloatCalleeSavedRegisters + 8)(sp)

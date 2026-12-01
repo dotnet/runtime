@@ -290,6 +290,7 @@ GC_ALLOC_ALIGN8                 equ 8
                                               ; is different from the start of the argument register save area.
         GBLA __PWTB_StackAlloc
         GBLA __PWTB_TransitionBlock
+        GBLA __PWTB_TransitionBlockSize
         GBLL __PWTB_SaveFPArgs
 
         IF "$SaveFPArgs" != ""
@@ -324,8 +325,9 @@ __PWTB_TransitionBlock SETA __PWTB_FloatArgumentRegisters
 __PWTB_StackAlloc SETA __PWTB_TransitionBlock
 __PWTB_ArgumentRegisters SETA __PWTB_StackAlloc + 12 * 8 + 8 ; CalleeSavedRegisters + padding
 __PWTB_ArgumentRegister_FirstArg SETA __PWTB_ArgumentRegisters + 8
+__PWTB_TransitionBlockSize SETA __PWTB_ArgumentRegister_FirstArg + 8 * 8 - __PWTB_StackAlloc
 
-        PROLOG_SAVE_REG_PAIR   fp, lr, #-176!
+        PROLOG_SAVE_REG_PAIR   fp, lr, #-(__PWTB_TransitionBlockSize)!
         ; Spill callee saved registers
         PROLOG_SAVE_REG_PAIR   x19, x20, #16
         PROLOG_SAVE_REG_PAIR   x21, x22, #32
@@ -366,7 +368,7 @@ __PWTB_ArgumentRegister_FirstArg SETA __PWTB_ArgumentRegisters + 8
         EPILOG_RESTORE_REG_PAIR   x23, x24, #48
         EPILOG_RESTORE_REG_PAIR   x25, x26, #64
         EPILOG_RESTORE_REG_PAIR   x27, x28, #80
-        EPILOG_RESTORE_REG_PAIR   fp, lr,   #176!
+        EPILOG_RESTORE_REG_PAIR   fp, lr, #(__PWTB_TransitionBlockSize)!
     MEND
 
 ;-----------------------------------------------------------------------------
@@ -398,5 +400,5 @@ __PWTB_ArgumentRegister_FirstArg SETA __PWTB_ArgumentRegisters + 8
         EPILOG_RESTORE_REG_PAIR   x23, x24, #48
         EPILOG_RESTORE_REG_PAIR   x25, x26, #64
         EPILOG_RESTORE_REG_PAIR   x27, x28, #80
-        EPILOG_RESTORE_REG_PAIR   fp, lr,   #176!
+        EPILOG_RESTORE_REG_PAIR   fp, lr, #(__PWTB_TransitionBlockSize)!
     MEND

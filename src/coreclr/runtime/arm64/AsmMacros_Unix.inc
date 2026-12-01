@@ -358,7 +358,7 @@ C_FUNC(\Name):
         __PWTB_StackAlloc = __PWTB_TransitionBlock
         __PWTB_ArgumentRegisters = __PWTB_StackAlloc + 12 * 8 + 8 // CalleeSavedRegisters + padding
         __PWTB_ArgumentRegister_FirstArg = __PWTB_ArgumentRegisters + 8
-        __PWTB_TransitionBlockSize = 176
+        __PWTB_TransitionBlockSize = __PWTB_ArgumentRegister_FirstArg + 8 * 8 - __PWTB_StackAlloc
 
         PROLOG_SAVE_REG_PAIR_INDEXED   fp, lr, -__PWTB_TransitionBlockSize
         // Spill callee saved registers
@@ -380,22 +380,12 @@ C_FUNC(\Name):
                 SAVE_FLOAT_ARGUMENT_REGISTERS sp, __PWTB_FloatArgumentRegisters
         .endif
 
-        // Save callee-saved floating point registers if requested. sp is __PWTB_StackAlloc below the CFA
-        // register fp here, so the unwind offsets are rebased onto fp.
+        // Save callee-saved floating point registers if requested
         .if (__PWTB_PushCalleeSavedFloatRegs == 1)
-                __PWTB_FloatCalleeSavedRegistersFromFp = __PWTB_FloatCalleeSavedRegisters - __PWTB_StackAlloc
                 stp d8, d9, [sp, __PWTB_FloatCalleeSavedRegisters]
-                .cfi_rel_offset d8, __PWTB_FloatCalleeSavedRegistersFromFp
-                .cfi_rel_offset d9, __PWTB_FloatCalleeSavedRegistersFromFp + 8
                 stp d10, d11, [sp, __PWTB_FloatCalleeSavedRegisters + 16]
-                .cfi_rel_offset d10, __PWTB_FloatCalleeSavedRegistersFromFp + 16
-                .cfi_rel_offset d11, __PWTB_FloatCalleeSavedRegistersFromFp + 24
                 stp d12, d13, [sp, __PWTB_FloatCalleeSavedRegisters + 32]
-                .cfi_rel_offset d12, __PWTB_FloatCalleeSavedRegistersFromFp + 32
-                .cfi_rel_offset d13, __PWTB_FloatCalleeSavedRegistersFromFp + 40
                 stp d14, d15, [sp, __PWTB_FloatCalleeSavedRegisters + 48]
-                .cfi_rel_offset d14, __PWTB_FloatCalleeSavedRegistersFromFp + 48
-                .cfi_rel_offset d15, __PWTB_FloatCalleeSavedRegistersFromFp + 56
         .endif
 
 .endm
