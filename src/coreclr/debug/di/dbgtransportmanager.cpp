@@ -90,7 +90,8 @@ void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
 
         if (r == 0)
         {
-            exited = info.si_pid == (pid_t)entry->m_dwPID;
+            exited = info.si_pid == (pid_t)entry->m_dwPID &&
+                (info.si_code == CLD_EXITED || info.si_code == CLD_KILLED || info.si_code == CLD_DUMPED);
         }
         else
 #endif // WNOWAIT
