@@ -49,6 +49,7 @@ namespace System.IO
                                             CreateOpenExceptionForCopyFile);
 
             Interop.CheckIo(Interop.Sys.CopyFile(src, dst, fileLength));
+            dst.DisposeAndCheckForError();
         }
 
         private static Exception? CreateOpenExceptionForCopyFile(Interop.ErrorInfo error, Interop.Sys.OpenFlags flags, string path)

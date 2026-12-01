@@ -142,6 +142,35 @@ namespace Microsoft.Win32.SafeHandles
             return handle;
         }
 
+        [ThreadStatic]
+        private static SafeFileHandle? t_handleBeingClosed;
+        [ThreadStatic]
+        private static Interop.ErrorInfo? t_closeError;
+
+        internal void DisposeAndCheckForError()
+        {
+            SafeFileHandle? previousHandle = t_handleBeingClosed;
+            Interop.ErrorInfo? previousError = t_closeError;
+            t_handleBeingClosed = this;
+            t_closeError = null;
+            Interop.ErrorInfo? error;
+            try
+            {
+                Dispose();
+                error = t_closeError;
+            }
+            finally
+            {
+                t_handleBeingClosed = previousHandle;
+                t_closeError = previousError;
+            }
+
+            if (error.HasValue)
+            {
+                throw Interop.GetExceptionForIoErrno(error.GetValueOrDefault(), _path);
+            }
+        }
+
         protected override bool ReleaseHandle()
         {
             // If DeleteOnClose was requested when constructed, delete the file now.
@@ -168,7 +197,12 @@ namespace Microsoft.Win32.SafeHandles
             }
 
             // Close the descriptor.
-            return Interop.Sys.Close(handle) == 0;
+            int result = Interop.Sys.Close(handle);
+            if (result != 0 && t_handleBeingClosed == this)
+            {
+                t_closeError = Interop.Sys.GetLastErrorInfo();
+            }
+            return result == 0;
         }
 
         public override bool IsInvalid
