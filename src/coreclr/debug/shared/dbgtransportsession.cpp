@@ -269,7 +269,11 @@ void DbgTransportSession::Neuter()
 
 // Used by debugger side (RS) to cleanup the target (LS) named pipes
 // and semaphores when the debugger detects the debuggee process  exited.
+#ifdef HOST_UNIX
+void DbgTransportSession::CleanupTargetProcess(bool onlyIfSynchronized, unsigned retries)
+#else
 void DbgTransportSession::CleanupTargetProcess()
+#endif // HOST_UNIX
 {
     // The transport thread owns m_channel and may replace it at any time. On Unix, use the separate
     // name-only channel captured while the target was alive; m_channel may be null after a failed connect.
@@ -288,7 +292,16 @@ void DbgTransportSession::CleanupTargetProcess()
     if (channel == NULL)
         return;
 
+#ifdef HOST_UNIX
+    do
+    {
+        if (channel->CleanupTarget(onlyIfSynchronized) != S_FALSE || retries == 0)
+            break;
+        minipal_sleep(10);
+    } while (retries-- > 0);
+#else
     (void)channel->CleanupTarget();
+#endif // HOST_UNIX
     (void)channel->Release();
 }
 
@@ -2259,6 +2272,11 @@ void DbgTransportSession::TransportWorker()
     if (m_channel != NULL)
         m_channel->CloseConnection();
 
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    if (WaitHandle::Wait(*m_hProcessExited, 0) == 0)
+        CleanupTargetProcess(true, 10);
+#endif // RIGHT_SIDE_COMPILE && HOST_UNIX
+
 #if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
     // Shutdown() may have removed the pipe names while this thread was publishing new ones for the next
     // debugger. This thread no longer publishes any, so remove them now.
@@ -2857,11 +2875,18 @@ public: // IDebugChannel
         return S_OK;
     }
 
+#ifdef HOST_UNIX
+    HRESULT STDMETHODCALLTYPE CleanupTarget(bool onlyIfSynchronized) override
+    {
+        return m_pipe.CleanupTargetProcess(onlyIfSynchronized) ? S_OK : S_FALSE;
+    }
+#else
     HRESULT STDMETHODCALLTYPE CleanupTarget() override
     {
         m_pipe.CleanupTargetProcess();
         return S_OK;
     }
+#endif // HOST_UNIX
 
     HRESULT STDMETHODCALLTYPE Read(
         /* [out] */ BYTE* buffer,

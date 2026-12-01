@@ -12,17 +12,6 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#if defined(__linux__)
-#include <stdio.h>
-#include <string.h>
-#elif defined(__APPLE__) || defined(__FreeBSD__)
-#include <sys/proc.h>
-#include <sys/types.h>
-#include <sys/sysctl.h>
-#if defined(__FreeBSD__)
-#include <sys/user.h>
-#endif // __FreeBSD__
-#endif // __linux__
 #endif // HOST_UNIX
 
 DbgTransportTarget g_DbgTransportTarget{};
@@ -30,44 +19,6 @@ DbgTransportTarget g_DbgTransportTarget{};
 #ifdef HOST_UNIX
 // Polling interval for the per-process exit poller thread.
 static const useconds_t s_processExitPollIntervalUsec = 250 * 1000;
-
-static bool IsProcessZombie(pid_t processId)
-{
-#if defined(__linux__)
-    char statFileName[64];
-    snprintf(statFileName, sizeof(statFileName), "/proc/%d/stat", processId);
-    FILE* statFile = fopen(statFileName, "r");
-    if (statFile == NULL)
-        return false;
-
-    char statLine[4096];
-    bool isZombie = false;
-    if (fgets(statLine, sizeof(statLine), statFile) != NULL)
-    {
-        // The comm field is parenthesized and may contain spaces or parentheses; the state follows its last ')'.
-        char* commEnd = strrchr(statLine, ')');
-        isZombie = commEnd != NULL && commEnd[1] == ' ' && commEnd[2] == 'Z';
-    }
-
-    fclose(statFile);
-    return isZombie;
-#elif defined(__APPLE__) || defined(__FreeBSD__)
-    struct kinfo_proc info = {};
-    size_t size = sizeof(info);
-    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)processId };
-    if (sysctl(mib, sizeof(mib) / sizeof(*mib), &info, &size, nullptr, 0) != 0)
-        return false;
-
-#if defined(__APPLE__)
-    return info.kp_proc.p_stat == SZOMB;
-#else // __FreeBSD__
-    return info.ki_stat == SZOMB;
-#endif
-#else
-    (void)processId;
-    return false;
-#endif
-}
 
 // Polls the target PID for exit without consuming the exit status of a child process.
 // The kill-based fallback for non-children can race PID reuse.
@@ -96,14 +47,7 @@ void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
         else
 #endif // WNOWAIT
         {
-            int killResult;
-            do
-            {
-                killResult = kill(entry->m_dwPID, 0);
-            } while (killResult == -1 && errno == EINTR);
-
-            int killError = errno;
-            exited = (killResult == -1 && killError == ESRCH) || IsProcessZombie(entry->m_dwPID);
+            exited = HasTransportTargetExited(entry->m_dwPID);
         }
 
         if (exited)
@@ -296,8 +240,17 @@ void DbgTransportTarget::ReleaseTransport(DbgTransportSession *pTransport)
             // If no more holders remove the entry from the list and free resources
             if (entry->m_cProcessRef == 0)
             {
+#ifdef HOST_UNIX
+                DbgTransportSession *cleanupTransport = entry->m_transport;
+                cleanupTransport->AddRef();
+#endif // HOST_UNIX
                 *prevPtr = entry->m_pNext;
                 delete entry;
+#ifdef HOST_UNIX
+                lock.Release();
+                cleanupTransport->CleanupTargetProcess(true, 10);
+                cleanupTransport->Release();
+#endif // HOST_UNIX
             }
             return;
         }

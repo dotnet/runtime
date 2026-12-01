@@ -38,6 +38,7 @@ public:
 #ifdef HOST_UNIX
         , m_clientLock(INVALID_PIPE)
         , m_publishLock(INVALID_PIPE)
+        , m_targetPid(ProcessDescriptor::UNINITIALIZED_PID)
 #endif // HOST_UNIX
     {}
 
@@ -93,7 +94,11 @@ public:
 
     // Used by debugger side (RS) to cleanup the target (LS) named pipes
     // and semaphores when the debugger detects the debuggee process  exited.
+#ifdef HOST_UNIX
+    bool CleanupTargetProcess(bool onlyIfSynchronized);
+#else
     void CleanupTargetProcess();
+#endif // HOST_UNIX
 
 private:
 
@@ -110,6 +115,7 @@ private:
     bool IsServerConnectedToPublishedPipes() const;
 
     int m_inboundPipe, m_outboundPipe, m_clientLock, m_publishLock; // FIFO descriptors and per-target locks
+    DWORD m_targetPid;
     char m_inPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];   // filename of the inbound pipe
     char m_outPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];  // filename of the outbound pipe
     char m_clientLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];

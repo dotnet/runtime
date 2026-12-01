@@ -338,7 +338,11 @@ public:
 
     // Used by the RS to remove the resources the target created for the channel once the target
     // process has exited.
+#ifdef HOST_UNIX
+    virtual HRESULT STDMETHODCALLTYPE CleanupTarget(bool onlyIfSynchronized) = 0;
+#else
     virtual HRESULT STDMETHODCALLTYPE CleanupTarget() = 0;
+#endif // HOST_UNIX
 
     virtual HRESULT STDMETHODCALLTYPE Read(
         /* [out] */ BYTE *buffer,
@@ -384,7 +388,11 @@ public:
 #ifdef RIGHT_SIDE_COMPILE
     // Used by debugger side (RS) to cleanup the target (LS) named pipes
     // and semaphores when the debugger detects the debuggee process  exited.
+#ifdef HOST_UNIX
+    void CleanupTargetProcess(bool onlyIfSynchronized = false, unsigned retries = 0);
+#else
     void CleanupTargetProcess();
+#endif // HOST_UNIX
 #endif // RIGHT_SIDE_COMPILE
 
     LONG AddRef()

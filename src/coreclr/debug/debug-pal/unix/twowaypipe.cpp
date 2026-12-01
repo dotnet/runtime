@@ -529,6 +529,7 @@ bool TwoWayPipe::SetTargetProcess(const ProcessDescriptor& pd)
     if (m_state != NotInitialized)
         return false;
 
+    m_targetPid = pd.m_Pid;
     //"in" and "out" are switched deliberately, because we're on the client.
     GetTransportPipeName(m_inPipeName, pd.m_Pid, pd.m_ApplicationGroupId, "out");
     GetTransportPipeName(m_outPipeName, pd.m_Pid, pd.m_ApplicationGroupId, "in");
@@ -745,8 +746,42 @@ void TwoWayPipe::CloseHandles()
 
 // Used by debugger side (RS) to cleanup the target (LS) named pipes
 // and semaphores when the debugger detects the debuggee process  exited.
-void TwoWayPipe::CleanupTargetProcess()
+bool TwoWayPipe::CleanupTargetProcess(bool onlyIfSynchronized)
 {
-    unlink(m_inPipeName);
-    unlink(m_outPipeName);
+#ifdef TARGET_WASI
+    (void)onlyIfSynchronized;
+    return true;
+#else
+    bool lockMissing = false;
+    int publicationLock = OpenLockedFile(m_publishLockName, LOCK_EX | LOCK_NB, &lockMissing);
+    if (publicationLock == INVALID_PIPE)
+    {
+        if (!lockMissing)
+            return false;
+        if (onlyIfSynchronized)
+            return true;
+
+        // Legacy targets and targets that removed their lock during shutdown cannot synchronize this
+        // cleanup. Preserve the existing best-effort behavior, but avoid unlinking a live process's names.
+        if (HasTransportTargetExited(m_targetPid))
+        {
+            unlink(m_inPipeName);
+            unlink(m_outPipeName);
+        }
+        return true;
+    }
+
+    if (HasTransportTargetExited(m_targetPid))
+    {
+        char tempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+        if (GetTempPipeName(tempName, m_inPipeName))
+            unlink(tempName);
+        if (GetTempPipeName(tempName, m_outPipeName))
+            unlink(tempName);
+        unlink(m_inPipeName);
+        unlink(m_outPipeName);
+    }
+    close(publicationLock);
+    return true;
+#endif // TARGET_WASI
 }
