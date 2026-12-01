@@ -296,8 +296,17 @@ namespace System.Net.Security.Tests
 
                 await Assert.ThrowsAsync<ObjectDisposedException>(() => ReadAsync(serverSslStream, serverBuffer, 0, serverBuffer.Length));
 
-                // Now, there is no pending read, so the internal buffer will be returned to ArrayPool.
+                bool usesManagedReadBuffer = !PlatformDetection.IsApplePlatform || !PlatformDetection.IsNetworkFrameworkEnabled();
+                if (usesManagedReadBuffer)
+                {
+                    Assert.False(SslStreamDisposeTest.HasRentedReadBuffer(serverSslStream));
+                }
+
                 serverSslStream.Dispose();
+                if (usesManagedReadBuffer)
+                {
+                    Assert.False(SslStreamDisposeTest.HasRentedReadBuffer(serverSslStream));
+                }
                 await Assert.ThrowsAsync<ObjectDisposedException>(() => ReadAsync(serverSslStream, serverBuffer, 0, serverBuffer.Length));
             }
         }

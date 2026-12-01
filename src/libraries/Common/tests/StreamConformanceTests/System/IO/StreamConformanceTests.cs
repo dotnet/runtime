@@ -1676,10 +1676,6 @@ namespace System.IO.Tests
 
         protected abstract Task<StreamPair> CreateConnectedStreamsAsync();
 
-        protected virtual void CloseWriteStream(Stream stream) => stream.Dispose();
-
-        protected virtual ValueTask CloseWriteStreamAsync(Stream stream) => stream.DisposeAsync();
-
         protected (Stream writeable, Stream readable) GetReadWritePair(StreamPair streams) =>
             GetReadWritePairs(streams).First();
 
@@ -1977,12 +1973,12 @@ namespace System.IO.Tests
                 write = Task.Run(async () =>
                 {
                     await writeable.WriteAsync("hello"u8.ToArray());
-                    await CloseWriteStreamAsync(writeable);
+                    await writeable.DisposeAsync();
                 });
             }
             else
             {
-                write = CloseWriteStreamAsync(writeable).AsTask();
+                write = writeable.DisposeAsync().AsTask();
             }
 
             if (dataAvailableFirst)
@@ -2055,7 +2051,7 @@ namespace System.IO.Tests
             Task write = Task.Run(async () =>
             {
                 await WriteAsync(mode, writeable, buffer, Offset, Count);
-                CloseWriteStream(writeable);
+                writeable.Dispose();
             });
 
             using (StreamReader reader = new StreamReader(readable))
@@ -2597,7 +2593,7 @@ namespace System.IO.Tests
                 writeable.Write(new ReadOnlySpan<byte>(dataToCopy));
             }
 
-            CloseWriteStream(writeable);
+            writeable.Dispose();
             await copyTask;
 
             AssertExtensions.SequenceEqual(dataToCopy, results.ToArray());

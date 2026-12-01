@@ -22,28 +22,23 @@ namespace System.Net.Security.Tests
 
         protected virtual SslProtocols GetSslProtocols() => SslProtocols.None;
 
-        protected override void CloseWriteStream(Stream stream)
-        {
-            ((SslStream)stream).ShutdownAsync().GetAwaiter().GetResult();
-            stream.Dispose();
-        }
+        protected abstract StreamPair CreateTransportStreams();
 
-        protected override async ValueTask CloseWriteStreamAsync(Stream stream)
-        {
-            await ((SslStream)stream).ShutdownAsync().ConfigureAwait(false);
-            await stream.DisposeAsync().ConfigureAwait(false);
-        }
+        protected override Task<StreamPair> CreateConnectedStreamsAsync() =>
+            CreateWrappedConnectedStreamsAsync(CreateTransportStreams());
 
         [Fact]
         public async Task Read_TransportEofWithoutCloseNotify_Throws()
         {
-            using StreamPair streams = await CreateConnectedStreamsAsync();
+            using StreamPair transportStreams = CreateTransportStreams();
+            using StreamPair streams = await CreateWrappedConnectedStreamsAsync(transportStreams);
             (Stream writeable, Stream readable) = GetReadWritePair(streams);
             await writeable.WriteAsync(new byte[] { 42 });
             byte[] buffer = new byte[1];
             Assert.Equal(1, await readable.ReadAsync(buffer));
             Assert.Equal(42, buffer[0]);
-            await writeable.DisposeAsync();
+            (Stream writeableTransport, _) = GetReadWritePair(transportStreams);
+            writeableTransport.Dispose();
             await Assert.ThrowsAsync<IOException>(() => readable.ReadAsync(buffer).AsTask())
                 .WaitAsync(TestConfiguration.PassingTestTimeout);
         }
@@ -93,16 +88,14 @@ namespace System.Net.Security.Tests
 
     public sealed class SslStreamMemoryConformanceTests : SslStreamConformanceTests
     {
-        protected override Task<StreamPair> CreateConnectedStreamsAsync() =>
-            CreateWrappedConnectedStreamsAsync(ConnectedStreams.CreateBidirectional());
+        protected override StreamPair CreateTransportStreams() => new StreamPair(ConnectedStreams.CreateBidirectional());
     }
 
     public abstract class SslStreamDefaultNetworkConformanceTests : SslStreamConformanceTests
     {
         protected override bool CanTimeout => true;
 
-        protected override Task<StreamPair> CreateConnectedStreamsAsync() =>
-            CreateWrappedConnectedStreamsAsync(TestHelper.GetConnectedTcpStreams());
+        protected override StreamPair CreateTransportStreams() => new StreamPair(TestHelper.GetConnectedTcpStreams());
     }
 
     [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.SupportsTls11))]
