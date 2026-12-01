@@ -16,8 +16,10 @@ namespace System.Runtime.InteropServices.JavaScript
             public readonly nint GCHandle; // could be also virtual GCVHandle
             public ToManagedCallback? Callback;
             public JSProxyContext ProxyContext;
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_JS_INTEROP_LOCKS
             public ManualResetEventSlim? CallbackReady;
+#endif
+#if FEATURE_WASM_MANAGED_THREADS
             public PromiseHolderState* State;
 #endif
 

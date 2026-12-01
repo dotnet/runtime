@@ -1,0 +1,330 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+// Cross-thread JavaScript interop transport for the multithreaded CoreCLR browser runtime.
+// The UI realm side is in interop/mailbox.ts.
+//
+// Every realm (the UI thread) and every managed thread that receives interop work owns a
+// multi-producer, single-consumer mailbox in linear memory. Producers push requests on a
+// lock-free stack and ring the doorbell word; the consumer takes the whole stack, reverses it
+// to FIFO order and waits on the doorbell with a futex (managed threads) or Atomics.waitAsync (UI).
+// A completed sync request also rings the caller's doorbell, so a waiting caller blocks on a
+// single word while it services reentrant sync requests addressed to it (the interop wait).
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+
+#include <emscripten.h>
+#include <emscripten/console.h>
+#include <emscripten/threading.h>
+#include <assert.h>
+#include <errno.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <limits.h>
+#include <math.h>
+
+// Layout is shared with interop/mailbox.ts; keep every field 32-bit.
+typedef struct JSInteropMailbox
+{
+    _Atomic int32_t doorbell;
+    _Atomic int32_t head;
+} JSInteropMailbox;
+
+typedef struct JSInteropRequest
+{
+    int32_t next;
+    int32_t op;
+    int32_t flags;
+    int32_t caller;   // JSInteropMailbox* rung on completion, or 0
+    _Atomic int32_t done;
+    int32_t arg0;
+    int32_t arg1;
+    int32_t result;
+} JSInteropRequest;
+
+static_assert(sizeof(JSInteropRequest) == 32, "keep in sync with interop/mailbox.ts");
+
+#define JS_INTEROP_FLAG_SYNC 1
+#define JS_INTEROP_FLAG_FREE_REQUEST 2
+#define JS_INTEROP_FLAG_FREE_ARG1 4
+
+// Operations executed by the UI realm; keep in sync with JSInteropOp in interop/mailbox.ts.
+#define JS_INTEROP_OP_BIND_JSIMPORT 1
+#define JS_INTEROP_OP_INVOKE_JSIMPORT 2
+#define JS_INTEROP_OP_INVOKE_JSFUNCTION 3
+#define JS_INTEROP_OP_RELEASE_CS_OWNED_OBJECT 4
+#define JS_INTEROP_OP_RESOLVE_OR_REJECT_PROMISE 5
+#define JS_INTEROP_OP_CANCEL_PROMISE 6
+
+// Operations executed by managed threads.
+#define JS_INTEROP_OP_CALL_JSEXPORT 16
+#define JS_INTEROP_OP_CALL_DELEGATE 17
+#define JS_INTEROP_OP_GET_MANAGED_STACK_TRACE 18
+#define JS_INTEROP_OP_BIND_ASSEMBLY_EXPORTS 19
+#define JS_INTEROP_OP_COMPLETE_TASK 20
+#define JS_INTEROP_OP_RELEASE_JS_OWNED_OBJECT 21
+
+// Operations at or above this value are forwarded to the host, see SystemInteropJS_SetHostHandler.
+#define JS_INTEROP_OP_HOST_FIRST 64
+
+#define JS_INTEROP_STALL_WARNING_MS 5000
+
+// Implemented in managed code, see JavaScriptExports.CoreCLR.cs.
+extern void SystemInteropJS_CallJSExport(int32_t methodHandle, void* args);
+extern void SystemInteropJS_CallDelegate(void* args);
+extern void SystemInteropJS_GetManagedStackTrace(void* args);
+extern void SystemInteropJS_BindAssemblyExports(void* args);
+extern void SystemInteropJS_CompleteTask(void* args);
+extern void SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(void* args);
+
+typedef int32_t (*JSInteropHostHandler)(int32_t op, int32_t arg0, int32_t arg1);
+
+static JSInteropMailbox s_uiMailbox;
+static JSInteropMailbox s_mainMailbox;
+static JSInteropMailbox s_completionMailbox;
+static JSInteropHostHandler s_hostHandler;
+
+static __thread JSInteropMailbox t_ownMailbox;
+static __thread JSInteropMailbox* t_mailbox;
+
+static JSInteropMailbox* current_mailbox(void)
+{
+    if (t_mailbox == NULL)
+    {
+        t_mailbox = &t_ownMailbox;
+    }
+    return t_mailbox;
+}
+
+static void ring(JSInteropMailbox* mailbox)
+{
+    atomic_fetch_add(&mailbox->doorbell, 1);
+    emscripten_futex_wake((void*)&mailbox->doorbell, INT_MAX);
+}
+
+static void push(JSInteropMailbox* mailbox, JSInteropRequest* request)
+{
+    int32_t old = atomic_load(&mailbox->head);
+    do
+    {
+        request->next = old;
+    } while (!atomic_compare_exchange_weak(&mailbox->head, &old, (int32_t)(intptr_t)request));
+    ring(mailbox);
+}
+
+// Takes all pending requests in FIFO order.
+static JSInteropRequest* take_all(JSInteropMailbox* mailbox)
+{
+    JSInteropRequest* lifo = (JSInteropRequest*)(intptr_t)atomic_exchange(&mailbox->head, 0);
+    JSInteropRequest* fifo = NULL;
+    while (lifo != NULL)
+    {
+        JSInteropRequest* next = (JSInteropRequest*)(intptr_t)lifo->next;
+        lifo->next = (int32_t)(intptr_t)fifo;
+        fifo = lifo;
+        lifo = next;
+    }
+    return fifo;
+}
+
+static void complete(JSInteropRequest* request, int32_t result)
+{
+    int32_t flags = request->flags;
+    JSInteropMailbox* caller = (JSInteropMailbox*)(intptr_t)request->caller;
+    if (flags & JS_INTEROP_FLAG_FREE_ARG1)
+    {
+        free((void*)(intptr_t)request->arg1);
+    }
+    if (flags & JS_INTEROP_FLAG_FREE_REQUEST)
+    {
+        free(request);
+    }
+    else
+    {
+        request->result = result;
+        atomic_store(&request->done, 1);
+        emscripten_futex_wake((void*)&request->done, INT_MAX);
+    }
+    if (caller != NULL)
+    {
+        ring(caller);
+    }
+}
+
+static void handle(JSInteropRequest* request)
+{
+    void* args = (void*)(intptr_t)request->arg1;
+    switch (request->op)
+    {
+        case JS_INTEROP_OP_CALL_JSEXPORT:
+            SystemInteropJS_CallJSExport(request->arg0, args);
+            break;
+        case JS_INTEROP_OP_CALL_DELEGATE:
+            SystemInteropJS_CallDelegate(args);
+            break;
+        case JS_INTEROP_OP_GET_MANAGED_STACK_TRACE:
+            SystemInteropJS_GetManagedStackTrace(args);
+            break;
+        case JS_INTEROP_OP_BIND_ASSEMBLY_EXPORTS:
+            SystemInteropJS_BindAssemblyExports(args);
+            break;
+        case JS_INTEROP_OP_COMPLETE_TASK:
+            SystemInteropJS_CompleteTask(args);
+            break;
+        case JS_INTEROP_OP_RELEASE_JS_OWNED_OBJECT:
+            SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args);
+            break;
+        default:
+            if (request->op >= JS_INTEROP_OP_HOST_FIRST && s_hostHandler != NULL)
+            {
+                complete(request, s_hostHandler(request->op, request->arg0, request->arg1));
+                return;
+            }
+            abort();
+    }
+    complete(request, 0);
+}
+
+// Sync call into the UI realm. While waiting, service sync requests addressed to this thread,
+// such as a nested sync JSExport called by the JS code we are waiting on.
+EMSCRIPTEN_KEEPALIVE int32_t SystemInteropJS_DispatchToUI(int32_t op, int32_t arg0, int32_t arg1)
+{
+    JSInteropMailbox* self = current_mailbox();
+    JSInteropRequest request;
+    memset(&request, 0, sizeof(request));
+    request.op = op;
+    request.flags = JS_INTEROP_FLAG_SYNC;
+    request.caller = (int32_t)(intptr_t)self;
+    request.arg0 = arg0;
+    request.arg1 = arg1;
+    push(&s_uiMailbox, &request);
+
+    JSInteropRequest* deferred = NULL;
+    JSInteropRequest* deferredTail = NULL;
+    bool reported = false;
+    for (;;)
+    {
+        int32_t seen = atomic_load(&self->doorbell);
+        if (atomic_load(&request.done))
+        {
+            break;
+        }
+        JSInteropRequest* pending = take_all(self);
+        while (pending != NULL)
+        {
+            JSInteropRequest* next = (JSInteropRequest*)(intptr_t)pending->next;
+            if (pending->flags & JS_INTEROP_FLAG_SYNC)
+            {
+                handle(pending);
+            }
+            else
+            {
+                pending->next = 0;
+                if (deferredTail != NULL)
+                {
+                    deferredTail->next = (int32_t)(intptr_t)pending;
+                }
+                else
+                {
+                    deferred = pending;
+                }
+                deferredTail = pending;
+            }
+            pending = next;
+        }
+        if (atomic_load(&request.done))
+        {
+            break;
+        }
+        if (emscripten_futex_wait((void*)&self->doorbell, (uint32_t)seen, JS_INTEROP_STALL_WARNING_MS) == -ETIMEDOUT && !reported)
+        {
+            reported = true;
+            // Not stdio: it is proxied to the UI thread, which is what we are waiting for.
+            emscripten_errf("Managed thread %p is waiting for the UI thread for more than %d ms (interop operation %d).",
+                (void*)pthread_self(), JS_INTEROP_STALL_WARNING_MS, op);
+        }
+    }
+
+    // Async posts that arrived during the wait run after it, in order.
+    while (deferred != NULL)
+    {
+        JSInteropRequest* next = (JSInteropRequest*)(intptr_t)deferred->next;
+        handle(deferred);
+        deferred = next;
+    }
+    return request.result;
+}
+
+// Runs the message loop of a managed thread; never returns.
+static void run_dispatcher(JSInteropMailbox* mailbox)
+{
+    t_mailbox = mailbox;
+    for (;;)
+    {
+        int32_t seen = atomic_load(&mailbox->doorbell);
+        JSInteropRequest* pending = take_all(mailbox);
+        while (pending != NULL)
+        {
+            JSInteropRequest* next = (JSInteropRequest*)(intptr_t)pending->next;
+            handle(pending);
+            pending = next;
+        }
+        emscripten_futex_wait((void*)&mailbox->doorbell, (uint32_t)seen, INFINITY);
+    }
+}
+
+static void* completion_thread(void* arg)
+{
+    (void)arg;
+    run_dispatcher(&s_completionMailbox);
+    return NULL;
+}
+
+void SystemInteropJS_SetHostHandler(JSInteropHostHandler handler)
+{
+    s_hostHandler = handler;
+}
+
+// Called on the main managed thread: starts the completion thread and runs the main dispatcher.
+void SystemInteropJS_RunMainThread(void)
+{
+    pthread_t thread;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&thread, &attr, completion_thread, NULL) != 0)
+    {
+        abort();
+    }
+    pthread_attr_destroy(&attr);
+    run_dispatcher(&s_mainMailbox);
+}
+
+// Posts a request to the main managed thread. The caller polls or waits on request->done and frees the request.
+EMSCRIPTEN_KEEPALIVE JSInteropRequest* SystemInteropJS_PostToMainThread(int32_t op, int32_t arg0, int32_t arg1)
+{
+    JSInteropRequest* request = (JSInteropRequest*)calloc(1, sizeof(JSInteropRequest));
+    if (request == NULL)
+    {
+        abort();
+    }
+    request->op = op;
+    request->arg0 = arg0;
+    request->arg1 = arg1;
+    push(&s_mainMailbox, request);
+    return request;
+}
+
+// [ui, main, completion] mailbox addresses for interop/mailbox.ts.
+EMSCRIPTEN_KEEPALIVE void SystemInteropJS_GetMailboxes(int32_t* mailboxes)
+{
+    mailboxes[0] = (int32_t)(intptr_t)&s_uiMailbox;
+    mailboxes[1] = (int32_t)(intptr_t)&s_mainMailbox;
+    mailboxes[2] = (int32_t)(intptr_t)&s_completionMailbox;
+}
+
+#endif // __EMSCRIPTEN_PTHREADS__

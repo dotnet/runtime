@@ -14,6 +14,10 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 {
     public class JSImportTest : JSInteropTestBase, IAsyncLifetime
     {
+        // Mono runs JS interop on a deputy thread; CoreCLR dispatches every call to the UI realm.
+        public static bool IsMonoMultithreading => PlatformDetection.IsMultithreadingSupported && PlatformDetection.IsMonoRuntime;
+        public static bool IsNotMonoMultithreading => !IsMonoMultithreading;
+
         [Fact]
         public unsafe void StructSize()
         {
@@ -336,7 +340,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var ex = Assert.Throws<JSException>(() => doubleThrows(1, 2));
             Assert.Equal("Error: test 1 2", ex.Message);
 
-            if (!PlatformDetection.IsMultithreadingSupported)
+            if (!IsMonoMultithreading)
             {
                 Assert.Contains("create_function", ex.StackTrace);
             }
@@ -1388,7 +1392,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Action
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(IsNotMonoMultithreading))]
         public void JsImportCallback_EchoAction()
         {
             bool called = false;
@@ -1403,7 +1407,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(IsMonoMultithreading))]
         public void JsImportCallback_EchoActionThrows_MT()
         {
             bool called = false;
@@ -1667,7 +1671,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var exThrow0 = Assert.Throws<JSException>(() => JavaScriptTestHelper.throw0());
             Assert.Contains("throw-0-msg", exThrow0.Message);
             Assert.DoesNotContain(" at ", exThrow0.Message);
-            if (!PlatformDetection.IsMultithreadingSupported)
+            if (!IsMonoMultithreading)
             {
                 Assert.Contains("throw0fn", exThrow0.StackTrace);
             }
@@ -1675,7 +1679,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var exThrow1 = Assert.Throws<JSException>(() => throw1(value));
             Assert.Contains("throw1-msg", exThrow1.Message);
             Assert.DoesNotContain(" at ", exThrow1.Message);
-            if (!PlatformDetection.IsMultithreadingSupported)
+            if (!IsMonoMultithreading)
             {
                 Assert.Contains("throw1fn", exThrow1.StackTrace);
             }

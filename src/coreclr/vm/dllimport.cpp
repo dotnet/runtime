@@ -6573,6 +6573,11 @@ EXTERN_C void LookupUnmanagedCallersOnlyMethodByName(const char* fullQualifiedTy
     }
     CONTRACTL_END;
 
+    // The generated reverse thunks call this before entering the interpreter; attach native threads first.
+    Thread* thread = GetThreadNULLOk();
+    if (thread == NULL)
+        CREATETHREAD_IF_NULL_FAILFAST(thread, W("Failed to setup new thread during reverse P/Invoke"));
+
     _ASSERTE(fullQualifiedTypeName != nullptr);
     _ASSERTE(methodName != nullptr);
     _ASSERTE(ppMD != nullptr);

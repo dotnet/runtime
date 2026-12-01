@@ -2390,6 +2390,12 @@ extern "C" void* ExecuteInterpretedMethodFromUnmanaged(MethodDesc* pMD, int8_t* 
 {
     _ASSERTE(pMD != NULL);
 
+    // A native thread can call an UnmanagedCallersOnly method before it ever ran managed code.
+    // Attach it first: the prestub and the interpreter thread context below need a Thread.
+    Thread* thread = GetThreadNULLOk();
+    if (thread == NULL)
+        CREATETHREAD_IF_NULL_FAILFAST(thread, W("Failed to setup new thread during reverse P/Invoke"));
+
     // This path assumes the caller is unmanaged code. This assumption is important for
     // because the DoPrestub call may trigger a GC. If a GC occurs, there would be no explicit
     // protection for the arguments, but since this from an unmanaged caller, no protection is needed.

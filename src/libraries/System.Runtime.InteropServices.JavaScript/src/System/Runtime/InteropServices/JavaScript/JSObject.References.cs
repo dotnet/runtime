@@ -47,7 +47,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         internal void AssertNotDisposed()
         {
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_JS_INTEROP_LOCKS
             lock (ProxyContext)
 #endif
             {

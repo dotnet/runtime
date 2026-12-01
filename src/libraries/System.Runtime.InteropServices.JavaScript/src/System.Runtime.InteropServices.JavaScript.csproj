@@ -15,6 +15,8 @@
     <WasmEnableJsInteropByValue Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(WasmEnableJsInteropByValue)' == ''">true</WasmEnableJsInteropByValue>
     <_EnableWasmThreadedJsInterop Condition="'$(RuntimeFlavor)' == 'Mono' and '$(WasmEnableThreads)' == 'true'">true</_EnableWasmThreadedJsInterop>
     <DefineConstants Condition="'$(_EnableWasmThreadedJsInterop)' == 'true'">$(DefineConstants);FEATURE_WASM_MANAGED_THREADS</DefineConstants>
+    <!-- CoreCLR threads keep the single UI realm model; any managed thread can use it, so guard the handle tables. -->
+    <DefineConstants Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(WasmEnableThreads)' == 'true'">$(DefineConstants);FEATURE_WASM_JS_INTEROP_LOCKS</DefineConstants>
     <DefineConstants Condition="'$(WasmEnableJsInteropByValue)' == 'true'">$(DefineConstants);ENABLE_JS_INTEROP_BY_VALUE</DefineConstants>
     <DefineConstants>$(DefineConstants);CORECLR</DefineConstants>
     <EmitCompilerGeneratedFiles Condition="'$(Configuration)' == 'Debug' and '$(TargetPlatformIdentifier)' == 'browser'">true</EmitCompilerGeneratedFiles>

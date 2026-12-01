@@ -28,7 +28,7 @@ function libBrowserHostFactory() {
         "BrowserHost_ShutdownDotnet",
     ];
     if (PTHREADS) {
-        explicitDeps.push("BrowserHost_RegisterAssembly");
+        explicitDeps.push("BrowserHost_RegisterAssembly", "BrowserHost_StartMainThread", "SystemInteropJS_PostToMainThread");
     }
     let commonDeps = [
         "$DOTNET",

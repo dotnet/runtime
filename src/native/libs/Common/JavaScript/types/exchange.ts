@@ -22,6 +22,7 @@ import type { forceDisposeProxies, releaseCSOwnedObject } from "../../../System.
 import type { resolveOrRejectPromise } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/marshal-to-js";
 import type { cancelPromise } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/cancelable-promise";
 import type { abortInteropTimers } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/scheduling";
+import type { startInteropMailbox } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/mailbox";
 
 import type { installNativeSymbols, symbolicateStackTrace } from "../../../System.Native.Browser/diagnostics/symbolicate";
 import type { SystemJS_ScheduleDiagnosticServer } from "../../../System.Native.Browser/native";
@@ -41,6 +42,7 @@ export type RuntimeExports = {
     invokeJSFunction: typeof invokeJSFunction,
     forceDisposeProxies: typeof forceDisposeProxies,
     abortInteropTimers: typeof abortInteropTimers,
+    startInteropMailbox: typeof startInteropMailbox,
 }
 
 export type RuntimeExportsTable = [
@@ -52,6 +54,7 @@ export type RuntimeExportsTable = [
     typeof invokeJSFunction,
     typeof forceDisposeProxies,
     typeof abortInteropTimers,
+    typeof startInteropMailbox,
 ]
 
 export type LoggerType = {
@@ -135,6 +138,8 @@ export type InteropJavaScriptExports = {
     SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     SystemInteropJS_BindAssemblyExports: EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     SystemInteropJS_CallJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    SystemInteropJS_GetMailboxes: EmsAmbientSymbolsType["_SystemInteropJS_GetMailboxes"],
+    emscripten_main_thread_process_queued_calls: EmsAmbientSymbolsType["_emscripten_main_thread_process_queued_calls"],
 }
 
 export type InteropJavaScriptExportsTable = [
@@ -144,6 +149,8 @@ export type InteropJavaScriptExportsTable = [
     EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    EmsAmbientSymbolsType["_SystemInteropJS_GetMailboxes"],
+    EmsAmbientSymbolsType["_emscripten_main_thread_process_queued_calls"],
 ]
 
 export type NativeBrowserExports = {

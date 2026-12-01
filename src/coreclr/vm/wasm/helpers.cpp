@@ -1741,6 +1741,11 @@ extern "C" void* GetR2RNativeCodeForUnmanagedCallersOnly(MethodDesc* pMD)
     _ASSERTE(pMD != NULL);
     _ASSERTE(pMD->HasUnmanagedCallersOnlyAttribute());
 
+    // The generated reverse thunks can reach this from a native thread that never ran managed code.
+    Thread* thread = GetThreadNULLOk();
+    if (thread == NULL)
+        CREATETHREAD_IF_NULL_FAILFAST(thread, W("Failed to setup new thread during reverse P/Invoke"));
+
     PCODE entryPoint = pMD->GetPortableEntryPoint();
     if (!PortableEntryPoint::HasNativeEntryPoint(entryPoint) && pMD->GetInterpreterCode() == NULL)
     {

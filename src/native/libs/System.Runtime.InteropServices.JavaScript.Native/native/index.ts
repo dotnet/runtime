@@ -7,39 +7,55 @@ import { InternalExchangeIndex } from "../types";
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
 import GitHash from "consts:gitHash";
-import WasmEnableThreads from "consts:wasmEnableThreads";
+
+// With threads, these run on the calling pthread, which has no JS realm. They forward to the UI realm
+// through the interop mailbox; keep the operation numbers in sync with interop_mailbox.c.
+// Library functions are serialized at link time, so test the runtime flag rather than a module constant.
 
 export function SystemInteropJS_BindJSImportST(signature: JSFunctionSignature): VoidPtr {
-    if (WasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
-        const message = "JavaScript import binding is not supported on managed Browser worker threads.";
-        const size = 2 * (message.length + 1);
-        const error = _ems_._malloc(size);
-        if (!error) {
-            _ems_.abort("Unable to allocate JavaScript import binding error.");
-        }
-        _ems_.stringToUTF16(message, Number(error), size);
-        return error;
+    if (_ems_.DOTNET.wasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
+        return _ems_._SystemInteropJS_DispatchToUI(1, signature as any, 0) as any;
     }
     return _ems_.dotnetRuntimeExports.bindJSImportST(signature);
 }
 
 export function SystemInteropJS_InvokeJSImportST(functionHandle: JSFnHandle, args: JSMarshalerArguments): void {
+    if (_ems_.DOTNET.wasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
+        _ems_._SystemInteropJS_DispatchToUI(2, functionHandle as any, args as any);
+        return;
+    }
     _ems_.dotnetRuntimeExports.invokeJSImportST(functionHandle, args);
 }
 
 export function SystemInteropJS_ReleaseCSOwnedObject(jsHandle: JSHandle): void {
+    if (_ems_.DOTNET.wasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
+        _ems_._SystemInteropJS_DispatchToUI(4, jsHandle as any, 0);
+        return;
+    }
     _ems_.dotnetRuntimeExports.releaseCSOwnedObject(jsHandle);
 }
 
 export function SystemInteropJS_ResolveOrRejectPromise(args: JSMarshalerArguments): void {
+    if (_ems_.DOTNET.wasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
+        _ems_._SystemInteropJS_DispatchToUI(5, 0, args as any);
+        return;
+    }
     _ems_.dotnetRuntimeExports.resolveOrRejectPromise(args);
 }
 
 export function SystemInteropJS_CancelPromise(taskHolderGCHandle: GCHandle): void {
+    if (_ems_.DOTNET.wasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
+        _ems_._SystemInteropJS_DispatchToUI(6, taskHolderGCHandle as any, 0);
+        return;
+    }
     _ems_.dotnetRuntimeExports.cancelPromise(taskHolderGCHandle);
 }
 
 export function SystemInteropJS_InvokeJSFunction(functionJSSHandle: JSHandle, args: JSMarshalerArguments): void {
+    if (_ems_.DOTNET.wasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
+        _ems_._SystemInteropJS_DispatchToUI(3, functionJSSHandle as any, args as any);
+        return;
+    }
     _ems_.dotnetRuntimeExports.invokeJSFunction(functionJSSHandle, args);
 }
 
@@ -60,6 +76,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args),
         SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_BindAssemblyExports(args),
         SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => _ems_._SystemInteropJS_CallJSExport(methodHandle, args),
+        SystemInteropJS_GetMailboxes: (mailboxes: VoidPtr) => _ems_._SystemInteropJS_GetMailboxes(mailboxes),
+        emscripten_main_thread_process_queued_calls: () => _ems_._emscripten_main_thread_process_queued_calls(),
     });
     function interopJavaScriptExportsToTable(map: InteropJavaScriptExports): InteropJavaScriptExportsTable {
         // keep in sync with interopJavaScriptExportsFromTable()
@@ -70,6 +88,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.SystemInteropJS_ReleaseJSOwnedObjectByGCHandle,
             map.SystemInteropJS_BindAssemblyExports,
             map.SystemInteropJS_CallJSExport,
+            map.SystemInteropJS_GetMailboxes,
+            map.emscripten_main_thread_process_queued_calls,
         ];
     }
     _ems_.dotnetUpdateInternals(internals, _ems_.dotnetUpdateInternalsSubscriber);

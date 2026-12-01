@@ -27,7 +27,9 @@ It is **Emscripten application** statically linked from libraries.
 
 With managed threading enabled, the loader registers assembly and symbol buffers in the native
 host. The binder can then probe the shared registry on any pthread without proxying to the browser
-main thread.
+main thread. `coreclr_initialize` and `Main` run on a dedicated main managed thread
+(`BrowserHost_StartMainThread`), driven through the interop mailbox in
+`System.Runtime.InteropServices.JavaScript.Native/interop_mailbox.c`.
 
 ## Build
 TypeScript is compiled by `src/native/rollup.config.js`

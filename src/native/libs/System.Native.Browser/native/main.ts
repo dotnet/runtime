@@ -5,7 +5,7 @@ import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
 export function SystemJS_MarkAsyncMain(): void {
     _ems_.DOTNET.isAsyncMain = true;
-    if (_ems_.DOTNET.wasmEnableThreads && !_ems_.dotnetLoaderExports.resolveRunMainPromise && !_ems_.DOTNET.setCorerunMainResult) {
+    if (_ems_.DOTNET.wasmEnableThreads && !_ems_.ENVIRONMENT_IS_PTHREAD && !_ems_.dotnetLoaderExports.resolveRunMainPromise && !_ems_.DOTNET.setCorerunMainResult) {
         _ems_.runtimeKeepalivePush();
         const channel = _ems_.ENVIRONMENT_IS_NODE ? new MessageChannel() : undefined;
         if (channel) {

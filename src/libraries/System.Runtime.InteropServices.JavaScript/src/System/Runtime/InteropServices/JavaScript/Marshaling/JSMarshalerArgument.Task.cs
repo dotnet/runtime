@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
@@ -47,7 +47,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             var ctx = ToManagedContext;
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_JS_INTEROP_LOCKS
             lock (ctx)
 #endif
             {
@@ -84,7 +84,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 };
                 holder.Callback = callback;
                 value = tcs.Task;
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_JS_INTEROP_LOCKS
                 // if the other thread created it, signal that it's ready
                 holder.CallbackReady?.Set();
 #endif
@@ -107,7 +107,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             var ctx = ToManagedContext;
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_JS_INTEROP_LOCKS
             lock (ctx)
 #endif
             {
@@ -147,7 +147,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 };
                 holder.Callback = callback;
                 value = tcs.Task;
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_JS_INTEROP_LOCKS
                 // if the other thread created it, signal that it's ready
                 holder.CallbackReady?.Set();
 #endif

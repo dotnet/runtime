@@ -5,8 +5,10 @@
 #include <vector>
 
 #ifdef FEATURE_MULTITHREADING
+#include <cstdlib>
 #include <map>
 #include <mutex>
+#include <pthread.h>
 #include <string>
 #endif
 
@@ -206,3 +208,57 @@ extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
 
     return latched_exit_code;
 }
+
+#ifdef FEATURE_MULTITHREADING
+// The UI thread never runs managed code. VM initialization, Main and JSExports run on
+// the main managed thread, driven by its interop mailbox, see interop_mailbox.c.
+extern "C" void SystemInteropJS_SetHostHandler(int32_t (*handler)(int32_t op, int32_t arg0, int32_t arg1));
+extern "C" void SystemInteropJS_RunMainThread(void);
+
+// Keep in sync with host.ts.
+#define BROWSER_HOST_OP_INITIALIZE 64
+#define BROWSER_HOST_OP_EXECUTE_ASSEMBLY 65
+
+// Matches BrowserHostStackSize, which the UI thread used to run Main.
+#define BROWSER_HOST_MAIN_THREAD_STACK_SIZE (2 * 1024 * 1024)
+
+static int32_t BrowserHost_HandleMainThreadRequest(int32_t op, int32_t arg0, int32_t arg1)
+{
+    void** args = reinterpret_cast<void**>(static_cast<intptr_t>(arg1));
+    switch (op)
+    {
+        case BROWSER_HOST_OP_INITIALIZE:
+            return BrowserHost_InitializeDotnet(arg0, static_cast<const char**>(args[0]), static_cast<const char**>(args[1]));
+        case BROWSER_HOST_OP_EXECUTE_ASSEMBLY:
+            return BrowserHost_ExecuteAssembly(static_cast<const char*>(args[0]), arg0, static_cast<const char**>(args[1]));
+        default:
+            std::abort();
+    }
+}
+
+static void* BrowserHost_MainThread(void*)
+{
+    SystemInteropJS_SetHostHandler(&BrowserHost_HandleMainThreadRequest);
+    SystemInteropJS_RunMainThread();
+    return nullptr;
+}
+
+extern "C" void BrowserHost_StartMainThread(void)
+{
+    static std::once_flag started;
+    std::call_once(started, []
+    {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, BROWSER_HOST_MAIN_THREAD_STACK_SIZE);
+        pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+        pthread_t thread;
+        if (pthread_create(&thread, &attr, &BrowserHost_MainThread, nullptr) != 0)
+        {
+            std::fprintf(stderr, "Failed to create the main managed thread\n");
+            std::abort();
+        }
+        pthread_attr_destroy(&attr);
+    });
+}
+#endif // FEATURE_MULTITHREADING

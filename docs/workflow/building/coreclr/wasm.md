@@ -59,13 +59,21 @@ Serve the app with `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` so `crossOriginIsolated` is true.
 The loader prestarts Emscripten pthread workers before initializing the runtime.
 Use `dotnet.withConfig({ pthreadPoolInitialSize: 8 })` to size the pool for the
-app's peak concurrent threads, including runtime threads. Synchronously starting
-a thread on the browser main thread with an exhausted pool can hang. Blocking
-operations on that thread can also stall the UI.
+app's peak concurrent threads, including runtime threads. A thread can start
+only while the browser main thread returns to its event loop, so a pool that is
+exhausted while the main thread waits for a synchronous `[JSExport]` hangs.
 
-The threaded pack runs IL through the interpreter. ReadyToRun and cross-thread
-JavaScript interop are not supported in this configuration. Binding a JavaScript
-import on a managed worker reports an error. Browser diagnostic ports
+Managed code never runs on the browser main thread. The runtime initializes and
+runs `Main` on a dedicated main managed thread, and `runMain()` resolves when it
+completes. JavaScript objects live on the browser main thread: `[JSImport]`
+calls and JavaScript function proxies from any managed thread are dispatched to
+it and wait for the result. Synchronous `[JSExport]` methods and C# delegates
+called from JavaScript run on the main managed thread while the browser main
+thread spins, so a blocking wait on the main managed thread freezes the page.
+Promise completions run on a dedicated completion thread.
+
+The threaded pack runs IL through the interpreter. ReadyToRun and `JSWebWorker`
+are not supported in this configuration. Browser diagnostic ports
 (`DOTNET_DiagnosticPorts`) are also not supported. Apps with
 `EventSourceSupport=true` can still receive runtime events through an
 in-process `EventListener`. The runtime uses
@@ -76,8 +84,7 @@ single-threaded configuration; use
 `RuntimeFeature.IsMultithreadingSupported` to guard optional managed threading.
 
 For threaded runtime tests, the Node.js `corerun` host runs managed startup on
-a pthread so Node can reclaim retired workers during synchronous tests. This
-does not move startup off the browser main thread for published apps.
+a pthread so Node can reclaim retired workers during synchronous tests.
 
 ## Testing the Runtime
 

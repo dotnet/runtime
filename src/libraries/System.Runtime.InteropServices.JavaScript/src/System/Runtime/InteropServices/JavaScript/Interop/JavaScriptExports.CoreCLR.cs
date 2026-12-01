@@ -81,8 +81,27 @@ namespace System.Runtime.InteropServices.JavaScript
                 var holder = ctx.GetPromiseHolder(arg1.slot.GCHandle);
                 JSHostImplementation.ToManagedCallback callback;
 
+#if FEATURE_WASM_JS_INTEROP_LOCKS
+                // The completion thread can get here before the JSImport caller installed the callback.
+                lock (ctx)
+                {
+                    if (holder.Callback == null)
+                    {
+                        holder.CallbackReady = new ManualResetEventSlim(false);
+                    }
+                }
+
+                holder.CallbackReady?.Wait();
+
+                lock (ctx)
+                {
+                    callback = holder.Callback!;
+                    ctx.ReleasePromiseHolder(arg1.slot.GCHandle);
+                }
+#else
                 callback = holder.Callback!;
                 ctx.ReleasePromiseHolder(arg1.slot.GCHandle);
+#endif
 
                 // arg_2, arg_3 are processed by the callback
                 // JSProxyContext.PopOperation() is called by the callback
