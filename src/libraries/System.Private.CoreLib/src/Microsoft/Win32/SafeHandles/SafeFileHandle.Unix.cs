@@ -142,6 +142,8 @@ namespace Microsoft.Win32.SafeHandles
             return handle;
         }
 
+        // To minimize thread-static storage, this holds either the handle being disposed
+        // or a boxed ErrorInfo if closing that handle fails.
         [ThreadStatic]
         private static object? t_closeState;
 
