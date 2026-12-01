@@ -818,6 +818,54 @@ public class WebcilInWasmSizesTests
         AssertStagedReadyToRun(pack, expectedPackStaging);
     }
 
+    [Theory]
+    [InlineData(false, false, 0)]
+    [InlineData(false, true, 1)]
+    [InlineData(true, false, 0)]
+    [InlineData(true, true, 1)]
+    public void WebcilBuild_ReconvertsOlderAssembly(bool publish, bool preserveTimestamp, int webcilVersion)
+    {
+        using var pack = new PrecompressedTestPack();
+        File.SetLastWriteTimeUtc(pack.AssemblyPath, new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        string[] properties =
+        [
+            "-p:_WasmEnableWebcil=true",
+            "-p:IncludeSecondAssembly=true",
+            "-p:_WasmWebcilVersion=" + webcilVersion,
+            "-p:_WasmUsePrecompressedAssets=false",
+            "-p:_WasmUsePrebuiltReadyToRun=false",
+            "-p:_WasmBuildTmpWebcilPath=" + Path.Combine(pack.Directory, "tmp-webcil")
+        ];
+        string target = publish ? "ProcessPublishFilesForWasm" : "_ConvertBuildDllsToWebcil";
+        RunPrecompressedTarget(pack, target, properties);
+        string outputPath = publish
+            ? Path.Combine(pack.Directory, "obj", "webcil", "publish", "System.Console.wasm")
+            : Path.Combine(pack.Directory, "webcil", "System.Console.wasm");
+        byte[] original = File.ReadAllBytes(outputPath);
+        string unrelatedOutput = Path.Combine(Path.GetDirectoryName(outputPath)!, "netstandard.wasm");
+        DateTime unrelatedTimestamp = File.GetLastWriteTimeUtc(unrelatedOutput);
+        DateTime originalTimestamp = File.GetLastWriteTimeUtc(pack.AssemblyPath);
+        File.Copy(typeof(object).Assembly.Location, pack.AssemblyPath, overwrite: true);
+        File.SetLastWriteTimeUtc(pack.AssemblyPath, preserveTimestamp ? originalTimestamp : originalTimestamp.AddDays(-1));
+        Assert.True(File.GetLastWriteTimeUtc(pack.AssemblyPath) < File.GetLastWriteTimeUtc(outputPath));
+
+        SL.Build changed = RunPrecompressedTarget(pack, target, properties);
+        Assert.Single(changed.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ConvertDllsToWebcil)));
+        byte[] updated = File.ReadAllBytes(outputPath);
+        Assert.NotEqual(original, updated);
+        Assert.Equal(unrelatedTimestamp, File.GetLastWriteTimeUtc(unrelatedOutput));
+
+        DateTime outputTimestamp = File.GetLastWriteTimeUtc(outputPath);
+        SL.Build unchanged = RunPrecompressedTarget(pack, target, properties);
+        if (!publish)
+            Assert.Empty(unchanged.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ConvertDllsToWebcil)));
+        Assert.Equal(outputTimestamp, File.GetLastWriteTimeUtc(outputPath));
+
+        File.Delete(outputPath);
+        RunPrecompressedTarget(pack, target, properties);
+        Assert.Equal(updated, File.ReadAllBytes(outputPath));
+    }
+
     private static string GetSelectionStamp(SL.Build build)
     {
         SL.Task resolver = Assert.Single(build.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ResolvePrecompressedWasmAssemblies)));

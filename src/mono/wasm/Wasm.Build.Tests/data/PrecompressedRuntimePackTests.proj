@@ -68,12 +68,34 @@
                                WebcilOutputPath="$(_WasmBuildWebcilPath)System.Console.wasm" AssetTraitName="WasmResource"
                                NuGetPackageId="Microsoft.NETCore.App.Runtime.browser-wasm" NuGetPackageVersion="1.0.0" />
       <_WasmDllBuildCandidatesNonCulture Include="@(_WasmDllBuildCandidates)" />
+      <_WasmDllBuildCandidates Include="$(PackDirectory)/runtimes/browser-wasm/lib/net12.0/netstandard.dll"
+                               Condition="'$(IncludeSecondAssembly)' == 'true'"
+                               RelativePath="_framework/netstandard.dll"
+                               WebcilOutputPath="$(_WasmBuildWebcilPath)netstandard.wasm" AssetTraitName="WasmResource" />
     </ItemGroup>
   </Target>
   <Target Name="_StageSelectedAssembly">
     <ConvertDllsToWebcil Candidates="@(_WasmDllBuildCandidates)" IsEnabled="$(_WasmEnableWebcil)" WebcilVersion="$(_WasmWebcilVersion)"
         PrebuiltR2RDirectory="$(_WasmBuildPrebuiltR2RDirectory)"
         OutputPath="$(TestDirectory)/staged-webcil" IntermediateOutputPath="$(TestDirectory)/tmp-webcil" />
+  </Target>
+  <Target Name="LoadStaticWebAssetsBuildManifest" />
+  <Target Name="_GatherWasmFilesToPublish" DependsOnTargets="_ComputeWasmBuildCandidates">
+    <PropertyGroup>
+      <PublishDir>$(TestDirectory)/publish/</PublishDir>
+      <_BlazorEnableTimeZoneSupport>false</_BlazorEnableTimeZoneSupport>
+      <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PublishAssembly Include="@(_WasmDllBuildCandidates)"
+                        SourceId="Test" SourceType="Computed" ContentRoot="%(RootDir)%(Directory)"
+                        BasePath="/" AssetKind="Publish" AssetMode="All" AssetRole="Primary"
+                        AssetTraitValue="runtime" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="@(_PublishAssembly)" />
+    </ItemGroup>
+    <DefineStaticWebAssets CandidateAssets="@(_PublishAssembly)">
+      <Output TaskParameter="Assets" ItemName="StaticWebAsset" />
+    </DefineStaticWebAssets>
   </Target>
   <Target Name="_AddWasmStaticWebAssets" DependsOnTargets="_ComputeWasmBuildCandidates">
     <ItemGroup>

@@ -449,6 +449,17 @@ Copyright (c) .NET Foundation. All rights reserved.
     <ItemGroup>
       <_WasmBuildPrebuiltR2RInput Include="$(_WasmBuildPrebuiltR2RDirectory)*.dll;$(_WasmBuildPrebuiltR2RDirectory)*.wasm"
                                   Condition="'$(_WasmBuildPrebuiltR2RDirectory)' != ''" />
+    </ItemGroup>
+    <!-- Package and restored assembly timestamps can predate an existing Webcil output. -->
+    <GetFileHash Files="@(_WasmDllBuildCandidates)">
+      <Output TaskParameter="Items" ItemName="_WasmWebcilBuildHashedInput" />
+    </GetFileHash>
+    <WriteLinesToFile File="%(_WasmWebcilBuildHashedInput.WebcilOutputPath).input"
+                      Lines="%(_WasmWebcilBuildHashedInput.FullPath)|%(_WasmWebcilBuildHashedInput.FileHash)"
+                      Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Condition="'@(_WasmWebcilBuildHashedInput)' != ''" />
+    <ItemGroup>
+      <FileWrites Include="@(_WasmWebcilBuildHashedInput->'%(WebcilOutputPath).input')" />
       <_WasmWebcilBuildStampInput Include="$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(_WebAssemblySdkTasksAssembly);$(_WebcilConverterAssembly)" />
       <_WasmWebcilBuildStampLine Include="%(_WasmWebcilStampProperty.Identity)=$(%(_WasmWebcilStampProperty.Identity))" />
       <_WasmWebcilBuildStampLine Include="PrebuiltR2R=%(_WasmBuildPrebuiltR2RInput.Identity)|%(_WasmBuildPrebuiltR2RInput.ModifiedTime)" />
@@ -464,20 +475,20 @@ Copyright (c) .NET Foundation. All rights reserved.
   </Target>
 
   <!-- Convert DLL assemblies to webcil format.
-       Outputs is a direct transform of the item-based Inputs, enabling MSBuild partial target
-       execution: when only some DLLs change, MSBuild passes only out-of-date pairs to the
-       target body. Property inputs (project/targets/task assembly, and the webcil staging-mode
-       stamp) are global dependencies — if any changes, all outputs are rebuilt.
+       Each assembly has its own input stamp and target batch so unchanged assemblies do not
+       invalidate the target when another assembly changes. Property inputs (project/targets/task
+       assembly, and the webcil composition stamp) are global dependencies — if any changes,
+       all outputs are checked again.
        Touch is needed because the task uses content comparison (MoveIfDifferent) which preserves
        old timestamps when webcil content is unchanged. Without Touch, property-triggered full
        rebuilds would loop since skipped outputs retain pre-existing timestamps. -->
   <Target Name="_ConvertBuildDllsToWebcil"
     DependsOnTargets="_ComputeWasmBuildCandidates;_WriteWasmBuildWebcilStamp"
     Condition="'$(_WasmEnableWebcil)' == 'true'"
-    Inputs="@(_WasmDllBuildCandidates);$(IntermediateOutputPath)wasm-webcil-build.stamp;$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(_WebAssemblySdkTasksAssembly)"
-    Outputs="@(_WasmDllBuildCandidates->'%(WebcilOutputPath)')">
+    Inputs="%(_WasmWebcilBuildHashedInput.WebcilOutputPath).input;$(IntermediateOutputPath)wasm-webcil-build.stamp;$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(_WebAssemblySdkTasksAssembly)"
+    Outputs="%(_WasmWebcilBuildHashedInput.WebcilOutputPath)">
 
-    <ConvertDllsToWebcil Candidates="@(_WasmDllBuildCandidates)" IntermediateOutputPath="$(_WasmBuildTmpWebcilPath)" OutputPath="$(_WasmBuildWebcilPath)" IsEnabled="$(_WasmEnableWebcil)" WebcilVersion="$(_WasmWebcilVersion)" PrebuiltR2RDirectory="$(_WasmBuildPrebuiltR2RDirectory)" ConversionStamp="$(IntermediateOutputPath)wasm-webcil-build.stamp" EmitMetadataSections="$(_TargetingNET120OrLater)">
+    <ConvertDllsToWebcil Candidates="@(_WasmWebcilBuildHashedInput)" IntermediateOutputPath="$(_WasmBuildTmpWebcilPath)" OutputPath="$(_WasmBuildWebcilPath)" IsEnabled="$(_WasmEnableWebcil)" WebcilVersion="$(_WasmWebcilVersion)" PrebuiltR2RDirectory="$(_WasmBuildPrebuiltR2RDirectory)" ConversionStamp="$(IntermediateOutputPath)wasm-webcil-build.stamp" EmitMetadataSections="$(_TargetingNET120OrLater)">
       <Output TaskParameter="FileWrites" ItemName="FileWrites" />
       <Output TaskParameter="FilesToTouch" ItemName="_WasmConvertedWebcilOutputs" />
     </ConvertDllsToWebcil>
