@@ -9,6 +9,8 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendTargetFrameworkToOutputPath Condition="'$(BuildingInsideVisualStudio)' == 'true'">true</AppendTargetFrameworkToOutputPath>
     <Nullable>enable</Nullable>
+    <!-- The output must not depend on the culture of the machine. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
     <IsPackable>true</IsPackable>
     <PackageId>runtime.$(PackageTargetRuntime).Microsoft.NETCore.ILDAsm</PackageId>
     <Title>$(PackageId)</Title>

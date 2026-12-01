@@ -7,7 +7,7 @@ using System.Text;
 
 namespace ILDisassembler;
 
-// /CLASSLIST: the list of the classes defined in the module.
+/// <summary>/CLASSLIST: the list of the classes defined in the module.</summary>
 internal sealed class ClassListDisassembler : IMetadataDisassembler
 {
     public DisassemblyPhase Phase => DisassemblyPhase.Summary;
@@ -20,11 +20,11 @@ internal sealed class ClassListDisassembler : IMetadataDisassembler
     {
         if (dasm.Classes.Count == 0)
         {
-            dasm.PrintLine(dasm.COMMENT("// No classes defined in this module"));
+            dasm.PrintLine(dasm.COMMENT("No classes defined in this module", CommentFormat.SingleLine));
             return;
         }
 
-        dasm.PrintLine(dasm.COMMENT("// Classes defined in this module:"));
+        dasm.PrintLine(dasm.COMMENT("Classes defined in this module:", CommentFormat.SingleLine));
         dasm.PrintLine(dasm.COMMENT("//~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"));
         foreach (TypeDefinitionHandle cl in dasm.Classes)
         {
@@ -33,7 +33,7 @@ internal sealed class ClassListDisassembler : IMetadataDisassembler
             TypeAttributes vis = a & TypeAttributes.VisibilityMask;
             StringBuilder sb = new("// ");
             sb.Append((a & TypeAttributes.Interface) != 0 ? "Interface " : "Class ");
-            sb.Append(Left(name, 30)).Append(' ');
+            sb.Append($"{Left(name, 30)} ");
             if (vis == TypeAttributes.Public) sb.Append("(public) ");
             if ((a & TypeAttributes.Abstract) != 0) sb.Append("(abstract) ");
             switch (a & TypeAttributes.LayoutMask)

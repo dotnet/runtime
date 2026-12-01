@@ -7,29 +7,34 @@ using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using static ILDisassembler.MetadataHelpers;
 
 namespace ILDisassembler;
 
-// Metadata access helpers.
+/// <summary>
+/// Metadata access helpers.
+/// </summary>
 internal sealed partial class Dasm
 {
-    // The token of a handle, as printed in comments and compared with tokens read from the image; 0 for any nil handle.
+    /// <summary>The token of a handle, as printed in comments and compared with tokens read from the image; 0 for any nil handle.</summary>
     private static int Token(EntityHandle h) => h.IsNil ? 0 : MetadataTokens.GetToken(h);
 
     private static int Token(Handle h) => h.IsNil ? 0 : MetadataTokens.GetToken(h);
 
-    // Whether the handle refers to an existing row.
+    /// <summary>Whether the handle refers to an existing row.</summary>
     internal bool IsValid(EntityHandle h)
         => !h.IsNil && MetadataTokens.TryGetTableIndex(h.Kind, out TableIndex table) && MetadataTokens.GetRowNumber(h) <= _md.GetTableRowCount(table);
 
     internal bool IsValid(UserStringHandle h) => MetadataTokens.GetHeapOffset(h) < _md.GetHeapSize(HeapIndex.UserString);
 
-    // A token read from the image (IL, signatures, the CLR header, vtable fixups, exports) as a handle, if it refers to
-    // an existing row. Tokens that do not are only printed.
+    /// <summary>
+    /// A token read from the image (IL, signatures, the CLR header, vtable fixups, exports) as a handle, if it refers to
+    /// an existing row. Tokens that do not are only printed.
+    /// </summary>
     private bool TryGetHandle(int token, out EntityHandle h)
     {
         // Rejects user string, heap and virtual tokens, which are not entities.
-        if ((uint)token >> 24 < (uint)HandleKind.UserString)
+        if (IsEntityToken(token))
         {
             h = MetadataTokens.EntityHandle(token);
             if (IsValid(h))
@@ -42,12 +47,12 @@ internal sealed partial class Dasm
         return false;
     }
 
-    // Like TryGetHandle, accepting user strings too (ldstr).
+    /// <summary>Like <see cref="TryGetHandle(int, out EntityHandle)"/>, accepting user strings too (ldstr).</summary>
     private bool TryGetHandle(int token, out Handle h)
     {
-        if ((uint)token >> 24 == (uint)HandleKind.UserString)
+        if (IsUserStringToken(token))
         {
-            UserStringHandle us = MetadataTokens.UserStringHandle(token & 0xFFFFFF);
+            UserStringHandle us = MetadataTokens.UserStringHandle(RowId(token));
             h = us;
             return IsValid(us);
         }
@@ -59,14 +64,12 @@ internal sealed partial class Dasm
 
     internal int RowCount(TableIndex t) => _md.GetTableRowCount(t);
 
-    // The global <Module> type: the first TypeDef row. COMPAT: its members are printed without their class.
+    /// <summary>The global &lt;Module&gt; type: the first TypeDef row. COMPAT: its members are printed without their class.</summary>
     private static readonly TypeDefinitionHandle s_moduleType = MetadataTokens.TypeDefinitionHandle(1);
 
     internal byte[] Blob(BlobHandle h) => h.IsNil ? Array.Empty<byte>() : _md.GetBlobBytes(h);
 
     internal string Str(StringHandle h) => h.IsNil ? "" : _md.GetString(h);
-
-    // ---------------------------------------------------------------- types
 
     internal (string Name, string Namespace) GetNameOfTypeDef(TypeDefinitionHandle h)
     {
@@ -80,7 +83,7 @@ internal sealed partial class Dasm
         return (Str(tr.Name), Str(tr.Namespace));
     }
 
-    // The name of a TypeDef or TypeRef; empty for anything else.
+    /// <summary>The name of a TypeDef or TypeRef; empty for anything else.</summary>
     internal (string Name, string Namespace) GetNameOfType(EntityHandle h) => h.Kind switch
     {
         HandleKind.TypeDefinition => GetNameOfTypeDef((TypeDefinitionHandle)h),
@@ -104,9 +107,7 @@ internal sealed partial class Dasm
         return false;
     }
 
-    // ---------------------------------------------------------------- members
-
-    // The signature of a MethodDef or MemberRef, or null for anything else.
+    /// <summary>The signature of a MethodDef or MemberRef, or null for anything else.</summary>
     internal byte[]? GetMethodSig(EntityHandle h) => h.Kind switch
     {
         HandleKind.MethodDefinition => Blob(_md.GetMethodDefinition((MethodDefinitionHandle)h).Signature),
@@ -114,10 +115,10 @@ internal sealed partial class Dasm
         _ => null,
     };
 
-    // A nil handle of any table as the nil token (0), which prints as [*] where a type is expected.
+    /// <summary>A nil handle of any table as the nil token (0), which prints as [*] where a type is expected.</summary>
     private static EntityHandle NilAsDefault(EntityHandle h) => h.IsNil ? default : h;
 
-    // The parent of a member; a nil MemberRef parent stays a (nil) TypeRef, unlike the other nil parents.
+    /// <summary>The parent of a member; a nil MemberRef parent stays a (nil) TypeRef, unlike the other nil parents.</summary>
     private EntityHandle GetParent(EntityHandle h)
     {
         if (h.IsNil)
@@ -160,11 +161,53 @@ internal sealed partial class Dasm
 
     private bool IsDup(EntityHandle h) => _dups.Contains(h);
 
-    // MAKE_NAME_IF_NONE: unnamed and duplicate items get synthetic names, from the table and the row number.
+    /// <summary>
+    /// MAKE_NAME_IF_NONE: unnamed and duplicate items get synthetic names, from the table and the row number. This table
+    /// defines the prefixes for duplicates in specific tables, indexed by <see cref="TableIndex"/>.
+    /// </summary>
     private static readonly string[] s_stdNamePrefix =
     [
-        "MO", "TR", "TD", "", "FD", "", "MD", "", "PA", "II", "MR", "", "CA", "", "PE", "", "", "SG", "", "", "EV",
-        "", "", "PR", "", "", "MOR", "TS", "", "", "", "", "AS", "", "", "AR", "", "", "FL", "ET", "MAR",
+        "MO",  // Module
+        "TR",  // TypeRef
+        "TD",  // TypeDef
+        "",    // FieldPtr
+        "FD",  // Field
+        "",    // MethodPtr
+        "MD",  // MethodDef
+        "",    // ParamPtr
+        "PA",  // Param
+        "II",  // InterfaceImpl
+        "MR",  // MemberRef
+        "",    // Constant
+        "CA",  // CustomAttribute
+        "",    // FieldMarshal
+        "PE",  // DeclSecurity
+        "",    // ClassLayout
+        "",    // FieldLayout
+        "SG",  // StandAloneSig
+        "",    // EventMap
+        "",    // EventPtr
+        "EV",  // Event
+        "",    // PropertyMap
+        "",    // PropertyPtr
+        "PR",  // Property
+        "",    // MethodSemantics
+        "",    // MethodImpl
+        "MOR", // ModuleRef
+        "TS",  // TypeSpec
+        "",    // ImplMap
+        "",    // FieldRva
+        "",    // EncLog
+        "",    // EncMap
+        "AS",  // Assembly
+        "",    // AssemblyProcessor
+        "",    // AssemblyOS
+        "AR",  // AssemblyRef
+        "",    // AssemblyRefProcessor
+        "",    // AssemblyRefOS
+        "FL",  // File
+        "ET",  // ExportedType
+        "MAR", // ManifestResource
     ];
 
     internal string MakeNameIfNone(string? name, EntityHandle h)
@@ -173,17 +216,17 @@ internal sealed partial class Dasm
         {
             int table = (int)h.Kind;
             string prefix = table < s_stdNamePrefix.Length ? s_stdNamePrefix[table] : "";
-            return "$" + prefix + "$" + MetadataTokens.GetRowNumber(h).ToString("X");
+            return $"${prefix}${MetadataTokens.GetRowNumber(h):X}";
         }
 
         return name;
     }
 
-    // ---------------------------------------------------------------- generic parameters
-
-    // Note: default(...HandleCollection) values are not safe to enumerate, hence the arrays. The owner map is built from
-    // every row because TypeDefinition/MethodDefinition.GetGenericParameters() truncate the count of more than 65535
-    // parameters and need a sorted table.
+    /// <summary>
+    /// The generic parameters of each owner. default(...HandleCollection) values are not safe to enumerate, hence the
+    /// arrays. The owner map is built from every row because TypeDefinition/MethodDefinition.GetGenericParameters()
+    /// truncate the count of more than 65535 parameters and need a sorted table.
+    /// </summary>
     private Dictionary<EntityHandle, List<GenericParameterHandle>>? _genericParamsByOwner;
 
     private ImmutableArray<GenericParameterHandle> GetGenericParams(EntityHandle owner)
@@ -210,8 +253,6 @@ internal sealed partial class Dasm
             : ImmutableArray<GenericParameterHandle>.Empty;
     }
 
-    // ---------------------------------------------------------------- custom attributes, constants, marshaling
-
     private ImmutableArray<CustomAttributeHandle> GetCustomAttributes(EntityHandle owner)
     {
         if (!IsValid(owner))
@@ -219,7 +260,7 @@ internal sealed partial class Dasm
             return ImmutableArray<CustomAttributeHandle>.Empty;
         }
 
-        return Arr(_md.GetCustomAttributes(owner));
+        return [.. _md.GetCustomAttributes(owner)];
     }
 
     private byte[]? GetMarshalBlob(EntityHandle h)
@@ -255,9 +296,9 @@ internal sealed partial class Dasm
 
         return owner.Kind switch
         {
-            HandleKind.TypeDefinition => Arr(_md.GetTypeDefinition((TypeDefinitionHandle)owner).GetDeclarativeSecurityAttributes()),
-            HandleKind.MethodDefinition => Arr(_md.GetMethodDefinition((MethodDefinitionHandle)owner).GetDeclarativeSecurityAttributes()),
-            HandleKind.AssemblyDefinition => Arr(_md.GetAssemblyDefinition().GetDeclarativeSecurityAttributes()),
+            HandleKind.TypeDefinition => [.. _md.GetTypeDefinition((TypeDefinitionHandle)owner).GetDeclarativeSecurityAttributes()],
+            HandleKind.MethodDefinition => [.. _md.GetMethodDefinition((MethodDefinitionHandle)owner).GetDeclarativeSecurityAttributes()],
+            HandleKind.AssemblyDefinition => [.. _md.GetAssemblyDefinition().GetDeclarativeSecurityAttributes()],
             _ => ImmutableArray<DeclarativeSecurityAttributeHandle>.Empty,
         };
     }
@@ -278,123 +319,85 @@ internal sealed partial class Dasm
         return (mi.Attributes, Str(mi.Name), mi.Module);
     }
 
-    // SRM exposes the ImplMap row of methods only (MethodDefinition.GetImport()): the row of a field is read from the table.
+    /// <summary>The first ImplMap row of each field.</summary>
+    private Dictionary<FieldDefinitionHandle, ImplMapRow>? _fieldImplMaps;
+
+    /// <summary>
+    /// The ImplMap row of a field. SRM exposes the ImplMap row of methods only (MethodDefinition.GetImport()).
+    /// </summary>
     private (MethodImportAttributes Flags, string Name, ModuleReferenceHandle ModuleRef)? GetFieldPinvokeMap(FieldDefinitionHandle field)
     {
-        int rows = RowCount(TableIndex.ImplMap);
-        if (rows == 0)
+        if (_fieldImplMaps is null)
+        {
+            _fieldImplMaps = new Dictionary<FieldDefinitionHandle, ImplMapRow>();
+            foreach (ImplMapRow row in _md.GetImplMapRows())
+            {
+                if (row.MemberForwarded.Kind == HandleKind.FieldDefinition)
+                {
+                    _fieldImplMaps.TryAdd((FieldDefinitionHandle)row.MemberForwarded, row);
+                }
+            }
+        }
+
+        if (field.IsNil || !_fieldImplMaps.TryGetValue(field, out ImplMapRow map))
         {
             return null;
         }
 
-        // ImplMap: MappingFlags (2), MemberForwarded (MemberForwarded coded index), ImportName (string), ImportScope (ModuleRef index)
-        int rowSize = _md.GetTableRowSize(TableIndex.ImplMap);
-        int memberForwardedSize = CodedIndexSize(1, TableIndex.Field, TableIndex.MethodDef);
-        int stringSize = _md.GetHeapSize(HeapIndex.String) > ushort.MaxValue ? 4 : 2;
-        int moduleRefSize = RowCount(TableIndex.ModuleRef) > ushort.MaxValue ? 4 : 2;
-        int baseOffset = _md.GetTableMetadataOffset(TableIndex.ImplMap);
-        BlobReader r = _metadataBlock.GetReader();
-        for (int i = 0; i < rows; i++)
+        return (map.Flags, _md.GetString(map.ImportName), map.ImportScope);
+    }
+
+    /// <summary>The types that have a ClassLayout row.</summary>
+    private HashSet<TypeDefinitionHandle>? _classLayoutParents;
+
+    /// <summary>
+    /// Whether the type has a ClassLayout row: TypeDefinition.GetLayout() returns the same (default) layout for a row
+    /// with zero packing and size and for no row, which print differently (.pack 0 .size 0, or nothing).
+    /// </summary>
+    private bool HasClassLayoutRow(TypeDefinitionHandle cl)
+    {
+        if (_classLayoutParents is null)
         {
-            r.Offset = baseOffset + i * rowSize;
-            ushort flags = r.ReadUInt16();
-            uint member = memberForwardedSize == 2 ? r.ReadUInt16() : r.ReadUInt32();
-            uint nameOffset = stringSize == 2 ? r.ReadUInt16() : r.ReadUInt32();
-            uint scope = moduleRefSize == 2 ? r.ReadUInt16() : r.ReadUInt32();
-            // The MemberForwarded tag of a field is 0.
-            if ((member & 1) == 0 && (int)(member >> 1) == MetadataTokens.GetRowNumber(field))
+            _classLayoutParents = new HashSet<TypeDefinitionHandle>();
+            foreach (ClassLayoutRow row in _md.GetClassLayoutRows())
             {
-                string name = _md.GetString(MetadataTokens.StringHandle((int)nameOffset));
-                return ((MethodImportAttributes)flags, name, MetadataTokens.ModuleReferenceHandle((int)scope));
+                _classLayoutParents.Add(row.Parent);
             }
         }
 
-        return null;
+        return !cl.IsNil && _classLayoutParents.Contains(cl);
     }
 
-    private int CodedIndexSize(int tagBits, params TableIndex[] tables)
+    /// <summary>The MethodSemantics rows of each event and property, in table order.</summary>
+    private Dictionary<EntityHandle, List<(MethodDefinitionHandle Method, MethodSemanticsAttributes Semantics)>>? _associates;
+
+    /// <summary>
+    /// The accessors of an event or property in table order: the output has every MethodSemantics row, which
+    /// EventDefinition/PropertyDefinition.GetAccessors() do not give.
+    /// </summary>
+    private List<(MethodDefinitionHandle Method, MethodSemanticsAttributes Semantics)> GetAssociates(EntityHandle association)
     {
-        int max = 0;
-        foreach (TableIndex t in tables)
+        if (_associates is null)
         {
-            max = Math.Max(max, RowCount(t));
-        }
-
-        return max < (1 << (16 - tagBits)) ? 2 : 4;
-    }
-
-    // ---------------------------------------------------------------- signature decoding primitives
-
-    // CorSigUncompressData
-    private static uint UncompressData(byte[] sig, ref int p)
-    {
-        byte b = sig[p];
-        if ((b & 0x80) == 0)
-        {
-            p++;
-            return b;
-        }
-
-        if ((b & 0xC0) == 0x80)
-        {
-            uint v = (uint)((b & 0x3F) << 8 | sig[p + 1]);
-            p += 2;
-            return v;
-        }
-
-        if ((b & 0xE0) == 0xC0)
-        {
-            uint v = (uint)((b & 0x1F) << 24 | sig[p + 1] << 16 | sig[p + 2] << 8 | sig[p + 3]);
-            p += 4;
-            return v;
-        }
-
-        // Invalid compressed integer: consume one byte.
-        p++;
-        return 0xFFFFFFFF;
-    }
-
-    // The table of the fourth (invalid) TypeDefOrRefOrSpecEncoded tag: it keeps the row number for error messages.
-    private const int InvalidTypeDefOrRefTable = 0x72000000;
-
-    // CorSigUncompressToken: the raw token of a TypeDefOrRefOrSpecEncoded value, which may not refer to an existing row.
-    private static int UncompressToken(byte[] sig, ref int p)
-    {
-        uint v = UncompressData(sig, ref p);
-        int row = (int)(v >> 2);
-        return (v & 3) switch
-        {
-            0 => (int)TableIndex.TypeDef << 24 | row,
-            1 => (int)TableIndex.TypeRef << 24 | row,
-            2 => (int)TableIndex.TypeSpec << 24 | row,
-            _ => InvalidTypeDefOrRefTable | row,
-        };
-    }
-
-    // CorSigUncompressSignedInt
-    private static int UncompressSignedInt(byte[] sig, ref int p)
-    {
-        int start = p;
-        uint v = UncompressData(sig, ref p);
-        int len = p - start;
-        bool negative = (v & 1) != 0;
-        v >>= 1;
-        if (negative)
-        {
-            v |= len switch
+            _associates = new Dictionary<EntityHandle, List<(MethodDefinitionHandle, MethodSemanticsAttributes)>>();
+            foreach (MethodSemanticsRow row in _md.GetMethodSemanticsRows())
             {
-                1 => 0xFFFFFFC0,
-                2 => 0xFFFFE000,
-                _ => 0xF0000000,
-            };
+                if (row.Association.IsNil)
+                {
+                    continue;
+                }
+
+                if (!_associates.TryGetValue(row.Association, out List<(MethodDefinitionHandle, MethodSemanticsAttributes)>? list))
+                {
+                    _associates[row.Association] = list = new List<(MethodDefinitionHandle, MethodSemanticsAttributes)>();
+                }
+
+                list.Add((row.Method, row.Semantics));
+            }
         }
 
-        return (int)v;
+        return _associates.TryGetValue(association, out List<(MethodDefinitionHandle, MethodSemanticsAttributes)>? l)
+            ? l
+            : new List<(MethodDefinitionHandle, MethodSemanticsAttributes)>();
     }
-
-    internal static uint ReadUInt32(byte[] b, int p) => (uint)(b[p] | b[p + 1] << 8 | b[p + 2] << 16 | b[p + 3] << 24);
-
-    internal static uint ReadUInt32(ReadOnlySpan<byte> b, int p) => (uint)(b[p] | b[p + 1] << 8 | b[p + 2] << 16 | b[p + 3] << 24);
-
-    private static ImmutableArray<T> Arr<T>(IEnumerable<T> e) => ImmutableArray.CreateRange(e);
 }

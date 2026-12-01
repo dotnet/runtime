@@ -10,7 +10,7 @@ internal sealed class IldasmRootCommand : RootCommand
     public Argument<string> InputFilePath { get; } =
         new("input-file-path") { Description = "Input PE file (.dll or .exe) to disassemble" };
 
-    // Output redirection
+    /// <summary>Output redirection</summary>
     public Option<string> OutputFilePath { get; } =
         new("--output", "-o") { Description = "Direct output to file rather than to console" };
 
@@ -20,7 +20,7 @@ internal sealed class IldasmRootCommand : RootCommand
     public Option<bool> Rtf { get; } =
         new("--rtf") { Description = "Output in rich text format (valid with --output option only)" };
 
-    // File/console output
+    /// <summary>File/console output</summary>
     public Option<bool> ShowBytes { get; } =
         new("--bytes") { Description = "Show actual bytes (in hex) as instruction comments" };
 
@@ -54,7 +54,7 @@ internal sealed class IldasmRootCommand : RootCommand
     public Option<bool> R2RNativeMetadata { get; } =
         new("--r2rnativemetadata") { Description = "Output the metadata from the R2R Native manifest" };
 
-    // EXE and DLL files
+    /// <summary>EXE and DLL files</summary>
     public Option<bool> Utf8 { get; } =
         new("--utf8") { Description = "Use UTF-8 encoding for output (default)" };
 
@@ -91,7 +91,7 @@ internal sealed class IldasmRootCommand : RootCommand
     public Option<string[]> MetadataFilters { get; } =
         new("--metadata-filter") { Description = "Show MetaData, selecting what is shown (implies --metadata): MDHEADER|HEX|CSV|UNREX|SCHEMA|RAW|HEAPS|VALIDATE" };
 
-    // Common
+    /// <summary>Common</summary>
     public Option<bool> NoLogo { get; } =
         new("--nologo") { Description = "Don't print the logo" };
 

@@ -10,8 +10,10 @@ using System.Text;
 
 namespace ILDisassembler;
 
-// Saves the resources embedded in the image as files next to the output: the managed resources as the manifest lists
-// them, and the Win32 resources as a .res file at the end of the output. The files are created by the caller.
+/// <summary>
+/// Saves the resources embedded in the image as files next to the output: the managed resources as the manifest lists
+/// them, and the Win32 resources as a .res file at the end of the output. The files are created by the caller.
+/// </summary>
 internal sealed class ResourceExtractor : IMetadataDisassembler
 {
     private readonly string _outputFilePath;
@@ -33,14 +35,18 @@ internal sealed class ResourceExtractor : IMetadataDisassembler
     private const int NumberOfNamedEntriesOffset = 12;
     private const int NumberOfIdEntriesOffset = 14;
     private const int ResourceDirectoryEntrySize = 8;
-    // In the name of an entry: the name is a string; in the offset of an entry: the entry is a subdirectory.
+    /// <summary>
+    /// In the name of an entry: the name is a string; in the offset of an entry: the entry is a subdirectory.
+    /// </summary>
     private const uint ResourceEntryHighBit = 0x80000000;
     private const uint ResourceEntryOffsetMask = 0x7FFFFFFF;
     private const int DataEntrySizeOffset = 4;
 
-    // The .res file format (RESOURCEHEADER): a type or name given by an ordinal is 0xFFFF followed by the ordinal.
+    /// <summary>
+    /// The .res file format (RESOURCEHEADER): a type or name given by an ordinal is 0xFFFF followed by the ordinal.
+    /// </summary>
     private const uint ResOrdinalMarker = 0xFFFF;
-    // The size of a header whose type and name are both ordinals.
+    /// <summary>The size of a header whose type and name are both ordinals.</summary>
     private const uint ResHeaderSize = 32;
 
     private enum DumpResult
@@ -51,17 +57,17 @@ internal sealed class ResourceExtractor : IMetadataDisassembler
         CannotCreateFile,
     }
 
-    // The file name of the output, which a managed resource file cannot take.
+    /// <summary>The file name of the output, which a managed resource file cannot take.</summary>
     internal string OutputFileName => Path.GetFileName(_outputFilePath);
 
-    // Saves a managed resource as the file with the given name next to the output.
+    /// <summary>Saves a managed resource as the file with the given name next to the output.</summary>
     internal void SaveManagedResource(string fileName, ReadOnlySpan<byte> data)
     {
         using Stream s = _createFile(Path.Combine(Path.GetDirectoryName(_outputFilePath) ?? "", fileName));
         s.Write(data);
     }
 
-    // Saves the Win32 resources as a .res file next to the output.
+    /// <summary>Saves the Win32 resources as a .res file next to the output.</summary>
     public void Disassemble(Dasm dasm)
     {
         // Whatever follows the last '.' of the whole path is replaced.
@@ -70,7 +76,7 @@ internal sealed class ResourceExtractor : IMetadataDisassembler
         switch (DumpResourceToFile(dasm, resFile))
         {
             case DumpResult.Created:
-                dasm.PrintLine(dasm.COMMENT($"// WARNING: Created Win32 resource file {resFile}"));
+                dasm.PrintLine(dasm.COMMENT($"WARNING: Created Win32 resource file {resFile}", CommentFormat.SingleLine));
                 break;
             case DumpResult.Corrupt:
                 dasm.PrintError("// ERROR: Corrupt Win32 resources");

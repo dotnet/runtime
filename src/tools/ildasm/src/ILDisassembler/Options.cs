@@ -99,14 +99,16 @@ public sealed class Options
     /// </summary>
     public string NewLine { get; set; } = "\n";
 
-    // The format of the output.
+    /// <summary>The format of the output.</summary>
     internal IOutputFormatter Formatter { get; set; } = PlainTextFormatter.Instance;
 
-    // How custom attribute blobs and permission set blobs are shown.
+    /// <summary>How custom attribute blobs and permission set blobs are shown.</summary>
     internal ICustomAttributeDisassembler CustomAttributeDisassembler { get; set; } = ByteArrayCustomAttributeDisassembler.Instance;
 
     internal IPermissionSetDisassembler PermissionSetDisassembler { get; set; } = VerbalCustomAttributeDisassembler.Instance;
 
-    // Operations over the whole image, such as the headers or statistics, that add to the disassembly.
+    /// <summary>
+    /// Operations over the whole image, such as the headers or statistics, that add to the disassembly.
+    /// </summary>
     internal IReadOnlyList<IMetadataDisassembler> MetadataDisassemblers { get; set; } = [];
 }

@@ -10,27 +10,14 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using static ILDisassembler.MetadataHelpers;
+using static System.Globalization.CultureInfo;
 
 namespace ILDisassembler;
 
-// Assembly and manifest disassembly.
+/// <summary>Assembly and manifest disassembly.</summary>
 internal sealed partial class Dasm
 {
-    private readonly List<(AssemblyFileHandle Handle, string Name)> _files = new();
-    private readonly List<(AssemblyReferenceHandle Handle, string Name)> _asmRefs = new();
-
-    private sealed class ExportedTypeDescr
-    {
-        public ExportedTypeHandle Handle;
-        // The TypeDef id hint, printed as is.
-        public int TypeDef;
-        public EntityHandle Implementation;
-        public string Name = "";
-        public TypeAttributes Flags;
-    }
-
-    private readonly List<ExportedTypeDescr> _exportedTypes = new();
-
     private void DumpManifest()
     {
         PrintLine("// Metadata version: " + _md.MetadataVersion);
@@ -45,7 +32,7 @@ internal sealed partial class Dasm
         }
         else
         {
-            PrintLine(COMMENT("// Module contains no Manifest data"));
+            PrintLine(COMMENT("Module contains no Manifest data", CommentFormat.SingleLine));
         }
 
         DumpScope();
@@ -66,10 +53,10 @@ internal sealed partial class Dasm
             }
 
             StringBuilder sb = new();
-            sb.Append(Indent).Append(KEYWORD(".module extern")).Append(' ').Append(ANCHORPT(ProperName(name), h));
+            sb.Append($"{Indent}{KEYWORD(".module extern")} {ANCHORPT(ProperName(name), h)}");
             if (_options.ShowTokens)
             {
-                sb.Append(COMMENT($" /*{Token(h):X8}*/"));
+                sb.Append(COMMENT($"{Token(h):X8}", CommentFormat.MultiLine, " "));
             }
 
             PrintLine(sb);
@@ -78,36 +65,46 @@ internal sealed partial class Dasm
         }
     }
 
-    // The processor architecture of an assembly (afPA_*), bits 4-7 of the flags, which AssemblyFlags does not define.
-    private enum ProcessorArchitecture
+    /// <summary>
+    /// The keywords of the flags of an assembly or assembly reference. The processor architecture (afPA_*) is bits 4-7
+    /// of the flags, which <see cref="AssemblyFlags"/> does not define: <see cref="ProcessorArchitecture"/> shifted by 4.
+    /// </summary>
+    private static IEnumerable<string> AssemblyFlagsKeywords(AssemblyFlags flags, bool isDef)
     {
-        MSIL = 0x0010,
-        X86 = 0x0020,
-        AMD64 = 0x0040,
-        ARM = 0x0050,
-        ARM64 = 0x0060,
-        NoPlatform = 0x0070,
-        Mask = 0x0070,
-        FullMask = 0x00F0,
-    }
-
-    private static string AssemblyFlagsText(AssemblyFlags flags, bool isDef)
-    {
-        StringBuilder sb = new();
-        if ((flags & AssemblyFlags.Retargetable) != 0) sb.Append("retargetable ");
-        if ((flags & AssemblyFlags.ContentTypeMask) == AssemblyFlags.WindowsRuntime) sb.Append("windowsruntime ");
-        ProcessorArchitecture pa = (ProcessorArchitecture)flags;
-        if (isDef && (pa & ProcessorArchitecture.FullMask) == ProcessorArchitecture.NoPlatform) sb.Append("noplatform ");
-        switch (pa & ProcessorArchitecture.Mask)
+        if ((flags & AssemblyFlags.Retargetable) != 0)
         {
-            case ProcessorArchitecture.MSIL: sb.Append("cil "); break;
-            case ProcessorArchitecture.X86: sb.Append("x86 "); break;
-            case ProcessorArchitecture.AMD64: sb.Append("amd64 "); break;
-            case ProcessorArchitecture.ARM: sb.Append("arm "); break;
-            case ProcessorArchitecture.ARM64: sb.Append("arm64 "); break;
+            yield return "retargetable";
         }
 
-        return sb.ToString();
+        if ((flags & AssemblyFlags.ContentTypeMask) == AssemblyFlags.WindowsRuntime)
+        {
+            yield return "windowsruntime";
+        }
+
+        // afPA_NoPlatform (0x70) with the afPA_Specified bit (0x80) clear.
+        const int ProcessorArchitectureShift = 4;
+        const int NoPlatform = 7;
+        const int ProcessorArchitectureMask = 0x7;
+        const int ProcessorArchitectureFullMask = 0xF;
+        int pa = (int)flags >> ProcessorArchitectureShift;
+        if (isDef && (pa & ProcessorArchitectureFullMask) == NoPlatform)
+        {
+            yield return "noplatform";
+        }
+
+        string? arch = (ProcessorArchitecture)(pa & ProcessorArchitectureMask) switch
+        {
+            ProcessorArchitecture.MSIL => "cil",
+            ProcessorArchitecture.X86 => "x86",
+            ProcessorArchitecture.Amd64 => "amd64",
+            ProcessorArchitecture.Arm => "arm",
+            (ProcessorArchitecture)6 => "arm64",
+            _ => null,
+        };
+        if (arch is not null)
+        {
+            yield return arch;
+        }
     }
 
     private void DumpAssemblyMetaData(Version v, string culture)
@@ -116,7 +113,7 @@ internal sealed partial class Dasm
         if (culture.Length != 0)
         {
             StringBuilder sb = new();
-            sb.Append(Indent).Append(KEYWORD(".locale")).Append(" = (");
+            sb.Append($"{Indent}{KEYWORD(".locale")} = (");
             // The terminating NUL character is included.
             byte[] bytes = new byte[(culture.Length + 1) * 2];
             Encoding.Unicode.GetBytes(culture, 0, culture.Length, bytes, 0);
@@ -127,42 +124,35 @@ internal sealed partial class Dasm
 
     private void DumpAssemblyRefs()
     {
-        _asmRefs.Clear();
+        List<string> names = new();
         _asmRefNames = new string?[_md.AssemblyReferences.Count];
         int ix = 0;
         foreach (AssemblyReferenceHandle h in _md.AssemblyReferences)
         {
             AssemblyReference ar = _md.GetAssemblyReference(h);
             string name = Str(ar.Name);
-            _asmRefs.Add((h, name));
+            names.Add(name);
 
             StringBuilder sb = new();
-            sb.Append(Indent).Append(KEYWORD(".assembly extern")).Append(' ');
+            sb.Append($"{Indent}{KEYWORD(".assembly extern")} ");
             if (_options.ShowTokens)
             {
-                sb.Append(COMMENT($"/*{Token(h):X8}*/ "));
+                sb.Append(TokenComment(Token(h)));
             }
 
-            foreach (string f in AssemblyFlagsText(ar.Flags, isDef: false).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            foreach (string f in AssemblyFlagsKeywords(ar.Flags, isDef: false))
             {
                 sb.Append(KEYWORD(f + " "));
             }
 
-            bool dup = false;
-            for (int ixx = 0; ixx < ix; ixx++)
-            {
-                if (_asmRefs[ixx].Name == name)
-                {
-                    dup = true;
-                    break;
-                }
-            }
+            // A duplicate name gets an alias.
+            bool dup = names.IndexOf(name) < ix;
 
             string alias = name;
             if (dup)
             {
                 alias = name + "_" + ix.ToString(CultureInfo.InvariantCulture);
-                sb.Append(ProperName(name)).Append(' ').Append(KEYWORD("as")).Append(' ').Append(ANCHORPT(ProperName(alias), h));
+                sb.Append($"{ProperName(name)} {KEYWORD("as")} {ANCHORPT(ProperName(alias), h)}");
             }
             else
             {
@@ -178,7 +168,7 @@ internal sealed partial class Dasm
             if (key.Length != 0)
             {
                 sb.Clear();
-                sb.Append(Indent).Append(KEYWORD((ar.Flags & AssemblyFlags.PublicKey) != 0 ? ".publickey" : ".publickeytoken")).Append(" = (");
+                sb.Append($"{Indent}{KEYWORD((ar.Flags & AssemblyFlags.PublicKey) != 0 ? ".publickey" : ".publickeytoken")} = (");
                 DumpByteArray(sb, key);
                 PrintLine(sb);
             }
@@ -187,7 +177,7 @@ internal sealed partial class Dasm
             if (hash.Length != 0)
             {
                 sb.Clear();
-                sb.Append(Indent).Append(KEYWORD(".hash")).Append(" = (");
+                sb.Append($"{Indent}{KEYWORD(".hash")} = (");
                 DumpByteArray(sb, hash);
                 PrintLine(sb);
             }
@@ -209,19 +199,15 @@ internal sealed partial class Dasm
         EntityHandle h = EntityHandle.AssemblyDefinition;
         AssemblyDefinition ad = _md.GetAssemblyDefinition();
         StringBuilder sb = new();
-        sb.Append(Indent).Append(KEYWORD(".assembly")).Append(' ');
+        sb.Append($"{Indent}{KEYWORD(".assembly")} ");
         if (_options.ShowTokens)
         {
-            sb.Append(COMMENT($"/*{Token(h):X8}*/ "));
+            sb.Append(TokenComment(Token(h)));
         }
 
-        string flags = AssemblyFlagsText(ad.Flags, isDef: true);
-        if (flags.Length != 0)
+        foreach (string f in AssemblyFlagsKeywords(ad.Flags, isDef: true))
         {
-            foreach (string f in flags.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            {
-                sb.Append(KEYWORD(f + " "));
-            }
+            sb.Append(KEYWORD(f + " "));
         }
 
         sb.Append(ANCHORPT(ProperName(Str(ad.Name)), h));
@@ -234,7 +220,7 @@ internal sealed partial class Dasm
         if (key.Length != 0)
         {
             sb.Clear();
-            sb.Append(Indent).Append(KEYWORD(".publickey")).Append(" = (");
+            sb.Append($"{Indent}{KEYWORD(".publickey")} = (");
             DumpByteArray(sb, key);
             PrintLine(sb);
         }
@@ -251,17 +237,15 @@ internal sealed partial class Dasm
 
     private void DumpFiles()
     {
-        _files.Clear();
         foreach (AssemblyFileHandle h in _md.AssemblyFiles)
         {
             AssemblyFile f = _md.GetAssemblyFile(h);
             string name = Str(f.Name);
-            _files.Add((h, name));
             StringBuilder sb = new();
-            sb.Append(Indent).Append(KEYWORD(".file")).Append(' ');
+            sb.Append($"{Indent}{KEYWORD(".file")} ");
             if (_options.ShowTokens)
             {
-                sb.Append(COMMENT($"/*{Token(h):X8}*/ "));
+                sb.Append(TokenComment(Token(h)));
             }
 
             if (!f.ContainsMetadata)
@@ -280,7 +264,7 @@ internal sealed partial class Dasm
             if (hash.Length != 0)
             {
                 sb.Clear();
-                sb.Append("    ").Append(KEYWORD(".hash")).Append(" = (");
+                sb.Append($"    {KEYWORD(".hash")} = (");
                 DumpByteArray(sb, hash);
                 PrintLine(sb);
             }
@@ -289,19 +273,24 @@ internal sealed partial class Dasm
         }
     }
 
-    private void DumpExportedTypeFQN(ExportedTypeDescr e, StringBuilder sb)
+    /// <summary>The name of an exported type, with its namespace and the names of its enclosing types.</summary>
+    private void DumpExportedTypeFullyQualifiedName(ExportedTypeHandle h, StringBuilder sb)
     {
-        if (e.Implementation.Kind == HandleKind.ExportedType)
+        ExportedType e = _md.GetExportedType(h);
+        if (e.Implementation.Kind == HandleKind.ExportedType && IsValid(e.Implementation))
         {
-            ExportedTypeDescr? outer = _exportedTypes.Find(x => x.Handle == e.Implementation);
-            if (outer is not null)
-            {
-                DumpExportedTypeFQN(outer, sb);
-                sb.Append('/');
-            }
+            DumpExportedTypeFullyQualifiedName((ExportedTypeHandle)e.Implementation, sb);
+            sb.Append('/');
         }
 
-        sb.Append(JUMPPT(ProperName(e.Name), e.Handle));
+        sb.Append(JUMPPT(ProperName(ExportedTypeName(e)), h));
+    }
+
+    private string ExportedTypeName(ExportedType e)
+    {
+        string ns = Str(e.Namespace);
+        string name = Str(e.Name);
+        return ns.Length != 0 ? $"{ns}.{name}" : name;
     }
 
     private void DumpImplementation(EntityHandle impl, uint offset)
@@ -316,18 +305,18 @@ internal sealed partial class Dasm
         {
             case HandleKind.AssemblyFile:
             {
-                int i = _files.FindIndex(f => f.Handle == impl);
-                if (i >= 0)
+                if (IsValid(impl))
                 {
-                    sb.Append(Indent).Append(KEYWORD(".file")).Append(' ').Append(JUMPPT(ProperName(_files[i].Name), impl));
+                    string name = Str(_md.GetAssemblyFile((AssemblyFileHandle)impl).Name);
+                    sb.Append($"{Indent}{KEYWORD(".file")} {JUMPPT(ProperName(name), impl)}");
                     if (_options.ShowTokens)
                     {
-                        sb.Append(COMMENT($"/*{Token(impl):X8}*/ "));
+                        sb.Append(TokenComment(Token(impl)));
                     }
 
                     if (offset != 0xFFFFFFFF)
                     {
-                        sb.Append(' ').Append(KEYWORD("at")).Append(" 0x").Append(offset.ToString("X8", CultureInfo.InvariantCulture));
+                        sb.Append($" {KEYWORD("at")} 0x{offset:X8}");
                     }
 
                     PrintLine(sb);
@@ -338,10 +327,11 @@ internal sealed partial class Dasm
 
             case HandleKind.AssemblyReference:
             {
-                int i = _asmRefs.FindIndex(a => a.Handle == impl);
-                if (i >= 0)
+                if (IsValid(impl))
                 {
-                    sb.Append(Indent).Append(KEYWORD(".assembly extern")).Append(' ').Append(JUMPPT(ProperName(_asmRefNames[i] ?? _asmRefs[i].Name), impl));
+                    int row = MetadataTokens.GetRowNumber(impl);
+                    string name = _asmRefNames[row - 1] ?? Str(_md.GetAssemblyReference((AssemblyReferenceHandle)impl).Name);
+                    sb.Append($"{Indent}{KEYWORD(".assembly extern")} {JUMPPT(ProperName(name), impl)}");
                     if (_options.ShowTokens)
                     {
                         sb.Append(COMMENT($" /*{Token(impl):X8}*/ "));
@@ -355,11 +345,10 @@ internal sealed partial class Dasm
 
             case HandleKind.ExportedType:
             {
-                ExportedTypeDescr? e = _exportedTypes.Find(x => x.Handle == impl);
-                if (e is not null)
+                if (IsValid(impl))
                 {
-                    sb.Append(Indent).Append(KEYWORD(".class extern")).Append(' ');
-                    DumpExportedTypeFQN(e, sb);
+                    sb.Append($"{Indent}{KEYWORD(".class extern")} ");
+                    DumpExportedTypeFullyQualifiedName((ExportedTypeHandle)impl, sb);
                     if (_options.ShowTokens)
                     {
                         sb.Append(COMMENT($" /*{Token(impl):X8}*/ "));
@@ -373,16 +362,17 @@ internal sealed partial class Dasm
         }
     }
 
-    private void DumpExportedType(ExportedTypeDescr e, StringBuilder sb)
+    private void DumpExportedType(ExportedTypeHandle h, StringBuilder sb)
     {
+        ExportedType e = _md.GetExportedType(h);
         if (_options.ShowTokens)
         {
-            sb.Append(COMMENT($"/*{Token(e.Handle):X8}*/ "));
+            sb.Append(TokenComment(Token(h)));
         }
 
-        TypeAttributes vis = e.Flags & TypeAttributes.VisibilityMask;
+        TypeAttributes vis = e.Attributes & TypeAttributes.VisibilityMask;
         if (vis == TypeAttributes.Public) sb.Append(KEYWORD("public "));
-        if ((e.Flags & TypeAttributeForwarder) != 0) sb.Append(KEYWORD("forwarder "));
+        if ((e.Attributes & TypeAttributeForwarder) != 0) sb.Append(KEYWORD("forwarder "));
         switch (vis)
         {
             case TypeAttributes.NestedPublic: sb.Append(KEYWORD("nested public ")); break;
@@ -393,68 +383,55 @@ internal sealed partial class Dasm
             case TypeAttributes.NestedFamORAssem: sb.Append(KEYWORD("nested famorassem ")); break;
         }
 
-        sb.Append(ANCHORPT(ProperName(e.Name), e.Handle));
+        sb.Append(ANCHORPT(ProperName(ExportedTypeName(e)), h));
         PrintLine(sb);
         PrintLine(Indent + SCOPE());
         PushIndent();
-        DumpCustomAttributes(e.Handle);
+        DumpCustomAttributes(h);
         DumpImplementation(e.Implementation, 0xFFFFFFFF);
-        if ((e.TypeDef & 0xFFFFFF) != 0)
+
+        // The TypeDef id hint, printed as is.
+        int typeDef = e.GetTypeDefinitionId();
+        if (RowId(typeDef) != 0)
         {
-            PrintLine($"{Indent}{KEYWORD(".class")} 0x{e.TypeDef:X8}");
+            PrintLine($"{Indent}{KEYWORD(".class")} 0x{typeDef:X8}");
         }
 
         PopIndent();
         PrintLine(Indent + UNSCOPE());
     }
 
-    // tdForwarder: the exported type is a type forwarder.
+    /// <summary>tdForwarder: the exported type is a type forwarder.</summary>
     private const TypeAttributes TypeAttributeForwarder = (TypeAttributes)0x00200000;
 
     private void DumpExportedTypes()
     {
-        _exportedTypes.Clear();
         foreach (ExportedTypeHandle h in _md.ExportedTypes)
         {
-            ExportedType et = _md.GetExportedType(h);
-            string ns = Str(et.Namespace);
-            string name = Str(et.Name);
-            _exportedTypes.Add(new ExportedTypeDescr
-            {
-                Handle = h,
-                TypeDef = et.GetTypeDefinitionId(),
-                Implementation = et.Implementation,
-                Name = ns.Length != 0 ? ns + "." + name : name,
-                Flags = et.Attributes,
-            });
-        }
-
-        foreach (ExportedTypeDescr e in _exportedTypes)
-        {
-            EntityHandle impl = e.Implementation;
             // The ComType of a nested class has its nester's ComType as implementation.
-            while (impl.Kind == HandleKind.ExportedType)
+            EntityHandle impl = _md.GetExportedType(h).Implementation;
+            while (impl.Kind == HandleKind.ExportedType && IsValid(impl))
             {
-                ExportedTypeDescr? outer = _exportedTypes.Find(x => x.Handle == impl);
-                if (outer is null)
-                {
-                    break;
-                }
-
-                impl = outer.Implementation;
+                impl = _md.GetExportedType((ExportedTypeHandle)impl).Implementation;
             }
 
             if (!impl.IsNil)
             {
                 StringBuilder sb = new();
-                sb.Append(Indent).Append(KEYWORD(".class extern")).Append(' ');
-                DumpExportedType(e, sb);
-                e.TypeDef = 0;
+                sb.Append($"{Indent}{KEYWORD(".class extern")} ");
+                DumpExportedType(h, sb);
             }
         }
     }
 
-    // ConvertToLegalFileNameInPlace: neutralizes reserved names and replaces characters invalid in file names.
+    /// <summary> Escapes reserved names and replaces characters invalid in file names. </summary>
+    /// <remarks>
+    /// COMPAT: the file names of the resources are those of the Windows ildasm, whatever the platform: a reserved device
+    /// name (CON, PRN, AUX, NUL, COM1-9, LPT1-9, alone or before an extension) gets '_' as its first character, the name
+    /// ends at a NUL character, control characters become '~', and each character invalid in Windows file names is
+    /// replaced with a character that looks like it. The return value tells whether the name was changed, in which case
+    /// the resource is declared with "as".
+    /// </remarks>
     private static bool ConvertToLegalFileName(ref string name)
     {
         bool alias = false;
@@ -550,10 +527,10 @@ internal sealed partial class Dasm
             ManifestResource mr = _md.GetManifestResource(h);
             string name = Str(mr.Name);
             StringBuilder sb = new();
-            sb.Append(Indent).Append(KEYWORD(".mresource")).Append(' ');
+            sb.Append($"{Indent}{KEYWORD(".mresource")} ");
             if (_options.ShowTokens)
             {
-                sb.Append(COMMENT($"/*{Token(h):X8}*/ "));
+                sb.Append(TokenComment(Token(h)));
             }
 
             ManifestResourceAttributes vis = mr.Attributes & ManifestResourceAttributes.VisibilityMask;
@@ -591,7 +568,7 @@ internal sealed partial class Dasm
             names.Add(fileName);
             if (alias)
             {
-                sb.Append(' ').Append(KEYWORD("as")).Append(' ').Append(ProperName(fileName));
+                sb.Append($" {KEYWORD("as")} {ProperName(fileName)}");
             }
 
             PrintLine(sb);
@@ -605,7 +582,7 @@ internal sealed partial class Dasm
                 if (!resourcesRead)
                 {
                     DirectoryEntry resDir = _pe.PEHeaders.CorHeader!.ResourcesDirectory;
-                    resources = resDir.RelativeVirtualAddress != 0 ? SpanAtRva((uint)resDir.RelativeVirtualAddress) : default;
+                    resources = resDir.RelativeVirtualAddress != 0 ? BytesAtRva((uint)resDir.RelativeVirtualAddress) : default;
                     if (resources.IsEmpty)
                     {
                         PrintError("Failed to read import data.");
@@ -640,7 +617,7 @@ internal sealed partial class Dasm
         }
 
         uint len = ReadUInt32(res, (int)offset);
-        PrintLine(COMMENT($"{Indent}// Offset: 0x{offset:X8} Length: 0x{len:X8}"));
+        PrintLine(COMMENT($"Offset: 0x{offset:X8} Length: 0x{len:X8}", CommentFormat.SingleLine, Indent));
         if (_resourceExtractor is null)
         {
             return;
@@ -656,7 +633,7 @@ internal sealed partial class Dasm
                 throw new IOException();
             }
 
-            PrintLine(COMMENT($"{Indent}// WARNING: managed resource file {ProperName(fileName)} created"));
+            PrintLine(COMMENT($"WARNING: managed resource file {ProperName(fileName)} created", CommentFormat.SingleLine, Indent));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -675,7 +652,7 @@ internal sealed partial class Dasm
 
         PrintLine($"{Indent}{KEYWORD(".module")} {ProperName(name)}");
         Guid mvid = _md.GetGuid(mod.Mvid);
-        PrintLine(COMMENT($"{Indent}// MVID: {{{mvid.ToString("D").ToLowerInvariant()}}}"));
+        PrintLine(COMMENT($"{Indent}// MVID: {{{mvid:D}}}"));
         DumpCustomAttributes(EntityHandle.ModuleDefinition);
         DumpPermissions(EntityHandle.ModuleDefinition);
     }

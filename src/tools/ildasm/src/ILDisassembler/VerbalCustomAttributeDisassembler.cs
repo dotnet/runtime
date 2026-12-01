@@ -9,18 +9,20 @@ using System.Text;
 
 namespace ILDisassembler;
 
-// Shows custom attribute blobs (/CAVERBAL) and permission set blobs as their values. A blob that cannot be shown
-// losslessly is shown as bytes.
-//
-// The blobs are walked with BlobReader instead of being decoded with CustomAttribute.DecodeValue, which cannot
-// produce output that reassembles to the same blob:
-//  - It reports a boxed (object) argument by the type of its value, so object(int32(5)) and int32(5) look the
-//    same, but ilasm encodes them differently. For a named argument, the declared type is not available otherwise.
-//  - It needs the underlying type of every enum through the type provider, without access to the blob. The
-//    underlying type of an enum from another assembly is not known, and is instead inferred from the size of
-//    the remaining value.
-//  - It does not report whether the whole blob was consumed, so trailing data would be lost.
-// System.Reflection.Metadata has no decoder for the binary permission set format.
+/// <summary>
+/// Shows custom attribute blobs (/CAVERBAL) and permission set blobs as their values. A blob that cannot be shown
+/// losslessly is shown as bytes.
+///
+/// The blobs are walked with BlobReader instead of being decoded with CustomAttribute.DecodeValue, which cannot
+/// produce output that reassembles to the same blob:
+///  - It reports a boxed (object) argument by the type of its value, so object(int32(5)) and int32(5) look the
+///    same, but ilasm encodes them differently. For a named argument, the declared type is not available otherwise.
+///  - It needs the underlying type of every enum through the type provider, without access to the blob. The
+///    underlying type of an enum from another assembly is not known, and is instead inferred from the size of
+///    the remaining value.
+///  - It does not report whether the whole blob was consumed, so trailing data would be lost.
+/// System.Reflection.Metadata has no decoder for the binary permission set format.
+/// </summary>
 internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisassembler, IPermissionSetDisassembler
 {
     public static VerbalCustomAttributeDisassembler Instance { get; } = new();
@@ -41,10 +43,8 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         }
     }
 
-    // The type of a value in a custom attribute blob.
+    /// <summary>The type of a value in a custom attribute blob.</summary>
     private sealed record CAType(SerializationTypeCode Code, CAType? Element = null, EntityHandle EnumType = default, string? EnumName = null);
-
-    // ---------------------------------------------------------------- reflection notation
 
     private static TypeDefinitionHandle FindTypeDef(Dasm dasm, string ns, string name, TypeDefinitionHandle encloser)
     {
@@ -74,7 +74,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         return default;
     }
 
-    // A nil handle when not found.
+    /// <summary>A nil handle when not found.</summary>
     private static TypeDefinitionHandle ResolveTypeDefReflectionNotation(Dasm dasm, string ns, string name, TypeDefinitionHandle encloser)
     {
         int plus = name.LastIndexOf('+');
@@ -93,8 +93,10 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         return FindTypeDef(dasm, ns, name, encloser);
     }
 
-    // A nil handle when not found. A nested name whose encloser is not found is looked up among the TypeRefs
-    // without a resolution scope.
+    /// <summary>
+    /// A nil handle when not found. A nested name whose encloser is not found is looked up among the TypeRefs
+    /// without a resolution scope.
+    /// </summary>
     private static EntityHandle ResolveTypeRefReflectionNotation(Dasm dasm, string ns, string name, EntityHandle resolutionScope)
     {
         int plus = name.LastIndexOf('+');
@@ -108,7 +110,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         return FindTypeRefByName(dasm, ns, name, resolutionScope);
     }
 
-    // "Namespace.Name, Assembly, ..." -> a TypeDef or TypeRef, or a nil handle.
+    /// <summary>"Namespace.Name, Assembly, ..." -&gt; a TypeDef or TypeRef, or a nil handle.</summary>
     private static EntityHandle ResolveReflectionNotation(Dasm dasm, string str)
     {
         string? assembly = null;
@@ -152,7 +154,9 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         return default;
     }
 
-    // The underlying type of an enum defined in this module, or null (enums of other assemblies cannot be resolved).
+    /// <summary>
+    /// The underlying type of an enum defined in this module, or null (enums of other assemblies cannot be resolved).
+    /// </summary>
     private static PrimitiveTypeCode? UnderlyingTypeOfEnum(Dasm dasm, EntityHandle type)
     {
         if (type.Kind != HandleKind.TypeDefinition || !dasm.IsValid(type))
@@ -193,12 +197,10 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         return null;
     }
 
-    // ---------------------------------------------------------------- types
-
     private static bool IsPrimitive(SerializationTypeCode code)
         => code is >= SerializationTypeCode.Boolean and <= SerializationTypeCode.String;
 
-    // A parameter type of the attribute constructor signature.
+    /// <summary>A parameter type of the attribute constructor signature.</summary>
     private static CAType ReadParameterType(ref BlobReader sig)
     {
         while (true)
@@ -230,7 +232,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         }
     }
 
-    // A type encoded in the blob: the type of a named argument or of a boxed value.
+    /// <summary>A type encoded in the blob: the type of a named argument or of a boxed value.</summary>
     private static CAType ReadEncodedType(ref BlobReader r)
     {
         SerializationTypeCode code = r.ReadSerializationTypeCode();
@@ -243,10 +245,12 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         };
     }
 
-    // Arrays of arrays are not valid in custom attributes.
+    /// <summary>Arrays of arrays are not valid in custom attributes.</summary>
     private static CAType ElementType(CAType t) => t.Code != SerializationTypeCode.SZArray ? t : throw new BadImageFormatException();
 
-    // A SerString that can be written losslessly: one with embedded NULs or invalid UTF-8 (decoded as U+FFFD) cannot.
+    /// <summary>
+    /// A SerString that can be written losslessly: one with embedded NULs or invalid UTF-8 (decoded as U+FFFD) cannot.
+    /// </summary>
     private static string? ReadString(ref BlobReader r)
     {
         string? s = r.ReadSerializedString();
@@ -278,43 +282,43 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         _ => throw new BadImageFormatException(),
     };
 
-    private static void AppendResolvedType(Dasm dasm, StringBuilder out_, string name)
+    private static void AppendResolvedType(Dasm dasm, StringBuilder builder, string name)
     {
         EntityHandle type = ResolveReflectionNotation(dasm, name);
         if (type.IsNil)
         {
-            out_.Append(dasm.KEYWORD("class ")).Append('\'').Append(dasm.UnquotedProperName(name)).Append('\'');
+            builder.Append($"{dasm.KEYWORD("class ")}'{dasm.UnquotedProperName(name)}'");
         }
         else
         {
-            dasm.PrettyPrintClass(out_, type);
+            dasm.PrettyPrintClass(builder, type);
         }
     }
 
-    // The type of a named argument: "int32", "string[]", "type", "object[]", "enum class 'N.E'"...
-    private static void AppendEncodedType(Dasm dasm, StringBuilder out_, CAType t)
+    /// <summary>The type of a named argument: "int32", "string[]", "type", "object[]", "enum class 'N.E'"...</summary>
+    private static void AppendEncodedType(Dasm dasm, StringBuilder builder, CAType t)
     {
         switch (t.Code)
         {
             case SerializationTypeCode.SZArray:
-                AppendEncodedType(dasm, out_, t.Element!);
-                out_.Append("[]");
+                AppendEncodedType(dasm, builder, t.Element!);
+                builder.Append("[]");
                 break;
             case SerializationTypeCode.Enum:
-                out_.Append(dasm.KEYWORD("enum "));
-                AppendResolvedType(dasm, out_, t.EnumName!);
+                builder.Append(dasm.KEYWORD("enum "));
+                AppendResolvedType(dasm, builder, t.EnumName!);
                 break;
             default:
-                out_.Append(dasm.KEYWORD(Keyword(t.Code)));
+                builder.Append(dasm.KEYWORD(Keyword(t.Code)));
                 break;
         }
     }
 
-    // ---------------------------------------------------------------- values
-
-    // Appends a value of type t, such as "int32(5)", "string[2]('a' nullref)" or "object(type(class C))",
-    // read from r, which must not go past end.
-    private static void AppendArgument(Dasm dasm, ref BlobReader r, int end, CAType t, StringBuilder out_)
+    /// <summary>
+    /// Appends a value of type t, such as "int32(5)", "string[2]('a' nullref)" or "object(type(class C))",
+    /// read from r, which must not go past end.
+    /// </summary>
+    private static void AppendArgument(Dasm dasm, ref BlobReader r, int end, CAType t, StringBuilder builder)
     {
         if (r.Offset >= end)
         {
@@ -339,22 +343,22 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
 
         // An enum value is shown as its underlying type.
         SerializationTypeCode code = t.Code == SerializationTypeCode.Enum ? UnderlyingTypeOfEnumValue(dasm, t, end - r.Offset, isArray) : t.Code;
-        out_.Append(dasm.KEYWORD(Keyword(code))).Append(appendix).Append('(');
+        builder.Append($"{dasm.KEYWORD(Keyword(code))}{appendix}(");
         for (int i = 0; i < count; i++)
         {
             if (i != 0)
             {
-                out_.Append(' ');
+                builder.Append(' ');
             }
 
-            AppendElement(dasm, ref r, end, code, out_);
+            AppendElement(dasm, ref r, end, code, builder);
             if (r.Offset > end)
             {
                 throw new BadImageFormatException();
             }
         }
 
-        out_.Append(')');
+        builder.Append(')');
     }
 
     private static SerializationTypeCode UnderlyingTypeOfEnumValue(Dasm dasm, CAType t, int remaining, bool isArray)
@@ -376,13 +380,13 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         };
     }
 
-    private static void AppendElement(Dasm dasm, ref BlobReader r, int end, SerializationTypeCode code, StringBuilder out_)
+    private static void AppendElement(Dasm dasm, ref BlobReader r, int end, SerializationTypeCode code, StringBuilder builder)
     {
         CultureInfo inv = CultureInfo.InvariantCulture;
         switch (code)
         {
             case SerializationTypeCode.Boolean:
-                out_.Append(dasm.KEYWORD(r.ReadByte() switch
+                builder.Append(dasm.KEYWORD(r.ReadByte() switch
                 {
                     0 => "false",
                     1 => "true",
@@ -390,28 +394,28 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                 }));
                 break;
             case SerializationTypeCode.Char:
-                out_.Append("0x").Append(r.ReadUInt16().ToString("X4", inv));
+                builder.Append($"0x{r.ReadUInt16().ToString("X4", inv)}");
                 break;
             case SerializationTypeCode.SByte:
-                out_.Append(r.ReadSByte().ToString(inv));
+                builder.Append(r.ReadSByte().ToString(inv));
                 break;
             case SerializationTypeCode.Byte:
-                out_.Append(r.ReadByte().ToString(inv));
+                builder.Append(r.ReadByte().ToString(inv));
                 break;
             case SerializationTypeCode.Int16:
-                out_.Append(r.ReadInt16().ToString(inv));
+                builder.Append(r.ReadInt16().ToString(inv));
                 break;
             case SerializationTypeCode.UInt16:
-                out_.Append(r.ReadUInt16().ToString(inv));
+                builder.Append(r.ReadUInt16().ToString(inv));
                 break;
             case SerializationTypeCode.Int32:
             case SerializationTypeCode.UInt32:
                 // Both are shown as signed.
-                out_.Append(r.ReadInt32().ToString(inv));
+                builder.Append(r.ReadInt32().ToString(inv));
                 break;
             case SerializationTypeCode.Int64:
             case SerializationTypeCode.UInt64:
-                out_.Append(r.ReadInt64().ToString(inv));
+                builder.Append(r.ReadInt64().ToString(inv));
                 break;
             case SerializationTypeCode.Single:
             {
@@ -422,7 +426,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                     s = "0x" + bits.ToString("X8", inv);
                 }
 
-                out_.Append(s);
+                builder.Append(s);
                 break;
             }
 
@@ -435,7 +439,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                     s = "0x" + bits.ToString("X", inv);
                 }
 
-                out_.Append(s);
+                builder.Append(s);
                 break;
             }
 
@@ -444,11 +448,11 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                 string? s = ReadString(ref r);
                 if (s is null)
                 {
-                    out_.Append(dasm.KEYWORD("nullref"));
+                    builder.Append(dasm.KEYWORD("nullref"));
                 }
                 else
                 {
-                    out_.Append('\'').Append(dasm.UnquotedProperName(s)).Append('\'');
+                    builder.Append($"'{dasm.UnquotedProperName(s)}'");
                 }
 
                 break;
@@ -459,26 +463,26 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                 string? s = ReadString(ref r);
                 if (s is null)
                 {
-                    out_.Append(dasm.KEYWORD("nullref"));
+                    builder.Append(dasm.KEYWORD("nullref"));
                 }
                 else
                 {
-                    AppendResolvedType(dasm, out_, s);
+                    AppendResolvedType(dasm, builder, s);
                 }
 
                 break;
             }
 
             case SerializationTypeCode.TaggedObject:
-                AppendArgument(dasm, ref r, end, ReadEncodedType(ref r), out_);
+                AppendArgument(dasm, ref r, end, ReadEncodedType(ref r), builder);
                 break;
             default:
                 throw new BadImageFormatException();
         }
     }
 
-    // Appends count named arguments, one per line, which must end exactly at end.
-    private static void AppendNamedArguments(Dasm dasm, ref BlobReader r, int count, int end, StringBuilder out_)
+    /// <summary>Appends count named arguments, one per line, which must end exactly at end.</summary>
+    private static void AppendNamedArguments(Dasm dasm, ref BlobReader r, int count, int end, StringBuilder builder)
     {
         for (int i = 0; i < count; i++)
         {
@@ -487,18 +491,18 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                 throw new BadImageFormatException();
             }
 
-            out_.Append(dasm.KEYWORD((CustomAttributeNamedArgumentKind)r.ReadByte() switch
+            builder.Append(dasm.KEYWORD((CustomAttributeNamedArgumentKind)r.ReadByte() switch
             {
                 CustomAttributeNamedArgumentKind.Field => "field ",
                 CustomAttributeNamedArgumentKind.Property => "property ",
                 _ => throw new BadImageFormatException(),
             }));
             CAType t = ReadEncodedType(ref r);
-            AppendEncodedType(dasm, out_, t);
+            AppendEncodedType(dasm, builder, t);
             string name = ReadString(ref r) ?? throw new BadImageFormatException();
-            out_.Append(" '").Append(dasm.UnquotedProperName(name)).Append("' = ");
-            AppendArgument(dasm, ref r, end, t, out_);
-            out_.Append('\n');
+            builder.Append($" '{dasm.UnquotedProperName(name)}' = ");
+            AppendArgument(dasm, ref r, end, t, builder);
+            builder.Append('\n');
         }
 
         if (r.Offset != end)
@@ -507,9 +511,9 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         }
     }
 
-    // ---------------------------------------------------------------- custom attributes
-
-    // Appends " = {...}" to line (possibly emitting preceding lines); returns false if the blob cannot be shown verbally.
+    /// <summary>
+    /// Appends " = {...}" to line (possibly emitting preceding lines); returns false if the blob cannot be shown verbally.
+    /// </summary>
     private static bool PrettyPrintCustomAttributeBlob(Dasm dasm, EntityHandle ctor, byte[] blob, StringBuilder line)
     {
         byte[]? sig = dasm.GetMethodSig(ctor);
@@ -518,24 +522,24 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
             return false;
         }
 
-        StringBuilder out_ = new();
+        StringBuilder builder = new();
         int numElements;
         try
         {
-            numElements = AppendCustomAttributeValue(dasm, sig, blob, out_);
+            numElements = AppendCustomAttributeValue(dasm, sig, blob, builder);
         }
         catch (BadImageFormatException)
         {
             return false;
         }
 
-        string[] segments = out_.ToString().Split('\n');
+        string[] segments = builder.ToString().Split('\n');
         int init = line.Length;
         if (Dasm.Utf8Length(line) > 80)
         {
             dasm.PrintLine(line);
             line.Clear();
-            line.Append(dasm.Indent).Append("        ");
+            line.Append($"{dasm.Indent}        ");
             init = line.Length;
         }
 
@@ -560,7 +564,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
             dasm.PrintLine(line);
             dasm.PushIndent("  //    ");
             line.Clear();
-            line.Append(dasm.Indent).Append(" = ( ");
+            line.Append($"{dasm.Indent} = ( ");
             dasm.DumpByteArray(line, blob);
             dasm.PopIndent(8);
         }
@@ -568,8 +572,8 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         return true;
     }
 
-    // Appends the constructor arguments and named arguments, one per line; returns their number.
-    private static unsafe int AppendCustomAttributeValue(Dasm dasm, byte[] signature, byte[] blob, StringBuilder out_)
+    /// <summary>Appends the constructor arguments and named arguments, one per line; returns their number.</summary>
+    private static unsafe int AppendCustomAttributeValue(Dasm dasm, byte[] signature, byte[] blob, StringBuilder builder)
     {
         fixed (byte* pSig = signature, pBlob = blob)
         {
@@ -593,26 +597,26 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                 throw new BadImageFormatException();
             }
 
-            out_.Append(" = {");
+            builder.Append(" = {");
             int argsEnd = blob.Length - 2; // the number of named arguments follows
             for (int i = 0; i < numArgs; i++)
             {
-                AppendArgument(dasm, ref r, argsEnd, ReadParameterType(ref sig), out_);
-                out_.Append('\n');
+                AppendArgument(dasm, ref r, argsEnd, ReadParameterType(ref sig), builder);
+                builder.Append('\n');
             }
 
             int numPairs = r.ReadUInt16();
-            AppendNamedArguments(dasm, ref r, numPairs, blob.Length, out_);
+            AppendNamedArguments(dasm, ref r, numPairs, blob.Length, builder);
             return numArgs + numPairs;
         }
     }
 
-    // ---------------------------------------------------------------- permission sets
-
-    // DumpPermissionSetBlob: the binary (".") permission set format, shown as attribute-like name/value pairs.
+    /// <summary>
+    /// DumpPermissionSetBlob: the binary (".") permission set format, shown as attribute-like name/value pairs.
+    /// </summary>
     private static bool DumpPermissionSetBlob(Dasm dasm, StringBuilder line, BlobHandle permissionSet)
     {
-        StringBuilder out_ = new();
+        StringBuilder builder = new();
         try
         {
             BlobReader r = dasm.Metadata.GetBlobReader(permissionSet);
@@ -621,25 +625,25 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                 return false;
             }
 
-            out_.Append(" = {");
+            builder.Append(" = {");
             int nAttrs = r.ReadCompressedInteger();
             for (int iAttr = 0; iAttr < nAttrs; iAttr++)
             {
-                AppendResolvedType(dasm, out_, ReadString(ref r) ?? throw new BadImageFormatException());
-                out_.Append(" = {");
+                AppendResolvedType(dasm, builder, ReadString(ref r) ?? throw new BadImageFormatException());
+                builder.Append(" = {");
                 int l = r.ReadCompressedInteger();
                 if (l > 0)
                 {
                     int end = r.Offset + l;
                     int props = r.ReadCompressedInteger();
-                    AppendNamedArguments(dasm, ref r, props, end, out_);
+                    AppendNamedArguments(dasm, ref r, props, end, builder);
                     if (props > 0)
                     {
-                        out_.Length--; // the last newline
+                        builder.Length--; // the last newline
                     }
                 }
 
-                out_.Append(iAttr == nAttrs - 1 ? "}" : "}, ");
+                builder.Append(iAttr == nAttrs - 1 ? "}" : "}, ");
             }
 
             if (r.RemainingBytes != 0)
@@ -647,14 +651,14 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
                 return false;
             }
 
-            out_.Append('}');
+            builder.Append('}');
         }
         catch (BadImageFormatException)
         {
             return false;
         }
 
-        string sz = out_.ToString();
+        string sz = builder.ToString();
         int prefixLen = line.Length;
         int szptr = prefixLen;
         int pc;

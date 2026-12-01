@@ -8,10 +8,13 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using Internal.TypeSystem;
+using static ILDisassembler.MetadataHelpers;
+using static System.Globalization.CultureInfo;
 
 namespace ILDisassembler;
 
-// /STATS: statistics on the sizes of the parts of the image.
+/// <summary>/STATS: statistics on the sizes of the parts of the image.</summary>
 internal sealed class StatisticsDisassembler : IMetadataDisassembler
 {
     public DisassemblyPhase Phase => DisassemblyPhase.Summary;
@@ -37,7 +40,7 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
         dasm.PrintLine($"// File size            : {fileSize}");
 
         bool pe32 = pe.Magic == PEMagic.PE32;
-        int lfanew = (int)dasm.U32(0x3C);
+        int lfanew = (int)dasm.U32(Dasm.PEHeaderPointerOffset);
         int ntHeadersNoOpt = 4 + 20; // signature + file header
         int size = lfanew + ntHeadersNoOpt + h.CoffHeader.SizeOfOptionalHeader + h.CoffHeader.NumberOfSections * 40;
         int sizeOfHeaders = pe.SizeOfHeaders;
@@ -83,7 +86,7 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
             }
 
             methodBodies++;
-            ReadOnlySpan<byte> b = dasm.SpanAtRva((uint)rva);
+            ReadOnlySpan<byte> b = dasm.BytesAtRva((uint)rva);
             if (b.Length == 0)
             {
                 continue;
@@ -95,13 +98,13 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
             {
                 fatHeaders++;
                 int headerSize = (b[1] >> 4) * 4;
-                int codeSize = (int)Dasm.ReadUInt32(b, 4);
+                int codeSize = (int)ReadUInt32(b, 4);
                 methodHeaderSize += headerSize;
                 methodBodySize += codeSize;
                 if ((b[0] & Dasm.FatFormatMoreSects) != 0)
                 {
                     int sectsBegin = headerSize + codeSize;
-                    int p = (sectsBegin + 3) & ~3;
+                    int p = sectsBegin.AlignUp(Dasm.SectionAlignment);
                     bool more;
                     do
                     {
@@ -110,15 +113,14 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
                         if ((kind & Dasm.SectionFatFormat) != 0)
                         {
                             fatSections++;
-                            p += b[p + 1] | b[p + 2] << 8 | b[p + 3] << 16;
                         }
                         else
                         {
                             smallSections++;
-                            p += b[p + 1];
                         }
 
-                        p = (p + 3) & ~3;
+                        p += Dasm.SectionDataSize(b.Slice(p));
+                        p = p.AlignUp(Dasm.SectionAlignment);
                     }
                     while (more);
 
@@ -333,7 +335,7 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
         }
     }
 
-    // The metadata schema table names.
+    /// <summary>The metadata schema table names.</summary>
     private static readonly string[] s_schemaTableNames =
     [
         "Module", "TypeRef", "TypeDef", "FieldPtr", "Field", "MethodPtr", "Method", "ParamPtr", "Param", "InterfaceImpl",

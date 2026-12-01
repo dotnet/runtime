@@ -5,9 +5,10 @@ using System;
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using static ILDisassembler.MetadataHelpers;
 
 namespace ILDisassembler;
-// The R2R manifest metadata (/R2RNATIVEMETADATA) and raw access to the image.
+/// <summary>The R2R manifest metadata (/R2RNATIVEMETADATA) and raw access to the image.</summary>
 internal sealed partial class Dasm
 {
     private PEMemoryBlock _r2rBlock;
@@ -59,11 +60,14 @@ internal sealed partial class Dasm
 
     internal ImmutableArray<byte> Image => _image.IsDefault ? _image = _pe.GetEntireImage().GetContent() : _image;
 
-    internal ushort U16(int fileOffset) => (ushort)(Image[fileOffset] | Image[fileOffset + 1] << 8);
+    /// <summary>The offset of the file offset of the PE header (e_lfanew) in the DOS header.</summary>
+    internal const int PEHeaderPointerOffset = 0x3C;
 
-    internal uint U32(int fileOffset) => (uint)(Image[fileOffset] | Image[fileOffset + 1] << 8 | Image[fileOffset + 2] << 16 | Image[fileOffset + 3] << 24);
+    internal ushort U16(int fileOffset) => ReadUInt16(Image.AsSpan(), fileOffset);
 
-    // The file offset of the CLR header.
+    internal uint U32(int fileOffset) => ReadUInt32(Image.AsSpan(), fileOffset);
+
+    /// <summary>The file offset of the CLR header.</summary>
     internal int CorHeaderFileOffset()
     {
         DirectoryEntry d = _pe.PEHeaders.PEHeader!.CorHeaderTableDirectory;

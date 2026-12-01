@@ -5,7 +5,9 @@ using System.Reflection.Metadata;
 
 namespace ILDisassembler;
 
-// /TYPELIST: the full list of the types, which preserves their order when the output is reassembled.
+/// <summary>
+/// /TYPELIST: the full list of the types, which preserves their order when the output is reassembled.
+/// </summary>
 internal sealed class TypeListDisassembler : IMetadataDisassembler
 {
     public DisassemblyPhase Phase => DisassemblyPhase.BeforeManifest;

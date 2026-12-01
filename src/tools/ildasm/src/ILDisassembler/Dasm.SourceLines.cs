@@ -7,11 +7,14 @@ using System.IO;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Text;
+using static System.Globalization.CultureInfo;
 
 namespace ILDisassembler;
 
-// /LINENUM: .line directives from the portable PDB (embedded, or found through the CodeView entry or next to the
-// image).
+/// <summary>
+/// /LINENUM: .line directives from the portable PDB (embedded, or found through the CodeView entry or next to the
+/// image).
+/// </summary>
 internal sealed partial class Dasm
 {
     private MetadataReader? _pdb;
@@ -80,9 +83,7 @@ internal sealed partial class Dasm
         string fileName = sp.Document.IsNil ? "" : _pdb!.GetString(_pdb.GetDocument(sp.Document).Name);
         bool newFile = fileName != _wasFileName;
         StringBuilder sb = new();
-        sb.Append(Indent).Append(KEYWORD(".line")).Append(' ')
-            .Append(sp.StartLine).Append(',').Append(sp.EndLine).Append(" : ")
-            .Append(sp.StartColumn).Append(',').Append(sp.EndColumn).Append(' ');
+        sb.Append(InvariantCulture, $"{Indent}{KEYWORD(".line")} {sp.StartLine},{sp.EndLine} : {sp.StartColumn},{sp.EndColumn} ");
         if (newFile)
         {
             _wasFileName = fileName;

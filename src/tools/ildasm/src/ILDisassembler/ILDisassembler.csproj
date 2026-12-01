@@ -10,6 +10,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The generator of OpcodeTable.Generated.cs is a file-based app. -->
+    <Compile Remove="gen/**" />
+    <Compile Include="$(CoreClrProjectRoot)tools/Common/TypeSystem/Common/AlignmentHelper.cs" Link="Common/AlignmentHelper.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="ildasm" />
     <InternalsVisibleTo Include="ILDisassembler.Tests" />
   </ItemGroup>

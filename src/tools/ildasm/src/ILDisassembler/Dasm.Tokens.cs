@@ -2,17 +2,20 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers.Binary;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Text;
+using static ILDisassembler.MetadataHelpers;
+using static System.Globalization.CultureInfo;
 
 namespace ILDisassembler;
 
-// Token pretty printing.
+/// <summary>Token pretty printing.</summary>
 internal sealed partial class Dasm
 {
-    // IsGenericInst: whether a TypeSpec is a (possibly decorated) generic instantiation.
+    /// <summary>IsGenericInst: whether a TypeSpec is a (possibly decorated) generic instantiation.</summary>
     private bool IsGenericInst(EntityHandle h)
     {
         if (h.Kind != HandleKind.TypeSpecification || !IsValid(h))
@@ -38,11 +41,16 @@ internal sealed partial class Dasm
         return false;
     }
 
-    private static bool IsMdPrivateScope(MethodAttributes a) => (a & MethodAttributes.MemberAccessMask) == MethodAttributes.PrivateScope;
+    private static bool IsPrivateScope(MethodAttributes a) => (a & MethodAttributes.MemberAccessMask) == MethodAttributes.PrivateScope;
 
-    private static bool IsFdPrivateScope(FieldAttributes a) => (a & FieldAttributes.FieldAccessMask) == FieldAttributes.PrivateScope;
+    private static bool IsPrivateScope(FieldAttributes a) => (a & FieldAttributes.FieldAccessMask) == FieldAttributes.PrivateScope;
 
-    // Returns the full line (prefix + signature) and, in indent, the byte column just after the opening parenthesis.
+    /// <summary>The name of a privatescope member, which is made unique with its token.</summary>
+    private static string PrivateScopeName(string name, EntityHandle h) => $"{name}$PST{Token(h):X8}";
+
+    /// <summary>
+    /// Returns the full line (prefix + signature) and, in indent, the byte column just after the opening parenthesis.
+    /// </summary>
     private string PrettyPrintMemberRef(string prefix, EntityHandle h, byte[]? instSig, out int indent)
     {
         EntityHandle savedVarOwner = _varOwner;
@@ -74,14 +82,14 @@ internal sealed partial class Dasm
 
         if (!cr.IsNil && cr != s_moduleType)
         {
-            curPos.Append(PrettyPrintClass(cr)).Append("::");
+            curPos.Append($"{PrettyPrintClass(cr)}::");
             if (IsGenericInst(cr))
             {
                 _varOwner = default;
             }
         }
 
-        string namePart = !methodDef.IsNil && IsMdPrivateScope(dwAttrs) ? memberName + "$PST" + X8(Token(methodDef)) : memberName;
+        string namePart = !methodDef.IsNil && IsPrivateScope(dwAttrs) ? PrivateScopeName(memberName, methodDef) : memberName;
         curPos.Append(!methodDef.IsNil ? JUMPPT(ProperName(namePart), methodDef) : ProperName(namePart));
 
         if (instSig is not null)
@@ -107,14 +115,14 @@ internal sealed partial class Dasm
         StringBuilder curPos = new();
         if (!cr.IsNil && cr != s_moduleType)
         {
-            curPos.Append(PrettyPrintClass(cr)).Append("::");
+            curPos.Append($"{PrettyPrintClass(cr)}::");
             if (IsGenericInst(cr))
             {
                 _varOwner = default;
             }
         }
 
-        string namePart = IsMdPrivateScope(dwAttrs) ? memberName + "$PST" + X8(Token(h)) : memberName;
+        string namePart = IsPrivateScope(dwAttrs) ? PrivateScopeName(memberName, h) : memberName;
         curPos.Append(JUMPPT(ProperName(namePart), h));
 
         if (instSig is not null)
@@ -198,7 +206,9 @@ internal sealed partial class Dasm
         SplitSignatureByCommas(line, tail, h, indent);
     }
 
-    // Prints all but the last segment of a long member signature, one parameter per line, leaving the rest in line.
+    /// <summary>
+    /// Prints all but the last segment of a long member signature, one parameter per line, leaving the rest in line.
+    /// </summary>
     private void SplitSignatureByCommas(StringBuilder line, string tail, EntityHandle h, int indent)
     {
         if (indent < Encoding.UTF8.GetByteCount(tail))
@@ -207,52 +217,57 @@ internal sealed partial class Dasm
             int pComma = tail.IndexOf(',', start);
             while (pComma >= 0)
             {
-                int i = 0, j = 0, k = 0, l = 0;
+                // A comma separates two parameters when it is outside of brackets (array bounds), generic arguments,
+                // quoted names and nested parentheses (function pointers): only in the parameter list itself.
+                int brackets = 0;
+                int inQuotes = 0;
+                int parentheses = 0;
+                int genericArguments = 0;
                 string ltn = LTN();
                 string gtn = GTN();
                 for (int pch = 0; pch < pComma; pch++)
                 {
                     char c = tail[pch];
-                    if (c == '\\' && j != 0)
+                    if (c == '\\' && inQuotes != 0)
                     {
                         pch++; // skip the escaped character in a quoted name
                     }
                     else if (c == '\'')
                     {
-                        j = 1 - j;
+                        inQuotes = 1 - inQuotes;
                     }
-                    else if (j == 0)
+                    else if (inQuotes == 0)
                     {
                         if (c == '[')
                         {
-                            i++;
+                            brackets++;
                         }
                         else if (c == ']')
                         {
-                            i--;
+                            brackets--;
                         }
                         else if (c == '(')
                         {
-                            k++;
+                            parentheses++;
                         }
                         else if (c == ')')
                         {
-                            k--;
+                            parentheses--;
                         }
                         else if (string.CompareOrdinal(tail, pch, ltn, 0, ltn.Length) == 0)
                         {
-                            l++;
+                            genericArguments++;
                         }
                         else if (string.CompareOrdinal(tail, pch, gtn, 0, gtn.Length) == 0)
                         {
-                            l--;
+                            genericArguments--;
                         }
                     }
                 }
 
                 pComma++;
-                // The counters are unsigned: a negative parenthesis depth never allows a split.
-                if (i == 0 && j == 0 && k >= 0 && k <= 1 && l == 0)
+                // COMPAT: the counters are unsigned, so a negative parenthesis depth never allows a split.
+                if (brackets == 0 && inQuotes == 0 && parentheses >= 0 && parentheses <= 1 && genericArguments == 0)
                 {
                     PrintLine(tail.Substring(0, pComma));
                     string ind = Indent;
@@ -275,7 +290,9 @@ internal sealed partial class Dasm
         }
     }
 
-    // PrettyPrintToken: appends the formatted token to line (which may emit preceding lines for long signatures).
+    /// <summary>
+    /// PrettyPrintToken: appends the formatted token to line (which may emit preceding lines for long signatures).
+    /// </summary>
     private void PrettyPrintToken(StringBuilder line, EntityHandle h)
     {
         if (!IsValid(h))
@@ -310,10 +327,10 @@ internal sealed partial class Dasm
                 StringBuilder curPos = new();
                 if (cr != s_moduleType && !cr.IsNil)
                 {
-                    curPos.Append(PrettyPrintClass(cr)).Append("::");
+                    curPos.Append($"{PrettyPrintClass(cr)}::");
                 }
 
-                string namePart = IsFdPrivateScope(fd.Attributes) ? memberName + "$PST" + X8(Token(h)) : memberName;
+                string namePart = IsPrivateScope(fd.Attributes) ? PrivateScopeName(memberName, h) : memberName;
                 curPos.Append(JUMPPT(ProperName(namePart), h));
                 string s = PrettyPrintSig(Blob(fd.Signature), curPos.ToString(), line.ToString());
                 line.Clear();
@@ -332,15 +349,14 @@ internal sealed partial class Dasm
         }
     }
 
-    // A user string (ldstr).
+    /// <summary>A user string (ldstr).</summary>
     private void PrettyPrintUserString(StringBuilder line, UserStringHandle h)
     {
         string s = _md.GetUserString(h);
         byte[] bytes = new byte[s.Length * 2];
         for (int i = 0; i < s.Length; i++)
         {
-            bytes[2 * i] = (byte)s[i];
-            bytes[2 * i + 1] = (byte)(s[i] >> 8);
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2 * i), s[i]);
         }
 
         DumpUnicodeString(line, bytes);
@@ -350,7 +366,7 @@ internal sealed partial class Dasm
         }
     }
 
-    // Whether a MemberRef refers to a field (used to pick the 'field' or 'method' keyword).
+    /// <summary>Whether a MemberRef refers to a field (used to pick the 'field' or 'method' keyword).</summary>
     private bool IsFieldMemberRef(MemberReferenceHandle h)
     {
         BlobReader sig = _md.GetBlobReader(_md.GetMemberReference(h).Signature);

@@ -8,17 +8,19 @@ namespace ILDisassembler;
 /// </summary>
 internal enum DisassemblyPhase
 {
-    // In the comment block at the start, in place of the vtable fixup summary. This also runs for an image without a
-    // CLR header, which cannot be disassembled otherwise.
+    /// <summary>
+    /// In the comment block at the start, in place of the vtable fixup summary. This also runs for an image without a
+    /// CLR header, which cannot be disassembled otherwise.
+    /// </summary>
     Headers,
 
-    // In the comment block at the start, after the headers.
+    /// <summary>In the comment block at the start, after the headers.</summary>
     Summary,
 
-    // Before the manifest, unless there is no IL to show or only one item is disassembled.
+    /// <summary>Before the manifest, unless there is no IL to show or only one item is disassembled.</summary>
     BeforeManifest,
 
-    // At the end of the output.
+    /// <summary>At the end of the output.</summary>
     End,
 }
 

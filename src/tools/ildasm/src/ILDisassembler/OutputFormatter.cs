@@ -6,6 +6,18 @@ using System.Text;
 namespace ILDisassembler;
 
 /// <summary>
+/// The delimiters of a comment in the output.
+/// </summary>
+internal enum CommentFormat
+{
+    /// <summary>A comment to the end of the line: <c>// text</c>.</summary>
+    SingleLine,
+
+    /// <summary>A delimited comment: <c>/*text*/</c>.</summary>
+    MultiLine,
+}
+
+/// <summary>
 /// Decorates the disassembly for the output format: plain text, HTML or RTF.
 /// </summary>
 internal interface IOutputFormatter
@@ -24,7 +36,9 @@ internal interface IOutputFormatter
 
     string Error(string s);
 
-    // A definition that references to it can jump to, and such a reference; the token identifies the definition.
+    /// <summary>
+    /// A definition that references to it can jump to, and such a reference; the token identifies the definition.
+    /// </summary>
     string Anchor(string s, int token);
 
     string Jump(string s, int token);
@@ -40,10 +54,10 @@ internal interface IOutputFormatter
 
     string Ampersand { get; }
 
-    // The width past which a method signature is continued on the next line.
+    /// <summary>The width past which a method signature is continued on the next line.</summary>
     int SignatureWrapWidth { get; }
 
-    // What ends a line of output that uses the given line terminator.
+    /// <summary>What ends a line of output that uses the given line terminator.</summary>
     string LineTerminator(string newLine);
 
     // The text that starts and ends the output.
@@ -56,10 +70,10 @@ internal interface IOutputFormatter
 
     string TitlePostfix { get; }
 
-    // Appends a printable character to the comment that shows the text of a byte array.
+    /// <summary>Appends a printable character to the comment that shows the text of a byte array.</summary>
     void AppendCommentChar(StringBuilder sb, char c);
 
-    // Appends a printable character to the comment that shows the text of a .data block.
+    /// <summary>Appends a printable character to the comment that shows the text of a .data block.</summary>
     void AppendDataCommentChar(StringBuilder sb, char c);
 }
 
@@ -168,7 +182,7 @@ internal sealed class HtmlFormatter : IOutputFormatter
         }
     }
 
-    // COMPAT: only '<' and '>' of the text of a .data block are shown.
+    /// <summary>COMPAT: only '&lt;' and '&gt;' of the text of a .data block are shown.</summary>
     public void AppendDataCommentChar(StringBuilder sb, char c)
     {
         switch (c)
@@ -213,7 +227,7 @@ internal sealed class RtfFormatter : IOutputFormatter
 
     public int SignatureWrapWidth => 240;
 
-    // COMPAT: lines that end with "\r\n" are not marked as RTF line breaks.
+    /// <summary>COMPAT: lines that end with "\r\n" are not marked as RTF line breaks.</summary>
     public string LineTerminator(string newLine) => newLine == "\n" ? "\\line\n" : newLine;
 
     public string Prolog(string inputFileName, string newLine)

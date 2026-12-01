@@ -9,24 +9,25 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Runtime.InteropServices;
 using System.Text;
+using static ILDisassembler.MetadataHelpers;
+using static System.Globalization.CultureInfo;
 
 namespace ILDisassembler;
 
-// Signature formatting.
+/// <summary>Signature formatting.</summary>
 internal sealed partial class Dasm
 {
-    // ELEMENT_TYPE_CLASS and ELEMENT_TYPE_VALUETYPE, which SignatureTypeCode folds into TypeHandle.
     private const SignatureTypeCode ClassTypeCode = (SignatureTypeCode)SignatureTypeKind.Class;
     private const SignatureTypeCode ValueTypeTypeCode = (SignatureTypeCode)SignatureTypeKind.ValueType;
 
-    // The kind of a calling convention value read as a compressed integer.
+    /// <summary>The kind of a calling convention value read as a compressed integer.</summary>
     private static SignatureKind KindOf(uint callConv) => (SignatureKind)(callConv & SignatureHeader.CallingConventionOrKindMask);
 
     // The owners used to resolve !n and !!n to generic parameter names.
     private EntityHandle _varOwner;
     private EntityHandle _mvarOwner;
 
-    // Names and attributes of the parameters (or locals) printed with a signature.
+    /// <summary>Names and attributes of the parameters (or locals) printed with a signature.</summary>
     internal struct ParamDescriptor
     {
         public string? Name;
@@ -34,7 +35,9 @@ internal sealed partial class Dasm
         public ParameterHandle Param;
     }
 
-    // Labels of instruction offsets: either a "<prefix>_<n>" name generator or an explicit name table.
+    /// <summary>
+    /// Labels of instruction offsets: either a "&lt;prefix&gt;_&lt;n&gt;" name generator or an explicit name table.
+    /// </summary>
     internal sealed class SigLabel
     {
         public string Prefix = "";
@@ -42,7 +45,9 @@ internal sealed partial class Dasm
         public ParamDescriptor[]? Names;
     }
 
-    // PrettyPrintSig: returns the formatted signature appended to 'prefix'; name==null means a local var sig.
+    /// <summary>
+    /// PrettyPrintSig: returns the formatted signature appended to 'prefix'; name==null means a local var sig.
+    /// </summary>
     private string PrettyPrintSig(byte[] sig, string? name, string prefix = "", SigLabel? label = null, bool printTyArity = false)
     {
         StringBuilder sb = new(prefix);
@@ -60,7 +65,7 @@ internal sealed partial class Dasm
         return sb.ToString();
     }
 
-    private void PrettyPrintSignature(byte[] sig, ref int p, int typeLen, string? name, StringBuilder out_, SigLabel? label, bool printTyArity)
+    private void PrettyPrintSignature(byte[] sig, ref int p, int typeLen, string? name, StringBuilder builder, SigLabel? label, bool printTyArity)
     {
         uint numArgs;
         uint numTyArgs = 0;
@@ -84,10 +89,10 @@ internal sealed partial class Dasm
 
             if (header.Kind == SignatureKind.Field)
             {
-                PrettyPrintType(sig, ref p, out_);
+                PrettyPrintType(sig, ref p, builder);
                 if (name.Length != 0)
                 {
-                    out_.Append(' ').Append(name);
+                    builder.Append($" {name}");
                 }
 
                 return;
@@ -95,12 +100,12 @@ internal sealed partial class Dasm
 
             if (header.HasExplicitThis)
             {
-                out_.Append(KEYWORD("explicit "));
+                builder.Append(KEYWORD("explicit "));
             }
 
             if (header.IsInstance)
             {
-                out_.Append(KEYWORD("instance "));
+                builder.Append(KEYWORD("instance "));
             }
 
             if (header.Kind == SignatureKind.MethodSpecification)
@@ -123,7 +128,7 @@ internal sealed partial class Dasm
                     SignatureCallingConvention.Unmanaged => "unmanaged ",
                     _ => null,
                 };
-                out_.Append(KEYWORD(cc ?? $"callconv({(int)callConv}) "));
+                builder.Append(KEYWORD(cc ?? $"callconv({(int)callConv}) "));
             }
 
             if (header.IsGeneric)
@@ -137,23 +142,23 @@ internal sealed partial class Dasm
                 // return type
                 if (argNames is not null)
                 {
-                    out_.Append(DumpParamAttr(argNames[ixArg + (int)numArgs].Attr));
+                    builder.Append(DumpParamAttr(argNames[ixArg + (int)numArgs].Attr));
                 }
 
-                PrettyPrintType(sig, ref p, out_);
+                PrettyPrintType(sig, ref p, builder);
                 if (argNames is not null)
                 {
-                    out_.Append(' ').Append(DumpMarshaling(argNames[ixArg + (int)numArgs].Param));
+                    builder.Append($" {DumpMarshaling(argNames[ixArg + (int)numArgs].Param)}");
                 }
 
                 if (name.Length != 0)
                 {
-                    out_.Append(' ').Append(name);
+                    builder.Append($" {name}");
                 }
 
                 if (numTyArgs != 0 && printTyArity)
                 {
-                    out_.Append(LTN()).Append('[').Append(numTyArgs.ToString(CultureInfo.InvariantCulture)).Append(']').Append(GTN());
+                    builder.Append(InvariantCulture, $"{LTN()}[{numTyArgs}]{GTN()}");
                 }
             }
         }
@@ -163,7 +168,7 @@ internal sealed partial class Dasm
             numArgs = UncompressData(sig, ref p);
         }
 
-        out_.Append(openpar);
+        builder.Append(openpar);
 
         bool needComma = false;
         while (p < typeEnd)
@@ -174,10 +179,10 @@ internal sealed partial class Dasm
                 {
                     if (needComma)
                     {
-                        out_.Append(',');
+                        builder.Append(',');
                     }
 
-                    out_.Append("...");
+                    builder.Append("...");
                     p++;
                 }
                 else
@@ -189,25 +194,25 @@ internal sealed partial class Dasm
 
                     if (needComma)
                     {
-                        out_.Append(',');
+                        builder.Append(',');
                     }
 
                     if (argNames is not null)
                     {
-                        out_.Append(DumpParamAttr(argNames[ixArg].Attr));
+                        builder.Append(DumpParamAttr(argNames[ixArg].Attr));
                     }
 
-                    PrettyPrintType(sig, ref p, out_);
+                    PrettyPrintType(sig, ref p, builder);
                     if (label is not null)
                     {
                         if (argNames is not null)
                         {
-                            out_.Append(' ').Append(DumpMarshaling(argNames[ixArg].Param)).Append(ProperName(argNames[ixArg].Name ?? ""));
+                            builder.Append($" {DumpMarshaling(argNames[ixArg].Param)}{ProperName(argNames[ixArg].Name ?? "")}");
                             ixArg++;
                         }
                         else
                         {
-                            out_.Append(' ').Append(labelPrefix).Append('_').Append(ixArg++.ToString(CultureInfo.InvariantCulture));
+                            builder.Append(InvariantCulture, $" {labelPrefix}_{ixArg++}");
                         }
                     }
 
@@ -231,24 +236,24 @@ internal sealed partial class Dasm
 
                 if (needComma)
                 {
-                    out_.Append(',');
+                    builder.Append(',');
                 }
 
                 if (argNames is not null)
                 {
-                    out_.Append('[').Append(((int)argNames[ixArg].Attr).ToString(CultureInfo.InvariantCulture)).Append("] ");
+                    builder.Append(InvariantCulture, $"[{((int)argNames[ixArg].Attr)}] ");
                 }
 
-                PrettyPrintType(sig, ref p, out_);
+                PrettyPrintType(sig, ref p, builder);
                 if (label is not null)
                 {
                     if (argNames is not null)
                     {
-                        out_.Append(' ').Append(ProperLocalName(argNames[ixArg++].Name ?? ""));
+                        builder.Append($" {ProperLocalName(argNames[ixArg++].Name ?? "")}");
                     }
                     else
                     {
-                        out_.Append(' ').Append(labelPrefix).Append('_').Append(ixArg++.ToString(CultureInfo.InvariantCulture));
+                        builder.Append(InvariantCulture, $" {labelPrefix}_{ixArg++}");
                     }
                 }
 
@@ -260,13 +265,13 @@ internal sealed partial class Dasm
 
         if (numArgs > 0)
         {
-            out_.Append(ERRORMSG(" [SIGNATURE ENDED PREMATURELY]"));
+            builder.Append(ERRORMSG(" [SIGNATURE ENDED PREMATURELY]"));
         }
 
-        out_.Append(closepar);
+        builder.Append(closepar);
     }
 
-    private void PrettyPrintType(byte[] sig, ref int p, StringBuilder out_)
+    private void PrettyPrintType(byte[] sig, ref int p, StringBuilder builder)
     {
         StringBuilder appendix = new();
         bool reiterate;
@@ -298,7 +303,7 @@ internal sealed partial class Dasm
             };
             if (str is not null)
             {
-                out_.Append(KEYWORD(str));
+                builder.Append(KEYWORD(str));
                 continue;
             }
 
@@ -307,16 +312,16 @@ internal sealed partial class Dasm
                 case ValueTypeTypeCode:
                 case ClassTypeCode:
                 {
-                    out_.Append(KEYWORD(typ == ValueTypeTypeCode ? "valuetype " : "class "));
+                    builder.Append(KEYWORD(typ == ValueTypeTypeCode ? "valuetype " : "class "));
                     int tk = UncompressToken(sig, ref p);
                     // A nil row.
                     if ((tk & 0xFFFFFF) == 0)
                     {
-                        out_.Append("[ERROR! NIL TOKEN]");
+                        builder.Append("[ERROR! NIL TOKEN]");
                     }
                     else
                     {
-                        PrettyPrintSigClass(out_, tk);
+                        PrettyPrintSigClass(builder, tk);
                     }
 
                     break;
@@ -329,11 +334,11 @@ internal sealed partial class Dasm
 
                 case SignatureTypeCode.Array:
                 {
-                    PrettyPrintType(sig, ref p, out_);
+                    PrettyPrintType(sig, ref p, builder);
                     uint rank = UncompressData(sig, ref p);
                     if (rank == 0)
                     {
-                        out_.Append(ERRORMSG("[BAD: RANK == 0!]"));
+                        builder.Append(ERRORMSG("[BAD: RANK == 0!]"));
                     }
                     else
                     {
@@ -359,10 +364,10 @@ internal sealed partial class Dasm
                             }
                         }
 
-                        out_.Append('[');
+                        builder.Append('[');
                         if (rank == 1 && numSizes == 0 && numLowBounds == 0)
                         {
-                            out_.Append("...");
+                            builder.Append("...");
                         }
                         else
                         {
@@ -370,26 +375,26 @@ internal sealed partial class Dasm
                             {
                                 if (lowerBounds[i] == 0 && i < numSizes)
                                 {
-                                    out_.Append(sizes[i].ToString(CultureInfo.InvariantCulture));
+                                    builder.Append(sizes[i].ToString(CultureInfo.InvariantCulture));
                                 }
                                 else if (i < numLowBounds)
                                 {
-                                    out_.Append(lowerBounds[i].ToString(CultureInfo.InvariantCulture));
-                                    out_.Append("...");
+                                    builder.Append(lowerBounds[i].ToString(CultureInfo.InvariantCulture));
+                                    builder.Append("...");
                                     if (i < numSizes)
                                     {
-                                        out_.Append((lowerBounds[i] + sizes[i] - 1).ToString(CultureInfo.InvariantCulture));
+                                        builder.Append((lowerBounds[i] + sizes[i] - 1).ToString(CultureInfo.InvariantCulture));
                                     }
                                 }
 
                                 if (i < rank - 1)
                                 {
-                                    out_.Append(',');
+                                    builder.Append(',');
                                 }
                             }
                         }
 
-                        out_.Append(']');
+                        builder.Append(']');
                     }
 
                     break;
@@ -397,11 +402,11 @@ internal sealed partial class Dasm
 
                 case SignatureTypeCode.GenericTypeParameter:
                 {
-                    out_.Append('!');
+                    builder.Append('!');
                     int n = (int)UncompressData(sig, ref p);
-                    if (!PrettyPrintGP(_varOwner, out_, n))
+                    if (!PrettyPrintGP(_varOwner, builder, n))
                     {
-                        out_.Append(n.ToString(CultureInfo.InvariantCulture));
+                        builder.Append(n.ToString(CultureInfo.InvariantCulture));
                     }
 
                     break;
@@ -409,39 +414,39 @@ internal sealed partial class Dasm
 
                 case SignatureTypeCode.GenericMethodParameter:
                 {
-                    out_.Append("!!");
+                    builder.Append("!!");
                     int n = (int)UncompressData(sig, ref p);
-                    if (!PrettyPrintGP(_mvarOwner, out_, n))
+                    if (!PrettyPrintGP(_mvarOwner, builder, n))
                     {
-                        out_.Append(n.ToString(CultureInfo.InvariantCulture));
+                        builder.Append(n.ToString(CultureInfo.InvariantCulture));
                     }
 
                     break;
                 }
 
                 case SignatureTypeCode.FunctionPointer:
-                    out_.Append(KEYWORD("method "));
-                    PrettyPrintSignature(sig, ref p, 0x7FFF, "*", out_, null, false);
+                    builder.Append(KEYWORD("method "));
+                    PrettyPrintSignature(sig, ref p, 0x7FFF, "*", builder, null, false);
                     break;
 
                 case SignatureTypeCode.GenericTypeInstance:
                 {
-                    PrettyPrintType(sig, ref p, out_);
-                    out_.Append(LTN());
+                    PrettyPrintType(sig, ref p, builder);
+                    builder.Append(LTN());
                     uint numArgs = UncompressData(sig, ref p);
                     bool needComma = false;
                     while (numArgs-- > 0)
                     {
                         if (needComma)
                         {
-                            out_.Append(',');
+                            builder.Append(',');
                         }
 
-                        PrettyPrintType(sig, ref p, out_);
+                        PrettyPrintType(sig, ref p, builder);
                         needComma = true;
                     }
 
-                    out_.Append(GTN());
+                    builder.Append(GTN());
                     break;
                 }
 
@@ -476,7 +481,7 @@ internal sealed partial class Dasm
                 default:
                     if (typ != SignatureTypeCode.Invalid)
                     {
-                        out_.Append(ERRORMSG($"/* UNKNOWN TYPE (0x{(byte)typ:X})*/"));
+                        builder.Append(ERRORMSG($"/* UNKNOWN TYPE (0x{(byte)typ:X})*/"));
                     }
 
                     break;
@@ -484,7 +489,7 @@ internal sealed partial class Dasm
         }
         while (reiterate);
 
-        out_.Append(appendix);
+        builder.Append(appendix);
     }
 
     internal string PrettyPrintClass(EntityHandle h)
@@ -494,30 +499,32 @@ internal sealed partial class Dasm
         return sb.ToString();
     }
 
-    // A TypeDefOrRefOrSpecEncoded token read from a signature, which may not refer to an existing row.
-    private void PrettyPrintSigClass(StringBuilder out_, int tk)
+    /// <summary>
+    /// A TypeDefOrRefOrSpecEncoded token read from a signature, which may not refer to an existing row.
+    /// </summary>
+    private void PrettyPrintSigClass(StringBuilder builder, int tk)
     {
         if (TryGetHandle(tk, out EntityHandle h))
         {
-            PrettyPrintClass(out_, h);
+            PrettyPrintClass(builder, h);
         }
         else
         {
-            out_.Append(ERRORMSG($" [ERROR: INVALID TOKEN 0x{tk:X8}] "));
+            builder.Append(ERRORMSG($" [ERROR: INVALID TOKEN 0x{tk:X8}] "));
         }
     }
 
-    internal void PrettyPrintClass(StringBuilder out_, EntityHandle h)
+    internal void PrettyPrintClass(StringBuilder builder, EntityHandle h)
     {
         if (h.IsNil && h.Kind == HandleKind.ModuleDefinition)
         {
-            out_.Append("[*]");
+            builder.Append("[*]");
             return;
         }
 
         if (!IsValid(h) && h.Kind != HandleKind.ModuleDefinition)
         {
-            out_.Append(ERRORMSG($" [ERROR: INVALID TOKEN 0x{MetadataTokens.GetToken(h):X8}] "));
+            builder.Append(ERRORMSG($" [ERROR: INVALID TOKEN 0x{MetadataTokens.GetToken(h):X8}] "));
             return;
         }
 
@@ -545,31 +552,31 @@ internal sealed partial class Dasm
                 name = MakeNameIfNone(name, h);
                 if (encloser.Kind == HandleKind.ModuleDefinition || !encloser.IsNil)
                 {
-                    PrettyPrintClass(out_, encloser);
+                    PrettyPrintClass(builder, encloser);
                     if (encloser.Kind is HandleKind.TypeReference or HandleKind.TypeDefinition)
                     {
-                        out_.Append('/');
+                        builder.Append('/');
                     }
                 }
 
                 if (h.Kind == HandleKind.TypeDefinition)
                 {
                     string fn = ns.Length != 0 ? ProperName(ns) + "." + ProperName(name) : ProperName(name);
-                    out_.Append(JUMPPT(fn, h));
+                    builder.Append(JUMPPT(fn, h));
                 }
                 else
                 {
                     if (ns.Length != 0)
                     {
-                        out_.Append(ProperName(ns)).Append('.');
+                        builder.Append($"{ProperName(ns)}.");
                     }
 
-                    out_.Append(ProperName(name));
+                    builder.Append(ProperName(name));
                 }
 
                 if (_options.ShowTokens)
                 {
-                    out_.Append(COMMENT($"/*{Token(h):X8}*/"));
+                    builder.Append(COMMENT($"{Token(h):X8}", CommentFormat.MultiLine));
                 }
 
                 break;
@@ -582,13 +589,13 @@ internal sealed partial class Dasm
                 name ??= Str(_md.GetAssemblyReference((AssemblyReferenceHandle)h).Name);
                 if (name.Length != 0)
                 {
-                    out_.Append('[').Append(JUMPPT(ProperName(name), h));
+                    builder.Append($"[{JUMPPT(ProperName(name), h)}");
                     if (_options.ShowTokens)
                     {
-                        out_.Append(COMMENT($"/*{Token(h):X8}*/"));
+                        builder.Append(COMMENT($"{Token(h):X8}", CommentFormat.MultiLine));
                     }
 
-                    out_.Append(']');
+                    builder.Append(']');
                 }
 
                 break;
@@ -599,13 +606,13 @@ internal sealed partial class Dasm
                 string name = Str(_md.GetAssemblyDefinition().Name);
                 if (name.Length != 0)
                 {
-                    out_.Append('[').Append(JUMPPT(ProperName(name), h));
+                    builder.Append($"[{JUMPPT(ProperName(name), h)}");
                     if (_options.ShowTokens)
                     {
-                        out_.Append(COMMENT($"/* {Token(h):X8} */"));
+                        builder.Append(COMMENT($"/* {Token(h):X8} */"));
                     }
 
-                    out_.Append(']');
+                    builder.Append(']');
                 }
 
                 break;
@@ -616,13 +623,13 @@ internal sealed partial class Dasm
                 string name = Str(_md.GetModuleReference((ModuleReferenceHandle)h).Name);
                 if (name.Length != 0)
                 {
-                    out_.Append('[').Append(KEYWORD(".module ")).Append(JUMPPT(ProperName(name), h));
+                    builder.Append($"[{KEYWORD(".module ")}{JUMPPT(ProperName(name), h)}");
                     if (_options.ShowTokens)
                     {
-                        out_.Append(COMMENT($"/*{Token(h):X8}*/"));
+                        builder.Append(COMMENT($"{Token(h):X8}", CommentFormat.MultiLine));
                     }
 
-                    out_.Append(']');
+                    builder.Append(']');
                 }
 
                 break;
@@ -632,10 +639,10 @@ internal sealed partial class Dasm
             {
                 byte[] sig = Blob(_md.GetTypeSpecification((TypeSpecificationHandle)h).Signature);
                 int p = 0;
-                PrettyPrintType(sig, ref p, out_);
+                PrettyPrintType(sig, ref p, builder);
                 if (_options.ShowTokens)
                 {
-                    out_.Append(COMMENT($"/*{Token(h):X8}*/"));
+                    builder.Append(COMMENT($"{Token(h):X8}", CommentFormat.MultiLine));
                 }
 
                 break;
@@ -645,13 +652,15 @@ internal sealed partial class Dasm
                 break;
 
             default:
-                out_.Append(ERRORMSG($" [ERROR: INVALID TOKEN TYPE 0x{Token(h):X8}] "));
+                builder.Append(ERRORMSG($" [ERROR: INVALID TOKEN TYPE 0x{Token(h):X8}] "));
                 break;
         }
     }
 
-    // PrettyPrintGP: prints the name of generic parameter n of owner, unless the name is missing or ambiguous.
-    private bool PrettyPrintGP(EntityHandle owner, StringBuilder out_, int n)
+    /// <summary>
+    /// PrettyPrintGP: prints the name of generic parameter n of owner, unless the name is missing or ambiguous.
+    /// </summary>
+    private bool PrettyPrintGP(EntityHandle owner, StringBuilder builder, int n)
     {
         if (owner.Kind is not (HandleKind.TypeDefinition or HandleKind.MethodDefinition) || !IsValid(owner))
         {
@@ -692,11 +701,9 @@ internal sealed partial class Dasm
             }
         }
 
-        out_.Append(ProperName(names[nx]));
+        builder.Append(ProperName(names[nx]));
         return true;
     }
-
-    // ---------------------------------------------------------------- param attributes and marshaling
 
     private string DumpParamAttr(ParameterAttributes attr)
     {
@@ -724,97 +731,48 @@ internal sealed partial class Dasm
         return sb.ToString();
     }
 
-    // The native types of marshaling descriptors (CorNativeType). System.Runtime.InteropServices.UnmanagedType has most
-    // of them, but not all (and some are obsolete there).
-    private enum NativeType : uint
+#pragma warning disable CS0618 // Some marshaling types are obsolete, but marshaling descriptors still use them.
+    private static string? SimpleNativeType(UnmanagedType t) => t switch
     {
-        End = 0x00,
-        Void = 0x01,
-        Boolean = 0x02,
-        I1 = 0x03,
-        U1 = 0x04,
-        I2 = 0x05,
-        U2 = 0x06,
-        I4 = 0x07,
-        U4 = 0x08,
-        I8 = 0x09,
-        U8 = 0x0a,
-        R4 = 0x0b,
-        R8 = 0x0c,
-        SysChar = 0x0d,
-        Variant = 0x0e,
-        Currency = 0x0f,
-        Ptr = 0x10,
-        Decimal = 0x11,
-        Date = 0x12,
-        BStr = 0x13,
-        LPStr = 0x14,
-        LPWStr = 0x15,
-        LPTStr = 0x16,
-        FixedSysString = 0x17,
-        ObjectRef = 0x18,
-        IUnknown = 0x19,
-        IDispatch = 0x1a,
-        Struct = 0x1b,
-        Interface = 0x1c,
-        SafeArray = 0x1d,
-        FixedArray = 0x1e,
-        Int = 0x1f,
-        UInt = 0x20,
-        NestedStruct = 0x21,
-        ByValStr = 0x22,
-        AnsiBStr = 0x23,
-        TBStr = 0x24,
-        VariantBool = 0x25,
-        Func = 0x26,
-        AsAny = 0x28,
-        Array = 0x2a,
-        LPStruct = 0x2b,
-        CustomMarshaler = 0x2c,
-        Error = 0x2d,
-        Max = 0x50,
-    }
-
-    private static string? SimpleNativeType(NativeType t) => t switch
-    {
-        NativeType.Void => " void",
-        NativeType.Boolean => " bool",
-        NativeType.I1 => " int8",
-        NativeType.U1 => " unsigned int8",
-        NativeType.I2 => " int16",
-        NativeType.U2 => " unsigned int16",
-        NativeType.I4 => " int32",
-        NativeType.U4 => " unsigned int32",
-        NativeType.I8 => " int64",
-        NativeType.U8 => " unsigned int64",
-        NativeType.R4 => " float32",
-        NativeType.R8 => " float64",
-        NativeType.SysChar => " syschar",
-        NativeType.Variant => " variant",
-        NativeType.Currency => " currency",
-        NativeType.Decimal => " decimal",
-        NativeType.Date => " date",
-        NativeType.BStr => " bstr",
-        NativeType.LPStr => " lpstr",
-        NativeType.LPWStr => " lpwstr",
-        NativeType.LPTStr => " lptstr",
-        NativeType.ObjectRef => " objectref",
-        NativeType.Struct => " struct",
-        NativeType.Error => " error",
-        NativeType.Int => " int",
-        NativeType.UInt => " uint",
-        NativeType.NestedStruct => " nested struct",
-        NativeType.ByValStr => " byvalstr",
-        NativeType.AnsiBStr => " ansi bstr",
-        NativeType.TBStr => " tbstr",
-        NativeType.VariantBool => " variant bool",
-        NativeType.Func => " method",
-        NativeType.AsAny => " as any",
-        NativeType.LPStruct => " lpstruct",
+        UnmanagedType.Bool => " bool",
+        UnmanagedType.I1 => " int8",
+        UnmanagedType.U1 => " unsigned int8",
+        UnmanagedType.I2 => " int16",
+        UnmanagedType.U2 => " unsigned int16",
+        UnmanagedType.I4 => " int32",
+        UnmanagedType.U4 => " unsigned int32",
+        UnmanagedType.I8 => " int64",
+        UnmanagedType.U8 => " unsigned int64",
+        UnmanagedType.R4 => " float32",
+        UnmanagedType.R8 => " float64",
+        UnmanagedType.Currency => " currency",
+        UnmanagedType.BStr => " bstr",
+        UnmanagedType.LPStr => " lpstr",
+        UnmanagedType.LPWStr => " lpwstr",
+        UnmanagedType.LPTStr => " lptstr",
+        UnmanagedType.Struct => " struct",
+        UnmanagedType.Error => " error",
+        UnmanagedType.SysInt => " int",
+        UnmanagedType.SysUInt => " uint",
+        UnmanagedType.VBByRefStr => " byvalstr",
+        UnmanagedType.AnsiBStr => " ansi bstr",
+        UnmanagedType.TBStr => " tbstr",
+        UnmanagedType.VariantBool => " variant bool",
+        UnmanagedType.FunctionPtr => " method",
+        UnmanagedType.AsAny => " as any",
+        UnmanagedType.LPStruct => " lpstruct",
         // The types with arguments, handled by FormatMarshaling.
-        NativeType.Ptr or NativeType.SafeArray or NativeType.Array or NativeType.FixedSysString or NativeType.FixedArray
-            or NativeType.Interface or NativeType.IUnknown or NativeType.IDispatch or NativeType.CustomMarshaler
-            or NativeType.End or NativeType.Max => "",
+        UnmanagedType.SafeArray or UnmanagedType.LPArray or UnmanagedType.ByValTStr or UnmanagedType.ByValArray
+            or UnmanagedType.Interface or UnmanagedType.IUnknown or UnmanagedType.IDispatch or UnmanagedType.CustomMarshaler => "",
+        // The native types that UnmanagedType does not define.
+        _ when t == UnmanagedType.Void => " void",
+        _ when t == UnmanagedType.SysChar => " syschar",
+        _ when t == UnmanagedType.Variant => " variant",
+        _ when t == UnmanagedType.Decimal => " decimal",
+        _ when t == UnmanagedType.Date => " date",
+        _ when t == UnmanagedType.ObjectRef => " objectref",
+        _ when t == UnmanagedType.NestedStruct => " nested struct",
+        _ when t == UnmanagedType.Ptr || t == UnmanagedType.End || t == UnmanagedType.Max => "",
         _ => null,
     };
 
@@ -864,11 +822,9 @@ internal sealed partial class Dasm
         _ => null,
     };
 
-    private sealed class MarshalFormatException : Exception
-    {
-    }
-
-    // DumpMarshaling: " marshal(...) " for the field or parameter, or "" if it has no marshaling info.
+    /// <summary>
+    /// DumpMarshaling: " marshal(...) " for the field or parameter, or "" if it has no marshaling info.
+    /// </summary>
     private string DumpMarshaling(EntityHandle h)
     {
         byte[]? blob = GetMarshalBlob(h);
@@ -881,13 +837,13 @@ internal sealed partial class Dasm
         {
             return FormatMarshaling(blob);
         }
-        catch (Exception e) when (e is MarshalFormatException or IndexOutOfRangeException)
+        catch (Exception e) when (e is MarshalDirectiveException or IndexOutOfRangeException or ArgumentOutOfRangeException)
         {
             StringBuilder sb = new();
-            sb.Append(' ').Append(KEYWORD("marshal")).Append("({");
+            sb.Append($" {KEYWORD("marshal")}({{");
             foreach (byte b in blob)
             {
-                sb.Append(' ').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+                sb.Append($" {b:X2}");
             }
 
             sb.Append(" }) ");
@@ -903,14 +859,14 @@ internal sealed partial class Dasm
         bool addAsterisk = false;
         bool addBrackets = false;
         StringBuilder buf = new();
-        buf.Append(' ').Append(KEYWORD("marshal")).Append('(');
+        buf.Append($" {KEYWORD("marshal")}(");
 
         uint Uncompress()
         {
             uint v = UncompressData(sig, ref cur);
             if (v == 0xFFFFFFFF)
             {
-                throw new MarshalFormatException();
+                throw new MarshalDirectiveException();
             }
 
             return v;
@@ -919,7 +875,7 @@ internal sealed partial class Dasm
         string SimpleType(out uint data)
         {
             data = Uncompress();
-            return SimpleNativeType((NativeType)data) ?? throw new MarshalFormatException();
+            return SimpleNativeType((UnmanagedType)data) ?? throw new MarshalDirectiveException();
         }
 
         string ReadString()
@@ -959,7 +915,7 @@ internal sealed partial class Dasm
 
             if (sizeParam != 0xFFFFFFFF)
             {
-                buf.Append(" + ").Append(((int)sizeParam).ToString(CultureInfo.InvariantCulture));
+                buf.Append(InvariantCulture, $" + {(int)sizeParam}");
             }
 
             buf.Append(']');
@@ -967,17 +923,18 @@ internal sealed partial class Dasm
 
         while (cur < cb)
         {
-            ulData = (uint)NativeType.Max;
+            ulData = (uint)UnmanagedType.Max;
             string sz = SimpleType(out ulData);
             if (sz.Length == 0)
             {
-                switch ((NativeType)ulData)
+                UnmanagedType nativeType = (UnmanagedType)ulData;
+                switch (nativeType)
                 {
-                    case NativeType.Ptr:
+                    case var _ when nativeType == UnmanagedType.Ptr:
                         addAsterisk = true;
                         break;
 
-                    case NativeType.SafeArray:
+                    case UnmanagedType.SafeArray:
                     {
                         buf.Append(KEYWORD(" safearray"));
                         ulData = (uint)VarEnum.VT_EMPTY;
@@ -986,7 +943,7 @@ internal sealed partial class Dasm
                             ulData = Uncompress();
                         }
 
-                        string vt = VariantTypeName((VarEnum)(ulData & 0x0FFF)) ?? throw new MarshalFormatException();
+                        string vt = VariantTypeName((VarEnum)(ulData & 0x0FFF)) ?? throw new MarshalDirectiveException();
                         buf.Append(KEYWORD(vt));
                         string suffix = (VarEnum)(ulData & 0xF000) switch
                         {
@@ -1005,19 +962,19 @@ internal sealed partial class Dasm
                             string udt = ReadString();
                             if (udt.Length != 0)
                             {
-                                buf.Append(", \"").Append(UnquotedProperName(udt)).Append('"');
+                                buf.Append($", \"{UnquotedProperName(udt)}\"");
                             }
                         }
 
                         break;
                     }
 
-                    case NativeType.Array:
+                    case UnmanagedType.LPArray:
                         addBrackets = true;
                         break;
 
-                    case NativeType.FixedSysString:
-                        buf.Append(KEYWORD(" fixed sysstring")).Append(" [");
+                    case UnmanagedType.ByValTStr:
+                        buf.Append($"{KEYWORD(" fixed sysstring")} [");
                         if (cur < cb)
                         {
                             ulData = Uncompress();
@@ -1027,8 +984,8 @@ internal sealed partial class Dasm
                         buf.Append(']');
                         break;
 
-                    case NativeType.FixedArray:
-                        buf.Append(KEYWORD(" fixed array")).Append(" [");
+                    case UnmanagedType.ByValArray:
+                        buf.Append($"{KEYWORD(" fixed array")} [");
                         if (cur < cb)
                         {
                             ulData = Uncompress();
@@ -1043,61 +1000,61 @@ internal sealed partial class Dasm
 
                         break;
 
-                    case NativeType.Interface:
-                    case NativeType.IUnknown:
-                    case NativeType.IDispatch:
-                        buf.Append(KEYWORD((NativeType)ulData switch
+                    case UnmanagedType.Interface:
+                    case UnmanagedType.IUnknown:
+                    case UnmanagedType.IDispatch:
+                        buf.Append(KEYWORD(nativeType switch
                         {
-                            NativeType.Interface => " interface",
-                            NativeType.IUnknown => " iunknown",
+                            UnmanagedType.Interface => " interface",
+                            UnmanagedType.IUnknown => " iunknown",
                             _ => " idispatch",
                         }));
                         sz = " ";
                         if (cur < cb)
                         {
                             ulData = Uncompress();
-                            buf.Append('(').Append(KEYWORD("iidparam")).Append(" = ").Append(((int)ulData).ToString(CultureInfo.InvariantCulture)).Append(')');
+                            buf.Append(InvariantCulture, $"({KEYWORD("iidparam")} = {((int)ulData)})");
                         }
 
                         break;
 
-                    case NativeType.CustomMarshaler:
+                    case UnmanagedType.CustomMarshaler:
                     {
-                        buf.Append(KEYWORD(" custom")).Append(" (");
+                        buf.Append($"{KEYWORD(" custom")} (");
                         string guid = ReadString();
                         bool fourStrings = guid.Length != 0;
                         if (fourStrings)
                         {
-                            buf.Append('"').Append(UnquotedProperName(guid)).Append("\",");
+                            buf.Append($"\"{UnquotedProperName(guid)}\",");
                         }
 
                         if (cur >= cb)
                         {
-                            throw new MarshalFormatException();
+                            throw new MarshalDirectiveException();
                         }
 
                         string nativeName = ReadString();
                         if (fourStrings)
                         {
-                            buf.Append('"').Append(nativeName.Length != 0 ? UnquotedProperName(nativeName) : "").Append("\",");
+                            buf.Append($"\"{(nativeName.Length != 0 ? UnquotedProperName(nativeName) : "")}\",");
                         }
 
                         if (cur >= cb)
                         {
-                            throw new MarshalFormatException();
+                            throw new MarshalDirectiveException();
                         }
 
                         string marshaler = ReadString();
-                        buf.Append('"').Append(marshaler.Length != 0 ? UnquotedProperName(marshaler) : "").Append("\",");
+                        buf.Append($"\"{(marshaler.Length != 0 ? UnquotedProperName(marshaler) : "")}\",");
                         if (cur >= cb)
                         {
-                            throw new MarshalFormatException();
+                            throw new MarshalDirectiveException();
                         }
 
                         int cookieLen = (int)GetLength(sig, ref cur);
                         if (cur + cookieLen > cb)
                         {
-                            throw new MarshalFormatException();
+                            throw new MarshalDirectiveException();
                         }
 
                         buf.Append('"');
@@ -1136,7 +1093,7 @@ internal sealed partial class Dasm
                 }
             }
 
-            if (ulData >= (uint)NativeType.Max)
+            if (ulData >= (uint)UnmanagedType.Max)
             {
                 break;
             }
@@ -1156,7 +1113,12 @@ internal sealed partial class Dasm
         return buf.ToString();
     }
 
-    // GetLength: the compressed length prefix of a marshaling string; 0 bytes consumed on an invalid prefix.
+#pragma warning restore CS0618
+
+    /// <summary>
+    /// The compressed length prefix of a marshaling string, and advances past it; nothing is read at the end of the
+    /// descriptor or from an invalid prefix, whose length is 0.
+    /// </summary>
     private static uint GetLength(byte[] b, ref int p)
     {
         if (p >= b.Length)
@@ -1164,27 +1126,7 @@ internal sealed partial class Dasm
             return 0;
         }
 
-        byte c = b[p];
-        if ((c & 0x80) == 0)
-        {
-            p += 1;
-            return (uint)(c & 0x7f);
-        }
-
-        if ((c & 0xC0) == 0x80)
-        {
-            uint v = (uint)((c & 0x3f) << 8 | b[p + 1]);
-            p += 2;
-            return v;
-        }
-
-        if ((c & 0xE0) == 0xC0)
-        {
-            uint v = (uint)((c & 0x1f) << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3]);
-            p += 4;
-            return v;
-        }
-
-        return 0;
+        p += DecodeCompressedInteger(b.AsSpan(p), out uint length);
+        return length == uint.MaxValue ? 0 : length;
     }
 }

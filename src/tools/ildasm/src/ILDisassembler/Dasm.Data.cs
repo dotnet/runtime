@@ -9,13 +9,18 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using Internal.TypeSystem;
+using static ILDisassembler.MetadataHelpers;
+using static System.Globalization.CultureInfo;
 
 namespace ILDisassembler;
 
-// .data: the data referenced through field RVAs and vtable fixups, labeled where it is referenced and dumped at the end.
+/// <summary>
+/// .data: the data referenced through field RVAs and vtable fixups, labeled where it is referenced and dumped at the end.
+/// </summary>
 internal sealed partial class Dasm
 {
-    // The referenced data: its RVA and the size the reference implies (UnknownSize when not known).
+    /// <summary>The referenced data: its RVA and the size the reference implies (UnknownSize when not known).</summary>
     private readonly List<(uint Rva, uint Size)> _ptrTags = new();
 
     private static string DataLabelPrefix(SectionHeader sh) => CSectionName(sh) switch
@@ -25,7 +30,7 @@ internal sealed partial class Dasm
         _ => "D_",
     };
 
-    // DumpDataPtr: the label of data at rva, registering it for the .data dump at the end.
+    /// <summary>DumpDataPtr: the label of data at rva, registering it for the .data dump at the end.</summary>
     private void DumpDataPtr(StringBuilder sb, uint ptr, uint size)
     {
         SectionHeader? sh = SectionOf(ptr);
@@ -48,7 +53,7 @@ internal sealed partial class Dasm
                 _ptrTags[j] = (ptr, size);
             }
 
-            sb.Append(DataLabelPrefix(sh.Value)).Append(ptr.ToString("X8", CultureInfo.InvariantCulture));
+            sb.Append($"{DataLabelPrefix(sh.Value)}{ptr:X8}");
         }
         else
         {
@@ -56,10 +61,10 @@ internal sealed partial class Dasm
         }
     }
 
-    // ---------------------------------------------------------------- field sizes
-
-    // The size of the data of an RVA field, computed from the layout like the runtime does for sequential and
-    // explicit layout (an upper bound for auto layout, which only ever packs tighter). 0xFFFFFFFF means unknown: the data then extends to the next label.
+    /// <summary>
+    /// The size of the data of an RVA field, computed from the layout like the runtime does for sequential and
+    /// explicit layout (an upper bound for auto layout, which only ever packs tighter). 0xFFFFFFFF means unknown: the data then extends to the next label.
+    /// </summary>
     private const uint UnknownSize = 0xFFFFFFFF;
 
     private readonly Dictionary<TypeDefinitionHandle, (uint Size, uint Align)> _valueTypeLayouts = new();
@@ -82,7 +87,7 @@ internal sealed partial class Dasm
 
             return LayoutOfType(sig, ref p, 0).Size;
         }
-        catch (IndexOutOfRangeException)
+        catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException)
         {
             return UnknownSize;
         }
@@ -146,10 +151,12 @@ internal sealed partial class Dasm
         }
     }
 
-    // A speculative layout of a value type of this module, used only to size the data of RVA fields: it depends on
-    // implementation details of the runtime's sequential and explicit layout (alignment, packing, padding), and auto
-    // layout is treated like sequential. The type system of the image is not closed (types of other assemblies have no
-    // known layout), so the runtime's layout algorithm cannot be reused.
+    /// <summary>
+    /// A speculative layout of a value type of this module, used only to size the data of RVA fields: it depends on
+    /// implementation details of the runtime's sequential and explicit layout (alignment, packing, padding), and auto
+    /// layout is treated like sequential. The type system of the image is not closed (types of other assemblies have no
+    /// known layout), so the runtime's layout algorithm cannot be reused.
+    /// </summary>
     private (uint Size, uint Align) LayoutOfValueType(TypeDefinitionHandle type, int depth)
     {
         if (_valueTypeLayouts.TryGetValue(type, out (uint, uint) known))
@@ -192,6 +199,7 @@ internal sealed partial class Dasm
             }
             else
             {
+                // Not AlignUp: a packing size read from the metadata need not be a power of 2.
                 size = (size + fieldAlign - 1) / fieldAlign * fieldAlign + fieldSize;
             }
         }
@@ -201,9 +209,7 @@ internal sealed partial class Dasm
         return _valueTypeLayouts[type] = (size, align);
     }
 
-    // ---------------------------------------------------------------- the .data dump
-
-    // .data sections for everything referenced via DumpDataPtr.
+    /// <summary>.data sections for everything referenced via DumpDataPtr.</summary>
     private void DumpDataSections()
     {
         if (_ptrTags.Count == 0)
@@ -236,7 +242,7 @@ internal sealed partial class Dasm
             while (true)
             {
                 StringBuilder sb = new();
-                sb.Append(Indent).Append(KEYWORD(".data")).Append(' ');
+                sb.Append($"{Indent}{KEYWORD(".data")} ");
                 if (prefix == "T_")
                 {
                     sb.Append(KEYWORD("tls "));
@@ -248,18 +254,20 @@ internal sealed partial class Dasm
 
                 if (fromPtr >= limPtr)
                 {
-                    sb.Append(prefix).Append(fromPtr.ToString("X8", CultureInfo.InvariantCulture)).Append(" = ").Append(KEYWORD("int8")).Append('[').Append(((int)(toPtr - fromPtr)).ToString(CultureInfo.InvariantCulture)).Append(']');
+                    sb.Append(InvariantCulture, $"{prefix}{fromPtr:X8} = {KEYWORD("int8")}[{((int)(toPtr - fromPtr))}]");
                     PrintLine(sb);
                 }
                 else
                 {
-                    sb.Append(prefix).Append(fromPtr.ToString("X8", CultureInfo.InvariantCulture)).Append(" = ").Append(KEYWORD("bytearray")).Append(" (");
+                    sb.Append($"{prefix}{fromPtr:X8} = {KEYWORD("bytearray")} (");
                     PrintLine(sb);
                     DumpHexbytes(RawSectionBytes(sh, fromPtr, limPtr - fromPtr), fromPtr, toPtr, limPtr);
                 }
 
                 if (limPtr == toPtr && j < tags.Length - 1 && toPtr < tags[j + 1].Rva)
                 {
+                    // The gap up to the next label is dumped as a separate .data up to the alignment of the next label
+                    // (its lowest set bit), which ilasm then reproduces.
                     uint stptr = tags[j + 1].Rva;
                     uint align = 1;
                     while ((align & stptr) == 0)
@@ -267,11 +275,10 @@ internal sealed partial class Dasm
                         align <<= 1;
                     }
 
-                    align -= 1;
-                    if ((toPtr & align) != 0)
+                    if ((toPtr & (align - 1)) != 0)
                     {
                         fromPtr = toPtr;
-                        toPtr = (toPtr + align) & ~align;
+                        toPtr = (uint)((long)toPtr).AlignUp(align);
                         continue;
                     }
                 }
@@ -284,7 +291,7 @@ internal sealed partial class Dasm
     private void DumpHexbytes(ReadOnlySpan<byte> data, uint fromPtr, uint toPtr, uint limPtr)
     {
         StringBuilder sb = new();
-        sb.Append(Indent).Append("                ");
+        sb.Append($"{Indent}                ");
         StringBuilder sz = new();
         int k = 0;
         bool printsz = false;
@@ -294,19 +301,19 @@ internal sealed partial class Dasm
             {
                 if (printsz)
                 {
-                    sb.Append(COMMENT("  // " + sz));
+                    sb.Append(COMMENT(sz.ToString(), CommentFormat.SingleLine, "  "));
                 }
 
                 PrintLine(sb);
                 sb.Clear();
-                sb.Append(Indent).Append("                ");
+                sb.Append($"{Indent}                ");
                 k = 0;
                 sz.Clear();
                 printsz = false;
             }
 
             byte b = curPtr >= limPtr ? (byte)0 : data[(int)(curPtr - fromPtr)];
-            sb.Append(' ').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            sb.Append($" {b:X2}");
             if (IsPrint(b))
             {
                 _formatter.AppendDataCommentChar(sz, (char)b);
@@ -326,7 +333,7 @@ internal sealed partial class Dasm
                 sb.Append("   ");
             }
 
-            sb.Append(COMMENT("// " + sz));
+            sb.Append(COMMENT(sz.ToString(), CommentFormat.SingleLine));
         }
 
         PrintLine(sb);

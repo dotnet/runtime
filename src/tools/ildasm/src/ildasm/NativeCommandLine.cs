@@ -41,7 +41,7 @@ internal static class NativeCommandLine
         ["VIS"] = "--visibility",
     };
 
-    // ADV only unlocked STATS, CLASSLIST and METADATA in release builds; PRE (PRETTY) is obsolete.
+    /// <summary>ADV only unlocked STATS, CLASSLIST and METADATA in release builds; PRE (PRETTY) is obsolete.</summary>
     private static readonly HashSet<string> s_ignoredOptions = new(StringComparer.OrdinalIgnoreCase)
     {
         "ADV",

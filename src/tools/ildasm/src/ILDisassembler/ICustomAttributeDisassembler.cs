@@ -11,8 +11,10 @@ namespace ILDisassembler;
 /// </summary>
 internal interface ICustomAttributeDisassembler
 {
-    // Appends " = " and the value of the custom attribute with the given constructor to line. A value that takes
-    // several lines prints all but the last one.
+    /// <summary>
+    /// Appends " = " and the value of the custom attribute with the given constructor to line. A value that takes
+    /// several lines prints all but the last one.
+    /// </summary>
     void AppendValue(Dasm dasm, StringBuilder line, EntityHandle constructor, byte[] blob);
 }
 
@@ -21,12 +23,14 @@ internal interface ICustomAttributeDisassembler
 /// </summary>
 internal interface IPermissionSetDisassembler
 {
-    // Appends the permission set to line, which holds the indentation of its first line. A permission set that takes
-    // several lines prints all but the last one.
+    /// <summary>
+    /// Appends the permission set to line, which holds the indentation of its first line. A permission set that takes
+    /// several lines prints all but the last one.
+    /// </summary>
     void AppendPermissionSet(Dasm dasm, StringBuilder line, BlobHandle permissionSet);
 }
 
-// Shows the blobs as bytes.
+/// <summary>Shows the blobs as bytes.</summary>
 internal sealed class ByteArrayCustomAttributeDisassembler : ICustomAttributeDisassembler, IPermissionSetDisassembler
 {
     public static ByteArrayCustomAttributeDisassembler Instance { get; } = new();
@@ -39,7 +43,7 @@ internal sealed class ByteArrayCustomAttributeDisassembler : ICustomAttributeDis
 
     public void AppendPermissionSet(Dasm dasm, StringBuilder line, BlobHandle permissionSet)
     {
-        line.Append(dasm.KEYWORD("bytearray")).Append(" (");
+        line.Append($"{dasm.KEYWORD("bytearray")} (");
         dasm.DumpByteArray(line, dasm.Blob(permissionSet));
     }
 }

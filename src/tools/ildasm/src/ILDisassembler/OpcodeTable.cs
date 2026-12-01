@@ -3,7 +3,7 @@
 
 namespace ILDisassembler;
 
-// Operand kinds, in the order of the OPCODE_FORMAT enum (opcode.def).
+/// <summary>Operand kinds, in the order of the OPCODE_FORMAT enum (opcode.def).</summary>
 internal enum OperandType
 {
     InlineNone,

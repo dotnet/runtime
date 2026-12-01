@@ -6,11 +6,15 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection.Metadata;
 using System.Text;
+using Internal.TypeSystem;
+using static ILDisassembler.MetadataHelpers;
 
 namespace ILDisassembler;
 
-// Output primitives: the line writer, the code indent, the decorations of the output format, name quoting and
-// C runtime style number formatting.
+/// <summary>
+/// Output primitives: the line writer, the code indent, the decorations of the output format, name quoting and
+/// C runtime style number formatting.
+/// </summary>
 internal sealed partial class Dasm
 {
     private readonly StringBuilder _indent = new();
@@ -39,8 +43,6 @@ internal sealed partial class Dasm
         _error.WriteLine(line);
     }
 
-    // ---------------------------------------------------------------- decorations
-
     internal string KEYWORD(string s) => _formatter.Keyword(s);
 
     internal string KeywordPrefix => _formatter.KeywordPrefix;
@@ -48,6 +50,16 @@ internal sealed partial class Dasm
     internal string KeywordPostfix => _formatter.KeywordPostfix;
 
     internal string COMMENT(string s) => _formatter.Comment(s);
+
+    /// <summary>A comment in the given format, after <paramref name="prefix"/> (which is part of the comment's decoration).</summary>
+    internal string COMMENT(string text, CommentFormat format, string prefix = "") => _formatter.Comment(format switch
+    {
+        CommentFormat.SingleLine => $"{prefix}// {text}",
+        _ => $"{prefix}/*{text}*/",
+    });
+
+    /// <summary>The comment that shows a token after an item.</summary>
+    internal string TokenComment(int token) => COMMENT($"/*{token:X8}*/ ");
 
     internal string CommentPrefix => _formatter.CommentPrefix;
 
@@ -69,13 +81,11 @@ internal sealed partial class Dasm
 
     private string AMP() => _formatter.Ampersand;
 
-    // ---------------------------------------------------------------- names
-
     private static readonly HashSet<string> s_keywords = new(OpcodeTable.Keywords, StringComparer.Ordinal);
 
     private const string AllowedSymbols = "#_@$.";
 
-    // Names are checked byte by byte in UTF-8, so any non-ASCII character forces quoting.
+    /// <summary>Names are checked byte by byte in UTF-8, so any non-ASCII character forces quoting.</summary>
     private static bool IsDisallowedStarting(char c)
         => !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || AllowedSymbols.IndexOf(c) >= 0);
 
@@ -181,12 +191,12 @@ internal sealed partial class Dasm
 
     private string ProperLocalName(string name) => ProperName(name, isLocalName: true);
 
-    // ---------------------------------------------------------------- strings
-
     private static bool IsPrint(int c) => c >= 0x20 && c <= 0x7E;
 
-    // DumpQString: appends a quoted string to sb, splitting it into "..." + "..." lines when it is longer than maxLen.
-    // Lengths are measured in UTF-8 bytes.
+    /// <summary>
+    /// DumpQString: appends a quoted string to <paramref name="sb"/>, splitting it into "..." + "..." lines when it
+    /// is longer than <paramref name="maxLen"/>. Lengths are measured in UTF-8 bytes.
+    /// </summary>
     private void DumpQString(StringBuilder sb, string toDump, string prefix, int maxLen)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(toDump);
@@ -216,7 +226,7 @@ internal sealed partial class Dasm
 
                 if (l == 0)
                 {
-                    l = (uMaxLen + 1) & ~1;
+                    l = uMaxLen.AlignUp(2);
                 }
             }
 
@@ -224,7 +234,7 @@ internal sealed partial class Dasm
             {
                 PrintLine(sb);
                 sb.Clear();
-                sb.Append(prefix).Append("+ \"");
+                sb.Append($"{prefix}+ \"");
             }
             else
             {
@@ -291,7 +301,9 @@ internal sealed partial class Dasm
         return n;
     }
 
-    // DumpByteArray: appends "XX XX ... ) // ascii", 16 bytes per line, continuation lines aligned to the current column.
+    /// <summary>
+    /// DumpByteArray: appends "XX XX ... ) // ascii", 16 bytes per line, continuation lines aligned to the current column.
+    /// </summary>
     internal void DumpByteArray(StringBuilder sb, ReadOnlySpan<byte> blob)
     {
         int ulStrOffset = sb.Length;
@@ -304,7 +316,7 @@ internal sealed partial class Dasm
             {
                 if (printsz)
                 {
-                    sb.Append(COMMENT("  // " + sz));
+                    sb.Append(COMMENT(sz.ToString(), CommentFormat.SingleLine, "  "));
                 }
 
                 PrintLine(sb);
@@ -321,7 +333,7 @@ internal sealed partial class Dasm
             }
 
             byte byt = blob[j];
-            sb.Append(byt.ToString("X2", CultureInfo.InvariantCulture)).Append(' ');
+            sb.Append($"{byt:X2} ");
             AppendPrintable(sz, byt, ref printsz);
         }
 
@@ -333,7 +345,7 @@ internal sealed partial class Dasm
                 sb.Append("   ");
             }
 
-            sb.Append(COMMENT("// " + sz));
+            sb.Append(COMMENT(sz.ToString(), CommentFormat.SingleLine));
         }
     }
 
@@ -349,7 +361,7 @@ internal sealed partial class Dasm
         printsz = true;
     }
 
-    // DumpUnicodeString: appends a quoted string, or a bytearray if the string is not printable ASCII.
+    /// <summary>DumpUnicodeString: appends a quoted string, or a bytearray if the string is not printable ASCII.</summary>
     private void DumpUnicodeString(StringBuilder sb, ReadOnlySpan<byte> utf16Bytes)
     {
         int cch = utf16Bytes.Length / 2;
@@ -357,7 +369,7 @@ internal sealed partial class Dasm
         char[] chars = new char[cch];
         for (int i = 0; i < cch; i++)
         {
-            chars[i] = (char)(utf16Bytes[2 * i] | (utf16Bytes[2 * i + 1] << 8));
+            chars[i] = (char)ReadUInt16(utf16Bytes, 2 * i);
             if (chars[i] == 0)
             {
                 asBytes = true;
@@ -383,14 +395,12 @@ internal sealed partial class Dasm
         }
         else
         {
-            sb.Append(KEYWORD("bytearray")).Append(" (");
+            sb.Append($"{KEYWORD("bytearray")} (");
             DumpByteArray(sb, utf16Bytes.Slice(0, cch * 2));
         }
     }
 
-    // ---------------------------------------------------------------- C runtime formatting
-
-    // Emulates printf("%.*g") and printf("%#.*g").
+    /// <summary>Emulates printf("%.*g") and printf("%#.*g").</summary>
     internal static string FormatG(double v, int precision, bool alternate = false)
     {
         if (double.IsNaN(v))
@@ -459,7 +469,6 @@ internal sealed partial class Dasm
     internal static double Atof(string s)
         => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : 0;
 
-    // printf("%-10s", s)
     private static string Pad10(string s) => s.Length >= 10 ? s : s.PadRight(10);
 
     internal static string X8(int v) => v.ToString("X8", CultureInfo.InvariantCulture);

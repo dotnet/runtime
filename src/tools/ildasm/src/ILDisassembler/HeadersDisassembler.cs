@@ -2,19 +2,21 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using Internal.TypeSystem;
+using static ILDisassembler.MetadataHelpers;
+using static System.Globalization.CultureInfo;
 
 namespace ILDisassembler;
 
-// /HEADERS: the PE and CLR headers.
+/// <summary>/HEADERS: the PE and CLR headers.</summary>
 internal sealed class HeadersDisassembler : IMetadataDisassembler
 {
     public DisassemblyPhase Phase => DisassemblyPhase.Headers;
 
-    // Only the PE headers are shown for an image without a CLR header.
+    /// <summary>Only the PE headers are shown for an image without a CLR header.</summary>
     public void Disassemble(Dasm dasm)
     {
         DumpHeader(dasm);
@@ -23,6 +25,28 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
             DumpHeaderDetails(dasm);
         }
     }
+
+    // The fields of the DOS header (IMAGE_DOS_HEADER) after the first 11 words, which are printed in order.
+    private const int DosHeaderIpOffset = 0x14;
+    private const int DosHeaderRelocationTableOffset = 0x18;
+    private const int DosHeaderOverlayNumberOffset = 0x1A;
+    private const int DosHeaderOemIdOffset = 0x24;
+    private const int DosHeaderOemInfoOffset = 0x26;
+
+    // The import descriptor (IMAGE_IMPORT_DESCRIPTOR) and the base relocation block (IMAGE_BASE_RELOCATION).
+    private const int ImportDescriptorSize = 20;
+    private const int ImportTimeDateStampOffset = 4;
+    private const int ImportForwarderChainOffset = 8;
+    private const int ImportNameOffset = 12;
+    private const int ImportFirstThunkOffset = 16;
+    private const uint ImportByOrdinalFlag = 0x80000000;
+    private const int BaseRelocationBlockHeaderSize = 8;
+
+    // The metadata root (ECMA-335 II.24.2.1), the stream headers and the #~ stream header (II.24.2.6).
+    private const int MetadataRootVersionOffset = 16;
+    private const int MaxStreams = 5;
+    private const int StreamHeaderNameOffset = 8;
+    private const int TableStreamHeaderSize = 24;
 
     private static void DumpDirectory(Dasm dasm, string name, DirectoryEntry d)
         => dasm.PrintLine($"// 0x{(uint)d.RelativeVirtualAddress:x8} [0x{(uint)d.Size:x8}] address [size] of {name}");
@@ -40,18 +64,18 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
         ];
         for (int i = 0; i < dosNames.Length; i++)
         {
-            dasm.PrintLine($"{dosNames[i]}0x{dasm.U16(i * 2):x4}");
+            dasm.PrintLine($"{dosNames[i]}0x{dasm.U16(i * sizeof(ushort)):x4}");
         }
 
-        // e_ip is printed again for the CS line.
-        dasm.PrintLine($"// Initial (relative) CS:      0x{dasm.U16(0x14):x4}");
-        dasm.PrintLine($"// File addr. of reloc table:  0x{dasm.U16(0x18):x4}");
-        dasm.PrintLine($"// Overlay number:             0x{dasm.U16(0x1A):x4}");
-        dasm.PrintLine($"// OEM identifier:             0x{dasm.U16(0x24):x4}");
-        dasm.PrintLine($"// OEM info:                   0x{dasm.U16(0x26):x4}");
-        dasm.PrintLine($"// File addr. of COFF header:  0x{dasm.U16(0x3C):x4}");
+        // COMPAT: e_ip is printed again for the CS line.
+        dasm.PrintLine($"// Initial (relative) CS:      0x{dasm.U16(DosHeaderIpOffset):x4}");
+        dasm.PrintLine($"// File addr. of reloc table:  0x{dasm.U16(DosHeaderRelocationTableOffset):x4}");
+        dasm.PrintLine($"// Overlay number:             0x{dasm.U16(DosHeaderOverlayNumberOffset):x4}");
+        dasm.PrintLine($"// OEM identifier:             0x{dasm.U16(DosHeaderOemIdOffset):x4}");
+        dasm.PrintLine($"// OEM info:                   0x{dasm.U16(DosHeaderOemInfoOffset):x4}");
+        dasm.PrintLine($"// File addr. of COFF header:  0x{dasm.U16(Dasm.PEHeaderPointerOffset):x4}");
 
-        int peOffset = (int)dasm.U32(0x3C);
+        int peOffset = (int)dasm.U32(Dasm.PEHeaderPointerOffset);
         dasm.PrintLine("// ----- COFF/PE Headers:");
         dasm.PrintLine($"// Signature:                  0x{dasm.U32(peOffset):x8}");
         dasm.PrintLine("// ----- COFF Header:");
@@ -223,18 +247,19 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
         }
 
         int p = 0;
-        while (p + 8 <= data.Length)
+        while (p + BaseRelocationBlockHeaderSize <= data.Length)
         {
-            uint page = Dasm.ReadUInt32(data, p);
-            uint block = Dasm.ReadUInt32(data, p + 4);
+            uint page = ReadUInt32(data, p);
+            uint block = ReadUInt32(data, p + 4);
             dasm.PrintLine($"//              0x{page:x8} Page RVA");
             dasm.PrintLine($"//              0x{block:x8} Block Size");
-            uint n = (block - 8) / 2;
+            uint n = (block - BaseRelocationBlockHeaderSize) / sizeof(ushort);
             dasm.PrintLine($"//              0x{n:x8} Number of Entries");
-            p += 8;
+            p += BaseRelocationBlockHeaderSize;
             for (uint i = 1; i <= n && p + 2 <= data.Length; i++, p += 2)
             {
-                ushort w = (ushort)(data[p] | data[p + 1] << 8);
+                // The type (4 bits) and the offset in the page (12 bits).
+                ushort w = ReadUInt16(data, p);
                 dasm.PrintLine($"//              Entry {i}: Type 0x{w >> 12:x} Offset 0x{w & 0x0FFF:x8}");
             }
 
@@ -262,56 +287,50 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
             return;
         }
 
-        for (int d = 0; d + 20 <= desc.Length; d += 20)
+        for (int d = 0; d + ImportDescriptorSize <= desc.Length; d += ImportDescriptorSize)
         {
-            uint firstThunk = Dasm.ReadUInt32(desc, d + 16);
+            uint firstThunk = ReadUInt32(desc, d + ImportFirstThunkOffset);
             if (firstThunk == 0)
             {
                 break;
             }
 
-            uint nameRva = Dasm.ReadUInt32(desc, d + 12);
+            uint nameRva = ReadUInt32(desc, d + ImportNameOffset);
             if (!dasm.TryGetBytesAtRva(nameRva, -1, out ReadOnlySpan<byte> dllName) || !dasm.TryGetBytesAtRva(firstThunk, -1, out ReadOnlySpan<byte> thunks))
             {
                 dasm.PrintLine("// Failed to read import data.");
                 return;
             }
 
-            dasm.PrintLine($"//     DLL : {CString(dllName, 0)}");
+            dasm.PrintLine($"//     DLL : {CString(dllName)}");
             dasm.PrintLine($"//              0x{firstThunk:x8} Import Address Table");
             dasm.PrintLine($"//              0x{nameRva:x8} Import Name Table");
-            dasm.PrintLine($"//              {((int)Dasm.ReadUInt32(desc, d + 4)).ToString(CultureInfo.InvariantCulture),-8}   Time Date Stamp");
-            dasm.PrintLine($"//              {((int)Dasm.ReadUInt32(desc, d + 8)).ToString(CultureInfo.InvariantCulture),-8}   Index of First Forwarder Reference");
+            dasm.PrintLine($"//              {((int)ReadUInt32(desc, d + ImportTimeDateStampOffset)).ToString(InvariantCulture),-8}   Time Date Stamp");
+            dasm.PrintLine($"//              {((int)ReadUInt32(desc, d + ImportForwarderChainOffset)).ToString(InvariantCulture),-8}   Index of First Forwarder Reference");
             dasm.PrintLine("//");
             for (int t = 0; t + 4 <= thunks.Length; t += 4)
             {
-                uint id = Dasm.ReadUInt32(thunks, t);
+                uint id = ReadUInt32(thunks, t);
                 if (id == 0)
                 {
                     break;
                 }
 
-                if ((id & 0x80000000) != 0)
+                if ((id & ImportByOrdinalFlag) != 0)
                 {
-                    dasm.PrintLine($"//              by Ordinal {id & 0x7fffffff}");
+                    dasm.PrintLine($"//              by Ordinal {id & ~ImportByOrdinalFlag}");
                 }
                 else
                 {
-                    dasm.PrintLine(dasm.TryGetBytesAtRva(id & 0x7fffffff, -1, out ReadOnlySpan<byte> byName)
-                        ? $"//              0x{byName[0] | byName[1] << 8:x4}  {CString(byName, 2)}"
+                    // IMAGE_IMPORT_BY_NAME: the hint, then the name.
+                    dasm.PrintLine(dasm.TryGetBytesAtRva(id & ~ImportByOrdinalFlag, -1, out ReadOnlySpan<byte> byName)
+                        ? $"//              0x{ReadUInt16(byName, 0):x4}  {CString(byName.Slice(sizeof(ushort)))}"
                         : $"//          0x{id:x8}  bad RVA of IMAGE_IMPORT_BY_NAME");
                 }
             }
 
             dasm.PrintLine("");
         }
-    }
-
-    private static string CString(ReadOnlySpan<byte> b, int start)
-    {
-        b = b.Slice(start);
-        int z = b.IndexOf((byte)0);
-        return Encoding.UTF8.GetString(z < 0 ? b : b.Slice(0, z));
     }
 
     private static void DumpEntryPoint(Dasm dasm, uint rva, int size)
@@ -327,7 +346,7 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
         StringBuilder sb = new("//");
         for (int i = 0; i < size && i < b.Length; i++)
         {
-            sb.Append(b[i].ToString("X2", CultureInfo.InvariantCulture)).Append(' ');
+            sb.Append($"{b[i]:X2} ");
         }
 
         dasm.PrintLine(sb);
@@ -350,28 +369,29 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
         }
 
         dasm.PrintLine("//    Storage Signature:");
-        dasm.PrintLine($"//              0x{Dasm.ReadUInt32(m, 0):x8} Signature");
-        dasm.PrintLine($"//                  0x{m[4] | m[5] << 8:x4} Major Version");
-        dasm.PrintLine($"//                  0x{m[6] | m[7] << 8:x4} Minor Version");
-        dasm.PrintLine($"//              0x{Dasm.ReadUInt32(m, 8):x8} Extra Data Offset");
-        uint verLen = Dasm.ReadUInt32(m, 12);
+        dasm.PrintLine($"//              0x{ReadUInt32(m, 0):x8} Signature");
+        dasm.PrintLine($"//                  0x{ReadUInt16(m, 4):x4} Major Version");
+        dasm.PrintLine($"//                  0x{ReadUInt16(m, 6):x4} Minor Version");
+        dasm.PrintLine($"//              0x{ReadUInt32(m, 8):x8} Extra Data Offset");
+        uint verLen = ReadUInt32(m, 12);
         dasm.PrintLine($"//              0x{verLen:x8} Version String Length");
-        dasm.PrintLine($"//              '{CString(m.Slice(16, (int)Math.Min(verLen, (uint)m.Length - 16)), 0)}' Version String");
+        dasm.PrintLine($"//              '{CString(m.Slice(MetadataRootVersionOffset, (int)Math.Min(verLen, (uint)m.Length - MetadataRootVersionOffset)))}' Version String");
 
-        int p = (int)((16 + verLen + 3) & ~3u);
+        // The version string is padded to a 4-byte boundary.
+        int p = (int)((long)(uint)(MetadataRootVersionOffset + verLen)).AlignUp(4);
         dasm.PrintLine("//    Storage Header:");
         dasm.PrintLine($"//                    0x{m[p]:x2} Flags");
-        int nStr = (short)(m[p + 2] | m[p + 3] << 8);
+        int nStr = (short)ReadUInt16(m, p + 2);
         string bogus = "";
-        if (nStr > 5)
+        if (nStr > MaxStreams)
         {
             bogus = " -- BOGUS!";
         }
 
         dasm.PrintLine($"//                  0x{(ushort)nStr:x4} Number of Streams{bogus}");
-        if (nStr > 5)
+        if (nStr > MaxStreams)
         {
-            nStr = 5;
+            nStr = MaxStreams;
         }
 
         p += 4;
@@ -379,9 +399,9 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
         uint mdSize = 0;
         for (int i = 1; i <= nStr; i++)
         {
-            uint off = Dasm.ReadUInt32(m, p);
-            uint size = Dasm.ReadUInt32(m, p + 4);
-            string sname = CString(m, p + 8);
+            uint off = ReadUInt32(m, p);
+            uint size = ReadUInt32(m, p + 4);
+            string sname = CString(m.Slice(p + StreamHeaderNameOffset));
             dasm.PrintLine($"//    Stream {i}:");
             dasm.PrintLine($"//              0x{off:x8} Offset");
             dasm.PrintLine($"//              0x{size:x8} Size");
@@ -392,20 +412,21 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
                 mdSize = size;
             }
 
-            p += (8 + Encoding.UTF8.GetByteCount(sname) + 1 + 3) & ~3;
+            // The name is NUL-terminated and padded to a 4-byte boundary.
+            p += (StreamHeaderNameOffset + Encoding.UTF8.GetByteCount(sname) + 1).AlignUp(4);
         }
 
-        if (mdStream >= 0 && mdSize >= 24)
+        if (mdStream >= 0 && mdSize >= TableStreamHeaderSize)
         {
             dasm.PrintLine("");
             dasm.PrintLine("//    Metadata Stream Header:");
-            dasm.PrintLine($"//              0x{Dasm.ReadUInt32(m, mdStream):x8} Reserved");
+            dasm.PrintLine($"//              0x{ReadUInt32(m, mdStream):x8} Reserved");
             dasm.PrintLine($"//                    0x{m[mdStream + 4]:x2} Major");
             dasm.PrintLine($"//                    0x{m[mdStream + 5]:x2} Minor");
             dasm.PrintLine($"//                    0x{m[mdStream + 6]:x2} Heaps");
             dasm.PrintLine($"//                    0x{m[mdStream + 7]:x2} Rid");
-            dasm.PrintLine($"//      0x{BinaryPrimitives.ReadUInt64LittleEndian(m.Slice(mdStream + 8)):x16} MaskValid");
-            dasm.PrintLine($"//      0x{BinaryPrimitives.ReadUInt64LittleEndian(m.Slice(mdStream + 16)):x16} Sorted");
+            dasm.PrintLine($"//      0x{ReadUInt64(m, mdStream + 8):x16} MaskValid");
+            dasm.PrintLine($"//      0x{ReadUInt64(m, mdStream + 16):x16} Sorted");
         }
     }
 
@@ -470,9 +491,9 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
         uint bufferRva = (uint)d.RelativeVirtualAddress;
         for (int i = 0; i < d.Size / thunkSize; i++)
         {
-            uint reserved = Dasm.ReadUInt32(data, i * thunkSize + 4);
+            uint reserved = ReadUInt32(data, i * thunkSize + 4);
             dasm.PrintLine($"//   Fixup Jump Entry [{i}], at RVA 0x{bufferRva:x8}:");
-            dasm.PrintLine($"//       RVA of slot:       0x{Dasm.ReadUInt32(data, i * thunkSize):x8}");
+            dasm.PrintLine($"//       RVA of slot:       0x{ReadUInt32(data, i * thunkSize):x8}");
             dasm.PrintLine($"//       Reserved flag:     0x{reserved:x8}");
             if (reserved != 0)
             {
