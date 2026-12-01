@@ -30,6 +30,14 @@ allowed assembly's simple name. The merge omits methods and weighted call target
 other assemblies. Type and method handles from other assemblies in retained instrumentation are
 encoded as unknown; the profile retains the sample counts and numeric counters.
 
+## Merging instrumentation allocations
+
+A trace can carry several instrumentation allocations for one method, for example
+when the runtime re-instruments a method with an incompatible schema. `create-mibc`
+sums the counters of allocations that recorded execution and ignores unexecuted
+ones. If both block counts and edge counts were recorded for a method, it warns and
+omits that method's counts.
+
 ## Creating a .mibc file from a method list
 
 The `create-mibc-from-method-list` command creates a deterministic profile root set without collecting

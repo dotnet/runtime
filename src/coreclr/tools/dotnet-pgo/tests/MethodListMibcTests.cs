@@ -30,6 +30,43 @@ namespace DotNetPgo.Tests
         private static readonly string s_testAssemblyName = typeof(MethodListMibcTests).Assembly.GetName().Name;
 
         [Fact]
+        public void MergesObservedInstrumentationAllocationsForOneMethod()
+        {
+            static PgoSchemaElem Counter(PgoInstrumentationKind kind, int ilOffset, long value, int other = 0)
+                => new PgoSchemaElem { InstrumentationKind = kind, ILOffset = ilOffset, Other = other, Count = 1, DataLong = value };
+            PgoSchemaElem[] unusedInlinee = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 0, 4)];
+            PgoSchemaElem[] firstEdges = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 3, 4)];
+            PgoSchemaElem[] secondEdges = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 5, 4), Counter(PgoInstrumentationKind.EdgeLongCount, 4, 2, 9)];
+            PgoSchemaElem[] interpreterBlocks = [Counter(PgoInstrumentationKind.BasicBlockIntCount, 0, 7)];
+
+            Assert.Same(unusedInlinee, Merge(unusedInlinee));
+            Assert.Null(Merge(unusedInlinee, [Counter(PgoInstrumentationKind.BasicBlockIntCount, 0, 0)]));
+            Assert.Same(interpreterBlocks, Merge(unusedInlinee, interpreterBlocks));
+            PgoSchemaElem[] merged = Merge(firstEdges, unusedInlinee, secondEdges);
+            Assert.Equal(new[] { (0, 4, 8L), (4, 9, 2L) }, merged.Select(element => (element.ILOffset, element.Other, element.DataLong)));
+            Assert.All(merged, element => Assert.Equal(PgoInstrumentationKind.EdgeLongCount, element.InstrumentationKind));
+            Assert.Throws<InvalidOperationException>(() => Merge(firstEdges, interpreterBlocks));
+
+            TypeSystemEntityOrUnknown empty = new TypeSystemEntityOrUnknown(0), observedType = new TypeSystemEntityOrUnknown(0x800001);
+            PgoSchemaElem histogram = new PgoSchemaElem { InstrumentationKind = PgoInstrumentationKind.HandleHistogramTypes, Count = 3, DataObject = new[] { empty, observedType, empty } };
+            PgoSchemaElem[] partialHistogram = [Counter(PgoInstrumentationKind.HandleHistogramLongCount, 0, 1), histogram];
+            PgoSchemaElem compacted = Assert.Single(Merge(partialHistogram), element => element.InstrumentationKind == PgoInstrumentationKind.HandleHistogramTypes);
+            Assert.Equal(1, compacted.Count);
+            Assert.Equal(new[] { observedType }, (TypeSystemEntityOrUnknown[])compacted.DataObject);
+            Assert.Equal(3, ((Array)partialHistogram[1].DataObject).Length);
+
+            static PgoSchemaElem[] Merge(params PgoSchemaElem[][] profiles)
+            {
+                Type program = typeof(PgoFileType).Assembly.GetType("Microsoft.Diagnostics.Tools.Pgo.Program", throwOnError: true);
+                object[] arguments = [profiles.ToList(), null];
+                if (!(bool)program.GetMethod("TryMergeInstrumentationData", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, arguments))
+                    throw new InvalidOperationException("Incompatible instrumentation data.");
+
+                return (PgoSchemaElem[])arguments[1];
+            }
+        }
+
+        [Fact]
         public void CreatesDeterministicMibcAndRoundTripsThroughDump()
         {
             using var directory = new TemporaryDirectory();
@@ -352,6 +389,10 @@ namespace DotNetPgo.Tests
 
         private static CommandResult Run(params string[] arguments)
         {
+            using var directory = new TemporaryDirectory();
+            string responseFile = Path.Combine(directory.Path, "arguments.rsp");
+            // TPA references can exceed the Windows process command-line limit.
+            File.WriteAllLines(responseFile, arguments.Select(argument => "\"" + argument.Replace("\"", "\\\"") + "\""));
             var startInfo = new ProcessStartInfo
             {
                 FileName = Environment.ProcessPath,
@@ -360,10 +401,7 @@ namespace DotNetPgo.Tests
                 UseShellExecute = false,
             };
             startInfo.ArgumentList.Add(s_dotnetPgoPath);
-            foreach (string argument in arguments)
-            {
-                startInfo.ArgumentList.Add(argument);
-            }
+            startInfo.ArgumentList.Add("@" + responseFile);
 
             using Process process = Process.Start(startInfo);
             string standardOutput = process.StandardOutput.ReadToEnd();
@@ -377,7 +415,7 @@ namespace DotNetPgo.Tests
         {
             public TemporaryDirectory()
             {
-                Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.IO.Path.GetRandomFileName());
+                Path = System.IO.Path.Combine(AppContext.BaseDirectory, "test-artifacts", System.IO.Path.GetRandomFileName());
                 Directory.CreateDirectory(Path);
             }
 

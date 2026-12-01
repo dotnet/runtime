@@ -57,9 +57,12 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
     class MethodChunks
     {
-        public bool Done = false;
+        // The runtime reports each instrumentation allocation for a method as its own chunk sequence.
+        public List<byte[]> CompletedData = new List<byte[]>();
         public List<byte[]> InstrumentationData = new List<byte[]>();
         public int LastChunk = -1;
+        public long PresenceEventIndex = -1;
+        public double PresenceTimestamp;
     }
 
     class PgoDataLoader : IPgoSchemaDataLoader<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>
@@ -159,6 +162,74 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         private T Get<T>(Option<T> option) => _command.Result.GetValue(option);
         private T Get<T>(Argument<T> argument) => _command.Result.GetValue(argument);
         private bool IsSet<T>(Option<T> option) => _command.Result.GetResult(option) != null;
+
+        private static bool IsKind(PgoSchemaElem element, PgoInstrumentationKind kind)
+            => (element.InstrumentationKind & PgoInstrumentationKind.DescriptorMask) == (kind & PgoInstrumentationKind.DescriptorMask);
+
+        private static bool HasObservedCounts(PgoSchemaElem[] schema)
+            => schema.Any(element => element.DataHeldInDataLong && element.DataLong != 0 &&
+                (IsKind(element, PgoInstrumentationKind.BasicBlockIntCount) || IsKind(element, PgoInstrumentationKind.EdgeIntCount) ||
+                 IsKind(element, PgoInstrumentationKind.HandleHistogramIntCount) || IsKind(element, PgoInstrumentationKind.ValueHistogramIntCount)));
+
+        // Combines the allocations reported for one method, for example ReadyToRun inlinee copies and interpreter code.
+        // Returns true with a null schema when no allocation observed execution, and false when the data is incompatible.
+        private static bool TryMergeInstrumentationData(List<PgoSchemaElem[]> profiles, out PgoSchemaElem[] merged)
+        {
+            merged = null;
+            // An allocation that never executed (such as an inlinee on a cold path) carries no evidence.
+            PgoSchemaElem[][] observed = profiles.Count <= 1 ? profiles.ToArray() : profiles.Where(HasObservedCounts).ToArray();
+            if (observed.Length <= 1)
+            {
+                merged = RemoveEmptyHandleHistogramSlots(observed.FirstOrDefault());
+                return true;
+            }
+
+            try
+            {
+                // Allocations from one process are a single run.
+                merged = PgoProcessor.Merge<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>(observed)
+                    .Where(element => element.InstrumentationKind != PgoInstrumentationKind.NumRuns).ToArray();
+            }
+            catch (Exception)
+            {
+                merged = null;
+                return false;
+            }
+
+            // The JIT reconstructs a profile from either block or edge counts, not both.
+            if (merged.Any(element => IsKind(element, PgoInstrumentationKind.BasicBlockIntCount)) &&
+                merged.Any(element => IsKind(element, PgoInstrumentationKind.EdgeIntCount)))
+            {
+                merged = null;
+                return false;
+            }
+
+            merged = RemoveEmptyHandleHistogramSlots(merged);
+            return true;
+        }
+
+        // Handle histogram tables have a fixed number of slots, and unfilled slots hold a null handle. The JIT ignores
+        // null handles, but crossgen2 would compile them as unknown types that dilute the observed ones.
+        private static PgoSchemaElem[] RemoveEmptyHandleHistogramSlots(PgoSchemaElem[] schema)
+        {
+            static bool IsEmpty(TypeSystemEntityOrUnknown entry) => entry.IsUnknown && entry.AsUnknown == 0;
+
+            if (schema is null || !schema.Any(element => element.DataObject is TypeSystemEntityOrUnknown[] table && table.Any(IsEmpty)))
+                return schema;
+
+            PgoSchemaElem[] result = (PgoSchemaElem[])schema.Clone();
+            for (int i = 0; i < result.Length; i++)
+            {
+                if (result[i].DataObject is TypeSystemEntityOrUnknown[] table &&
+                    table.Where(entry => !IsEmpty(entry)).ToArray() is { Length: > 0 } filled)
+                {
+                    result[i].DataObject = filled;
+                    result[i].Count = filled.Length;
+                }
+            }
+
+            return result;
+        }
 
         private static int Main(string[] args) =>
             new PgoRootCommand(args)
@@ -1143,7 +1214,9 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
                 if (!p.EventsInProcess.ByEventType<MethodJittingStartedTraceData>().Any() &&
                     !p.EventsInProcess.ByEventType<R2RGetEntryPointTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType< SampledProfileTraceData>().Any())
+                    !p.EventsInProcess.ByEventType<SampledProfileTraceData>().Any() &&
+                    !p.EventsInProcess.ByEventType<JitInstrumentationDataTraceData>().Any() &&
+                    !p.EventsInProcess.ByEventType<JitInstrumentationDataVerboseTraceData>().Any())
                 {
                     PrintError($"No data in trace for process\nWas the trace collected with provider at least \"Microsoft-Windows-DotNETRuntime:0x4000080018:5\"?");
                     return -5;
@@ -1366,6 +1439,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 Regex excludeEventsAfterJittingMethod = !string.IsNullOrEmpty(Get(_command.ExcludeEventsAfterJittingMethod)) ? new Regex(Get(_command.ExcludeEventsAfterJittingMethod)) : null;
                 Regex includeMethods = !string.IsNullOrEmpty(Get(_command.IncludeMethods)) ? new Regex(Get(_command.IncludeMethods)) : null;
                 Regex excludeMethods = !string.IsNullOrEmpty(Get(_command.ExcludeMethods)) ? new Regex(Get(_command.ExcludeMethods)) : null;
+                // Instrumentation data is flushed when the session stops, so its timestamp does not describe execution.
+                HashSet<MethodDesc> methodsWithTimedLoadEvents = new HashSet<MethodDesc>();
 
                 // Find all the R2RLoad events.
                 if (_command.ProcessR2REvents)
@@ -1409,6 +1484,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                             continue;
                         }
 
+                        methodsWithTimedLoadEvents.Add(method);
                         if (e.TimeStampRelativeMSec < excludeEventsBefore)
                         {
                             continue;
@@ -1528,6 +1604,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                             continue;
                         }
 
+                        methodsWithTimedLoadEvents.Add(method);
                         if (e.TimeStampRelativeMSec < excludeEventsBefore)
                         {
                             continue;
@@ -1642,15 +1719,20 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
                 foreach (var e in p.EventsInProcess.ByEventType<JitInstrumentationDataVerboseTraceData>())
                 {
-                    AddToInstrumentationData(e.ClrInstanceID, e.MethodID, e.MethodFlags, e.Data);
+                    int parametersStart = e.MethodSignature.IndexOf('(');
+                    string parameters = parametersStart >= 0 ? e.MethodSignature.Substring(parametersStart) : e.MethodSignature;
+                    AddToInstrumentationData(e.ClrInstanceID, e.MethodID, e.MethodFlags, e.Data,
+                        (int)e.EventIndex, e.TimeStampRelativeMSec, e.MethodNamespace + "." + e.MethodName + parameters);
                 }
                 foreach (var e in p.EventsInProcess.ByEventType<JitInstrumentationDataTraceData>())
                 {
-                    AddToInstrumentationData(e.ClrInstanceID, e.MethodID, e.MethodFlags, e.Data);
+                    AddToInstrumentationData(e.ClrInstanceID, e.MethodID, e.MethodFlags, e.Data,
+                        (int)e.EventIndex, e.TimeStampRelativeMSec, null);
                 }
 
                 // Local function used with the above two loops as the behavior is supposed to be identical
-                void AddToInstrumentationData(int eventClrInstanceId, long methodID, int methodFlags, byte[] data)
+                void AddToInstrumentationData(int eventClrInstanceId, long methodID, int methodFlags, byte[] data,
+                    long eventIndex, double timestamp, string methodName)
                 {
                     if (eventClrInstanceId != clrInstanceId)
                     {
@@ -1675,15 +1757,50 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         }
                         const int FinalChunkFlag = unchecked((int)0x80000000);
                         int chunkIndex = methodFlags & ~FinalChunkFlag;
-                        if ((chunkIndex != (perMethodChunks.LastChunk + 1)) || perMethodChunks.Done)
+                        if (chunkIndex != (perMethodChunks.LastChunk + 1))
                         {
                             instrumentationDataByMethod.Remove(method);
                             return;
                         }
-                        perMethodChunks.LastChunk = perMethodChunks.InstrumentationData.Count;
+                        perMethodChunks.LastChunk = chunkIndex;
                         perMethodChunks.InstrumentationData.Add(data);
                         if ((methodFlags & FinalChunkFlag) == FinalChunkFlag)
-                            perMethodChunks.Done = true;
+                        {
+                            perMethodChunks.CompletedData.Add(perMethodChunks.InstrumentationData.SelectMany(chunk => chunk).ToArray());
+                            perMethodChunks.InstrumentationData.Clear();
+                            perMethodChunks.LastChunk = -1;
+                            // Load/JIT events already applied the time window; the flush time is a fallback only.
+                            if (perMethodChunks.PresenceEventIndex < 0 &&
+                                !methodsWithTimedLoadEvents.Contains(method) &&
+                                timestamp >= excludeEventsBefore && timestamp <= excludeEventsAfter &&
+                                PassesMethodFilter(includeMethods, excludeMethods, methodName ?? method.ToString()))
+                            {
+                                perMethodChunks.PresenceEventIndex = eventIndex;
+                                perMethodChunks.PresenceTimestamp = timestamp;
+                            }
+                        }
+                    }
+                }
+
+                PgoDataLoader pgoDataLoader = new PgoDataLoader(idParser);
+                Dictionary<MethodDesc, PgoSchemaElem[]> instrumentationData = new Dictionary<MethodDesc, PgoSchemaElem[]>();
+                foreach ((MethodDesc method, MethodChunks chunks) in instrumentationDataByMethod)
+                {
+                    List<PgoSchemaElem[]> profiles = chunks.CompletedData.Select(data =>
+                        PgoProcessor.ParsePgoData<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>(pgoDataLoader,
+                            new PgoProcessor.PgoEncodedCompressedIntParser(data, 0), true).ToArray()).ToList();
+                    if (!TryMergeInstrumentationData(profiles, out PgoSchemaElem[] schema))
+                    {
+                        PrintWarning($"Skipping incompatible instrumentation data for {method}.");
+                    }
+                    else if (schema is not null)
+                    {
+                        instrumentationData.Add(method, schema);
+                        if (chunks.PresenceEventIndex >= 0 && HasObservedCounts(schema))
+                        {
+                            methodsToAttemptToPrepare.TryAdd(chunks.PresenceEventIndex,
+                                new ProcessedMethodData(chunks.PresenceTimestamp, method, "InstrumentationData"));
+                        }
                     }
                 }
 
@@ -1775,8 +1892,6 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 HashSet<MethodDesc> methodsInListAlready = new HashSet<MethodDesc>();
                 List<ProcessedMethodData> methodsUsedInProcess = new List<ProcessedMethodData>();
 
-                PgoDataLoader pgoDataLoader = new PgoDataLoader(idParser);
-
                 foreach (var entry in methodsToAttemptToPrepare)
                 {
                     if (methodsInListAlready.Add(entry.Value.Method))
@@ -1787,25 +1902,9 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                             exclusiveSamples.TryGetValue(methodData.Method, out methodData.ExclusiveWeight);
                             callGraph.TryGetValue(methodData.Method, out methodData.WeightedCallData);
                         }
-                        if (instrumentationDataByMethod.TryGetValue(methodData.Method, out MethodChunks chunks))
+                        if (instrumentationData.TryGetValue(methodData.Method, out PgoSchemaElem[] schemaElems))
                         {
-                            int size = 0;
-                            foreach (byte[] arr in chunks.InstrumentationData)
-                            {
-                                size += arr.Length;
-                            }
-
-                            byte[] instrumentationData = new byte[size];
-                            int offset = 0;
-
-                            foreach (byte[] arr in chunks.InstrumentationData)
-                            {
-                                arr.CopyTo(instrumentationData, offset);
-                                offset += arr.Length;
-                            }
-
-                            var intDecompressor = new PgoProcessor.PgoEncodedCompressedIntParser(instrumentationData, 0);
-                            methodData.InstrumentationData = PgoProcessor.ParsePgoData<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>(pgoDataLoader, intDecompressor, true).ToArray();
+                            methodData.InstrumentationData = schemaElems;
                         }
                         else
                         {
