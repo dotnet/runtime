@@ -25,13 +25,13 @@ ProcessDescriptor ProcessDescriptor::FromCurrentProcess()
     return Create(minipal_get_current_process_id(), nullptr);
 }
 
-void GetTransportPipeName(
+bool GetTransportPipeName(
     char *name,
     DWORD id,
     const char *applicationGroupId,
     const char *suffix)
 {
-    minipal_get_transport_name(
+    return minipal_get_transport_name(
         name,
         MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH,
         "clr-debug-pipe",

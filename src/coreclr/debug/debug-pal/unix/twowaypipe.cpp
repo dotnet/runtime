@@ -82,6 +82,12 @@ static bool GetTempPipeName(char *tempName, const char *name)
     return length > 0 && length < MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH;
 }
 
+static bool GetPipeNameFromBase(char *name, const char *base, const char *suffix)
+{
+    int length = snprintf(name, MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH, "%s%s", base, suffix);
+    return length > 0 && length < MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH;
+}
+
 static bool CreateFifo(const char *name, struct stat *fifoStat)
 {
     unlink(name);
@@ -311,8 +317,15 @@ static bool PublishServerPipes()
 #ifdef TARGET_WASI
     return false;
 #else
-    while (!s_serverAbortRequested && s_serverPublishLock != INVALID_PIPE)
+    while (!s_serverAbortRequested)
     {
+        if (s_serverPublishLock == INVALID_PIPE)
+        {
+            s_serverPublishLock = InitializeServerLockFile(s_serverPublishLockName);
+            if (s_serverPublishLock == INVALID_PIPE)
+                break;
+        }
+
         uint32_t delayMilliseconds = 10;
         while (flock(s_serverPublishLock, LOCK_EX | LOCK_NB) != 0)
         {
@@ -338,8 +351,6 @@ static bool PublishServerPipes()
             (void)flock(s_serverPublishLock, LOCK_UN);
             close(s_serverPublishLock);
             s_serverPublishLock = INVALID_PIPE;
-            if (!s_serverAbortRequested)
-                s_serverPublishLock = InitializeServerLockFile(s_serverPublishLockName);
             continue;
         }
 
@@ -389,29 +400,30 @@ bool TwoWayPipe::CreateServer(const ProcessDescriptor& pd)
     if (m_state != NotInitialized)
         return false;
 
-    GetTransportPipeName(m_inPipeName, pd.m_Pid, pd.m_ApplicationGroupId, "in");
-    GetTransportPipeName(m_outPipeName, pd.m_Pid, pd.m_ApplicationGroupId, "out");
-
     // Keep a static copy so AbortPipeServerImpl() can unlink them without going through
     // the TwoWayPipe instance, which may be concurrently updated by the worker thread.
     // Only do this the first time CreateServer() is called; subsequent calls use the
     // same names, so the static buffers remain valid.
     if (g_pfnAbortTransportCallback == nullptr)
     {
-        if (!GetTempPipeName(s_serverInPipeTempName, m_inPipeName) ||
+        char baseName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+        if (!GetTransportPipeName(baseName, pd.m_Pid, pd.m_ApplicationGroupId, "") ||
+            !GetPipeNameFromBase(m_inPipeName, baseName, "in") ||
+            !GetPipeNameFromBase(m_outPipeName, baseName, "out") ||
+            !GetPipeNameFromBase(s_serverPublishLockName, baseName, "pg") ||
+            !GetPipeNameFromBase(s_serverClientLockName, baseName, "lk") ||
+            !GetTempPipeName(s_serverInPipeTempName, m_inPipeName) ||
             !GetTempPipeName(s_serverOutPipeTempName, m_outPipeName))
         {
             return false;
         }
 
-        GetTransportPipeName(s_serverPublishLockName, pd.m_Pid, pd.m_ApplicationGroupId, "pg");
         s_serverPublishLock = InitializeServerLockFile(s_serverPublishLockName);
         if (s_serverPublishLock == INVALID_PIPE)
         {
             return false;
         }
 
-        GetTransportPipeName(s_serverClientLockName, pd.m_Pid, pd.m_ApplicationGroupId, "lk");
         int clientLock = InitializeServerLockFile(s_serverClientLockName);
         if (clientLock == INVALID_PIPE)
         {
@@ -424,6 +436,11 @@ bool TwoWayPipe::CreateServer(const ProcessDescriptor& pd)
         memcpy(s_serverInPipeName, m_inPipeName, sizeof(s_serverInPipeName));
         memcpy(s_serverOutPipeName, m_outPipeName, sizeof(s_serverOutPipeName));
         VolatileStore(&g_pfnAbortTransportCallback, static_cast<void(*)(void)>(AbortPipeServerImpl));
+    }
+    else
+    {
+        memcpy(m_inPipeName, s_serverInPipeName, sizeof(m_inPipeName));
+        memcpy(m_outPipeName, s_serverOutPipeName, sizeof(m_outPipeName));
     }
 
     // Listen on the FIFOs published by an earlier call or connection if they are still in place, since a
@@ -586,13 +603,16 @@ bool TwoWayPipe::SetTargetProcess(const ProcessDescriptor& pd)
     if (m_state != NotInitialized)
         return false;
 
+    char baseName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+    if (!GetTransportPipeName(baseName, pd.m_Pid, pd.m_ApplicationGroupId, ""))
+        return false;
+
     m_targetPid = pd.m_Pid;
-    //"in" and "out" are switched deliberately, because we're on the client.
-    GetTransportPipeName(m_inPipeName, pd.m_Pid, pd.m_ApplicationGroupId, "out");
-    GetTransportPipeName(m_outPipeName, pd.m_Pid, pd.m_ApplicationGroupId, "in");
-    GetTransportPipeName(m_clientLockName, pd.m_Pid, pd.m_ApplicationGroupId, "lk");
-    GetTransportPipeName(m_publishLockName, pd.m_Pid, pd.m_ApplicationGroupId, "pg");
-    return true;
+    // "in" and "out" are switched deliberately, because we're on the client.
+    return GetPipeNameFromBase(m_inPipeName, baseName, "out") &&
+        GetPipeNameFromBase(m_outPipeName, baseName, "in") &&
+        GetPipeNameFromBase(m_clientLockName, baseName, "lk") &&
+        GetPipeNameFromBase(m_publishLockName, baseName, "pg");
 }
 
 bool TwoWayPipe::AcquireClientLock(bool *missing)
