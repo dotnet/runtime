@@ -959,7 +959,8 @@ private:
 
             // Clone call for the devirtualized case. Note we must use the
             // special candidate helper and we need to use the new 'this'.
-            GenTreeCall* call = m_compiler->gtCloneCandidateCall(m_origCall);
+            GenTreeCall* call         = m_compiler->gtCloneCandidateCall(m_origCall);
+            GenTree*     originalThis = call->gtArgs.GetThisArg()->GetEarlyNode();
             call->gtArgs.GetThisArg()->SetEarlyNode(m_compiler->gtNewLclvNode(thisTemp, TYP_REF));
 
             INDEBUG(call->SetIsGuarded());
@@ -1002,32 +1003,31 @@ private:
             dcInfo.ilOffset             = inlineInfo->ilOffset;
             dcInfo.pInstParamLookup     = &inlineInfo->guardedMethodInstParamLookup;
 
-            m_compiler->impTransformDevirtualizedCall(call, &methodHnd, &derivedMethodAttribs, &dcInfo, block,
-                                                      &context COMMA_INDEBUG(inlineInfo->originalMethodHandle));
+            bool transformed =
+                m_compiler->impTransformDevirtualizedCall(call, &methodHnd, &derivedMethodAttribs, &dcInfo, block,
+                                                          &context COMMA_INDEBUG(inlineInfo->originalMethodHandle));
 
-            // We know this call can devirtualize or we would not have set up GDV here.
-            // So above code should succeed in devirtualizing.
-            //
-            assert(!call->IsVirtual() && !call->IsDelegateInvoke());
-
-            // Don't inline if the candidate was kept for devirtualization only, or if the
-            // devirtualizer couldn't use the unboxed entry (which invalidates the inline info).
-            // Either way we keep the direct call, we just don't re-mark it as a candidate.
-            //
-            CORINFO_METHOD_HANDLE unboxedMethodHnd = inlineInfo->guardedMethodUnboxedResolvedToken.hMethod;
-            const bool unboxedEntryMismatch        = (unboxedMethodHnd != nullptr) && (methodHnd != unboxedMethodHnd);
-
-            if (!inlineInfo->isInlineable || unboxedEntryMismatch)
+            // Keep the original dispatch if the selected entry has no usable context.
+            // The selected entry can also differ from the method assessed for inlining,
+            // for example a boxed direct call beside an unboxed assessment.
+            const bool selectedEntryMismatch = methodHnd != inlineInfo->guardedAssessedMethodHandle;
+            if (!transformed || !inlineInfo->isInlineable || selectedEntryMismatch)
             {
-                if (unboxedEntryMismatch)
+                if (!transformed)
                 {
-                    JITDUMP("Devirtualization was unable to use the unboxed entry; so marking call (to boxed entry) as "
-                            "not inlineable\n");
+                    if (dcInfo.isDelegateCall)
+                    {
+                        // Invoke the delegate itself if we keep the original dispatch.
+                        call->gtArgs.GetThisArg()->SetEarlyNode(originalThis);
+                    }
+                    JITDUMP("Keeping original dispatch in guarded block\n");
+                }
+                else if (selectedEntryMismatch)
+                {
+                    JITDUMP("Keeping direct call without inlining, selected entry differs from assessed method\n");
                 }
                 else
                 {
-                    JITDUMP("Target of this GDV candidate is not inlineable; leaving the devirtualized call as a plain "
-                            "direct call\n");
                     m_compiler->Metrics.NoInlineGDV++;
                 }
 

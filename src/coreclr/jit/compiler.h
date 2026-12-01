@@ -5250,7 +5250,6 @@ public:
         CORINFO_CONTEXT_HANDLE  tokenLookupContext;      // The class context or method context
         CORINFO_RESOLVED_TOKEN* pResolvedToken;          // Resolved token for the target method, used by R2R.
         CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken;   // Resolved token and method handle for the unboxed entry.
-        GenTree*                deferredInstParam = nullptr; // Hidden argument that survives only if used by the target.
         CORINFO_DEVIRTUALIZATION_LOOKUP*         pInstParamLookup;        // All the information needed for the instantiation parameter lookup.
         CORINFO_SIG_INFO*       pMethSig;                // The devirted method signature.
         bool                    objIsNonNull;            // True if the receiver is known non-null.
@@ -5262,7 +5261,9 @@ public:
         IL_OFFSET               ilOffset;                // IL offset of the original call.
     };
 
-    void impTransformDevirtualizedCall(GenTreeCall*            call,
+    GenTree* impDevirtualizedCallContext(CORINFO_RESOLVED_TOKEN* token, const DevirtualizedCallInfo& dcInfo);
+    GenTree* impUnboxThisForCall(GenTreeCall* call, CORINFO_METHOD_HANDLE body, GenTree** classContext);
+    bool impTransformDevirtualizedCall(GenTreeCall*            call,
                                        CORINFO_METHOD_HANDLE*  method,
                                        unsigned*               methodFlags,
                                        DevirtualizedCallInfo*  dcInfo,
