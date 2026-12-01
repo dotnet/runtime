@@ -65,8 +65,6 @@ Java_net_dot_RuntimeRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_fil
 
     setenv ("DOTNET_LIBRARY_ASSEMBLY_PATH", file_dir, true);
 
-    //setenv ("MONO_LOG_LEVEL", "debug", true);
-    //setenv ("MONO_LOG_MASK", "all", true);
     return 0;
 }
 

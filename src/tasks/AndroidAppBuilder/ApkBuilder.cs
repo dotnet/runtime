@@ -204,7 +204,7 @@ public partial class ApkBuilder
         if (!File.Exists(androidJar))
             throw new ArgumentException($"API level={androidSdkHelper.BuildApiLevel} is not downloaded in Android SDK");
 
-        // 1. Build libmonodroid.so via cmake
+        // 1. Build libdotnetandroid.so via cmake
 
         string nativeLibraries = "";
         if (IsLibraryMode)
@@ -263,7 +263,7 @@ public partial class ApkBuilder
             nativeLibraries += assemblerFilesToLink.ToString();
 
             string aotSources = assemblerFiles.ToString();
-            string monodroidSource = IsLibraryMode ? "monodroid-librarymode.c" : "monodroid-coreclr.c";
+            string androidRuntimeSource = IsLibraryMode ? "android-runtime-librarymode.c" : "android-runtime-coreclr.c";
             string runtimeInclude = string.Join(" ", runtimeHeaders.Select(h => $"\"{NormalizePathToUnix(h)}\""));
 
             var extraSources = new StringBuilder();
@@ -275,7 +275,7 @@ public partial class ApkBuilder
             string cmakeLists = Utils.GetEmbeddedResource("CMakeLists-android.txt")
                 .Replace("%RuntimeInclude%", runtimeInclude)
                 .Replace("%NativeLibrariesToLink%", NormalizePathToUnix(nativeLibraries))
-                .Replace("%MONODROID_SOURCE%", monodroidSource)
+                .Replace("%ANDROID_RUNTIME_SOURCE%", androidRuntimeSource)
                 .Replace("%ExtraSources%", extraSources.ToString().TrimEnd())
                 .Replace("%AotSources%", NormalizePathToUnix(aotSources))
                 .Replace("%AotModulesSource%", string.IsNullOrEmpty(aotSources) ? "" : "modules.c")
@@ -297,11 +297,11 @@ public partial class ApkBuilder
 
             File.WriteAllText(Path.Combine(OutputDir, "CMakeLists.txt"), cmakeLists);
 
-            string monodroidContent = Utils.GetEmbeddedResource(monodroidSource);
-            monodroidContent = RenderMonodroidCoreClrTemplate(monodroidContent);
-            File.WriteAllText(Path.Combine(OutputDir, monodroidSource), monodroidContent);
+            string androidRuntimeContent = Utils.GetEmbeddedResource(androidRuntimeSource);
+            androidRuntimeContent = RenderAndroidRuntimeCoreClrTemplate(androidRuntimeContent);
+            File.WriteAllText(Path.Combine(OutputDir, androidRuntimeSource), androidRuntimeContent);
 
-            AndroidProject project = new AndroidProject("monodroid", runtimeIdentifier, AndroidNdk, logger);
+            AndroidProject project = new AndroidProject("dotnetandroid", runtimeIdentifier, AndroidNdk, logger);
             project.GenerateCMake(OutputDir, MinApiLevel, StripDebugSymbols);
             project.BuildCMake(OutputDir, StripDebugSymbols);
             abi = project.Abi;
@@ -345,13 +345,13 @@ public partial class ApkBuilder
         if (IsLibraryMode || UseNativeAOTRuntime)
             jniLibraryName = ProjectName!;
         else if (StaticLinkedRuntime && !UseNativeAOTRuntime)
-            jniLibraryName = "monodroid";
+            jniLibraryName = "dotnetandroid";
         else
             jniLibraryName = "System.Security.Cryptography.Native.Android";
 
         List<string> librariesToLoad = [jniLibraryName];
         if (!UseNativeAOTRuntime)
-            librariesToLoad.Add("monodroid");
+            librariesToLoad.Add("dotnetandroid");
 
         string runtimeRunner = Utils.GetEmbeddedResource("RuntimeRunner.java")
             .Replace("%EntryPointLibName%", Path.GetFileName(mainLibraryFileName))
@@ -434,7 +434,7 @@ public partial class ApkBuilder
 
         var dynamicLibs = new List<string>();
         if (!UseNativeAOTRuntime)
-            dynamicLibs.Add(Path.Combine(OutputDir, "monodroid", "libmonodroid.so"));
+            dynamicLibs.Add(Path.Combine(OutputDir, "dotnetandroid", "libdotnetandroid.so"));
 
         if (IsLibraryMode)
         {
@@ -442,7 +442,7 @@ public partial class ApkBuilder
         }
         else
         {
-            var excludedLibs = new HashSet<string> { "libmonodroid.so" };
+            var excludedLibs = new HashSet<string> { "libdotnetandroid.so" };
             if (!UseNativeAOTRuntime)
             {
                 if (StripDebugSymbols)
@@ -577,7 +577,7 @@ public partial class ApkBuilder
     [GeneratedRegex(@"\.(\d)")]
     private static partial Regex DotNumberRegex { get; }
 
-    private string RenderMonodroidCoreClrTemplate(string monodroidContent)
+    private string RenderAndroidRuntimeCoreClrTemplate(string androidRuntimeContent)
     {
         // At the moment, we only set the AppContext properties, so it's all done here for simplicity.
         // If we need to add more rendering logic, we can refactor this method later.
@@ -611,7 +611,7 @@ public partial class ApkBuilder
         }
 
         // Replace the template placeholders.
-        string updatedContent = monodroidContent.Replace("%AppContextPropertyCount%", (configProperties.Count + hardwiredAppContextProperties).ToString())
+        string updatedContent = androidRuntimeContent.Replace("%AppContextPropertyCount%", (configProperties.Count + hardwiredAppContextProperties).ToString())
             .Replace("%AppContextKeys%", appContextKeys.ToString().TrimEnd())
             .Replace("%AppContextValues%", appContextValues.ToString().TrimEnd());
         return updatedContent;

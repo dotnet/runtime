@@ -178,7 +178,7 @@ free_resources ()
 }
 
 static int
-mono_droid_execute_assembly (const char* executable_path, void* coreclr_handle, unsigned int coreclr_domainId, int managed_argc, const char** managed_argv)
+android_execute_assembly (const char* executable_path, void* coreclr_handle, unsigned int coreclr_domainId, int managed_argc, const char** managed_argv)
 {
     unsigned int rv;
     LOG_INFO ("Calling coreclr_execute_assembly");
@@ -190,9 +190,9 @@ mono_droid_execute_assembly (const char* executable_path, void* coreclr_handle, 
 #define PROPERTY_COUNT %AppContextPropertyCount%
 
 static int
-mono_droid_runtime_init (const char* executable)
+android_runtime_init (const char* executable)
 {
-    LOG_INFO ("mono_droid_runtime_init (CoreCLR) called with executable: %s", executable);
+    LOG_INFO ("android_runtime_init (CoreCLR) called with executable: %s", executable);
 
     // build using DiagnosticPorts property in AndroidAppBuilder
     // or set DOTNET_DiagnosticPorts env via adb, xharness when undefined.
@@ -266,7 +266,7 @@ Java_net_dot_RuntimeRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_fil
     strncpy(bundle_path_tmp, file_dir, file_dir_len + 1);
     g_bundle_path = bundle_path_tmp;
 
-    return mono_droid_runtime_init (entryPointLibName);
+    return android_runtime_init (entryPointLibName);
 }
 
 int
@@ -301,7 +301,7 @@ Java_net_dot_RuntimeRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_
         managed_argv[i] = (char*)((*env)->GetStringUTFChars(env, j_arg, NULL));
     }
 
-    int rv = mono_droid_execute_assembly (g_executable_path, g_coreclr_handle, g_coreclr_domainId, args_len, managed_argv);
+    int rv = android_execute_assembly (g_executable_path, g_coreclr_handle, g_coreclr_domainId, args_len, managed_argv);
 
     for (int i = 0; i < args_len; ++i)
     {

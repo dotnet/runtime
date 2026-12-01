@@ -13,10 +13,10 @@ using JString = nint;
 using JObjectArray = nint;
 using JSize = int;
 
-namespace MonoDroid.NativeAOT;
+namespace DotNet.Android;
 
 #pragma warning disable IDE0060 // Remove unused parameter
-internal static partial class MonoDroidExports
+internal static partial class AndroidRuntimeExports
 {
     // void Java_net_dot_RuntimeRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value);
     [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_RuntimeRunner_setEnv", CallConvs = [typeof(CallConvCdecl)])]
