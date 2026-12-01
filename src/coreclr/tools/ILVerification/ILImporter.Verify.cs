@@ -120,9 +120,6 @@ namespace Internal.IL
             public int? HandlerIndex;
             public int? FilterIndex;
 
-            // Used for Backward Branch Constraint
-            public bool HasPredecessorWithLowerOffset = false;
-
             public int ErrorCount
             {
                 get;
@@ -369,29 +366,17 @@ namespace Internal.IL
                         previousWasPrefix = true;
                         continue;
 
-                    // Check for block predecessors with lower il offset
-                    case ILOpcode.br:
-                    case ILOpcode.leave:
-                        MarkPredecessorWithLowerOffset((int)ReadILUInt32());
-                        continue;
-                    case ILOpcode.brfalse:
-                    case ILOpcode.brtrue:
-                    case ILOpcode.beq:
-                    case ILOpcode.bge:
-                    case ILOpcode.bgt:
-                    case ILOpcode.ble:
-                    case ILOpcode.blt:
-                    case ILOpcode.bne_un:
-                    case ILOpcode.bge_un:
-                    case ILOpcode.bgt_un:
-                    case ILOpcode.ble_un:
-                    case ILOpcode.blt_un:
-                        MarkPredecessorWithLowerOffset((int)ReadILUInt32());
+                    case ILOpcode.switch_:
+                        {
+                            uint count = ReadILUInt32();
+                            for (uint i = 0; i < count; i++)
+                                SkipIL(4);
+                        }
                         break;
+
+                    // Skip all other Opcodes
                     case ILOpcode.br_s:
                     case ILOpcode.leave_s:
-                        MarkPredecessorWithLowerOffset((sbyte)ReadILByte());
-                        continue;
                     case ILOpcode.brfalse_s:
                     case ILOpcode.brtrue_s:
                     case ILOpcode.beq_s:
@@ -404,27 +389,6 @@ namespace Internal.IL
                     case ILOpcode.bgt_un_s:
                     case ILOpcode.ble_un_s:
                     case ILOpcode.blt_un_s:
-                        MarkPredecessorWithLowerOffset((sbyte)ReadILByte());
-                        break;
-                    case ILOpcode.switch_:
-                        {
-                            uint count = ReadILUInt32();
-                            int[] jmpDeltas = new int[count];
-                            for (uint i = 0; i < count; i++)
-                                jmpDeltas[i] = (int)ReadILUInt32();
-
-                            foreach (int delta in jmpDeltas)
-                                MarkPredecessorWithLowerOffset(delta);
-                        }
-                        break;
-
-                    // Skip all other Opcodes
-                    case ILOpcode.ret:
-                    case ILOpcode.throw_:
-                    case ILOpcode.rethrow:
-                    case ILOpcode.endfinally:
-                    case ILOpcode.endfilter:
-                        continue;
                     case ILOpcode.ldarg_s:
                     case ILOpcode.ldloc_s:
                     case ILOpcode.ldloca_s:
@@ -438,6 +402,21 @@ namespace Internal.IL
                     case ILOpcode.stloc:
                         SkipIL(2);
                         break;
+                    case ILOpcode.br:
+                    case ILOpcode.leave:
+                    case ILOpcode.brfalse:
+                    case ILOpcode.brtrue:
+                    case ILOpcode.beq:
+                    case ILOpcode.bge:
+                    case ILOpcode.bgt:
+                    case ILOpcode.ble:
+                    case ILOpcode.blt:
+                    case ILOpcode.bne_un:
+                    case ILOpcode.bge_un:
+                    case ILOpcode.bgt_un:
+                    case ILOpcode.ble_un:
+                    case ILOpcode.blt_un:
+                    case ILOpcode.jmp:
                     case ILOpcode.ldc_i4:
                     case ILOpcode.ldc_r4:
                     case ILOpcode.call:
@@ -472,9 +451,6 @@ namespace Internal.IL
                     case ILOpcode.sizeof_:
                         SkipIL(4);
                         break;
-                    case ILOpcode.jmp:
-                        SkipIL(4);
-                        continue;
                     case ILOpcode.ldc_i8:
                     case ILOpcode.ldc_r8:
                         SkipIL(8);
@@ -485,20 +461,7 @@ namespace Internal.IL
                     default:
                         break;
                 }
-
-                if (_currentOffset < _basicBlocks.Length)
-                {
-                    var fallthrough = _basicBlocks[_currentOffset];
-                    if (fallthrough != null)
-                        MarkPredecessorWithLowerOffset(0);
-                }
             }
-        }
-
-        void MarkPredecessorWithLowerOffset(int delta)
-        {
-            if (delta >= 0)
-                _basicBlocks[_currentOffset + delta].HasPredecessorWithLowerOffset = true;
         }
 
         void AbortBasicBlockVerification()
@@ -1434,15 +1397,6 @@ namespace Internal.IL
 
             if (basicBlock.EntryStack?.Length > 0)
             {
-                if (!basicBlock.TryStart && !basicBlock.HandlerStart && !basicBlock.FilterStart)
-                {
-                    // ECMA III 1.7.5 Backward Branch Constraints
-                    // if stack is not empty at beginning of this block,
-                    // there must exist a predecessor block with lower IL offset.
-                    // The ECMA-335 augments delete this rule, so it is no longer a validity rule.
-                    CheckVerifiable(basicBlock.HasPredecessorWithLowerOffset, VerifierError.BackwardBranch);
-                }
-
                 // Copy stack state
                 if (_stack == null || _stack.Length < basicBlock.EntryStack.Length)
                     Array.Resize(ref _stack, basicBlock.EntryStack.Length);
