@@ -3599,7 +3599,7 @@ namespace Internal.JitInterface
                 return;
             }
 
-            if (fRelocType != CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
+            if (fRelocType is not (CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64))
                 return;
 
             Debug.Assert(locationBlock is BlockType.ROData or BlockType.RWData);
@@ -3610,7 +3610,9 @@ namespace Internal.JitInterface
             Debug.Assert(dataBlobNode is not null);
 
             relocTarget = _compilation.NodeFactory.WasmMethodRelativeVirtualIP(_methodCodeNode);
-            relocType = RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32;
+            relocType = fRelocType == CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64
+                ? RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64
+                : RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32;
             _wasmMethodVirtualIPFixups ??= new();
             _wasmMethodVirtualIPFixups.Add((dataBlobNode, relocOffset));
 

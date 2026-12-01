@@ -435,7 +435,7 @@ namespace ILCompiler.ObjectWriter
                 {
                     long addend = reloc.Addend + Relocation.ReadValue(reloc.Type, pData);
 #if READYTORUN
-                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
+                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 or RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
                     {
                         // ReadyToRun encodes virtual IPs and frame identities using runtime-function-table offsets.
                         Relocation.WriteValue(reloc.Type, pData, addend);
@@ -444,7 +444,7 @@ namespace ILCompiler.ObjectWriter
                         continue;
                     }
 #else
-                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
+                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64)
                     {
                         Relocation.WriteValue(reloc.Type, pData, checked(_methodStartVirtualIPs[reloc.SymbolName] + addend));
                         sectionStream.Position = reloc.Offset;

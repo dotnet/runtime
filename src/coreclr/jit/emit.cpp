@@ -8529,21 +8529,18 @@ void emitter::emitOutputDataSec(dataSecDsc* sec, AllocMemChunk* chunks)
 #else
                 BYTE* target = emitLoc->Valid() ? emitOffsetToPtr(emitLoc->CodeOffset(this)) : nullptr;
 #endif
-                aDstRW[i].Resume = (target_size_t)(uintptr_t)emitAsyncResumeStubEntryPoint;
-#ifdef TARGET_WASMARCH
-                // The method-relative virtual IP relocation supplies only the low 32 bits, so leave no
-                // host pointer bits in the rest of the pointer-sized field.
-                aDstRW[i].DiagnosticIP = 0;
-#else
+                aDstRW[i].Resume       = (target_size_t)(uintptr_t)emitAsyncResumeStubEntryPoint;
                 aDstRW[i].DiagnosticIP = (target_size_t)(uintptr_t)target;
-#endif
 
                 if (m_compiler->opts.compReloc)
                 {
                     emitRecordRelocation(&aDstRW[i].Resume, emitAsyncResumeStubEntryPoint, CorInfoReloc::DIRECT);
                     if (target != nullptr)
                     {
-#ifdef TARGET_WASMARCH
+#if defined(TARGET_WASM64)
+                        emitRecordRelocation(&aDstRW[i].DiagnosticIP, target,
+                                             CorInfoReloc::WASM_METHOD_RELATIVE_VIRTUAL_IP_I64);
+#elif defined(TARGET_WASM)
                         emitRecordRelocation(&aDstRW[i].DiagnosticIP, target,
                                              CorInfoReloc::WASM_METHOD_RELATIVE_VIRTUAL_IP_I32);
 #else

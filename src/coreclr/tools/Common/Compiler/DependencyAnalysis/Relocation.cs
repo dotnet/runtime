@@ -66,6 +66,7 @@ namespace ILCompiler.DependencyAnalysis
         WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 = 0x20C, // Wasm: a method virtual IP relative to the image virtual IP base, stored as a 4-byte uint32.
         WASM_ASYNC_RESUME_INFO_DELTA_ULEB = 0x20D, // Wasm: an image-relative delta to an async resume info fixup chunk, encoded as ULEB128.
         WASM_METHOD_FRAME_IDENTITY_SLEB = 0x20E, // Wasm: the current method's runtime-specific shadow-frame identity, encoded as a 5-byte varint32.
+        WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 = 0x20F, // Wasm: a method virtual IP relative to the image virtual IP base, stored as an 8-byte uint64.
 
         //
         // Relocation operators related to TLS access
@@ -695,6 +696,7 @@ namespace ILCompiler.DependencyAnalysis
                     *(uint*)location = checked((uint)value);
                     return;
                 case RelocType.WASM_TABLE_INDEX_I64:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64:
                     *(ulong*)location = checked((ulong)value);
                     return;
 
@@ -775,6 +777,7 @@ namespace ILCompiler.DependencyAnalysis
                 RelocType.WASM_TABLE_INDEX_REL_I32 => 4,
                 RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 => 4,
                 RelocType.WASM_TABLE_INDEX_I64 => 8,
+                RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 => 8,
 
                 _ => throw new NotSupportedException(),
             };
@@ -840,6 +843,7 @@ namespace ILCompiler.DependencyAnalysis
                     return *(int*)location;
                 case RelocType.IMAGE_REL_BASED_DIR64:
                 case RelocType.WASM_TABLE_INDEX_I64:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64:
                     return *(long*)location;
                 case RelocType.IMAGE_REL_BASED_THUMB_MOV32:
                 case RelocType.IMAGE_REL_BASED_THUMB_MOV32_PCREL:
