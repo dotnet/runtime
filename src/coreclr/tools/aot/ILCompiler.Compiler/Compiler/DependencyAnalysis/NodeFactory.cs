@@ -1106,6 +1106,9 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private NodeCache<TypeSystemEntity, DictionaryLayoutNode> _genericDictionaryLayouts;
+        public DictionaryLayoutNode GetPrecomputedDictionaryLayout(TypeSystemEntity methodOrType) =>
+            _dictionaryLayoutProvider.HasPrecomputedLayout(methodOrType) ? GenericDictionaryLayout(methodOrType) : null;
+
         public DictionaryLayoutNode GenericDictionaryLayout(TypeSystemEntity methodOrType)
         {
             return _genericDictionaryLayouts.GetOrAdd(methodOrType);

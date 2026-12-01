@@ -66,6 +66,7 @@ class Generics
         Test99198Regression.Run();
         Test102259Regression.Run();
         Test129093Regression.Run();
+        TestPredictedGvmDictionary.Run();
         TestInlinedInterfaceDelegate.Run();
         Test104913Regression.Run();
         Test105397Regression.Run();
@@ -4227,6 +4228,77 @@ class Generics
         public static void Run()
         {
             new Gen<object>();
+        }
+    }
+
+    class TestPredictedGvmDictionary
+    {
+        interface ISource
+        {
+            int Read<U>(bool inspect);
+            Type Get<U>();
+        }
+
+        sealed class Source : ISource
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public int Read<U>(bool inspect) => inspect ? typeof(U).Name.Length : 42;
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public Type Get<U>() => typeof(U);
+        }
+
+        sealed class Other : ISource
+        {
+            public int Read<U>(bool inspect) => -1;
+            public Type Get<U>() => typeof(void);
+        }
+
+        class Caller<T>
+        {
+            // Direct calls seed these two entries in the shared type dictionary.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static bool Seed(Source source) => source.Read<T>(true) == typeof(T).Name.Length &&
+                                                      source.Get<T[]>() == typeof(T[]);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int Fold(Source source) => ((ISource)source).Read<T>(false);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Type Forward(Source source) => ((ISource)source).Get<T[]>();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Type Missing(Source source) => ((ISource)source).Get<T>();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Type Unknown(ISource source) => source.Get<T[]>();
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Type Inner<U>(Source source, bool seed) =>
+            seed ? source.Get<U>() : ((ISource)source).Get<U>();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static Type Nested<A, B>(Source source, bool seed) => Inner<B[]>(source, seed);
+
+        public static void Run()
+        {
+            Source source = new();
+            if (!Caller<string>.Seed(source) || !Caller<object>.Seed(source) ||
+                Caller<string>.Fold(source) != 42 || Caller<string>.Forward(source) != typeof(string[]) ||
+                Caller<object>.Forward(source) != typeof(object[]) || Caller<string>.Missing(source) != typeof(string) ||
+                Caller<string>.Unknown(new Other()) != typeof(void) ||
+                Nested<string, object>(source, false) != typeof(object[]) ||
+                Nested<object, string>(source, false) != typeof(string[]) ||
+                Nested<object, string>(source, true) != typeof(string[]))
+                throw new Exception();
+
+            try
+            {
+                Caller<string>.Fold(null);
+                throw new Exception();
+            }
+            catch (NullReferenceException) { }
         }
     }
 
