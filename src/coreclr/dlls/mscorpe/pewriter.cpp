@@ -703,71 +703,39 @@ struct entry {
     unsigned short  arrayIndex; // index of section within sectStart[]
 };
 
-class SectionNameSorter : protected CQuickSort<entry>
+// Sorts the entries according to alphabetical + numerical order and returns the number of unique sections
+static int SortSections(entry *entries, unsigned count)
 {
-    entry *             m_entries;
-    PEWriterSection **  m_sections;
-    unsigned            m_count;
-
-  public:
-    SectionNameSorter(entry *entries, PEWriterSection ** sections, int count)
-      : CQuickSort<entry>(entries, count),
-        m_entries(entries),
-        m_sections(sections),
-        m_count(unsigned(count))
-    {}
-
-    // Sorts the entries according to alphabetical + numerical order
-
-    int Compare(entry *first, entry *second)
+    std::sort(entries, entries + count, [](const entry& first, const entry& second)
     {
-        PEWriterSection * firstSection = m_sections[first->arrayIndex];
-        PEWriterSection * secondSection = m_sections[second->arrayIndex];
+        int lenDiff = first.nameLength - second.nameLength;
+        int smallerLen = (lenDiff < 0) ? first.nameLength : second.nameLength;
 
-        // Sort the names
-
-        int lenDiff = first->nameLength - second->nameLength;
-        int smallerLen;
-        if (lenDiff < 0)
-            smallerLen = first->nameLength;
-        else
-            smallerLen = second->nameLength;
-
-        int result = strncmp(first->name, second->name, smallerLen);
-
+        int result = strncmp(first.name, second.name, smallerLen);
         if (result != 0)
-            return result;
-        else
+            return result < 0;
+        if (lenDiff != 0)
+            return lenDiff < 0;
+        return first.index < second.index;
+    });
+
+    entry * ePrev = entries;
+    entry * e = ePrev + 1;
+    int iSections = 1; // First section is obviously unique
+
+    for (unsigned i = 1; i < count; i++, ePrev = e, e++) {
+
+        if ((ePrev->nameLength == e->nameLength) &&
+            strncmp(ePrev->name, e->name, e->nameLength) == 0)
         {
-            if (lenDiff != 0)
-                return lenDiff;
-            else
-                return (int)(first->index - second->index);
-        }
-    }
-
-    int SortSections()
-    {
-        Sort();
-
-        entry * ePrev = m_entries;
-        entry * e = ePrev + 1;
-        int iSections = 1; // First section is obviously unique
-
-        for (unsigned i = 1; i < m_count; i++, ePrev = e, e++) {
-
-            if ((ePrev->nameLength == e->nameLength) &&
-                strncmp(ePrev->name, e->name, e->nameLength) == 0)
-            {
-                continue;
-            }
-
-            iSections++;
+            continue;
         }
 
-        return iSections;
+        iSections++;
     }
-};
+
+    return iSections;
+}
 
 #define SectionIndex    IMAGE_SECTION_HEADER::VirtualAddress
 #define FirstEntryIndex IMAGE_SECTION_HEADER::SizeOfRawData
@@ -844,27 +812,12 @@ HRESULT PEWriter::linkSortSections(entry * entries,
     // Sort the entries according to alphabetical + numerical order
     //
 
-    SectionNameSorter sorter(entries, getSectStart(), int(e - entries));
-    *piUniqueSections = sorter.SortSections();
+    *piUniqueSections = SortSections(entries, unsigned(e - entries));
 
     *piEntries = unsigned(e - entries);
 
     return S_OK;
 }
-
-class HeaderSorter : public CQuickSort<IMAGE_SECTION_HEADER>
-{
-  public:
-    HeaderSorter(IMAGE_SECTION_HEADER *headers, int count)
-      : CQuickSort<IMAGE_SECTION_HEADER>(headers, count) {}
-
-    int Compare(IMAGE_SECTION_HEADER *first, IMAGE_SECTION_HEADER *second)
-    {
-        // IMAGE_SECTION_HEADER::VirtualAddress/SectionIndex contains the
-        // index of the section
-        return VAL32(first->SectionIndex) - VAL32(second->SectionIndex);
-    }
-};
 
 HRESULT PEWriter::linkSortHeaders(entry * entries, unsigned iEntries, unsigned iUniqueSections)
 {
@@ -941,9 +894,13 @@ HRESULT PEWriter::linkSortHeaders(entry * entries, unsigned iEntries, unsigned i
     // Sort the entries according to alphabetical + numerical order
     //
 
-    HeaderSorter headerSorter(headers, int(iUniqueSections));
-
-    headerSorter.Sort();
+    // IMAGE_SECTION_HEADER::VirtualAddress/SectionIndex contains the
+    // index of the section
+    std::sort(headers, headers + iUniqueSections,
+        [](const IMAGE_SECTION_HEADER& first, const IMAGE_SECTION_HEADER& second)
+        {
+            return VAL32(first.SectionIndex) < VAL32(second.SectionIndex);
+        });
 
     return S_OK;
 } // PEWriter::linkSortHeaders
@@ -1126,18 +1083,6 @@ HRESULT PEWriter::link() {
 #undef FirstEntryIndex
 
 
-class SectionRVASorter : public CQuickSort<PEWriterSection*>
-{
-    public:
-        SectionRVASorter(PEWriterSection **elts, SSIZE_T count)
-          : CQuickSort<PEWriterSection*>(elts, count) {}
-
-        int Compare(PEWriterSection **e1, PEWriterSection **e2)
-        {
-            return (*e1)->getBaseRVA() - (*e2)->getBaseRVA();
-        }
-};
-
 HRESULT PEWriter::fixup(CeeGenTokenMapper *pMapper)
 {
     HRESULT hr;
@@ -1182,9 +1127,11 @@ HRESULT PEWriter::fixup(CeeGenTokenMapper *pMapper)
     for(cur = getSectStart(); cur < getSectCur(); cur++, i++)
         sections[i] = *cur;
 
-    SectionRVASorter sorter(sections.Ptr(), sections.Size());
-
-    sorter.Sort();
+    std::sort(sections.Ptr(), sections.Ptr() + sections.Size(),
+        [](PEWriterSection *e1, PEWriterSection *e2)
+        {
+            return e1->getBaseRVA() < e2->getBaseRVA();
+        });
 
     PERelocSection relocSection(reloc);
 
