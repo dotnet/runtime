@@ -3942,9 +3942,13 @@ CorInfoInitClassResult CEEInfo::initClass(
             goto exit;
         }
 
-        // Shared generic code has to use helper. Moreover, tell JIT not to inline since
-        // inlining of generic dictionary lookups is not supported.
-        result = CORINFO_INITCLASS_USE_HELPER | CORINFO_INITCLASS_DONT_INLINE;
+        // A shared inlinee can initialize its declaring type using its own generic context.
+        result = CORINFO_INITCLASS_USE_HELPER;
+        if ((pFD != NULL) || (method == NULL) || pMD->IsWrapperStub() ||
+            (pTypeToInitMT->GetCanonicalMethodTable() != pMD->GetMethodTable()))
+        {
+            result |= CORINFO_INITCLASS_DONT_INLINE;
+        }
         goto exit;
     }
 
