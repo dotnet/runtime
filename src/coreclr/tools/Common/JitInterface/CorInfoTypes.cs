@@ -1239,7 +1239,8 @@ namespace Internal.JitInterface
         //   when resolvedTokenDevirtualizedUnboxedMethod is set and the devirtualized method otherwise.
         //   Offering a deferred lookup commits the EE to completing it through embedGenericHandle on
         //   that token for any caller sharing the queried context. The JIT accepts or declines the
-        //   entry without further queries.
+        //   entry without further queries and may request the lookup only if the argument survives
+        //   inlining. Declining the entry abandons the lookup.
         //
         public CORINFO_METHOD_STRUCT_* devirtualizedMethod;
         public CORINFO_CONTEXT_STRUCT* tokenLookupContext;

@@ -4,6 +4,37 @@
 #include "jitpch.h"
 #include "async.h"
 
+// Keep the input dictionary on the hidden argument. Morph prepares the lookup
+// only if the argument is still used after inlining.
+GenTree* Compiler::impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext)
+{
+    CORINFO_RUNTIME_LOOKUP_KIND kind;
+    switch (info.compMethodInfo->options & CORINFO_GENERICS_CTXT_MASK)
+    {
+        case CORINFO_GENERICS_CTXT_FROM_METHODDESC:
+            kind = CORINFO_LOOKUP_METHODPARAM;
+            break;
+        case CORINFO_GENERICS_CTXT_FROM_METHODTABLE:
+            kind = CORINFO_LOOKUP_CLASSPARAM;
+            break;
+        case CORINFO_GENERICS_CTXT_FROM_THIS:
+            kind = CORINFO_LOOKUP_THISOBJ;
+            break;
+        default:
+            return nullptr;
+    }
+
+    if (((size_t)targetContext & CORINFO_CONTEXTFLAGS_MASK) != CORINFO_CONTEXTFLAGS_METHOD)
+    {
+        return nullptr;
+    }
+    CORINFO_GENERIC_HANDLE handle  = (CORINFO_GENERIC_HANDLE)((size_t)targetContext & ~CORINFO_CONTEXTFLAGS_MASK);
+    GenTree*               tree    = gtNewRuntimeLookup(handle, CORINFO_HANDLETYPE_METHOD, getRuntimeContextTree(kind));
+    DeferredMethodLookup*  pending = new (this, CMK_Inlining) DeferredMethodLookup{*token, info.compMethodHnd, {}};
+    tree->AsRuntimeLookup()->gtDeferredLookup     = pending;
+    return tree;
+}
+
 //------------------------------------------------------------------------
 // impGetInstParamArg: compute the hidden instantiation / generic-context argument
 //   for a call whose signature has a type arg (CORINFO_CALLCONV_PARAMTYPE), using the EE-supplied lookup.
@@ -10175,6 +10206,7 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
 
     JITDUMP("    %s; can devirtualize\n", note);
 
+    DevirtualizedCallInfo dcInfo;
     if (dvInfo.instParamLookup.fromEntryToken)
     {
         // Only the accepted direct target needs its dictionary lookup.
@@ -10183,17 +10215,20 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
         {
             lookupToken = &dvInfo.resolvedTokenDevirtualizedUnboxedMethod;
         }
-        CORINFO_GENERICHANDLE_RESULT embedInfo;
-        info.compCompHnd->embedGenericHandle(lookupToken, false, info.compMethodHnd, &embedInfo);
-        if (embedInfo.lookup.lookupKind.needsRuntimeLookup &&
-            (embedInfo.lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED))
+        dcInfo.deferredInstParam = impDeferredCallContext(lookupToken, exactContext);
+        if (dcInfo.deferredInstParam == nullptr)
         {
-            return;
+            CORINFO_GENERICHANDLE_RESULT embedInfo;
+            info.compCompHnd->embedGenericHandle(lookupToken, false, info.compMethodHnd, &embedInfo);
+            if (embedInfo.lookup.lookupKind.needsRuntimeLookup &&
+                (embedInfo.lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED))
+            {
+                return;
+            }
+            dvInfo.instParamLookup = {embedInfo.lookup, false};
         }
-        dvInfo.instParamLookup = {embedInfo.lookup, false};
     }
 
-    DevirtualizedCallInfo dcInfo;
     dcInfo.tokenLookupContext    = exactContext;
     dcInfo.pInstParamLookup      = &dvInfo.instParamLookup;
     dcInfo.pResolvedToken        = pDerivedResolvedToken;
@@ -10552,7 +10587,11 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
         useContextLookup = dcInfo->pMethSig->hasTypeArg();
     }
 
-    if (useContextLookup)
+    if (useContextLookup && (dcInfo->deferredInstParam != nullptr))
+    {
+        instParam = dcInfo->deferredInstParam;
+    }
+    else if (useContextLookup)
     {
         CORINFO_CONTEXT_HANDLE context = dcInfo->tokenLookupContext;
         bool methodContext             = ((size_t)context & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD;

@@ -1641,7 +1641,8 @@ struct CORINFO_DEVIRTUALIZATION_INFO
     //   when resolvedTokenDevirtualizedUnboxedMethod is set and the devirtualized method otherwise.
     //   Offering a deferred lookup commits the EE to completing it through embedGenericHandle on
     //   that token for any caller sharing the queried context. The JIT accepts or declines the
-    //   entry without further queries.
+    //   entry without further queries and may request the lookup only if the argument survives
+    //   inlining. Declining the entry abandons the lookup.
     //
     CORINFO_METHOD_HANDLE           devirtualizedMethod;
     CORINFO_CONTEXT_HANDLE          tokenLookupContext;

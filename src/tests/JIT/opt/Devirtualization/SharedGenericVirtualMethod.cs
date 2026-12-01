@@ -56,6 +56,15 @@ public class SharedGenericVirtualMethod
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Type SharedBox<TOwner, T>(Counter<TOwner> value) => ((IReader)value).Read<T>();
 
+    private class CallerContext<T>
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static Type FromType(Derived receiver) => ((IReader)receiver).Read<T[]>();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public Type FromThis(Derived receiver) => ((IReader)receiver).Read<T[]>();
+    }
+
     private interface IOwner<T>
     {
         Type Read<U>();
@@ -104,6 +113,8 @@ public class SharedGenericVirtualMethod
         Assert.Equal(typeof((string, object)), SharedBox<string, object>(default));
 
         var d = new Derived();
+        Assert.Equal(typeof(string[]), CallerContext<string>.FromType(d));
+        Assert.Equal(typeof(object[]), new CallerContext<object>().FromThis(d));
         Assert.Equal(42, ByClass<string>(d));
         Assert.Equal(42, ByInterface<object>(d));
         Assert.Throws<NullReferenceException>(() => ByClass<string>(null));
