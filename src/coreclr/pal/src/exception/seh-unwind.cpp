@@ -468,7 +468,7 @@ void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
     unw_get_reg(cursor, UNW_PPC64_R28, (unw_word_t *) &winContext->R28);
     unw_get_reg(cursor, UNW_PPC64_R29, (unw_word_t *) &winContext->R29);
     unw_get_reg(cursor, UNW_PPC64_R30, (unw_word_t *) &winContext->R30);
-#elif defined(HOST_WASM)
+#elif defined(HOST_WASMARCH)
     ASSERT("UnwindContextToWinContext not implemented for WASM");
 #else
 #error unsupported architecture
@@ -499,7 +499,7 @@ BOOL PAL_VirtualUnwind(CONTEXT *context)
     if ((void*)curPc == g_SEHProcessExceptionReturnAddress)
     {
         CONTEXT* exceptionContext = *(CONTEXT**)(CONTEXTGetFP(context) + g_hardware_exception_context_locvar_offset);
-        memcpy_s(context, sizeof(CONTEXT), exceptionContext, sizeof(CONTEXT));
+        memcpy(context, exceptionContext, sizeof(CONTEXT));
 
         return TRUE;
     }
@@ -511,7 +511,7 @@ BOOL PAL_VirtualUnwind(CONTEXT *context)
     if ((void*)curPc == g_InvokeActivationHandlerReturnAddress)
     {
         CONTEXT* activationContext = (CONTEXT*)(CONTEXTGetFP(context) + g_inject_activation_context_locvar_offset);
-        memcpy_s(context, sizeof(CONTEXT), activationContext, sizeof(CONTEXT));
+        memcpy(context, activationContext, sizeof(CONTEXT));
 
         return TRUE;
     }
@@ -702,15 +702,6 @@ Function:
 
 Parameters:
     ExceptionRecord - the Windows exception record to throw
-
-Note:
-    The name of this function and the name of the ExceptionRecord
-    parameter is used in the sos lldb plugin code to read the exception
-    record. See coreclr\tools\SOS\lldbplugin\services.cpp.
-
-    This function must not be inlined or optimized so the below PAL_VirtualUnwind
-    calls end up with RaiseException caller's context and so the above debugger
-    code finds the function and ExceptionRecord parameter.
 --*/
 PAL_NORETURN
 __attribute__((noinline))
@@ -767,7 +758,7 @@ RaiseException(IN DWORD dwExceptionCode,
     exceptionRecord->ExceptionCode = dwExceptionCode;
     exceptionRecord->ExceptionFlags = dwExceptionFlags;
     exceptionRecord->ExceptionRecord = NULL;
-    exceptionRecord->ExceptionAddress = NULL; // will be set by RtlpRaiseException
+    exceptionRecord->ExceptionAddress = NULL;
     exceptionRecord->NumberParameters = nNumberOfArguments;
     if (nNumberOfArguments)
     {
@@ -775,18 +766,7 @@ RaiseException(IN DWORD dwExceptionCode,
                    nNumberOfArguments * sizeof(ULONG_PTR));
     }
 
-    // Capture the context of RaiseException.
     ZeroMemory(contextRecord, sizeof(CONTEXT));
-    // WASM-TODO: reconsider this
-#ifndef TARGET_WASM
-    contextRecord->ContextFlags = CONTEXT_FULL;
-    CONTEXT_CaptureContext(contextRecord);
-
-    // We have to unwind one level to get the actual context user code could be resumed at.
-    PAL_VirtualUnwind(contextRecord);
-#endif // !TARGET_WASM
-
-    exceptionRecord->ExceptionAddress = (void *)CONTEXTGetPC(contextRecord);
 
     RtlpRaiseException(exceptionRecord, contextRecord);
 
