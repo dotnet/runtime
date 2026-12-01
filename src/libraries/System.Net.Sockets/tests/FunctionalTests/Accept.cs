@@ -492,6 +492,53 @@ namespace System.Net.Sockets.Tests
     public sealed class AcceptEap : Accept<SocketHelperEap>
     {
         public AcceptEap(ITestOutputHelper output) : base(output) {}
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsWindows))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AcceptAsync_DisposeListener_DisposesOnlyAutomaticallyCreatedAcceptSocket(bool useExistingSocket)
+        {
+            using Socket listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            listener.BindToAnonymousPort(IPAddress.Loopback);
+            listener.Listen(1);
+
+            using Socket? providedAcceptSocket = useExistingSocket
+                ? new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+                : null;
+            using SocketAsyncEventArgs args = new();
+            args.AcceptSocket = providedAcceptSocket;
+
+            TaskCompletionSource<bool> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            args.Completed += (_, _) => completion.TrySetResult(true);
+
+            Assert.True(listener.AcceptAsync(args));
+            Socket acceptSocket = args.AcceptSocket!;
+
+            listener.Dispose();
+            await completion.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Equal(SocketError.OperationAborted, args.SocketError);
+            Assert.Equal(!useExistingSocket, acceptSocket.SafeHandle.IsClosed);
+
+            if (!useExistingSocket)
+            {
+                Assert.Null(args.AcceptSocket);
+
+                using Socket secondListener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                secondListener.BindToAnonymousPort(IPAddress.Loopback);
+                secondListener.Listen(1);
+
+                completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                Assert.True(secondListener.AcceptAsync(args));
+                Socket secondAcceptSocket = args.AcceptSocket!;
+
+                secondListener.Dispose();
+                await completion.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+                Assert.Equal(SocketError.OperationAborted, args.SocketError);
+                Assert.True(secondAcceptSocket.SafeHandle.IsClosed);
+            }
+        }
     }
 
     public sealed class AcceptDualStackResetTests

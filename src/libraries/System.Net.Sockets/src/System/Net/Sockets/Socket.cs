@@ -2865,6 +2865,7 @@ namespace System.Net.Sockets
             }
 
             // Handle AcceptSocket property.
+            bool acceptSocketIsOwned = e.AcceptSocket is null;
             SafeSocketHandle? acceptHandle;
             e.AcceptSocket = GetOrCreateAcceptSocket(e.AcceptSocket, true, "AcceptSocket", out acceptHandle);
 
@@ -2872,7 +2873,7 @@ namespace System.Net.Sockets
 
             // Prepare for and make the native call.
             e.StartOperationCommon(this, SocketAsyncOperation.Accept);
-            e.StartOperationAccept();
+            e.StartOperationAccept(acceptSocketIsOwned);
             SocketError socketError;
             try
             {
@@ -2881,6 +2882,8 @@ namespace System.Net.Sockets
             catch (Exception ex)
             {
                 SocketsTelemetry.Log.AfterAccept(SocketError.Interrupted, ex.Message);
+
+                e.DisposeAcceptSocketIfOwned();
 
                 // Clear in-use flag on event args object.
                 e.Complete();
