@@ -190,7 +190,7 @@ namespace System.Globalization.Tests
             }
         }
 
-        public IEnumerable<int> DaysInYear_MatchesDaysBetweenYearStarts_TestData(Calendar calendar)
+        public virtual IEnumerable<(int year, int era, int expectedDays)> DaysInYear_MatchesDaysBetweenYearStarts_TestData(Calendar calendar)
         {
             int minYear = calendar.GetDayOfYear(Calendar.MinSupportedDateTime) == 1
                 ? calendar.GetYear(calendar.MinSupportedDateTime)
@@ -198,7 +198,9 @@ namespace System.Globalization.Tests
             int maxYear = calendar.GetYear(calendar.MaxSupportedDateTime);
             for (int year = minYear; year < maxYear; year++)
             {
-                yield return year;
+                DateTime start = calendar.ToDateTime(year, 1, 1, 0, 0, 0, 0);
+                DateTime nextStart = calendar.ToDateTime(year + 1, 1, 1, 0, 0, 0, 0);
+                yield return (year, Calendar.CurrentEra, (nextStart - start).Days);
             }
         }
 
@@ -206,12 +208,11 @@ namespace System.Globalization.Tests
         public void DaysInYear_MatchesDaysBetweenYearStarts()
         {
             Calendar calendar = Calendar;
-            Assert.All(DaysInYear_MatchesDaysBetweenYearStarts_TestData(calendar), year =>
+            List<(int year, int era, int expectedDays)> testData = new(DaysInYear_MatchesDaysBetweenYearStarts_TestData(calendar));
+            Assert.NotEmpty(testData);
+            Assert.All(testData, test =>
             {
-                DateTime start = calendar.ToDateTime(year, 1, 1, 0, 0, 0, 0);
-                DateTime nextStart = calendar.ToDateTime(year + 1, 1, 1, 0, 0, 0, 0);
-                int expectedDays = (nextStart - start).Days;
-                Assert.Equal(expectedDays, calendar.GetDaysInYear(year));
+                Assert.Equal(test.expectedDays, calendar.GetDaysInYear(test.year, test.era));
             });
         }
 
