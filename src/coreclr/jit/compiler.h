@@ -6078,6 +6078,11 @@ private:
     GenTree* impTryRootDispatchCell(const CORINFO_RESOLVED_TOKEN& token, const CORINFO_CALL_INFO& callInfo);
     GenTree* impDeferredMethodExpression(const CORINFO_RESOLVED_TOKEN& token, const MethodTypeArgument& owner,
                                          PCCOR_SIGNATURE methodSpec, unsigned size, CorInfoTokenKind kind, CORINFO_GENERIC_HANDLE handle);
+    GenTree* impBuildCallInstParam(OPCODE opcode, CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                   CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken, CORINFO_CALL_INFO* callInfo,
+                                   unsigned clsFlags, bool isReadonlyCall, CORINFO_CLASS_HANDLE clsHnd,
+                                   GenTreeCall* call, MethodTypeArgument** pMethodArgs, MethodTypeArgument** pOwnerArgs,
+                                   CORINFO_METHOD_HANDLE* pForwardedTarget);
     struct InlineTypeCheck
     {
         MethodTypeArgument target;

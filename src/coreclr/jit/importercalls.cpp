@@ -660,6 +660,76 @@ GenTree* Compiler::impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token,
 }
 
 //------------------------------------------------------------------------
+// impBuildCallInstParam: build the hidden instantiation argument for a call's
+//    current target, forwarding or deferring it when the call site allows.
+//
+// Arguments:
+//    opcode                    - IL opcode of the call
+//    pResolvedToken            - resolved call token
+//    pConstrainedResolvedToken - constrained type token, if present
+//    callInfo                  - EE supplied info for the current target
+//    clsFlags                  - flags for the class that owns the called method
+//    isReadonlyCall            - whether this is a "readonly." prefixed call
+//    clsHnd                    - class handle of the called method's owner
+//    call                      - the call node
+//    pMethodArgs               - [out] forwarded method arguments, when read
+//    pOwnerArgs                - [out] forwarded owner arguments, when read
+//    pForwardedTarget          - [out] the target the forwarded bindings describe
+//
+// Return Value:
+//    The instantiation argument, or nullptr if the importer must abandon an
+//    inline attempt.
+//
+GenTree* Compiler::impBuildCallInstParam(OPCODE                  opcode,
+                                         CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                         CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                         CORINFO_CALL_INFO*      callInfo,
+                                         unsigned                clsFlags,
+                                         bool                    isReadonlyCall,
+                                         CORINFO_CLASS_HANDLE    clsHnd,
+                                         GenTreeCall*            call,
+                                         MethodTypeArgument**    pMethodArgs,
+                                         MethodTypeArgument**    pOwnerArgs,
+                                         CORINFO_METHOD_HANDLE*  pForwardedTarget)
+{
+    assert(call->gtCallType == CT_USER_FUNC);
+    if (clsHnd == nullptr)
+    {
+        NO_WAY("CALLI on parameterized type");
+    }
+
+    assert(opcode != CEE_CALLI);
+
+    CORINFO_SIG_INFO* sig = &callInfo->sig;
+    if (((opcode == CEE_CALL) || (opcode == CEE_CALLVIRT)) && callInfo->canForwardTypeArguments &&
+        callInfo->exactContextNeedsRuntimeLookup && (callInfo->kind == CORINFO_CALL) && !IsAot() && !opts.MinOpts())
+    {
+        *pMethodArgs = impForwardedTypeArgs(*pResolvedToken, sig->sigInst.methInstCount, nullptr);
+        if (*pMethodArgs == nullptr)
+        {
+            *pOwnerArgs = impForwardedTypeArgs(*pResolvedToken, sig->sigInst.classInstCount, callInfo->hMethod);
+        }
+    }
+
+    if ((*pMethodArgs != nullptr) || (*pOwnerArgs != nullptr))
+    {
+        assert(pConstrainedResolvedToken == nullptr && callInfo->kind == CORINFO_CALL);
+        assert(callInfo->instParamLookup.lookupKind.needsRuntimeLookup);
+        *pForwardedTarget = callInfo->hMethod;
+        GenTree* instParam =
+            compIsForInlining() ? impTryRootCallContext(*pResolvedToken, *callInfo, *pMethodArgs) : nullptr;
+        if (instParam == nullptr)
+        {
+            instParam =
+                impDeferredCallContext(pResolvedToken, callInfo->contextHandle, nullptr, opcode == CEE_CALLVIRT);
+        }
+        return instParam;
+    }
+
+    return impGetInstParamArg(pResolvedToken, pConstrainedResolvedToken, callInfo, clsFlags, isReadonlyCall);
+}
+
+//------------------------------------------------------------------------
 // impGetInstParamArg: compute the hidden instantiation / generic-context argument
 //   for a call whose signature has a type arg (CORINFO_CALLCONV_PARAMTYPE), using the EE-supplied lookup.
 //
@@ -738,6 +808,9 @@ void Compiler::impTryOptimizeAwaitAwaiter(GenTreeCall*            call,
                                           GenTree**               instParam,
                                           NamedIntrinsic          ni)
 {
+    // The hidden argument is built only after this selection decides the target.
+    assert(*instParam == nullptr);
+
     CallArg* awaiterArg = call->gtArgs.GetUserArgByIndex(0);
     if (!varTypeIsStruct(awaiterArg->GetSignatureType()))
     {
@@ -912,7 +985,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     bool checkForSmallType  = false;
     bool bIntrinsicImported = false;
 
-    NamedIntrinsic ni = NI_Illegal;
+    NamedIntrinsic ni          = NI_Illegal;
+    bool           awaiterCall = false;
 
     CORINFO_SIG_INFO calliSig;
     GenTree*         varArgsCookie            = nullptr;
@@ -1501,6 +1575,10 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     // We also set the exact type context associated with the call so we can
     // inline the call correctly later on.
 
+    awaiterCall =
+        opts.OptimizationEnabled() && ((ni == NI_System_Runtime_CompilerServices_AsyncHelpers_AwaitAwaiter) ||
+                                       (ni == NI_System_Runtime_CompilerServices_AsyncHelpers_UnsafeAwaitAwaiter));
+
     if (sig->hasTypeArg())
     {
         if (lvaNextCallGenericContext != BAD_VAR_NUM)
@@ -1508,45 +1586,14 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
             instParam                 = gtNewLclVarNode(lvaNextCallGenericContext);
             lvaNextCallGenericContext = BAD_VAR_NUM;
         }
-        else
+        // The original awaiter helper stays available as the fallback until the
+        // continuation helper selection below decides the target, so its hidden
+        // argument waits.
+        else if (!awaiterCall)
         {
-            assert(call->AsCall()->gtCallType == CT_USER_FUNC);
-            if (clsHnd == nullptr)
-            {
-                NO_WAY("CALLI on parameterized type");
-            }
-
-            assert(opcode != CEE_CALLI);
-
-            if (((opcode == CEE_CALL) || (opcode == CEE_CALLVIRT)) && callInfo->canForwardTypeArguments &&
-                callInfo->exactContextNeedsRuntimeLookup && (callInfo->kind == CORINFO_CALL) && !IsAot() &&
-                !opts.MinOpts())
-            {
-                methodArgs = impForwardedTypeArgs(*pResolvedToken, sig->sigInst.methInstCount, nullptr);
-                if (methodArgs == nullptr)
-                {
-                    ownerArgs = impForwardedTypeArgs(*pResolvedToken, sig->sigInst.classInstCount, callInfo->hMethod);
-                }
-            }
-
-            if ((methodArgs != nullptr) || (ownerArgs != nullptr))
-            {
-                assert(pConstrainedResolvedToken == nullptr && callInfo->kind == CORINFO_CALL);
-                assert(callInfo->instParamLookup.lookupKind.needsRuntimeLookup);
-                forwardedTarget = callInfo->hMethod;
-                instParam =
-                    compIsForInlining() ? impTryRootCallContext(*pResolvedToken, *callInfo, methodArgs) : nullptr;
-                if (instParam == nullptr)
-                {
-                    instParam = impDeferredCallContext(pResolvedToken, callInfo->contextHandle, nullptr,
-                                                       opcode == CEE_CALLVIRT);
-                }
-            }
-            else
-            {
-                instParam =
-                    impGetInstParamArg(pResolvedToken, pConstrainedResolvedToken, callInfo, clsFlags, isReadonlyCall);
-            }
+            instParam = impBuildCallInstParam(opcode, pResolvedToken, pConstrainedResolvedToken, callInfo, clsFlags,
+                                              isReadonlyCall, clsHnd, call->AsCall(), &methodArgs, &ownerArgs,
+                                              &forwardedTarget);
             if (instParam == nullptr)
             {
                 assert(compDonotInline());
@@ -1589,11 +1636,23 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
     impPopCallArgs(sig, call->AsCall());
 
-    if (opts.OptimizationEnabled() && ((ni == NI_System_Runtime_CompilerServices_AsyncHelpers_AwaitAwaiter) ||
-                                       (ni == NI_System_Runtime_CompilerServices_AsyncHelpers_UnsafeAwaitAwaiter)))
+    if (awaiterCall)
     {
         impTryOptimizeAwaitAwaiter(call->AsCall(), pResolvedToken, callInfo, &methHnd, &exactContextHnd, &instParam,
                                    ni);
+        // The hidden argument belongs to whichever helper survived the selection. A
+        // chosen continuation helper built its own above, the original builds here.
+        if ((instParam == nullptr) && sig->hasTypeArg())
+        {
+            instParam = impBuildCallInstParam(opcode, pResolvedToken, pConstrainedResolvedToken, callInfo, clsFlags,
+                                              isReadonlyCall, clsHnd, call->AsCall(), &methodArgs, &ownerArgs,
+                                              &forwardedTarget);
+            if (instParam == nullptr)
+            {
+                assert(compDonotInline());
+                return TYP_UNDEF;
+            }
+        }
     }
 
     // Extra args
