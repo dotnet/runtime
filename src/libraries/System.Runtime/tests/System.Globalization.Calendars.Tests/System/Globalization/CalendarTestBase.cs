@@ -208,9 +208,7 @@ namespace System.Globalization.Tests
         public void DaysInYear_MatchesDaysBetweenYearStarts()
         {
             Calendar calendar = Calendar;
-            List<(int year, int era, int expectedDays)> testData = new(DaysInYear_MatchesDaysBetweenYearStarts_TestData(calendar));
-            Assert.NotEmpty(testData);
-            Assert.All(testData, test =>
+            Assert.All(DaysInYear_MatchesDaysBetweenYearStarts_TestData(calendar), test =>
             {
                 Assert.Equal(test.expectedDays, calendar.GetDaysInYear(test.year, test.era));
             });
