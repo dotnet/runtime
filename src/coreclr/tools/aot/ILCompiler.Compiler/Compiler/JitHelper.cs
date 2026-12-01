@@ -57,6 +57,7 @@ namespace ILCompiler
                 case ReadyToRunHelper.PInvokeEnd:
                 case ReadyToRunHelper.ReversePInvokeEnter:
                 case ReadyToRunHelper.ReversePInvokeExit:
+                case ReadyToRunHelper.ResolveInterfaceMethod:
                 case ReadyToRunHelper.GVMLookupForSlot:
                     return null;
 

@@ -1027,6 +1027,9 @@ namespace Internal.IL
                 {
                     _dependencies.Add(_factory.DispatchCell(method), reason);
                 }
+
+                if (opcode == ILOpcode.ldvirtftn || _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32)
+                    _dependencies.Add(GetHelperEntrypoint(ReadyToRunHelper.ResolveInterfaceMethod), reason);
             }
             else if (_compilation.NeedsSlotUseTracking(method.OwningType))
             {

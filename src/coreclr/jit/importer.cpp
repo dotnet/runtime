@@ -2820,7 +2820,6 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
         call = gtNewVirtualFunctionLookupHelperCallNode(CORINFO_HELP_GVMLOOKUP_FOR_SLOT, TYP_I_IMPL, thisPtr,
                                                         dispatchCell);
     }
-#ifdef TARGET_WASMARCH
     else if (IsNativeAot() && isInterface)
     {
         GenTree* dispatchCell =
@@ -2835,7 +2834,6 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
                                                         dispatchCell);
         call->gtFlags |= GTF_CALL_NULLCHECK;
     }
-#endif
 
     // Wasm R2R cannot use the CORINFO_HELP_READYTORUN_VIRTUAL_FUNC_PTR fast path because it
     // relies on DelayLoad_Helper_Obj dynamic-helper thunks, which are not implemented on wasm.

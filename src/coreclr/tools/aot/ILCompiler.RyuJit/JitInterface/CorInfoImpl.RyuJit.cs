@@ -1585,12 +1585,11 @@ namespace Internal.JitInterface
                 // move that assert to some place later though.
                 targetIsFatFunctionPointer = true;
             }
-            else if (targetMethod.OwningType.IsInterface
-                && ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0
-                    || _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32))
+            else if (targetMethod.OwningType.IsInterface)
             {
-                bool isWasm = _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32;
-                pResult->kind = isWasm
+                bool resolveTarget = (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) != 0 ||
+                    _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32;
+                pResult->kind = resolveTarget
                     ? CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_LDVIRTFTN
                     : CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_STUB;
 
@@ -1603,7 +1602,7 @@ namespace Internal.JitInterface
                 {
                     pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = false;
                     pResult->codePointerOrStubLookup.constLookup.accessType =
-                        isWasm ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
+                        resolveTarget ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     pResult->codePointerOrStubLookup.constLookup.addr = (void*)ObjectToHandle(
                         _compilation.NodeFactory.DispatchCell(targetMethod
@@ -1614,7 +1613,7 @@ namespace Internal.JitInterface
 #pragma warning restore SA1001, SA1113, SA1115 // Commas should be spaced correctly
                 }
 
-                pResult->nullInstanceCheck = isWasm;
+                pResult->nullInstanceCheck = resolveTarget;
             }
             else if ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0)
             {
@@ -1625,33 +1624,18 @@ namespace Internal.JitInterface
             {
                 pResult->kind = CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_LDVIRTFTN;
 
-                // If this is a non-interface call, we actually don't need a runtime lookup to find the target.
-                // We don't even need to keep track of the runtime-determined method being called because the system ensures
-                // that if e.g. Foo<__Canon>.GetHashCode is needed and we're generating a dictionary for Foo<string>,
-                // Foo<string>.GetHashCode is needed too.
-                if (pResult->exactContextNeedsRuntimeLookup && targetMethod.OwningType.IsInterface)
-                {
-                    // We need JitInterface changes to fully support this.
-                    // If this is LDVIRTFTN of an interface method that is part of a verifiable delegate creation sequence,
-                    // RyuJIT is not going to use this value.
-                    pResult->exactContextNeedsRuntimeLookup = false;
-                    pResult->codePointerOrStubLookup.constLookup.addr = InvalidHandle;
-                    pResult->codePointerOrStubLookup.constLookup.accessType = InfoAccessType.IAT_VALUE;
-                }
-                else
-                {
-                    pResult->exactContextNeedsRuntimeLookup = false;
-                    targetMethod = targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
+                // For class virtuals the canonical slot identifies the target.
+                pResult->exactContextNeedsRuntimeLookup = false;
+                targetMethod = targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
 
-                    // Get the slot defining method to make sure our virtual method use tracking gets this right.
-                    // For normal C# code the targetMethod will always be newslot.
-                    MethodDesc slotDefiningMethod = targetMethod.IsNewSlot ?
-                        targetMethod : MetadataVirtualMethodAlgorithm.FindSlotDefiningMethodForVirtualMethod(targetMethod);
+                // Get the slot defining method to make sure our virtual method use tracking gets this right.
+                // For normal C# code the targetMethod will always be newslot.
+                MethodDesc slotDefiningMethod = targetMethod.IsNewSlot ?
+                    targetMethod : MetadataVirtualMethodAlgorithm.FindSlotDefiningMethodForVirtualMethod(targetMethod);
 
-                    pResult->codePointerOrStubLookup.constLookup =
-                        CreateConstLookupToSymbol(
-                            _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelperId.ResolveVirtualFunction, slotDefiningMethod));
-                }
+                pResult->codePointerOrStubLookup.constLookup =
+                    CreateConstLookupToSymbol(
+                        _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelperId.ResolveVirtualFunction, slotDefiningMethod));
 
                 // The current NativeAOT ReadyToRun helpers do not handle null thisptr - ask the JIT to emit explicit null checks
                 // TODO: Optimize this
