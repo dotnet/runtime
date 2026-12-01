@@ -1,0 +1,39 @@
+@page "/counter"
+@inject IJSRuntime JS
+
+<PageTitle>Counter</PageTitle>
+
+<h1>Counter</h1>
+
+<p role="status">Current count: @currentCount</p>
+
+<button class="btn btn-primary" @onclick="IncrementCount">Click me</button>
+
+@code {
+    private int currentCount = 0;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int CpuSamplingTarget(int value)
+    {
+        for (int i = 0; i < 100_000; i++)
+            value = unchecked(value * 31 + i);
+
+        return value;
+    }
+
+    private async Task IncrementCount()
+    {
+        for (int i = 0; i < 100; i++)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("Incrementing count: ");
+            sb.Append(i);
+            sb.Append(" ");
+            sb.Append(DateTime.Now.ToString("O"));
+            if (i % 50 == 0)
+                Console.WriteLine(sb.ToString());
+        }
+        currentCount++;
+        await JS.InvokeVoidAsync("console.log", $"Button clicked at {DateTime.Now}");
+    }
+}
