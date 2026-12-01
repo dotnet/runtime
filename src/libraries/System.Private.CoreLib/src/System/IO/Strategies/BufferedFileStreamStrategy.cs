@@ -135,14 +135,13 @@ namespace System.IO.Strategies
                 try
                 {
                     Flush();
-                    flushSucceeded = true;
                 }
                 catch (Exception e) when (!disposing && FileStreamHelpers.IsIoRelatedException(e))
                 {
                     // On finalization, ignore failures from trying to flush the write buffer,
                     // e.g. if this stream is wrapping a pipe and the pipe is now broken.
-                    flushSucceeded = true;
                 }
+                flushSucceeded = true;
             }
             finally
             {
