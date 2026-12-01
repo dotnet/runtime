@@ -1637,7 +1637,8 @@ struct CORINFO_DEVIRTUALIZATION_INFO
     //   an R2R image.
     // - instParamLookup contains all the information necessary to pass the instantiation parameter for
     //   the devirtualized method or its unboxed entry point.
-    //   A runtime lookup belongs to the entry whose resolved token is published.
+    //   A runtime lookup belongs to the entry whose resolved token is published, the unboxed body
+    //   when resolvedTokenDevirtualizedUnboxedMethod is set and the devirtualized method otherwise.
     //   Offering a deferred lookup commits the EE to completing it through embedGenericHandle on
     //   that token for any caller sharing the queried context. The JIT accepts or declines the
     //   entry without further queries.

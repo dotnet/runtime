@@ -10178,8 +10178,13 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
     if (dvInfo.instParamLookup.fromEntryToken)
     {
         // Only the accepted direct target needs its dictionary lookup.
+        CORINFO_RESOLVED_TOKEN* lookupToken = pDerivedResolvedToken;
+        if (dvInfo.resolvedTokenDevirtualizedUnboxedMethod.hMethod != nullptr)
+        {
+            lookupToken = &dvInfo.resolvedTokenDevirtualizedUnboxedMethod;
+        }
         CORINFO_GENERICHANDLE_RESULT embedInfo;
-        info.compCompHnd->embedGenericHandle(pDerivedResolvedToken, false, info.compMethodHnd, &embedInfo);
+        info.compCompHnd->embedGenericHandle(lookupToken, false, info.compMethodHnd, &embedInfo);
         if (embedInfo.lookup.lookupKind.needsRuntimeLookup &&
             (embedInfo.lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED))
         {
@@ -10374,7 +10379,8 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
     }
 #endif // defined(DEBUG)
 
-    GenTree* instParam = nullptr;
+    GenTree* instParam        = nullptr;
+    bool     useContextLookup = false;
 
     // If the 'this' object is a value class, see if we can rework the call to invoke the
     // unboxed entry. This effectively inlines the normally un-inlineable wrapper stub
@@ -10457,20 +10463,10 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                     }
                 }
 
-                // Compute the instantiation parameter the shared unboxed entry may need.
-                //
-                if (unboxedEntrySig.hasTypeArg())
+                // The box can supply a class context, including when its payload moves to a local.
+                if (needsClassTypeArg)
                 {
-                    if (((SIZE_T)dcInfo->tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD)
-                    {
-                        CORINFO_METHOD_HANDLE exactMethodHandle =
-                            (CORINFO_METHOD_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
-
-                        instParam =
-                            getLookupTree(&dcInfo->pInstParamLookup->lookup, GTF_ICON_METHOD_HDL, exactMethodHandle);
-                        JITDUMP("revising call to invoke unboxed entry with additional method desc arg\n");
-                    }
-                    else if (madeLocalCopy)
+                    if (madeLocalCopy)
                     {
                         // The exact class handle is known statically from the box.
                         //
@@ -10480,8 +10476,6 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                     }
                     else
                     {
-                        assert(needsClassTypeArg);
-
                         // Get the method table from the boxed object.
                         //
                         // TODO-CallArgs-REVIEW: Use thisObj here? Differs by gtEffectiveVal.
@@ -10500,10 +10494,6 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                             JITDUMP("revising call to invoke unboxed entry with additional method table arg\n");
                         }
                     }
-                }
-                else
-                {
-                    JITDUMP("revising call to invoke unboxed entry\n");
                 }
 
                 if (canUseUnboxedEntry)
@@ -10535,6 +10525,7 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                         derivedMethodAttribs = unboxedMethodAttribs;
                     }
 
+                    useContextLookup      = unboxedEntrySig.hasTypeArg() && !needsClassTypeArg;
                     derivedMethod         = unboxedEntryMethod;
                     pDerivedResolvedToken = dcInfo->pUnboxedResolvedToken;
 
@@ -10558,25 +10549,17 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
     }
     else
     {
-        if (dcInfo->pMethSig->hasTypeArg())
-        {
-            if (((SIZE_T)dcInfo->tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD)
-            {
-                CORINFO_METHOD_HANDLE exactMethodHandle =
-                    (CORINFO_METHOD_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
+        useContextLookup = dcInfo->pMethSig->hasTypeArg();
+    }
 
-                instParam = getLookupTree(&dcInfo->pInstParamLookup->lookup, GTF_ICON_METHOD_HDL, exactMethodHandle);
-            }
-            else
-            {
-                assert(((SIZE_T)dcInfo->tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_CLASS);
-
-                CORINFO_CLASS_HANDLE exactClassHandle =
-                    (CORINFO_CLASS_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
-
-                instParam = getLookupTree(&dcInfo->pInstParamLookup->lookup, GTF_ICON_CLASS_HDL, exactClassHandle);
-            }
-        }
+    if (useContextLookup)
+    {
+        CORINFO_CONTEXT_HANDLE context = dcInfo->tokenLookupContext;
+        bool methodContext             = ((size_t)context & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD;
+        assert(methodContext || (((size_t)context & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_CLASS));
+        CORINFO_GENERIC_HANDLE handle = (CORINFO_GENERIC_HANDLE)((size_t)context & ~CORINFO_CONTEXTFLAGS_MASK);
+        instParam                     = getLookupTree(&dcInfo->pInstParamLookup->lookup,
+                                  methodContext ? GTF_ICON_METHOD_HDL : GTF_ICON_CLASS_HDL, handle);
     }
 
     if (instParam != nullptr)

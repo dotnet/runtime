@@ -32,6 +32,30 @@ public class SharedGenericVirtualMethod
         public override Type Read<T>() => typeof(T[]);
     }
 
+    private struct Counter<TOwner> : IReader
+    {
+        public int Value;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int Constant<T>() => Value;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        Type IReader.Read<T>() { Value++; return typeof((TOwner, T)); }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int FoldBox<T>(Counter<int> value) => ((IReader)value).Constant<T>();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type MutateBox<A, B>(Counter<int> value, out IReader saved)
+    {
+        IReader boxed = value;
+        saved = boxed;
+        return boxed.Read<(B, A[])>();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type SharedBox<TOwner, T>(Counter<TOwner> value) => ((IReader)value).Read<T>();
+
     private interface IOwner<T>
     {
         Type Read<U>();
@@ -70,6 +94,15 @@ public class SharedGenericVirtualMethod
     [Fact]
     public static void TestEntryPoint()
     {
+        var counter = new Counter<int> { Value = 41 };
+        Assert.Equal(41, FoldBox<string>(counter));
+        Assert.Equal(typeof((int, (object, string[]))), MutateBox<string, object>(counter, out IReader saved));
+        Assert.Equal(42, ((Counter<int>)saved).Value);
+        Assert.Equal(41, counter.Value);
+        Assert.Equal(typeof((int, (string, object[]))), MutateBox<object, string>(counter, out _));
+
+        Assert.Equal(typeof((string, object)), SharedBox<string, object>(default));
+
         var d = new Derived();
         Assert.Equal(42, ByClass<string>(d));
         Assert.Equal(42, ByInterface<object>(d));
