@@ -10284,7 +10284,9 @@ GenTree* Compiler::impUnboxThisForCall(GenTreeCall* call, CORINFO_METHOD_HANDLE 
         GenTree* copy = gtClone(receiver);
         if (copy == nullptr)
         {
-            return nullptr;
+            // Evaluate the receiver at its original argument position. The hidden
+            // argument reads the saved receiver when it needs the method table.
+            copy = fgInsertCommaFormTemp(&receiver);
         }
         *classContext = gtNewMethodTableLookup(copy);
     }
@@ -10387,6 +10389,7 @@ bool Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
             unboxedThis = impUnboxThisForCall(call, derivedMethod, nullptr);
         }
         call->gtArgs.GetThisArg()->SetEarlyNode(unboxedThis);
+        call->gtFlags |= unboxedThis->gtFlags & GTF_ALL_EFFECT;
         if (unboxedTakesInstParam)
         {
             derivedMethodAttribs = info.compCompHnd->getMethodAttribs(derivedMethod);
