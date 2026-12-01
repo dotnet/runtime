@@ -5715,7 +5715,8 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
 
     // The callee must read its generic context from the forwarded argument, never from
     // a class instance the root cannot substitute.
-    if (!pDeclaredMethod->IsStatic())
+    MethodTable* declaringType = pDeclaredMethod->GetMethodTable();
+    if (!pDeclaredMethod->IsStatic() && !(declaringType->IsValueType() && !pDeclaredMethod->IsUnboxingStub()))
     {
         return;
     }
