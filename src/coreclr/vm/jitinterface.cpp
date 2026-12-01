@@ -5394,6 +5394,7 @@ void CEEInfo::getCallInfo(
 
             if (constrainedType.IsNull() || ((flags & CORINFO_CALLINFO_CALLVIRT) && !constrainedType.IsValueType()))
             {
+                // Forwarding recognizes a plain ldftn by this deferred method entry.
                 pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::MethodEntry, pMD);
             }
             else if (fResolvedConstraint && !fForceUseRuntimeLookup && !pTargetMD->IsInterface() &&
@@ -5454,6 +5455,10 @@ void CEEInfo::getCallInfo(
 
         if (pResult->exactContextNeedsRuntimeLookup)
         {
+            // This record also tells SetCallForwardingInfo that the dispatch cell of a
+            // surviving shared interface call could live in an inlining root's
+            // dictionary. Preparing the cell eagerly here would opt those sites out
+            // of forwarding, since forwarding reads the deferred record.
             pResult->stubLookup = DeferredCallLookup(
                 fIsStaticVirtualMethod ? DeferredCallLookupKind::ConstrainedMethodEntry : DeferredCallLookupKind::DispatchCell, pMD);
         }
@@ -5738,13 +5743,19 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
         return;
     }
 
-    bool needsContext     = pResult->sig.hasTypeArg() && pResult->exactContextNeedsRuntimeLookup;
-    bool hiddenContextArg = needsContext && (pResult->kind == CORINFO_CALL);
-    bool methodEntry      = (flags & CORINFO_CALLINFO_LDFTN) && !(flags & CORINFO_CALLINFO_CALLVIRT) &&
-        (pResult->kind == CORINFO_CALL_CODE_POINTER) && pDeclaredMethod->HasMethodInstantiation();
-    // A class instance call can bind the inlinee's type parameters even when its
-    // generic context comes from this rather than a hidden argument, so a direct
-    // instance call can also qualify through its receiver.
+    // The shapes read the lookups getCallInfo already recorded while selecting the
+    // target and context: the deferred hidden argument, the deferred entry an ldftn
+    // will request, and the deferred interface dispatch cell. The call kind only
+    // discriminates the lookup union. The receiver shape is this function's own,
+    // and it overlaps the others: a direct instance call can qualify through both
+    // its receiver and its hidden argument.
+    bool hiddenContextArg = (pResult->kind == CORINFO_CALL) &&
+        pResult->instParamLookup.lookupKind.needsRuntimeLookup;
+    bool methodEntry = (flags & CORINFO_CALLINFO_LDFTN) && !(flags & CORINFO_CALLINFO_CALLVIRT) &&
+        (pResult->kind == CORINFO_CALL_CODE_POINTER) &&
+        pResult->codePointerLookup.lookupKind.needsRuntimeLookup &&
+        (static_cast<DeferredCallLookupKind>(pResult->codePointerLookup.deferredLookup.kind) == DeferredCallLookupKind::MethodEntry) &&
+        pDeclaredMethod->HasMethodInstantiation();
     MethodTable* declaringType = pDeclaredMethod->GetMethodTable();
     bool         interfaceGvm  = (pResult->kind == CORINFO_VIRTUALCALL_LDVIRTFTN) &&
         pDeclaredMethod->HasMethodInstantiation() && !declaringType->HasVariance();
@@ -5752,13 +5763,21 @@ void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
         ((pResult->kind == CORINFO_CALL) || (pResult->kind == CORINFO_VIRTUALCALL_LDVIRTFTN)) &&
         !declaringType->IsValueType() && (!declaringType->IsInterface() || interfaceGvm) &&
         !declaringType->IsDelegate() && !declaringType->IsArray();
-    bool dispatchCell = (pResult->kind == CORINFO_VIRTUALCALL_STUB) && pResult->exactContextNeedsRuntimeLookup &&
-        !pDeclaredMethod->IsStatic() && declaringType->IsInterface() && !declaringType->HasVariance() &&
-        !pDeclaredMethod->HasMethodInstantiation();
+    bool dispatchCell = (pResult->kind == CORINFO_VIRTUALCALL_STUB) &&
+        pResult->stubLookup.lookupKind.needsRuntimeLookup &&
+        !declaringType->HasVariance();
     if (!hiddenContextArg && !methodEntry && !receiverContext && !dispatchCell)
     {
         return;
     }
+
+    // Stub dispatch is selected only for instance calls on non-variant-checked
+    // interface methods without their own instantiation, and the same definition
+    // gate above carries those facts over to the declared method.
+    _ASSERTE(!dispatchCell ||
+             ((static_cast<DeferredCallLookupKind>(pResult->stubLookup.deferredLookup.kind) == DeferredCallLookupKind::DispatchCell) &&
+              !pDeclaredMethod->IsStatic() && declaringType->IsInterface() &&
+              !pDeclaredMethod->HasMethodInstantiation()));
 
     // The callee must read its generic context from the forwarded argument, the cell or
     // a qualifying receiver, never from a class instance the root cannot substitute.
