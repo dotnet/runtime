@@ -2208,7 +2208,7 @@ void Assembly::Begin()
     STANDARD_VM_CONTRACT;
 
     {
-        AppDomain::LoadLockHolder lock = AppDomain::GetCurrentDomain()->TakeLoadLock();
+        std::lock_guard<PEFileListLock> lock(AppDomain::GetCurrentDomain()->GetLoadLock());
         AppDomain::GetCurrentDomain()->AddAssembly(this);
     }
     // Make it possible to find this Assembly object from associated BINDER_SPACE::Assembly.

@@ -1580,13 +1580,13 @@ DispatchToken LoaderAllocator::GetDispatchToken(
         if (m_pFatTokenSetLock == NULL)
         {
             NewHolder<SimpleRWLock> pFatTokenSetLock{ new SimpleRWLock(COOPERATIVE_OR_PREEMPTIVE, LOCK_TYPE_DEFAULT) };
-            SimpleWriteLockHolder lock = SimpleRWLock::TakeWriteLock(pFatTokenSetLock);
+            std::unique_lock<SimpleRWLock> lock(*pFatTokenSetLock);
             NewHolder<FatTokenSet> pFatTokenSet{ new FatTokenSet };
 
             if (InterlockedCompareExchangeT(
                     &m_pFatTokenSetLock, static_cast<SimpleRWLock*>(pFatTokenSetLock), NULL) != NULL)
             {   // Someone beat us to it
-                lock.Free();
+                lock.unlock();
                 // The holder will delete the lock.
             }
             else
@@ -1602,7 +1602,7 @@ DispatchToken LoaderAllocator::GetDispatchToken(
         //
 
         // Lookup
-        SimpleReadLockHolder rlock = SimpleRWLock::TakeReadLock(m_pFatTokenSetLock);
+        std::shared_lock<SimpleRWLock> rlock(*m_pFatTokenSetLock);
         DispatchTokenFat key(typeId, slotNumber);
         DispatchTokenFat *pFat = m_pFatTokenSet->Lookup(&key);
         if (pFat != NULL)
@@ -1611,8 +1611,8 @@ DispatchToken LoaderAllocator::GetDispatchToken(
         }
         else
         {   // Create
-            rlock.Free();
-            SimpleWriteLockHolder wlock = SimpleRWLock::TakeWriteLock(m_pFatTokenSetLock);
+            rlock.unlock();
+            std::lock_guard<SimpleRWLock> wlock(*m_pFatTokenSetLock);
 
             // Check to see if someone beat us to the punch between
             // releasing the read lock and taking the write lock.
@@ -2080,7 +2080,7 @@ void LoaderAllocator::CleanupFailedTypeInit()
     {
         FailedTypeInitCleanupListItem * pItem = m_failedTypeInitCleanupList.RemoveHead();
 
-        ListLockHolder pInitLock = pLock->TakeLock();
+        std::lock_guard<ListLock> pInitLock(*pLock);
         pLock->Unlink(pItem->m_pListLockEntry);
     }
 }

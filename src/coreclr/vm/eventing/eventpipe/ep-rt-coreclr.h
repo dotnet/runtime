@@ -1479,9 +1479,9 @@ ep_rt_lock_acquire (ep_rt_lock_handle_t *lock)
 	bool result = true;
 	EX_TRY
 	{
-		if (lock) {
-			CrstBase::CrstHolderWithState holder (lock->lock);
-			holder.Detach ();
+		if (lock && lock->lock) {
+			std::unique_lock<CrstBase> holder (*lock->lock);
+			holder.release ();
 		}
 	}
 	EX_CATCH
@@ -1502,9 +1502,8 @@ ep_rt_lock_release (ep_rt_lock_handle_t *lock)
 	bool result = true;
 	EX_TRY
 	{
-		if (lock) {
-			CrstBase::UnsafeCrstInverseHolder holder = CrstBase::ReleaseForScope (lock->lock);
-			holder.SuppressAcquire ();
+		if (lock && lock->lock) {
+			std::unique_lock<CrstBase> holder (*lock->lock, std::adopt_lock);
 		}
 	}
 	EX_CATCH

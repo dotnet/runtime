@@ -146,6 +146,32 @@ void SpinLock::GetLock()
 #endif
 }
 
+bool SpinLock::try_lock()
+{
+    WRAPPER_NO_CONTRACT;
+    _ASSERTE(m_Initialized == Initialized);
+#ifdef _DEBUG
+    dbg_PreEnterLock();
+#endif // _DEBUG
+    if (!GetLockNoWait())
+    {
+#ifdef _DEBUG
+        Thread* pThread = GetThreadNULLOk();
+        if (pThread != nullptr)
+        {
+            DecCantAllocCount();
+            pThread->ResetThreadStateNC(Thread::TSNC_OwnsSpinLock);
+        }
+#endif // _DEBUG
+        return false;
+    }
+#ifdef _DEBUG
+    m_holdingThreadId.SetToCurrentThread();
+    dbg_EnterLock();
+#endif // _DEBUG
+    return true;
+}
+
 //----------------------------------------------------------------------------
 // SpinLock::GetLockNoWait
 // used interlocked exchange and fast lock acquire

@@ -1897,7 +1897,7 @@ BOOL FileLoadLock::CompleteLoadLevel(FileLoadLevel level, BOOL success)
         {
             {
                 GCX_COOP();
-                PEFileListLockHolder lock = static_cast<PEFileListLock*>(m_pList)->TakeLock();
+                std::lock_guard<PEFileListLock> lock(*static_cast<PEFileListLock*>(m_pList));
 
 #if _DEBUG
                 BOOL fDbgOnly_SuccessfulUnlink =
@@ -2075,7 +2075,7 @@ BOOL AppDomain::IsLoading(Assembly *pAssembly, FileLoadLevel level)
     {
         FileLoadLock *pLock = NULL;
         {
-            LoadLockHolder lock = TakeLoadLock();
+            std::lock_guard<PEFileListLock> lock(GetLoadLock());
 
             pLock = (FileLoadLock *)m_FileLoadLock.FindFileLock(pAssembly->GetPEAssembly());
 
@@ -2112,7 +2112,7 @@ CHECK AppDomain::CheckLoading(Assembly *pAssembly, FileLoadLevel level)
     {
         FileLoadLock *pLock = NULL;
 
-        LoadLockHolder lock = TakeLoadLock();
+        std::lock_guard<PEFileListLock> lock(GetLoadLock());
 
         pLock = (FileLoadLock *)m_FileLoadLock.FindFileLock(pAssembly->GetPEAssembly());
 
@@ -2198,7 +2198,7 @@ void AppDomain::LoadAssembly(Assembly *pAssembly,
         // Load some more if appropriate
         FileLoadLock* pLockEntry;
         {
-            LoadLockHolder lock = TakeLoadLock();
+            std::lock_guard<PEFileListLock> lock(GetLoadLock());
 
             pLockEntry = (FileLoadLock *)m_FileLoadLock.FindFileLock(pAssembly->GetPEAssembly());
             if (pLockEntry == NULL)
@@ -2315,7 +2315,7 @@ Assembly *AppDomain::LoadAssemblyInternal(AssemblySpec* pIdentity,
 
     if (result == NULL)
     {
-        LoadLockHolder lock = TakeLoadLock();
+        std::unique_lock<PEFileListLock> lock(GetLoadLock());
 
         // Find the list lock entry
         FileLoadLock * fileLock = (FileLoadLock *)m_FileLoadLock.FindFileLock(pPEAssembly);
@@ -2336,7 +2336,7 @@ Assembly *AppDomain::LoadAssemblyInternal(AssemblySpec* pIdentity,
             fileLock->AddRef();
         }
 
-        lock.Free();
+        lock.unlock();
 
         if (result == NULL)
         {
@@ -2433,10 +2433,10 @@ Assembly *AppDomain::LoadAssembly(FileLoadLock *pLock, FileLoadLevel targetLevel
             {
                 FileLoadLevel workLevel;
                 {
-                    FileLoadLockHolder fileLock(pLock);
+                    FileLoadLockHolder fileLock(*pLock, std::adopt_lock);
 
                     // Work level is next step to do
-                    workLevel = (FileLoadLevel)(fileLock->GetLoadLevel()+1);
+                    workLevel = (FileLoadLevel)(pLock->GetLoadLevel()+1);
 
                     // Set up the anti-deadlock constraint: we cannot safely recursively load any assemblies
                     // on this thread to a higher level than this assembly is being loaded now.
@@ -2502,7 +2502,7 @@ void AppDomain::TryIncrementalLoad(FileLoadLevel workLevel, FileLoadLockHolder& 
     // This is factored out so we don't call EX_TRY in a loop (EX_TRY can _alloca)
 
     BOOL released = FALSE;
-    FileLoadLock* pLoadLock = lockHolder;
+    FileLoadLock* pLoadLock = lockHolder.mutex();
     Assembly* pAssembly = pLoadLock->GetAssembly();
 
     EX_TRY
@@ -2541,7 +2541,7 @@ void AppDomain::TryIncrementalLoad(FileLoadLevel workLevel, FileLoadLockHolder& 
         if (pLoadLock->CompleteLoadLevel(workLevel, success) &&
             pLoadLock->GetLoadLevel()==FILE_LOAD_DELIVER_EVENTS)
         {
-            lockHolder.Free();
+            lockHolder.unlock();
             released = TRUE;
             pAssembly->DeliverAsyncEvents();
         };
@@ -2558,10 +2558,9 @@ void AppDomain::TryIncrementalLoad(FileLoadLevel workLevel, FileLoadLockHolder& 
             {
                 // Reobtain lock to increment level. (Note that another thread may
                 // have already done it which is OK.
-                if (pLoadLock->Acquire(workLevel)) // note pLockHolder->Acquire isn't wired up to actually take the lock
+                if (pLoadLock->Acquire(workLevel))
                 {
-                    // note lockHolder.Acquire isn't wired up to actually take the lock
-                    lockHolder = pLoadLock;
+                    lockHolder = FileLoadLockHolder(*pLoadLock, std::adopt_lock);
                     released = FALSE;
                 }
             }
@@ -2844,7 +2843,7 @@ BOOL AppDomain::RemoveFileFromCache(PEAssembly * pPEAssembly)
     }
     CONTRACTL_END;
 
-    LoadLockHolder lock = TakeLoadLock();
+    std::lock_guard<PEFileListLock> lock(GetLoadLock());
     FileLoadLock *fileLock = (FileLoadLock *)m_FileLoadLock.FindFileLock(pPEAssembly);
 
     if (fileLock == NULL)

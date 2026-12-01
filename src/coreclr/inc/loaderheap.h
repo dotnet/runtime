@@ -829,7 +829,8 @@ private:
         void *pResult;
         TaggedMemAllocPtr tmap;
 
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         pResult = UnlockedAllocMem(dwSize
 #ifdef _DEBUG
                                  , szFile
@@ -860,7 +861,8 @@ private:
         void *pResult;
         TaggedMemAllocPtr tmap;
 
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
 
         pResult = UnlockedAllocMem_NoThrow(dwSize
 #ifdef _DEBUG
@@ -902,7 +904,8 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
 
 
         TaggedMemAllocPtr tmap;
@@ -941,7 +944,8 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
 
 
         TaggedMemAllocPtr tmap;
@@ -987,7 +991,8 @@ public:
                         )
     {
         WRAPPER_NO_CONTRACT;
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         UnlockedBackoutMem(pMem
                            , dwSize
 #ifdef _DEBUG
@@ -1005,21 +1010,24 @@ public:
     void ClearEvents()
     {
         WRAPPER_NO_CONTRACT;
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         UnlockedClearEvents();
     }
 
     void CompactEvents()
     {
         WRAPPER_NO_CONTRACT;
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         UnlockedCompactEvents();
     }
 
     void PrintEvents()
     {
         WRAPPER_NO_CONTRACT;
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         UnlockedPrintEvents();
     }
 #endif
@@ -1080,7 +1088,8 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
 
 
         TaggedMemAllocPtr tmap;
@@ -1121,7 +1130,8 @@ public:
                         )
     {
         WRAPPER_NO_CONTRACT;
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         UnlockedBackoutStub(pMem
 #ifdef _DEBUG
                            , szFile
@@ -1138,21 +1148,24 @@ public:
     void ClearEvents()
     {
         WRAPPER_NO_CONTRACT;
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         UnlockedClearEvents();
     }
 
     void CompactEvents()
     {
         WRAPPER_NO_CONTRACT;
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         UnlockedCompactEvents();
     }
 
     void PrintEvents()
     {
         WRAPPER_NO_CONTRACT;
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_CriticalSection);
+        ClrCriticalSection cshMutex(m_CriticalSection);
+        std::lock_guard<ClrCriticalSection> csh(cshMutex);
         UnlockedPrintEvents();
     }
 #endif

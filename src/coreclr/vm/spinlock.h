@@ -16,6 +16,7 @@
 #define _H_SPINLOCK_
 
 #include <stddef.h>
+#include <mutex>
 
 // #minipal_switch_to_thread backoff
 //
@@ -68,30 +69,26 @@ private:
     // Intentionally unimplemented - prevents the compiler from generating default copy ctor.
     DangerousNonHostedSpinLock(DangerousNonHostedSpinLock const & other);
 
-    FORCEINLINE void Acquire()
+public:
+    FORCEINLINE void lock()
     {
         WRAPPER_NO_CONTRACT;
         YIELD_WHILE(InterlockedExchange(&m_value, 1) == 1);
     }
 
-    FORCEINLINE void Release()
+    FORCEINLINE bool try_lock()
+    {
+        LIMITED_METHOD_CONTRACT;
+        return InterlockedExchange(&m_value, 1) == 0;
+    }
+
+    FORCEINLINE void unlock() noexcept
     {
         LIMITED_METHOD_CONTRACT;
         m_value = 0;
     }
 
-    struct LockHolderTraits final
-    {
-        using Type = DangerousNonHostedSpinLock*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type value) noexcept
-        {
-            LIMITED_METHOD_CONTRACT;
-            if (value != NULL)
-                value->Release();
-        }
-    };
-
+private:
     Volatile<LONG> m_value;
 
 public:
@@ -101,17 +98,7 @@ public:
         return (BOOL)m_value;
     }
 
-    using LockHolder = LifetimeHolder<LockHolderTraits>;
-
-    LockHolder TakeLock()
-    {
-        WRAPPER_NO_CONTRACT;
-        Acquire();
-        return LockHolder(this);
-    }
 };
-
-typedef DangerousNonHostedSpinLock::LockHolder DangerousNonHostedSpinLockHolder;
 
 
 class SpinLock;
@@ -200,6 +187,20 @@ public:
     static void ReleaseLock(SpinLock *s);
 
 #ifndef DACCESS_COMPILE
+    void lock()
+    {
+        WRAPPER_NO_CONTRACT;
+        GetLock();
+    }
+
+    bool try_lock();
+
+    void unlock() noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        FreeLock();
+    }
+
     class Holder
     {
         SpinLock *  m_pSpinLock;

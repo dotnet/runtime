@@ -16,6 +16,7 @@
 #include "clrinternal.h"
 #include "switches.h"
 #include "holder.h"
+#include "lock.h"
 
 using std::nothrow;
 
@@ -79,27 +80,27 @@ void ClrLeaveCriticalSection(CRITSEC_COOKIE cookie) noexcept;
 // be used.  This guarantees that the locks will be vacated when the scope is popped,
 // either on exception or on return.
 
-struct CRITSECHolderTraits final
+class ClrCriticalSection final
 {
-    using Type = CRITSEC_COOKIE;
-    static constexpr Type Default() { return NULL; }
-    static void Free(Type cookie) noexcept
+    CRITSEC_COOKIE m_cookie;
+
+public:
+    explicit ClrCriticalSection(CRITSEC_COOKIE cookie) : m_cookie(cookie) { }
+
+    void lock()
     {
         STATIC_CONTRACT_WRAPPER;
-        if (cookie != NULL)
-            ClrLeaveCriticalSection(cookie);
+        if (m_cookie != nullptr)
+            ClrEnterCriticalSection(m_cookie);
+    }
+
+    void unlock() noexcept
+    {
+        STATIC_CONTRACT_WRAPPER;
+        if (m_cookie != nullptr)
+            ClrLeaveCriticalSection(m_cookie);
     }
 };
-
-using CRITSEC_Holder = LifetimeHolder<CRITSECHolderTraits>;
-
-inline CRITSEC_Holder ClrTakeCriticalSection(CRITSEC_COOKIE cookie)
-{
-    STATIC_CONTRACT_WRAPPER;
-    if (cookie != NULL)
-        ClrEnterCriticalSection(cookie);
-    return CRITSEC_Holder(cookie);
-}
 
 // Use this holder to manage CRITSEC_COOKIE allocation to ensure it will be released if anything goes wrong
 struct CRITSECCookieAllocationTraits final

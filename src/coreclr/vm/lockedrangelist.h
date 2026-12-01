@@ -44,14 +44,14 @@ class LockedRangeList : public RangeList
     virtual BOOL AddRangeWorker(const BYTE *start, const BYTE *end, void *id)
     {
         WRAPPER_NO_CONTRACT;
-        SimpleWriteLockHolder lh = SimpleRWLock::TakeWriteLock(&m_RangeListRWLock);
+        std::lock_guard<SimpleRWLock> lh(m_RangeListRWLock);
         return RangeList::AddRangeWorker(start,end,id);
     }
 
     virtual void RemoveRangesWorker(void *id)
     {
         WRAPPER_NO_CONTRACT;
-        SimpleWriteLockHolder lh = SimpleRWLock::TakeWriteLock(&m_RangeListRWLock);
+        std::lock_guard<SimpleRWLock> lh(m_RangeListRWLock);
         RangeList::RemoveRangesWorker(id);
     }
 
@@ -59,7 +59,8 @@ class LockedRangeList : public RangeList
     {
         WRAPPER_NO_CONTRACT;
         SUPPORTS_DAC;
-        SimpleReadLockHolder lh = SimpleRWLock::TakeReadLock(&m_RangeListRWLock);
+        std::shared_lock<SimpleRWLock> lhShared(m_RangeListRWLock, std::defer_lock);
+        std::lock_guard<std::shared_lock<SimpleRWLock>> lh(lhShared);
         return RangeList::IsInRangeWorker(address);
     }
 
