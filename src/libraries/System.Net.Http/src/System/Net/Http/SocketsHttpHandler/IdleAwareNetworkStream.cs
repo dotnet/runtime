@@ -3,6 +3,7 @@
 
 using System.IO;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Tasks.Sources;
@@ -12,20 +13,14 @@ namespace System.Net.Http
     /// <summary>
     /// A <see cref="NetworkStream"/> placed under the <see cref="System.Net.Security.SslStream"/> of a pooled HTTP/1.x connection.
     /// While the connection is idle, uncancelable reads are issued as status-returning socket receives, so that
-    /// retiring the connection can complete them with EOF instead of throwing from the aborted receive.
-    /// Outside of idle periods, and for any read that is not aborted by retirement, it behaves like <see cref="NetworkStream"/>.
+    /// retiring the connection can complete the receive it aborts with EOF instead of throwing.
+    /// Other receive errors are reported as <see cref="NetworkStream"/> reports them, and after retirement further idle reads return EOF without I/O.
+    /// Outside of idle periods it uses <see cref="NetworkStream"/>'s asynchronous reads; its synchronous span overloads mirror <see cref="NetworkStream"/>'s.
     /// </summary>
     internal sealed class IdleAwareNetworkStream : NetworkStream
     {
-        public static bool IsEnabled { get; } =
-            (OperatingSystem.IsWindows() && RuntimeSettingParser.QueryRuntimeSettingSwitch(
-                "System.Net.Http.SocketsHttpHandler.Http1IdleTlsQuietRetirement",
-                "DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP1IDLETLSQUIETRETIREMENT",
-                false)) ||
-            (OperatingSystem.IsLinux() && RuntimeSettingParser.QueryRuntimeSettingSwitch(
-                "System.Net.Http.SocketsHttpHandler.Http1IdleTlsQuietRetirement.ExperimentalLinux",
-                "DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP1IDLETLSQUIETRETIREMENT_EXPERIMENTALLINUX",
-                false));
+        // The idle receive's completion statuses on retirement have only been validated on Windows and Linux.
+        public static bool IsSupported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
         private readonly Lock _gate = new();
         private IdleReceiveEventArgs? _args;
@@ -42,7 +37,7 @@ namespace System.Net.Http
 
         public void ExitIdle() => _idle = false;
 
-        /// <summary>Irrevocably retires the stream: idle reads now or later complete with EOF, and the owned socket is closed.</summary>
+        /// <summary>Irrevocably retires the stream: the idle read aborted by closing the owned socket, and any later idle read, complete with EOF.</summary>
         public void Retire()
         {
             lock (_gate)
@@ -133,15 +128,19 @@ namespace System.Net.Http
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     _inFlight = false;
+                    args.ClearBuffer();
                     throw new IOException(SR.Format(SR.net_io_readfailure, e.Message), e);
                 }
 
                 if (!pending)
                 {
                     _inFlight = false;
-                    return args.SocketError == SocketError.Success ?
-                        new ValueTask<int>(args.BytesTransferred) :
-                        ValueTask.FromException<int>(CreateReadException(args.SocketError));
+                    SocketError syncError = args.SocketError;
+                    int syncBytesTransferred = args.BytesTransferred;
+                    args.ClearBuffer();
+                    return syncError == SocketError.Success ?
+                        new ValueTask<int>(syncBytesTransferred) :
+                        ValueTask.FromException<int>(CreateReadException(syncError));
                 }
             }
 
@@ -150,10 +149,18 @@ namespace System.Net.Http
 
         private void OnReceiveCompleted(IdleReceiveEventArgs args)
         {
+            SocketError error;
+            int bytesTransferred;
             bool retiring;
             bool disposeArgs;
             lock (_gate)
             {
+                error = args.SocketError;
+                bytesTransferred = args.BytesTransferred;
+
+                // Don't keep the caller's buffer (typically SslStream's pooled buffer) reachable after the read completes.
+                args.ClearBuffer();
+
                 _inFlight = false;
                 retiring = _retiring;
                 disposeArgs = _disposed;
@@ -163,8 +170,6 @@ namespace System.Net.Http
                 }
             }
 
-            SocketError error = args.SocketError;
-            int bytesTransferred = args.BytesTransferred;
             if (disposeArgs)
             {
                 args.ReleaseSocketResources();
@@ -174,9 +179,10 @@ namespace System.Net.Http
             {
                 args.SetResult(bytesTransferred);
             }
-            else if (retiring)
+            else if (retiring && error == SocketError.OperationAborted)
             {
-                // The connection was retired while idle; nobody owns this read, so complete it as EOF rather than with the abort.
+                // Retirement closed the socket under this idle read, which nobody owns; complete it as EOF rather than with the abort.
+                // Any other error, such as a reset delivered by the peer, is reported as usual.
                 args.SetResult(0);
             }
             else
@@ -188,7 +194,7 @@ namespace System.Net.Http
         // Same shape as NetworkStream.ReadAsync failures: IOException(net_io_readfailure) wrapping SocketException.
         private static IOException CreateReadException(SocketError error)
         {
-            var socketException = new SocketException((int)error);
+            Exception socketException = ExceptionDispatchInfo.SetCurrentStackTrace(new SocketException((int)error));
             return new IOException(SR.Format(SR.net_io_readfailure, socketException.Message), socketException);
         }
 
@@ -209,6 +215,8 @@ namespace System.Net.Http
                 _core.Reset();
                 SetBuffer(buffer);
             }
+
+            public void ClearBuffer() => SetBuffer(Memory<byte>.Empty);
 
             public void ReleaseSocketResources() => Dispose();
 

@@ -300,7 +300,8 @@ namespace System.Net.Http
         private async ValueTask<HttpConnection> ConstructHttp11ConnectionAsync(bool async, Stream stream, TransportContext? transportContext, HttpRequestMessage request, Activity? activity, IPEndPoint? remoteEndPoint, long connectionId, CancellationToken cancellationToken, IdleAwareNetworkStream? idleTransport = null)
         {
             Stream newStream = await ApplyPlaintextFilterAsync(async, stream, HttpVersion.Version11, request, connectionId, cancellationToken).ConfigureAwait(false);
-            return new HttpConnection(this, newStream, transportContext, activity, remoteEndPoint, connectionId, ReferenceEquals(newStream, stream) ? idleTransport : null);
+            Debug.Assert(idleTransport is null || ReferenceEquals(newStream, stream), "An idle-aware transport is only used when there is no plaintext filter.");
+            return new HttpConnection(this, newStream, transportContext, activity, remoteEndPoint, connectionId, idleTransport);
         }
 
         private void HandleHttp11ConnectionFailure(HttpConnectionWaiter<HttpConnection>? requestWaiter, Exception e)

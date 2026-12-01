@@ -124,13 +124,11 @@ namespace System.Net.Http
                         // Nobody owns the pending idle read-ahead, and nobody can take it anymore.
                         // Close the transport now so the idle read completes as EOF, and dispose the SslStream only once the read has drained.
                         _idleTransport.Retire();
-                        ValueTask<int> readAheadTask = _readAheadTask;
+                        Task readAheadTask = _readAheadTask.AsTask();
                         _readAheadTask = default;
-                        readAheadTask.AsTask().ContinueWith(static (t, state) =>
-                        {
-                            _ = t.Exception;
-                            ((Stream)state!).Dispose();
-                        }, _stream, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                        LogExceptions(readAheadTask);
+                        LogExceptions(readAheadTask.ContinueWith(static (_, state) => ((Stream)state!).Dispose(),
+                            _stream, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
                     }
                     else
                     {

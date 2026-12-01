@@ -597,7 +597,7 @@ namespace System.Net.Http
                     case HttpConnectionKind.Http:
                     case HttpConnectionKind.Https:
                     case HttpConnectionKind.ProxyConnect:
-                        stream = await ConnectToTcpHostAsync(_originAuthority.IdnHost, _originAuthority.Port, request, async, connectionId, cancellationToken, UseIdleAwareTransport(request, isForHttp2)).ConfigureAwait(false);
+                        stream = await ConnectToTcpHostAsync(_originAuthority.IdnHost, _originAuthority.Port, request, async, connectionId, cancellationToken, UseIdleAwareTransport(isForHttp2)).ConfigureAwait(false);
                         idleTransport = stream as IdleAwareNetworkStream;
                         // remoteEndPoint is returned for diagnostic purposes.
                         remoteEndPoint = GetRemoteEndPoint(stream);
@@ -674,15 +674,15 @@ namespace System.Net.Http
             static IPEndPoint? GetRemoteEndPoint(Stream stream) => (stream as NetworkStream)?.Socket?.RemoteEndPoint as IPEndPoint;
         }
 
-        // Opt-in: only direct HTTPS connections that can only negotiate HTTP/1.x and whose socket and stream are created by the handler.
-        private bool UseIdleAwareTransport(HttpRequestMessage request, bool isForHttp2) =>
-            IdleAwareNetworkStream.IsEnabled &&
+        // Only direct HTTPS connections that can only negotiate HTTP/1.x, whose socket and stream are created by the handler,
+        // and that are pooled with a finite, non-zero idle timeout.
+        private bool UseIdleAwareTransport(bool isForHttp2) =>
+            IdleAwareNetworkStream.IsSupported &&
             _kind == HttpConnectionKind.Https &&
             !isForHttp2 &&
             Settings._connectCallback is null &&
             Settings._plaintextStreamFilter is null &&
-            Settings._pooledConnectionIdleTimeout != Timeout.InfiniteTimeSpan &&
-            ReferenceEquals(GetSslOptionsForRequest(request, isForHttp2), _sslOptionsHttp11);
+            Settings._pooledConnectionIdleTimeout > TimeSpan.Zero;
 
         private async ValueTask<Stream> ConnectToTcpHostAsync(string host, int port, HttpRequestMessage initialRequest, bool async, long connectionId, CancellationToken cancellationToken, bool idleAwareTransport = false)
         {
