@@ -758,7 +758,6 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                 case "Xunit.ActiveIssueAttribute":
                 case "Xunit.OuterLoopAttribute":
                 case "Xunit.PlatformSpecificAttribute":
-                case "Xunit.SkipOnMonoAttribute":
                 case "Xunit.SkipOnTargetFrameworkAttribute":
                 case "Xunit.SkipOnCoreClrAttribute":
                     filterAttributes.Add(attr);
@@ -886,8 +885,6 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                         }
                     }
                     break;
-                case "Xunit.SkipOnMonoAttribute":
-                    continue;
                 case "Xunit.SkipOnPlatformAttribute":
                     testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[0].Value!, options);
                     break;

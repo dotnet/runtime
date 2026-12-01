@@ -196,7 +196,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [SkipOnMono("Mono does not suppress reentrant first chance exception notifications")]
         public void FirstChanceException_HandlerThrows_DoesNotRecurse()
         {
             // A handler that throws must not cause the runtime to recursively deliver
@@ -708,7 +707,6 @@ namespace System.Tests
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsAssemblyLoadingSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/43909", TestRuntimes.Mono)]
         [InlineData(true)]
         [InlineData(false)]
         public void AssemblyResolve_ExceptionPropagatesCorrectly(bool throwOnError)
@@ -1047,7 +1045,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/37871", TestRuntimes.Mono)]
         public void AssemblyResolve_FirstChanceException()
         {
             RemoteExecutor.Invoke(() => {

@@ -15,7 +15,6 @@ public class ValidateNegative
     [ActiveIssue("https://github.com/dotnet/runtime/issues/90427", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoLLVMFULLAOT))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/90427", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMINIFULLAOT))]
     [Fact]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/99820")]
     public static void AllowByRefLike_Substituted_For_NonByRefLike_Invalid()
     {
         Console.WriteLine($"{nameof(AllowByRefLike_Substituted_For_NonByRefLike_Invalid)}...");

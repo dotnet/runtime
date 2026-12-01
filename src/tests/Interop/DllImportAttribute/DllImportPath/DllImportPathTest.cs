@@ -171,7 +171,6 @@ public class Test
         GetZero_Exe();
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
     public static int TestEntryPoint()
     {

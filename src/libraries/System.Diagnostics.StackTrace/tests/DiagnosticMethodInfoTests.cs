@@ -179,7 +179,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Fact]
-        [SkipOnMono("needs triage") /* Same as https://github.com/dotnet/runtime/blob/0686ce61ed1e1cb3cb420281a0154efa5d0d00d5/src/tests/Interop/MarshalAPI/FunctionPointer/FunctionPointer.cs#L9 */]
         public unsafe void Create_MarshalledPointer()
         {
             void* pMem = NativeMemory.Alloc(1);

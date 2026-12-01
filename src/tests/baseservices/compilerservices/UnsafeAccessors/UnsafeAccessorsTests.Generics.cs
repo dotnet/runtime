@@ -570,7 +570,6 @@ public static unsafe class UnsafeAccessorsTestsGenerics
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/102942", TestRuntimes.Mono)]
     public static void Verify_Generic_MethodConstraintEnforcement()
     {
         Console.WriteLine($"Running {nameof(Verify_Generic_MethodConstraintEnforcement)}");
@@ -631,7 +630,6 @@ public static unsafe class UnsafeAccessorsTestsGenerics
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/102942", TestRuntimes.Mono)]
     public static void Verify_Generic_ClassConstraintEnforcement()
     {
         Console.WriteLine($"Running {nameof(Verify_Generic_ClassConstraintEnforcement)}");

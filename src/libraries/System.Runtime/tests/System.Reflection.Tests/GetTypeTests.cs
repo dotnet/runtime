@@ -314,7 +314,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/37871", TestRuntimes.Mono)]
         public void GetType_GenericTypeArgumentList()
         {
             Assert.NotNull(Type.GetType("System.Reflection.Tests.GenericClass`1", throwOnError: true));
@@ -323,7 +322,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/37871", TestRuntimes.Mono)]
         public void GetType_InvalidAssemblyName()
         {
             Assert.Null(Type.GetType("MissingAssemblyName, "));

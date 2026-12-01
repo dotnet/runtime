@@ -516,7 +516,6 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         [Theory]
         [InlineData((byte)32)]
         [InlineData((byte)0xFF)]
-        [SkipOnMono("Mono masks out-of-range shuffle indices instead of throwing.")]
         public void ShuffleVariableIndicesOutOfRangeThrows(byte outOfRangeIndex)
         {
             Vector128<byte> indices = Vector128.Create((byte)0).WithElement(5, outOfRangeIndex);

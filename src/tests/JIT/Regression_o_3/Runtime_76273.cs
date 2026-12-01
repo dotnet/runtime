@@ -29,7 +29,6 @@ public class Program
     [ActiveIssue("https://github.com/dotnet/runtime/issues/90372", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAnyAOT))]
     [Fact]
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155: Assembly.Load", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90372", TestRuntimes.Mono)]
     public static void TestEntryPoint()
     {
         string assemblyPath = System.Reflection.Assembly.GetExecutingAssembly().Location;

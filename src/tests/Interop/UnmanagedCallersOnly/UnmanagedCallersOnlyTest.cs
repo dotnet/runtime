@@ -202,7 +202,6 @@ public unsafe class Program
     [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     // On NativeAOT, the Task-returning calli throws MarshalDirectiveException before validating UnmanagedCallersOnly.
     [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotNativeAot))]
-    [SkipOnMono("Mono doesn't support runtime async and doesn't check the async bit.")]
     public static void TestUnmanagedCallersOnlyWithRuntimeAsync()
     {
         AssertExtensions.ThrowsAny<InvalidProgramException, TypeLoadException>(() =>

@@ -384,7 +384,6 @@ public class Test_CctorThrowMethodAccess
 	}
 
 	
- [ActiveIssue("Doesn't pass after LLVM AOT compilation.", TestRuntimes.Mono)]
 	[Fact]
 	public static int TestEntryPoint()
 	{ 

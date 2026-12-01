@@ -25,7 +25,6 @@ public class PInvokes
     }
 
     [ConditionalFact(typeof(PInvokes), nameof(IsNotWindowsX86Process))]
-    [SkipOnMono("Mono doesn't support marshalling a .NET Char to a C char (only a char16_t).")]
     public static void StructWithDefaultNonBlittableFields_Char()
     {
         short s = 42;
@@ -46,7 +45,6 @@ public class PInvokes
     }
 
     [ConditionalFact(typeof(PInvokes), nameof(IsNotWindowsX86Process))]
-    [SkipOnMono("Mono doesn't support marshalling a .NET Char to a C char (only a char16_t).")]
     public static void StructWithDefaultNonBlittableFields_Char_MarshalAsInfo()
     {
         short s = 41;
@@ -68,7 +66,6 @@ public class PInvokes
     }
 
     [Fact]
-    [SkipOnMono("Mono supports non-blittable generic instantiations in P/Invokes")]
     public static void StructWithNonBlittableGenericInstantiation_Fails()
     {
         short s = 41;
@@ -86,7 +83,6 @@ public class PInvokes
         Assert.True(DisabledRuntimeMarshallingNative.CheckStructWithWCharAndShort(new StructWithShortAndGeneric<short>(s, (short)c), s, (short)c));
     }
 
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", TestRuntimes.Mono)]
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)]
     public static void StructWithDefaultNonBlittableFields_MarshalAsInfo_WindowsOnly()

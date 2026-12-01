@@ -42,7 +42,6 @@ namespace PInvokeTests
     }
 
     [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
-    [SkipOnMono("PInvoke IEnumerator/IEnumerable marshalling not supported on Mono")]
     public static class IEnumeratorTests
     {
         [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155: COM", typeof(Utilities), nameof(Utilities.IsNativeAot))]

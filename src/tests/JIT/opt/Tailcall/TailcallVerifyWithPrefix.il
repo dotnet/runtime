@@ -2116,10 +2116,6 @@
         string('Depends on implicit tailcalls to be performed')
       int32(0x11E) // AnyJitOptimizationStress
     }
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.SkipOnMonoAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestPlatforms) = {
-        string('Depends on RyuJIT-specific tail-call expectations')
-        int32(-1) // Any
-    }
     .entrypoint
     .maxstack  1
 

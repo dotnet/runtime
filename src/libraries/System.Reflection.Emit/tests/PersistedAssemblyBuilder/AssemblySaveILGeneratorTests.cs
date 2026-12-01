@@ -1954,7 +1954,6 @@ public class MyType
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/96389", TestRuntimes.Mono)]
         public void EmitCall_VarArgsMethodInIL()
         {
             using (TempFile file = TempFile.Create())
@@ -2043,7 +2042,6 @@ public class MyType
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/96389", TestRuntimes.Mono)]
         public void Emit_CallBySignature()
         {
             using (TempFile file = TempFile.Create())

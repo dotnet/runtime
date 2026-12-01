@@ -37,7 +37,6 @@ public class Outside<T>
 
 namespace System.Tests
 {
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34328", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
     public partial class TypeTests
     {
         private static readonly IList<Type> NonArrayBaseTypes;
@@ -505,7 +504,6 @@ namespace System.Tests
 
         [Theory]
         [MemberData(nameof(MakeFunctionPointerType_TestData))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_Invoke_ReturnsExpected(Type returnType, Type[] parameterTypes)
         {
             Type fnPtrType = returnType.MakeFunctionPointerType(parameterTypes);
@@ -519,7 +517,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_NullParameters_ReturnsExpected()
         {
             Type fnPtrType = typeof(int).MakeFunctionPointerType(null);
@@ -529,7 +526,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_Unmanaged_ReturnsExpected()
         {
             Type[] parameterTypes = [typeof(int), typeof(double)];
@@ -542,7 +538,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_ParameterArrayIsCloned()
         {
             Type[] parameterTypes = [typeof(int), typeof(string)];
@@ -554,7 +549,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_NullParameterInArray_ThrowsArgumentNullException()
         {
             Type[] parameterTypes = [typeof(int), null!, typeof(string)];
@@ -562,7 +556,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_InvalidArgumentTypes()
         {
             Type[] voidParam = [typeof(void)];
@@ -573,7 +566,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_InvalidReturnType()
         {
             Type openGenericReturnType = typeof(List<>);
@@ -581,7 +573,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_WithSignatureTypeParameter()
         {
             Type paramType = Type.MakeGenericMethodParameter(0);

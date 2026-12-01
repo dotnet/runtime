@@ -688,7 +688,6 @@ namespace System.Runtime.InteropServices.Tests
         {
             Assert.Throws<MarshalDirectiveException>(() => CustomMarshallerWithDelegateRef(84664, (ref int x) => x.ToString()));
         }
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34374", TestRuntimes.Mono)]
         [Fact]
         public static int TestEntryPoint()
         {

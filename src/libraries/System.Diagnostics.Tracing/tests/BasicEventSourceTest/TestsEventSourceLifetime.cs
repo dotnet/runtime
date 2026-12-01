@@ -72,7 +72,6 @@ namespace BasicEventSourceTests
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [SkipOnMono("Runtime-provider events are dispatched by CoreCLR.")]
         [InlineData(1)]
         [InlineData(8)]
         public void RuntimeProviderListener_DelayedDispatchStart_ReceivesEvents(int iterations)
