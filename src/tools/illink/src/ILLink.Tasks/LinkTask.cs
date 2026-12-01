@@ -14,6 +14,7 @@ using Microsoft.NET.Build.Tasks;
 
 namespace ILLink.Tasks
 {
+    [MSBuildMultiThreadableTask]
     public class ILLink : CachedToolTask
     {
         private static readonly InvocationCacheConfiguration s_cacheConfiguration =
@@ -259,10 +260,11 @@ namespace ILLink.Tasks
                 if (!string.IsNullOrEmpty(_dotnetPath))
                     return _dotnetPath;
 
-                _dotnetPath = Environment.GetEnvironmentVariable(DotNetHostPathEnvironmentName);
+                _dotnetPath = TaskEnvironment.GetEnvironmentVariable(DotNetHostPathEnvironmentName);
                 if (string.IsNullOrEmpty(_dotnetPath))
                     throw new InvalidOperationException($"{DotNetHostPathEnvironmentName} is not set");
 
+                _dotnetPath = TaskEnvironment.GetAbsolutePath(_dotnetPath);
                 return _dotnetPath;
             }
         }
@@ -282,7 +284,7 @@ namespace ILLink.Tasks
         {
             try
             {
-                string outputDirectory = Path.GetFullPath(OutputDirectory.ItemSpec);
+                string outputDirectory = TaskEnvironment.GetAbsolutePath(OutputDirectory.ItemSpec);
                 if (Directory.Exists(outputDirectory))
                     Directory.Delete(outputDirectory, recursive: true);
                 Directory.CreateDirectory(outputDirectory);
@@ -422,7 +424,7 @@ namespace ILLink.Tasks
                 string taskAssemblyPath = typeof(ILLink).Assembly.Location;
 #pragma warning restore IL3000
                 files.Add(taskAssemblyPath);
-                files.Add(Path.GetFullPath(pathToTool));
+                files.Add(Path.GetFullPath(TaskEnvironment.GetAbsolutePath(pathToTool)));
                 files.Add(toolPath);
                 foreach (string file in files)
                 {
@@ -504,9 +506,9 @@ namespace ILLink.Tasks
 
         private static bool HasPathSyntax(string name) => name.AsSpan().IndexOfAny('/', '\\', ':') >= 0;
 
-        private static string GetFullInvocationPath(string path, bool isDirectory = false)
+        private string GetFullInvocationPath(string path, bool isDirectory = false)
         {
-            path = Path.GetFullPath(path);
+            path = Path.GetFullPath(TaskEnvironment.GetAbsolutePath(path));
             if (isDirectory && path.Length > Path.GetPathRoot(path).Length)
                 path = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             // Argument parsing can change these spellings, leaving a different file uninventoried.
@@ -652,6 +654,9 @@ namespace ILLink.Tasks
 
         private string _illinkPath = "";
 
+        /// <summary>
+        /// Gets or sets the path to the linker assembly.
+        /// </summary>
         public string ILLinkPath
         {
             get
