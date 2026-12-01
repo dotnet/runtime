@@ -2494,20 +2494,23 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
         return;
     }
 
-#ifdef TARGET_64BIT
+#if defined(TARGET_64BIT) || defined(TARGET_WASM)
     opts.compCollect64BitCounts = JitConfig.JitCollect64BitCounts() != 0;
+#else
+    opts.compCollect64BitCounts = false;
+#endif // TARGET_64BIT || TARGET_WASM
 
-#ifdef DEBUG
+#if defined(TARGET_64BIT) && defined(DEBUG)
     if (JitConfig.JitRandomlyCollect64BitCounts() != 0)
     {
         CLRRandom rng;
         rng.Init(info.compMethodHash() ^ JitConfig.JitRandomlyCollect64BitCounts() ^ 0x3485e20e);
         opts.compCollect64BitCounts = rng.Next(2) == 0;
     }
-#endif
-#else
-    opts.compCollect64BitCounts = false;
-#endif
+#endif // TARGET_64BIT && DEBUG
+
+    // The current R2R schema table and exporter require 64-bit counts.
+    opts.compCollect64BitCounts |= compR2RPgoInstrumentation();
 
     // The rest of the opts fields that we initialize here
     // should only be used when we generate code for the method

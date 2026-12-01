@@ -10750,7 +10750,7 @@ void Compiler::impConsiderCallProbe(GenTreeCall* call, IL_OFFSET ilOffset)
 //
 Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call)
 {
-    if (!opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR) || IsAot())
+    if (!opts.IsInstrumented())
     {
         return GDVProbeType::None;
     }
@@ -10758,7 +10758,7 @@ Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call)
     bool createTypeHistogram = false;
     if (JitConfig.JitClassProfiling() > 0)
     {
-        createTypeHistogram = call->IsVirtualStub() || call->IsVirtualVtable();
+        createTypeHistogram = call->IsVirtual() || call->IsR2RInterfaceLdvirtftn();
 
         // Cast helpers may conditionally (depending on whether the class is
         // exact or not) have probes. For those helpers we do not use this
@@ -10768,8 +10768,19 @@ Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call)
                                                       (call->gtHandleHistogramProfileCandidateInfo != nullptr));
     }
 
-    bool createMethodHistogram = ((JitConfig.JitDelegateProfiling() > 0) && call->IsDelegateInvoke()) ||
-                                 ((JitConfig.JitVTableProfiling() > 0) && call->IsVirtualVtable());
+    const bool createDelegateHistogram = (JitConfig.JitDelegateProfiling() > 0) && call->IsDelegateInvoke();
+    if (IsAot())
+    {
+        if (!compR2RPgoInstrumentation())
+        {
+            return GDVProbeType::None;
+        }
+        return createDelegateHistogram ? GDVProbeType::MethodProfile
+                                       : (createTypeHistogram ? GDVProbeType::ClassProfile : GDVProbeType::None);
+    }
+
+    bool createMethodHistogram =
+        createDelegateHistogram || ((JitConfig.JitVTableProfiling() > 0) && call->IsVirtualVtable());
 
     if (createTypeHistogram && createMethodHistogram)
     {
