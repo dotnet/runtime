@@ -672,13 +672,13 @@ PTR_ReadyToRunInfo ReadyToRunInfo::Initialize(Module * pModule, AllocMemTracker 
         return NULL;
     }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     if (pHeader->MajorVersion < 32)
     {
         DoLog("Ready to Run disabled - unsupported Wasm frame identity encoding");
         return NULL;
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     LoaderHeap *pHeap = pModule->GetLoaderAllocator()->GetHighFrequencyHeap();
 
@@ -922,7 +922,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
         m_nRuntimeFunctions = 0;
     }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     if (pRuntimeFunctionsDir != nullptr &&
         ((pRuntimeFunctionsDir->Size % 128) != 0 || (dac_cast<TADDR>(m_pRuntimeFunctions) & 127) != 0))
     {
@@ -951,7 +951,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     {
         m_minFunctionTableIndex = 0;
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifdef FEATURE_COLD_R2R_CODE
     IMAGE_DATA_DIRECTORY * pHotColdMapDir = m_pComposite->FindSection(ReadyToRunSectionType::HotColdMap);
@@ -985,7 +985,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
         m_methodDefEntryPoints = NativeArray(&m_nativeReader, pEntryPointsDir->VirtualAddress);
     }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     m_pSectionDelayLoadMethodCallThunks = m_pComposite->FindSection(ReadyToRunSectionType::DelayLoadMethodCallThunks);
 #endif
 
@@ -1344,7 +1344,7 @@ void ReadyToRunInfo::RegisterResumptionStub(PCODE stubEntryPoint)
         sizeof(s_resumptionStubSig),
         &amTracker);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // SetMethodDescForEntryPointInNativeImage needs to have the virtual IP
     uint32_t id = stubEntryPoint - m_pCompositeInfo->GetMinFunctionTableIndex();
     stubEntryPoint = R2RRelativeFunctionIndexToVirtualIP(id);
@@ -1537,7 +1537,7 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
 #ifdef FEATURE_TIERED_COMPILATION
 #error "Portable entry points are not currently supported with tiered compilation, as the interaction between the two is not yet fully worked out."
 #endif
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     void* actualEntryPoint;
     actualEntryPoint = (void*)(GetMinFunctionTableIndex() + id);
     PCODE virtualEntrypointIP;
@@ -1751,7 +1751,7 @@ MethodDesc * ReadyToRunInfo::MethodIterator::GetMethodDesc_NoRestore()
     }
 
     _ASSERTE(id < m_pInfo->m_nRuntimeFunctions);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     PCODE pEntryPoint = m_pInfo->R2RRelativeFunctionIndexToVirtualIP(id);
 #else
     PCODE pEntryPoint = dac_cast<TADDR>(m_pInfo->GetImage()->GetBase()) + RUNTIME_FUNCTION__BeginAddress(&m_pInfo->m_pRuntimeFunctions[id]);
@@ -2955,7 +2955,7 @@ PCODE DynamicHelpers::CreateDictionaryLookupHelper(LoaderAllocator * pAllocator,
 }
 #endif // FEATURE_STUBPRECODE_DYNAMIC_HELPERS
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 // Decode a ULEB128-encoded value that must fit in a UINT32.
 // Advances *ppData past the encoded bytes. Asserts if the value overflows 32 bits.
 UINT32 DecodeULEB128AsU32(PTR_BYTE* ppData)
@@ -3119,6 +3119,6 @@ void ReadyToRunInfo::RegisterVirtualIPRange(Module* pModule)
 
     m_minVirtualIP = m_pComposite->GetMinVirtualIP();
 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #endif // DACCESS_COMPILE

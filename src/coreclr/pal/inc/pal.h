@@ -1667,7 +1667,7 @@ typedef struct _KNONVOLATILE_CONTEXT_POINTERS {
     //
 
 } KNONVOLATILE_CONTEXT_POINTERS, *PKNONVOLATILE_CONTEXT_POINTERS;
-#elif defined(HOST_WASM)
+#elif defined(HOST_WASMARCH)
 #define CONTEXT_CONTROL 0
 #define CONTEXT_INTEGER 0
 #define CONTEXT_FLOATING_POINT 0
@@ -1888,15 +1888,15 @@ enum {
 typedef IMAGE_ARM64_RUNTIME_FUNCTION_ENTRY RUNTIME_FUNCTION, *PRUNTIME_FUNCTION;
 #else // HOST_ARM64
 typedef struct _RUNTIME_FUNCTION {
-#ifdef HOST_WASM
+#ifdef HOST_WASMARCH
     DWORD Opaque;
-#else // HOST_WASM
+#else // HOST_WASMARCH
     DWORD BeginAddress;
 #ifdef HOST_AMD64
     DWORD EndAddress;
 #endif
     DWORD UnwindData;
-#endif // HOST_WASM
+#endif // HOST_WASMARCH
 } RUNTIME_FUNCTION, *PRUNTIME_FUNCTION;
 #endif // HOST_ARM64
 
@@ -2936,7 +2936,7 @@ public:
 
 #define HRESULT_FROM_NT(x)      ((HRESULT) ((x) | FACILITY_NT_BIT))
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #define _ReturnAddress() __builtin_return_address(0)
 #else
 #define _ReturnAddress() 0
