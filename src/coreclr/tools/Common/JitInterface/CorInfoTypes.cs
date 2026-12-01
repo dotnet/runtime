@@ -531,6 +531,7 @@ namespace Internal.JitInterface
         WASM_METHOD_RELATIVE_VIRTUAL_IP_I32, // Wasm: the current method's virtual IP relative to the image virtual IP base, stored as a 4-byte uint32.
         WASM_METHOD_FRAME_IDENTITY_SLEB, // Wasm: the current method's runtime-specific shadow-frame identity, encoded as a 5-byte varint32.
         WASM_DEFERRED_CALL, // Wasm: metadata for a deferred direct call; the target is its exact signature handle and the location is its first immediate byte. Does not write bytes.
+        WASM_METHOD_RELATIVE_VIRTUAL_IP_I64, // Wasm: the current method's virtual IP relative to the image virtual IP base, stored as an 8-byte uint64.
     }
 
     public enum CorInfoGCType
