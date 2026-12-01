@@ -10161,6 +10161,14 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
         return;
     }
 
+    // Explicit tail calls retain the boxed entry. The unboxed body's runtime dictionary
+    // lookup is only consumed when we switch to the unboxed entry below.
+    if (isExplicitTailCall && (dvInfo.resolvedTokenDevirtualizedUnboxedMethod.hMethod != nullptr) &&
+        (dvInfo.instParamLookup.fromEntryToken || dvInfo.instParamLookup.lookup.lookupKind.needsRuntimeLookup))
+    {
+        return;
+    }
+
     // All checks done. Time to transform the call.
     //
     assert(canDevirtualize);

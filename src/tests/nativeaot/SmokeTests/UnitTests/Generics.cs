@@ -4254,12 +4254,41 @@ class Generics
             public Type Get<U>() => typeof(void);
         }
 
+        struct Counter : ISource
+        {
+            public int Value;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public int Read<U>(bool inspect) => inspect ? typeof(U).Name.Length : Value;
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public Type Get<U>() { Value++; return typeof(U); }
+        }
+
         class Caller<T>
         {
             // Direct calls seed these two entries in the shared type dictionary.
             [MethodImpl(MethodImplOptions.NoInlining)]
             public static bool Seed(Source source) => source.Read<T>(true) == typeof(T).Name.Length &&
                                                       source.Get<T[]>() == typeof(T[]);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static bool Seed(Counter counter) => counter.Read<T>(true) == typeof(T).Name.Length &&
+                                                        counter.Get<T[]>() == typeof(T[]);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int FoldBox(Counter counter) => ((ISource)counter).Read<T>(false);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Type MissingBox(Counter counter) => ((ISource)counter).Get<T>();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Type MutateBox(Counter counter, out ISource saved)
+            {
+                ISource boxed = counter;
+                saved = boxed;
+                return boxed.Get<T[]>();
+            }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
             public static int Fold(Source source) => ((ISource)source).Read<T>(false);
@@ -4291,6 +4320,14 @@ class Generics
                 Nested<string, object>(source, false) != typeof(object[]) ||
                 Nested<object, string>(source, false) != typeof(string[]) ||
                 Nested<object, string>(source, true) != typeof(string[]))
+                throw new Exception();
+
+            var counter = new Counter { Value = 41 };
+            if (!Caller<string>.Seed(counter) || Caller<string>.FoldBox(counter) != 41 ||
+                Caller<string>.MutateBox(counter, out ISource saved) != typeof(string[]) ||
+                ((Counter)saved).Value != 42 || counter.Value != 41 ||
+                Caller<object>.MutateBox(counter, out _) != typeof(object[]) ||
+                Caller<string>.MissingBox(counter) != typeof(string))
                 throw new Exception();
 
             try

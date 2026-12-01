@@ -1628,16 +1628,9 @@ namespace Internal.JitInterface
 
             TypeDesc owningType = originalImpl.OwningType;
 
-            // RyuJIT expects to get the canonical form back
-            MethodDesc impl = originalImpl.GetCanonMethodTarget(CanonicalFormKind.Specific);
-
-            bool unboxingStub = impl.OwningType.IsValueType;
-
-            MethodDesc nonUnboxingImpl = impl;
-            if (unboxingStub)
-            {
-                impl = getUnboxingThunk(impl);
-            }
+            MethodDesc body = originalImpl.GetCanonMethodTarget(CanonicalFormKind.Specific);
+            bool needsUnboxingThunk = body.OwningType.IsValueType;
+            MethodDesc callableEntry = needsUnboxingThunk ? getUnboxingThunk(body) : body;
 
 #if READYTORUN
             // As there are a variety of situations where the resolved virtual method may be different at compile and runtime (primarily due to subtle differences
@@ -1690,21 +1683,21 @@ namespace Internal.JitInterface
             else
             {
 #if READYTORUN
-                methodWithTokenImpl = new MethodWithToken(nonUnboxingImpl, resolver.GetModuleTokenForMethod(nonUnboxingImpl.GetTypicalMethodDefinition(), allowDynamicallyCreatedReference: false, throwIfNotFound: true), null, unboxingStub, null, devirtualizedMethodOwner: impl.OwningType);
+                methodWithTokenImpl = new MethodWithToken(body, resolver.GetModuleTokenForMethod(body.GetTypicalMethodDefinition(), allowDynamicallyCreatedReference: false, throwIfNotFound: true), null, needsUnboxingThunk, null, devirtualizedMethodOwner: callableEntry.OwningType);
 #endif
 
-                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl
+                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, callableEntry
 #if READYTORUN
                     , methodWithTokenImpl
 #endif
                     );
             }
 
-            if (unboxingStub)
+            if (needsUnboxingThunk)
             {
                 info->resolvedTokenDevirtualizedUnboxedMethod = info->resolvedTokenDevirtualizedMethod;
-                info->resolvedTokenDevirtualizedUnboxedMethod.tokenContext = contextFromMethod(nonUnboxingImpl);
-                info->resolvedTokenDevirtualizedUnboxedMethod.hMethod = ObjectToHandle(nonUnboxingImpl);
+                info->resolvedTokenDevirtualizedUnboxedMethod.tokenContext = contextFromMethod(body);
+                info->resolvedTokenDevirtualizedUnboxedMethod.hMethod = ObjectToHandle(body);
             }
             else
             {
@@ -1717,10 +1710,6 @@ namespace Internal.JitInterface
 #else
             bool contextIsMethod = decl.HasInstantiation;
 #endif
-            MethodDesc instArgTarget = unboxingStub ? nonUnboxingImpl : impl;
-            bool requiresInstMethodDescArg = instArgTarget.RequiresInstMethodDescArg();
-            bool requiresInstMethodTableArg = instArgTarget.RequiresInstMethodTableArg();
-
 #if READYTORUN
             if (isArray)
             {
@@ -1730,10 +1719,10 @@ namespace Internal.JitInterface
             }
 #endif
 
-            if (requiresInstMethodDescArg)
+            if (body.RequiresInstMethodDescArg())
             {
 #if READYTORUN
-                if (unboxingStub || !CanEmbedContext(originalImpl))
+                if (needsUnboxingThunk || !CanEmbedContext(originalImpl))
                 {
                     // R2R needs an exact method dictionary and cannot supply it to an unboxing stub.
                     info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
@@ -1743,14 +1732,14 @@ namespace Internal.JitInterface
                 MethodWithToken originalImplWithToken = new MethodWithToken(originalImpl, methodWithTokenImpl.Token, null, false, null, null);
                 info->instParamLookup.lookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.MethodDictionary, originalImplWithToken));
 #else
-                if (unboxingStub || !TryGetDevirtualizedMethodDictionary(info, originalImpl))
+                if (!TryGetDevirtualizedMethodDictionary(info, originalImpl))
                 {
                     info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
                     return false;
                 }
 #endif
             }
-            else if (requiresInstMethodTableArg && !unboxingStub)
+            else if (body.RequiresInstMethodTableArg() && !needsUnboxingThunk)
             {
                 if (!CanEmbedContext(originalImpl))
                 {
@@ -1777,7 +1766,7 @@ namespace Internal.JitInterface
             }
 #endif
             info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_SUCCESS;
-            info->devirtualizedMethod = ObjectToHandle(impl);
+            info->devirtualizedMethod = ObjectToHandle(callableEntry);
             info->tokenLookupContext = contextIsMethod ? contextFromMethod(originalImpl) : contextFromType(owningType);
 
             return true;
