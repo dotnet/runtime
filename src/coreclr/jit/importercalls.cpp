@@ -49,35 +49,50 @@ unsigned* Compiler::impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsign
 
 // Keep the input dictionary on the hidden argument. Morph prepares the lookup
 // only if the argument is still used after inlining.
-GenTree* Compiler::impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext)
+GenTree* Compiler::impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token,
+                                          CORINFO_CONTEXT_HANDLE  targetContext,
+                                          CORINFO_METHOD_HANDLE   selectedBody)
 {
-    CORINFO_RUNTIME_LOOKUP_KIND kind;
-    switch (info.compMethodInfo->options & CORINFO_GENERICS_CTXT_MASK)
+    assert(((size_t)targetContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD);
+    const bool                  devirtualized = selectedBody != nullptr;
+    CORINFO_RUNTIME_LOOKUP_KIND contextKind   = CORINFO_LOOKUP_METHODPARAM;
+    if (devirtualized)
     {
-        case CORINFO_GENERICS_CTXT_FROM_METHODDESC:
-            kind = CORINFO_LOOKUP_METHODPARAM;
-            break;
-        case CORINFO_GENERICS_CTXT_FROM_METHODTABLE:
-            kind = CORINFO_LOOKUP_CLASSPARAM;
-            break;
-        case CORINFO_GENERICS_CTXT_FROM_THIS:
-            kind = CORINFO_LOOKUP_THISOBJ;
-            break;
-        default:
-            return nullptr;
+        switch (info.compMethodInfo->options & CORINFO_GENERICS_CTXT_MASK)
+        {
+            case CORINFO_GENERICS_CTXT_FROM_METHODDESC:
+                break;
+            case CORINFO_GENERICS_CTXT_FROM_METHODTABLE:
+                contextKind = CORINFO_LOOKUP_CLASSPARAM;
+                break;
+            case CORINFO_GENERICS_CTXT_FROM_THIS:
+                contextKind = CORINFO_LOOKUP_THISOBJ;
+                break;
+            default:
+                return nullptr;
+        }
     }
 
-    if (((size_t)targetContext & CORINFO_CONTEXTFLAGS_MASK) != CORINFO_CONTEXTFLAGS_METHOD)
+    auto* pending   = new (this, CMK_Inlining) DeferredMethodLookup{};
+    pending->caller = info.compMethodHnd;
+    if (devirtualized)
     {
-        return nullptr;
+        pending->devirtualized       = true;
+        pending->target.token        = new (this, CMK_Inlining) CORINFO_RESOLVED_TOKEN(*token);
+        pending->target.selectedBody = selectedBody;
     }
-    CORINFO_GENERIC_HANDLE handle  = (CORINFO_GENERIC_HANDLE)((size_t)targetContext & ~CORINFO_CONTEXTFLAGS_MASK);
-    GenTree*               tree    = gtNewRuntimeLookup(handle, CORINFO_HANDLETYPE_METHOD, getRuntimeContextTree(kind));
-    auto*                  pending = new (this, CMK_Inlining) DeferredMethodLookup{};
-    pending->caller                = info.compMethodHnd;
-    pending->acceptedTarget        = new (this, CMK_Inlining) DeferredMethodLookup::AcceptedTarget{*token};
-    tree->AsRuntimeLookup()->gtDeferredLookup = pending;
-    return tree;
+    else
+    {
+        assert(token->tokenType == CORINFO_TOKENKIND_Method);
+        pending->il.context = token->tokenContext;
+        pending->il.scope   = token->tokenScope;
+        pending->token      = token->token;
+    }
+
+    CORINFO_GENERIC_HANDLE handle = (CORINFO_GENERIC_HANDLE)((size_t)targetContext & ~CORINFO_CONTEXTFLAGS_MASK);
+    GenTree* result = gtNewRuntimeLookup(handle, CORINFO_HANDLETYPE_METHOD, getRuntimeContextTree(contextKind));
+    result->AsRuntimeLookup()->gtDeferredLookup = pending;
+    return result;
 }
 
 //------------------------------------------------------------------------
@@ -951,16 +966,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                        CORINFO_CONTEXTFLAGS_METHOD);
                 assert(callInfo->instParamLookup.lookupKind.needsRuntimeLookup);
                 forwardedTarget = callInfo->hMethod;
-                // Keep the dictionary expression on the call so the inliner can substitute
-                // or discard it just like any other argument. Morph prepares surviving uses.
-                auto* pending = new (this, CMK_Inlining)
-                    DeferredMethodLookup{pResolvedToken->tokenContext, pResolvedToken->tokenScope, info.compMethodHnd,
-                                         pResolvedToken->token};
-                CORINFO_GENERIC_HANDLE handle =
-                    (CORINFO_GENERIC_HANDLE)((size_t)callInfo->contextHandle & ~CORINFO_CONTEXTFLAGS_MASK);
-                instParam                                      = gtNewRuntimeLookup(handle, CORINFO_HANDLETYPE_METHOD,
-                                                                                    getRuntimeContextTree(CORINFO_LOOKUP_METHODPARAM));
-                instParam->AsRuntimeLookup()->gtDeferredLookup = pending;
+                instParam       = impDeferredCallContext(pResolvedToken, callInfo->contextHandle);
             }
             else
             {
@@ -10285,15 +10291,20 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
 
 // Build the hidden argument for the entry the JIT selected. A deferred method dictionary
 // keeps its resolved token so morph can prepare it if the argument survives inlining.
-GenTree* Compiler::impDevirtualizedCallContext(CORINFO_RESOLVED_TOKEN* token, const DevirtualizedCallInfo& dcInfo)
+GenTree* Compiler::impDevirtualizedCallContext(CORINFO_METHOD_HANDLE        method,
+                                               CORINFO_RESOLVED_TOKEN*      token,
+                                               const DevirtualizedCallInfo& dcInfo)
 {
     CORINFO_LOOKUP*              lookup = &dcInfo.pInstParamLookup->lookup;
     CORINFO_GENERICHANDLE_RESULT embedInfo;
     if (dcInfo.pInstParamLookup->fromEntryToken)
     {
         // The offer named the entry's method dictionary through this token.
-        assert(((size_t)dcInfo.tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD);
-        GenTree* deferred = impDeferredCallContext(token, dcInfo.tokenLookupContext);
+        GenTree* deferred = nullptr;
+        if (((size_t)dcInfo.tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD)
+        {
+            deferred = impDeferredCallContext(token, dcInfo.tokenLookupContext, method);
+        }
         if (deferred != nullptr)
         {
             return deferred;
@@ -10439,7 +10450,7 @@ bool Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
 
     if (needsLookup)
     {
-        instParam = impDevirtualizedCallContext(pDerivedResolvedToken, *dcInfo);
+        instParam = impDevirtualizedCallContext(derivedMethod, pDerivedResolvedToken, *dcInfo);
         if (instParam == nullptr)
         {
             return false;

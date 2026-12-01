@@ -9209,21 +9209,31 @@ struct GenTreeAllocObj final : public GenTreeUnOp
 #endif
 };
 
-// Inputs for re-resolving an ordinary IL MethodSpec if its context survives inlining.
-// An accepted override instead retains the token its devirtualization offer
-// published. Clones share the record, so preparation happens at most once.
+// An ordinary MethodSpec can be re-resolved from its metadata identity. A
+// devirtualized MethodSpec names the declaration in IL and the override in its
+// resolved handles, so retain the token supplied by the EE for that case.
 struct DeferredMethodLookup
 {
-    struct AcceptedTarget
+    union
     {
-        CORINFO_RESOLVED_TOKEN token;
+        struct
+        {
+            CORINFO_CONTEXT_HANDLE context;
+            CORINFO_MODULE_HANDLE  scope;
+        } il;
+        struct
+        {
+            // For a reference type GVM the published token can name the
+            // instantiated MethodDesc while the call targets the shared
+            // body, so the selected body travels separately.
+            CORINFO_RESOLVED_TOKEN* token;
+            CORINFO_METHOD_HANDLE   selectedBody;
+        } target;
     };
-    CORINFO_CONTEXT_HANDLE tokenContext;
-    CORINFO_MODULE_HANDLE  tokenScope;
-    CORINFO_METHOD_HANDLE  caller;
-    mdToken                token;
-    CORINFO_LOOKUP*        preparedLookup = nullptr;
-    AcceptedTarget*        acceptedTarget = nullptr;
+    CORINFO_METHOD_HANDLE caller;
+    mdToken               token;
+    bool                  devirtualized;
+    CORINFO_LOOKUP*       preparedLookup = nullptr;
 };
 
 // Represents GT_RUNTIMELOOKUP node

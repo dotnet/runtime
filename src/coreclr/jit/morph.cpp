@@ -5727,39 +5727,40 @@ GenTree* Compiler::fgMaterializeMethodContext(GenTreeRuntimeLookup* tree)
 {
     assert(!compIsForInlining());
     DeferredMethodLookup* pending = tree->gtDeferredLookup;
-    if (pending->acceptedTarget != nullptr)
+    if (pending->preparedLookup == nullptr)
     {
-        if (pending->preparedLookup == nullptr)
+        CORINFO_LOOKUP lookup;
+        if (pending->devirtualized)
         {
             JITDUMP("Preparing surviving devirtualized method dictionary\n");
             CORINFO_GENERICHANDLE_RESULT result;
-            info.compCompHnd->embedGenericHandle(&pending->acceptedTarget->token, false, pending->caller, &result);
-            if (result.lookup.lookupKind.needsRuntimeLookup &&
-                (result.lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED))
+            info.compCompHnd->embedGenericHandle(pending->target.token, false, pending->caller, &result);
+            lookup = result.lookup;
+            if (lookup.lookupKind.needsRuntimeLookup &&
+                (lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED))
             {
                 IMPL_LIMITATION("EE could not prepare the accepted override's method dictionary");
             }
-            pending->preparedLookup = new (this, CMK_Inlining) CORINFO_LOOKUP(result.lookup);
         }
-        return getLookupTree(pending->preparedLookup, GTF_ICON_METHOD_HDL, tree->gtHnd, tree->gtOp1);
-    }
-    if (pending->preparedLookup == nullptr)
-    {
-        CORINFO_RESOLVED_TOKEN token{};
-        token.tokenContext = pending->tokenContext;
-        token.tokenScope   = pending->tokenScope;
-        token.token        = pending->token;
-        token.tokenType    = CORINFO_TOKENKIND_Method;
-        info.compCompHnd->resolveToken(&token);
+        else
+        {
+            CORINFO_RESOLVED_TOKEN token{};
+            token.tokenContext = pending->il.context;
+            token.tokenScope   = pending->il.scope;
+            token.token        = pending->token;
+            token.tokenType    = CORINFO_TOKENKIND_Method;
+            info.compCompHnd->resolveToken(&token);
 
-        CORINFO_CALL_INFO callInfo;
-        info.compCompHnd->getCallInfo(&token, nullptr, pending->caller,
-                                      CORINFO_CALLINFO_ALLOWINSTPARAM | CORINFO_CALLINFO_SECURITYCHECKS, &callInfo);
-        assert(callInfo.kind == CORINFO_CALL && callInfo.sig.hasTypeArg() && callInfo.canForwardTypeArguments);
-        assert(callInfo.instParamLookup.lookupKind.needsRuntimeLookup);
-        assert((size_t)tree->gtHnd == ((size_t)callInfo.contextHandle & ~CORINFO_CONTEXTFLAGS_MASK));
-        info.compCompHnd->prepareCallLookup(&token, nullptr, pending->caller, &callInfo.instParamLookup);
-        pending->preparedLookup = new (this, CMK_Inlining) CORINFO_LOOKUP(callInfo.instParamLookup);
+            CORINFO_CALL_INFO callInfo;
+            info.compCompHnd->getCallInfo(&token, nullptr, pending->caller,
+                                          CORINFO_CALLINFO_ALLOWINSTPARAM | CORINFO_CALLINFO_SECURITYCHECKS, &callInfo);
+            assert(callInfo.kind == CORINFO_CALL && callInfo.sig.hasTypeArg() && callInfo.canForwardTypeArguments);
+            assert(callInfo.instParamLookup.lookupKind.needsRuntimeLookup);
+            assert((size_t)tree->gtHnd == ((size_t)callInfo.contextHandle & ~CORINFO_CONTEXTFLAGS_MASK));
+            info.compCompHnd->prepareCallLookup(&token, nullptr, pending->caller, &callInfo.instParamLookup);
+            lookup = callInfo.instParamLookup;
+        }
+        pending->preparedLookup = new (this, CMK_Inlining) CORINFO_LOOKUP(lookup);
     }
 
     return getLookupTree(pending->preparedLookup, GTF_ICON_METHOD_HDL, tree->gtHnd, tree->gtOp1);

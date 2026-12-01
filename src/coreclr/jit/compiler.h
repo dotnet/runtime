@@ -5261,7 +5261,7 @@ public:
         IL_OFFSET               ilOffset;                // IL offset of the original call.
     };
 
-    GenTree* impDevirtualizedCallContext(CORINFO_RESOLVED_TOKEN* token, const DevirtualizedCallInfo& dcInfo);
+    GenTree* impDevirtualizedCallContext(CORINFO_METHOD_HANDLE method, CORINFO_RESOLVED_TOKEN* token, const DevirtualizedCallInfo& dcInfo);
     GenTree* impUnboxThisForCall(GenTreeCall* call, CORINFO_METHOD_HANDLE body, GenTree** classContext);
     bool impTransformDevirtualizedCall(GenTreeCall*            call,
                                        CORINFO_METHOD_HANDLE*  method,
@@ -6045,7 +6045,7 @@ public:
 private:
 
     void impConvertToUserCallAndMarkForInlining(GenTreeCall* call);
-    GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext);
+    GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext, CORINFO_METHOD_HANDLE selectedBody = nullptr);
     unsigned* impForwardedMethodArgs(CORINFO_RESOLVED_TOKEN* token, unsigned arity);
     void impMarkInlineCandidate(GenTree*               call,
                                 CORINFO_CONTEXT_HANDLE exactContextHnd,
