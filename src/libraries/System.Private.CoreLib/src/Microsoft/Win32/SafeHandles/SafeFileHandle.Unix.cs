@@ -143,31 +143,26 @@ namespace Microsoft.Win32.SafeHandles
         }
 
         [ThreadStatic]
-        private static SafeFileHandle? t_handleBeingClosed;
-        [ThreadStatic]
-        private static Interop.ErrorInfo? t_closeError;
+        private static object? t_closeState;
 
         internal void DisposeAndCheckForError()
         {
-            SafeFileHandle? previousHandle = t_handleBeingClosed;
-            Interop.ErrorInfo? previousError = t_closeError;
-            t_handleBeingClosed = this;
-            t_closeError = null;
-            Interop.ErrorInfo? error;
+            object? previousState = t_closeState;
+            t_closeState = this;
+            object? closeState;
             try
             {
                 Dispose();
-                error = t_closeError;
+                closeState = t_closeState;
             }
             finally
             {
-                t_handleBeingClosed = previousHandle;
-                t_closeError = previousError;
+                t_closeState = previousState;
             }
 
-            if (error.HasValue)
+            if (closeState is Interop.ErrorInfo error)
             {
-                throw Interop.GetExceptionForIoErrno(error.GetValueOrDefault(), _path);
+                throw Interop.GetExceptionForIoErrno(error, _path);
             }
         }
 
@@ -198,9 +193,9 @@ namespace Microsoft.Win32.SafeHandles
 
             // Close the descriptor.
             int result = Interop.Sys.Close(handle);
-            if (result != 0 && t_handleBeingClosed == this)
+            if (result != 0 && t_closeState == this)
             {
-                t_closeError = Interop.Sys.GetLastErrorInfo();
+                t_closeState = Interop.Sys.GetLastErrorInfo();
             }
             return result == 0;
         }
