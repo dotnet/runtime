@@ -146,6 +146,11 @@ namespace ILCompiler.DependencyAnalysis
 
             switch (_id)
             {
+                case ReadyToRunHelperId.GetNonGCStaticBase:
+                    if (HasFixedDictionarySlot(factory))
+                        return;
+                    break;
+
                 case ReadyToRunHelperId.GetGCStaticBase:
                 case ReadyToRunHelperId.GetThreadStaticBase:
                     {

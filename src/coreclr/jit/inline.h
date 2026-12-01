@@ -712,6 +712,8 @@ struct InlineInfo
     int           lclTmpNum[MAX_INL_LCLS];                     // map local# -> temp# (-1 if unused)
     InlLclVarInfo lclVarInfo[MAX_INL_LCLS + MAX_INL_ARGS + 1]; // type information from local sig
 
+    GenTree* genericClassInit; // Entry check that needs the inlinee's generic context.
+
     unsigned numberOfGcRefLocals; // Number of TYP_REF and TYP_BYREF locals
 
     bool HasGcRefLocals() const

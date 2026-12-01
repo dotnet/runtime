@@ -3134,15 +3134,17 @@ namespace Internal.JitInterface
 
             if (typeToInit.IsCanonicalSubtype(CanonicalFormKind.Any))
             {
-                if (fd == null && method != null && context == contextFromMethodBeingCompiled())
+                if (fd == null && method != null)
                 {
-                    // If we're inling a call to a method in our own type, then we should already
-                    // have triggered the .cctor when caller was itself called.
-                    return CorInfoInitClassResult.CORINFO_INITCLASS_NOT_REQUIRED;
+                    if (context == contextFromMethodBeingCompiled())
+                        return CorInfoInitClassResult.CORINFO_INITCLASS_NOT_REQUIRED;
+
+#if !READYTORUN
+                    if (CanInlineClassInit(md, typeToInit))
+                        return CorInfoInitClassResult.CORINFO_INITCLASS_USE_HELPER;
+#endif
                 }
 
-                // Shared generic code has to use helper. Moreover, tell JIT not to inline since
-                // inlining of generic dictionary lookups is not supported.
                 return CorInfoInitClassResult.CORINFO_INITCLASS_USE_HELPER | CorInfoInitClassResult.CORINFO_INITCLASS_DONT_INLINE;
             }
 

@@ -14711,7 +14711,7 @@ void Compiler::fgSetOptions()
 
 GenTree* Compiler::fgInitThisClass()
 {
-    noway_assert(!compIsForInlining());
+    assert(!compIsForInlining() || IsNativeAot());
 
     CORINFO_LOOKUP_KIND kind;
     info.compCompHnd->getLocationOfThisType(info.compMethodHnd, &kind);
@@ -14742,8 +14742,7 @@ GenTree* Compiler::fgInitThisClass()
             GenTree* ctxTree = getRuntimeContextTree(kind.runtimeLookupKind);
 
             // CORINFO_HELP_READYTORUN_GENERIC_STATIC_BASE with a zeroed out resolvedToken means "get the static
-            // base of the class that owns the method being compiled". If we're in this method, it means we're not
-            // inlining and there's no ambiguity.
+            // base of the class that owns the method whose context we pass".
             return impReadyToRunHelperToTree(&resolvedToken, CORINFO_HELP_READYTORUN_GENERIC_STATIC_BASE, TYP_BYREF,
                                              ctxTree);
         }

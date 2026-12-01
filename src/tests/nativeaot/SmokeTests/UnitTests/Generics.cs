@@ -66,6 +66,7 @@ class Generics
         Test99198Regression.Run();
         Test102259Regression.Run();
         Test129093Regression.Run();
+        TestInlinedGenericClassInit.Run();
         TestInlinedInterfaceDelegate.Run();
         Test104913Regression.Run();
         Test105397Regression.Run();
@@ -4339,6 +4340,100 @@ class Generics
         {
             Type runtimeType = typeof(Runner<>).MakeGenericType(GetArgument());
             ((IRunner)Activator.CreateInstance(runtimeType)).Check();
+        }
+    }
+
+    class TestInlinedGenericClassInit
+    {
+        static int s_trace;
+        static Type s_initialized;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int Record(int digit) => s_trace = s_trace * 10 + digit;
+
+        class Precise<T>
+        {
+            static Precise()
+            {
+                s_initialized = typeof(T);
+                Record(2);
+            }
+
+            // The body itself needs neither a static field nor a generic context.
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static int Echo(int arg) => arg;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static int Echo<U>(int arg) => arg;
+        }
+
+        struct Value<T>
+        {
+            static Value()
+            {
+                s_initialized = typeof(T);
+                Record(2);
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public int Echo(int arg) => arg;
+        }
+
+        class Fails<T>
+        {
+            static Fails()
+            {
+                Record(2);
+                throw new InvalidOperationException();
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static int Call(int arg) => Record(3);
+        }
+
+        class Caller<T>
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int TypeContext(bool call) => call ? Precise<T[]>.Echo(Record(1)) : 0;
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int MethodContext() => Precise<T>.Echo<T[]>(Record(1));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int ValueContext() => default(Value<T>).Echo(Record(1));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int Throwing() => Fails<T>.Call(Record(1));
+        }
+
+        public static void Run()
+        {
+            if (Caller<string>.TypeContext(false) != 0 || s_trace != 0)
+                throw new Exception();
+            if (Caller<string>.TypeContext(true) != 1 || s_trace != 12 || s_initialized != typeof(string[]))
+                throw new Exception();
+            if (Caller<string>.TypeContext(true) != 121 || s_trace != 121)
+                throw new Exception();
+            s_trace = 0;
+            if (Caller<object>.MethodContext() != 1 || s_trace != 12 || s_initialized != typeof(object))
+                throw new Exception();
+            s_trace = 0;
+            if (Caller<string>.ValueContext() != 1 || s_trace != 12 || s_initialized != typeof(string))
+                throw new Exception();
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                s_trace = 0;
+                try
+                {
+                    Caller<string>.Throwing();
+                    throw new Exception();
+                }
+                catch (TypeInitializationException ex) when (ex.InnerException is InvalidOperationException)
+                {
+                    if (s_trace != (attempt == 0 ? 12 : 1))
+                        throw new Exception();
+                }
+            }
         }
     }
 

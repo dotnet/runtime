@@ -2464,9 +2464,13 @@ Statement* Compiler::fgInlinePrependStatements(InlineInfo* inlineInfo)
 
     if (useInitClassHelper)
     {
-        CORINFO_CLASS_HANDLE exactClass = eeGetClassFromContext(inlineCandidateInfo->exactContextHandle);
+        tree = inlineInfo->genericClassInit;
+        if (tree == nullptr)
+        {
+            CORINFO_CLASS_HANDLE exactClass = eeGetClassFromContext(inlineCandidateInfo->exactContextHandle);
+            tree = fgGetSharedCCtor(exactClass);
+        }
 
-        tree    = fgGetSharedCCtor(exactClass);
         newStmt = gtNewStmt(tree, callDI);
         fgInsertStmtAfter(block, afterStmt, newStmt);
         afterStmt = newStmt;

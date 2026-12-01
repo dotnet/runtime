@@ -364,14 +364,7 @@ namespace Internal.JitInterface
                     {
                         // Token == 0 means "initialize this class". We only expect RyuJIT to call it for this case.
                         Debug.Assert(pResolvedToken.token == 0 && pResolvedToken.tokenScope == null);
-                        Debug.Assert(MethodBeingCompiled.IsSharedByGenericInstantiations);
-
-                        DefType typeToInitialize = (DefType)HandleToObject(callerHandle).OwningType;
-                        Debug.Assert(typeToInitialize.IsCanonicalSubtype(CanonicalFormKind.Any));
-
-                        DefType helperArg = typeToInitialize.ConvertToSharedRuntimeDeterminedForm();
-                        ISymbolNode helper = GetGenericLookupHelper(GetGenericRuntimeLookupKind(MethodBeingCompiled), ReadyToRunHelperId.GetNonGCStaticBase, HandleToObject(callerHandle), helperArg);
-                        pLookup = CreateConstLookupToSymbol(helper);
+                        pLookup = CreateConstLookupToSymbol(GetGenericClassInitHelper(HandleToObject(callerHandle)));
                     }
                     break;
                 default:
@@ -1043,6 +1036,22 @@ namespace Internal.JitInterface
         private void SetDebugInformation(IMethodNode methodCodeNodeNeedingCode, MethodIL methodIL)
         {
             _debugInfo = _compilation.GetDebugInfo(methodIL);
+        }
+
+        private bool CanInlineClassInit(MethodDesc method, MetadataType typeToInit)
+        {
+            if (typeToInit.ConvertToCanonForm(CanonicalFormKind.Specific) != method.OwningType)
+                return false;
+
+            return GetGenericClassInitHelper(method) is ReadyToRunGenericHelperNode helper &&
+                helper.HasFixedDictionarySlot(_compilation.NodeFactory);
+        }
+
+        private ISymbolNode GetGenericClassInitHelper(MethodDesc method)
+        {
+            Debug.Assert(method.IsSharedByGenericInstantiations && method.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any));
+            DefType type = ((DefType)method.OwningType).ConvertToSharedRuntimeDeterminedForm();
+            return GetGenericLookupHelper(GetGenericRuntimeLookupKind(method), ReadyToRunHelperId.GetNonGCStaticBase, method, type);
         }
 
         private ISymbolNode GetGenericLookupHelper(CORINFO_RUNTIME_LOOKUP_KIND runtimeLookupKind, ReadyToRunHelperId helperId, MethodDesc callerHandle, object helperArgument)
