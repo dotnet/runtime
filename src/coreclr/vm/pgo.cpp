@@ -11,6 +11,8 @@
 
 #ifdef FEATURE_PGO
 
+static const UINT PgoDataAlignment = sizeof(size_t);
+
 // Data structure for holding pgo data
 // Need to be walkable at process shutdown without taking meaningful locks
 //  Need to have an associated MethodDesc for emission
@@ -658,10 +660,10 @@ void PgoManager::CreatePgoManager(PgoManager* volatile* ppMgr, bool loaderAlloca
     VolatileStore((PgoManager**)ppMgr, newManager);
 }
 
-void PgoManager::Header::Init(MethodDesc *pMD, unsigned codehash, unsigned ilSize, unsigned countsOffset)
+void PgoManager::Header::Init(MethodDesc *pMD, unsigned methodhash, unsigned codehash, unsigned ilSize, unsigned countsOffset)
 {
     this->codehash = codehash;
-    this->methodhash = pMD->GetStableHash();
+    this->methodhash = methodhash;
     this->ilSize = ilSize;
     this->method = pMD;
     this->countsOffset = countsOffset;
@@ -705,8 +707,10 @@ HRESULT PgoManager::ComputeOffsetOfActualInstrumentationData(const ICorJitInfo::
         return E_NOTIMPL;
     }
 
-    // Align all instrumentation at size_t alignment, as the copy routine will copy in size_t units
-    *offsetOfActualInstrumentationData = (UINT)AlignUp(headerSize, sizeof(size_t));
+    UINT alignment = PgoDataAlignment;
+    if (headerSize > UINT32_MAX - (alignment - 1))
+        return E_OUTOFMEMORY;
+    *offsetOfActualInstrumentationData = static_cast<UINT>(AlignUp(headerSize, alignment));
     return S_OK;
 }
 
@@ -718,6 +722,8 @@ HRESULT PgoManager::allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
 {
     // Initialize our out param
     *pInstrumentationData = NULL;
+    if (countSchemaItems == 0)
+        return E_INVALIDARG;
     int codehash;
     unsigned ilSize;
 
@@ -728,11 +734,13 @@ HRESULT PgoManager::allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
 
     UINT offsetOfActualInstrumentationData;
     HRESULT hr = ComputeOffsetOfActualInstrumentationData(pSchema, countSchemaItems, sizeof(HeaderList), &offsetOfActualInstrumentationData);
-    UINT offsetOfInstrumentationDataFromStartOfDataRegion = offsetOfActualInstrumentationData - sizeof(HeaderList);
     if (FAILED(hr))
     {
         return hr;
     }
+    UINT offsetOfInstrumentationDataFromStartOfDataRegion = offsetOfActualInstrumentationData - sizeof(HeaderList);
+    // Stable hashing can load enclosing types and must precede CrstPgoData.
+    unsigned methodhash = pMD->GetStableHash();
 
     // Compute offsets for each instrumentation entry
     ICorJitInfo::PgoInstrumentationSchema prevSchema;
@@ -746,7 +754,9 @@ HRESULT PgoManager::allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
         prevSchema = pSchema[iSchema];
     }
 
-    S_SIZE_T allocationSize = S_SIZE_T(sizeof(HeaderList)) + S_SIZE_T(pSchema[countSchemaItems - 1].Offset) + S_SIZE_T(pSchema[countSchemaItems - 1].Count) * S_SIZE_T(InstrumentationKindToSize(pSchema[countSchemaItems - 1].InstrumentationKind));
+    S_SIZE_T dataEnd = S_SIZE_T(prevSchema.Offset) +
+        S_SIZE_T(prevSchema.Count) * S_SIZE_T(InstrumentationKindToSize(prevSchema.InstrumentationKind));
+    S_SIZE_T allocationSize = S_SIZE_T(sizeof(HeaderList)) + dataEnd;
 
     if (allocationSize.IsOverflow())
     {
@@ -785,7 +795,7 @@ HRESULT PgoManager::allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
         pHeaderList = (HeaderList*)pMD->AsDynamicMethodDesc()->GetResolver()->GetJitMetaHeap()->New(unsafeAllocationSize);
 
         memset(pHeaderList, 0, unsafeAllocationSize);
-        pHeaderList->header.Init(pMD, codehash, ilSize, offsetOfInstrumentationDataFromStartOfDataRegion);
+        pHeaderList->header.Init(pMD, methodhash, codehash, ilSize, offsetOfInstrumentationDataFromStartOfDataRegion);
         *pInstrumentationData = pHeaderList->header.GetData();
         if (!WriteInstrumentationSchema(pSchema, countSchemaItems, *pInstrumentationData, pHeaderList->header.countsOffset))
         {
@@ -831,7 +841,7 @@ HRESULT PgoManager::allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
         AllocMemTracker loaderHeapAllocation;
         pHeaderList = (HeaderList*)loaderHeapAllocation.Track(pMD->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(allocationSize));
         memset(pHeaderList, 0, unsafeAllocationSize);
-        pHeaderList->header.Init(pMD, codehash, ilSize, offsetOfInstrumentationDataFromStartOfDataRegion);
+        pHeaderList->header.Init(pMD, methodhash, codehash, ilSize, offsetOfInstrumentationDataFromStartOfDataRegion);
         pHeaderList->next = m_pgoHeaders;
         *pInstrumentationData = pHeaderList->header.GetData();
         if (!WriteInstrumentationSchema(pSchema, countSchemaItems, *pInstrumentationData, pHeaderList->header.countsOffset))
@@ -904,8 +914,13 @@ HRESULT PgoManager::getPgoInstrumentationResultsFromText(MethodDesc* pMD, const 
     }
 
     StackSArray<ICorJitInfo::PgoInstrumentationSchema> schemaArray;
+    auto appendSchema = [&schemaArray](const ICorJitInfo::PgoInstrumentationSchema& item)
+    {
+        schemaArray.Append(item);
+        return true;
+    };
 
-    if (!ReadInstrumentationSchemaWithLayoutIntoSArray(found->GetData(), found->countsOffset, found->countsOffset, &schemaArray))
+    if (!ReadInstrumentationSchemaWithLayout(found->GetData(), found->countsOffset, found->countsOffset, appendSchema))
     {
         _ASSERTE(!"Unable to parse schema data");
         return E_NOTIMPL;
@@ -1202,19 +1217,26 @@ HRESULT PgoManager::getPgoInstrumentationResultsInstance(MethodDesc* pMD, BYTE**
     }
 
     StackSArray<ICorJitInfo::PgoInstrumentationSchema> schemaArray;
-    if (ReadInstrumentationSchemaWithLayoutIntoSArray(found->header.GetData(), found->header.countsOffset, 0, &schemaArray))
+    auto appendSchema = [&schemaArray](const ICorJitInfo::PgoInstrumentationSchema& item)
     {
-        size_t schemaDataSize = AlignUp(schemaArray.GetCount() * sizeof(ICorJitInfo::PgoInstrumentationSchema), sizeof(size_t));
+        schemaArray.Append(item);
+        return true;
+    };
+    if (ReadInstrumentationSchemaWithLayout(found->header.GetData(), found->header.countsOffset, 0, appendSchema))
+    {
+        size_t schemaDataSize = AlignUp(schemaArray.GetCount() * sizeof(ICorJitInfo::PgoInstrumentationSchema), PgoDataAlignment);
         size_t instrumentationDataSize = 0;
-        if (schemaArray.GetCount() > 0)
+        for (COUNT_T i = 0; i < schemaArray.GetCount(); i++)
         {
-            auto lastSchema = schemaArray[schemaArray.GetCount() - 1];
-            instrumentationDataSize = AlignUp(lastSchema.Offset + lastSchema.Count * InstrumentationKindToSize(lastSchema.InstrumentationKind), sizeof(size_t));
+            const ICorJitInfo::PgoInstrumentationSchema& item = schemaArray[i];
+            instrumentationDataSize = max(instrumentationDataSize,
+                item.Offset + item.Count * InstrumentationKindToSize(item.InstrumentationKind));
         }
+        instrumentationDataSize = AlignUp(instrumentationDataSize, PgoDataAlignment);
         *pAllocatedData = new BYTE[schemaDataSize + instrumentationDataSize];
         *ppSchema = (ICorJitInfo::PgoInstrumentationSchema*)*pAllocatedData;
         *pCountSchemaItems = schemaArray.GetCount();
-        memcpy(*pAllocatedData, schemaArray.OpenRawBuffer(), schemaDataSize);
+        memcpy(*pAllocatedData, schemaArray.OpenRawBuffer(), schemaArray.GetCount() * sizeof(ICorJitInfo::PgoInstrumentationSchema));
         schemaArray.CloseRawBuffer();
 
         size_t* pInstrumentationDataDst = (size_t*)((*pAllocatedData) + schemaDataSize);
