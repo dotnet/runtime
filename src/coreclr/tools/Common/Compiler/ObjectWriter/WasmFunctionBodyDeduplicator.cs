@@ -122,6 +122,7 @@ namespace ILCompiler.ObjectWriter
                     RelocType.WASM_GLOBAL_INDEX_LEB or
                     RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB or
                     RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or
+                    RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 or
                     RelocType.WASM_ASYNC_RESUME_INFO_DELTA_ULEB or
                     RelocType.IMAGE_REL_SECREL or
                     RelocType.IMAGE_REL_TLSGD or
