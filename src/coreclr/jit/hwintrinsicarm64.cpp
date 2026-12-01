@@ -1396,10 +1396,18 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
 
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
             op2     = getArgForHWIntrinsic(argType, argClass);
-            argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
+            argType = JitType2PreciseVarType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
             op1     = impPopStack().val;
 
-            var_types op1BaseType = getBaseTypeOfSIMDType(argClass);
+            var_types op1BaseType;
+            if (varTypeIsSIMD(op1->TypeGet()))
+            {
+                op1BaseType = getBaseTypeOfSIMDType(argClass);
+            }
+            else
+            {
+                op1BaseType = argType;
+            }
 
             // HWInstrinsic requires a mask for op2
             if (!varTypeIsMask(op2))
