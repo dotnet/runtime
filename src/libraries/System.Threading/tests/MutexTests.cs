@@ -1044,6 +1044,80 @@ namespace System.Threading.Tests
             | UnixFileMode.UserWrite
             | UnixFileMode.UserExecute;
 
+        [ConditionalTheory(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
+        [PlatformSpecific(TestPlatforms.Linux | TestPlatforms.OSX)]
+        [InlineData("target")]
+        [InlineData("link")]
+        [InlineData("link/")]
+        [InlineData("")]
+        public void NamedMutex_SystemDirectoryMayBeSymlink(string directoryName)
+        {
+            string directory = GetTestFilePath();
+            string targetDirectory = Path.Combine(directory, "target");
+            Directory.CreateDirectory(targetDirectory);
+            Directory.CreateSymbolicLink(Path.Combine(directory, "link"), targetDirectory);
+
+            RemoteInvokeOptions remoteInvokeOptions = new();
+            remoteInvokeOptions.StartInfo.EnvironmentVariables["HOME"] = directory;
+            string environmentVariable = PlatformDetection.IsOSX ? "TMPDIR" : "XDG_RUNTIME_DIR";
+            if (directoryName.Length == 0)
+            {
+                remoteInvokeOptions.StartInfo.EnvironmentVariables.Remove(environmentVariable);
+            }
+            else
+            {
+                remoteInvokeOptions.StartInfo.EnvironmentVariables[environmentVariable] = Path.Combine(directory, directoryName);
+            }
+
+            string systemDirectory = directoryName.Length == 0
+                ? Path.Combine(directory, ".dotnet", "corefx", "Runtime", "SharedMemory")
+                : targetDirectory;
+            RemoteExecutor.Invoke(
+                systemDirectory =>
+                {
+                    string name = Guid.NewGuid().ToString("N");
+                    NamedWaitHandleOptions options =
+                        new() { CurrentUserOnly = true, CurrentSessionOnly = false };
+                    using Mutex mutex = new($"Global\\{name}", options);
+
+                    Assert.True(mutex.WaitOne(0));
+                    mutex.ReleaseMutex();
+                    Assert.True(File.Exists(Path.Combine(systemDirectory, ".dotnet", "shm", "global", name)));
+                },
+                systemDirectory,
+                remoteInvokeOptions).Dispose();
+        }
+
+        [ConditionalTheory(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
+        [PlatformSpecific(TestPlatforms.Linux | TestPlatforms.OSX)]
+        [InlineData(".dotnet")]
+        [InlineData(".dotnet/shm")]
+        [InlineData(".dotnet/shm/global")]
+        public void NamedMutex_SharedMemoryDirectorySymlinkRejected(string relativePath)
+        {
+            string systemDirectory = GetTestFilePath();
+            string targetDirectory = GetTestFilePath();
+            Directory.CreateDirectory(targetDirectory);
+            string linkPath = Path.Combine(systemDirectory, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(linkPath));
+            Directory.CreateSymbolicLink(linkPath, targetDirectory);
+
+            RemoteInvokeOptions remoteInvokeOptions = new();
+            remoteInvokeOptions.StartInfo.EnvironmentVariables[PlatformDetection.IsOSX ? "TMPDIR" : "XDG_RUNTIME_DIR"] =
+                systemDirectory;
+
+            RemoteExecutor.Invoke(
+                () =>
+                {
+                    NamedWaitHandleOptions options =
+                        new() { CurrentUserOnly = true, CurrentSessionOnly = false };
+                    Assert.Throws<IOException>(() => new Mutex($"Global\\{Guid.NewGuid():N}", options));
+                },
+                remoteInvokeOptions).Dispose();
+
+            Assert.Empty(Directory.GetFileSystemEntries(targetDirectory));
+        }
+
         [ConditionalFact(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
         [PlatformSpecific(TestPlatforms.Linux)]
         [UnsupportedOSPlatform("windows")]

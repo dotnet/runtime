@@ -1769,6 +1769,12 @@ void SharedMemoryManager::AcquireCreationDeletionFileLock(SharedMemorySystemCall
         // Validate the selected system directory
         PathCharString dirPath;
         SharedMemoryHelpers::VerifyStringOperation(SharedMemoryHelpers::BuildSharedFilesSystemPath(dirPath, id));
+        SIZE_T dirPathCharCount = dirPath.GetCount();
+        if (dirPathCharCount != 0 && dirPath.GetString()[dirPathCharCount - 1] != '/')
+        {
+            SharedMemoryHelpers::VerifyStringOperation(dirPath.Append('/'));
+        }
+
         if (!SharedMemoryHelpers::EnsureDirectoryExists(
                 errors,
                 dirPath,
