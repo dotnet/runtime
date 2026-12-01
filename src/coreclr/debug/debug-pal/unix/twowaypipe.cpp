@@ -40,7 +40,7 @@ static char s_serverOutPipeTempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverClientLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverPublishLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static int s_serverPublishLock = INVALID_PIPE;
-static volatile sig_atomic_t s_serverAbortRequested = 0;
+static sig_atomic_t s_serverAbortRequested = 0;
 
 // Identity of the FIFOs published under the pipe names, while no client has connected to them. Only accessed
 // by the thread that creates and connects the server pipe.
@@ -67,7 +67,7 @@ static void AbortPipeServerImpl()
     // IMPORTANT NOTE: This function must not call any signal unsafe functions
     // since it is called from signal handlers.
     // That includes ASSERT and TRACE macros.
-    s_serverAbortRequested = 1;
+    VolatileStore(&s_serverAbortRequested, (sig_atomic_t)1);
     // Remove the FIFO names before the lock files so a client cannot mistake a stopped server for a
     // legacy server and connect to a still-published FIFO.
     UnlinkServerPipeNames();
@@ -277,7 +277,7 @@ static bool PublishFifo(const char *tempName, const char *name, dev_t *dev, ino_
 // The caller holds the publication lock so clients cannot open a mixed pair during the two renames.
 static bool PublishServerPipesLocked()
 {
-    if (s_serverAbortRequested)
+    if (VolatileLoad(&s_serverAbortRequested))
     {
         return false;
     }
@@ -317,7 +317,7 @@ static bool PublishServerPipes()
 #ifdef TARGET_WASI
     return false;
 #else
-    while (!s_serverAbortRequested)
+    while (!VolatileLoad(&s_serverAbortRequested))
     {
         if (s_serverPublishLock == INVALID_PIPE)
         {
@@ -329,7 +329,7 @@ static bool PublishServerPipes()
         uint32_t delayMilliseconds = 10;
         while (flock(s_serverPublishLock, LOCK_EX | LOCK_NB) != 0)
         {
-            if (s_serverAbortRequested)
+            if (VolatileLoad(&s_serverAbortRequested))
             {
                 UnlinkServerPipeNames();
                 close(s_serverPublishLock);
@@ -355,13 +355,13 @@ static bool PublishServerPipes()
         }
 
         int clientLock = INVALID_PIPE;
-        if (!s_serverAbortRequested)
+        if (!VolatileLoad(&s_serverAbortRequested))
             clientLock = InitializeServerLockFile(s_serverClientLockName);
         if (clientLock != INVALID_PIPE)
             close(clientLock);
 
-        bool published = !s_serverAbortRequested && clientLock != INVALID_PIPE && PublishServerPipesLocked();
-        if (s_serverAbortRequested)
+        bool published = !VolatileLoad(&s_serverAbortRequested) && clientLock != INVALID_PIPE && PublishServerPipesLocked();
+        if (VolatileLoad(&s_serverAbortRequested))
         {
             UnlinkServerPipeNames();
             s_publishedInValid = false;
@@ -370,7 +370,7 @@ static bool PublishServerPipes()
         }
 
         bool unlocked = flock(s_serverPublishLock, LOCK_UN) == 0;
-        if (s_serverAbortRequested)
+        if (VolatileLoad(&s_serverAbortRequested))
         {
             close(s_serverPublishLock);
             s_serverPublishLock = INVALID_PIPE;
@@ -378,7 +378,7 @@ static bool PublishServerPipes()
         return published && unlocked;
     }
 
-    if (s_serverAbortRequested)
+    if (VolatileLoad(&s_serverAbortRequested))
     {
         UnlinkServerPipeNames();
         if (s_serverPublishLock != INVALID_PIPE)
@@ -667,7 +667,7 @@ bool TwoWayPipe::WaitForConnection()
     }
 
     uint32_t retryDelayMilliseconds = 10;
-    while (!s_serverAbortRequested)
+    while (!VolatileLoad(&s_serverAbortRequested))
     {
         m_outboundPipe = open(m_outPipeName, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
         if (m_outboundPipe != INVALID_PIPE)
@@ -686,7 +686,7 @@ bool TwoWayPipe::WaitForConnection()
         }
     }
 
-    if (s_serverAbortRequested || m_outboundPipe == INVALID_PIPE ||
+    if (VolatileLoad(&s_serverAbortRequested) || m_outboundPipe == INVALID_PIPE ||
         !IsServerConnectedToPublishedPipes())
     {
         CloseHandles();
