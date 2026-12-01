@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.Tracing;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -2327,6 +2328,60 @@ namespace System.Net.Http.Functional.Tests
     {
         public SocketsHttpHandler_HttpClientHandler_ConnectionPooling_Test(ITestOutputHelper output) : base(output) { }
 
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
+        public async Task ReadAhead_CompletedBeforeWaiterReturnsOwnership_CannotBeClaimedAgain()
+        {
+            using var handler = new SocketsHttpHandler { UseProxy = false, MaxConnectionsPerServer = 1 };
+            using var client = new HttpClient(handler);
+
+            await LoopbackServer.CreateServerAsync(async (server, uri) =>
+            {
+                Task<HttpResponseMessage> first = client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+                await using LoopbackServer.Connection peer = await server.EstablishConnectionAsync();
+                await peer.ReadRequestHeaderAndSendResponseAsync(content: "first");
+                using HttpResponseMessage response = await first;
+                using Stream body = await response.Content.ReadAsStreamAsync();
+
+                // There is no public synchronization point between reserving a connection for a waiter
+                // and returning it when signaling the waiter fails. Drive those transitions on the real entry.
+                const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+                object connection = body.GetType().GetField("_connection", fields)!.GetValue(body)!;
+                Type type = connection.GetType();
+                object pool = type.GetField("_pool", fields)!.GetValue(connection)!;
+                object idle = pool.GetType().GetField("_http11Connections", fields)!.GetValue(pool)!;
+                await body.CopyToAsync(Stream.Null);
+
+                bool Invoke(string method) => (bool)type.GetMethod(method)!.Invoke(connection, null)!;
+                lock (idle)
+                {
+                    object[] entry = { null };
+                    Assert.True((bool)idle.GetType().GetMethod("TryPop")!.Invoke(idle, entry)!);
+                    Assert.Same(connection, entry[0]);
+                }
+
+                using ((IDisposable)connection)
+                {
+                    Assert.True(Invoke("CheckUsabilityOnScavenge"));
+                    Assert.True(Invoke("TryOwnScavengingTaskCompletion"));
+                    Assert.True(Invoke("TryReturnScavengingTaskCompletionOwnership")); // Still pending.
+                    Assert.True(Invoke("TryOwnScavengingTaskCompletion"));
+
+                    var read = (ValueTask<int>)type.GetField("_readAheadTask", fields)!.GetValue(connection)!;
+                    await peer.DisposeAsync();
+                    // Observe completion without consuming the ValueTask: the failed return must do that itself.
+                    Assert.True(SpinWait.SpinUntil(() => read.IsCompleted, TestHelper.PassingTestTimeout));
+                    FieldInfo status = type.GetField("_readAheadTaskStatus", fields)!;
+                    int completed = (int)status.GetValue(connection)!;
+                    Assert.False(Invoke("TryReturnScavengingTaskCompletionOwnership"));
+                    Assert.Equal(completed, (int)status.GetValue(connection)!);
+                }
+
+                Task<string> second = client.GetStringAsync(uri);
+                await server.AcceptConnectionSendResponseAndCloseAsync(content: "second");
+                Assert.Equal("second", await second);
+            }).WaitAsync(TestHelper.PassingTestTimeout);
+        }
+
         [Fact]
         public async Task MultipleIterativeRequests_SameConnectionReused()
         {
@@ -2833,6 +2888,155 @@ namespace System.Net.Http.Functional.Tests
                 }
             });
             await serverTask.WaitAsync(TestHelper.PassingTestTimeout);
+        }
+
+        public static IEnumerable<object[]> IdleHttp11TlsConnection_QuietRetirement_Data() =>
+            from scenario in new[] { "Retire", "RemoteCloseNotify", "Reuse", "ReuseThenTruncate" }
+            from tls13 in new[] { false, true }
+            select new object[] { scenario, tls13 };
+
+        [OuterLoop("Waits for the connection pool maintenance timer to fire.")]
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.Linux)]
+        [MemberData(nameof(IdleHttp11TlsConnection_QuietRetirement_Data))]
+        public async Task IdleHttp11TlsConnection_QuietRetirementEnabled_RetiresWithoutFirstChanceExceptionsAndPreservesBehavior(string scenario, bool tls13)
+        {
+            if (tls13 && !PlatformDetection.SupportsTls13)
+            {
+                throw new SkipTestException("TLS 1.3 is not supported.");
+            }
+
+            await RemoteExecutor.Invoke(static async (scenario, tls13String) =>
+            {
+                AppContext.SetSwitch("System.Net.Http.SocketsHttpHandler.Http1IdleTlsQuietRetirement", true);
+                AppContext.SetSwitch("System.Net.Http.SocketsHttpHandler.Http1IdleTlsQuietRetirement.ExperimentalLinux", true);
+
+                int observing = 0;
+                var firstChanceExceptions = new ConcurrentQueue<Exception>();
+                AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
+                {
+                    if (Volatile.Read(ref observing) == 1)
+                    {
+                        firstChanceExceptions.Enqueue(e.Exception);
+                    }
+                };
+
+                using var closedListener = new ConnectionClosedListener();
+
+                bool reuse = scenario is "Reuse" or "ReuseThenTruncate";
+                TimeSpan idleTimeout = TimeSpan.FromSeconds(scenario switch
+                {
+                    "Retire" => 2,
+                    "RemoteCloseNotify" => 20,
+                    _ => 8,
+                });
+
+                // Every maintenance pass evaluates eviction before scavenging, so a second callback for the idle
+                // connection proves that a previous pass has already started the idle read-ahead on it.
+                var readAheadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                int evaluations = 0;
+
+                using SocketsHttpHandler handler = CreateSocketsHttpHandler(allowAllCertificates: true);
+                handler.PooledConnectionIdleTimeout = idleTimeout;
+                handler.PooledConnectionLifetime = Timeout.InfiniteTimeSpan;
+                if (reuse)
+                {
+                    handler.ShouldEvictConnection = (_, _) =>
+                    {
+                        if (Interlocked.Increment(ref evaluations) == 2)
+                        {
+                            readAheadStarted.TrySetResult();
+                        }
+
+                        return Task.FromResult(false);
+                    };
+                }
+
+                using var client = new HttpClient(handler) { DefaultRequestVersion = HttpVersion.Version11, DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact };
+                var options = new LoopbackServer.Options { UseSsl = true, SslProtocols = bool.Parse(tls13String) ? SslProtocols.Tls13 : SslProtocols.Tls12 };
+
+                await LoopbackServer.CreateServerAsync(async (server, uri) =>
+                {
+                    Task<string> first = client.GetStringAsync(uri);
+                    await using LoopbackServer.Connection connection = await server.EstablishConnectionAsync();
+                    await connection.ReadRequestHeaderAndSendResponseAsync(content: "first");
+                    Assert.Equal("first", await first);
+
+                    if (reuse)
+                    {
+                        await readAheadStarted.Task.WaitAsync(TestHelper.PassingTestTimeout);
+                        Assert.Equal(0, closedListener.ClosedCount);
+
+                        // The request must be sent on the same connection, whose idle read-ahead is still pending.
+                        Task<string> second = client.GetStringAsync(uri);
+                        await connection.ReadRequestHeaderAsync();
+                        if (scenario == "Reuse")
+                        {
+                            await connection.SendResponseAsync(content: "second");
+                            Assert.Equal("second", await second);
+                        }
+                        else
+                        {
+                            await connection.WriteStringAsync("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\ntruncated");
+                            await connection.DisposeAsync();
+                            await Assert.ThrowsAsync<HttpRequestException>(() => second);
+                        }
+
+                        return;
+                    }
+
+                    Volatile.Write(ref observing, 1);
+                    if (scenario == "RemoteCloseNotify")
+                    {
+                        // close_notify with TCP kept open must be detected by the idle read-ahead, without a new request
+                        // and before the idle timeout would have retired the connection.
+                        await ((SslStream)connection.Stream).ShutdownAsync();
+                        await closedListener.Closed.WaitAsync(idleTimeout);
+                    }
+                    else
+                    {
+                        await closedListener.Closed.WaitAsync(TestHelper.PassingTestTimeout);
+                    }
+
+                    // Exceptions from the aborted read-ahead may be dispatched after the connection is reported closed.
+                    await Task.Delay(500);
+                    Volatile.Write(ref observing, 0);
+
+                    Assert.True(firstChanceExceptions.IsEmpty, string.Join(Environment.NewLine, firstChanceExceptions));
+
+                    Task<string> next = client.GetStringAsync(uri);
+                    await using LoopbackServer.Connection nextConnection = await server.EstablishConnectionAsync();
+                    await nextConnection.ReadRequestHeaderAndSendResponseAsync(content: "next");
+                    Assert.Equal("next", await next);
+                }, options);
+            }, scenario, tls13.ToString()).DisposeAsync();
+        }
+
+        private sealed class ConnectionClosedListener : EventListener
+        {
+            private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int _closedCount;
+
+            public Task Closed => _closed.Task;
+
+            public int ClosedCount => Volatile.Read(ref _closedCount);
+
+            protected override void OnEventSourceCreated(EventSource eventSource)
+            {
+                if (eventSource.Name == "System.Net.Http")
+                {
+                    EnableEvents(eventSource, EventLevel.Informational);
+                }
+            }
+
+            protected override void OnEventWritten(EventWrittenEventArgs eventData)
+            {
+                if (eventData.EventName == "ConnectionClosed")
+                {
+                    Interlocked.Increment(ref _closedCount);
+                    _closed.TrySetResult();
+                }
+            }
         }
     }
 

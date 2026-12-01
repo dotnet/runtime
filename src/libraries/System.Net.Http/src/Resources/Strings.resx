@@ -333,6 +333,12 @@
   <data name="net_http_invalid_response_status_code" xml:space="preserve">
     <value>Received an invalid status code: '{0}'.</value>
   </data>
+  <data name="net_io_readfailure" xml:space="preserve">
+    <value>Unable to read data from the transport connection: {0}.</value>
+  </data>
+  <data name="net_io_writefailure" xml:space="preserve">
+    <value>Unable to write data to the transport connection: {0}.</value>
+  </data>
   <data name="net_http_invalid_response_status_reason" xml:space="preserve">
     <value>Received status phrase could not be decoded with iso-8859-1: '{0}'.</value>
   </data>

@@ -69,18 +69,23 @@ namespace System.Net.Http
 
         private volatile bool _disposed;
 
+        // Non-null only when this connection's SslStream directly wraps a handler-owned IdleAwareNetworkStream.
+        private readonly IdleAwareNetworkStream? _idleTransport;
+
         public HttpConnection(
             HttpConnectionPool pool,
             Stream stream,
             TransportContext? transportContext,
             Activity? connectionSetupActivity,
             IPEndPoint? remoteEndPoint,
-            long connectionId)
+            long connectionId,
+            IdleAwareNetworkStream? idleTransport = null)
             : base(pool, connectionId, connectionSetupActivity, remoteEndPoint)
         {
             Debug.Assert(stream != null);
 
             _stream = stream;
+            _idleTransport = idleTransport;
 
             _transportContext = transportContext;
 
@@ -112,7 +117,25 @@ namespace System.Net.Http
                 if (disposing)
                 {
                     GC.SuppressFinalize(this);
-                    _stream.Dispose();
+
+                    if (_idleTransport is not null &&
+                        Interlocked.CompareExchange(ref _readAheadTaskStatus, ReadAheadTask_CompletionReserved, ReadAheadTask_Started) == ReadAheadTask_Started)
+                    {
+                        // Nobody owns the pending idle read-ahead, and nobody can take it anymore.
+                        // Close the transport now so the idle read completes as EOF, and dispose the SslStream only once the read has drained.
+                        _idleTransport.Retire();
+                        ValueTask<int> readAheadTask = _readAheadTask;
+                        _readAheadTask = default;
+                        readAheadTask.AsTask().ContinueWith(static (t, state) =>
+                        {
+                            _ = t.Exception;
+                            ((Stream)state!).Dispose();
+                        }, _stream, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    }
+                    else
+                    {
+                        _stream.Dispose();
+                    }
                 }
             }
         }
@@ -206,13 +229,14 @@ namespace System.Net.Http
             Debug.Assert(_readAheadTaskStatus != ReadAheadTask_Started);
 
             if (!ReadAheadTaskHasStarted ||
-                Interlocked.Exchange(ref _readAheadTaskStatus, ReadAheadTask_Started) == ReadAheadTask_CompletionReserved)
+                Interlocked.CompareExchange(ref _readAheadTaskStatus, ReadAheadTask_Started, ReadAheadTask_CompletionReserved) == ReadAheadTask_CompletionReserved)
             {
                 return true;
             }
 
             // The read-ahead task has started, and we failed to transition back to Started.
             // This means that the read-ahead task has completed, and we can't reuse the connection. The caller must dispose it.
+            // The status stays Completed, so Dispose won't treat the consumed read-ahead as still pending.
             // We're still responsible for observing potential exceptions thrown by the read-ahead task to avoid leaking unobserved exceptions.
             LogExceptions(_readAheadTask.AsTask());
             return false;
@@ -233,6 +257,7 @@ namespace System.Net.Http
                 Debug.Assert(_readAheadTask == default);
 
                 _readAheadTaskStatus = ReadAheadTask_Started;
+                _idleTransport?.EnterIdle();
 
 #pragma warning disable CA2012 // we're very careful to ensure the ValueTask is only consumed once, even though it's stored into a field
                 _readAheadTask = ReadAheadWithZeroByteReadAsync();
@@ -540,6 +565,7 @@ namespace System.Net.Http
                 "The caller should have called PrepareForReuse or TryOwnScavengingTaskCompletion if the connection was idle on the pool.");
 
             MarkConnectionAsNotIdle();
+            _idleTransport?.ExitIdle();
 
             TaskCompletionSource<bool>? allowExpect100ToContinue = null;
             Task? sendRequestContentTask = null;
