@@ -43,6 +43,12 @@ public class WebcilConverter
         set => _converter.EmitMetadataSections = value;
     }
 
+    public bool UseSharedMemory
+    {
+        get => _converter.UseSharedMemory;
+        set => _converter.UseSharedMemory = value;
+    }
+
     public void ConvertToWebcil()
     {
         Log.LogMessage(MessageImportance.Low, $"Converting to Webcil: input {_inputPath} output: {_outputPath}");

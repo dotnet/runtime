@@ -3,7 +3,7 @@
 
 /* eslint-disable no-undef */
 /* eslint-disable @typescript-eslint/no-unused-vars */
-var dotnetNativeModuleLoaded = false; var dotnetInternals = null;
+var dotnetNativeModuleLoaded = false; var dotnetInternals;
 var _isNode = typeof process !== 'undefined' && typeof process.versions?.node !== 'undefined';
 export function selfRun(moduleConfig) {
     const Module = moduleConfig || {};
@@ -39,7 +39,7 @@ export function selfRun(moduleConfig) {
     createDotnetRuntime(runtimeApi.Module);
 }
 
-// Auto-run only in Node.js; in browser, selfRun is called from corerun.html.
-if (_isNode) {
+// Emscripten initializes pthread workers itself. In the browser, corerun.html calls selfRun.
+if (_isNode && (await import("node:worker_threads")).isMainThread) {
     selfRun();
 }

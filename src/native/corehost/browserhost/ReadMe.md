@@ -25,6 +25,10 @@ It is **Emscripten application** statically linked from libraries.
 - `host/libBrowserHost.footer.js` -> compiled -> `libBrowserHost.js` linked -> `dotnet.native.js`
 - `host/browserhost.cpp` compiled -> `libBrowserHost.a` linked -> `dotnet.native.wasm`
 
+With managed threading enabled, the loader registers assembly and symbol buffers in the native
+host. The binder can then probe the shared registry on any pthread without proxying to the browser
+main thread.
+
 ## Build
 TypeScript is compiled by `src/native/rollup.config.js`
 JavaScript tools like `npm`, `tsc`, `rollup` are installed in `src/native/package.json`.

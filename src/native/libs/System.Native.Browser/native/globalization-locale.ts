@@ -5,18 +5,17 @@ import { Int32Ptr, VoidPtr } from "../types";
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
 // char16_t* SystemJS_GetLocaleInfo (const uint16_t* locale, int32_t localeLength, const uint16_t* culture, int32_t cultureLength, const uint16_t* result, int32_t resultMaxLength, int *resultLength);
-export function SystemJS_GetLocaleInfo(locale: number, localeLength: number, culture: number, cultureLength: number, dst: number, dstMaxLength: number, dstLength: Int32Ptr): VoidPtr {
+export function SystemJS_GetLocaleInfo(locale: number, localeLength: number, culture: number, cultureLength: number, dst: number, dstMaxLength: number, dstLength: Int32Ptr): VoidPtr | 0 {
     const OUTER_SEPARATOR = "##";
     try {
-        const localeNameOriginal = _ems_.dotnetBrowserUtilsExports.utf16ToString(<any>locale, <any>(locale + 2 * localeLength));
+        // The native import also runs on pthreads, which do not have the main thread's runtime API.
+        const localeNameOriginal = _ems_.UTF16ToString(locale, 2 * localeLength, true);
         const localeName = normalizeLocale(localeNameOriginal);
         if (!localeName && localeNameOriginal) {
             // handle non-standard or malformed locales by forwarding the locale code
-            _ems_.dotnetBrowserUtilsExports.stringToUTF16(dst, dst + 2 * localeNameOriginal.length, localeNameOriginal);
-            _ems_.dotnetApi.setHeapI32(dstLength, localeNameOriginal.length);
-            return 0 as any;
+            return writeResult(localeNameOriginal);
         }
-        const cultureNameOriginal = _ems_.dotnetBrowserUtilsExports.utf16ToString(<any>culture, <any>(culture + 2 * cultureLength));
+        const cultureNameOriginal = _ems_.UTF16ToString(culture, 2 * cultureLength, true);
         const cultureName = normalizeLocale(cultureNameOriginal);
 
         if (!localeName || !cultureName)
@@ -43,9 +42,7 @@ export function SystemJS_GetLocaleInfo(locale: number, localeLength: number, cul
                 } catch (error) {
                     if (error instanceof RangeError && localeNameOriginal) {
                         // handle non-standard or malformed locales by forwarding the locale code, e.g. "xx-u-xx"
-                        _ems_.dotnetBrowserUtilsExports.stringToUTF16(dst, dst + 2 * localeNameOriginal.length, localeNameOriginal);
-                        _ems_.dotnetApi.setHeapI32(dstLength, localeNameOriginal.length);
-                        return 0 as any;
+                        return writeResult(localeNameOriginal);
                     }
                     throw error;
                 }
@@ -62,15 +59,30 @@ export function SystemJS_GetLocaleInfo(locale: number, localeLength: number, cul
         if (!result)
             throw new Error(`Locale info for locale=${localeName} is null or empty.`);
 
-        if (result.length > dstMaxLength)
-            throw new Error(`Locale info for locale=${localeName} exceeds length of ${dstMaxLength}.`);
+        return writeResult(result);
+    } catch (ex) {
+        _ems_.HEAP32[Number(dstLength) >>> 2] = -1;
+        const message = String(ex);
+        const size = 2 * (message.length + 1);
+        const ptr = _ems_._malloc(size);
+        if (ptr) {
+            _ems_.stringToUTF16(message, Number(ptr), size);
+        } else {
+            _ems_.abort("Unable to allocate locale error message.");
+        }
+        return ptr;
+    }
 
-        _ems_.dotnetBrowserUtilsExports.stringToUTF16(dst, dst + 2 * result.length, result);
-        _ems_.dotnetApi.setHeapI32(dstLength, result.length);
-        return 0 as any;
-    } catch (ex: any) {
-        _ems_.dotnetApi.setHeapI32(dstLength, -1);
-        return _ems_.dotnetBrowserUtilsExports.stringToUTF16Ptr(ex.toString());
+    function writeResult(result: string): 0 {
+        if (result.length > dstMaxLength)
+            throw new Error(`Locale info exceeds length of ${dstMaxLength}.`);
+        const heap = _ems_.HEAPU16;
+        const start = dst >>> 1;
+        for (let i = 0; i < result.length; i++) {
+            heap[start + i] = result.charCodeAt(i);
+        }
+        _ems_.HEAP32[Number(dstLength) >>> 2] = result.length;
+        return 0;
     }
 
     function normalizeLocale(locale: string | null) {

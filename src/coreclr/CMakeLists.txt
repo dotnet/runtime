@@ -172,9 +172,10 @@ if ((NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI) OR CLR_CROSS_CO
   add_subdirectory(tools/aot/jitinterface)
 endif ()
 
-if(NOT CLR_CROSS_COMPONENTS_BUILD)
+# A threaded Browser build produces the CoreCLR runtime, not NativeAOT archives.
+if(NOT CLR_CROSS_COMPONENTS_BUILD AND NOT (CLR_CMAKE_TARGET_BROWSER AND CLR_CMAKE_WASM_ENABLE_THREADS))
   add_subdirectory(nativeaot)
-endif(NOT CLR_CROSS_COMPONENTS_BUILD)
+endif()
 
 # Above projects do not build with these compile options
 # All of the compiler options are specified in file compileoptions.cmake

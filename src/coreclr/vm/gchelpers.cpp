@@ -1276,10 +1276,8 @@ extern "C" FCIMPL2_RAW(VOID, JIT_CheckedWriteBarrier, Object **dst, Object *ref)
         // VolatileLoadWithoutBarrier() is used here to prevent fetch of g_card_table from being reordered
         // with g_lowest/highest_address check above. See comment in StompWriteBarrier.
         BYTE* pCardByte = (BYTE*)VolatileLoadWithoutBarrier(&g_card_table) + card_byte((BYTE *)dst);
-        if(*pCardByte != 0xFF)
+        if (MarkCardByte(pCardByte))
         {
-            *pCardByte = 0xFF;
-
 #ifdef FEATURE_MANUALLY_MANAGED_CARD_BUNDLES
             SetCardBundleByte((BYTE*)dst);
 #endif
@@ -1320,10 +1318,8 @@ extern "C" FCIMPL2_RAW(VOID, JIT_WriteBarrier, Object **dst, Object *ref)
         // VolatileLoadWithoutBarrier() is used here to prevent fetch of g_card_table from being reordered
         // with g_lowest/highest_address check above. See comment in StompWriteBarrier.
         BYTE* pCardByte = (BYTE*)VolatileLoadWithoutBarrier(&g_card_table) + card_byte((BYTE *)dst);
-        if(*pCardByte != 0xFF)
+        if (MarkCardByte(pCardByte))
         {
-            *pCardByte = 0xFF;
-
 #ifdef FEATURE_MANUALLY_MANAGED_CARD_BUNDLES
             SetCardBundleByte((BYTE*)dst);
 #endif
@@ -1365,10 +1361,8 @@ void ErectWriteBarrier(OBJECTREF *dst, OBJECTREF ref)
         // VolatileLoadWithoutBarrier() is used here to prevent fetch of g_card_table from being reordered
         // with g_lowest/highest_address check above. See comment in StompWriteBarrier.
         BYTE* pCardByte = (BYTE*)VolatileLoadWithoutBarrier(&g_card_table) + card_byte((BYTE *)dst);
-        if (*pCardByte != 0xFF)
+        if (MarkCardByte(pCardByte))
         {
-            *pCardByte = 0xFF;
-
 #ifdef FEATURE_MANUALLY_MANAGED_CARD_BUNDLES
             SetCardBundleByte((BYTE*)dst);
 #endif
@@ -1405,10 +1399,8 @@ void ErectWriteBarrierForMT(MethodTable **dst, MethodTable *ref)
             // VolatileLoadWithoutBarrier() is used here to prevent fetch of g_card_table from being reordered
             // with g_lowest/highest_address check above. See comment in StompWriteBarrier.
             BYTE* pCardByte = (BYTE*)VolatileLoadWithoutBarrier(&g_card_table) + card_byte((BYTE *)dst);
-            if( !((*pCardByte) & card_bit((BYTE *)dst)) )
+            if (MarkCardByte(pCardByte, card_bit((BYTE*)dst)))
             {
-                *pCardByte = 0xFF;
-
 #ifdef FEATURE_MANUALLY_MANAGED_CARD_BUNDLES
                 SetCardBundleByte((BYTE*)dst);
 #endif

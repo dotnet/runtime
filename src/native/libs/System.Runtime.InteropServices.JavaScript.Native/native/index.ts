@@ -7,8 +7,19 @@ import { InternalExchangeIndex } from "../types";
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
 import GitHash from "consts:gitHash";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 export function SystemInteropJS_BindJSImportST(signature: JSFunctionSignature): VoidPtr {
+    if (WasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
+        const message = "JavaScript import binding is not supported on managed Browser worker threads.";
+        const size = 2 * (message.length + 1);
+        const error = _ems_._malloc(size);
+        if (!error) {
+            _ems_.abort("Unable to allocate JavaScript import binding error.");
+        }
+        _ems_.stringToUTF16(message, Number(error), size);
+        return error;
+    }
     return _ems_.dotnetRuntimeExports.bindJSImportST(signature);
 }
 

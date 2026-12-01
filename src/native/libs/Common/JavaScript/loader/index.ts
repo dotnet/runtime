@@ -12,6 +12,7 @@ import { InternalExchangeIndex } from "../types";
 import ProductVersion from "consts:productVersion";
 import BuildConfiguration from "consts:configuration";
 import GitHash from "consts:gitHash";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 import { loaderConfig, getLoaderConfig } from "./config";
 import { exit, isExited, isRuntimeRunning, addOnExitListener, registerExit, quitNow } from "./exit";
@@ -34,7 +35,7 @@ export function dotnetInitializeModule(): RuntimeAPI {
             productVersion: ProductVersion,
             gitHash: GitHash,
             buildConfiguration: BuildConfiguration,
-            wasmEnableThreads: false,
+            wasmEnableThreads: WasmEnableThreads,
             wasmEnableSIMD: true,
             wasmEnableExceptionHandling: true,
         },

@@ -1,6 +1,8 @@
 <Project>
   <PropertyGroup>
     <_WasmPrecompressionTasksAssembly>$(ArtifactsBinDir)Microsoft.NET.Sdk.WebAssembly.Pack.Tasks/$(TasksConfiguration)/net/Microsoft.NET.Sdk.WebAssembly.Pack.Tasks.dll</_WasmPrecompressionTasksAssembly>
+    <_WasmPrecompressUseSharedMemory Condition="'$(WasmEnableThreads)' == 'true'">true</_WasmPrecompressUseSharedMemory>
+    <_WasmPrecompressUseSharedMemory Condition="'$(_WasmPrecompressUseSharedMemory)' == ''">false</_WasmPrecompressUseSharedMemory>
   </PropertyGroup>
 
   <UsingTask TaskName="Microsoft.NET.Sdk.WebAssembly.PrecompressWasmRuntimeAssets" AssemblyFile="$(_WasmPrecompressionTasksAssembly)" />
@@ -12,7 +14,8 @@
         Files="@(FilesToPackage)"
         OutputPath="$(IntermediateOutputPath)precompressed/"
         PackageId="$(PackageId)"
-        PackageVersion="$(PackageVersion)">
+        PackageVersion="$(PackageVersion)"
+        UseSharedMemory="$(_WasmPrecompressUseSharedMemory)">
       <Output TaskParameter="CompressedFiles" ItemName="_WasmPrecompressedPackageFiles" />
       <Output TaskParameter="ReplacedFiles" ItemName="_WasmPrecompressedReplacedFiles" />
       <Output TaskParameter="FileWrites" ItemName="FileWrites" />

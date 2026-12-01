@@ -2177,8 +2177,8 @@ FCIMPL3_RAW(void, JIT_ReversePInvokeEnterTrackTransitions, ReversePInvokeFrame* 
 
         // Manually inline the fast path in Thread::DisablePreemptiveGC().
         ASSERT_GC_MODE_SWITCH_PERMITTED();
-        thread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
-        if (g_TrapReturningThreads != 0)
+        thread->StorePreemptiveGCDisabled(1);
+        if (LoadTrapReturningThreads() != 0)
         {
             // If we're in an IL stub, we want to trace the address of the target method,
             // not the next instruction in the stub.
@@ -2214,8 +2214,8 @@ FCIMPL1_RAW(void, JIT_ReversePInvokeEnter, ReversePInvokeFrame* frame)
 
         // Manually inline the fast path in Thread::DisablePreemptiveGC().
         ASSERT_GC_MODE_SWITCH_PERMITTED();
-        thread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
-        if (g_TrapReturningThreads != 0)
+        thread->StorePreemptiveGCDisabled(1);
+        if (LoadTrapReturningThreads() != 0)
         {
             JIT_ReversePInvokeEnterRare2(frame, _ReturnAddress());
         }
@@ -2241,7 +2241,7 @@ FCIMPL1_RAW(void, JIT_ReversePInvokeExitTrackTransitions, ReversePInvokeFrame* f
     // This is a trade off with GC suspend performance. We are opting
     // to make this exit faster.
     ASSERT_GC_MODE_SWITCH_PERMITTED();
-    frame->currentThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(0);
+    frame->currentThread->StorePreemptiveGCDisabled(0);
 
 #if defined(TARGET_X86) && defined(TARGET_WINDOWS)
     UNINSTALL_SEH_RECORD(&frame->m_ExReg);
@@ -2265,7 +2265,7 @@ FCIMPL1_RAW(void, JIT_ReversePInvokeExit, ReversePInvokeFrame* frame)
     // This is a trade off with GC suspend performance. We are opting
     // to make this exit faster.
     ASSERT_GC_MODE_SWITCH_PERMITTED();
-    frame->currentThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(0);
+    frame->currentThread->StorePreemptiveGCDisabled(0);
 
 #if defined(TARGET_X86) && defined(TARGET_WINDOWS)
     UNINSTALL_SEH_RECORD(&frame->m_ExReg);

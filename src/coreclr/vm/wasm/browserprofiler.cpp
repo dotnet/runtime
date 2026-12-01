@@ -3,11 +3,13 @@
 
 #include "common.h"
 
-#if defined(TARGET_BROWSER) && defined(PERFTRACING_DISABLE_THREADS)
+#ifdef TARGET_BROWSER
 
-#include <emscripten.h>
 #include "method.hpp"
 #include "typestring.h"
+
+#ifdef PERFTRACING_DISABLE_THREADS
+#include <emscripten.h>
 #include "wasm/browserprofiler.h"
 
 extern "C" {
@@ -155,6 +157,8 @@ void BrowserProfiler_OnMethodLeave(void *pMethodDesc)
     s_topStackFrameIndex = idx - 1;
 }
 
+#endif // PERFTRACING_DISABLE_THREADS
+
 // Formats the name of a MethodDesc* into a freshly malloc'd UTF-8 string.
 // Called from JS only on a cache miss; the JS caller owns the returned
 // buffer and must free() it. Returns NULL on allocation failure.
@@ -180,4 +184,4 @@ extern "C" const char* SystemJS_GetMethodName(void *pMethodDesc)
     return result;
 }
 
-#endif // TARGET_BROWSER && PERFTRACING_DISABLE_THREADS
+#endif // TARGET_BROWSER

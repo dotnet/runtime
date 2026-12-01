@@ -5,6 +5,7 @@ import type { DiagnosticsExportsTable, InternalExchange, DiagnosticsExports } fr
 import { InternalExchangeIndex } from "../types";
 
 import GitHash from "consts:gitHash";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 import { dotnetApi, dotnetUpdateInternals, dotnetUpdateInternalsSubscriber } from "./cross-module";
 import { registerExit } from "./exit";
@@ -41,7 +42,9 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
 
     registerExit();
     installLoggingProxy();
-    initializeDS();
+    if (!WasmEnableThreads) {
+        initializeDS();
+    }
 
     dotnetApi.collectCpuSamples = collectCpuSamples;
     dotnetApi.collectMetrics = collectMetrics;

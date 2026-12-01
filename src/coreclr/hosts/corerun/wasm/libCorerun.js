@@ -18,6 +18,9 @@ function libCoreRunFactory() {
     if (LibraryManager.library.$NODERAWFS) {
         commonDeps.push("$NODERAWFS");
     }
+#if PROXY_TO_PTHREAD
+    commonDeps.push("corerun_set_managed_main_result");
+#endif
     const mergeCoreRun = {
         $CORERUN: {
             selfInitialize: () => {
@@ -32,6 +35,13 @@ function libCoreRunFactory() {
                 }
 
                 ENV["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
+
+#if PROXY_TO_PTHREAD
+                DOTNET.setCorerunMainResult = (code) => _corerun_set_managed_main_result(code);
+                if (ENVIRONMENT_IS_PTHREAD) {
+                    return;
+                }
+#endif
 
                 if (ENVIRONMENT_IS_NODE) {
                     // V8 formats every wasm frame as "<url>:wasm-function[<index>]:<offset>".

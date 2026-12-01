@@ -36,6 +36,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _BrowserHost_InitializeDotnet: (propertiesCount: number, propertyKeys: CharPtrPtr, propertyValues: CharPtrPtr) => number;
     _BrowserHost_ExecuteAssembly: (mainAssemblyNamePtr: number, argsLength: number, argsPtr: number) => number;
     _BrowserHost_ShutdownDotnet: (exitCode: number) => number;
+    _BrowserHost_RegisterAssembly: (path: VoidPtr, shortName: VoidPtr, data: number, size: number) => void;
     _wasm_load_icu_data: (dataPtr: VoidPtr) => number;
     _SystemInteropJS_GetManagedStackTrace: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_CallDelegate: (args: JSMarshalerArguments) => void;
@@ -59,6 +60,9 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
         cryptoWarnOnce?: boolean;
         isAborting?: boolean;
         isAsyncMain?: boolean;
+        setCorerunMainResult?: (exitCode: number) => void;
+        completeCorerunAsyncMain?: (exitCode: number) => void;
+        wasmEnableThreads: boolean;
         gitHash?: string;
     }
     DOTNET_INTEROP: {
@@ -72,6 +76,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     ENVIRONMENT_IS_SHELL: boolean;
     ENVIRONMENT_IS_WEB: boolean;
     ENVIRONMENT_IS_WORKER: boolean;
+    ENVIRONMENT_IS_PTHREAD: boolean;
     ENVIRONMENT_IS_SIDECAR: boolean;
     ABORT: boolean;
     EXITSTATUS: number;
@@ -99,6 +104,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     writeI53ToI64(ptr: MemOffset, value: number): void;
     readI53FromI64(ptr: MemOffset): number;
     readI53FromU64(ptr: MemOffset): number;
+    UTF16ToString(ptr: number, maxBytesToRead: number, ignoreNul: boolean): string;
+    stringToUTF16(str: string, ptr: number, maxBytesToWrite: number): number;
     UTF8ArrayToString(u8Array: Uint8Array, idx?: number, maxBytesToRead?: number): string;
     UTF8Decoder: TextDecoder | null;
 

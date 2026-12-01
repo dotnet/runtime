@@ -4,6 +4,12 @@
 #include <cstdio>
 #include <vector>
 
+#ifdef FEATURE_MULTITHREADING
+#include <map>
+#include <mutex>
+#include <string>
+#endif
+
 #include <pal.h>
 #include <minipal/utils.h>
 #include <host_runtime_contract.h>
@@ -52,8 +58,53 @@ extern "C"
     const void* CompressionResolveDllImport(const char* name);
 #endif // not GEN_PINVOKE
 
+#ifndef FEATURE_MULTITHREADING
     bool BrowserHost_ExternalAssemblyProbe(const char* pathPtr, /*out*/ void **outDataStartPtr, /*out*/ int64_t* outSize);
+#endif
 }
+
+#ifdef FEATURE_MULTITHREADING
+struct RegisteredAssembly
+{
+    void* data;
+    uint32_t size;
+};
+
+// The binder can probe on any worker, including while the browser main thread is blocked.
+static std::mutex s_loadedAssembliesLock;
+static std::map<std::string, RegisteredAssembly, std::less<>> s_loadedAssemblies;
+
+extern "C" void BrowserHost_RegisterAssembly(const char* path, const char* shortName, void* data, uint32_t size) noexcept
+{
+    std::lock_guard lock(s_loadedAssembliesLock);
+    s_loadedAssemblies.insert_or_assign(path, RegisteredAssembly{ data, size });
+    s_loadedAssemblies.insert_or_assign(shortName, RegisteredAssembly{ data, size });
+}
+
+static bool BrowserHost_ExternalAssemblyProbe(const char* path, void** data, int64_t* size)
+{
+    std::lock_guard lock(s_loadedAssembliesLock);
+    using Iterator = decltype(s_loadedAssemblies)::const_iterator;
+    Iterator assembly = s_loadedAssemblies.find(path);
+    if (assembly == s_loadedAssemblies.end())
+    {
+        const char* lastSlash = strrchr(path, '/');
+        if (lastSlash != nullptr)
+            assembly = s_loadedAssemblies.find(lastSlash + 1);
+    }
+
+    if (assembly == s_loadedAssemblies.end())
+    {
+        *data = nullptr;
+        *size = 0;
+        return false;
+    }
+
+    *data = assembly->second.data;
+    *size = assembly->second.size;
+    return true;
+}
+#endif // FEATURE_MULTITHREADING
 
 // The current CoreCLR instance details.
 static void* CurrentClrInstance;

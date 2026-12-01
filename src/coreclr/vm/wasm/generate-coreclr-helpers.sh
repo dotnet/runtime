@@ -14,7 +14,7 @@ Options:
   -c, --configuration <Checked|Debug|Release>  Build configuration (default: Release)
   -s, --scan-path <path>                        Override the default browser scan path
   -w, --wasi-scan-path <path>                   Override the default wasi scan path
-  -t, --target-os <browser|wasi>                Regenerate only this flavor (default: both)
+  -t, --target-os <browser|browser-multithread|wasi>  Regenerate only this variant
   -h, --help                                    Show this help message"
 
 # Parse arguments
@@ -61,10 +61,10 @@ esac
 
 target_os="$(echo "$target_os" | tr '[:upper:]' '[:lower:]')"
 case "$target_os" in
-    ""|browser|wasi)
+    ""|browser|browser-multithread|wasi)
         ;;
     *)
-        echo "Error: Invalid target OS \"$target_os\". Must be browser or wasi."
+        echo "Error: Invalid target OS \"$target_os\". Must be browser, browser-multithread, or wasi."
         exit 1
         ;;
 esac

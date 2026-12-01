@@ -11,7 +11,7 @@
     BrowserScanPath   Overrides the browser scan path.
     WasiScanPath      Overrides the wasi scan path.
     CallHelperTargetOS
-                      browser or wasi to regenerate only that flavor's tables (default: both).
+                      browser, browser-multithread, or wasi to regenerate only that variant's tables.
                       Lets a build that produced only one flavor, such as a CI leg, regenerate
                       its own tables.
 -->
@@ -35,11 +35,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <_WasmCallHelperTarget Include="browser" Condition="'$(CallHelperTargetOS)' == '' or '$(CallHelperTargetOS)' == 'browser'">
+    <_WasmCallHelperTarget Include="browser" Condition="'$(CallHelperTargetOS)' == '' or '$(CallHelperTargetOS)' == 'browser'" />
+    <_WasmCallHelperTarget Include="browser-multithread" Condition="'$(CallHelperTargetOS)' == 'browser-multithread'" />
+    <_WasmCallHelperTarget Update="browser;browser-multithread">
+      <TargetOS>browser</TargetOS>
       <ScanPath Condition="'$(BrowserScanPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(BrowserScanPath)'))</ScanPath>
       <ScanPath Condition="'$(BrowserScanPath)' == ''">$(_TesthostDir)$(NetCoreAppCurrent)-browser-$(Configuration)-wasm/shared/Microsoft.NETCore.App/$(_FrameworkVersion)/</ScanPath>
     </_WasmCallHelperTarget>
     <_WasmCallHelperTarget Include="wasi" Condition="'$(CallHelperTargetOS)' == '' or '$(CallHelperTargetOS)' == 'wasi'">
+      <TargetOS>wasi</TargetOS>
       <ScanPath Condition="'$(WasiScanPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(WasiScanPath)'))</ScanPath>
       <ScanPath Condition="'$(WasiScanPath)' == ''">$(_TesthostDir)$(NetCoreAppCurrent)-wasi-$(Configuration)-wasm/shared/Microsoft.NETCore.App/$(_FrameworkVersion)/</ScanPath>
     </_WasmCallHelperTarget>
@@ -87,19 +91,19 @@
 
   <Target Name="_ValidateCallHelperTargetOS">
     <Error Condition="'@(_WasmCallHelperTarget)' == ''"
-           Text="Unknown CallHelperTargetOS '$(CallHelperTargetOS)'. Expected browser or wasi." />
+           Text="Unknown CallHelperTargetOS '$(CallHelperTargetOS)'. Expected browser, browser-multithread, or wasi." />
   </Target>
 
   <!-- Batched over _WasmCallHelperTarget: one crossgen2 run per wasm flavor. -->
   <Target Name="GenerateCallHelpers" DependsOnTargets="_ValidateCallHelperTargetOS" Outputs="%(_WasmCallHelperTarget.Identity)">
     <PropertyGroup>
-      <_TargetOS>%(_WasmCallHelperTarget.Identity)</_TargetOS>
+      <_TargetOS>%(_WasmCallHelperTarget.TargetOS)</_TargetOS>
       <_ScanPath>%(_WasmCallHelperTarget.ScanPath)</_ScanPath>
       <!-- The self-contained crossgen2 from the same per-flavor build output that produced the
            scan path. -->
       <_Crossgen2Path>$([MSBuild]::NormalizePath('$(ArtifactsBinDir)', 'coreclr', '$(_TargetOS).wasm.$(Configuration)', '$(BuildArchitecture)', 'crossgen2', 'crossgen2$(ExeSuffix)'))</_Crossgen2Path>
-      <_OutputDir>$(MSBuildThisFileDirectory)$(_TargetOS)/</_OutputDir>
-      <_ResponseFileDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'wasm-callhelpers', '$(_TargetOS)'))</_ResponseFileDir>
+      <_OutputDir>$(MSBuildThisFileDirectory)%(_WasmCallHelperTarget.Identity)/</_OutputDir>
+      <_ResponseFileDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'wasm-callhelpers', '%(_WasmCallHelperTarget.Identity)'))</_ResponseFileDir>
       <_ResponseFile>$(_ResponseFileDir)generate-coreclr-helpers.rsp</_ResponseFile>
       <_StagingDir>$(_ResponseFileDir)generated/</_StagingDir>
     </PropertyGroup>

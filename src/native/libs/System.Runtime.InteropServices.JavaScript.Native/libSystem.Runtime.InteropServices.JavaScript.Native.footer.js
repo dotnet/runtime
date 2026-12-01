@@ -46,6 +46,7 @@ function libDotnetInteropFactory() {
         if (name === "dotnetInitializeModule" || name === "gitHash") continue;
         mergeDotnetInterop[name] = exports[name];
     }
+    mergeDotnetInterop.SystemInteropJS_BindJSImportST__deps = ["$stringToUTF16", "malloc"];
 
     autoAddDeps(mergeDotnetInterop, "$DOTNET_INTEROP");
     addToLibrary(mergeDotnetInterop);

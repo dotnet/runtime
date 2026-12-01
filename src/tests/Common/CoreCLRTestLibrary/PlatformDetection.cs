@@ -109,6 +109,7 @@ namespace TestLibrary
 
         // wasm properties
         public static bool IsBrowser => OperatingSystem.IsBrowser();
+        public static bool IsBrowserWithoutMultithreading => IsBrowser && !IsMultithreadingSupported;
         public static bool IsWasi => OperatingSystem.IsWasi();
         public static bool IsWasm => IsBrowser || IsWasi;
         public static bool IsReadyToRunCompiled => Environment.GetEnvironmentVariable("TEST_READY_TO_RUN_MODE") == "1";

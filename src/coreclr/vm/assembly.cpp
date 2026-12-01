@@ -1124,6 +1124,7 @@ struct Param
 } param;
 
 #if defined(TARGET_BROWSER)
+extern "C" int SystemJS_TakeAsyncMainFlag();
 extern "C" void SystemJS_ResolveMainPromise(int exitCode);
 #endif // TARGET_BROWSER
 
@@ -1175,9 +1176,11 @@ static void RunMainInternal(Param* pParam)
     }
 
 #if defined(TARGET_BROWSER)
-    // if the managed main was async, the first call to SystemJS_ResolveMainPromise will be ignored
-    // and the second call will come from AsyncHelpers.HandleAsyncEntryPoint
-    SystemJS_ResolveMainPromise(*pParam->piRetVal);
+    // AsyncHelpers reports the result separately, possibly on a worker thread.
+    if (!SystemJS_TakeAsyncMainFlag())
+    {
+        SystemJS_ResolveMainPromise(*pParam->piRetVal);
+    }
 #endif // TARGET_BROWSER
 
     GCPROTECT_END();
@@ -1284,6 +1287,13 @@ static void RunMainPost()
         minipal_sleep(dwSecondsToSleep * 1000);
     }
 }
+
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+extern "C" void CoreCLR_WaitForForegroundThreads()
+{
+    RunMainPost();
+}
+#endif
 
 void RunManagedStartup()
 {

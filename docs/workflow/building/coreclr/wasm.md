@@ -6,6 +6,7 @@ This guide provides instructions for building, running, and debugging CoreCLR on
 
 - [Prerequisites](#prerequisites)
 - [Building CoreCLR for WebAssembly](#building-coreclr-for-webassembly)
+  - [Building the threaded Browser interpreter](#building-the-threaded-browser-interpreter)
 - [Testing the Runtime](#testing-the-runtime)
 - [Debugging](#debugging)
   - [Chrome DevTools with DWARF Support](#chrome-devtools-with-dwarf-support)
@@ -35,6 +36,46 @@ This command will:
 - Build the required libraries
 
 **Note:** The first build may take longer as it downloads and sets up the Emscripten toolchain.
+
+### Building the threaded Browser interpreter
+
+The default Browser runtime remains single-threaded. To build the experimental
+threaded interpreter, use a separate worktree so the two builds do not overwrite
+native and managed intermediates:
+
+```cmd
+.\build.cmd -os browser -subset clr+libs+host -c Release -rc Checked /p:RuntimeFlavor=CoreCLR /p:WasmEnableThreads=true
+```
+
+The threaded pack is `Microsoft.NETCore.App.Runtime.multithread.browser-wasm`.
+It uses the same `browser-wasm` RID as the default pack. Use a local SDK with the
+matching workload manifest and a NuGet source containing both the runtime pack
+and its matching `Microsoft.NET.Sdk.WebAssembly.Pack`. The SDK pack converts
+assemblies to WebCIL wrappers that can import shared memory. Set
+`WasmEnableThreads` to `true` in the app project before restoring. This selects
+the threaded pack for both the prebuilt host and native relinking.
+
+Serve the app with `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` so `crossOriginIsolated` is true.
+The loader prestarts Emscripten pthread workers before initializing the runtime.
+Use `dotnet.withConfig({ pthreadPoolInitialSize: 8 })` to size the pool for the
+app's peak concurrent threads, including runtime threads. Synchronously starting
+a thread on the browser main thread with an exhausted pool can hang. Blocking
+operations on that thread can also stall the UI.
+
+The threaded pack runs IL through the interpreter. ReadyToRun and cross-thread
+JavaScript interop are not supported in this configuration. Binding a JavaScript
+import on a managed worker reports an error. Browser diagnostic ports
+(`DOTNET_DiagnosticPorts`) are also not supported. The runtime uses
+blocking workstation GC and does not support cancellation via
+`ControlledExecution.Run`. Calls with a noncancellable token are still
+supported. The shared Browser reference pack still describes the default,
+single-threaded configuration; use
+`RuntimeFeature.IsMultithreadingSupported` to guard optional managed threading.
+
+For threaded runtime tests, the Node.js `corerun` host runs managed startup on
+a pthread so Node can reclaim retired workers during synchronous tests. This
+does not move startup off the browser main thread for published apps.
 
 ## Testing the Runtime
 

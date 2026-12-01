@@ -21,6 +21,28 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#ifdef CORERUN_PROXY_TO_PTHREAD
+#include <condition_variable>
+#include <mutex>
+
+static std::mutex s_managed_main_mutex;
+static std::condition_variable s_managed_main_completed;
+static bool s_managed_main_has_result;
+static int s_managed_main_result;
+
+extern "C" void CoreCLR_WaitForForegroundThreads();
+
+extern "C" void corerun_set_managed_main_result(int result)
+{
+    {
+        std::lock_guard lock(s_managed_main_mutex);
+        s_managed_main_result = result;
+        s_managed_main_has_result = true;
+    }
+    s_managed_main_completed.notify_one();
+}
+#endif
+
 #if defined(TARGET_UNIX)
 #include <dlfcn.h>
 #endif
@@ -774,7 +796,16 @@ static int run(const configuration& config)
         actions.after_execute_assembly();
     }
 
-#ifdef TARGET_BROWSER
+#if defined(CORERUN_PROXY_TO_PTHREAD)
+    // Emscripten exits when this worker returns. Wait for the real result of async Main.
+    {
+        std::unique_lock lock(s_managed_main_mutex);
+        s_managed_main_completed.wait(lock, [] { return s_managed_main_has_result; });
+        exit_code = s_managed_main_result;
+    }
+    CoreCLR_WaitForForegroundThreads();
+    return exit_code;
+#elif defined(TARGET_BROWSER)
     // in NodeJS/Browser this is not really end of the process, JS keeps running.
     // We want to keep the CoreCLR runtime alive to be able to process async work
     // The NodeJS process is kept alive by pending async work via safeSetTimeout() -> runtimeKeepalivePush()

@@ -27,6 +27,8 @@
   <!-- The primary runtime flavor defaults to CoreCLR and is used to decide
        when to build the hosts and installers. -->
   <PropertyGroup>
+    <NativeAotSupported Condition="'$(TargetsBrowser)' == 'true' and '$(WasmEnableThreads)' == 'true'">false</NativeAotSupported>
+
     <!-- Determine if the CoreCLR runtime can build/run for the specified target. -->
     <_CoreCLRSupportedOS Condition="'$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'">true</_CoreCLRSupportedOS>
 

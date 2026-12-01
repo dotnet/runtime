@@ -20,12 +20,13 @@ to look at when a regenerated table is not what was expected.
 The relink targets for browser and wasi apps run the same crossgen2 mode over the app's own
 assembly closure, so these checked-in files and a relinked app are produced by one code path.
 
-By default the scripts generate **both** WebAssembly variations; pass `--target-os browser` or
-`--target-os wasi` to regenerate only one:
+By default the scripts generate single-threaded Browser and WASI tables. Pass
+`--target-os browser`, `--target-os browser-multithread`, or `--target-os wasi` to regenerate one variant:
 
 | Target OS | Output directory                | Default scan path (testhost) |
 |-----------|---------------------------------|------------------------------|
 | `browser` | `src/coreclr/vm/wasm/browser/`  | `artifacts/bin/testhost/net12.0-browser-<config>-wasm/shared/Microsoft.NETCore.App/12.0.0/` |
+| `browser-multithread` | `src/coreclr/vm/wasm/browser-multithread/` | Same path as `browser`, in the threaded Browser worktree |
 | `wasi`    | `src/coreclr/vm/wasm/wasi/`     | `artifacts/bin/testhost/net12.0-wasi-<config>-wasm/shared/Microsoft.NETCore.App/12.0.0/` |
 
 Each run emits three files into the output directory:
@@ -81,6 +82,9 @@ Notes:
 
 - Use a matching `-c <Debug|Release|Checked>` for the configuration you intend to pass to the
   generator script (the script derives the scan path from the configuration name).
+- For `--target-os browser-multithread`, build with `/p:WasmEnableThreads=true` and use the threaded
+  framework's scan path. The multithreaded CoreLib has different native entrypoints from the
+  single-threaded one.
 - If a required `testhost` scan path or crossgen2 is missing, the script stops and prints the
   exact `build` command needed to produce it.
 
@@ -119,11 +123,10 @@ src/coreclr/vm/wasm/generate-coreclr-helpers.sh -c Release
 | `-c`, `--configuration <Checked\|Debug\|Release>` | Build configuration (default: `Release`). Determines the default scan paths. |
 | `-s`, `--scan-path <path>` | Override the default **browser** scan path. |
 | `-w`, `--wasi-scan-path <path>` | Override the default **wasi** scan path. |
-| `-t`, `--target-os <browser\|wasi>` | Regenerate only this flavor (default: both). |
+| `-t`, `--target-os <browser\|browser-multithread\|wasi>` | Regenerate only this variant. |
 | `-h`, `--help` | Show usage. |
 
-After running, review and commit any changes to the generated files under
-`src/coreclr/vm/wasm/browser/` and `src/coreclr/vm/wasm/wasi/`.
+After running, review and commit any changes to the generated files for the selected variants.
 
 ## CI check
 

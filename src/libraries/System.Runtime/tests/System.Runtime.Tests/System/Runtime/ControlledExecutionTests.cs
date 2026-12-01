@@ -20,12 +20,20 @@ namespace System.Runtime.Tests
         private Exception _exception;
         private volatile int _counter;
 
+        private static bool IsBrowserWithThreads => PlatformDetection.IsBrowser && PlatformDetection.IsMultithreadingSupported;
+
+        private static bool IsControlledExecutionCancellationSupported =>
+            PlatformDetection.IsNotMonoRuntime && PlatformDetection.IsNotNativeAot && !IsBrowserWithThreads;
+
+        private static bool IsCrossThreadCancellationSupported =>
+            IsControlledExecutionCancellationSupported && PlatformDetection.IsMultithreadingSupported;
+
         // Tests that the Run method finishes normally if no cancellation is requested
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
         public void RunWithoutCancelling()
         {
-            var cts = new CancellationTokenSource();
-            RunTest(Test, cts.Token);
+            using var cts = IsBrowserWithThreads ? null : new CancellationTokenSource();
+            RunTest(Test, cts?.Token ?? CancellationToken.None);
 
             Assert.True(_finishedExecution);
             Assert.Null(_exception);
@@ -42,21 +50,22 @@ namespace System.Runtime.Tests
         {
             bool nestedExecution = false;
 
-            var cts = new CancellationTokenSource();
-            RunTest(Test, cts.Token);
+            using var cts = IsBrowserWithThreads ? null : new CancellationTokenSource();
+            CancellationToken token = cts?.Token ?? CancellationToken.None;
+            RunTest(Test, token);
 
             Assert.False(nestedExecution);
             Assert.IsType<InvalidOperationException>(_exception);
 
             void Test()
             {
-                ControlledExecution.Run(() => nestedExecution = true, cts.Token);
+                ControlledExecution.Run(() => nestedExecution = true, token);
             }
         }
 
         // Tests that an infinite loop may be aborted and that the ThreadAbortException is translated
         // to an OperationCanceledException.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsCrossThreadCancellationSupported))]
         public void CancelOutsideOfTryCatchFinally()
         {
             var cts = new CancellationTokenSource();
@@ -74,7 +83,7 @@ namespace System.Runtime.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsCrossThreadCancellationSupported))]
         public void CancelRepeatedlyOnSameThread()
         {
             if (!RemoteExecutor.IsSupported)
@@ -136,7 +145,7 @@ namespace System.Runtime.Tests
 
         // Tests that an infinite loop may be aborted, that the ThreadAbortException is automatically rethrown,
         // and that it is eventually translated to an OperationCanceledException.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsCrossThreadCancellationSupported))]
         public void CancelInTryAndExitCatchNormally()
         {
             var cts = new CancellationTokenSource();
@@ -165,7 +174,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests that catch blocks are not aborted. The catch block swallows the ThreadAbortException and throws a different exception.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsCrossThreadCancellationSupported))]
         public void CancelInTryAndThrowFromCatch()
         {
             var cts = new CancellationTokenSource();
@@ -193,7 +202,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests that finally blocks are not aborted. The finally block exits normally.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsCrossThreadCancellationSupported))]
         public void CancelInFinallyThatSleeps()
         {
             var cts = new CancellationTokenSource();
@@ -222,7 +231,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests that finally blocks are not aborted. The finally block throws an exception.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsCrossThreadCancellationSupported))]
         public void CancelInFinallyThatSleepsAndThrows()
         {
             var cts = new CancellationTokenSource();
@@ -250,7 +259,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests cancellation before calling the Run method. The action must never start.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsControlledExecutionCancellationSupported))]
         public void CancelBeforeRun()
         {
             var cts = new CancellationTokenSource();
@@ -267,7 +276,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests cancellation by the action itself
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsControlledExecutionCancellationSupported))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/135914", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsCoreCLR))]
         public void CancelItselfOutsideOfTryCatchFinally()
         {
@@ -287,7 +296,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests cancellation by the action itself. Finally blocks must be executed except the one that triggered cancellation.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(ControlledExecutionTests), nameof(IsControlledExecutionCancellationSupported))]
         public void CancelItselfFromFinally()
         {
             bool finishedContainingFinally = false;

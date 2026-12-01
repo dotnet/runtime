@@ -622,6 +622,7 @@
       <_EmccCommonFlags Include="-fwasm-exceptions" />
       <_EmccCommonFlags Include="-sWASM_LEGACY_EXCEPTIONS=0" />
       <_EmccCommonFlags Include="-msimd128" />
+      <_EmccCommonFlags Include="-pthread" Condition="'$(WasmEnableThreads)' == 'true'" />
     </ItemGroup>
 
     <!-- Re-encoding without any pass grows the module, so default to -Oz unless the project's
@@ -632,6 +633,7 @@
 
       <_WasmOptArgs Remove="@(_WasmOptArgs)" />
       <_WasmOptArgs Include="@(_WasmOptFeatureFlag)" />
+      <_WasmOptArgs Include="--enable-threads" Condition="'$(WasmEnableThreads)' == 'true'" />
       <_WasmOptArgs Include="--strip-dwarf" Condition="'$(WasmNativeStrip)' == 'true'" />
       <!-- wasm-opt drops the name section and DWARF unless asked to keep debug info. -->
       <_WasmOptArgs Include="-g" Condition="'$(WasmNativeDebugSymbols)' == 'true' and '$(WasmNativeStrip)' != 'true'" />
@@ -928,6 +930,8 @@
     <ItemGroup>
       <_EmccLinkStepArgs Include="$(EmccLinkOptimizationFlag)" />
       <_EmccLinkStepArgs Include="@(_EmccCommonFlags)" />
+      <_EmccLinkStepArgs Include="-sPTHREAD_POOL_SIZE=Module.pthreadPoolInitialSize" Condition="'$(WasmEnableThreads)' == 'true'" />
+      <_EmccLinkStepArgs Include="-Wno-pthreads-mem-growth" Condition="'$(WasmEnableThreads)' == 'true'" />
 
       <!-- ES6 module output -->
       <_EmccLinkStepArgs Include="-s EXPORT_ES6=1" />
@@ -959,8 +963,8 @@
 
       <!-- Exported functions and runtime methods -->
       <_EmccLinkStepArgs Include="-s EXPORTED_RUNTIME_METHODS=$(_EmccExportedRuntimeMethods)" />
-      <!-- INCOMING_MODULE_JS_API only matters with emscripten assertions (Debug); in Release let emscripten use its default list. -->
-      <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug'" Include="-s INCOMING_MODULE_JS_API=$(_EmccIncomingModuleJSAPIs)" />
+      <!-- Threaded builds also need mainScriptUrlOrBlob in Release for fingerprinted worker URLs. -->
+      <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug' or '$(WasmEnableThreads)' == 'true'" Include="-s INCOMING_MODULE_JS_API=$(_EmccIncomingModuleJSAPIs)" />
       <_EmccLinkStepArgs Include="-s EXPORTED_FUNCTIONS=$(_EmccExportedFunctions)" />
 
       <!-- JS library files -->

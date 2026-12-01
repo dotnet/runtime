@@ -22,6 +22,7 @@ public sealed class PrecompressWasmRuntimeAssets : Task
     [Required] public string PackageId { get; set; } = "";
     [Required] public string PackageVersion { get; set; } = "";
     public int WebcilVersion { get; set; } = 1;
+    public bool UseSharedMemory { get; set; }
     [Output] public ITaskItem[] CompressedFiles { get; set; } = [];
     [Output] public ITaskItem[] ReplacedFiles { get; set; } = [];
     [Output] public string[] FileWrites { get; set; } = [];
@@ -73,7 +74,9 @@ public sealed class PrecompressWasmRuntimeAssets : Task
                 asset.SetMetadata("WebcilVersion", WebcilVersion.ToString(CultureInfo.InvariantCulture));
                 if (managed)
                 {
-                    WebcilConverter.FromPortableExecutable(file.Value.ItemSpec, temporaryWebcil, WebcilVersion).ConvertToWebcil();
+                    var converter = WebcilConverter.FromPortableExecutable(file.Value.ItemSpec, temporaryWebcil, WebcilVersion);
+                    converter.UseSharedMemory = UseSharedMemory;
+                    converter.ConvertToWebcil();
                     bytes = File.ReadAllBytes(temporaryWebcil);
                     File.Delete(temporaryWebcil);
                 }

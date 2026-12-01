@@ -12,6 +12,7 @@ import { loaderConfig } from "./config";
 import { loaderCallbacks } from "./callbacks";
 import type { AppSettings } from "./types";
 import { storeAppSettingsBytes } from "../appsettings";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 let throttlingPCS: PromiseCompletionSource<void> | undefined;
 let currentParallelDownloads = 0;
@@ -181,6 +182,10 @@ async function fetchWebcil(assetInternal: AssetEntryInternal): Promise<void> {
         const webcilPromise = loadResource(assetInternal);
 
         const memory = await wasmMemoryPromiseController.promise;
+        if (WasmEnableThreads) {
+            // The shared assembly registry is initialized by the native constructors.
+            await nativeModulePromiseController.promise;
+        }
         const instancePromise = dotnetBrowserHostExports.instantiateWebcilModule(webcilPromise, memory, assetInternal.virtualPath!, assetInternal.tableSize, assetInternal.payloadSize);
         await instancePromise;
     } finally {

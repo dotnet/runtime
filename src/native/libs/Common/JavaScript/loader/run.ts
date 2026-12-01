@@ -3,6 +3,8 @@
 
 import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseCompletionSource } from "./types";
 
+import WasmEnableThreads from "consts:wasmEnableThreads";
+
 import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
 import { exit, runtimeState } from "./exit";
 import { createPromiseCompletionSource } from "./promise-completion-source";
@@ -14,6 +16,7 @@ import { validateEngineFeatures } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
 import { fetchAppSettings } from "./assets";
+import { ENVIRONMENT_IS_NODE, ENVIRONMENT_IS_SHELL } from "./per-module";
 
 const runMainPromiseController = createPromiseCompletionSource<number>();
 
@@ -107,6 +110,10 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
             return;
         }
 
+        if (WasmEnableThreads && loaderConfig.environmentVariables?.DOTNET_DiagnosticPorts) {
+            throw new Error("DOTNET_DiagnosticPorts is not supported with the multithreaded .NET runtime.");
+        }
+
         if (resources.jsModuleDiagnostics && resources.jsModuleDiagnostics.length > 0) {
             const diagnosticsModule = await loadDotnetModule(resources.jsModuleDiagnostics[0]);
             diagnosticsModule.dotnetInitializeModule<void>(dotnetInternals);
@@ -150,6 +157,16 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         }
 
         const nativeModule = await nativeModulePromise;
+        if (WasmEnableThreads) {
+            if (!ENVIRONMENT_IS_NODE && !ENVIRONMENT_IS_SHELL && !globalThis.crossOriginIsolated) {
+                throw new Error("The multithreaded .NET runtime requires cross-origin isolation.");
+            }
+            const poolSize = loaderConfig.pthreadPoolInitialSize ?? 4;
+            if (!Number.isSafeInteger(poolSize) || poolSize < 0) {
+                throw new Error("pthreadPoolInitialSize must be a non-negative integer.");
+            }
+            Module.pthreadPoolInitialSize = poolSize;
+        }
         const modulePromise = nativeModule.dotnetInitializeModule<EmscriptenModuleInternal>(dotnetInternals);
         nativeModulePromiseController.propagateFrom(modulePromise);
 

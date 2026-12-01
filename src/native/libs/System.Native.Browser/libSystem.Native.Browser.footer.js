@@ -20,14 +20,14 @@ function libDotnetFactory() {
     let commonDeps = [
         "$FS",
         "$BROWSER_UTILS",
-        "SystemJS_ExecuteTimerCallback",
-        "SystemJS_ExecuteBackgroundJobCallback",
-        "SystemJS_ExecuteFinalizationCallback",
         "SystemJS_ExecuteDiagnosticServerCallback",
         "SystemJS_ScheduleDiagnosticServer",
         "SystemJS_GetMethodName",
         "__funcs_on_exit",
     ];
+    if (!exports.wasmEnableThreads) {
+        commonDeps.push("SystemJS_ExecuteTimerCallback", "SystemJS_ExecuteBackgroundJobCallback", "SystemJS_ExecuteFinalizationCallback");
+    }
     const mergeDotnet = {
         $DOTNET: {
             selfInitialize: () => {
@@ -38,6 +38,7 @@ function libDotnetFactory() {
             },
             dotnetInitializeModule: exports.dotnetInitializeModule,
             gitHash: exports.gitHash,
+            wasmEnableThreads: exports.wasmEnableThreads,
         },
         $DOTNET__deps: commonDeps,
         $DOTNET__postset: "DOTNET.selfInitialize()",
@@ -45,8 +46,15 @@ function libDotnetFactory() {
 
     for (const exportName of Reflect.ownKeys(exports)) {
         const name = String(exportName);
-        if (name === "dotnetInitializeModule") continue;
+        if (name === "dotnetInitializeModule" || name === "wasmEnableThreads") continue;
         mergeDotnet[name] = exports[name];
+    }
+    mergeDotnet.SystemJS_GetLocaleInfo__deps = ["$UTF16ToString", "$stringToUTF16", "malloc"];
+
+    if (exports.wasmEnableThreads) {
+        mergeDotnet.SystemJS_ResolveMainPromise__proxy = "sync";
+        // The UTF-16 buffers used to report rejection live only for the P/Invoke.
+        mergeDotnet.SystemJS_RejectMainPromise__proxy = "sync";
     }
 
     autoAddDeps(mergeDotnet, "$DOTNET");

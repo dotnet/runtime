@@ -626,6 +626,9 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
                                 (size_t)saved_g_highest_address));
 
         bool write_barrier_updated = false;
+#if defined(HOST_BROWSER) && defined(FEATURE_MULTITHREADING)
+        const bool suspend_for_resize = !GCToEEInterface::IsGCThread();
+#endif
         uint32_t virtual_reserve_flags = VirtualReserveFlags::None;
         uint32_t* saved_g_card_table = g_gc_card_table;
 
@@ -753,6 +756,15 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
         }
 #endif //BACKGROUND_GC
 
+#if defined(HOST_BROWSER) && defined(FEATURE_MULTITHREADING)
+        // Publish the new table and bounds together. Wasm cannot flush other
+        // threads' store buffers while they are executing write barriers.
+        if (suspend_for_resize)
+        {
+            suspend_EE();
+        }
+#endif
+
 #if defined(FEATURE_USE_SOFTWARE_WRITE_WATCH_FOR_GC_HEAP) && defined(BACKGROUND_GC)
         if (gc_can_use_concurrent)
         {
@@ -815,7 +827,9 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
         if (!write_barrier_updated)
         {
             seg_mapping_table = new_seg_mapping_table;
+#if !defined(HOST_BROWSER) || !defined(FEATURE_MULTITHREADING)
             minipal_memory_barrier_process_wide();
+#endif
             g_gc_lowest_address = saved_g_lowest_address;
             g_gc_highest_address = saved_g_highest_address;
 
@@ -827,9 +841,19 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
             // to be changed, so we are doing this after all global state has
             // been updated. See the comment above suspend_EE() above for more
             // info.
+#if defined(HOST_BROWSER) && defined(FEATURE_MULTITHREADING)
+            stomp_write_barrier_resize(true, la != saved_g_lowest_address);
+#else
             stomp_write_barrier_resize(GCToEEInterface::IsGCThread(), la != saved_g_lowest_address);
+#endif
         }
 
+#if defined(HOST_BROWSER) && defined(FEATURE_MULTITHREADING)
+        if (suspend_for_resize)
+        {
+            restart_EE();
+        }
+#endif
         return 0;
 
 fail:

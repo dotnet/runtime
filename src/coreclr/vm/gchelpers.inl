@@ -29,6 +29,21 @@
     #endif
 #endif
 
+FORCEINLINE bool MarkCardByte(BYTE* card, BYTE mask = 0xff)
+{
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+    if ((__atomic_load_n(card, __ATOMIC_RELAXED) & mask) == mask)
+        return false;
+    __atomic_store_n(card, 0xff, __ATOMIC_RELAXED);
+#else
+    if ((*card & mask) == mask)
+        return false;
+    *card = 0xff;
+#endif
+
+    return true;
+}
+
 FORCEINLINE void InlinedSetCardsAfterBulkCopyHelper(Object **start, size_t len)
 {
     // Caller is expected to check whether the writes were even into the heap
@@ -70,10 +85,7 @@ FORCEINLINE void InlinedSetCardsAfterBulkCopyHelper(Object **start, size_t len)
     // writing.
     do
     {
-        if (*card != 0xff)
-        {
-            *card = 0xff;
-        }
+        MarkCardByte(card);
 
         card++;
         clumpCount--;

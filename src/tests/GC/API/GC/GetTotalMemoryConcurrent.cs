@@ -87,6 +87,62 @@ public class GetTotalMemoryConcurrent
         Assert.True(allStopped, "A worker thread did not stop within the join timeout.");
     }
 
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+    public static void CollectWhileThreadsAreRunning()
+    {
+        int stop = 0;
+        using var started = new CountdownEvent(2);
+        var threadIds = new int[2];
+        var observedRoots = new int[2];
+
+        Thread StartWorker(int index)
+        {
+            var thread = new Thread(() =>
+            {
+                int id = Environment.CurrentManagedThreadId;
+                var root = new[] { id };
+                threadIds[index] = id;
+                started.Signal();
+
+                while (Volatile.Read(ref stop) == 0)
+                {
+                    if (index == 0)
+                    {
+                        GC.KeepAlive(new byte[1024]);
+                    }
+                }
+
+                observedRoots[index] = root[0];
+            }) { IsBackground = true };
+            thread.Start();
+            return thread;
+        }
+
+        Thread allocating = StartWorker(0);
+        Thread polling = StartWorker(1);
+        bool allocatingStopped;
+        bool pollingStopped;
+        try
+        {
+            Assert.True(started.Wait(TimeSpan.FromSeconds(15)), "The workers did not start.");
+            for (int i = 0; i < 20; i++)
+            {
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref stop, 1);
+            allocatingStopped = allocating.Join(TimeSpan.FromSeconds(15));
+            pollingStopped = polling.Join(TimeSpan.FromSeconds(15));
+        }
+
+        Assert.True(allocatingStopped && pollingStopped, "A worker did not stop.");
+        Assert.NotEqual(threadIds[0], threadIds[1]);
+        Assert.Equal(threadIds[0], observedRoots[0]);
+        Assert.Equal(threadIds[1], observedRoots[1]);
+    }
+
     // Keeps a large ring of pinned tiny objects alive, refreshing the oldest one each iteration, and
     // floods gen0 with throwaway garbage in between. The pins prevent their gen0 regions from being
     // compacted, so those regions are swept and retained with large free lists while the live set

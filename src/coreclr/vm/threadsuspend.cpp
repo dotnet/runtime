@@ -2060,7 +2060,7 @@ void Thread::RareDisablePreemptiveGC() noexcept
         EnablePreemptiveGC();
         PerformPreemptiveGC();
         // disable preemptive gc.
-        m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+        StorePreemptiveGCDisabled(1);
     }
 #endif
 
@@ -2099,7 +2099,7 @@ void Thread::RareDisablePreemptiveGC() noexcept
             WaitForDebugSuspend();
 
             // disable preemptive gc.
-            m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+            StorePreemptiveGCDisabled(1);
 
             // check again if we have something to do
             continue;
@@ -2149,7 +2149,7 @@ void Thread::RareDisablePreemptiveGC() noexcept
 #endif // PROFILING_SUPPORTED
 
             // disable preemptive gc.
-            m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+            StorePreemptiveGCDisabled(1);
 
             // Clear the suspension trapped flag now that we're resuming.
             ResetThreadState(TS_SuspensionTrapped);
@@ -2164,7 +2164,7 @@ void Thread::RareDisablePreemptiveGC() noexcept
             ThreadStore::WaitForStackCrawlEvent();
 
             // disable preemptive gc.
-            m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+            StorePreemptiveGCDisabled(1);
 
             // check again if we have something to do
             continue;
@@ -2415,7 +2415,7 @@ void ThreadStore::UnsetThreadTrapForSuspension()
 
 bool ThreadStore::IsTrappingThreadsForSuspension()
 {
-    return (g_TrapReturningThreads & 1) != 0;
+    return (LoadTrapReturningThreads() & 1) != 0;
 }
 
 #ifdef FEATURE_HIJACK
@@ -3229,11 +3229,13 @@ void ThreadSuspend::SuspendAllThreads()
     //
     ThreadStore::SetThreadTrapForSuspension();
 
+#if !defined(TARGET_BROWSER) || !defined(FEATURE_MULTITHREADING)
     // Flush the store buffers on all CPUs, to ensure two things:
     // - we get a reliable reading of the threads' m_fPreemptiveGCDisabled state
     // - other threads see that g_TrapReturningThreads is set
     // See VSW 475315 and 488918 for details.
     minipal_memory_barrier_process_wide();
+#endif
 
     int prevRemaining = INT32_MAX;
     bool observeOnly = true;
@@ -3249,7 +3251,15 @@ void ThreadSuspend::SuspendAllThreads()
             if (pTargetThread == pCurThread)
                 continue;
 
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+            // Both sides store before loading in a single sequentially consistent order.
+            // If we see preemptive mode before the mutator enters coop, its subsequent
+            // trap check must see our request. If it has left coop, this read also
+            // acquires its preceding heap writes.
+            if (pTargetThread->PreemptiveGCDisabledOther())
+#else
             if (pTargetThread->m_fPreemptiveGCDisabled.LoadWithoutBarrier())
+#endif
             {
                 remaining++;
                 if (!observeOnly)

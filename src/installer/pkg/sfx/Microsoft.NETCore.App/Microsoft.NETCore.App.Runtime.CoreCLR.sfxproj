@@ -11,6 +11,7 @@
 
   <PropertyGroup>
     <PlatformPackageType>RuntimePack</PlatformPackageType>
+    <OverridePackageId Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">Microsoft.NETCore.App.Runtime.multithread.browser-wasm</OverridePackageId>
     <InstallerName Condition="'$(TargetOS)' != 'osx'">dotnet-runtime</InstallerName>
     <InstallerName Condition="'$(TargetOS)' == 'osx'">dotnet-runtime-internal</InstallerName>
     <VSInsertionShortComponentName>NetCore.SharedFramework</VSInsertionShortComponentName>
@@ -35,6 +36,7 @@
     <!-- Disable crossgen on NetBSD, illumos, Solaris and Haiku for now. This can be revisited when we have full support. -->
     <PublishReadyToRun Condition="'$(TargetOS)' == 'netbsd' or '$(TargetOS)' == 'illumos' or '$(TargetOS)' == 'solaris' or '$(TargetOS)' == 'haiku'">false</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(TargetOS)' == 'wasi'">false</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">false</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(StageTwoBuild)'=='true'">false</PublishReadyToRun>
     <UsesMuxerHostModel Condition="'$(TargetsMobile)' != 'true'">true</UsesMuxerHostModel>
     <IncludeDiaSymReaderNative Condition="'$(TargetOS)' == 'windows'">true</IncludeDiaSymReaderNative>

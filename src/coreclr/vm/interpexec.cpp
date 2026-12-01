@@ -2166,7 +2166,7 @@ SWITCH_OPCODE:
                 INTOP_CASE(INTOP_SAFEPOINT_TRY_ACTIVATE)
                 {
                     pFrame->ip = ip;
-                    if (g_TrapReturningThreads)
+                    if (LoadTrapReturningThreads())
                         InterpHandleThreadTrap();
 
                     uint32_t* flag = reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(static_cast<uint32_t>(ip[1])));
@@ -2178,7 +2178,7 @@ SWITCH_OPCODE:
 
                 INTOP_CASE(INTOP_SAFEPOINT_AND_SKIP)
                     pFrame->ip = ip;
-                    if (g_TrapReturningThreads)
+                    if (LoadTrapReturningThreads())
                         InterpHandleThreadTrap();
                     ip += 2;
                     INTOP_NEXT;
@@ -2186,7 +2186,7 @@ SWITCH_OPCODE:
 
                 INTOP_CASE(INTOP_SAFEPOINT)
                     pFrame->ip = ip;
-                    if (g_TrapReturningThreads)
+                    if (LoadTrapReturningThreads())
                         InterpHandleThreadTrap();
                     ip++;
                     INTOP_NEXT;

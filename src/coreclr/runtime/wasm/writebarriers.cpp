@@ -13,7 +13,7 @@
 #include "gcheaputilities.h"
 #endif // FEATURE_NATIVEAOT
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && (!defined(TARGET_BROWSER) || defined(FEATURE_NATIVEAOT))
 #error The current assembly implementation of write barriers assumes single-threaded Wasm
 #endif
 
@@ -32,6 +32,14 @@
 
 #define ASM_HELPER_2(rettype, funcname, a1, a2) \
     EXTERN_C rettype __attribute__((naked)) F_CALL_CONV funcname(a1, a2)
+
+#ifdef FEATURE_MULTITHREADING
+#define CARD_LOAD "i32.atomic.load8_u 0\n"
+#define CARD_STORE "i32.atomic.store8 0\n"
+#else
+#define CARD_LOAD "i32.load8_u 0\n"
+#define CARD_STORE "i32.store8 0\n"
+#endif
 
 // Helper to make relevant GC globals and constants visible inside of inline assembly
 #define GC_ASM(text) \
@@ -70,14 +78,14 @@ ASM_HELPER_2(void, RhpAssignRef, Object **dst, Object *ref)
         "i32.add\n"
         "local.tee 0\n"
         /* if (*dst == 255) return */
-        "i32.load8_u 0\n"
+        CARD_LOAD
         "i32.const 255\n"
         "i32.eq\n"
         "if\n return\n end_if\n"
         /* *dst = 255 */
         "local.get 0\n"
         "i32.const 255\n"
-        "i32.store8 0\n"
+        CARD_STORE
         "return\n"
     );
 }
@@ -117,14 +125,14 @@ ASM_HELPER_2(void, RhpCheckedAssignRef, Object **dst, Object *ref)
         "i32.add\n"
         "local.tee 0\n"
         /* if (*dst == 255) return */
-        "i32.load8_u 0\n"
+        CARD_LOAD
         "i32.const 255\n"
         "i32.eq\n"
         "if\n return\n end_if\n"
         /* *dst = 255 */
         "local.get 0\n"
         "i32.const 255\n"
-        "i32.store8 0\n"
+        CARD_STORE
         "return\n"
     );
 }

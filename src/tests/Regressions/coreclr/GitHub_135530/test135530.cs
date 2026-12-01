@@ -62,7 +62,11 @@ public class Runtime_135530
         }
     }
 
-    [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+    // Browser workers lack the cross-thread activation required by these tests.
+    public static bool IsCrossThreadCancellationSupported =>
+        !PlatformDetection.IsBrowser && PlatformDetection.IsMultithreadingSupported;
+
+    [ConditionalTheory(typeof(Runtime_135530), nameof(IsCrossThreadCancellationSupported))]
     [InlineData(false)]
     [InlineData(true)]
     public static void CancelInGenericFrames(bool methodContext)
@@ -126,7 +130,7 @@ public class Runtime_135530
         s_counter = values[0];
     }
 
-    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+    [ConditionalFact(typeof(Runtime_135530), nameof(IsCrossThreadCancellationSupported))]
     public static void TestEntryPoint()
     {
         var cts = new CancellationTokenSource();

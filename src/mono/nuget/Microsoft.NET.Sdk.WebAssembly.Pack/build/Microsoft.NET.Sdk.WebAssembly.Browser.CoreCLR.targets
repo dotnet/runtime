@@ -18,6 +18,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <_WasmUsePrebuiltReadyToRun Condition="'$(_WasmUsePrebuiltReadyToRun)' == '' and '$(Configuration)' == 'Debug' and
                                           '$(WasmEnableWebcil)' != 'false' and '$(WasmPerformanceInstrumentation)' == ''">true</_WasmUsePrebuiltReadyToRun>
     <_WasmUsePrebuiltReadyToRun Condition="'$(_WasmUsePrebuiltReadyToRun)' == ''">false</_WasmUsePrebuiltReadyToRun>
+    <_WasmUsePrebuiltReadyToRun Condition="'$(WasmEnableThreads)' == 'true'">false</_WasmUsePrebuiltReadyToRun>
   </PropertyGroup>
 
   <!-- ReadyToRun publishing defaults OFF for now. Flipping the publish default to true is tracked by dotnet/runtime#132466.
@@ -69,6 +70,12 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <Warning Condition="'$(WasmPerformanceInstrumentation)' != '' and '$(_WasmCoreClrUnderPublish)' != 'true'"
              Text="WasmPerformanceInstrumentation during build provides incomplete sampling coverage because prebuilt framework ReadyToRun images are not instrumented. Publish the application for complete instrumentation coverage." />
+  </Target>
+
+  <Target Name="_WasmCoreClrValidateThreading"
+          Condition="'$(WasmEnableThreads)' == 'true' and '$(PublishReadyToRun)' == 'true'"
+          BeforeTargets="PrepareForReadyToRunCompilation;_ResolveWasmOutputs">
+    <Error Text="PublishReadyToRun=true is not supported with WasmEnableThreads=true for CoreCLR browser-wasm." />
   </Target>
 
   <!-- Fail comprehensibly instead of emitting PE images the runtime cannot load. The config checks

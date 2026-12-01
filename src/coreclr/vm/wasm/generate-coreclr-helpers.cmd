@@ -25,7 +25,7 @@ Options:^
 
   -w, --wasi-scan-path ^<path^>                  Override the default wasi scan path^
 
-  -t, --target-os ^<browser^|wasi^>               Regenerate only this flavor (default: both)^
+  -t, --target-os ^<browser^|browser-multithread^|wasi^>  Regenerate only this variant^
 
   -h, --help                                   Show this help message"
 
@@ -83,8 +83,8 @@ if /i not "%configuration%"=="Debug" if /i not "%configuration%"=="Release" if /
 )
 
 :: Validate target OS to prevent injection
-if not "%target_os%"=="" if /i not "%target_os%"=="browser" if /i not "%target_os%"=="wasi" (
-    echo Error: Invalid target OS "%target_os%". Must be browser or wasi.
+if not "%target_os%"=="" if /i not "%target_os%"=="browser" if /i not "%target_os%"=="browser-multithread" if /i not "%target_os%"=="wasi" (
+    echo Error: Invalid target OS "%target_os%". Must be browser, browser-multithread, or wasi.
     exit /b 1
 )
 

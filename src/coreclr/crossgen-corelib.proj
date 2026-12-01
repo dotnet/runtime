@@ -46,6 +46,7 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <!-- Disable crossgen on NetBSD, illumos, Solaris and Haiku for now. This can be revisited when we have full support. -->
     <PublishReadyToRun Condition="'$(TargetOS)' == 'netbsd' or '$(TargetOS)' == 'illumos' or '$(TargetOS)' == 'solaris' or '$(TargetOS)' == 'haiku'">false</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">false</PublishReadyToRun>
 
     <CrossgenTargetName Condition="!$(PublishReadyToRun)">CopyILCoreLib</CrossgenTargetName>
 
@@ -97,6 +98,8 @@
   </PropertyGroup>
 
   <Target Name="PrepareInvokeCrossgen2" DependsOnTargets="ResolveProjectReferences">
+    <Error Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'"
+           Text="PublishReadyToRun=true is not supported with WasmEnableThreads=true for CoreCLR browser-wasm." />
     <PropertyGroup>
       <_CoreLibInstructionSetStampFile>$(IntermediatesDir)System.Private.CoreLib.instruction-set.stamp</_CoreLibInstructionSetStampFile>
     </PropertyGroup>

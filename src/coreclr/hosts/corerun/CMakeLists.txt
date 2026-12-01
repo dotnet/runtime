@@ -139,6 +139,17 @@ else()
                 -sENVIRONMENT=node,shell,web
                 -lexports.js
                 -Wl,--error-limit=0)
+            set(CORERUN_BROWSER_COMPILE_OPTIONS -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -msimd128)
+            if (CLR_CMAKE_WASM_ENABLE_THREADS)
+                list(APPEND CORERUN_BROWSER_COMPILE_OPTIONS -pthread)
+                list(APPEND CORERUN_BROWSER_LINK_OPTIONS -Wno-pthreads-mem-growth)
+                if (NOT CORERUN_IN_BROWSER)
+                    # Keep Node's event loop free to reclaim detached pthreads while tests are running.
+                    target_compile_definitions(corerun PRIVATE CORERUN_PROXY_TO_PTHREAD)
+                    list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sPROXY_TO_PTHREAD=1)
+                endif()
+            endif()
+            target_compile_options(corerun PRIVATE ${CORERUN_BROWSER_COMPILE_OPTIONS})
             target_link_options(corerun PRIVATE ${CORERUN_BROWSER_LINK_OPTIONS})
 
             # Export everything a runtime test needs to re-link corerun with its
@@ -147,7 +158,7 @@ else()
                 COMPONENT hosts
                 SOURCES ${CORERUN_SOURCES}
                 LINK_OPTIONS ${CORERUN_BROWSER_LINK_OPTIONS}
-                COMPILE_OPTIONS -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -msimd128
+                COMPILE_OPTIONS ${CORERUN_BROWSER_COMPILE_OPTIONS}
                 JS_LIBRARIES "${JS_SYSTEM_NATIVE_BROWSER}" "${JS_SYSTEM_BROWSER_UTILS}" "${JS_CORE_RUN}"
                 EXTERN_POST_JS "${JS_CORE_RUN_EXTPOST}")
         elseif (CLR_CMAKE_TARGET_WASI)

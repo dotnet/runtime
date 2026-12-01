@@ -471,14 +471,13 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !FEATURE_WASM_MANAGED_THREADS
 
             nint exceptionPtr = Interop.Runtime.BindJSImportST(signature.Header);
+            JSHostImplementation.FreeMethodSignatureBuffer(signature);
             if (exceptionPtr != IntPtr.Zero)
             {
                 var message = Marshal.PtrToStringUni(exceptionPtr)!;
                 NativeMemory.Free((void*)exceptionPtr);
                 throw new JSException(message);
             }
-
-            JSHostImplementation.FreeMethodSignatureBuffer(signature);
 
 #endif
 
