@@ -629,9 +629,27 @@ GenTree* Compiler::impNonConstFallback(NamedIntrinsic intrinsic, var_types simdT
             // register
 
             GenTree* op2 = impPopStack().val;
+
+            if (!op2->IsCnsIntOrI())
+            {
+                const int elementBits = BITS_PER_BYTE * genTypeSize(simdBaseType);
+                GenTree*  op2Dup      = nullptr;
+
+                op2 = impCloneExpr(op2, &op2Dup, CHECK_SPILL_ALL,
+                                   nullptr DEBUGARG("Clone shift count for upper bound"));
+
+                GenTree* condition = gtNewOperNode(GT_GT, TYP_INT, op2, gtNewIconNode(elementBits));
+                GenTree* boundedCount =
+                    gtNewQmarkNode(TYP_INT, condition, gtNewColonNode(TYP_INT, gtNewIconNode(elementBits), op2Dup));
+
+                unsigned tmp = lvaGrabTemp(true DEBUGARG("Bounded shift count"));
+                impStoreToTemp(tmp, boundedCount, CHECK_SPILL_ALL);
+                op2 = gtNewLclvNode(tmp, TYP_INT);
+            }
+
             GenTree* op1 = impSIMDPopStack();
 
-            // AdvSimd.ShiftLogical does right-shifts with negative immediates, hence the negation
+            // Register shifts use negative counts for right shifts.
             if (isRightShift)
             {
                 op2 = gtNewOperNode(GT_NEG, genActualType(op2->TypeGet()), op2);
