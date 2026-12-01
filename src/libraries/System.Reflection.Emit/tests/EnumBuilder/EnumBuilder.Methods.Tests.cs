@@ -270,8 +270,7 @@ namespace System.Reflection.Emit.Tests
 
             TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => createdType.GetMethod("Method").Invoke(null, null));
             TypeLoadException typeLoadException = Assert.IsType<TypeLoadException>(ex.InnerException);
-            if (!PlatformDetection.IsMonoRuntime)
-                Assert.Contains("CreateType", typeLoadException.Message);
+            Assert.Contains("CreateType", typeLoadException.Message);
         }
 
         public class BoolAttribute : Attribute

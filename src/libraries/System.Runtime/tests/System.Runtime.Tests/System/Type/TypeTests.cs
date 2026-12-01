@@ -603,9 +603,7 @@ namespace System.Tests
 
         public static IEnumerable<object[]> GetTypeByName_InvalidElementType()
         {
-            Type expectedException = PlatformDetection.IsMonoRuntime
-                ? typeof(ArgumentException) // https://github.com/dotnet/runtime/issues/45033
-                : typeof(TypeLoadException);
+            Type expectedException = typeof(TypeLoadException);
 
             yield return new object[] { "System.Int32&&", expectedException, true };
             yield return new object[] { "System.Int32&*", expectedException, true };
@@ -613,15 +611,11 @@ namespace System.Tests
             yield return new object[] { "System.Int32&[*]", expectedException, true };
             yield return new object[] { "System.Int32&[,]", expectedException, true };
 
-            // https://github.com/dotnet/runtime/issues/45033
-            if (!PlatformDetection.IsMonoRuntime)
-            {
-                yield return new object[] { "..Outside`1", expectedException, false };
-                yield return new object[] { ".Outside`1+.Inside`1", expectedException, false };
+            yield return new object[] { "..Outside`1", expectedException, false };
+            yield return new object[] { ".Outside`1+.Inside`1", expectedException, false };
 
-                yield return new object[] { "System.Void[]", expectedException, true };
-                yield return new object[] { "System.TypedReference[]", expectedException, true };
-            }
+            yield return new object[] { "System.Void[]", expectedException, true };
+            yield return new object[] { "System.TypedReference[]", expectedException, true };
         }
 
         [Theory]
@@ -655,7 +649,6 @@ namespace System.Tests
 
         [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/52393", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         public void GetTypeByName_InvokeViaReflection_Success()
         {
             MethodInfo method = typeof(Type).GetMethod("GetType", new[] { typeof(string) });
@@ -1316,8 +1309,7 @@ namespace System.Tests
                 }
 
                 // Check we have the expected implementation for the level 3 interfaces (abstract explicit implementations - I1.M and I1.G methods)
-                // Fails on mono: [ActiveIssue("https://github.com/dotnet/runtime/issues/91027")]
-                if (!PlatformDetection.IsMonoRuntime && classType.Index >= 3)
+                if (classType.Index >= 3)
                 {
                     foreach ((Type Type, string MethodNamePrefix) interfaceType in new (Type, string)[]
                         {

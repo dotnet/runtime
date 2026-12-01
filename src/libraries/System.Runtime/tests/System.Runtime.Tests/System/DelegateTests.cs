@@ -88,7 +88,7 @@ namespace System.Tests
             { typeof(DelegateTests).GetMethod(nameof(ClosedStaticTypedReference)), null },
         };
 
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Theory]
         [MemberData(nameof(ClosedStaticDelegate_NonReferenceFirstParameter_TestData))]
         public static void ClosedStaticDelegate_NonReferenceFirstParameter(MethodInfo method, object firstArgument)
         {
@@ -675,7 +675,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134707", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         public static void OpenVirtualDelegates_InterfaceMethod_InvokeResolvesImplementation()
         {
             Func<IOpenVirtual, int> interfaceMethod = typeof(IOpenVirtual).GetMethod(nameof(IOpenVirtual.M)).CreateDelegate<Func<IOpenVirtual, int>>();

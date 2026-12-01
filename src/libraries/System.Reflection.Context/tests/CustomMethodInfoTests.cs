@@ -184,7 +184,7 @@ namespace System.Reflection.Context.Tests
             Assert.NotNull(body.LocalVariables);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         public void GetMethodImplementationFlags_ReturnsIL()
         {
             MethodImplAttributes flags = _customMethod.GetMethodImplementationFlags();

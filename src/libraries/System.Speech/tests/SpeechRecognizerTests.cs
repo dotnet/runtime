@@ -22,8 +22,7 @@ namespace SampleSynthesisTests
     {
         private static bool RecognizerInstalledAndEnabled()
         {
-            if (PlatformDetection.IsMonoRuntime ||
-                PlatformDetection.IsWindowsNanoServer ||
+            if (PlatformDetection.IsWindowsNanoServer ||
                 PlatformDetection.IsWindowsServerCore)
             {
                 return false;

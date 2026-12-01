@@ -288,8 +288,6 @@ namespace System.Tests
             }).Dispose();
         }
 
-        // In Mono AOT, loading assemblies can happen, but they need to be AOT'd and registered on startup.  That is not the case
-        // with TestAppOutsideOfTPA.dll
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNonBundledAssemblyLoadingSupported))]
         public void ExecuteAssembly()
         {
@@ -540,13 +538,9 @@ namespace System.Tests
         {
             RemoteExecutor.Invoke(() => {
                 bool AssemblyLoadFlag = false;
-                bool isMono = PlatformDetection.IsMonoRuntime;
                 AssemblyLoadEventHandler handler = (sender, args) =>
                 {
-                    if (isMono)
-                        Assert.True(AppDomain.CurrentDomain == sender);
-                    else
-                        Assert.Equal(AppDomain.CurrentDomain, sender);
+                    Assert.Equal(AppDomain.CurrentDomain, sender);
 
                     Assert.NotNull(args);
                     Assert.NotNull(args.LoadedAssembly);
@@ -906,16 +900,7 @@ namespace System.Tests
 
         public static IEnumerable<object[]> TestingCreateInstanceFromObjectHandleData()
         {
-            Type exceptionType;
-
-            if (PlatformDetection.IsCaseSensitiveOS && PlatformDetection.IsMonoRuntime)
-            {
-                exceptionType = typeof(FileNotFoundException);
-            }
-            else
-            {
-                exceptionType = typeof(TypeLoadException);
-            }
+            Type exceptionType = typeof(TypeLoadException);
 
             // string physicalFileName, string assemblyFile, string typeName, returnedFullNameType, expectedException
             yield return new object[] { "AssemblyResolveTestApp.dll", "AssemblyResolveTestApp.dll", "AssemblyResolveTestApp.PublicClassSample", "AssemblyResolveTestApp.PublicClassSample", null };

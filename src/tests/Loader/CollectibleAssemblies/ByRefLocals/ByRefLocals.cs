@@ -60,8 +60,7 @@ public class Program
         return 100;
     }
 
-    [ConditionalTheory(typeof(Utilities), nameof(Utilities.IsNotMonoRuntime),
-        nameof(Utilities.IsNotNativeAot), nameof(Utilities.HasAssemblyFiles))]
+    [ConditionalTheory(typeof(Utilities),         nameof(Utilities.IsNotNativeAot), nameof(Utilities.HasAssemblyFiles))]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

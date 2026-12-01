@@ -18,7 +18,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
     public sealed class PackedSimdTests
     {
         // The CoreCLR interpreter does not implement PackedSimd; ReadyToRun code does.
-        public static bool IsSupported => PlatformDetection.IsMonoRuntime || PlatformDetection.IsReadyToRunCompiled;
+        public static bool IsSupported => PlatformDetection.IsReadyToRunCompiled;
 
         [Fact]
         [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(PackedSimd))]

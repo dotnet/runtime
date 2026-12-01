@@ -24,7 +24,6 @@ namespace System.Reflection.Metadata
     {
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/120547", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         void DeleteMemberTest()
         {
             ApplyUpdateUtil.TestCase(static () =>
@@ -136,7 +135,6 @@ namespace System.Reflection.Metadata
         }
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void StaticMethodBodyUpdate()
         {
             ApplyUpdateUtil.TestCase(static () =>
@@ -167,7 +165,6 @@ namespace System.Reflection.Metadata
         }
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void LambdaBodyChange()
         {
             ApplyUpdateUtil.TestCase(static () =>
@@ -194,7 +191,6 @@ namespace System.Reflection.Metadata
         }
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void LambdaCapturesThis()
         {
             // Tests that changes to the body of a lambda that captures 'this' is supported.
@@ -222,7 +218,6 @@ namespace System.Reflection.Metadata
         }
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void FirstCallAfterUpdate()
         {
             /* Tests that updating a method that has not been called before works correctly and that
@@ -447,9 +442,6 @@ namespace System.Reflection.Metadata
             });
         }
 
-        // FieldRVA update tests are not supported on the Mono runtime.
-        //[ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported), nameof (ApplyUpdateUtil.IsNotMonoRuntime))]
-        //[ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void TestAddFieldRVA()
         {
             ApplyUpdateUtil.TestCase(static () =>
@@ -815,7 +807,6 @@ namespace System.Reflection.Metadata
 
                     var allFields = ty.GetFields(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public);
 
-                    // Mono doesn't do instance fields yet
 #if false
                     FieldInfo newField = null;
 #endif
@@ -1169,7 +1160,7 @@ namespace System.Reflection.Metadata
             });
         }
 
-        [ConditionalFact(typeof(ApplyUpdateUtil), nameof(ApplyUpdateUtil.IsRemoteExecutorSupportedAndFeatureCapable), nameof(ApplyUpdateUtil.IsNotMonoRuntime))]
+        [ConditionalFact(typeof(ApplyUpdateUtil), nameof(ApplyUpdateUtil.IsRemoteExecutorSupportedAndFeatureCapable))]
         void TestDisableMetadataUpdate()
         {
             RemoteInvokeOptions options = null;

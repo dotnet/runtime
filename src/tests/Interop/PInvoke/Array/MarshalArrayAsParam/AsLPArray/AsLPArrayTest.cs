@@ -1297,8 +1297,6 @@ public unsafe class PointerArrayTests
     {
     }
 
-    public static bool IsMonoCompiled => PlatformDetection.IsMonoRuntime && !PlatformDetection.IsMonoInterpreter;
-
     public static IEnumerable<object[]> ArrayCases()
     {
         foreach (ElementKind kind in Enum.GetValues<ElementKind>())
@@ -1366,7 +1364,6 @@ public unsafe class PointerArrayTests
 
     [Theory]
     [MemberData(nameof(FunctionPointerArrayCases))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", typeof(PointerArrayTests), nameof(IsMonoCompiled))]
     public static void PinFunctionPointerArray(ElementKind kind, int length)
         => PinArrayCore(kind, length);
 
@@ -1395,7 +1392,6 @@ public unsafe class PointerArrayTests
 
     [Theory]
     [MemberData(nameof(FunctionPointerDelegateCases))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", typeof(PointerArrayTests), nameof(IsMonoCompiled))]
     public static void PinFunctionPointerArrayThroughDelegate(ElementKind kind, int length)
         => PinArrayThroughDelegateCore(kind, length);
 
@@ -1433,7 +1429,6 @@ public unsafe class PointerArrayTests
     [Theory]
     [InlineData(ElementKind.UnmanagedFunction)]
     [InlineData(ElementKind.ManagedFunction)]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", typeof(PointerArrayTests), nameof(IsMonoCompiled))]
     public static void PinFunctionPointerArrayAcrossCollection(ElementKind kind)
         => PinArrayAcrossCollectionCore(kind);
 

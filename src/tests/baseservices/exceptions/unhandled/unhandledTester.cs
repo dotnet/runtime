@@ -42,11 +42,7 @@ namespace TestUnhandledExceptionTester
             }
 
             int[] expectedExitCodes;
-            if (TestLibrary.Utilities.IsMonoRuntime)
-            {
-                expectedExitCodes = new[] { 1 };
-            }
-            else if (!OperatingSystem.IsWindows())
+            if (!OperatingSystem.IsWindows())
             {
                 expectedExitCodes = new[] { 128 + 6 }; // SIGABRT
             }
@@ -85,66 +81,33 @@ namespace TestUnhandledExceptionTester
             }
 
             int exceptionStackFrameLine = 1;
-            if (TestLibrary.Utilities.IsMonoRuntime)
+            if (unhandledType == "main" || unhandledType == "secondary")
             {
-                if (lines[0] != "Unhandled Exception:")
+                if (lines[0] != "Unhandled exception. System.Exception: Test")
                 {
                     throw new Exception("Missing Unhandled exception header");
                 }
-                if (unhandledType == "main")
-                {
-                    if (lines[1] != "System.Exception: Test")
-                    {
-                        throw new Exception("Missing exception type and message");
-                    }
-                }
-                else if (unhandledType == "foreign")
-                {
-                    if (lines[1] != "System.EntryPointNotFoundException: HelloCpp")
-                    {
-                        throw new Exception("Missing exception type and message");
-                    }
-                }
-                else if (unhandledType.EndsWith("hardware"))
-                {
-                    if (!lines[1].StartsWith("System.NullReferenceException: Object reference not set to an instance of an object"))
-                    {
-                        throw new Exception("Missing exception type and message");
-                    }
-                }
-
-                exceptionStackFrameLine = 2;
             }
-            else
+            if (unhandledType == "mainthreadinterrupted" || unhandledType == "secondarythreadinterrupted")
             {
-                if (unhandledType == "main" || unhandledType == "secondary")
+                if (lines[0] != "Unhandled exception. System.Threading.ThreadInterruptedException: Test")
                 {
-                    if (lines[0] != "Unhandled exception. System.Exception: Test")
-                    {
-                        throw new Exception("Missing Unhandled exception header");
-                    }
+                    throw new Exception("Missing Unhandled exception header");
                 }
-                if (unhandledType == "mainthreadinterrupted" || unhandledType == "secondarythreadinterrupted")
+            }
+            else if (unhandledType == "foreign")
+            {
+                if (!lines[0].StartsWith("Unhandled exception. System.DllNotFoundException:") &&
+                    !lines[0].StartsWith("Unhandled exception. System.EntryPointNotFoundException: Unable to find an entry point named 'HelloCpp'"))
                 {
-                    if (lines[0] != "Unhandled exception. System.Threading.ThreadInterruptedException: Test")
-                    {
-                        throw new Exception("Missing Unhandled exception header");
-                    }
+                    throw new Exception("Missing Unhandled exception header");
                 }
-                else if (unhandledType == "foreign")
+            }
+            else if (unhandledType == "collecteddelegate")
+            {
+                if (lines[1] != "A callback was made on a garbage collected delegate of type 'System.Private.CoreLib!System.Action::Invoke'.")
                 {
-                    if (!lines[0].StartsWith("Unhandled exception. System.DllNotFoundException:") &&
-                        !lines[0].StartsWith("Unhandled exception. System.EntryPointNotFoundException: Unable to find an entry point named 'HelloCpp'"))
-                    {
-                        throw new Exception("Missing Unhandled exception header");
-                    }
-                }
-                else if (unhandledType == "collecteddelegate")
-                {
-                    if (lines[1] != "A callback was made on a garbage collected delegate of type 'System.Private.CoreLib!System.Action::Invoke'.")
-                    {
-                        throw new Exception("Missing collected delegate diagnostic");
-                    }
+                    throw new Exception("Missing collected delegate diagnostic");
                 }
             }
 
@@ -228,7 +191,7 @@ namespace TestUnhandledExceptionTester
             RunExternalProcess("foreign", "unhandled.dll");
             File.Delete(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "dependencytodelete.dll"));
             RunExternalProcess("missingdependency", "unhandledmissingdependency.dll");
-            if (!TestLibrary.Utilities.IsMonoRuntime && !TestLibrary.Utilities.IsNativeAot)
+            if (!TestLibrary.Utilities.IsNativeAot)
                 RunExternalProcess("collecteddelegate", "collecteddelegate.dll");
         }
     }

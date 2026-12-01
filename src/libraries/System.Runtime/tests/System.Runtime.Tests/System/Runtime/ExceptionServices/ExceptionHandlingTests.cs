@@ -306,11 +306,5 @@ namespace System.Runtime.ExceptionServices.Tests
             Assert.NotNull(inFinally);
             Assert.Null(onOtherThread);
         }
-
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
-        public void GetCurrentException_Mono_ThrowsPlatformNotSupportedException()
-        {
-            Assert.Throws<PlatformNotSupportedException>(() => ExceptionHandling.GetCurrentException());
-        }
     }
 }

@@ -14,8 +14,6 @@ namespace IntelHardwareIntrinsicTest._Crc32
     {
         const int Pass = 100;
         const int Fail = 0;
-
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/75767", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoLLVMAOT))]
         [Fact]
         public static void Test()
         {

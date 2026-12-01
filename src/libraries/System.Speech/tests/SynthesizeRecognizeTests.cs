@@ -22,8 +22,7 @@ namespace SampleSynthesisTests
     public class SynthesizeRecognizeTests : FileCleanupTestBase
     {
         // Our Windows 7 and Windows 8.1 queues seem to have no recognizers installed
-        public static bool HasInstalledRecognizers => PlatformDetection.IsNotMonoRuntime &&
-                                                      PlatformDetection.IsNotWindowsNanoNorServerCore &&
+        public static bool HasInstalledRecognizers => PlatformDetection.IsNotWindowsNanoNorServerCore &&
                                                       SpeechRecognitionEngine.InstalledRecognizers().Count > 0;
 
         private ITestOutputHelper _output;

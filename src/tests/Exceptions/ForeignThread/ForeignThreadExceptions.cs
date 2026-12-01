@@ -64,7 +64,7 @@ public class ForeignThreadExceptionsTest
             }
         });
 
-        if (OperatingSystem.IsWindows() && !TestLibrary.Utilities.IsNativeAot && !TestLibrary.Utilities.IsMonoRuntime)
+        if (OperatingSystem.IsWindows() && !TestLibrary.Utilities.IsNativeAot)
         {
             InvokeCallbackAndCatchTwiceOnNewThread(() => {
                 throw new Exception("Exception unhandled in any managed code");
@@ -86,8 +86,6 @@ public class ForeignThreadExceptionsTest
             Assert.Equal(2, finallyCallsCount);
         }
     }
-
-    [ActiveIssue("llvmfullaot: EH problem", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     [Fact]
     public static int TestEntryPoint()

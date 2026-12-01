@@ -88,7 +88,7 @@ namespace System.Reflection.Tests
             Assert.Throws<ArgumentException>(() => Type.GetType(assemblyQualifiedName, throwOnError: true));
         }
 
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Theory]
         [InlineData("System.Int32\0")]
         [InlineData("System.Environment+SpecialFolder\0x")]
         [InlineData("System.Collections.Generic.List`1[System.Int32\0zz]")]
@@ -410,7 +410,6 @@ namespace System.Reflection.Tests
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/45033", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         [MemberData(nameof(GetTypesThatRequireEscaping))]
         public void TypeNamesThatRequireEscaping(Type type, Assembly assembly)
         {
@@ -422,7 +421,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/45033", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         public void EscapingCharacterThatDoesNotRequireEscapingIsTreatedAsError()
         {
             for (char character = (char)0; character <= 255; character++)
@@ -495,7 +493,6 @@ namespace System.Reflection.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/45033", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         [MemberData(nameof(AllWhitespacesArguments))]
         public void AllWhitespaces(string input, Type? expectedType)
             => Assert.Equal(expectedType, Type.GetType(input));
