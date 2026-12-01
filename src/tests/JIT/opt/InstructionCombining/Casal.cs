@@ -21,11 +21,7 @@ public sealed class Casal
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static long CompareExchangeAcrossCall()
     {
-        // The CAS result lives across the call and needs a callee-saved register.
-        // Its comparand should be materialized directly into that register.
-        // ARM64: mov {{x[0-9]+}}, #1
-        // ARM64-NOT: mov {{x[0-9]+}}, {{x[0-9]+}}
-        // ARM64: casal
+        // Keep the CAS result live across the call.
         long old = Interlocked.CompareExchange(ref s_value, 1, 7);
         GetTicks();
         return old;

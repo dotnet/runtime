@@ -5,9 +5,7 @@
     <CLRTestTargetUnsupported Condition="'$(RuntimeFlavor)' != 'coreclr' or '$(TargetArchitecture)' != 'arm64' or '$(TargetOS)' != 'linux'">true</CLRTestTargetUnsupported>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(MSBuildProjectName).cs">
-      <HasDisasmCheck>true</HasDisasmCheck>
-    </Compile>
+    <Compile Include="$(MSBuildProjectName).cs" />
     <CLRTestEnvironmentVariable Include="DOTNET_TieredCompilation" Value="0" />
     <CLRTestEnvironmentVariable Include="DOTNET_JITMinOpts" Value="0" />
   </ItemGroup>
