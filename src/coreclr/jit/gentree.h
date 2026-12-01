@@ -9211,10 +9211,23 @@ struct GenTreeAllocObj final : public GenTreeUnOp
 
 // Represents GT_RUNTIMELOOKUP node
 
+// Saved at the call site until morph sees a surviving use of the hidden argument.
+// The lookup starts as the deferred marker and holds the prepared result afterwards.
+// Clones of the node share the record, so preparation happens at most once.
+struct DeferredMethodLookup
+{
+    CORINFO_RESOLVED_TOKEN token;
+    CORINFO_METHOD_HANDLE  caller;
+    CORINFO_LOOKUP         lookup;
+    bool                   prepared = false;
+};
+
 struct GenTreeRuntimeLookup final : public GenTreeUnOp
 {
     CORINFO_GENERIC_HANDLE   gtHnd;
     CorInfoGenericHandleType gtHndType;
+
+    DeferredMethodLookup* gtDeferredLookup = nullptr;
 
     GenTreeRuntimeLookup(CORINFO_GENERIC_HANDLE hnd, CorInfoGenericHandleType hndTyp, GenTree* tree)
         : GenTreeUnOp(GT_RUNTIMELOOKUP, tree->gtType, tree DEBUGARG(/*largeNode*/ FALSE))

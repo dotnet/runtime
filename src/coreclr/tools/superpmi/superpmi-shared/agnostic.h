@@ -733,6 +733,7 @@ struct Agnostic_ResolveVirtualMethodResult
     Agnostic_CORINFO_RESOLVED_TOKEN resolvedTokenDevirtualizedMethod;
     Agnostic_CORINFO_RESOLVED_TOKEN resolvedTokenDevirtualizedUnboxedMethod;
     Agnostic_CORINFO_LOOKUP         instParamLookup;
+    BYTE                            instParamFromEntryToken;
 };
 
 struct ResolveTokenValue

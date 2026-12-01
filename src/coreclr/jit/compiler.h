@@ -5250,7 +5250,7 @@ public:
         CORINFO_CONTEXT_HANDLE  tokenLookupContext;      // The class context or method context
         CORINFO_RESOLVED_TOKEN* pResolvedToken;          // Resolved token for the target method, used by R2R.
         CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken;   // Resolved token and method handle for the unboxed entry.
-        CORINFO_LOOKUP*         pInstParamLookup;        // All the information needed for the instantiation parameter lookup.
+        CORINFO_DEVIRTUALIZATION_LOOKUP*         pInstParamLookup;        // All the information needed for the instantiation parameter lookup.
         CORINFO_SIG_INFO*       pMethSig;                // The devirted method signature.
         bool                    objIsNonNull;            // True if the receiver is known non-null.
         bool                    hadImplicitNullCheck;    // True if the original call's null check was implicit.
@@ -5261,7 +5261,9 @@ public:
         IL_OFFSET               ilOffset;                // IL offset of the original call.
     };
 
-    void impTransformDevirtualizedCall(GenTreeCall*            call,
+    GenTree* impDevirtualizedCallContext(CORINFO_RESOLVED_TOKEN* token, const DevirtualizedCallInfo& dcInfo);
+    GenTree* impUnboxThisForCall(GenTreeCall* call, CORINFO_METHOD_HANDLE body, GenTree** classContext);
+    bool impTransformDevirtualizedCall(GenTreeCall*            call,
                                        CORINFO_METHOD_HANDLE*  method,
                                        unsigned*               methodFlags,
                                        DevirtualizedCallInfo*  dcInfo,
@@ -6041,6 +6043,7 @@ public:
 private:
 
     void impConvertToUserCallAndMarkForInlining(GenTreeCall* call);
+    GenTree* impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext);
     void impMarkInlineCandidate(GenTree*               call,
                                 CORINFO_CONTEXT_HANDLE exactContextHnd,
                                 CORINFO_CALL_INFO*     callInfo,
@@ -7435,8 +7438,7 @@ private:
     GenTree* getLookupTree(CORINFO_LOOKUP* pLookup,
                            GenTreeFlags    handleFlags,
                            void*           compileTimeHandle);
-    GenTree* getRuntimeLookupTree(CORINFO_LOOKUP* pLookup,
-                                  void*           compileTimeHandle);
+    GenTree* getRuntimeLookupTree(CORINFO_LOOKUP* pLookup, void* compileTimeHandle, GenTree* context = nullptr);
     GenTree* getVirtMethodPointerTree(GenTree*                thisPtr,
                                       CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                       CORINFO_CALL_INFO*      pCallInfo);
@@ -8363,17 +8365,17 @@ public:
 
     bool isCompatibleMethodGDV(GenTreeCall* call, CORINFO_METHOD_HANDLE gdvTarget);
 
-    void addGuardedDevirtualizationCandidate(GenTreeCall*            call,
-                                             CORINFO_METHOD_HANDLE   methodHandle,
-                                             CORINFO_CLASS_HANDLE    classHandle,
-                                             CORINFO_CONTEXT_HANDLE  contextHandle,
-                                             unsigned                methodAttr,
-                                             unsigned                classAttr,
-                                             unsigned                likelihood,
-                                             const CORINFO_LOOKUP*   instParamLookup,
-                                             CORINFO_METHOD_HANDLE   originalMethodHandle,
-                                             CORINFO_RESOLVED_TOKEN* pResolvedToken,
-                                             CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken);
+    void addGuardedDevirtualizationCandidate(GenTreeCall*                           call,
+                                             CORINFO_METHOD_HANDLE                  methodHandle,
+                                             CORINFO_CLASS_HANDLE                   classHandle,
+                                             CORINFO_CONTEXT_HANDLE                 contextHandle,
+                                             unsigned                               methodAttr,
+                                             unsigned                               classAttr,
+                                             unsigned                               likelihood,
+                                             const CORINFO_DEVIRTUALIZATION_LOOKUP* instParamLookup,
+                                             CORINFO_METHOD_HANDLE                  originalMethodHandle,
+                                             CORINFO_RESOLVED_TOKEN*                pResolvedToken,
+                                             CORINFO_RESOLVED_TOKEN*                pUnboxedResolvedToken);
 
     bool canKeepNonInlineableGdvCandidate(GenTreeCall* call);
 

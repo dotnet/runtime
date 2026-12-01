@@ -4,6 +4,37 @@
 #include "jitpch.h"
 #include "async.h"
 
+// Keep the input dictionary on the hidden argument. Morph prepares the lookup
+// only if the argument is still used after inlining.
+GenTree* Compiler::impDeferredCallContext(CORINFO_RESOLVED_TOKEN* token, CORINFO_CONTEXT_HANDLE targetContext)
+{
+    CORINFO_RUNTIME_LOOKUP_KIND kind;
+    switch (info.compMethodInfo->options & CORINFO_GENERICS_CTXT_MASK)
+    {
+        case CORINFO_GENERICS_CTXT_FROM_METHODDESC:
+            kind = CORINFO_LOOKUP_METHODPARAM;
+            break;
+        case CORINFO_GENERICS_CTXT_FROM_METHODTABLE:
+            kind = CORINFO_LOOKUP_CLASSPARAM;
+            break;
+        case CORINFO_GENERICS_CTXT_FROM_THIS:
+            kind = CORINFO_LOOKUP_THISOBJ;
+            break;
+        default:
+            return nullptr;
+    }
+
+    if (((size_t)targetContext & CORINFO_CONTEXTFLAGS_MASK) != CORINFO_CONTEXTFLAGS_METHOD)
+    {
+        return nullptr;
+    }
+    CORINFO_GENERIC_HANDLE handle  = (CORINFO_GENERIC_HANDLE)((size_t)targetContext & ~CORINFO_CONTEXTFLAGS_MASK);
+    GenTree*               tree    = gtNewRuntimeLookup(handle, CORINFO_HANDLETYPE_METHOD, getRuntimeContextTree(kind));
+    DeferredMethodLookup*  pending = new (this, CMK_Inlining) DeferredMethodLookup{*token, info.compMethodHnd, {}};
+    tree->AsRuntimeLookup()->gtDeferredLookup     = pending;
+    return tree;
+}
+
 //------------------------------------------------------------------------
 // impGetInstParamArg: compute the hidden instantiation / generic-context argument
 //   for a call whose signature has a type arg (CORINFO_CALLCONV_PARAMTYPE), using the EE-supplied lookup.
@@ -8821,12 +8852,12 @@ void Compiler::considerGuardedDevirtualization(GenTreeCall*            call,
     // Iterate over the guesses
     for (int candidateId = 0; candidateId < candidatesCount; candidateId++)
     {
-        CORINFO_CLASS_HANDLE    likelyClass           = likelyClasses[candidateId];
-        CORINFO_METHOD_HANDLE   likelyMethod          = likelyMethods[candidateId];
-        unsigned                likelihood            = likelihoods[candidateId];
-        const CORINFO_LOOKUP*   pInstParamLookup      = nullptr;
-        CORINFO_RESOLVED_TOKEN* pResolvedToken        = nullptr;
-        CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken = nullptr;
+        CORINFO_CLASS_HANDLE                   likelyClass           = likelyClasses[candidateId];
+        CORINFO_METHOD_HANDLE                  likelyMethod          = likelyMethods[candidateId];
+        unsigned                               likelihood            = likelihoods[candidateId];
+        const CORINFO_DEVIRTUALIZATION_LOOKUP* pInstParamLookup      = nullptr;
+        CORINFO_RESOLVED_TOKEN*                pResolvedToken        = nullptr;
+        CORINFO_RESOLVED_TOKEN*                pUnboxedResolvedToken = nullptr;
 
         CORINFO_CONTEXT_HANDLE        likelyContext = originalContext;
         CORINFO_DEVIRTUALIZATION_INFO dvInfo;
@@ -8978,17 +9009,17 @@ void Compiler::considerGuardedDevirtualization(GenTreeCall*            call,
 //    pResolvedToken - resolved token for methodHandle, used to get R2R call info; nullptr when unavailable
 //    pUnboxedResolvedToken - resolved token for the unboxed entry, paired with pResolvedToken
 //
-void Compiler::addGuardedDevirtualizationCandidate(GenTreeCall*            call,
-                                                   CORINFO_METHOD_HANDLE   methodHandle,
-                                                   CORINFO_CLASS_HANDLE    classHandle,
-                                                   CORINFO_CONTEXT_HANDLE  contextHandle,
-                                                   unsigned                methodAttr,
-                                                   unsigned                classAttr,
-                                                   unsigned                likelihood,
-                                                   const CORINFO_LOOKUP*   instParamLookup,
-                                                   CORINFO_METHOD_HANDLE   originalMethodHandle,
-                                                   CORINFO_RESOLVED_TOKEN* pResolvedToken,
-                                                   CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken)
+void Compiler::addGuardedDevirtualizationCandidate(GenTreeCall*                           call,
+                                                   CORINFO_METHOD_HANDLE                  methodHandle,
+                                                   CORINFO_CLASS_HANDLE                   classHandle,
+                                                   CORINFO_CONTEXT_HANDLE                 contextHandle,
+                                                   unsigned                               methodAttr,
+                                                   unsigned                               classAttr,
+                                                   unsigned                               likelihood,
+                                                   const CORINFO_DEVIRTUALIZATION_LOOKUP* instParamLookup,
+                                                   CORINFO_METHOD_HANDLE                  originalMethodHandle,
+                                                   CORINFO_RESOLVED_TOKEN*                pResolvedToken,
+                                                   CORINFO_RESOLVED_TOKEN*                pUnboxedResolvedToken)
 {
     // This transformation only makes sense for delegate and virtual calls
     assert(call->IsDelegateInvoke() || call->IsVirtual());
@@ -9220,6 +9251,9 @@ void Compiler::impMarkInlineCandidate(GenTree*               callNode,
             {
                 callee = gdvCandidate->guardedMethodHandle;
             }
+            // Record which method the inline assessment runs against. Expansion compares
+            // the entry it selects directly against this record.
+            gdvCandidate->guardedAssessedMethodHandle = callee;
 
             InlineResult inlineResult(this, call, nullptr, "impMarkInlineCandidate for GDV", false, callee);
 
@@ -9397,14 +9431,8 @@ void Compiler::impMarkInlineCandidateHelper(GenTreeCall*           call,
     if (call->IsGuardedDevirtualizationCandidate())
     {
         InlineCandidateInfo* gdvCandidate = call->GetGDVCandidateInfo(candidateIndex);
-        if (gdvCandidate->guardedMethodUnboxedResolvedToken.hMethod != nullptr)
-        {
-            fncHandle = gdvCandidate->guardedMethodUnboxedResolvedToken.hMethod;
-        }
-        else
-        {
-            fncHandle = gdvCandidate->guardedMethodHandle;
-        }
+        assert(gdvCandidate->guardedAssessedMethodHandle != nullptr);
+        fncHandle       = gdvCandidate->guardedAssessedMethodHandle;
         exactContextHnd = gdvCandidate->exactContextHandle;
         methAttr        = info.compCompHnd->getMethodAttribs(fncHandle);
     }
@@ -10143,12 +10171,6 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
         return;
     }
 
-    // All checks done. Time to transform the call.
-    //
-    assert(canDevirtualize);
-
-    JITDUMP("    %s; can devirtualize\n", note);
-
     DevirtualizedCallInfo dcInfo;
     dcInfo.tokenLookupContext    = exactContext;
     dcInfo.pInstParamLookup      = &dvInfo.instParamLookup;
@@ -10162,8 +10184,11 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
     dcInfo.objClassIsExact       = isExact;
     dcInfo.objClassIsFinal       = objClassIsFinal;
     dcInfo.ilOffset              = ilOffset;
-    impTransformDevirtualizedCall(call, &derivedMethod, &derivedMethodAttribs, &dcInfo, compCurBB,
-                                  pContextHandle COMMA_INDEBUG(baseMethod));
+    if (!impTransformDevirtualizedCall(call, &derivedMethod, &derivedMethodAttribs, &dcInfo, compCurBB,
+                                       pContextHandle COMMA_INDEBUG(baseMethod)))
+    {
+        return;
+    }
 
     *method      = derivedMethod;
     *methodFlags = derivedMethodAttribs;
@@ -10174,6 +10199,80 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
     {
         *pExactContextHandle = exactContext;
     }
+}
+
+// Build the hidden argument for the entry the JIT selected. A deferred method dictionary
+// keeps its resolved token so morph can prepare it if the argument survives inlining.
+GenTree* Compiler::impDevirtualizedCallContext(CORINFO_RESOLVED_TOKEN* token, const DevirtualizedCallInfo& dcInfo)
+{
+    CORINFO_LOOKUP*              lookup = &dcInfo.pInstParamLookup->lookup;
+    CORINFO_GENERICHANDLE_RESULT embedInfo;
+    if (dcInfo.pInstParamLookup->fromEntryToken)
+    {
+        // The offer named the entry's method dictionary through this token.
+        assert(((size_t)dcInfo.tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD);
+        GenTree* deferred = impDeferredCallContext(token, dcInfo.tokenLookupContext);
+        if (deferred != nullptr)
+        {
+            return deferred;
+        }
+        info.compCompHnd->embedGenericHandle(token, false, info.compMethodHnd, &embedInfo);
+        lookup = &embedInfo.lookup;
+        if (lookup->lookupKind.needsRuntimeLookup &&
+            (lookup->lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED))
+        {
+            return nullptr;
+        }
+    }
+
+    size_t       context = (size_t)dcInfo.tokenLookupContext;
+    GenTreeFlags flags   = ((context & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD) ? GTF_ICON_METHOD_HDL
+                                                                                                  : GTF_ICON_CLASS_HDL;
+    return getLookupTree(lookup, flags, (CORINFO_GENERIC_HANDLE)(context & ~CORINFO_CONTEXTFLAGS_MASK));
+}
+
+// Get the receiver for an unboxed call and, if requested, its exact class context.
+// Keep the box when the body may return a byref to its payload.
+GenTree* Compiler::impUnboxThisForCall(GenTreeCall* call, CORINFO_METHOD_HANDLE body, GenTree** classContext)
+{
+    GenTree* receiver = call->gtArgs.GetThisArg()->GetEarlyNode();
+    GenTree* box      = receiver->gtEffectiveVal();
+    if (box->IsBoxedValue() && !info.compCompHnd->canValueClassInstancePointerEscape(body))
+    {
+        GenTree* type =
+            classContext == nullptr ? nullptr : gtTryRemoveBoxUpstreamEffects(box, BR_DONT_REMOVE_WANT_TYPE_HANDLE);
+        if ((classContext == nullptr) || (type != nullptr))
+        {
+            GenTree* local = gtTryRemoveBoxUpstreamEffects(box, BR_MAKE_LOCAL_COPY);
+            if (local != nullptr)
+            {
+                assert(box == receiver && local->IsLclVarAddr());
+                lvaGetDesc(local->AsLclFld())->lvHasLdAddrOp = true;
+                if (classContext != nullptr)
+                {
+                    *classContext = type;
+                }
+#if FEATURE_TAILCALL_OPT
+                call->gtCallMoreFlags &= ~GTF_CALL_M_IMPLICIT_TAILCALL;
+#endif
+                Metrics.DevirtualizedCallRemovedBox++;
+                return local;
+            }
+        }
+    }
+
+    if (classContext != nullptr)
+    {
+        GenTree* copy = gtClone(receiver);
+        if (copy == nullptr)
+        {
+            // Evaluate the receiver at its original argument position. The hidden
+            // argument reads the saved receiver when it needs the method table.
+            copy = fgInsertCommaFormTemp(&receiver);
+        }
+        *classContext = gtNewMethodTableLookup(copy);
+    }
+    return gtNewOperNode(GT_ADD, TYP_BYREF, receiver, gtNewIconNode(TARGET_POINTER_SIZE, TYP_I_IMPL));
 }
 
 //------------------------------------------------------------------------
@@ -10188,7 +10287,9 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
 //     block - [IN] block that will contain the transformed call
 //     pContextHandle - [OUT] context handle for the transformed call
 //
-void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
+// Returns true if the call was transformed. On failure the original call is intact.
+//
+bool Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                                              CORINFO_METHOD_HANDLE*  method,
                                              unsigned*               methodFlags,
                                              DevirtualizedCallInfo*  dcInfo,
@@ -10214,8 +10315,70 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
     assert(derivedMethod != nullptr);
     assert(call->gtArgs.HasThisPointer());
 
-    CallArg* thisArg = call->gtArgs.GetThisArg();
-    GenTree* thisObj = thisArg->GetEarlyNode()->gtEffectiveVal();
+    bool                    isValueClass = info.compCompHnd->isValueClass(derivedClass);
+    CORINFO_RESOLVED_TOKEN* unboxed      = dcInfo->pUnboxedResolvedToken;
+    bool                    useUnboxedEntry =
+        isValueClass && !dcInfo->isExplicitTailCall && (unboxed != nullptr) && (unboxed->hMethod != nullptr);
+    GenTree* unboxedThis           = nullptr;
+    GenTree* instParam             = nullptr;
+    bool     unboxedTakesInstParam = false;
+    bool     needsLookup           = !isValueClass && dcInfo->pMethSig->hasTypeArg();
+    if (useUnboxedEntry)
+    {
+        CORINFO_SIG_INFO sig;
+        info.compCompHnd->getMethodSig(unboxed->hMethod, &sig);
+        unboxedTakesInstParam = sig.hasTypeArg();
+        if (unboxedTakesInstParam &&
+            (((size_t)dcInfo->tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_CLASS))
+        {
+            // The receiver must supply both the payload address and the exact method table.
+            unboxedThis     = impUnboxThisForCall(call, unboxed->hMethod, &instParam);
+            useUnboxedEntry = unboxedThis != nullptr;
+        }
+        else
+        {
+            // Any boxed receiver can supply the payload when its method table isn't needed.
+            needsLookup = unboxedTakesInstParam;
+        }
+    }
+
+    if (useUnboxedEntry)
+    {
+        pDerivedResolvedToken = unboxed;
+        derivedMethod         = unboxed->hMethod;
+    }
+    else if ((unboxed != nullptr) && (unboxed->hMethod != nullptr) &&
+             (dcInfo->pInstParamLookup->fromEntryToken ||
+              dcInfo->pInstParamLookup->lookup.lookupKind.needsRuntimeLookup))
+    {
+        // The EE supplied a runtime lookup for the unboxed body only.
+        return false;
+    }
+
+    if (needsLookup)
+    {
+        instParam = impDevirtualizedCallContext(pDerivedResolvedToken, *dcInfo);
+        if (instParam == nullptr)
+        {
+            return false;
+        }
+    }
+
+    if (useUnboxedEntry)
+    {
+        if (unboxedThis == nullptr)
+        {
+            unboxedThis = impUnboxThisForCall(call, derivedMethod, nullptr);
+        }
+        call->gtArgs.GetThisArg()->SetEarlyNode(unboxedThis);
+        call->gtFlags |= unboxedThis->gtFlags & GTF_ALL_EFFECT;
+        if (unboxedTakesInstParam)
+        {
+            derivedMethodAttribs = info.compCompHnd->getMethodAttribs(derivedMethod);
+        }
+        INDEBUG(call->gtCallDebugFlags |= GTF_CALL_MD_UNBOXED);
+        Metrics.DevirtualizedCallUnboxedEntry++;
+    }
 
 #if defined(DEBUG)
     // Optionally, print info on devirtualization
@@ -10335,210 +10498,6 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
     }
 #endif // defined(DEBUG)
 
-    GenTree* instParam = nullptr;
-
-    // If the 'this' object is a value class, see if we can rework the call to invoke the
-    // unboxed entry. This effectively inlines the normally un-inlineable wrapper stub
-    // and exposes the potentially inlinable unboxed entry method.
-    //
-    // We won't optimize explicit tail calls, as ensuring we get the right tail call info
-    // is tricky (we'd need to pass an updated sig and resolved token back to some callers).
-    //
-    // Note we may not have a derived class in some cases (eg interface call on an array)
-    //
-    if (info.compCompHnd->isValueClass(derivedClass))
-    {
-        if (dcInfo->isExplicitTailCall)
-        {
-            JITDUMP("Have a direct explicit tail call to boxed entry point; can't optimize further\n");
-        }
-        else
-        {
-            JITDUMP("Have a direct call to boxed entry point. Trying to optimize to call an unboxed entry point\n");
-
-            CORINFO_METHOD_HANDLE const unboxedEntryMethod =
-                (dcInfo->pUnboxedResolvedToken == nullptr) ? nullptr : dcInfo->pUnboxedResolvedToken->hMethod;
-
-            if (unboxedEntryMethod != nullptr)
-            {
-                CORINFO_SIG_INFO unboxedEntrySig;
-                info.compCompHnd->getMethodSig(unboxedEntryMethod, &unboxedEntrySig);
-
-                bool     canUseUnboxedEntry = true;
-                bool     madeLocalCopy      = false;
-                GenTree* boxTypeHandle      = nullptr;
-
-                bool const needsClassTypeArg =
-                    unboxedEntrySig.hasTypeArg() &&
-                    (((SIZE_T)dcInfo->tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_CLASS);
-
-                // If the 'this' object is a local box, and the unboxed entry provably keeps the receiver
-                // from escaping, replace the heap allocation with a stack-local copy of the boxed value.
-                //
-                if (thisObj->IsBoxedValue() &&
-                    !info.compCompHnd->canValueClassInstancePointerEscape(unboxedEntryMethod))
-                {
-                    // If the shared unboxed entry needs the exact class as a type arg, recover the type
-                    // handle statically from the box before it is bashed; the stack copy won't carry a
-                    // method table at runtime.
-                    //
-                    bool haveTypeArg = true;
-                    if (needsClassTypeArg)
-                    {
-                        boxTypeHandle = gtTryRemoveBoxUpstreamEffects(thisObj, BR_DONT_REMOVE_WANT_TYPE_HANDLE);
-                        haveTypeArg   = (boxTypeHandle != nullptr);
-                    }
-
-                    GenTree* localCopyThis =
-                        haveTypeArg ? gtTryRemoveBoxUpstreamEffects(thisObj, BR_MAKE_LOCAL_COPY) : nullptr;
-
-                    if (localCopyThis != nullptr)
-                    {
-                        JITDUMP("Success! invoking unboxed entry point on local copy\n");
-                        assert(localCopyThis->IsLclVarAddr());
-                        assert(thisObj == thisArg->GetEarlyNode());
-                        thisArg->SetEarlyNode(localCopyThis);
-
-                        // We may end up inlining this call, so the local copy must be marked as "aliased",
-                        // making sure the inlinee importer will know when to spill references to its value.
-                        //
-                        lvaGetDesc(localCopyThis->AsLclFld())->lvHasLdAddrOp = true;
-                        madeLocalCopy                                        = true;
-
-#if FEATURE_TAILCALL_OPT
-                        if (call->IsImplicitTailCall())
-                        {
-                            // We just introduced a new address taken local variable, so clear the
-                            // implicit tail call flag.
-                            //
-                            JITDUMP("Clearing the implicit tail call flag\n");
-                            call->gtCallMoreFlags &= ~GTF_CALL_M_IMPLICIT_TAILCALL;
-                        }
-#endif // FEATURE_TAILCALL_OPT
-                    }
-                }
-
-                // Compute the instantiation parameter the shared unboxed entry may need.
-                //
-                if (unboxedEntrySig.hasTypeArg())
-                {
-                    if (((SIZE_T)dcInfo->tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD)
-                    {
-                        CORINFO_METHOD_HANDLE exactMethodHandle =
-                            (CORINFO_METHOD_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
-
-                        instParam = getLookupTree(dcInfo->pInstParamLookup, GTF_ICON_METHOD_HDL, exactMethodHandle);
-                        JITDUMP("revising call to invoke unboxed entry with additional method desc arg\n");
-                    }
-                    else if (madeLocalCopy)
-                    {
-                        // The exact class handle is known statically from the box.
-                        //
-                        assert(needsClassTypeArg && (boxTypeHandle != nullptr));
-                        instParam = boxTypeHandle;
-                        JITDUMP("revising call to invoke unboxed entry with additional method table arg from box\n");
-                    }
-                    else
-                    {
-                        assert(needsClassTypeArg);
-
-                        // Get the method table from the boxed object.
-                        //
-                        // TODO-CallArgs-REVIEW: Use thisObj here? Differs by gtEffectiveVal.
-                        GenTree* const clonedThisArg = gtClone(thisArg->GetEarlyNode());
-
-                        if (clonedThisArg == nullptr)
-                        {
-                            JITDUMP(
-                                "unboxed entry needs MT arg, but `this` was too complex to clone. Deferring update.\n");
-                            canUseUnboxedEntry = false;
-                        }
-                        else
-                        {
-                            instParam = gtNewMethodTableLookup(clonedThisArg);
-                            assert(thisObj == thisArg->GetEarlyNode());
-                            JITDUMP("revising call to invoke unboxed entry with additional method table arg\n");
-                        }
-                    }
-                }
-                else
-                {
-                    JITDUMP("revising call to invoke unboxed entry\n");
-                }
-
-                if (canUseUnboxedEntry)
-                {
-                    if (!madeLocalCopy)
-                    {
-                        // Rewrite the call to target the unboxed entry on the box payload. Keep the heap box,
-                        // since the callee may return an interior managed pointer into it; object stack
-                        // allocation can later promote the box to the stack when escape analysis proves the
-                        // receiver does not escape.
-                        //
-                        GenTree* const payloadOffset = gtNewIconNode(TARGET_POINTER_SIZE, TYP_I_IMPL);
-                        GenTree* const boxPayload =
-                            gtNewOperNode(GT_ADD, TYP_BYREF, thisArg->GetEarlyNode(), payloadOffset);
-
-                        thisArg->SetEarlyNode(boxPayload);
-                    }
-
-                    call->gtCallMethHnd = unboxedEntryMethod;
-                    INDEBUG(call->gtCallDebugFlags |= GTF_CALL_MD_UNBOXED);
-
-                    if (unboxedEntrySig.hasTypeArg())
-                    {
-                        // Method attributes will differ because unboxed entry point is shared.
-                        //
-                        const DWORD unboxedMethodAttribs = info.compCompHnd->getMethodAttribs(unboxedEntryMethod);
-                        JITDUMP("Updating method attribs from 0x%08x to 0x%08x\n", derivedMethodAttribs,
-                                unboxedMethodAttribs);
-                        derivedMethodAttribs = unboxedMethodAttribs;
-                    }
-
-                    derivedMethod         = unboxedEntryMethod;
-                    pDerivedResolvedToken = dcInfo->pUnboxedResolvedToken;
-
-                    if (madeLocalCopy)
-                    {
-                        Metrics.DevirtualizedCallRemovedBox++;
-                    }
-                    Metrics.DevirtualizedCallUnboxedEntry++;
-                }
-            }
-            else
-            {
-                // Many of the low-level methods on value classes won't have unboxed entries,
-                // as they need access to the type of the object.
-                //
-                // Note this may be a cue for us to stack allocate the boxed object, since
-                // we probably know that these objects don't escape.
-                JITDUMP("Sorry, failed to find unboxed entry point\n");
-            }
-        }
-    }
-    else
-    {
-        if (dcInfo->pMethSig->hasTypeArg())
-        {
-            if (((SIZE_T)dcInfo->tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_METHOD)
-            {
-                CORINFO_METHOD_HANDLE exactMethodHandle =
-                    (CORINFO_METHOD_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
-
-                instParam = getLookupTree(dcInfo->pInstParamLookup, GTF_ICON_METHOD_HDL, exactMethodHandle);
-            }
-            else
-            {
-                assert(((SIZE_T)dcInfo->tokenLookupContext & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_CLASS);
-
-                CORINFO_CLASS_HANDLE exactClassHandle =
-                    (CORINFO_CLASS_HANDLE)((SIZE_T)dcInfo->tokenLookupContext & ~CORINFO_CONTEXTFLAGS_MASK);
-
-                instParam = getLookupTree(dcInfo->pInstParamLookup, GTF_ICON_CLASS_HDL, exactClassHandle);
-            }
-        }
-    }
-
     if (instParam != nullptr)
     {
         assert(call->gtArgs.FindWellKnownArg(WellKnownArg::InstParam) == nullptr);
@@ -10593,6 +10552,7 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
         gtDispTree(call);
     }
 #endif // DEBUG
+    return true;
 }
 
 //------------------------------------------------------------------------

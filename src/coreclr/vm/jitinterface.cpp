@@ -8640,6 +8640,32 @@ void CEEInfo::getMethodVTableOffset (CORINFO_METHOD_HANDLE methodHnd,
     EE_TO_JIT_TRANSITION();
 }
 
+// The call site's MethodSpec supplies the override's method arguments in the IL caller's scope.
+static CORINFO_RESOLVED_TOKEN* GetMethodSpecForDevirtualizedLookup(CORINFO_DEVIRTUALIZATION_INFO* info,
+                                                                  MethodDesc* declaration, MethodTable* owner)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (TypeHandle(owner).IsCanonicalSubtype())
+        return nullptr;
+
+    CORINFO_RESOLVED_TOKEN* token = info->pResolvedTokenVirtualMethod;
+    if (token == nullptr || token->tokenType != CORINFO_TOKENKIND_Method)
+        return nullptr;
+
+    if (TypeFromToken(token->token) != mdtMethodSpec || token->pMethodSpec == nullptr || IsDynamicScope(token->tokenScope))
+        return nullptr;
+
+    if (!declaration->HasSameMethodDefAs(GetMethod(token->hMethod)))
+        return nullptr;
+
+    // The lookup embeds the exact owner. A foreign collectible allocator can unload independently.
+    if (owner->Collectible() && owner->GetLoaderAllocator() != GetModule(token->tokenScope)->GetLoaderAllocator())
+        return nullptr;
+
+    return token;
+}
+
 /*********************************************************************/
 bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
 {
@@ -8652,9 +8678,9 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
     memset(&info->resolvedTokenDevirtualizedMethod, 0, sizeof(info->resolvedTokenDevirtualizedMethod));
     memset(&info->resolvedTokenDevirtualizedUnboxedMethod, 0, sizeof(info->resolvedTokenDevirtualizedUnboxedMethod));
     memset(&info->instParamLookup, 0, sizeof(info->instParamLookup));
-    info->instParamLookup.lookupKind.needsRuntimeLookup = false;
-    info->instParamLookup.constLookup.accessType = IAT_VALUE;
-    info->instParamLookup.constLookup.handle = NULL;
+    info->instParamLookup.lookup.lookupKind.needsRuntimeLookup = false;
+    info->instParamLookup.lookup.constLookup.accessType = IAT_VALUE;
+    info->instParamLookup.lookup.constLookup.handle = NULL;
 
     MethodDesc* pBaseMD = GetMethod(info->virtualMethod);
     MethodTable* pBaseMT = pBaseMD->GetMethodTable();
@@ -8887,26 +8913,36 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
         isGenericVirtual = true;
     }
 
-    MethodDesc* pInstArgMD = pDevirtMD;
+    // The JIT can bypass an unboxing stub and call the body with an unboxed receiver.
+    // Use the body's signature to determine which instantiation argument to pass.
+    MethodDesc* pResolvedBody = pDevirtMD;
+    MethodDesc* pUnboxedBody = nullptr;
     bool isUnboxingStubOfInstantiatingStub = false;
-
     if (pDevirtMD->IsUnboxingStub())
     {
-        // RequiresInstMethodDescArg and RequiresInstMethodTableArg are only valid for canonical instantiatins,
-        // use pDevirtMD instead of pInstantiatedMD for pInstArgMD.
-        //
-        pInstArgMD = pDevirtMD->GetWrappedMethodDesc();
-        if (pInstArgMD->IsInstantiatingStub())
+        pResolvedBody = pDevirtMD->GetWrappedMethodDesc();
+        isUnboxingStubOfInstantiatingStub = pResolvedBody->IsInstantiatingStub();
+        if (isUnboxingStubOfInstantiatingStub && isGenericVirtual &&
+            TypeHandle::IsCanonicalSubtypeInstantiation(pResolvedBody->GetMethodInstantiation()))
         {
-            isUnboxingStubOfInstantiatingStub = true;
+            // The instantiating stub identifies the method dictionary. Its body takes the unboxed receiver.
+            pInstantiatedMD = pResolvedBody;
+            pResolvedBody = pInstantiatedMD->GetWrappedMethodDesc();
+            pUnboxedBody = pResolvedBody;
+            _ASSERTE(pResolvedBody->RequiresInstMethodDescArg());
+        }
+        else
+        {
+            pUnboxedBody = pDevirtMD->GetMethodTable()->GetUnboxedEntryPointMD(pDevirtMD);
         }
     }
     else if (pDevirtMD->IsInstantiatingStub())
     {
-        pInstArgMD = pDevirtMD->GetWrappedMethodDesc();
+        pResolvedBody = pDevirtMD->GetWrappedMethodDesc();
     }
 
-    if (pInstArgMD->RequiresInstMethodDescArg())
+    CORINFO_RESOLVED_TOKEN* lookupSource = nullptr;
+    if (pResolvedBody->RequiresInstMethodDescArg())
     {
         if (TypeHandle::IsCanonicalSubtypeInstantiation(pInstantiatedMD->GetClassInstantiation()))
         {
@@ -8918,17 +8954,27 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
 
         if (TypeHandle::IsCanonicalSubtypeInstantiation(pInstantiatedMD->GetMethodInstantiation()))
         {
-            // TODO: Support for runtime lookup
-            info->detail = CORINFO_DEVIRTUALIZATION_FAILED_CANON;
-            return false;
-        }
+            if (isGenericVirtual && (!pObjMT->IsValueType() || pUnboxedBody != nullptr))
+            {
+                lookupSource = GetMethodSpecForDevirtualizedLookup(info, pBaseMD, pExactMT);
+            }
+            if (lookupSource == nullptr)
+            {
+                info->detail = CORINFO_DEVIRTUALIZATION_FAILED_CANON;
+                return false;
+            }
 
-        info->instParamLookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pInstantiatedMD;
-        info->instParamLookup.constLookup.accessType = IAT_VALUE;
+            info->instParamLookup.fromEntryToken = true;
+        }
+        else
+        {
+            info->instParamLookup.lookup.constLookup.handle = (CORINFO_GENERIC_HANDLE)pInstantiatedMD;
+            info->instParamLookup.lookup.constLookup.accessType = IAT_VALUE;
+        }
     }
-    else if (pInstArgMD->RequiresInstMethodTableArg())
+    else if (pResolvedBody->RequiresInstMethodTableArg())
     {
-        if (!pDevirtMD->IsUnboxingStub() && TypeHandle::IsCanonicalSubtypeInstantiation(pExactMT->GetInstantiation()))
+        if ((pUnboxedBody == nullptr) && TypeHandle::IsCanonicalSubtypeInstantiation(pExactMT->GetInstantiation()))
         {
             // If we end up with a shared MethodTable that is not exact,
             // we can't devirtualize since it's not possible to compute the instantiation argument even as a runtime lookup.
@@ -8936,8 +8982,8 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
             return false;
         }
 
-        info->instParamLookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pExactMT;
-        info->instParamLookup.constLookup.accessType = IAT_VALUE;
+        info->instParamLookup.lookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pExactMT;
+        info->instParamLookup.lookup.constLookup.accessType = IAT_VALUE;
     }
     else if (isUnboxingStubOfInstantiatingStub)
     {
@@ -8950,10 +8996,9 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
             return false;
         }
 
-        // pInstArgMD is the wrapped instantiating stub in the unboxing stub.
-        //
-        info->instParamLookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pInstArgMD;
-        info->instParamLookup.constLookup.accessType = IAT_VALUE;
+        // Pass the wrapped instantiating stub's MethodDesc as the method context.
+        info->instParamLookup.lookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pResolvedBody;
+        info->instParamLookup.lookup.constLookup.accessType = IAT_VALUE;
     }
 
     pDevirtMD = pDevirtMD->IsInstantiatingStub() ? pDevirtMD->GetWrappedMethodDesc() : pDevirtMD;
@@ -8961,13 +9006,20 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
         ? MAKE_METHODCONTEXT((CORINFO_METHOD_HANDLE) pInstantiatedMD)
         : MAKE_CLASSCONTEXT((CORINFO_CLASS_HANDLE) pExactMT);
 
-    // If we devirtualized into an unboxing stub, also hand back the unboxed entry
-    // so the jit can perform the unboxing transformation.
-    //
-    if (pDevirtMD->IsUnboxingStub())
+    if (pUnboxedBody != nullptr || lookupSource != nullptr)
     {
-        MethodDesc* pUnboxedMD = pDevirtMD->GetMethodTable()->GetUnboxedEntryPointMD(pDevirtMD);
-        info->resolvedTokenDevirtualizedUnboxedMethod.hMethod = (CORINFO_METHOD_HANDLE) pUnboxedMD;
+        CORINFO_RESOLVED_TOKEN& token = pUnboxedBody != nullptr ? info->resolvedTokenDevirtualizedUnboxedMethod
+                                                                : info->resolvedTokenDevirtualizedMethod;
+        if (lookupSource != nullptr)
+        {
+            // Keep the call site's MethodSpec and scope, and use the override's exact declaring type.
+            token = *lookupSource;
+            token.tokenType = CORINFO_TOKENKIND_DevirtualizedMethod;
+            token.hClass = (CORINFO_CLASS_HANDLE)pExactMT;
+            token.pTypeSpec = nullptr;
+            token.cbTypeSpec = 0;
+        }
+        token.hMethod = (CORINFO_METHOD_HANDLE)(pUnboxedBody != nullptr ? pUnboxedBody : pInstantiatedMD);
     }
 
     // Success! Pass back the results.

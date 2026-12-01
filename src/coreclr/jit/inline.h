@@ -597,11 +597,12 @@ struct HandleHistogramProfileCandidateInfo
 //
 struct InlineCandidateInfo : public HandleHistogramProfileCandidateInfo
 {
-    CORINFO_CLASS_HANDLE   guardedClassHandle;
-    CORINFO_METHOD_HANDLE  guardedMethodHandle;
-    CORINFO_LOOKUP         guardedMethodInstParamLookup;
-    CORINFO_RESOLVED_TOKEN guardedMethodResolvedToken;        // Only used by R2R
+    CORINFO_CLASS_HANDLE            guardedClassHandle;
+    CORINFO_METHOD_HANDLE           guardedMethodHandle;
+    CORINFO_DEVIRTUALIZATION_LOOKUP guardedMethodInstParamLookup;
+    CORINFO_RESOLVED_TOKEN          guardedMethodResolvedToken; // Only used by R2R
     CORINFO_RESOLVED_TOKEN guardedMethodUnboxedResolvedToken; // hMethod is the unboxed entry; token data is used by R2R
+    CORINFO_METHOD_HANDLE  guardedAssessedMethodHandle;       // the method evaluated for inlining
     unsigned               likelihood;
 
     CORINFO_METHOD_INFO methInfo;

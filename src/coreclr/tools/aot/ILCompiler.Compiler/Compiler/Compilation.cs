@@ -383,22 +383,6 @@ namespace ILCompiler
                 _nodeFactory.TypeSystemContext.DetectGenericCycles(contextMethod, typeSystemEntity);
             }
 
-            GenericContextSource contextSource;
-
-            if (contextMethod.RequiresInstMethodDescArg())
-            {
-                contextSource = GenericContextSource.MethodParameter;
-            }
-            else if (contextMethod.RequiresInstMethodTableArg())
-            {
-                contextSource = GenericContextSource.TypeParameter;
-            }
-            else
-            {
-                Debug.Assert(contextMethod.AcquiresInstMethodTableFromThis());
-                contextSource = GenericContextSource.ThisObject;
-            }
-
             //
             // Some helpers represent logical concepts that might not be something that can be looked up in a dictionary
             //
@@ -417,41 +401,63 @@ namespace ILCompiler
                 }
             }
 
-            DictionaryLayoutNode dictionaryLayout;
-            if (contextSource == GenericContextSource.MethodParameter)
-                dictionaryLayout = _nodeFactory.GenericDictionaryLayout(contextMethod);
-            else
-                dictionaryLayout = _nodeFactory.GenericDictionaryLayout(contextMethod.OwningType);
-
-            // If the dictionary layout has fixed slots, we can compute the lookup now. Otherwise defer to helper.
-            if (dictionaryLayout.HasFixedSlots)
+            TypeSystemEntity owner = GetDictionaryOwner(contextMethod, out GenericContextSource contextSource);
+            DictionaryLayoutNode layout = _nodeFactory.GenericDictionaryLayout(owner);
+            if (layout.HasFixedSlots)
             {
-                int pointerSize = _nodeFactory.Target.PointerSize;
+                GenericLookupResult entry = ReadyToRunGenericHelperNode.GetLookupSignature(_nodeFactory, lookupKind, targetOfLookup);
+                if (layout.TryGetSlotForEntry(entry, out int slot))
+                    return CreateFixedLookup(contextMethod, contextSource, slot);
 
-                GenericLookupResult lookup = ReadyToRunGenericHelperNode.GetLookupSignature(_nodeFactory, lookupKind, targetOfLookup);
-                if (dictionaryLayout.TryGetSlotForEntry(lookup, out int dictionarySlot))
-                {
-                    int dictionaryOffset = dictionarySlot * pointerSize;
-
-                    if (contextSource == GenericContextSource.MethodParameter)
-                    {
-                        return GenericDictionaryLookup.CreateFixedLookup(contextSource, dictionaryOffset);
-                    }
-                    else
-                    {
-                        int vtableSlot = VirtualMethodSlotHelper.GetGenericDictionarySlot(_nodeFactory, contextMethod.OwningType);
-                        int vtableOffset = EETypeNode.GetVTableOffset(pointerSize) + vtableSlot * pointerSize;
-                        return GenericDictionaryLookup.CreateFixedLookup(contextSource, vtableOffset, dictionaryOffset);
-                    }
-                }
-                else
-                {
-                    return GenericDictionaryLookup.CreateNullLookup(contextSource);
-                }
+                return GenericDictionaryLookup.CreateNullLookup(contextSource);
             }
 
-            // Fixed lookup not possible - use helper.
             return GenericDictionaryLookup.CreateHelperLookup(contextSource, lookupKind, targetOfLookup);
+        }
+
+        public bool TryGetPrecomputedMethodDictionary(MethodDesc caller, MethodDesc target, out GenericDictionaryLookup lookup)
+        {
+            TypeSystemEntity owner = GetDictionaryOwner(caller, out GenericContextSource contextSource);
+            DictionaryLayoutNode layout = _nodeFactory.GetPrecomputedDictionaryLayout(owner);
+            if (layout?.HasFixedSlots == true &&
+                layout.TryGetSlotForEntry(_nodeFactory.GenericLookup.MethodDictionary(target), out int slot, allowUnpredicted: true))
+            {
+                lookup = CreateFixedLookup(caller, contextSource, slot);
+                return true;
+            }
+
+            lookup = default;
+            return false;
+        }
+
+        private static TypeSystemEntity GetDictionaryOwner(MethodDesc method, out GenericContextSource contextSource)
+        {
+            if (method.RequiresInstMethodDescArg())
+            {
+                contextSource = GenericContextSource.MethodParameter;
+                return method;
+            }
+
+            if (method.RequiresInstMethodTableArg())
+                contextSource = GenericContextSource.TypeParameter;
+            else
+            {
+                Debug.Assert(method.AcquiresInstMethodTableFromThis());
+                contextSource = GenericContextSource.ThisObject;
+            }
+            return method.OwningType;
+        }
+
+        private GenericDictionaryLookup CreateFixedLookup(MethodDesc method, GenericContextSource contextSource, int slot)
+        {
+            int pointerSize = _nodeFactory.Target.PointerSize;
+            int dictionaryOffset = slot * pointerSize;
+            if (contextSource == GenericContextSource.MethodParameter)
+                return GenericDictionaryLookup.CreateFixedLookup(contextSource, dictionaryOffset);
+
+            int vtableSlot = VirtualMethodSlotHelper.GetGenericDictionarySlot(_nodeFactory, method.OwningType);
+            int vtableOffset = EETypeNode.GetVTableOffset(pointerSize) + vtableSlot * pointerSize;
+            return GenericDictionaryLookup.CreateFixedLookup(contextSource, vtableOffset, dictionaryOffset);
         }
 
         public bool IsFatPointerCandidate(MethodDesc containingMethod, MethodSignature signature)

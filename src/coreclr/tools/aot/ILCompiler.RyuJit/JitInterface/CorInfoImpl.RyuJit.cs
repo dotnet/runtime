@@ -310,25 +310,7 @@ namespace Internal.JitInterface
                 }
                 else
                 {
-                    if (genericLookup.ContextSource == GenericContextSource.MethodParameter)
-                    {
-                        lookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_RUNTIMEHANDLE_METHOD;
-                    }
-                    else
-                    {
-                        lookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_RUNTIMEHANDLE_CLASS;
-                    }
-
-                    lookup.runtimeLookup.indirections = (ushort)genericLookup.NumberOfIndirections;
-                    lookup.runtimeLookup.offset0 = genericLookup[0];
-                    if (genericLookup.NumberOfIndirections > 1)
-                    {
-                        lookup.runtimeLookup.offset1 = genericLookup[1];
-                    }
-                    lookup.runtimeLookup.sizeOffset = CORINFO.CORINFO_NO_SIZE_CHECK;
-                    lookup.runtimeLookup.testForNull = false;
-                    lookup.runtimeLookup.indirectFirstOffset = false;
-                    lookup.runtimeLookup.indirectSecondOffset = false;
+                    SetFixedLookup(genericLookup, ref lookup.runtimeLookup);
                 }
             }
             else
@@ -337,6 +319,60 @@ namespace Internal.JitInterface
                 ISymbolNode constLookup = _compilation.ComputeConstantLookup(helperId, entity);
                 lookup.constLookup = CreateConstLookupToSymbol(constLookup);
             }
+        }
+
+        private static void SetFixedLookup(GenericDictionaryLookup genericLookup, ref CORINFO_RUNTIME_LOOKUP lookup)
+        {
+            if (genericLookup.ContextSource == GenericContextSource.MethodParameter)
+            {
+                lookup.helper = CorInfoHelpFunc.CORINFO_HELP_RUNTIMEHANDLE_METHOD;
+            }
+            else
+            {
+                lookup.helper = CorInfoHelpFunc.CORINFO_HELP_RUNTIMEHANDLE_CLASS;
+            }
+
+            lookup.indirections = (ushort)genericLookup.NumberOfIndirections;
+            lookup.offset0 = genericLookup[0];
+            if (genericLookup.NumberOfIndirections > 1)
+            {
+                lookup.offset1 = genericLookup[1];
+            }
+            lookup.sizeOffset = CORINFO.CORINFO_NO_SIZE_CHECK;
+            lookup.testForNull = false;
+            lookup.indirectFirstOffset = false;
+            lookup.indirectSecondOffset = false;
+        }
+
+        private bool TryGetDevirtualizedMethodDictionary(CORINFO_DEVIRTUALIZATION_INFO* info, MethodDesc impl)
+        {
+            CORINFO_RESOLVED_TOKEN* token = info->pResolvedTokenVirtualMethod;
+            if (token == null || token->tokenType != CorInfoTokenKind.CORINFO_TOKENKIND_Method ||
+                impl.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any))
+                return false;
+
+            // Use the dictionary of the method containing the call, including calls inside inlinees.
+            MethodDesc caller = HandleToObject(token->tokenScope).OwningMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
+            if (!caller.IsSharedByGenericInstantiations)
+                return false;
+
+            // The declaration token supplies the method arguments in the caller's dictionary context.
+            // The implementation's declaring type must already be exact.
+            var declaration = (MethodDesc)GetRuntimeDeterminedObjectForToken(ref *token);
+            if (!declaration.HasInstantiation || declaration.Instantiation.Length != impl.Instantiation.Length ||
+                !declaration.IsRuntimeDeterminedExactMethod)
+                return false;
+
+            MethodDesc target = impl.GetMethodDefinition().MakeInstantiatedMethod(declaration.Instantiation);
+            if (!target.IsRuntimeDeterminedExactMethod ||
+                target.GetCanonMethodTarget(CanonicalFormKind.Specific) != impl.GetCanonMethodTarget(CanonicalFormKind.Specific) ||
+                !_compilation.TryGetPrecomputedMethodDictionary(caller, target, out GenericDictionaryLookup slot))
+                return false;
+
+            info->instParamLookup.lookup.lookupKind.needsRuntimeLookup = true;
+            info->instParamLookup.lookup.lookupKind.runtimeLookupKind = GetLookupKindFromContextSource(slot.ContextSource);
+            SetFixedLookup(slot, ref info->instParamLookup.lookup.runtimeLookup);
+            return true;
         }
 
         private bool getReadyToRunHelper(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CorInfoHelpFunc id, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_CONST_LOOKUP pLookup)

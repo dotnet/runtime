@@ -5768,8 +5768,12 @@ GenTree* Compiler::getLookupTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleFla
 // Return Value:
 //    A node representing the runtime lookup tree
 //
-GenTree* Compiler::getRuntimeLookupTree(CORINFO_LOOKUP* pLookup, void* compileTimeHandle)
+GenTree* Compiler::getRuntimeLookupTree(CORINFO_LOOKUP* pLookup, void* compileTimeHandle, GenTree* context)
 {
+    if (context == nullptr)
+    {
+        context = getRuntimeContextTree(pLookup->lookupKind.runtimeLookupKind);
+    }
     CORINFO_RUNTIME_LOOKUP* pRuntimeLookup = &pLookup->runtimeLookup;
 
     // If pRuntimeLookup->indirections is equal to CORINFO_USEHELPER, it specifies that a run-time helper should be
@@ -5777,12 +5781,10 @@ GenTree* Compiler::getRuntimeLookupTree(CORINFO_LOOKUP* pLookup, void* compileTi
     if ((pRuntimeLookup->indirections == CORINFO_USEHELPER) || (pRuntimeLookup->indirections == CORINFO_USENULL) ||
         pRuntimeLookup->testForNull)
     {
-        return gtNewRuntimeLookupHelperCallNode(pRuntimeLookup,
-                                                getRuntimeContextTree(pLookup->lookupKind.runtimeLookupKind),
-                                                compileTimeHandle);
+        return gtNewRuntimeLookupHelperCallNode(pRuntimeLookup, context, compileTimeHandle);
     }
 
-    GenTree* result = getRuntimeContextTree(pLookup->lookupKind.runtimeLookupKind);
+    GenTree* result = context;
 
     ArrayStack<GenTree*> stmts(getAllocator(CMK_ArrayStack));
 
@@ -7669,7 +7671,34 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
         }
 
         case GT_RUNTIMELOOKUP:
-            return fgMorphTree(op1);
+        {
+            GenTreeRuntimeLookup* node    = tree->AsRuntimeLookup();
+            DeferredMethodLookup* pending = node->gtDeferredLookup;
+            if (pending == nullptr)
+            {
+                return fgMorphTree(op1);
+            }
+
+            CORINFO_LOOKUP* lookup = &pending->lookup;
+            if (!pending->prepared)
+            {
+                JITDUMP("Preparing surviving devirtualized method dictionary\n");
+                CORINFO_GENERICHANDLE_RESULT embedInfo;
+                info.compCompHnd->embedGenericHandle(&pending->token, false, pending->caller, &embedInfo);
+                pending->lookup   = embedInfo.lookup;
+                pending->prepared = true;
+            }
+            if (!lookup->lookupKind.needsRuntimeLookup)
+            {
+                GenTree* handle = getLookupTree(lookup, GTF_ICON_METHOD_HDL, node->gtHnd);
+                return fgMorphTree(gtWrapWithSideEffects(handle, op1, GTF_ALL_EFFECT));
+            }
+            if (lookup->lookupKind.runtimeLookupKind == CORINFO_LOOKUP_NOT_SUPPORTED)
+            {
+                IMPL_LIMITATION("EE could not prepare the accepted override's method dictionary");
+            }
+            return fgMorphTree(getRuntimeLookupTree(lookup, node->gtHnd, op1));
+        }
 
         case GT_COMMA:
             if (op2->OperIsStore() || (op2->OperIs(GT_COMMA) && op2->TypeIs(TYP_VOID)) || fgIsThrow(op2))
