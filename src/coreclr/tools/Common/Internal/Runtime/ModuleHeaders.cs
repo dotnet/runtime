@@ -20,7 +20,7 @@ namespace Internal.Runtime
         public const uint Signature = 0x00525452; // 'RTR'
 
         public const ushort CurrentMajorVersion = 34;
-        public const ushort CurrentMinorVersion = 1;
+        public const ushort CurrentMinorVersion = 2;
     }
 #if READYTORUN
     [StructLayout(LayoutKind.Sequential)]
@@ -90,6 +90,7 @@ namespace Internal.Runtime
         WasmAsyncResumeInfo         = 127, // Added in V29
         AuxiliaryModuleMetadata     = 128, // Added in V34.1
         WasmGCInfo                  = 129,
+        PgoInstrumentationSchemas   = 130, // Added in V34.2
 
         //
         // NativeAOT ReadyToRun sections

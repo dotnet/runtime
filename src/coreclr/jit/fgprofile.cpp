@@ -693,7 +693,15 @@ void BlockCountInstrumentor::Instrument(BasicBlock* block, Schema& schema, uint8
 //
 GenTree* BlockCountInstrumentor::GetProfileAddress(Compiler* comp, uint8_t* profileBase, size_t offset)
 {
-    return comp->gtNewIconHandleNode(reinterpret_cast<size_t>(profileBase) + offset, GTF_ICON_BBC_PTR);
+    if (!comp->compR2RPgoInstrumentation())
+    {
+        return comp->gtNewIconHandleNode(reinterpret_cast<size_t>(profileBase) + offset, GTF_ICON_BBC_PTR);
+    }
+
+    // The import cell is fixed up before this code runs. Only the pointer, not the counters, is invariant.
+    GenTree* cell = comp->gtNewIconHandleNode(reinterpret_cast<size_t>(profileBase), GTF_ICON_BBC_PTR);
+    GenTree* base = comp->gtNewIndir(TYP_I_IMPL, cell, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
+    return offset == 0 ? base : comp->gtNewOperNode(GT_ADD, TYP_I_IMPL, base, comp->gtNewIconNode(offset));
 }
 
 //------------------------------------------------------------------------
@@ -701,7 +709,7 @@ GenTree* BlockCountInstrumentor::GetProfileAddress(Compiler* comp, uint8_t* prof
 //
 // Arguments:
 //   comp        - compiler instance
-//   counterBase - base address of the profile slab
+//   counterBase - profile slab, or the R2R import cell containing its address
 //   counterOffset - counter offset relative to the slab
 //   countType   - type of counter
 //
@@ -771,6 +779,11 @@ GenTree* BlockCountInstrumentor::CreateCounterIncrement(Compiler* comp,
     // Write new Basic-Block count value
     GenTree* counterAddrNode = GetProfileAddress(comp, counterBase, counterOffset);
     GenTree* updateNode      = comp->gtNewStoreIndNode(countType, counterAddrNode, incValueNode);
+    if (comp->compR2RPgoInstrumentation())
+    {
+        updateNode->gtFlags |= GTF_IND_NONFAULTING;
+        updateNode->gtFlags &= ~GTF_EXCEPT;
+    }
 
     return updateNode;
 }
@@ -1979,7 +1992,7 @@ public:
         ICorJitInfo::PgoInstrumentationSchema schemaElem = {};
         schemaElem.Count                                 = 1;
         schemaElem.Other = isTypeHistogram ? ICorJitInfo::HandleHistogram32::CLASS_FLAG : 0;
-        if (call->IsVirtualStub())
+        if (call->IsVirtualStub() || call->IsR2RInterfaceLdvirtftn())
         {
             schemaElem.Other |= ICorJitInfo::HandleHistogram32::INTERFACE_FLAG;
         }
@@ -2119,7 +2132,10 @@ public:
         {
             GenTree* const tmpNode = compiler->gtNewLclvNode(tmpNum, TYP_REF);
             GenTree* const classProfileNode =
-                compiler->gtNewIconNode(reinterpret_cast<ssize_t>(m_profileMemory + typeHistogram->Offset), TYP_I_IMPL);
+                compiler->compR2RPgoInstrumentation()
+                    ? BlockCountInstrumentor::GetProfileAddress(compiler, m_profileMemory, typeHistogram->Offset)
+                    : compiler->gtNewIconNode(reinterpret_cast<ssize_t>(m_profileMemory + typeHistogram->Offset),
+                                              TYP_I_IMPL);
             helperCallNode =
                 compiler->gtNewHelperCallNode(is32 ? CORINFO_HELP_CLASSPROFILE32 : CORINFO_HELP_CLASSPROFILE64,
                                               TYP_VOID, tmpNode, classProfileNode);
@@ -2129,8 +2145,10 @@ public:
         {
             GenTree* const tmpNode = compiler->gtNewLclvNode(tmpNum, TYP_REF);
             GenTree* const methodProfileNode =
-                compiler->gtNewIconNode(reinterpret_cast<ssize_t>(m_profileMemory + methodHistogram->Offset),
-                                        TYP_I_IMPL);
+                compiler->compR2RPgoInstrumentation()
+                    ? BlockCountInstrumentor::GetProfileAddress(compiler, m_profileMemory, methodHistogram->Offset)
+                    : compiler->gtNewIconNode(reinterpret_cast<ssize_t>(m_profileMemory + methodHistogram->Offset),
+                                              TYP_I_IMPL);
 
             GenTree* methodProfileCallNode;
             if (call->IsDelegateInvoke())
@@ -2302,9 +2320,8 @@ public:
         GenTree*       storeLenToTemp = compiler->gtNewTempStore(lenTmpNum, *lenArgRef);
         GenTree*       lengthLocal    = compiler->gtNewLclvNode(lenTmpNum, genActualType(*lenArgRef));
         GenTreeOp* lengthNode = compiler->gtNewOperNode(GT_COMMA, lengthLocal->TypeGet(), storeLenToTemp, lengthLocal);
-        GenTree*   histNode =
-            compiler->gtNewIconNode(reinterpret_cast<ssize_t>(m_profileMemory + countEntry.Offset), TYP_I_IMPL);
-        unsigned     helper         = is32 ? CORINFO_HELP_VALUEPROFILE32 : CORINFO_HELP_VALUEPROFILE64;
+        GenTree*   histNode   = BlockCountInstrumentor::GetProfileAddress(compiler, m_profileMemory, countEntry.Offset);
+        unsigned   helper     = is32 ? CORINFO_HELP_VALUEPROFILE32 : CORINFO_HELP_VALUEPROFILE64;
         GenTreeCall* helperCallNode = compiler->gtNewHelperCallNode(helper, TYP_VOID, lengthNode, histNode);
 
         *lenArgRef = compiler->gtNewOperNode(GT_COMMA, lengthLocal->TypeGet(), helperCallNode,
@@ -2403,6 +2420,12 @@ void HandleHistogramProbeInstrumentor::BuildSchemaElements(BasicBlock* block, Sc
     for (Statement* const stmt : block->Statements())
     {
         visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+    }
+
+    // Early block splitting can copy the flag into blocks without a probe.
+    if (block->bbHandleHistogramSchemaIndex == (int)schema.size())
+    {
+        block->RemoveFlags(BBF_HAS_HISTOGRAM_PROFILE);
     }
 }
 
@@ -2514,10 +2537,23 @@ void ValueInstrumentor::Instrument(BasicBlock* block, Schema& schema, uint8_t* p
     }
 }
 
+//------------------------------------------------------------------------
+// compR2RPgoInstrumentation: whether counter addresses are resolved through R2R imports.
+//
+bool Compiler::compR2RPgoInstrumentation() const
+{
+#ifdef FEATURE_R2R_PGO
+    return IsAot() && opts.IsInstrumented();
+#else
+    return false;
+#endif // FEATURE_R2R_PGO
+}
+
 #ifdef DEBUG
 bool Compiler::fgShouldWriteSynthesizedCounts() const
 {
-    return JitConfig.JitPropagateSynthesizedCountsToProfileData() > 0;
+    // R2R profile addresses are symbolic imports, not writable storage at compile time.
+    return (JitConfig.JitPropagateSynthesizedCountsToProfileData() > 0) && !compR2RPgoInstrumentation();
 }
 #endif // DEBUG
 
@@ -2539,11 +2575,13 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
         return PhaseStatus::MODIFIED_NOTHING;
     }
 
+    const bool r2rPgo = compR2RPgoInstrumentation();
     const bool prejit = IsAot();
 
-    opts.compPgoInterlocked  = JitConfig.JitInterlockedProfiling() > 0;
-    opts.compPgoScalable     = JitConfig.JitScalableProfiling() > 0;
-    opts.compPgoCounterSlots = static_cast<unsigned>(max(1, JitConfig.JitCounterPadding()));
+    // Browser R2R uses direct single-threaded updates, and its profiles merge one count per edge.
+    opts.compPgoInterlocked  = !r2rPgo && (JitConfig.JitInterlockedProfiling() > 0);
+    opts.compPgoScalable     = !r2rPgo && (JitConfig.JitScalableProfiling() > 0);
+    opts.compPgoCounterSlots = r2rPgo ? 1 : static_cast<unsigned>(max(1, JitConfig.JitCounterPadding()));
     if (opts.compPgoInterlocked && opts.compPgoScalable)
     {
         // Count both ways, so allocate two count slots per probe.
@@ -2557,10 +2595,10 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
     // We enable edge profiling by default, except when:
     //
     // * disabled by option
-    // * we are AOT compiling
+    // * we are AOT compiling without R2R instrumentation support
     //
     const bool edgesEnabled     = (JitConfig.JitEdgeProfiling() > 0);
-    const bool useEdgeProfiles  = edgesEnabled && !prejit;
+    const bool useEdgeProfiles  = edgesEnabled && (!prejit || r2rPgo);
     const bool minimalProfiling = opts.compPgoMinimal;
 
     // Intrinsic recognition must not prevent ordinary managed implementations from
@@ -2651,13 +2689,11 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
         fgCountInstrumentor = new (this, CMK_Pgo) BlockCountInstrumentor(this);
     }
 
-    // Enable class profiling by default, when jitting.
-    // Todo: we may also want this on by default for prejitting.
-    //
     const bool useClassProfiles    = (JitConfig.JitClassProfiling() > 0);
     const bool useDelegateProfiles = (JitConfig.JitDelegateProfiling() > 0);
     const bool useVTableProfiles   = (JitConfig.JitVTableProfiling() > 0);
-    if (!prejit && (useClassProfiles || useDelegateProfiles || useVTableProfiles))
+    fgR2RCastProfiling             = r2rPgo && useClassProfiles && (JitConfig.JitProfileCasts() == 1);
+    if (((!prejit || r2rPgo) && (useClassProfiles || useDelegateProfiles)) || (!prejit && useVTableProfiles))
     {
         fgHistogramInstrumentor = new (this, CMK_Pgo) HandleHistogramProbeInstrumentor(this);
     }
@@ -2667,13 +2703,13 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
         fgHistogramInstrumentor = new (this, CMK_Pgo) NonInstrumentor(this);
     }
 
-    if (!prejit && JitConfig.JitProfileValues())
+    if ((!prejit || r2rPgo) && JitConfig.JitProfileValues())
     {
         fgValueInstrumentor = new (this, CMK_Pgo) ValueInstrumentor(this);
     }
     else
     {
-        JITDUMP("Not doing generic profiling, because %s\n", prejit ? "prejit" : "DOTNET_JitProfileValues=0")
+        JITDUMP("Not doing value profiling\n")
         fgValueInstrumentor = new (this, CMK_Pgo) NonInstrumentor(this);
     }
 

@@ -4,11 +4,13 @@
 extern alias crossgen2;
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 
 using Microsoft.CodeAnalysis;
@@ -26,6 +28,7 @@ using CompilerPgo = crossgen2::Internal.Pgo;
 using TypeSystemMetadataEmitter = crossgen2::Internal.TypeSystem.TypeSystemMetadataEmitter;
 
 using ILCompiler.ReadyToRun.Tests.TestCasesRunner;
+using WebcilImageReader = ILCompiler.Reflection.ReadyToRun.WebcilImageReader;
 
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
@@ -60,6 +63,295 @@ public class WasmArgumentLayoutTests
     public WasmArgumentLayoutTests(ITestOutputHelper output)
     {
         _output = output;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InstrumentationSchemaTableDeduplicatesAndOrdersLayouts(bool reverse)
+    {
+        PgoInstrumentationSchema[] edges =
+        [
+            new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.EdgeLongCount, Other = 12, Count = 1 },
+            new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.EdgeLongCount, ILOffset = 12, Count = 1 },
+        ];
+        PgoInstrumentationSchema[] alternateEdges =
+        [
+            new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.EdgeLongCount, Other = 24, Count = 1 },
+            new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.EdgeLongCount, ILOffset = 12, Count = 1 },
+        ];
+        PgoInstrumentationSchemaTableNode.Layout(edges, sizeof(uint));
+        PgoInstrumentationSchemaTableNode.Layout(alternateEdges, sizeof(uint));
+        Assert.Equal(0, (int)edges[0].Offset);
+        Assert.Equal(8, (int)edges[1].Offset);
+        PgoInstrumentationSchemaTableNode table = new();
+        if (reverse)
+            table.Add(alternateEdges);
+        var edgeEntry = table.Add(edges);
+        table.Add(alternateEdges);
+        Assert.Same(edgeEntry, table.Add(edges));
+
+        PgoInstrumentationSchemaTableNode comparison = new();
+        comparison.Add(alternateEdges);
+        comparison.Add(edges);
+        byte[] data = table.Encode();
+        Assert.Equal(comparison.Encode(), data);
+        Assert.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4)));
+        int blobOffset = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(8 + table.GetIndex(edgeEntry) * 4));
+        Assert.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(blobOffset)));
+        Assert.Equal(12, BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(blobOffset + 16)));
+        Assert.Equal(12, BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(blobOffset + 24)));
+        Assert.Equal(data.Length, BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(16)));
+
+        Assert.Same(edgeEntry, table.Add(edges));
+        PgoInstrumentationSchema[] lateEdges =
+        [
+            new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.EdgeLongCount, Other = 36, Count = 1 },
+        ];
+        Assert.Throws<InvalidOperationException>(() => table.Add(lateEdges));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public void InstrumentationSchemaLayoutRejectsInvalidCounterCounts(int count)
+    {
+        PgoInstrumentationSchema[] schema =
+        [
+            new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.BasicBlockLongCount, Count = count },
+        ];
+        if (count == int.MaxValue)
+            Assert.Throws<OverflowException>(() => PgoInstrumentationSchemaTableNode.Layout(schema, sizeof(uint)));
+        else
+            Assert.Throws<InvalidOperationException>(() => PgoInstrumentationSchemaTableNode.Layout(schema, sizeof(uint)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecursiveIntrinsicBodyHasOneEdgeProbe(bool instrument)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string listingPath = Path.Combine(directory, "intrinsic.jit.txt");
+            List<string> args =
+            [
+                TestPaths.SystemPrivateCoreLibPath,
+                "--reference", Path.Combine(TestPaths.LibrariesDir, "*.dll"),
+                "--targetos", TestPaths.TargetOS,
+                "--targetarch", TestPaths.TargetArchitecture,
+                "--obj-format", "wasm",
+                "--optimize",
+                "--parallelism", "1",
+                "--singlemethodtypename", "System.Runtime.Intrinsics.Wasm.PackedSimd",
+                "--singlemethodname", "PopCount",
+                "--codegenopt:JitDisasm=*",
+                $"--codegenopt:JitStdOutFile={listingPath}",
+                "--out", Path.Combine(directory, "intrinsic.wasm"),
+            ];
+            if (instrument)
+                args.Add("--pgo-instrumentation");
+            R2RCompilationResult result = new R2RDriver(_output).Compile(args);
+            Assert.True(result.Success, result.StandardOutput + result.StandardError);
+            string listing = File.ReadAllText(listingPath);
+            Assert.Equal(1, Regex.Matches(listing, @"\bi8x16\.popcnt\b").Count);
+            Assert.Equal(instrument ? 1 : 0, Regex.Matches(listing, @"\bi64\.add\b").Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 2)]
+    public void InlineeProfilingPreservesInlining(bool instrument, int expectedProbeCount)
+    {
+        string directory = Path.GetFullPath(Path.Combine("artifacts", "tmp", "inlinee-profiling", Path.GetRandomFileName()));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            const string Source = """
+                using System.Runtime.CompilerServices;
+                public static class Callbacks
+                {
+                    [MethodImpl(MethodImplOptions.NoInlining)]
+                    public static int Caller(int value) => Inlinee(value) + 1;
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    public static int Inlinee(int value) => value * 7;
+                }
+                """;
+            string input = CompileCallbackAssembly(Source, Path.Combine(directory, "InlineProfile.dll"), optimize: true);
+            string listingPath = Path.Combine(directory, "caller.jit.txt");
+            List<string> args =
+            [
+                input,
+                "--reference", Path.Combine(TestPaths.LibrariesDir, "*.dll"),
+                "--targetos", TestPaths.TargetOS,
+                "--targetarch", TestPaths.TargetArchitecture,
+                "--obj-format", "wasm",
+                "--optimize",
+                "--parallelism", "1",
+                "--singlemethodtypename", "Callbacks, InlineProfile",
+                "--singlemethodname", "Caller",
+                "--codegenopt:JitDisasm=Callbacks:Caller",
+                $"--codegenopt:JitStdOutFile={listingPath}",
+                "--out", Path.Combine(directory, "caller.wasm"),
+            ];
+            if (instrument)
+                args.Add("--pgo-instrumentation");
+            R2RCompilationResult result = new R2RDriver(_output).Compile(args);
+            Assert.True(result.Success, result.StandardOutput + result.StandardError);
+            string listing = File.ReadAllText(listingPath);
+            Assert.Contains("; Assembly listing for method Callbacks:Caller", listing);
+            Assert.DoesNotMatch(@"\b(?:deferred\.call|call_indirect|call)\b[^\r\n]*Callbacks:Inlinee", listing);
+            Assert.Equal(expectedProbeCount, Regex.Matches(listing, @"\bi64\.add\b").Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PgoInstrumentationPreservesAllILWhenStrippingIsRequested(bool instrument)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string input = CompileCallbackAssembly("""
+                public static class Callbacks
+                {
+                    public static int Increment(int value) => value + 1;
+                    public static int Decrement(int value) => value - 1;
+                }
+                """, Path.Combine(directory, "PgoIL.dll"), optimize: true);
+            string listing = Path.Combine(directory, "pgo.jit.txt");
+            List<string> args =
+            [
+                input, "--reference", Path.Combine(TestPaths.LibrariesDir, "*.dll"),
+                "--targetos", "browser", "--targetarch", "wasm", "--strip-il-bodies", "--composite",
+                "--optimize", "--parallelism", "1",
+                "--codegenopt:JitDisasm=Callbacks:*", $"--codegenopt:JitStdOutFile={listing}",
+                "--out", Path.Combine(directory, "PgoIL.r2r.wasm"),
+            ];
+            if (instrument)
+                args.Add("--pgo-instrumentation");
+
+            R2RCompilationResult result = new R2RDriver(_output).Compile(args);
+            Assert.True(result.Success, result.StandardOutput + result.StandardError);
+            Assert.Equal(instrument ? 2 : 0, Regex.Matches(File.ReadAllText(listing), @"\bi64\.add\b").Count);
+
+            using var original = new PEReader(File.OpenRead(input));
+            MetadataReader originalMetadata = original.GetMetadataReader();
+            WebcilImageReader component = new(File.ReadAllBytes(Path.Combine(directory, "PgoIL.wasm")));
+            var emitted = component.GetStandaloneAssemblyMetadata();
+            foreach (MethodDefinitionHandle handle in originalMetadata.MethodDefinitions)
+            {
+                MethodDefinition definition = originalMetadata.GetMethodDefinition(handle);
+                byte[] expected = instrument
+                    ? original.GetMethodBody(definition.RelativeVirtualAddress).GetILBytes()!
+                    : [0xFE, 0x24];
+                int rva = emitted.MetadataReader.GetMethodDefinition(handle).RelativeVirtualAddress;
+                emitted.GetSectionData(rva, data => Assert.Equal(expected, MethodBodyBlock.Create(data).GetILBytes()));
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadyToRunProfilesVirtualAndInterfaceReceivers(bool classProfiling)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string input = CompileCallbackAssembly("""
+                public interface ITarget { int Run(); }
+                public abstract class Target { public abstract int Run(); }
+                public sealed class Hot : Target, ITarget
+                {
+                    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+                    public override int Run() => 5;
+                }
+                public static class Callbacks
+                {
+                    public static int ViaInterface(ITarget target) => target.Run() + 1;
+                    public static int ViaVirtual(Target target, int? value, out object boxed)
+                    {
+                        int result = target.Run();
+                        boxed = value;
+                        return result + 1;
+                    }
+                }
+                """, Path.Combine(directory, "ReceiverProfile.dll"), optimize: true);
+            string listing = Path.Combine(directory, "receiver.jit.txt");
+            R2RCompilationResult result = new R2RDriver(_output).Compile(
+            [
+                input, "--reference", Path.Combine(TestPaths.LibrariesDir, "*.dll"),
+                "--targetos", "browser", "--targetarch", "wasm", "--pgo-instrumentation",
+                "--optimize", "--parallelism", "1",
+                "--codegenopt:JitProfileCasts=0", $"--codegenopt:JitClassProfiling={(classProfiling ? 1 : 0)}",
+                "--codegenopt:JitDisasm=Callbacks:*", $"--codegenopt:JitStdOutFile={listing}",
+                "--out", Path.Combine(directory, "receiver.wasm"),
+            ]);
+            Assert.True(result.Success, result.StandardOutput + result.StandardError);
+            string disassembly = File.ReadAllText(listing);
+            Assert.Contains("; Assembly listing for method Callbacks:ViaInterface", disassembly);
+            Assert.Contains("; Assembly listing for method Callbacks:ViaVirtual", disassembly);
+            Assert.Equal(classProfiling ? 2 : 0, Regex.Matches(disassembly, @"\bCORINFO_HELP_CLASSPROFILE64\b").Count);
+            Assert.DoesNotContain("CORINFO_HELP_VTABLEPROFILE", disassembly);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ReadyToRunProfilesDelegateTargets()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string input = CompileCallbackAssembly("""
+                public delegate int Callback(int value);
+                public sealed class Target
+                {
+                    public int Hot(int value) => value + 731;
+                }
+                public static class Callbacks
+                {
+                    public static int Invoke(Callback callback, int value) => callback(value) ^ 1;
+                }
+                """, Path.Combine(directory, "DelegateProfile.dll"), optimize: true);
+            ReadyToRunCompilerContext context = WasmTestHelpers.CreateContext(input);
+            EcmaModule module = (EcmaModule)context.GetModuleForSimpleName("DelegateProfile");
+            EcmaMethod method = (EcmaMethod)module.GetType(""u8, "Callbacks"u8).GetMethod("Invoke"u8, null);
+            List<CompilerPgo.PgoSchemaElem> schema =
+            [
+                new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.BasicBlockLongCount, Count = 1, DataLong = 5 },
+            ];
+            string producer = CompileCountProfile(input, context, method, schema, directory, "--pgo-instrumentation");
+            Assert.Contains("CORINFO_HELP_DELEGATEPROFILE64", producer);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [Fact]
