@@ -1430,6 +1430,7 @@ namespace Internal.JitInterface
 
                 if (pResult->exactContextNeedsRuntimeLookup)
                 {
+                    // A delegate construction may consume the token without needing the function pointer.
                     DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.MethodEntry, null);
                 }
                 else
@@ -1720,13 +1721,6 @@ namespace Internal.JitInterface
             {
                 case DeferredCallLookupKind.MethodEntry:
                     {
-                        if (target == null && token.tokenContext != contextFromMethodBeingCompiled())
-                        {
-                            // The lookup belongs to the inlinee's dictionary.
-                            lookup.lookupKind.needsRuntimeLookup = true;
-                            lookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
-                            return;
-                        }
                         object method = target == null ? GetRuntimeDeterminedObjectForToken(ref token) : HandleToObject(target);
                         ComputeLookup(ref token, method, ReadyToRunHelperId.MethodEntry, caller, ref lookup);
                         return;

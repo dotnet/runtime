@@ -4235,6 +4235,10 @@ class Generics
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
             public static Type Method() => typeof(T);
+
+            // Used only to construct a delegate, so the scanner need not reserve a function-pointer slot.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Type DelegateTarget() => typeof(T);
         }
 
         sealed unsafe class Callback
@@ -4252,10 +4256,25 @@ class Generics
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static unsafe nint GetPtr<U>() => (nint)(delegate*<Type>)&Gen<U>.Method;
 
+        class Holder<T>
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static unsafe nint GetPtr() => (nint)(delegate*<Type>)&Gen<T>.Method;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static Func<Type> GetDelegate() => new Func<Type>(Gen<T>.DelegateTarget);
+        }
+
         class Caller<X>
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
             public static nint Run() => GetPtr<X>();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static nint TypeContextPointer() => Holder<X>.GetPtr();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Func<Type> TypeContextDelegate() => Holder<X>.GetDelegate();
         }
 
         public static unsafe void Run()
@@ -4265,6 +4284,12 @@ class Generics
             if (((delegate*<Type>)Caller<object>.Run())() != typeof(object))
                 throw new Exception();
             if (((delegate*<Type>)Caller<string>.Run())() != typeof(string))
+                throw new Exception();
+            if (((delegate*<Type>)Caller<object>.TypeContextPointer())() != typeof(object) ||
+                ((delegate*<Type>)Caller<string>.TypeContextPointer())() != typeof(string))
+                throw new Exception();
+            if (Caller<object>.TypeContextDelegate()() != typeof(object) ||
+                Caller<string>.TypeContextDelegate()() != typeof(string))
                 throw new Exception();
         }
     }
