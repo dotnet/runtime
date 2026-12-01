@@ -14711,8 +14711,6 @@ void Compiler::fgSetOptions()
 
 GenTree* Compiler::fgInitThisClass()
 {
-    noway_assert(!compIsForInlining());
-
     CORINFO_LOOKUP_KIND kind;
     info.compCompHnd->getLocationOfThisType(info.compMethodHnd, &kind);
 
@@ -14742,47 +14740,28 @@ GenTree* Compiler::fgInitThisClass()
             GenTree* ctxTree = getRuntimeContextTree(kind.runtimeLookupKind);
 
             // CORINFO_HELP_READYTORUN_GENERIC_STATIC_BASE with a zeroed out resolvedToken means "get the static
-            // base of the class that owns the method being compiled". If we're in this method, it means we're not
-            // inlining and there's no ambiguity.
+            // base of the class that owns the method whose context we pass".
             return impReadyToRunHelperToTree(&resolvedToken, CORINFO_HELP_READYTORUN_GENERIC_STATIC_BASE, TYP_BYREF,
                                              ctxTree);
         }
 #endif
 
-        // Collectible types requires that for shared generic code, if we use the generic context parameter
-        // that we report it. (This is a conservative approach, we could detect some cases particularly when the
-        // context parameter is this that we don't need the eager reporting logic.)
-        lvaGenericsContextInUse = true;
-
+        GenTree* context = getRuntimeContextTree(kind.runtimeLookupKind);
         switch (kind.runtimeLookupKind)
         {
             case CORINFO_LOOKUP_THISOBJ:
             {
-                // This code takes a this pointer; but we need to pass the static method desc to get the right point in
-                // the hierarchy
-                GenTree* vtTree = gtNewLclvNode(info.compThisArg, TYP_REF);
-                vtTree->gtFlags |= GTF_VAR_CONTEXT;
-                // Vtable pointer of this object
-                vtTree             = gtNewMethodTableLookup(vtTree);
+                // The receiver's method table may be derived from the type that declares the method.
                 GenTree* methodHnd = gtNewIconEmbMethHndNode(info.compMethodHnd);
-
-                return gtNewHelperCallNode(CORINFO_HELP_INITINSTCLASS, HelperInitClassRetType, vtTree, methodHnd);
+                return gtNewHelperCallNode(CORINFO_HELP_INITINSTCLASS, HelperInitClassRetType, context, methodHnd);
             }
 
             case CORINFO_LOOKUP_CLASSPARAM:
-            {
-                GenTree* vtTree = gtNewLclvNode(info.compTypeCtxtArg, TYP_I_IMPL);
-                vtTree->gtFlags |= GTF_VAR_CONTEXT;
-                return gtNewHelperCallNode(CORINFO_HELP_INITCLASS, HelperInitClassRetType, vtTree);
-            }
+                return gtNewHelperCallNode(CORINFO_HELP_INITCLASS, HelperInitClassRetType, context);
 
             case CORINFO_LOOKUP_METHODPARAM:
-            {
-                GenTree* methHndTree = gtNewLclvNode(info.compTypeCtxtArg, TYP_I_IMPL);
-                methHndTree->gtFlags |= GTF_VAR_CONTEXT;
                 return gtNewHelperCallNode(CORINFO_HELP_INITINSTCLASS, HelperInitClassRetType, gtNewIconNode(0),
-                                           methHndTree);
-            }
+                                           context);
 
             default:
                 noway_assert(!"Unknown LOOKUP_KIND");

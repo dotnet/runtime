@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 using Internal.IL;
 using Internal.Text;
@@ -127,6 +128,12 @@ namespace ILCompiler.DependencyAnalysis
         }
 
 #nullable enable
+        public bool HasFixedDictionarySlot(NodeFactory factory)
+        {
+            DictionaryLayoutNode layout = factory.GenericDictionaryLayout(_dictionaryOwner);
+            return layout.HasFixedSlots && layout.FixedEntries.Contains(_lookupSignature);
+        }
+
         public void AddDependencies(
             DependencySink sink,
             NodeFactory factory,
@@ -139,6 +146,11 @@ namespace ILCompiler.DependencyAnalysis
 
             switch (_id)
             {
+                case ReadyToRunHelperId.GetNonGCStaticBase:
+                    if (HasFixedDictionarySlot(factory))
+                        return;
+                    break;
+
                 case ReadyToRunHelperId.GetGCStaticBase:
                 case ReadyToRunHelperId.GetThreadStaticBase:
                     {
@@ -157,20 +169,16 @@ namespace ILCompiler.DependencyAnalysis
 
                 case ReadyToRunHelperId.DelegateCtor:
                     {
+                        // The helper's dictionary marks the target for each concrete instantiation.
+                        // After inlining, the calling method's arguments may belong to a different dictionary.
+                        if (HasFixedDictionarySlot(factory))
+                            return;
+
                         DelegateCreationInfo createInfo = (DelegateCreationInfo)_target;
                         if (createInfo.NeedsVirtualMethodUseTracking)
                         {
                             MethodDesc instantiatedTargetMethod = createInfo.TargetMethod.GetNonRuntimeDeterminedMethodFromRuntimeDeterminedMethodViaSubstitution(typeInstantiation, methodInstantiation);
-                            if (!factory.VTable(instantiatedTargetMethod.OwningType).HasKnownVirtualMethodUse)
-                            {
-                                AddDependency(
-                                    sink,
-                                    factory.VirtualMethodUse(instantiatedTargetMethod),
-                                    "Dictionary dependency",
-                                    otherReasonNode);
-                            }
-
-                            factory.MetadataManager.AddDependenciesDueToVirtualMethodReflectability(sink, factory, instantiatedTargetMethod, otherReasonNode);
+                            AddVirtualUseDependencies(sink, factory, instantiatedTargetMethod, otherReasonNode);
                         }
                     }
                     break;
@@ -193,6 +201,15 @@ namespace ILCompiler.DependencyAnalysis
                 _hasInvalidEntries = true;
                 AddDependency(sink, GetBadSlotHelper(factory), "Failure to build dictionary slot", otherReasonNode);
             }
+        }
+
+        private static void AddVirtualUseDependencies(DependencySink sink, NodeFactory factory, MethodDesc method,
+            DependencyNodeCore<NodeFactory>? otherReasonNode)
+        {
+            if (!factory.VTable(method.OwningType).HasKnownVirtualMethodUse)
+                AddDependency(sink, factory.VirtualMethodUse(method), "Virtual method use", otherReasonNode);
+
+            factory.MetadataManager.AddDependenciesDueToVirtualMethodReflectability(sink, factory, method, otherReasonNode);
         }
 
         private static void AddDependency(
@@ -249,6 +266,10 @@ namespace ILCompiler.DependencyAnalysis
             {
                 var delegateCreationInfo = (DelegateCreationInfo)_target;
                 MethodDesc targetMethod = delegateCreationInfo.PossiblyUnresolvedTargetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
+                // A runtime-created dictionary can use a template without a concrete dispatch cell.
+                if (delegateCreationInfo.NeedsVirtualMethodUseTracking && HasFixedDictionarySlot(factory))
+                    AddVirtualUseDependencies(sink, factory, targetMethod, null);
+
                 factory.MetadataManager.GetDependenciesDueToDelegateCreation(sink, factory, delegateCreationInfo.DelegateType, targetMethod);
             }
         }

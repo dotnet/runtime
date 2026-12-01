@@ -364,14 +364,7 @@ namespace Internal.JitInterface
                     {
                         // Token == 0 means "initialize this class". We only expect RyuJIT to call it for this case.
                         Debug.Assert(pResolvedToken.token == 0 && pResolvedToken.tokenScope == null);
-                        Debug.Assert(MethodBeingCompiled.IsSharedByGenericInstantiations);
-
-                        DefType typeToInitialize = (DefType)HandleToObject(callerHandle).OwningType;
-                        Debug.Assert(typeToInitialize.IsCanonicalSubtype(CanonicalFormKind.Any));
-
-                        DefType helperArg = typeToInitialize.ConvertToSharedRuntimeDeterminedForm();
-                        ISymbolNode helper = GetGenericLookupHelper(GetGenericRuntimeLookupKind(MethodBeingCompiled), ReadyToRunHelperId.GetNonGCStaticBase, HandleToObject(callerHandle), helperArg);
-                        pLookup = CreateConstLookupToSymbol(helper);
+                        pLookup = CreateConstLookupToSymbol(GetGenericClassInitHelper(HandleToObject(callerHandle)));
                     }
                     break;
                 default:
@@ -447,19 +440,19 @@ namespace Internal.JitInterface
             {
                 pLookup.lookupKind.needsRuntimeLookup = true;
 
-                if (pTargetMethod.tokenContext != contextFromMethodBeingCompiled())
+                MethodDesc contextMethod = HandleToObject(callerHandle);
+                pLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(contextMethod);
+                ISymbolNode helper = GetGenericLookupHelper(pLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.DelegateCtor, contextMethod, delegateInfo);
+                if (pTargetMethod.tokenContext != contextFromMethodBeingCompiled() &&
+                    (helper is not ReadyToRunGenericHelperNode node || !node.HasFixedDictionarySlot(_compilation.NodeFactory)))
                 {
                     pLookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
+                    return;
                 }
-                else
-                {
-                    MethodDesc contextMethod = HandleToObject(callerHandle);
-                    pLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(contextMethod);
-                    pLookup.runtimeLookup.indirections = CORINFO.USEHELPER;
-                    pLookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_DELEGATE_CTOR;
-                    ISymbolNode helper = GetGenericLookupHelper(pLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.DelegateCtor, contextMethod, delegateInfo);
-                    pLookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(helper);
-                }
+
+                pLookup.runtimeLookup.indirections = CORINFO.USEHELPER;
+                pLookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_DELEGATE_CTOR;
+                pLookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(helper);
             }
             else
             {
@@ -1043,6 +1036,22 @@ namespace Internal.JitInterface
             _debugInfo = _compilation.GetDebugInfo(methodIL);
         }
 
+        private bool CanInlineClassInit(MethodDesc method, MetadataType typeToInit)
+        {
+            if (typeToInit.ConvertToCanonForm(CanonicalFormKind.Specific) != method.OwningType)
+                return false;
+
+            return GetGenericClassInitHelper(method) is ReadyToRunGenericHelperNode helper &&
+                helper.HasFixedDictionarySlot(_compilation.NodeFactory);
+        }
+
+        private ISymbolNode GetGenericClassInitHelper(MethodDesc method)
+        {
+            Debug.Assert(method.IsSharedByGenericInstantiations && method.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any));
+            DefType type = ((DefType)method.OwningType).ConvertToSharedRuntimeDeterminedForm();
+            return GetGenericLookupHelper(GetGenericRuntimeLookupKind(method), ReadyToRunHelperId.GetNonGCStaticBase, method, type);
+        }
+
         private ISymbolNode GetGenericLookupHelper(CORINFO_RUNTIME_LOOKUP_KIND runtimeLookupKind, ReadyToRunHelperId helperId, MethodDesc callerHandle, object helperArgument)
         {
             if (runtimeLookupKind == CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_THISOBJ
@@ -1428,6 +1437,7 @@ namespace Internal.JitInterface
 
                 if (pResult->exactContextNeedsRuntimeLookup)
                 {
+                    // A delegate construction may consume the token without needing the function pointer.
                     DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.MethodEntry, null);
                 }
                 else
@@ -1693,28 +1703,8 @@ namespace Internal.JitInterface
             {
                 case DeferredCallLookupKind.MethodEntry:
                     {
-                        if (target != null)
-                        {
-                            ComputeLookup(ref token, HandleToObject(target), ReadyToRunHelperId.MethodEntry, caller, ref lookup);
-                            return;
-                        }
-
-                        // A fat ldftn uses a helper so the scanner need not predict a dictionary slot
-                        // for a function pointer that may only be used to construct a delegate.
-                        if (token.tokenContext != contextFromMethodBeingCompiled())
-                        {
-                            // The lookup belongs to the inlinee's dictionary.
-                            lookup.lookupKind.needsRuntimeLookup = true;
-                            lookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
-                            return;
-                        }
-                        lookup.lookupKind.needsRuntimeLookup = true;
-                        lookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(caller);
-                        lookup.runtimeLookup.indirections = CORINFO.USEHELPER;
-                        lookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_GENERIC_HANDLE;
-                        ISymbolNode entry = GetGenericLookupHelper(lookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.MethodEntry,
-                            caller, GetRuntimeDeterminedObjectForToken(ref token));
-                        lookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(entry);
+                        object method = target == null ? GetRuntimeDeterminedObjectForToken(ref token) : HandleToObject(target);
+                        ComputeLookup(ref token, method, ReadyToRunHelperId.MethodEntry, caller, ref lookup);
                         return;
                     }
 

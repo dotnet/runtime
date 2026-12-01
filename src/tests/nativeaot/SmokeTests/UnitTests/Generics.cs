@@ -67,6 +67,8 @@ class Generics
         Test102259Regression.Run();
         Test129093Regression.Run();
         TestDeferredGvmCell.Run();
+        TestInlinedGenericClassInit.Run();
+        TestInlinedInterfaceDelegate.Run();
         Test104913Regression.Run();
         Test105397Regression.Run();
         Test105880Regression.Run();
@@ -4312,6 +4314,10 @@ class Generics
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
             public static Type Method() => typeof(T);
+
+            // Used only to construct a delegate, so the scanner need not reserve a function-pointer slot.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Type DelegateTarget() => typeof(T);
         }
 
         sealed unsafe class Callback
@@ -4329,10 +4335,31 @@ class Generics
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static unsafe nint GetPtr<U>() => (nint)(delegate*<Type>)&Gen<U>.Method;
 
+        class Holder<T>
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static unsafe nint GetPtr() => (nint)(delegate*<Type>)&Gen<T>.Method;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static Func<Type> GetDelegate() => new Func<Type>(Gen<T>.DelegateTarget);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Func<Type> GetDelegate<U>() => new Func<Type>(Gen<U>.DelegateTarget);
+
         class Caller<X>
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
             public static nint Run() => GetPtr<X>();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Func<Type> MethodContextDelegate() => GetDelegate<X[]>();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static nint TypeContextPointer() => Holder<X>.GetPtr();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static Func<Type> TypeContextDelegate() => Holder<X>.GetDelegate();
         }
 
         public static unsafe void Run()
@@ -4343,6 +4370,147 @@ class Generics
                 throw new Exception();
             if (((delegate*<Type>)Caller<string>.Run())() != typeof(string))
                 throw new Exception();
+            if (((delegate*<Type>)Caller<object>.TypeContextPointer())() != typeof(object) ||
+                ((delegate*<Type>)Caller<string>.TypeContextPointer())() != typeof(string))
+                throw new Exception();
+            if (Caller<object>.MethodContextDelegate()() != typeof(object[]) ||
+                Caller<string>.MethodContextDelegate()() != typeof(string[]))
+                throw new Exception();
+            if (Caller<object>.TypeContextDelegate()() != typeof(object) ||
+                Caller<string>.TypeContextDelegate()() != typeof(string))
+                throw new Exception();
+        }
+    }
+
+    class TestInlinedInterfaceDelegate
+    {
+        interface ISource<T> { Type Get(); }
+        sealed class First<T> : ISource<T> { public Type Get() => typeof(T); }
+        sealed class Second<T> : ISource<T[]> { public Type Get() => typeof(T[][]); }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Func<Type> Bind<U>(ISource<U> source) => source.Get;
+
+        interface IRunner { void Check(); }
+        sealed class Runner<T> : IRunner
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static Func<Type> Create(ISource<T[]> source) => Bind(source);
+
+            public void Check()
+            {
+                Func<Type> first = Create(new First<T[]>());
+                Func<Type> second = Create(new Second<T>());
+                if (first() != typeof(T[]) || second() != typeof(T[][]) ||
+                    first.Method.DeclaringType != typeof(First<T[]>) ||
+                    second.Method.DeclaringType != typeof(Second<T>) || first.Method.Name != nameof(ISource<T>.Get))
+                    throw new Exception();
+            }
+        }
+
+        sealed class Marker { }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static Type GetArgument() => typeof(Marker);
+
+        public static void Run()
+        {
+            Type runtimeType = typeof(Runner<>).MakeGenericType(GetArgument());
+            ((IRunner)Activator.CreateInstance(runtimeType)).Check();
+        }
+    }
+
+    class TestInlinedGenericClassInit
+    {
+        static int s_trace;
+        static Type s_initialized;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int Record(int digit) => s_trace = s_trace * 10 + digit;
+
+        class Precise<T>
+        {
+            static Precise()
+            {
+                s_initialized = typeof(T);
+                Record(2);
+            }
+
+            // The body itself needs neither a static field nor a generic context.
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static int Echo(int arg) => arg;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static int Echo<U>(int arg) => arg;
+        }
+
+        struct Value<T>
+        {
+            static Value()
+            {
+                s_initialized = typeof(T);
+                Record(2);
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public int Echo(int arg) => arg;
+        }
+
+        class Fails<T>
+        {
+            static Fails()
+            {
+                Record(2);
+                throw new InvalidOperationException();
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static int Call(int arg) => Record(3);
+        }
+
+        class Caller<T>
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int TypeContext(bool call) => call ? Precise<T[]>.Echo(Record(1)) : 0;
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int MethodContext() => Precise<T>.Echo<T[]>(Record(1));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int ValueContext() => default(Value<T>).Echo(Record(1));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static int Throwing() => Fails<T>.Call(Record(1));
+        }
+
+        public static void Run()
+        {
+            if (Caller<string>.TypeContext(false) != 0 || s_trace != 0)
+                throw new Exception();
+            if (Caller<string>.TypeContext(true) != 1 || s_trace != 12 || s_initialized != typeof(string[]))
+                throw new Exception();
+            if (Caller<string>.TypeContext(true) != 121 || s_trace != 121)
+                throw new Exception();
+            s_trace = 0;
+            if (Caller<object>.MethodContext() != 1 || s_trace != 12 || s_initialized != typeof(object))
+                throw new Exception();
+            s_trace = 0;
+            if (Caller<string>.ValueContext() != 1 || s_trace != 12 || s_initialized != typeof(string))
+                throw new Exception();
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                s_trace = 0;
+                try
+                {
+                    Caller<string>.Throwing();
+                    throw new Exception();
+                }
+                catch (TypeInitializationException ex) when (ex.InnerException is InvalidOperationException)
+                {
+                    if (s_trace != (attempt == 0 ? 12 : 1))
+                        throw new Exception();
+                }
+            }
         }
     }
 

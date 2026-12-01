@@ -13760,6 +13760,16 @@ void Compiler::impImport()
         }
     }
 
+    if (compIsForInlining() && (impInlineInfo->inlineCandidateInfo->initClassResult & CORINFO_INITCLASS_USE_HELPER))
+    {
+        CORINFO_CLASS_HANDLE exactClass = eeGetClassFromContext(impInlineInfo->inlineCandidateInfo->exactContextHandle);
+        if ((info.compCompHnd->getClassAttribs(exactClass) & CORINFO_FLG_SHAREDINST) != 0)
+        {
+            // Reserve the inlinee context argument now. Insert the check after argument evaluation.
+            impInlineInfo->genericClassInit = fgInitThisClass();
+        }
+    }
+
     // If the method had EH, we may be missing some pred edges
     // (notably those from BBJ_EHFINALLYRET blocks). Add them.
     //
