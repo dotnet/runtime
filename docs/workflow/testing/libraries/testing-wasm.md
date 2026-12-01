@@ -144,6 +144,28 @@ At the moment supported values are:
 
 By default, `chrome` browser is used.
 
+### Running tests on Safari
+
+On macOS, `/p:Scenario=WasmTestOnSafari` runs the tests in the system Safari through the system `safaridriver`. Nothing is downloaded, and XHarness can't use a custom browser path, browser arguments or headless mode with Safari. A logged-in graphical user session is required, and Safari windows will open during the run.
+
+Enable Safari remote automation once per machine:
+
+```bash
+sudo safaridriver --enable
+```
+
+Then run a test suite:
+
+```bash
+./dotnet.sh build /t:Test src/libraries/System.Runtime/tests/System.IO.UnmanagedMemoryStream.Tests /p:TargetOS=browser /p:TargetArchitecture=wasm /p:RuntimeFlavor=CoreCLR /p:Scenario=WasmTestOnSafari /p:EnableHotReloadInRuntimeConfigDevFile=false
+```
+
+The Hot Reload property disables SDK browser-tool initializers that aren't deployed by the standalone library-test runner in Debug builds.
+
+Safari allows only one WebDriver session at a time, so the test runner serializes Safari runs on the machine with the `/tmp/wasmtestonsafari.lock` directory. If a killed run leaves the lock behind, delete it. Tests can check `PlatformDetection.IsSafari`.
+
+The `runtime-extra-platforms`, `runtime-wasm` and `runtime-wasm-libtests` pipelines run the Safari smoke tests on macOS Helix machines.
+
 ## CoreCLR ReadyToRun library tests
 
 Build the browser CoreCLR runtime, libraries, packs, and host crossgen2 first:

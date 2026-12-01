@@ -11,6 +11,13 @@ if [[ -n "$3" ]]; then
 	SCENARIO=$3
 fi
 
+if [[ "$SCENARIO" == "WasmTestOnSafari" || "$SCENARIO" == "wasmtestonsafari" ]]; then
+	if [[ "$(uname -s)" != "Darwin" ]]; then
+		echo "WasmTestOnSafari is only supported on macOS"
+		exit 1
+	fi
+fi
+
 if [[ -z "$HELIX_WORKITEM_UPLOAD_ROOT" ]]; then
 	XHARNESS_OUT="$EXECUTION_DIR/xharness-output"
 else
@@ -29,6 +36,8 @@ if [[ -z "$XHARNESS_COMMAND" ]]; then
 	if [[ "$SCENARIO" == "WasmTestOnFirefox" || "$SCENARIO" == "wasmtestonfirefox" ]]; then
 		XHARNESS_COMMAND="test-browser"
 	elif [[ "$SCENARIO" == "WasmTestOnChrome" || "$SCENARIO" == "wasmtestonchrome" ]]; then
+		XHARNESS_COMMAND="test-browser"
+	elif [[ "$SCENARIO" == "WasmTestOnSafari" || "$SCENARIO" == "wasmtestonsafari" ]]; then
 		XHARNESS_COMMAND="test-browser"
 	else
 		XHARNESS_COMMAND="test"
@@ -61,6 +70,12 @@ else
 		if [[ -z "$JS_ENGINE_ARGS" ]]; then
 			JS_ENGINE_ARGS="--browser-arg=-private-window"
 		fi
+	elif [[ "$SCENARIO" == "WasmTestOnSafari" || "$SCENARIO" == "wasmtestonsafari" ]]; then
+		# safaridriver always drives the system Safari: no custom path, browser args or headless mode
+		if [[ -z "$JS_ENGINE" ]]; then
+			JS_ENGINE="--browser=Safari"
+		fi
+		IS_SAFARI=true
 	fi
 fi
 
@@ -88,6 +103,16 @@ echo JS_ENGINE=$JS_ENGINE
 echo JS_ENGINE_ARGS=$JS_ENGINE_ARGS
 echo BROWSER_PATH=$BROWSER_PATH
 echo XHARNESS_ARGS=$XHARNESS_ARGS
+
+if [[ "$IS_SAFARI" == "true" ]]; then
+	# Safari allows only one WebDriver session per machine, so serialize runs across test projects and worktrees
+	SAFARI_LOCKDIR=/tmp/wasmtestonsafari.lock
+	while ! mkdir "$SAFARI_LOCKDIR"; do
+		echo "Waiting for another Safari test run to release $SAFARI_LOCKDIR"
+		sleep 5
+	done
+	trap 'rmdir "$SAFARI_LOCKDIR"' EXIT
+fi
 
 function _buildAOTFunc()
 {

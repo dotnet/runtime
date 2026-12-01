@@ -38,9 +38,10 @@
 
     <IsRunningLibraryTests Condition="'$(Scenario)' == 'WasmTestOnV8' or 
                                       '$(Scenario)' == 'WasmTestOnChrome' or 
-                                      '$(Scenario)' == 'WasmTestOnFirefox'">true</IsRunningLibraryTests>
+                                      '$(Scenario)' == 'WasmTestOnFirefox' or
+                                      '$(Scenario)' == 'WasmTestOnSafari'">true</IsRunningLibraryTests>
 
-    <WasmBatchLibraryTests Condition="'$(WasmBatchLibraryTests)' == '' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(Scenario)' == 'WasmTestOnChrome'">true</WasmBatchLibraryTests>
+    <WasmBatchLibraryTests Condition="'$(WasmBatchLibraryTests)' == '' and '$(RuntimeFlavor)' == 'CoreCLR' and ('$(Scenario)' == 'WasmTestOnChrome' or '$(Scenario)' == 'WasmTestOnSafari')">true</WasmBatchLibraryTests>
     <WasmBatchLibraryTests Condition="'$(WasmBatchLibraryTests)' == ''">false</WasmBatchLibraryTests>
     <_WasmBatchLargeThreshold Condition="'$(_WasmBatchLargeThreshold)' == ''">52428800</_WasmBatchLargeThreshold>
 
@@ -83,6 +84,7 @@
     <NeedsEMSDKNode Condition="'$(Scenario)' == 'BuildWasmApps'">false</NeedsEMSDKNode>
     <NeedsToRunOnChrome Condition="'$(Scenario)' == 'WasmTestOnChrome' or '$(Scenario)' == 'BuildWasmApps'">true</NeedsToRunOnChrome>
     <NeedsToRunOnFirefox Condition="'$(Scenario)' == 'WasmTestOnFirefox'">true</NeedsToRunOnFirefox>
+    <NeedsToRunOnSafari Condition="'$(Scenario)' == 'WasmTestOnSafari'">true</NeedsToRunOnSafari>
     <NeedsToRunOnV8 Condition="'$(Scenario)' == '' or '$(Scenario)' == 'normal' or '$(Scenario)' == 'BuildWasmApps' or '$(Scenario)' == 'WasmTestOnV8'">true</NeedsToRunOnV8>
     <NeedsBuiltNugets Condition="'$(Scenario)' == 'BuildWasmApps'">true</NeedsBuiltNugets>
 
@@ -145,6 +147,9 @@
     <HelixPreCommand Condition="'$(NeedsToRunOnFirefox)' == 'true'" Include="$(EnvVarCommand) PATH=$HELIX_CORRELATION_PAYLOAD/$(GeckoDriverDirName):$PATH" />
     <HelixPreCommand Condition="'$(NeedsToRunOnFirefox)' == 'true'" Include="$(EnvVarCommand) PATH=$HELIX_CORRELATION_PAYLOAD/$(FirefoxDirName):$PATH" />
     <HelixPreCommand Condition="'$(NeedsToRunOnV8)' == 'true'" Include="$(EnvVarCommand) V8_PATH_FOR_TESTS=$HELIX_CORRELATION_PAYLOAD/$(V8DirName)/$(V8BinaryName)" />
+    <!-- Safari is driven by the system safaridriver, which must be enabled once per machine (needs sudo and a GUI session).
+         Don't fail here; XHarness reports a clear error if remote automation is still disabled. -->
+    <HelixPreCommand Condition="'$(NeedsToRunOnSafari)' == 'true'" Include="(sudo -A safaridriver --enable || echo 'warning: could not enable safaridriver, Safari remote automation may be disabled on this machine')" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(WindowsShell)' == 'true'">
@@ -243,8 +248,9 @@
     <Error Condition="'$(Scenario)' != 'WasmTestOnV8' and 
                       '$(Scenario)' != 'WasmTestOnChrome' and 
                       '$(Scenario)' != 'WasmTestOnFirefox' and 
+                      '$(Scenario)' != 'WasmTestOnSafari' and
                       '$(Scenario)' != 'BuildWasmApps'" 
-                      Text="Only supported scenarios are WasmTestOnV8, WasmTestOnChrome, WasmTestOnFirefox and BuildWasmApps at the moment. It was $(Scenario)." />
+                      Text="Only supported scenarios are WasmTestOnV8, WasmTestOnChrome, WasmTestOnFirefox, WasmTestOnSafari and BuildWasmApps at the moment. It was $(Scenario)." />
     <Message Condition="'$(NeedsEMSDK)' == 'true' or '$(NeedsEMSDKNode)' == 'true'" Importance="High" Text="Using emsdk: $(EmSdkDirForHelixPayload)" />
 
     <Error Condition="'$(NeedsToRunOnChrome)' == 'true' and '$(DebuggerHost)' == 'chrome' and !Exists($(ChromeDir))"
@@ -317,7 +323,7 @@
 
   <Target Name="_AddWorkItemsForLibraryTests" Condition="'$(IsRunningLibraryTests)' == 'true' and '$(WasmBatchLibraryTests)' != 'true'">
     <ItemGroup Label="Add samples">
-      <_WasmWorkItem Include="$(TestArchiveRoot)browseronly/**/*.zip"     Condition="'$(Scenario)' == 'WasmTestOnChrome' or '$(Scenario)' == 'WasmTestOnFirefox'" />
+      <_WasmWorkItem Include="$(TestArchiveRoot)browseronly/**/*.zip"     Condition="'$(Scenario)' == 'WasmTestOnChrome' or '$(Scenario)' == 'WasmTestOnFirefox' or '$(Scenario)' == 'WasmTestOnSafari'" />
       <_WasmWorkItem Include="$(TestArchiveRoot)chromeonly/**/*.zip"      Condition="'$(Scenario)' == 'WasmTestOnChrome'" />
 
       <HelixWorkItem Include="@(_WasmWorkItem -> '$(WorkItemPrefix)%(FileName)')">
@@ -361,14 +367,14 @@
   <Target Name="_AddBatchedWorkItemsForLibraryTests"
           Condition="'$(IsRunningLibraryTests)' == 'true' and '$(WasmBatchLibraryTests)' == 'true'">
 
-    <!-- Collect all test ZIPs (batching only runs for Chrome, see WasmBatchLibraryTests condition) -->
+    <!-- Collect all test ZIPs (batching only runs for Chrome and Safari, see WasmBatchLibraryTests condition) -->
     <ItemGroup>
       <_WasmBatchWorkItem Include="$(TestArchiveRoot)browseronly/**/*.zip" />
-      <_WasmBatchWorkItem Include="$(TestArchiveRoot)chromeonly/**/*.zip" />
+      <_WasmBatchWorkItem Include="$(TestArchiveRoot)chromeonly/**/*.zip" Condition="'$(Scenario)' == 'WasmTestOnChrome'" />
     </ItemGroup>
 
     <!-- Sample apps have different runners (no RunTests.sh), keep them as individual work items -->
-    <ItemGroup>
+    <ItemGroup Condition="'$(Scenario)' == 'WasmTestOnChrome'">
       <_WasmBatchSampleZip Include="$(TestArchiveRoot)runonly/**/*.Browser.*.Sample.zip" />
 
       <HelixWorkItem Include="@(_WasmBatchSampleZip -> '$(WorkItemPrefix)%(FileName)')">
