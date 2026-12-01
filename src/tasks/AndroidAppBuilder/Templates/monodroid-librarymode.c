@@ -12,16 +12,16 @@
 /********* exported symbols *********/
 
 void
-Java_net_dot_MonoRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value);
+Java_net_dot_RuntimeRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value);
 
 int
-Java_net_dot_MonoRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time);
+Java_net_dot_RuntimeRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time);
 
 int
-Java_net_dot_MonoRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args);
+Java_net_dot_RuntimeRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args);
 
 void
-Java_net_dot_MonoRunner_freeNativeResources (JNIEnv* env, jobject thiz);
+Java_net_dot_RuntimeRunner_freeNativeResources (JNIEnv* env, jobject thiz);
 
 /********* imported symbols *********/
 void SayHello ();
@@ -48,7 +48,7 @@ invoke_netlibrary_entrypoints (void)
 }
 
 void
-Java_net_dot_MonoRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value)
+Java_net_dot_RuntimeRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value)
 {
     const char *key = (*env)->GetStringUTFChars(env, j_key, 0);
     const char *val = (*env)->GetStringUTFChars(env, j_value, 0);
@@ -58,7 +58,7 @@ Java_net_dot_MonoRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstrin
 }
 
 int
-Java_net_dot_MonoRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time)
+Java_net_dot_RuntimeRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time)
 {
     char file_dir[2048];
     strncpy_str (env, file_dir, j_files_dir, sizeof(file_dir));
@@ -71,13 +71,13 @@ Java_net_dot_MonoRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_
 }
 
 int
-Java_net_dot_MonoRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args)
+Java_net_dot_RuntimeRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args)
 {
     return invoke_netlibrary_entrypoints ();
 }
 
 void
-Java_net_dot_MonoRunner_freeNativeResources (JNIEnv* env, jobject thiz)
+Java_net_dot_RuntimeRunner_freeNativeResources (JNIEnv* env, jobject thiz)
 {
     // nothing to do
 }

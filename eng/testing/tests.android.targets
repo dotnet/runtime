@@ -81,7 +81,7 @@
     <Error Condition="'$(TestArchiveTestsDir)' == ''" Text="TestArchiveTestsDir property to archive the test folder must be set." />
 
     <Message Importance="High" Text="PackageId:       $(ApkPackageId)"/>
-    <Message Importance="High" Text="Instrumentation: net.dot.MonoRunner"/>
+    <Message Importance="High" Text="Instrumentation: net.dot.RuntimeRunner"/>
     <Message Importance="High" Text="Apk:             $(ApkBundlePath)"/>
 
     <Copy SourceFiles="$(ApkBundlePath)"

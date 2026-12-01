@@ -315,7 +315,7 @@ public partial class ApkBuilder
         Directory.CreateDirectory(javaSrcFolder);
 
         string javaActivityPath = Path.Combine(javaSrcFolder, "MainActivity.java");
-        string monoRunnerPath = Path.Combine(javaSrcFolder, "MonoRunner.java");
+        string runtimeRunnerPath = Path.Combine(javaSrcFolder, "RuntimeRunner.java");
 
         Regex checkNumerics = DotNumberRegex;
         if (!string.IsNullOrEmpty(ProjectName) && checkNumerics.IsMatch(ProjectName))
@@ -353,13 +353,13 @@ public partial class ApkBuilder
         if (!UseNativeAOTRuntime)
             librariesToLoad.Add("monodroid");
 
-        string monoRunner = Utils.GetEmbeddedResource("MonoRunner.java")
+        string runtimeRunner = Utils.GetEmbeddedResource("RuntimeRunner.java")
             .Replace("%EntryPointLibName%", Path.GetFileName(mainLibraryFileName))
             .Replace("%LoadLibraryStatements%",
                 string.Join('\n', librariesToLoad.Select(l => $"System.loadLibrary(\"{l}\");")))
             .Replace("%EnvVariables%", envVariables);
 
-        File.WriteAllText(monoRunnerPath, monoRunner);
+        File.WriteAllText(runtimeRunnerPath, runtimeRunner);
 
         // Handle network security config
         string networkSecurityConfigAttr = "";
@@ -410,7 +410,7 @@ public partial class ApkBuilder
 
         string javaCompilerArgs = $"-d obj -classpath src -bootclasspath {androidJar} -source 1.8 -target 1.8 ";
         Utils.RunProcess(logger, javac, javaCompilerArgs + javaActivityPath, workingDir: OutputDir);
-        Utils.RunProcess(logger, javac, javaCompilerArgs + monoRunnerPath, workingDir: OutputDir);
+        Utils.RunProcess(logger, javac, javaCompilerArgs + runtimeRunnerPath, workingDir: OutputDir);
 
         if (androidSdkHelper.HasD8)
         {
