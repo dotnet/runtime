@@ -1374,8 +1374,10 @@ void CodeGen::genTableBasedSwitch(GenTree* treeNode)
 
     if (ActualTypeToWasmValueType(genActualType(treeNode->AsOp()->gtOp1->TypeGet())) == WasmValueType::I64)
     {
-        // br_table takes an i32 even on wasm64. Saturate rather than wrap so large
-        // (including negative) indices still reach the default. f64 is exact in the u32 range.
+        // IL can switch on a native int, which is TYP_LONG on wasm64. Other 64-bit targets
+        // handle that in LowerSwitch, but Wasm keeps GT_SWITCH for br_table, which takes an i32.
+        // Saturate rather than wrap so large (including negative) indices still reach the default.
+        // f64 is exact in the u32 range.
         GetEmitter()->emitIns(INS_f64_convert_u_i64);
         GetEmitter()->emitIns(INS_i32_trunc_sat_f64_u);
     }
