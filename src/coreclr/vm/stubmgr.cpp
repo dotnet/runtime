@@ -1550,7 +1550,8 @@ BOOL RangeSectionStubManager::DoTraceStub(PCODE stubStartAddress, TraceDestinati
     }
     CONTRACTL_END
 
-    switch (GetStubKind(stubStartAddress))
+    StubCodeBlockKind kind = GetStubKind(stubStartAddress);
+    switch (kind)
     {
 #ifdef FEATURE_DYNAMIC_CODE_COMPILED
     case STUB_CODE_BLOCK_JUMPSTUB:
@@ -1565,11 +1566,13 @@ BOOL RangeSectionStubManager::DoTraceStub(PCODE stubStartAddress, TraceDestinati
     case STUB_CODE_BLOCK_VSD_RESOLVE_STUB:
     case STUB_CODE_BLOCK_VSD_LOOKUP_STUB:
     case STUB_CODE_BLOCK_VSD_VTABLE_STUB:
+        LOG((LF_CORDB, LL_INFO10000, "RangeSectionStubManager::DoTraceStub: VSD %s stub %p\n", kind == STUB_CODE_BLOCK_VSD_DISPATCH_STUB ? "dispatch" : kind == STUB_CODE_BLOCK_VSD_RESOLVE_STUB ? "resolve" : kind == STUB_CODE_BLOCK_VSD_LOOKUP_STUB ? "lookup" : "vtable", reinterpret_cast<void*>(stubStartAddress)));
         return VirtualCallStubManagerManager::GlobalManager()->DoTraceStub(stubStartAddress, trace);
 #endif // FEATURE_VIRTUAL_STUB_DISPATCH
 #ifdef FEATURE_TIERED_COMPILATION
     case STUB_CODE_BLOCK_CALLCOUNTING:
     {
+        LOG((LF_CORDB, LL_INFO10000, "RangeSectionStubManager::DoTraceStub: call counting stub %p\n", reinterpret_cast<void*>(stubStartAddress)));
         trace->InitForStub(CallCountingManager::GetTargetForMethod(stubStartAddress));
         return TRUE;
     }
