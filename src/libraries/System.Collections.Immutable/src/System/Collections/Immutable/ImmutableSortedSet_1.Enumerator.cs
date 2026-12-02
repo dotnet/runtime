@@ -145,15 +145,26 @@ namespace System.Collections.Immutable
             /// <returns>A value indicating whether there is another element in the enumeration.</returns>
             public bool MoveNext()
             {
-                this.ThrowIfDisposed();
                 this.ThrowIfChanged();
 
-                Stack<RefAsValueType<ImmutableSortedSet<T>.Node>> stack = _stack!.Use(ref this);
+                if (_stack == null)
+                {
+                    this.ThrowIfDisposed();
+                    _current = null;
+                    return false;
+                }
+
+                Stack<RefAsValueType<ImmutableSortedSet<T>.Node>> stack = _stack.Use(ref this);
                 if (stack.Count > 0)
                 {
                     Node n = stack.Pop().Value;
                     _current = n;
-                    this.PushNext(_reverse ? n.Left! : n.Right!);
+                    Node? next = _reverse ? n.Left : n.Right;
+                    if (next != null && !next.IsEmpty)
+                    {
+                        this.PushNext(stack, next);
+                    }
+
                     return true;
                 }
                 else
@@ -213,7 +224,11 @@ namespace System.Collections.Immutable
             private void PushNext(Node node)
             {
                 Requires.NotNull(node, nameof(node));
-                Stack<RefAsValueType<ImmutableSortedSet<T>.Node>> stack = _stack!.Use(ref this);
+                PushNext(_stack!.Use(ref this), node);
+            }
+
+            private void PushNext(Stack<RefAsValueType<ImmutableSortedSet<T>.Node>> stack, Node node)
+            {
                 while (!node.IsEmpty)
                 {
                     stack.Push(new RefAsValueType<Node>(node));
