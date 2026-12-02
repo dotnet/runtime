@@ -291,7 +291,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
         }
         else
         {
-            dasm.PrettyPrintClass(builder, type);
+            dasm.Signatures.PrettyPrintClass(builder, type);
         }
     }
 
@@ -420,8 +420,9 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
             case SerializationTypeCode.Single:
             {
                 uint bits = r.ReadUInt32();
-                string s = Dasm.FormatG(BitConverter.UInt32BitsToSingle(bits), 8, alternate: true);
-                if (BitConverter.SingleToUInt32Bits((float)Dasm.Atof(s)) != bits || Dasm.IsSpecialNumber(s))
+                float f = BitConverter.UInt32BitsToSingle(bits);
+                string s = Dasm.FormatAlternateG(f, 8);
+                if (!float.IsFinite(f) || BitConverter.SingleToUInt32Bits(float.Parse(s, inv)) != bits)
                 {
                     s = "0x" + bits.ToString("X8", inv);
                 }
@@ -433,8 +434,9 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
             case SerializationTypeCode.Double:
             {
                 ulong bits = r.ReadUInt64();
-                string s = Dasm.FormatG(BitConverter.UInt64BitsToDouble(bits), 17, alternate: true);
-                if (BitConverter.DoubleToUInt64Bits(Dasm.Atof(s)) != bits || Dasm.IsSpecialNumber(s))
+                double d = BitConverter.UInt64BitsToDouble(bits);
+                string s = Dasm.FormatAlternateG(d, 17);
+                if (!double.IsFinite(d) || BitConverter.DoubleToUInt64Bits(double.Parse(s, inv)) != bits)
                 {
                     s = "0x" + bits.ToString("X", inv);
                 }

@@ -56,7 +56,6 @@ internal sealed class Program
             ShowBytes = Get(_command.ShowBytes) || all,
             RawExceptionHandling = Get(_command.RawExceptionHandling),
             ShowTokens = Get(_command.ShowTokens) || all,
-            ShowSource = Get(_command.ShowSource),
             ShowLineNumbers = Get(_command.ShowLineNumbers),
             Visibility = Get(_command.Visibility),
             PublicOnly = Get(_command.PublicOnly),

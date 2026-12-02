@@ -154,36 +154,18 @@ internal static class MetadataHelpers
         return max < (1 << (16 - tagBits)) ? 2 : 4;
     }
 
-    /// <summary>ELEMENT_TYPE_CLASS, which <see cref="SignatureTypeCode"/> only defines as <see cref="SignatureTypeKind.Class"/>.</summary>
-    public const SignatureTypeCode ClassTypeCode = (SignatureTypeCode)SignatureTypeKind.Class;
-
-    /// <summary>ELEMENT_TYPE_VALUETYPE, which <see cref="SignatureTypeCode"/> only defines as <see cref="SignatureTypeKind.ValueType"/>.</summary>
-    public const SignatureTypeCode ValueTypeTypeCode = (SignatureTypeCode)SignatureTypeKind.ValueType;
-
-    /// <summary>tdForwarder: the exported type is a type forwarder. <see cref="TypeAttributes"/> does not define it.</summary>
-    public const TypeAttributes TypeAttributeForwarder = (TypeAttributes)0x00200000;
-
-    /// <summary>dclRequest: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
-    public const DeclarativeSecurityAction SecurityActionRequest = (DeclarativeSecurityAction)1;
-
-    /// <summary>dclPrejitGrant: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
-    public const DeclarativeSecurityAction SecurityActionPrejitGrant = (DeclarativeSecurityAction)11;
-
-    /// <summary>dclPrejitDenied: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
-    public const DeclarativeSecurityAction SecurityActionPrejitDeny = (DeclarativeSecurityAction)12;
-
-    /// <summary>dclNonCasDemand: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
-    public const DeclarativeSecurityAction SecurityActionNonCasDemand = (DeclarativeSecurityAction)13;
-
-    /// <summary>dclNonCasLinkDemand: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
-    public const DeclarativeSecurityAction SecurityActionNonCasLinkDemand = (DeclarativeSecurityAction)14;
-
-    /// <summary>dclNonCasInheritance: a CorDeclSecurity action that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
-    public const DeclarativeSecurityAction SecurityActionNonCasInheritance = (DeclarativeSecurityAction)15;
-
-    /// <summary>The element types (CorElementType) that <see cref="SignatureTypeCode"/> does not define: the modifier bit and the native image (ZapSig) values.</summary>
+    /// <summary>
+    /// The element types (CorElementType) that <see cref="SignatureTypeCode"/> does not define: class and value type
+    /// (only defined by <see cref="SignatureTypeKind"/>), the modifier bit and the native image (ZapSig) values.
+    /// </summary>
     extension(SignatureTypeCode)
     {
+        /// <summary>ELEMENT_TYPE_CLASS</summary>
+        public static SignatureTypeCode Class => (SignatureTypeCode)SignatureTypeKind.Class;
+
+        /// <summary>ELEMENT_TYPE_VALUETYPE</summary>
+        public static SignatureTypeCode ValueType => (SignatureTypeCode)SignatureTypeKind.ValueType;
+
         /// <summary>ELEMENT_TYPE_MODIFIER: the bit of the modifier element types (sentinel, pinned).</summary>
         public static SignatureTypeCode Modifier => (SignatureTypeCode)0x40;
 
@@ -229,5 +211,34 @@ internal static class MetadataHelpers
 
         /// <summary>NATIVE_TYPE_MAX: the end of the native types, also used as a terminator.</summary>
         public static UnmanagedType Max => (UnmanagedType)0x50;
+    }
+
+    /// <summary>The type attributes (CorTypeAttr) that <see cref="TypeAttributes"/> does not define.</summary>
+    extension(TypeAttributes)
+    {
+        /// <summary>tdForwarder: the exported type is a type forwarder.</summary>
+        public static TypeAttributes Forwarder => (TypeAttributes)0x00200000;
+    }
+
+    /// <summary>The security actions (CorDeclSecurity) that <see cref="DeclarativeSecurityAction"/> does not define.</summary>
+    extension(DeclarativeSecurityAction)
+    {
+        /// <summary>dclRequest</summary>
+        public static DeclarativeSecurityAction Request => (DeclarativeSecurityAction)1;
+
+        /// <summary>dclPrejitGrant</summary>
+        public static DeclarativeSecurityAction PrejitGrant => (DeclarativeSecurityAction)11;
+
+        /// <summary>dclPrejitDenied</summary>
+        public static DeclarativeSecurityAction PrejitDeny => (DeclarativeSecurityAction)12;
+
+        /// <summary>dclNonCasDemand</summary>
+        public static DeclarativeSecurityAction NonCasDemand => (DeclarativeSecurityAction)13;
+
+        /// <summary>dclNonCasLinkDemand</summary>
+        public static DeclarativeSecurityAction NonCasLinkDemand => (DeclarativeSecurityAction)14;
+
+        /// <summary>dclNonCasInheritance</summary>
+        public static DeclarativeSecurityAction NonCasInheritance => (DeclarativeSecurityAction)15;
     }
 }

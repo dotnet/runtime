@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -108,7 +107,7 @@ internal sealed partial class Dasm
                     case SignatureTypeCode.RequiredModifier:
                         r.ReadTypeHandle();
                         continue;
-                    case ValueTypeTypeCode:
+                    case var typeCode when typeCode == SignatureTypeCode.ValueType:
                         EntityHandle h = r.ReadTypeHandle();
                         if (h.Kind == HandleKind.TypeDefinition && IsValid(h) && HasClassLayoutRow((TypeDefinitionHandle)h))
                         {
@@ -139,9 +138,10 @@ internal sealed partial class Dasm
             return;
         }
 
-        // Sorted by RVA (the RVAs are distinct).
-        (uint Rva, uint Size)[] tags = _ptrTags.OrderBy(t => t.Rva).ToArray();
-        for (int j = 0; j < tags.Length; j++)
+        // Sorted by RVA (the RVAs are distinct), in place: each label ends at the next one.
+        _ptrTags.Sort((a, b) => a.Rva.CompareTo(b.Rva));
+        List<(uint Rva, uint Size)> tags = _ptrTags;
+        for (int j = 0; j < tags.Count; j++)
         {
             uint fromPtr = tags[j].Rva;
             SectionHeader? shn = SectionOf(fromPtr);
@@ -154,7 +154,7 @@ internal sealed partial class Dasm
             SectionHeader sh = shn.Value;
             uint secEnd = (uint)sh.VirtualAddress + (uint)sh.VirtualSize;
             string prefix = DataLabelPrefix(sh);
-            uint toPtr = j == tags.Length - 1 ? secEnd : Math.Min(tags[j + 1].Rva, secEnd);
+            uint toPtr = j == tags.Count - 1 ? secEnd : Math.Min(tags[j + 1].Rva, secEnd);
             if (toPtr - fromPtr > tags[j].Size)
             {
                 toPtr = fromPtr + tags[j].Size;
@@ -186,7 +186,7 @@ internal sealed partial class Dasm
                     DumpHexbytes(RawSectionBytes(sh, fromPtr, limPtr - fromPtr), fromPtr, toPtr, limPtr);
                 }
 
-                if (limPtr == toPtr && j < tags.Length - 1 && toPtr < tags[j + 1].Rva)
+                if (limPtr == toPtr && j < tags.Count - 1 && toPtr < tags[j + 1].Rva)
                 {
                     // The gap up to the next label is dumped as a separate .data up to the alignment of the next label
                     // (its lowest set bit), which ilasm then reproduces.

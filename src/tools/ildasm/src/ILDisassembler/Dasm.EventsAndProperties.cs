@@ -36,11 +36,11 @@ internal sealed partial class Dasm
         return true;
     }
 
-    private void AppendAccessor(StringBuilder sb, MethodDefinitionHandle m)
+    private void AppendAccessor(SignatureWriter sigWriter, StringBuilder sb, MethodDefinitionHandle m)
     {
         if (IsValid(m))
         {
-            PrettyPrintToken(sb, m);
+            sigWriter.PrettyPrintToken(sb, m);
         }
         else
         {
@@ -48,7 +48,7 @@ internal sealed partial class Dasm
         }
     }
 
-    private bool DumpEvent(EventDefinitionHandle evh, string className, bool dumpBody)
+    private bool DumpEvent(SignatureWriter sigWriter, EventDefinitionHandle evh, string className, bool dumpBody)
     {
         EventDefinition ev = _md.GetEventDefinition(evh);
         string psz = MakeNameIfNone(Str(ev.Name), evh);
@@ -91,7 +91,7 @@ internal sealed partial class Dasm
 
         if (IsValid(eventType) && eventType.Kind is HandleKind.TypeReference or HandleKind.TypeDefinition or HandleKind.TypeSpecification)
         {
-            PrettyPrintToken(sb, eventType);
+            sigWriter.PrettyPrintToken(sb, eventType);
         }
 
         if (!dumpBody)
@@ -104,8 +104,8 @@ internal sealed partial class Dasm
         PrintLine(sb);
         PrintLine(Indent + SCOPE());
         PushIndent();
-        DumpCustomAttributes(evh);
-        DumpPermissions(evh);
+        DumpCustomAttributes(sigWriter, evh);
+        DumpPermissions(sigWriter, evh);
         foreach ((MethodDefinitionHandle m, MethodSemanticsAttributes sem) in assoc)
         {
             sb.Clear();
@@ -115,7 +115,7 @@ internal sealed partial class Dasm
             else if ((sem & MethodSemanticsAttributes.Other) != 0) sb.Append($"{Indent}{KEYWORD(".other")} ");
             else sb.Append(ERRORMSG($"UNKNOWN SEMANTICS: 0x{(int)sem:X} "));
 
-            AppendAccessor(sb, m);
+            AppendAccessor(sigWriter, sb, m);
 
             PrintLine(sb);
         }
@@ -129,7 +129,7 @@ internal sealed partial class Dasm
         return true;
     }
 
-    private bool DumpProp(PropertyDefinitionHandle prh, string className, bool dumpBody)
+    private bool DumpProp(SignatureWriter sigWriter, PropertyDefinitionHandle prh, string className, bool dumpBody)
     {
         PropertyDefinition pr = _md.GetPropertyDefinition(prh);
         string psz = MakeNameIfNone(Str(pr.Name), prh);
@@ -176,7 +176,7 @@ internal sealed partial class Dasm
             sb.Append(KEYWORD("rtspecialname "));
         }
 
-        string line = PrettyPrintMethodSig(sb, sig, dumpBody ? ProperName(psz) : "", null);
+        string line = PrettyPrintMethodSig(sigWriter, sb, sig, dumpBody ? ProperName(psz) : "", null);
         sb.Clear();
         sb.Append(line);
         if ((attrs & PropertyAttributes.HasDefault) != 0 && dumpBody)
@@ -189,8 +189,8 @@ internal sealed partial class Dasm
         {
             PrintLine(Indent + SCOPE());
             PushIndent();
-            DumpCustomAttributes(prh);
-            DumpPermissions(prh);
+            DumpCustomAttributes(sigWriter, prh);
+            DumpPermissions(sigWriter, prh);
             foreach ((MethodDefinitionHandle m, MethodSemanticsAttributes sem) in assoc)
             {
                 sb.Clear();
@@ -199,7 +199,7 @@ internal sealed partial class Dasm
                 else if ((sem & MethodSemanticsAttributes.Other) != 0) sb.Append($"{Indent}{KEYWORD(".other")} ");
                 else sb.Append(ERRORMSG($"UNKNOWN SEMANTICS: 0x{(int)sem:X} "));
 
-                AppendAccessor(sb, m);
+                AppendAccessor(sigWriter, sb, m);
 
                 PrintLine(sb);
             }

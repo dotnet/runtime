@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection.Metadata;
@@ -81,28 +83,14 @@ internal sealed partial class Dasm
 
     private string AMP() => _formatter.Ampersand;
 
-    private static readonly HashSet<string> s_keywords = new(OpcodeTable.Keywords, StringComparer.Ordinal);
+    private static readonly FrozenSet<string> s_keywords = OpcodeTable.Keywords.ToFrozenSet(StringComparer.Ordinal);
 
-    private const string AllowedSymbols = "#_@$.";
-
-    /// <summary>Names are checked byte by byte in UTF-8, so any non-ASCII character forces quoting.</summary>
-    private static bool IsDisallowedStarting(char c)
-        => !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || AllowedSymbols.IndexOf(c) >= 0);
-
-    private static bool IsDisallowedCont(char c)
-    {
-        if (c == '#')
-        {
-            return true;
-        }
-
-        if (c == '?' || c == '`' || (c >= '0' && c <= '9'))
-        {
-            return false;
-        }
-
-        return IsDisallowedStarting(c);
-    }
+    // The characters that can start a name (or a part of a dotted name) without quotes, and those that can follow. Any
+    // non-ASCII character forces quoting.
+    private static readonly SearchValues<char> s_nameStartChars =
+        SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ#_@$.");
+    private static readonly SearchValues<char> s_nameChars =
+        SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@$.?`");
 
     internal bool IsNameToQuote(string? name)
     {
@@ -120,7 +108,7 @@ internal sealed partial class Dasm
         for (int i = 0; i < name.Length; i++)
         {
             char c = name[i];
-            if (starting ? IsDisallowedStarting(c) : IsDisallowedCont(c))
+            if (!(starting ? s_nameStartChars : s_nameChars).Contains(c))
             {
                 return true;
             }
@@ -400,8 +388,11 @@ internal sealed partial class Dasm
         }
     }
 
-    /// <summary>Emulates printf("%.*g") and printf("%#.*g").</summary>
-    internal static string FormatG(double v, int precision, bool alternate = false)
+    /// <summary>
+    /// Emulates printf("%#.*g"): the "g" format with the given number of significant digits, but which keeps the trailing
+    /// zeros and the decimal point, so that ilasm does not read an integral value as the bits of the number.
+    /// </summary>
+    internal static string FormatAlternateG(double v, int precision)
     {
         if (double.IsNaN(v))
         {
@@ -417,7 +408,7 @@ internal sealed partial class Dasm
         if (v == 0)
         {
             string zero = BitConverter.DoubleToInt64Bits(v) < 0 ? "-0" : "0";
-            return alternate ? zero + "." + new string('0', p - 1) : zero;
+            return zero + "." + new string('0', p - 1);
         }
 
         string e = v.ToString("E" + (p - 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
@@ -426,48 +417,18 @@ internal sealed partial class Dasm
         if (p > x && x >= -4)
         {
             string f = v.ToString("F" + (p - 1 - x).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-            if (alternate)
-            {
-                return f.Contains('.') ? f : f + ".";
-            }
-
-            return TrimZeros(f);
+            return f.Contains('.') ? f : f + ".";
         }
 
         string mantissa = e.Substring(0, ePos);
-        if (alternate)
+        if (!mantissa.Contains('.'))
         {
-            if (!mantissa.Contains('.'))
-            {
-                mantissa += ".";
-            }
-        }
-        else
-        {
-            mantissa = TrimZeros(mantissa);
+            mantissa += ".";
         }
 
         int absX = Math.Abs(x);
         return mantissa + "e" + (x < 0 ? "-" : "+") + (absX < 10 ? "0" : "") + absX.ToString(CultureInfo.InvariantCulture);
-
-        static string TrimZeros(string s)
-        {
-            if (!s.Contains('.'))
-            {
-                return s;
-            }
-
-            s = s.TrimEnd('0');
-            return s.EndsWith('.') ? s.Substring(0, s.Length - 1) : s;
-        }
     }
-
-    internal static bool IsSpecialNumber(string s)
-        => s.Contains('#') || s.Contains("nan", StringComparison.Ordinal) || s.Contains("NAN", StringComparison.Ordinal)
-            || s.Contains("inf", StringComparison.Ordinal) || s.Contains("INF", StringComparison.Ordinal);
-
-    internal static double Atof(string s)
-        => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : 0;
 
     private static string Pad10(string s) => s.Length >= 10 ? s : s.PadRight(10);
 }

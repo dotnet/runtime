@@ -18,7 +18,7 @@ namespace ILDisassembler;
 /// </summary>
 internal sealed partial class Dasm
 {
-    private string PrettyPrintMethodSig(StringBuilder line, byte[] sig, string buff, SigLabel? label)
+    private string PrettyPrintMethodSig(SignatureWriter sigWriter, StringBuilder line, byte[] sig, string buff, SigLabel? label)
     {
         int uMaxWidth = _formatter.SignatureWrapWidth;
         if (buff.Length != 0 && Utf8Length(line) > uMaxWidth)
@@ -28,7 +28,7 @@ internal sealed partial class Dasm
             line.Append($"{Indent}        ");
         }
 
-        string tail = PrettyPrintSig(sig, buff, line.ToString(), label);
+        string tail = sigWriter.PrettyPrintSig(sig, buff, line.ToString(), label);
         if (buff.Length == 0)
         {
             return tail;
@@ -122,7 +122,7 @@ internal sealed partial class Dasm
         return tail;
     }
 
-    private string PrettyPrintOverrideDecl(MethodImplRecord mi, EntityHandle overrider, out bool overridingTypeSpec)
+    private string PrettyPrintOverrideDecl(SignatureWriter sigWriter, MethodImplRecord mi, EntityHandle overrider, out bool overridingTypeSpec)
     {
         StringBuilder sb = new();
         sb.Append($"{Indent}{KEYWORD(".override")} ");
@@ -182,14 +182,14 @@ internal sealed partial class Dasm
             if (needsFullTokenPrint)
             {
                 sb.Append($" {KEYWORD("method")} ");
-                PrettyPrintToken(sb, decl);
+                sigWriter.PrettyPrintToken(sb, decl);
                 overridingTypeSpec = true;
                 return sb.ToString();
             }
 
             if (hasDeclParent)
             {
-                PrettyPrintToken(sb, declParent);
+                sigWriter.PrettyPrintToken(sb, declParent);
                 sb.Append("::");
             }
 
@@ -199,7 +199,7 @@ internal sealed partial class Dasm
                 byte[] inst = Blob(ms.Signature);
                 if (inst.Length != 0)
                 {
-                    tailSig = PrettyPrintSig(inst, "");
+                    tailSig = sigWriter.PrettyPrintSig(inst, "");
                 }
 
                 decl = NilAsDefault(ms.Method);
@@ -249,7 +249,7 @@ internal sealed partial class Dasm
 
     private bool IsHiddenField(FieldAttributes a) => IsHiddenMethod((MethodAttributes)(int)(a & FieldAttributes.FieldAccessMask));
 
-    private bool DumpMethod(MethodDefinitionHandle method, string? className, bool dumpBody)
+    private bool DumpMethod(SignatureWriter classSigWriter, MethodDefinitionHandle method, string? className, bool dumpBody)
     {
         MethodDefinition md = _md.GetMethodDefinition(method);
         MethodAttributes attrs = md.Attributes;
@@ -268,15 +268,13 @@ internal sealed partial class Dasm
             return false;
         }
 
-        EntityHandle savedMVarOwner = _mvarOwner;
-        _mvarOwner = method;
-        string plainSig = PrettyPrintSig(sig, DumpGenericPars(method, "", false));
+        SignatureWriter sigWriter = classSigWriter.ForMethod(method);
+        string plainSig = sigWriter.PrettyPrintSig(sig, DumpGenericPars(sigWriter, method, "", false));
 
         if (_mode is DumpMode.ClassMethod or DumpMode.ClassMethodSig)
         {
             if (memberName != _methodToDump)
             {
-                _mvarOwner = savedMVarOwner;
                 return false;
             }
 
@@ -284,12 +282,11 @@ internal sealed partial class Dasm
             {
                 bool tokens = _options.ShowTokens;
                 _options.ShowTokens = false;
-                string s = PrettyPrintSig(sig, "");
+                string s = sigWriter.PrettyPrintSig(sig, "");
                 _options.ShowTokens = tokens;
                 if (s != _sigToDump)
                 {
-                    _mvarOwner = savedMVarOwner;
-                    return false;
+                        return false;
                 }
             }
         }
@@ -297,7 +294,6 @@ internal sealed partial class Dasm
         if (!dumpBody)
         {
             PrintLine(plainSig);
-            _mvarOwner = savedMVarOwner;
             return true;
         }
 
@@ -351,7 +347,7 @@ internal sealed partial class Dasm
 
         _thisIsInstanceMethod = (attrs & MethodAttributes.Static) == 0;
         string buff = IsPrivateScope(attrs) ? PrivateScopeName(memberName, method) : memberName;
-        buff = DumpGenericPars(method, ProperName(buff), false);
+        buff = DumpGenericPars(sigWriter, method, ProperName(buff), false);
 
         // Argument names and attributes: names[n] for parameter n+1, names[numArgs] for the return value.
         BlobReader sigReader = _md.GetBlobReader(md.Signature);
@@ -414,7 +410,7 @@ internal sealed partial class Dasm
             label = new SigLabel { Prefix = "A", StartIndex = _thisIsInstanceMethod ? 1 : 0 };
         }
 
-        string line = PrettyPrintMethodSig(sb, sig, buff, label);
+        string line = PrettyPrintMethodSig(sigWriter, sb, sig, buff, label);
         sb.Clear();
         sb.Append($"{line}{KeywordPrefix}");
         MethodImplAttributes codeType = implAttrs & MethodImplAttributes.CodeTypeMask;
@@ -469,13 +465,14 @@ internal sealed partial class Dasm
             PrintLine(Indent + KEYWORD(".entrypoint"));
         }
 
-        DumpCustomAttributes(method);
-        DumpGenericParsCA(method);
+        DumpCustomAttributes(sigWriter, method);
+        DumpGenericParsCA(sigWriter, method);
         if (names is not null)
         {
-            DumpParams(names.AsSpan(0, retParamIx + 1));
+            DumpParams(sigWriter, names.AsSpan(0, retParamIx + 1));
         }
-        DumpPermissions(method);
+
+        DumpPermissions(sigWriter, method);
 
         foreach (VTableRef vt in _vtableRefs)
         {
@@ -499,7 +496,7 @@ internal sealed partial class Dasm
         {
             if (mi.Body == method)
             {
-                PrintLine(PrettyPrintOverrideDecl(mi, method, out _));
+                PrintLine(PrettyPrintOverrideDecl(sigWriter, mi, method, out _));
             }
         }
 
@@ -515,7 +512,6 @@ internal sealed partial class Dasm
             {
                 PopIndent();
                 PrintLine(Indent + UNSCOPE());
-                _mvarOwner = savedMVarOwner;
                 return true;
             }
 
@@ -535,7 +531,7 @@ internal sealed partial class Dasm
 
                     if (rva != 0)
                     {
-                        DisassembleWrapper(rva, method, names is null ? default : names.AsSpan(0, ulArgs));
+                        DisassembleWrapper(sigWriter, rva, method, names is null ? default : names.AsSpan(0, ulArgs));
                     }
                 }
                 else if (codeType == MethodImplAttributes.Native)
@@ -568,7 +564,6 @@ internal sealed partial class Dasm
 
         PrintLine(sb);
         PrintLine("");
-        _mvarOwner = savedMVarOwner;
         return true;
     }
 
@@ -579,7 +574,7 @@ internal sealed partial class Dasm
     }
 
     /// <param name="names">The names of the arguments; empty when the method has no parameter rows nor arguments.</param>
-    private void DisassembleWrapper(uint rva, MethodDefinitionHandle method, ReadOnlySpan<ParamDescriptor> names)
+    private void DisassembleWrapper(SignatureWriter sigWriter, uint rva, MethodDefinitionHandle method, ReadOnlySpan<ParamDescriptor> names)
     {
         MethodBody? body;
         try
@@ -600,7 +595,7 @@ internal sealed partial class Dasm
 
         try
         {
-            Disassemble(body, method, names);
+            Disassemble(sigWriter, body, method, names);
         }
         catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException or ArgumentException or BadImageFormatException)
         {

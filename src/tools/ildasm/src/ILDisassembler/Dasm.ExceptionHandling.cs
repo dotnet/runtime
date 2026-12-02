@@ -159,7 +159,7 @@ internal sealed partial class Dasm
     }
 
     /// <summary>Prints a clause listed after the code.</summary>
-    private void DumpOneEHInfo(EHClause e)
+    private void DumpOneEHInfo(SignatureWriter sigWriter, EHClause e)
     {
         if (e.PutIntoCode)
         {
@@ -185,7 +185,7 @@ internal sealed partial class Dasm
         }
         else
         {
-            builder.Append($"{KEYWORD("catch")} {PrettyPrintCatchType(e)} ");
+            builder.Append($"{KEYWORD("catch")} {PrettyPrintCatchType(sigWriter, e)} ");
         }
 
         builder.Append($"{KEYWORD("handler")} {EHLabel(e.HandlerOffset)}");
@@ -202,7 +202,7 @@ internal sealed partial class Dasm
     }
 
     /// <summary>Prints the clauses listed after the code.</summary>
-    private void DumpEHInfo()
+    private void DumpEHInfo(SignatureWriter sigWriter)
     {
         if (_ehInfo.Count == 0)
         {
@@ -212,21 +212,21 @@ internal sealed partial class Dasm
         PrintLine(COMMENT($"Exception count {_ehInfo.Count}", CommentFormat.SingleLine, Indent));
         foreach (EHClause e in _ehInfo)
         {
-            DumpOneEHInfo(e);
+            DumpOneEHInfo(sigWriter, e);
         }
     }
 
     /// <summary>A catch clause without a class (a nil token) is shown as finally.</summary>
     private static bool IsNilCatchType(EHClause e) => RowId((int)e.ClassTokenOrFilterOffset) == 0;
 
-    private string PrettyPrintCatchType(EHClause e)
+    private string PrettyPrintCatchType(SignatureWriter sigWriter, EHClause e)
     {
         int tk = (int)e.ClassTokenOrFilterOffset;
-        return TryGetHandle(tk, out EntityHandle h) ? PrettyPrintClass(h) : ERRORMSG($" [ERROR: INVALID TOKEN 0x{tk:X8}] ");
+        return TryGetHandle(tk, out EntityHandle h) ? sigWriter.PrettyPrintClass(h) : ERRORMSG($" [ERROR: INVALID TOKEN 0x{tk:X8}] ");
     }
 
     /// <summary>Closes the handler blocks that end at <paramref name="pc"/> and opens the blocks that start there.</summary>
-    private void DumpEHRegionsAt(uint pc)
+    private void DumpEHRegionsAt(SignatureWriter sigWriter, uint pc)
     {
         CloseHandlersAt(pc);
 
@@ -282,7 +282,7 @@ internal sealed partial class Dasm
                     }
                     else
                     {
-                        PrintLine($"{Indent}{KEYWORD("catch")} {PrettyPrintCatchType(e)} ");
+                        PrintLine($"{Indent}{KEYWORD("catch")} {PrettyPrintCatchType(sigWriter, e)} ");
                     }
 
                     PrintLine(Indent + SCOPE());

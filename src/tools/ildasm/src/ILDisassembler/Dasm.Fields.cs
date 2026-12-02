@@ -18,7 +18,7 @@ namespace ILDisassembler;
 /// </summary>
 internal sealed partial class Dasm
 {
-    private bool DumpField(FieldDefinitionHandle field, string? className, bool dumpBody)
+    private bool DumpField(SignatureWriter sigWriter, FieldDefinitionHandle field, string? className, IReadOnlyDictionary<FieldDefinitionHandle, uint> fieldOffsets, bool dumpBody)
     {
         FieldDefinition fd = _md.GetFieldDefinition(field);
         string psz = MakeNameIfNone(Str(fd.Name), field);
@@ -36,7 +36,7 @@ internal sealed partial class Dasm
             return false;
         }
 
-        string szStr = PrettyPrintSig(sig, dumpBody ? memberName : "");
+        string szStr = sigWriter.PrettyPrintSig(sig, dumpBody ? memberName : "");
 
         if (_mode is DumpMode.ClassMethod or DumpMode.ClassMethodSig)
         {
@@ -49,7 +49,7 @@ internal sealed partial class Dasm
             {
                 bool tokens = _options.ShowTokens;
                 _options.ShowTokens = false;
-                string s = PrettyPrintSig(sig, "");
+                string s = sigWriter.PrettyPrintSig(sig, "");
                 _options.ShowTokens = tokens;
                 if (s != _sigToDump)
                 {
@@ -68,7 +68,7 @@ internal sealed partial class Dasm
             }
         }
 
-        if (_fieldOffsets.TryGetValue(field, out uint offset) && offset != 0xFFFFFFFF)
+        if (fieldOffsets.TryGetValue(field, out uint offset) && offset != 0xFFFFFFFF)
         {
             sb.Append(InvariantCulture, $"[{(int)offset}] ");
         }
@@ -132,8 +132,8 @@ internal sealed partial class Dasm
         PrintLine(sb);
         if (dumpBody)
         {
-            DumpCustomAttributes(field);
-            DumpPermissions(field);
+            DumpCustomAttributes(sigWriter, field);
+            DumpPermissions(sigWriter, field);
         }
 
         return true;

@@ -28,11 +28,6 @@ public sealed class Options
     public bool ShowTokens { get; set; }
 
     /// <summary>
-    /// Show original source lines as comments. Accepted for compatibility; this has no effect on the output.
-    /// </summary>
-    public bool ShowSource { get; set; }
-
-    /// <summary>
     /// Include references to original source lines (.line directives) from the portable PDB, when one is found:
     /// embedded, at the path in the debug directory, or next to the input file.
     /// </summary>

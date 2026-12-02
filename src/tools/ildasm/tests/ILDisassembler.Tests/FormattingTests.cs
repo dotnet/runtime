@@ -2,40 +2,50 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Globalization;
 using Xunit;
 
 namespace ILDisassembler.Tests;
 
 public class FormattingTests
 {
-    // Expected values are what glibc printf produces for the same format.
+    // Expected values are what glibc printf("%.*g") produces: the "g" format is the same for finite values.
     [Theory]
-    [InlineData(1.5, 8, false, "1.5")]
-    [InlineData(0.1, 17, false, "0.10000000000000001")]
-    [InlineData(100.0, 8, false, "100")]
-    [InlineData(1e20, 8, false, "1e+20")]
-    [InlineData(1.25e-5, 8, false, "1.25e-05")]
-    [InlineData(0.0001, 8, false, "0.0001")]
-    [InlineData(123456789.0, 8, false, "1.2345679e+08")]
-    [InlineData(-2.5, 17, false, "-2.5")]
-    [InlineData(0.5, 17, true, "0.50000000000000000")]
-    [InlineData(1.5, 8, true, "1.5000000")]
-    [InlineData(1e20, 8, true, "1.0000000e+20")]
-    [InlineData(1e100, 17, false, "1e+100")]
-    [InlineData(1e100, 17, true, "1.0000000000000000e+100")]
-    [InlineData(double.PositiveInfinity, 8, false, "inf")]
-    [InlineData(double.NegativeInfinity, 8, false, "-inf")]
-    public void FormatGMatchesPrintf(double value, int precision, bool alternate, string expected)
+    [InlineData(1.5, 8, "1.5")]
+    [InlineData(0.1, 17, "0.10000000000000001")]
+    [InlineData(100.0, 8, "100")]
+    [InlineData(1e20, 8, "1e+20")]
+    [InlineData(1.25e-5, 8, "1.25e-05")]
+    [InlineData(0.0001, 8, "0.0001")]
+    [InlineData(123456789.0, 8, "1.2345679e+08")]
+    [InlineData(-2.5, 17, "-2.5")]
+    [InlineData(1e100, 17, "1e+100")]
+    public void GFormatMatchesPrintf(double value, int precision, string expected)
     {
-        Assert.Equal(expected, Dasm.FormatG(value, precision, alternate));
+        Assert.Equal(expected, value.ToString("g" + precision.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture));
+    }
+
+    // Expected values are what glibc printf("%#.*g") produces.
+    [Theory]
+    [InlineData(0.5, 17, "0.50000000000000000")]
+    [InlineData(1.5, 8, "1.5000000")]
+    [InlineData(100.0, 8, "100.00000")]
+    [InlineData(-0.0, 8, "-0.0000000")]
+    [InlineData(1e20, 8, "1.0000000e+20")]
+    [InlineData(1e100, 17, "1.0000000000000000e+100")]
+    [InlineData(double.PositiveInfinity, 8, "inf")]
+    [InlineData(double.NegativeInfinity, 8, "-inf")]
+    public void FormatAlternateGMatchesPrintf(double value, int precision, string expected)
+    {
+        Assert.Equal(expected, Dasm.FormatAlternateG(value, precision));
     }
 
     [Fact]
-    public void FormatGPrintsTheSignOfNaN()
+    public void FormatAlternateGPrintsTheSignOfNaN()
     {
         // glibc prints the sign bit of a NaN; double.NaN has it set.
-        Assert.Equal("-nan", Dasm.FormatG(double.NaN, 8));
-        Assert.Equal("nan", Dasm.FormatG(BitConverter.Int64BitsToDouble(0x7FF8000000000000), 8));
+        Assert.Equal("-nan", Dasm.FormatAlternateG(double.NaN, 8));
+        Assert.Equal("nan", Dasm.FormatAlternateG(BitConverter.Int64BitsToDouble(0x7FF8000000000000), 8));
     }
 
     [Theory]

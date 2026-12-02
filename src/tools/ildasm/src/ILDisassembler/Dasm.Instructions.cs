@@ -15,7 +15,7 @@ namespace ILDisassembler;
 /// </summary>
 internal sealed partial class Dasm
 {
-    private void DumpLocals(MethodBody method)
+    private void DumpLocals(SignatureWriter sigWriter, MethodBody method)
     {
         StandaloneSignatureHandle h = method.LocalSignature;
         if (h.IsNil)
@@ -43,7 +43,7 @@ internal sealed partial class Dasm
         }
 
         int dwL = builder.Length;
-        string tail = PrettyPrintSig(sig, null, builder.ToString(), new SigLabel { Prefix = "V", StartIndex = 0 });
+        string tail = sigWriter.PrettyPrintSig(sig, null, builder.ToString(), new SigLabel { Prefix = "V", StartIndex = 0 });
         if (tail.Length < dwL + 3)
         {
             return;
@@ -117,7 +117,17 @@ internal sealed partial class Dasm
     /// </summary>
     private static int UndefinedOpcode => OpcodeTable.Opcodes.Length;
 
-    private static ILOpCode ToILOpCode(int instr) => (ILOpCode)(instr < 0x100 ? instr : 0xFE00 | (instr - 0x100));
+    /// <summary>The index of the first two-byte opcode (0xFE 0x00) in <see cref="OpcodeTable.Opcodes"/>.</summary>
+    private const int TwoByteOpcodeIndex = 0x100;
+
+    // The first bytes of the multi-byte opcodes (CEE_PREFIX7 to CEE_PREFIX1 and CEE_PREFIXREF in opcode.def). Only the
+    // two-byte opcodes starting with Prefix1 are defined; those of the other (reserved) prefixes are three bytes long.
+    private const byte Prefix7 = 0xF8;
+    private const byte Prefix1 = 0xFE;
+    private const byte PrefixRef = 0xFF;
+
+    private static ILOpCode ToILOpCode(int instr)
+        => (ILOpCode)(instr < TwoByteOpcodeIndex ? instr : (Prefix1 << 8) | (instr - TwoByteOpcodeIndex));
 
     /// <summary>
     /// The 'no.' prefix (0xFE 0x19), which neither opcode.def nor ILOpCode define, and which ilasm accepts as an
@@ -187,8 +197,8 @@ internal sealed partial class Dasm
         int op = code[pc];
         switch (op)
         {
-            case 0xFE:
-                op = (pc + 1 < code.Length ? code[pc + 1] : 0) + 256;
+            case Prefix1:
+                op = (pc + 1 < code.Length ? code[pc + 1] : 0) + TwoByteOpcodeIndex;
                 if (op >= UndefinedOpcode)
                 {
                     op = UndefinedOpcode;
@@ -196,13 +206,7 @@ internal sealed partial class Dasm
 
                 len = 2;
                 break;
-            case 0xFF:
-            case 0xFD:
-            case 0xFC:
-            case 0xFB:
-            case 0xFA:
-            case 0xF9:
-            case 0xF8:
+            case >= Prefix7 and <= PrefixRef:
                 len = 3;
                 return UndefinedOpcode;
         }
@@ -230,7 +234,7 @@ internal sealed partial class Dasm
         }
     }
 
-    private bool Disassemble(MethodBody method, MethodDefinitionHandle methodHandle, ReadOnlySpan<ParamDescriptor> argNames)
+    private bool Disassemble(SignatureWriter sigWriter, MethodBody method, MethodDefinitionHandle methodHandle, ReadOnlySpan<ParamDescriptor> argNames)
     {
         ReadOnlySpan<byte> code = method.Code.AsSpan();
         PrintLine($"{Indent}// Code size       {method.CodeSize} (0x{method.CodeSize:x})");
@@ -241,7 +245,7 @@ internal sealed partial class Dasm
 
         PrintLine($"{Indent}{KEYWORD(".maxstack")}  {method.MaxStack}");
 
-        DumpLocals(method);
+        DumpLocals(sigWriter, method);
 
         bool fNeedNewLine = false;
         uint pc = 0;
@@ -285,7 +289,7 @@ internal sealed partial class Dasm
 
                 if (fTryInCode)
                 {
-                    DumpEHRegionsAt(pc);
+                    DumpEHRegionsAt(sigWriter, pc);
                 }
 
                 StringBuilder raw = new();
@@ -319,7 +323,7 @@ internal sealed partial class Dasm
 
             if (fTryInCode)
             {
-                DumpEHRegionsAt(pc);
+                DumpEHRegionsAt(sigWriter, pc);
             }
 
             StringBuilder builder = new();
@@ -479,10 +483,9 @@ internal sealed partial class Dasm
                     }
 
                     // The value is printed when it reads back to the same bits, else its bytes are.
-                    string szf = f == 0.0f ? (float.IsNegative(f) ? "-0.0" : "0.0") : FormatG(f, 8);
-                    float fd = (float)Atof(szf);
+                    string szf = f == 0.0f ? (float.IsNegative(f) ? "-0.0" : "0.0") : f.ToString("g8", InvariantCulture);
                     builder.Append($"{Pad10(name)} ");
-                    if (BitConverter.SingleToInt32Bits(fd) == v && !IsSpecialNumber(szf))
+                    if (float.IsFinite(f) && BitConverter.SingleToInt32Bits(float.Parse(szf, InvariantCulture)) == v)
                     {
                         builder.Append(szf);
                     }
@@ -510,10 +513,9 @@ internal sealed partial class Dasm
                     }
 
                     // The value is printed when it reads back to the same bits, else its bytes are.
-                    string szf = d == 0.0 ? (double.IsNegative(d) ? "-0.0" : "0.0") : FormatG(d, 17);
-                    double df = Atof(szf);
+                    string szf = d == 0.0 ? (double.IsNegative(d) ? "-0.0" : "0.0") : d.ToString("g17", InvariantCulture);
                     builder.Append($"{Pad10(name)} ");
-                    if (BitConverter.DoubleToInt64Bits(df) == v && !IsSpecialNumber(szf))
+                    if (double.IsFinite(d) && BitConverter.DoubleToInt64Bits(double.Parse(szf, InvariantCulture)) == v)
                     {
                         builder.Append(szf);
                     }
@@ -645,7 +647,7 @@ internal sealed partial class Dasm
                         }
                     }
 
-                    PrettyPrintToken(builder, (EntityHandle)h);
+                    sigWriter.PrettyPrintToken(builder, (EntityHandle)h);
                     break;
                 }
 
@@ -660,7 +662,7 @@ internal sealed partial class Dasm
                     pc += sizeof(int);
                     if (TryGetHandle(tk, out EntityHandle sigHandle) && sigHandle.Kind == HandleKind.StandaloneSignature)
                     {
-                        builder.Append($"{Pad10(name)} {PrettyPrintSig(Blob(_md.GetStandaloneSignature((StandaloneSignatureHandle)sigHandle).Signature), "")}");
+                        builder.Append($"{Pad10(name)} {sigWriter.PrettyPrintSig(Blob(_md.GetStandaloneSignature((StandaloneSignatureHandle)sigHandle).Signature), "")}");
                         if (_options.ShowTokens)
                         {
                             builder.Append(COMMENT($"{tk:X8}", CommentFormat.MultiLine, " "));
@@ -704,14 +706,14 @@ internal sealed partial class Dasm
             if (more)
             {
                 PrintLine($"{Indent}IL_{codeSize:x4}:  ");
-                DumpEHInfo();
+                DumpEHInfo(sigWriter);
             }
         }
 
         return true;
     }
 
-    /// <summary>A branch to an instruction start uses its label; any other target (dotnet/runtime#38506) the raw relative offset.</summary>
+    /// <summary>A branch to an instruction start uses its label; any other target uses the raw relative offset.</summary>
     private void AppendBranchTarget(StringBuilder builder, string name, long dest, int offset)
     {
         builder.Append(dest >= 0 && _instrStarts.Contains((uint)dest)

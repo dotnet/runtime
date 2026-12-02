@@ -6,7 +6,6 @@ using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Internal.TypeSystem;
-using static ILDisassembler.MetadataHelpers;
 
 namespace ILDisassembler;
 
@@ -81,21 +80,8 @@ internal sealed partial class Dasm
         return m;
     }
 
-    // The method header and EH section formats (ECMA-335 II.25.4), which SRM does not expose.
-    internal const byte MethodHeaderFormatMask = 0x03;
-    internal const byte TinyFormat = 0x02;
-    internal const byte FatFormat = 0x03;
-    internal const byte FatFormatMoreSects = 0x08;
+    // The method body layout (ECMA-335 II.25.4), which SRM does not expose.
     private const int FatMethodHeaderSize = 12;
-    internal const byte SectionFatFormat = 0x40;
-    internal const byte SectionMoreSects = 0x80;
     internal const int SectionAlignment = 4;
     private const int SectionHeaderSize = 4;
-
-    /// <summary>
-    /// The data size of an extra section of a method body: 3 bytes after the kind byte in the fat format, 1 byte in the
-    /// small format.
-    /// </summary>
-    internal static int SectionDataSize(ReadOnlySpan<byte> section)
-        => (section[0] & SectionFatFormat) != 0 ? (int)(ReadUInt32(section, 0) >> 8) : section[1];
 }

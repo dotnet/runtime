@@ -22,7 +22,7 @@ internal sealed class TypeListDisassembler : IMetadataDisassembler
             dasm.PushIndent();
             foreach (TypeDefinitionHandle cl in dasm.Classes)
             {
-                dasm.PrintLine(dasm.Indent + dasm.PrettyPrintClass(cl));
+                dasm.PrintLine(dasm.Indent + dasm.Signatures.PrettyPrintClass(cl));
             }
 
             dasm.PopIndent();

@@ -36,7 +36,7 @@ internal sealed partial class Dasm
                 _options.ShowTokens = false;
                 try
                 {
-                    if (PrettyPrintClass(cl) == _classToDumpName)
+                    if (_signatureWriter.PrettyPrintClass(cl) == _classToDumpName)
                     {
                         _classToDump = cl;
                     }

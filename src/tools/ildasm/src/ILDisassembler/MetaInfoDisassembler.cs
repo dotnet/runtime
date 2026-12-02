@@ -847,7 +847,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             AppendFlag(sb, stringFormat == TypeAttributes.UnicodeClass, "UnicodeClass");
             AppendFlag(sb, stringFormat == TypeAttributes.AutoClass, "AutoClass");
             AppendFlag(sb, (flags & TypeAttributes.BeforeFieldInit) != 0, "BeforeFieldInit");
-            AppendFlag(sb, (flags & TypeAttributeForwarder) != 0, "Forwarder");
+            AppendFlag(sb, (flags & TypeAttributes.Forwarder) != 0, "Forwarder");
             AppendFlag(sb, (flags & TypeAttributes.RTSpecialName) != 0, "RTSpecialName");
             AppendFlag(sb, (flags & TypeAttributes.HasSecurity) != 0, "HasSecurity");
             AppendFlag(sb, (flags & TypeAttributes.WindowsRuntime) != 0, "WindowsRuntime");
@@ -1565,7 +1565,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             string action = attr.Action switch
             {
                 DeclarativeSecurityAction.None => "ActionNil",
-                SecurityActionRequest => "Request",
+                _ when attr.Action == DeclarativeSecurityAction.Request => "Request",
                 DeclarativeSecurityAction.Demand => "Demand",
                 DeclarativeSecurityAction.Assert => "Assert",
                 DeclarativeSecurityAction.Deny => "Deny",
@@ -1575,11 +1575,11 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
                 DeclarativeSecurityAction.RequestMinimum => "RequestMinimum",
                 DeclarativeSecurityAction.RequestOptional => "RequestOptional",
                 DeclarativeSecurityAction.RequestRefuse => "RequestRefuse",
-                SecurityActionPrejitGrant => "PrejitGrant",
-                SecurityActionPrejitDeny => "PrejitDenied",
-                SecurityActionNonCasDemand => "NonCasDemand",
-                SecurityActionNonCasLinkDemand => "NonCasLinkDemand",
-                SecurityActionNonCasInheritance => "NonCasInheritance",
+                _ when attr.Action == DeclarativeSecurityAction.PrejitGrant => "PrejitGrant",
+                _ when attr.Action == DeclarativeSecurityAction.PrejitDeny => "PrejitDenied",
+                _ when attr.Action == DeclarativeSecurityAction.NonCasDemand => "NonCasDemand",
+                _ when attr.Action == DeclarativeSecurityAction.NonCasLinkDemand => "NonCasLinkDemand",
+                _ when attr.Action == DeclarativeSecurityAction.NonCasInheritance => "NonCasInheritance",
                 _ => "(null)",
             };
             WriteLine($"{prefix}\t\tAction    : {action}");

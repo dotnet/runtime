@@ -18,7 +18,7 @@ namespace ILDisassembler;
 /// </summary>
 internal sealed partial class Dasm
 {
-    private string DumpGenericPars(EntityHandle owner, string prefix, bool split)
+    private string DumpGenericPars(SignatureWriter sigWriter, EntityHandle owner, string prefix, bool split)
     {
         StringBuilder sb = new(prefix);
         ImmutableArray<GenericParameterHandle> gps = GetGenericParams(owner);
@@ -79,7 +79,7 @@ internal sealed partial class Dasm
                         sb.Append(", ");
                     }
 
-                    sb.Append(PrettyPrintClass(NilAsDefault(_md.GetGenericParameterConstraint(c).Type)));
+                    sb.Append(sigWriter.PrettyPrintClass(NilAsDefault(_md.GetGenericParameterConstraint(c).Type)));
                 }
 
                 sb.Append(") ");
@@ -112,7 +112,7 @@ internal sealed partial class Dasm
         return sb.ToString();
     }
 
-    private void DumpGenericParsCA(EntityHandle owner)
+    private void DumpGenericParsCA(SignatureWriter sigWriter, EntityHandle owner)
     {
         if (!ShowCustomAttributes)
         {
@@ -148,7 +148,7 @@ internal sealed partial class Dasm
                 PushIndent();
                 foreach (CustomAttributeHandle h in cas)
                 {
-                    DumpCustomAttribute(h, withOwner: false);
+                    DumpCustomAttribute(sigWriter, h, withOwner: false);
                 }
 
                 PopIndent();
@@ -180,12 +180,12 @@ internal sealed partial class Dasm
                     sb.Append(TokenComment(tkTyPar));
                 }
 
-                sb.Append($", {PrettyPrintClass(NilAsDefault(c.Type))}");
+                sb.Append($", {sigWriter.PrettyPrintClass(NilAsDefault(c.Type))}");
                 PrintLine(sb);
                 PushIndent();
                 foreach (CustomAttributeHandle h in ccas)
                 {
-                    DumpCustomAttribute(h, withOwner: false);
+                    DumpCustomAttribute(sigWriter, h, withOwner: false);
                 }
 
                 PopIndent();

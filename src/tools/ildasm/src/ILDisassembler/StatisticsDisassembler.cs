@@ -21,6 +21,21 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
 
     public void Disassemble(Dasm dasm) => DumpStatistics(dasm);
 
+    // The method header and extra section formats (ECMA-335 II.25.4), which SRM does not expose.
+    private const byte MethodHeaderFormatMask = 0x03;
+    private const byte TinyFormat = 0x02;
+    private const byte FatFormat = 0x03;
+    private const byte FatFormatMoreSects = 0x08;
+    private const byte SectionFatFormat = 0x40;
+    private const byte SectionMoreSects = 0x80;
+
+    /// <summary>
+    /// The data size of an extra section of a method body: 3 bytes after the kind byte in the fat format, 1 byte in the
+    /// small format.
+    /// </summary>
+    private static int SectionDataSize(ReadOnlySpan<byte> section)
+        => (section[0] & SectionFatFormat) != 0 ? (int)(ReadUInt32(section, 0) >> 8) : section[1];
+
     private static string Pct(int value, int fileSize)
     {
         double d = (double)value * 100 / fileSize;
@@ -94,14 +109,14 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
 
             // The headers and all the extra sections, which MethodBodyBlock does not describe (it reads only an EH
             // section, and rejects malformed headers).
-            if ((b[0] & Dasm.MethodHeaderFormatMask) == Dasm.FatFormat)
+            if ((b[0] & MethodHeaderFormatMask) == FatFormat)
             {
                 fatHeaders++;
                 int headerSize = (b[1] >> 4) * 4;
                 int codeSize = (int)ReadUInt32(b, 4);
                 methodHeaderSize += headerSize;
                 methodBodySize += codeSize;
-                if ((b[0] & Dasm.FatFormatMoreSects) != 0)
+                if ((b[0] & FatFormatMoreSects) != 0)
                 {
                     int sectsBegin = headerSize + codeSize;
                     int p = sectsBegin.AlignUp(Dasm.SectionAlignment);
@@ -109,8 +124,8 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
                     do
                     {
                         byte kind = b[p];
-                        more = (kind & Dasm.SectionMoreSects) != 0;
-                        if ((kind & Dasm.SectionFatFormat) != 0)
+                        more = (kind & SectionMoreSects) != 0;
+                        if ((kind & SectionFatFormat) != 0)
                         {
                             fatSections++;
                         }
@@ -119,7 +134,7 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
                             smallSections++;
                         }
 
-                        p += Dasm.SectionDataSize(b.Slice(p));
+                        p += SectionDataSize(b.Slice(p));
                         p = p.AlignUp(Dasm.SectionAlignment);
                     }
                     while (more);
@@ -127,7 +142,7 @@ internal sealed class StatisticsDisassembler : IMetadataDisassembler
                     methodHeaderSize += p - sectsBegin;
                 }
             }
-            else if ((b[0] & Dasm.MethodHeaderFormatMask) == Dasm.TinyFormat)
+            else if ((b[0] & MethodHeaderFormatMask) == TinyFormat)
             {
                 tinyHeaders++;
                 methodHeaderSize += 1;

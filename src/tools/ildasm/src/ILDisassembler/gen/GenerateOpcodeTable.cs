@@ -11,33 +11,40 @@
 //   dotnet run --file src/tools/ildasm/src/ILDisassembler/gen/GenerateOpcodeTable.cs -- . > src/tools/ildasm/src/ILDisassembler/OpcodeTable.Generated.cs
 
 using System.Text;
-using System.Text.RegularExpressions;
 
 string repoRoot = args.Length > 0 ? args[0] : ".";
-string opcodeDef = File.ReadAllText(Path.Combine(repoRoot, "src", "coreclr", "inc", "opcode.def"));
-string keywordsHeader = File.ReadAllText(Path.Combine(repoRoot, "src", "coreclr", "inc", "il_kywd.h"));
 
 // OPDEF(canonicalName, stringName, pop, push, operandParams, kind, length, byte1, byte2, controlFlow), in the order of
 // the OPCODE enum: the opcode byte for one-byte opcodes, 256 + the second byte for 0xFE-prefixed ones, then the
 // internal opcodes.
-List<(string Canonical, string Name, string Operand)> opcodes = [];
-foreach (Match m in Regex.Matches(opcodeDef, @"^\s*OPDEF\(\s*(\w+)\s*,\s*""([^""]*)""\s*,[^,]*,[^,]*,\s*(\w+)\s*,", RegexOptions.Multiline))
-{
-    opcodes.Add((m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value));
-}
-
 // OPALIAS(canonicalName, stringName, realOpcode)
+List<(string Canonical, string Name, string Operand)> opcodes = [];
 List<string> aliases = [];
-foreach (Match m in Regex.Matches(opcodeDef, @"^\s*OPALIAS\(\s*\w+\s*,\s*""([^""]*)""", RegexOptions.Multiline))
+foreach (string line in File.ReadLines(Path.Combine(repoRoot, "src", "coreclr", "inc", "opcode.def")))
 {
-    aliases.Add(m.Groups[1].Value);
+    string def = line.Trim();
+    if (def.StartsWith("OPDEF(", StringComparison.Ordinal))
+    {
+        string[] elements = SplitArguments(def, "OPDEF(");
+        opcodes.Add((elements[0], Unquote(elements[1]), elements[4]));
+    }
+    else if (def.StartsWith("OPALIAS(", StringComparison.Ordinal))
+    {
+        string[] elements = SplitArguments(def, "OPALIAS(");
+        aliases.Add(Unquote(elements[1]));
+    }
 }
 
 // KYWD(name, token, value)
 List<string> keywords = [];
-foreach (Match m in Regex.Matches(keywordsHeader, @"^\s*KYWD\(\s*""([^""]*)""", RegexOptions.Multiline))
+foreach (string line in File.ReadLines(Path.Combine(repoRoot, "src", "coreclr", "inc", "il_kywd.h")))
 {
-    keywords.Add(m.Groups[1].Value);
+    string def = line.Trim();
+    if (def.StartsWith("KYWD(", StringComparison.Ordinal))
+    {
+        string[] elements = SplitArguments(def, "KYWD(");
+        keywords.Add(Unquote(elements[0]));
+    }
 }
 
 StringBuilder sb = new();
@@ -85,3 +92,20 @@ sb.Append("""
 using Stream stdout = Console.OpenStandardOutput();
 byte[] bytes = Encoding.UTF8.GetBytes(sb.ToString().ReplaceLineEndings("\n"));
 stdout.Write(bytes);
+
+// Splits "MACRO(a, b, c)" into its comma-separated arguments. None of the arguments contain commas or parentheses.
+static string[] SplitArguments(string def, string macroStart)
+{
+    int end = def.IndexOf(')');
+    return def[macroStart.Length..end].Split(',', StringSplitOptions.TrimEntries);
+}
+
+static string Unquote(string value)
+{
+    if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
+    {
+        throw new InvalidDataException($"Expected a quoted string: {value}");
+    }
+
+    return value[1..^1];
+}

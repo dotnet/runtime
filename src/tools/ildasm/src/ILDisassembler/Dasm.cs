@@ -46,6 +46,9 @@ internal sealed partial class Dasm
     private readonly IReadOnlyList<IMetadataDisassembler> _metadataDisassemblers;
     private readonly ResourceExtractor? _resourceExtractor;
 
+    /// <summary>The signature writer outside of classes: !n and !!n stay numbered.</summary>
+    private readonly SignatureWriter _signatureWriter;
+
     private readonly bool _limitedVisibility;
     private readonly bool _hidePub;
     private readonly bool _hidePriv;
@@ -55,7 +58,7 @@ internal sealed partial class Dasm
     private readonly bool _hideFOA;
     private readonly bool _hidePrivScope;
 
-    private DumpMode _mode;
+    private readonly DumpMode _mode;
     private readonly string _classToDumpName = "";
     private readonly string _methodToDump = "";
     private readonly string _sigToDump = "";
@@ -70,7 +73,6 @@ internal sealed partial class Dasm
     private readonly List<MethodImplRecord> _methodImpls = new();
     private readonly HashSet<EntityHandle> _dups = new();
     private readonly HashSet<CustomAttributeHandle> _caDumped = new();
-    private readonly Dictionary<FieldDefinitionHandle, uint> _fieldOffsets = new();
     private string?[] _asmRefNames = Array.Empty<string?>();
 
     public Dasm(PEReader pe, Options options, TextWriter output, TextWriter error)
@@ -173,9 +175,14 @@ internal sealed partial class Dasm
                 }
             }
         }
+
+        _signatureWriter = new SignatureWriter(this);
     }
 
     private bool ShowCustomAttributes => !_options.NoCustomAttributes;
+
+    /// <summary>The signature writer outside of classes: !n and !!n stay numbered.</summary>
+    internal SignatureWriter Signatures => _signatureWriter;
 
     internal Options Options => _options;
 
@@ -332,7 +339,7 @@ internal sealed partial class Dasm
                 {
                     if (!_caDumped.Contains(h))
                     {
-                        DumpCustomAttribute(h, withOwner: true);
+                        DumpCustomAttribute(_signatureWriter, h, withOwner: true);
                     }
                 }
             }

@@ -60,13 +60,13 @@ internal sealed partial class Dasm
             }
 
             PrintLine(sb);
-            DumpCustomAttributes(h);
-            DumpPermissions(h);
+            DumpCustomAttributes(_signatureWriter, h);
+            DumpPermissions(_signatureWriter, h);
         }
     }
 
     /// <summary>
-    /// The keywords of the flags of an assembly or assembly reference. The processor architecture (afPA_*) is bits 4-7
+    /// The keywords of the flags of an assembly or assembly reference. The processor architecture is bits 4-7
     /// of the flags, which <see cref="AssemblyFlags"/> does not define: <see cref="ProcessorArchitecture"/> shifted by 4.
     /// </summary>
     private static IEnumerable<string> AssemblyFlagsKeywords(AssemblyFlags flags, bool isDef)
@@ -81,9 +81,9 @@ internal sealed partial class Dasm
             yield return "windowsruntime";
         }
 
-        // afPA_NoPlatform (0x70) with the afPA_Specified bit (0x80) clear.
         const int ProcessorArchitectureShift = 4;
         const int NoPlatform = 7;
+        // NoPlatform (0x70) with the Specified bit (0x80) clear.
         const int ProcessorArchitectureMask = 0x7;
         const int ProcessorArchitectureFullMask = 0xF;
         int pa = (int)flags >> ProcessorArchitectureShift;
@@ -163,7 +163,7 @@ internal sealed partial class Dasm
             PrintLine(sb);
             PrintLine(Indent + SCOPE());
             PushIndent();
-            DumpCustomAttributes(h);
+            DumpCustomAttributes(_signatureWriter, h);
             byte[] key = Blob(ar.PublicKeyOrToken);
             if (key.Length != 0)
             {
@@ -214,8 +214,8 @@ internal sealed partial class Dasm
         PrintLine(sb);
         PrintLine(Indent + SCOPE());
         PushIndent();
-        DumpCustomAttributes(h);
-        DumpPermissions(h);
+        DumpCustomAttributes(_signatureWriter, h);
+        DumpPermissions(_signatureWriter, h);
         byte[] key = Blob(ad.PublicKey);
         if (key.Length != 0)
         {
@@ -269,7 +269,7 @@ internal sealed partial class Dasm
                 PrintLine(sb);
             }
 
-            DumpCustomAttributes(h);
+            DumpCustomAttributes(_signatureWriter, h);
         }
     }
 
@@ -372,7 +372,7 @@ internal sealed partial class Dasm
 
         TypeAttributes vis = e.Attributes & TypeAttributes.VisibilityMask;
         if (vis == TypeAttributes.Public) sb.Append(KEYWORD("public "));
-        if ((e.Attributes & TypeAttributeForwarder) != 0) sb.Append(KEYWORD("forwarder "));
+        if ((e.Attributes & TypeAttributes.Forwarder) != 0) sb.Append(KEYWORD("forwarder "));
         switch (vis)
         {
             case TypeAttributes.NestedPublic: sb.Append(KEYWORD("nested public ")); break;
@@ -387,7 +387,7 @@ internal sealed partial class Dasm
         PrintLine(sb);
         PrintLine(Indent + SCOPE());
         PushIndent();
-        DumpCustomAttributes(h);
+        DumpCustomAttributes(_signatureWriter, h);
         DumpImplementation(e.Implementation, 0xFFFFFFFF);
 
         // The TypeDef id hint, printed as is.
@@ -423,11 +423,10 @@ internal sealed partial class Dasm
 
     /// <summary> Escapes reserved names and replaces characters invalid in file names. </summary>
     /// <remarks>
-    /// COMPAT: the file names of the resources are those of the Windows ildasm, whatever the platform: a reserved device
-    /// name (CON, PRN, AUX, NUL, COM1-9, LPT1-9, alone or before an extension) gets '_' as its first character, the name
-    /// ends at a NUL character, control characters become '~', and each character invalid in Windows file names is
-    /// replaced with a character that looks like it. The return value tells whether the name was changed, in which case
-    /// the resource is declared with "as".
+    /// COMPAT: A reserved Win32 device name (CON, PRN, AUX, NUL, COM1-9, LPT1-9, alone or before an extension) gets '_'
+    /// as its first character, the name ends at a NUL character, control characters become '~', and each character
+    /// invalid in Windows file names is replaced with a character that looks like it. The return value tells whether the
+    /// name was changed, in which case the resource is declared with "as".
     /// </remarks>
     private static bool ConvertToLegalFileName(ref string name)
     {
@@ -571,7 +570,7 @@ internal sealed partial class Dasm
             PrintLine(sb);
             PrintLine(Indent + SCOPE());
             PushIndent();
-            DumpCustomAttributes(h);
+            DumpCustomAttributes(_signatureWriter, h);
             EntityHandle impl = mr.Implementation;
             uint offset = (uint)mr.Offset;
             if (impl.IsNil)
@@ -650,7 +649,7 @@ internal sealed partial class Dasm
         PrintLine($"{Indent}{KEYWORD(".module")} {ProperName(name)}");
         Guid mvid = _md.GetGuid(mod.Mvid);
         PrintLine(COMMENT($"{Indent}// MVID: {{{mvid:D}}}"));
-        DumpCustomAttributes(EntityHandle.ModuleDefinition);
-        DumpPermissions(EntityHandle.ModuleDefinition);
+        DumpCustomAttributes(_signatureWriter, EntityHandle.ModuleDefinition);
+        DumpPermissions(_signatureWriter, EntityHandle.ModuleDefinition);
     }
 }
