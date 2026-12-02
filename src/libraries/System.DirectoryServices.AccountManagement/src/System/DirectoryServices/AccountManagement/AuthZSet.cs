@@ -95,11 +95,6 @@ namespace System.DirectoryServices.AccountManagement
                                             out pResManager
                                             );
 
-                if (!f)
-                {
-                    lastError = Marshal.GetLastPInvokeError();
-                }
-
                 if (f)
                 {
                     GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "Getting ctx from SID");
@@ -197,6 +192,11 @@ namespace System.DirectoryServices.AccountManagement
                         lastError = Marshal.GetLastPInvokeError();
                     }
                 }
+                else
+                {
+                    lastError = Marshal.GetLastPInvokeError();
+                }
+
                 if (!f)
                 {
                     GlobalDebug.WriteLineIf(GlobalDebug.Warn, "AuthZSet", "Failed to retrieve group list, {0}", lastError);
