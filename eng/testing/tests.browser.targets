@@ -53,7 +53,7 @@
 
     <UseSystemResourceKeys Condition="'$(UseSystemResourceKeys)' == ''">false</UseSystemResourceKeys>
     <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">true</EventSourceSupport>
-    <EnableDiagnostics Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(EnableDiagnostics)' == ''">$(EventSourceSupport)</EnableDiagnostics>
+    <EnableDiagnostics Condition="'$(EnableDiagnostics)' == ''">$(EventSourceSupport)</EnableDiagnostics>
     <NullabilityInfoContextSupport Condition="'$(NullabilityInfoContextSupport)' == ''">true</NullabilityInfoContextSupport>
 
     <!-- Library tests run directly from bin/ without the static web assets middleware,
@@ -320,7 +320,7 @@
       <_HasDotnetJsSymbols Condition="'%(WasmNativeAsset.FileName)%(WasmNativeAsset.Extension)' == 'dotnet.native.js.symbols'">true</_HasDotnetJsSymbols>
       <_HasDotnetNativeJs Condition="'%(WasmNativeAsset.FileName)%(WasmNativeAsset.Extension)' == 'dotnet.native.js'">true</_HasDotnetNativeJs>
       <_TestPrelinkedNativeDir>$(MicrosoftNetCoreAppRuntimePackRidNativeDir)</_TestPrelinkedNativeDir>
-      <_TestPrelinkedNativeDir Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(EnableDiagnostics)' == 'true'">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackDir)', 'data', 'native-flavors', 'diagnostics'))</_TestPrelinkedNativeDir>
+      <_TestPrelinkedNativeDir Condition="'$(EnableDiagnostics)' == 'true'">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackDir)', 'data', 'native-flavors', 'diagnostics'))</_TestPrelinkedNativeDir>
       <_WasmIcuDataFileName Condition="'$(WasmIcuDataFileName)' != '' and Exists('$(WasmIcuDataFileName)')">$(WasmIcuDataFileName)</_WasmIcuDataFileName>
       <_WasmIcuDataFileName Condition="'$(WasmIcuDataFileName)' != '' and !Exists('$(WasmIcuDataFileName)')">$(MicrosoftNetCoreAppRuntimePackRidNativeDir)$(WasmIcuDataFileName)</_WasmIcuDataFileName>
     </PropertyGroup>
