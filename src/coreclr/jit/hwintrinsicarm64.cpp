@@ -635,8 +635,8 @@ GenTree* Compiler::impNonConstFallback(NamedIntrinsic intrinsic, var_types simdT
                 const int elementBits = BITS_PER_BYTE * genTypeSize(simdBaseType);
                 GenTree*  op2Dup      = nullptr;
 
-                op2 = impCloneExpr(op2, &op2Dup, CHECK_SPILL_ALL,
-                                   nullptr DEBUGARG("Clone shift count for upper bound"));
+                op2 =
+                    impCloneExpr(op2, &op2Dup, CHECK_SPILL_ALL, nullptr DEBUGARG("Clone shift count for upper bound"));
 
                 GenTree* condition = gtNewOperNode(GT_GT, TYP_INT, op2, gtNewIconNode(elementBits));
                 GenTree* boundedCount =
