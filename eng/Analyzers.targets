@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
-    <!-- By default, analyzers are disabled outside the IDE to speed up local builds and CI.
-         Set RunAnalyzersInBuild=true to enable analyzers during the build. -->
-    <RunAnalyzers Condition="'$(RunAnalyzers)' == '' and '$(DesigntimeBuild)' != 'true' and '$(RunAnalyzersInBuild)' != 'true'">false</RunAnalyzers>
+    <!-- By default, analyzers are disabled to speed up local builds and CI.
+         Set RunAnalyzersDuringBuild=true to enable analyzers during the build. -->
+    <RunAnalyzersDuringBuild Condition="'$(RunAnalyzersDuringBuild)' == ''">false</RunAnalyzersDuringBuild>
   </PropertyGroup>
   <PropertyGroup Condition="'$(UsingMicrosoftNoTargetsSdk)' == 'true' or
                             '$(UsingMicrosoftDotNetSharedFrameworkSdk)' == 'true' or
