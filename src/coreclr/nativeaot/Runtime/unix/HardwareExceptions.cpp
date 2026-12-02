@@ -33,9 +33,6 @@
 struct sigaction g_previousSIGSEGV;
 struct sigaction g_previousSIGFPE;
 
-// Exception handler for hardware exceptions
-static PHARDWARE_EXCEPTION_HANDLER g_hardwareExceptionHandler = NULL;
-
 #ifdef HOST_AMD64
 // Check if a division by zero exception is in fact a division overflow.
 bool IsDivByZeroAnIntegerOverflow(void* context)
@@ -49,43 +46,33 @@ bool IsDivByZeroAnIntegerOverflow(void* context)
 // Common handler for hardware exception signals
 bool HardwareExceptionHandler(int code, siginfo_t *siginfo, void *context, void* faultAddress)
 {
-    if (g_hardwareExceptionHandler != NULL)
-    {
-        uintptr_t faultCode = GetExceptionCodeForSignal(siginfo, context);
-
-#ifdef SI_KERNEL
-        if (faultCode == EXCEPTION_SIGSEGV_SI_KERNEL)
-        {
-            faultCode = EXCEPTION_ACCESS_VIOLATION;
-        }
-#endif // SI_KERNEL
+    uintptr_t faultCode = GetExceptionCodeForSignal(siginfo, context);
 
 #ifdef HOST_AMD64
-        // It is possible that an overflow was mapped to a divide-by-zero exception.
-        // This happens when we try to divide the maximum negative value of a
-        // signed integer with -1.
-        //
-        // Thus, we will attempt to decode the instruction @ RIP to determine if that
-        // is the case using the faulting context.
-        if ((faultCode == EXCEPTION_INT_DIVIDE_BY_ZERO) && IsDivByZeroAnIntegerOverflow(context))
-        {
-            // The exception was an integer overflow, so augment the fault code.
-            faultCode = EXCEPTION_INT_OVERFLOW;
-        }
+    // It is possible that an overflow was mapped to a divide-by-zero exception.
+    // This happens when we try to divide the maximum negative value of a
+    // signed integer with -1.
+    //
+    // Thus, we will attempt to decode the instruction @ RIP to determine if that
+    // is the case using the faulting context.
+    if ((faultCode == EXCEPTION_INT_DIVIDE_BY_ZERO) && IsDivByZeroAnIntegerOverflow(context))
+    {
+        // The exception was an integer overflow, so augment the fault code.
+        faultCode = EXCEPTION_INT_OVERFLOW;
+    }
 #endif //HOST_AMD64
 
-        PAL_LIMITED_CONTEXT palContext;
-        NativeContextToPalContext(context, &palContext);
+    PAL_LIMITED_CONTEXT palContext;
+    NativeContextToPalContext(context, &palContext);
 
-        uintptr_t arg0Reg;
-        uintptr_t arg1Reg;
-        int32_t disposition = g_hardwareExceptionHandler(faultCode, (uintptr_t)faultAddress, &palContext, &arg0Reg, &arg1Reg);
-        if (disposition == EXCEPTION_CONTINUE_EXECUTION)
-        {
-            // TODO: better name
-            RedirectNativeContext(context, &palContext, arg0Reg, arg1Reg);
-            return true;
-        }
+    uintptr_t arg0Reg;
+    uintptr_t arg1Reg;
+    int32_t disposition = RhpHardwareExceptionHandler(faultCode, (uintptr_t)faultAddress, &palContext, &arg0Reg, &arg1Reg);
+    if (disposition == EXCEPTION_CONTINUE_EXECUTION)
+    {
+        // TODO: better name
+        RedirectNativeContext(context, &palContext, arg0Reg, arg1Reg);
+        return true;
     }
 
     return false;
@@ -172,11 +159,4 @@ bool InitializeHardwareExceptionHandling()
 #endif
 
     return true;
-}
-
-// Set hardware exception handler
-void PalSetHardwareExceptionHandler(PHARDWARE_EXCEPTION_HANDLER handler)
-{
-    ASSERT_MSG(g_hardwareExceptionHandler == NULL, "Hardware exception handler already set")
-    g_hardwareExceptionHandler = handler;
 }

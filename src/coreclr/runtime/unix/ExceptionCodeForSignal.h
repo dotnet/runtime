@@ -11,12 +11,6 @@
 
 #include "ExceptionCodes.h"
 
-#ifdef SI_KERNEL
-// Returned for SIGSEGV with SI_KERNEL code. The kernel reports some privileged instructions this way too,
-// so callers that can identify them remap this code; otherwise it is an access violation.
-#define EXCEPTION_SIGSEGV_SI_KERNEL         0xE0000005u
-#endif
-
 // Translates signal and context information to a Win32 exception code.
 inline uint32_t GetExceptionCodeForSignal(const siginfo_t *siginfo, const void *context)
 {
@@ -74,12 +68,10 @@ inline uint32_t GetExceptionCodeForSignal(const siginfo_t *siginfo, const void *
                                     // for SIGSEGV under normal circumstances
                 case SEGV_MAPERR:   // Address not mapped to object
                 case SEGV_ACCERR:   // Invalid permissions for mapped object
-                    return EXCEPTION_ACCESS_VIOLATION;
-
 #ifdef SI_KERNEL
-                case SI_KERNEL:
-                    return EXCEPTION_SIGSEGV_SI_KERNEL;
+                case SI_KERNEL:     // General protection fault
 #endif
+                    return EXCEPTION_ACCESS_VIOLATION;
                 default:
                     break;
             }

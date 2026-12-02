@@ -1322,26 +1322,22 @@ Return value :
 DWORD CONTEXTGetExceptionCodeForSignal(const siginfo_t *siginfo,
                                        const native_context_t *context)
 {
-    DWORD exceptionCode = GetExceptionCodeForSignal(siginfo, context);
-
 #ifdef SI_KERNEL
-    if (exceptionCode == EXCEPTION_SIGSEGV_SI_KERNEL)
+    // The kernel reports some privileged instructions used by GC stress as SIGSEGV
+    if (siginfo->si_signo == SIGSEGV &&
+        siginfo->si_code == SI_KERNEL &&
+        g_getGcMarkerExceptionCode != nullptr)
     {
-        exceptionCode = EXCEPTION_ACCESS_VIOLATION;
-
-        // Identify privileged instructions that are not identified as such by the system
-        if (g_getGcMarkerExceptionCode != nullptr)
+        DWORD exceptionCode =
+            g_getGcMarkerExceptionCode(GetNativeContextPC(context));
+        if (exceptionCode != 0)
         {
-            DWORD gcMarkerExceptionCode = g_getGcMarkerExceptionCode(GetNativeContextPC(context));
-            if (gcMarkerExceptionCode != 0)
-            {
-                exceptionCode = gcMarkerExceptionCode;
-            }
+            return exceptionCode;
         }
     }
 #endif // SI_KERNEL
 
-    return exceptionCode;
+    return GetExceptionCodeForSignal(siginfo, context);
 }
 
 #else // !HAVE_MACH_EXCEPTIONS
