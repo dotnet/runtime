@@ -78,7 +78,7 @@ namespace System.DirectoryServices.AccountManagement
                     else
                     {
                         int error = Marshal.GetLastPInvokeError();
-                        if (error != 1008) // ERROR_NO_TOKEN
+                        if (error != Interop.Errors.ERROR_NO_TOKEN)
                         {
                             throw new PrincipalOperationException(SR.Format(SR.UnableToOpenToken, error));
                         }
