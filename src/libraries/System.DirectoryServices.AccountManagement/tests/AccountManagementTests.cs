@@ -8,6 +8,8 @@ using System.DirectoryServices.Tests;
 using System.Linq;
 using Xunit;
 using System.Collections.Generic;
+using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 
 namespace System.DirectoryServices.AccountManagement.Tests
 {
@@ -63,6 +65,51 @@ namespace System.DirectoryServices.AccountManagement.Tests
                 Assert.Equal(LdapConfiguration.Configuration.UserNameWithNoDomain, p.SamAccountName);
             }
         }
+
+#if !NETFRAMEWORK
+        [ConditionalFact(typeof(AccountManagementTests), nameof(IsActiveDirectoryServer), nameof(IsDomainJoinedClient))]
+        public void GetAuthorizationGroups_Impersonated()
+        {
+            UserData userData = UserData.GenerateUserData("Authz" + Guid.NewGuid().ToString("N").Substring(0, 10));
+            try
+            {
+                using PrincipalContext context = DomainContext;
+                using UserPrincipal user = CreateUser(context, userData);
+                using (PrincipalSearchResult<Principal> groups = user.GetAuthorizationGroups())
+                {
+                    Assert.NotEmpty(groups);
+                }
+
+                string domain = string.Join(".", user.DistinguishedName.Split(',')
+                    .Where(part => part.StartsWith("DC=", StringComparison.OrdinalIgnoreCase))
+                    .Select(part => part.Substring(3)));
+                user.UserPrincipalName = $"{userData.Name}@{domain}";
+                user.Save();
+                string sid = user.Sid.Value;
+
+                bool loggedOn = LogonUser(userData.Name + "@" + domain, null, userData.Password, 3, 0, out SafeAccessTokenHandle token);
+                using (token)
+                {
+                    Assert.True(loggedOn, new Win32Exception(Marshal.GetLastPInvokeError()).Message);
+                    WindowsIdentity.RunImpersonated(token, () =>
+                    {
+                        using var impersonatedContext = new PrincipalContext(ContextType.Domain, LdapConfiguration.Configuration.ServerName);
+                        using UserPrincipal impersonatedUser = UserPrincipal.FindByIdentity(impersonatedContext, IdentityType.Sid, sid);
+                        Assert.NotNull(impersonatedUser);
+                        using PrincipalSearchResult<Principal> groups = impersonatedUser.GetAuthorizationGroups();
+                        Assert.NotEmpty(groups);
+                    });
+                }
+            }
+            finally
+            {
+                DeleteUser(userData.Name);
+            }
+        }
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static safe extern bool LogonUser(string userName, string domain, string password, int logonType, int logonProvider, out SafeAccessTokenHandle token);
+#endif
 
         [ConditionalFact(typeof(AccountManagementTests), nameof(IsActiveDirectoryServer), nameof(IsDomainJoinedClient))]
         public void TestCurrentUserContext()

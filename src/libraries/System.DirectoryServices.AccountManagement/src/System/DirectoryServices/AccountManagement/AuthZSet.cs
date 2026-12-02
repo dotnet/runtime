@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 
 namespace System.DirectoryServices.AccountManagement
 {
@@ -61,15 +62,43 @@ namespace System.DirectoryServices.AccountManagement
 
                 GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "Initializing resource manager");
 
+                int resourceManagerFlags = Interop.Authz.AUTHZ_RM_FLAG_NO_AUDIT;
+                bool hasImpersonationToken = Interop.Advapi32.OpenThreadToken(
+                                                Interop.Kernel32.GetCurrentThread(),
+                                                TokenAccessLevels.Query,
+                                                true,
+                                                out SafeTokenHandle threadToken
+                                                );
+                using (threadToken)
+                {
+                    if (hasImpersonationToken)
+                    {
+                        resourceManagerFlags |= Interop.Authz.AUTHZ_RM_FLAG_INITIALIZE_UNDER_IMPERSONATION;
+                    }
+                    else
+                    {
+                        int error = Marshal.GetLastPInvokeError();
+                        if (error != 1008) // ERROR_NO_TOKEN
+                        {
+                            throw new PrincipalOperationException(SR.Format(SR.UnableToOpenToken, error));
+                        }
+                    }
+                }
+
                 // Create a resource manager
                 f = Interop.Authz.AuthzInitializeResourceManager(
-                                            Interop.Authz.AUTHZ_RM_FLAG_NO_AUDIT,
+                                            resourceManagerFlags,
                                             IntPtr.Zero,
                                             IntPtr.Zero,
                                             IntPtr.Zero,
                                             null,
                                             out pResManager
                                             );
+
+                if (!f)
+                {
+                    lastError = Marshal.GetLastPInvokeError();
+                }
 
                 if (f)
                 {
@@ -168,11 +197,6 @@ namespace System.DirectoryServices.AccountManagement
                         lastError = Marshal.GetLastPInvokeError();
                     }
                 }
-                else
-                {
-                    lastError = Marshal.GetLastPInvokeError();
-                }
-
                 if (!f)
                 {
                     GlobalDebug.WriteLineIf(GlobalDebug.Warn, "AuthZSet", "Failed to retrieve group list, {0}", lastError);
