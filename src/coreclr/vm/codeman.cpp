@@ -497,7 +497,7 @@ void UnwindInfoTable::FlushPendingEntries(LONG waitForSeq)
 }
 
 /*****************************************************************************/
-/* static */ void UnwindInfoTable::RemoveFromUnwindInfoTable(UnwindInfoTable** unwindInfoPtr, TADDR baseAddress, TADDR entryPoint)
+/* static */ void UnwindInfoTable::RemoveFromUnwindInfoTable(UnwindInfoTable** unwindInfoPtr, TADDR baseAddress, TADDR rangeStart, TADDR rangeEnd)
 {
     CONTRACTL
     {
@@ -506,50 +506,44 @@ void UnwindInfoTable::FlushPendingEntries(LONG waitForSeq)
     }
     CONTRACTL_END;
     _ASSERTE(unwindInfoPtr != NULL);
+    _ASSERTE(baseAddress <= rangeStart && rangeStart < rangeEnd);
 
     UnwindInfoTable* unwindInfo = VolatileLoad(unwindInfoPtr);
     if (unwindInfo == NULL)
         return;
 
-    DWORD relativeEntryPoint = (DWORD)(entryPoint - baseAddress);
-    STRESS_LOG3(LF_JIT, LL_INFO100, "RemoveFromUnwindInfoTable Removing %p BaseAddress %p rel %x\n",
-        entryPoint, baseAddress, relativeEntryPoint);
+    TADDR relativeRangeStart = rangeStart - baseAddress;
+    TADDR relativeRangeEnd = rangeEnd - baseAddress;
+    STRESS_LOG3(LF_JIT, LL_INFO100, "RemoveFromUnwindInfoTable Removing [%p, %p) BaseAddress %p\n",
+        rangeStart, rangeEnd, baseAddress);
 
     // AddToUnwindInfoTable flushes before returning, so once OS registration has succeeded
-    // the entry should be in the published table by the time we get here.
+    // any entries for this allocation are in the published table by the time we get here.
     {
         CrstHolder publishLock(&unwindInfo->m_publishLock);
 
         // pTable is kept sorted by BeginAddress. Soft-deleted entries keep their BeginAddress
-        // intact, so the array remains sorted across removes. Binary search for the largest index
-        // with BeginAddress <= relativeEntryPoint, then check against EndAddress.
+        // intact, so the array remains sorted across removes. Find the first entry in the
+        // allocation, then remove all entries up to its exclusive end, including funclets.
         ULONG lo = 0;
         ULONG hi = unwindInfo->cTableCurCount;
         while (lo < hi)
         {
             ULONG mid = lo + (hi - lo) / 2;
-            if (unwindInfo->pTable[mid].BeginAddress <= relativeEntryPoint)
+            if (unwindInfo->pTable[mid].BeginAddress < relativeRangeStart)
                 lo = mid + 1;
             else
                 hi = mid;
         }
 
-        if (lo > 0)
+        for (ULONG i = lo; i < unwindInfo->cTableCurCount && unwindInfo->pTable[i].BeginAddress < relativeRangeEnd; i++)
         {
-            ULONG i = lo - 1;
-            if (relativeEntryPoint < RUNTIME_FUNCTION__EndAddress(&unwindInfo->pTable[i], unwindInfo->iRangeStart))
-            {
-                if (unwindInfo->pTable[i].UnwindData != 0)
-                    unwindInfo->cDeletedEntries++;
-                unwindInfo->pTable[i].UnwindData = 0;        // Mark the entry for deletion
-                STRESS_LOG1(LF_JIT, LL_INFO100, "RemoveFromUnwindInfoTable Removed entry 0x%x\n", i);
-                return;
-            }
+            if (unwindInfo->pTable[i].UnwindData != 0)
+                unwindInfo->cDeletedEntries++;
+            unwindInfo->pTable[i].UnwindData = 0;        // Mark the entry for deletion
+            STRESS_LOG1(LF_JIT, LL_INFO100, "RemoveFromUnwindInfoTable Removed entry 0x%x\n", i);
         }
     }
-
-    STRESS_LOG2(LF_JIT, LL_WARNING, "RemoveFromUnwindInfoTable COULD NOT FIND %p BaseAddress %p\n",
-        entryPoint, baseAddress);
 }
 
 /****************************************************************************/
@@ -584,7 +578,7 @@ void UnwindInfoTable::FlushPendingEntries(LONG waitForSeq)
 }
 
 /*****************************************************************************/
-/* static */ void UnwindInfoTable::UnpublishUnwindInfoForMethod(TADDR entryPoint)
+/* static */ void UnwindInfoTable::UnpublishUnwindInfoForMethod(TADDR entryPoint, size_t codeSize)
 {
     CONTRACTL
     {
@@ -600,11 +594,8 @@ void UnwindInfoTable::FlushPendingEntries(LONG waitForSeq)
         _ASSERTE(pRS->_pjit->GetCodeType() == (miManaged | miIL) || pRS->_pjit->GetCodeType() == (miManaged | miIL | miOPTIL));
         if (pRS->_pjit->GetCodeType() == (miManaged | miIL)) // Do this only for Jitted code, not for interpreted code
         {
-            // This cast is justified because only EEJitManager's have the code type above.
-            EEJitManager* pJitMgr = (EEJitManager*)(pRS->_pjit);
-            CodeHeader * pHeader = pJitMgr->GetCodeHeaderFromStartAddress(entryPoint);
-            for(ULONG i = 0; i < pHeader->GetNumberOfUnwindInfos(); i++)
-                RemoveFromUnwindInfoTable(&pRS->_pUnwindInfoTable, pRS->_range.RangeStart(), pRS->_range.RangeStart() + pHeader->GetUnwindInfo(i)->BeginAddress);
+            // Failed JIT attempts may have no published header or unwind entries.
+            RemoveFromUnwindInfoTable(&pRS->_pUnwindInfoTable, pRS->_range.RangeStart(), entryPoint, entryPoint + codeSize);
         }
     }
 }
@@ -615,7 +606,7 @@ void UnwindInfoTable::FlushPendingEntries(LONG waitForSeq)
     LIMITED_METHOD_CONTRACT;
 }
 
-/* static */ void UnwindInfoTable::UnpublishUnwindInfoForMethod(TADDR entryPoint)
+/* static */ void UnwindInfoTable::UnpublishUnwindInfoForMethod(TADDR entryPoint, size_t codeSize)
 {
     LIMITED_METHOD_CONTRACT;
 }
