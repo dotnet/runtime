@@ -212,8 +212,10 @@ namespace Microsoft.Win32.SafeHandles
             ValueStringBuilder commandLine = new(stackalloc char[256]);
             ProcessUtils.BuildCommandLine(startInfo, ref commandLine);
             ReadOnlySpan<char> fileName = startInfo.FileName.AsSpan().Trim().Trim('"');
-            // MAX_PATH includes the null terminator.
-            string? applicationName = fileName.Length >= Interop.Kernel32.MAX_PATH ? fileName.ToString() : null;
+            // MAX_PATH includes the null terminator. Reuse FileName when there was nothing to trim, as the trimmed span is not null-terminated otherwise.
+            string? applicationName = fileName.Length < Interop.Kernel32.MAX_PATH ? null
+                : fileName.Length == startInfo.FileName.Length ? startInfo.FileName
+                : fileName.ToString();
 
             Interop.Kernel32.STARTUPINFOEX startupInfoEx = default;
             Interop.Kernel32.PROCESS_INFORMATION processInfo = default;
