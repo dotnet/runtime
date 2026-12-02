@@ -318,6 +318,11 @@ namespace System.Diagnostics.Tests
         public void Start_FullyQualifiedPathOfMaxPathLength()
         {
             const string Extension = ".exe";
+            if (TestDirectory.Length > Interop.Kernel32.MAX_PATH - 1 - Extension.Length)
+            {
+                throw new SkipTestException("The test directory is too long to construct an executable path of exactly MAX_PATH characters.");
+            }
+
             string fileName = new string('a', Interop.Kernel32.MAX_PATH - TestDirectory.Length - 1 - Extension.Length) + Extension;
             string executablePath = CopyCmdTo(Path.Combine(TestDirectory, fileName));
             Assert.Equal(Interop.Kernel32.MAX_PATH, executablePath.Length);
