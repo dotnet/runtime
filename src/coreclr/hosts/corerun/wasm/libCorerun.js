@@ -268,7 +268,9 @@ function libCoreRunFactory() {
                     throw new Error("__async_continuation was not preserved by the linker or optimizer");
                 }
                 payloadPtr = HEAPU32[ptrPtr >>> 2 >>> 0];
+                // QCall and FCall targets are imported by their native symbol, which the runtime module exports.
                 const webcilImports = {
+                    ...wasmExports,
                     memory: wasmMemory,
                     __stack_pointer: wasmExports.__stack_pointer,
                     __coreclr_wasm_rtlrestorecontext_tag: wasmExports.__coreclr_wasm_rtlrestorecontext_tag,
@@ -278,33 +280,12 @@ function libCoreRunFactory() {
                     // Runtime-async continuation return value, shared with the runtime module.
                     __async_continuation: wasmExports.__async_continuation
                 };
-                // QCall and FCall targets are imported by their native symbol, which the runtime
-                // module exports. [WasmImportLinkage] P/Invoke targets are imported from the P/Invoke's own module
-                // and resolve from the runtime module's imports. A missing function fails when called, matching
-                // lazy P/Invoke binding.
+                // [WasmImportLinkage] P/Invoke targets are imported from the P/Invoke's own module, which the
+                // runtime module also imports. Emscripten supplies the same object for "env" and "wasi_snapshot_preview1".
                 const imports = { webcil: webcilImports };
-                for (const imp of WebAssembly.Module.imports(wasmModule)) {
-                    if (imp.kind !== "function" || (imp.module === "webcil" && imp.name in webcilImports)) {
-                        continue;
-                    }
-                    const importModule = imp.module;
-                    const name = imp.name;
-                    if (importModule === "webcil") {
-                        webcilImports[name] = typeof (wasmExports[name]) === "function"
-                            ? wasmExports[name]
-                            : () => { throw new Error(`Native symbol '${name}' imported by a ReadyToRun image is not exported by the runtime module`); };
-                        continue;
-                    }
-                    // Emscripten supplies the same import object for the "env" and "wasi_snapshot_preview1" modules.
-                    const provided = (importModule === "env" || importModule === "wasi_snapshot_preview1") && typeof (wasmImports) !== "undefined"
-                        ? wasmImports[name]
-                        : undefined;
-                    if (!imports[importModule]) {
-                        imports[importModule] = {};
-                    }
-                    imports[importModule][name] = typeof (provided) === "function"
-                        ? provided
-                        : () => { throw new Error(`Function '${importModule}.${name}' imported by a ReadyToRun image is not provided to the runtime module`); };
+                if (typeof (wasmImports) !== "undefined") {
+                    imports.env = wasmImports;
+                    imports.wasi_snapshot_preview1 = wasmImports;
                 }
                 wasmInstance = new WebAssembly.Instance(wasmModule, imports);
             } catch (e) {
