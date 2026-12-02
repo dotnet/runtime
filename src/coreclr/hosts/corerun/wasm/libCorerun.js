@@ -278,8 +278,8 @@ function libCoreRunFactory() {
                     // Runtime-async continuation return value, shared with the runtime module.
                     __async_continuation: wasmExports.__async_continuation
                 };
-                // [WasmImportLinkage] P/Invoke targets are imported from the P/Invoke's own module, which the
-                // runtime module also imports. Emscripten supplies the same object for "env" and "wasi_snapshot_preview1".
+                // R2R Webcil images can import [WasmImportLinkage] P/Invoke targets from their declared modules.
+                // Reuse Emscripten's host imports for "env" and "wasi_snapshot_preview1".
                 const imports = { webcil: webcilImports };
                 if (typeof (wasmImports) !== "undefined") {
                     imports.env = wasmImports;

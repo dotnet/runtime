@@ -10,7 +10,7 @@ const hasInstantiateStreaming = typeof WebAssembly !== "undefined" && typeof Web
 const loadedAssemblies: Map<string, { ptr: number, length: number }> = new Map();
 // Self-installing wrapper version; keep in sync with WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING.
 const webcilWrapperVersion = 2;
-let runtimeModuleImports: WebAssembly.Imports | undefined;
+let hostImports: WebAssembly.Imports | undefined;
 
 export function registerPdbBytes(bytes: Uint8Array, virtualPath: string, shortName: string) {
     const sp = _ems_.stackSave();
@@ -63,10 +63,10 @@ export async function instantiateWebcilModule(webcilPromise: Promise<Response>, 
     try {
         payloadPtr = allocWebcilPayload(payloadSize);
         const webcilImports = buildWebcilImports(memory, payloadPtr, tableEntries);
-        // R2R images import [WasmImportLinkage] P/Invoke targets from the P/Invoke's own module, which the
-        // runtime module also imports.
+        // R2R Webcil images have tableEntries > 0; IL-only Webcil images have no table. R2R images use the
+        // host-provided imports to resolve [WasmImportLinkage] P/Invokes from their declared modules.
         const imports: WebAssembly.Imports = tableEntries > 0
-            ? { ...runtimeModuleImports, webcil: webcilImports }
+            ? { ...hostImports, webcil: webcilImports }
             : { webcil: webcilImports };
         let instance: WebAssembly.Instance;
         const contentType = res.headers && res.headers.get ? res.headers.get("Content-Type") : undefined;
@@ -244,7 +244,7 @@ export function installVfsFile(bytes: Uint8Array, asset: VfsAsset) {
 export async function instantiateWasm(wasmPromise: Promise<Response>, imports: WebAssembly.Imports): Promise<{ instance: WebAssembly.Instance; module: WebAssembly.Module; }> {
     let instance: WebAssembly.Instance;
     let module: WebAssembly.Module;
-    runtimeModuleImports = imports;
+    hostImports = imports;
     try {
         const res = await checkResponseOk(wasmPromise);
         if (!hasInstantiateStreaming || !res.isStreamingOk) {

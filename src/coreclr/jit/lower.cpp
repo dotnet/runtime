@@ -6399,14 +6399,6 @@ GenTree* Lowering::LowerDirectCall(GenTreeCall* call)
             // For JIT helper based tailcall (only used on x86) the target
             // address is passed as an arg to the helper so we want a node for
             // it.
-#ifdef TARGET_WASMARCH
-            if (m_compiler->IsReadyToRun())
-            {
-                // IAT_VALUE identifies a directly callable symbol rather than a portable entrypoint cell.
-                call->gtDirectCallAddress = addr;
-                break;
-            }
-#endif
             if (!IsCallTargetInRange(addr) || call->IsTailCallViaJitHelper())
             {
                 result = AddrGen(addr);
@@ -7308,18 +7300,6 @@ GenTree* Lowering::LowerNonvirtPinvokeCall(GenTreeCall* call)
         switch (lookup.accessType)
         {
             case IAT_VALUE:
-#ifdef TARGET_WASMARCH
-                if (m_compiler->IsReadyToRun())
-                {
-                    // IAT_VALUE identifies a native function imported by symbol, which is called directly.
-                    call->gtDirectCallAddress = addr;
-#ifdef FEATURE_READYTORUN
-                    call->gtEntryPoint.addr       = nullptr;
-                    call->gtEntryPoint.accessType = IAT_VALUE;
-#endif
-                    break;
-                }
-#endif
                 // IsCallTargetInRange always return true on x64. It wants to use rip-based addressing
                 // for this call. Unfortunately, in case of already resolved pinvokes to external libs,
                 // which are identified via accessType: IAT_VALUE, the relative offset is unlikely to

@@ -814,13 +814,6 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private NodeCache<PInvokeTargetKey, Import> _pInvokeTargetNodes = new NodeCache<PInvokeTargetKey, Import>();
-        private NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode> _wasmImportLinkagePInvokeTargets =
-            new NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode>(key =>
-            {
-                Utf8String symbolName = new Utf8String($"{key.ImportModule}#{key.ImportName}");
-                return new ExternFunctionSymbolNode(symbolName, key.Signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
-                    new WasmLinkageMetadata(new Utf8String(key.ImportName), new Utf8String(key.ImportModule)));
-            });
 
         public Import GetIndirectPInvokeTargetNode(MethodWithToken methodWithToken)
         {
@@ -831,6 +824,14 @@ namespace ILCompiler.DependencyAnalysis
         {
             return _pInvokeTargetNodes.GetOrAdd(new PInvokeTargetKey(methodWithToken, isIndirect: false));
         }
+
+        private NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode> _wasmImportLinkagePInvokeTargets =
+            new NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode>(key =>
+            {
+                Utf8String symbolName = new Utf8String($"{key.ImportModule}#{key.ImportName}");
+                return new ExternFunctionSymbolNode(symbolName, key.Signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
+                    new WasmLinkageMetadata(new Utf8String(key.ImportName), new Utf8String(key.ImportModule)));
+            });
 
         /// <summary>
         /// A native function a Wasm image imports and calls directly through WasmImportLinkage.

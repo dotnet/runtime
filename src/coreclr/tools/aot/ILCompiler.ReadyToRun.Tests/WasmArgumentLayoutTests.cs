@@ -1404,7 +1404,6 @@ public class WasmArgumentLayoutTests
             int repeatExitCode = PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false));
             Assert.True(repeatExitCode == 0, log.ToString());
             Assert.Equal(table, File.ReadAllText(Path.Combine(options.OutputDirectory, "callhelpers-pinvoke.cpp")));
-
         }
         finally
         {
