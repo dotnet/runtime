@@ -91,6 +91,11 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
         MethodWithToken activationToken = useDirectCall
             ? (activationImports is null ? call.Fallback : activationImports[call.Target]).MethodWithToken
             : default;
+        if (useDirectCall && isEager)
+        {
+            var validator = new CoreLibFixupValidator((Internal.TypeSystem.Ecma.IEcmaModule)call.Method.Context.SystemModule);
+            isEager = validator.CheckMethod(MethodFixupSignature.GetEncodedMethod(compilation.NodeFactory, activationToken));
+        }
         Import import = useDirectCall
             ? (Import)(isEager
                 ? compilation.SymbolNodeFactory.EagerReadyToRunMethodEntry(activationToken)
