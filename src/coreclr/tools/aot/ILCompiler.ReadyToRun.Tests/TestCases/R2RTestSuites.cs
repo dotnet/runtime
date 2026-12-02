@@ -313,8 +313,17 @@ public class R2RTestSuites
             SignatureFormattingOptions formattingOptions = new();
             HashSet<string> compiledSignatures = new(methods.Select(method => method.SignatureString));
             List<string> eagerSpanConstructors = new();
+            bool foundExternalSignature = false;
             foreach (ReadyToRunImportSection section in reader.ImportSections)
             {
+                foreach (ReadyToRunImportSection.ImportSectionEntry entry in section.Entries)
+                {
+                    if (entry.Signature?.ToString(formattingOptions).Contains("ExternalElement", StringComparison.Ordinal) == true)
+                    {
+                        foundExternalSignature = true;
+                        Assert.Equal(ReadyToRunImportSectionFlags.None, section.Flags & ReadyToRunImportSectionFlags.Eager);
+                    }
+                }
                 if ((section.Flags & ReadyToRunImportSectionFlags.Eager) == 0)
                 {
                     continue;
@@ -334,6 +343,7 @@ public class R2RTestSuites
                     }
                 }
             }
+            Assert.True(foundExternalSignature);
             Assert.NotEmpty(eagerSpanConstructors);
             Assert.All(eagerSpanConstructors, signature =>
                 Assert.True(compiledSignatures.Contains(signature),
