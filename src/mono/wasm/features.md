@@ -460,16 +460,9 @@ disabled diagnostics with this property set. Builds and publishes without ReadyT
 ignore the property. In composite builds, all original IL bodies are preserved even
 when `--strip-il-bodies` is specified.
 
-Besides edge counts, instrumented methods collect:
-
-- sampled integer arguments at `Memmove` and `SequenceEqual` call sites
-  (disable with crossgen2 `--codegenopt:JitProfileValues=0`);
-- receiver types at virtual and interface calls and input types at `isinst` and
-  `castclass` sites, which can drive guarded devirtualization on republish
-  (`--codegenopt:JitClassProfiling=0` disables all type probes,
-  `--codegenopt:JitProfileCasts=0` only the cast probes);
-- delegate target methods, which can drive guarded inlining of closed instance
-  targets on republish (`--codegenopt:JitDelegateProfiling=0`).
+The instrumentation is the same as the instrumentation for dynamic PGO, and the same
+JIT settings can be passed to crossgen2 with `--codegenopt`. The exception is the
+opt-in method profiling at vtable calls (`JitVTableProfiling`), which is not implemented.
 
 Run the published app in Chrome (or another supported browser), exercise representative
 workloads, and call:
