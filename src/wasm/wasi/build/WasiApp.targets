@@ -95,7 +95,7 @@
       MainAssemblyName="$(WasmMainAssemblyFileName)"
       IsSingleFileBundle="$(WasmSingleFileBundle)"
       HostConfigs="@(HostConfig)"
-      RuntimeArgsForHost="@(WasmMonoRuntimeArgs)"
+      RuntimeArgsForHost="@(WasmRuntimeArgs)"
       DefaultHostConfig="$(DefaultWasmHostConfig)"
       InvariantGlobalization="$(InvariantGlobalization)"
       SatelliteAssemblies="@(_WasmSatelliteAssemblies)"
