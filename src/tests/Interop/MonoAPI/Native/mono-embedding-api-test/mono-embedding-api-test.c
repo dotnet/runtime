@@ -835,7 +835,9 @@ mono_test_init_symbols (void)
 
 }
 
-#ifndef TARGET_WASM
+typedef void (*VoidVoidCallback) (void);
+
+#ifndef TARGET_WASMARCH
 
 static jmp_buf test_jmp_buf;
 static uint32_t test_gchandle;
@@ -846,8 +848,6 @@ mono_test_longjmp_callback (uint32_t gchandle)
 	test_gchandle = gchandle;
 	longjmp (test_jmp_buf, 1);
 }
-
-typedef void (*VoidVoidCallback) (void);
 
 LIBTEST_API void STDCALL
 mono_test_setjmp_and_call (VoidVoidCallback managedCallback, intptr_t *out_handle)

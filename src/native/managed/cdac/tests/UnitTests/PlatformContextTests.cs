@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using Microsoft.Diagnostics.DataContractReader.Contracts;
 using Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers;
 using Xunit;
 
@@ -45,12 +46,37 @@ public class PlatformContextTests
     }
 
     [Theory]
-    [InlineData(33)]
+    [InlineData(65)] // REGNUM_COUNT
+    [InlineData(66)] // REGNUM_AMBIENT_SP
     public void ARM64_OutOfRange_ReturnsFalse(int regNum)
     {
         var ctx = new ARM64Context();
         Assert.False(ctx.TrySetRegister(regNum, new TargetNUInt(0)));
         Assert.False(ctx.TryReadRegister(regNum, out _));
+    }
+
+    [Theory]
+    [InlineData(33)] // V0
+    [InlineData(64)] // V31
+    public void ARM64_VectorRegisterNumber_WriteReturnsFalse(int regNum)
+    {
+        // Vector registers are read-only through the numeric register accessor.
+        var ctx = new ARM64Context();
+        Assert.False(ctx.TrySetRegister(regNum, new TargetNUInt(0x1122334455667788UL)));
+    }
+
+    [Theory]
+    [InlineData(33, 0)]  // V0 -> V[0]
+    [InlineData(64, 62)] // V31 -> V[62]
+    public unsafe void ARM64_VectorRegisterNumber_ReadUsesLow64Bits(int regNum, int vIndex)
+    {
+        var ctx = new ARM64Context();
+        ulong* registers = ctx.V;
+        registers[vIndex] = 0x1122334455667788UL;      // low 64 bits
+        registers[vIndex + 1] = 0x8877665544332211UL;  // high 64 bits (must be ignored)
+
+        Assert.True(ctx.TryReadRegister(regNum, out TargetNUInt value));
+        Assert.Equal(0x1122334455667788UL, value.Value);
     }
 
     [Theory]
@@ -94,6 +120,16 @@ public class PlatformContextTests
         var ctx = new X86Context();
         Assert.False(ctx.TrySetRegister(regNum, new TargetNUInt(0)));
         Assert.False(ctx.TryReadRegister(regNum, out _));
+    }
+
+    [Fact]
+    public void X86_ContextFlags_MatchNativeContext()
+    {
+        var ctx = new X86Context();
+
+        Assert.Equal(0x00010001u, ctx.ContextControlFlags);
+        Assert.Equal(0x00010007u, ctx.FullContextFlags);
+        Assert.Equal(0x0001003fu, ctx.AllContextFlags);
     }
 
     [Theory]
@@ -147,6 +183,20 @@ public class PlatformContextTests
         Assert.False(ctx.TrySetRegister(0, new TargetNUInt(0xDEAD)));
     }
 
+    [Theory]
+    [InlineData(nameof(RISCV64Context.R0), 0x8)]
+    [InlineData(nameof(RISCV64Context.Ra), 0x10)]
+    [InlineData(nameof(RISCV64Context.Sp), 0x18)]
+    [InlineData(nameof(RISCV64Context.Fp), 0x48)]
+    [InlineData(nameof(RISCV64Context.T6), 0x100)]
+    [InlineData(nameof(RISCV64Context.Pc), 0x108)]
+    [InlineData(nameof(RISCV64Context.F), 0x110)]
+    [InlineData(nameof(RISCV64Context.Fcsr), 0x210)]
+    public void RISCV64_FieldOffsets_MatchNativeContext(string field, int offset)
+    {
+        Assert.Equal(offset, (int)System.Runtime.InteropServices.Marshal.OffsetOf<RISCV64Context>(field));
+    }
+
     /// <summary>
     /// Architectures with a hardware single-step (trace) flag, the register that holds it,
     /// the trace-flag bit, and an unrelated bit that must be preserved by UnsetSingleStepFlag.
@@ -182,10 +232,10 @@ public class PlatformContextTests
     [MemberData(nameof(EmulatedSingleStepContexts))]
     public void UnsetSingleStepFlag_IsNoOp_OnEmulatedSingleStepArches(IPlatformAgnosticContext ctx)
     {
-        byte[] before = ctx.GetBytes();
+        byte[] before = ctx.GetBytes().ToArray();
 
         ctx.UnsetSingleStepFlag();
 
-        Assert.Equal(before, ctx.GetBytes());
+        Assert.Equal(before, ctx.GetBytes().ToArray());
     }
 }

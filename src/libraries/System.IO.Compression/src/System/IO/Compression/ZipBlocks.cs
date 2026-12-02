@@ -27,9 +27,14 @@ namespace System.IO.Compression
         public ushort Size => _size;
         public byte[] Data => _data ??= [];
 
-        public unsafe void WriteBlock(Stream stream)
+        public void WriteBlock(Stream stream)
         {
-            Span<byte> extraFieldHeader = stackalloc byte[SizeOfHeader];
+            scoped Span<byte> extraFieldHeader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                extraFieldHeader = stackalloc byte[SizeOfHeader];
+            }
             WriteBlockCore(extraFieldHeader);
             stream.Write(extraFieldHeader);
             stream.Write(Data);
@@ -115,6 +120,43 @@ namespace System.IO.Compression
             {
                 stream.Write(trailingExtraFieldData);
             }
+        }
+
+        public static void WriteAllBlocksExcludingTag(List<ZipGenericExtraField>? fields, ReadOnlySpan<byte> trailingExtraFieldData, Stream stream, ushort excludeTag)
+        {
+            if (fields != null)
+            {
+                foreach (ZipGenericExtraField field in fields)
+                {
+                    if (field.Tag != excludeTag)
+                    {
+                        field.WriteBlock(stream);
+                    }
+                }
+            }
+
+            if (!trailingExtraFieldData.IsEmpty)
+            {
+                stream.Write(trailingExtraFieldData);
+            }
+        }
+
+        public static int TotalSizeExcludingTag(List<ZipGenericExtraField>? fields, int trailingDataLength, ushort excludeTag)
+        {
+            int size = trailingDataLength;
+
+            if (fields != null)
+            {
+                foreach (ZipGenericExtraField field in fields)
+                {
+                    if (field.Tag != excludeTag)
+                    {
+                        size += field.Size + ZipGenericExtraField.FieldLengths.Tag + ZipGenericExtraField.FieldLengths.Size;
+                    }
+                }
+            }
+
+            return size;
         }
     }
 
@@ -367,9 +409,9 @@ namespace System.IO.Compression
             return zip64Field;
         }
 
-        public static void RemoveZip64Blocks(List<ZipGenericExtraField> extraFields)
+        public static bool RemoveZip64Blocks(List<ZipGenericExtraField> extraFields)
         {
-            extraFields.RemoveAll(field => field.Tag == TagConstant);
+            return extraFields.RemoveAll(field => field.Tag == TagConstant) != 0;
         }
 
         public void WriteBlockCore(Span<byte> extraFieldData)
@@ -403,9 +445,14 @@ namespace System.IO.Compression
             }
         }
 
-        public unsafe void WriteBlock(Stream stream)
+        public void WriteBlock(Stream stream)
         {
-            Span<byte> extraFieldData = stackalloc byte[TotalSize];
+            scoped Span<byte> extraFieldData;
+            // SAFETY: To be audited
+            unsafe
+            {
+                extraFieldData = stackalloc byte[TotalSize];
+            }
             WriteBlockCore(extraFieldData);
             stream.Write(extraFieldData);
         }
@@ -442,9 +489,14 @@ namespace System.IO.Compression
             return true;
         }
 
-        public static unsafe Zip64EndOfCentralDirectoryLocator TryReadBlock(Stream stream)
+        public static Zip64EndOfCentralDirectoryLocator TryReadBlock(Stream stream)
         {
-            Span<byte> blockContents = stackalloc byte[TotalSize];
+            scoped Span<byte> blockContents;
+            // SAFETY: To be audited
+            unsafe
+            {
+                blockContents = stackalloc byte[TotalSize];
+            }
             int bytesRead = stream.ReadAtLeast(blockContents, blockContents.Length, throwOnEndOfStream: false);
             bool zip64eocdLocatorProper = TryReadBlockCore(blockContents, bytesRead, out Zip64EndOfCentralDirectoryLocator? zip64EOCDLocator);
 
@@ -464,9 +516,14 @@ namespace System.IO.Compression
 
         }
 
-        public static unsafe void WriteBlock(Stream stream, long zip64EOCDRecordStart)
+        public static void WriteBlock(Stream stream, long zip64EOCDRecordStart)
         {
-            Span<byte> blockContents = stackalloc byte[TotalSize];
+            scoped Span<byte> blockContents;
+            // SAFETY: To be audited
+            unsafe
+            {
+                blockContents = stackalloc byte[TotalSize];
+            }
             WriteBlockCore(blockContents, zip64EOCDRecordStart);
             stream.Write(blockContents);
         }
@@ -521,9 +578,14 @@ namespace System.IO.Compression
             return true;
         }
 
-        public static unsafe Zip64EndOfCentralDirectoryRecord TryReadBlock(Stream stream)
+        public static Zip64EndOfCentralDirectoryRecord TryReadBlock(Stream stream)
         {
-            Span<byte> blockContents = stackalloc byte[BlockConstantSectionSize];
+            scoped Span<byte> blockContents;
+            // SAFETY: To be audited
+            unsafe
+            {
+                blockContents = stackalloc byte[BlockConstantSectionSize];
+            }
             int bytesRead = stream.ReadAtLeast(blockContents, blockContents.Length, throwOnEndOfStream: false);
             if (!TryReadBlockCore(blockContents, bytesRead, out Zip64EndOfCentralDirectoryRecord? zip64EOCDRecord))
             {
@@ -553,9 +615,14 @@ namespace System.IO.Compression
             BinaryPrimitives.WriteInt64LittleEndian(blockContents[FieldLocations.OffsetOfCentralDirectory..], startOfCentralDirectory);
         }
 
-        public static unsafe void WriteBlock(Stream stream, long numberOfEntries, long startOfCentralDirectory, long sizeOfCentralDirectory)
+        public static void WriteBlock(Stream stream, long numberOfEntries, long startOfCentralDirectory, long sizeOfCentralDirectory)
         {
-            Span<byte> blockContents = stackalloc byte[BlockConstantSectionSize];
+            scoped Span<byte> blockContents;
+            // SAFETY: To be audited
+            unsafe
+            {
+                blockContents = stackalloc byte[BlockConstantSectionSize];
+            }
             WriteBlockCore(blockContents, numberOfEntries, startOfCentralDirectory, sizeOfCentralDirectory);
             // write Zip 64 EOCD record
             stream.Write(blockContents);
@@ -583,19 +650,24 @@ namespace System.IO.Compression
             extraFieldLength = BinaryPrimitives.ReadUInt16LittleEndian(fixedHeaderBuffer[relativeExtraFieldLengthLocation..]);
         }
 
-        private static List<ZipGenericExtraField> GetExtraFieldPostReadWork(Span<byte> extraFieldBuffer, out byte[] trailingData)
+        private static List<ZipGenericExtraField> GetExtraFieldPostReadWork(Span<byte> extraFieldBuffer, out byte[] trailingData, out bool usesZip64)
         {
             List<ZipGenericExtraField> list = ZipGenericExtraField.ParseExtraField(extraFieldBuffer, out ReadOnlySpan<byte> trailingDataSpan);
-            Zip64ExtraField.RemoveZip64Blocks(list);
+            usesZip64 = Zip64ExtraField.RemoveZip64Blocks(list);
             trailingData = trailingDataSpan.ToArray();
             return list;
         }
 
-        public static unsafe List<ZipGenericExtraField> GetExtraFields(Stream stream, out byte[] trailingData)
+        public static List<ZipGenericExtraField> GetExtraFields(Stream stream, out byte[] trailingData, out bool usesZip64)
         {
             // assumes that TrySkipBlock has already been called, so we don't have to validate twice
 
-            Span<byte> fixedHeaderBuffer = stackalloc byte[FieldLengths.FilenameLength + FieldLengths.ExtraFieldLength];
+            scoped Span<byte> fixedHeaderBuffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fixedHeaderBuffer = stackalloc byte[FieldLengths.FilenameLength + FieldLengths.ExtraFieldLength];
+            }
             GetExtraFieldsInitialize(stream, out int relativeFilenameLengthLocation, out int relativeExtraFieldLengthLocation);
             stream.ReadExactly(fixedHeaderBuffer);
 
@@ -604,13 +676,18 @@ namespace System.IO.Compression
             const int StackAllocationThreshold = 512;
 
             byte[]? arrayPoolBuffer = extraFieldLength > StackAllocationThreshold ? ArrayPool<byte>.Shared.Rent(extraFieldLength) : null;
-            Span<byte> extraFieldBuffer = extraFieldLength <= StackAllocationThreshold ? stackalloc byte[StackAllocationThreshold].Slice(0, extraFieldLength) : arrayPoolBuffer.AsSpan(0, extraFieldLength);
+            scoped Span<byte> extraFieldBuffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                extraFieldBuffer = extraFieldLength <= StackAllocationThreshold ? stackalloc byte[StackAllocationThreshold].Slice(0, extraFieldLength) : arrayPoolBuffer.AsSpan(0, extraFieldLength);
+            }
             try
             {
                 stream.Seek(filenameLength, SeekOrigin.Current);
                 stream.ReadExactly(extraFieldBuffer);
 
-                return GetExtraFieldPostReadWork(extraFieldBuffer, out trailingData);
+                return GetExtraFieldPostReadWork(extraFieldBuffer, out trailingData, out usesZip64);
             }
             finally
             {
@@ -621,14 +698,9 @@ namespace System.IO.Compression
             }
         }
 
-        private static bool TrySkipBlockCore(Stream stream, Span<byte> blockBytes, int bytesRead, long currPosition)
+        private static bool TrySkipBlockCore(Stream stream, Span<byte> blockBytes, int bytesRead)
         {
             if (bytesRead != FieldLengths.Signature || !blockBytes.SequenceEqual(SignatureConstantBytes))
-            {
-                return false;
-            }
-
-            if (stream.Length < currPosition + FieldLocations.FilenameLength)
             {
                 return false;
             }
@@ -660,23 +732,174 @@ namespace System.IO.Compression
                 return false;
             }
 
-            stream.Seek(filenameLength + extraFieldLength, SeekOrigin.Current);
+            // Calculate absolute position of compressed data and seek there
+            // Using SeekOrigin.Begin ensures we end up at the correct position
+            // regardless of any edge cases during header parsing
+            long dataStart = stream.Position + filenameLength + extraFieldLength;
+            stream.Seek(dataStart, SeekOrigin.Begin);
 
             return true;
         }
 
         // will not throw end of stream exception
-        public static unsafe bool TrySkipBlock(Stream stream)
+        public static bool TrySkipBlock(Stream stream)
         {
-            Span<byte> blockBytes = stackalloc byte[FieldLengths.Signature];
-            long currPosition = stream.Position;
+            scoped Span<byte> blockBytes;
+            // SAFETY: To be audited
+            unsafe
+            {
+                blockBytes = stackalloc byte[FieldLengths.Signature];
+            }
             int bytesRead = stream.ReadAtLeast(blockBytes, blockBytes.Length, throwOnEndOfStream: false);
-            if (!TrySkipBlockCore(stream, blockBytes, bytesRead, currPosition))
+            if (!TrySkipBlockCore(stream, blockBytes, bytesRead))
             {
                 return false;
             }
             bytesRead = stream.ReadAtLeast(blockBytes, blockBytes.Length, throwOnEndOfStream: false);
             return TrySkipBlockFinalize(stream, blockBytes, bytesRead);
+        }
+    }
+
+    internal struct WinZipAesExtraField
+    {
+        public const ushort HeaderId = 0x9901;
+        private const int DataSize = 7; // Vendor version (2) + Vendor ID (2) + AES strength (1) + Compression method (2)
+        private const byte VendorIdByte0 = (byte)'A';
+        private const byte VendorIdByte1 = (byte)'E';
+
+        public WinZipAesExtraField(ushort vendorVersion, byte aesStrength, ushort compressionMethod)
+        {
+            VendorVersion = vendorVersion;
+            AesStrength = aesStrength;
+            CompressionMethod = compressionMethod;
+        }
+
+        public ushort VendorVersion { get; set; } = 2;
+        public byte AesStrength { get; set; } // 1=128bit, 2=192bit, 3=256bit
+        public ushort CompressionMethod { get; set; } // Original compression method
+
+        public const int TotalSize = 11; // 2 (header) + 2 (size) + 7 (data)
+
+        /// <summary>
+        /// Tries to find and parse the WinZip AES extra field (0x9901) from a list of generic extra fields.
+        /// </summary>
+        /// <param name="extraFields">The list of extra fields to search.</param>
+        /// <param name="aesExtraField">When this method returns true, contains the parsed AES extra field.</param>
+        /// <returns>true if the AES extra field was found and parsed; otherwise, false.</returns>
+        public static bool TryGetFromExtraFields(List<ZipGenericExtraField>? extraFields, out WinZipAesExtraField aesExtraField)
+        {
+            aesExtraField = default;
+
+            if (extraFields == null)
+            {
+                return false;
+            }
+
+            foreach (ZipGenericExtraField field in extraFields)
+            {
+                if (field.Tag == HeaderId && field.Size >= DataSize &&
+                    TryParseData(field.Data.AsSpan(0, field.Size), out aesExtraField))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Tries to find and parse the WinZip AES extra field (0x9901) from raw extra field data bytes.
+        /// This is used when ExtraFields are not saved (Read mode) but we still need to parse the AES field.
+        /// </summary>
+        /// <param name="extraFieldData">The raw extra field data bytes.</param>
+        /// <param name="aesExtraField">When this method returns true, contains the parsed AES extra field.</param>
+        /// <returns>true if the AES extra field was found and parsed; otherwise, false.</returns>
+        public static bool TryGetFromRawExtraFieldData(ReadOnlySpan<byte> extraFieldData, out WinZipAesExtraField aesExtraField)
+        {
+            aesExtraField = default;
+
+            while (extraFieldData.Length >= 4) // Need at least 4 bytes for header ID and size
+            {
+                ushort headerId = BinaryPrimitives.ReadUInt16LittleEndian(extraFieldData);
+                ushort fieldSize = BinaryPrimitives.ReadUInt16LittleEndian(extraFieldData.Slice(2));
+                extraFieldData = extraFieldData.Slice(4);
+
+                if (fieldSize > extraFieldData.Length)
+                {
+                    break; // Not enough data for this field
+                }
+
+                if (headerId == HeaderId && fieldSize >= DataSize &&
+                    TryParseData(extraFieldData.Slice(0, fieldSize), out aesExtraField))
+                {
+                    return true;
+                }
+
+                extraFieldData = extraFieldData.Slice(fieldSize);
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Parses and validates the data payload of a candidate WinZip AES extra field.
+        /// Validates the vendor ID ("AE"), vendor version (1 or 2), and AES strength (1–3).
+        /// </summary>
+        /// <param name="data">The raw field data bytes (must be at least <see cref="DataSize"/> bytes).</param>
+        /// <param name="aesExtraField">When this method returns true, contains the parsed AES extra field.</param>
+        /// <returns>true if the data represents a valid WinZip AES extra field; otherwise, false.</returns>
+        private static bool TryParseData(ReadOnlySpan<byte> data, out WinZipAesExtraField aesExtraField)
+        {
+            aesExtraField = default;
+
+            ushort vendorVersion = BinaryPrimitives.ReadUInt16LittleEndian(data);
+            byte aesStrength = data[4];
+
+            // Validate vendor ID must be "AE", vendor version must be 1 or 2,
+            // and AES strength must be 1 (128-bit), 2 (192-bit), or 3 (256-bit).
+            if (data[2] != VendorIdByte0 || data[3] != VendorIdByte1 ||
+                vendorVersion is < 1 or > 2 ||
+                aesStrength is < 1 or > 3)
+            {
+                return false;
+            }
+
+            aesExtraField = new WinZipAesExtraField(
+                vendorVersion: vendorVersion,
+                aesStrength: aesStrength,
+                compressionMethod: BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(5, 2))
+            );
+            return true;
+        }
+
+        public void WriteBlock(Stream stream)
+        {
+            scoped Span<byte> buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = stackalloc byte[TotalSize];
+            }
+            WriteBlockCore(buffer);
+            stream.Write(buffer);
+        }
+
+        public async Task WriteBlockAsync(Stream stream, CancellationToken cancellationToken = default)
+        {
+            byte[] buffer = new byte[TotalSize];
+            WriteBlockCore(buffer);
+            await stream.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        private void WriteBlockCore(Span<byte> buffer)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(buffer.Slice(0), HeaderId);
+            BinaryPrimitives.WriteUInt16LittleEndian(buffer.Slice(2), DataSize);
+            BinaryPrimitives.WriteUInt16LittleEndian(buffer.Slice(4), VendorVersion);
+            buffer[6] = (byte)'A';
+            buffer[7] = (byte)'E';
+            buffer[8] = AesStrength;
+            BinaryPrimitives.WriteUInt16LittleEndian(buffer.Slice(9), CompressionMethod);
         }
     }
 
@@ -712,6 +935,14 @@ namespace System.IO.Compression
         public byte[] FileComment = [];
         public List<ZipGenericExtraField>? ExtraFields;
         public byte[]? TrailingExtraFieldData;
+
+        /// <summary>
+        /// The WinZip AES extra field (0x9901) if present in the central directory.
+        /// This is always parsed (regardless of saveExtraFieldsAndComments) so that
+        /// ZipArchiveEntry can determine the real compression method for AES-encrypted entries
+        /// without needing to read the local file header.
+        /// </summary>
+        public WinZipAesExtraField? AesExtraField;
 
         private static bool TryReadBlockInitialize(ReadOnlySpan<byte> buffer, [NotNullWhen(returnValue: true)] out ZipCentralDirectoryFileHeader? header, out int bytesRead, out uint compressedSizeSmall, out uint uncompressedSizeSmall, out ushort diskNumberStartSmall, out uint relativeOffsetOfLocalHeaderSmall)
         {
@@ -763,6 +994,14 @@ namespace System.IO.Compression
             bool diskNumberStartInZip64 = diskNumberStartSmall == ZipHelper.Mask16Bit;
 
             ReadOnlySpan<byte> zipExtraFields = dynamicHeader.Slice(header.FilenameLength, header.ExtraFieldLength);
+
+            // Always parse AES extra field (0x9901) from the central directory if present.
+            // This is needed so ZipArchiveEntry can determine the real compression method
+            // for AES-encrypted entries without requiring Open() to be called.
+            if (WinZipAesExtraField.TryGetFromRawExtraFieldData(zipExtraFields, out WinZipAesExtraField aesField))
+            {
+                header.AesExtraField = aesField;
+            }
 
             if (saveExtraFieldsAndComments)
             {
@@ -820,23 +1059,36 @@ namespace System.IO.Compression
                 // Data needs to come from two sources, and we must thus copy data into a single address space.
                 else
                 {
+                    // FilenameLength, ExtraFieldLength, and FileCommentLength are read directly from the header and
+                    // can be up to ushort.MaxValue each, so the buffer we're about to rent could be up to ~192KB.
+                    // If the stream is seekable, fail fast when the header claims more trailing data than actually
+                    // remains in the stream, avoiding a wasted large allocation for every malformed entry.
+                    if (furtherReads.CanSeek && bytesToRead > furtherReads.Length - furtherReads.Position)
+                    {
+                        return false;
+                    }
+
                     if (dynamicHeaderSize > StackAllocationThreshold)
                     {
                         arrayPoolBuffer = ArrayPool<byte>.Shared.Rent(dynamicHeaderSize);
                     }
 
-                    Span<byte> collatedHeader = dynamicHeaderSize <= StackAllocationThreshold ? stackalloc byte[StackAllocationThreshold].Slice(0, dynamicHeaderSize) : arrayPoolBuffer.AsSpan(0, dynamicHeaderSize);
-
-                    buffer[FieldLocations.DynamicData..].CopyTo(collatedHeader);
-
-                    Debug.Assert(bytesToRead == collatedHeader[remainingBufferLength..].Length);
-                    int realBytesRead = furtherReads.ReadAtLeast(collatedHeader[remainingBufferLength..], bytesToRead, throwOnEndOfStream: false);
-
-                    if (realBytesRead != bytesToRead)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return false;
+                        Span<byte> collatedHeader = dynamicHeaderSize <= StackAllocationThreshold ? stackalloc byte[StackAllocationThreshold].Slice(0, dynamicHeaderSize) : arrayPoolBuffer.AsSpan(0, dynamicHeaderSize);
+
+                        buffer[FieldLocations.DynamicData..].CopyTo(collatedHeader);
+
+                        Debug.Assert(bytesToRead == collatedHeader[remainingBufferLength..].Length);
+                        int realBytesRead = furtherReads.ReadAtLeast(collatedHeader[remainingBufferLength..], bytesToRead, throwOnEndOfStream: false);
+
+                        if (realBytesRead != bytesToRead)
+                        {
+                            return false;
+                        }
+                        dynamicHeader = collatedHeader;
                     }
-                    dynamicHeader = collatedHeader;
                 }
 
                 TryReadBlockFinalize(header, dynamicHeader, dynamicHeaderSize, uncompressedSizeSmall, compressedSizeSmall, diskNumberStartSmall, relativeOffsetOfLocalHeaderSmall, saveExtraFieldsAndComments, ref bytesRead, out Zip64ExtraField zip64);
@@ -907,9 +1159,14 @@ namespace System.IO.Compression
             BinaryPrimitives.WriteUInt16LittleEndian(blockContents[FieldLocations.ArchiveCommentLength..], (ushort)archiveComment.Length);
         }
 
-        public static unsafe void WriteBlock(Stream stream, long numberOfEntries, long startOfCentralDirectory, long sizeOfCentralDirectory, byte[] archiveComment)
+        public static void WriteBlock(Stream stream, long numberOfEntries, long startOfCentralDirectory, long sizeOfCentralDirectory, byte[] archiveComment)
         {
-            Span<byte> blockContents = stackalloc byte[TotalSize];
+            scoped Span<byte> blockContents;
+            // SAFETY: To be audited
+            unsafe
+            {
+                blockContents = stackalloc byte[TotalSize];
+            }
 
             WriteBlockInitialize(blockContents, numberOfEntries, startOfCentralDirectory, sizeOfCentralDirectory, archiveComment);
 
@@ -966,14 +1223,19 @@ namespace System.IO.Compression
             return true;
         }
 
-        public static unsafe ZipEndOfCentralDirectoryBlock ReadBlock(Stream stream)
+        public static ZipEndOfCentralDirectoryBlock ReadBlock(Stream stream)
         {
-            Span<byte> blockContents = stackalloc byte[TotalSize];
+            scoped Span<byte> blockContents;
+            // SAFETY: To be audited
+            unsafe
+            {
+                blockContents = stackalloc byte[TotalSize];
+            }
             int bytesRead = stream.ReadAtLeast(blockContents, blockContents.Length, throwOnEndOfStream: false);
 
             if (!TryReadBlockInitialize(stream, blockContents, bytesRead, out ZipEndOfCentralDirectoryBlock? eocdBlock, out bool readComment))
             {
-                // // We shouldn't get here becasue we found the eocd block using the signature finder
+                // We shouldn't get here because we found the EOCD block using the signature finder
                 throw new InvalidDataException(SR.EOCDNotFound);
             }
             else if (readComment)

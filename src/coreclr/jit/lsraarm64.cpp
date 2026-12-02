@@ -274,7 +274,7 @@ SingleTypeRegSet LinearScan::filterConsecutiveCandidates(SingleTypeRegSet  float
         {
             case 2:
             {
-                if ((floatCandidates & v0_v31_mask) != RBM_NONE)
+                if ((floatCandidates & v0_v31_mask) == v0_v31_mask)
                 {
                     consecutiveResult |= SRBM_V31;
                     overallResult |= v0_v31_mask;
@@ -284,14 +284,14 @@ SingleTypeRegSet LinearScan::filterConsecutiveCandidates(SingleTypeRegSet  float
             case 3:
             {
                 SingleTypeRegSet v0_v30_v31_mask = SRBM_V0 | SRBM_V30 | SRBM_V31;
-                if ((floatCandidates & v0_v30_v31_mask) != RBM_NONE)
+                if ((floatCandidates & v0_v30_v31_mask) == v0_v30_v31_mask)
                 {
                     consecutiveResult |= SRBM_V30;
                     overallResult |= v0_v30_v31_mask;
                 }
 
                 SingleTypeRegSet v0_v1_v31_mask = SRBM_V0 | SRBM_V1 | SRBM_V31;
-                if ((floatCandidates & v0_v1_v31_mask) != RBM_NONE)
+                if ((floatCandidates & v0_v1_v31_mask) == v0_v1_v31_mask)
                 {
                     consecutiveResult |= SRBM_V31;
                     overallResult |= v0_v1_v31_mask;
@@ -301,21 +301,21 @@ SingleTypeRegSet LinearScan::filterConsecutiveCandidates(SingleTypeRegSet  float
             case 4:
             {
                 SingleTypeRegSet v0_v29_v30_v31_mask = SRBM_V0 | SRBM_V29 | SRBM_V30 | SRBM_V31;
-                if ((floatCandidates & v0_v29_v30_v31_mask) != RBM_NONE)
+                if ((floatCandidates & v0_v29_v30_v31_mask) == v0_v29_v30_v31_mask)
                 {
                     consecutiveResult |= SRBM_V29;
                     overallResult |= v0_v29_v30_v31_mask;
                 }
 
-                SingleTypeRegSet v0_v1_v30_v31_mask = SRBM_V0 | SRBM_V29 | SRBM_V30 | SRBM_V31;
-                if ((floatCandidates & v0_v1_v30_v31_mask) != RBM_NONE)
+                SingleTypeRegSet v0_v1_v30_v31_mask = SRBM_V0 | SRBM_V1 | SRBM_V30 | SRBM_V31;
+                if ((floatCandidates & v0_v1_v30_v31_mask) == v0_v1_v30_v31_mask)
                 {
                     consecutiveResult |= SRBM_V30;
                     overallResult |= v0_v1_v30_v31_mask;
                 }
 
-                SingleTypeRegSet v0_v1_v2_v31_mask = SRBM_V0 | SRBM_V29 | SRBM_V30 | SRBM_V31;
-                if ((floatCandidates & v0_v1_v2_v31_mask) != RBM_NONE)
+                SingleTypeRegSet v0_v1_v2_v31_mask = SRBM_V0 | SRBM_V1 | SRBM_V2 | SRBM_V31;
+                if ((floatCandidates & v0_v1_v2_v31_mask) == v0_v1_v2_v31_mask)
                 {
                     consecutiveResult |= SRBM_V31;
                     overallResult |= v0_v1_v2_v31_mask;
@@ -749,11 +749,77 @@ int LinearScan::BuildNode(GenTree* tree)
             {
                 // Directly encode constant to instructions.
             }
+            else if (vecCon->TypeIs(TYP_SIMD))
+            {
+                simdscalable_t             simdVal = vecCon->gtSimdScalableVal;
+                Arm64SimdScalableConstInfo info    = Arm64SimdScalableConstInfo::Decode(simdVal);
+
+                // If the constant doesn't fit into the instructions, then temps will be required
+                switch (simdVal.gtSimdScalableKind)
+                {
+                    case SimdScalableRepeated:
+                    {
+                        if (!info.CanEncodeRepeated<emitter>(simdVal))
+                        {
+                            buildInternalIntRegisterDefForNode(tree);
+                            buildInternalRegisterUses();
+                        }
+                        break;
+                    }
+
+                    case SimdScalableSequence:
+                    {
+                        const bool indexNeedsReg = info.IndexNeedsSequenceReg<emitter>();
+                        const bool stepNeedsReg  = info.StepNeedsSequenceReg<emitter>();
+
+                        if (indexNeedsReg)
+                        {
+                            buildInternalIntRegisterDefForNode(tree);
+                        }
+
+                        if (stepNeedsReg)
+                        {
+                            buildInternalIntRegisterDefForNode(tree);
+                        }
+
+                        if (indexNeedsReg || stepNeedsReg)
+                        {
+                            buildInternalRegisterUses();
+                        }
+                        break;
+                    }
+
+                    case SimdScalableScalar:
+                    {
+                        if (!info.CanEncodeScalar<emitter>(simdVal, emitActualTypeSize(info.baseType)))
+                        {
+                            buildInternalIntRegisterDefForNode(tree);
+                            buildInternalRegisterUses();
+                        }
+                        break;
+                    }
+
+                    default:
+                        unreached();
+                        break;
+                }
+            }
             else
             {
-                // Reserve int to load constant from memory (IF_LARGELDC)
-                buildInternalIntRegisterDefForNode(tree);
-                buildInternalRegisterUses();
+                // MOVI can broadcast a repeated, encodable vector element without an integer temp.
+                // Keep these immediate checks in sync with CodeGen::genSetRegToConst.
+                simd16_t val = vecCon->gtSimd16Val;
+                bool     canEncode =
+                    (vecCon->IsBroadcast(TYP_INT) && emitter::emitIns_valid_imm_for_movi(val.i32[0], EA_4BYTE)) ||
+                    (vecCon->IsBroadcast(TYP_SHORT) && emitter::emitIns_valid_imm_for_movi(val.i16[0], EA_2BYTE)) ||
+                    (vecCon->IsBroadcast(TYP_BYTE) && emitter::emitIns_valid_imm_for_movi(val.i8[0], EA_1BYTE));
+
+                if (!canEncode)
+                {
+                    // Reserve int to load constant from memory (IF_LARGELDC)
+                    buildInternalIntRegisterDefForNode(tree);
+                    buildInternalRegisterUses();
+                }
             }
 
             srcCount = 0;
@@ -770,7 +836,15 @@ int LinearScan::BuildNode(GenTree* tree)
         {
             GenTreeMskCon* mskCon = tree->AsMskCon();
 
-            if (mskCon->IsAllBitsSet() || mskCon->IsZero())
+            var_types maskBaseType = TYP_BYTE;
+#if defined(DEBUG)
+            if (JitConfig.JitUseScalableVectorT())
+            {
+                maskBaseType = mskCon->gtSimdScalableMaskVal.gtSimdMaskScalableBaseType;
+            }
+#endif // DEBUG
+
+            if (mskCon->IsAllBitsSet(maskBaseType) || mskCon->IsZero())
             {
                 // Directly encode constant to instructions.
             }
@@ -985,8 +1059,11 @@ int LinearScan::BuildNode(GenTree* tree)
                 {
                     assert(varTypeIsIntegral(tree->gtGetOp1()));
 
-                    // We need a SIMD register to execute popcnt
-                    buildInternalFloatRegisterDefForNode(tree, allSIMDRegs());
+                    // Without FEAT_CSSC we need a SIMD register to execute popcnt
+                    if (!m_compiler->compOpportunisticallyDependsOn(InstructionSet_Cssc))
+                    {
+                        buildInternalFloatRegisterDefForNode(tree, allSIMDRegs());
+                    }
 
                     BuildUse(tree->gtGetOp1());
                     buildInternalRegisterUses();
@@ -1341,7 +1418,8 @@ int LinearScan::BuildNode(GenTree* tree)
             srcCount = BuildBinaryUses(tree->AsOp());
             buildInternalIntRegisterDefForNode(tree);
             if (!tree->AsIndexAddr()->Index()->TypeIs(TYP_I_IMPL) &&
-                !(isPow2(tree->AsIndexAddr()->gtElemSize) && (tree->AsIndexAddr()->gtElemSize <= 32768)))
+                (varTypeHasUnknownSize(tree->AsIndexAddr()->gtElemType) ||
+                 !(isPow2(tree->AsIndexAddr()->GetElemSize()) && (tree->AsIndexAddr()->GetElemSize() <= 32768))))
             {
                 // We're going to need a temp reg to widen the index.
                 buildInternalIntRegisterDefForNode(tree);
@@ -1351,6 +1429,9 @@ int LinearScan::BuildNode(GenTree* tree)
             break;
 
         case GT_SELECT:
+        case GT_SELECT_NEG:
+        case GT_SELECT_INV:
+        case GT_SELECT_INC:
             assert(dstCount == 1);
             srcCount = BuildSelect(tree->AsConditional());
             break;
@@ -1819,6 +1900,15 @@ void LinearScan::BuildHWIntrinsicTempRegs(GenTreeHWIntrinsic* intrinsicTree,
             {
                 buildInternalFloatRegisterDefForNode(intrinsicTree, internalFloatRegCandidates());
                 setInternalRegsDelayFree = true;
+            }
+            break;
+
+        case NI_Vector_Create:
+        case NI_Vector_CreateScalarUnsafe:
+            // FP values need moving into a GP register
+            if (intrinsicTree->TypeIs(TYP_SIMD) && varTypeIsFloating(intrin.baseType))
+            {
+                buildInternalIntRegisterDefForNode(intrinsicTree);
             }
             break;
 
@@ -2348,8 +2438,7 @@ GenTree* LinearScan::getDelayFreeOperand(GenTreeHWIntrinsic* intrinsicTree, GenT
 
     switch (intrinsicId)
     {
-        case NI_Vector64_CreateScalarUnsafe:
-        case NI_Vector128_CreateScalarUnsafe:
+        case NI_Vector_CreateScalarUnsafe:
             if (varTypeIsFloating(intrinsicTree->Op(1)))
             {
                 delayFreeOp = intrinsicTree->Op(1);
@@ -2365,8 +2454,7 @@ GenTree* LinearScan::getDelayFreeOperand(GenTreeHWIntrinsic* intrinsicTree, GenT
             }
             break;
 
-        case NI_Vector64_ToScalar:
-        case NI_Vector128_ToScalar:
+        case NI_Vector_ToScalar:
             if (varTypeIsFloating(intrinsicTree))
             {
                 delayFreeOp = intrinsicTree->Op(1);
@@ -2374,10 +2462,10 @@ GenTree* LinearScan::getDelayFreeOperand(GenTreeHWIntrinsic* intrinsicTree, GenT
             }
             break;
 
-        case NI_Vector64_ToVector128Unsafe:
-        case NI_Vector128_AsVector128Unsafe:
-        case NI_Vector128_AsVector3:
-        case NI_Vector128_GetLower:
+        case NI_Vector_ToVector128Unsafe:
+        case NI_Vector_AsVector128Unsafe:
+        case NI_Vector_AsVector3:
+        case NI_Vector_GetLower:
             delayFreeOp = intrinsicTree->Op(1);
             assert(delayFreeOp != nullptr);
             break;
@@ -2624,7 +2712,7 @@ GenTree* LinearScan::getConsecutiveRegistersOperand(const HWIntrinsic intrin, bo
 //
 GenTreeHWIntrinsic* LinearScan::getEmbeddedMaskOperand(const HWIntrinsic intrin)
 {
-    if ((intrin.id == NI_Sve_ConditionalSelect) && (intrin.op2->IsEmbMaskOp()))
+    if (HWIntrinsicInfo::IsSveConditionalSelect(intrin.id) && (intrin.op2->IsEmbMaskOp()))
     {
         assert(intrin.op2->OperIsHWIntrinsic());
         return intrin.op2->AsHWIntrinsic();
@@ -2648,7 +2736,8 @@ GenTreeHWIntrinsic* LinearScan::getContainedCselOperand(GenTreeHWIntrinsic* intr
         GenTree* currentOp = intrinsicTree->Op(opNum);
 
         if (currentOp->OperIs(GT_HWINTRINSIC) &&
-            (currentOp->AsHWIntrinsic()->GetHWIntrinsicId() == NI_Sve_ConditionalSelect) && currentOp->isContained())
+            HWIntrinsicInfo::IsSveConditionalSelect(currentOp->AsHWIntrinsic()->GetHWIntrinsicId()) &&
+            currentOp->isContained())
         {
             return currentOp->AsHWIntrinsic();
         }

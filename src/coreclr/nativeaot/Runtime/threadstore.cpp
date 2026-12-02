@@ -1,5 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+
 #include "common.h"
 #include "gcenv.h"
 #include "gcheaputilities.h"
@@ -146,13 +147,13 @@ void ThreadStore::AttachCurrentThread(bool fAcquireThreadStoreLock)
 
     pTS->m_ThreadList.InsertHead(pAttachingThread);
 
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
     if (!InsertThreadIntoSignalSafeMap(pAttachingThread->m_threadId, pAttachingThread))
     {
         PalPrintFatalError("\nFailed to insert thread into signal-safe map due to out of memory.\n");
         RhFailFast();
     }
-#endif // TARGET_UNIX && !TARGET_WASM
+#endif // TARGET_UNIX && !TARGET_WASMARCH
 }
 
 // static
@@ -198,7 +199,7 @@ void ThreadStore::DetachCurrentThread()
         ASSERT(removed);
         // tidy up GC related stuff (release allocation context, etc..)
         pDetachingThread->Detach();
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
         RemoveThreadFromSignalSafeMap(pDetachingThread->m_threadId, pDetachingThread);
 #endif
     }
@@ -246,6 +247,7 @@ void ThreadStore::SuspendAllThreads(bool waitForGCEvent)
     }
 
     // set the global trap for pinvoke leave and return
+    GCHeapUtilities::GetGCHeap()->SetSuspensionPending(true);
     RhpTrapThreads |= (uint32_t)TrapThreadsFlags::TrapThreads;
 
     // Our lock-free algorithm depends on flushing write buffers of all processors running RH code.  The
@@ -345,7 +347,16 @@ void ThreadStore::ResumeAllThreads(bool waitForGCEvent)
         minipal_memory_barrier_process_wide();
 #endif //TARGET_ARM || TARGET_ARM64 || TARGET_LOONGARCH64
 
+    if (waitForGCEvent)
+    {
+        // Fire the "restart end" event right before the threads are released. Once they are released,
+        // this thread may be preempted for a long time under CPU load, which would be wrongly reported
+        // as a part of the EE suspension.
+        FireEtwGCRestartEEEnd_V1(GetClrInstanceId());
+    }
+
     RhpTrapThreads &= ~(uint32_t)TrapThreadsFlags::TrapThreads;
+    GCHeapUtilities::GetGCHeap()->SetSuspensionPending(false);
 
     RhpSuspendingThread = NULL;
     if (waitForGCEvent)
@@ -365,12 +376,12 @@ EXTERN_C RuntimeThreadLocals* RhpGetThread()
     return &tls_CurrentThread;
 }
 
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
 Thread * ThreadStore::GetCurrentThreadIfAvailableAsyncSafe()
 {
     return (Thread*)FindThreadInSignalSafeMap(minipal_get_current_thread_id_no_cache());
 }
-#endif // TARGET_UNIX && !TARGET_WASM
+#endif // TARGET_UNIX && !TARGET_WASMARCH
 
 #endif // !DACCESS_COMPILE
 
@@ -409,27 +420,6 @@ void ThreadStore::SaveCurrentThreadOffsetForDAC()
 
 GPTR_IMPL(uint32_t, p_tls_index);
 GVAL_IMPL(uint32_t, SECTIONREL__tls_CurrentThread);
-
-//
-// This routine supports the !Thread debugger extension routine
-//
-// static
-PTR_Thread ThreadStore::GetThreadFromTEB(TADDR pTEB)
-{
-    if (pTEB == NULL)
-        return NULL;
-
-    uint32_t tlsIndex = *p_tls_index;
-    TADDR pTls = *(PTR_TADDR)(pTEB + OFFSETOF__TEB__ThreadLocalStoragePointer);
-    if (pTls == NULL)
-        return NULL;
-
-    TADDR pOurTls = *(PTR_TADDR)(pTls + (tlsIndex * sizeof(void*)));
-    if (pOurTls == NULL)
-        return NULL;
-
-    return (PTR_Thread)(pOurTls + SECTIONREL__tls_CurrentThread);
-}
 
 #endif // DACCESS_COMPILE
 

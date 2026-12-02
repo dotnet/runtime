@@ -85,7 +85,7 @@ const char* CodeGen::genInsName(instruction ins)
         #define INST(id, nm, ldst, e1) nm,
         #include "instrs.h"
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         #define INST(id, nm, info, fmt, opcode         ) nm,
         #define INST2(id, nm, info, fmt, prefix, opcode) nm,
         #include "instrs.h"
@@ -163,7 +163,7 @@ const char* CodeGen::genInsDisplayName(emitter::instrDesc* id)
 
     auto GetIntCmpOpName = [&](const char* suffix) -> const char* {
         static const char* const intCmpOpNames[] = {
-            "eq", "lt", "le", "neq", "false", "ge", "gt", "true",
+            "eq", "lt", "le", "false", "neq", "ge", "gt", "true",
         };
 
         uint8_t control = static_cast<uint8_t>(emit->emitGetInsSC(id));
@@ -226,10 +226,20 @@ const char* CodeGen::genInsDisplayName(emitter::instrDesc* id)
                 return GetFltCmpOpName("ps");
             }
 
+            case INS_vcmpph:
+            {
+                return GetFltCmpOpName("ph");
+            }
+
             case INS_cmpsd:
             case INS_vcmpsd:
             {
                 return GetFltCmpOpName("sd");
+            }
+
+            case INS_vcmpsh:
+            {
+                return GetFltCmpOpName("sh");
             }
 
             case INS_cmpss:
@@ -500,7 +510,7 @@ bool CodeGenInterface::instIsFP(instruction ins)
     assert((unsigned)ins < ArrLen(instInfo));
 
 #ifdef TARGET_XARCH
-    return (instInfo[ins] & INS_FLAGS_x87Instr) != 0;
+    return (instInfo[ins] & INS_FLAGS_X87Instr) != 0;
 #else
     return (instInfo[ins] & INST_FP) != 0;
 #endif
@@ -598,7 +608,7 @@ bool CodeGenInterface::instHasPseudoName(instruction ins)
 }
 #endif // TARGET_XARCH
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
 uint8_t CodeGenInterface::instSimdElemSize(instruction ins)
 {
     assert((unsigned)ins < ArrLen(instInfo));
@@ -1136,18 +1146,15 @@ CodeGen::OperandDesc CodeGen::genOperandDesc(instruction ins, GenTree* op)
                     {
                         assert(simdBaseType == TYP_DOUBLE);
                     }
-                    // If broadcast node is contained, should mean that we have some forms like
-                    // Broadcast -> CreateScalarUnsafe -> Scalar.
-                    // If so, directly emit scalar.
-                    // In the code below, we specially handle the `Broadcast -> CNS_INT/CNS_LNG` form and
-                    // handle other cases recursively.
+                    // A contained broadcast wraps its scalar operand directly (any CreateScalar/Unsafe
+                    // wrapper was removed during lowering). We specially handle the
+                    // `Broadcast -> CNS_INT/CNS_LNG` form below and handle other cases recursively.
                     GenTree* hwintrinsicChild = hwintrinsic->Op(1);
                     assert(hwintrinsicChild->isContained());
                     if (hwintrinsicChild->IsIntegralConst())
                     {
-                        // a special case is when the operand of CreateScalarUnsafe is an integer type,
-                        // CreateScalarUnsafe node will be folded, so we directly match a pattern of
-                        // broadcast -> LCL_VAR(TYP_(U)INT/LONG)
+                        // A broadcast over an integral constant is materialized as a data constant
+                        // that we can read directly from memory.
                         INT64          scalarValue = hwintrinsicChild->AsIntConCommon()->IntegralValue();
                         UNATIVE_OFFSET cnum        = emit->emitDataConst(&scalarValue, genTypeSize(simdBaseType),
                                                                          genTypeSize(simdBaseType), simdBaseType);
@@ -1160,24 +1167,6 @@ CodeGen::OperandDesc CodeGen::genOperandDesc(instruction ins, GenTree* op)
                         return genOperandDesc(ins, hwintrinsicChild);
                     }
                     break;
-                }
-
-                case NI_Vector128_CreateScalar:
-                case NI_Vector256_CreateScalar:
-                case NI_Vector512_CreateScalar:
-                case NI_Vector128_CreateScalarUnsafe:
-                case NI_Vector256_CreateScalarUnsafe:
-                case NI_Vector512_CreateScalarUnsafe:
-                {
-                    // The hwintrinsic should be contained and its
-                    // op1 should be either contained or spilled. This
-                    // allows us to transparently "look through" the
-                    // CreateScalar/Unsafe and treat it directly like
-                    // a load from memory.
-
-                    assert(hwintrinsic->isContained());
-                    op = hwintrinsic->Op(1);
-                    return genOperandDesc(ins, op);
                 }
 
                 default:
@@ -2068,7 +2057,7 @@ instruction CodeGenInterface::ins_Load(var_types srcType, bool aligned /*=false*
 {
     // TODO-Cleanup: split this function across target-specific files (e. g. emit<target>.cpp).
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     switch (srcType)
     {
         case TYP_REF:
@@ -2091,14 +2080,17 @@ instruction CodeGenInterface::ins_Load(var_types srcType, bool aligned /*=false*
         case TYP_DOUBLE:
             return INS_f64_load;
 #if defined(FEATURE_SIMD)
+        case TYP_SIMD8:
+            // SIMD8 (Vector2) lives as a v128 with the low 8 bytes populated. SIMD12 (Vector3) is
+            // handled at the callers since it needs a trailing lane load for the upper 4 bytes.
+            return INS_v128_load64_zero;
         case TYP_SIMD16:
             return INS_v128_load;
 #endif
         default:
-            NYI_WASM("ins_Load");
-            return INS_none;
+            unreached();
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     if (varTypeUsesIntReg(srcType))
     {
@@ -2483,7 +2475,7 @@ instruction CodeGenInterface::ins_Store(var_types dstType, bool aligned /*=false
 {
     // TODO-Cleanup: split this function across target-specific files (e. g. emit<target>.cpp).
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     switch (dstType)
     {
         case TYP_REF:
@@ -2508,10 +2500,9 @@ instruction CodeGenInterface::ins_Store(var_types dstType, bool aligned /*=false
             return INS_v128_store;
 #endif
         default:
-            NYI_WASM("ins_Store");
-            return INS_none;
+            unreached();
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     if (varTypeUsesIntReg(dstType))
     {
@@ -2948,6 +2939,7 @@ void CodeGen::instGen_Return(unsigned stkArgSize)
 #endif
 }
 
+#if HAS_FIXED_REGISTER_SET
 /*****************************************************************************
  *
  *  Machine independent way to move a Zero value into a register
@@ -2966,14 +2958,13 @@ void CodeGen::instGen_Set_Reg_To_Zero(emitAttr size, regNumber reg, insFlags fla
     GetEmitter()->emitIns_R_R_I(INS_ori, size, reg, REG_R0, 0);
 #elif defined(TARGET_RISCV64)
     GetEmitter()->emitIns_R_R_I(INS_addi, size, reg, REG_R0, 0);
-#elif defined(TARGET_WASM)
-    NYI_WASM("instGen_Set_Reg_To_Zero");
 #else
 #error "Unknown TARGET"
 #endif
 
     regSet.verifyRegUsed(reg);
 }
+#endif // HAS_FIXED_REGISTER_SET
 
 #if defined(TARGET_AMD64)
 //------------------------------------------------------------------------

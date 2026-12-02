@@ -54,12 +54,16 @@ public class GCArgTable
 
             if (argOffs != 0)
             {
-                AddNewTransition(new GcTransitionPointer((int)curOffs, argOffs, argCnt - argOffs, Action.POP, _header.EbpFrame));
+                if (argOffs > argCnt)
+                    throw new BadImageFormatException($"X86 pop count {argOffs} exceeds stack depth {argCnt}.");
+                argCnt -= argOffs;
+                AddNewTransition(new GcTransitionPointer((int)curOffs, argOffs, argCnt, Action.POP, _header.EbpFrame));
             }
         }
         else
         {
-            AddNewTransition(new GcTransitionPointer((int)curOffs, argOffs, argOffs + 1, Action.PUSH, _header.EbpFrame, isThis, iptr));
+            argCnt = checked(argOffs + 1);
+            AddNewTransition(new GcTransitionPointer((int)curOffs, argOffs, argCnt, Action.PUSH, _header.EbpFrame, isThis, iptr));
             isThis = false;
             iptr = false;
         }
@@ -149,8 +153,8 @@ public class GCArgTable
                     // non-ptr arg push
 
                     curOffs += (val & 0x07);
-                    argCnt++;
-                    AddNewTransition(new GcTransitionPointer((int)curOffs, argOffs, argCnt, Action.PUSH, _header.EbpFrame, false, false, false));
+                    argCnt = checked(argCnt + 1);
+                    AddNewTransition(new GcTransitionPointer((int)curOffs, argCnt - 1, argCnt, Action.PUSH, _header.EbpFrame, false, false, false));
                 }
 
                 continue;
@@ -232,13 +236,15 @@ public class GCArgTable
                         else
                         {
                             // "This pointer liveness encoding" (val & 0x80 == 0 && val & 0x0F == 0):
-                            // metadata for which callee-saved register holds the 'this' pointer
-                            // at the next call site. Native (gc_unwind_x86.inl ~line 970) does NOT
-                            // record a call entry here -- it only sets thisPtrReg. Adding a spurious
-                            // GcTransitionCall at the current curOffs would overwrite the real
-                            // call site's CallRegisters during EnumerateLiveSlots (since the
-                            // partial-EBP decoder may emit the this-ptr tag at the same curOffs
-                            // as a real call site), so we just consume the byte and continue.
+                            // metadata for the last known callee-saved register holding 'this'.
+                            RegMask thisRegister = ((val & 0x70) >> 4) switch
+                            {
+                                0x1 => RegMask.EDI,
+                                0x2 => RegMask.ESI,
+                                0x4 => RegMask.EBX,
+                                _ => throw new BadImageFormatException("Invalid this-pointer register encoding"),
+                            };
+                            AddNewTransition(new ThisPointerRegister((int)curOffs, thisRegister));
                             continue;
                         }
                     }
@@ -356,7 +362,11 @@ public class GCArgTable
             for (int i = 0; i < callPndTabCnt; i++)
             {
                 uint pndOffs = _target.GCDecodeUnsigned(ref offset);
-                transition.PtrArgs.Add(new GcTransitionCall.PtrArg(pndOffs, 0));
+                // The low two bits are flags, not part of the offset; only bit 0 (interior) is valid.
+                uint lowBits = pndOffs & 3u;
+                if (lowBits > 1)
+                    throw new BadImageFormatException($"Invalid X86 pending argument flags {lowBits}.");
+                transition.PtrArgs.Add(new GcTransitionCall.PtrArg(pndOffs & ~3u, lowBits));
             }
         }
         else
@@ -479,7 +489,7 @@ public class GCArgTable
                                 break;
 
                             case 0x04:
-                                AddNewTransition(new CalleeSavedRegister((int)curOffs, TwoBitEncodingToRegMask((byte)(val & 0x3))));
+                                AddNewTransition(new ThisPointerRegister((int)curOffs, TwoBitEncodingToRegMask((byte)(val & 0x3))));
                                 break;
 
                             case 0x08:

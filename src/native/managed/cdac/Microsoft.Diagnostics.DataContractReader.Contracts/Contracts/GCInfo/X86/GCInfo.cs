@@ -29,13 +29,17 @@ public enum RegMask
 
 public record X86GCInfo : IGCInfoDecoder
 {
-    private const uint MINIMUM_SUPPORTED_GCINFO_VERSION = 4;
+    // Versions 1 through 4 share the same x86 encoding. Versions before 4 only occur in ReadyToRun
+    // images, which the cDAC never decodes; ILCompiler.Reflection.ReadyToRun (R2RDump) shares this decoder.
+    private const uint MINIMUM_SUPPORTED_GCINFO_VERSION = 1;
     private const uint MAXIMUM_SUPPORTED_GCINFO_VERSION = 5;
 
     private readonly Target _target;
 
     private readonly TargetPointer _gcInfoAddress;
     private readonly uint _infoHdrSize;
+    private readonly uint _gcInfoVersion;
+    private readonly uint _stackSize;
 
     public uint RelativeOffset { get; set; }
     public uint MethodSize { get; set; }
@@ -89,6 +93,12 @@ public record X86GCInfo : IGCInfoDecoder
     private ImmutableArray<int> SortedTransitionOffsets => _sortedTransitionOffsets.Value;
     private readonly Lazy<ImmutableArray<int>> _sortedTransitionOffsets;
 
+    // Internal (rather than private) so ILCompiler.Reflection.ReadyToRun can display the table.
+    internal ImmutableArray<NoGCRegion> NoGCRegions => _noGCRegions.Value;
+    private readonly Lazy<ImmutableArray<NoGCRegion>> _noGCRegions;
+
+    internal readonly record struct NoGCRegion(uint Offset, uint Size);
+
     public X86GCInfo(Target target, TargetPointer gcInfoAddress, uint gcInfoVersion, uint relativeOffset = 0)
     {
         if (gcInfoVersion < MINIMUM_SUPPORTED_GCINFO_VERSION)
@@ -101,6 +111,7 @@ public record X86GCInfo : IGCInfoDecoder
         }
 
         _target = target;
+        _gcInfoVersion = gcInfoVersion;
 
         _gcInfoAddress = gcInfoAddress;
         TargetPointer offset = gcInfoAddress;
@@ -159,6 +170,7 @@ public record X86GCInfo : IGCInfoDecoder
 
         SavedRegsCountExclFP = savedRegsCount;
         SavedRegsMask = savedRegs;
+        _stackSize = RawStackSize + savedRegsCount * (uint)target.PointerSize;
         if (Header.EbpFrame || Header.DoubleAlign)
         {
             Debug.Assert(Header.EbpSaved);
@@ -179,6 +191,27 @@ public record X86GCInfo : IGCInfoDecoder
         // Sorted offsets walked by EnumerateLiveSlots / CalculatePushedArgSizeAt /
         // GetInterruptibleRanges. Cached once instead of re-sorting per call.
         _sortedTransitionOffsets = new(() => [.. Transitions.Keys.OrderBy(o => o)]);
+
+        // Lazily decode the explicit no-GC regions table (used by IsGcSafe).
+        _noGCRegions = new(DecodeNoGCRegions);
+    }
+
+    private ImmutableArray<NoGCRegion> DecodeNoGCRegions()
+    {
+        if (Header.NoGCRegionCount == 0)
+            return ImmutableArray<NoGCRegion>.Empty;
+
+        // The no-GC region table immediately follows the header. Each entry is two
+        // unsigned integers (region offset, region size).
+        TargetPointer ptr = _gcInfoAddress + _infoHdrSize;
+        ImmutableArray<NoGCRegion>.Builder builder = ImmutableArray.CreateBuilder<NoGCRegion>((int)Header.NoGCRegionCount);
+        for (int i = 0; i < Header.NoGCRegionCount; i++)
+        {
+            uint regionOffset = _target.GCDecodeUnsigned(ref ptr);
+            uint regionSize = _target.GCDecodeUnsigned(ref ptr);
+            builder.Add(new NoGCRegion(regionOffset, regionSize));
+        }
+        return builder.MoveToImmutable();
     }
 
     private ImmutableDictionary<int, List<BaseGcTransition>> DecodeTransitions()
@@ -268,9 +301,8 @@ public record X86GCInfo : IGCInfoDecoder
                         break;
                     case IPtrMask:
                     case GcTransitionCall:
-                    case CalleeSavedRegister:
-                        // Callee-saved register tags (e.g. partial-interrupt ESP-frame
-                        // "Reg is saved" markers) don't affect outgoing-argument depth.
+                    case ThisPointerRegister:
+                        // This-pointer register metadata doesn't affect outgoing-argument depth.
                         break;
                     default:
                         throw new InvalidOperationException("Unsupported gc transition type");
@@ -324,6 +356,7 @@ public record X86GCInfo : IGCInfoDecoder
 
             uint lowBits = OFFSET_MASK & (uint)stkOffs;
             stkOffs = (int)((uint)stkOffs & ~OFFSET_MASK);
+            int argumentBaseOffset = stkOffs;
 
             bool isEbpRelative = Header.EbpFrame;
             if (Header.DoubleAlign &&
@@ -334,7 +367,7 @@ public record X86GCInfo : IGCInfoDecoder
                 stkOffs -= (int)(_target.PointerSize * (Header.FrameSize + calleeSavedRegsCount));
             }
 
-            builder.Add(new UntrackedSlot(stkOffs, isEbpRelative, lowBits));
+            builder.Add(new UntrackedSlot(stkOffs, isEbpRelative, lowBits, argumentBaseOffset));
         }
 
         return builder.MoveToImmutable();
@@ -421,26 +454,149 @@ public record X86GCInfo : IGCInfoDecoder
 
     uint IGCInfoDecoder.GetCodeLength() => MethodSize;
 
-    uint IGCInfoDecoder.GetStackBaseRegister()
+    private const ulong SHADOW_SP_BITS = 0x3;
+    private const uint INVALID_SYNC_OFFSET = 0;
+
+    bool IGCInfoDecoder.TryGetGenericContextStorage(GenericContextLoc contextKind, uint instructionOffset, out GenericContextStorage storage)
     {
-        // x86 ModRM register encoding: ESP = 4, EBP = 5. EBP is the stack base for
-        // EBP-frames and double-aligned frames; otherwise stack base is ESP.
-        const uint REG_ESP = 4;
-        const uint REG_EBP = 5;
-        return (Header.EbpFrame || Header.DoubleAlign) ? REG_EBP : REG_ESP;
+        storage = default;
+
+        // Native EECodeManager::GetInstance and GetParamTypeArg reject prolog and epilog offsets
+        // because the frame and transition state are not accurate there.
+        if (IsCodeOffsetInProlog(instructionOffset) || IsCodeOffsetInEpilog(instructionOffset))
+            return false;
+
+        if (contextKind is GenericContextLoc.InstArgMethodDesc or GenericContextLoc.InstArgMethodTable)
+        {
+            // Native GetParamTypeArg uses EBP minus GetParamTypeArgOffset.
+            if (!Header.GenericsContext || !Header.EbpFrame)
+                return false;
+
+            uint position = SavedRegsCountExclFP
+                          + (Header.SyncStartOffset != INVALID_SYNC_OFFSET ? 1u : 0u)
+                          + (Header.LocalAlloc ? 1u : 0u)
+                          + 1u;
+
+            storage = new GenericContextStorage(
+                GenericContextStorageKind.RegisterRelative,
+                registerName: "ebp",
+                offset: -(int)(position * (uint)_target.PointerSize));
+            return true;
+        }
+
+        if (contextKind != GenericContextLoc.ThisPtr)
+            return false;
+
+        if (TryGetThisPointerRegister(instructionOffset, out uint registerNumber))
+        {
+            storage = new GenericContextStorage(
+                GenericContextStorageKind.Register,
+                registerNumber,
+                offset: 0);
+            return true;
+        }
+
+        // Native falls back to the first untracked slot when no register currently describes
+        // 'this'. The first entry is the cached generic-context object.
+        if (!Header.GenericsContext || UntrackedSlots.IsEmpty)
+            return false;
+
+        int argumentBaseOffset = UntrackedSlots[0].ArgumentBaseOffset;
+        if (Header.EbpFrame)
+        {
+            storage = new GenericContextStorage(
+                GenericContextStorageKind.RegisterRelative,
+                registerName: "ebp",
+                argumentBaseOffset);
+        }
+        else
+        {
+            storage = new GenericContextStorage(
+                GenericContextStorageKind.StackPointerRelative,
+                registerNumber: 0,
+                checked((int)CalculatePushedArgSizeAt(instructionOffset) + argumentBaseOffset));
+        }
+
+        return true;
     }
 
-    uint IGCInfoDecoder.GetSizeOfStackParameterArea()
+    private bool TryGetThisPointerRegister(uint instructionOffset, out uint registerNumber)
     {
-        // x86 GC info does not encode a separate outgoing-argument scratch area; the
-        // per-offset transitions report pushed argument pointers directly at each offset.
-        // Returning 0 disables the GcScanner's scratch-area filter on x86, which is the
-        // correct behaviour: the live state at a given offset (call site or fully-interruptible
-        // point) already excludes any args that have been popped by the time we resume there.
-        return 0;
+        RegMask thisRegister = RegMask.NONE;
+
+        foreach (int offset in SortedTransitionOffsets)
+        {
+            if (Header.Interruptible ? offset > instructionOffset : offset >= instructionOffset)
+                break;
+
+            foreach (BaseGcTransition transition in Transitions[offset])
+            {
+                if (Header.Interruptible && transition is GcTransitionRegister registerTransition)
+                {
+                    if (registerTransition.IsLive == Action.LIVE && registerTransition.IsThis)
+                    {
+                        thisRegister = registerTransition.Register;
+                    }
+                    else if (registerTransition.IsLive == Action.DEAD && registerTransition.Register == thisRegister)
+                    {
+                        thisRegister = RegMask.NONE;
+                    }
+                }
+                else if (transition is ThisPointerRegister thisPointerTransition)
+                {
+                    thisRegister = thisPointerTransition.Register;
+                }
+            }
+        }
+
+        if (thisRegister == RegMask.NONE)
+        {
+            registerNumber = 0;
+            return false;
+        }
+
+        registerNumber = RegMaskToRegisterNumber(thisRegister);
+        return true;
     }
 
-    uint IGCInfoDecoder.GetCalleePoppedArgumentsSize()
+    // See https://github.com/dotnet/runtime/blob/5ad8ae4df419c33fed516bebe59231b21127bc5d/src/coreclr/vm/stackwalk.cpp#L145
+    public TargetPointer GetAmbientSP(uint codeOffset, TargetPointer fp, TargetPointer sp)
+    {
+        if (IsCodeOffsetInProlog(codeOffset) || IsCodeOffsetInEpilog(codeOffset))
+            return TargetPointer.Null;
+
+        if (Header.Handlers)
+            return new TargetPointer(GetOutermostBaseFP(fp).Value & ~SHADOW_SP_BITS);
+
+        if (Header.EbpFrame)
+            return GetOutermostBaseFP(fp);
+
+        return new TargetPointer(sp.Value + CalculatePushedArgSizeAt(codeOffset));
+    }
+
+    private TargetPointer GetOutermostBaseFP(TargetPointer ebp)
+    {
+        if (Header.LocalAlloc)
+        {
+            TargetPointer pLocalloc = new(ebp.Value - GetLocallocSPOffset());
+            return _target.ReadPointer(pLocalloc);
+        }
+
+        return new TargetPointer(ebp.Value - _stackSize + (uint)sizeof(int));
+    }
+
+    private ulong GetLocallocSPOffset()
+    {
+        Debug.Assert(Header.LocalAlloc && Header.EbpFrame);
+        uint position = SavedRegsCountExclFP
+                        + (Header.SyncStartOffset != INVALID_SYNC_OFFSET ? 1u : 0u)
+                        + 1u;
+        return position * (uint)_target.PointerSize;
+    }
+
+    uint IGCInfoDecoder.GetCalleePoppedArgumentsSize() => GetCalleePoppedArgumentsSize();
+
+    private uint GetCalleePoppedArgumentsSize()
     {
         // Mirrors native ::GetStackParameterSize(hdrInfo) in gc_unwind_x86.inl: varargs are
         // caller-popped (return 0); other methods report the argument size from the GC info
@@ -483,6 +639,28 @@ public record X86GCInfo : IGCInfoDecoder
             }
             if (cursor < methodSize)
                 ranges.Add(new InterruptibleRange(cursor, methodSize));
+            foreach (NoGCRegion region in NoGCRegions)
+            {
+                uint end = checked(region.Offset + region.Size);
+                if (end > methodSize)
+                    throw new BadImageFormatException($"X86 no-GC region [{region.Offset},{end}) exceeds code size {methodSize}.");
+                if (region.Size == 0)
+                    continue;
+                List<InterruptibleRange> remaining = [];
+                foreach (InterruptibleRange range in ranges)
+                {
+                    if (end <= range.StartOffset || region.Offset >= range.EndOffset)
+                    {
+                        remaining.Add(range);
+                        continue;
+                    }
+                    if (region.Offset > range.StartOffset)
+                        remaining.Add(new InterruptibleRange(range.StartOffset, region.Offset));
+                    if (end < range.EndOffset)
+                        remaining.Add(new InterruptibleRange(end, range.EndOffset));
+                }
+                ranges = remaining;
+            }
             return ranges;
         }
 
@@ -503,6 +681,31 @@ public record X86GCInfo : IGCInfoDecoder
             }
         }
         return callRanges;
+    }
+
+    bool IGCInfoDecoder.IsGcSafe(uint instructionOffset)
+    {
+        // Mirrors native EECodeManager::IsGcSafe for x86 (hdrInfo): there is no safe point
+        // table, so GC-safeness is a single interruptibility check.
+        if (IsCodeOffsetInProlog(instructionOffset) || IsCodeOffsetInEpilog(instructionOffset))
+            return false;
+
+        if (!Header.Interruptible)
+            return false;
+
+        return !IsInNoGCRegion(instructionOffset);
+    }
+
+    private bool IsInNoGCRegion(uint codeOffset)
+    {
+        foreach (NoGCRegion region in NoGCRegions)
+        {
+            if (codeOffset < region.Offset)
+                return false;
+            if (codeOffset - region.Offset < region.Size)
+                return true;
+        }
+        return false;
     }
 
     IReadOnlyList<LiveSlot> IGCInfoDecoder.EnumerateLiveSlots(uint instructionOffset, GcSlotEnumerationOptions options)
@@ -585,10 +788,10 @@ public record X86GCInfo : IGCInfoDecoder
     /// <see cref="LiveSlot"/> per live register / pushed pointer.
     /// </summary>
     /// <remarks>
-    /// For fully-interruptible methods every transition strictly before
-    /// <paramref name="instructionOffset"/> contributes to the current state. For
-    /// partially-interruptible methods the JIT only emits transitions at call sites; the live
-    /// state at the queried offset is whatever the most-recent call-site transition described.
+    /// For fully-interruptible methods argument transitions include <paramref name="instructionOffset"/>.
+    /// Register transitions also include it on active frames; non-leaf frames use the pre-call
+    /// register state. For partially-interruptible methods register and argument roots come only
+    /// from a call record at the queried offset.
     /// Mirrors the byte-stream walks in scanArgRegTableI / scanArgRegTable (gc_unwind_x86.inl).
     /// </remarks>
     private void EnumerateTransitionLiveSlots(
@@ -601,11 +804,9 @@ public record X86GCInfo : IGCInfoDecoder
         RegMask liveRegs = RegMask.NONE;
         RegMask liveIptrRegs = RegMask.NONE;
 
-        // Pushed pointer args, keyed by push-index (depth at PUSH time, 0-indexed). Bit 0 is the
-        // first push (highest stack address). The SP-relative byte offset is computed at emit
-        // time once finalDepth is known: addr = ESP_call + (finalDepth - 1 - pushIndex) * 4
-        // (mirrors `pPendingArgFirst - i*sizeof(DWORD)` in EnumGcRefsX86). The translation must
-        // be deferred because subsequent pushes/pops change finalDepth.
+        // Pointer arguments are keyed by decoded slot index, including non-pointer slots in
+        // the indexing. Resolve locations after walking: ESP-relative offsets depend on final
+        // depth, while ordinary EBP frames use a stable frame-relative argument base.
         SortedDictionary<int, uint> pushedPtrs = new();
 
         // Total pushed pointer-size slots (incl. non-ptr args). Mirrors `argCnt` in scanArgRegTableI.
@@ -662,11 +863,11 @@ public record X86GCInfo : IGCInfoDecoder
                         activeCallSite = callT;
                         break;
                     case IPtrMask:
-                    case CalleeSavedRegister:
+                    case ThisPointerRegister:
                     case GcTransitionCall:
-                        // CalleeSavedRegister is informational. IPtrMask is reserved for future
-                        // interior-pointer-bitmap support. GcTransitionCall at offset !=
-                        // instructionOffset is also ignored.
+                        // Receiver records are informational. Interior masks have already been
+                        // applied to call records by the decoder; other call offsets do not
+                        // describe the state at instructionOffset.
                         break;
                     default:
                         throw new InvalidOperationException($"Unsupported x86 GC transition: {transition.GetType().Name}");
@@ -688,50 +889,46 @@ public record X86GCInfo : IGCInfoDecoder
             result.Add(new LiveSlot(IsRegister: true, RegisterNumber: RegMaskToRegisterNumber(r), SpOffset: 0, SpBase: 0, GcFlags: gcFlags));
         }
 
-        // Emit pushed pointer args as positive SP-relative offsets. Bit 0 (first push) ends up at
-        // the highest offset; the last push at offset 0.
         foreach (KeyValuePair<int, uint> pushed in pushedPtrs)
         {
-            int spOffset = (depthSlots - 1 - pushed.Key) * (int)_target.PointerSize;
-            result.Add(new LiveSlot(IsRegister: false, RegisterNumber: 0, SpOffset: spOffset, SpBase: spRelBase, GcFlags: pushed.Value));
+            result.Add(GetPushedPointerSlot(depthSlots, pushed.Key, pushed.Value, options.IsFunclet));
         }
 
         // Partially-interruptible call site: emit its register set and pointer args directly.
         if (activeCallSite is not null)
+            AddCallSiteSlots(activeCallSite, result, spRelBase);
+    }
+
+    private static void AddCallSiteSlots(GcTransitionCall callSite, List<LiveSlot> result, uint spRelBase)
+    {
+        foreach (GcTransitionCall.CallRegister cr in callSite.CallRegisters)
         {
-            foreach (GcTransitionCall.CallRegister cr in activeCallSite.CallRegisters)
+            uint gcFlags = cr.IsByRef ? 0x1u : 0u;
+            result.Add(new LiveSlot(IsRegister: true, RegisterNumber: RegMaskToRegisterNumber(cr.Register), SpOffset: 0, SpBase: 0, GcFlags: gcFlags));
+        }
+        if (callSite.PtrArgs.Count > 0)
+        {
+            foreach (GcTransitionCall.PtrArg pa in callSite.PtrArgs)
             {
-                uint gcFlags = cr.IsByRef ? 0x1u : 0u;
-                result.Add(new LiveSlot(IsRegister: true, RegisterNumber: RegMaskToRegisterNumber(cr.Register), SpOffset: 0, SpBase: 0, GcFlags: gcFlags));
+                uint gcFlags = pa.LowBit != 0 ? 0x1u : 0u;
+                result.Add(new LiveSlot(IsRegister: false, RegisterNumber: 0, SpOffset: checked((int)pa.StackOffset), SpBase: spRelBase, GcFlags: gcFlags));
             }
-            if (activeCallSite.PtrArgs.Count > 0)
+        }
+        else if (callSite.ArgMask != 0)
+        {
+            uint argMask = callSite.ArgMask;
+            uint iargMask = callSite.IArgs;
+            int i = 0;
+            while (argMask != 0)
             {
-                // Huge encoding (0xFB): explicit per-pointer stack offsets.
-                foreach (GcTransitionCall.PtrArg pa in activeCallSite.PtrArgs)
+                if ((argMask & 1) != 0)
                 {
-                    uint gcFlags = pa.LowBit != 0 ? 0x1u : 0u;
-                    result.Add(new LiveSlot(IsRegister: false, RegisterNumber: 0, SpOffset: (int)pa.StackOffset, SpBase: spRelBase, GcFlags: gcFlags));
+                    uint gcFlags = (iargMask & 1) != 0 ? 0x1u : 0u;
+                    result.Add(new LiveSlot(IsRegister: false, RegisterNumber: 0, SpOffset: i * sizeof(int), SpBase: spRelBase, GcFlags: gcFlags));
                 }
-            }
-            else if (activeCallSite.ArgMask != 0)
-            {
-                // Tiny / small / medium / large encodings: argMask is a bitmap where bit i
-                // represents a live pointer at ESP + i*sizeof(DWORD). Mirrors the bitmap loop
-                // in scanArgRegTable (gc_unwind_x86.inl).
-                uint argMask = activeCallSite.ArgMask;
-                uint iargMask = activeCallSite.IArgs;
-                int i = 0;
-                while (argMask != 0)
-                {
-                    if ((argMask & 1) != 0)
-                    {
-                        uint gcFlags = (iargMask & 1) != 0 ? 0x1u : 0u;
-                        result.Add(new LiveSlot(IsRegister: false, RegisterNumber: 0, SpOffset: i * (int)_target.PointerSize, SpBase: spRelBase, GcFlags: gcFlags));
-                    }
-                    argMask >>= 1;
-                    iargMask >>= 1;
-                    i++;
-                }
+                argMask >>= 1;
+                iargMask >>= 1;
+                i++;
             }
         }
     }
@@ -793,10 +990,11 @@ public record X86GCInfo : IGCInfoDecoder
                 // Non-ptr arg pushes (GetTransitionsFullyInterruptible 0xB0..0xB7) advance depth
                 // only; pointer pushes also record into pushedPtrs.
                 if (ptrT.IsPtr)
-                    pushedPtrs[depthSlots] = ptrT.Iptr ? 0x1u : 0u;
-                depthSlots++;
+                    pushedPtrs[checked((int)ptrT.ArgOffset)] = ptrT.Iptr ? 0x1u : 0u;
+                depthSlots = checked((int)ptrT.ArgCount);
                 break;
             case Action.POP:
+                // Fully interruptible pops count all stack entries, including non-pointers.
                 for (uint i = 0; i < ptrT.ArgOffset && depthSlots > 0; i++)
                 {
                     depthSlots--;
@@ -804,10 +1002,21 @@ public record X86GCInfo : IGCInfoDecoder
                 }
                 break;
             case Action.KILL:
-                pushedPtrs.Clear();
-                depthSlots = 0;
+                // A kill invalidates the highest pointer arguments, but does not pop ESP.
+                if (ptrT.ArgOffset > pushedPtrs.Count)
+                    throw new BadImageFormatException($"X86 kill count {ptrT.ArgOffset} exceeds live pointer count {pushedPtrs.Count}.");
+                foreach (int index in pushedPtrs.Keys.Reverse().Take(checked((int)ptrT.ArgOffset)).ToArray())
+                    pushedPtrs.Remove(index);
                 break;
         }
+    }
+
+    private LiveSlot GetPushedPointerSlot(int depthSlots, int pushIndex, uint flags, bool isFunclet)
+    {
+        // Funclet EBP points to the parent's locals, not the funclet's pushed arguments.
+        if (Header.EbpFrame && !Header.LocalAlloc && !isFunclet)
+            return new LiveSlot(false, 0, checked(-(int)_stackSize - pushIndex * sizeof(int)), 2, flags);
+        return new LiveSlot(false, 0, checked((depthSlots - 1 - pushIndex) * sizeof(int)), 1, flags);
     }
 
     private static IEnumerable<RegMask> EnumerateSingleRegs()
@@ -821,6 +1030,251 @@ public record X86GCInfo : IGCInfoDecoder
         yield return RegMask.EDI;
         // ESP is intentionally excluded -- it's never a live GC ref holder.
     }
+
+    GCInfoHeader IGCInfoDecoder.GetHeader()
+    {
+        // x86 GCInfo tracks whether a generics context exists and its kind,
+        // but does not encode the stack slot offset in the header.
+        GenericsContextKind genericsKind = Header.GenericsContext
+            ? (Header.GenericsContextIsMethodDesc ? GenericsContextKind.MethodDesc : GenericsContextKind.MethodHandle)
+            : GenericsContextKind.None;
+
+        SpecialSlot? gsCookie = null;
+        if (Header.GsCookieOffset != 0)
+        {
+            int offset = checked((int)Header.GsCookieOffset);
+            if (Header.DoubleAlign)
+            {
+                gsCookie = new SpecialSlot(offset, SpecialSlotBase.InitialStackPointer);
+            }
+            else
+            {
+                int callerSpOffset = Header.EbpFrame
+                    ? checked(-offset - 2 * sizeof(int))
+                    : checked(offset - (int)_stackSize - sizeof(int));
+                gsCookie = new SpecialSlot(checked(callerSpOffset - (int)GetCalleePoppedArgumentsSize()));
+            }
+        }
+
+        return new GCInfoHeader(
+            Version: _gcInfoVersion,
+            CodeSize: MethodSize,
+            PrologSize: Header.PrologSize,
+            StackBaseRegister: RegMaskToRegisterNumber((Header.EbpFrame || Header.DoubleAlign) ? RegMask.EBP : RegMask.ESP),
+            SizeOfStackParameterArea: 0, // x86 doesn't encode an outgoing scratch area
+            IsVarArg: Header.VarArgs,
+            WantsReportOnlyLeaf: true,
+            HasTailCalls: false,
+            GSCookie: gsCookie,
+            GSCookieValidRangeStart: gsCookie.HasValue ? (uint)Header.PrologSize : 0,
+            GSCookieValidRangeEnd: gsCookie.HasValue ? MethodSize : 0,
+            PSPSym: null,
+            GenericsInstContext: null,
+            GenericsInstContextKind: genericsKind);
+    }
+
+    IReadOnlyList<uint> IGCInfoDecoder.GetSafePoints()
+    {
+        if (Header.Interruptible)
+            return [];
+
+        List<uint> safePoints = [];
+        foreach (int offset in SortedTransitionOffsets)
+        {
+            if ((uint)offset < Header.PrologSize)
+                continue;
+            foreach (BaseGcTransition transition in Transitions[offset])
+            {
+                if (transition is GcTransitionCall)
+                {
+                    safePoints.Add((uint)offset);
+                    break;
+                }
+            }
+        }
+        return safePoints;
+    }
+
+    IReadOnlyList<GCSlotLifetime> IGCInfoDecoder.GetSlotLifetimes()
+    {
+        List<GCSlotLifetime> lifetimes = [];
+        SortedSet<uint> boundaries = [0, MethodSize];
+        foreach (int offset in SortedTransitionOffsets)
+        {
+            // Fully interruptible epilogs can close register lifetimes at the method end.
+            if (offset < 0 || (uint)offset > MethodSize || ((uint)offset == MethodSize && !Header.Interruptible))
+                throw new BadImageFormatException($"X86 GC transition offset {offset} is outside code size {MethodSize}.");
+            boundaries.Add((uint)offset);
+            // Call roots describe only the call offset, not the interval until the next transition.
+            if (!Header.Interruptible)
+                boundaries.Add((uint)offset + 1);
+        }
+        foreach (VarPtrLifetime local in VarPtrLifetimes)
+        {
+            if (local.BeginOffset > local.EndOffset || local.EndOffset > MethodSize)
+                throw new BadImageFormatException($"X86 local lifetime [{local.BeginOffset},{local.EndOffset}) exceeds code size {MethodSize}.");
+            boundaries.Add(local.BeginOffset);
+            boundaries.Add(local.EndOffset);
+        }
+
+        // A slot's identity includes its current location and qualifiers. Coalesce only
+        // adjacent identical states, so ESP movement splits locations without losing flags.
+        Dictionary<LiveSlot, uint> active = [];
+        RegMask liveRegs = RegMask.NONE;
+        RegMask interiorRegs = RegMask.NONE;
+        int depthSlots = 0;
+        SortedDictionary<int, uint> pushedPtrs = [];
+        foreach (uint offset in boundaries)
+        {
+            GcTransitionCall? callSite = null;
+            if (Transitions.TryGetValue((int)offset, out List<BaseGcTransition>? transitions))
+            {
+                foreach (BaseGcTransition transition in transitions)
+                {
+                    switch (transition)
+                    {
+                        case GcTransitionRegister reg:
+                            ApplyRegisterTransition(reg, ref liveRegs, ref interiorRegs, ref depthSlots, pushedPtrs);
+                            break;
+                        case GcTransitionPointer ptr:
+                            ApplyPointerTransition(ptr, ref depthSlots, pushedPtrs);
+                            break;
+                        case StackDepthTransition stack:
+                            depthSlots = Math.Max(0, checked(depthSlots + stack.StackDepthChange));
+                            break;
+                        case GcTransitionCall call:
+                            callSite = call;
+                            break;
+                        case ThisPointerRegister:
+                        case IPtrMask:
+                            break;
+                        default:
+                            throw new BadImageFormatException($"Unsupported X86 transition {transition.GetType().Name}.");
+                    }
+                }
+            }
+
+            List<LiveSlot> state = [];
+            if (offset < MethodSize)
+            {
+                int espBias = Header.EbpFrame ? 0 : checked(depthSlots * sizeof(int));
+                foreach (UntrackedSlot local in UntrackedSlots)
+                {
+                    state.Add(new LiveSlot(false, 0,
+                        checked(local.StackOffset + (local.IsEbpRelative ? 0 : espBias)),
+                        local.IsEbpRelative ? 2u : 1u, local.LowBits | 4u));
+                }
+                foreach (VarPtrLifetime local in VarPtrLifetimes)
+                {
+                    if (offset >= local.BeginOffset && offset < local.EndOffset)
+                        state.Add(new LiveSlot(false, 0, checked(local.StackOffset + espBias),
+                            Header.EbpFrame ? 2u : 1u, local.LowBits));
+                }
+                if (Header.Interruptible)
+                {
+                    foreach (RegMask reg in EnumerateSingleRegs())
+                    {
+                        if ((liveRegs & reg) != 0)
+                            state.Add(new LiveSlot(true, RegMaskToRegNum(reg), 0, 0,
+                                (interiorRegs & reg) != 0 ? 1u : 0u));
+                    }
+                    foreach ((int index, uint flags) in pushedPtrs)
+                        state.Add(GetPushedPointerSlot(depthSlots, index, flags, isFunclet: false));
+                }
+                else if (callSite is not null && offset >= Header.PrologSize)
+                {
+                    AddCallSiteSlots(callSite, state, 1);
+                }
+            }
+
+            HashSet<LiveSlot> current = new(state);
+            foreach ((LiveSlot slot, uint begin) in active.ToArray())
+            {
+                if (!current.Contains(slot))
+                {
+                    lifetimes.Add(new GCSlotLifetime(slot.IsRegister, slot.RegisterNumber, slot.SpOffset,
+                        slot.SpBase, slot.GcFlags, begin, offset));
+                    active.Remove(slot);
+                }
+            }
+            foreach (LiveSlot slot in current)
+                active.TryAdd(slot, offset);
+        }
+
+        return lifetimes;
+    }
+
+    public X86GCInfoHeader GetX86Header()
+    {
+        uint flags = (Header.EpilogAtEnd ? 1u : 0u)
+            | (Header.EbpFrame ? 2u : 0u) | (Header.Interruptible ? 4u : 0u)
+            | (Header.DoubleAlign ? 8u : 0u) | (Header.Security ? 16u : 0u)
+            | (Header.Handlers ? 32u : 0u) | (Header.LocalAlloc ? 64u : 0u)
+            | (Header.EditAndContinue ? 128u : 0u) | (Header.ProfCallbacks ? 256u : 0u)
+            | (Header.IsAsync ? 512u : 0u) | (Header.HasArgTabOffset ? 1024u : 0u);
+        return new X86GCInfoHeader(Header.EpilogSize, Header.EpilogCount, (uint)SavedRegsMask, flags,
+            Header.ArgCount * (uint)sizeof(int), Header.FrameSize * (uint)sizeof(int),
+            Header.UntrackedCount, Header.VarPtrTableSize, Header.SyncStartOffset, Header.SyndEndOffset,
+            Header.NoGCRegionCount, Header.ArgTabOffset, (uint)Header.ReturnKind, Header.RevPInvokeOffset);
+    }
+
+    public IReadOnlyList<X86GCTransition> GetX86Transitions()
+    {
+        List<X86GCTransition> result = [];
+        foreach (int offset in SortedTransitionOffsets)
+        {
+            foreach (BaseGcTransition transition in Transitions[offset])
+            {
+                X86GCTransition info = transition switch
+                {
+                    GcTransitionRegister reg => new((uint)offset, TransitionKind(reg.IsLive),
+                        checked((reg.IsLive == Action.PUSH ? reg.PushCountOrPopSize
+                            : reg.IsLive == Action.POP ? -reg.PushCountOrPopSize : 0) * sizeof(int)),
+                        RegMaskToRegNum(reg.Register), 0, checked((uint)reg.PushCountOrPopSize),
+                        (reg.Iptr ? 1u : 0u) | (reg.IsThis ? 4u : 0u)),
+                    GcTransitionPointer ptr => new((uint)offset, TransitionKind(ptr.Act),
+                        Header.EbpFrame ? 0 : ptr.Act == Action.PUSH ? sizeof(int)
+                            : ptr.Act == Action.POP ? -checked((int)ptr.ArgOffset * sizeof(int)) : 0,
+                        uint.MaxValue, ptr.ArgOffset, ptr.ArgCount,
+                        (ptr.Iptr ? 1u : 0u) | (ptr.IsPtr ? 2u : 0u) | (ptr.IsThis ? 4u : 0u)),
+                    StackDepthTransition stack => new((uint)offset, X86GCTransitionKind.StackDepth,
+                        checked(stack.StackDepthChange * sizeof(int)), uint.MaxValue, 0, 0, 0),
+                    ThisPointerRegister receiver => new((uint)offset, X86GCTransitionKind.ThisRegister,
+                        0, RegMaskToRegNum(receiver.Register), 0, 0, 4),
+                    IPtrMask mask => new((uint)offset, X86GCTransitionKind.InteriorMask,
+                        0, uint.MaxValue, mask.IMask, 0, 0),
+                    GcTransitionCall call => new((uint)offset, X86GCTransitionKind.Call,
+                        0, uint.MaxValue, call.ArgMask, call.IArgs, 0),
+                    _ => throw new BadImageFormatException($"Unsupported X86 transition {transition.GetType().Name}."),
+                };
+                result.Add(info);
+            }
+        }
+        return result;
+    }
+
+    private static X86GCTransitionKind TransitionKind(Action action) => action switch
+    {
+        Action.LIVE => X86GCTransitionKind.RegisterLive,
+        Action.DEAD => X86GCTransitionKind.RegisterDead,
+        Action.PUSH => X86GCTransitionKind.Push,
+        Action.POP => X86GCTransitionKind.Pop,
+        Action.KILL => X86GCTransitionKind.Kill,
+        _ => throw new BadImageFormatException($"Unsupported X86 transition action {action}."),
+    };
+
+    private static uint RegMaskToRegNum(RegMask reg) => reg switch
+    {
+        RegMask.EAX => 0,
+        RegMask.ECX => 1,
+        RegMask.EDX => 2,
+        RegMask.EBX => 3,
+        RegMask.ESP => 4,
+        RegMask.EBP => 5,
+        RegMask.ESI => 6,
+        RegMask.EDI => 7,
+        _ => 0,
+    };
 }
 
 /// <summary>
@@ -830,7 +1284,8 @@ public record X86GCInfo : IGCInfoDecoder
 /// <param name="StackOffset">Frame-relative byte offset of the slot.</param>
 /// <param name="IsEbpRelative">True if <see cref="StackOffset"/> is EBP-relative; false if ESP-relative.</param>
 /// <param name="LowBits">Raw flag bits from the encoded offset (0x1 = byref/interior, 0x2 = pinned).</param>
-internal readonly record struct UntrackedSlot(int StackOffset, bool IsEbpRelative, uint LowBits);
+/// <param name="ArgumentBaseOffset">Byte offset from native EnumGcRefsX86's argument base before double-align adjustment.</param>
+internal readonly record struct UntrackedSlot(int StackOffset, bool IsEbpRelative, uint LowBits, int ArgumentBaseOffset);
 
 /// <summary>
 /// A tracked GC frame variable with a per-offset lifetime range (entry of the

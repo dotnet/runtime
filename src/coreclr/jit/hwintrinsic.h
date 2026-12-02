@@ -69,7 +69,7 @@ enum HWIntrinsicCategory : uint8_t
     // - have to be addressed specially
     HW_Category_Special
 };
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 enum HWIntrinsicCategory : uint8_t
 {
     // Operations which operate on one or more SIMD values
@@ -260,11 +260,12 @@ enum HWIntrinsicFlag : uint64_t
     // operations into mask operations when the intrinsic is operating on mask vectors (mainly bitwise operations).
     HW_Flag_HasAllMaskVariant = 0x4000000,
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // The intrinsic supports some sort of containment analysis
     HW_Flag_SupportsContainment   = 0x400,
     HW_Flag_ReturnsPerElementMask = 0x800,
-    // TODO-WASM: Add WASM-specific flags as needed.
+    // The intrinsic has a required immediate operand
+    HW_Flag_HasImmediateOperand = 0x1000,
 #else
 #error Unsupported platform
 #endif
@@ -560,13 +561,14 @@ struct HWIntrinsicInfo
 
     static const HWIntrinsicInfo& lookup(NamedIntrinsic id);
 
-    static NamedIntrinsic lookupId(Compiler*         comp,
-                                   CORINFO_SIG_INFO* sig,
-                                   const char*       className,
-                                   const char*       methodName,
-                                   const char*       innerEnclosingClassName,
-                                   const char*       outerEnclosingClassName,
-                                   bool              isXplatIntrinsic);
+    static NamedIntrinsic lookupId(CORINFO_SIG_INFO* sig, CORINFO_InstructionSet isa, const char* methodName);
+
+    static CORINFO_InstructionSet lookupVectorIsa(uint32_t size);
+
+    static NamedIntrinsic resolveId(Compiler*              comp,
+                                    NamedIntrinsic         id,
+                                    CORINFO_InstructionSet isa,
+                                    bool                   isXplatIntrinsic);
 
     static unsigned lookupSimdSize(Compiler* comp, NamedIntrinsic id, CORINFO_SIG_INFO* sig);
 
@@ -575,8 +577,8 @@ struct HWIntrinsicInfo
 #elif defined(TARGET_ARM64)
     static void lookupImmBounds(
         NamedIntrinsic intrinsic, int simdSize, var_types baseType, int immNumber, int* lowerBound, int* upperBound);
-#elif defined(TARGET_WASM)
-    static int lookupImmUpperBound(NamedIntrinsic intrinsic, var_types baseType);
+#elif defined(TARGET_WASMARCH)
+    static int lookupImmUpperBound(NamedIntrinsic intrinsic, unsigned int simdSize, var_types baseType);
 #else
 #error Unsupported platform
 #endif
@@ -719,7 +721,7 @@ struct HWIntrinsicInfo
         HWIntrinsicFlag flags = lookupFlags(id);
 #if defined(TARGET_XARCH)
         return (flags & HW_Flag_MaybeCommutative) != 0;
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         return false;
 #else
 #error Unsupported platform
@@ -737,7 +739,7 @@ struct HWIntrinsicInfo
         HWIntrinsicFlag flags = lookupFlags(id);
 #if defined(TARGET_XARCH)
         return (flags & HW_Flag_NoContainment) == 0;
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         return (flags & HW_Flag_SupportsContainment) != 0;
 #else
 #error Unsupported platform
@@ -747,7 +749,7 @@ struct HWIntrinsicInfo
     static bool ReturnsPerElementMask(NamedIntrinsic id)
     {
         HWIntrinsicFlag flags = lookupFlags(id);
-#if defined(TARGET_XARCH) || defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_XARCH) || defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         return (flags & HW_Flag_ReturnsPerElementMask) != 0;
 #else
 #error Unsupported platform
@@ -857,7 +859,7 @@ struct HWIntrinsicInfo
         return (flags & HW_Flag_NoRMWSemantics) == 0;
 #elif defined(TARGET_ARM64)
         return (flags & HW_Flag_HasRMWSemantics) != 0;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         // WASM doesn't have Read/Modify/Write semantics
         return false;
 #else
@@ -979,100 +981,35 @@ struct HWIntrinsicInfo
 
     static bool IsVectorCreate(NamedIntrinsic id)
     {
-        switch (id)
-        {
-#if defined(TARGET_ARM64)
-            case NI_Vector64_Create:
-#endif // TARGET_ARM64
-            case NI_Vector128_Create:
-#if defined(TARGET_XARCH)
-            case NI_Vector256_Create:
-            case NI_Vector512_Create:
-#endif // TARGET_XARCH
-                return true;
-            default:
-                return false;
-        }
+        return id == NI_Vector_Create;
     }
 
     static bool IsVectorCreateScalar(NamedIntrinsic id)
     {
-        switch (id)
-        {
-#if defined(TARGET_ARM64)
-            case NI_Vector64_CreateScalar:
-#endif // TARGET_ARM64
-            case NI_Vector128_CreateScalar:
-#if defined(TARGET_XARCH)
-            case NI_Vector256_CreateScalar:
-            case NI_Vector512_CreateScalar:
-#endif // TARGET_XARCH
-                return true;
-            default:
-                return false;
-        }
+        return id == NI_Vector_CreateScalar;
     }
 
     static bool IsVectorCreateScalarUnsafe(NamedIntrinsic id)
     {
-        switch (id)
-        {
-#if defined(TARGET_ARM64)
-            case NI_Vector64_CreateScalarUnsafe:
-#endif // TARGET_ARM64
-            case NI_Vector128_CreateScalarUnsafe:
-#if defined(TARGET_XARCH)
-            case NI_Vector256_CreateScalarUnsafe:
-            case NI_Vector512_CreateScalarUnsafe:
-#endif // TARGET_XARCH
-                return true;
-            default:
-                return false;
-        }
+        return id == NI_Vector_CreateScalarUnsafe;
     }
 
     static bool IsVectorGetElement(NamedIntrinsic id)
     {
-        switch (id)
-        {
-#if defined(TARGET_ARM64)
-            case NI_Vector64_GetElement:
-#endif // TARGET_ARM64
-            case NI_Vector128_GetElement:
-#if defined(TARGET_XARCH)
-            case NI_Vector256_GetElement:
-            case NI_Vector512_GetElement:
-#endif // TARGET_XARCH
-                return true;
-            default:
-                return false;
-        }
+        return id == NI_Vector_GetElement;
     }
 
     static bool IsVectorToScalar(NamedIntrinsic id)
     {
-        switch (id)
-        {
-#if defined(TARGET_ARM64)
-            case NI_Vector64_ToScalar:
-#endif // TARGET_ARM64
-            case NI_Vector128_ToScalar:
-#if defined(TARGET_XARCH)
-            case NI_Vector256_ToScalar:
-            case NI_Vector512_ToScalar:
-#endif // TARGET_XARCH
-                return true;
-            default:
-                return false;
-        }
+        return id == NI_Vector_ToScalar;
     }
 
     static bool HasImmediateOperand(NamedIntrinsic id)
     {
-#if defined(TARGET_ARM64)
+#if defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         const HWIntrinsicFlag flags = lookupFlags(id);
         return ((flags & HW_Flag_HasImmediateOperand) != 0);
-#elif defined(TARGET_XARCH) || defined(TARGET_WASM)
+#elif defined(TARGET_XARCH)
         return lookupCategory(id) == HW_Category_IMM;
 #else
         return false;
@@ -1248,6 +1185,20 @@ struct HWIntrinsicInfo
     }
 #endif // FEATURE_MASKED_HW_INTRINSICS
 
+    // IsSveConditionalSelect: Is this intrinsic a ConditionalSelect intrinsic?
+    //
+    // Arguments:
+    //     id       -- Intrinsic ID to test
+    //
+    // Return value:
+    //     Returns true if the ID is either of the vector or mask variant of
+    //     ConditionalSelect.
+    //
+    static bool IsSveConditionalSelect(NamedIntrinsic id)
+    {
+        return (id == NI_Sve_ConditionalSelect) || (id == NI_Sve_ConditionalSelect_Predicates);
+    }
+
 #endif // TARGET_ARM64
 
     static bool HasSpecialSideEffect(NamedIntrinsic id)
@@ -1357,7 +1308,51 @@ struct HWIntrinsicInfo
             }
         }
     }
-#endif // TARGET_ARM64
+#elif defined(TARGET_WASMARCH)
+    //------------------------------------------------------------------------------------------------
+    // GetImmOpPositions: Get the positions of the immediate operands in the signature of an intrinsic
+    // with an immediate.
+    //
+    // Arguments:
+    //   id - The intrinsic ID
+    //   imm1Pos - The position of the first immediate operand
+    //   imm2Pos - The position of the second immediate operand
+    //
+    // Notes:
+    //   imm1Pos and imm2Pos are initialized to -1.
+    static void GetImmOpsPositions(NamedIntrinsic id, int* imm1Pos, int* imm2Pos)
+    {
+        *imm1Pos = -1;
+        *imm2Pos = -1;
+
+        switch (id)
+        {
+            case NI_PackedSimd_ExtractScalar:
+            {
+                // (v128, lane_imm)
+                *imm1Pos = 2;
+                break;
+            }
+            case NI_PackedSimd_ReplaceScalar:
+            {
+                // (v128, lane_imm, value)
+                *imm1Pos = 2;
+                break;
+            }
+            case NI_PackedSimd_StoreSelectedScalar:
+            case NI_PackedSimd_LoadScalarAndInsert:
+            {
+                // (scalar_addr, v128, lane_imm)
+                *imm1Pos = 3;
+                break;
+            }
+            default:
+            {
+                unreached();
+            }
+        }
+    }
+#endif // TARGET_ARM64 || TARGET_WASMARCH
 };
 
 #ifdef TARGET_ARM64
@@ -1463,7 +1458,7 @@ private:
         }
     }
 };
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 struct HWIntrinsic final
 {
     HWIntrinsic(const GenTreeHWIntrinsic* node)
@@ -1472,12 +1467,12 @@ struct HWIntrinsic final
         , op3(nullptr)
         , numOperands(0)
         , baseType(TYP_UNDEF)
+        , m_node(node)
     {
         assert(node != nullptr);
 
         id       = node->GetHWIntrinsicId();
         category = HWIntrinsicInfo::lookupCategory(id);
-
         assert(HWIntrinsicInfo::RequiresCodegen(id));
 
         InitializeOperands(node);
@@ -1492,6 +1487,29 @@ struct HWIntrinsic final
         return isTableDrivenCategory && isTableDrivenFlag;
     }
 
+    inline bool needsJumpTableFallback() const
+    {
+        if (HWIntrinsicInfo::HasImmediateOperand(id))
+        {
+            return !m_node->GetImmOp()->IsCnsIntOrI();
+        }
+
+        return false;
+    }
+
+    uint8_t GetImmediateLaneOperand() const
+    {
+        assert(category == HW_Category_IMM || category == HW_Category_MemoryLoad ||
+               category == HW_Category_MemoryStore);
+
+        GenTree* immOp = m_node->GetImmOp();
+        assert(immOp->IsCnsIntOrI());
+        ssize_t lane = immOp->AsIntCon()->IconValue();
+        assert(FitsIn<uint8_t>(lane));
+
+        return static_cast<uint8_t>(lane);
+    }
+
     NamedIntrinsic      id;
     HWIntrinsicCategory category;
     GenTree*            op1;
@@ -1501,7 +1519,8 @@ struct HWIntrinsic final
     var_types           baseType;
 
 private:
-    void InitializeOperands(const GenTreeHWIntrinsic* node)
+    const GenTreeHWIntrinsic* m_node;
+    void                      InitializeOperands(const GenTreeHWIntrinsic* node)
     {
         numOperands = node->GetOperandCount();
 
@@ -1556,7 +1575,7 @@ private:
     }
 };
 
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #endif // FEATURE_HW_INTRINSICS
 

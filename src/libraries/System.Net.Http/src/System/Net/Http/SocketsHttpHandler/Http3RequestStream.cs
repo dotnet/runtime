@@ -558,7 +558,7 @@ namespace System.Net.Http
                     await _stream.WriteAsync(_sendBuffer.ActiveMemory, cancellationToken).ConfigureAwait(false);
                     await _stream.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
 
-                    _sendBuffer.Discard(_sendBuffer.ActiveLength);
+                    _sendBuffer.DiscardAll();
 
                     _singleDataFrameWritten = true;
                 }
@@ -577,14 +577,14 @@ namespace System.Net.Http
                 await _stream.WriteAsync(_sendBuffer.ActiveMemory, cancellationToken).ConfigureAwait(false);
                 await _stream.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
 
-                _sendBuffer.Discard(_sendBuffer.ActiveLength);
+                _sendBuffer.DiscardAll();
             }
         }
 
         private ValueTask FlushSendBufferAsync(bool endStream, CancellationToken cancellationToken)
         {
             ReadOnlyMemory<byte> toSend = _sendBuffer.ActiveMemory;
-            _sendBuffer.Discard(toSend.Length);
+            _sendBuffer.DiscardAll();
             return _stream.WriteAsync(toSend, endStream, cancellationToken);
         }
 
@@ -1149,7 +1149,10 @@ namespace System.Net.Http
                         _response!.Headers.TryAddWithoutValidation(descriptor.HeaderType.HasFlag(HttpHeaderType.Request) ? descriptor.AsCustomHeader() : descriptor, headerValue);
                         break;
                     case HeaderState.TrailingHeaders:
-                        _trailingHeaders!.TryAddWithoutValidation(descriptor.HeaderType.HasFlag(HttpHeaderType.Request) ? descriptor.AsCustomHeader() : descriptor, headerValue);
+                        if (!descriptor.HeaderType.HasFlag(HttpHeaderType.NonTrailing))
+                        {
+                            _trailingHeaders!.TryAddWithoutValidation(descriptor.HeaderType.HasFlag(HttpHeaderType.Request) ? descriptor.AsCustomHeader() : descriptor, headerValue);
+                        }
                         break;
                     default:
                         Debug.Fail($"Unexpected {nameof(Http3RequestStream)}.{nameof(_headerState)} '{_headerState}'.");

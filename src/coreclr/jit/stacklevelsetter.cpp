@@ -159,9 +159,6 @@ void StackLevelSetter::ProcessBlock(BasicBlock* block)
         {
             GenTreeCall* call                = node->AsCall();
             unsigned     usedStackSlotsCount = PopArgumentsFromCall(call);
-#if defined(UNIX_X86_ABI)
-            call->gtArgs.SetStkSizeBytes(usedStackSlotsCount * TARGET_POINTER_SIZE);
-#endif // UNIX_X86_ABI
         }
 #endif
 
@@ -215,7 +212,7 @@ bool StackLevelSetter::MayUseThrowHelperBlock(GenTree* node)
         return true;
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     switch (node->OperGet())
     {
         case GT_NULLCHECK:
@@ -230,7 +227,7 @@ bool StackLevelSetter::MayUseThrowHelperBlock(GenTree* node)
         default:
             break;
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     return false;
 }
@@ -266,14 +263,25 @@ void StackLevelSetter::SetThrowHelperBlocks(GenTree* node, BasicBlock* block)
         {
 
             NamedIntrinsic intrinsicId = node->AsHWIntrinsic()->GetHWIntrinsicId();
-            if (intrinsicId == NI_Vector128_op_Division || intrinsicId == NI_Vector256_op_Division)
+            if (intrinsicId == NI_Vector_op_Division)
             {
                 SetThrowHelperBlock(SCK_DIV_BY_ZERO, block);
                 SetThrowHelperBlock(SCK_OVERFLOW, block);
             }
         }
         break;
-#endif // defined(FEATURE_HW_INTRINSICS) && defined(TARGET_XARCH)
+#elif defined(FEATURE_HW_INTRINSICS) && defined(TARGET_WASMARCH)
+        case GT_HWINTRINSIC:
+        {
+            HWIntrinsicCategory category = HWIntrinsicInfo::lookupCategory(node->AsHWIntrinsic()->GetHWIntrinsicId());
+            if (category == HW_Category_MemoryLoad || category == HW_Category_MemoryStore)
+            {
+                SetThrowHelperBlock(SCK_NULL_CHECK, block);
+            }
+        }
+        break;
+
+#endif // defined(FEATURE_HW_INTRINSICS) && (defined(TARGET_XARCH) || defined(TARGET_WASMARCH))
 
         case GT_INDEX_ADDR:
             if (node->AsIndexAddr()->IsBoundsChecked())
@@ -287,10 +295,10 @@ void StackLevelSetter::SetThrowHelperBlocks(GenTree* node, BasicBlock* block)
             break;
 
 #if defined(TARGET_ARM64) || defined(TARGET_ARM) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) ||          \
-    defined(TARGET_WASM)
+    defined(TARGET_WASMARCH)
         case GT_DIV:
         case GT_UDIV:
-#if defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) || defined(TARGET_WASM)
+#if defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) || defined(TARGET_WASMARCH)
         case GT_MOD:
         case GT_UMOD:
 #endif
@@ -320,7 +328,7 @@ void StackLevelSetter::SetThrowHelperBlocks(GenTree* node, BasicBlock* block)
         break;
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
         // TODO-WASM: add other opers that imply null checks
         case GT_NULLCHECK:
             SetThrowHelperBlock(SCK_NULL_CHECK, block);
@@ -341,7 +349,7 @@ void StackLevelSetter::SetThrowHelperBlocks(GenTree* node, BasicBlock* block)
                 SetThrowHelperBlock(SCK_NULL_CHECK, block);
             }
             break;
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
         default: // Other opers can target throw only due to overflow.
             break;
@@ -385,21 +393,10 @@ void StackLevelSetter::SetThrowHelperBlock(SpecialCodeKind kind, BasicBlock* blo
         // array element in a parameter list to have an EBP frame,
         // this restriction could be removed with more careful code
         // generation for BBJ_THROW (i.e. range check failed).
-        //
-        // For Linux/x86, we possibly need to insert stack alignment adjustment
-        // before the first stack argument pushed for every call. But we
-        // don't know what the stack alignment adjustment will be when
-        // we morph a tree that calls a throw helper, so the stack depth
-        // number will be incorrect. For now, simply force all functions with
-        // these helpers to have EBP frames.
-#if defined(UNIX_X86_ABI)
-        framePointerRequired = true;
-#else  // !defined(UNIX_X86_ABI)
         if (add->acdStkLvl != currentStackLevel)
         {
             framePointerRequired = true;
         }
-#endif // !defined(UNIX_X86_ABI)
     }
     else
     {

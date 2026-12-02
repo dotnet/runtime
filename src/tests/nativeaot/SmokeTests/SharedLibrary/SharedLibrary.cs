@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
+[assembly:DisableRuntimeMarshalling]
+
 namespace SharedLibrary
 {
     public class ClassLibrary
@@ -20,6 +22,20 @@ namespace SharedLibrary
             // where creating threads in module initializer would lead to a deadlock.
             s_setterThread = new Thread(() => { s_primitiveInt = 10; });
             s_setterThread.Start();
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "ThisMethodMustBeCalledFirst", CallConvs = [typeof(CallConvStdcall)])]
+        public static int ThisMethodMustBeCalledFirst()
+        {
+            Span<byte> buffer = stackalloc byte[64];
+            buffer[0] = 100;
+            return ReadStackBuffer(buffer);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int ReadStackBuffer(Span<byte> buffer)
+        {
+            return buffer[0];
         }
 
         [UnmanagedCallersOnly(EntryPoint = "ReturnsPrimitiveInt", CallConvs = [typeof(CallConvStdcall)])]
@@ -68,6 +84,14 @@ namespace SharedLibrary
             }
 
             return result;
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "CheckCommandLineArgs", CallConvs = [typeof(CallConvStdcall)])]
+        public static int CheckCommandLineArgs(int expectedCount)
+        {
+            // A shared library has no managed Main, so this goes through the native fallback.
+            string[] args = Environment.GetCommandLineArgs();
+            return args.Length == expectedCount && args[0].Length > 0 ? 100 : 1;
         }
 
         private static bool s_collected;
