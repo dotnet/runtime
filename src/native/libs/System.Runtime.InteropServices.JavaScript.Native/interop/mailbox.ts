@@ -116,6 +116,10 @@ function takeAll(mailbox: number): number[] {
 
 function complete(request: number, result: number): void {
     const h = heap32();
+    if (h[(request + JSInteropRequestOffsets.Flags) >>> 2] & JSInteropFlags.FreeRequest) {
+        Module._free(request as any);
+        return;
+    }
     const caller = h[(request + JSInteropRequestOffsets.Caller) >>> 2];
     h[(request + JSInteropRequestOffsets.Result) >>> 2] = result;
     Atomics.store(h, (request + JSInteropRequestOffsets.Done) >>> 2, 1);
@@ -149,7 +153,7 @@ function handleRequest(request: number): void {
                 invokeJSFunction(arg0 as any as JSHandle, arg1 as any as JSMarshalerArguments);
                 break;
             case JSInteropOp.ReleaseCSOwnedObject:
-                releaseCSOwnedObject(arg0 as any as JSHandle);
+                releaseCSOwnedObject(arg0 as any as JSHandle, arg1);
                 break;
             case JSInteropOp.ResolveOrRejectPromise:
                 resolveOrRejectPromise(arg1 as any as JSMarshalerArguments);

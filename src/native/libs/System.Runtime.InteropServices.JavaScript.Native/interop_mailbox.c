@@ -319,6 +319,21 @@ EMSCRIPTEN_KEEPALIVE JSInteropRequest* SystemInteropJS_PostToMainThread(int32_t 
     return request;
 }
 
+// Fire-and-forget request to the UI realm, which frees it. FIFO with the other requests of this thread.
+EMSCRIPTEN_KEEPALIVE void SystemInteropJS_PostToUI(int32_t op, int32_t arg0, int32_t arg1)
+{
+    JSInteropRequest* request = (JSInteropRequest*)calloc(1, sizeof(JSInteropRequest));
+    if (request == NULL)
+    {
+        abort();
+    }
+    request->op = op;
+    request->flags = JS_INTEROP_FLAG_FREE_REQUEST;
+    request->arg0 = arg0;
+    request->arg1 = arg1;
+    push(&s_uiMailbox, request);
+}
+
 // [ui, main, completion] mailbox addresses for interop/mailbox.ts.
 EMSCRIPTEN_KEEPALIVE void SystemInteropJS_GetMailboxes(int32_t* mailboxes)
 {

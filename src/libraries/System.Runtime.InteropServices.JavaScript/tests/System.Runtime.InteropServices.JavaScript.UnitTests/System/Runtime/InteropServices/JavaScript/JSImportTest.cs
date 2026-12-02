@@ -17,6 +17,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         // Mono runs JS interop on a deputy thread; CoreCLR dispatches every call to the UI realm.
         public static bool IsMonoMultithreading => PlatformDetection.IsMultithreadingSupported && PlatformDetection.IsMonoRuntime;
         public static bool IsNotMonoMultithreading => !IsMonoMultithreading;
+        public static bool IsCoreCLRMultithreading => PlatformDetection.IsMultithreadingSupported && PlatformDetection.IsCoreCLR;
 
         [Fact]
         public unsafe void StructSize()
@@ -139,6 +140,45 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                     proxy.Dispose();
                 }
                 GC.KeepAlive(proxy);
+            }
+        }
+
+        // The finalizer can release the last proxy of a JS object while another thread is
+        // receiving a new proxy for the same object; the new proxy must stay usable.
+        [ConditionalFact(typeof(JSImportTest), nameof(IsCoreCLRMultithreading))]
+        public async Task JSObjectReacquiredWhileFinalizing()
+        {
+            const int Iterations = 5000;
+            int running = 4;
+            var workers = new Task[running];
+            for (int t = 0; t < workers.Length; t++)
+            {
+                workers[t] = Task.Run(() =>
+                {
+                    try
+                    {
+                        for (int i = 0; i < Iterations; i++)
+                        {
+                            Assert.True(HasArray());
+                        }
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref running);
+                    }
+                });
+            }
+            while (Volatile.Read(ref running) > 0)
+            {
+                GC.Collect();
+                await Task.Delay(1);
+            }
+            await Task.WhenAll(workers);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static bool HasArray()
+            {
+                return JSHost.GlobalThis.HasProperty("Array");
             }
         }
 

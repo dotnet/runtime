@@ -27,12 +27,18 @@ export function SystemInteropJS_InvokeJSImportST(functionHandle: JSFnHandle, arg
     _ems_.dotnetRuntimeExports.invokeJSImportST(functionHandle, args);
 }
 
-export function SystemInteropJS_ReleaseCSOwnedObject(jsHandle: JSHandle): void {
+export function SystemInteropJS_ReleaseCSOwnedObject(jsHandle: JSHandle, handoffs: number): void {
     if (_ems_.DOTNET.wasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
-        _ems_._SystemInteropJS_DispatchToUI(4, jsHandle as any, 0);
+        // The handoff count makes a late release harmless, so JSHandles don't wait for the UI.
+        // JSVHandles must be released before the managed side reuses them.
+        if ((jsHandle as any) > 0) {
+            _ems_._SystemInteropJS_PostToUI(4, jsHandle as any, handoffs);
+        } else {
+            _ems_._SystemInteropJS_DispatchToUI(4, jsHandle as any, handoffs);
+        }
         return;
     }
-    _ems_.dotnetRuntimeExports.releaseCSOwnedObject(jsHandle);
+    _ems_.dotnetRuntimeExports.releaseCSOwnedObject(jsHandle, handoffs);
 }
 
 export function SystemInteropJS_ResolveOrRejectPromise(args: JSMarshalerArguments): void {

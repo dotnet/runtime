@@ -17,7 +17,7 @@ internal static partial class Interop
         public static partial void InvokeJSImportST(int importHandle, nint args);
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_ReleaseCSOwnedObject")]
-        internal static partial void ReleaseCSOwnedObject(nint jsHandle);
+        internal static partial void ReleaseCSOwnedObject(nint jsHandle, int handoffs);
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_InvokeJSFunction")]
         public static partial void InvokeJSFunction(nint functionHandle, nint data);

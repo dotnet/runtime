@@ -60,7 +60,7 @@ namespace direct_pinvoke {
     void SystemInteropJS_CancelPromise (void *) __asm__("SystemInteropJS_CancelPromise");
     void SystemInteropJS_InvokeJSFunction (void *, void *) __asm__("SystemInteropJS_InvokeJSFunction");
     void SystemInteropJS_InvokeJSImportST (int32_t, void *) __asm__("SystemInteropJS_InvokeJSImportST");
-    void SystemInteropJS_ReleaseCSOwnedObject (void *) __asm__("SystemInteropJS_ReleaseCSOwnedObject");
+    void SystemInteropJS_ReleaseCSOwnedObject (void *, int32_t) __asm__("SystemInteropJS_ReleaseCSOwnedObject");
     void SystemInteropJS_ResolveOrRejectPromise (void *) __asm__("SystemInteropJS_ResolveOrRejectPromise");
     void * SystemJS_GetLocaleInfo (void *, int32_t, void *, int32_t, void *, int32_t, void *) __asm__("SystemJS_GetLocaleInfo");
     int32_t SystemNative_Access (void *, int32_t) __asm__("SystemNative_Access");

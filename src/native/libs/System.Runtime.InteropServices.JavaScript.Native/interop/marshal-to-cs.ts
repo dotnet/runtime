@@ -314,15 +314,11 @@ export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void
         const message = value.toString();
         _marshalStringToCsImpl(arg, message);
         const knownJsHandle = value[csOwnedJsHandleSymbol];
-        if (knownJsHandle) {
-            setJsHandle(arg, knownJsHandle);
-        } else {
-            const jsHandle = getJsHandleFromJSObject(value)!;
-            if (BuildConfiguration === "Debug" && Object.isExtensible(value)) {
-                value[proxyDebugSymbol] = `JS Error with JSHandle ${jsHandle}`;
-            }
-            setJsHandle(arg, jsHandle);
+        const jsHandle = getJsHandleFromJSObject(value)!;
+        if (!knownJsHandle && BuildConfiguration === "Debug" && Object.isExtensible(value)) {
+            value[proxyDebugSymbol] = `JS Error with JSHandle ${jsHandle}`;
         }
+        setJsHandle(arg, jsHandle);
     }
 }
 

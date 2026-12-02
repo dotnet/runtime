@@ -27,6 +27,10 @@ let jsOwnedObjectRegistry: FinalizationRegistry<any>;
 // this is array, not map. We maintain list of gaps in _JsHandleFreeList so that it could be as compact as possible
 // 0th element is always null, because JSHandle == 0 is invalid handle.
 const _CsOwnedObjectsByJsHandle: any[] = [null];
+// How many times each JSHandle was passed to managed code, modulo 2^32.
+// With threads, a handle can be in flight to one managed thread while another releases the last proxy,
+// so the handle stays alive until every handoff has been released by its proxy.
+const _CsOwnedHandoffsByJsHandle: number[] = [0];
 const _CsOwnedObjectsByJsvHandle: any[] = [null];
 const _JsHandleFreeList: JSHandle[] = [];
 let _nextJSHandle = 1;
@@ -81,15 +85,21 @@ export function getJSObjectFromJSHandle(jsHandle: JSHandle): any {
     return null;
 }
 
+// Every call hands the returned handle to managed code, which counts it in the proxy, see JSProxyContext.CreateCSOwnedProxy.
 export function getJsHandleFromJSObject(jsObj: any): JSHandle {
     assertJsInterop();
-    if (jsObj[csOwnedJsHandleSymbol]) {
-        return jsObj[csOwnedJsHandleSymbol];
+    const knownHandle = jsObj[csOwnedJsHandleSymbol];
+    if (knownHandle) {
+        if (isJsHandle(knownHandle)) {
+            _CsOwnedHandoffsByJsHandle[knownHandle] = (_CsOwnedHandoffsByJsHandle[knownHandle] + 1) >>> 0;
+        }
+        return knownHandle;
     }
     const jsHandle = _JsHandleFreeList.length ? _JsHandleFreeList.pop() : _nextJSHandle++;
 
     // note _cs_owned_objects_by_jsHandle is list, not Map. That's why we maintain _jsHandle_free_list.
     _CsOwnedObjectsByJsHandle[<any>jsHandle] = jsObj;
+    _CsOwnedHandoffsByJsHandle[<any>jsHandle] = 1;
 
     if (Object.isExtensible(jsObj)) {
         const isPrototype = typeof jsObj === "function" && Object.prototype.hasOwnProperty.call(jsObj, "prototype");
@@ -116,11 +126,22 @@ export function registerWithJsvHandle(jsObj: any, jsvHandle: JSHandle) {
 }
 
 // note: in MT, this is called from locked JSProxyContext. Don't call anything that would need locking.
-export function releaseCSOwnedObject(jsHandle: JSHandle): void {
+// handoffs is the number of handoffs counted by the released proxy; without it the handle is freed unconditionally.
+export function releaseCSOwnedObject(jsHandle: JSHandle, handoffs?: number): void {
     let obj: any;
     if (isJsHandle(jsHandle)) {
         obj = _CsOwnedObjectsByJsHandle[<any>jsHandle];
+        dotnetAssert.check(obj !== undefined && obj !== null, "ObjectDisposedException");
+        if (handoffs !== undefined) {
+            const remaining = (_CsOwnedHandoffsByJsHandle[<any>jsHandle] - handoffs) >>> 0;
+            if (remaining !== 0) {
+                // another proxy for this object is being created on some managed thread
+                _CsOwnedHandoffsByJsHandle[<any>jsHandle] = remaining;
+                return;
+            }
+        }
         _CsOwnedObjectsByJsHandle[<any>jsHandle] = undefined;
+        _CsOwnedHandoffsByJsHandle[<any>jsHandle] = 0;
         _JsHandleFreeList.push(jsHandle);
     } else if (isJsvHandle(jsHandle)) {
         obj = _CsOwnedObjectsByJsvHandle[0 - <any>jsHandle];
@@ -329,6 +350,7 @@ export function forceDisposeProxies(disposeMethods: boolean, verbose: boolean): 
     }
     if (!keepSomeJsAlive) {
         _CsOwnedObjectsByJsHandle.length = 1;
+        _CsOwnedHandoffsByJsHandle.length = 1;
         _CsOwnedObjectsByJsvHandle.length = 1;
         _nextJSHandle = 1;
         _JsHandleFreeList.length = 0;

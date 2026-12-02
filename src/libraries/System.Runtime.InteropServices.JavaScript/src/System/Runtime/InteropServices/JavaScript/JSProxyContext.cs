@@ -540,6 +540,10 @@ namespace System.Runtime.InteropServices.JavaScript
                     // The long reference can return a proxy whose finalizer is already queued.
                     reference.ShortReference.SetTarget(res);
                 }
+                if (!IsJSVHandle(jsHandle))
+                {
+                    res.Handoffs = unchecked(res.Handoffs + 1);
+                }
                 return res;
             }
         }
@@ -595,7 +599,9 @@ namespace System.Runtime.InteropServices.JavaScript
                         Interop.Runtime.ReleaseCSOwnedObjectPost(ctx.JSNativeTID, jsHandle);
                     }
 #else
-                    Interop.Runtime.ReleaseCSOwnedObject(jsHandle);
+                    // A JSHandle stays alive in JS until all handoffs counted by its proxies are released,
+                    // so this can't free a handle that is concurrently being passed to another thread.
+                    Interop.Runtime.ReleaseCSOwnedObject(jsHandle, jso.Handoffs);
 #endif
                 }
                 if (IsJSVHandle(jsHandle))
