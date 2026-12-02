@@ -20,6 +20,25 @@ namespace ILCompiler.PortableCallHelpers
     /// </summary>
     internal sealed class PInvokeTableGenerator(InteropLogger log)
     {
+        private readonly SortedSet<string> _directPInvokeExports = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The native symbols of the statically linked P/Invokes and QCalls the emitted tables bind, which
+        /// ReadyToRun code imports directly. See <see cref="GetDirectPInvokeSymbolName"/>.
+        /// </summary>
+        public IReadOnlyCollection<string> DirectPInvokeExports => _directPInvokeExports;
+
+        /// <summary>
+        /// The native symbol a statically linked P/Invoke or QCall binds to, as declared in the generated table.
+        /// </summary>
+        public static string GetDirectPInvokeSymbolName(TargetOS targetOS, string module, string entryPoint)
+        {
+            if (module == "QCall" && entryPoint is ("memmove" or "memset"))
+                return targetOS == TargetOS.Browser ? $"QCall_{entryPoint}" : entryPoint;
+
+            return FixupSymbolName(entryPoint);
+        }
+
         public void EmitPInvokeTable(TextWriter w, TargetDetails target, ModuleDesc systemModule, IEnumerable<string> pinvokeModules, List<PInvokeInfo> pinvokes, IEnumerable<string> pinvokeModuleLists = null)
         {
             var linked = new DirectPInvokeSet(target, pinvokeModules, pinvokeModuleLists ?? []);
@@ -132,7 +151,10 @@ namespace ILCompiler.PortableCallHelpers
 
                 PInvokeInfo linkedEntryPoint = candidates.FirstOrDefault(c => !c.WasmLinkage);
                 if (linkedEntryPoint is not null)
+                {
                     linkedDecls.Add(GenPInvokeDecl(linkedEntryPoint, CEntryPoint(linkedEntryPoint)));
+                    _directPInvokeExports.Add(CEntryPoint(linkedEntryPoint));
+                }
             }
 
             w.Write(
@@ -298,6 +320,8 @@ namespace ILCompiler.PortableCallHelpers
             w.WriteLine("extern \"C\" {");
             foreach (PInvokeInfo qcall in qcalls)
             {
+                _directPInvokeExports.Add(GetDirectPInvokeSymbolName(target.OperatingSystem, qcall.Module, qcall.EntryPoint));
+
                 // string.h already declares the libc functions. Browser uses bulk-memory wrappers instead.
                 if (qcall.EntryPoint is "memmove" or "memset")
                 {

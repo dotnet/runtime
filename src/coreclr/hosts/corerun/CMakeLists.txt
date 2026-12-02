@@ -123,6 +123,11 @@ else()
                 # Add Node.js host file system support.
                 list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sNODERAWFS=1 -lnodefs.js)
             endif()
+            # R2R images import direct P/Invoke targets by native symbol, so the module has to export them.
+            set(CORERUN_DIRECT_PINVOKE_EXPORTS_FILE "${CLR_DIR}/vm/wasm/browser/callhelpers-exports.txt")
+            file(STRINGS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}" CORERUN_DIRECT_PINVOKE_EXPORTS)
+            list(TRANSFORM CORERUN_DIRECT_PINVOKE_EXPORTS PREPEND "_")
+            list(JOIN CORERUN_DIRECT_PINVOKE_EXPORTS "," CORERUN_DIRECT_PINVOKE_EXPORTS)
             list(APPEND CORERUN_BROWSER_LINK_OPTIONS
                 -sINITIAL_MEMORY=134217728
                 -sMAXIMUM_MEMORY=4294967296
@@ -134,12 +139,13 @@ else()
                 -sEXPORT_ES6=1
                 -sEXIT_RUNTIME=1
                 -sEXPORTED_RUNTIME_METHODS=CORERUN,ENV,${CMAKE_EMCC_EXPORTED_RUNTIME_METHODS}
-                -sEXPORTED_FUNCTIONS=_main,${CMAKE_EMCC_EXPORTED_FUNCTIONS}
+                -sEXPORTED_FUNCTIONS=_main,${CMAKE_EMCC_EXPORTED_FUNCTIONS},${CORERUN_DIRECT_PINVOKE_EXPORTS}
                 -sEXPORT_NAME=createDotnetRuntime
                 -sENVIRONMENT=node,shell,web
                 -lexports.js
                 -Wl,--error-limit=0)
             target_link_options(corerun PRIVATE ${CORERUN_BROWSER_LINK_OPTIONS})
+            set_property(TARGET corerun APPEND PROPERTY LINK_DEPENDS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}")
 
             # Export everything a runtime test needs to re-link corerun with its
             # own native library and generated call tables.
@@ -165,6 +171,13 @@ else()
                 -Wl,--max-memory=4294967296
                 -Wl,--export=GetDotNetRuntimeContractDescriptor
                 -Wl,--export=__async_continuation)
+
+            # R2R images import direct P/Invoke targets by native symbol, so the module has to export them.
+            set(CORERUN_DIRECT_PINVOKE_EXPORTS_FILE "${CLR_DIR}/vm/wasm/wasi/callhelpers-exports.txt")
+            file(STRINGS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}" CORERUN_DIRECT_PINVOKE_EXPORTS)
+            list(TRANSFORM CORERUN_DIRECT_PINVOKE_EXPORTS PREPEND "-Wl,--export-if-defined=")
+            list(APPEND CORERUN_WASI_LINK_OPTIONS ${CORERUN_DIRECT_PINVOKE_EXPORTS})
+            set_property(TARGET corerun APPEND PROPERTY LINK_DEPENDS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}")
 
             if (CORERUN_WASI_COMPOSITE_R2R)
                 list(APPEND CORERUN_WASI_LINK_OPTIONS

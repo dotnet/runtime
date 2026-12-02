@@ -268,18 +268,28 @@ function libCoreRunFactory() {
                     throw new Error("__async_continuation was not preserved by the linker or optimizer");
                 }
                 payloadPtr = HEAPU32[ptrPtr >>> 2 >>> 0];
-                wasmInstance = new WebAssembly.Instance(wasmModule, {
-                    webcil: {
-                        memory: wasmMemory,
-                        __stack_pointer: wasmExports.__stack_pointer,
-                        __coreclr_wasm_rtlrestorecontext_tag: wasmExports.__coreclr_wasm_rtlrestorecontext_tag,
-                        __indirect_function_table: wasmTable,
-                        __table_base: new WebAssembly.Global({ value: "i32", mutable: false }, tableStartIndex),
-                        __memory_base: new WebAssembly.Global({ value: "i32", mutable: false }, payloadPtr),
-                        // Runtime-async continuation return value, shared with the runtime module.
-                        __async_continuation: wasmExports.__async_continuation
+                const webcilImports = {
+                    memory: wasmMemory,
+                    __stack_pointer: wasmExports.__stack_pointer,
+                    __coreclr_wasm_rtlrestorecontext_tag: wasmExports.__coreclr_wasm_rtlrestorecontext_tag,
+                    __indirect_function_table: wasmTable,
+                    __table_base: new WebAssembly.Global({ value: "i32", mutable: false }, tableStartIndex),
+                    __memory_base: new WebAssembly.Global({ value: "i32", mutable: false }, payloadPtr),
+                    // Runtime-async continuation return value, shared with the runtime module.
+                    __async_continuation: wasmExports.__async_continuation
+                };
+                // Direct P/Invoke and FCall targets are imported by their native symbol, which the runtime
+                // module exports. A missing export fails when called, matching lazy P/Invoke binding.
+                for (const imp of WebAssembly.Module.imports(wasmModule)) {
+                    if (imp.module !== "webcil" || imp.kind !== "function" || imp.name in webcilImports) {
+                        continue;
                     }
-                });
+                    const name = imp.name;
+                    webcilImports[name] = typeof (wasmExports[name]) === "function"
+                        ? wasmExports[name]
+                        : () => { throw new Error(`Native symbol '${name}' imported by a ReadyToRun image is not exported by the runtime module`); };
+                }
+                wasmInstance = new WebAssembly.Instance(wasmModule, { webcil: webcilImports });
             } catch (e) {
                 const errorMessage = e instanceof Error ? e.message : String(e);
                 console.error("Failed to construct WebAssembly instance for Webcil image:", { wasmPath, errorMessage });

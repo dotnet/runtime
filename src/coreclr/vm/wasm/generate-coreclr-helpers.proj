@@ -152,6 +152,9 @@
     <Error Condition="'@(_StagedCallHelper)' == ''" Text="The generator produced no files in $(_StagingDir)." />
 
     <WriteWithLicenseHeader Files="@(_StagedCallHelper)" DestinationFolder="$(_OutputDir)" />
+
+    <!-- The export list is plain data read by the native builds, so it is copied without a header. -->
+    <Copy SourceFiles="$(_StagingDir)callhelpers-exports.txt" DestinationFolder="$(_OutputDir)" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

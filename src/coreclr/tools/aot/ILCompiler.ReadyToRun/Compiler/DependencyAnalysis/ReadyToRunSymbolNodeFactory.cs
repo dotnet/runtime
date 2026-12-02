@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 using ILCompiler.DependencyAnalysis.ReadyToRun;
 
+using Internal.IL;
 using Internal.JitInterface;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
@@ -821,6 +823,26 @@ namespace ILCompiler.DependencyAnalysis
         public Import GetPInvokeTargetNode(MethodWithToken methodWithToken)
         {
             return _pInvokeTargetNodes.GetOrAdd(new PInvokeTargetKey(methodWithToken, isIndirect: false));
+        }
+
+        private readonly Dictionary<Utf8String, ExternFunctionSymbolNode> _directWasmPInvokeTargets = new();
+
+        /// <summary>
+        /// A native function the runtime module exports, which a Wasm image imports from the "webcil" module and calls directly.
+        /// </summary>
+        public ExternFunctionSymbolNode GetDirectWasmPInvokeTargetNode(string nativeSymbol, MethodSignature signature)
+        {
+            Utf8String name = new Utf8String(nativeSymbol);
+            lock (_directWasmPInvokeTargets)
+            {
+                if (!_directWasmPInvokeTargets.TryGetValue(name, out ExternFunctionSymbolNode node))
+                {
+                    node = new ExternFunctionSymbolNode(name, signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
+                        new WasmLinkageMetadata(name, new Utf8String("webcil")));
+                    _directWasmPInvokeTargets.Add(name, node);
+                }
+                return node;
+            }
         }
 
         internal Import ResumptionStubEntryPoint(MethodWithGCInfo resumptionStub)

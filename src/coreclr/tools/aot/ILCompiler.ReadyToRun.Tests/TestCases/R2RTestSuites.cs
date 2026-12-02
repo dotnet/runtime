@@ -123,8 +123,20 @@ public class R2RTestSuites
                     }
                 }
             }
-            Assert.NotEmpty(globalizationTargets);
-            Assert.Equal(directModule, globalizationTargets.Contains(true));
+            // Direct P/Invokes bind to the native symbol through a "webcil" function import rather than a fixup.
+            WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+            List<string> globalizationImports = WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil")
+                .FindAll(name => name.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
+            Assert.DoesNotContain(true, globalizationTargets);
+            if (directModule)
+            {
+                Assert.NotEmpty(globalizationImports);
+            }
+            else
+            {
+                Assert.NotEmpty(globalizationTargets);
+                Assert.Empty(globalizationImports);
+            }
         }
     }
 
@@ -184,6 +196,9 @@ public class R2RTestSuites
                 uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)callee.EntryPointRuntimeFunctionId);
                 int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
                 Assert.True(functionIndex >= 0);
+                // GetFunctionIndexFromTableIndex returns a defined-function index; call operands index
+                // the whole function space, which starts with the imported functions.
+                functionIndex += WasmR2RAssert.GetWasmFunctionImportCount(webcilReader);
                 Span<byte> pattern = stackalloc byte[12];
                 int length = 0;
                 pattern[length++] = 0x41; // i32.const

@@ -7308,6 +7308,18 @@ GenTree* Lowering::LowerNonvirtPinvokeCall(GenTreeCall* call)
         switch (lookup.accessType)
         {
             case IAT_VALUE:
+#ifdef TARGET_WASMARCH
+                if (m_compiler->IsReadyToRun())
+                {
+                    // IAT_VALUE identifies a native function imported by symbol, which is called directly.
+                    call->gtDirectCallAddress = addr;
+#ifdef FEATURE_READYTORUN
+                    call->gtEntryPoint.addr       = nullptr;
+                    call->gtEntryPoint.accessType = IAT_VALUE;
+#endif
+                    break;
+                }
+#endif
                 // IsCallTargetInRange always return true on x64. It wants to use rip-based addressing
                 // for this call. Unfortunately, in case of already resolved pinvokes to external libs,
                 // which are identified via accessType: IAT_VALUE, the relative offset is unlikely to

@@ -3659,10 +3659,26 @@ namespace Internal.JitInterface
         private void getAddressOfPInvokeTarget(CORINFO_METHOD_STRUCT_* method, ref CORINFO_CONST_LOOKUP pLookup)
         {
             MethodDesc methodDesc = HandleToObject(method);
+            MethodSignature nativeSignature = methodDesc.Signature;
             if (methodDesc is IL.Stubs.PInvokeTargetNativeMethod rawPInvoke)
                 methodDesc = rawPInvoke.Target;
             Debug.Assert(_compilation.CompilationModuleGroup.VersionsWithMethodBody(methodDesc));
             EcmaMethod ecmaMethod = (EcmaMethod)methodDesc;
+
+            if (_compilation.NodeFactory.Target.IsWasm
+                && _compilation.CompilationModuleGroup.IsDirectPInvoke(ecmaMethod)
+                && !ecmaMethod.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute"))
+            {
+                // Statically linked P/Invokes bind to the native symbol the runtime module exports: the image imports
+                // it from the "webcil" module and calls it directly, without a fixup or the generated P/Invoke table.
+                PInvokeMetadata metadata = ecmaMethod.GetPInvokeMethodMetadata();
+                string nativeSymbol = ILCompiler.PortableCallHelpers.PInvokeTableGenerator.GetDirectPInvokeSymbolName(
+                    _compilation.NodeFactory.Target.OperatingSystem, metadata.Module, metadata.Name ?? ecmaMethod.GetName());
+                pLookup.addr = (void*)ObjectToHandle(_compilation.SymbolNodeFactory.GetDirectWasmPInvokeTargetNode(nativeSymbol, nativeSignature));
+                pLookup.accessType = InfoAccessType.IAT_VALUE;
+                return;
+            }
+
             ModuleToken moduleToken = new ModuleToken(ecmaMethod.Module, ecmaMethod.Handle);
             MethodWithToken methodWithToken = new MethodWithToken(ecmaMethod, moduleToken, constrainedType: null, unboxing: false, genericContextObject: null);
 

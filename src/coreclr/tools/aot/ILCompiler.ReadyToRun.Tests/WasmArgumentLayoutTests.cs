@@ -1404,6 +1404,14 @@ public class WasmArgumentLayoutTests
             int repeatExitCode = PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false));
             Assert.True(repeatExitCode == 0, log.ToString());
             Assert.Equal(table, File.ReadAllText(Path.Combine(options.OutputDirectory, "callhelpers-pinvoke.cpp")));
+
+            // R2R images import direct P/Invoke targets by these names, so the native module must export them.
+            string[] exports = File.ReadAllLines(Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.PInvokeExportsFileName));
+            Assert.Contains("Native_Test", exports);
+            Assert.Single(exports, e => e == "QCall_Test");
+            Assert.DoesNotContain("QCall_Unavailable", exports);
+            Assert.Contains(targetOS == "browser" ? "QCall_memmove" : "memmove", exports);
+            Assert.Contains(targetOS == "browser" ? "QCall_memset" : "memset", exports);
         }
         finally
         {

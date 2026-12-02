@@ -482,7 +482,13 @@ internal static class WasmR2RAssert
         uint importedGlobalCount = CountWasmImports(imports, WasmImportKind.Global);
         uint importedTagCount = CountWasmImports(imports, WasmImportKind.Tag);
 
-        CheckImportCount(WasmImportKind.Function, importedFunctionCount, 0, failures);
+        // Function imports are native symbols (for example direct P/Invoke targets) resolved by the host.
+        foreach (((string module, string name), WasmImportIndex import) in imports)
+        {
+            if (import.Kind == WasmImportKind.Function && module != "webcil")
+                failures.Add($"Function import '{module}.{name}' must come from the 'webcil' module.");
+        }
+
         CheckImportCount(WasmImportKind.Table, importedTableCount, 1, failures);
         CheckImportCount(WasmImportKind.Memory, importedMemoryCount, 1, failures);
         CheckImportCount(WasmImportKind.Global, importedGlobalCount, 4, failures);
@@ -603,8 +609,8 @@ internal static class WasmR2RAssert
     }
 
     /// <summary>
-    /// Verifies the <c>name</c> custom section names every defined function, since it is the only
-    /// record of function names once they are no longer carried by the export table.
+    /// Verifies the <c>name</c> custom section names every function, imported and defined, since it is
+    /// the only record of function names once they are no longer carried by the export table.
     /// </summary>
     private static void CheckFunctionNames(
         WebcilImageReader reader,
@@ -620,9 +626,11 @@ internal static class WasmR2RAssert
         }
 
         uint count = ReadWasmUleb32(image, ref offset, subsectionEnd);
-        if (count != definedFunctionCount)
+        if (count != importedFunctionCount + definedFunctionCount)
         {
-            failures.Add($"Name section names {count} functions for {definedFunctionCount} function-section entries.");
+            failures.Add(
+                $"Name section names {count} functions for {importedFunctionCount} function imports and " +
+                $"{definedFunctionCount} function-section entries.");
             return;
         }
 
@@ -632,15 +640,14 @@ internal static class WasmR2RAssert
             uint index = ReadWasmUleb32(image, ref offset, subsectionEnd);
             string name = ReadWasmName(image, ref offset, subsectionEnd);
 
-            // Names must cover the defined-function range exactly. Checking only the ordering and
-            // the lower bound would accept a uniformly shifted map, which is precisely the
-            // off-by-one this section has to be trusted not to have.
-            uint expectedIndex = importedFunctionCount + i;
+            // Names must cover the whole function index space, imports included, exactly. Checking
+            // only the ordering and the lower bound would accept a uniformly shifted map, which is
+            // precisely the off-by-one this section has to be trusted not to have.
+            uint expectedIndex = i;
             if (index != expectedIndex)
             {
                 failures.Add(
-                    $"Name section entry {i} names function index {index}; expected {expectedIndex} " +
-                    $"after {importedFunctionCount} function imports.");
+                    $"Name section entry {i} names function index {index}; expected {expectedIndex}.");
                 return;
             }
 
@@ -714,6 +721,21 @@ internal static class WasmR2RAssert
         }
 
         return false;
+    }
+
+    public static int GetWasmFunctionImportCount(WebcilImageReader reader)
+        => ReadWasmImports(reader).Values.Count(import => import.Kind == WasmImportKind.Function);
+
+    public static List<string> GetWasmFunctionImportNames(WebcilImageReader reader, string module)
+    {
+        List<string> names = new();
+        foreach (((string importModule, string name), WasmImportIndex import) in ReadWasmImports(reader))
+        {
+            if (import.Kind == WasmImportKind.Function && importModule == module)
+                names.Add(name);
+        }
+
+        return names;
     }
 
     private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(WebcilImageReader reader)

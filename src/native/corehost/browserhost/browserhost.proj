@@ -18,6 +18,8 @@
     <WasmInitialHeapSize>$(BrowserHostInitialHeapSize)</WasmInitialHeapSize>
     <EmccMaximumHeapSize>$(BrowserHostMaximumHeapSize)</EmccMaximumHeapSize>
     <EmccStackSize>$(BrowserHostStackSize)</EmccStackSize>
+    <!-- Export the framework's direct P/Invoke targets for R2R "webcil" imports. -->
+    <_WasmCallHelpersExportsPath>$(RepoRoot)src/coreclr/vm/wasm/browser/callhelpers-exports.txt</_WasmCallHelpersExportsPath>
   </PropertyGroup>
 
   <!-- The runtime already generated the framework interop helpers. App relinks regenerate

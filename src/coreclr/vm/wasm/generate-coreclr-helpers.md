@@ -28,11 +28,14 @@ By default the scripts generate **both** WebAssembly variations; pass `--target-
 | `browser` | `src/coreclr/vm/wasm/browser/`  | `artifacts/bin/testhost/net12.0-browser-<config>-wasm/shared/Microsoft.NETCore.App/12.0.0/` |
 | `wasi`    | `src/coreclr/vm/wasm/wasi/`     | `artifacts/bin/testhost/net12.0-wasi-<config>-wasm/shared/Microsoft.NETCore.App/12.0.0/` |
 
-Each run emits three files into the output directory:
+Each run emits four files into the output directory:
 
 - `callhelpers-pinvoke.cpp`
 - `callhelpers-reverse.cpp`
 - `callhelpers-interp-to-managed.cpp`
+- `callhelpers-exports.txt`
+
+`callhelpers-exports.txt` lists the native symbols of the statically linked P/Invokes, QCalls and FCalls in `callhelpers-pinvoke.cpp`, one per line. The native module exports them, because ReadyToRun code imports these targets by symbol instead of resolving them through the table.
 
 ## The shared QCall/FCall table
 

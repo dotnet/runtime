@@ -139,8 +139,30 @@ function buildWebcilImports(memory: WebAssembly.Memory, payloadPtr: number, tabl
         webcilImports.__async_continuation = asyncContinuation as unknown as WebAssembly.ImportValue;
         webcilImports.__indirect_function_table = _ems_.wasmTable;
         webcilImports.__table_base = new WebAssembly.Global({ value: "i32", mutable: false }, tableStartIndex);
+        // R2R images import direct P/Invoke and FCall targets as functions named by their native symbol, which
+        // the runtime module exports. Resolve them on demand so streaming instantiation doesn't need the import list.
+        return new Proxy(webcilImports, {
+            get: (target, name) => {
+                if (typeof name !== "string" || name in target) {
+                    return Reflect.get(target, name);
+                }
+                return resolveNativeImport(name);
+            },
+        });
     }
     return webcilImports;
+}
+
+// A symbol the runtime module doesn't export fails when called rather than when the image loads, matching
+// the lazy binding of P/Invokes the runtime resolves itself.
+function resolveNativeImport(name: string): WebAssembly.ImportValue {
+    const exported = (_ems_.wasmExports as Record<string, WebAssembly.ImportValue> | undefined)?.[name];
+    if (typeof exported === "function") {
+        return exported;
+    }
+    return (() => {
+        throw new Error(`Native symbol '${name}' imported by a ReadyToRun image is not exported by the runtime module`);
+    }) as unknown as WebAssembly.ImportValue;
 }
 
 // Records the table base for R2R images and registers the loaded image for

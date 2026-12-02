@@ -311,7 +311,7 @@
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
 
     <ItemGroup>
-      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasiPInvokeTablePath);$(_WasiReversePInvokeTablePath);$(_WasiInterpToNativeTablePath)" />
+      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasiPInvokeTablePath);$(_WasiReversePInvokeTablePath);$(_WasiInterpToNativeTablePath);$(_WasiRelinkObjDir)callhelpers-exports.txt" />
     </ItemGroup>
 
     <!-- 2. Compile the generated per-app sources with the wasi-sdk clang.
@@ -441,7 +441,14 @@
       <WasiCompositeR2RTableBase Condition="'$(WasiCompositeR2RTableBase)' == ''">65537</WasiCompositeR2RTableBase>
     </PropertyGroup>
 
+    <!-- Export direct P/Invoke targets so the composite's "webcil" imports bind to them without a lookup table. -->
+    <ReadLinesFromFile File="$(_WasiRelinkObjDir)callhelpers-exports.txt"
+                       Condition="'$(PublishReadyToRun)' == 'true' and Exists('$(_WasiRelinkObjDir)callhelpers-exports.txt')">
+      <Output TaskParameter="Lines" ItemName="_WasiDirectPInvokeExport" />
+    </ReadLinesFromFile>
+
     <ItemGroup>
+      <_WasiRelinkLinkFlags Include="@(_WasiDirectPInvokeExport->'-Wl,--export-if-defined=%(Identity)')" />
       <_WasiRelinkLinkFlags Include="--target=wasm32-unknown-wasip2" />
       <_WasiRelinkLinkFlags Include="$(_WasiRelinkOptFlag)" />
       <_WasiRelinkLinkFlags Include="-DNDEBUG" Condition="'$(Configuration)' != 'Debug'" />
