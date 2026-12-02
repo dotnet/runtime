@@ -1106,6 +1106,16 @@ namespace System.Runtime.CompilerServices
                 return (_typeAndFlags & enum_flag_IsCollectible) != 0;
             }
         }
+
+        public CorElementType CorElementType
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => (CorElementType)(_typeAndFlags & 0xFF);
+        }
+
+        public bool IsByRef => CorElementType == CorElementType.ELEMENT_TYPE_BYREF;
+
+        public bool IsGenericVariable => CorElementType is CorElementType.ELEMENT_TYPE_VAR or CorElementType.ELEMENT_TYPE_MVAR;
     }
 
     [StructLayout(LayoutKind.Sequential)]

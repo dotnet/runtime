@@ -49,9 +49,7 @@ namespace System
             return MethodTable.Of<Array>();
         }
 
-        // Callers are responsive to keep pLengths and pLowerBounds immutable.
-        [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
-        private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* pLengths, int* pLowerBounds)
+        private static unsafe void CheckElementType(RuntimeType elementType)
         {
             if (elementType.IsByRef || elementType.IsByRefLike)
                 throw new NotSupportedException(SR.NotSupported_ByRefLikeArray);
@@ -59,6 +57,13 @@ namespace System
                 throw new NotSupportedException(SR.NotSupported_VoidArray);
             if (elementType.ContainsGenericParameters)
                 throw new NotSupportedException(SR.NotSupported_OpenType);
+        }
+
+        // Callers are responsive to keep pLengths and pLowerBounds immutable.
+        [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
+        private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* pLengths, int* pLowerBounds)
+        {
+            CheckElementType(elementType);
 
             if (pLowerBounds != null)
             {
