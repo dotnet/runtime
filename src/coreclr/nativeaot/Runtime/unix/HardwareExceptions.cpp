@@ -70,7 +70,6 @@ bool HardwareExceptionHandler(int code, siginfo_t *siginfo, void *context, void*
     int32_t disposition = RhpHardwareExceptionHandler(faultCode, (uintptr_t)faultAddress, &palContext, &arg0Reg, &arg1Reg);
     if (disposition == EXCEPTION_CONTINUE_EXECUTION)
     {
-        // TODO: better name
         RedirectNativeContext(context, &palContext, arg0Reg, arg1Reg);
         return true;
     }

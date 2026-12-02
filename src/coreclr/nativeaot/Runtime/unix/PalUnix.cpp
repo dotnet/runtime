@@ -743,11 +743,7 @@ static void ActivationHandler(int code, siginfo_t* siginfo, void* context)
 bool InitializeSignalHandling()
 {
 #ifdef __APPLE__
-    int status;
-    if (AllowActivationSignalOnDispatchQueueThreads(&status))
-    {
-        _ASSERTE(status == 0);
-    }
+    AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
     return AddSignalHandler(INJECT_ACTIVATION_SIGNAL, ActivationHandler, &g_previousActivationHandler);

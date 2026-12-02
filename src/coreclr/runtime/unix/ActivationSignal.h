@@ -18,14 +18,12 @@
 #endif
 
 #ifdef __APPLE__
-// Allows sending the activation signal to dispatch queue threads. Returns false when
-// dispatch_allow_send_signals is not available; otherwise stores its result in *status.
-inline bool AllowActivationSignalOnDispatchQueueThreads(int* status)
+// Allows sending the activation signal to dispatch queue threads. Returns true on success.
+inline bool AllowActivationSignalOnDispatchQueueThreads()
 {
     if (__builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, *))
     {
-        *status = dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL);
-        return true;
+        return dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL) == 0;
     }
 
     return false;

@@ -256,11 +256,7 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
     if (flags & PAL_INITIALIZE_REGISTER_ACTIVATION_SIGNAL)
     {
 #ifdef __APPLE__
-        int st;
-        if (AllowActivationSignalOnDispatchQueueThreads(&st))
-        {
-            g_canSendSignalToDispatchQueueThreads = (st == 0);
-        }
+        g_canSendSignalToDispatchQueueThreads = AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
         handle_signal(INJECT_ACTIVATION_SIGNAL, inject_activation_handler, &g_previous_activation);
