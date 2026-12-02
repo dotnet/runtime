@@ -64,7 +64,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: pullRequest.number,
-              labels: ['arch-wasm', 'area-infrastructure-mono']
+              labels: ['arch-wasm', 'area-Infrastructure']
             });
             await github.rest.pulls.requestReviewers({
               owner: context.repo.owner,
