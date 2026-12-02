@@ -63,6 +63,7 @@ applyTo: "src/libraries/System.IO.Compression*/**,src/libraries/System.IO.Packag
 
 - Construct archive headers, records, and malformed-frame test inputs programmatically in C# (using explicit field/byte builders or sparse/virtual streams for 4 GiB+ offsets); never run external CLI tools to embed binary files or opaque `Convert.FromBase64String(...)` archive blobs in test `.cs` source
 - When testing interoperability against real external-tool archives, reuse existing fixtures from the area's `*TestData` package (`dotnet/runtime-assets`) rather than committing new binary or Base64 blobs
+- Test behavior through public APIs rather than reflecting on private helpers (`BindingFlags.NonPublic` breaks NativeAOT trimming and couples tests to internals)
 - Cover edge cases: empty archives, seekable vs non-seekable streams, many small entries, entries at size boundaries (4GB, `uint.MaxValue`), and `ZipArchiveMode.Update` untouched vs modified entry sequences
 - Dispose behavior must be tested — verify resources are released and post-disposal operations throw
 
