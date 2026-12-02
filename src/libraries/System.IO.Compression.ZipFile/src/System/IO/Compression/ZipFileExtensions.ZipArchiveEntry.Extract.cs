@@ -127,11 +127,46 @@ namespace System.IO.Compression
             if (overwrite && File.Exists(destinationFileName))
             {
                 // Stage beside the destination to preserve directory access restrictions and avoid cross-filesystem copies.
-                tempPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destinationFileName))!, Path.GetRandomFileName());
+                string initialPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destinationFileName))!, Path.GetRandomFileName());
                 fileStreamOptions.Mode = FileMode.CreateNew;
+                return ExtractToFileCreateTemporaryFile(initialPath, fileStreamOptions, out tempPath);
             }
 
-            return new FileStream(tempPath ?? destinationFileName, fileStreamOptions);
+            return new FileStream(destinationFileName, fileStreamOptions);
+        }
+
+        private static FileStream ExtractToFileCreateTemporaryFile(string initialPath, FileStreamOptions fileStreamOptions, out string tempPath)
+        {
+            const int MaxCollisionRetries = 100;
+            tempPath = initialPath;
+
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    return new FileStream(tempPath, fileStreamOptions);
+                }
+                catch (IOException e) when (attempt < MaxCollisionRetries && IsFileNameCollision(e))
+                {
+                }
+                // An existing directory can be reported as access denied.
+                catch (UnauthorizedAccessException) when (attempt < MaxCollisionRetries && Directory.Exists(tempPath))
+                {
+                }
+
+                tempPath = Path.Combine(Path.GetDirectoryName(tempPath)!, Path.GetRandomFileName());
+            }
+        }
+
+        private static bool IsFileNameCollision(IOException e)
+        {
+#if WINDOWS
+            const int FileExistsHResult = unchecked((int)0x80070050); // HRESULT_FROM_WIN32(ERROR_FILE_EXISTS)
+            const int AlreadyExistsHResult = unchecked((int)0x800700B7); // HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)
+            return e.HResult is FileExistsHResult or AlreadyExistsHResult;
+#else
+            return new Interop.ErrorInfo(e.HResult).Error is Interop.Error.EEXIST;
+#endif
         }
 
         private static void ExtractToFileInitialize(ZipArchiveEntry source, string destinationFileName, bool overwrite, bool useAsync, out FileStreamOptions fileStreamOptions)
