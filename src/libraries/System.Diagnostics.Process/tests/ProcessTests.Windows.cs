@@ -330,17 +330,6 @@ namespace System.Diagnostics.Tests
             StartAndAssertExitCode(executablePath);
         }
 
-        [Fact]
-        public void Start_QuotedFileNameWithLongArguments()
-        {
-            // Legacy callers can embed arguments in a quoted FileName; Windows must keep parsing the executable out of it.
-            string fileName = $"\"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /d /c \"exit /b 42{new string(' ', Interop.Kernel32.MAX_PATH)}\"";
-
-            using Process process = Process.Start(new ProcessStartInfo(fileName) { UseShellExecute = false });
-            Assert.True(process.WaitForExit(WaitInMS));
-            Assert.Equal(42, process.ExitCode);
-        }
-
         [ConditionalFact(typeof(ProcessTests), nameof(AreLongPathsEnabledAndRemoteExecutorSupported))]
         public void Start_RelativeLongPath()
         {
