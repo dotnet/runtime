@@ -166,7 +166,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136482", TestRuntimes.Mono)]
         public void GetValue_StaticAbstract_ThrowsMemberAccessException()
         {
             PropertyInfo propertyInfo = GetProperty(typeof(IStaticAbstractProperty), nameof(IStaticAbstractProperty.Value));

@@ -1317,7 +1317,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136097", TestRuntimes.Mono)]
         public void CreateDelegate_StaticVirtual_ClosedOverFirstArgument()
         {
             MethodInfo miStaticVirtual = GetMethod(typeof(IStaticInterface), nameof(IStaticInterface.StaticVirtual));
@@ -1329,7 +1328,6 @@ namespace System.Reflection.Tests
 
         // A struct returned through a hidden buffer takes another path when a delegate closes over a static method
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136097", TestRuntimes.Mono)]
         public void CreateDelegate_StaticVirtual_ClosedOverFirstArgument_LargeStructReturn()
         {
             MethodInfo miStaticVirtual = GetMethod(typeof(IStaticInterface), nameof(IStaticInterface.StaticVirtualLargeStruct));
@@ -1343,8 +1341,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136482", TestRuntimes.Mono)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136097", TestRuntimes.Mono)]
         public void CreateDelegate_StaticAbstract_ThrowsMemberAccessException()
         {
             MethodInfo noArgs = GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs));
@@ -1394,7 +1390,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136482", TestRuntimes.Mono)]
         public void CreateDelegate_ByName_StaticAbstract_DoesNotBind()
         {
             Assert.Throws<ArgumentException>(() => Delegate.CreateDelegate(typeof(Action), typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs)));
@@ -1409,7 +1404,6 @@ namespace System.Reflection.Tests
         // A case-insensitive match skips the static abstract method whatever the declaration order
         [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/136098", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136098", TestRuntimes.Mono)]
         public void CreateDelegate_ByName_IgnoreCase_SkipsStaticAbstract()
         {
             foreach (Type type in new[] { typeof(IStaticAbstractFirstCaseTwins), typeof(IStaticVirtualFirstCaseTwins) })
@@ -1426,7 +1420,6 @@ namespace System.Reflection.Tests
         // interface. The method comes from its token: Type.GetMethod would list the type's methods, and a Checked CoreLib
         // asserts there that a non-virtual method of a class isn't abstract.
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136482", TestRuntimes.Mono)]
         [InlineData(TypeAttributes.Public | TypeAttributes.Abstract, (MethodAttributes)0)]
         [InlineData(TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed, (MethodAttributes)0)]
         [InlineData(TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Sealed, MethodAttributes.Virtual)]
@@ -1448,7 +1441,6 @@ namespace System.Reflection.Tests
 
         // As for an abstract instance method: an entry point on CoreCLR, PlatformNotSupportedException on NativeAOT
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/136484", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsNotMonoInterpreter))]
         public void GetFunctionPointer_StaticAbstract_MatchesAbstractMethod()
         {
             MethodInfo[] methods =
