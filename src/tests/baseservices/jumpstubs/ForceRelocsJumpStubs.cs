@@ -58,7 +58,7 @@ public static class ForceRelocsJumpStubs
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Add(int a, int b) => a + b;
 
-    [Theory]
+    [ConditionalTheory(typeof(RuntimeFeature), nameof(RuntimeFeature.IsDynamicCodeSupported))]
     [InlineData(false)]
     [InlineData(true)]
     public static void DynamicMethodsCanBeCollectedAfterJitRetry(bool withFinally)
