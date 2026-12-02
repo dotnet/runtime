@@ -268,8 +268,10 @@ function libCoreRunFactory() {
                     throw new Error("__async_continuation was not preserved by the linker or optimizer");
                 }
                 payloadPtr = HEAPU32[ptrPtr >>> 2 >>> 0];
-                // QCall and FCall targets are imported by their native symbol, which the runtime module exports.
+                // QCall and FCall targets are imported by their native symbol, which the runtime module exports,
+                // or, for JS-implemented QCalls, imports from "env".
                 const webcilImports = {
+                    ...(typeof (wasmImports) !== "undefined" ? wasmImports : {}),
                     ...wasmExports,
                     memory: wasmMemory,
                     __stack_pointer: wasmExports.__stack_pointer,
