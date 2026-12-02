@@ -15,9 +15,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
     // Cancelling a response body read must not leave a faulted, never-awaited JS-promise Task behind.
     //
     // An orphaned Task is only observable through UnobservedTaskException, which fires when its
-    // TaskExceptionHolder is finalized. That needs a precise GC to reliably collect the dropped Task;
-    // Mono's conservative wasm GC does not, so the signal never appears there and the tests can't run.
-    [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsPreciseGcSupported))]
+    // TaskExceptionHolder is finalized. That needs a precise GC to reliably collect the dropped Task.
     public class HttpCancellationLeakTest
     {
         // XHarness hosts NetCoreServer as middleware and passes its address in this variable.
@@ -67,9 +65,8 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         // UnobservedTaskException only fires once the faulted promise Task is finalized, which depends
-        // on JS rejection, GC and finalizer timing - all noticeably slower on Mono than CoreCLR - so a
-        // fixed budget is unreliable (it was luck it passed on CoreCLR). Poll instead: stop as soon as
-        // anything surfaces, otherwise keep collecting long enough for a real leak to appear.
+        // on JS rejection, GC and finalizer timing, so a fixed budget is unreliable. Poll instead:
+        // stop as soon as anything surfaces, otherwise keep collecting long enough for a real leak to appear.
         private static async Task<string[]> CollectUnobservedJSExceptions(Func<Task> body)
         {
             await DrainOrphanedPromises();

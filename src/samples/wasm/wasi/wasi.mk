@@ -22,8 +22,8 @@ publish:
 	$(DOTNET) publish $(DOTNET_Q_ARGS) $(WASM_DEFAULT_BUILD_ARGS) -p:WasmBuildOnlyAfterPublish=true $(MSBUILD_ARGS) $(PROJECT_NAME)
 
 clean:
-	rm -rf bin $(TOP)/artifacts/obj/mono/$(PROJECT_NAME:%.csproj=%)
+	rm -rf bin $(TOP)/artifacts/obj/wasm/$(PROJECT_NAME:%.csproj=%)
 
 run-console:
-	@test -n "${WASMTIME_PROV_DIR}" || { echo "Error: wasmtime is not provisioned. Build a wasi target (e.g. './build.sh mono+libs -os wasi') to provision it, or set DOTNET_WASM_TOOL_CACHE_DIR to a cache that already has it."; exit 1; }
+	@test -n "${WASMTIME_PROV_DIR}" || { echo "Error: wasmtime is not provisioned. Build a wasi target (e.g. './build.sh clr+libs -os wasi') to provision it, or set DOTNET_WASM_TOOL_CACHE_DIR to a cache that already has it."; exit 1; }
 	cd bin/wasi-wasm/AppBundle && PATH="${WASMTIME_PROV_DIR}:${PATH}" ./run-wasmtime.sh $(ARGS)

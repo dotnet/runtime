@@ -30,7 +30,7 @@ To run the benchmark with blazor startup measurements, set `BlazorStartup` prope
 
 To check that the startup measurements work, build the repo first like
 
-    > ./build.sh -bl -os browser -c Release -subset mono+libs+packs
+    > ./build.sh clr+libs+host+packs -bl -os browser -c Release
 
 in the repository root and then try to run the bench with startup measurements like
 
@@ -47,8 +47,6 @@ The benchmark project is built in a separate process, so to pass additional msbu
 Example console output:
 
     > make run
-    console.debug: MONO_WASM: Initializing mono runtime
-    console.debug: MONO_WASM: ICU data archive(s) loaded, disabling invariant mode
     console.info: Initializing.....
     Benchmark started
     Exceptions, NoExceptionHandling count: 8344090, per call: 6.807213249138013E-05ms, total: 0.568s
@@ -104,7 +102,7 @@ Note the escaped `,` character (`%2c`) in the dotnet property above.
 
     > make run ARGS=-h
     ...
-    Simple mono wasm benchmark
+    Simple WebAssembly benchmark
     
     Copyright 2021 Microsoft Corporation
     

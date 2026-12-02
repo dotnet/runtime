@@ -29,12 +29,6 @@ public class ZExistingClass
 
 
     public string NewMethod (string s, int i) => s + i.ToString();
-
-    // Mono doesn't support instance fields yet
-#if false
-    public int NewField;
-#endif
-
     public static DateTime NewStaticField;
 
     public static double NewProp { get; set; }

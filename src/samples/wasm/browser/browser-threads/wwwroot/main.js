@@ -13,7 +13,6 @@ try {
     inputElement = document.getElementById("inputN");
 
     const { setModuleImports, getAssemblyExports, runMain } = await dotnet
-        .withEnvironmentVariable("MONO_LOG_LEVEL", "debug")
         .withConfig({
             appendElementOnExit: true,
             exitOnUnhandledError: true,

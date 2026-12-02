@@ -51,7 +51,6 @@
 
   <Target Name="_ValidateCoreCLRBuild" BeforeTargets="BuildSampleInTree">
     <PropertyGroup>
-      <_MonoBuildDir>$(ArtifactsObjDir)mono\browser.wasm.$(Configuration)\out\lib\</_MonoBuildDir>
       <_CoreCLRBuildDir>$(ArtifactsObjDir)coreclr\browser.wasm.$(Configuration)\libs-native\</_CoreCLRBuildDir>
     </PropertyGroup>
     <Error Condition="!Exists('$(_CoreCLRBuildDir)')"

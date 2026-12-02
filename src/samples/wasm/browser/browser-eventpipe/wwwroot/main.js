@@ -9,7 +9,6 @@ function displayMeaning(meaning) {
 
 try {
     const { setModuleImports, runMain, getAssemblyExports, getConfig } = await dotnet
-        //.withEnvironmentVariable("MONO_DIAGNOSTICS", "--diagnostic-mono-profiler=enable")// --diagnostic-ports=mock:../mock.js,suspend
         //.withEnvironmentVariable("DOTNET_DiagnosticPorts", "ws://127.0.0.1:8088/diagnostics,suspend")
         // .withEnvironmentVariable("DOTNET_DiagnosticPorts", "ws://127.0.0.1:8088/diagnostics")
         // dotnet-trace collect --providers Microsoft-Windows-DotNETRuntime:0x1980001:5 -p 41732
@@ -17,14 +16,6 @@ try {
         // dotnet-counters
         .withEnvironmentVariable("DOTNET_EventPipeThreadSamplingRate", "0")
         .withEnvironmentVariable("DOTNET_DiagnosticPorts", "js://cpu-samples")
-        //.withEnvironmentVariable("MONO_LOG_LEVEL", "debug")
-        //.withEnvironmentVariable("MONO_LOG_MASK", "all")
-        /*.withEnvironmentVariable("MONO_VERBOSE_METHOD", "System.Threading.Monitor:Exit")
-        .withRuntimeOptions([
-            "--no-jiterpreter-traces-enabled",
-            "--no-jiterpreter-interp-entry-enabled",
-            "--no-jiterpreter-jit-call-enabled",
-        ])*/
         .withConfig({ appendElementOnExit: true, exitOnUnhandledError: true })
         .create();
 

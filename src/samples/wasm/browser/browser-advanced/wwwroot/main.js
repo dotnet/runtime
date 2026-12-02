@@ -48,7 +48,6 @@ try {
             // This is called during emscripten `dotnet.wasm` instantiation, after we fetched config.
             console.log('user code onConfigLoaded');
             // config is loaded and could be tweaked before the rest of the runtime startup sequence
-            config.environmentVariables["MONO_LOG_LEVEL"] = "debug";
             config.browserProfilerOptions = {
                 sampleIntervalMs: 5.15,
                 callSpec: "N:Sample" // needs to match AOT profile
@@ -78,7 +77,7 @@ try {
 
     const { runtimeBuildInfo, setModuleImports, getAssemblyExports, runMain, getConfig, Module } = await dotnet.create();
 
-    // at this point both emscripten and monoVM are fully initialized.
+    // at this point both emscripten and the runtime are fully initialized.
     console.log('user code after dotnet.create');
     setModuleImports("main.js", {
         Sample: {

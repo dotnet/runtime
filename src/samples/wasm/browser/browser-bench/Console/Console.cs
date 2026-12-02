@@ -18,7 +18,7 @@ namespace Sample
         {
             var help = false;
             var options = new OptionSet {
-                "Simple mono wasm benchmark",
+                "Simple WebAssembly benchmark",
                 "",
                 "Copyright 2021 Microsoft Corporation",
                 "",

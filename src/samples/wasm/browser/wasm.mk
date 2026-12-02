@@ -31,7 +31,7 @@ publish:
 	$(DOTNET) publish $(DOTNET_Q_ARGS) $(WASM_DEFAULT_BUILD_ARGS) -p:WasmBuildOnlyAfterPublish=true $(MSBUILD_ARGS) $(PROJECT_NAME)
 
 clean:
-	rm -rf bin $(TOP)/artifacts/obj/mono/$(PROJECT_NAME:%.csproj=%)
+	rm -rf bin $(TOP)/artifacts/obj/wasm/$(PROJECT_NAME:%.csproj=%)
 
 run-browser:
 	if ! $(DOTNET) tool list --global | grep dotnet-serve && ! which dotnet-serve ; then \
