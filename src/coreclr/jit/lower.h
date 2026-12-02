@@ -137,11 +137,7 @@ private:
     static bool CheckBlock(Compiler* compiler, BasicBlock* block);
 #endif // DEBUG
 
-    typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, bool> LocalSet;
-
-    void     MapParameterRegisterLocals();
-    void     FindInducedParameterRegisterLocals();
-    unsigned TryReuseLocalForParameterAccess(const LIR::Use& use, const LocalSet& storedToLocals);
+    void MapParameterRegisterLocals();
 
     void     LowerBlock(BasicBlock* block);
     void     AfterLowerBlocks();
@@ -157,8 +153,10 @@ private:
     bool     LowerCallMemcmp(GenTreeCall* call, GenTree** next);
     bool     LowerCallMemset(GenTreeCall* call, GenTree** next);
     void     LowerCFGCall(GenTreeCall* call);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
+    void AddWasmPortableEntryPointArg(GenTreeCall* call, GenTree* value);
     void LowerPEPCall(GenTreeCall* call);
+    void TryMoveWasmSelectCondition(GenTreeConditional* select);
 #endif
     void MovePutArgNodesUpToCall(GenTreeCall* call);
     void MovePutArgUpToCall(GenTreeCall* call, GenTree* node);
@@ -199,7 +197,6 @@ private:
 #endif // WINDOWS_AMD64_ABI
     GenTree* LowerDelegateInvoke(GenTreeCall* call);
     void     OptimizeCallIndirectTargetEvaluation(GenTreeCall* call);
-    GenTree* LowerIndirectNonvirtCall(GenTreeCall* call);
     GenTree* LowerDirectCall(GenTreeCall* call);
     GenTree* LowerNonvirtPinvokeCall(GenTreeCall* call);
     GenTree* LowerTailCallViaJitHelper(GenTreeCall* callNode, GenTree* callTarget);
@@ -450,7 +447,7 @@ private:
     GenTree* TryLowerMulWithConstant(GenTreeOp* node);
 #endif // TARGET_XARCH
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     static void      SetMultiplyUsed(GenTree* node DEBUGARG(const char* reason));
     GenTreeAddrMode* GetFoldableAddrMode(GenTreeIndir* indirNode);
     void             TryFoldLclAddrOffset(GenTreeIndir* indirNode);
@@ -494,8 +491,10 @@ private:
     void     LowerHWIntrinsicCC(GenTreeHWIntrinsic* node, NamedIntrinsic newIntrinsicId, GenCondition condition);
     GenTree* LowerHWIntrinsicCmpOp(GenTreeHWIntrinsic* node, genTreeOps cmpOp);
     GenTree* LowerHWIntrinsicCreate(GenTreeHWIntrinsic* node);
-    GenTree* LowerHWIntrinsicDot(GenTreeHWIntrinsic* node);
-    GenTree* LowerHWIntrinsicCndSel(GenTreeHWIntrinsic* node);
+    GenTree* LowerHWIntrinsicCreateWithInserts(GenTreeHWIntrinsic* node, const simd_t* simdVal, simdmask_t cnsMask);
+    static unsigned NonZeroConstantElementCount(const simd_t* simdVal, simdmask_t cnsMask, var_types simdBaseType);
+    GenTree*        LowerHWIntrinsicDot(GenTreeHWIntrinsic* node);
+    GenTree*        LowerHWIntrinsicCndSel(GenTreeHWIntrinsic* node);
 #if defined(TARGET_XARCH)
     void     LowerFusedMultiplyOp(GenTreeHWIntrinsic* node);
     GenTree* LowerHWIntrinsicToScalar(GenTreeHWIntrinsic* node);
@@ -511,13 +510,17 @@ private:
     void     LowerBswapOp(GenTreeOp* node);
     GenTree* LowerHWIntrinsicDotInnerMulSum(GenTreeHWIntrinsic* node);
 #elif defined(TARGET_ARM64)
-    bool     IsValidConstForMovImm(GenTreeHWIntrinsic* node);
-    void     LowerHWIntrinsicFusedMultiplyAddScalar(GenTreeHWIntrinsic* node);
+    bool IsValidConstForMovImm(GenTreeHWIntrinsic* node);
+    void LowerHWIntrinsicFusedMultiplyAddScalar(GenTreeHWIntrinsic* node);
+#if defined(FEATURE_MASKED_HW_INTRINSICS)
+    GenTree* TryLowerSveConvertVectorToMask(GenTreeHWIntrinsic* node);
+    bool     TryLowerSvePredicateBitwiseClear(GenTreeHWIntrinsic* node, NamedIntrinsic* intrinsicId, genTreeOps* oper);
+#endif // FEATURE_MASKED_HW_INTRINSICS
     void     LowerModPow2(GenTree* node);
     GenTree* LowerCnsMask(GenTreeMskCon* mask);
     bool     TryLowerAddForPossibleContainment(GenTreeOp* node, GenTree** next);
     void     StoreFFRValue(GenTreeHWIntrinsic* node);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     GenTree* LowerHWIntrinsicCompareUnsignedLong(GenTreeHWIntrinsic* node);
     GenTree* LowerHWIntrinsicWithImm(GenTreeHWIntrinsic* node);
     GenTree* LowerHWIntrinsicNativeShuffle(GenTreeHWIntrinsic* node);
@@ -576,7 +579,7 @@ public:
         return false;
     }
 
-    bool IsContainableLclAddr(GenTreeLclFld* lclAddr, unsigned accessSize) const;
+    bool IsContainableLclAddr(GenTreeLclFld* lclAddr, ValueSize accessSize) const;
 
 #ifdef TARGET_ARM64
     bool IsContainableUnaryOrBinaryOp(GenTree* parentNode, GenTree* childNode) const;

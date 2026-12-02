@@ -35,9 +35,9 @@ typedef void (*MonovmRuntimeConfigArgumentsCleanup)          (MonovmRuntimeConfi
 
 typedef struct {
 	uint32_t assembly_count;
-	char **basenames; /* Foo.dll */
+	char **basenames; /* Foo.dll for path-based entries; Foo for host-resolved entries */
 	uint32_t *basename_lens;
-	char **assembly_filepaths; /* /blah/blah/blah/Foo.dll */
+	char **assembly_filepaths; /* /blah/blah/blah/Foo.dll; NULL for host-resolved entries */
 } MonoCoreTrustedPlatformAssemblies;
 
 typedef struct {
@@ -61,7 +61,7 @@ typedef unsigned char* (*MonoLoadAotDataFunc)          (MonoAssembly *assembly, 
 /* Not yet used */
 typedef void  (*MonoFreeAotDataFunc)          (MonoAssembly *assembly, int size, void* user_data, void *handle);
 
-//#ifdef HOST_WASM
+//#ifdef HOST_WASMARCH
 typedef void* (*MonoWasmGetNativeToInterpTramp) (MonoMethod *method, void *extra_arg);
 typedef void* (*MonoWasmNativeToInterpCallback) (char * cookie);
 //#endif
