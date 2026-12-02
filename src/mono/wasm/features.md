@@ -434,7 +434,7 @@ globalThis.getDotnetRuntime(0).collectPgoTrace({durationSeconds: 30})
 #### CoreCLR profile-guided ReadyToRun publishing
 
 Set `PublishReadyToRunPgoInstrumentation=true` to instrument compiled CoreCLR ReadyToRun
-methods, including inlined bodies, with 64-bit sparse-edge counters. This setting is
+methods, including inlined bodies. This setting is
 independent of `WasmPerformanceInstrumentation`, which controls CPU sampling.
 
 Configure the producer in a single-threaded Browser/CoreCLR project:
