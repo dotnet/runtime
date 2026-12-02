@@ -710,7 +710,6 @@
       <_WasmPInvokeTablePath>$(_WasmIntermediateOutputPath)callhelpers-pinvoke.cpp</_WasmPInvokeTablePath>
       <_WasmReversePInvokeTablePath>$(_WasmIntermediateOutputPath)callhelpers-reverse.cpp</_WasmReversePInvokeTablePath>
       <_WasmInterpToNativeTablePath>$(_WasmIntermediateOutputPath)callhelpers-interp-to-managed.cpp</_WasmInterpToNativeTablePath>
-      <_WasmCallHelpersExportsPath>$(_WasmIntermediateOutputPath)callhelpers-exports.txt</_WasmCallHelpersExportsPath>
     </PropertyGroup>
 
     <!-- P/Invoke modules: user native libraries + system native libraries -->
@@ -804,7 +803,7 @@
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
 
     <ItemGroup>
-      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasmPInvokeTablePath);$(_WasmReversePInvokeTablePath);$(_WasmInterpToNativeTablePath);$(_WasmCallHelpersExportsPath)" />
+      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasmPInvokeTablePath);$(_WasmReversePInvokeTablePath);$(_WasmInterpToNativeTablePath)" />
     </ItemGroup>
 
     <ItemGroup>
@@ -875,18 +874,6 @@
 
   <Target Name="_CoreCLRWriteLinkRsp"
           DependsOnTargets="GenerateEmccExports">
-
-    <!-- Export QCall targets so R2R "webcil" imports bind to them without a lookup table. -->
-    <ReadLinesFromFile File="$(_WasmCallHelpersExportsPath)" Condition="'$(_WasmCallHelpersExportsPath)' != '' and Exists('$(_WasmCallHelpersExportsPath)')">
-      <Output TaskParameter="Lines" ItemName="_WasmDirectPInvokeExport" />
-    </ReadLinesFromFile>
-    <ItemGroup>
-      <EmccExportedFunction Include="@(_WasmDirectPInvokeExport->'_%(Identity)')" />
-      <_EmccExportedFunctionDistinct Include="@(EmccExportedFunction->Distinct())" />
-      <EmccExportedFunction Remove="@(EmccExportedFunction)" />
-      <EmccExportedFunction Include="@(_EmccExportedFunctionDistinct)" />
-      <_EmccExportedFunctionDistinct Remove="@(_EmccExportedFunctionDistinct)" />
-    </ItemGroup>
 
     <PropertyGroup>
       <_EmccExportedRuntimeMethods>"[BROWSER_HOST,@(EmccExportedRuntimeMethod -> '%27%(Identity)%27', ',')]"</_EmccExportedRuntimeMethods>

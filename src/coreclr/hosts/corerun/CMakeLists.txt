@@ -105,32 +105,24 @@ else()
                 LINK_DEPENDS "${JS_CORE_RUN};${JS_CORE_RUN_EXTPOST};${JS_SYSTEM_NATIVE_BROWSER};${JS_SYSTEM_BROWSER_UTILS};"
                 LINK_FLAGS "--js-library ${JS_SYSTEM_NATIVE_BROWSER} --js-library ${JS_SYSTEM_BROWSER_UTILS} --js-library ${JS_CORE_RUN} --extern-post-js ${JS_CORE_RUN_EXTPOST}"
                 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
-            # R2R code imports QCalls directly from corerun, so exports must keep their
-            # natural i64 signatures rather than being legalized into i32 pairs.
-            list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sWASM_BIGINT=1)
             if (CORERUN_IN_BROWSER)
+                list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sWASM_BIGINT=1)
                 # Include the virtual file system data for the browser scenario.
                 set(WASM_PRELOAD_DIR "${CMAKE_INSTALL_PREFIX}/IL")
                 if (EXISTS "${WASM_PRELOAD_DIR}")
                     list(APPEND CORERUN_BROWSER_LINK_OPTIONS --preload-file ${WASM_PRELOAD_DIR}@/)
                 endif()
             else()
+                # Node.js doesn't have good support for WASM_BIGINT, so disable it for the Node/shell.
+                list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sWASM_BIGINT=0)
+
+                # remove HEAP64 and HEAPU64 from CMAKE_EMCC_EXPORTED_RUNTIME_METHODS
+                string(REPLACE "HEAP64," "" CMAKE_EMCC_EXPORTED_RUNTIME_METHODS "${CMAKE_EMCC_EXPORTED_RUNTIME_METHODS}")
+                string(REPLACE "HEAPU64," "" CMAKE_EMCC_EXPORTED_RUNTIME_METHODS "${CMAKE_EMCC_EXPORTED_RUNTIME_METHODS}")
+
                 # Add Node.js host file system support.
                 list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sNODERAWFS=1 -lnodefs.js)
             endif()
-            # R2R images import QCall targets by native symbol, so the module has to export them.
-            # The list is too long for a command line, so emscripten reads it from a file.
-            set(CORERUN_DIRECT_PINVOKE_EXPORTS_FILE "${CLR_DIR}/vm/wasm/browser/callhelpers-exports.txt")
-            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}")
-            file(STRINGS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}" CORERUN_DIRECT_PINVOKE_EXPORTS)
-            list(TRANSFORM CORERUN_DIRECT_PINVOKE_EXPORTS PREPEND "_")
-            string(REPLACE "," ";" CORERUN_EXPORTED_FUNCTIONS "_main,${CMAKE_EMCC_EXPORTED_FUNCTIONS}")
-            list(APPEND CORERUN_EXPORTED_FUNCTIONS ${CORERUN_DIRECT_PINVOKE_EXPORTS})
-            list(REMOVE_ITEM CORERUN_EXPORTED_FUNCTIONS "")
-            list(JOIN CORERUN_EXPORTED_FUNCTIONS "\n" CORERUN_EXPORTED_FUNCTIONS)
-            set(CORERUN_EXPORTED_FUNCTIONS_NAME "corerun-exported-functions.txt")
-            set(CORERUN_EXPORTED_FUNCTIONS_FILE "${CMAKE_CURRENT_BINARY_DIR}/${CORERUN_EXPORTED_FUNCTIONS_NAME}")
-            file(CONFIGURE OUTPUT "${CORERUN_EXPORTED_FUNCTIONS_FILE}" CONTENT "${CORERUN_EXPORTED_FUNCTIONS}\n" @ONLY)
             list(APPEND CORERUN_BROWSER_LINK_OPTIONS
                 -sINITIAL_MEMORY=134217728
                 -sMAXIMUM_MEMORY=4294967296
@@ -142,25 +134,22 @@ else()
                 -sEXPORT_ES6=1
                 -sEXIT_RUNTIME=1
                 -sEXPORTED_RUNTIME_METHODS=CORERUN,ENV,${CMAKE_EMCC_EXPORTED_RUNTIME_METHODS}
+                -sEXPORTED_FUNCTIONS=_main,${CMAKE_EMCC_EXPORTED_FUNCTIONS}
                 -sEXPORT_NAME=createDotnetRuntime
                 -sENVIRONMENT=node,shell,web
                 -lexports.js
                 -Wl,--error-limit=0)
-            target_link_options(corerun PRIVATE
-                ${CORERUN_BROWSER_LINK_OPTIONS}
-                "-sEXPORTED_FUNCTIONS=@${CORERUN_EXPORTED_FUNCTIONS_FILE}")
-            set_property(TARGET corerun APPEND PROPERTY LINK_DEPENDS "${CORERUN_EXPORTED_FUNCTIONS_FILE}")
+            target_link_options(corerun PRIVATE ${CORERUN_BROWSER_LINK_OPTIONS})
 
             # Export everything a runtime test needs to re-link corerun with its
             # own native library and generated call tables.
             corerun_kit_export(
                 COMPONENT hosts
                 SOURCES ${CORERUN_SOURCES}
-                LINK_OPTIONS ${CORERUN_BROWSER_LINK_OPTIONS} "-sEXPORTED_FUNCTIONS=@${CORERUN_EXPORTED_FUNCTIONS_NAME}"
+                LINK_OPTIONS ${CORERUN_BROWSER_LINK_OPTIONS}
                 COMPILE_OPTIONS -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -msimd128
                 JS_LIBRARIES "${JS_SYSTEM_NATIVE_BROWSER}" "${JS_SYSTEM_BROWSER_UTILS}" "${JS_CORE_RUN}"
-                EXTERN_POST_JS "${JS_CORE_RUN_EXTPOST}"
-                EXTRA_FILES "${CORERUN_EXPORTED_FUNCTIONS_FILE}")
+                EXTERN_POST_JS "${JS_CORE_RUN_EXTPOST}")
         elseif (CLR_CMAKE_TARGET_WASI)
             # wasm-component-ld wraps wasi:io@0.2.x imports into the WASI
             # component-model; the default lld produces a plain core module
@@ -177,18 +166,6 @@ else()
                 -Wl,--export=GetDotNetRuntimeContractDescriptor
                 -Wl,--export=__async_continuation)
 
-            # R2R images import QCall targets by native symbol, so the module has to export them.
-            # The list is too long for a command line, so the linker reads it from a response file.
-            set(CORERUN_DIRECT_PINVOKE_EXPORTS_FILE "${CLR_DIR}/vm/wasm/wasi/callhelpers-exports.txt")
-            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}")
-            file(STRINGS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}" CORERUN_DIRECT_PINVOKE_EXPORTS)
-            list(TRANSFORM CORERUN_DIRECT_PINVOKE_EXPORTS PREPEND "-Wl,--export-if-defined=")
-            list(JOIN CORERUN_DIRECT_PINVOKE_EXPORTS "\n" CORERUN_DIRECT_PINVOKE_EXPORTS)
-            set(CORERUN_EXPORTS_RSP_NAME "corerun-exports.rsp")
-            set(CORERUN_EXPORTS_RSP "${CMAKE_CURRENT_BINARY_DIR}/${CORERUN_EXPORTS_RSP_NAME}")
-            file(CONFIGURE OUTPUT "${CORERUN_EXPORTS_RSP}" CONTENT "${CORERUN_DIRECT_PINVOKE_EXPORTS}\n" @ONLY)
-            set_property(TARGET corerun APPEND PROPERTY LINK_DEPENDS "${CORERUN_EXPORTS_RSP}")
-
             if (CORERUN_WASI_COMPOSITE_R2R)
                 list(APPEND CORERUN_WASI_LINK_OPTIONS
                     -Wl,--table-base=${CORERUN_WASI_R2R_TABLE_BASE}
@@ -202,8 +179,7 @@ else()
             target_link_options(corerun PRIVATE
                 "-fuse-ld=${_wasi_sdk_bin}/wasm-component-ld"
                 "-Wl,--component-type,${_wasi_http_world_wit}"
-                ${CORERUN_WASI_LINK_OPTIONS}
-                "@${CORERUN_EXPORTS_RSP}")
+                ${CORERUN_WASI_LINK_OPTIONS})
 
             # Export everything a runtime test needs to re-link corerun with its
             # own native library and generated call tables. The kit carries the
@@ -214,9 +190,9 @@ else()
                 COMPONENT hosts
                 WHOLE_ARCHIVE_HOST
                 SOURCES ${CORERUN_SOURCES}
-                LINK_OPTIONS ${CORERUN_WASI_LINK_OPTIONS} "-Wl,--component-type,${_wasi_http_world_wit_name}" "@${CORERUN_EXPORTS_RSP_NAME}"
+                LINK_OPTIONS ${CORERUN_WASI_LINK_OPTIONS} "-Wl,--component-type,${_wasi_http_world_wit_name}"
                 COMPILE_OPTIONS -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false
-                EXTRA_FILES "${_wasi_http_world_wit}" "${CORERUN_EXPORTS_RSP}")
+                EXTRA_FILES "${_wasi_http_world_wit}")
         endif()
 
         if (CORERUN_IN_BROWSER)

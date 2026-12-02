@@ -1405,13 +1405,6 @@ public class WasmArgumentLayoutTests
             Assert.True(repeatExitCode == 0, log.ToString());
             Assert.Equal(table, File.ReadAllText(Path.Combine(options.OutputDirectory, "callhelpers-pinvoke.cpp")));
 
-            // R2R images import QCall targets by these names, so the native module must export them.
-            string[] exports = File.ReadAllLines(Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.PInvokeExportsFileName));
-            Assert.DoesNotContain("Native_Test", exports);
-            Assert.Single(exports, e => e == "QCall_Test");
-            Assert.DoesNotContain("QCall_Unavailable", exports);
-            Assert.Contains(targetOS == "browser" ? "QCall_memmove" : "memmove", exports);
-            Assert.Contains(targetOS == "browser" ? "QCall_memset" : "memset", exports);
         }
         finally
         {

@@ -173,8 +173,11 @@ public class R2RTestSuites
                 WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "test:module/interface@1.0.0"));
             Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),
                 name => name.Contains("resource.call", StringComparison.Ordinal));
+            Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),
+                name => name.Contains("QCall_Test", StringComparison.Ordinal));
             Assert.DoesNotContain(pinvokeTargets, target => target.Contains(".Imported(", StringComparison.Ordinal));
             Assert.Contains(pinvokeTargets, target => target.Contains(".NotDirect(", StringComparison.Ordinal));
+            Assert.Contains(pinvokeTargets, target => target.Contains(".QCallTarget(", StringComparison.Ordinal));
             Assert.True(WasmR2RAssert.WasmIndexSpacesHaveExpectedEntries(webcilReader, out string diagnostic), diagnostic);
         }
     }

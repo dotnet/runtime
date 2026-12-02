@@ -47,7 +47,6 @@ namespace ILCompiler.PortableCallHelpers
         public const string PInvokeFileName = "callhelpers-pinvoke.cpp";
         public const string ReversePInvokeFileName = "callhelpers-reverse.cpp";
         public const string InterpToNativeFileName = "callhelpers-interp-to-managed.cpp";
-        public const string PInvokeExportsFileName = "callhelpers-exports.txt";
 
         public static int Run(ReadyToRunCompilerContext context, PortableCallHelpersGeneratorOptions options, Logger logger)
         {
@@ -130,14 +129,6 @@ namespace ILCompiler.PortableCallHelpers
 
             WriteIfDifferent(Path.Combine(options.OutputDirectory, PInvokeFileName), log,
                 w => generator.EmitPInvokeTable(w, context.Target, context.SystemModule, options.PInvokeModules, pinvokes, options.PInvokeModuleLists));
-
-            // ReadyToRun code imports QCall targets by native symbol, so the native module has to export them.
-            WriteIfDifferent(Path.Combine(options.OutputDirectory, PInvokeExportsFileName), log,
-                w =>
-                {
-                    foreach (string symbol in generator.QCallExports)
-                        w.WriteLine(symbol);
-                });
 
             WriteIfDifferent(Path.Combine(options.OutputDirectory, ReversePInvokeFileName), log,
                 w => generator.EmitNativeToInterp(w, callbacks));

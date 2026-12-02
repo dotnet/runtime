@@ -3666,34 +3666,18 @@ namespace Internal.JitInterface
             EcmaMethod ecmaMethod = (EcmaMethod)methodDesc;
 
             if (_compilation.NodeFactory.Target.IsWasm
-                && _compilation.CompilationModuleGroup.IsDirectPInvoke(ecmaMethod))
+                && _compilation.CompilationModuleGroup.IsDirectPInvoke(ecmaMethod)
+                && ecmaMethod.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute"))
             {
-                // QCalls and [WasmImportLinkage] P/Invokes are called through a Wasm function import, without a fixup
-                // or the generated P/Invoke table. [WasmImportLinkage] targets import the entry point from the
-                // P/Invoke's module, as the runtime module does; QCalls import the native symbol the runtime module
-                // exports from the "webcil" module. P/Invokes into configured direct modules use the fixup below.
+                // [WasmImportLinkage] P/Invokes are ordinary WebAssembly function imports. Other P/Invokes use
+                // the PInvokeTarget fixup and generated table below.
                 PInvokeMetadata metadata = ecmaMethod.GetPInvokeMethodMetadata();
                 string entryPoint = metadata.Name ?? ecmaMethod.GetName();
-                ExternFunctionSymbolNode target = null;
-                if (ecmaMethod.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute"))
-                {
-                    target = _compilation.SymbolNodeFactory.GetDirectWasmPInvokeTargetNode(metadata.Module, entryPoint, nativeSignature);
-                }
-                else if (metadata.Module == "QCall")
-                {
-                    target = _compilation.SymbolNodeFactory.GetDirectWasmPInvokeTargetNode(
-                        "webcil",
-                        ILCompiler.PortableCallHelpers.PInvokeTableGenerator.GetQCallSymbolName(
-                            _compilation.NodeFactory.Target.OperatingSystem, entryPoint),
-                        nativeSignature);
-                }
-
-                if (target is not null)
-                {
-                    pLookup.addr = (void*)ObjectToHandle(target);
-                    pLookup.accessType = InfoAccessType.IAT_VALUE;
-                    return;
-                }
+                ExternFunctionSymbolNode target = _compilation.SymbolNodeFactory.GetDirectWasmPInvokeTargetNode(
+                    metadata.Module, entryPoint, nativeSignature);
+                pLookup.addr = (void*)ObjectToHandle(target);
+                pLookup.accessType = InfoAccessType.IAT_VALUE;
+                return;
             }
 
             ModuleToken moduleToken = new ModuleToken(ecmaMethod.Module, ecmaMethod.Handle);

@@ -15,7 +15,12 @@ public static class WasmImportLinkagePInvoke
     [DllImport("NotDirect", EntryPoint = "NotDirect_Call")]
     private static extern int NotDirect(int value);
 
+    [DllImport("QCall", EntryPoint = "QCall_Test")]
+    private static extern int QCallTarget(int value);
+
     public static int CallImported(int value) => Imported(value);
 
     public static int CallNotDirect(int value) => NotDirect(value);
+
+    public static int CallQCallTarget(int value) => QCallTarget(value);
 }

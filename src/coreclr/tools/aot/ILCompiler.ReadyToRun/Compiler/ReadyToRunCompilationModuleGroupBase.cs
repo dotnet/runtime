@@ -116,11 +116,6 @@ namespace ILCompiler
                 return true;
             }
 
-            if (method.GetPInvokeMethodMetadata().Module == "QCall")
-            {
-                return true;
-            }
-
             if (!_directPInvokes.TryGetDirectEntryPoint(method, out _))
             {
                 return false;
@@ -143,7 +138,6 @@ namespace ILCompiler
                 MethodDesc method = module.GetMethod(handle);
                 if (!method.IsPInvoke
                     || method.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute")
-                    || method.GetPInvokeMethodMetadata().Module == "QCall"
                     || !_directPInvokes.TryGetDirectEntryPoint(method, out _))
                 {
                     continue;
