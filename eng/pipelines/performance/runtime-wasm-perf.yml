@@ -34,6 +34,7 @@ extends:
         parameters:
           runtimeRepoAlias: self
           performanceRepoAlias: performance
+          runMono: true
           runProfile: 'v8'
           jobParameters:
             onlySanityCheck: true
