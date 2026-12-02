@@ -712,6 +712,7 @@
     <Compile Include="Compiler\ObjectWriter\ObjectWriter.Aot.cs" />
     <Compile Include="Compiler\ObjectWriter\UnixObjectWriter.Aot.cs" />
     <Compile Include="Compiler\ObjectWriter\MachObjectWriter.Aot.cs" />
+    <Compile Include="Compiler\ObjectWriter\WasmRelocatableObjectWriter.Aot.cs" />
     <Compile Include="Compiler\UnmanagedEntryPointsRootProvider.cs" />
     <Compile Include="Compiler\GenericDictionaryLookup.cs" />
     <Compile Include="Compiler\IRootingServiceProvider.cs" />
