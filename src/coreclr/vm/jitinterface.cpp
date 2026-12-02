@@ -4934,6 +4934,44 @@ static CORINFO_LOOKUP DeferredCallLookup(DeferredCallLookupKind kind, void* data
     return lookup;
 }
 
+#ifdef FEATURE_DEFAULT_INTERFACES
+// The constrained resolver returns the DIM definition without the call site's method arguments.
+// A direct call can use it when the declaring interface and method arguments give us the exact context.
+static MethodDesc* TryBindBoxedInterfaceMethod(MethodDesc* target, MethodDesc* declaration, TypeHandle declaredType,
+                                               bool allowInstParam, bool& canUseCallTokenForInstParam)
+{
+    STANDARD_VM_CONTRACT;
+    _ASSERTE(target->IsInterface() && !target->IsStatic());
+
+    canUseCallTokenForInstParam = false;
+
+    MethodTable* owner = target->GetMethodTable();
+    Instantiation args = declaration->GetMethodInstantiation();
+    if (target->IsAbstract() || TypeHandle(owner).IsCanonicalSubtype())
+    {
+        return nullptr;
+    }
+
+    // A shared MethodSpec can supply the dictionary for its own DIM body.
+    if (TypeHandle::IsCanonicalSubtypeInstantiation(args))
+    {
+        if (allowInstParam && (TypeHandle(owner) == declaredType) && target->HasSameMethodDefAs(declaration))
+        {
+            canUseCallTokenForInstParam = true;
+            return declaration;
+        }
+
+        return nullptr;
+    }
+
+    if (!declaration->HasMethodInstantiation())
+        return target;
+
+    return MethodDesc::FindOrCreateAssociatedMethodDesc(target, owner, FALSE /* forceBoxedEntryPoint */,
+                                                        args, FALSE /* allowInstParam */);
+}
+#endif
+
 /***********************************************************************/
 // return the address of a pointer to a callable stub that will do the
 // virtual or interface call
@@ -4979,6 +5017,7 @@ void CEEInfo::getCallInfo(
     BOOL fIsStaticVirtualMethod = (pConstrainedResolvedToken != NULL && pMD->IsInterface() && pMD->IsStatic());
 
     BOOL fResolvedConstraint = FALSE;
+    bool canUseCallTokenForInstParam = false;
     BOOL fForceUseRuntimeLookup = FALSE;
     BOOL fAbstractSVM = FALSE;
 
@@ -5085,9 +5124,22 @@ void CEEInfo::getCallInfo(
             }
         }
 #endif
-        else  if (constrainedType.IsValueType() && !fIsStaticVirtualMethod)
+        else if (constrainedType.IsValueType() && !fIsStaticVirtualMethod)
         {
             pResult->thisTransform = CORINFO_BOX_THIS;
+#ifdef FEATURE_DEFAULT_INTERFACES
+            if (directMethod != nullptr && !fForceUseRuntimeLookup && (flags & CORINFO_CALLINFO_CALLVIRT))
+            {
+                MethodDesc* boxedMethod = TryBindBoxedInterfaceMethod(directMethod, pMD, th,
+                    (flags & CORINFO_CALLINFO_ALLOWINSTPARAM) != 0, canUseCallTokenForInstParam);
+                if (boxedMethod != nullptr)
+                {
+                    pMDAfterConstraintResolution = boxedMethod;
+                    fResolvedConstraint = TRUE;
+                    exactType = boxedMethod->GetMethodTable();
+                }
+            }
+#endif
         }
         else if (!fIsStaticVirtualMethod)
         {
@@ -5241,23 +5293,18 @@ void CEEInfo::getCallInfo(
                 FALSE /* allowInstParam */);
         }
 
-        // We don't allow a JIT to call the code directly if a runtime lookup is
-        // needed. This is the case if
-        //     1. the scan of the call token indicated that it involves code sharing
-        // AND 2. the method is an instantiating stub
+        // The JIT can call the shared body directly if it can pass the body's instantiation argument.
+        // A constrained call can select an implementation that needs a different dictionary from the
+        // declaration. For a boxed call to the declared DIM itself, the original MethodSpec identifies
+        // the right dictionary.
         //
-        // In these cases the correct instantiating stub is only found via a runtime lookup.
-        //
-        // Note that most JITs don't call instantiating stubs directly if they can help it -
-        // they call the underlying shared code and provide the type context parameter
-        // explicitly. However
-        //    (a) some JITs may call instantiating stubs (it makes the JIT simpler) and
-        //    (b) if the method is a remote stub then the EE will force the
-        //        call through an instantiating stub and
-        //    (c) constraint calls that require runtime context lookup are never resolved
-        //        to underlying shared generic code
-
-        if (((pResult->exactContextNeedsRuntimeLookup && pTargetMD->IsInstantiatingStub() && (!allowInstParam || fResolvedConstraint)) || fForceUseRuntimeLookup))
+        // If the caller or the EE requires an instantiating stub, its exact entry may need a runtime
+        // lookup. Constraint resolution can also force a runtime lookup. In either case, getCallInfo
+        // records which entry to use. prepareCallLookup builds the lookup if import needs the code pointer.
+        const bool canPassInstParam = allowInstParam && (!fResolvedConstraint || canUseCallTokenForInstParam);
+        const bool needsStubLookup =
+            !canPassInstParam && pResult->exactContextNeedsRuntimeLookup && pTargetMD->IsInstantiatingStub();
+        if (fForceUseRuntimeLookup || needsStubLookup)
         {
             pResult->kind = CORINFO_CALL_CODE_POINTER;
 
