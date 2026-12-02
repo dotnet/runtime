@@ -455,7 +455,7 @@ dotnet publish -c Release
 ```
 
 The publish compiles both application and framework assemblies with instrumentation,
-using a wasm-capable crossgen2 matching the runtime. Publishing rejects threads and
+using a crossgen2 matching the runtime. Publishing rejects threads and
 disabled diagnostics with this property set. Builds and publishes without ReadyToRun
 ignore the property. In composite builds, all original IL bodies are preserved even
 when `--strip-il-bodies` is specified.
