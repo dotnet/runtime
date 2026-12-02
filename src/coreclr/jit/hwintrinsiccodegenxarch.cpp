@@ -942,7 +942,7 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
                         {
                             assert(emitter::isMaskReg(op3Reg));
 
-                            instOptions = AddEmbMaskingMode(instOptions, op3Reg, true);
+                            instOptions = AddEmbMaskingMode(instOptions, op3Reg, false);
                             inst_RV_RV_TT(ins, simdSize, targetReg, op1Reg, op2, false, instOptions);
                             break;
                         }
