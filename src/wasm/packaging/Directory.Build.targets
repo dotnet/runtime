@@ -1,5 +1,5 @@
 <Project>
-  <Import Project="..\Directory.Build.targets" />
+  <Import Project="..\..\..\Directory.Build.targets" />
 
   <PropertyGroup>
     <StableVersion Condition="'$(DotNetFinalVersionKind)' == 'release' and '$(IsShipping)' == 'true'">$(ProductVersion)</StableVersion>

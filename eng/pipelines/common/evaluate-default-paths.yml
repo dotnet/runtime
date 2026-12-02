@@ -21,11 +21,11 @@ parameters:
         src/libraries/sendtohelix-wasm.targets
         src/libraries/System.Runtime.InteropServices.JavaScript/src/*
         src/mono/mono/**/*wasm*
-        src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Sdk/*
-        src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
-        src/mono/nuget/Microsoft.NET.Sdk.WebAssembly.Pack/*
-        src/mono/nuget/Microsoft.NETCore.BrowserDebugHost.Transport/*
-        src/mono/nuget/Microsoft.NET.Workload*
+        src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Sdk/*
+        src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
+        src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
+        src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
+        src/wasm/packaging/Microsoft.NET.Workload*
         src/mono/sample/wasm/*
         src/mono/browser/*
         src/mono/wasi/*
@@ -237,11 +237,11 @@ jobs:
       - src/libraries/System.Runtime.InteropServices/*
       - src/libraries/System.Runtime.InteropServices.JavaScript/*
       - src/mono/mono/*
-      - src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Sdk/*
-      - src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
-      - src/mono/nuget/Microsoft.NET.Sdk.WebAssembly.Pack/*
-      - src/mono/nuget/Microsoft.NET.Workload*
-      - src/mono/nuget/Microsoft.NETCore.BrowserDebugHost.Transport/*
+      - src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Sdk/*
+      - src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
+      - src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
+      - src/wasm/packaging/Microsoft.NET.Workload*
+      - src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
       - src/mono/browser/build/*
       - src/mono/browser/emscripten-version.txt
       - src/mono/browser/runtime/*
@@ -315,9 +315,9 @@ jobs:
       - src/mono/wasi/build/*
       - src/mono/wasi/runtime/*
       - src/mono/wasi/testassets/*
-      - src/mono/nuget/Microsoft.NET.Runtime*
-      - src/mono/nuget/Microsoft.NET.Workload*
-      - src/mono/nuget/Microsoft.NETCore.BrowserDebugHost.Transport/*
+      - src/wasm/packaging/Microsoft.NET.Runtime*
+      - src/wasm/packaging/Microsoft.NET.Workload*
+      - src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
 

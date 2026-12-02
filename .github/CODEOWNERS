@@ -80,9 +80,9 @@
 /src/mono/sample/wasi @lewing @pavelsavara
 /src/libraries/System.Runtime.InteropServices.JavaScript @lewing @pavelsavara
 
-/src/mono/nuget/*WebAssembly*/ @lewing @akoeplinger
-/src/mono/nuget/*BrowserDebugHost*/ @lewing @akoeplinger
-/src/mono/nuget/*Workload.Mono.Toolchain*/ @lewing @akoeplinger
+/src/wasm/packaging/*WebAssembly*/ @lewing @akoeplinger
+/src/wasm/packaging/*BrowserDebugHost*/ @lewing @akoeplinger
+/src/wasm/packaging/*Workload.Mono.Toolchain*/ @lewing @akoeplinger
 
 /src/mono/wasm/Wasm* @maraf @ilonatommy
 /src/mono/wasm/testassets @maraf @ilonatommy
