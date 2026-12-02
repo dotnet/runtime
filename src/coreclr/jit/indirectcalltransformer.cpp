@@ -547,7 +547,7 @@ private:
         }
 
     private:
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         const int FAT_POINTER_MASK = 0x80000000;
 #else
         const int FAT_POINTER_MASK = 0x2;
@@ -1037,7 +1037,7 @@ private:
                 if (m_returnTemp != BAD_VAR_NUM)
                 {
                     GenTree* const store = m_compiler->gtNewTempStore(m_returnTemp, call);
-                    m_compiler->fgNewStmtAtEnd(block, store);
+                    m_compiler->fgNewStmtAtEnd(block, store, m_stmt->GetDebugInfo());
                 }
                 else
                 {
@@ -1098,7 +1098,7 @@ private:
                         assert(m_origCall->TypeIs(TYP_VOID) || m_returnValueUnused);
                         newRetExpr = m_compiler->gtUnusedValNode(newRetExpr);
                     }
-                    m_compiler->fgNewStmtAtEnd(block, newRetExpr);
+                    m_compiler->fgNewStmtAtEnd(block, newRetExpr, m_stmt->GetDebugInfo());
                 }
             }
         }
