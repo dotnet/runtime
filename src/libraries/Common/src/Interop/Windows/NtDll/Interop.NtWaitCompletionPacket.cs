@@ -11,14 +11,14 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.NtDll)]
         internal static unsafe partial uint NtCreateWaitCompletionPacket(
-            out nint CompletionPacketHandle,
+            out SafeWaitCompletionPacketHandle CompletionPacketHandle,
             DesiredAccess DesiredAccess,
             OBJECT_ATTRIBUTES* ObjectAttributes);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.NtDll)]
         internal static unsafe partial uint NtAssociateWaitCompletionPacket(
-            nint CompletionPacketHandle,
+            SafeWaitCompletionPacketHandle CompletionPacketHandle,
             nint IoCompletionHandle,
             SafeWaitHandle TargetObjectHandle,
             void* KeyContext,
@@ -30,7 +30,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.NtDll)]
         internal static partial uint NtCancelWaitCompletionPacket(
-            nint WaitCompletionPacketHandle,
+            SafeWaitCompletionPacketHandle WaitCompletionPacketHandle,
             BOOLEAN RemoveSignaledPacket);
     }
 }

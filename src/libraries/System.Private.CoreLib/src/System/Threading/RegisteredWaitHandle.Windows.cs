@@ -69,11 +69,23 @@ namespace System.Threading
             _waitCompletionPacket!.StartWait(this);
         }
 
+        internal void OnWaitPacketReleasedPortable()
+        {
+            Volatile.Write(ref _waitCompletionPacket, null);
+        }
+
         internal void UnregisterWaitPortableCore()
         {
-            Debug.Assert(_waitCompletionPacket is not null);
-            _waitCompletionPacket.UnregisterWait();
-            _waitCompletionPacket = null;
+            Volatile.Read(ref _waitCompletionPacket)?.CancelWait(this);
+            OnRemoveWait();
+            if (IsBlocking)
+            {
+                WaitForCallbacks();
+            }
+            else
+            {
+                WaitForRemoval();
+            }
         }
 
         public bool Unregister(WaitHandle? waitObject) =>

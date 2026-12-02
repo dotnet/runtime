@@ -3,6 +3,7 @@
 
 using System.Threading.Tests;
 using Microsoft.DotNet.RemoteExecutor;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 
 namespace System.Threading.ThreadPools.Tests
@@ -193,7 +194,7 @@ namespace System.Threading.ThreadPools.Tests
             Assert.Equal(0, backgroundAsyncLocalValue);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsWindows), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public static void RepeatingTimeoutCallbackCanUnregister()
         {
             using var waitHandle = new ManualResetEvent(false);
@@ -225,6 +226,234 @@ namespace System.Threading.ThreadPools.Tests
             Assert.True(unregistered.WaitOne(UnexpectedTimeoutMilliseconds));
             Assert.Equal(1, Volatile.Read(ref unregisterSucceeded));
             Assert.Equal(1, Volatile.Read(ref timedOut));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void OneShotWaitCanBeReusedWhileCallbackIsRunning(bool timeout)
+        {
+            using var waitHandle = new AutoResetEvent(false);
+            using var callbackStarted = new ManualResetEvent(false);
+            using var releaseCallback = new ManualResetEvent(false);
+            using var unregistered = new ManualResetEvent(false);
+            using var secondUnregistered = new ManualResetEvent(false);
+            using var secondCallback = new ManualResetEvent(false);
+            int timedOut = -1;
+            bool firstUnregistered = false;
+            RegisteredWaitHandle? second = null;
+            RegisteredWaitHandle first = ThreadPool.RegisterWaitForSingleObject(
+                waitHandle,
+                (_, isTimedOut) =>
+                {
+                    Volatile.Write(ref timedOut, isTimedOut ? 1 : 0);
+                    callbackStarted.Set();
+                    releaseCallback.WaitOne(UnexpectedTimeoutMilliseconds);
+                },
+                null,
+                timeout ? 0 : Timeout.Infinite,
+                executeOnlyOnce: true);
+
+            try
+            {
+                if (!timeout)
+                {
+                    waitHandle.Set();
+                }
+                Assert.True(callbackStarted.WaitOne(UnexpectedTimeoutMilliseconds));
+                Assert.Equal(timeout ? 1 : 0, Volatile.Read(ref timedOut));
+
+                second = ThreadPool.RegisterWaitForSingleObject(
+                    waitHandle, (_, _) => secondCallback.Set(), null, Timeout.Infinite, executeOnlyOnce: true);
+                firstUnregistered = first.Unregister(unregistered);
+                Assert.True(firstUnregistered);
+                Assert.False(unregistered.WaitOne(ExpectedTimeoutMilliseconds));
+                waitHandle.Set();
+                Assert.True(secondCallback.WaitOne(UnexpectedTimeoutMilliseconds));
+            }
+            finally
+            {
+                releaseCallback.Set();
+                firstUnregistered |= first.Unregister(unregistered);
+                bool secondWasUnregistered = second?.Unregister(secondUnregistered) ?? false;
+                if (firstUnregistered)
+                {
+                    Assert.True(unregistered.WaitOne(UnexpectedTimeoutMilliseconds));
+                }
+                if (secondWasUnregistered)
+                {
+                    Assert.True(secondUnregistered.WaitOne(UnexpectedTimeoutMilliseconds));
+                }
+            }
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(0)]
+        [InlineData(1)]
+        public static void OneShotSignalAndTimeoutRaceInvokesOnlyOneCallback(int timeout)
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                using var waitHandle = new AutoResetEvent(false);
+                using var callbackInvoked = new ManualResetEvent(false);
+                using var unregistered = new ManualResetEvent(false);
+                int callbackCount = 0;
+                RegisteredWaitHandle registration = ThreadPool.RegisterWaitForSingleObject(
+                    waitHandle,
+                    (_, _) =>
+                    {
+                        Interlocked.Increment(ref callbackCount);
+                        callbackInvoked.Set();
+                    },
+                    null,
+                    timeout,
+                    executeOnlyOnce: true);
+
+                try
+                {
+                    waitHandle.Set();
+                    Assert.True(callbackInvoked.WaitOne(UnexpectedTimeoutMilliseconds));
+                }
+                finally
+                {
+                    Assert.True(registration.Unregister(unregistered));
+                    Assert.True(unregistered.WaitOne(UnexpectedTimeoutMilliseconds));
+                }
+
+                Assert.Equal(1, Volatile.Read(ref callbackCount));
+            }
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public static void RepeatingWaitKeepsDisposedHandleAlive()
+        {
+            using var waitHandle = new AutoResetEvent(false);
+            using var signalHandle = new EventWaitHandle(false, EventResetMode.AutoReset);
+            signalHandle.SafeWaitHandle.Dispose();
+            signalHandle.SafeWaitHandle = new SafeWaitHandle(waitHandle.SafeWaitHandle.DangerousGetHandle(), ownsHandle: false);
+            using var callbackInvoked = new AutoResetEvent(false);
+            using var unregistered = new ManualResetEvent(false);
+            int callbackCount = 0;
+            int timeoutCount = 0;
+            RegisteredWaitHandle registration = ThreadPool.RegisterWaitForSingleObject(
+                waitHandle,
+                (_, timedOut) =>
+                {
+                    if (timedOut)
+                    {
+                        Interlocked.Increment(ref timeoutCount);
+                    }
+                    Interlocked.Increment(ref callbackCount);
+                    callbackInvoked.Set();
+                },
+                null,
+                Timeout.Infinite,
+                executeOnlyOnce: false);
+
+            try
+            {
+                waitHandle.Dispose();
+                for (int i = 0; i < 2; i++)
+                {
+                    signalHandle.Set();
+                    Assert.True(callbackInvoked.WaitOne(UnexpectedTimeoutMilliseconds));
+                }
+            }
+            finally
+            {
+                Assert.True(registration.Unregister(unregistered));
+                Assert.True(unregistered.WaitOne(UnexpectedTimeoutMilliseconds));
+            }
+
+            Assert.Equal(2, Volatile.Read(ref callbackCount));
+            Assert.Equal(0, Volatile.Read(ref timeoutCount));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public static void NonOwningWaitHandleCanBeReusedAfterUnregister()
+        {
+            using var owner = new AutoResetEvent(false);
+            using var waitHandle = new InvalidWaitHandle
+            {
+                SafeWaitHandle = new SafeWaitHandle(owner.SafeWaitHandle.DangerousGetHandle(), ownsHandle: false)
+            };
+            using var callbackInvoked = new AutoResetEvent(false);
+            using var unregistered = new AutoResetEvent(false);
+            int callbackCount = 0;
+
+            for (int i = 0; i < 2; i++)
+            {
+                RegisteredWaitHandle registration = ThreadPool.RegisterWaitForSingleObject(
+                    waitHandle,
+                    (_, _) =>
+                    {
+                        Interlocked.Increment(ref callbackCount);
+                        callbackInvoked.Set();
+                    },
+                    null,
+                    Timeout.Infinite,
+                    executeOnlyOnce: false);
+
+                try
+                {
+                    owner.Set();
+                    Assert.True(callbackInvoked.WaitOne(UnexpectedTimeoutMilliseconds));
+                }
+                finally
+                {
+                    Assert.True(registration.Unregister(unregistered));
+                    Assert.True(unregistered.WaitOne(UnexpectedTimeoutMilliseconds));
+                }
+            }
+
+            Assert.Equal(2, Volatile.Read(ref callbackCount));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public static void CanceledTimeoutsDoNotFireForReusedWait()
+        {
+            using var waitHandle = new AutoResetEvent(false);
+            using var callbackInvoked = new ManualResetEvent(false);
+            using var unregistered = new AutoResetEvent(false);
+            int callbackCount = 0;
+            int timedOutCount = 0;
+            WaitOrTimerCallback callback = (_, timedOut) =>
+            {
+                if (timedOut)
+                {
+                    Interlocked.Increment(ref timedOutCount);
+                }
+                Interlocked.Increment(ref callbackCount);
+                callbackInvoked.Set();
+            };
+
+            for (int i = 0; i < 100; i++)
+            {
+                RegisteredWaitHandle registration = ThreadPool.RegisterWaitForSingleObject(
+                    waitHandle, callback, null, 1, executeOnlyOnce: true);
+                Assert.True(registration.Unregister(unregistered));
+                Assert.True(unregistered.WaitOne(UnexpectedTimeoutMilliseconds));
+            }
+
+            int previousCallbacks = Volatile.Read(ref callbackCount);
+            int previousTimeouts = Volatile.Read(ref timedOutCount);
+            callbackInvoked.Reset();
+            RegisteredWaitHandle last = ThreadPool.RegisterWaitForSingleObject(
+                waitHandle, callback, null, Timeout.Infinite, executeOnlyOnce: true);
+            try
+            {
+                Assert.False(callbackInvoked.WaitOne(ExpectedTimeoutMilliseconds));
+                waitHandle.Set();
+                Assert.True(callbackInvoked.WaitOne(UnexpectedTimeoutMilliseconds));
+            }
+            finally
+            {
+                Assert.True(last.Unregister(unregistered));
+                Assert.True(unregistered.WaitOne(UnexpectedTimeoutMilliseconds));
+            }
+
+            Assert.Equal(previousCallbacks + 1, Volatile.Read(ref callbackCount));
+            Assert.Equal(previousTimeouts, Volatile.Read(ref timedOutCount));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
