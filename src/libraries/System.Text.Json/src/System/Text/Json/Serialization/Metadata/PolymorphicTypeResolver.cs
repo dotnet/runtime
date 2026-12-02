@@ -150,12 +150,12 @@ namespace System.Text.Json.Serialization.Metadata
                         // Calculate (and cache the result) of the nearest ancestor for given runtime type.
                         // A `null` result denotes no matching ancestor type, we also cache that.
                         result = CalculateNearestAncestor(runtimeType);
-                        _typeToDiscriminatorId[runtimeType] = result;
+                        CacheRuntimeType(runtimeType, result);
                         break;
                     case JsonUnknownDerivedTypeHandling.FallBackToBaseType:
                         // Recover the polymorphic contract (i.e. any type discriminators) for the base type, if it exists.
                         _typeToDiscriminatorId.TryGetValue(BaseType, out result);
-                        _typeToDiscriminatorId[runtimeType] = result;
+                        CacheRuntimeType(runtimeType, result);
                         break;
 
                     case JsonUnknownDerivedTypeHandling.FailSerialization:
@@ -180,6 +180,19 @@ namespace System.Text.Json.Serialization.Metadata
                 typeDiscriminator = result.TypeDiscriminator;
                 return true;
             }
+        }
+
+        private void CacheRuntimeType(Type runtimeType, DerivedJsonTypeInfo? result)
+        {
+#if NET
+            // The resolver can belong to a base type that outlives a collectible AssemblyLoadContext,
+            // so it must not hold on to a runtime type defined in one. The result is recomputed instead.
+            if (runtimeType.IsCollectible)
+            {
+                return;
+            }
+#endif
+            _typeToDiscriminatorId[runtimeType] = result;
         }
 
         public bool TryGetDerivedJsonTypeInfo(object typeDiscriminator, [NotNullWhen(true)] out JsonTypeInfo? jsonTypeInfo)

@@ -7,6 +7,9 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+#if NET
+using System.Runtime.Loader;
+#endif
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
@@ -180,7 +183,16 @@ namespace System.Text.Json
 
             if (jsonTypeInfo?.Type != type)
             {
-                _lastTypeInfo = jsonTypeInfo = GetTypeInfoInternal(type, fallBackToNearestAncestorType: fallBackToNearestAncestorType);
+                jsonTypeInfo = GetTypeInfoInternal(type, fallBackToNearestAncestorType: fallBackToNearestAncestorType);
+
+#if NET
+                // Metadata for types defined in a collectible AssemblyLoadContext is evicted from the caching context
+                // when the AssemblyLoadContext unloads; this field would keep such metadata alive beyond that point.
+                if (!jsonTypeInfo.Type.IsCollectible)
+#endif
+                {
+                    _lastTypeInfo = jsonTypeInfo;
+                }
             }
 
             return jsonTypeInfo;
@@ -237,7 +249,10 @@ namespace System.Text.Json
         internal sealed class CachingContext
         {
             private readonly ConcurrentDictionary<Type, CacheEntry> _cache = new();
-#if !NET
+#if NET
+            // Set once the cache has stored metadata for a type defined in a collectible AssemblyLoadContext.
+            private volatile bool _containsCollectibleTypes;
+#else
             private readonly Func<Type, CacheEntry> _cacheEntryFactory;
 #endif
 
@@ -276,9 +291,45 @@ namespace System.Text.Json
                 _cache.Clear();
             }
 
+#if NET
+            /// <summary>
+            /// Removes the metadata of every type defined in a collectible <see cref="AssemblyLoadContext"/>.
+            /// A caching context can live for as long as the process does, and would otherwise keep such a context from unloading.
+            /// </summary>
+            public void RemoveCollectibleTypes()
+            {
+                if (!_containsCollectibleTypes)
+                {
+                    return;
+                }
+
+                _containsCollectibleTypes = false;
+
+                foreach (KeyValuePair<Type, CacheEntry> entry in _cache)
+                {
+                    if (entry.Key.IsCollectible)
+                    {
+                        _cache.TryRemove(entry.Key, out _);
+                    }
+                }
+            }
+#endif
+
             private CacheEntry GetOrAddCacheEntry(Type type)
             {
 #if NET
+                if (_cache.TryGetValue(type, out CacheEntry? entry))
+                {
+                    return entry;
+                }
+
+                if (type.IsCollectible)
+                {
+                    // Make sure the entry gets evicted when the AssemblyLoadContext of the type unloads.
+                    CollectibleTypeEviction.EnsureRegistered(type);
+                    _containsCollectibleTypes = true;
+                }
+
                 return _cache.GetOrAdd(type, CreateCacheEntry, this);
 #else
                 return _cache.GetOrAdd(type, _cacheEntryFactory);
@@ -414,6 +465,56 @@ namespace System.Text.Json
                 }
             }
         }
+
+#if NET
+        /// <summary>
+        /// Evicts the cached metadata of types defined in collectible <see cref="AssemblyLoadContext"/> instances
+        /// when one of these contexts starts unloading. The metadata caches hold on to the types they describe,
+        /// and they can live for as long as the process does, so without eviction the context could never unload.
+        /// </summary>
+        internal static class CollectibleTypeEviction
+        {
+            private static readonly ConditionalWeakTable<AssemblyLoadContext, object?> s_registeredContexts = new();
+
+            public static void EnsureRegistered(Type type)
+            {
+                Debug.Assert(type.IsCollectible);
+
+                if (type.HasElementType)
+                {
+                    EnsureRegistered(type.GetElementType()!);
+                    return;
+                }
+
+                if (type.IsConstructedGenericType)
+                {
+                    // A constructed generic type is collectible as soon as one of its type arguments is.
+                    foreach (Type typeArgument in type.GetGenericArguments())
+                    {
+                        if (typeArgument.IsCollectible)
+                        {
+                            EnsureRegistered(typeArgument);
+                        }
+                    }
+                }
+
+                if (AssemblyLoadContext.GetLoadContext(type.Assembly) is { IsCollectible: true } loadContext &&
+                    s_registeredContexts.TryAdd(loadContext, null))
+                {
+                    loadContext.Unloading += static _ => RemoveCollectibleTypesFromAllCaches();
+                }
+            }
+
+            private static void RemoveCollectibleTypesFromAllCaches()
+            {
+                // Types of other collectible contexts are evicted as well; their metadata is rebuilt on next use.
+                foreach (KeyValuePair<JsonSerializerOptions, object?> options in TrackedOptionsInstances.All)
+                {
+                    options.Key._cachingContext?.RemoveCollectibleTypes();
+                }
+            }
+        }
+#endif
 
         /// <summary>
         /// Defines a cache of CachingContexts; instead of using a ConditionalWeakTable which can be slow to traverse
