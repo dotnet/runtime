@@ -452,6 +452,22 @@ namespace System.Runtime.InteropServices.Tests
             Marshal.FreeCoTaskMem(byref);
         }
 
+        [Fact]
+        [PlatformSpecific(~TestPlatforms.Windows)]
+        public unsafe void ByRef_Array_Dispose_NonWindows()
+        {
+            // CreateRaw rejects VT_ARRAY off Windows, but native callers can still pass a VT_BYREF | VT_ARRAY variant.
+            nint safeArray = 42;
+            ComVariant variant = ComVariant.CreateRaw(VarEnum.VT_BYREF | VarEnum.VT_I4, (nint)(&safeArray));
+            *(ushort*)&variant = (ushort)(VarEnum.VT_BYREF | VarEnum.VT_ARRAY | VarEnum.VT_I4);
+            Assert.Equal(VarEnum.VT_BYREF | VarEnum.VT_ARRAY | VarEnum.VT_I4, variant.VarType);
+
+            // byref VARIANTs don't own the memory they point to, so Dispose must not touch it.
+            variant.Dispose();
+            Assert.Equal(VarEnum.VT_EMPTY, variant.VarType);
+            Assert.Equal(42, safeArray);
+        }
+
         [InlineArray(5)]
         private struct InvalidSize
         {
