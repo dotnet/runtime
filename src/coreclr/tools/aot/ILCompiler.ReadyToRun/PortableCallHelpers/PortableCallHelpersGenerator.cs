@@ -131,11 +131,11 @@ namespace ILCompiler.PortableCallHelpers
             WriteIfDifferent(Path.Combine(options.OutputDirectory, PInvokeFileName), log,
                 w => generator.EmitPInvokeTable(w, context.Target, context.SystemModule, options.PInvokeModules, pinvokes, options.PInvokeModuleLists));
 
-            // ReadyToRun code imports direct P/Invoke targets by native symbol, so the native module has to export them.
+            // ReadyToRun code imports QCall targets by native symbol, so the native module has to export them.
             WriteIfDifferent(Path.Combine(options.OutputDirectory, PInvokeExportsFileName), log,
                 w =>
                 {
-                    foreach (string symbol in generator.DirectPInvokeExports)
+                    foreach (string symbol in generator.QCallExports)
                         w.WriteLine(symbol);
                 });
 

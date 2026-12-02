@@ -278,7 +278,7 @@ function libCoreRunFactory() {
                     // Runtime-async continuation return value, shared with the runtime module.
                     __async_continuation: wasmExports.__async_continuation
                 };
-                // Direct P/Invoke and FCall targets are imported by their native symbol, which the runtime
+                // QCall and FCall targets are imported by their native symbol, which the runtime
                 // module exports. [WasmImportLinkage] P/Invoke targets are imported from the P/Invoke's own module
                 // and resolve from the runtime module's imports. A missing function fails when called, matching
                 // lazy P/Invoke binding.

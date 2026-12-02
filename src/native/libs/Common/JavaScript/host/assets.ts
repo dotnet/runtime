@@ -152,7 +152,7 @@ function buildWebcilImports(memory: WebAssembly.Memory, payloadPtr: number, tabl
         webcilImports.__async_continuation = asyncContinuation as unknown as WebAssembly.ImportValue;
         webcilImports.__indirect_function_table = _ems_.wasmTable;
         webcilImports.__table_base = new WebAssembly.Global({ value: "i32", mutable: false }, tableStartIndex);
-        // R2R images import direct P/Invoke and FCall targets as functions named by their native symbol, which
+        // R2R images import QCall and FCall targets as functions named by their native symbol, which
         // the runtime module exports. Resolve them on demand so streaming instantiation doesn't need the import list.
         return new Proxy(webcilImports, {
             get: (target, name) => {

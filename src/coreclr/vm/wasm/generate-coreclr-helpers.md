@@ -35,7 +35,7 @@ Each run emits four files into the output directory:
 - `callhelpers-interp-to-managed.cpp`
 - `callhelpers-exports.txt`
 
-`callhelpers-exports.txt` lists the native symbols of the statically linked P/Invokes, QCalls and FCalls in `callhelpers-pinvoke.cpp`, one per line. The native module exports them, because ReadyToRun code imports these targets by symbol instead of resolving them through the table.
+`callhelpers-exports.txt` lists the native symbols of the QCalls in `callhelpers-pinvoke.cpp`, one per line. The native module exports them, because ReadyToRun code imports these targets by symbol instead of resolving them through the table.
 
 ## The shared QCall/FCall table
 

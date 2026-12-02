@@ -210,7 +210,7 @@
            NativeLibrary items are converted to NativeFileReference items later in the
            flow (in _CoreCLRPrepareForNativeBuild) so we have to inspect both here. -->
       <WasmBuildNative Condition="'$(WasmBuildNative)' == '' and (@(NativeFileReference->Count()) &gt; 0 or @(NativeLibrary->Count()) &gt; 0)">true</WasmBuildNative>
-      <!-- Direct P/Invoke targets must be exported by the relinked module so R2R imports can bind to them. -->
+      <!-- Direct P/Invokes are bound through the relinked call-helper table. -->
       <WasmBuildNative Condition="'$(WasmBuildNative)' == '' and (@(DirectPInvoke->Count()) &gt; 0 or @(DirectPInvokeList->Count()) &gt; 0)">true</WasmBuildNative>
       <!-- TODO-WASM: At the moment we are skipping dotnet.native.wasm that always contain diagnostic-server.
       Related https://github.com/dotnet/runtime/issues/132772
@@ -876,7 +876,7 @@
   <Target Name="_CoreCLRWriteLinkRsp"
           DependsOnTargets="GenerateEmccExports">
 
-    <!-- Export direct P/Invoke targets so R2R "webcil" imports bind to them without a lookup table. -->
+    <!-- Export QCall targets so R2R "webcil" imports bind to them without a lookup table. -->
     <ReadLinesFromFile File="$(_WasmCallHelpersExportsPath)" Condition="'$(_WasmCallHelpersExportsPath)' != '' and Exists('$(_WasmCallHelpersExportsPath)')">
       <Output TaskParameter="Lines" ItemName="_WasmDirectPInvokeExport" />
     </ReadLinesFromFile>

@@ -123,7 +123,7 @@ else()
                 # Add Node.js host file system support.
                 list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sNODERAWFS=1 -lnodefs.js)
             endif()
-            # R2R images import direct P/Invoke targets by native symbol, so the module has to export them.
+            # R2R images import QCall targets by native symbol, so the module has to export them.
             set(CORERUN_DIRECT_PINVOKE_EXPORTS_FILE "${CLR_DIR}/vm/wasm/browser/callhelpers-exports.txt")
             file(STRINGS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}" CORERUN_DIRECT_PINVOKE_EXPORTS)
             list(TRANSFORM CORERUN_DIRECT_PINVOKE_EXPORTS PREPEND "_")
@@ -172,7 +172,7 @@ else()
                 -Wl,--export=GetDotNetRuntimeContractDescriptor
                 -Wl,--export=__async_continuation)
 
-            # R2R images import direct P/Invoke targets by native symbol, so the module has to export them.
+            # R2R images import QCall targets by native symbol, so the module has to export them.
             set(CORERUN_DIRECT_PINVOKE_EXPORTS_FILE "${CLR_DIR}/vm/wasm/wasi/callhelpers-exports.txt")
             file(STRINGS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}" CORERUN_DIRECT_PINVOKE_EXPORTS)
             list(TRANSFORM CORERUN_DIRECT_PINVOKE_EXPORTS PREPEND "-Wl,--export-if-defined=")

@@ -123,20 +123,13 @@ public class R2RTestSuites
                     }
                 }
             }
-            // Direct P/Invokes bind to the native symbol through a "webcil" function import rather than a fixup.
+            Assert.NotEmpty(globalizationTargets);
+            Assert.Equal(directModule, globalizationTargets.Contains(true));
+
+            // P/Invokes into configured direct modules keep the PInvokeTarget fixup instead of importing the native symbol.
             WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-            List<string> globalizationImports = WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil")
-                .FindAll(name => name.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
-            Assert.DoesNotContain(true, globalizationTargets);
-            if (directModule)
-            {
-                Assert.NotEmpty(globalizationImports);
-            }
-            else
-            {
-                Assert.NotEmpty(globalizationTargets);
-                Assert.Empty(globalizationImports);
-            }
+            Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),
+                name => name.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
         }
     }
 

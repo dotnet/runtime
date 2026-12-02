@@ -441,7 +441,7 @@
       <WasiCompositeR2RTableBase Condition="'$(WasiCompositeR2RTableBase)' == ''">65537</WasiCompositeR2RTableBase>
     </PropertyGroup>
 
-    <!-- Export direct P/Invoke targets so the composite's "webcil" imports bind to them without a lookup table. -->
+    <!-- Export QCall targets so the composite's "webcil" imports bind to them without a lookup table. -->
     <ReadLinesFromFile File="$(_WasiRelinkObjDir)callhelpers-exports.txt"
                        Condition="'$(PublishReadyToRun)' == 'true' and Exists('$(_WasiRelinkObjDir)callhelpers-exports.txt')">
       <Output TaskParameter="Lines" ItemName="_WasiDirectPInvokeExport" />
