@@ -310,7 +310,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's runtime Reflection.Emit does not support modified types.")]
         public void SignatureHelper_ModifiedTypeFromMetadataLoadContext_WritesModifiers()
         {
             PersistedAssemblyBuilder source = AssemblySaveTools.PopulateAssemblyBuilder(new AssemblyName("Source"));

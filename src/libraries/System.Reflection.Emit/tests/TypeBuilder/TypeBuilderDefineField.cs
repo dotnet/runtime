@@ -346,7 +346,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's runtime Reflection.Emit does not support modified types.")]
         public void DefineField_ModifiedSignatureType_ModifiersRoundTrip()
         {
             Type fieldType = Type.MakeModifiedSignatureType(typeof(int), [typeof(IsVolatile), typeof(IsConst)], [typeof(IsLong)]);
@@ -361,7 +360,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's runtime Reflection.Emit does not support modified types.")]
         public void DefineField_TypeDelegatorOverModifiedType_ModifiersRoundTrip()
         {
             Type fieldType = new TypeDelegator(Type.MakeModifiedSignatureType(typeof(int), [typeof(IsVolatile)], [typeof(IsLong)]));
@@ -400,7 +398,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [SkipOnMono("Mono's runtime Reflection.Emit does not support modified types.")]
         [MemberData(nameof(InvalidCustomModifiers_TestData))]
         public void DefineField_ModifiedSignatureTypeWithInvalidModifier_ThrowsArgumentException(Type customModifier)
         {

@@ -178,7 +178,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's runtime Reflection.Emit does not support modified types.")]
         public void DefineProperty_ModifiedSignatureType_ModifiersRoundTrip()
         {
             Type propertyType = Type.MakeModifiedSignatureType(typeof(int), [typeof(IsConst), typeof(IsVolatile)], [typeof(IsLong)]);
