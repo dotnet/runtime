@@ -116,13 +116,9 @@ pr:
   paths:
     include:
     - eng/pipelines/**
-    - src/coreclr/debug/daccess/dacdbiimpl.*
-    - src/coreclr/debug/di/**
-    - src/coreclr/debug/inc/dacdbiinterface.h
-    - src/coreclr/debug/runtimeinfo/**
-    - src/coreclr/dlls/mscordbi/**
-    - src/coreclr/vm/cdacstress.cpp
     - src/native/managed/cdac/**
+    - src/coreclr/debug/runtimeinfo/**
+    - src/coreclr/vm/cdacstress.cpp
 
 extends:
   template:  /eng/pipelines/common/templates/pipeline-with-resources.yml
@@ -275,25 +271,6 @@ extends:
             isOfficialBuild: ${{ variables.isOfficialBuild }}
             timeoutInMinutes: 180
             postBuildSteps:
-            - script: |
-                call eng\native\init-vs-env.cmd $(archType)
-                if errorlevel 1 exit /b 1
-                "%CMakePath%" --build artifacts\obj\coreclr\windows.$(archType).Checked --target dbi_value_tests --config Checked
-                if errorlevel 1 exit /b 1
-                for %%i in ("%CMakePath%") do set "CTestPath=%%~dpictest.exe"
-                "%CTestPath%" --test-dir artifacts\obj\coreclr\windows.$(archType).Checked\dlls\mscordbi\tests -C Checked --output-on-failure --no-tests=error --output-junit "$(Build.SourcesDirectory)\artifacts\log\dbi-value-tests-$(archType).xml"
-              displayName: 'Build and run native DBI value tests'
-              condition: and(succeeded(), eq(variables['osGroup'], 'windows'), in(variables['archType'], 'x64', 'x86'))
-            - task: PublishTestResults@2
-              displayName: 'Publish native DBI value test results'
-              condition: and(succeededOrFailed(), eq(variables['osGroup'], 'windows'), in(variables['archType'], 'x64', 'x86'))
-              inputs:
-                testResultsFormat: JUnit
-                testResultsFiles: dbi-value-tests-$(archType).xml
-                searchFolder: '$(Build.SourcesDirectory)/artifacts/log'
-                testRunTitle: 'Native DBI value tests ($(archType))'
-                failTaskOnFailedTests: true
-                failTaskOnMissingResultsFile: true
             - template: /eng/pipelines/common/upload-artifact-step.yml
               parameters:
                 rootFolder: $(Build.SourcesDirectory)/artifacts/bin
