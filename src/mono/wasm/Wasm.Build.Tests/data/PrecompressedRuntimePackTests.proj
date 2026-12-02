@@ -10,6 +10,7 @@
     <StaticWebAssetsSdkBuildTasksAssembly>@(_StaticWebAssetsTasks)</StaticWebAssetsSdkBuildTasksAssembly>
     <PackageId Condition="'$(ProducerTest)' == 'true'">Microsoft.NETCore.App.Runtime.browser-wasm</PackageId>
     <PackageVersion Condition="'$(ProducerTest)' == 'true'">1.0.0</PackageVersion>
+    <TestAssemblyPath Condition="'$(TestAssemblyPath)' == ''">$(PackDirectory)/runtimes/browser-wasm/lib/net12.0/System.Console.dll</TestAssemblyPath>
   </PropertyGroup>
   <ItemGroup>
     <ResolvedRuntimePack Include="Microsoft.NETCore.App.Runtime.browser-wasm"
@@ -62,7 +63,7 @@
       <_IsPublishing Condition="'$(LateExclusion)' == '_IsPublishing'">true</_IsPublishing>
     </PropertyGroup>
     <ItemGroup>
-      <_WasmDllBuildCandidates Include="$(PackDirectory)/runtimes/browser-wasm/lib/net12.0/System.Console.dll"
+      <_WasmDllBuildCandidates Include="$(TestAssemblyPath)"
                                Condition="'$(EmptySelection)' != 'true'"
                                RelativePath="_framework/System.Console.dll"
                                WebcilOutputPath="$(_WasmBuildWebcilPath)System.Console.wasm" AssetTraitName="WasmResource"

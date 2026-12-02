@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using System.Security.Cryptography;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 using Microsoft.NET.WebAssembly.Webcil;
@@ -153,24 +152,15 @@ public class ConvertDllsToWebcil : Task
 
         string finalWebcil = Path.Combine(candidatePath, webcilFileName);
         string inputStamp = finalWebcil + ".input";
-        using (FileStream input = File.OpenRead(dllFilePath))
-        using (SHA256 hash = SHA256.Create())
-        {
-            string identity = Path.GetFullPath(dllFilePath) + "|" +
-                BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "") + Environment.NewLine;
-            if (!File.Exists(inputStamp) || File.ReadAllText(inputStamp) != identity)
-            {
-                Directory.CreateDirectory(candidatePath);
-                File.WriteAllText(inputStamp, identity);
-            }
-        }
+        string identity = Path.GetFullPath(dllFilePath) + Environment.NewLine;
+        bool inputChanged = !File.Exists(inputStamp) || File.ReadAllText(inputStamp) != identity;
         _fileWrites.Add(inputStamp);
 
         // A prebuilt R2R webcil-in-wasm image from the runtime pack replaces conversion of the .dll:
         // stage (copy) it into the webcil output so it flows through the same downstream metadata as a
         // converted assembly, but carries native code. The .dll is kept only as the metadata source.
         string r2rWebcilPath = candidate.GetMetadata("R2RWebcilPath");
-        bool forceWebcilConversion = Utils.IsNewerThan(inputStamp, finalWebcil)
+        bool forceWebcilConversion = inputChanged
             || (!string.IsNullOrEmpty(ConversionStamp)
                 && File.Exists(ConversionStamp)
                 && Utils.IsNewerThan(ConversionStamp, finalWebcil));
@@ -243,6 +233,9 @@ public class ConvertDllsToWebcil : Task
         {
             Log.LogMessage(MessageImportance.Low, $"Skipping {dllFilePath} as it is older than the output file {finalWebcil}");
         }
+
+        if (inputChanged)
+            File.WriteAllText(inputStamp, identity);
 
         _fileWrites.Add(finalWebcil);
 

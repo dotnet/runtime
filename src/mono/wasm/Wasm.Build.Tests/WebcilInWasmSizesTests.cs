@@ -252,6 +252,8 @@ public class WebcilInWasmSizesTests
 
         var candidate = new TaskItem(assemblyPath);
         candidate.SetMetadata("RelativePath", assemblyName);
+        File.WriteAllText(outputPath + ".input",
+            Path.GetFullPath(assemblyPath) + Environment.NewLine);
 
         var task = new ConvertDllsToWebcil
         {
@@ -283,6 +285,38 @@ public class WebcilInWasmSizesTests
         using FileStream output = File.OpenRead(outputPath);
         Assert.True(WebcilReader.TryReadWebcilInWasmSizes(output, out _, out int tableSize, out string? failureReason), failureReason);
         Assert.Equal(0, tableSize);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConvertDllsToWebcil_DoesNotRecordFailedConversion(bool existingStamp)
+    {
+        using var directory = new TempDirectory();
+        string assemblyPath = Path.Combine(directory.Path, "Invalid.dll");
+        File.WriteAllText(assemblyPath, "not an assembly");
+        string outputPath = Path.Combine(directory.Path, "output");
+        Directory.CreateDirectory(outputPath);
+        string stampPath = Path.Combine(outputPath, "Invalid.wasm.input");
+        if (existingStamp)
+            File.WriteAllText(stampPath, "previous successful input");
+
+        var engine = new TestBuildEngine { AllowErrors = true };
+        var task = new ConvertDllsToWebcil
+        {
+            BuildEngine = engine,
+            Candidates = [new TaskItem(assemblyPath)],
+            IntermediateOutputPath = Path.Combine(directory.Path, "intermediate"),
+            IsEnabled = true,
+            OutputPath = outputPath,
+        };
+
+        Assert.False(task.Execute());
+        Assert.Contains("Failed to convert", Assert.Single(engine.Errors));
+        if (existingStamp)
+            Assert.Equal("previous successful input", File.ReadAllText(stampPath));
+        else
+            Assert.False(File.Exists(stampPath));
     }
 
     [Fact]
@@ -819,11 +853,13 @@ public class WebcilInWasmSizesTests
     }
 
     [Theory]
-    [InlineData(false, false, 0)]
-    [InlineData(false, true, 1)]
-    [InlineData(true, false, 0)]
-    [InlineData(true, true, 1)]
-    public void WebcilBuild_ReconvertsOlderAssembly(bool publish, bool preserveTimestamp, int webcilVersion)
+    [InlineData(false, false, 0, true)]
+    [InlineData(false, true, 1, true)]
+    [InlineData(true, false, 0, true)]
+    [InlineData(true, true, 1, true)]
+    [InlineData(false, false, 1, false)]
+    [InlineData(true, false, 1, false)]
+    public void WebcilBuild_ReconvertsChangedAssembly(bool publish, bool preserveTimestamp, int webcilVersion, bool changePath)
     {
         using var pack = new PrecompressedTestPack();
         File.SetLastWriteTimeUtc(pack.AssemblyPath, new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -845,24 +881,35 @@ public class WebcilInWasmSizesTests
         string unrelatedOutput = Path.Combine(Path.GetDirectoryName(outputPath)!, "netstandard.wasm");
         DateTime unrelatedTimestamp = File.GetLastWriteTimeUtc(unrelatedOutput);
         DateTime originalTimestamp = File.GetLastWriteTimeUtc(pack.AssemblyPath);
-        File.Copy(typeof(object).Assembly.Location, pack.AssemblyPath, overwrite: true);
-        File.SetLastWriteTimeUtc(pack.AssemblyPath, preserveTimestamp ? originalTimestamp : originalTimestamp.AddDays(-1));
-        Assert.True(File.GetLastWriteTimeUtc(pack.AssemblyPath) < File.GetLastWriteTimeUtc(outputPath));
+        string replacementPath = pack.AssemblyPath;
+        if (changePath)
+        {
+            File.SetLastWriteTimeUtc(outputPath, DateTime.UtcNow.AddDays(1));
+            string replacementDirectory = Path.Combine(pack.Directory, "replacement");
+            Directory.CreateDirectory(replacementDirectory);
+            replacementPath = Path.Combine(replacementDirectory, "System.Console.dll");
+        }
+        File.Copy(typeof(object).Assembly.Location, replacementPath, overwrite: true);
+        File.SetLastWriteTimeUtc(replacementPath, changePath
+            ? preserveTimestamp ? originalTimestamp : originalTimestamp.AddDays(-1)
+            : DateTime.UtcNow);
+        Assert.Equal(changePath, File.GetLastWriteTimeUtc(replacementPath) < File.GetLastWriteTimeUtc(outputPath));
+        string[] replacementProperties = [.. properties, "-p:TestAssemblyPath=" + replacementPath];
 
-        SL.Build changed = RunPrecompressedTarget(pack, target, properties);
+        SL.Build changed = RunPrecompressedTarget(pack, target, replacementProperties);
         Assert.Single(changed.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ConvertDllsToWebcil)));
         byte[] updated = File.ReadAllBytes(outputPath);
         Assert.NotEqual(original, updated);
         Assert.Equal(unrelatedTimestamp, File.GetLastWriteTimeUtc(unrelatedOutput));
 
         DateTime outputTimestamp = File.GetLastWriteTimeUtc(outputPath);
-        SL.Build unchanged = RunPrecompressedTarget(pack, target, properties);
+        SL.Build unchanged = RunPrecompressedTarget(pack, target, replacementProperties);
         if (!publish)
             Assert.Empty(unchanged.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ConvertDllsToWebcil)));
         Assert.Equal(outputTimestamp, File.GetLastWriteTimeUtc(outputPath));
 
         File.Delete(outputPath);
-        RunPrecompressedTarget(pack, target, properties);
+        RunPrecompressedTarget(pack, target, replacementProperties);
         Assert.Equal(updated, File.ReadAllBytes(outputPath));
     }
 
