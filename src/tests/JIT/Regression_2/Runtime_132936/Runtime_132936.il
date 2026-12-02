@@ -1,12 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-// The finally handler below does not end with its endfinally instruction, it ends with a
-// branch back to it. Mono used to assume that the last byte of a finally handler is the
-// endfinally opcode when linking the handler with the target of the leave instruction,
-// which created a bogus cfg edge from a bblock which was never emitted. That left an
-// unfilled phi argument behind, which the array bounds check removal pass then followed.
-// The dead code inside the handler is what pushes the endfinally away from the end.
+// The finally handlers below contain blocks after their endfinally instructions, with branches
+// back to the endfinally. This exercises control-flow handling when endfinally is not the final
+// instruction in a handler.
 
 .assembly extern System.Runtime { .publickeytoken = (B0 3F 5F 7F 11 D5 0A 3A ) }
 .assembly extern xunit.core { }
@@ -107,9 +104,7 @@
               ret
   }
 
-  // Same problem, but here the block following the endfinally is unreachable. Mono terminates
-  // the llvm basic block of the handler with an implicit branch to the next bblock, which is
-  // never emitted because it is unreachable, leaving a block without a terminator behind.
+  // Same control-flow shape, but here the block following the endfinally is unreachable.
   //
   // Returns the number of elements it walked over, i.e. len.
   .method private static int32 TestDeadCodeAfterEndFinally(int32 len) cil managed

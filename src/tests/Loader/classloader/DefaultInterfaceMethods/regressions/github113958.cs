@@ -5,14 +5,8 @@ using System;
 using Xunit;
 using TestLibrary;
 
-// Github issue 113958, mainly a Mono issue having a generic
-// interface including both private and virtual default methods.
-// On Mono, private methods are not included in vtable,
-// but code building the IMT slot, incorrectly counted private
-// methods when calculating the vtable slot corresponding to a
-// IMT slot. In this case, it ends up reading outside allocated
-// memory, potentially causing a crash or an assert if read
-// memory content ends up being a null pointer.
+// Exercises default-interface dispatch on a generic interface containing both private and virtual
+// default methods. Private methods must not affect selection of the virtual default method.
 
 namespace GenericInterfaceDefaultVirutalMethodBug
 {
