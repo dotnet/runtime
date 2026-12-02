@@ -14,6 +14,7 @@ import { validateEngineFeatures } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
 import { fetchAppSettings } from "./assets";
+import { beforeInitializeCoreCLR, markEagerAssetsReady, queueAuxiliaryR2R } from "./auxiliary-r2r";
 
 const runMainPromiseController = createPromiseCompletionSource<number>();
 
@@ -45,6 +46,8 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         // Fast path: download() already loaded everything into memory, create() just needs to init
         if (downloadedIntoMemory && !downloadOnly) {
             Module.runtimeKeepalivePush();
+            queueAuxiliaryR2R();
+            markEagerAssetsReady();
             await initializeCoreCLR();
 
             await loaderCallbacks.dotnetReady?.();
@@ -136,6 +139,11 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         const corePDBsPromise = forEachResource(resources.corePdb, fetchPdb, () => isDebuggingSupported);
         const pdbsPromise = forEachResource(resources.pdb, fetchPdb, () => isDebuggingSupported);
 
+        // The auxiliary ReadyToRun module is queued after the eager assets so it does not delay them.
+        if (!downloadOnly) {
+            queueAuxiliaryR2R();
+        }
+
         // Signal that all first-attempt asset fetches queued above via forEachResource/fetch* have been queued.
         // Retry logic waits on this before attempting second downloads for those asset fetches.
         resolveAllDownloadsQueued();
@@ -165,6 +173,7 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         await wasmNativePromise; // this is just to propagate errors
 
         if (!downloadOnly) {
+            markEagerAssetsReady();
             Module.runtimeKeepalivePush();
             await initializeCoreCLR();
         }
@@ -203,6 +212,7 @@ export function abortStartup(reason: any): void {
 
 async function initializeCoreCLR(): Promise<void> {
     dotnetAssert.check(!runtimeState.dotnetReady, "CoreCLR should be initialized just once");
+    await beforeInitializeCoreCLR();
     const res = dotnetBrowserHostExports.initializeCoreCLR();
     if (res != 0) {
         const reason = new Error("Failed to initialize CoreCLR");

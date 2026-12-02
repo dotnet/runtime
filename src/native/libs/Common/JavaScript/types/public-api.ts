@@ -219,6 +219,11 @@ export interface Assets {
     coreAssembly: AssemblyAsset[];
     assembly: AssemblyAsset[];
     lazyAssembly?: AssemblyAsset[];
+    /**
+     * Auxiliary ReadyToRun modules holding profile-cold method bodies of the composite image.
+     * They are downloaded after the eager assets and activated in the background.
+     */
+    r2rAuxiliary?: AssemblyAsset[];
     corePdb?: PdbAsset[];
     pdb?: PdbAsset[];
     jsModuleDiagnostics?: JsAsset[];

@@ -324,6 +324,14 @@ public class GenerateWasmBootJson : Task
                     compositeImages.Add(resourceRoute);
                     resourceList = resourceData.coreAssembly;
                 }
+                else if (string.Equals("WasmResource", assetTraitName, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals("readyToRunAuxiliary", assetTraitValue, StringComparison.OrdinalIgnoreCase))
+                {
+                    MapFingerprintedAsset(resourceData, resourceRoute, resourceName);
+                    Log.LogMessage(MessageImportance.Low, "Candidate '{0}' is defined as an auxiliary ReadyToRun module.", resource.ItemSpec);
+                    resourceData.r2rAuxiliary ??= new ResourceHashesByNameDictionary();
+                    resourceList = resourceData.r2rAuxiliary;
+                }
                 else if (string.Equals("runtime", assetTraitValue, StringComparison.OrdinalIgnoreCase))
                 {
                     MapFingerprintedAsset(resourceData, resourceRoute, resourceName);
@@ -439,12 +447,14 @@ public class GenerateWasmBootJson : Task
                     // so the runtime loader can instantiate without parsing the wasm. payloadSize is
                     // emitted for every webcil; tableSize only for R2R. Identify them by the produced
                     // ".wasm" extension, excluding native wasm (dotnet.native.wasm) which is handled
-                    // separately and is not a webcil module. The AttachWebcilSizes task has already
+                    // separately and is not a webcil module, and auxiliary ReadyToRun modules, which hold only
+                    // code. The AttachWebcilSizes task has already
                     // read the sizes off disk and attached them as PayloadSize/TableSize metadata.
                     bool isWebcilInWasmAssembly = IsTargeting110OrLater()
                         && string.Equals(fileExtension, ".wasm", StringComparison.OrdinalIgnoreCase)
                         && !(string.Equals(assetTraitName, "WasmResource", StringComparison.OrdinalIgnoreCase)
-                             && string.Equals(assetTraitValue, "native", StringComparison.OrdinalIgnoreCase));
+                             && (string.Equals(assetTraitValue, "native", StringComparison.OrdinalIgnoreCase)
+                                 || string.Equals(assetTraitValue, "readyToRunAuxiliary", StringComparison.OrdinalIgnoreCase)));
 
                     if (isWebcilInWasmAssembly)
                     {
