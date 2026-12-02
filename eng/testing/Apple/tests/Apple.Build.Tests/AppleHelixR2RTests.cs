@@ -15,7 +15,7 @@ using Xunit.Sdk;
 namespace Apple.Build.Tests;
 
 // Covers the Apple Helix ReadyToRun proxy build. The test drives the real
-// src/mono/msbuild/apple/data/ProxyProjectForAOTOnHelix.proj - shipped into the test payload as
+// eng/testing/Apple/data/ProxyProjectForAOTOnHelix.proj - shipped into the test payload as
 // content - with `dotnet msbuild`, and stands in for crossgen2 by planting files where it would write
 // them.
 //
@@ -212,7 +212,6 @@ public class AppleHelixR2RTests
         startInfo.ArgumentList.Add(ProxyProjectFileName);
         startInfo.ArgumentList.Add("-t:_PrepareForAppleBuildAppOnHelix;_PrepareR2RItemsOnHelix;_AddR2RFilesToAppleBundle");
         startInfo.ArgumentList.Add("-p:PublishReadyToRun=true");
-        startInfo.ArgumentList.Add("-p:UseMonoRuntime=false");
         startInfo.ArgumentList.Add("-p:UseNativeAOTRuntime=false");
         startInfo.ArgumentList.Add("-p:PublishReadyToRunContainerFormat=macho");
         startInfo.ArgumentList.Add("-nodeReuse:false");

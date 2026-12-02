@@ -19,8 +19,8 @@
     <IlcGenerateDgmlFile Condition="'$(GenerateStats)' == 'true'">true</IlcGenerateDgmlFile>
   </PropertyGroup>
 
-  <Import Project="$(MonoProjectRoot)\msbuild\apple\build\AppleBuild.props" />
-  <Import Project="$(MonoProjectRoot)\msbuild\apple\build\AppleBuild.InTree.targets" />
+  <Import Project="$(RepositoryEngineeringDir)testing\Apple\AppleBuild.props" />
+  <Import Project="$(RepositoryEngineeringDir)testing\Apple\AppleBuild.InTree.targets" />
   <Import Condition="'$(PublishAotUsingRuntimePack)' != 'true'" Project="$(CoreClrProjectRoot)nativeaot\BuildIntegration\Microsoft.DotNet.ILCompiler.SingleEntry.targets" />
 
   <PropertyGroup Condition="'$(PublishAotUsingRuntimePack)' == 'true'">

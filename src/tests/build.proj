@@ -3,8 +3,8 @@
   <Import Project="$(RepoRoot)/eng/testing/Android/AndroidNdkCompiler.props" Condition="'$(TargetOS)' == 'android' and '$(TestBuildMode)' == 'nativeaot'" />
   <Import Project="Directory.Build.targets" />
 
-  <Import Project="$(MonoProjectRoot)\msbuild\apple\build\AppleBuild.props" />
-  <Import Project="$(MonoProjectRoot)\msbuild\apple\build\AppleBuild.InTree.targets" />
+  <Import Project="$(RepositoryEngineeringDir)testing\Apple\AppleBuild.props" />
+  <Import Project="$(RepositoryEngineeringDir)testing\Apple\AppleBuild.InTree.targets" />
   <Import Project="restore.projects.props" />
 
   <PropertyGroup>
