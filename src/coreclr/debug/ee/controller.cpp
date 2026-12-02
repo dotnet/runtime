@@ -8165,9 +8165,6 @@ void DebuggerStepper::TriggerMethodEnter(Thread * thread,
     // the assert if we end up in the method we started in (which could happen if we trace call
     // instructions before the JMC probe).
     // m_StepInStartMethod may be null (if this step-in didn't start from managed code).
-#if defined(TARGET_ARM64) && defined(__APPLE__)
-    LOG((LF_CORDB, LL_INFO10000, "DebuggerStepper::TriggerMethodEnter: Consistency_check_MSGF not needed because we skip setting breakpoints in certain patches on arm64-macOS\n"));
-#else
     if ((m_methodEnterReason == MethodEnterReason::StubManagerBackstop) && (m_StepInStartMethod != pDesc) &&
         ((m_StepInStartMethod == nullptr) || !m_StepInStartMethod->IsLCGMethod()))
     {
@@ -8198,7 +8195,6 @@ void DebuggerStepper::TriggerMethodEnter(Thread * thread,
                 pDesc->m_pszDebugClassName, pDesc->m_pszDebugMethodName
                 ));
     }
-#endif //defined(TARGET_ARM64) && defined(__APPLE__)
 #endif
 
     // Place a patch to stop us.
