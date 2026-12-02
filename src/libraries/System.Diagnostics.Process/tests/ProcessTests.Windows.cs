@@ -299,23 +299,27 @@ namespace System.Diagnostics.Tests
             return executablePath;
         }
 
-        private static void StartAndAssertExitCode(string fileName)
+        private static void StartAndAssertExitCode(string fileName, bool quoted)
         {
             const int ExpectedExitCode = 42;
 
-            using Process process = Process.Start(new ProcessStartInfo(fileName, $"/d /c exit /b {ExpectedExitCode}") { UseShellExecute = false });
+            using Process process = Process.Start(new ProcessStartInfo(quoted ? $"\"{fileName}\"" : fileName, $"/d /c exit /b {ExpectedExitCode}") { UseShellExecute = false });
             Assert.True(process.WaitForExit(WaitInMS));
             Assert.Equal(ExpectedExitCode, process.ExitCode);
         }
 
-        [ConditionalFact(typeof(ProcessTests), nameof(AreLongPathsEnabled))]
-        public void Start_FullyQualifiedLongPath()
+        [ConditionalTheory(typeof(ProcessTests), nameof(AreLongPathsEnabled))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Start_FullyQualifiedLongPath(bool quoted)
         {
-            StartAndAssertExitCode(CreateExecutableInLongDirectory());
+            StartAndAssertExitCode(CreateExecutableInLongDirectory(), quoted);
         }
 
-        [ConditionalFact(typeof(ProcessTests), nameof(AreLongPathsEnabled))]
-        public void Start_FullyQualifiedPathOfMaxPathLength()
+        [ConditionalTheory(typeof(ProcessTests), nameof(AreLongPathsEnabled))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Start_FullyQualifiedPathOfMaxPathLength(bool quoted)
         {
             const string Extension = ".exe";
             if (TestDirectory.Length > Interop.Kernel32.MAX_PATH - 1 - Extension.Length)
@@ -327,23 +331,25 @@ namespace System.Diagnostics.Tests
             string executablePath = CopyCmdTo(Path.Combine(TestDirectory, fileName));
             Assert.Equal(Interop.Kernel32.MAX_PATH, executablePath.Length);
 
-            StartAndAssertExitCode(executablePath);
+            StartAndAssertExitCode(executablePath, quoted);
         }
 
-        [ConditionalFact(typeof(ProcessTests), nameof(AreLongPathsEnabledAndRemoteExecutorSupported))]
-        public void Start_RelativeLongPath()
+        [ConditionalTheory(typeof(ProcessTests), nameof(AreLongPathsEnabledAndRemoteExecutorSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Start_RelativeLongPath(bool quoted)
         {
             CreateExecutableInLongDirectory();
 
-            RemoteExecutor.Invoke(static (string currentDirectory) =>
+            RemoteExecutor.Invoke(static (string currentDirectory, string quoted) =>
             {
                 Directory.SetCurrentDirectory(currentDirectory);
 
                 string relativePath = Path.Combine(GetRelativeLongDirectoryPath(), LongPathExecutableName);
                 Assert.True(relativePath.Length > Interop.Kernel32.MAX_PATH);
 
-                StartAndAssertExitCode(relativePath);
-            }, TestDirectory).Dispose();
+                StartAndAssertExitCode(relativePath, bool.Parse(quoted));
+            }, TestDirectory, quoted.ToString()).Dispose();
         }
     }
 }
