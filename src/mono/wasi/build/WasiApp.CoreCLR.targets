@@ -60,8 +60,7 @@
     <MetricsSupport Condition="'$(MetricsSupport)' == ''">true</MetricsSupport>
   </PropertyGroup>
 
-  <!-- Reuse the shared WASI bundling; the Mono-only clang-link targets stay inert (gated on
-       WasmBuildNative). Imported first so the CoreCLR overrides below win. -->
+  <!-- Reuse the shared WASI bundling. Imported first so the CoreCLR overrides below win. -->
   <Import Project="$(MSBuildThisFileDirectory)WasiApp.targets" />
 
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.FilterManagedAssemblies" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" />
@@ -72,8 +71,7 @@
   <PropertyGroup>
     <UseMonoRuntime Condition="'$(UseMonoRuntime)' == ''">false</UseMonoRuntime>
     <RequiresCrossgen2Pack Condition="'$(RequiresCrossgen2Pack)' == ''">true</RequiresCrossgen2Pack>
-    <!-- The Mono per-app clang relink (WasmBuildNative) is not used; CoreCLR links the
-         wasihost corehost (libWasiHost.a) per-app through its own targets below. -->
+    <!-- CoreCLR links the wasihost corehost (libWasiHost.a) per-app through its own targets below. -->
     <WasmBuildNative>false</WasmBuildNative>
     <WasmSingleFileBundle Condition="'$(WasmSingleFileBundle)' == ''">false</WasmSingleFileBundle>
   </PropertyGroup>

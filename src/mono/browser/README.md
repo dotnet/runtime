@@ -298,56 +298,10 @@ Bumping Emscripten version involves these steps:
 * update the version and sha hash of the `Microsoft.NET.Runtime.Emscripten.Internal` dependency in https://github.com/dotnet/runtime/blob/main/eng/Version.Details.xml. The sha is the commit hash in https://github.com/dotnet/emsdk and the package version can be found at https://dev.azure.com/dnceng/public/_packaging?_a=feed&feed=dotnet6. That package carries no files, it only tracks the version of the emsdk packages, whose own IDs contain the Emscripten version and the RID.
 * update packages in the workload manifest https://github.com/dotnet/runtime/blob/main/src/wasm/packaging/Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest/WorkloadManifest.json.in
 
-## Upgrading NPM packages
+## JavaScript tooling
 
-Two things to keep in mind:
-
-1. We use the Azure DevOps NPM registry (configured in `src/mono/browser/runtime/.npmrc`).  When
-   updating `package.json`, you will need to be logged in (see instructions for Windows and
-   mac/Linux, below) in order for the registry to populate with the correct package versions.
-   Otherwise, CI builds will fail.
-
-2. Currently the Emscripten SDK uses NPM version 6 which creates `package-lock.json` files in the
-  "v1" format.  When updating NPM packages, it is important to use this older version of NPM (for
-  example by using the `emsdk_env.sh` script to set the right environment variables) or by using the
-  `--lockfile-format=1` option with more recent versions of NPM.
-
-### Windows
-
-The steps below will download the `vsts-npm-auth` tool from https://dev.azure.com/dnceng/public/_artifacts/feed/dotnet-public-npm/connect/npm
-
-In folder `src\mono\browser\runtime\`
-
-```sh
-rm -rf node_modules
-rm package-lock.json
-npm install -g vsts-npm-auth`
-vsts-npm-auth -config .npmrc
-npm cache clean --force
-npm outdated
-npm update --lockfile-version=1
-```
-
-### mac/Linux
-
-Go to https://dev.azure.com/dnceng/public/_artifacts/feed/dotnet-public-npm/connect/npm and log in and click on the "Other" tab.
-Follow the instructions to set up your `~/.npmrc` with a personal authentication token.
-
-In folder `src/mono/browser/runtime/`
-
-```sh
-rm -rf node_modules
-rm package-lock.json
-npm cache clean --force
-npm outdated
-npm update --lockfile-version=1
-```
-
-## Code style
-
-* Is enforced via [eslint](https://eslint.org/) and rules are in `./.eslintrc.js`
-* You could check the style by running `npm run lint` in `src/mono/browser/runtime` directory
-* You can install [plugin into your VS Code](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) to show you the errors as you type
+Browser runtime JavaScript sources, NPM dependencies, and ESLint configuration are under `src/native`.
+Run `npm run lint` from that directory to check JavaScript and TypeScript changes.
 
 ## Builds on CI
 

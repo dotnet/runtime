@@ -119,8 +119,8 @@ See the [WebAssembly Debugging](debugging/wasm-debugging.md#debug-native-code) d
 - [Reviewing WebAssembly Changes](wasm-review.md) - SDK/workload ownership, configuration, incremental assets and Wasm.Build.Tests conventions
 
 ### Code Style
-- Runtime JavaScript code uses ESLint rules in `.eslintrc.js`
-- Run `npm run lint` in `src/mono/browser/runtime`
+- Runtime JavaScript code uses the ESLint rules under `src/native`
+- Run `npm run lint` in `src/native`
 - Install VS Code ESLint plugin for real-time checking
 
 ### Building Changes
