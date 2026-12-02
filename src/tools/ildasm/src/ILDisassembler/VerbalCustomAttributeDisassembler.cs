@@ -421,7 +421,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
             {
                 uint bits = r.ReadUInt32();
                 float f = BitConverter.UInt32BitsToSingle(bits);
-                string s = Dasm.FormatAlternateG(f, 8);
+                string s = Dasm.ToStringWithDecimalSeparator(f, 8);
                 if (!float.IsFinite(f) || BitConverter.SingleToUInt32Bits(float.Parse(s, inv)) != bits)
                 {
                     s = "0x" + bits.ToString("X8", inv);
@@ -435,7 +435,7 @@ internal sealed class VerbalCustomAttributeDisassembler : ICustomAttributeDisass
             {
                 ulong bits = r.ReadUInt64();
                 double d = BitConverter.UInt64BitsToDouble(bits);
-                string s = Dasm.FormatAlternateG(d, 17);
+                string s = Dasm.ToStringWithDecimalSeparator(d, 17);
                 if (!double.IsFinite(d) || BitConverter.DoubleToUInt64Bits(double.Parse(s, inv)) != bits)
                 {
                     s = "0x" + bits.ToString("X", inv);

@@ -209,8 +209,8 @@ public class RoundTripTests
             """,
             [
                 ".field public static literal int32 I = int32(0x0000002A)",
-                ".field public static literal float64 D = float64(0.50000000000000000)",
-                ".field public static literal float32 F = float32(1.5000000)",
+                ".field public static literal float64 D = float64(0.5)",
+                ".field public static literal float32 F = float32(1.5)",
                 ".field public static literal string S = \"a\\\"b\"",
                 ".field public static literal bool B = bool(true)",
                 ".field public static literal char Ch = char(0x0041)",

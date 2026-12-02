@@ -389,45 +389,29 @@ internal sealed partial class Dasm
     }
 
     /// <summary>
-    /// Emulates printf("%#.*g"): the "g" format with the given number of significant digits, but which keeps the trailing
-    /// zeros and the decimal point, so that ilasm does not read an integral value as the bits of the number.
+    /// The "G" format with the given number of significant digits, with a decimal separator added to integral values
+    /// so that ilasm does not read them as the bits of the number. NaN and infinities print as nan, -nan, inf and -inf.
     /// </summary>
-    internal static string FormatAlternateG(double v, int precision)
+    internal static string ToStringWithDecimalSeparator(double value, int precision)
     {
-        if (double.IsNaN(v))
+        if (double.IsNaN(value))
         {
-            return BitConverter.DoubleToInt64Bits(v) < 0 ? "-nan" : "nan";
+            return BitConverter.DoubleToInt64Bits(value) < 0 ? "-nan" : "nan";
         }
 
-        if (double.IsInfinity(v))
+        if (double.IsInfinity(value))
         {
-            return v < 0 ? "-inf" : "inf";
+            return value < 0 ? "-inf" : "inf";
         }
 
-        int p = precision == 0 ? 1 : precision;
-        if (v == 0)
+        string text = value.ToString($"G{precision}", CultureInfo.InvariantCulture);
+        if (text.Contains('.'))
         {
-            string zero = BitConverter.DoubleToInt64Bits(v) < 0 ? "-0" : "0";
-            return zero + "." + new string('0', p - 1);
+            return text;
         }
 
-        string e = v.ToString("E" + (p - 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-        int ePos = e.IndexOf('E');
-        int x = int.Parse(e.AsSpan(ePos + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-        if (p > x && x >= -4)
-        {
-            string f = v.ToString("F" + (p - 1 - x).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-            return f.Contains('.') ? f : f + ".";
-        }
-
-        string mantissa = e.Substring(0, ePos);
-        if (!mantissa.Contains('.'))
-        {
-            mantissa += ".";
-        }
-
-        int absX = Math.Abs(x);
-        return mantissa + "e" + (x < 0 ? "-" : "+") + (absX < 10 ? "0" : "") + absX.ToString(CultureInfo.InvariantCulture);
+        int exponent = text.IndexOf('E');
+        return exponent >= 0 ? text.Insert(exponent, ".0") : text + ".0";
     }
 
     private static string Pad10(string s) => s.Length >= 10 ? s : s.PadRight(10);

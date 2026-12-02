@@ -180,7 +180,7 @@ internal sealed partial class Dasm
                 // The value is printed when it reads back to the same bits, else its bits are.
                 uint bits = (uint)ValueOrZero(v);
                 float f = BitConverter.UInt32BitsToSingle(bits);
-                string szf = FormatAlternateG(f, 8);
+                string szf = ToStringWithDecimalSeparator(f, 8);
                 sb.Append(float.IsFinite(f) && BitConverter.SingleToUInt32Bits(float.Parse(szf, InvariantCulture)) == bits
                     ? $" = {KEYWORD("float32")}({szf})"
                     : $" = {KEYWORD("float32")}(0x{bits:X8})");
@@ -191,7 +191,7 @@ internal sealed partial class Dasm
             {
                 ulong bits = ValueOrZero(v);
                 double d = BitConverter.UInt64BitsToDouble(bits);
-                string szf = FormatAlternateG(d, 17);
+                string szf = ToStringWithDecimalSeparator(d, 17);
                 sb.Append(double.IsFinite(d) && BitConverter.DoubleToUInt64Bits(double.Parse(szf, InvariantCulture)) == bits
                     ? $" = {KEYWORD("float64")}({szf})"
                     : $" = {KEYWORD("float64")}(0x{bits:X}) // {szf}");

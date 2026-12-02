@@ -25,27 +25,26 @@ public class FormattingTests
         Assert.Equal(expected, value.ToString("g" + precision.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture));
     }
 
-    // Expected values are what glibc printf("%#.*g") produces.
     [Theory]
-    [InlineData(0.5, 17, "0.50000000000000000")]
-    [InlineData(1.5, 8, "1.5000000")]
-    [InlineData(100.0, 8, "100.00000")]
-    [InlineData(-0.0, 8, "-0.0000000")]
-    [InlineData(1e20, 8, "1.0000000e+20")]
-    [InlineData(1e100, 17, "1.0000000000000000e+100")]
+    [InlineData(0.5, 17, "0.5")]
+    [InlineData(1.5, 8, "1.5")]
+    [InlineData(100.0, 8, "100.0")]
+    [InlineData(-0.0, 8, "-0.0")]
+    [InlineData(1e20, 8, "1.0E+20")]
+    [InlineData(1.25e-7, 8, "1.25E-07")]
     [InlineData(double.PositiveInfinity, 8, "inf")]
     [InlineData(double.NegativeInfinity, 8, "-inf")]
-    public void FormatAlternateGMatchesPrintf(double value, int precision, string expected)
+    public void ToStringWithDecimalSeparatorKeepsTheDecimalSeparator(double value, int precision, string expected)
     {
-        Assert.Equal(expected, Dasm.FormatAlternateG(value, precision));
+        Assert.Equal(expected, Dasm.ToStringWithDecimalSeparator(value, precision));
     }
 
     [Fact]
-    public void FormatAlternateGPrintsTheSignOfNaN()
+    public void ToStringWithDecimalSeparatorPrintsTheSignOfNaN()
     {
-        // glibc prints the sign bit of a NaN; double.NaN has it set.
-        Assert.Equal("-nan", Dasm.FormatAlternateG(double.NaN, 8));
-        Assert.Equal("nan", Dasm.FormatAlternateG(BitConverter.Int64BitsToDouble(0x7FF8000000000000), 8));
+        // double.NaN has the sign bit set.
+        Assert.Equal("-nan", Dasm.ToStringWithDecimalSeparator(double.NaN, 8));
+        Assert.Equal("nan", Dasm.ToStringWithDecimalSeparator(BitConverter.Int64BitsToDouble(0x7FF8000000000000), 8));
     }
 
     [Theory]
