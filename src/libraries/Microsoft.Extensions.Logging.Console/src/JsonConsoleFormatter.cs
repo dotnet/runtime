@@ -176,10 +176,10 @@ namespace Microsoft.Extensions.Logging.Console
                 case decimal decimalValue:
                     writer.WriteNumber(key, decimalValue);
                     break;
-                case double doubleValue:
+                case double doubleValue when !double.IsNaN(doubleValue) && !double.IsInfinity(doubleValue):
                     writer.WriteNumber(key, doubleValue);
                     break;
-                case float floatValue:
+                case float floatValue when !float.IsNaN(floatValue) && !float.IsInfinity(floatValue):
                     writer.WriteNumber(key, floatValue);
                     break;
                 case int intValue:

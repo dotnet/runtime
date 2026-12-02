@@ -406,6 +406,20 @@ namespace Microsoft.Extensions.Logging.Console.Test
                     // Dynamic object serialized as string
                     { new { a = 1, b = 2 }, "\"{ a = 1, b = 2 }\"" },
 
+                    // Non-finite floating point values serialized as invariant strings
+                    { double.NaN, "\"NaN\"" },
+                    { double.PositiveInfinity, "\"Infinity\"" },
+                    { double.NegativeInfinity, "\"-Infinity\"" },
+                    { float.NaN, "\"NaN\"" },
+                    { float.PositiveInfinity, "\"Infinity\"" },
+                    { float.NegativeInfinity, "\"-Infinity\"" },
+                    { (double?)double.NaN, "\"NaN\"" },
+                    { (double?)double.PositiveInfinity, "\"Infinity\"" },
+                    { (double?)double.NegativeInfinity, "\"-Infinity\"" },
+                    { (float?)float.NaN, "\"NaN\"" },
+                    { (float?)float.PositiveInfinity, "\"Infinity\"" },
+                    { (float?)float.NegativeInfinity, "\"-Infinity\"" },
+
                     // null should not be serialized as special string in the state value, only in message
                     { null, "null" }
                 };
@@ -549,6 +563,61 @@ namespace Microsoft.Extensions.Logging.Console.Test
 
             Assert.Contains(GetContent(rootException), json);
             rootException.InnerExceptions.ToList().ForEach((inner) => Assert.Contains(GetContent(inner), json));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public void Log_NonFiniteFloatingPoint_ProducesValidInvariantJson()
+        {
+            // Arrange
+            using var t = SetUp(
+                new ConsoleLoggerOptions { FormatterName = ConsoleFormatterNames.Json },
+                simpleOptions: null,
+                systemdOptions: null,
+                jsonOptions: new JsonConsoleFormatterOptions
+                {
+                    JsonWriterOptions = new JsonWriterOptions() { Indented = false },
+                    IncludeScopes = true
+                }
+            );
+            var logger = (ILogger)t.Logger;
+            var sink = t.Sink;
+
+            CultureInfo originalCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                var customCulture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+                customCulture.NumberFormat.NaNSymbol = "CUSTOM_NAN";
+                customCulture.NumberFormat.PositiveInfinitySymbol = "CUSTOM_INF";
+                customCulture.NumberFormat.NegativeInfinitySymbol = "CUSTOM_NEG_INF";
+                CultureInfo.CurrentCulture = customCulture;
+
+                // Act
+                using (logger.BeginScope("Scope {ScopeNaN} {ScopeInf}", double.NaN, float.NegativeInfinity))
+                {
+                    logger.LogInformation("Values {DNaN} {DPosInf} {DNegInf} {FNaN} {FPosInf} {FNegInf}",
+                        double.NaN, double.PositiveInfinity, double.NegativeInfinity,
+                        float.NaN, float.PositiveInfinity, float.NegativeInfinity);
+                }
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = originalCulture;
+            }
+
+            // Assert
+            Assert.Equal(1, sink.Writes.Count);
+            using JsonDocument doc = JsonDocument.Parse(sink.Writes[0].Message);
+            JsonElement state = doc.RootElement.GetProperty("State");
+            Assert.Equal("NaN", state.GetProperty("DNaN").GetString());
+            Assert.Equal("Infinity", state.GetProperty("DPosInf").GetString());
+            Assert.Equal("-Infinity", state.GetProperty("DNegInf").GetString());
+            Assert.Equal("NaN", state.GetProperty("FNaN").GetString());
+            Assert.Equal("Infinity", state.GetProperty("FPosInf").GetString());
+            Assert.Equal("-Infinity", state.GetProperty("FNegInf").GetString());
+
+            JsonElement scope = doc.RootElement.GetProperty("Scopes")[0];
+            Assert.Equal("NaN", scope.GetProperty("ScopeNaN").GetString());
+            Assert.Equal("-Infinity", scope.GetProperty("ScopeInf").GetString());
         }
     }
 }
