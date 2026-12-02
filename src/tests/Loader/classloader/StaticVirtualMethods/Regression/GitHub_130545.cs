@@ -10,7 +10,7 @@ using Xunit;
 // Regression test for https://github.com/dotnet/runtime/issues/130545
 //
 // Creating a delegate over a static abstract interface method that is resolved
-// through generic sharing (gsharedvt) trapped under Mono wasm AOT (llvmonly) with
+// through generic sharing (gsharedvt) trapped under WebAssembly AOT (llvmonly) with
 // "function signature mismatch": the generic newobj delegate-ctor fallback passed a
 // runtime generic-sharing argument to the runtime delegate constructor, which does
 // not accept one, so the containing static constructor's call_indirect hit a wasm
@@ -23,7 +23,7 @@ using Xunit;
 // IPixel base with its own static abstract, a second static abstract factory,
 // a derived PixelOperations override and the FromRgba32/FromRgba32Bytes work in
 // Decode) are all present - reducing them further lets the JIT specialize the
-// method and masks the bug. Verified against the Mono wasm AOT browser sample.
+// method and masks the bug. Verified against the WebAssembly AOT browser sample.
 namespace GitHub_130545
 {
     public interface IPixel
