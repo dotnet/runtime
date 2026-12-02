@@ -2767,7 +2767,7 @@ bool BBPredsChecker::CheckEhTryDsc(BasicBlock* block, BasicBlock* blockPred, EHb
         return true;
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // Catch resumptions are allowed to jump into try blocks at any point.
     // They are transients during Wasm control flow restructuring.
     // TODO: revoke after SCC
@@ -2775,7 +2775,7 @@ bool BBPredsChecker::CheckEhTryDsc(BasicBlock* block, BasicBlock* blockPred, EHb
     {
         return true;
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     JITDUMP("Jump into the middle of try region: " FMT_BB " branches to " FMT_BB "\n", blockPred->bbNum, block->bbNum);
     assert(!"Jump into middle of try region");
@@ -3360,9 +3360,25 @@ void Compiler::fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block)
         expectedFlags |= GTF_ASG;
     }
 
+    // Nodes that define locals require GTF_ASG.
+    auto findDef = [](const auto& def) {
+        return GenTree::VisitResult::Abort;
+    };
+
+    if (tree->VisitLogicalLocalDefsInternal(this, findDef) == GenTree::VisitResult::Abort)
+    {
+        expectedFlags |= GTF_ASG;
+    }
+
     if (tree->OperRequiresCallFlag(this))
     {
         expectedFlags |= GTF_CALL;
+    }
+
+    // Global morph establishes GTF_GLOB_REF for address-exposed locals and their accesses.
+    if (fgGlobalMorphDone && tree->OperRequiresGlobRefFlag(this))
+    {
+        expectedFlags |= GTF_GLOB_REF;
     }
 
     if ((tree->gtFlags & GTF_REVERSE_OPS) != 0)
@@ -3474,6 +3490,12 @@ void Compiler::fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block)
                     case NI_Vector_op_Division:
                     {
                         assert((simdSize == 16) || (simdSize == 32));
+                        break;
+                    }
+
+                    case NI_X86Base_DivRem:
+                    case NI_X86Base_X64_DivRem:
+                    {
                         break;
                     }
 #endif // TARGET_XARCH
@@ -3853,7 +3875,7 @@ void Compiler::fgDebugCheckLinkedLocals()
                     return GenTree::VisitResult::Continue;
                 };
 
-                node->VisitPhysicalLocalDefNodes(m_compiler, linkDefs);
+                node->AsCall()->VisitCallLocalDefNodes(m_compiler, linkDefs);
             }
 
             return WALK_CONTINUE;
@@ -3864,7 +3886,7 @@ void Compiler::fgDebugCheckLinkedLocals()
             auto defIsNode = [=](GenTree* def) {
                 return node == def ? GenTree::VisitResult::Abort : GenTree::VisitResult::Continue;
             };
-            return call->VisitPhysicalLocalDefNodes(m_compiler, defIsNode) == GenTree::VisitResult::Abort;
+            return call->VisitCallLocalDefNodes(m_compiler, defIsNode) == GenTree::VisitResult::Abort;
         }
     };
 

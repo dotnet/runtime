@@ -1,17 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-
-
-
 /******************************************************************************
-
 Module Name:
-
     codeman.h
 
 Abstract:
-
     Wrapper to facilitate multiple JITcompiler support in the CLR
 
     The ExecutionManager is responsible for managing the RangeSections.
@@ -51,7 +45,6 @@ Abstract:
                        +--------+      R                           +--------+      R
                        |ICodeMan|                                  |ICodeMan|     (RangeSections)
                        +--------+                                  +--------+
-
 ******************************************************************************/
 
 #ifndef __CODEMAN_HPP__
@@ -457,7 +450,6 @@ class CodeHeapRequestInfo final
     bool         m_isDynamicDomain;
     bool         m_isCollectible;
     bool         m_isInterpreted;
-    bool         m_throwOnOutOfMemoryWithinRange;
     bool         m_isOptimizedCode;
 
 public:
@@ -472,6 +464,9 @@ public:
 
     const BYTE* GetLoAddr()                     { return m_loAddr;             }
     const BYTE* GetHiAddr()                     { return m_hiAddr;             }
+
+    // Requests for specific memory ranges return NULL instead of throwing OutOfMemoryException if the request cannot be satisfied.
+    bool   IsSpecificMemoryRangeRequested()     { return m_loAddr != NULL || m_hiAddr != NULL; }
 
     bool   IsCollectible()                      { return m_isCollectible;      }
 
@@ -489,9 +484,6 @@ public:
 
     size_t GetReserveForJumpStubs()             { return m_reserveForJumpStubs; }
     void   SetReserveForJumpStubs(size_t size)  { m_reserveForJumpStubs = size; }
-
-    bool   GetThrowOnOutOfMemoryWithinRange()   { return m_throwOnOutOfMemoryWithinRange; }
-    void   SetThrowOnOutOfMemoryWithinRange(bool value) { m_throwOnOutOfMemoryWithinRange = value; }
 };
 
 //-----------------------------------------------------------------------------
@@ -576,7 +568,6 @@ struct HeapList
     PTR_DWORD           pHdrMap;        // bit array used to find the start of methods
 
     size_t              maxCodeHeapSize;// Size of the entire contiguous block of memory
-    size_t              reserveForJumpStubs; // Amount of memory reserved for jump stubs in this block
 
     PTR_LoaderAllocator pLoaderAllocator; // LoaderAllocator of HeapList
 #if defined(TARGET_64BIT)
@@ -2306,8 +2297,7 @@ public:
 
     JumpStubBlockHeader* AllocJumpStubBlock(MethodDesc* pMD, DWORD numJumps,
                                             BYTE * loAddr, BYTE * hiAddr,
-                                            LoaderAllocator *pLoaderAllocator,
-                                            bool throwOnOutOfMemoryWithinRange);
+                                            LoaderAllocator *pLoaderAllocator);
 
     void *              AllocCodeFragmentBlock(size_t blockSize, unsigned alignment, LoaderAllocator *pLoaderAllocator, StubCodeBlockKind kind);
 #endif // !DACCESS_COMPILE
@@ -2351,6 +2341,15 @@ public:
         return m_CPUCompileFlags;
     }
 
+#if defined(TARGET_WASMARCH) && !defined(DACCESS_COMPILE)
+    // Wasm cannot detect instruction sets at run time; CoreLib's ReadyToRun image defines them.
+    void SetInstructionSetFromCoreLib(CORINFO_InstructionSet instructionSet)
+    {
+        LIMITED_METHOD_CONTRACT;
+        m_CPUCompileFlags.Set(instructionSet);
+    }
+#endif
+
 #if defined(TARGET_ARM64)
     inline bool UseScalableVectorT()
     {
@@ -2361,26 +2360,6 @@ public:
 
 private :
     Crst                m_JitLoadLock;
-
-#ifdef TARGET_AMD64
-private:
-    //
-    // List of reserved memory blocks to be used for jump stub allocation if no suitable memory block is found
-    // via the regular mechanism
-    //
-    struct EmergencyJumpStubReserve
-    {
-        EmergencyJumpStubReserve * m_pNext;
-        BYTE *   m_ptr;
-        SIZE_T   m_size;
-        SIZE_T   m_free;
-    };
-    EmergencyJumpStubReserve * m_pEmergencyJumpStubReserveList;
-
-public:
-    BYTE * AllocateFromEmergencyJumpStubReserve(const BYTE * loAddr, const BYTE * hiAddr, SIZE_T * pReserveSize);
-    VOID EnsureJumpStubReserve(BYTE * pImageBase, SIZE_T imageSize, SIZE_T reserveSize);
-#endif
 
 public:
     ICorJitCompiler *   m_jit;
@@ -2426,7 +2405,7 @@ struct cdac_data<LoaderCodeHeap>
 //
 //*****************************************************************************
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 struct VirtualIPRangeSection
 {
     VirtualIPRangeSection(Range range, IJitManager* pJit, RangeSection::RangeSectionFlags flags, PTR_Module pR2RModule) : rangeSection(range, pJit, flags, pR2RModule), pNext(nullptr)
@@ -2456,7 +2435,7 @@ struct FunctionTableIndexRangeSection
     PTR_Module          pR2RModule;             // Module owning this range
     FunctionTableIndexRangeSection* pNext;      // Next entry in the linked list
 };
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 //*****************************************************************************
 //
@@ -2596,9 +2575,11 @@ public:
                                        RangeSection::RangeSectionFlags flags,
                                        PTR_Module pModule);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Register a virtual IP range for a WASM R2R module.
     // Returns the start virtual IP assigned to this module.
+    static constexpr TADDR WasmInitialVirtualIP = (static_cast<TADDR>(1) << (sizeof(TADDR) * 8 - 1)) | 1;
+
     static TADDR         AddVirtualIPRange(UINT32 numVirtualIPs,
                                             IJitManager* pJit,
                                             PTR_Module pModule);
@@ -2627,10 +2608,10 @@ public:
     // Given a function table index, look up the corresponding Module and RUNTIME_FUNCTION,
     // then compute and return the virtual IP for that the entrypoint for that function
     // (which may require a walk back to find the main function if functionIndex represents a funclet)
-    static TADDR          GetWasmVirtualIPFromFunctionTableIndex(DWORD functionIndex);
-    static BOOL           IsFuncletFunctionIndex(DWORD functionIndex);
+    static TADDR          GetWasmVirtualIPFromFunctionTableIndex(DWORD functionIndex, bool* pHasSingleVirtualIP = nullptr);
+    static TADDR          GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(DWORD functionIndex, bool* pHasSingleVirtualIP = nullptr);
     static TADDR          GetWasmFunctionTableIndexFromVirtualIP(TADDR virtualIP);
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     static void           DeleteRange(TADDR StartRange);
 
@@ -2652,12 +2633,12 @@ public:
 #endif
 
 #if !defined(DACCESS_COMPILE) && defined(HOST_64BIT)
+    // Returns NULL if no jump stub can be allocated within the requested range.
     static PCODE jumpStub(MethodDesc* pMD,
                           PCODE target,
                           BYTE * loAddr,
                           BYTE * hiAddr,
-                          LoaderAllocator *pLoaderAllocator = NULL,
-                          bool throwOnOutOfMemoryWithinRange = true);
+                          LoaderAllocator *pLoaderAllocator = NULL);
 #endif // !defined(DACCESS_COMPILE) && defined(HOST_64BIT)
 
 private:
@@ -2679,10 +2660,10 @@ private:
     SPTR_DECL(InterpreterCodeManager, m_pInterpreterCodeMan);
 #endif
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     static VirtualIPRangeSection* s_pVirtualIPRangeList;
     static FunctionTableIndexRangeSection* s_pFunctionTableIndexRangeList;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     static CrstStatic       m_JumpStubCrst;
     static CrstStatic       m_RangeCrst;        // Acquire before writing into m_CodeRangeList and m_DataRangeList
@@ -2731,8 +2712,7 @@ private:
     static PCODE getNextJumpStub(MethodDesc* pMD,
                                  PCODE target,
                                  BYTE * loAddr,  BYTE * hiAddr,
-                                 LoaderAllocator *pLoaderAllocator,
-                                 bool throwOnOutOfMemoryWithinRange);
+                                 LoaderAllocator *pLoaderAllocator);
 #endif // !defined(DACCESS_COMPILE) && defined(HOST_64BIT)
 
 private:
@@ -2817,13 +2797,13 @@ struct cdac_data<ExecutionManager>
 #ifdef FEATURE_INTERPRETER
     static constexpr PTR_InterpreterJitManager* InterpreterJitManagerAddress = &ExecutionManager::m_pInterpreterJitManager;
 #endif // FEATURE_INTERPRETER
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     static constexpr VirtualIPRangeSection** VirtualIPRangeListAddress = &ExecutionManager::s_pVirtualIPRangeList;
     static constexpr FunctionTableIndexRangeSection** FunctionTableIndexRangeListAddress = &ExecutionManager::s_pFunctionTableIndexRangeList;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 };
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 template<>
 struct cdac_data<VirtualIPRangeSection>
 {
@@ -2839,7 +2819,7 @@ struct cdac_data<FunctionTableIndexRangeSection>
     static constexpr size_t R2RModule = offsetof(FunctionTableIndexRangeSection, pR2RModule);
     static constexpr size_t Next = offsetof(FunctionTableIndexRangeSection, pNext);
 };
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 #endif
 
 inline CodeHeader * EEJitManager::GetCodeHeader(const METHODTOKEN& MethodToken)
@@ -3133,10 +3113,10 @@ public:
         return STUB_CODE_BLOCK_UNKNOWN;
     }
 
-#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASM)
+#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASMARCH)
     // Return execution control for interpreter bytecode breakpoints
     virtual IExecutionControl* GetExecutionControl();
-#endif // !DACCESS_COMPILE && !TARGET_WASM
+#endif // !DACCESS_COMPILE && !TARGET_WASMARCH
 
 #if defined(DACCESS_COMPILE)
 
@@ -3261,7 +3241,13 @@ public:
     GCInfoToken  GetGCInfoToken()
     {
         WRAPPER_NO_CONTRACT;
-        return GetJitManager()->GetGCInfoToken(GetMethodToken());
+        if (m_gcInfoToken.Info == NULL)
+        {
+            m_gcInfoToken = GetJitManager()->GetGCInfoToken(GetMethodToken());
+        }
+        _ASSERTE(m_gcInfoToken.Info == GetJitManager()->GetGCInfoToken(GetMethodToken()).Info &&
+                 m_gcInfoToken.Version == GetJitManager()->GetGCInfoToken(GetMethodToken()).Version);
+        return m_gcInfoToken;
     }
 
     PTR_VOID GetGCInfo()
@@ -3316,7 +3302,7 @@ private:
     PTR_CBYTE   DecodeGCHdrInfoHelper(hdrInfo   ** infoPtr);
 #endif // TARGET_X86
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
 ULONG       GetFixedStackSize();
 #endif
 
@@ -3335,6 +3321,7 @@ private:
     DWORD               m_relOffset;
     IsFuncletCache      m_isFuncletCache;
     PTR_RUNTIME_FUNCTION m_pFunctionEntry;
+    GCInfoToken         m_gcInfoToken;
 
 #ifdef TARGET_X86
     PTR_CBYTE           m_hdrInfoTable;
@@ -3379,9 +3366,5 @@ inline TADDR InterpreterJitManager::JitTokenToStartAddress(const METHODTOKEN& Me
 #endif // FEATURE_INTERPRETER
 
 #include "codeman.inl"
-
-void ThrowOutOfMemoryWithinRange();
-
-bool SafeToReportGenericParamContext(CrawlFrame* pCF);
 
 #endif // !__CODEMAN_HPP__

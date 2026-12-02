@@ -40,7 +40,7 @@
 #define GC_STATS
 #endif
 
-#if defined(TARGET_X86) || defined(TARGET_ARM) || defined(TARGET_WASM)
+#if defined(TARGET_X86) || defined(TARGET_ARM) || defined(TARGET_WASMARCH)
     #define USE_LAZY_PREFERRED_RANGE       0
 
 #elif defined(TARGET_64BIT)
@@ -51,9 +51,8 @@
 #endif // FEATURE_TIERED_COMPILATION
 
 #if defined(HOST_UNIX)
-    // In PAL we have a mechanism that reserves memory on start up that is
-    // close to libcoreclr and intercepts calls to VirtualAlloc to serve back
-    // from this area.
+    // Minipal reserves memory near libcoreclr during startup and serves executable
+    // memory allocations from that pool.
     #define USE_LAZY_PREFERRED_RANGE       0
 #else
     // On Windows we lazily try to reserve memory close to coreclr.dll.
@@ -145,7 +144,7 @@
 #endif
 
 // Some 32-bit platform ABIs require that 64-bit primitive types and composite types containing them are aligned at 64-bit boundaries.
-#if defined(TARGET_ARM) || defined(TARGET_WASM)
+#if defined(TARGET_ARM) || defined(TARGET_WASMARCH)
 #define FEATURE_64BIT_ALIGNMENT
 #endif
 
@@ -175,6 +174,6 @@
 // of stub-based interface dispatch.
 //#define STUB_LOGGING
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #define PEIMAGE_FLAT_LAYOUT_ONLY
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
