@@ -37,8 +37,6 @@ internal sealed class DevServerStartup
         app.UseDeveloperExceptionPage();
         EnableConfiguredPathbase(app, configuration);
 
-        app.UseWebAssemblyDebugging();
-
         DevServerOptions options = optionsContainer.Value;
 
         if (options.WebServerUseCrossOriginPolicy)
@@ -160,7 +158,7 @@ internal sealed class DevServerStartup
 
         });
 
-        ServerURLsProvider.ResolveServerUrlsOnApplicationStarted(app, logger, applicationLifetime, realUrlsAvailableTcs, "/_framework/debug");
+        ServerURLsProvider.ResolveServerUrlsOnApplicationStarted(app, logger, applicationLifetime, realUrlsAvailableTcs);
     }
 
     private static void EnableConfiguredPathbase(IApplicationBuilder app, IConfiguration configuration)

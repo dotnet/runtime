@@ -40,12 +40,11 @@ This document serves as a guide for contributors to the WebAssembly implementati
 - **[Testing Libraries on WebAssembly](testing/libraries/testing-wasm.md)** - Run library tests with different JavaScript engines and browsers
 
 ### Runtime Debugging
-- **[WebAssembly Debugging](debugging/wasm-debugging.md)** - Consolidated debugging reference for WebAssembly applications and native runtime debugging
-- **[VS Code Debugging](debugging/libraries/debugging-vscode.md)** - Set up VS Code for debugging WASM applications
+- **[WebAssembly Native Debugging](debugging/wasm-debugging.md)** - Configure native symbols and Chrome's DWARF debugging support
 
 ### Common Debugging Scenarios
 
-For debugging instructions including VS Code and Chrome DevTools setup, see the [WebAssembly Debugging Reference](debugging/wasm-debugging.md).
+For native debugging instructions, see the [WebAssembly Native Debugging Reference](debugging/wasm-debugging.md).
 
 ### Running coreclr callhelpers generator
 
@@ -86,7 +85,7 @@ Located in `src/samples/wasm/`:
 
 ### How do I debug a library test failure seen on CI?
 
-See the [WebAssembly Debugging Reference](debugging/wasm-debugging.md#debug-library-tests) for detailed instructions on debugging library tests locally.
+Reproduce the test locally using the commands in [Testing Libraries on WebAssembly](testing/libraries/testing-wasm.md).
 
 ### How do I build for different WebAssembly targets?
 
@@ -106,7 +105,7 @@ See the [Testing Libraries on WebAssembly](testing/libraries/testing-wasm.md#pre
 
 ### How do I collect native stack traces with symbols?
 
-See the [WebAssembly Debugging](debugging/wasm-debugging.md#debug-native-code) documentation for symbol configuration.
+See the [WebAssembly Native Debugging](debugging/wasm-debugging.md) documentation for symbol configuration.
 
 ### How do I run tests with different configurations?
 

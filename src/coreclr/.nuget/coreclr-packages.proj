@@ -15,11 +15,6 @@
     <ProjectReference Include="Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.proj" />
   </ItemGroup>
 
-  <!-- ASP.NET Core consumes this package on non-browser platforms too. -->
-  <ItemGroup Condition="'$(DotNetBuildSourceOnly)' != 'true'">
-    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NETCore.BrowserDebugHost.Transport\Microsoft.NETCore.BrowserDebugHost.Transport.pkgproj" />
-  </ItemGroup>
-
   <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">
     <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Runtime.WebAssembly.Sdk\Microsoft.NET.Runtime.WebAssembly.Sdk.pkgproj" />
   </ItemGroup>

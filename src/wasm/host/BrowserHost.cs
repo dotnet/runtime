@@ -15,7 +15,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.WebAssembly.AppHost.DevServer;
-using Microsoft.WebAssembly.Diagnostics;
 
 #nullable enable
 
@@ -40,20 +39,13 @@ internal sealed class BrowserHost
         var args = new BrowserArguments(commonArgs);
         args.Validate();
         var host = new BrowserHost(args, logger);
-        await host.RunAsync(loggerFactory, token);
+        await host.RunAsync(token);
 
         return 0;
     }
 
-    private async Task RunAsync(ILoggerFactory loggerFactory, CancellationToken token)
+    private async Task RunAsync(CancellationToken token)
     {
-        if (_args.CommonConfig.Debugging && !_args.CommonConfig.UseStaticWebAssets)
-        {
-            ProxyOptions options = _args.CommonConfig.ToProxyOptions();
-            _ = Task.Run(() => DebugProxyHost.RunDebugProxyAsync(options, Array.Empty<string>(), loggerFactory, token), token)
-                    .ConfigureAwait(false);
-        }
-
         Dictionary<string, string> envVars = new();
         if (_args.CommonConfig.HostProperties.EnvironmentVariables is not null)
         {
@@ -63,8 +55,7 @@ internal sealed class BrowserHost
 
         var runArgsJson = new RunArgumentsJson(applicationArguments: _args.AppArgs,
                                                runtimeArguments: _args.CommonConfig.RuntimeArguments,
-                                               environmentVariables: envVars,
-                                               debugging: _args.CommonConfig.Debugging);
+                                               environmentVariables: envVars);
         runArgsJson.Save(Path.Combine(_args.CommonConfig.AppPath, "runArgs.json"));
 
         // Read system environment variables after runArgs.json is saved, so they won't be passed to browser.
@@ -87,14 +78,6 @@ internal sealed class BrowserHost
         Console.WriteLine();
         foreach (string url in fullUrls)
             Console.WriteLine($"App url: {url}");
-
-        if (serverURLs.DebugPath != null)
-        {
-            Console.WriteLine($"Debug at url: {BuildUrl(serverURLs.Http, serverURLs.DebugPath, string.Empty)}");
-
-            if (serverURLs.Https != null)
-                Console.WriteLine($"Debug at url: {BuildUrl(serverURLs.Https, serverURLs.DebugPath, string.Empty)}");
-        }
 
         await host.WaitForShutdownAsync(token);
     }

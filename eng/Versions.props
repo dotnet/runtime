@@ -175,9 +175,8 @@
     <EmsdkVersion>6.0.2</EmsdkVersion>
     <!-- WiX 5+ dependencies for MSI generation -->
     <WixPackageVersion>1.0.0-v3.14.0.5722</WixPackageVersion>
-    <!-- BrowserDebugProxy libs -->
+    <!-- Diagnostics test dependencies -->
     <MicrosoftExtensionsLoggingVersion>3.1.7</MicrosoftExtensionsLoggingVersion>
-    <MicrosoftSymbolStoreVersion>1.0.406601</MicrosoftSymbolStoreVersion>
     <!-- WiX 5+ dependencies for MSI generation -->
     <MicrosoftWixVersion>6.0.3-dotnet.6</MicrosoftWixVersion>
     <MicrosoftWixToolsetUIWixextVersion>6.0.3-dotnet.6</MicrosoftWixToolsetUIWixextVersion>

@@ -49,9 +49,6 @@ internal sealed class JSEngineHost
         if (!FileUtils.TryFindExecutableInPATH(engineBinary, out string? engineBinaryPath, out string? errorMessage))
             throw new CommandLineException($"Cannot find host {engineBinary}: {errorMessage}");
 
-        if (_args.CommonConfig.Debugging)
-            throw new CommandLineException($"Debugging not supported with {_args.Host}");
-
         var runArgsJson = new RunArgumentsJson(applicationArguments: Array.Empty<string>(),
                                                runtimeArguments: _args.CommonConfig.RuntimeArguments);
         runArgsJson.Save(Path.Combine(_args.CommonConfig.AppPath, "runArgs.json"));

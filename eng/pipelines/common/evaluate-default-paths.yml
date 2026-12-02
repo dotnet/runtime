@@ -24,7 +24,6 @@ parameters:
         src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Sdk/*
         src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
         src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
-        src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
         src/wasm/packaging/Microsoft.NET.Workload*
         src/samples/wasm/*
         src/wasm/browser/*
@@ -213,7 +212,7 @@ jobs:
 
     #
     # ** WASM **
-    # Changes in *only* Wasm.Build.Tests, debugger, or runtime-tests are very
+    # Changes in *only* Wasm.Build.Tests or runtime-tests are very
     # self-contained, so we try to trigger only those relevant tests
     #
     - subset: wasmbuildtests
@@ -240,7 +239,6 @@ jobs:
       - src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
       - src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
       - src/wasm/packaging/Microsoft.NET.Workload*
-      - src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
       - src/wasm/browser/build/*
       - src/wasm/browser/emscripten-version.txt
       - src/wasm/build/*
@@ -290,8 +288,8 @@ jobs:
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
 
-    # Wasm-specific paths excluding Wasm.Build.Tests, WASI (build/runtime/testassets), and the debugger
-    - subset: wasm_specific_except_wbt_dbg
+    # Wasm-specific paths excluding Wasm.Build.Tests and WASI (build/runtime/testassets)
+    - subset: wasm_specific_except_wbt
       combined: true
       include:
       - ${{ parameters._const_paths._wasm_specific_only }}
@@ -304,7 +302,6 @@ jobs:
       - eng/testing/workloads-testing.targets
       - eng/testing/workloads-wasi.targets
       - src/mono/mono/component/mini-wasm-debugger.c
-      - src/wasm/browser/debugger/*
       - src/wasm/host/*
       - src/wasm/templates/*
       - src/wasm/testassets/*
@@ -313,7 +310,6 @@ jobs:
       - src/wasm/wasi/testassets/*
       - src/wasm/packaging/Microsoft.NET.Runtime*
       - src/wasm/packaging/Microsoft.NET.Workload*
-      - src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
 

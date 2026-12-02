@@ -345,9 +345,8 @@ You can add following elements in your .csproj
 </PropertyGroup>
 ```
 
-See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging-2020/) in Chrome.
-For more details see also [the browser debugger documentation](../../src/wasm/browser/debugger/README.md) and
-[WebAssembly debugging](debugging/wasm-debugging.md).
+See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging-2020/) in Chrome and
+[WebAssembly native debugging](debugging/wasm-debugging.md).
 
 ### CoreCLR runtime logging and tracing
 

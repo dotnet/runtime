@@ -13,8 +13,7 @@ namespace Microsoft.WebAssembly.AppHost;
 internal sealed record RunArgumentsJson(
     string[] applicationArguments,
     string[]? runtimeArguments = null,
-    IDictionary<string, string>? environmentVariables = null,
-    bool debugging = false
+    IDictionary<string, string>? environmentVariables = null
 )
 {
     private static readonly JsonSerializerOptions s_jsonOptions = new JsonSerializerOptions

@@ -36,8 +36,6 @@ public class WasmAppHost
         ILoggerFactory loggerFactory = LoggerFactory.Create(builder =>
             builder
                 .AddPassThroughConsole()
-                .AddFilter("DevToolsProxy", LogLevel.Information)
-                .AddFilter("FirefoxMonoProxy", LogLevel.Information)
                 .AddFilter("host", LogLevel.Trace)
                 .AddFilter(null, LogLevel.Warning));
 

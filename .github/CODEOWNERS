@@ -70,7 +70,6 @@
 /src/libraries/sendtohelix-wasm.targets @akoeplinger
 /src/libraries/sendtohelix-wasi.targets @akoeplinger
 /src/wasm @lewing @pavelsavara
-/src/wasm/browser/debugger @thaystg @ilonatommy
 /src/wasm/build @maraf @akoeplinger
 /src/wasm/wasi/build @maraf @akoeplinger
 /src/wasm/browser/build @maraf @akoeplinger
@@ -80,7 +79,6 @@
 /src/libraries/System.Runtime.InteropServices.JavaScript @lewing @pavelsavara
 
 /src/wasm/packaging/*WebAssembly*/ @lewing @akoeplinger
-/src/wasm/packaging/*BrowserDebugHost*/ @lewing @akoeplinger
 /src/wasm/packaging/*Workload.Mono.Toolchain*/ @lewing @akoeplinger
 
 /src/wasm/Wasm* @maraf @ilonatommy

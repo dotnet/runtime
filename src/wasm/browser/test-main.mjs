@@ -117,9 +117,7 @@ function initRunArgs(runArgs) {
     runArgs.runtimeArgs = runArgs.runtimeArgs === undefined ? [] : runArgs.runtimeArgs;
     runArgs.enableGC = runArgs.enableGC === undefined ? true : runArgs.enableGC;
     runArgs.diagnosticTracing = runArgs.diagnosticTracing === undefined ? false : runArgs.diagnosticTracing;
-    runArgs.debugging = runArgs.debugging === undefined ? false : runArgs.debugging;
-    // default'ing to true for tests, unless debugging
-    runArgs.forwardConsole = runArgs.forwardConsole === undefined ? (isFirefox && !runArgs.debugging) : runArgs.forwardConsole;
+    runArgs.forwardConsole = runArgs.forwardConsole === undefined ? isFirefox : runArgs.forwardConsole;
     runArgs.interpreterPgo = runArgs.interpreterPgo === undefined ? false : runArgs.interpreterPgo;
 
     return runArgs;
@@ -145,8 +143,6 @@ function processArguments(incomingArguments, runArgs) {
         } else if (currentArg.startsWith("--working-dir=")) {
             const arg = currentArg.substring("--working-dir=".length);
             runArgs.workingDirectory = arg;
-        } else if (currentArg == "--debug") {
-            runArgs.debugging = true;
         } else if (currentArg == "--no-forward-console") {
             runArgs.forwardConsole = false;
         } else if (currentArg == "--interpreter-pgo") {
@@ -219,7 +215,7 @@ async function loadNodeModules(config, modulesToLoad) {
     config.environmentVariables["IsWebSocketSupported"] = ("WebSocket" in globalThis).toString().toLowerCase();
 }
 
-let mono_exit = (code, reason) => {
+let runtimeExit = (code, reason) => {
     console.log(`test-main failed early ${code} ${reason} ${new Error().stack}`);
 };
 
@@ -277,9 +273,6 @@ function configureRuntime(dotnet, runArgs) {
         }
     }
 
-    // dotnet.withEnvironmentVariable("MONO_LOG_LEVEL", "debug")
-    // dotnet.withEnvironmentVariable("MONO_LOG_MASK", "gc")
-    // dotnet.withEnvironmentVariable("MONO_GC_DEBUG", "9")
     // dotnet.withEnvironmentVariable("DOTNET_DebugWriteToStdErr", "1")
 
     if (ENVIRONMENT_IS_WEB) {
@@ -290,12 +283,6 @@ function configureRuntime(dotnet, runArgs) {
     if (runArgs.runtimeArgs.length > 0) {
         dotnet.withRuntimeOptions(runArgs.runtimeArgs);
     }
-    if (runArgs.debugging) {
-        dotnet.withDebugging(-1);
-        dotnet.withConfig({
-            waitForDebugger: -1
-        });
-    }
 }
 
 async function run() {
@@ -305,10 +292,10 @@ async function run() {
 
         // this is subsequent run with the actual tests. It will use whatever was cached in the previous run.
         // This way, we are testing that the cached version works.
-        mono_exit = exit;
+        runtimeExit = exit;
 
         if (runArgs.applicationArguments.length == 0) {
-            mono_exit(1, "Missing required --run argument");
+            runtimeExit(1, "Missing required --run argument");
             return;
         }
 
@@ -326,28 +313,10 @@ async function run() {
 
         console.info("Initializing dotnet version " + App.runtime.runtimeBuildInfo.productVersion + " commit hash " + App.runtime.runtimeBuildInfo.gitHash);
 
-        if (runArgs.applicationArguments[0] == "--regression") {
-            const exec_regression = App.runtime.Module.cwrap('mono_wasm_exec_regression', 'number', ['number', 'string']);
-
-            let res = 0;
-            try {
-                res = exec_regression(10, runArgs.applicationArguments[1]);
-                console.log("REGRESSION RESULT: " + res);
-            } catch (e) {
-                console.error("ABORT: " + e);
-                console.error(e.stack);
-                res = 1;
-            }
-
-            if (res) mono_exit(1, "REGRESSION TEST FAILED");
-
-            return;
-        }
-
         if (runArgs.applicationArguments[0] == "--run") {
             // Run an exe
             if (runArgs.applicationArguments.length == 1) {
-                mono_exit(1, "Error: Missing main executable argument.");
+                runtimeExit(1, "Error: Missing main executable argument.");
                 return;
             }
             try {
@@ -356,17 +325,17 @@ async function run() {
                 const now = Date.now();
                 const result = await App.runtime.runMain(main_assembly_name, app_args);
                 console.log(`test-main.mjs exiting ${app_args.length > 1 ? main_assembly_name + " " + app_args[0] : main_assembly_name} after ${(Date.now() - now) / 60000} minutes with result ${result} and linear memory ${App.runtime.Module.HEAPU8.length} bytes`);
-                mono_exit(result);
+                runtimeExit(result);
             } catch (error) {
                 if (error.name != "ExitStatus") {
-                    mono_exit(1, error);
+                    runtimeExit(1, error);
                 }
             }
         } else {
-            mono_exit(1, "Unhandled argument: " + runArgs.applicationArguments[0]);
+            runtimeExit(1, "Unhandled argument: " + runArgs.applicationArguments[0]);
         }
     } catch (err) {
-        mono_exit(1, err)
+        runtimeExit(1, err)
     }
 }
 
