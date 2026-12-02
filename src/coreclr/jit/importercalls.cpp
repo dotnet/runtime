@@ -700,7 +700,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                 assert((sig->callConv & CORINFO_CALLCONV_MASK) != CORINFO_CALLCONV_VARARG &&
                        (sig->callConv & CORINFO_CALLCONV_MASK) != CORINFO_CALLCONV_NATIVEVARARG);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
                 // Wasm virtual calls that cannot use a pregenerated dispatch thunk (including the
                 // array Address accessor) come through LDVIRTFTN, which skips the shared hidden-arg
                 // handling below via the `goto DEVIRT`. Add the type-context arg here so the
@@ -728,7 +728,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
                     call->AsCall()->gtArgs.InsertInstParam(this, wasmInstParam);
                 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
                 goto DEVIRT;
             }
@@ -897,12 +897,6 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     // If this is a call to a PInvoke method, we may be able to inline the invocation frame.
     //
     impCheckForPInvokeCall(call->AsCall(), methHnd, sig, mflags, compCurBB);
-
-#ifdef UNIX_X86_ABI
-    // On Unix x86 we use caller-cleaned convention.
-    if ((call->gtFlags & GTF_CALL_UNMANAGED) == 0)
-        call->gtFlags |= GTF_CALL_POP_ARGS;
-#endif // UNIX_X86_ABI
 
     if (call->gtFlags & GTF_CALL_UNMANAGED)
     {
@@ -1259,10 +1253,10 @@ DEVIRT:
 
 DONE:
 
-#if defined(DEBUG) || defined(TARGET_WASM)
+#if defined(DEBUG) || defined(TARGET_WASMARCH)
     // In debug we want to be able to register callsites with the EE.
     assert(call->AsCall()->callSig == nullptr);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     call->AsCall()->callSig = new (this, CMK_ASTNode) CORINFO_SIG_INFO;
 #else
     call->AsCall()->callSig = new (this, CMK_DebugOnly) CORINFO_SIG_INFO;
@@ -1856,23 +1850,24 @@ GenTree* Compiler::impThrowIfNull(GenTreeCall* call)
         return call;
     }
 
-    // Now we need to spill the addr and argName arguments in the correct order
-    // to preserve possible side effects.
-    unsigned boxedValTmp     = lvaGrabTemp(true DEBUGARG("boxedVal spilled"));
+    // This is Tier0 specific, so we create a raw indir node to access Nullable<T>.hasValue field
+    // which is the first field of Nullable<T> struct and is of type 'bool'.
+    //
+    static_assert(OFFSETOF__CORINFO_NullableOfT__hasValue == 0);
+    GenTree* hasValueField = gtNewIndir(TYP_UBYTE, boxHelperAddrArg);
+
+    // Boxing reads the source before valueName is evaluated, so spill the hasValue read
+    // (and its null check) and then valueName, in that order.
+    unsigned hasValueTmp     = lvaGrabTemp(true DEBUGARG("hasValue spilled"));
     unsigned boxedArgNameTmp = lvaGrabTemp(true DEBUGARG("boxedArg spilled"));
-    impStoreToTemp(boxedValTmp, boxHelperAddrArg, CHECK_SPILL_ALL);
+    impStoreToTemp(hasValueTmp, hasValueField, CHECK_SPILL_ALL);
     impStoreToTemp(boxedArgNameTmp, valueName, CHECK_SPILL_ALL);
 
     // Change arguments to 'ThrowIfNull(null, valueNameTmp)'
     call->gtArgs.GetUserArgByIndex(0)->SetEarlyNode(gtNewNull());
     call->gtArgs.GetUserArgByIndex(1)->SetEarlyNode(gtNewLclvNode(boxedArgNameTmp, valueName->TypeGet()));
 
-    // This is Tier0 specific, so we create a raw indir node to access Nullable<T>.hasValue field
-    // which is the first field of Nullable<T> struct and is of type 'bool'.
-    //
-    static_assert(OFFSETOF__CORINFO_NullableOfT__hasValue == 0);
-    GenTree*   hasValueField = gtNewIndir(TYP_UBYTE, gtNewLclvNode(boxedValTmp, boxHelperAddrArg->TypeGet()));
-    GenTreeOp* cond          = gtNewOperNode(GT_NE, TYP_INT, hasValueField, gtNewIconNode(0));
+    GenTreeOp* cond = gtNewOperNode(GT_NE, TYP_INT, gtNewLclvNode(hasValueTmp, TYP_INT), gtNewIconNode(0));
 
     return gtNewQmarkNode(TYP_VOID, cond, gtNewColonNode(TYP_VOID, gtNewNothingNode(), call));
 }
@@ -2192,9 +2187,8 @@ GenTreeCall* Compiler::impImportIndirectCall(CORINFO_SIG_INFO* sig, const DebugI
 
     GenTree* fptr = impPopStack().val;
 
-    // The function pointer is typically a sized to match the target pointer size
-    // However, stubgen IL optimization can change LDC.I8 to LDC.I4
-    // See ILCodeStream::LowerOpcode
+    // The function pointer is typically sized to match the target pointer size,
+    // but tolerate int32 values from IL producers that omit conv.i.
     assert(genActualType(fptr->gtType) == TYP_I_IMPL || genActualType(fptr->gtType) == TYP_INT);
 
 #ifdef DEBUG
@@ -2213,9 +2207,6 @@ GenTreeCall* Compiler::impImportIndirectCall(CORINFO_SIG_INFO* sig, const DebugI
     GenTreeCall* call = gtNewIndCallNode(fptr, callRetTyp, di);
 
     call->gtFlags |= fptr->gtFlags & GTF_ALL_EFFECT;
-#ifdef UNIX_X86_ABI
-    call->gtFlags &= ~GTF_CALL_POP_ARGS;
-#endif
 
     return call;
 }
@@ -3502,7 +3493,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             assert((LAST_NI_Vector + 1) == FIRST_NI_X86Base);
 #elif defined(TARGET_ARM64)
             assert((LAST_NI_Vector + 1) == FIRST_NI_AdvSimd);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             assert((LAST_NI_Vector + 1) == FIRST_NI_PackedSimd);
 #else
 #error Unsupported platform
@@ -4511,6 +4502,11 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 #endif
                 {
                     assert(sig->numArgs == 2);
+
+                    // Like a call, the atomic may modify memory, including address-exposed locals,
+                    // so spill pending reads that must observe the value before the update.
+                    impSpillSideEffects(true, stackState.esStackDepth - sig->numArgs DEBUGARG("Interlocked intrinsic"));
+
                     GenTree*   op2 = impPopStack().val;
                     GenTree*   op1 = impPopStack().val;
                     genTreeOps op  = (ni == NI_System_Threading_Interlocked_Or) ? GT_XORR : GT_XAND;
@@ -4550,6 +4546,10 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
                 assert(callType != TYP_STRUCT);
                 assert(sig->numArgs == 3);
+
+                // Like a call, the atomic may modify memory, including address-exposed locals,
+                // so spill pending reads that must observe the value before the update.
+                impSpillSideEffects(true, stackState.esStackDepth - sig->numArgs DEBUGARG("Interlocked intrinsic"));
 
                 GenTree* op3 = impPopStack().val; // comparand
                 if (varTypeIsSmall(callType))
@@ -4594,6 +4594,10 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 assert(callType != TYP_STRUCT);
                 assert(sig->numArgs == 2);
                 assert((genTypeSize(retType) >= 4) || (ni == NI_System_Threading_Interlocked_Exchange));
+
+                // Like a call, the atomic may modify memory, including address-exposed locals,
+                // so spill pending reads that must observe the value before the update.
+                impSpillSideEffects(true, stackState.esStackDepth - sig->numArgs DEBUGARG("Interlocked intrinsic"));
 
                 GenTree* op2 = impPopStack().val;
                 GenTree* op1 = impPopStack().val;
@@ -5958,7 +5962,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
     if (mustExpand && (retNode == nullptr))
     {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         NYI_WASM("Unhandled must expand intrinsic");
 #else
         assert(!"Unhandled must expand intrinsic, throwing NotImplementedException");
@@ -6946,7 +6950,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
                 break;
             }
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             if (varTypeIsLong(baseType))
             {
                 // TODO-CQ: Adding long decomposition support is more complex
@@ -6955,7 +6959,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
 
                 break;
             }
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
 #if defined(TARGET_RISCV64)
             if (compOpportunisticallyDependsOn(InstructionSet_Zbb))
@@ -6964,7 +6968,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
                 result = new (this, GT_INTRINSIC) GenTreeIntrinsic(retType, op1, NI_PRIMITIVE_LeadingZeroCount,
                                                                    nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             impPopStack();
             result = new (this, GT_INTRINSIC) GenTreeIntrinsic(retType, op1, NI_PRIMITIVE_LeadingZeroCount,
                                                                nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
@@ -7073,7 +7077,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
                 break;
             }
 #endif // !TARGET_64BIT
-#if defined(FEATURE_HW_INTRINSICS) && !defined(TARGET_WASM)
+#if defined(FEATURE_HW_INTRINSICS) && !defined(TARGET_WASMARCH)
             impPopStack();
 
             GenTree* op1Dup = nullptr;
@@ -7200,7 +7204,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
                 break;
             }
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             if (varTypeIsLong(baseType))
             {
                 // TODO-CQ: Adding long decomposition support is more complex
@@ -7218,7 +7222,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
                 result = new (this, GT_INTRINSIC) GenTreeIntrinsic(retType, op1, NI_PRIMITIVE_PopCount,
                                                                    nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             impPopStack();
             result = new (this, GT_INTRINSIC)
                 GenTreeIntrinsic(retType, op1, NI_PRIMITIVE_PopCount, nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
@@ -7286,7 +7290,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
                 break;
             }
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             if (varTypeIsLong(baseType))
             {
                 // TODO-CQ: Adding long decomposition support is more complex
@@ -7295,7 +7299,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
 
                 break;
             }
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
 #if defined(TARGET_RISCV64)
             if (compOpportunisticallyDependsOn(InstructionSet_Zbb))
@@ -7304,7 +7308,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
                 result = new (this, GT_INTRINSIC) GenTreeIntrinsic(retType, op1, NI_PRIMITIVE_TrailingZeroCount,
                                                                    nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             impPopStack();
             result = new (this, GT_INTRINSIC) GenTreeIntrinsic(retType, op1, NI_PRIMITIVE_TrailingZeroCount,
                                                                nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
@@ -7479,10 +7483,11 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call)
             // insert any widening or narrowing casts for backwards compatibility
             argNode = impImplicitIorI4Cast(argNode, jitSigType);
 
-            if ((compAppleArm64Abi() || TargetArchitecture::IsArm32 || TargetArchitecture::IsWasm) &&
+            if ((compAppleArm64Abi() || TargetArchitecture::IsArm32 || TargetArchitecture::IsWasm ||
+                 TargetArchitecture::IsLoongArch64) &&
                 call->IsUnmanaged() && varTypeIsSmall(jitSigType))
             {
-                // Wasm, Apple arm64 and arm32 ABIs require arguments to be zero/sign
+                // These native ABIs require arguments to be zero/sign
                 // extended up to 32 bit. The managed ABI does not require
                 // this.
                 if (fgCastNeeded(argNode, jitSigType))
@@ -8090,10 +8095,10 @@ void Compiler::impInheritAsyncContextsFromInliner(GenTreeCall* call)
     GenTree* syncNode       = gtCloneExpr(syncArg->GetNode());
     call->gtFlags |=
         (resumedUseNode->gtFlags | resumedDefNode->gtFlags | execNode->gtFlags | syncNode->gtFlags) & GTF_ALL_EFFECT;
-    call->gtArgs.PushFront(this, NewCallArg::Primitive(syncNode).WellKnown(WellKnownArg::AsyncSynchronizationContext));
-    call->gtArgs.PushFront(this, NewCallArg::Primitive(execNode).WellKnown(WellKnownArg::AsyncExecutionContext));
-    call->gtArgs.PushFront(this, NewCallArg::Primitive(resumedUseNode).WellKnown(WellKnownArg::AsyncResumedUse));
-    call->gtArgs.PushFront(this, NewCallArg::Primitive(resumedDefNode).WellKnown(WellKnownArg::AsyncResumedDef));
+    call->gtArgs.PushBack(this, NewCallArg::Primitive(resumedDefNode).WellKnown(WellKnownArg::AsyncResumedDef));
+    call->gtArgs.PushBack(this, NewCallArg::Primitive(resumedUseNode).WellKnown(WellKnownArg::AsyncResumedUse));
+    call->gtArgs.PushBack(this, NewCallArg::Primitive(execNode).WellKnown(WellKnownArg::AsyncExecutionContext));
+    call->gtArgs.PushBack(this, NewCallArg::Primitive(syncNode).WellKnown(WellKnownArg::AsyncSynchronizationContext));
 
     // The inlining call may carry further sets describing the frames enclosing it, which
     // this call inherits as well: it ends up in the same frame, so a suspension in it has
@@ -9778,7 +9783,7 @@ bool Compiler::IsTargetIntrinsic(NamedIntrinsic intrinsicName)
             return false;
     }
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 
     // TODO-WASM-CQ: we can likely support more intrinsics here
     switch (intrinsicName)
@@ -10689,7 +10694,7 @@ void Compiler::impConsiderCallProbe(GenTreeCall* call, IL_OFFSET ilOffset)
 {
     // Possibly instrument.
     //
-    if (!opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR))
+    if (!opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR))
     {
         return;
     }
@@ -10733,7 +10738,7 @@ void Compiler::impConsiderCallProbe(GenTreeCall* call, IL_OFFSET ilOffset)
 //
 Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call)
 {
-    if (!opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR) || IsAot())
+    if (!opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR) || IsAot())
     {
         return GDVProbeType::None;
     }
@@ -11605,7 +11610,7 @@ NamedIntrinsic Compiler::resolveNamedIntrinsic(CORINFO_METHOD_HANDLE method, Nam
         const char* platformNamespaceName = "System.Runtime.Intrinsics.X86";
 #elif defined(TARGET_ARM64)
         const char* platformNamespaceName = "System.Runtime.Intrinsics.Arm";
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         const char* platformNamespaceName = "System.Runtime.Intrinsics.Wasm";
 #else
 #error Unsupported platform
@@ -12530,7 +12535,7 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                         platformNamespaceName = ".X86";
 #elif defined(TARGET_ARM64)
                         platformNamespaceName = ".Arm";
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                         platformNamespaceName = ".Wasm";
 #else
 #error Unsupported platform
