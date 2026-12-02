@@ -3673,7 +3673,7 @@ namespace Internal.JitInterface
                 // the PInvokeTarget fixup and generated table below.
                 PInvokeMetadata metadata = ecmaMethod.GetPInvokeMethodMetadata();
                 string entryPoint = metadata.Name ?? ecmaMethod.GetName();
-                ExternFunctionSymbolNode target = _compilation.SymbolNodeFactory.GetDirectWasmPInvokeTargetNode(
+                ExternFunctionSymbolNode target = _compilation.SymbolNodeFactory.GetWasmImportLinkagePInvokeTargetNode(
                     metadata.Module, entryPoint, nativeSignature);
                 pLookup.addr = (void*)ObjectToHandle(target);
                 pLookup.accessType = InfoAccessType.IAT_VALUE;

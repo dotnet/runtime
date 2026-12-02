@@ -153,7 +153,6 @@
 
     <WriteWithLicenseHeader Files="@(_StagedCallHelper)" DestinationFolder="$(_OutputDir)" />
 
-    <!-- The export list is plain data read by the native builds, so it is copied without a header. -->
   </Target>
 
 </Project>

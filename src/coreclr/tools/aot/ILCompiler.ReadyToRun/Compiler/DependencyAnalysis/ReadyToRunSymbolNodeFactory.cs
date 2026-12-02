@@ -814,6 +814,13 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private NodeCache<PInvokeTargetKey, Import> _pInvokeTargetNodes = new NodeCache<PInvokeTargetKey, Import>();
+        private NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode> _wasmImportLinkagePInvokeTargets =
+            new NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode>(key =>
+            {
+                Utf8String symbolName = new Utf8String($"{key.ImportModule}#{key.ImportName}");
+                return new ExternFunctionSymbolNode(symbolName, key.Signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
+                    new WasmLinkageMetadata(new Utf8String(key.ImportName), new Utf8String(key.ImportModule)));
+            });
 
         public Import GetIndirectPInvokeTargetNode(MethodWithToken methodWithToken)
         {
@@ -825,27 +832,12 @@ namespace ILCompiler.DependencyAnalysis
             return _pInvokeTargetNodes.GetOrAdd(new PInvokeTargetKey(methodWithToken, isIndirect: false));
         }
 
-        private readonly Dictionary<(string ImportModule, string ImportName), ExternFunctionSymbolNode> _directWasmPInvokeTargets = new();
-
         /// <summary>
-        /// A native function a Wasm image imports and calls directly. Functions the runtime module exports are imported
-        /// from the "webcil" module under their native symbol name.
+        /// A native function a Wasm image imports and calls directly through WasmImportLinkage.
         /// </summary>
-        public ExternFunctionSymbolNode GetDirectWasmPInvokeTargetNode(string importModule, string importName, MethodSignature signature)
+        public ExternFunctionSymbolNode GetWasmImportLinkagePInvokeTargetNode(string importModule, string importName, MethodSignature signature)
         {
-            lock (_directWasmPInvokeTargets)
-            {
-                if (!_directWasmPInvokeTargets.TryGetValue((importModule, importName), out ExternFunctionSymbolNode node))
-                {
-                    // Imports from other modules get a module-qualified symbol so that they cannot collide with
-                    // runtime exports or with an import of the same name from another module.
-                    Utf8String symbolName = new Utf8String(importModule == "webcil" ? importName : $"{importModule}#{importName}");
-                    node = new ExternFunctionSymbolNode(symbolName, signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
-                        new WasmLinkageMetadata(new Utf8String(importName), new Utf8String(importModule)));
-                    _directWasmPInvokeTargets.Add((importModule, importName), node);
-                }
-                return node;
-            }
+            return _wasmImportLinkagePInvokeTargets.GetOrAdd((importModule, importName, signature));
         }
 
         internal Import ResumptionStubEntryPoint(MethodWithGCInfo resumptionStub)

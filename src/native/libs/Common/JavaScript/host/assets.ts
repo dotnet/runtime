@@ -145,13 +145,6 @@ function buildWebcilImports(memory: WebAssembly.Memory, payloadPtr: number, tabl
         webcilImports.__async_continuation = asyncContinuation as unknown as WebAssembly.ImportValue;
         webcilImports.__indirect_function_table = _ems_.wasmTable;
         webcilImports.__table_base = new WebAssembly.Global({ value: "i32", mutable: false }, tableStartIndex);
-        // R2R images import QCall and FCall targets as functions named by their native symbol, which
-        // the runtime module exports, or, for JS-implemented QCalls, imports from "env".
-        return {
-            ...(runtimeModuleImports?.env as Record<string, WebAssembly.ImportValue> | undefined),
-            ...(_ems_.wasmExports as Record<string, WebAssembly.ImportValue>),
-            ...webcilImports
-        };
     }
     return webcilImports;
 }
