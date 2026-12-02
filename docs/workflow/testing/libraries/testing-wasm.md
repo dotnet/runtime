@@ -157,7 +157,7 @@ sudo safaridriver --enable
 Then run a test suite:
 
 ```bash
-./dotnet.sh build /t:Test src/libraries/System.Runtime/tests/System.IO.UnmanagedMemoryStream.Tests /p:TargetOS=browser /p:TargetArchitecture=wasm /p:RuntimeFlavor=CoreCLR /p:Scenario=WasmTestOnSafari /p:EnableHotReloadInRuntimeConfigDevFile=false
+./dotnet.sh build /t:Test src/libraries/System.Runtime/tests/System.IO.UnmanagedMemoryStream.Tests /p:TargetOS=browser /p:TargetArchitecture=wasm /p:Scenario=WasmTestOnSafari /p:EnableHotReloadInRuntimeConfigDevFile=false
 ```
 
 The Hot Reload property disables SDK browser-tool initializers that aren't deployed by the standalone library-test runner in Debug builds.
