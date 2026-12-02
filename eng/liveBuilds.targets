@@ -340,6 +340,24 @@
                              NativeSubDirectory="include\minipal"
                              IsNative="true" />
 
+      <!-- Sources and headers used to relink custom timezone data must match the runtime pack version. -->
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and ('$(RuntimeFlavor)' == 'CoreCLR' or '$(RuntimeFlavor)' == 'Mono') and '$(IsTestsCommonProject)' != 'true'"
+                             Include="$(RepoRoot)src\native\libs\System.Native\pal_datetime_time_zone_data.c"
+                             NativeSubDirectory="src\timezone\libs\System.Native"
+                             IsNative="true" />
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and ('$(RuntimeFlavor)' == 'CoreCLR' or '$(RuntimeFlavor)' == 'Mono') and '$(IsTestsCommonProject)' != 'true'"
+                             Include="$(RepoRoot)src\native\libs\System.Native\pal_datetime.h"
+                             NativeSubDirectory="src\timezone\libs\System.Native"
+                             IsNative="true" />
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and ('$(RuntimeFlavor)' == 'CoreCLR' or '$(RuntimeFlavor)' == 'Mono') and '$(IsTestsCommonProject)' != 'true'"
+                             Include="$(RepoRoot)src\native\libs\Common\pal_compiler.h;$(RepoRoot)src\native\libs\Common\pal_types.h"
+                             NativeSubDirectory="src\timezone\libs\Common"
+                             IsNative="true" />
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and ('$(RuntimeFlavor)' == 'CoreCLR' or '$(RuntimeFlavor)' == 'Mono') and '$(IsTestsCommonProject)' != 'true'"
+                             Include="$(RepoRoot)src\native\minipal\types.h;$(RepoRoot)src\native\minipal\utils.h"
+                             NativeSubDirectory="src\timezone\minipal"
+                             IsNative="true" />
+
       <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'Mono'"
                              Include="
         $(LibrariesNativeArtifactsPath)dotnet.d.ts;

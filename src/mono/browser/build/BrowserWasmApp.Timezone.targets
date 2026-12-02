@@ -1,11 +1,6 @@
 <Project>
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.GenerateWasmTimezoneData" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" />
 
-  <PropertyGroup>
-    <_WasmTimezoneSourceRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'timezone'))</_WasmTimezoneSourceRoot>
-    <_WasmTimezoneSourceRoot Condition="Exists('$(MSBuildThisFileDirectory)WasmApp.InTree.targets')">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', 'native'))</_WasmTimezoneSourceRoot>
-  </PropertyGroup>
-
   <Target Name="_WasmValidateCustomTimezoneData"
           BeforeTargets="_SetWasmBuildNativeDefaults;_CoreCLRSetWasmBuildNativeDefaults"
           Condition="'$(WasmCustomTimezoneDataDirectory)' != '' and '$(IsBrowserWasmProject)' == 'true' and '$(IsCrossTargetingBuild)' != 'true'">
@@ -22,6 +17,7 @@
           BeforeTargets="_BrowserWasmWriteRspForLinking;_CoreCLRWriteLinkRsp"
           Condition="'$(WasmCustomTimezoneDataDirectory)' != '' and '$(WasmBuildNative)' == 'true'">
     <PropertyGroup>
+      <_WasmTimezoneSourceRoot Condition="'$(_WasmTimezoneSourceRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)', 'src', 'timezone'))</_WasmTimezoneSourceRoot>
       <_WasmTimezoneOutputDirectory>$([MSBuild]::NormalizeDirectory('$(_WasmIntermediateOutputPath)', 'timezone'))</_WasmTimezoneOutputDirectory>
       <_WasmTimezoneConfig>$(_WasmTimezoneOutputDirectory)pal_datetime_time_zone_data-config.h</_WasmTimezoneConfig>
       <_WasmTimezoneCompileRsp>$(_WasmTimezoneOutputDirectory)timezone-compile.rsp</_WasmTimezoneCompileRsp>
