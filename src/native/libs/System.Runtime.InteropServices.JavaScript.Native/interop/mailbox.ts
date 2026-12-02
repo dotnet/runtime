@@ -54,6 +54,8 @@ const enum JSInteropRequestOffsets {
 
 const CompleteTaskFrameSize = 5;
 const SpinWarningMs = 3000;
+// Loaded workers kept ready for threads that start while the UI spins, see reservePthreadWorkers.
+const PthreadWorkerReserve = 4;
 
 let uiMailbox = 0;
 let mainMailbox = 0;
@@ -254,6 +256,7 @@ export function startInteropMailbox(): void {
         return;
     }
     isStarted = true;
+    dotnetInteropJSExports.reservePthreadWorkers(PthreadWorkerReserve);
     const mailboxes = Module._malloc(3 * 4) as any as number;
     dotnetInteropJSExports.SystemInteropJS_GetMailboxes(mailboxes as any);
     const h = heap32();

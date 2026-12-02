@@ -172,6 +172,7 @@ export function dotnetUpdateInternalsSubscriber() {
             SystemInteropJS_CallJSExport: table[5],
             SystemInteropJS_GetMailboxes: table[6],
             emscripten_main_thread_process_queued_calls: table[7],
+            reservePthreadWorkers: table[8],
         };
         Object.assign(interop, interopLocal);
     }

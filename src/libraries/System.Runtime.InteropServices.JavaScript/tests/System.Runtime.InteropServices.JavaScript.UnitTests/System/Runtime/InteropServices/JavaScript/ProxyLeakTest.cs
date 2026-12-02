@@ -17,12 +17,16 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
     // by the --expose-gc engine argument this project passes for Chrome. Elsewhere the proxies are
     // released on the engine's own schedule and the counts would not settle within a test.
     //
-    // Single-threaded only: with managed threads the census also counts proxies held by other
-    // threads, which drain independently of this test, and getAssemblyExports never settles.
-    [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsChromium), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+    // Not on Mono multithreading: there the census also counts proxies held by other threads,
+    // which drain independently of this test, and getAssemblyExports never settles.
+    [ConditionalClass(typeof(ProxyLeakTest), nameof(IsSupported))]
     public class ProxyLeakTest : JSInteropTestBase, IAsyncLifetime
     {
+        public static bool IsSupported => PlatformDetection.IsChromium && JSImportTest.IsNotMonoMultithreading;
         private const int Iterations = 100;
+        // With threads, abandoned tasks complete and finalizers run concurrently with the census,
+        // so the counts are polled until they settle rather than sampled once.
+        private const int MaxSettleRounds = 50;
 
         // Drains proxies whose peer is already unreachable on either side, so that only genuinely
         // rooted proxies remain counted. WaitForPendingFinalizers is a no-op on single-threaded wasm,
@@ -49,8 +53,16 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
             int[] before = JavaScriptTestHelper.GetProxyCounts();
             await run(Iterations);
-            await Quiesce();
-            int[] after = JavaScriptTestHelper.GetProxyCounts();
+            int[] after;
+            int round = 0;
+            do
+            {
+                await Quiesce();
+                after = JavaScriptTestHelper.GetProxyCounts();
+            }
+            while ((after[0] > before[0] || after[1] > before[1])
+                && PlatformDetection.IsMultithreadingSupported
+                && ++round < MaxSettleRounds);
 
             // Only the JSHandle tables are asserted on. They are maintained by explicit release
             // calls, which is precisely where a missed release shows up, and they move only in
@@ -62,7 +74,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             // saying anything about the path under test, while a missed release adds Iterations.
             string census = "[csOwnedByJsHandle, csOwnedByJsvHandle, jsOwnedRegistered, jsOwnedAlive, importWrappers]"
                 + $"{Environment.NewLine}before: {string.Join(", ", before)}"
-                + $"{Environment.NewLine}after:  {string.Join(", ", after)}";
+                + $"{Environment.NewLine}after:  {string.Join(", ", after)} (settle rounds: {round})";
             Assert.True(after[0] <= before[0] && after[1] <= before[1], census);
         }
 

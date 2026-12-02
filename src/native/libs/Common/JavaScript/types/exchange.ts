@@ -140,6 +140,7 @@ export type InteropJavaScriptExports = {
     SystemInteropJS_CallJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
     SystemInteropJS_GetMailboxes: EmsAmbientSymbolsType["_SystemInteropJS_GetMailboxes"],
     emscripten_main_thread_process_queued_calls: EmsAmbientSymbolsType["_emscripten_main_thread_process_queued_calls"],
+    reservePthreadWorkers: (reserve: number) => void,
 }
 
 export type InteropJavaScriptExportsTable = [
@@ -151,6 +152,7 @@ export type InteropJavaScriptExportsTable = [
     EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
     EmsAmbientSymbolsType["_SystemInteropJS_GetMailboxes"],
     EmsAmbientSymbolsType["_emscripten_main_thread_process_queued_calls"],
+    (reserve: number) => void,
 ]
 
 export type NativeBrowserExports = {

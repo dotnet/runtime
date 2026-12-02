@@ -59,6 +59,7 @@ export function SystemInteropJS_InvokeJSFunction(functionJSSHandle: JSHandle, ar
     _ems_.dotnetRuntimeExports.invokeJSFunction(functionJSSHandle, args);
 }
 
+
 export const gitHash = GitHash;
 export function dotnetInitializeModule(internals: InternalExchange): void {
     if (!Array.isArray(internals)) throw new Error("Expected internals to be an array");
@@ -78,6 +79,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => _ems_._SystemInteropJS_CallJSExport(methodHandle, args),
         SystemInteropJS_GetMailboxes: (mailboxes: VoidPtr) => _ems_._SystemInteropJS_GetMailboxes(mailboxes),
         emscripten_main_thread_process_queued_calls: () => _ems_._emscripten_main_thread_process_queued_calls(),
+        reservePthreadWorkers,
     });
     function interopJavaScriptExportsToTable(map: InteropJavaScriptExports): InteropJavaScriptExportsTable {
         // keep in sync with interopJavaScriptExportsFromTable()
@@ -90,7 +92,32 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.SystemInteropJS_CallJSExport,
             map.SystemInteropJS_GetMailboxes,
             map.emscripten_main_thread_process_queued_calls,
+            map.reservePthreadWorkers,
         ];
+    }
+    // Chrome starts a new worker only after the UI returns to its event loop, but the UI spins while it waits
+    // for a sync call to a managed thread, and that call may start a thread. Keep loaded workers in reserve:
+    // whenever a pthread takes a worker, allocate a replacement and queue it behind the loaded ones.
+    function reservePthreadWorkers(reserve: number): void {
+        if (!_ems_.DOTNET.wasmEnableThreads) {
+            return;
+        }
+        const pthread = _ems_.PThread;
+        const getNewWorker = pthread.getNewWorker;
+        const refill = () => {
+            while (pthread.unusedWorkers.length < reserve) {
+                const worker = pthread.allocateUnusedWorker();
+                // getNewWorker pops from the end, so move the worker that is not loaded yet to the front
+                pthread.unusedWorkers.unshift(pthread.unusedWorkers.pop()!);
+                pthread.loadWasmModuleToWorker(worker);
+            }
+        };
+        pthread.getNewWorker = () => {
+            const worker = getNewWorker();
+            refill();
+            return worker;
+        };
+        refill();
     }
     _ems_.dotnetUpdateInternals(internals, _ems_.dotnetUpdateInternalsSubscriber);
 }

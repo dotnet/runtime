@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
@@ -90,6 +90,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             javaScriptTestHelper.Dispose();
         }
 
+        // with threads the finalizer thread can release the proxy before it is reacquired
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         [InlineData(false)]
         [InlineData(true)]
@@ -181,7 +182,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(null));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public unsafe void OptimizedPaths()
         {
             JavaScriptTestHelper.optimizedReached = 0;
@@ -1183,7 +1184,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             await JavaScriptTestHelper.sleep(100);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))] // slow
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))] // slow
         public async Task JsImportTaskTypes()
         {
             for (int i = 0; i < 100; i++)
@@ -1460,7 +1461,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportCallback_Action()
         {
             bool called = false;
@@ -1471,7 +1472,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportEcho_ActionAction()
         {
             bool called = false;
@@ -1484,7 +1485,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportEcho_ActionIntActionInt()
         {
             int calledA = -1;
@@ -1497,7 +1498,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, calledA);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportCallback_ActionInt()
         {
             int called = -1;
@@ -1508,7 +1509,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportCallback_FunctionIntInt()
         {
             int called = -1;
@@ -1521,7 +1522,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, res);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportBackCallback_FunctionIntInt()
         {
             int called = -1;
@@ -1536,7 +1537,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(84, called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportBackCallback_FunctionIntIntIntInt()
         {
             int calledA = -1;
@@ -1555,7 +1556,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(84, calledB);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportCallback_ActionIntInt()
         {
             int calledA = -1;
@@ -1569,7 +1570,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportCallback_ActionLongLong()
         {
             long calledA = -1;
@@ -1583,7 +1584,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportCallback_ActionIntLong()
         {
             int calledA = -1;
@@ -1597,7 +1598,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportCallback_ActionIntLongDouble()
         {
             int calledA = -1;
@@ -1614,7 +1615,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(44.5, calledC);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
         public void JsImportCallback_ActionIntThrow()
         {
             int called = -1;

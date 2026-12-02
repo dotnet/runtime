@@ -22,6 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(JavaScriptTestHelper.IsPromiseThenHit());
         }
 
+        // with threads, managed code does not run on the browser event loop, which keeps going in parallel
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         public async Task TaskDelay0DoesNotYieldToBrowserLoop()
         {

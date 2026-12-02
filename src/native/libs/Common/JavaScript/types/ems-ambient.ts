@@ -42,6 +42,12 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _SystemInteropJS_DispatchToUI: (op: number, arg0: number, arg1: number) => number;
     _SystemInteropJS_GetMailboxes: (mailboxes: VoidPtr) => void;
     _emscripten_main_thread_process_queued_calls: () => void;
+    PThread: {
+        unusedWorkers: Worker[];
+        allocateUnusedWorker: () => Worker;
+        loadWasmModuleToWorker: (worker: Worker) => Promise<void>;
+        getNewWorker: () => Worker | undefined;
+    };
     _wasm_load_icu_data: (dataPtr: VoidPtr) => number;
     _SystemInteropJS_GetManagedStackTrace: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_CallDelegate: (args: JSMarshalerArguments) => void;
