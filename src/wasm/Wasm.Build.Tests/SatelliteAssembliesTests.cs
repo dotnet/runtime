@@ -83,10 +83,10 @@ namespace Wasm.Build.Tests
                 Path.Combine(_projectDir, "..", "LibraryWithResources"));
             CreateProgramForCultureTest("LibraryWithResources.resx.words", "LibraryWithResources.Class1");
             // move src/wasm/testassets/SatelliteAssemblyFromProjectRef/LibraryWithResources to the test project
-            // Only runtime selection belongs in the root props; targets use the non-Wasm targeting-pack setup.
+            // Keep the root props empty; targets use the non-Wasm targeting-pack setup.
             File.WriteAllText(
                 Path.Combine(_projectDir, "..", "Directory.Build.props"),
-                "<Project><PropertyGroup><UseMonoRuntime>false</UseMonoRuntime></PropertyGroup></Project>");
+                "<Project />");
             File.Copy(
                 Path.Combine(BuildEnvironment.TestDataPath, "Local.Directory.Build.targets"),
                 Path.Combine(_projectDir, "..", "Directory.Build.targets"));

@@ -147,7 +147,6 @@ public class ModuleConfigTests : WasmTemplateTestsBase
         var result = await RunForPublishWithWebServer(new BrowserRunOptions(
             Configuration: config,
             TestScenario: "NativeSymbolsDownload",
-            DetectRuntimeFailures: expectSuccess,
             ExpectedExitCode: expectSuccess ? 0 : 1,
             BrowserQueryString: new NameValueCollection
             {

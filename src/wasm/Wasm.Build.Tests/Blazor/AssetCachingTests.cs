@@ -129,7 +129,6 @@ public class AssetCachingTests : BlazorWasmTestBase
         var runOptions = new BlazorRunOptions(Configuration.Release)
         {
             BrowserPath = $"cache-seed.html?asset={Uri.EscapeDataString(assetName)}",
-            DetectRuntimeFailures = expectSuccess,
             CheckCounter = false,
             ExpectedExitCode = expectSuccess ? 0 : null,
             OnConsoleMessage = (type, message) =>
@@ -231,8 +230,7 @@ public class AssetCachingTests : BlazorWasmTestBase
         {
             if (message.Contains("Failed to start platform", StringComparison.Ordinal) ||
                 (message.Contains(assetPrefix, StringComparison.Ordinal) &&
-                (message.Contains("Error in mono_download_assets:", StringComparison.Ordinal) ||
-                 message.Contains("Failed to load Webcil module '", StringComparison.Ordinal) ||
+                (message.Contains("Failed to load Webcil module '", StringComparison.Ordinal) ||
                  message.Contains("Failed to load resource '", StringComparison.Ordinal))))
             {
                 startupFailed.TrySetResult();

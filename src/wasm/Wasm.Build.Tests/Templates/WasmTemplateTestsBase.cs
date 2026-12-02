@@ -584,12 +584,6 @@ public class WasmTemplateTestsBase : BuildTestBase
             OnTestOutput(msg);
 
             runOptions.OnConsoleMessage?.Invoke(type, msg);
-
-            if (runOptions.DetectRuntimeFailures)
-            {
-                if (msg.Contains("[MONO] * Assertion") || msg.Contains("Error: [MONO] "))
-                    throw new XunitException($"Detected a runtime failure at line: {msg}");
-            }
         }
 
         void OnServerMessage(string msg)

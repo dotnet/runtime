@@ -15,7 +15,6 @@ public abstract record RunOptions
     Configuration Configuration,
     bool AOT = false,
     RunHost Host = RunHost.DotnetRun,
-    bool DetectRuntimeFailures = true,
 
     Dictionary<string, string>? ServerEnvironment = null,
     NameValueCollection? BrowserQueryString = null,

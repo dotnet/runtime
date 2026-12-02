@@ -390,8 +390,8 @@ namespace Wasm.Build.Tests
             AssertPerAppCrossgenRan(config, expected: true);
         }
 
-        // Navigate Home -> Counter (increment 0 -> 1) -> Weather (forecast rows) -> Home, asserting content
-        // at each step. DetectRuntimeFailures (default) fails the run on any unhandled managed/JS exception.
+        // Navigate Home -> Counter (increment 0 -> 1) -> Weather (forecast rows) -> Home,
+        // asserting content at each step.
         private static async Task InteractAllPagesAsync(IPage page)
         {
             var counterLink = page.Locator("text=Counter");
