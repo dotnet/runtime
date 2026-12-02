@@ -71,6 +71,10 @@
     <Compile Include="System\Runtime\InteropServices\JavaScript\Marshaling\JSMarshalerArgument.Exception.cs" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(_EnableWasmThreadedJsInterop)' != 'true' and '$(WasmEnableThreads)' == 'true'">
+    <Compile Include="System\Runtime\InteropServices\JavaScript\JSMainThreadSynchronizationContext.cs" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(_EnableWasmThreadedJsInterop)' == 'true'">
     <Compile Include="System\Runtime\InteropServices\JavaScript\JSWebWorker.cs" />
     <Compile Include="System\Runtime\InteropServices\JavaScript\JSSynchronizationContext.cs" />

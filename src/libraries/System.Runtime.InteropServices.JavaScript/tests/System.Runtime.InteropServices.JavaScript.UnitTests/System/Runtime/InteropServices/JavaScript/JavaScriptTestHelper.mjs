@@ -309,6 +309,10 @@ function resolveExport(exportName) {
     return fn;
 }
 
+export async function invokeExportAndAwait(exportName) {
+    return await resolveExport(exportName)();
+}
+
 // calls a [JSExport] returning a Task. "drop" is the fire-and-forget shape reported in
 // dotnet/runtime#132966, "catch" swallows the rejection without keeping the promise,
 // "await" observes it, "throws" expects the call itself to throw instead of returning a Task.

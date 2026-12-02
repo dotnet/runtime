@@ -32,6 +32,7 @@ const enum JSInteropOp {
     BindAssemblyExports = 19,
     CompleteTask = 20,
     ReleaseJSOwnedObject = 21,
+    PumpMainSyncContext = 22,
 }
 
 const enum JSInteropFlags {

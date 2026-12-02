@@ -177,5 +177,29 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             jsExport(new IntPtr(argumentsBuffer));
         }
+
+#if FEATURE_WASM_JS_INTEROP_LOCKS
+        [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_InstallMainSynchronizationContext")]
+        // called by the host on the main managed thread before Main
+        public static void InstallMainSynchronizationContext()
+        {
+            try
+            {
+                JSMainThreadSynchronizationContext.Install();
+            }
+            catch (Exception ex)
+            {
+                Environment.FailFast($"InstallMainSynchronizationContext: Unexpected failure (ManagedThreadId {Environment.CurrentManagedThreadId}): " + ex);
+            }
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_PumpMainSynchronizationContext")]
+        // called by the message loop of the main managed thread, see SystemInteropJS_ScheduleMainThreadPump
+        public static void PumpMainSynchronizationContext()
+        {
+            // like the thread pool, an unhandled exception in a posted callback terminates the process
+            JSMainThreadSynchronizationContext.Pump();
+        }
+#endif
     }
 }

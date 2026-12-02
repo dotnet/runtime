@@ -214,6 +214,8 @@ extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
 // the main managed thread, driven by its interop mailbox, see interop_mailbox.c.
 extern "C" void SystemInteropJS_SetHostHandler(int32_t (*handler)(int32_t op, int32_t arg0, int32_t arg1));
 extern "C" void SystemInteropJS_RunMainThread(void);
+// Generated reverse thunk for JavaScriptExports.InstallMainSynchronizationContext.
+extern "C" void SystemInteropJS_InstallMainSynchronizationContext(void);
 
 // Keep in sync with host.ts.
 #define BROWSER_HOST_OP_INITIALIZE 64
@@ -230,6 +232,8 @@ static int32_t BrowserHost_HandleMainThreadRequest(int32_t op, int32_t arg0, int
         case BROWSER_HOST_OP_INITIALIZE:
             return BrowserHost_InitializeDotnet(arg0, static_cast<const char**>(args[0]), static_cast<const char**>(args[1]));
         case BROWSER_HOST_OP_EXECUTE_ASSEMBLY:
+            // Async Main and JSExport continuations resume on this thread.
+            SystemInteropJS_InstallMainSynchronizationContext();
             return BrowserHost_ExecuteAssembly(static_cast<const char*>(args[0]), arg0, static_cast<const char**>(args[1]));
         default:
             std::abort();

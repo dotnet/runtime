@@ -67,6 +67,7 @@ static_assert(sizeof(JSInteropRequest) == 32, "keep in sync with interop/mailbox
 #define JS_INTEROP_OP_BIND_ASSEMBLY_EXPORTS 19
 #define JS_INTEROP_OP_COMPLETE_TASK 20
 #define JS_INTEROP_OP_RELEASE_JS_OWNED_OBJECT 21
+#define JS_INTEROP_OP_PUMP_MAIN_SYNC_CONTEXT 22
 
 // Operations at or above this value are forwarded to the host, see SystemInteropJS_SetHostHandler.
 #define JS_INTEROP_OP_HOST_FIRST 64
@@ -80,6 +81,7 @@ extern void SystemInteropJS_GetManagedStackTrace(void* args);
 extern void SystemInteropJS_BindAssemblyExports(void* args);
 extern void SystemInteropJS_CompleteTask(void* args);
 extern void SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(void* args);
+extern void SystemInteropJS_PumpMainSynchronizationContext(void);
 
 typedef int32_t (*JSInteropHostHandler)(int32_t op, int32_t arg0, int32_t arg1);
 
@@ -177,6 +179,9 @@ static void handle(JSInteropRequest* request)
             break;
         case JS_INTEROP_OP_RELEASE_JS_OWNED_OBJECT:
             SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args);
+            break;
+        case JS_INTEROP_OP_PUMP_MAIN_SYNC_CONTEXT:
+            SystemInteropJS_PumpMainSynchronizationContext();
             break;
         default:
             if (request->op >= JS_INTEROP_OP_HOST_FIRST && s_hostHandler != NULL)
@@ -332,6 +337,20 @@ EMSCRIPTEN_KEEPALIVE void SystemInteropJS_PostToUI(int32_t op, int32_t arg0, int
     request->arg0 = arg0;
     request->arg1 = arg1;
     push(&s_uiMailbox, request);
+}
+
+// Asks the main managed thread to run JSMainThreadSynchronizationContext callbacks, after the requests
+// already in its mailbox. Called by any managed thread; the main thread frees the request.
+void SystemInteropJS_ScheduleMainThreadPump(void)
+{
+    JSInteropRequest* request = (JSInteropRequest*)calloc(1, sizeof(JSInteropRequest));
+    if (request == NULL)
+    {
+        abort();
+    }
+    request->op = JS_INTEROP_OP_PUMP_MAIN_SYNC_CONTEXT;
+    request->flags = JS_INTEROP_FLAG_FREE_REQUEST;
+    push(&s_mainMailbox, request);
 }
 
 // [ui, main, completion] mailbox addresses for interop/mailbox.ts.

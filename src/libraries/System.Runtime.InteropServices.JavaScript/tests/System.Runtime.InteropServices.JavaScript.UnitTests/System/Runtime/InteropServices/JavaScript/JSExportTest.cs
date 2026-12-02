@@ -411,6 +411,15 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 "object", clazz);
         }
 
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsCoreCLRMultithreading))]
+        public async Task JsExportAsyncResumesOnMainThread()
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.True(await JavaScriptTestHelper.InvokeExportAndAwait_Boolean(nameof(JavaScriptTestHelper.ResumesOnCallerThread)));
+            }
+        }
+
         [Theory]
         [MemberData(nameof(MarshalInt32Cases))]
         public async Task JsExportTaskOfInt(int value)

@@ -22,4 +22,5 @@ extern "C" {
     void SystemInteropJS_InvokeJSImportST (int32_t, void *) { _ASSERTE(!"Should not be reached"); }
     void SystemInteropJS_ReleaseCSOwnedObject (void *, int32_t) { _ASSERTE(!"Should not be reached"); }
     void SystemInteropJS_ResolveOrRejectPromise (void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_ScheduleMainThreadPump () { _ASSERTE(!"Should not be reached"); }
 }

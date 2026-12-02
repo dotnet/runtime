@@ -16,6 +16,10 @@ EXTERN_C void SystemInteropJS_ReleaseCSOwnedObject (int32_t jsHandle, int32_t ha
 EXTERN_C void SystemInteropJS_ResolveOrRejectPromise (void *args);
 EXTERN_C void SystemInteropJS_CancelPromise (int32_t taskHolderGCHandle);
 EXTERN_C void SystemInteropJS_InvokeJSFunction (int32_t functionJSSHandle, void *args);
+#ifdef __EMSCRIPTEN_PTHREADS__
+// implemented in interop_mailbox.c
+EXTERN_C void SystemInteropJS_ScheduleMainThreadPump (void);
+#endif
 
 static const Entry s_browserNative[] =
 {
@@ -25,6 +29,9 @@ static const Entry s_browserNative[] =
     DllImportEntry(SystemInteropJS_ResolveOrRejectPromise)
     DllImportEntry(SystemInteropJS_CancelPromise)
     DllImportEntry(SystemInteropJS_InvokeJSFunction)
+#ifdef __EMSCRIPTEN_PTHREADS__
+    DllImportEntry(SystemInteropJS_ScheduleMainThreadPump)
+#endif
 };
 
 EXTERN_C const void* SystemJSInteropResolveDllImport(const char* name);

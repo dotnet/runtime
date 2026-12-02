@@ -62,6 +62,7 @@ namespace direct_pinvoke {
     void SystemInteropJS_InvokeJSImportST (int32_t, void *) __asm__("SystemInteropJS_InvokeJSImportST");
     void SystemInteropJS_ReleaseCSOwnedObject (void *, int32_t) __asm__("SystemInteropJS_ReleaseCSOwnedObject");
     void SystemInteropJS_ResolveOrRejectPromise (void *) __asm__("SystemInteropJS_ResolveOrRejectPromise");
+    void SystemInteropJS_ScheduleMainThreadPump () __asm__("SystemInteropJS_ScheduleMainThreadPump");
     void * SystemJS_GetLocaleInfo (void *, int32_t, void *, int32_t, void *, int32_t, void *) __asm__("SystemJS_GetLocaleInfo");
     int32_t SystemNative_Access (void *, int32_t) __asm__("SystemNative_Access");
     void * SystemNative_AlignedAlloc (void *, void *) __asm__("SystemNative_AlignedAlloc");
@@ -320,6 +321,7 @@ static const Entry s_libSystem_Runtime_InteropServices_JavaScript_Native [] = {
     { "SystemInteropJS_InvokeJSImportST", (void*)&direct_pinvoke::SystemInteropJS_InvokeJSImportST }, // System.Runtime.InteropServices.JavaScript
     { "SystemInteropJS_ReleaseCSOwnedObject", (void*)&direct_pinvoke::SystemInteropJS_ReleaseCSOwnedObject }, // System.Runtime.InteropServices.JavaScript
     { "SystemInteropJS_ResolveOrRejectPromise", (void*)&direct_pinvoke::SystemInteropJS_ResolveOrRejectPromise }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_ScheduleMainThreadPump", (void*)&direct_pinvoke::SystemInteropJS_ScheduleMainThreadPump }, // System.Runtime.InteropServices.JavaScript
 };
 
 typedef struct PInvokeTable {
@@ -333,7 +335,7 @@ static PInvokeTable s_PInvokeTables[] = {
     {"libSystem.IO.Compression.Native", s_libSystem_IO_Compression_Native, 9},
     {"libSystem.Native", s_libSystem_Native, 96},
     {"libSystem.Native.Browser", s_libSystem_Native_Browser, 1},
-    {"libSystem.Runtime.InteropServices.JavaScript.Native", s_libSystem_Runtime_InteropServices_JavaScript_Native, 6}
+    {"libSystem.Runtime.InteropServices.JavaScript.Native", s_libSystem_Runtime_InteropServices_JavaScript_Native, 7}
 };
 const size_t s_PInvokeTablesCount = sizeof(s_PInvokeTables) / sizeof(s_PInvokeTables[0]);
 
