@@ -80,6 +80,43 @@ public class R2RTestSuites
             ]));
     }
 
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget), nameof(TestPaths.IsNotReleaseCoreCLR))]
+    // Stressed block weights stand in for .mibc profile data; synthesized likelihoods are heuristic.
+    // Both knobs are available only in non-release JITs.
+    [InlineData("JitStressBBProf=1", true)]
+    [InlineData("JitSynthesizeCounts=1", false)]
+    public void WasmBranchHintsTargetConditionalBranches(string profileOption, bool expectHints)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmBranchHintsTargetConditionalBranches),
+            SourceResourceNames = ["ManagedHelpers/HelperCalls.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmBranchHintsTargetConditionalBranches),
+            [
+                new(nameof(WasmBranchHintsTargetConditionalBranches), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--instruction-set:+branch-hints", "--codegenopt", profileOption],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+                        if (expectHints)
+                        {
+                            Assert.True(WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader) > 0);
+                        }
+                        else
+                        {
+                            Assert.False(WasmR2RAssert.WasmImageHasBranchHintSection(webcilReader));
+                        }
+                    },
+                },
+            ]));
+    }
+
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
     [InlineData(false)]
     [InlineData(true)]

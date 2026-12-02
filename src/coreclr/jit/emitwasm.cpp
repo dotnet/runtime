@@ -71,13 +71,17 @@ void emitter::emitIns(instruction ins)
 // emitIns_BlockTy: Emit a block instruction with simple type signature
 //
 // Arguments:
-//   ins      - instruction to emit
-//   valType  - type of object left on the stack at block end (for the block sig),
-//              with WasmValueType::Invalid representing no object left on the stack.
+//   ins        - instruction to emit
+//   valType    - type of object left on the stack at block end (for the block sig),
+//                with WasmValueType::Invalid representing no object left on the stack.
+//   branchHint - for `if`, whether its condition is likely to be true
 //
-void emitter::emitIns_BlockTy(instruction ins, WasmValueType valType)
+void emitter::emitIns_BlockTy(instruction ins, WasmValueType valType, WasmBranchHint branchHint)
 {
+    assert((branchHint == WasmBranchHint::None) || (ins == INS_if));
     emitIns_I(ins, EA_4BYTE, (cnsval_ssize_t)valType);
+    assert(emitLastIns->idIns() == ins);
+    emitLastIns->idSetWasmBranchHint(branchHint);
 }
 
 //------------------------------------------------------------------------
@@ -179,6 +183,7 @@ void emitter::emitIns_J(
     instrDesc* id  = emitNewInstrSC(attr, imm);
     insFormat  fmt = emitInsFormat(ins);
 
+    assert((branchHint == WasmBranchHint::None) || (ins == INS_br_if));
     id->idIns(ins);
     id->idInsFmt(fmt);
     id->idSetWasmBranchHint(branchHint);
@@ -1325,7 +1330,8 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
     }
 #endif
 
-    if (id->idIns() == INS_br_if)
+    // Branch hints attach to `br_if` and `if` and say whether the condition is likely to be true.
+    if ((id->idIns() == INS_br_if) || (id->idIns() == INS_if))
     {
         WasmBranchHint const branchHint = id->idWasmBranchHint();
         if (branchHint != WasmBranchHint::None)

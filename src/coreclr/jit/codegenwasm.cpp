@@ -1343,10 +1343,12 @@ void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
     //
     assert(trueTarget != block->Next());
 
+    // Synthesized likelihoods are heuristic, including when measured counts were discarded,
+    // so only hint branches whose likelihoods come from a profile.
     WasmBranchHint branchHint = WasmBranchHint::None;
     if (!m_compiler->IsNativeAot() &&
         m_compiler->opts.compSupportsISA.HasInstructionSet(InstructionSet_WasmBranchHints) &&
-        m_compiler->fgHaveProfileWeights())
+        m_compiler->fgHaveProfileWeights() && (m_compiler->fgPgoSource != ICorJitInfo::PgoSource::Synthesis))
     {
         weight_t const trueLikelihood = block->GetTrueEdge()->getLikelihood();
         if (trueLikelihood >= LikelyTrueThreshold)
