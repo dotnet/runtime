@@ -124,10 +124,18 @@ else()
                 list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sNODERAWFS=1 -lnodefs.js)
             endif()
             # R2R images import QCall targets by native symbol, so the module has to export them.
+            # The list is too long for a command line, so emscripten reads it from a file.
             set(CORERUN_DIRECT_PINVOKE_EXPORTS_FILE "${CLR_DIR}/vm/wasm/browser/callhelpers-exports.txt")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}")
             file(STRINGS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}" CORERUN_DIRECT_PINVOKE_EXPORTS)
             list(TRANSFORM CORERUN_DIRECT_PINVOKE_EXPORTS PREPEND "_")
-            list(JOIN CORERUN_DIRECT_PINVOKE_EXPORTS "," CORERUN_DIRECT_PINVOKE_EXPORTS)
+            string(REPLACE "," ";" CORERUN_EXPORTED_FUNCTIONS "_main,${CMAKE_EMCC_EXPORTED_FUNCTIONS}")
+            list(APPEND CORERUN_EXPORTED_FUNCTIONS ${CORERUN_DIRECT_PINVOKE_EXPORTS})
+            list(REMOVE_ITEM CORERUN_EXPORTED_FUNCTIONS "")
+            list(JOIN CORERUN_EXPORTED_FUNCTIONS "\n" CORERUN_EXPORTED_FUNCTIONS)
+            set(CORERUN_EXPORTED_FUNCTIONS_NAME "corerun-exported-functions.txt")
+            set(CORERUN_EXPORTED_FUNCTIONS_FILE "${CMAKE_CURRENT_BINARY_DIR}/${CORERUN_EXPORTED_FUNCTIONS_NAME}")
+            file(CONFIGURE OUTPUT "${CORERUN_EXPORTED_FUNCTIONS_FILE}" CONTENT "${CORERUN_EXPORTED_FUNCTIONS}\n" @ONLY)
             list(APPEND CORERUN_BROWSER_LINK_OPTIONS
                 -sINITIAL_MEMORY=134217728
                 -sMAXIMUM_MEMORY=4294967296
@@ -139,23 +147,25 @@ else()
                 -sEXPORT_ES6=1
                 -sEXIT_RUNTIME=1
                 -sEXPORTED_RUNTIME_METHODS=CORERUN,ENV,${CMAKE_EMCC_EXPORTED_RUNTIME_METHODS}
-                -sEXPORTED_FUNCTIONS=_main,${CMAKE_EMCC_EXPORTED_FUNCTIONS},${CORERUN_DIRECT_PINVOKE_EXPORTS}
                 -sEXPORT_NAME=createDotnetRuntime
                 -sENVIRONMENT=node,shell,web
                 -lexports.js
                 -Wl,--error-limit=0)
-            target_link_options(corerun PRIVATE ${CORERUN_BROWSER_LINK_OPTIONS})
-            set_property(TARGET corerun APPEND PROPERTY LINK_DEPENDS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}")
+            target_link_options(corerun PRIVATE
+                ${CORERUN_BROWSER_LINK_OPTIONS}
+                "-sEXPORTED_FUNCTIONS=@${CORERUN_EXPORTED_FUNCTIONS_FILE}")
+            set_property(TARGET corerun APPEND PROPERTY LINK_DEPENDS "${CORERUN_EXPORTED_FUNCTIONS_FILE}")
 
             # Export everything a runtime test needs to re-link corerun with its
             # own native library and generated call tables.
             corerun_kit_export(
                 COMPONENT hosts
                 SOURCES ${CORERUN_SOURCES}
-                LINK_OPTIONS ${CORERUN_BROWSER_LINK_OPTIONS}
+                LINK_OPTIONS ${CORERUN_BROWSER_LINK_OPTIONS} "-sEXPORTED_FUNCTIONS=@${CORERUN_EXPORTED_FUNCTIONS_NAME}"
                 COMPILE_OPTIONS -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -msimd128
                 JS_LIBRARIES "${JS_SYSTEM_NATIVE_BROWSER}" "${JS_SYSTEM_BROWSER_UTILS}" "${JS_CORE_RUN}"
-                EXTERN_POST_JS "${JS_CORE_RUN_EXTPOST}")
+                EXTERN_POST_JS "${JS_CORE_RUN_EXTPOST}"
+                EXTRA_FILES "${CORERUN_EXPORTED_FUNCTIONS_FILE}")
         elseif (CLR_CMAKE_TARGET_WASI)
             # wasm-component-ld wraps wasi:io@0.2.x imports into the WASI
             # component-model; the default lld produces a plain core module
@@ -173,11 +183,16 @@ else()
                 -Wl,--export=__async_continuation)
 
             # R2R images import QCall targets by native symbol, so the module has to export them.
+            # The list is too long for a command line, so the linker reads it from a response file.
             set(CORERUN_DIRECT_PINVOKE_EXPORTS_FILE "${CLR_DIR}/vm/wasm/wasi/callhelpers-exports.txt")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}")
             file(STRINGS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}" CORERUN_DIRECT_PINVOKE_EXPORTS)
             list(TRANSFORM CORERUN_DIRECT_PINVOKE_EXPORTS PREPEND "-Wl,--export-if-defined=")
-            list(APPEND CORERUN_WASI_LINK_OPTIONS ${CORERUN_DIRECT_PINVOKE_EXPORTS})
-            set_property(TARGET corerun APPEND PROPERTY LINK_DEPENDS "${CORERUN_DIRECT_PINVOKE_EXPORTS_FILE}")
+            list(JOIN CORERUN_DIRECT_PINVOKE_EXPORTS "\n" CORERUN_DIRECT_PINVOKE_EXPORTS)
+            set(CORERUN_EXPORTS_RSP_NAME "corerun-exports.rsp")
+            set(CORERUN_EXPORTS_RSP "${CMAKE_CURRENT_BINARY_DIR}/${CORERUN_EXPORTS_RSP_NAME}")
+            file(CONFIGURE OUTPUT "${CORERUN_EXPORTS_RSP}" CONTENT "${CORERUN_DIRECT_PINVOKE_EXPORTS}\n" @ONLY)
+            set_property(TARGET corerun APPEND PROPERTY LINK_DEPENDS "${CORERUN_EXPORTS_RSP}")
 
             if (CORERUN_WASI_COMPOSITE_R2R)
                 list(APPEND CORERUN_WASI_LINK_OPTIONS
@@ -192,7 +207,8 @@ else()
             target_link_options(corerun PRIVATE
                 "-fuse-ld=${_wasi_sdk_bin}/wasm-component-ld"
                 "-Wl,--component-type,${_wasi_http_world_wit}"
-                ${CORERUN_WASI_LINK_OPTIONS})
+                ${CORERUN_WASI_LINK_OPTIONS}
+                "@${CORERUN_EXPORTS_RSP}")
 
             # Export everything a runtime test needs to re-link corerun with its
             # own native library and generated call tables. The kit carries the
@@ -203,9 +219,9 @@ else()
                 COMPONENT hosts
                 WHOLE_ARCHIVE_HOST
                 SOURCES ${CORERUN_SOURCES}
-                LINK_OPTIONS ${CORERUN_WASI_LINK_OPTIONS} "-Wl,--component-type,${_wasi_http_world_wit_name}"
+                LINK_OPTIONS ${CORERUN_WASI_LINK_OPTIONS} "-Wl,--component-type,${_wasi_http_world_wit_name}" "@${CORERUN_EXPORTS_RSP_NAME}"
                 COMPILE_OPTIONS -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false
-                EXTRA_FILES "${_wasi_http_world_wit}")
+                EXTRA_FILES "${_wasi_http_world_wit}" "${CORERUN_EXPORTS_RSP}")
         endif()
 
         if (CORERUN_IN_BROWSER)
