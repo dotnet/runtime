@@ -72,6 +72,10 @@ Copyright (c) .NET Foundation. All rights reserved.
              Text="WasmPerformanceInstrumentation during build provides incomplete sampling coverage because prebuilt framework ReadyToRun images are not instrumented. Publish the application for complete instrumentation coverage." />
   </Target>
 
+  <ItemGroup Condition="'$(WasmEnableThreads)' == 'true'">
+    <TrimmerRootDescriptor Include="$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.WebAssembly.Browser.CoreCLR.Threads.ILLink.xml" />
+  </ItemGroup>
+
   <Target Name="_WasmCoreClrValidateThreading"
           Condition="'$(WasmEnableThreads)' == 'true' and '$(PublishReadyToRun)' == 'true'"
           BeforeTargets="PrepareForReadyToRunCompilation;_ResolveWasmOutputs">
