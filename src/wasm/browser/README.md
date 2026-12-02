@@ -205,7 +205,7 @@ Chrome can be installed for testing by setting `InstallChromeForDebuggerTests=tr
 
 ## Run samples
 
-The samples in `src/mono/sample/wasm` can be build and run like this:
+The samples in `src/samples/wasm` can be build and run like this:
 
 * console Hello world sample
 
@@ -213,7 +213,7 @@ The samples in `src/mono/sample/wasm` can be build and run like this:
 
 * browser TestMeaning sample
 
-`dotnet build /t:RunSample browser/Wasm.Browser.Sample.csproj`
+`dotnet build /t:RunSample browser/basic/Wasm.Browser.Sample.csproj`
 
 To build and run the samples with AOT, add `/p:RunAOTCompilation=true` to the above command lines.
 

@@ -9,7 +9,7 @@ import { dotnet, exit } from './_framework/dotnet.js';
 
 /*****************************************************************************
  * Please don't use this as template for startup code.
- * There are simpler and better samples like src\mono\sample\wasm\browser\main.js
+ * There are simpler samples under src\samples\wasm\browser.
  * It has edge case polyfills.
  * It handles strange things which happen with XHarness.
  ****************************************************************************/

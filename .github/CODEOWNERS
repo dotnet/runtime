@@ -74,8 +74,9 @@
 /src/wasm/build @maraf @akoeplinger
 /src/wasm/wasi/build @maraf @akoeplinger
 /src/wasm/browser/build @maraf @akoeplinger
-/src/mono/sample/wasm @lewing @pavelsavara
-/src/mono/sample/wasi @lewing @pavelsavara
+/src/samples/Android @steveisok @vitek-karas
+/src/samples/AppleMobile @steveisok @vitek-karas
+/src/samples/wasm @lewing @pavelsavara
 /src/libraries/System.Runtime.InteropServices.JavaScript @lewing @pavelsavara
 
 /src/wasm/packaging/*WebAssembly*/ @lewing @akoeplinger

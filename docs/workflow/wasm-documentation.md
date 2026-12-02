@@ -74,7 +74,7 @@ For testing WebAssembly implementation changes end-to-end, see the
 - **[IL Trimming](wasm-features.md#il-trimming)**: Reduce application size by removing unused code
 
 ### Samples and Examples
-Located in `src/mono/sample/wasm/`:
+Located in `src/samples/wasm/`:
 - **browser-bench**: Performance benchmarking sample
 - **console**: Console application samples
 
@@ -94,7 +94,7 @@ See the [Building for WebAssembly](#building-for-webassembly) section above for 
 
 ### How do I test Wasm changes end to end?
 
-Use Wasm.Build.Tests for browser scenarios. For WASI scenarios, validate against a sample app under `src/mono/sample/wasi`.
+Use Wasm.Build.Tests for browser scenarios. For WASI scenarios, validate against a sample app under `src/samples/wasm/wasi`.
 
 ### How do I enable multi-threading?
 

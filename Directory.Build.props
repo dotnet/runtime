@@ -128,6 +128,8 @@
     <WasmProjectRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'src', 'wasm'))</WasmProjectRoot>
     <BrowserProjectRoot>$([MSBuild]::NormalizeDirectory($(WasmProjectRoot), 'browser'))</BrowserProjectRoot>
     <WasmPackagingRoot>$([MSBuild]::NormalizeDirectory($(WasmProjectRoot), 'packaging'))</WasmPackagingRoot>
+    <WasmSamplesProjectRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'src', 'samples', 'wasm'))</WasmSamplesProjectRoot>
+    <WasiSamplesProjectRoot>$([MSBuild]::NormalizeDirectory($(WasmSamplesProjectRoot), 'wasi'))</WasiSamplesProjectRoot>
     <WasiProjectRoot>$([MSBuild]::NormalizeDirectory($(WasmProjectRoot), 'wasi'))</WasiProjectRoot>
     <WasmPInvokeModulesPropsPath Condition="'$(WasmPInvokeModulesPropsPath)' == ''">$([MSBuild]::NormalizePath('$(RepositoryEngineeringDir)', 'wasm', 'WasmPInvokeModules.props'))</WasmPInvokeModulesPropsPath>
 

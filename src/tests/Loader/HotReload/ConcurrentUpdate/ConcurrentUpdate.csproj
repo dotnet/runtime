@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CLRTestPriority>1</CLRTestPriority>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <Optimize>false</Optimize>
+    <EmitDebugInformation>true</EmitDebugInformation>
+    <MetadataUpdaterSupport>true</MetadataUpdaterSupport>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DeltaScript>deltascript.json</DeltaScript>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="ConcurrentUpdate.cs" />
+    <Compile Include="TestClass.cs" />
+
+    <CLRTestEnvironmentVariable Include="DOTNET_MODIFIABLE_ASSEMBLIES" Value="debug" />
+  </ItemGroup>
+
+  <Target Name="BuildHotReloadDeltaGenerator" BeforeTargets="HotReloadDeltaGeneratorComputeScriptInputsOutputs">
+    <MSBuild Projects="$(RepoRoot)src\tools\hotreload-delta-gen\Microsoft.DotNet.HotReload.Utils.Generator.BuildTool\Microsoft.DotNet.HotReload.Utils.Generator.BuildTool.csproj;
+                       $(RepoRoot)src\tools\hotreload-delta-gen\Microsoft.DotNet.HotReload.Utils.Generator.Tasks\Microsoft.DotNet.HotReload.Utils.Generator.Tasks.csproj"
+             Targets="Build"
+             BuildInParallel="$(BuildInParallel)"
+             Properties="Configuration=$(Configuration)" />
+  </Target>
+
+  <Import Project="$(RepositoryEngineeringDir)testing\hotreload-delta-gen.targets" />
+</Project>

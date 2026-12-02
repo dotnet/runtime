@@ -26,7 +26,7 @@ parameters:
         src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
         src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
         src/wasm/packaging/Microsoft.NET.Workload*
-        src/mono/sample/wasm/*
+        src/samples/wasm/*
         src/wasm/browser/*
         src/wasm/wasi/*
         src/wasm/*
@@ -333,6 +333,8 @@ jobs:
       - eng/testing/Apple/*
       - eng/testing/tests.mobile.targets
       - src/mono/*
+      - src/samples/Android/*
+      - src/samples/AppleMobile/*
       - src/tasks/AndroidAppBuilder/*
       - src/tasks/AppleAppBuilder/*
       - src/tasks/WasmAppBuilder/*

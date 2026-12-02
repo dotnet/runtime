@@ -13,7 +13,7 @@ dotnet workload install wasi-experimental
 ```
 
 This will install the workload for building .NET based WASI apps.
-You can start from the sample projects under `src/mono/sample/wasi`, or author a project that targets `wasi-wasm`, and run it with
+You can start from the sample projects under `src/samples/wasm/wasi`, or author a project that targets `wasi-wasm`, and run it with
 
 ```
 dotnet run
@@ -81,5 +81,5 @@ And you can use that runtime pack when building outside of the `dotnet/runtime` 
 Finally, you can build and run the sample:
 
 ```
-./dotnet.sh build /p:TargetOS=wasi /p:Configuration=Debug /t:RunSample src/mono/sample/wasi/console
+./dotnet.sh build /p:TargetOS=wasi /p:Configuration=Debug /t:RunSample src/samples/wasm/wasi/console
 ```
