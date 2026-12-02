@@ -78,8 +78,6 @@ namespace Wasm.Build.Tests
             // affect the non-wasm library project
             File.Move(Path.Combine(_projectDir, "..", "Directory.Build.props"), Path.Combine(_projectDir, "Directory.Build.props"));
             File.Move(Path.Combine(_projectDir, "..", "Directory.Build.targets"), Path.Combine(_projectDir, "Directory.Build.targets"));
-            if (UseWBTOverridePackTargets)
-                File.Move(Path.Combine(BuildEnvironment.TestDataPath, "WasmOverridePacks.targets"), Path.Combine(_projectDir, "WasmOverridePacks.targets"));
             Utils.DirectoryCopy(
                 Path.Combine(BuildEnvironment.TestAssetsPath, "SatelliteAssemblyFromProjectRef/LibraryWithResources"),
                 Path.Combine(_projectDir, "..", "LibraryWithResources"));

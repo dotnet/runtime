@@ -524,11 +524,6 @@ public class WasmTemplateTestsBase : BuildTestBase
     protected async Task<RunResult> BrowserRun(ToolCommand cmd, string runArgs, RunOptions runOptions)
     {
         var query = runOptions.BrowserQueryString ?? new NameValueCollection();
-        if (runOptions.AOT)
-        {
-            query.Add("MONO_LOG_LEVEL", "debug");
-            query.Add("MONO_LOG_MASK", "aot");
-        }
         if (runOptions is BrowserRunOptions browserOp && !string.IsNullOrEmpty(browserOp.TestScenario))
             query.Add("test", browserOp.TestScenario);
         var queryString = query.Count > 0 && query.AllKeys != null

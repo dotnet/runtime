@@ -168,9 +168,8 @@ namespace Wasm.Build.Tests
             Assert.Contains("\"Identity\": \"wasm-tools\"", suggestResult.Output);
         }
 
-        // Mirrors the Mono path's WithNativeReference test: a project that references a native
-        // object file always needs a relink to embed it, regardless of whether any tracked
-        // property differs from the runtime pack.
+        // A project that references a native object file always needs a relink to embed it,
+        // regardless of whether any tracked property differs from the runtime pack.
         [Fact]
         public void NativeFileReferenceTriggersRelinking()
         {

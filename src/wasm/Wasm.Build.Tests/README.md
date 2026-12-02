@@ -78,7 +78,7 @@ For this, the builds get cached using `ProjectInfo` as the key.
 
 `AppSettingsTests` covers environment selection for build and publish, including
 MSBuild and JavaScript overrides. It also exercises the internal appsettings APIs
-on both CoreCLR and Mono:
+on CoreCLR, including legacy manifest handling:
 
 - `INTERNAL.getAppSettingsFiles()` returns the manifest-listed VFS filenames for
   the resolved application environment, with base settings before
@@ -87,7 +87,6 @@ on both CoreCLR and Mono:
   `Uint8Array` retained in JavaScript memory, or `undefined` for an unloaded file.
   The returned array must be treated as read-only. Managed interop copies it into
   a managed byte array. Later VFS writes do not change the retained bytes.
-- On Mono, byte access continues to read the current VFS contents.
 
 For CoreCLR applications targeting .NET 12 or later, the manifest contains
 `resources.appsettings` assets with a `loadIntoVfs` flag.
@@ -98,7 +97,7 @@ internal APIs, unless `WasmFilesToIncludeInFileSystem` items exist: those force 
 flag to `true`. The default can become `false` once IL trimming provides better
 filesystem usage detection. This does not disable filesystem support for other uses.
 
-Older target frameworks and Mono retain the top-level appsettings list.
+Older target frameworks retain the top-level appsettings list.
 CoreCLR also accepts legacy manifests and continues installing those settings
 into VFS while retaining their downloaded bytes.
 
@@ -110,7 +109,7 @@ download-before-create. The legacy case converts the generated asset list to
 the old manifest representation before startup.
 
 Manifest-generation theories invoke the task directly to verify .NET 12+ assets,
-the .NET 11 compatibility boundary, and unchanged Mono output. CoreCLR browser
+the .NET 11 compatibility boundary, and unchanged legacy-runtime output. CoreCLR browser
 tests additionally cover .NET 12 project-to-browser manifest generation and
 loading end to end.
 
@@ -151,13 +150,6 @@ and bounded failed-download retries without cache reloads in the existing lane.
 The tests follow the lane's fingerprinting configuration rather than overriding
 it per theory row. Hosted builds and published apps share the Blazor server's
 ephemeral-loopback URL default, while explicit per-test URLs are preserved.
-The generated Mono client explicitly selects the current built runtime and
-WebAssembly SDK pack, even when Blazor targets the previous framework.
-It imports `WasmOverridePacks.targets` and sets `WBTMonoRuntimePackVersion`;
-the test does not inject an MSBuild target. This opt-in selects current packs
-before SDK resolution without enabling the legacy resolved-path overrides.
-Existing imports without the opt-in retain their previous behavior, and
-previous-runtime compatibility tests are not globally pinned to current packs.
 The shared client project remains unchanged. After a framework retargeting,
 rebuild the runtime packages and recreate the constructed workload SDK before
 validating: an older manifest can map the previous framework to the current

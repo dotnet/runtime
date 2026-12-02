@@ -47,13 +47,6 @@ namespace Wasm.Build.Tests
         protected string _nugetPackagesDir = string.Empty;
         private ProjectProviderBase _providerOfBaseType;
 
-        /* This will trigger importing WasmOverridePacks.targets for the tests,
-         * which will override the runtime pack with with the locally built one.
-         * But note that this only partially helps with "switching workloads" because
-         * the tasks/targets, aot compiler, etc would still be from the old version
-         */
-        public bool UseWBTOverridePackTargets = false;
-
         private static readonly char[] s_charsToReplace = new[] { '.', '-', '+' };
         protected static bool s_isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
         // changing Windows's language programistically is complicated and Node is using OS's language to determine
@@ -225,8 +218,6 @@ namespace Wasm.Build.Tests
                                         .WithWorkingDirectory(_projectDir);
             cmd.WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
                 .WithEnvironmentVariables(buildOptions.ExtraBuildEnvironmentVariables);
-            if (UseWBTOverridePackTargets && s_buildEnv.IsWorkload)
-                cmd.WithEnvironmentVariable("WBTOverrideRuntimePack", "true");
 
             CommandResult res = cmd.ExecuteWithCapturedOutput(commandLineArgs.ToArray());
             if (buildOptions.ExpectSuccess)
@@ -305,8 +296,6 @@ namespace Wasm.Build.Tests
 
             File.WriteAllText(Path.Combine(dir, "Directory.Build.props"), s_buildEnv.DirectoryBuildPropsContents);
             File.WriteAllText(Path.Combine(dir, "Directory.Build.targets"), s_buildEnv.DirectoryBuildTargetsContents);
-            if (UseWBTOverridePackTargets)
-                File.Copy(BuildEnvironment.WasmOverridePacksTargetsPath, Path.Combine(dir, Path.GetFileName(BuildEnvironment.WasmOverridePacksTargetsPath)), overwrite: true);
 
             string targetNuGetConfigPath = Path.Combine(dir, "nuget.config");
             if (addNuGetSourceForLocalPackages)

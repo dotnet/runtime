@@ -109,7 +109,6 @@ namespace Wasm.Build.Tests
             ReplaceFile(Path.Combine("Common", "Program.cs"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "SkiaSharp.cs"));
 
             PublishProject(info, config, new PublishOptions(AOT: aot));
-            BrowserRunOptions runOptions = new(config, ExtraArgs: "mono.png");
             RunResult output = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 0));
             Assert.Contains(output.TestOutput, m => m.Contains("Size: 26462 Height: 599, Width: 499"));
         }
@@ -130,8 +129,6 @@ namespace Wasm.Build.Tests
             string hash = "Hashed: 24 95 141 179 34 113 254 37 245 97 166 252 147 139 46 38 67 6 236 48 78 218 81 128 7 209 118 72 38 56 25 105";
             Assert.Contains(output.TestOutput, m => m.Contains(hash));
 
-            string cryptoInitMsg = "MONO_WASM: Initializing Crypto WebWorker";
-            Assert.All(output.TestOutput, m => Assert.DoesNotContain(cryptoInitMsg, m));
         }
 
         [Theory]

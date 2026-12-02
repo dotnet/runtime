@@ -61,18 +61,6 @@ let memoryTestCallManagedExports = () => "managed exports were not initialized";
 // Prepare base runtime parameters
 dotnet.withConfig({ appendElementOnExit: true, exitOnUnhandledError: true, logExitCode: true });
 
-const logLevel = params.get("MONO_LOG_LEVEL");
-const logMask = params.get("MONO_LOG_MASK");
-if (logLevel !== null && logMask !== null) {
-    dotnet.withDiagnosticTracing(true); // enable JavaScript tracing
-    dotnet.withConfig({
-        environmentVariables: {
-            "MONO_LOG_LEVEL": logLevel,
-            "MONO_LOG_MASK": logMask,
-        }
-    });
-}
-
 // Modify runtime start based on test case
 switch (testCase) {
     case "ConfigLoadedCallbacks":
@@ -345,8 +333,6 @@ switch (testCase) {
         }
         break;
     case "AllocateLargeHeapThenInterop":
-        dotnet.withEnvironmentVariable("MONO_LOG_LEVEL", "debug")
-        dotnet.withEnvironmentVariable("MONO_LOG_MASK", "gc")
         dotnet.withModuleConfig({
             preRun: (Module) => {
                 // wasting 2GB of memory
@@ -467,9 +453,8 @@ try {
             exit(0);
             break;
         case "AppSettingsTest":
-            const inMemorySettings = !INTERNAL.monoStringToStringUnsafe;
             const expectSettingsVfs = params.get("settingsVfs") !== "false";
-            if (inMemorySettings && params.get("settingsVfs") !== null && params.get("legacySettings") !== "true") {
+            if (params.get("settingsVfs") !== null && params.get("legacySettings") !== "true") {
                 if (!config.resources.appsettings || config.appsettings !== undefined) {
                     throw new Error("Expected resources.appsettings instead of the legacy manifest list");
                 }
@@ -477,7 +462,7 @@ try {
                     throw new Error("Unexpected appsettings VFS placement flag");
                 }
             }
-            exports.AppSettingsTest.Run(expectSettingsVfs, inMemorySettings);
+            exports.AppSettingsTest.Run(expectSettingsVfs, true);
             if (params.get("noSettings") === "true") {
                 if (INTERNAL.getAppSettingsFiles().length !== 0 || INTERNAL.getAppSettingsBytes("appsettings.json") !== undefined) {
                     throw new Error("Unconfigured settings must not be loaded from VFS");
@@ -489,52 +474,20 @@ try {
             const settingsBytes = INTERNAL.getAppSettingsBytes("appsettings.json");
             const firstSettingsByte = settingsBytes[0];
             settingsBytes[0] ^= 0xff;
-            if (inMemorySettings) {
-                if (INTERNAL.getAppSettingsBytes("appsettings.json") !== settingsBytes) {
-                    throw new Error("Appsettings getter should return the stored Uint8Array");
-                }
-                settingsBytes[0] = firstSettingsByte;
-                const files = INTERNAL.getAppSettingsFiles();
-                const expected = ["appsettings.json", `appsettings.${config.applicationEnvironment}.json`]
-                    .filter(name => INTERNAL.getAppSettingsBytes(name) !== undefined);
-                if (JSON.stringify(files) !== JSON.stringify(expected)) {
-                    throw new Error(`Unexpected appsettings selection: ${JSON.stringify(files)}`);
-                }
-                const baseConfig = JSON.parse(new TextDecoder().decode(settingsBytes));
-                if (baseConfig.key1 !== "Default key1-value") {
-                    throw new Error("Unexpected downloaded appsettings content");
-                }
-                testOutput("Appsettings file API passed");
-                exit(0);
-                break;
-            } else if (INTERNAL.getAppSettingsBytes("appsettings.json")[0] !== firstSettingsByte) {
-                throw new Error("Mutating returned appsettings bytes changed VFS contents");
+            if (INTERNAL.getAppSettingsBytes("appsettings.json") !== settingsBytes) {
+                throw new Error("Appsettings getter should return the stored Uint8Array");
             }
-            const originalAppsettings = config.appsettings;
-            config.appsettings = [...originalAppsettings].reverse().concat(originalAppsettings);
-            const selectedFiles = INTERNAL.getAppSettingsFiles();
-            const expectedFiles = ["appsettings.json", `appsettings.${config.applicationEnvironment}.json`]
-                .filter(name => originalAppsettings.some(url => url.substring(url.lastIndexOf("/") + 1) === name));
-            if (JSON.stringify(selectedFiles) !== JSON.stringify(expectedFiles)) {
-                throw new Error(`Unexpected appsettings selection: ${JSON.stringify(selectedFiles)}`);
+            settingsBytes[0] = firstSettingsByte;
+            const files = INTERNAL.getAppSettingsFiles();
+            const expected = ["appsettings.json", `appsettings.${config.applicationEnvironment}.json`]
+                .filter(name => INTERNAL.getAppSettingsBytes(name) !== undefined);
+            if (JSON.stringify(files) !== JSON.stringify(expected)) {
+                throw new Error(`Unexpected appsettings selection: ${JSON.stringify(files)}`);
             }
-            selectedFiles.length = 0;
-            if (JSON.stringify(INTERNAL.getAppSettingsFiles()) !== JSON.stringify(expectedFiles)) {
-                throw new Error("Mutating the returned appsettings list changed subsequent results");
+            const baseConfig = JSON.parse(new TextDecoder().decode(settingsBytes));
+            if (baseConfig.key1 !== "Default key1-value") {
+                throw new Error("Unexpected downloaded appsettings content");
             }
-            config.appsettings = originalAppsettings.filter(url => url.substring(url.lastIndexOf("/") + 1) !== "appsettings.json");
-            if (JSON.stringify(INTERNAL.getAppSettingsFiles()) !== JSON.stringify(expectedFiles.slice(1))) {
-                throw new Error("Unexpected appsettings selection without base settings");
-            }
-            config.appsettings = [];
-            if (INTERNAL.getAppSettingsFiles().length !== 0) {
-                throw new Error("Empty appsettings should return an empty file list");
-            }
-            delete config.appsettings;
-            if (INTERNAL.getAppSettingsFiles().length !== 0) {
-                throw new Error("Absent appsettings should return an empty file list");
-            }
-            config.appsettings = originalAppsettings;
             testOutput("Appsettings file API passed");
             exit(0);
             break;
