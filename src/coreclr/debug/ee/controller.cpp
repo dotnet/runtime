@@ -22,7 +22,7 @@
 
 #include <type_traits>
 
-#if defined(_DEBUG) && defined(HOST_OSX) && defined(HOST_ARM64)
+#if defined(_DEBUG) && defined(HOST_APPLE) && defined(HOST_ARM64)
 #include <dlfcn.h>
 #endif
 
@@ -1495,7 +1495,7 @@ bool DebuggerController::BindPatch(DebuggerControllerPatch *patch,
     return true;
 }
 
-#if defined(_DEBUG) && defined(HOST_OSX) && defined(HOST_ARM64)
+#if defined(_DEBUG) && defined(HOST_APPLE) && defined(HOST_ARM64)
 // The CoreCLR image and stubs mapped from its templates are signed code that
 // Hardened Runtime does not allow to be written.
 static bool IsImmutableRuntimeCode(PCODE address)
@@ -1524,7 +1524,7 @@ static bool IsImmutableRuntimeCode(PCODE address)
         return false;
     }
 }
-#endif // _DEBUG && HOST_OSX && HOST_ARM64
+#endif // _DEBUG && HOST_APPLE && HOST_ARM64
 
 // bool DebuggerController::ApplyPatch()    applies
 // the patch described to the code, and
@@ -1588,9 +1588,9 @@ bool DebuggerController::ApplyPatch(DebuggerControllerPatch *patch)
 #endif // FEATURE_INTERPRETER
 
 #if _DEBUG
-#if defined(HOST_OSX) && defined(HOST_ARM64)
+#if defined(HOST_APPLE) && defined(HOST_ARM64)
         _ASSERTE(!IsImmutableRuntimeCode((PCODE)patch->address) &&
-            "Debugger breakpoint patches must not target immutable runtime code on macOS ARM64");
+            "Debugger breakpoint patches must not target immutable runtime code on Apple ARM64");
 #endif
         VerifyExecutableAddress((BYTE*)patch->address);
 #endif
