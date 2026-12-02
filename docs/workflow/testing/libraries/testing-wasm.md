@@ -166,7 +166,15 @@ Safari allows only one WebDriver session at a time, so the test runner serialize
 
 The main `runtime` pipeline runs trimmed ReadyToRun smoke tests on Safari and Firefox on the same triggers: relevant PR changes and scheduled builds. Safari runs on macOS Arm64 Helix workers and is also available through the manual `runtime-wasm` and `runtime-wasm-libtests` pipelines. Add `/p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true` to the local command above to use the same test mode; see [CoreCLR ReadyToRun library tests](#coreclr-readytorun-library-tests) for build prerequisites.
 
-The public queue is `OSX.26.Arm64.Open`; internal builds use `OSX.26.Arm64`. The worker image must include system Safari and `/usr/bin/safaridriver`, and have Safari remote automation enabled during provisioning (see the command above). The worker user must have a graphical login session. Each work item checks for the binaries and the login session and logs the macOS, Safari and driver versions. It does not change remote automation settings.
+#### Helix worker setup
+
+The public queue is `OSX.26.Arm64.Open`; internal builds use `OSX.26.Arm64`. The worker image must include system Safari and `/usr/bin/safaridriver`. During worker provisioning, run the following command once as an administrator to enable Safari remote automation:
+
+```bash
+sudo /usr/bin/safaridriver --enable
+```
+
+The worker user must have a graphical login session. Each work item checks for the binaries and the login session and logs the macOS, Safari and driver versions. It does not enable remote automation.
 
 ## CoreCLR ReadyToRun library tests
 
