@@ -8538,14 +8538,13 @@ void LinearScan::insertMove(
     {
         // Put the copy at the bottom
         GenTree* lastNode = blockRange.LastNode();
-        if (block->KindIs(BBJ_COND, BBJ_SWITCH))
+        if (block->KindIs(BBJ_COND, BBJ_SWITCH, BBJ_EHFINALLYRET, BBJ_EHFILTERRET))
         {
             noway_assert(!blockRange.IsEmpty());
 
-            GenTree* branch = lastNode;
-            assert(branch->OperIsConditionalJump() || branch->OperIs(GT_SWITCH_TABLE, GT_SWITCH));
+            assert(lastNode->OperIsConditionalJump() || lastNode->OperIs(GT_SWITCH_TABLE, GT_SWITCH, GT_RETFILT));
 
-            blockRange.InsertBefore(branch, std::move(treeRange));
+            blockRange.InsertBefore(lastNode, std::move(treeRange));
         }
         else
         {
