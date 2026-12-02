@@ -1632,8 +1632,12 @@ namespace System.IO.Compression
             else
             {
                 bool isCreateMode = _archive.Mode == ZipArchiveMode.Create;
+                // The ciphertext of an original ZipCrypto entry whose data is not being rewritten is kept as-is. Its
+                // encryption header was produced for the original flags (the password check byte comes from the CRC-32
+                // unless a data descriptor is used), so the original flags and sizes must be kept as well.
+                bool retainsOriginalCiphertext = _originallyInArchive && (Changes & ZipArchive.ChangeState.StoredData) == 0;
 
-                if (Encryption == ZipEncryptionMethod.ZipCrypto)
+                if (Encryption == ZipEncryptionMethod.ZipCrypto && !retainsOriginalCiphertext)
                 {
                     _generalPurposeBitFlag |= BitFlagValues.IsEncrypted;
                     // If DataDescriptor is used, then ZipCrypto password validation is done against the modification time of the entry,
