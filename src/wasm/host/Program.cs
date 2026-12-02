@@ -3,7 +3,6 @@
 
 #nullable enable
 
-using Mono.Options;
 using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -50,11 +49,6 @@ public class WasmAppHost
         catch (CommandLineException cle)
         {
             Console.WriteLine($"Error: {cle.Message}");
-            return -1;
-        }
-        catch (OptionException oe)
-        {
-            Console.WriteLine($"Error: {oe.Message}");
             return -1;
         }
     }

@@ -6,6 +6,10 @@ WasmAppHost is used when `dotnet run` executes for projects targeting wasm.
 
 - **--host** | **-h**: A host configuration name.
 - **--runtime-config** | **-r**: A path for the runtimeconfig.json to use.
+- **--extra-host-arg**: An additional argument to pass to the selected host. May be specified multiple times.
+- **--no-silent**: Print host process output.
+- **--use-staticwebassets**: Serve the application's static web assets.
+- **--apply-cop-headers**: Apply COOP/COEP headers required by multi-threaded browser applications.
 
 ## Runtime config
 
