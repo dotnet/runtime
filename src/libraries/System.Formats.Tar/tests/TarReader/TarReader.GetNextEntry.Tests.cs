@@ -146,8 +146,10 @@ namespace System.Formats.Tar.Tests
         [InlineData("14 key=value\n", true)]
         [InlineData("12 key=value\n", false)]
         [InlineData("12 key=value\n", true)]
-        [InlineData("13 key=value", false)]
-        [InlineData("13 key=value", true)]
+        [InlineData("12 key=value", false)]
+        [InlineData("12 key=value", true)]
+        [InlineData("13 key=va\nlue", false)]
+        [InlineData("13 key=va\nlue", true)]
         [InlineData("9 broken\n6 a=b\n", false)]
         [InlineData("9 broken\n6 a=b\n", true)]
         [InlineData("key=value\n", false)]
@@ -159,6 +161,8 @@ namespace System.Formats.Tar.Tests
             WriteRawTarHeader(archive, "PaxHeader", 0, 0, 0, data.Length, 0, 'x', "");
             archive.Write(data);
             PadToTarBlockBoundary(archive);
+            WriteRawTarHeader(archive, "file.txt", 0, 0, 0, 0, 0, '0', "");
+            archive.Write(new byte[1024]);
             archive.Position = 0;
 
             await using TarReaderHolder readerHolder = CreateTarReader(archive, async, leaveOpen: false);
