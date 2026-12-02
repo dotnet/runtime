@@ -467,7 +467,7 @@ namespace System.IO.Compression.Tests
             const ushort DataDescriptorBitFlag = 0x0008;
 
             ushort generalPurposeBitFlags = BinaryPrimitives.ReadUInt16LittleEndian(
-                memoryStream.ToArray().AsSpan(LocalHeaderGeneralPurposeBitFlagsOffset));
+                ReadAt(memoryStream, LocalHeaderGeneralPurposeBitFlagsOffset, sizeof(ushort)));
             Assert.True((generalPurposeBitFlags & DataDescriptorBitFlag) != 0);
         }
 
@@ -478,14 +478,22 @@ namespace System.IO.Compression.Tests
             const int ExtraFieldLengthOffset = 28;
             const int LocalHeaderFixedSize = 30;
 
-            ReadOnlySpan<byte> header = memoryStream.ToArray();
+            ReadOnlySpan<byte> header = ReadAt(memoryStream, 0, LocalHeaderFixedSize);
             ushort fileNameLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(FileNameLengthOffset));
             ushort extraFieldLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(ExtraFieldLengthOffset));
             ushort compressionMethod = GetActualCompressionMethod(
                 BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(CompressionMethodOffset)),
-                header.Slice(LocalHeaderFixedSize + fileNameLength, extraFieldLength));
+                ReadAt(memoryStream, LocalHeaderFixedSize + fileNameLength, extraFieldLength));
 
             Assert.Equal((ushort)ZipCompressionMethod.Stored, compressionMethod);
+        }
+
+        private static byte[] ReadAt(Stream stream, long offset, int count)
+        {
+            byte[] buffer = new byte[count];
+            stream.Position = offset;
+            stream.ReadExactly(buffer);
+            return buffer;
         }
 
         // For WinZip AES entries (method 99) the actual compression method is in the 0x9901 extra field.
@@ -520,48 +528,55 @@ namespace System.IO.Compression.Tests
         {
             const ushort DataDescriptorBitFlag = 0x0008;
             const uint DataDescriptorSignature = 0x08074B50;
+            const uint EndOfCentralDirectorySignature = 0x06054B50;
+            const int EndOfCentralDirectorySize = 22;
+            const int CentralHeaderFixedSize = 46;
+            const int LocalHeaderFixedSize = 30;
+            const int DataDescriptorSize = 16;
 
-            ReadOnlySpan<byte> archive = memoryStream.ToArray();
-            ReadOnlySpan<byte> endOfCentralDirectorySignature = [0x50, 0x4B, 0x05, 0x06];
-            int endOfCentralDirectory = archive.LastIndexOf(endOfCentralDirectorySignature);
-            Assert.True(endOfCentralDirectory >= 0);
+            // The archives under test have no archive comment, so the EOCD record is at the very end.
+            ReadOnlySpan<byte> endOfCentralDirectory = ReadAt(memoryStream, memoryStream.Length - EndOfCentralDirectorySize, EndOfCentralDirectorySize);
+            Assert.Equal(EndOfCentralDirectorySignature, BinaryPrimitives.ReadUInt32LittleEndian(endOfCentralDirectory));
 
-            ushort entryCount = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(endOfCentralDirectory + 10));
-            int centralHeader = (int)BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(endOfCentralDirectory + 16));
+            ushort entryCount = BinaryPrimitives.ReadUInt16LittleEndian(endOfCentralDirectory.Slice(10));
+            long centralHeaderOffset = BinaryPrimitives.ReadUInt32LittleEndian(endOfCentralDirectory.Slice(16));
             byte[] expectedName = Encoding.UTF8.GetBytes(entryName);
 
             for (int i = 0; i < entryCount; i++)
             {
-                ushort centralNameLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(centralHeader + 28));
-                ushort centralExtraLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(centralHeader + 30));
-                ushort centralCommentLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(centralHeader + 32));
+                ReadOnlySpan<byte> centralHeader = ReadAt(memoryStream, centralHeaderOffset, CentralHeaderFixedSize);
+                ushort centralNameLength = BinaryPrimitives.ReadUInt16LittleEndian(centralHeader.Slice(28));
+                ushort centralExtraLength = BinaryPrimitives.ReadUInt16LittleEndian(centralHeader.Slice(30));
+                ushort centralCommentLength = BinaryPrimitives.ReadUInt16LittleEndian(centralHeader.Slice(32));
 
-                if (archive.Slice(centralHeader + 46, centralNameLength).SequenceEqual(expectedName))
+                if (ReadAt(memoryStream, centralHeaderOffset + CentralHeaderFixedSize, centralNameLength).AsSpan().SequenceEqual(expectedName))
                 {
                     ushort centralMethod = GetActualCompressionMethod(
-                        BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(centralHeader + 10)),
-                        archive.Slice(centralHeader + 46 + centralNameLength, centralExtraLength));
-                    uint centralCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(centralHeader + 20));
-                    int localHeader = (int)BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(centralHeader + 42));
+                        BinaryPrimitives.ReadUInt16LittleEndian(centralHeader.Slice(10)),
+                        ReadAt(memoryStream, centralHeaderOffset + CentralHeaderFixedSize + centralNameLength, centralExtraLength));
+                    uint centralCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(centralHeader.Slice(20));
+                    long localHeaderOffset = BinaryPrimitives.ReadUInt32LittleEndian(centralHeader.Slice(42));
 
-                    ushort localFlags = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(localHeader + 6));
-                    ushort localNameLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(localHeader + 26));
-                    ushort localExtraLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(localHeader + 28));
+                    ReadOnlySpan<byte> localHeader = ReadAt(memoryStream, localHeaderOffset, LocalHeaderFixedSize);
+                    ushort localFlags = BinaryPrimitives.ReadUInt16LittleEndian(localHeader.Slice(6));
+                    ushort localNameLength = BinaryPrimitives.ReadUInt16LittleEndian(localHeader.Slice(26));
+                    ushort localExtraLength = BinaryPrimitives.ReadUInt16LittleEndian(localHeader.Slice(28));
                     ushort localMethod = GetActualCompressionMethod(
-                        BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(localHeader + 8)),
-                        archive.Slice(localHeader + 30 + localNameLength, localExtraLength));
-                    uint localCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(localHeader + 18));
+                        BinaryPrimitives.ReadUInt16LittleEndian(localHeader.Slice(8)),
+                        ReadAt(memoryStream, localHeaderOffset + LocalHeaderFixedSize + localNameLength, localExtraLength));
+                    uint localCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(localHeader.Slice(18));
 
                     // ZipCrypto entries always use a data descriptor, so the local header sizes are zero
                     // and the actual sizes follow the encrypted data.
                     if ((localFlags & DataDescriptorBitFlag) != 0)
                     {
-                        int dataDescriptor = localHeader + 30 + localNameLength + localExtraLength + (int)centralCompressedSize;
-                        if (BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(dataDescriptor)) == DataDescriptorSignature)
+                        long dataDescriptorOffset = localHeaderOffset + LocalHeaderFixedSize + localNameLength + localExtraLength + centralCompressedSize;
+                        ReadOnlySpan<byte> dataDescriptor = ReadAt(memoryStream, dataDescriptorOffset, DataDescriptorSize);
+                        if (BinaryPrimitives.ReadUInt32LittleEndian(dataDescriptor) == DataDescriptorSignature)
                         {
-                            dataDescriptor += 4;
+                            dataDescriptor = dataDescriptor.Slice(4);
                         }
-                        localCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(dataDescriptor + 4));
+                        localCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(dataDescriptor.Slice(4));
                     }
 
                     Assert.Equal((ushort)ZipCompressionMethod.Stored, centralMethod);
@@ -572,7 +587,7 @@ namespace System.IO.Compression.Tests
                     return;
                 }
 
-                centralHeader += 46 + centralNameLength + centralExtraLength + centralCommentLength;
+                centralHeaderOffset += CentralHeaderFixedSize + centralNameLength + centralExtraLength + centralCommentLength;
             }
 
             Assert.Fail($"Entry '{entryName}' not found in central directory.");
