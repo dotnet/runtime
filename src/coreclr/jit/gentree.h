@@ -4062,8 +4062,8 @@ struct GenTreeStoreLclVars : public GenTreeUnOp
 {
     struct Destination
     {
-        unsigned       LclNum;
-        unsigned       Offset;
+        unsigned       LclNum = BAD_VAR_NUM;
+        unsigned       Offset = 0;
         unsigned       SsaNum = SsaConfig::RESERVED_SSA_NUM;
         GenTreeFlags   Flags  = GTF_VAR_DEF;
         regNumberSmall RegNum = REG_NA;
