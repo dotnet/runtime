@@ -120,7 +120,7 @@ namespace System.IO.Compression.Tests
             await DisposeZipArchive(async, archive);
 
             AssertFirstLocalHeaderHasDataDescriptor(memoryStream);
-            AssertFirstLocalHeaderUsesStoredCompression(memoryStream.ToArray());
+            AssertFirstLocalHeaderUsesStoredCompression(memoryStream);
 
             memoryStream.Position = 0;
             using (ZipArchive readArchive = await CreateZipArchive(async, memoryStream, ZipArchiveMode.Read))
@@ -134,30 +134,60 @@ namespace System.IO.Compression.Tests
             }
         }
 
+        public static IEnumerable<object[]> EncryptionMethodAsyncAndRewriteTestData()
+        {
+            foreach (object[] data in EncryptionMethodAndBoolTestData())
+            {
+                yield return [data[0], data[1], false];
+                yield return [data[0], data[1], true];
+            }
+        }
+
         [Theory]
-        [MemberData(nameof(EncryptionMethodAndBoolTestData))]
+        [MemberData(nameof(EncryptionMethodAsyncAndRewriteTestData))]
         [SkipOnPlatform(TestPlatforms.Browser, "WinZip AES encryption is not supported on Browser")]
-        public async Task Encryption_EmptyEntry_CompressedLevel_UsesStoredCompressionMethod(ZipEncryptionMethod encryptionMethod, bool async)
+        public async Task UpdateMode_ByteEmptyEncryptedEntry_PreservesHeaders(ZipEncryptionMethod encryptionMethod, bool async, bool rewriteArchive)
         {
             using var memoryStream = new MemoryStream();
-            string entryName = "empty.txt";
+            string precedingEntryName = "preceding.txt";
+            string emptyEntryName = "empty.txt";
             string password = "PLACEHOLDER";
+            long expectedCompressedSize = GetEmptyEncryptedPayloadSize(encryptionMethod);
 
-            ZipArchive archive = await CreateZipArchive(async, memoryStream, ZipArchiveMode.Create, leaveOpen: true);
-            ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal, password, encryptionMethod);
-            Stream entryStream = await OpenEntryStream(async, entry);
-            await DisposeStream(async, entryStream);
-            await DisposeZipArchive(async, archive);
+            ZipArchive createArchive = await CreateZipArchive(async, memoryStream, ZipArchiveMode.Create, leaveOpen: true);
+            Stream precedingStream = await OpenEntryStream(async, createArchive.CreateEntry(precedingEntryName));
+            precedingStream.Write("Original content"u8);
+            await DisposeStream(async, precedingStream);
+            Stream emptyStream = await OpenEntryStream(async, createArchive.CreateEntry(emptyEntryName, CompressionLevel.Optimal, password, encryptionMethod));
+            await DisposeStream(async, emptyStream);
+            await DisposeZipArchive(async, createArchive);
 
-            AssertFirstLocalHeaderUsesStoredCompression(memoryStream.ToArray());
+            AssertEntryHeadersConsistent(memoryStream, emptyEntryName, expectedCompressedSize);
+
+            memoryStream.Position = 0;
+            ZipArchive updateArchive = await CreateZipArchive(async, memoryStream, ZipArchiveMode.Update, leaveOpen: true);
+            if (rewriteArchive)
+            {
+                // Growing the preceding entry shifts the empty entry, forcing its local header and data to be rewritten.
+                Stream stream = await OpenEntryStream(async, updateArchive.GetEntry(precedingEntryName));
+                stream.SetLength(0);
+                stream.Write("Updated content that is longer than the original."u8);
+                await DisposeStream(async, stream);
+            }
+            Assert.NotNull(updateArchive.GetEntry(emptyEntryName));
+            await DisposeZipArchive(async, updateArchive);
+
+            AssertEntryHeadersConsistent(memoryStream, emptyEntryName, expectedCompressedSize);
 
             memoryStream.Position = 0;
             using (ZipArchive readArchive = await CreateZipArchive(async, memoryStream, ZipArchiveMode.Read))
             {
-                ZipArchiveEntry readEntry = readArchive.GetEntry(entryName);
+                ZipArchiveEntry readEntry = readArchive.GetEntry(emptyEntryName);
                 Assert.NotNull(readEntry);
+                Assert.True(readEntry.IsEncrypted);
                 Assert.Equal(encryptionMethod, readEntry.EncryptionMethod);
                 Assert.Equal(ZipCompressionMethod.Stored, readEntry.CompressionMethod);
+                Assert.Equal(0, readEntry.Length);
                 await AssertEntryTextEquals(readEntry, "", password, async);
             }
         }
@@ -441,42 +471,122 @@ namespace System.IO.Compression.Tests
             Assert.True((generalPurposeBitFlags & DataDescriptorBitFlag) != 0);
         }
 
-        // For WinZip AES entries (method 99) the actual compression method is in the 0x9901 extra field.
-        private static void AssertFirstLocalHeaderUsesStoredCompression(byte[] archiveBytes)
+        private static void AssertFirstLocalHeaderUsesStoredCompression(MemoryStream memoryStream)
         {
             const int CompressionMethodOffset = 8;
             const int FileNameLengthOffset = 26;
             const int ExtraFieldLengthOffset = 28;
             const int LocalHeaderFixedSize = 30;
+
+            ReadOnlySpan<byte> header = memoryStream.ToArray();
+            ushort fileNameLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(FileNameLengthOffset));
+            ushort extraFieldLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(ExtraFieldLengthOffset));
+            ushort compressionMethod = GetActualCompressionMethod(
+                BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(CompressionMethodOffset)),
+                header.Slice(LocalHeaderFixedSize + fileNameLength, extraFieldLength));
+
+            Assert.Equal((ushort)ZipCompressionMethod.Stored, compressionMethod);
+        }
+
+        // For WinZip AES entries (method 99) the actual compression method is in the 0x9901 extra field.
+        private static ushort GetActualCompressionMethod(ushort headerCompressionMethod, ReadOnlySpan<byte> extraFields)
+        {
             const ushort WinZipAesMethod = 99;
             const ushort WinZipAesExtraFieldId = 0x9901;
             const int AesExtraFieldCompressionMethodOffset = 9;
 
-            ReadOnlySpan<byte> header = archiveBytes;
-            ushort compressionMethod = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(CompressionMethodOffset));
-
-            if (compressionMethod == WinZipAesMethod)
+            if (headerCompressionMethod != WinZipAesMethod)
             {
-                ushort fileNameLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(FileNameLengthOffset));
-                ushort extraFieldLength = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(ExtraFieldLengthOffset));
-                ReadOnlySpan<byte> extraFields = header.Slice(LocalHeaderFixedSize + fileNameLength, extraFieldLength);
-
-                compressionMethod = ushort.MaxValue;
-                while (extraFields.Length >= 4)
-                {
-                    ushort id = BinaryPrimitives.ReadUInt16LittleEndian(extraFields);
-                    ushort size = BinaryPrimitives.ReadUInt16LittleEndian(extraFields.Slice(2));
-                    if (id == WinZipAesExtraFieldId)
-                    {
-                        compressionMethod = BinaryPrimitives.ReadUInt16LittleEndian(extraFields.Slice(AesExtraFieldCompressionMethodOffset));
-                        break;
-                    }
-                    extraFields = extraFields.Slice(4 + size);
-                }
+                return headerCompressionMethod;
             }
 
-            Assert.Equal((ushort)ZipCompressionMethod.Stored, compressionMethod);
+            while (extraFields.Length >= 4)
+            {
+                ushort id = BinaryPrimitives.ReadUInt16LittleEndian(extraFields);
+                ushort size = BinaryPrimitives.ReadUInt16LittleEndian(extraFields.Slice(2));
+                if (id == WinZipAesExtraFieldId)
+                {
+                    return BinaryPrimitives.ReadUInt16LittleEndian(extraFields.Slice(AesExtraFieldCompressionMethodOffset));
+                }
+                extraFields = extraFields.Slice(4 + size);
+            }
+
+            return ushort.MaxValue;
         }
+
+        // Verifies that the local header, central directory header and (if present) data descriptor
+        // of the given entry agree on compression method and compressed size.
+        private static void AssertEntryHeadersConsistent(MemoryStream memoryStream, string entryName, long expectedCompressedSize)
+        {
+            const ushort DataDescriptorBitFlag = 0x0008;
+            const uint DataDescriptorSignature = 0x08074B50;
+
+            ReadOnlySpan<byte> archive = memoryStream.ToArray();
+            ReadOnlySpan<byte> endOfCentralDirectorySignature = [0x50, 0x4B, 0x05, 0x06];
+            int endOfCentralDirectory = archive.LastIndexOf(endOfCentralDirectorySignature);
+            Assert.True(endOfCentralDirectory >= 0);
+
+            ushort entryCount = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(endOfCentralDirectory + 10));
+            int centralHeader = (int)BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(endOfCentralDirectory + 16));
+            byte[] expectedName = Encoding.UTF8.GetBytes(entryName);
+
+            for (int i = 0; i < entryCount; i++)
+            {
+                ushort centralNameLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(centralHeader + 28));
+                ushort centralExtraLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(centralHeader + 30));
+                ushort centralCommentLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(centralHeader + 32));
+
+                if (archive.Slice(centralHeader + 46, centralNameLength).SequenceEqual(expectedName))
+                {
+                    ushort centralMethod = GetActualCompressionMethod(
+                        BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(centralHeader + 10)),
+                        archive.Slice(centralHeader + 46 + centralNameLength, centralExtraLength));
+                    uint centralCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(centralHeader + 20));
+                    int localHeader = (int)BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(centralHeader + 42));
+
+                    ushort localFlags = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(localHeader + 6));
+                    ushort localNameLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(localHeader + 26));
+                    ushort localExtraLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(localHeader + 28));
+                    ushort localMethod = GetActualCompressionMethod(
+                        BinaryPrimitives.ReadUInt16LittleEndian(archive.Slice(localHeader + 8)),
+                        archive.Slice(localHeader + 30 + localNameLength, localExtraLength));
+                    uint localCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(localHeader + 18));
+
+                    // ZipCrypto entries always use a data descriptor, so the local header sizes are zero
+                    // and the actual sizes follow the encrypted data.
+                    if ((localFlags & DataDescriptorBitFlag) != 0)
+                    {
+                        int dataDescriptor = localHeader + 30 + localNameLength + localExtraLength + (int)centralCompressedSize;
+                        if (BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(dataDescriptor)) == DataDescriptorSignature)
+                        {
+                            dataDescriptor += 4;
+                        }
+                        localCompressedSize = BinaryPrimitives.ReadUInt32LittleEndian(archive.Slice(dataDescriptor + 4));
+                    }
+
+                    Assert.Equal((ushort)ZipCompressionMethod.Stored, centralMethod);
+                    Assert.Equal(centralMethod, localMethod);
+                    Assert.Equal(expectedCompressedSize, centralCompressedSize);
+                    Assert.Equal(centralCompressedSize, localCompressedSize);
+
+                    return;
+                }
+
+                centralHeader += 46 + centralNameLength + centralExtraLength + centralCommentLength;
+            }
+
+            Assert.Fail($"Entry '{entryName}' not found in central directory.");
+        }
+
+        // An empty encrypted payload still carries the encryption header (ZipCrypto) or salt, password verifier and MAC (AES).
+        private static long GetEmptyEncryptedPayloadSize(ZipEncryptionMethod encryptionMethod) => encryptionMethod switch
+        {
+            ZipEncryptionMethod.ZipCrypto => 12,
+            ZipEncryptionMethod.Aes128 => 8 + 2 + 10,
+            ZipEncryptionMethod.Aes192 => 12 + 2 + 10,
+            ZipEncryptionMethod.Aes256 => 16 + 2 + 10,
+            _ => throw new ArgumentOutOfRangeException(nameof(encryptionMethod)),
+        };
 
         private async Task CreateArchiveWithEntries(string archivePath, (string Name, string Content, string? Password, ZipEncryptionMethod? Encryption)[] entries, bool async)
         {
@@ -813,7 +923,10 @@ namespace System.IO.Compression.Tests
             await DisposeZipArchive(async, updateArchive);
 
             // Verify entry is now empty
-            AssertFirstLocalHeaderUsesStoredCompression(File.ReadAllBytes(archivePath));
+            using (var archiveContents = new MemoryStream(File.ReadAllBytes(archivePath)))
+            {
+                AssertFirstLocalHeaderUsesStoredCompression(archiveContents);
+            }
             using (ZipArchive archive = await CallZipFileOpenRead(async, archivePath))
             {
                 ZipArchiveEntry entry = archive.GetEntry(entryName);
