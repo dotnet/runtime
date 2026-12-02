@@ -6926,11 +6926,22 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (compIsForInlining())
                 {
+                    if (lclNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     op1 = impInlineFetchArg(impInlineInfo->inlArgInfo[lclNum], impInlineInfo->lclVarInfo[lclNum]);
                     noway_assert(op1->OperIs(GT_LCL_VAR));
                     lclNum = op1->AsLclVar()->GetLclNum();
 
                     goto VAR_ST_VALID;
+                }
+
+                if (lclNum >= info.compILargsCount)
+                {
+                    BADCODE("Bad IL");
                 }
 
                 lclNum = compMapILargNum(lclNum); // account for possible hidden param
@@ -6969,6 +6980,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             LOC_ST:
                 if (compIsForInlining())
                 {
+                    if (lclNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     lclTyp = impInlineInfo->lclVarInfo[lclNum + impInlineInfo->argCnt].lclTypeInfo;
 
                     /* Have we allocated a temp for this local? */
@@ -7140,6 +7157,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (compIsForInlining())
                 {
+                    if (lclNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     // Get the local type
                     lclTyp = impInlineInfo->lclVarInfo[lclNum + impInlineInfo->argCnt].lclTypeInfo;
 
@@ -7165,13 +7188,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             LDARGA:
                 JITDUMP(" %u", lclNum);
 
-                if (lclNum >= info.compILargsCount)
-                {
-                    BADCODE("Bad IL");
-                }
-
                 if (compIsForInlining())
                 {
+                    if (lclNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     // In IL, LDARGA(_S) is used to load the byref managed pointer of struct argument,
                     // followed by a ldfld to load the field.
 
@@ -7184,6 +7208,11 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                     op1 = gtNewLclAddrNode(op1->AsLclVar()->GetLclNum(), 0, TYP_BYREF);
                     goto _PUSH_ADRVAR;
+                }
+
+                if (lclNum >= info.compILargsCount)
+                {
+                    BADCODE("Bad IL");
                 }
 
                 lclNum = compMapILargNum(lclNum); // account for possible hidden param
@@ -11531,7 +11560,7 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
 {
     if (compIsForInlining())
     {
-        if (ilArgNum >= info.compArgsCount)
+        if (ilArgNum >= impInlineInfo->argCnt)
         {
             compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
             return;
@@ -11553,7 +11582,7 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
     }
     else
     {
-        if (ilArgNum >= info.compArgsCount)
+        if (ilArgNum >= info.compILargsCount)
         {
             BADCODE("Bad IL");
         }
@@ -14571,6 +14600,8 @@ void Compiler::impInlineInitVars(InlineInfo* pInlineInfo)
 unsigned Compiler::impInlineFetchLocal(unsigned lclNum DEBUGARG(const char* reason))
 {
     assert(compIsForInlining());
+    assert(lclNum < info.compMethodInfo->locals.numArgs);
+    assert(lclNum < MAX_INL_LCLS);
 
     unsigned tmpNum = impInlineInfo->lclTmpNum[lclNum];
 
