@@ -2449,7 +2449,6 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
 
                 if (baseType == TYP_ULONG && m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2))
                 {
-                    isRMW = false;
 
                     SingleTypeRegSet apxAwareRegCandidates =
                         ForceLowGprForApxIfNeeded(op2, RBM_NONE, canHWIntrinsicUseApxRegs);
