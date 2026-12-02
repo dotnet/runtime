@@ -2753,6 +2753,42 @@ internal static class ReflectionTest
             Assert.Equal<object>("value", ReadFirst<object>(new string[] { "value" }));
             Assert.True(IsObjectList(new string[1]));
             Assert.True(!IsObjectList(new int[1]));
+
+            CheckNonGenericArrayInterfaces(new ArrayElement[1, 1]);
+            CheckNonGenericArrayInterfaces(MakePointerArray());
+
+            TestRuntimeCreatedArray();
+        }
+
+        private static unsafe object MakePointerArray() => new int*[1];
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CheckNonGenericArrayInterfaces(object array)
+        {
+            Type[] interfaces = array.GetType().GetInterfaces();
+            Assert.True(Array.IndexOf(interfaces, typeof(System.Collections.IList)) >= 0);
+            foreach (Type intface in interfaces)
+                Assert.True(!intface.IsGenericType);
+
+            Assert.Equal(1, ((System.Collections.IList)array).Count);
+        }
+
+        class RuntimeCreatedArrayElement { }
+
+        public static object MakeArray<T>() => new T[1];
+
+        private static void TestRuntimeCreatedArray()
+        {
+            MethodInfo mi = typeof(TestInterfaceLists).GetMethod(nameof(MakeArray)).MakeGenericMethod(GetElementType());
+            object array = mi.Invoke(null, Array.Empty<object>());
+
+            Assert.Equal(1, ((IList<object>)array).Count);
+            Assert.True(array is System.Collections.IList);
+
+            Type listType = array.GetType().GetInterfacesWithSameMetadataDefinitionAs(typeof(IList<>))[0];
+            Assert.Same(GetElementType(), listType.GenericTypeArguments[0]);
+
+            static Type GetElementType() => typeof(RuntimeCreatedArrayElement);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

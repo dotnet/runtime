@@ -48,7 +48,7 @@ namespace ILCompiler.DependencyAnalysis
     ///                 |
     /// X * [Ptr Size]  | VTable entries (optional)
     ///                 |
-    /// Y * [Ptr Size]  | Pointers to interface map data structures (optional)
+    /// Y * [Ptr Size]  | Pointers to interface map data structures (optional, omitted for arrays which share a single interface map)
     ///                 |
     /// [Relative ptr]  | Pointer to containing TypeManager indirection cell
     ///                 |
@@ -339,13 +339,14 @@ namespace ILCompiler.DependencyAnalysis
             {
                 factory.MetadataManager.GetConditionalDependenciesDueToEETypePresence(sink, factory, _type, allocated: EmitVirtualSlots);
 
-                if (!_type.IsCanonicalSubtype(CanonicalFormKind.Any))
+                if (!_type.IsCanonicalSubtype(CanonicalFormKind.Any) && !_type.IsArray)
                 {
+                    // Array interfaces are emitted as part of the interface map shared by all arrays.
                     foreach (DefType iface in _type.RuntimeInterfaces)
                     {
                         var ifaceDefinition = (DefType)iface.GetTypeDefinition();
                         sink.Add(new CombinedDependencyListEntry(
-                            GetInterfaceMapEntryTypeNode(factory, iface, CanUseArrayInterfaceDefinition(factory, iface)),
+                            GetInterfaceTypeNode(factory, iface),
                             factory.InterfaceUse(ifaceDefinition),
                             "Interface definition was visible"));
                     }
@@ -735,6 +736,11 @@ namespace ILCompiler.DependencyAnalysis
 
             // Update slot count
             int numberOfInterfaceSlots = interfaceSlotCounter.CountSlots(ref /* readonly */ objData);
+            if (_type.IsArray && !relocsOnly)
+            {
+                Debug.Assert(numberOfInterfaceSlots == 0);
+                numberOfInterfaceSlots = factory.ArrayInterfaceMap.GetInterfaceCount(factory, _type);
+            }
             objData.EmitShort(interfaceCountReservation, checked((short)numberOfInterfaceSlots));
 
             OutputTypeManagerIndirection(factory, ref objData);
@@ -1030,35 +1036,14 @@ namespace ILCompiler.DependencyAnalysis
             return factory.NecessaryTypeSymbol(interfaceType.NormalizeInstantiation());
         }
 
-        private bool CanUseArrayInterfaceDefinition(NodeFactory factory, DefType interfaceType)
-        {
-            if (!_type.IsSzArray || !factory.CompilationModuleGroup.IsSingleFileCompilation ||
-                !factory.TypeSystemContext.IsGenericArrayInterfaceType(interfaceType) ||
-                interfaceType.Instantiation[0] != ((ArrayType)_type).ElementType ||
-                factory.MetadataManager.IsReflectionBlocked(_type))
-            {
-                return false;
-            }
-
-            // Dispatch thunks for default implementations and static virtuals can use the
-            // interface map entry as a generic context. Those entries must be instantiated.
-            foreach (MethodDesc method in interfaceType.GetTypeDefinition().GetAllVirtualMethods())
-            {
-                if (!method.IsAbstract || method.Signature.IsStatic || method.HasInstantiation)
-                    return false;
-            }
-
-            return true;
-        }
-
-        private IEETypeNode GetInterfaceMapEntryTypeNode(NodeFactory factory, DefType interfaceType, bool useDefinition)
-        {
-            // The runtime supplies the type argument from the array's element type.
-            return useDefinition ? factory.MetadataTypeSymbol(interfaceType.GetTypeDefinition()) : GetInterfaceTypeNode(factory, interfaceType);
-        }
-
         private void OutputInterfaceMap(NodeFactory factory, ref ObjectDataBuilder objData)
         {
+            if (_type.IsArray)
+            {
+                // Arrays use the interface map shared by all arrays
+                return;
+            }
+
             if (_type.IsCanonicalSubtype(CanonicalFormKind.Any))
             {
                 // Canonical types (type loader templates) do not generate an interface list - we build
@@ -1075,14 +1060,9 @@ namespace ILCompiler.DependencyAnalysis
             }
             else
             {
-                foreach (DefType itf in _type.RuntimeInterfaces)
+                foreach (var itf in _type.RuntimeInterfaces)
                 {
-                    bool useDefinition = CanUseArrayInterfaceDefinition(factory, itf);
-                    // A shared definition can be marked even if its slot was trimmed from the dispatch map.
-                    if (useDefinition && !factory.InterfaceUse(itf.GetTypeDefinition()).Marked)
-                        continue;
-
-                    IEETypeNode interfaceTypeNode = GetInterfaceMapEntryTypeNode(factory, itf, useDefinition);
+                    IEETypeNode interfaceTypeNode = GetInterfaceTypeNode(factory, itf);
 
                     // Only emit interfaces that were not optimized away.
                     if (interfaceTypeNode.Marked)
