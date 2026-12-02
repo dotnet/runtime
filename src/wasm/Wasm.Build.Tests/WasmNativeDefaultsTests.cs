@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 namespace Wasm.Build.Tests
 {
     // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-    [TestCategory("native"), TestCategory("mono")]
+    [TestCategory("native"), TestCategory("coreclr-excluded")]
     public class WasmNativeDefaultsTests : WasmTemplateTestsBase
     {
         private static Regex s_regex = new("\\*\\* WasmBuildNative:.*");

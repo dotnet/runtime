@@ -124,7 +124,7 @@ Managed JSON parsing remains the consumer's responsibility.
 
 ## How to add tests
 
-Blazor specific tests should be located in `Blazor` directory. New test classes are picked up automatically - the per-class Helix work item list is generated from the built test assembly, so there is no list to update. Tests run against CoreCLR, so no runtime category is needed for new tests. The remaining `[TestCategory("mono")]` tests are retained only for tracked CoreCLR coverage gaps or cases that still need individual disposition. If you are adding a new test to an existing class, make sure it does not prolong the execution time significantly. Tests run on parallel on CI and having one class running much longer than the average prolongs the total execution time.
+Blazor specific tests should be located in `Blazor` directory. New test classes are picked up automatically - the per-class Helix work item list is generated from the built test assembly, so there is no list to update. Tests run against CoreCLR, so no runtime category is needed for new tests. The remaining `[TestCategory("coreclr-excluded")]` tests are retained only for tracked CoreCLR coverage gaps or cases that still need individual disposition. If you are adding a new test to an existing class, make sure it does not prolong the execution time significantly. Tests run on parallel on CI and having one class running much longer than the average prolongs the total execution time.
 
 Use native relinking or ReadyToRun for CoreCLR precompiled-mode coverage. Incremental rebuild assertions must track CoreCLR's portable call-helper sources and objects.
 

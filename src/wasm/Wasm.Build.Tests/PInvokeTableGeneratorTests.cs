@@ -228,7 +228,7 @@ namespace Wasm.Build.Tests
         // DisableRuntimeMarshalling attribute the generator honours is the one on the assembly
         // declaring the callback, not the struct.
         // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-        [Theory, TestCategory("mono")]
+        [Theory, TestCategory("coreclr-excluded")]
         [MemberData(nameof(SeparateAssemblyWithDisableMarshallingAttributeTestData), parameters: Configuration.Debug)]
         [MemberData(nameof(SeparateAssemblyWithDisableMarshallingAttributeTestData), parameters: Configuration.Release)]
         public Task UnmanagedStructsAreConsideredBlittableFromDifferentAssembly_WithAutoLayout

@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 namespace Wasm.Build.Tests.Blazor;
 
 // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-[TestCategory("native"), TestCategory("mono")]
+[TestCategory("native"), TestCategory("coreclr-excluded")]
 public class NativeTests : BlazorWasmTestBase
 {
     public NativeTests(ITestOutputHelper output, SharedBuildPerTestClassFixture buildContext)

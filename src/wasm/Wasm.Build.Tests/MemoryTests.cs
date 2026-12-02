@@ -27,7 +27,7 @@ public class MemoryTests : WasmTemplateTestsBase
 
     // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
     // TODO-WASM: https://github.com/dotnet/runtime/issues/132555
-    [Fact, TestCategory("mono")]
+    [Fact, TestCategory("coreclr-excluded")]
     public async Task AllocateLargeHeapThenRepeatedlyInterop()
     {
         Configuration config = Configuration.Release;

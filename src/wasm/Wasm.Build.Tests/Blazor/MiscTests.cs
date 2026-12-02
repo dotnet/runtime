@@ -32,7 +32,7 @@ public class MiscTests : BlazorWasmTestBase
     [InlineData(Configuration.Release, false)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/103566")]
     // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-    [TestCategory("native"), TestCategory("mono")]
+    [TestCategory("native"), TestCategory("coreclr-excluded")]
     public void NativeBuild_WithDeployOnBuild_UsedByVS(Configuration config, bool nativeRelink)
     {
         string extraProperties = config == Configuration.Debug
@@ -61,7 +61,7 @@ public class MiscTests : BlazorWasmTestBase
     [Theory]
     [InlineData(Configuration.Release)]
     // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-    [TestCategory("native"), TestCategory("mono")]
+    [TestCategory("native"), TestCategory("coreclr-excluded")]
     public void DefaultTemplate_AOT_InProjectFile(Configuration config)
     {
         string extraProperties = config == Configuration.Debug

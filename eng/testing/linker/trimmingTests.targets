@@ -104,7 +104,6 @@
                                                  .Replace('{RuntimeHostConfigurationOptions}', '$(_runtimeHostConfigurationOptionsString)')
                                                  .Replace('{AdditionalProjectReferences}', '$(_additionalProjectReferencesString)')
                                                  .Replace('{RepositoryEngineeringDir}', '$(RepositoryEngineeringDir)')
-                                                 .Replace('{MonoProjectRoot}', '$(MonoProjectRoot)')
                                                  .Replace('{BrowserProjectRoot}', '$(BrowserProjectRoot)')
                                                  .Replace('{WasmProjectRoot}', '$(WasmProjectRoot)')
                                                  .Replace('{WasiProjectRoot}', '$(WasiProjectRoot)')

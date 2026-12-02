@@ -38,7 +38,7 @@ namespace Wasm.Build.NativeRebuild.Tests
 
         [Fact]
         // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-        [TestCategory("mono")]
+        [TestCategory("coreclr-excluded")]
         public void NativeRelinkFailsWithInvariant()
         {
             Configuration config = Configuration.Release;

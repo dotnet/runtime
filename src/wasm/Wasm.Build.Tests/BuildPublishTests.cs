@@ -42,7 +42,7 @@ namespace Wasm.Build.Tests
         [Theory]
         [BuildAndRun(config: Configuration.Release, aot: true)]
         // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-        [TestCategory("native"), TestCategory("mono")]
+        [TestCategory("native"), TestCategory("coreclr-excluded")]
         public async Task BuildThenPublishWithAOT(Configuration config, bool aot)
         {
             ProjectInfo info = CopyTestAsset(config, aot, TestAsset.WasmBasicTestApp, "build_publish");

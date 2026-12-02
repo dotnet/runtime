@@ -17,7 +17,7 @@ using Xunit.Sdk;
 namespace Wasm.Build.Tests
 {
     // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-    [TestCategory("native"), TestCategory("mono")]
+    [TestCategory("native"), TestCategory("coreclr-excluded")]
     public class WorkloadTests : WasmTemplateTestsBase
     {
         public WorkloadTests(ITestOutputHelper output, SharedBuildPerTestClassFixture buildContext)

@@ -75,7 +75,7 @@ public class LazyLoadingTests : WasmTemplateTestsBase
 
     [Fact]
     // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-    [TestCategory("native"), TestCategory("mono")]
+    [TestCategory("native"), TestCategory("coreclr-excluded")]
     public async Task LoadLazyAssemblyWithAOT()
     {
         // Regression coverage for https://github.com/dotnet/runtime/issues/125794:

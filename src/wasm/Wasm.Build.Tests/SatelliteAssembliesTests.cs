@@ -104,7 +104,7 @@ namespace Wasm.Build.Tests
         [Theory]
         [BuildAndRun(aot: true, config: Configuration.Release)]
         // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-        [TestCategory("native"), TestCategory("mono")]
+        [TestCategory("native"), TestCategory("coreclr-excluded")]
         public void CheckThatSatelliteAssembliesAreNotAOTed(Configuration config, bool aot)
         {
             string extraProperties = $@"<EmccCompileOptimizationFlag>-O1</EmccCompileOptimizationFlag>

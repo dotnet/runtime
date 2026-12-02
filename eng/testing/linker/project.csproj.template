@@ -31,7 +31,6 @@
     <UseNativeAotForComponents Condition="'$(PublishAot)' == 'true'">true</UseNativeAotForComponents>
 
     <!-- wasm specific -->
-    <MonoProjectRoot>{MonoProjectRoot}</MonoProjectRoot>
     <BrowserProjectRoot>{BrowserProjectRoot}</BrowserProjectRoot>
     <WasmProjectRoot>{WasmProjectRoot}</WasmProjectRoot>
     <WasiProjectRoot>{WasiProjectRoot}</WasiProjectRoot>

@@ -19,13 +19,13 @@ namespace Wasm.Build.Templates.Tests
         {
         }
 
-        // Excluded on CoreCLR via the `category=mono` trait filter: WasmAllowUndefinedSymbols=false
+        // Excluded on CoreCLR via the `category=coreclr-excluded` trait filter: WasmAllowUndefinedSymbols=false
         // is not honored on the CoreCLR native-build path. See https://github.com/dotnet/runtime/pull/127073.
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
         // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-        [TestCategory("mono")]
+        [TestCategory("coreclr-excluded")]
         public void BuildWithUndefinedNativeSymbol(bool allowUndefined)
         {
             Configuration config = Configuration.Release;

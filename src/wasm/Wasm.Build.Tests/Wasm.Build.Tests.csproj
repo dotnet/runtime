@@ -145,7 +145,7 @@
       <_XUnitTraitArg Condition="'$(WasmFingerprintAssets)' == 'false'">$(_XUnitTraitArg) -trait category=no-fingerprinting</_XUnitTraitArg>
       <_XUnitTraitArg Condition="'$(WasmBundlerFriendlyBootConfig)' == 'true'">$(_XUnitTraitArg) -trait category=bundler-friendly</_XUnitTraitArg>
       <_XUnitTraitArg Condition="'$(WasmRunWasmOpt)' == 'true'">$(_XUnitTraitArg) -trait category=wasm-opt</_XUnitTraitArg>
-      <_XUnitTraitArg>$(_XUnitTraitArg) -notrait category=mono</_XUnitTraitArg>
+      <_XUnitTraitArg>$(_XUnitTraitArg) -notrait category=coreclr-excluded</_XUnitTraitArg>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(ContinuousIntegrationBuild)' != 'true'">
@@ -277,7 +277,7 @@
         these categories would only produce a work item that runs nothing.
       -->
       <_HelixJobsListExcludedCategory Include="no-workload;IgnoreForCI;failing" />
-      <_HelixJobsListExcludedCategory Include="mono" />
+      <_HelixJobsListExcludedCategory Include="coreclr-excluded" />
     </ItemGroup>
 
     <GenerateXunitTestClassList Assembly="$(TargetPath)"

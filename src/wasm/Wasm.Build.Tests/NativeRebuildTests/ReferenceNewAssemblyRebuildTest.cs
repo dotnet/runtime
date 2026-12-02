@@ -15,7 +15,7 @@ using Xunit.Abstractions;
 namespace Wasm.Build.NativeRebuild.Tests
 {
     // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
-    [TestCategory("native"), TestCategory("mono")]
+    [TestCategory("native"), TestCategory("coreclr-excluded")]
     public class ReferenceNewAssemblyRebuildTest : NativeRebuildTestsBase
     {
         public ReferenceNewAssemblyRebuildTest(ITestOutputHelper output, SharedBuildPerTestClassFixture buildContext)
