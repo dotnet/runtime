@@ -302,10 +302,11 @@ namespace System.CommandLine
                 optimisticInstructionSetSupportBuilder.AddSupportedInstructionSet("aes");
                 optimisticInstructionSetSupportBuilder.AddSupportedInstructionSet("crc");
                 optimisticInstructionSetSupportBuilder.AddSupportedInstructionSet("dotprod");
-                optimisticInstructionSetSupportBuilder.AddSupportedInstructionSet("lse");
-                optimisticInstructionSetSupportBuilder.AddSupportedInstructionSet("rcpc");
-                // RCPC2 is intentionally excluded from the optimistic set since it is not universally available
-                // on supported ARM64 hardware yet, and many methods take an opportunistic dependency on it.
+                // LSE, RCPC and RCPC2 are intentionally excluded from the optimistic set. They are not available
+                // on ARMv8.0 cores (e.g. Cortex-A53/A57/A72/A73) that are still common in low-end devices, and
+                // many methods (Interlocked operations, volatile reads) take an opportunistic dependency on them.
+                // Such methods would be rejected and jitted on those devices, while the ARMv8.0 fallbacks
+                // (LL/SC loops, LDAR) have no measurable startup cost on hardware that supports these extensions.
                 optimisticInstructionSetSupportBuilder.AddSupportedInstructionSet("rdma");
                 optimisticInstructionSetSupportBuilder.AddSupportedInstructionSet("sha1");
                 optimisticInstructionSetSupportBuilder.AddSupportedInstructionSet("sha2");
