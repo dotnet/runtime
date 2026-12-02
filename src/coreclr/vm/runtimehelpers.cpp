@@ -69,6 +69,7 @@
 #include "nativeeventsource.h"
 #endif //FEATURE_PERFTRACING
 
+#include "asyncstackwalkerinternal.h"
 #include "tailcallhelp.h"
 #include "JitQCallHelpers.h"
 
@@ -161,6 +162,8 @@ static const Entry s_RuntimeHelpers[] =
 #ifdef FEATURE_INTERPRETER
     DllImportEntry(AsyncHelpers_ResumeInterpreterContinuation)
 #endif // FEATURE_INTERPRETER
+    DllImportEntry(AsyncStackWalker_CaptureAsyncCallstacks)
+    DllImportEntry(AsyncStackWalker_Initialize)
     DllImportEntry(Buffer_BulkMoveWithWriteBarrierInternal)
     DllImportEntry(CallFilterFunclet)
     DllImportEntry(ClrConfig_GetConfigBoolValue)

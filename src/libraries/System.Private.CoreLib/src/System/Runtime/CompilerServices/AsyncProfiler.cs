@@ -17,6 +17,12 @@ namespace System.Runtime.CompilerServices
 {
     internal static partial class AsyncProfiler
     {
+#if !RUNTIME_ASYNC_SUPPORTED
+        internal static void RequestAsyncCallstackSampling()
+        {
+        }
+#endif
+
         internal enum AsyncEventID : byte
         {
             // V2 (RuntimeAsync) events.
@@ -47,6 +53,8 @@ namespace System.Runtime.CompilerServices
             ResetAsyncContinuationWrapperIndex = 21,
             AsyncProfilerMetadata = 22,
             AsyncProfilerSyncClock = 23,
+            SampledRuntimeAsyncCallstack = 24,
+            SampledStateMachineAsyncCallstack = 25,
         }
 
         // Per-event manifest entry: schema version + payload length-prefix size.
@@ -96,6 +104,7 @@ namespace System.Runtime.CompilerServices
             public const EventManifestEntry.PayloadLengthFieldSize ResetAsyncContinuationWrapperIndexPayloadLengthFieldSize = EventManifestEntry.PayloadLengthFieldSize.NoPayload;
             public const EventManifestEntry.PayloadLengthFieldSize AsyncProfilerMetadataPayloadLengthFieldSize = EventManifestEntry.PayloadLengthFieldSize.UShort;
             public const EventManifestEntry.PayloadLengthFieldSize AsyncProfilerSyncClockPayloadLengthFieldSize = EventManifestEntry.PayloadLengthFieldSize.Byte;
+            public const EventManifestEntry.PayloadLengthFieldSize SampledAsyncCallstackPayloadLengthFieldSize = CallstackPayloadLengthFieldSize;
 
             public static readonly EventManifestEntry[] Entries = BuildEntries();
 
@@ -137,6 +146,8 @@ namespace System.Runtime.CompilerServices
                     new EventManifestEntry(AsyncEventID.ResetAsyncContinuationWrapperIndex, 1, ResetAsyncContinuationWrapperIndexPayloadLengthFieldSize),
                     new EventManifestEntry(AsyncEventID.AsyncProfilerMetadata, 1, AsyncProfilerMetadataPayloadLengthFieldSize),
                     new EventManifestEntry(AsyncEventID.AsyncProfilerSyncClock, 1, AsyncProfilerSyncClockPayloadLengthFieldSize),
+                    new EventManifestEntry(AsyncEventID.SampledRuntimeAsyncCallstack, 1, SampledAsyncCallstackPayloadLengthFieldSize),
+                    new EventManifestEntry(AsyncEventID.SampledStateMachineAsyncCallstack, 1, SampledAsyncCallstackPayloadLengthFieldSize),
                 ];
 
 #if DEBUG
@@ -220,13 +231,13 @@ namespace System.Runtime.CompilerServices
                 }
             }
 
-            public static void EmitAsyncProfilerMetadataIfNeeded(AsyncThreadContext context)
+            public static void EmitAsyncProfilerMetadataIfNeeded(AsyncThreadContext context, bool force = false)
             {
-                if (s_metadataRevision != Revision)
+                if (force || s_metadataRevision != Revision)
                 {
                     lock (s_metadataRevisionLock)
                     {
-                        if (s_metadataRevision != Revision)
+                        if (force || s_metadataRevision != Revision)
                         {
                             // Metadata payload:
                             // [qpcFrequency (compressed uint64)]
@@ -1413,6 +1424,9 @@ namespace System.Runtime.CompilerServices
             public static bool ResumeStateMachineAsyncCallstackEvent(EventKeywords eventKeywords) => (eventKeywords & AsyncProfilerEventSource.Keywords.ResumeStateMachineAsyncCallstack) != 0;
             public static bool ResumeStateMachineAsyncMethodEvent(EventKeywords eventKeywords) => (eventKeywords & AsyncProfilerEventSource.Keywords.ResumeStateMachineAsyncMethod) != 0;
             public static bool CompleteStateMachineAsyncMethodEvent(EventKeywords eventKeywords) => (eventKeywords & AsyncProfilerEventSource.Keywords.CompleteStateMachineAsyncMethod) != 0;
+            public static bool SampledRuntimeAsyncCallstackEvent(EventKeywords eventKeywords) => (eventKeywords & AsyncProfilerEventSource.Keywords.SampledRuntimeAsyncCallstack) != 0;
+            public static bool SampledStateMachineAsyncCallstackEvent(EventKeywords eventKeywords) => (eventKeywords & AsyncProfilerEventSource.Keywords.SampledStateMachineAsyncCallstack) != 0;
+            public static bool AnySampledAsyncCallstackEvents(EventKeywords eventKeywords) => (eventKeywords & (AsyncProfilerEventSource.Keywords.SampledRuntimeAsyncCallstack | AsyncProfilerEventSource.Keywords.SampledStateMachineAsyncCallstack)) != 0;
             public static bool AnyAsyncEvents(EventKeywords eventKeywords) => (eventKeywords & AsyncProfilerEventSource.AsyncEventKeywords) != 0;
         }
 
@@ -1714,7 +1728,7 @@ namespace System.Runtime.CompilerServices
 
             private interface ICaptureAsyncCallstack
             {
-                bool Capture(byte[] buffer, ref int index, out byte count);
+                bool Capture(scoped Span<byte> buffer, ref int index, out byte count);
 
                 static abstract int MaxAsyncMethodFrameSize {  get; }
             }
@@ -1726,7 +1740,7 @@ namespace System.Runtime.CompilerServices
                 public ulong LastMethodId;
                 public byte Count;
 
-                public bool Capture(byte[] buffer, ref int index, out byte count)
+                public bool Capture(scoped Span<byte> buffer, ref int index, out byte count)
                 {
                     bool result = CaptureStateMachineAsyncCallstack(buffer, ref index, ref this);
                     count = Count;
@@ -1782,7 +1796,7 @@ namespace System.Runtime.CompilerServices
                 }
             }
 
-            private static bool CaptureStateMachineAsyncCallstack(byte[] buffer, ref int index, ref CaptureStateMachineAsyncCallstackState state)
+            private static bool CaptureStateMachineAsyncCallstack(scoped Span<byte> buffer, ref int index, ref CaptureStateMachineAsyncCallstackState state)
             {
                 if (index > buffer.Length)
                 {
@@ -1802,7 +1816,7 @@ namespace System.Runtime.CompilerServices
 
                 byte maxAsyncCallstackFrames = (byte)Math.Min(byte.MaxValue, state.Count + remainingFrames);
 
-                Span<byte> callstackSpan = buffer.AsSpan(index);
+                Span<byte> callstackSpan = buffer.Slice(index);
                 int callstackSpanIndex = 0;
                 ulong previousMethodId;
                 ulong currentMethodId = state.LastMethodId;
@@ -1943,37 +1957,7 @@ namespace System.Runtime.CompilerServices
 
                     if (!captureCallstack.Capture(buffer, ref currentIndex, out byte count))
                     {
-                        int maxReEmitOverhead = Serializer.MaxEventHeaderSize + Serializer.MaxAsyncEventHeaderSize + (byte)EventManifest.CallstackPayloadLengthFieldSize + MaxPayloadLength;
-                        int maxCallstackBytes = Math.Min(byte.MaxValue * T.MaxAsyncMethodFrameSize, eventBuffer.Data.Length - maxReEmitOverhead);
-
-                        byte[]? rentedArray = RentArray(maxCallstackBytes);
-                        if (rentedArray != null)
-                        {
-                            int length = currentIndex - startIndex;
-                            int index = length;
-
-                            Buffer.BlockCopy(buffer, startIndex, rentedArray, 0, length);
-                            captureCallstack.Capture(rentedArray, ref index, out count);
-
-                            // Rollback async event header before flushing.
-                            Serializer.RollbackAsyncEventHeader(context, in rollbackData);
-                            context.Flush();
-
-                            // Write the callstack again.
-                            if (Serializer.AsyncEventHeader(context, ref eventBuffer, context.LastEventTimestamp, 0, eventID, EventManifest.CallstackPayloadLengthFieldSize, MaxPayloadLength + index, out payloadLengthFieldOffset))
-                            {
-                                CallstackHeader(ref eventBuffer, eventID, parentDispatcherId, dispatcherId, continuationIndex, count);
-                                CallstackData(ref eventBuffer, rentedArray, index);
-                                Serializer.WriteAsyncEventPayloadLength(ref eventBuffer, eventID, EventManifest.CallstackPayloadLengthFieldSize, payloadLengthFieldOffset);
-                            }
-
-                            ArrayPool<byte>.Shared.Return(rentedArray);
-                        }
-                        else
-                        {
-                            // Rollback async event header since we can't write the callstack.
-                            Serializer.RollbackAsyncEventHeader(context, in rollbackData);
-                        }
+                        EmitAsyncCallstackOverflow(context, eventID, MaxPayloadLength, payloadLengthFieldOffset, in rollbackData, frameCountOffset, startIndex, currentIndex, ref captureCallstack);
                     }
                     else
                     {
@@ -1983,6 +1967,53 @@ namespace System.Runtime.CompilerServices
                         Serializer.WriteAsyncEventPayloadLength(ref eventBuffer, eventID, EventManifest.CallstackPayloadLengthFieldSize, payloadLengthFieldOffset);
                     }
                 }
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            private static bool EmitAsyncCallstackOverflow<T>(AsyncThreadContext context, AsyncEventID eventID, int maxPayloadLength, int payloadLengthFieldOffset, in Serializer.AsyncEventHeaderRollbackData rollbackData, int frameCountOffset, int startIndex, int currentIndex, ref T captureCallstack)
+                where T : ICaptureAsyncCallstack, allows ref struct
+            {
+                ref EventBuffer eventBuffer = ref context.EventBuffer;
+                byte[] buffer = eventBuffer.Data;
+                int maxReEmitOverhead = Serializer.MaxEventHeaderSize + Serializer.MaxAsyncEventHeaderSize + (byte)EventManifest.CallstackPayloadLengthFieldSize + maxPayloadLength;
+                int maxCallstackBytes = Math.Min(byte.MaxValue * T.MaxAsyncMethodFrameSize, eventBuffer.Data.Length - maxReEmitOverhead);
+                int length = currentIndex - startIndex;
+
+                byte[]? rentedArray = length <= maxCallstackBytes ? RentArray(maxCallstackBytes) : null;
+                if (rentedArray == null)
+                {
+                    // Rollback async event header since we can't write the callstack.
+                    Serializer.RollbackAsyncEventHeader(context, in rollbackData);
+                    return false;
+                }
+
+                int index = length;
+
+                Buffer.BlockCopy(buffer, startIndex, rentedArray, 0, length);
+                // Bound the capture so the re-emitted event fits in the flushed buffer.
+                captureCallstack.Capture(rentedArray.AsSpan(0, maxCallstackBytes), ref index, out byte count);
+
+                int headerOffset = payloadLengthFieldOffset + (byte)EventManifest.CallstackPayloadLengthFieldSize;
+                Span<byte> header = stackalloc byte[startIndex - headerOffset];
+                buffer.AsSpan(headerOffset, header.Length).CopyTo(header);
+                header[frameCountOffset - headerOffset] = count;
+
+                // Rollback async event header before flushing.
+                Serializer.RollbackAsyncEventHeader(context, in rollbackData);
+                context.Flush();
+
+                // Write the callstack again.
+                bool emitted = Serializer.AsyncEventHeader(context, ref eventBuffer, context.LastEventTimestamp, 0, eventID, EventManifest.CallstackPayloadLengthFieldSize, maxPayloadLength + index, out payloadLengthFieldOffset);
+                if (emitted)
+                {
+                    header.CopyTo(eventBuffer.Data.AsSpan(eventBuffer.Index));
+                    eventBuffer.Index += header.Length;
+                    CallstackData(ref eventBuffer, rentedArray, index);
+                    Serializer.WriteAsyncEventPayloadLength(ref eventBuffer, eventID, EventManifest.CallstackPayloadLengthFieldSize, payloadLengthFieldOffset);
+                }
+
+                ArrayPool<byte>.Shared.Return(rentedArray);
+                return emitted;
             }
 
             private static int CallstackHeader(ref EventBuffer eventBuffer, AsyncEventID eventID, ulong parentDispatcherId, ulong dispatcherId, byte continuationIndex, byte callstackFrameCount)

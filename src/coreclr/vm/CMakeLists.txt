@@ -315,6 +315,8 @@ set(VM_SOURCES_WKS
     assemblyspec.cpp
     baseassemblyspec.cpp
     bundle.cpp
+    asyncstackwalkerinternal.cpp
+    ${RUNTIME_DIR}/AsyncStackWalker.cpp
     ${RUNTIME_DIR}/CachedInterfaceDispatch.cpp
     CachedInterfaceDispatch_Coreclr.cpp
     ${RUNTIME_DIR}/MathHelpers.cpp
@@ -431,6 +433,7 @@ set(VM_HEADERS_WKS
     arraynative.h
     arraynative.inl
     assemblynative.hpp
+    asyncstackwalkerinternal.h
     ../inc/assemblyprobeextension.h
     assemblyspec.hpp
     assemblyspecbase.h
