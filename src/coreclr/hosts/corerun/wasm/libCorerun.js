@@ -279,17 +279,34 @@ function libCoreRunFactory() {
                     __async_continuation: wasmExports.__async_continuation
                 };
                 // Direct P/Invoke and FCall targets are imported by their native symbol, which the runtime
-                // module exports. A missing export fails when called, matching lazy P/Invoke binding.
+                // module exports. [WasmImportLinkage] P/Invoke targets are imported from the P/Invoke's own module
+                // and resolve from the runtime module's imports. A missing function fails when called, matching
+                // lazy P/Invoke binding.
+                const imports = { webcil: webcilImports };
                 for (const imp of WebAssembly.Module.imports(wasmModule)) {
-                    if (imp.module !== "webcil" || imp.kind !== "function" || imp.name in webcilImports) {
+                    if (imp.kind !== "function" || (imp.module === "webcil" && imp.name in webcilImports)) {
                         continue;
                     }
+                    const importModule = imp.module;
                     const name = imp.name;
-                    webcilImports[name] = typeof (wasmExports[name]) === "function"
-                        ? wasmExports[name]
-                        : () => { throw new Error(`Native symbol '${name}' imported by a ReadyToRun image is not exported by the runtime module`); };
+                    if (importModule === "webcil") {
+                        webcilImports[name] = typeof (wasmExports[name]) === "function"
+                            ? wasmExports[name]
+                            : () => { throw new Error(`Native symbol '${name}' imported by a ReadyToRun image is not exported by the runtime module`); };
+                        continue;
+                    }
+                    // Emscripten supplies the same import object for the "env" and "wasi_snapshot_preview1" modules.
+                    const provided = (importModule === "env" || importModule === "wasi_snapshot_preview1") && typeof (wasmImports) !== "undefined"
+                        ? wasmImports[name]
+                        : undefined;
+                    if (!imports[importModule]) {
+                        imports[importModule] = {};
+                    }
+                    imports[importModule][name] = typeof (provided) === "function"
+                        ? provided
+                        : () => { throw new Error(`Function '${importModule}.${name}' imported by a ReadyToRun image is not provided to the runtime module`); };
                 }
-                wasmInstance = new WebAssembly.Instance(wasmModule, { webcil: webcilImports });
+                wasmInstance = new WebAssembly.Instance(wasmModule, imports);
             } catch (e) {
                 const errorMessage = e instanceof Error ? e.message : String(e);
                 console.error("Failed to construct WebAssembly instance for Webcil image:", { wasmPath, errorMessage });

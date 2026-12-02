@@ -482,13 +482,6 @@ internal static class WasmR2RAssert
         uint importedGlobalCount = CountWasmImports(imports, WasmImportKind.Global);
         uint importedTagCount = CountWasmImports(imports, WasmImportKind.Tag);
 
-        // Function imports are native symbols (for example direct P/Invoke targets) resolved by the host.
-        foreach (((string module, string name), WasmImportIndex import) in imports)
-        {
-            if (import.Kind == WasmImportKind.Function && module != "webcil")
-                failures.Add($"Function import '{module}.{name}' must come from the 'webcil' module.");
-        }
-
         CheckImportCount(WasmImportKind.Table, importedTableCount, 1, failures);
         CheckImportCount(WasmImportKind.Memory, importedMemoryCount, 1, failures);
         CheckImportCount(WasmImportKind.Global, importedGlobalCount, 4, failures);

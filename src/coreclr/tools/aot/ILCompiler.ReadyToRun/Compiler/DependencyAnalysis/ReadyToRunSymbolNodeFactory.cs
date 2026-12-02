@@ -825,21 +825,24 @@ namespace ILCompiler.DependencyAnalysis
             return _pInvokeTargetNodes.GetOrAdd(new PInvokeTargetKey(methodWithToken, isIndirect: false));
         }
 
-        private readonly Dictionary<Utf8String, ExternFunctionSymbolNode> _directWasmPInvokeTargets = new();
+        private readonly Dictionary<(string ImportModule, string ImportName), ExternFunctionSymbolNode> _directWasmPInvokeTargets = new();
 
         /// <summary>
-        /// A native function the runtime module exports, which a Wasm image imports from the "webcil" module and calls directly.
+        /// A native function a Wasm image imports and calls directly. Functions the runtime module exports are imported
+        /// from the "webcil" module under their native symbol name.
         /// </summary>
-        public ExternFunctionSymbolNode GetDirectWasmPInvokeTargetNode(string nativeSymbol, MethodSignature signature)
+        public ExternFunctionSymbolNode GetDirectWasmPInvokeTargetNode(string importModule, string importName, MethodSignature signature)
         {
-            Utf8String name = new Utf8String(nativeSymbol);
             lock (_directWasmPInvokeTargets)
             {
-                if (!_directWasmPInvokeTargets.TryGetValue(name, out ExternFunctionSymbolNode node))
+                if (!_directWasmPInvokeTargets.TryGetValue((importModule, importName), out ExternFunctionSymbolNode node))
                 {
-                    node = new ExternFunctionSymbolNode(name, signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
-                        new WasmLinkageMetadata(name, new Utf8String("webcil")));
-                    _directWasmPInvokeTargets.Add(name, node);
+                    // Imports from other modules get a module-qualified symbol so that they cannot collide with
+                    // runtime exports or with an import of the same name from another module.
+                    Utf8String symbolName = new Utf8String(importModule == "webcil" ? importName : $"{importModule}#{importName}");
+                    node = new ExternFunctionSymbolNode(symbolName, signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
+                        new WasmLinkageMetadata(new Utf8String(importName), new Utf8String(importModule)));
+                    _directWasmPInvokeTargets.Add((importModule, importName), node);
                 }
                 return node;
             }

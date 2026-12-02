@@ -10,6 +10,7 @@ const hasInstantiateStreaming = typeof WebAssembly !== "undefined" && typeof Web
 const loadedAssemblies: Map<string, { ptr: number, length: number }> = new Map();
 // Self-installing wrapper version; keep in sync with WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING.
 const webcilWrapperVersion = 2;
+let runtimeModuleImports: WebAssembly.Imports | undefined;
 
 export function registerPdbBytes(bytes: Uint8Array, virtualPath: string, shortName: string) {
     const sp = _ems_.stackSave();
@@ -61,7 +62,19 @@ export async function instantiateWebcilModule(webcilPromise: Promise<Response>, 
     let payloadPtr = 0;
     try {
         payloadPtr = allocWebcilPayload(payloadSize);
-        const imports: WebAssembly.Imports = { webcil: buildWebcilImports(memory, payloadPtr, tableEntries) };
+        const webcilImports = buildWebcilImports(memory, payloadPtr, tableEntries);
+        // R2R images import [WasmImportLinkage] P/Invoke targets from the P/Invoke's own module. Resolve them from
+        // the imports given to the runtime module so streaming instantiation doesn't need the import list.
+        const imports: WebAssembly.Imports = tableEntries > 0
+            ? new Proxy({ webcil: webcilImports } as WebAssembly.Imports, {
+                get: (target, module) => {
+                    if (typeof module !== "string" || module in target) {
+                        return Reflect.get(target, module);
+                    }
+                    return buildModuleImports(module);
+                },
+            })
+            : { webcil: webcilImports };
         let instance: WebAssembly.Instance;
         const contentType = res.headers && res.headers.get ? res.headers.get("Content-Type") : undefined;
         const streamingOk = hasInstantiateStreaming && typeof globalThis.Response === "function" && res instanceof globalThis.Response && contentType === "application/wasm";
@@ -165,6 +178,24 @@ function resolveNativeImport(name: string): WebAssembly.ImportValue {
     }) as unknown as WebAssembly.ImportValue;
 }
 
+function buildModuleImports(module: string): Record<string, WebAssembly.ImportValue> {
+    const moduleImports = runtimeModuleImports?.[module] as Record<string, WebAssembly.ImportValue> | undefined;
+    return new Proxy({}, {
+        get: (_target, name) => {
+            if (typeof name !== "string") {
+                return undefined;
+            }
+            const value = moduleImports?.[name];
+            if (typeof value === "function") {
+                return value;
+            }
+            return (() => {
+                throw new Error(`Function '${module}.${name}' imported by a ReadyToRun image is not provided to the runtime module`);
+            }) as unknown as WebAssembly.ImportValue;
+        },
+    });
+}
+
 // Records the table base for R2R images and registers the loaded image for
 // BrowserHost_ExternalAssemblyProbe. The engine has already installed the payload (and table slice)
 // from the module's active segments during instantiation.
@@ -260,6 +291,7 @@ export function installVfsFile(bytes: Uint8Array, asset: VfsAsset) {
 export async function instantiateWasm(wasmPromise: Promise<Response>, imports: WebAssembly.Imports): Promise<{ instance: WebAssembly.Instance; module: WebAssembly.Module; }> {
     let instance: WebAssembly.Instance;
     let module: WebAssembly.Module;
+    runtimeModuleImports = imports;
     try {
         const res = await checkResponseOk(wasmPromise);
         if (!hasInstantiateStreaming || !res.isStreamingOk) {

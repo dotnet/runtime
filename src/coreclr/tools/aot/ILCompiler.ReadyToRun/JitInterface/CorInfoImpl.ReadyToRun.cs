@@ -3666,15 +3666,22 @@ namespace Internal.JitInterface
             EcmaMethod ecmaMethod = (EcmaMethod)methodDesc;
 
             if (_compilation.NodeFactory.Target.IsWasm
-                && _compilation.CompilationModuleGroup.IsDirectPInvoke(ecmaMethod)
-                && !ecmaMethod.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute"))
+                && _compilation.CompilationModuleGroup.IsDirectPInvoke(ecmaMethod))
             {
-                // Statically linked P/Invokes bind to the native symbol the runtime module exports: the image imports
-                // it from the "webcil" module and calls it directly, without a fixup or the generated P/Invoke table.
+                // Direct P/Invokes are called through a Wasm function import, without a fixup or the generated
+                // P/Invoke table. [WasmImportLinkage] targets import the entry point from the P/Invoke's module,
+                // as the runtime module does; other targets import the native symbol the runtime module exports
+                // from the "webcil" module.
                 PInvokeMetadata metadata = ecmaMethod.GetPInvokeMethodMetadata();
-                string nativeSymbol = ILCompiler.PortableCallHelpers.PInvokeTableGenerator.GetDirectPInvokeSymbolName(
-                    _compilation.NodeFactory.Target.OperatingSystem, metadata.Module, metadata.Name ?? ecmaMethod.GetName());
-                pLookup.addr = (void*)ObjectToHandle(_compilation.SymbolNodeFactory.GetDirectWasmPInvokeTargetNode(nativeSymbol, nativeSignature));
+                string entryPoint = metadata.Name ?? ecmaMethod.GetName();
+                ExternFunctionSymbolNode target = ecmaMethod.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute")
+                    ? _compilation.SymbolNodeFactory.GetDirectWasmPInvokeTargetNode(metadata.Module, entryPoint, nativeSignature)
+                    : _compilation.SymbolNodeFactory.GetDirectWasmPInvokeTargetNode(
+                        "webcil",
+                        ILCompiler.PortableCallHelpers.PInvokeTableGenerator.GetDirectPInvokeSymbolName(
+                            _compilation.NodeFactory.Target.OperatingSystem, metadata.Module, entryPoint),
+                        nativeSignature);
+                pLookup.addr = (void*)ObjectToHandle(target);
                 pLookup.accessType = InfoAccessType.IAT_VALUE;
                 return;
             }

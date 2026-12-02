@@ -140,6 +140,52 @@ public class R2RTestSuites
         }
     }
 
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    public void WasmImportLinkagePInvokesImportFromTheirModule()
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmImportLinkagePInvokesImportFromTheirModule),
+            SourceResourceNames = ["Webcil/WasmImportLinkagePInvoke.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmImportLinkagePInvokesImportFromTheirModule),
+            [
+                new(nameof(WasmImportLinkagePInvokesImportFromTheirModule), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--codegenopt", "JitNoInline=1"],
+                    OutputFileExtension = ".wasm",
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            SignatureFormattingOptions formattingOptions = new();
+            List<string> pinvokeTargets = new();
+            foreach (ReadyToRunImportSection section in reader.ImportSections)
+            {
+                foreach (ReadyToRunImportSection.ImportSectionEntry entry in section.Entries)
+                {
+                    if (entry.Signature?.FixupKind == ReadyToRunFixupKind.PInvokeTarget)
+                    {
+                        pinvokeTargets.Add(entry.Signature.ToString(formattingOptions));
+                    }
+                }
+            }
+
+            WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+            Assert.Equal(["[method]resource.call"],
+                WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "test:module/interface@1.0.0"));
+            Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),
+                name => name.Contains("resource.call", StringComparison.Ordinal));
+            Assert.DoesNotContain(pinvokeTargets, target => target.Contains(".Imported(", StringComparison.Ordinal));
+            Assert.Contains(pinvokeTargets, target => target.Contains(".NotDirect(", StringComparison.Ordinal));
+            Assert.True(WasmR2RAssert.WasmIndexSpacesHaveExpectedEntries(webcilReader, out string diagnostic), diagnostic);
+        }
+    }
+
     [Theory]
     [InlineData("--two-phase-compilation")]
     [InlineData("--deferred-wasm-calls")]
