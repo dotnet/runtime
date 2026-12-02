@@ -6,7 +6,6 @@ using System.IO;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 using Microsoft.NET.HostModel.AppHost;
 using Microsoft.NET.HostModel.MachO;
@@ -339,7 +338,7 @@ namespace Microsoft.NET.HostModel.MachO.CodeSign.Tests
             }
 
             // If we're on mac, we can use the live built binaries to test against
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            if (OperatingSystem.IsMacOS())
             {
                 foreach (var filePath in liveBuiltHosts)
                 {

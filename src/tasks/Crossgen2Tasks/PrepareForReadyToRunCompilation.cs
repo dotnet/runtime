@@ -83,7 +83,7 @@ namespace Microsoft.NET.Build.Tasks
                 if (ReadyToRunUseCrossgen2 && !string.IsNullOrEmpty(Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS)))
                     return Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS) == "windows";
                 else
-                    return RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+                    return OperatingSystem.IsWindows();
             }
         }
 
@@ -95,7 +95,7 @@ namespace Microsoft.NET.Build.Tasks
                 if (ReadyToRunUseCrossgen2 && !string.IsNullOrEmpty(Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS)))
                     return Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS) == "linux";
                 else
-                    return RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+                    return OperatingSystem.IsLinux();
             }
         }
 
