@@ -345,7 +345,7 @@ namespace ILCompiler.DependencyAnalysis
                     {
                         var ifaceDefinition = (DefType)iface.GetTypeDefinition();
                         sink.Add(new CombinedDependencyListEntry(
-                            GetInterfaceTypeNode(factory, iface),
+                            GetInterfaceMapEntryTypeNode(factory, iface, CanUseArrayInterfaceDefinition(factory, iface)),
                             factory.InterfaceUse(ifaceDefinition),
                             "Interface definition was visible"));
                     }
@@ -1030,6 +1030,33 @@ namespace ILCompiler.DependencyAnalysis
             return factory.NecessaryTypeSymbol(interfaceType.NormalizeInstantiation());
         }
 
+        private bool CanUseArrayInterfaceDefinition(NodeFactory factory, DefType interfaceType)
+        {
+            if (!_type.IsSzArray || !factory.CompilationModuleGroup.IsSingleFileCompilation ||
+                !factory.TypeSystemContext.IsGenericArrayInterfaceType(interfaceType) ||
+                interfaceType.Instantiation[0] != ((ArrayType)_type).ElementType ||
+                factory.MetadataManager.IsReflectionBlocked(_type))
+            {
+                return false;
+            }
+
+            // Dispatch thunks for default implementations and static virtuals can use the
+            // interface map entry as a generic context. Those entries must be instantiated.
+            foreach (MethodDesc method in interfaceType.GetTypeDefinition().GetAllVirtualMethods())
+            {
+                if (!method.IsAbstract || method.Signature.IsStatic || method.HasInstantiation)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private IEETypeNode GetInterfaceMapEntryTypeNode(NodeFactory factory, DefType interfaceType, bool useDefinition)
+        {
+            // The runtime supplies the type argument from the array's element type.
+            return useDefinition ? factory.MetadataTypeSymbol(interfaceType.GetTypeDefinition()) : GetInterfaceTypeNode(factory, interfaceType);
+        }
+
         private void OutputInterfaceMap(NodeFactory factory, ref ObjectDataBuilder objData)
         {
             if (_type.IsCanonicalSubtype(CanonicalFormKind.Any))
@@ -1048,9 +1075,14 @@ namespace ILCompiler.DependencyAnalysis
             }
             else
             {
-                foreach (var itf in _type.RuntimeInterfaces)
+                foreach (DefType itf in _type.RuntimeInterfaces)
                 {
-                    IEETypeNode interfaceTypeNode = GetInterfaceTypeNode(factory, itf);
+                    bool useDefinition = CanUseArrayInterfaceDefinition(factory, itf);
+                    // A shared definition can be marked even if its slot was trimmed from the dispatch map.
+                    if (useDefinition && !factory.InterfaceUse(itf.GetTypeDefinition()).Marked)
+                        continue;
+
+                    IEETypeNode interfaceTypeNode = GetInterfaceMapEntryTypeNode(factory, itf, useDefinition);
 
                     // Only emit interfaces that were not optimized away.
                     if (interfaceTypeNode.Marked)

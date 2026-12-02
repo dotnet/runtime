@@ -8,6 +8,7 @@
 #endif
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
@@ -2720,10 +2721,14 @@ internal static class ReflectionTest
 
         class Class<T> : IGeneric<T> { }
 
+        struct ArrayElement { }
+
         static Type s_hidden = typeof(Class<string>);
 
         public static void Run()
         {
+            TestArrayInterfaces();
+
             // Can't drop an interface from the interface list if the interface is referenced.
             // Trimming warning suppressions in the libraries depend on this invariant.
             foreach (var intface in s_hidden.GetInterfaces())
@@ -2733,6 +2738,53 @@ internal static class ReflectionTest
             }
 
             throw new Exception();
+        }
+
+        private static void TestArrayInterfaces()
+        {
+            CheckHandlelessInterface(new ArrayElement[1]);
+
+            var exact = typeof(int[]).GetInterfacesWithSameMetadataDefinitionAs(typeof(IList<uint>));
+            Assert.Equal(1, exact.Length);
+            Assert.Same(typeof(IList<int>), exact[0]);
+            Assert.Equal(0, typeof(ArrayElement[,]).GetInterfacesWithSameMetadataDefinitionAs(typeof(IList<>)).Length);
+
+            Assert.Equal(42, ReadFirst<int>(new uint[] { 42 }));
+            Assert.Equal<object>("value", ReadFirst<object>(new string[] { "value" }));
+            Assert.True(IsObjectList(new string[1]));
+            Assert.True(!IsObjectList(new int[1]));
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CheckHandlelessInterface(object array)
+        {
+            Type arrayType = array.GetType();
+            Type[] matches = arrayType.GetInterfacesWithSameMetadataDefinitionAs(typeof(IList<>));
+            Assert.Equal(1, matches.Length);
+            Type listType = matches[0];
+            Assert.Same(typeof(IList<>), listType.GetGenericTypeDefinition());
+            Assert.Same(typeof(ArrayElement), listType.GenericTypeArguments[0]);
+            Assert.Throws<NotSupportedException>(() => _ = listType.TypeHandle);
+            Assert.True(listType.IsInstanceOfType(array));
+            Assert.True(listType.IsAssignableFrom(arrayType));
+            Assert.True(!listType.IsInstanceOfType(new int[1]));
+            Assert.Same(listType, arrayType.GetInterfacesWithSameMetadataDefinitionAs(listType)[0]);
+            Assert.True(Array.IndexOf(arrayType.GetInterfaces(), listType) >= 0);
+
+            Type collectionType = arrayType.GetInterfacesWithSameMetadataDefinitionAs(typeof(ICollection<>))[0];
+            Assert.Same(collectionType, listType.GetInterfacesWithSameMetadataDefinitionAs(typeof(ICollection<>))[0]);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static T ReadFirst<T>(object array)
+        {
+            return ((IList<T>)array)[0];
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsObjectList(object array)
+        {
+            return array is IList<object>;
         }
     }
 
