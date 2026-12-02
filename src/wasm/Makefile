@@ -4,7 +4,6 @@ TOP=$(realpath $(CURDIR)/../..)
 escape_quote = $(subst ",\",$(1))
 
 ifneq ($(V),)
-MSBUILD_ARGS+=/p:MonoVerboseBuild=true
 MSBUILD_ARGS+=-bl
 endif
 
@@ -26,8 +25,7 @@ LOG_PATH=$(TOP)/artifacts/log/$(CONFIG)
 
 all: build-all
 
-MONO_OBJ_DIR=$(OBJDIR)/mono/browser.wasm.$(CONFIG)
-BUILDS_OBJ_DIR=$(MONO_OBJ_DIR)/wasm
+WASM_OBJ_DIR=$(OBJDIR)/wasm
 
 #
 # Helper targets
@@ -43,7 +41,7 @@ build-tasks:
 	$(DOTNET) build $(TOP)/src/tasks/tasks.proj /p:Configuration=$(CONFIG) /p:TargetOS=browser $(MSBUILD_ARGS)
 
 clean:
-	$(RM) -rf $(BUILDS_OBJ_DIR)
+	$(RM) -rf $(WASM_OBJ_DIR)
 
 build-app-host:
 	$(DOTNET) build $(TOP)/src/wasm/host $(_MSBUILD_WASM_BUILD_ARGS) $(MSBUILD_ARGS)

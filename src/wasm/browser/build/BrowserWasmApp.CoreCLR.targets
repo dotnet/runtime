@@ -65,15 +65,14 @@
   </PropertyGroup>
 
   <!-- EmccInitialHeapSize is the documented browser property (src/wasm/browser/README.md) and
-       EmccTotalMemory is its legacy alias; the Mono path used to collapse both into WasmInitialHeapSize.
-       Do the same here at evaluation time so the relink registry in
+       EmccTotalMemory is its legacy alias. Collapse both into WasmInitialHeapSize at evaluation time so the relink registry in
        native.wasm.targets compares the effective value and the emcc link below uses it. -->
   <PropertyGroup Condition="'$(IsBrowserWasmProject)' == 'true'">
     <EmccInitialHeapSize Condition="'$(EmccInitialHeapSize)' == ''">$(EmccTotalMemory)</EmccInitialHeapSize>
     <WasmInitialHeapSize Condition="'$(WasmInitialHeapSize)' == ''">$(EmccInitialHeapSize)</WasmInitialHeapSize>
   </PropertyGroup>
 
-  <!-- Map the Mono-style "all" instrumentation filter to the CoreCLR MethodSet wildcard. -->
+  <!-- Map the legacy "all" instrumentation filter to the CoreCLR MethodSet wildcard. -->
   <PropertyGroup Condition="'$(EnableDiagnostics)' == 'true' and '$(WasmPerformanceInstrumentation)' != ''">
     <_WasmPerfInstFilter>$(WasmPerformanceInstrumentation)</_WasmPerfInstFilter>
     <_WasmPerfInstFilter Condition="'$(_WasmPerfInstFilter)' == 'all'">*</_WasmPerfInstFilter>
@@ -174,9 +173,8 @@
     </ItemGroup>
   </Target>
 
-  <!-- Auto-enable native relink based on project configuration. Mirrors the semantics of
-       the Mono path's _SetWasmBuildNativeDefaults (WasmApp.Common.targets): a property whose
-       value differs from what was baked into the runtime pack forces a relink, and an
+  <!-- Auto-enable native relink based on project configuration. A property whose value
+       differs from what was baked into the runtime pack forces a relink, and an
        explicit WasmBuildNative=false in that situation is an error rather than a silent
        mismatch between the app's configuration and the prebuilt dotnet.native.wasm. -->
   <Target Name="_CoreCLRSetWasmBuildNativeDefaults"
@@ -214,8 +212,7 @@
       -->
     </PropertyGroup>
 
-    <!-- When publishing a trimmed app, default to relinking in Release, matching the Mono
-         path's _SetWasmBuildNativeDefaults (WasmApp.Common.targets). This is what bakes the
+    <!-- When publishing a trimmed app, default to relinking in Release. This is what bakes the
          app's own [UnmanagedCallersOnly] reverse thunks into dotnet.native.wasm; the runtime
          pack only ships thunks for the framework's own [UnmanagedCallersOnly] methods. -->
     <PropertyGroup Condition="'$(WasmBuildingForNestedPublish)' == 'true'">
@@ -601,8 +598,8 @@
 
       <DisableParallelEmccCompile Condition="'$(DisableParallelEmccCompile)' == ''">false</DisableParallelEmccCompile>
 
-      <!-- Opt-in post-link wasm-opt pass over the relinked dotnet.native.wasm. Unlike the Mono path, this
-           is not implied by WasmNativeStrip while CoreCLR wasm codegen is still changing. -->
+      <!-- Opt-in post-link wasm-opt pass over the relinked dotnet.native.wasm. This is not implied
+           by WasmNativeStrip while CoreCLR wasm codegen is still changing. -->
       <WasmRunWasmOpt Condition="'$(WasmRunWasmOpt)' == ''">false</WasmRunWasmOpt>
       <_WasmCompileOutputMessageImportance Condition="'$(EmccVerbose)' == 'true'">Normal</_WasmCompileOutputMessageImportance>
       <_WasmCompileOutputMessageImportance Condition="'$(EmccVerbose)' != 'true'">Low</_WasmCompileOutputMessageImportance>

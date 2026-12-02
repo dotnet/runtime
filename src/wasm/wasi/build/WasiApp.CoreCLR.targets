@@ -54,8 +54,8 @@
 
     See https://github.com/dotnet/runtime/issues/130129.
   -->
-  <!-- WasmApp.Common.targets disables System.Diagnostics.Metrics by default for Mono. CoreCLR keeps
-       it enabled, matching browser CoreCLR, so set the default before that import applies. -->
+  <!-- CoreCLR keeps System.Diagnostics.Metrics enabled, matching browser CoreCLR,
+       so set the default before the shared import applies. -->
   <PropertyGroup>
     <MetricsSupport Condition="'$(MetricsSupport)' == ''">true</MetricsSupport>
   </PropertyGroup>
@@ -158,8 +158,8 @@
     <Message Text="CoreCLR-WASI ReadyToRun composite: $(_WasiR2RFunctionCount) functions, $(_WasiR2RTableSlotCount) table slots, $(_WasiR2RPayloadSize) payload bytes." Importance="High" />
   </Target>
 
-  <!-- Override the same-named target imported above so we do NOT bundle Mono's
-       dotnet.wasm. The wasihost corehost (linked into managed/ as 'corerun' below) is placed
+  <!-- Override the same-named target imported above so the shared dotnet.wasm is not bundled.
+       The wasihost corehost (linked into managed/ as 'corerun' below) is placed
        next to the framework; icudt.dat is bundled only when not invariant. -->
   <Target Name="_GetWasiGenerateAppBundleDependencies">
     <ItemGroup Condition="'$(InvariantGlobalization)' == 'true' or '$(WasmSingleFileBundle)' == 'true'">

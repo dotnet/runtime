@@ -6,7 +6,6 @@
        wasihost corehost, per-app, to cover app/test reverse thunks (see
        WasiApp.CoreCLR.targets). -->
   <PropertyGroup>
-    <UseMonoRuntime>false</UseMonoRuntime>
     <WasiCoreCLRHostNativeDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsBinDir)', 'wasi-wasm.$(Configuration)', 'sharedFramework'))</WasiCoreCLRHostNativeDir>
     <WasiCoreCLRNativeRuntimeDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsBinDir)', 'coreclr', 'wasi.wasm.$(Configuration)', 'sharedFramework'))</WasiCoreCLRNativeRuntimeDir>
     <!-- Full ICU globalization: the wasihost corehost preloads icudt.dat (see
