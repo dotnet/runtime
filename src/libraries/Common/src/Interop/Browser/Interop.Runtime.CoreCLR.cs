@@ -36,6 +36,9 @@ internal static partial class Interop
 #if FEATURE_WASM_JS_INTEROP_LOCKS
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_ScheduleMainThreadPump")]
         public static partial void ScheduleMainThreadPump();
+
+        [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_GetThreadBlockingMode")]
+        public static partial int GetThreadBlockingMode();
 #endif
 
         // TODO-WASM: delete once we switch to CoreCLR only

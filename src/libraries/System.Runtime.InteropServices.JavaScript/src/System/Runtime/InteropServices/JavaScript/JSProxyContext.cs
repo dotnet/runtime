@@ -60,6 +60,11 @@ namespace System.Runtime.InteropServices.JavaScript
         {
         }
 
+#if FEATURE_WASM_JS_INTEROP_LOCKS
+        // Configured by the loader (jsThreadBlockingMode), see SystemInteropJS_InitializeMailboxes.
+        public static readonly JSThreadBlockingMode ThreadBlockingMode = (JSThreadBlockingMode)Interop.Runtime.GetThreadBlockingMode();
+#endif
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #pragma warning disable CA1822 // Mark members as static
         public bool IsCurrentThread() => true;

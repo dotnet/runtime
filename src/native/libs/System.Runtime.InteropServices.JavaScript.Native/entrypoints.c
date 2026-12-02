@@ -19,6 +19,7 @@ EXTERN_C void SystemInteropJS_InvokeJSFunction (int32_t functionJSSHandle, void 
 #ifdef __EMSCRIPTEN_PTHREADS__
 // implemented in interop_mailbox.c
 EXTERN_C void SystemInteropJS_ScheduleMainThreadPump (void);
+EXTERN_C int32_t SystemInteropJS_GetThreadBlockingMode (void);
 #endif
 
 static const Entry s_browserNative[] =
@@ -31,6 +32,7 @@ static const Entry s_browserNative[] =
     DllImportEntry(SystemInteropJS_InvokeJSFunction)
 #ifdef __EMSCRIPTEN_PTHREADS__
     DllImportEntry(SystemInteropJS_ScheduleMainThreadPump)
+    DllImportEntry(SystemInteropJS_GetThreadBlockingMode)
 #endif
 };
 

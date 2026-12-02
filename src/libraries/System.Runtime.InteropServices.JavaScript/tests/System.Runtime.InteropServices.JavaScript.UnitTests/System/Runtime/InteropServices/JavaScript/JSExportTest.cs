@@ -420,6 +420,20 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }
         }
 
+        [Fact]
+        public async Task JsExportTaskThrowingBeforeTask_RejectsPromise()
+        {
+            var ex = await Assert.ThrowsAsync<ArgumentException>(() => JavaScriptTestHelper.InvokeExportAndAwait_Boolean(nameof(JavaScriptTestHelper.ThrowBeforeTask)));
+            Assert.Equal("ThrowBeforeTask", ex.Message);
+        }
+
+        // the test host configures jsThreadBlockingMode: "ThrowWhenBlockingWait"
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsCoreCLRMultithreading))]
+        public void JsExportBlockingWait_Throws()
+        {
+            Assert.Throws<PlatformNotSupportedException>(() => JavaScriptTestHelper.invoke1_Boolean(true, nameof(JavaScriptTestHelper.BlockingWaitEchoBoolean)));
+        }
+
         [Theory]
         [MemberData(nameof(MarshalInt32Cases))]
         public async Task JsExportTaskOfInt(int value)

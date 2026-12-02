@@ -83,7 +83,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args),
         SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_BindAssemblyExports(args),
         SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => _ems_._SystemInteropJS_CallJSExport(methodHandle, args),
-        SystemInteropJS_GetMailboxes: (mailboxes: VoidPtr) => _ems_._SystemInteropJS_GetMailboxes(mailboxes),
+        SystemInteropJS_InitializeMailboxes: (mailboxes: VoidPtr, threadBlockingMode: number) => _ems_._SystemInteropJS_InitializeMailboxes(mailboxes, threadBlockingMode),
         emscripten_main_thread_process_queued_calls: () => _ems_._emscripten_main_thread_process_queued_calls(),
         reservePthreadWorkers,
     });
@@ -96,7 +96,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.SystemInteropJS_ReleaseJSOwnedObjectByGCHandle,
             map.SystemInteropJS_BindAssemblyExports,
             map.SystemInteropJS_CallJSExport,
-            map.SystemInteropJS_GetMailboxes,
+            map.SystemInteropJS_InitializeMailboxes,
             map.emscripten_main_thread_process_queued_calls,
             map.reservePthreadWorkers,
         ];

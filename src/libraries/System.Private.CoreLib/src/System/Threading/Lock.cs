@@ -253,7 +253,7 @@ namespace System.Threading
         {
             Debug.Assert(!IsHeldByCurrentThread);
 
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
             if (Thread.ThrowOnBlockingWaitOnJSInteropThread || Thread.WarnOnBlockingWaitOnJSInteropThread)
             {
                 // A timed condition wait must restore ownership even if another thread still holds the lock.

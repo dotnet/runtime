@@ -13,6 +13,11 @@
     <ApiCompatSuppressionFile Include="$(MSBuildThisFileDirectory)CompatibilitySuppressions.Threading.xml" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(WasmEnableThreads)' == 'true'">
+    <!-- the JS interop blocking-wait hooks are public in CoreLib only for System.Runtime.InteropServices.JavaScript -->
+    <ApiCompatSuppressionFile Include="$(MSBuildThisFileDirectory)CompatibilitySuppressions.BlockingWait.xml" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="$(CoreLibProject)" />
   </ItemGroup>

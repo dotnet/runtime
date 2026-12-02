@@ -138,7 +138,7 @@ export type InteropJavaScriptExports = {
     SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     SystemInteropJS_BindAssemblyExports: EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     SystemInteropJS_CallJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
-    SystemInteropJS_GetMailboxes: EmsAmbientSymbolsType["_SystemInteropJS_GetMailboxes"],
+    SystemInteropJS_InitializeMailboxes: EmsAmbientSymbolsType["_SystemInteropJS_InitializeMailboxes"],
     emscripten_main_thread_process_queued_calls: EmsAmbientSymbolsType["_emscripten_main_thread_process_queued_calls"],
     reservePthreadWorkers: (reserve: number) => void,
 }
@@ -150,7 +150,7 @@ export type InteropJavaScriptExportsTable = [
     EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
-    EmsAmbientSymbolsType["_SystemInteropJS_GetMailboxes"],
+    EmsAmbientSymbolsType["_SystemInteropJS_InitializeMailboxes"],
     EmsAmbientSymbolsType["_emscripten_main_thread_process_queued_calls"],
     (reserve: number) => void,
 ]

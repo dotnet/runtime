@@ -81,7 +81,7 @@ namespace System.Threading
     }
 }
 
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
 namespace System.Threading
 {
     public partial class Thread

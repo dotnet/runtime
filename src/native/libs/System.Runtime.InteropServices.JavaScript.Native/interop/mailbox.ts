@@ -9,12 +9,13 @@
 // - promise completions and releases of JS-owned objects go to the completion thread.
 // The UI never blocks its event loop: when idle it waits for its doorbell with Atomics.waitAsync.
 
-import type { CSFnHandle, GCHandle, JSFnHandle, JSFunctionSignature, JSHandle, JSMarshalerArguments } from "./types";
+import type { CSFnHandle, GCHandle, JSFnHandle, JSFunctionSignature, JSHandle, JSMarshalerArguments, LoaderConfigInternal } from "./types";
 
-import { dotnetInteropJSExports, dotnetLogger, dotnetNativeBrowserExports, Module } from "./cross-module";
+import { dotnetApi, dotnetInteropJSExports, dotnetLogger, dotnetNativeBrowserExports, Module } from "./cross-module";
 import { bindJSImportST, invokeJSFunction, invokeJSImportST } from "./invoke-js";
 import { releaseCSOwnedObject } from "./gc-handles";
 import { resolveOrRejectPromise } from "./marshal-to-js";
+import { setReceiverShouldFree } from "./marshal";
 import { cancelPromise } from "./cancelable-promise";
 import { JavaScriptMarshalerArgSize } from "./types";
 
@@ -58,10 +59,19 @@ const SpinWarningMs = 3000;
 // Loaded workers kept ready for threads that start while the UI spins, see reservePthreadWorkers.
 const PthreadWorkerReserve = 4;
 
+// Keep in sync with JSHostImplementation.JSThreadBlockingMode.
+const enum JSThreadBlockingMode {
+    PreventSynchronousJSExport = 0,
+    ThrowWhenBlockingWait = 1,
+    WarnWhenBlockingWait = 2,
+    DangerousAllowBlockingWait = 100,
+}
+
 let uiMailbox = 0;
 let mainMailbox = 0;
 let completionMailbox = 0;
 let isStarted = false;
+let threadBlockingMode = JSThreadBlockingMode.PreventSynchronousJSExport;
 
 let heapBuffer: ArrayBufferLike | undefined;
 let heap: Int32Array;
@@ -217,6 +227,10 @@ function exportTarget(): number {
 
 // The arguments live on the UI stack, so the frame is copied and freed by the completion thread.
 function postCompletion(op: JSInteropOp, args: JSMarshalerArguments, frameSize: number): void {
+    postCopy(completionMailbox, op, 0, args, frameSize);
+}
+
+function postCopy(target: number, op: JSInteropOp, arg0: number, args: JSMarshalerArguments, frameSize: number): void {
     const bytes = frameSize * JavaScriptMarshalerArgSize;
     const frame = Module._malloc(bytes) as any as number;
     const request = Module._malloc(JSInteropRequestOffsets.Size) as any as number;
@@ -225,8 +239,49 @@ function postCompletion(op: JSInteropOp, args: JSMarshalerArguments, frameSize: 
     heapU8.fill(0, request, request + JSInteropRequestOffsets.Size);
     heap[(request + JSInteropRequestOffsets.Op) >>> 2] = op;
     heap[(request + JSInteropRequestOffsets.Flags) >>> 2] = JSInteropFlags.FreeRequest | JSInteropFlags.FreeArg1;
+    heap[(request + JSInteropRequestOffsets.Arg0) >>> 2] = arg0;
     heap[(request + JSInteropRequestOffsets.Arg1) >>> 2] = frame;
-    push(completionMailbox, request);
+    push(target, request);
+}
+
+// Task and DiscardNoWait JSExports don't block the UI, like on Mono: the call is posted and the pre-created
+// promise is resolved later by managed code. Returns false without threads, where the call is synchronous.
+export function tryPostJSExport(methodHandle: CSFnHandle, args: JSMarshalerArguments, frameSize: number): boolean {
+    if (!isStarted) {
+        return false;
+    }
+    // tells managed code that nobody reads the arguments after the call, see JavaScriptExports.CallJSExport
+    setReceiverShouldFree(args);
+    postCopy(exportTarget(), JSInteropOp.CallJSExport, methodHandle as any as number, args, frameSize);
+    return true;
+}
+
+// JSThreadBlockingMode.PreventSynchronousJSExport: the UI must not wait for synchronous JSExports and delegates.
+export function assertSynchronousJSExportAllowed(): void {
+    if (isStarted && threadBlockingMode === JSThreadBlockingMode.PreventSynchronousJSExport) {
+        throw new Error("Cannot call synchronous C# methods.");
+    }
+}
+
+function getThreadBlockingMode(): JSThreadBlockingMode {
+    const config = dotnetApi.getConfig() as LoaderConfigInternal;
+    switch (config.jsThreadBlockingMode) {
+        case undefined:
+            // Debug builds warn about blocking waits instead of failing synchronous calls.
+            return config.debugLevel !== undefined && config.debugLevel !== 0
+                ? JSThreadBlockingMode.WarnWhenBlockingWait
+                : JSThreadBlockingMode.PreventSynchronousJSExport;
+        case "PreventSynchronousJSExport":
+            return JSThreadBlockingMode.PreventSynchronousJSExport;
+        case "ThrowWhenBlockingWait":
+            return JSThreadBlockingMode.ThrowWhenBlockingWait;
+        case "WarnWhenBlockingWait":
+            return JSThreadBlockingMode.WarnWhenBlockingWait;
+        case "DangerousAllowBlockingWait":
+            return JSThreadBlockingMode.DangerousAllowBlockingWait;
+        default:
+            throw new Error(`Invalid jsThreadBlockingMode '${config.jsThreadBlockingMode}'.`);
+    }
 }
 
 async function runIdleLoop(): Promise<void> {
@@ -261,9 +316,10 @@ export function startInteropMailbox(): void {
         return;
     }
     isStarted = true;
+    threadBlockingMode = getThreadBlockingMode();
     dotnetInteropJSExports.reservePthreadWorkers(PthreadWorkerReserve);
     const mailboxes = Module._malloc(3 * 4) as any as number;
-    dotnetInteropJSExports.SystemInteropJS_GetMailboxes(mailboxes as any);
+    dotnetInteropJSExports.SystemInteropJS_InitializeMailboxes(mailboxes as any, threadBlockingMode);
     const h = heap32();
     uiMailbox = h[mailboxes >>> 2];
     mainMailbox = h[(mailboxes >>> 2) + 1];

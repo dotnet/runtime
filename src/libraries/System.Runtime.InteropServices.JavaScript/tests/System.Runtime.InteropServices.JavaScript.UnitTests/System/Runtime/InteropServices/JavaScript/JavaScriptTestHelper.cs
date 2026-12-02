@@ -631,6 +631,14 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             throw new ArgumentException("ThrowBeforeTask");
         }
 
+        // a synchronous JSExport keeps the UI thread spinning until it returns
+        [JSExport]
+        internal static bool BlockingWaitEchoBoolean(bool value)
+        {
+            Task.Delay(100).Wait();
+            return value;
+        }
+
         [JSExport]
         internal static void ReturnVoidSynchronously()
         {

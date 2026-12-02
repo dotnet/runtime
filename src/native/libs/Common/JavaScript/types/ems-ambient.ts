@@ -41,7 +41,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _SystemInteropJS_PostToMainThread: (op: number, arg0: number, arg1: number) => VoidPtr;
     _SystemInteropJS_DispatchToUI: (op: number, arg0: number, arg1: number) => number;
     _SystemInteropJS_PostToUI: (op: number, arg0: number, arg1: number) => void;
-    _SystemInteropJS_GetMailboxes: (mailboxes: VoidPtr) => void;
+    _SystemInteropJS_InitializeMailboxes: (mailboxes: VoidPtr, threadBlockingMode: number) => void;
     _emscripten_main_thread_process_queued_calls: () => void;
     PThread: {
         unusedWorkers: Worker[];

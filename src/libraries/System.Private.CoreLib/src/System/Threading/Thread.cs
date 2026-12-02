@@ -560,15 +560,17 @@ namespace System.Threading
             return ProcessorIdCache.GetCurrentProcessorId();
         }
 
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
         [ThreadStatic]
         public static bool ThrowOnBlockingWaitOnJSInteropThread;
 
         [ThreadStatic]
         public static bool WarnOnBlockingWaitOnJSInteropThread;
 
+#if MONO
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         private static extern unsafe void WarnAboutBlockingWait(char* stack, int length);
+#endif
 
         public static unsafe void AssureBlockingPossible()
         {
@@ -579,10 +581,15 @@ namespace System.Threading
             else if (WarnOnBlockingWaitOnJSInteropThread)
             {
                 var st = $"Blocking the thread with JS interop is dangerous and could lead to deadlock. ManagedThreadId: {Environment.CurrentManagedThreadId}\n{Environment.StackTrace}";
+#if MONO
                 fixed (char* stack = st)
                 {
                     WarnAboutBlockingWait(stack, st.Length);
                 }
+#else
+                // stderr is forwarded to console.error, which keeps the browser's own stack trace too.
+                Internal.Console.Error.Write(st + Environment.NewLine);
+#endif
             }
         }
 

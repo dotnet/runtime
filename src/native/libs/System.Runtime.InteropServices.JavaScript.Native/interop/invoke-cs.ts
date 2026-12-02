@@ -7,7 +7,8 @@ import type { BindingClosureCS, BoundMarshalerToCs, CSFnHandle, JSFunctionSignat
 
 import { dotnetAssert, dotnetLogger, Module } from "./cross-module";
 
-import { bindAssemblyExports, invokeJSExport } from "./managed-exports";
+import { bindAssemblyExports, invokeJSExport, invokeJSExportAsync } from "./managed-exports";
+import { assertSynchronousJSExportAllowed } from "./mailbox";
 import { allocStackFrame, getSig, getSignatureType, getSignatureArgumentCount, getSignatureVersion, jsInteropState } from "./marshal";
 import { bindArgMarshalToCs } from "./marshal-to-cs";
 import { bindArgMarshalToJs, endMarshalTaskToJs, releaseEagerTaskHolder } from "./marshal-to-js";
@@ -119,6 +120,7 @@ function bindFn_0V(closure: BindingClosureCS) {
     return function boundFn_0V() {
         const mark = startMeasure();
         assertRuntimeRunning();
+        assertSynchronousJSExportAllowed();
         const sp = Module.stackSave();
         try {
             const size = 2;
@@ -140,6 +142,7 @@ function bindFn_1V(closure: BindingClosureCS) {
     return function boundFn_1V(arg1: any) {
         const mark = startMeasure();
         assertRuntimeRunning();
+        assertSynchronousJSExportAllowed();
         const sp = Module.stackSave();
         try {
             const size = 3;
@@ -164,6 +167,7 @@ function bindFn_1R(closure: BindingClosureCS) {
     return function boundFn_1R(arg1: any) {
         const mark = startMeasure();
         assertRuntimeRunning();
+        assertSynchronousJSExportAllowed();
         const sp = Module.stackSave();
         try {
             const size = 3;
@@ -203,7 +207,7 @@ function bindFn_1RA(closure: BindingClosureCS) {
 
             try {
                 // call C# side
-                invokeJSExport(methodHandle, args);
+                invokeJSExportAsync(methodHandle, args, size);
             } catch (ex) {
                 // the throw unwinds past endMarshalTaskToJs, which would otherwise adopt it
                 releaseEagerTaskHolder(promise);
@@ -232,6 +236,7 @@ function bindFn_2R(closure: BindingClosureCS) {
     return function boundFn_2R(arg1: any, arg2: any) {
         const mark = startMeasure();
         assertRuntimeRunning();
+        assertSynchronousJSExportAllowed();
         const sp = Module.stackSave();
         try {
             const size = 4;
@@ -274,7 +279,7 @@ function bindFn_2RA(closure: BindingClosureCS) {
 
             try {
                 // call C# side
-                invokeJSExport(methodHandle, args);
+                invokeJSExportAsync(methodHandle, args, size);
             } catch (ex) {
                 // the throw unwinds past endMarshalTaskToJs, which would otherwise adopt it
                 releaseEagerTaskHolder(promise);
@@ -304,6 +309,9 @@ function bindFn(closure: BindingClosureCS) {
     return function boundFn(...jsArgs: any[]) {
         const mark = startMeasure();
         assertRuntimeRunning();
+        if (!isAsync && !isDiscardNoWait) {
+            assertSynchronousJSExportAllowed();
+        }
         const sp = Module.stackSave();
         try {
             const size = 2 + argsCount;
@@ -324,7 +332,7 @@ function bindFn(closure: BindingClosureCS) {
             // call C# side
             if (isAsync) {
                 try {
-                    invokeJSExport(methodHandle, args);
+                    invokeJSExportAsync(methodHandle, args, size);
                 } catch (ex) {
                     // the throw unwinds past endMarshalTaskToJs, which would otherwise adopt it
                     releaseEagerTaskHolder(jsResult);
@@ -334,7 +342,7 @@ function bindFn(closure: BindingClosureCS) {
                 jsResult = endMarshalTaskToJs(args, undefined, jsResult);
             } else if (isDiscardNoWait) {
                 // call C# side, fire and forget
-                invokeJSExport(methodHandle, args);
+                invokeJSExportAsync(methodHandle, args, size);
             } else {
                 invokeJSExport(methodHandle, args);
                 if (resConverter) {

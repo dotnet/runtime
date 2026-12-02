@@ -58,6 +58,7 @@ namespace direct_pinvoke {
     int32_t GlobalizationNative_ToUnicode (uint32_t, void *, int32_t, void *, int32_t) __asm__("GlobalizationNative_ToUnicode");
     void * SystemInteropJS_BindJSImportST (void *) __asm__("SystemInteropJS_BindJSImportST");
     void SystemInteropJS_CancelPromise (void *) __asm__("SystemInteropJS_CancelPromise");
+    int32_t SystemInteropJS_GetThreadBlockingMode () __asm__("SystemInteropJS_GetThreadBlockingMode");
     void SystemInteropJS_InvokeJSFunction (void *, void *) __asm__("SystemInteropJS_InvokeJSFunction");
     void SystemInteropJS_InvokeJSImportST (int32_t, void *) __asm__("SystemInteropJS_InvokeJSImportST");
     void SystemInteropJS_ReleaseCSOwnedObject (void *, int32_t) __asm__("SystemInteropJS_ReleaseCSOwnedObject");
@@ -317,6 +318,7 @@ static const Entry s_libSystem_Native_Browser [] = {
 static const Entry s_libSystem_Runtime_InteropServices_JavaScript_Native [] = {
     { "SystemInteropJS_BindJSImportST", (void*)&direct_pinvoke::SystemInteropJS_BindJSImportST }, // System.Runtime.InteropServices.JavaScript
     { "SystemInteropJS_CancelPromise", (void*)&direct_pinvoke::SystemInteropJS_CancelPromise }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_GetThreadBlockingMode", (void*)&direct_pinvoke::SystemInteropJS_GetThreadBlockingMode }, // System.Runtime.InteropServices.JavaScript
     { "SystemInteropJS_InvokeJSFunction", (void*)&direct_pinvoke::SystemInteropJS_InvokeJSFunction }, // System.Runtime.InteropServices.JavaScript
     { "SystemInteropJS_InvokeJSImportST", (void*)&direct_pinvoke::SystemInteropJS_InvokeJSImportST }, // System.Runtime.InteropServices.JavaScript
     { "SystemInteropJS_ReleaseCSOwnedObject", (void*)&direct_pinvoke::SystemInteropJS_ReleaseCSOwnedObject }, // System.Runtime.InteropServices.JavaScript
@@ -335,7 +337,7 @@ static PInvokeTable s_PInvokeTables[] = {
     {"libSystem.IO.Compression.Native", s_libSystem_IO_Compression_Native, 9},
     {"libSystem.Native", s_libSystem_Native, 96},
     {"libSystem.Native.Browser", s_libSystem_Native_Browser, 1},
-    {"libSystem.Runtime.InteropServices.JavaScript.Native", s_libSystem_Runtime_InteropServices_JavaScript_Native, 7}
+    {"libSystem.Runtime.InteropServices.JavaScript.Native", s_libSystem_Runtime_InteropServices_JavaScript_Native, 8}
 };
 const size_t s_PInvokeTablesCount = sizeof(s_PInvokeTables) / sizeof(s_PInvokeTables[0]);
 

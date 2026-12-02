@@ -8,6 +8,7 @@ import { allocStackFrame, getArg, isArgsException, setArgType, setGcHandle } fro
 import { marshalExceptionToCs, marshalStringToCs } from "./marshal-to-cs";
 import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, marshalStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, isRuntimeRunning } from "./utils";
+import { assertSynchronousJSExportAllowed, tryPostJSExport } from "./mailbox";
 import { MarshalerType } from "./types";
 
 export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
@@ -62,6 +63,7 @@ export function releaseJsOwnedObjectByGcHandle(gcHandle: GCHandle) {
 
 export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: any, arg3Js: any, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs) {
     assertRuntimeRunning();
+    assertSynchronousJSExportAllowed();
 
     const sp = Module.stackSave();
     try {
@@ -186,6 +188,15 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
     } finally {
         // synchronously
         if (isRuntimeRunning()) Module.stackRestore(sp);
+    }
+}
+
+// Task and DiscardNoWait JSExports: with threads, the call is posted and the UI doesn't wait for it.
+// The res slot then stays TaskPreCreated and the eager promise is resolved by managed code later.
+export function invokeJSExportAsync(methodHandle: CSFnHandle, args: JSMarshalerArguments, size: number): void {
+    assertJsInterop();
+    if (!tryPostJSExport(methodHandle, args, size)) {
+        invokeJSExport(methodHandle, args);
     }
 }
 

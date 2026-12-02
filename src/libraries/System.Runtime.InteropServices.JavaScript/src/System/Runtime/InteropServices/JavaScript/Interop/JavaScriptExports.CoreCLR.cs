@@ -45,6 +45,9 @@ namespace System.Runtime.InteropServices.JavaScript
             // arg_2 set by JS caller when there are arguments
             // arg_3 set by JS caller when there are arguments
             // arg_4 set by JS caller when there are arguments
+#if FEATURE_WASM_JS_INTEROP_LOCKS
+            var blocking = EnterBlockingCheck();
+#endif
             try
             {
                 GCHandle callback_gc_handle = (GCHandle)arg1.slot.GCHandle;
@@ -62,6 +65,12 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 argException.ToJS(ex);
             }
+#if FEATURE_WASM_JS_INTEROP_LOCKS
+            finally
+            {
+                ExitBlockingCheck(blocking);
+            }
+#endif
         }
 
         [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_CompleteTask")]
@@ -169,14 +178,104 @@ namespace System.Runtime.InteropServices.JavaScript
         public static void CallJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer)
         {
             ref JSMarshalerArgument argException = ref argumentsBuffer[0]; // initialized by caller in alloc_stack_frame()
+            ref JSMarshalerArgument argResult = ref argumentsBuffer[1];
             var ctx = argException.AssertCurrentThreadContext();
-            if (!ctx.TryGetJSExport(methodHandle, out var jsExport))
+#if FEATURE_WASM_JS_INTEROP_LOCKS
+            // A Task or DiscardNoWait JSExport posted by the UI, which doesn't wait for it; see invokeJSExportAsync.
+            // Nobody reads this buffer after the call; tell the Task marshaler to resolve the pre-created promise separately.
+            bool posted = argException.slot.ReceiverShouldFree;
+            if (posted)
             {
-                argException.ToJS(new InvalidOperationException("Unable to resolve JSExport by handle"));
-                return;
+                argResult.slot.ReceiverShouldFree = true;
             }
-            jsExport(new IntPtr(argumentsBuffer));
+            var blocking = posted ? default : EnterBlockingCheck();
+            try
+#endif
+            {
+                if (!ctx.TryGetJSExport(methodHandle, out var jsExport))
+                {
+                    argException.ToJS(new InvalidOperationException("Unable to resolve JSExport by handle"));
+                }
+                else
+                {
+                    jsExport(new IntPtr(argumentsBuffer));
+                }
+            }
+#if FEATURE_WASM_JS_INTEROP_LOCKS
+            finally
+            {
+                if (!posted)
+                {
+                    ExitBlockingCheck(blocking);
+                }
+            }
+
+            if (posted && argException.slot.Type != MarshalerType.None)
+            {
+                ForwardPostedException(ctx, ref argException, ref argResult);
+            }
+#endif
         }
+
+#if FEATURE_WASM_JS_INTEROP_LOCKS
+        // A posted JSExport failed before its Task was marshaled, e.g. a non-async method threw or an argument failed to marshal.
+        private static void ForwardPostedException(JSProxyContext ctx, ref JSMarshalerArgument argException, ref JSMarshalerArgument argResult)
+        {
+            if (argResult.slot.Type == MarshalerType.TaskPreCreated)
+            {
+                // Reject the promise the UI already returned. The exception payload is owned by this buffer copy, move it.
+                Span<JSMarshalerArgument> args = stackalloc JSMarshalerArgument[4];
+                args[0].Initialize();
+                args[1].Initialize();
+                args[2].Initialize();
+                args[2].slot.Type = MarshalerType.TaskRejected;
+                args[2].slot.JSHandle = argResult.slot.JSHandle;
+                args[3] = argException;
+                args[3].slot.ReceiverShouldFree = false;
+                JSFunctionBinding.ResolveOrRejectPromise(ctx, args);
+            }
+            else if (argException.slot.Type == MarshalerType.Exception)
+            {
+                // DiscardNoWait has nobody to report to, like on Mono. Release what ToJS(Exception) allocated for JS.
+                ctx.ReleaseJSOwnedObjectByGCHandle(argException.slot.GCHandle);
+#if ENABLE_JS_INTEROP_BY_VALUE
+                Marshal.FreeHGlobal(argException.slot.IntPtrValue);
+#endif
+            }
+        }
+
+        private struct BlockingCheckState
+        {
+            public bool Throw;
+            public bool Warn;
+        }
+
+        // Sync JSExports and delegates are called by the UI thread, which spins until they return.
+        private static BlockingCheckState EnterBlockingCheck()
+        {
+            var previous = new BlockingCheckState
+            {
+                Throw = Thread.ThrowOnBlockingWaitOnJSInteropThread,
+                Warn = Thread.WarnOnBlockingWaitOnJSInteropThread,
+            };
+            switch (JSProxyContext.ThreadBlockingMode)
+            {
+                case JSHostImplementation.JSThreadBlockingMode.ThrowWhenBlockingWait:
+                    Thread.ThrowOnBlockingWaitOnJSInteropThread = true;
+                    break;
+                case JSHostImplementation.JSThreadBlockingMode.WarnWhenBlockingWait:
+                    Thread.WarnOnBlockingWaitOnJSInteropThread = true;
+                    break;
+            }
+            return previous;
+        }
+
+        private static void ExitBlockingCheck(BlockingCheckState previous)
+        {
+            Thread.ThrowOnBlockingWaitOnJSInteropThread = previous.Throw;
+            Thread.WarnOnBlockingWaitOnJSInteropThread = previous.Warn;
+        }
+#endif
 
 #if FEATURE_WASM_JS_INTEROP_LOCKS
         [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_InstallMainSynchronizationContext")]

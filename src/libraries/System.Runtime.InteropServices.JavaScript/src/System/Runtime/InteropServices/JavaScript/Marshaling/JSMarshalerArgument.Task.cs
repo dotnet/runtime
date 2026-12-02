@@ -429,6 +429,13 @@ namespace System.Runtime.InteropServices.JavaScript
             // there is JSVHandle in this arg
             return false;
         }
+#elif FEATURE_WASM_JS_INTEROP_LOCKS
+        // A Task JSExport posted by the UI (see JavaScriptExports.CallJSExport) returns before the result is marshaled:
+        // nobody reads the args buffer after the call, so resolve the pre-created promise in a separate call.
+        private bool CanMarshalTaskResultOnSameCall(JSProxyContext _)
+        {
+            return !(slot.Type == MarshalerType.TaskPreCreated && slot.ReceiverShouldFree);
+        }
 #else
 #pragma warning disable CA1822 // Mark members as static
         private bool CanMarshalTaskResultOnSameCall(JSProxyContext _)

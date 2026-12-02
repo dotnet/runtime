@@ -62,6 +62,8 @@
     <DefineConstants Condition="'$(FeatureCrossProcessMutex)' == 'true'">$(DefineConstants);FEATURE_CROSS_PROCESS_MUTEX</DefineConstants>
     <DefineConstants Condition="'$(FeatureMultithreading)' == 'true'">$(DefineConstants);FEATURE_MULTITHREADING</DefineConstants>
     <DefineConstants Condition="'$(RuntimeFlavor)' == 'Mono' and '$(WasmEnableThreads)' == 'true'">$(DefineConstants);FEATURE_WASM_MANAGED_THREADS</DefineConstants>
+    <!-- Blocking-wait diagnostics for threads that run JS interop callbacks (JSThreadBlockingMode). -->
+    <DefineConstants Condition="'$(TargetsBrowser)' == 'true' and '$(WasmEnableThreads)' == 'true'">$(DefineConstants);FEATURE_WASM_BLOCKING_WAIT_CHECKS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ApiCompatSuppressionFile Include="$(MSBuildThisFileDirectory)CompatibilitySuppressions.xml" />

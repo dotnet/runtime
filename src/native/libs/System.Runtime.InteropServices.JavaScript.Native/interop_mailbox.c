@@ -89,6 +89,7 @@ static JSInteropMailbox s_uiMailbox;
 static JSInteropMailbox s_mainMailbox;
 static JSInteropMailbox s_completionMailbox;
 static JSInteropHostHandler s_hostHandler;
+static int32_t s_threadBlockingMode;
 
 static __thread JSInteropMailbox t_ownMailbox;
 static __thread JSInteropMailbox* t_mailbox;
@@ -353,12 +354,20 @@ void SystemInteropJS_ScheduleMainThreadPump(void)
     push(&s_mainMailbox, request);
 }
 
-// [ui, main, completion] mailbox addresses for interop/mailbox.ts.
-EMSCRIPTEN_KEEPALIVE void SystemInteropJS_GetMailboxes(int32_t* mailboxes)
+// Called by interop/mailbox.ts before the main managed thread starts.
+// Returns the [ui, main, completion] mailbox addresses and stores the JSThreadBlockingMode for managed code.
+EMSCRIPTEN_KEEPALIVE void SystemInteropJS_InitializeMailboxes(int32_t* mailboxes, int32_t threadBlockingMode)
 {
+    s_threadBlockingMode = threadBlockingMode;
     mailboxes[0] = (int32_t)(intptr_t)&s_uiMailbox;
     mailboxes[1] = (int32_t)(intptr_t)&s_mainMailbox;
     mailboxes[2] = (int32_t)(intptr_t)&s_completionMailbox;
+}
+
+// JSHostImplementation.JSThreadBlockingMode, read once by JSProxyContext.
+int32_t SystemInteropJS_GetThreadBlockingMode(void)
+{
+    return s_threadBlockingMode;
 }
 
 #endif // __EMSCRIPTEN_PTHREADS__

@@ -315,7 +315,8 @@ export async function invokeExportAndAwait(exportName) {
 
 // calls a [JSExport] returning a Task. "drop" is the fire-and-forget shape reported in
 // dotnet/runtime#132966, "catch" swallows the rejection without keeping the promise,
-// "await" observes it, "throws" expects the call itself to throw instead of returning a Task.
+// "await" observes it, "throws" expects the call itself to throw instead of returning a Task;
+// with threads the call is posted (like on Mono), so it returns a rejected promise instead, which is observed.
 export async function invokeExportAsyncNTimes(exportName, count, mode) {
     const fn = resolveExport(exportName);
     const observed = [];
@@ -329,7 +330,7 @@ export async function invokeExportAsyncNTimes(exportName, count, mode) {
             continue;
         }
         const thenable = res && typeof res.then === "function";
-        if (mode === "await" && thenable) {
+        if ((mode === "await" || mode === "throws") && thenable) {
             observed.push(res.then(() => { }, () => { }));
         } else if (mode === "catch" && thenable) {
             res.then(() => { }, () => { });
