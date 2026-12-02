@@ -50,7 +50,7 @@
 
   <Target Name="SetNugetConfigContent">
     <GetNugetConfigTask
-      InputFile="$(MonoProjectRoot)wasm\Wasm.Build.Tests\data\nuget.config"
+      InputFile="$(WasmProjectRoot)Wasm.Build.Tests\data\nuget.config"
       ArtifactsDir="$(ArtifactsDir)"
       Configuration="$(Configuration)">
       <Output TaskParameter="NugetConfigContent" PropertyName="NugetConfigContent"/>
@@ -68,15 +68,15 @@
       <_Dotnet>$(RepoRoot)dotnet$(_ScriptExt)</_Dotnet>
     </PropertyGroup>
 
-    <Exec IgnoreExitCode="true" Command="$(_Dotnet) build $(MonoProjectRoot)wasm/Wasm.Build.Tests/Wasm.Build.Tests.csproj -c $(Configuration) -t:InstallWorkloadUsingArtifacts -p:TargetOS=browser -p:TargetArchitecture=wasm $(BuildAdditionalArgs)" />
+    <Exec IgnoreExitCode="true" Command="$(_Dotnet) build $(WasmProjectRoot)Wasm.Build.Tests/Wasm.Build.Tests.csproj -c $(Configuration) -t:InstallWorkloadUsingArtifacts -p:TargetOS=browser -p:TargetArchitecture=wasm $(BuildAdditionalArgs)" />
     <RemoveDir Directories="$(NugetPackagesPath)" />
     <MakeDir Directories="$(NugetPackagesPath)" />
   </Target>
 
   <Target Name="PrepareBlazorTemplate" Condition="!Exists('$(MonoProjectRoot)sample/wasm/blazor-frame/blazor')" DependsOnTargets="SetWBTSdksPath;SetNugetConfigContent">
     <ItemGroup>
-        <OverrideFiles Include="$(MonoProjectRoot)wasm/Wasm.Build.Tests/data/WasmOverridePacks.targets" />
-        <OverrideFiles Include="$(MonoProjectRoot)wasm/Wasm.Build.Tests/data/Blazor.Directory.Build.targets" />
+        <OverrideFiles Include="$(WasmProjectRoot)Wasm.Build.Tests/data/WasmOverridePacks.targets" />
+        <OverrideFiles Include="$(WasmProjectRoot)Wasm.Build.Tests/data/Blazor.Directory.Build.targets" />
         <OverrideDestFiles Include="$(MonoProjectRoot)sample/wasm/blazor-frame/blazor/WasmOverridePacks.targets" />
         <OverrideDestFiles Include="$(MonoProjectRoot)sample/wasm/blazor-frame/blazor/Directory.Build.targets" />
     </ItemGroup>
@@ -107,8 +107,8 @@
 
   <Target Name="PrepareBrowserTemplate" Condition="!Exists('$(MonoProjectRoot)sample/wasm/browser-frame/browser-frame')" DependsOnTargets="SetWBTSdksPath;SetNugetConfigContent">
     <ItemGroup>
-        <OverrideFiles Include="$(MonoProjectRoot)wasm/Wasm.Build.Tests/data/WasmOverridePacks.targets" />
-        <OverrideFiles Include="$(MonoProjectRoot)wasm/Wasm.Build.Tests/data/Blazor.Directory.Build.targets" />
+        <OverrideFiles Include="$(WasmProjectRoot)Wasm.Build.Tests/data/WasmOverridePacks.targets" />
+        <OverrideFiles Include="$(WasmProjectRoot)Wasm.Build.Tests/data/Blazor.Directory.Build.targets" />
         <OverrideFiles Include="$(MonoProjectRoot)sample/wasm/browser-frame/AppStart.cs" />
         <OverrideFiles Include="$(MonoProjectRoot)sample/wasm/browser-frame/frame.js" />
         <OverrideDestFiles Include="$(MonoProjectRoot)sample/wasm/browser-frame/browser-frame/WasmOverridePacks.targets" />

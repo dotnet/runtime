@@ -19,7 +19,7 @@ for %%i in ("%__repoRoot%") do set "__repoRoot=%%~fi"
 if /i not "%__Os%" == "browser" goto :AfterEmsdkEnv
 if not "%EMSDK_PATH%" == "" goto :CallEmsdkEnv
 
-call "%__repoRoot%\eng\wasm\wasm-tool-cache.cmd" emscripten "%__repoRoot%\src\mono\browser\emscripten-version.txt" "%__repoRoot%"
+call "%__repoRoot%\eng\wasm\wasm-tool-cache.cmd" emscripten "%__repoRoot%\src\wasm\browser\emscripten-version.txt" "%__repoRoot%"
 if "%WASM_TOOL_CACHE_RESULT%" == "" (
     echo Error: Should set EMSDK_PATH environment variable pointing to emsdk root.
     exit /B 1

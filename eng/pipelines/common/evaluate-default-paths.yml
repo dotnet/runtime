@@ -27,9 +27,9 @@ parameters:
         src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
         src/wasm/packaging/Microsoft.NET.Workload*
         src/mono/sample/wasm/*
-        src/mono/browser/*
-        src/mono/wasi/*
-        src/mono/wasm/*
+        src/wasm/browser/*
+        src/wasm/wasi/*
+        src/wasm/*
         src/mono/mono/mini/interp/jiterpreter*
         src/tasks/WasmAppBuilder/*
         src/tasks/WasmBuildTasks/*
@@ -82,7 +82,6 @@ parameters:
         LICENSE.TXT
         PATENTS.TXT
         THIRD-PARTY-NOTICES.TXT
-        src/mono/wasm/sln/*
     ]
 
 jobs:
@@ -242,15 +241,15 @@ jobs:
       - src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
       - src/wasm/packaging/Microsoft.NET.Workload*
       - src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*
-      - src/mono/browser/build/*
-      - src/mono/browser/emscripten-version.txt
-      - src/mono/wasm/build/*
-      - src/mono/wasm/host/*
-      - src/mono/wasm/templates/*
-      - src/mono/wasm/testassets/*
-      - src/mono/wasm/Wasm.Build.Tests/*
-      - src/mono/wasi/build/*
-      - src/mono/wasi/testassets/*
+      - src/wasm/browser/build/*
+      - src/wasm/browser/emscripten-version.txt
+      - src/wasm/build/*
+      - src/wasm/host/*
+      - src/wasm/templates/*
+      - src/wasm/testassets/*
+      - src/wasm/Wasm.Build.Tests/*
+      - src/wasm/wasi/build/*
+      - src/wasm/wasi/testassets/*
       - ${{ parameters._const_paths._wasm_chrome }}
       - ${{ parameters._const_paths._wasm_src_native }}
       - src/tasks/*
@@ -305,13 +304,13 @@ jobs:
       - eng/testing/workloads-testing.targets
       - eng/testing/workloads-wasi.targets
       - src/mono/mono/component/mini-wasm-debugger.c
-      - src/mono/browser/debugger/*
-      - src/mono/wasm/host/*
-      - src/mono/wasm/templates/*
-      - src/mono/wasm/testassets/*
-      - src/mono/wasm/Wasm.Build.Tests/*
-      - src/mono/wasi/build/*
-      - src/mono/wasi/testassets/*
+      - src/wasm/browser/debugger/*
+      - src/wasm/host/*
+      - src/wasm/templates/*
+      - src/wasm/testassets/*
+      - src/wasm/Wasm.Build.Tests/*
+      - src/wasm/wasi/build/*
+      - src/wasm/wasi/testassets/*
       - src/wasm/packaging/Microsoft.NET.Runtime*
       - src/wasm/packaging/Microsoft.NET.Workload*
       - src/wasm/packaging/Microsoft.NETCore.BrowserDebugHost.Transport/*

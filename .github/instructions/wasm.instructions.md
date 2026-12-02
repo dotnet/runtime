@@ -1,8 +1,8 @@
 ---
 applyTo:
-  - "src/mono/wasm/**"
-  - "src/mono/browser/**"
-  - "src/mono/wasi/**"
+  - "src/wasm/**"
+  - "src/wasm/browser/**"
+  - "src/wasm/wasi/**"
   - "src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/**"
   - "src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Sdk/**"
   - "src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/**"
@@ -19,7 +19,7 @@ applyTo:
 
 For Wasm build, packaging, loader and test changes, read the
 [Wasm review guide](/docs/workflow/wasm-review.md). For WBT or test-asset changes,
-also read [WBT review conventions](/src/mono/wasm/Wasm.Build.Tests/README.md#reviewing-test-changes).
+also read [WBT review conventions](/src/wasm/Wasm.Build.Tests/README.md#reviewing-test-changes).
 These supplement the applicable language and area instructions.
 
 - Trace the shipped SDK/workload/in-tree implementation; a WBT shim is not proof

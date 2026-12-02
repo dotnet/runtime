@@ -1,6 +1,6 @@
 ## Simple wasm benchmark sample app
 
-Runs various performance measurements. It is intended as a quick tool to measure mono/wasm performance
+Runs various performance measurements. It is intended as a quick tool to measure WebAssembly runtime performance.
 in dotnet/runtime repo, using in-tree runtime. Can be used to check performance impact of runtime changes
 and the summary is provided in [.md](https://guides.github.com/features/mastering-markdown/) markdown format,
 suitable for commit messages and PR descriptions.

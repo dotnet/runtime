@@ -17,7 +17,7 @@ The WebAssembly version of .NET exposes a number of MSBuild properties that can 
 
 For a support matrix of WebAssembly features see [https://webassembly.org/roadmap/](https://webassembly.org/roadmap/). †
 
-For the full set of MSBuild properties that configure a client application's use of these features, see the top of [BrowserWasmApp.CoreCLR.targets](../../src/mono/browser/build/BrowserWasmApp.CoreCLR.targets). All of these properties must be placed in your application's `.csproj` file (inside of a `PropertyGroup`) to have any effect.
+For the full set of MSBuild properties that configure a client application's use of these features, see the top of [BrowserWasmApp.CoreCLR.targets](../../src/wasm/browser/build/BrowserWasmApp.CoreCLR.targets). All of these properties must be placed in your application's `.csproj` file (inside of a `PropertyGroup`) to have any effect.
 
 Some of these properties require a unique build of the runtime, which means that changing them will produce a different set of `.wasm` and `.js` files for your application. Some of these properties also require you to install the [wasm-tools workload](#wasm-tools-workload).
 
@@ -346,7 +346,7 @@ You can add following elements in your .csproj
 ```
 
 See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging-2020/) in Chrome.
-For more details see also [the browser debugger documentation](../../src/mono/browser/debugger/README.md) and
+For more details see also [the browser debugger documentation](../../src/wasm/browser/debugger/README.md) and
 [WebAssembly debugging](debugging/wasm-debugging.md).
 
 ### CoreCLR runtime logging and tracing

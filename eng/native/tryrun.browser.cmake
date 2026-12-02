@@ -28,12 +28,12 @@
 # VERSION TRACKING:
 #   The TRYRUN_BROWSER_EMSCRIPTEN_VERSION variable at the top of this file tracks
 #   which Emscripten version this cache was generated for. The build system
-#   validates this against src/mono/browser/emscripten-version.txt and warns
+#   validates this against src/wasm/browser/emscripten-version.txt and warns
 #   if there's a mismatch.
 #
 # WHEN TO REGENERATE:
 #   This file should be regenerated when:
-#   - Emscripten version changes (see src/mono/browser/emscripten-version.txt)
+#   - Emscripten version changes (see src/wasm/browser/emscripten-version.txt)
 #   - New CMake feature checks are added to the CoreCLR build system
 #   - WebAssembly platform capabilities change significantly
 #

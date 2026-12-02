@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using System.Threading;
 using System.Runtime.CompilerServices;
 
-// keep in sync with src\mono\wasi\testassets\Http.cs
+// keep in sync with src\wasm\wasi\testassets\Http.cs
 public static class WasiMainWrapper
 {
     public static async Task<int> MainAsync(string[] args)

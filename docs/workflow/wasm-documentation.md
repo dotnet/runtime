@@ -29,10 +29,10 @@ This document serves as a guide for contributors to the WebAssembly implementati
 
 ### Libraries Building
 - **[Building Libraries for WebAssembly](building/libraries/webassembly-instructions.md)** - Build .NET libraries for WebAssembly targets
-- **[WebAssembly Build System](../../src/mono/browser/build/README.md)** - WasmApp.targets and build system internals
+- **[WebAssembly Build System](../../src/wasm/browser/build/README.md)** - WasmApp.targets and build system internals
 
 ### WASI Support
-- **[WASI Support](../../src/mono/wasi/README.md)** - Experimental WASI support, building, and configuration
+- **[WASI Support](../../src/wasm/wasi/README.md)** - Experimental WASI support, building, and configuration
 
 ## Testing and Debugging
 
