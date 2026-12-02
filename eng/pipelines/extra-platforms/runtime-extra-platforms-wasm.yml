@@ -45,22 +45,12 @@ jobs:
         alwaysRun: true
         useHelixMonitor: ${{ parameters.useHelixMonitor }}
 
-- ${{ if and(ne(parameters.excludeLibTests, true), ne(parameters.debuggerTestsOnly, true)) }}:
-  # Trimmed ReadyToRun smoke library tests on Safari using the system safaridriver.
-  - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
+  - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests-r2r-smoke.yml
     parameters:
       platforms:
         - browser_wasm_mac
-      nameSuffix: _R2RSmokeSafari
-      readyToRun: true
-      extraBuildArgs: /p:AotHostArchitecture=arm64 /p:AotHostOS=$(_hostedOS)
-      shouldRunSmokeOnly: 'true'
-      isExtraPlatformsBuild: ${{ parameters.isExtraPlatformsBuild }}
-      isWasmOnlyBuild: ${{ parameters.isWasmOnlyBuild }}
       alwaysRun: true
       useHelixMonitor: ${{ parameters.useHelixMonitor }}
-      scenarios:
-        - WasmTestOnSafari
 
 - ${{ if and(ne(parameters.isExtraPlatformsBuild, true), ne(parameters.excludeNonLibTests, true), ne(parameters.debuggerTestsOnly, true)) }}:
   # CoreCLR runtime/crossgen2 packs, shared workload tooling, and the WBT archive.

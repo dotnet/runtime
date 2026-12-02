@@ -1229,31 +1229,25 @@ extends:
             - WasmTestOnChrome
 
       # WebAssembly CoreCLR with trimmed ReadyToRun smoke tests
-      - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
+      - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests-r2r-smoke.yml
         parameters:
           platforms:
             - browser_wasm
+            - browser_wasm_mac
           alwaysRun: ${{ variables.isRollingBuild }}
-          nameSuffix: _Smoke_R2R
-          readyToRun: true
-          shouldRunSmokeOnly: true
-          extraBuildArgs: /p:AotHostArchitecture=x64 /p:AotHostOS=$(_hostedOS)
           useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
-          scenarios:
-            - WasmTestOnChrome
 
-      # WebAssembly CoreCLR - smoke tests only on Firefox and V8
+      # WebAssembly CoreCLR - interpreter smoke tests on V8
       - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
         parameters:
           platforms:
             - browser_wasm
           alwaysRun: ${{ variables.isRollingBuild }}
           shouldRunSmokeOnly: 'true'
-          nameSuffix: _SmokeFirefoxV8
+          nameSuffix: _SmokeV8
           extraBuildArgs: /p:AotHostArchitecture=x64 /p:AotHostOS=$(_hostedOS)
           useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
           scenarios:
-            - WasmTestOnFirefox
             - WasmTestOnV8
 
       #

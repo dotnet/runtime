@@ -155,8 +155,6 @@
     <HelixPreCommand Include="/usr/bin/defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString" />
     <HelixPreCommand Include="/usr/bin/safaridriver --version" />
     <HelixPreCommand Include="launchctl print gui/%24(id -u) &gt; /dev/null || { echo 'error: Safari WebDriver requires a graphical login session for the Helix worker user'%3B exit 1%3B }" />
-    <!-- Helix must not prompt for credentials if the image lacks passwordless sudo. -->
-    <HelixPreCommand Include="(SUDO_ASKPASS=/usr/bin/false sudo -A /usr/bin/safaridriver --enable || echo 'warning: could not enable safaridriver, Safari remote automation may be disabled on this machine')" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(WindowsShell)' == 'true'">

@@ -164,9 +164,9 @@ The Hot Reload property disables SDK browser-tool initializers that aren't deplo
 
 Safari allows only one WebDriver session at a time, so the test runner serializes Safari runs on the machine with the `/tmp/wasmtestonsafari.lock` directory. If a killed run leaves the lock behind, delete it. Tests can check `PlatformDetection.IsSafari`.
 
-The `runtime-extra-platforms`, `runtime-wasm` and `runtime-wasm-libtests` pipelines run trimmed ReadyToRun Safari smoke tests on macOS Arm64 Helix machines, using the same `TestWasmReadyToRun=true` and `EnableAggressiveTrimming=true` settings as the existing R2R lanes. Add these properties to the local command above to exercise the same mode; see [CoreCLR ReadyToRun library tests](#coreclr-readytorun-library-tests) for build prerequisites.
+The main `runtime` pipeline runs trimmed ReadyToRun smoke tests on Safari and Firefox on the same triggers: relevant PR changes and scheduled builds. Safari runs on macOS Arm64 Helix workers and is also available through the manual `runtime-wasm` and `runtime-wasm-libtests` pipelines. Add `/p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true` to the local command above to use the same test mode; see [CoreCLR ReadyToRun library tests](#coreclr-readytorun-library-tests) for build prerequisites.
 
-The public queue is `OSX.26.Arm64.Open`; internal builds use `OSX.26.Arm64`. Each work item checks for the system Safari application, `/usr/bin/safaridriver`, and a graphical login session for the worker user before running tests. It logs the macOS, Safari and driver versions, then attempts to enable remote automation without prompting for credentials. If passwordless sudo is unavailable, setup logs a warning and remote automation must already be enabled on the image. Safari and its driver come from macOS, not from the downloaded browser correlation payload.
+The public queue is `OSX.26.Arm64.Open`; internal builds use `OSX.26.Arm64`. The worker image must include system Safari and `/usr/bin/safaridriver`, and have Safari remote automation enabled during provisioning (see the command above). The worker user must have a graphical login session. Each work item checks for the binaries and the login session and logs the macOS, Safari and driver versions. It does not change remote automation settings.
 
 ## CoreCLR ReadyToRun library tests
 

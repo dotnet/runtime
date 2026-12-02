@@ -1,0 +1,26 @@
+parameters:
+  alwaysRun: false
+  platforms: []
+  useHelixMonitor: false
+
+jobs:
+- ${{ each platform in parameters.platforms }}:
+  - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
+    parameters:
+      platforms:
+        - ${{ platform }}
+      readyToRun: true
+      shouldRunSmokeOnly: true
+      alwaysRun: ${{ parameters.alwaysRun }}
+      useHelixMonitor: ${{ parameters.useHelixMonitor }}
+      ${{ if eq(platform, 'browser_wasm') }}:
+        nameSuffix: _Smoke_R2R
+        extraBuildArgs: /p:AotHostArchitecture=x64 /p:AotHostOS=$(_hostedOS)
+        scenarios:
+          - WasmTestOnChrome
+          - WasmTestOnFirefox
+      ${{ if eq(platform, 'browser_wasm_mac') }}:
+        nameSuffix: _R2RSmokeSafari
+        extraBuildArgs: /p:AotHostArchitecture=arm64 /p:AotHostOS=$(_hostedOS)
+        scenarios:
+          - WasmTestOnSafari
