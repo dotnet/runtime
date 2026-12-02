@@ -148,9 +148,9 @@ namespace System.Globalization.Tests
         {
             string[] actual = CultureInfo.GetCultureInfo(cultureName).NumberFormat.NativeDigits;
 
-            // The ur-IN numbering system depends on which ICU is loaded on Apple platforms. Apple's
-            // libicucore (used by CoreCLR on macOS) returns Latin digits, while the full ICU (used by
-            // Mono) returns the CLDR arabext digits. Both are valid, so accept either on Apple platforms.
+            // The ur-IN numbering system depends on which ICU is loaded on Apple platforms. The system
+            // ICU returns Latin digits, while full ICU returns the CLDR arabext digits.
+            // Both are valid, so accept either on Apple platforms.
             if (cultureName == "ur-IN" && PlatformDetection.IsApplePlatform)
             {
                 string[] latinDigits = new string[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
