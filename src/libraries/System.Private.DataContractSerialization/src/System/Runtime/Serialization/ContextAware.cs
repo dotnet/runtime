@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -13,14 +14,14 @@ namespace System.Runtime.Serialization
     internal sealed class ContextAwareDataContractIndex
     {
         private (DataContract? strong, WeakReference<DataContract>? weak)[] _contracts;
-        private ConditionalWeakTable<Type, DataContract> _keepAlive;
+        private ConditionalWeakTable<Type, List<DataContract>> _keepAlive;
 
         public int Length => _contracts.Length;
 
         public ContextAwareDataContractIndex(int size)
         {
             _contracts = new (DataContract?, WeakReference<DataContract>?)[size];
-            _keepAlive = new ConditionalWeakTable<Type, DataContract>();
+            _keepAlive = new ConditionalWeakTable<Type, List<DataContract>>();
         }
 
         public DataContract? GetItem(int index) => _contracts[index].strong ?? (_contracts[index].weak?.TryGetTarget(out DataContract? ret) == true ? ret : null);
@@ -35,7 +36,8 @@ namespace System.Runtime.Serialization
             else
             {
                 _contracts[index].weak = new WeakReference<DataContract>(dataContract);
-                _keepAlive.Add(dataContract.UnderlyingType, dataContract);
+                // Several ids can share an underlying type, e.g. T and Nullable<T>
+                _keepAlive.GetOrCreateValue(dataContract.UnderlyingType).Add(dataContract);
             }
         }
 

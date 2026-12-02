@@ -1251,6 +1251,64 @@ public static partial class DataContractSerializerTests
         Assert.True(!weakRef.IsAlive);
     }
 
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
+    // loaded in the default ALC, which causes problems for this test.
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+    public static void DCS_NullableRootOfTypeInCollectibleALC()
+    {
+        SerializeNullableRootsAndUnload(out var weakRef);
+
+        for (int i = 0; weakRef.IsAlive && i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.True(!weakRef.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SerializeNullableRootsAndUnload(out WeakReference wref)
+    {
+        var fullPath = Path.GetFullPath("SerializableAssembly.dll");
+        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+        wref = new WeakReference(alc);
+
+        var type = alc.LoadFromAssemblyPath(fullPath).GetType("SerializationTypes.DCStruct");
+        Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(type.Assembly));
+
+        // T and Nullable<T> get different data contract ids but contracts with the same underlying type
+        foreach (Type t in new[] { type, typeof(ValueTuple<>).MakeGenericType(type) })
+        {
+            new DataContractSerializer(t).WriteObject(new MemoryStream(), Activator.CreateInstance(t));
+            new DataContractSerializer(typeof(Nullable<>).MakeGenericType(t)).WriteObject(new MemoryStream(), null);
+        }
+
+        alc.Unload();
+    }
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
+    // loaded in the default ALC, which causes problems for this test.
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+    public static void DCS_InvalidKnownTypeInCollectibleALC()
+    {
+        var fullPath = typeof(Invalid_Class_KnownType_Missing_Method).Assembly.Location;
+        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+
+        var type = alc.LoadFromAssemblyPath(fullPath).GetType(typeof(Invalid_Class_KnownType_Missing_Method).FullName);
+        Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(type.Assembly));
+
+        Assert.Throws<InvalidDataContractException>(() => new DataContractSerializer(type).WriteObject(new MemoryStream(), Activator.CreateInstance(type)));
+
+        // The first attempt removed the type's id, so this creates a second contract for the same type
+        Assert.Throws<InvalidDataContractException>(() => new DataContractSerializer(type).WriteObject(new MemoryStream(), Activator.CreateInstance(type)));
+
+        alc.Unload();
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ExecuteAndUnload(string assemblyfile, string typename, bool makeCollection, bool makeGenericList, out WeakReference wref)
     {
