@@ -36,7 +36,6 @@ namespace System.Net
         private WebHeaderCollection _webHeaderCollection = new WebHeaderCollection();
 
         private readonly Uri _requestUri = null!;
-        private Uri? _responseUri;
         private string _originVerb = HttpMethod.Get.Method;
 
         private int _continueTimeout = DefaultContinueTimeout;
@@ -345,7 +344,8 @@ namespace System.Net
         {
             get
             {
-                return _responseUri ?? _requestUri;
+                // RedirectHandler updates the request message's RequestUri as redirects are followed.
+                return _sendRequestMessage?.RequestUri ?? _requestUri;
             }
         }
 
@@ -1002,12 +1002,6 @@ namespace System.Net
                 return;
             }
 
-            // Cancellation callbacks can run before HandleResponse finishes.
-            if (_sendRequestMessage?.RequestUri is Uri requestUri)
-            {
-                _responseUri = requestUri;
-            }
-
             // .NET Desktop behavior requires us to invoke outstanding callbacks
             // before returning if used in either the BeginGetRequestStream or
             // BeginGetResponse methods.
@@ -1303,7 +1297,6 @@ namespace System.Net
             }
             finally
             {
-                _responseUri = _sendRequestMessage?.RequestUri;
                 _sendRequestMessage?.Dispose();
                 if (_requestStream is RequestBufferingStream bufferStream)
                 {
