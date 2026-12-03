@@ -122,6 +122,37 @@
     </Copy>
   </Target>
 
+  <Target Name="_CoreRunPrepareBrowserPreload"
+          Condition="'$(TargetOS)' == 'browser'"
+          DependsOnTargets="_CoreCLRPrepareForNativeBuild">
+    <PropertyGroup>
+      <_CoreRunBrowserILDir>$(CoreCLRArtifactsPath)IL</_CoreRunBrowserILDir>
+      <_CoreRunBrowserILManifest Condition="'$(CoreRunInBrowser)' == 'true' and Exists('$(_CoreRunBrowserILDir)')">$(_WasmIntermediateOutputPath)corerun-il-files.txt</_CoreRunBrowserILManifest>
+      <_CoreRunBrowserDataPath>$(_WasmIntermediateOutputPath)corerun.data</_CoreRunBrowserDataPath>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_CoreRunBrowserILFile Include="$(_CoreRunBrowserILDir)\**\*"
+                             Condition="'$(CoreRunInBrowser)' == 'true' and Exists('$(_CoreRunBrowserILDir)')" />
+    </ItemGroup>
+
+    <WriteLinesToFile File="$(_CoreRunBrowserILManifest)"
+                      Lines="@(_CoreRunBrowserILFile->'%(FullPath)')"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true"
+                      Condition="'$(_CoreRunBrowserILManifest)' != ''" />
+
+    <ItemGroup>
+      <_WasmLinkDependencies Include="@(_CoreRunBrowserILFile)" />
+      <_WasmLinkDependencies Include="$(_CoreRunBrowserILManifest)" Condition="'$(_CoreRunBrowserILManifest)' != ''" />
+      <_WasmLinkExtraOutput Include="$(_CoreRunBrowserDataPath)" Condition="'$(_CoreRunBrowserILManifest)' != ''" />
+      <FileWrites Include="$(_CoreRunBrowserILManifest)" Condition="'$(_CoreRunBrowserILManifest)' != ''" />
+    </ItemGroup>
+
+    <Delete Files="$(_CoreRunBrowserDataPath);$(CoreRunOutputDir)corerun.data"
+            Condition="'$(CoreRunInBrowser)' != 'true' or !Exists('$(_CoreRunBrowserILDir)')" />
+  </Target>
+
   <!-- Browser: compile the test's generated callhelpers with the runtime ABI flags. -->
   <Target Name="_CoreRunAddGeneratedSources"
           Condition="'$(TargetOS)' == 'browser' and '$(_CoreRunHasGeneratedSources)' == 'true'"
@@ -131,7 +162,7 @@
       <_WasmSourceFileToCompileGenerated Remove="@(_WasmSourceFileToCompileGenerated)" />
       <_WasmSourceFileToCompileGenerated Include="@(_CoreRunGeneratedSource)"
                                          ObjectFile="$(_WasmIntermediateOutputPath)%(FileName).o"
-                                         Dependencies="$(_WasmCompileRspGenerated)" />
+                                         Dependencies="$(_WasmCompileRspGenerated);$(BrowserProjectRoot)build\coreclr_compat.h;$(_VmWasmIncludeDir)callhelpers.hpp;$(_MinipalIncludeDir)entrypoints.h;$(_MinipalIncludeDir)utils.h" />
     </ItemGroup>
   </Target>
 
@@ -143,6 +174,7 @@
                             _CoreCLRSetupEmscripten;
                             _CoreCLRResolveWasmOpt;
                             _CoreCLRPrepareForNativeBuild;
+                            _CoreRunPrepareBrowserPreload;
                             _CoreRunAddGeneratedSources;
                             _CoreCLRWriteCompileRsp;
                             _CoreCLRCompileNativeSources;

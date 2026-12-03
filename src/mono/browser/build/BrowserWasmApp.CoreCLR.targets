@@ -1040,7 +1040,7 @@
 
   <Target Name="_CoreCLRLinkNative"
           Inputs="@(_WasmLinkDependencies)"
-          Outputs="$(_WasmRelinkedJsPath);$(_WasmRelinkedWasmPath);$(_WasmRelinkedJsPath).symbols"
+          Outputs="$(_WasmRelinkedJsPath);$(_WasmRelinkedWasmPath);$(_WasmRelinkedJsPath).symbols;@(_WasmLinkExtraOutput)"
           Returns="@(FileWrites)">
 
     <Message Text="Linking CoreCLR WASM with initial memory $(WasmInitialHeapSize) bytes." Importance="High" />
@@ -1067,6 +1067,7 @@
       <FileWrites Include="$(_WasmRelinkedWasmPath)" />
       <FileWrites Include="$(_WasmRelinkedJsPath)" />
       <FileWrites Include="$(_WasmRelinkedJsPath).symbols" />
+      <FileWrites Include="@(_WasmLinkExtraOutput)" />
     </ItemGroup>
     <OnError ExecuteTargets="_CoreCLRDeleteFailedOptimization" Condition="'$(WasmRunWasmOpt)' == 'true'" />
   </Target>

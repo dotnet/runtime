@@ -173,6 +173,10 @@ tables and its native code, and corerun.proj performs the same relink as the pro
       <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-pinvoke.cpp" />
       <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-reverse.cpp" />
       <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-interp-to-managed.cpp" />
+      <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)vm\wasm\callhelpers.hpp" />
+      <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\mono\browser\build\coreclr_compat.h" />
+      <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\native\minipal\entrypoints.h" />
+      <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\native\minipal\utils.h" />
 
       <!-- Track the staged runtime archives so a runtime rebuild relinks every test corerun. -->
       <_WasmCorerunStagedInput Include="$(_WasmCorerunStagedNativeDir)*$(StaticLibSuffix)" />
@@ -231,7 +235,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
     <MakeDir Directories="$(_WasmCorerunDir)" />
 
     <WriteLinesToFile File="$(_WasmCorerunInputManifest)"
-                      Lines="@(_WasmCorerunAssembly);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);@(_WasmCorerunGeneratorInput)"
+                      Lines="@(_WasmCorerunAssembly);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);@(_WasmCorerunGeneratorInput);@(_WasmCorerunRuntimeHeader)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
 
@@ -312,7 +316,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
   <Target Name="_WasmLinkTestCorerun"
           DependsOnTargets="_WasmResolveTestCorerunInputs;_WasmWriteTestCorerunInputManifest"
           Condition="'$(_WasmCorerunSkip)' != 'true'"
-          Inputs="@(_WasmCorerunGeneratedSource);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);$(_WasmCorerunInputManifest)"
+          Inputs="@(_WasmCorerunGeneratedSource);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);@(_WasmCorerunRuntimeHeader);$(_WasmCorerunInputManifest)"
           Outputs="@(_WasmCorerunOutput)">
     <Error Condition="'@(_WasmCorerunStagedInput)' == ''"
            Text="The corerun link inputs were not found in '$(_WasmCorerunStagedNativeDir)'. Build the libs.pretest subset for $(TargetOS)-wasm before building tests that need a test-specific corerun." />
