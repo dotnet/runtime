@@ -145,7 +145,8 @@ namespace System.Threading
         {
             VerifyIsNotLocked();
 
-            RuntimeFeature.ThrowIfBlockingIsNotSupported();
+            // No RuntimeFeature.ThrowIfBlockingIsNotSupported() here: contention on these short runtime-internal locks (for example
+            // the wait subsystem's lock taken by EventWaitHandle.Set) is not a blocking wait that a JS interop thread should reject.
 
             // Atomically either register this thread as a waiter or acquire the lock.
             uint collisions = 0;

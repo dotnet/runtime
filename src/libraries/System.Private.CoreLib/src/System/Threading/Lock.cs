@@ -274,6 +274,32 @@ namespace System.Threading
         /// </summary>
         public bool IsHeldByCurrentThread => IsHeldByCurrentThreadCore;
 
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
+        // Like Mono's native Monitor, contention on an object's monitor is not a blocking wait on a JS interop thread:
+        // monitor sections are short, CoreLib takes them internally, and whether they contend depends on timing.
+        internal bool TryEnterForMonitor(int timeoutMs)
+        {
+            bool throwOnBlockingWait = Thread.ThrowOnBlockingWaitOnJSInteropThread;
+            bool warnOnBlockingWait = Thread.WarnOnBlockingWaitOnJSInteropThread;
+            if (!throwOnBlockingWait && !warnOnBlockingWait)
+            {
+                return TryEnter_Outlined(timeoutMs);
+            }
+
+            Thread.ThrowOnBlockingWaitOnJSInteropThread = false;
+            Thread.WarnOnBlockingWaitOnJSInteropThread = false;
+            try
+            {
+                return TryEnter_Outlined(timeoutMs);
+            }
+            finally
+            {
+                Thread.ThrowOnBlockingWaitOnJSInteropThread = throwOnBlockingWait;
+                Thread.WarnOnBlockingWaitOnJSInteropThread = warnOnBlockingWait;
+            }
+        }
+#endif
+
         internal int OwningThreadId => _owningThreadId;
 
 #if CORECLR
