@@ -861,42 +861,44 @@ namespace System.IO.Compression
 
             async ValueTask<MemoryStream> GetUncompressedDataCoreAsync(ValueTask<Stream> streamTask, bool readOriginalData, CancellationToken token)
             {
-                _storedUncompressedData = new MemoryStream((int)_uncompressedSize);
-
-                if (readOriginalData)
+                if (!readOriginalData)
                 {
-                    Stream? decompressor = null;
-                    try
+                    return _storedUncompressedData = new MemoryStream((int)_uncompressedSize);
+                }
+
+                Stream? decompressor = null;
+                MemoryStream? uncompressedData = null;
+                try
+                {
+                    // Acquiring the stream validates the password, so it must happen inside this cleanup scope
+                    // and before allocating a buffer sized from the (untrusted) header.
+                    decompressor = await streamTask.ConfigureAwait(false);
+                    uncompressedData = new MemoryStream((int)_uncompressedSize);
+                    await TAdapter.CopyToAsync(decompressor, uncompressedData, token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or OperationCanceledException)
+                {
+                    if (uncompressedData is not null)
                     {
-                        // Acquiring the stream (e.g. validating the ZipCrypto check byte or AES auth code) can
-                        // fail with InvalidDataException on a wrong password, so it must be inside this try/catch
-                        // too, not just the copy below - otherwise a wrong-password failure would leave
-                        // _currentlyOpenForWrite set and _storedUncompressedData allocated, and a subsequent
-                        // retry with the correct password would fail with UpdateModeOneStream.
-                        decompressor = await streamTask.ConfigureAwait(false);
-                        await TAdapter.CopyToAsync(decompressor, _storedUncompressedData, token).ConfigureAwait(false);
+                        await TAdapter.DisposeAsync(uncompressedData).ConfigureAwait(false);
                     }
-                    catch (Exception ex) when (ex is InvalidDataException or IOException or OperationCanceledException)
+
+                    _currentlyOpenForWrite = false;
+                    _everOpenedForWrite = false;
+                    _derivedZipCryptoKeyMaterial = null;
+                    _derivedAesKeyMaterial = null;
+                    throw;
+                }
+                finally
+                {
+                    if (decompressor is not null)
                     {
-                        MemoryStream storedUncompressedData = _storedUncompressedData;
-                        await TAdapter.DisposeAsync(storedUncompressedData).ConfigureAwait(false);
-                        _storedUncompressedData = null;
-                        _currentlyOpenForWrite = false;
-                        _everOpenedForWrite = false;
-                        _derivedZipCryptoKeyMaterial = null;
-                        _derivedAesKeyMaterial = null;
-                        throw;
-                    }
-                    finally
-                    {
-                        if (decompressor is not null)
-                        {
-                            await TAdapter.DisposeAsync(decompressor).ConfigureAwait(false);
-                        }
+                        await TAdapter.DisposeAsync(decompressor).ConfigureAwait(false);
                     }
                 }
 
-                return _storedUncompressedData;
+                _storedUncompressedData = uncompressedData;
+                return uncompressedData;
             }
         }
         // does almost everything you need to do to forget about this entry
