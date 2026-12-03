@@ -128,8 +128,6 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarComm
     unsigned int lclNum = lclVarTree->GetLclNum();
     LclVarDsc*   varDsc = m_compiler->lvaGetDesc(lclNum);
 
-    m_compiler->compCurLifeTree = tree;
-
     // By codegen, a struct may not be TYP_STRUCT, so we have to
     // check lvPromoted, for the case where the fields are being
     // tracked.
@@ -291,11 +289,13 @@ template <bool GeneralLclAddrHandling>
 void TreeLifeUpdater<ForCodeGen>::UpdateLife(GenTree* tree)
 {
     assert(m_compiler->GetCurLVEpoch() == epoch);
-    // TODO-Cleanup: We shouldn't really be calling this more than once
-    if (tree == m_compiler->compCurLifeTree)
+#ifdef DEBUG
+    if (ForCodeGen)
     {
-        return;
+        assert((tree->gtDebugFlags & GTF_DEBUG_NODE_CG_LIFE_UPDATED) == 0);
+        tree->gtDebugFlags |= GTF_DEBUG_NODE_CG_LIFE_UPDATED;
     }
+#endif
 
     // Note that after lowering, we can see indirect uses and definitions of tracked variables.
     if (tree->OperIsNonPhiLocal())

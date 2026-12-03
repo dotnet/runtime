@@ -444,9 +444,8 @@ void CodeGen::genCodeForBlock(BasicBlock* block)
 
     genEmitStartBlock(block);
 
-    // Clear compCurStmt and compCurLifeTree.
-    m_compiler->compCurStmt     = nullptr;
-    m_compiler->compCurLifeTree = nullptr;
+    // Clear compCurStmt.
+    m_compiler->compCurStmt = nullptr;
 
 #ifdef SWIFT_SUPPORT
     // Reassemble Swift struct parameters on the local stack frame in the
@@ -1650,8 +1649,11 @@ regNumber CodeGen::genConsumeReg(GenTree* tree)
     genUnspillRegIfNeeded(tree);
 #endif // HAS_FIXED_REGISTER_SET
 
-    // genUpdateLife() will also spill local var if marked as GTF_SPILL by calling CodeGen::genSpillVar
-    genUpdateLife(tree);
+    if (genIsRegCandidateLocal(tree))
+    {
+        // genUpdateLife() will also spill local var if marked as GTF_SPILL by calling CodeGen::genSpillVar
+        genUpdateLife(tree);
+    }
 
 #if EMIT_GENERATE_GCINFO && HAS_FIXED_REGISTER_SET
     // there are three cases where consuming a reg means clearing the bit in the live mask
@@ -2153,6 +2155,7 @@ void CodeGen::genProduceReg(GenTree* tree)
             tree->gtFlags |= GTF_SPILLED;
             tree->gtFlags &= ~GTF_SPILL;
 
+            genUpdateLife(tree);
             return;
         }
     }
