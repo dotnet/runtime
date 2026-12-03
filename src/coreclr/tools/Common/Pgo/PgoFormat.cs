@@ -544,15 +544,28 @@ namespace Internal.Pgo
                 // The merging algorithm will sort the schema data by iloffset, then by InstrumentationKind
                 // From there each individual instrumentation kind shall have a specific merging rule
                 Dictionary<PgoSchemaElem, PgoSchemaElem> dataMerger = new Dictionary<PgoSchemaElem, PgoSchemaElem>(PgoSchemaMergeComparer.Singleton);
+                Dictionary<PgoSchemaElem, List<(PgoSchemaElem Table, long Weight)>> histogramInputs = new Dictionary<PgoSchemaElem, List<(PgoSchemaElem Table, long Weight)>>(PgoSchemaMergeComparer.Singleton);
 
                 foreach (PgoSchemaElem[] schemaSet in schemasToMerge)
                 {
                     bool foundNumRuns = false;
+                    long weight = GetCountWeight(schemaSet);
 
                     foreach (PgoSchemaElem schema in schemaSet)
                     {
                         if (schema.InstrumentationKind == PgoInstrumentationKind.NumRuns)
                             foundNumRuns = true;
+
+                        if (IsHistogramTable(schema.InstrumentationKind))
+                        {
+                            if (!histogramInputs.TryGetValue(schema, out List<(PgoSchemaElem Table, long Weight)> inputs))
+                            {
+                                inputs = new List<(PgoSchemaElem Table, long Weight)>();
+                                histogramInputs.Add(schema, inputs);
+                            }
+                            inputs.Add((schema, weight));
+                        }
+
                         MergeInSchemaElem(dataMerger, schema);
                     }
 
@@ -564,6 +577,25 @@ namespace Internal.Pgo
                         oneRunSchema.Other = 1;
                         oneRunSchema.Count = 1;
                         MergeInSchemaElem(dataMerger, oneRunSchema);
+                    }
+                }
+
+                foreach (KeyValuePair<PgoSchemaElem, List<(PgoSchemaElem Table, long Weight)>> histogram in histogramInputs)
+                {
+                    PgoSchemaElem mergedElem = dataMerger[histogram.Key];
+                    Array weightedTable = mergedElem.InstrumentationKind switch
+                    {
+                        PgoInstrumentationKind.HandleHistogramTypes => MergeWeightedHistograms<TType>(histogram.Value, mergedElem.InstrumentationKind),
+                        PgoInstrumentationKind.HandleHistogramMethods => MergeWeightedHistograms<TMethod>(histogram.Value, mergedElem.InstrumentationKind),
+                        PgoInstrumentationKind.ValueHistogram => MergeWeightedHistograms<int>(histogram.Value, mergedElem.InstrumentationKind),
+                        _ => null,
+                    };
+
+                    if (weightedTable is not null)
+                    {
+                        Debug.Assert(weightedTable.Length == mergedElem.Count);
+                        mergedElem.DataObject = weightedTable;
+                        dataMerger[mergedElem] = mergedElem;
                     }
                 }
 
@@ -672,6 +704,166 @@ namespace Internal.Pgo
                 {
                     dataMerger.Add(schema, schema);
                 }
+            }
+        }
+
+        private static bool IsHistogramTable(PgoInstrumentationKind kind) =>
+            kind is PgoInstrumentationKind.HandleHistogramTypes
+                or PgoInstrumentationKind.HandleHistogramMethods
+                or PgoInstrumentationKind.ValueHistogram;
+
+        // Merged block and edge counts are summed, so this weight is additive across repeated merges.
+        private static long GetCountWeight(PgoSchemaElem[] schemaSet)
+        {
+            long weight = 0;
+            foreach (PgoSchemaElem schema in schemaSet)
+            {
+                switch (schema.InstrumentationKind)
+                {
+                    case PgoInstrumentationKind.BasicBlockIntCount:
+                    case PgoInstrumentationKind.BasicBlockLongCount:
+                    case PgoInstrumentationKind.EdgeIntCount:
+                    case PgoInstrumentationKind.EdgeLongCount:
+                        if (schema.DataLong > 0)
+                        {
+                            weight = (long.MaxValue - weight < schema.DataLong) ? long.MaxValue : weight + schema.DataLong;
+                        }
+                        break;
+                }
+            }
+
+            return weight;
+        }
+
+        // A histogram table holds a bounded sample of the values seen at a site regardless of how often the site
+        // ran, so concatenating tables over-represents inputs that ran the site less often. Instead, redistribute
+        // the concatenated samples among the values in proportion to each input's count weight. Empty entries
+        // (default values, which the JIT skips) carry no weight and are kept as padding at the end of the table.
+        // Returns null, keeping the concatenation, if fewer than two inputs have samples or one of them has no counts.
+        private static T[] MergeWeightedHistograms<T>(List<(PgoSchemaElem Table, long Weight)> inputs, PgoInstrumentationKind kind)
+        {
+            EqualityComparer<T> comparer = EqualityComparer<T>.Default;
+            int length = 0;
+            int samples = 0;
+            int contributors = 0;
+            foreach ((PgoSchemaElem table, long weight) in inputs)
+            {
+                if (table.InstrumentationKind != kind)
+                {
+                    continue;
+                }
+
+                T[] entries = (T[])table.DataObject;
+                length += entries.Length;
+                int inputSamples = CountSamples(entries, comparer);
+                if (inputSamples > 0)
+                {
+                    if (weight <= 0)
+                    {
+                        return null;
+                    }
+
+                    contributors++;
+                    samples += inputSamples;
+                }
+            }
+
+            if (contributors < 2)
+            {
+                return null;
+            }
+
+            List<T> values = new List<T>();
+            List<double> masses = new List<double>();
+            double totalMass = 0;
+            foreach ((PgoSchemaElem table, long weight) in inputs)
+            {
+                if (table.InstrumentationKind != kind)
+                {
+                    continue;
+                }
+
+                T[] entries = (T[])table.DataObject;
+                int inputSamples = CountSamples(entries, comparer);
+                if (inputSamples == 0)
+                {
+                    continue;
+                }
+
+                double sampleMass = (double)weight / inputSamples;
+                foreach (T entry in entries)
+                {
+                    if (comparer.Equals(entry, default))
+                    {
+                        continue;
+                    }
+
+                    int index = values.FindIndex(value => comparer.Equals(value, entry));
+                    if (index < 0)
+                    {
+                        values.Add(entry);
+                        masses.Add(sampleMass);
+                    }
+                    else
+                    {
+                        masses[index] += sampleMass;
+                    }
+                }
+                totalMass += weight;
+            }
+
+            // Largest remainder allocation; ties go to the value seen first.
+            int[] slots = new int[values.Count];
+            double[] remainders = new double[values.Count];
+            int assigned = 0;
+            for (int i = 0; i < values.Count; i++)
+            {
+                double exact = masses[i] / totalMass * samples;
+                slots[i] = Math.Min((int)Math.Floor(exact), samples - assigned);
+                remainders[i] = exact - slots[i];
+                assigned += slots[i];
+            }
+
+            while (assigned < samples)
+            {
+                int best = 0;
+                for (int i = 1; i < remainders.Length; i++)
+                {
+                    if (remainders[i] > remainders[best])
+                    {
+                        best = i;
+                    }
+                }
+
+                slots[best]++;
+                remainders[best] = double.NegativeInfinity;
+                assigned++;
+            }
+
+            T[] result = new T[length];
+            int next = 0;
+            for (int i = 0; i < values.Count; i++)
+            {
+                for (int j = 0; j < slots[i]; j++)
+                {
+                    result[next++] = values[i];
+                }
+            }
+
+            return result;
+
+            static int CountSamples(T[] entries, EqualityComparer<T> comparer)
+            {
+                int count = 0;
+                foreach (T entry in entries)
+                {
+                    if (!comparer.Equals(entry, default))
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
             }
         }
     }
