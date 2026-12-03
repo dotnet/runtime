@@ -83,7 +83,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 LayoutRuntimeFunctions();
             }
 
-            Dictionary<(MethodWithGCInfo method, int funcletIdx), uint> methodToVirtualIP = new ();
+            Dictionary<(MethodWithGCInfo method, int funcletIdx), uint> methodToVirtualIP = new();
 
             // For WASM, track virtual IP index for each RUNTIME_FUNCTION entry
             uint currentVirtualIP = 0;
