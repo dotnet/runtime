@@ -33,13 +33,18 @@ using DependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore
 
 namespace Internal.JitInterface
 {
-    class InfiniteCompileStress
+    internal static class InfiniteCompileStress
     {
         public static bool Enabled;
+
+        // The explicit static constructor keeps initialization lazy (not beforefieldinit) so that
+        // JitConfigProvider.Instance is only read after the JIT has been initialized.
+#pragma warning disable CA1810 // Initialize reference type static fields inline
         static InfiniteCompileStress()
         {
             Enabled = JitConfigProvider.Instance.GetIntConfigValue("InfiniteCompileStress", 0) != 0;
         }
+#pragma warning restore CA1810
     }
 
     internal class RequiresRuntimeJitIfUsedSymbol
@@ -213,7 +218,7 @@ namespace Internal.JitInterface
                 else
                 {
                     Instantiation typeInstantiation;
-                    Instantiation methodInstantiation = new Instantiation();
+                    Instantiation methodInstantiation = default(Instantiation);
 
                     if (genericContextObject is MethodDesc methodContext)
                     {
@@ -232,7 +237,7 @@ namespace Internal.JitInterface
                     {
                         // We might be in a situation where we use the passed in type (devirtualization scenario)
                         // Check to see if devirtualizedMethodOwner actually is a type derived from the type definition in some way.
-                        bool derivesFromTypeDefinition = false;
+                        bool derivesFromTypeDefinition;
                         TypeDesc currentType = devirtualizedMethodOwner;
                         do
                         {
@@ -266,7 +271,7 @@ namespace Internal.JitInterface
                         actualOwningType = ComputeActualOwningType(methodTargetOwner, instantiatedOwningType, canonicalizedOwningType);
 
                         // Implement via a helper function, so that managing the loop escape behavior is easier to read
-                        TypeDesc ComputeActualOwningType(TypeDesc methodTargetOwner, TypeDesc instantiatedOwningType, TypeDesc canonicalizedOwningType)
+                        static TypeDesc ComputeActualOwningType(TypeDesc methodTargetOwner, TypeDesc instantiatedOwningType, TypeDesc canonicalizedOwningType)
                         {
                             // Pick between Canonical and Exact OwningTypes.
                             //
@@ -471,7 +476,7 @@ namespace Internal.JitInterface
         }
     }
 
-    unsafe partial class CorInfoImpl
+    internal unsafe partial class CorInfoImpl
     {
         internal readonly struct ManagedHelperProbeResult(
             bool compilationSucceeded,
@@ -513,7 +518,7 @@ namespace Internal.JitInterface
 
         private void AddPrecodeFixup(ISymbolNode node)
         {
-            _precodeFixups = _precodeFixups ?? new List<ISymbolNode>();
+            _precodeFixups ??= new List<ISymbolNode>();
             _precodeFixups.Add(node);
         }
 
@@ -614,7 +619,6 @@ namespace Internal.JitInterface
         {
             EcmaMethod ecmaMethod = (EcmaMethod)(method.GetPrimaryMethodDesc().GetTypicalMethodDefinition());
             var metadataReader = ecmaMethod.MetadataReader;
-            var stringComparer = metadataReader.StringComparer;
 
             var handle = ecmaMethod.Handle;
 
@@ -647,8 +651,7 @@ namespace Internal.JitInterface
                         TypeDesc typeForBypass = fixedArguments[0].Value as TypeDesc;
                         if (typeForBypass != null)
                         {
-                            if (compExactlyDependsOnList == null)
-                                compExactlyDependsOnList = new List<TypeDesc>();
+                            compExactlyDependsOnList ??= new List<TypeDesc>();
 
                             compExactlyDependsOnList.Add(typeForBypass);
                         }
@@ -719,10 +722,10 @@ namespace Internal.JitInterface
             return false;
         }
 
-        class DeterminismData
+        private class DeterminismData
         {
-            public int Iterations = 0;
-            public int HashCode = 0;
+            public int Iterations;
+            public int HashCode;
         }
 
         private static ConditionalWeakTable<MethodDesc, DeterminismData> _determinismTable = new ConditionalWeakTable<MethodDesc, DeterminismData>();
@@ -899,7 +902,7 @@ namespace Internal.JitInterface
                         }
                         else
                         {
-                            _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                            _ilBodiesNeeded ??= new List<MethodDesc>();
                             _ilBodiesNeeded.Add(typicalDef);
                         }
                     }
@@ -1708,7 +1711,7 @@ namespace Internal.JitInterface
             return InfoAccessType.IAT_PPVALUE;
         }
 
-        enum EHInfoFields
+        private enum EHInfoFields
         {
             Flags = 0,
             TryOffset = 1,
@@ -3847,7 +3850,7 @@ namespace Internal.JitInterface
 
                 if (_precodeFixups != null)
                 {
-                    previouslyStashedFixups = previouslyStashedFixups ?? new List<ISymbolNode>();
+                    previouslyStashedFixups ??= new List<ISymbolNode>();
                     previouslyStashedFixups.AddRange(_precodeFixups);
                 }
                 _precodeFixups = previouslyStashedFixups;
@@ -3872,13 +3875,13 @@ namespace Internal.JitInterface
                     HashSet<MethodDesc> previouslyStashedInlinees = _stashedInlinedMethods.Pop();
                     if (_inlinedMethods != null)
                     {
-                        previouslyStashedInlinees = previouslyStashedInlinees ?? new HashSet<MethodDesc>();
+                        previouslyStashedInlinees ??= new HashSet<MethodDesc>();
                         foreach (var inlineeInHashSet in _inlinedMethods)
                             previouslyStashedInlinees.Add(inlineeInHashSet);
                     }
                     _inlinedMethods = previouslyStashedInlinees;
 
-                    _inlinedMethods = _inlinedMethods ?? new HashSet<MethodDesc>();
+                    _inlinedMethods ??= new HashSet<MethodDesc>();
                     _inlinedMethods.Add(inlinee);
                 }
 
@@ -3889,7 +3892,7 @@ namespace Internal.JitInterface
                 {
                     // If a method is implemented by an IL Stub, then we may need to defer creation of the IL body that
                     // we can really emit into the final file.
-                    _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                    _ilBodiesNeeded ??= new List<MethodDesc>();
                     Debug.Assert(typicalMethod.IsMethodDefinition);
                     _ilBodiesNeeded.Add(typicalMethod);
                 }
@@ -3922,7 +3925,7 @@ namespace Internal.JitInterface
                         // We may have already acquired the right type of MethodIL here, or be working with a method that is an IL Intrinsic.
                         // Add the typicalMethod (which may be an AsyncMethodVariant) so that
                         // CreateCrossModuleInlineableTokensForILBody stores under the correct key.
-                        _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                        _ilBodiesNeeded ??= new List<MethodDesc>();
                         Debug.Assert(typicalMethod.IsMethodDefinition);
                         _ilBodiesNeeded.Add(typicalMethod);
                     }
@@ -4034,7 +4037,7 @@ namespace Internal.JitInterface
             }
         }
 
-        void ValidateSafetyOfUsingTypeEquivalenceOfType(TypeDesc type)
+        private void ValidateSafetyOfUsingTypeEquivalenceOfType(TypeDesc type)
         {
             if (type.IsValueType && type.IsTypeDefEquivalent && !_compilation.CompilationModuleGroup.VersionsWithTypeReference(type))
             {
