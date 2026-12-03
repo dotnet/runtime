@@ -20,6 +20,7 @@ Each component identifies the Wasm file it creates. There is no build-wide ID sh
 | Regular Webcil | `WebcilWasmWrapper`: `processed-by=WebCIL`, `sdk=.NET` | SHA-256 of the Webcil payload |
 | R2R Webcil | `WasmObjectWriter`: `processed-by=WebCIL`, `sdk=.NET` | SHA-256 of the generated module before metadata is appended |
 | NativeAOT relocatable Wasm object | `WasmObjectWriter`: `processed-by=ILCompiler`, `sdk=.NET` | None; the final linker owns the executable ID |
+| ReadyToRun relocatable Wasm object (when emitted) | `WasmObjectWriter`: `processed-by=Crossgen2`, `sdk=.NET` | None; the final linker owns the executable ID |
 
 Webcil deliberately omits `language`: a managed assembly may originate from C#, F#, Visual Basic,
 generated IL, or multiple languages. Native compiler inputs continue to contribute their own
@@ -66,9 +67,9 @@ It records the converter assembly's informational version, not the application's
 - `WebCilObjectWriter` emits the producer section into final R2R Webcil, then appends its
   content-hash build ID. If an app publish optimizes the R2R image with `wasm-opt`, the SDK
   regenerates its build ID after restoring payload alignment and before staging the image.
-- `WasmRelocatableObjectWriter` emits producer metadata into NativeAOT objects. Relocatable object
-  order is significant: `producers` follows the mandatory `linking` section and precedes
-  `reloc.*`. It is not entered in the linking symbol table and has no relocation bookkeeping.
+- `WasmRelocatableObjectWriter` emits producer metadata into NativeAOT and ReadyToRun objects.
+  Relocatable object order is significant: `producers` follows the mandatory `linking` section and
+  precedes `reloc.*`. It is not entered in the linking symbol table and has no relocation bookkeeping.
 
 WASI app linking and metadata on the final executable or component are out of scope.
 

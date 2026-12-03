@@ -9,29 +9,32 @@ using System.Numerics;
 using ILCompiler.DependencyAnalysis;
 using Internal.JitInterface;
 using Internal.Text;
-using ILCompiler.DependencyAnalysis.Wasm;
 #if !READYTORUN
 using Internal.TypeSystem.TypesDebugInfo;
 #endif
+using ILCompiler.DependencyAnalysis.Wasm;
+using System.Linq;
 
 namespace ILCompiler.ObjectWriter
 {
-    internal sealed class WasmRelocatableObjectWriter : WasmObjectWriter
+    internal sealed partial class WasmRelocatableObjectWriter : WasmObjectWriter
     {
-#if !READYTORUN
+#if READYTORUN
+        private protected override string WasmProducerName => "Crossgen2";
+#else
         private protected override string WasmProducerName => "ILCompiler";
 #endif
 
         private readonly InstructionSetSupport _instructionSetSupport;
         private WasmDataSection _dataSection;
 #if !READYTORUN
-        private readonly Dictionary<Utf8String, uint> _methodStartVirtualIPs = new();
-        private static readonly Utf8String RestoreContextTagName = new("__nativeaot_wasm_restore_context_tag");
-        private static readonly ObjectNodeSection HydrationTargetSection = new(".bss.hydrated", SectionType.Uninitialized);
         private DwarfBuilder _dwarfBuilder;
         private SectionWriter _pdataSectionWriter;
         private SectionWriter _xdataSectionWriter;
         private uint _nextVirtualIP = 1; // Zero marks an invalid stack frame.
+        private readonly Dictionary<Utf8String, uint> _methodStartVirtualIPs = new();
+        private static readonly Utf8String RestoreContextTagName = new("__nativeaot_wasm_restore_context_tag");
+        private static readonly ObjectNodeSection HydrationTargetSection = new(".bss.hydrated", SectionType.Uninitialized);
 #endif
 
         // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md
@@ -104,7 +107,12 @@ namespace ILCompiler.ObjectWriter
         private protected override void EmitSectionsAndLayout()
         {
 #if !READYTORUN
-            FinishUnwindInfo();
+            if (_options.HasFlag(ObjectWritingOptions.GenerateUnwindInfo))
+            {
+                _pdataSectionWriter.WriteLittleEndian<uint>(_nextVirtualIP);
+                _pdataSectionWriter.WriteLittleEndian<uint>(0);
+                _pdataSectionWriter.EmitSymbolDefinition(new Utf8String("__pdata_end"), global: true);
+            }
 #endif
 
             List<IWasmDataSegment> dataSegments = new();
@@ -436,14 +444,14 @@ namespace ILCompiler.ObjectWriter
                         continue;
                     }
 #else
-                    if (reloc.Type == RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
+                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
                     {
                         Relocation.WriteValue(reloc.Type, pData, checked(_methodStartVirtualIPs[reloc.SymbolName] + addend));
                         sectionStream.Position = reloc.Offset;
                         sectionStream.Write(relocScratchBuffer.AsSpan(0, size));
                         continue;
                     }
-                    if (reloc.Type == RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
+                    if (reloc.Type is RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
                     {
                         Debug.Assert(addend == 0);
                         // Check that the method start fits alongside the frame-identity tag, then encode its i32 bits.
@@ -464,7 +472,9 @@ namespace ILCompiler.ObjectWriter
                         RelocType.WASM_FUNCTION_INDEX_LEB => WasmRelocationType.FunctionIndexLeb,
                         RelocType.WASM_TYPE_INDEX_LEB => WasmRelocationType.TypeIndexLeb,
                         RelocType.WASM_GLOBAL_INDEX_LEB => WasmRelocationType.GlobalIndexLeb,
+#if !READYTORUN
                         RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB => WasmRelocationType.TagIndexLeb,
+#endif
                         RelocType.WASM_TABLE_INDEX_SLEB => WasmRelocationType.TableIndexSleb,
                         RelocType.WASM_TABLE_INDEX_I32 => WasmRelocationType.TableIndexI32,
                         RelocType.WASM_TABLE_INDEX_I64 => WasmRelocationType.TableIndexI64,
@@ -746,16 +756,6 @@ namespace ILCompiler.ObjectWriter
             _pdataSectionWriter.EmitAlignment(sizeof(uint));
             _pdataSectionWriter.EmitSymbolDefinition(new Utf8String("__pdata_start"), global: true);
             _xdataSectionWriter = GetOrCreateSection(new ObjectNodeSection(".xdata", SectionType.ReadOnly));
-        }
-
-        private void FinishUnwindInfo()
-        {
-            if (_options.HasFlag(ObjectWritingOptions.GenerateUnwindInfo))
-            {
-                _pdataSectionWriter.WriteLittleEndian<uint>(_nextVirtualIP);
-                _pdataSectionWriter.WriteLittleEndian<uint>(0);
-                _pdataSectionWriter.EmitSymbolDefinition(new Utf8String("__pdata_end"), global: true);
-            }
         }
 #endif
     }
