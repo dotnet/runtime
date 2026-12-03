@@ -24,7 +24,7 @@ being generated.
 
 - Running:
 
-Linux/macOS: `$ make -C src/mono/(browser|wasi) run-build-tests`
+Linux/macOS: `./dotnet.sh build ./src/mono/wasm/Wasm.Build.Tests/Wasm.Build.Tests.csproj -c Release -t:Test -p:TargetOS=browser -p:TargetArchitecture=wasm`
 Windows: `.\dotnet.cmd build .\src\mono\wasm\Wasm.Build.Tests\Wasm.Build.Tests.csproj -c Release -t:Test -p:TargetOS=browser -p:TargetArchitecture=wasm`
 
 - Specific tests can be run via `XUnitClassName`, and `XUnitMethodName`
@@ -54,6 +54,9 @@ For this, the builds get cached using `ProjectInfo` as the key.
   `artifacts/bin/dotnet-latest`. And the workload packs are installed there
   using packages in `artifacts/packages/$(Configuration)/Shipping`.
     - If the packages get updated, then the workload will get installed again.
+
+    - Bundle checks read original native and prebuilt ReadyToRun assets from the pack,
+      decoding manifest-listed gzip entries when the raw files aren't present.
 
     - Keep in mind, that if you have any non-test changes, and don't regenerate
       the nuget packages, then you will still be running tests against the
@@ -121,9 +124,9 @@ Managed JSON parsing remains the consumer's responsibility.
 
 ## How to add tests
 
-Blazor specific tests should be located in `Blazor` directory. New test classes are picked up automatically - the per-class Helix work item list is generated from the built test assembly, so there is no list to update. Annotate classes and test methods that only apply to one runtime with `[TestCategory("mono")]` or `[TestCategory("coreclr")]`, and they will be left out of the other flavor's runs. If you are adding a new test to an existing class, make sure it does not prolong the execution time significantly. Tests run on parallel on CI and having one class running much longer than the average prolongs the total execution time.
+Blazor specific tests should be located in `Blazor` directory. New test classes are picked up automatically - the per-class Helix work item list is generated from the built test assembly, so there is no list to update. Tests run against CoreCLR, so no runtime category is needed for new tests. The remaining `[TestCategory("mono")]` tests are retained only for tracked CoreCLR coverage gaps or cases that still need individual disposition. If you are adding a new test to an existing class, make sure it does not prolong the execution time significantly. Tests run on parallel on CI and having one class running much longer than the average prolongs the total execution time.
 
-Native relinking tests can run on both runtimes. For theories that also cover Mono AOT, use runtime-aware test data to keep the non-AOT cases on CoreCLR without removing the existing Mono cases. Incremental rebuild assertions must track the appropriate runtime's generated files: CoreCLR uses the portable call-helper sources and objects rather than Mono's P/Invoke tables and driver objects.
+Use native relinking or ReadyToRun for CoreCLR precompiled-mode coverage. Incremental rebuild assertions must track CoreCLR's portable call-helper sources and objects.
 
 `Blazor.AssetCachingTests` exercises the browser HTTP cache using the hosted
 `BlazorWebWasm` test asset. Its recovery cases seed cacheable invalid boot

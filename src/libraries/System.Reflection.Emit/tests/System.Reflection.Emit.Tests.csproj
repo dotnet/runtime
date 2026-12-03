@@ -82,6 +82,7 @@
     <Compile Include="PersistedAssemblyBuilder\AssemblySaveResourceTests.cs" />
     <Compile Include="PersistedAssemblyBuilder\AssemblySaveTools.cs" />
     <Compile Include="PersistedAssemblyBuilder\AssemblySaveTypeBuilderTests.cs" />
+    <Compile Include="PersistedAssemblyBuilder\ParameterInfoTests.cs" />
     <Compile Include="PortablePdb\ILGeneratorScopesAndSequencePointsTests.cs" />
     <Compile Include="PortablePdb\PortablePdbStandalonePdbTest.cs" />
     <Compile Include="PropertyBuilder\PropertyBuilderAddOtherMethod.cs" />

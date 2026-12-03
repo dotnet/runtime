@@ -173,6 +173,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_LoadCustomIcuData Condition="'$(_LoadCustomIcuData)' == ''">false</_LoadCustomIcuData>
       <_BlazorIcuDataFileName Condition="'$(_LoadCustomIcuData)' == 'true' AND Exists('$(BlazorIcuDataFileName)')">$(BlazorIcuDataFileName)</_BlazorIcuDataFileName>
       <_BlazorIcuDataFileName Condition="'$(_LoadCustomIcuData)' == 'true' AND !Exists('$(BlazorIcuDataFileName)') AND !$([System.IO.Path]::IsPathRooted($(BlazorIcuDataFileName)))">$(_RuntimePackNativeDir)$(BlazorIcuDataFileName)</_BlazorIcuDataFileName>
+      <_BlazorIcuDataFileName Condition="'$(_LoadCustomIcuData)' == 'true' AND !Exists('$(_BlazorIcuDataFileName)') AND '$(_WasmPrecompressedNativeDirectory)' != '' AND !$([System.IO.Path]::IsPathRooted($(BlazorIcuDataFileName))) AND Exists('$(_WasmPrecompressedNativeDirectory)$(BlazorIcuDataFileName)')">$(_WasmPrecompressedNativeDirectory)$(BlazorIcuDataFileName)</_BlazorIcuDataFileName>
       <_BlazorWebAssemblyLoadAllGlobalizationData Condition="'$(InvariantGlobalization)' != 'true'">$(BlazorWebAssemblyLoadAllGlobalizationData)</_BlazorWebAssemblyLoadAllGlobalizationData>
       <_BlazorWebAssemblyLoadAllGlobalizationData Condition="'$(_BlazorWebAssemblyLoadAllGlobalizationData)' == ''">false</_BlazorWebAssemblyLoadAllGlobalizationData>
     </PropertyGroup>
@@ -684,8 +685,8 @@ Copyright (c) .NET Foundation. All rights reserved.
   </Target>
 
   <!-- CoreCLR: transform WasmPerformanceInstrumentation into a MethodSet filter.
-       Mono handles this in WasmApp.Common.targets with "eventpipe,callspec=" prefix, so skip for Mono.
-       UseMonoRuntime=false indicates CoreCLR; when true or unset, Mono workload targets handle it. -->
+       Mono handles this in WasmApp.Common.targets with "eventpipe,callspec=" prefix, so skip for
+       older SDKs that still target Mono. -->
   <Target Name="_AddWasmPerformanceInstrumentationEnvironmentVariables"
           Condition="'$(UseMonoRuntime)' == 'false' and '$(WasmPerformanceInstrumentation)' != ''"
           DependsOnTargets="_ValidateWasmPerformanceInstrumentation">
@@ -1533,7 +1534,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <!-- CoreCLR browser-wasm R2R, isolated from Mono. '== false' (not '!= true'): the WasmSdk defaults UseMonoRuntime=true, so CoreCLR is the explicit opt-in. -->
+  <!-- CoreCLR browser-wasm R2R, isolated from older SDKs that still target Mono. -->
   <Import Project="$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.WebAssembly.Browser.CoreCLR.targets"
           Condition="'$(UseMonoRuntime)' == 'false'" />
 </Project>
