@@ -2580,6 +2580,47 @@ Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreas
             range = RangeOps::Merge(range, argRange, monIncreasing);
             JITDUMP("%s\n", range.ToString(m_compiler));
         }
+
+        // If this PHI's lower limit is Dependent only because of a self-referential loop
+        // back-edge, prove whether the PHI is monotonically increasing without overflowing
+        // so downstream expressions such as b[i - 1] know its lower bound up front.
+        if (!monIncreasing && range.LowerLimit().IsDependent() && !range.UpperLimit().IsDependent() &&
+            !range.UpperLimit().IsUnknown() && !IsOverBudget())
+        {
+            SearchPath  localSearchPath(m_alloc);
+            SearchPath  localRejectNegSearchPath(m_alloc);
+            SearchPath* savedSearchPath          = m_pSearchPath;
+            SearchPath* savedRejectNegSearchPath = m_pRejectNegativeSearchPath;
+            m_pSearchPath                        = &localSearchPath;
+            m_pRejectNegativeSearchPath          = &localRejectNegSearchPath;
+
+            if (IsMonotonicallyIncreasing(expr, false) && !ComputeDoesOverflow(block, expr, range))
+            {
+                RangeMap* savedRangeMap = m_pRangeMap;
+                RangeMap  localRangeMap(m_alloc);
+                m_pRangeMap = &localRangeMap;
+                localSearchPath.RemoveAll();
+                localRejectNegSearchPath.RemoveAll();
+
+                Range widened = GetRangeWorker(block, expr, /* monIncreasing */ true DEBUGARG(indent + 1));
+
+                m_pRangeMap = savedRangeMap;
+                if (widened.IsValid() && !widened.LowerLimit().IsUnknown() && !widened.LowerLimit().IsDependent())
+                {
+                    Range tightened  = range;
+                    tightened.lLimit = widened.LowerLimit();
+                    if (tightened.IsValid())
+                    {
+                        range = tightened;
+                        JITDUMP("Widened monotonic PHI [%06d] => %s\n", Compiler::dspTreeID(expr),
+                                range.ToString(m_compiler));
+                    }
+                }
+            }
+
+            m_pSearchPath               = savedSearchPath;
+            m_pRejectNegativeSearchPath = savedRejectNegSearchPath;
+        }
     }
     else if (expr->OperIs(GT_COMMA))
     {

@@ -237,6 +237,48 @@ public class ElidedBoundsChecks
         return data[index + 1];
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int OneBasedSubtractedIndex(int[] b)
+    {
+        // X64-NOT: CORINFO_HELP_RNGCHKFAIL
+        // ARM64-NOT: CORINFO_HELP_RNGCHKFAIL
+        int sum = 0;
+        for (int i = 1; i <= b.Length; i++)
+        {
+            sum += b[i - 1];
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int TwoBasedSubtractedIndex(int[] b)
+    {
+        // X64-NOT: CORINFO_HELP_RNGCHKFAIL
+        // ARM64-NOT: CORINFO_HELP_RNGCHKFAIL
+        int sum = 0;
+        for (int i = 2; i <= b.Length; i++)
+        {
+            sum += b[i - 2];
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int NestedPhiSubtractedIndex(int[] b)
+    {
+        // X64-NOT: CORINFO_HELP_RNGCHKFAIL
+        // ARM64-NOT: CORINFO_HELP_RNGCHKFAIL
+        int sum = 0;
+        for (int i = 1; i <= b.Length; i++)
+        {
+            for (int j = i; j <= b.Length; j++)
+            {
+                sum += b[j - 1];
+            }
+        }
+        return sum;
+    }
+
     [Fact]
     public static int TestEntryPoint()
     {
@@ -367,6 +409,14 @@ public class ElidedBoundsChecks
             return 0;
         wire = BinaryPrimitives.ReverseEndianness(3);
         if (ByteSwappedInt32(arr4, ref wire) != -1 || ByteSwappedUInt16(arr4, 0x0300) != -1)
+            return 0;
+
+        int[] arr3 = new int[] { 1, 2, 3 };
+        if (OneBasedSubtractedIndex(arr3) != 6 || OneBasedSubtractedIndex([]) != 0)
+            return 0;
+        if (TwoBasedSubtractedIndex(arr3) != 3 || TwoBasedSubtractedIndex([42]) != 0)
+            return 0;
+        if (NestedPhiSubtractedIndex(arr3) != 14 || NestedPhiSubtractedIndex([]) != 0)
             return 0;
 
         return 100;
