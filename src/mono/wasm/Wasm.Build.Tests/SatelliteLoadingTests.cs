@@ -61,7 +61,7 @@ public class SatelliteLoadingTests : WasmTemplateTestsBase
         );
     }
 
-    [ConditionalFact(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+    [Fact]
     [TestCategory("no-workload")]
     public async Task LoadSatelliteAssemblyWithCompositeBundle()
     {

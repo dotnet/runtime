@@ -79,6 +79,7 @@ public class LazyLoadingTests : WasmTemplateTestsBase
     }
 
     [Fact]
+    // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
     [TestCategory("native"), TestCategory("mono")]
     public async Task LoadLazyAssemblyWithAOT()
     {
@@ -100,7 +101,7 @@ public class LazyLoadingTests : WasmTemplateTestsBase
         Assert.True(result.TestOutput.Any(m => m.Contains("FirstName")), "The lazy loading test didn't emit expected message with JSON");
     }
 
-    [ConditionalTheory(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+    [Theory]
     [InlineData(false, false, true, false)]
     [InlineData(false, true, true, false)]
     [InlineData(true, true, true, false)]
@@ -182,7 +183,7 @@ public class LazyLoadingTests : WasmTemplateTestsBase
         }
     }
 
-    [ConditionalFact(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+    [Fact]
     [TestCategory("no-workload")]
     public void CompositeReadyToRunRejectsDirectLazyReference()
     {
