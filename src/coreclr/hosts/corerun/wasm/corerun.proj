@@ -50,7 +50,7 @@
     <!-- pinvoke_override.cpp provides the JavaScript interop entry points corerun needs. -->
     <_CoreCLRLinkJavaScriptInterop>false</_CoreCLRLinkJavaScriptInterop>
     <_WasmEmccEnvironment>node,shell,web</_WasmEmccEnvironment>
-    <!-- Node.js doesn't have good support for WASM_BIGINT. -->
+    <!-- Node supports WASM_BIGINT, but the VS Code Node debugger's DWARF plugin silently fails when it encounters BigInt. -->
     <_WasmEnableBigInt>$(CoreRunInBrowser)</_WasmEnableBigInt>
     <_WasmEnableBigInt Condition="'$(_WasmEnableBigInt)' != 'true'">false</_WasmEnableBigInt>
     <WasmInitialHeapSize>134217728</WasmInitialHeapSize>
@@ -206,15 +206,66 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="_CoreRunWriteWasiRelinkInputManifest"
+          Condition="'$(TargetOS)' == 'wasi' and '$(CoreRunSkipStaging)' != 'true'"
+          DependsOnTargets="PrepareCoreRun;_WasiCoreCLRInitializeRelink;_CoreRunAddWasiRelinkInputs">
+    <PropertyGroup>
+      <_CoreRunWasiRelinkInputManifest>$(_WasiRelinkObjDir)corerun-relink-inputs.txt</_CoreRunWasiRelinkInputManifest>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CoreRunWasiRelinkInput Include="@(_CoreRunNativeFile)" />
+      <_CoreRunWasiRelinkInput Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)*" />
+      <_CoreRunWasiRelinkInput Include="@(_WasiCallHelperSource);@(_WasiRelinkNativeSource);@(_WasiRelinkObject)" />
+      <_CoreRunWasiRelinkInput Include="$(_WasiRelinkHostArchive);$(_WasiClang);$(_WasiClangxx);$(_WasiComponentLd);$(_WasiCoreClrCompatHeader);$(_WasiVmWasmIncludeDir)callhelpers.hpp;$(_WasiMinipalIncludeRoot)minipal\entrypoints.h;$(_WasiMinipalIncludeRoot)minipal\utils.h;$(MSBuildThisFileFullPath);$(WasiProjectRoot)build\WasiApp.CoreCLR.targets;$(WasiProjectRoot)build\WasiApp.targets;$(WasiProjectRoot)build\WasiApp.InTree.targets;$(WasmCommonTargetsPath)WasmApp.Common.props" />
+
+      <_CoreRunWasiRelinkSignature Include="TargetOS=$(TargetOS)" />
+      <_CoreRunWasiRelinkSignature Include="TargetArchitecture=$(TargetArchitecture)" />
+      <_CoreRunWasiRelinkSignature Include="Configuration=$(Configuration)" />
+      <_CoreRunWasiRelinkSignature Include="InvariantGlobalization=$(InvariantGlobalization)" />
+      <_CoreRunWasiRelinkSignature Include="InvariantTimezone=$(InvariantTimezone)" />
+      <_CoreRunWasiRelinkSignature Include="CoreRunWasiCompositeR2R=$(CoreRunWasiCompositeR2R)" />
+      <_CoreRunWasiRelinkSignature Include="CompositeR2RImports=$(_WasiRelinkEnableCompositeR2RImports)" />
+      <_CoreRunWasiRelinkSignature Include="CompositeR2RTableBase=$(WasiCompositeR2RTableBase)" />
+      <_CoreRunWasiRelinkSignature Include="Output=$(_WasiRelinkOutput)" />
+      <_CoreRunWasiRelinkSignature Include="HostArchive=$(_WasiRelinkHostArchive)" />
+      <_CoreRunWasiRelinkSignature Include="HostNativeDir=$(WasiCoreCLRHostNativeDir)" />
+      <_CoreRunWasiRelinkSignature Include="RuntimeNativeDir=$(WasiCoreCLRNativeRuntimeDir)" />
+      <_CoreRunWasiRelinkSignature Include="Sysroot=$(_WasiSysroot)" />
+      <_CoreRunWasiRelinkSignature Include="Optimization=$(_WasiRelinkOptFlag)" />
+      <_CoreRunWasiRelinkSignature Include="CompileResponseFile=$(_WasiRelinkCompileRsp)" />
+      <_CoreRunWasiRelinkSignature Include="LinkResponseFile=$(_WasiRelinkLinkRsp)" />
+      <_CoreRunWasiRelinkSignature Include="@(NetCoreAppComponentType->'ComponentType=%(Identity)')" />
+      <_CoreRunWasiRelinkSignature Include="@(_WasiRelinkExtraLinkFlag->'ExtraLinkFlags=%(Identity)')" />
+      <_CoreRunWasiRelinkSignature Include="@(_CoreRunWasiRelinkInput->'%(FullPath)')" />
+    </ItemGroup>
+
+    <WriteLinesToFile File="$(_CoreRunWasiRelinkInputManifest)"
+                      Lines="@(_CoreRunWasiRelinkSignature)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_CoreRunWasiRelinkInputManifest)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Test relinks are already gated by the test target's complete input manifest. -->
   <Target Name="_BuildCoreRunWasi"
-          Condition="'$(TargetOS)' == 'wasi'"
+          Condition="'$(TargetOS)' == 'wasi' and '$(CoreRunSkipStaging)' == 'true'"
           DependsOnTargets="PrepareCoreRun;
                             _WasiCoreCLRInitializeRelink;
                             _CoreRunAddWasiRelinkInputs;
                             _WasiCoreCLRCompileRelinkSources;
                             _WasiCoreCLRLinkHost" />
 
+  <Target Name="_BuildCoreRunWasiProduct"
+          Condition="'$(TargetOS)' == 'wasi' and '$(CoreRunSkipStaging)' != 'true'"
+          DependsOnTargets="_CoreRunWriteWasiRelinkInputManifest"
+          Inputs="@(_CoreRunWasiRelinkInput);$(_CoreRunWasiRelinkInputManifest)"
+          Outputs="$(_WasiRelinkOutput)">
+    <CallTarget Targets="_WasiCoreCLRCompileRelinkSources;_WasiCoreCLRLinkHost" />
+  </Target>
+
   <Target Name="BuildCoreRun"
           BeforeTargets="Build"
-          DependsOnTargets="_BuildCoreRunBrowser;_BuildCoreRunWasi" />
+          DependsOnTargets="_BuildCoreRunBrowser;_BuildCoreRunWasi;_BuildCoreRunWasiProduct" />
 </Project>
