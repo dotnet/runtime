@@ -5265,25 +5265,14 @@ void CEEInfo::getCallInfo(
 
         bool allowInstParam = (flags & CORINFO_CALLINFO_ALLOWINSTPARAM);
 
-        // If the target method is resolved via constrained static virtual dispatch
-        // And it requires an instParam, we do not have the generic dictionary infrastructure
-        // to load the correct generic context arg via EmbedGenericHandle.
-        // Instead, force the call to go down the CORINFO_CALL_CODE_POINTER code path
-        // which should have somewhat inferior performance. This should only actually happen in the case
-        // of shared generic code calling a shared generic implementation method, which should be rare.
-        //
-        // An alternative design would be to add a new generic dictionary entry kind to hold the MethodDesc
-        // of the constrained target instead, and use that in some circumstances; however, implementation of
-        // that design requires refactoring variuos parts of the JIT interface as well as
-        // TryResolveConstraintMethodApprox. In particular we would need to be abled to embed a constrained lookup
-        // via EmbedGenericHandle, as well as decide in TryResolveConstraintMethodApprox if the call can be made
-        // via a single use of CORINFO_CALL_CODE_POINTER, or would be better done with a CORINFO_CALL + embedded
-        // constrained generic handle, or if there is a case where we would want to use both a CORINFO_CALL and
-        // embedded constrained generic handle. Given the current expected high performance use case of this feature
-        // which is generic numerics which will always resolve to exact valuetypes, it is not expected that
-        // the complexity involved would be worth the risk. Other scenarios are not expected to be as performance
-        // sensitive.
-        if (IsMdStatic(dwTargetMethodAttrs) && constrainedType != NULL && pResult->exactContextNeedsRuntimeLookup)
+        // A non-generic method on the constrained struct can take its type context from the constrained token.
+        bool canPassConstrainedTypeArg = allowInstParam && fResolvedConstraint && !fForceUseRuntimeLookup &&
+                                         !pTargetMD->HasMethodInstantiation() && exactType.IsValueType() &&
+                                         exactType == constrainedType;
+
+        // Other shared static virtual targets still need a callable entry that supplies their context.
+        if (IsMdStatic(dwTargetMethodAttrs) && constrainedType != NULL && pResult->exactContextNeedsRuntimeLookup &&
+            !canPassConstrainedTypeArg)
         {
             allowInstParam = FALSE;
         }
@@ -5306,7 +5295,8 @@ void CEEInfo::getCallInfo(
         // If the caller or the EE requires an instantiating stub, its exact entry may need a runtime
         // lookup. Constraint resolution can also force a runtime lookup. In either case, getCallInfo
         // records which entry to use. prepareCallLookup builds the lookup if import needs the code pointer.
-        const bool canPassInstParam = allowInstParam && (!fResolvedConstraint || canUseCallTokenForInstParam);
+        const bool canPassInstParam =
+            allowInstParam && (!fResolvedConstraint || canPassConstrainedTypeArg || canUseCallTokenForInstParam);
         const bool needsStubLookup =
             !canPassInstParam && pResult->exactContextNeedsRuntimeLookup && pTargetMD->IsInstantiatingStub();
         if (fForceUseRuntimeLookup || needsStubLookup)

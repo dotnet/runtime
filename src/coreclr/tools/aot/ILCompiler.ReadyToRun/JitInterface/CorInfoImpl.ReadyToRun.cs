@@ -2171,6 +2171,7 @@ namespace Internal.JitInterface
 
             bool resolvedConstraint = false;
             bool forceUseRuntimeLookup = false;
+            bool resolvedOnConstrainedValueType = false;
 
             MethodDesc methodAfterConstraintResolution = originalMethod;
             if (constrainedType == null)
@@ -2243,6 +2244,9 @@ namespace Internal.JitInterface
                     exactType = (isStaticVirtual && dimResolution == DefaultInterfaceMethodResolution.DefaultImplementation)
                         ? directMethod.OwningType
                         : constrainedType;
+
+                    resolvedOnConstrainedValueType = !forceUseRuntimeLookup && directMethod.CanUseConstrainedTypeAsContext(constrainedType);
+
                     if (isStaticVirtual)
                     {
                         pResolvedToken.tokenType = CorInfoTokenKind.CORINFO_TOKENKIND_ResolvedStaticVirtualMethod;
@@ -2395,12 +2399,8 @@ namespace Internal.JitInterface
 
                 bool allowInstParam = (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_ALLOWINSTPARAM) != 0;
 
-                // If the target method is resolved via constrained static virtual dispatch
-                // And it requires an instParam, we do not have the generic dictionary infrastructure
-                // to load the correct generic context arg via EmbedGenericHandle.
-                // Instead, force the call to go down the CORINFO_CALL_CODE_POINTER code path
-                // which should have somewhat inferior performance. This should only actually happen in the case
-                // of shared generic code calling a shared generic implementation method, which should be rare.
+                // A shared static virtual target can take an explicit argument when the constrained
+                // struct supplies its context. Other targets need an entry that supplies the context.
                 //
                 // An alternative design would be to add a new generic dictionary entry kind to hold the MethodDesc
                 // of the constrained target instead, and use that in some circumstances; however, implementation of
@@ -2413,7 +2413,7 @@ namespace Internal.JitInterface
                 // which is generic numerics which will always resolve to exact valuetypes, it is not expected that
                 // the complexity involved would be worth the risk. Other scenarios are not expected to be as performance
                 // sensitive.
-                if (isStaticVirtual && pResult->exactContextNeedsRuntimeLookup)
+                if (isStaticVirtual && pResult->exactContextNeedsRuntimeLookup && !resolvedOnConstrainedValueType)
                 {
                     allowInstParam = false;
                 }
@@ -2423,21 +2423,10 @@ namespace Internal.JitInterface
                     useInstantiatingStub = true;
                 }
 
-                // We don't allow a JIT to call the code directly if a runtime lookup is
-                // needed. This is the case if
-                //     1. the scan of the call token indicated that it involves code sharing
-                // AND 2. the method is an instantiating stub
-                //
-                // In these cases the correct instantiating stub is only found via a runtime lookup.
-                //
-                // Note that most JITs don't call instantiating stubs directly if they can help it -
-                // they call the underlying shared code and provide the type context parameter
-                // explicitly. However
-                //    (a) some JITs may call instantiating stubs (it makes the JIT simpler) and
-                //    (b) if the method is a remote stub then the EE will force the
-                //        call through an instantiating stub and
-                //    (c) constraint calls that require runtime context lookup are never resolved
-                //        to underlying shared generic code
+                // The caller may require a stub, or the implementation may need a different dictionary
+                // from the declaration. Shared code then needs a lookup for the exact stub.
+                bool canPassInstParam = allowInstParam && (!resolvedConstraint || resolvedOnConstrainedValueType);
+                bool needsStubLookup = useInstantiatingStub && pResult->exactContextNeedsRuntimeLookup && !canPassInstParam;
 
                 const CORINFO_CALLINFO_FLAGS LdVirtFtnMask = CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN | CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_CALLVIRT;
                 bool unresolvedLdVirtFtn = ((flags & LdVirtFtnMask) == LdVirtFtnMask) && !resolvedCallVirt;
@@ -2452,7 +2441,7 @@ namespace Internal.JitInterface
                     // to have an unlimited number of constructors to cover stuff like "int[][][][][][]..."
                     pResult->kind = CORINFO_CALL_KIND.CORINFO_CALL;
                 }
-                else if ((pResult->exactContextNeedsRuntimeLookup && useInstantiatingStub && (!allowInstParam || resolvedConstraint)) || forceUseRuntimeLookup)
+                else if (forceUseRuntimeLookup || needsStubLookup)
                 {
                     if (unresolvedLdVirtFtn)
                     {

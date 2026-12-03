@@ -1256,6 +1256,7 @@ namespace Internal.JitInterface
             }
 
             bool resolvedConstraint = false;
+            bool resolvedOnConstrainedValueType = false;
             bool forceUseRuntimeLookup = false;
             bool targetIsFatFunctionPointer = false;
             bool useFatCallTransform = false;
@@ -1311,6 +1312,7 @@ namespace Internal.JitInterface
                     pResult->thisTransform = CORINFO_THIS_TRANSFORM.CORINFO_NO_THIS_TRANSFORM;
 
                     exactType = directMethod.OwningType;
+                    resolvedOnConstrainedValueType = !forceUseRuntimeLookup && directMethod.CanUseConstrainedTypeAsContext(constrainedType);
 
                     _compilation.NodeFactory.MetadataManager.NoteOverridingMethod(method, directMethod);
                 }
@@ -1419,11 +1421,12 @@ namespace Internal.JitInterface
                 ThrowHelper.ThrowBadImageFormatException();
             }
 
-            if (directCall && resolvedConstraint && (pResult->exactContextNeedsRuntimeLookup || forceUseRuntimeLookup))
+            bool canPassConstrainedTypeArg = allowInstParam && resolvedOnConstrainedValueType;
+            bool needsEntryLookup = forceUseRuntimeLookup || (pResult->exactContextNeedsRuntimeLookup && !canPassConstrainedTypeArg);
+
+            if (directCall && resolvedConstraint && needsEntryLookup)
             {
-                // We want to do a direct call to a shared method on a type. We need to provide
-                // a generic context, but the JitInterface doesn't provide a way for us to do it from here.
-                // So we do the next best thing and ask RyuJIT to look up a fat pointer.
+                // Resolve the constraint at runtime, or look up the known target with its instantiation argument.
 
                 pResult->kind = CORINFO_CALL_KIND.CORINFO_CALL_CODE_POINTER;
                 pResult->codePointerOrStubLookup.constLookup.accessType = InfoAccessType.IAT_VALUE;
