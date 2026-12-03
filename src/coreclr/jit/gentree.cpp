@@ -24211,7 +24211,7 @@ GenTree* Compiler::gtNewSimdBinOpNode(
                     simdSize == 64)
                 {
                     var_types divType  = simdSize == 64 ? TYP_SIMD32 : TYP_SIMD16;
-                    GenTree*  op1Dup   = fgMakeMultiUse(&op1);
+                    GenTree*  op1Dup   = fgMakeMultiUse(&op1, op2);
                     GenTree*  op2Dup   = fgMakeMultiUse(&op2);
                     GenTree*  op1Lower = gtNewSimdGetLowerNode(divType, op1, simdBaseType, simdSize);
                     GenTree*  op2Lower = gtNewSimdGetLowerNode(divType, op2, simdBaseType, simdSize);
@@ -24253,7 +24253,7 @@ GenTree* Compiler::gtNewSimdBinOpNode(
                     var_types signedType    = varTypeIsShort(simdBaseType) ? TYP_INT : TYP_SHORT;
                     var_types unsignedType  = varTypeIsShort(simdBaseType) ? TYP_UINT : TYP_USHORT;
                     var_types cvtType       = varTypeIsSigned(simdBaseType) ? signedType : unsignedType;
-                    GenTree*  op1Dup        = fgMakeMultiUse(&op1);
+                    GenTree*  op1Dup        = fgMakeMultiUse(&op1, op2);
                     GenTree*  op2Dup        = fgMakeMultiUse(&op2);
                     GenTree*  op1LowerWiden = gtNewSimdWidenLowerNode(type, op1, simdBaseType, simdSize);
                     GenTree*  op2LowerWiden = gtNewSimdWidenLowerNode(type, op2, simdBaseType, simdSize);
@@ -24280,7 +24280,7 @@ GenTree* Compiler::gtNewSimdBinOpNode(
                     return gtNewSimdHWIntrinsicNode(type, op1, op2, NI_Vector_op_Division, simdBaseType, simdSize);
                 }
 
-                GenTree* op1Dup  = fgMakeMultiUse(&op1);
+                GenTree* op1Dup  = fgMakeMultiUse(&op1, op2);
                 GenTree* op2Dup  = fgMakeMultiUse(&op2);
                 GenTree* op1Dup2 = fgMakeMultiUse(&op1Dup);
                 GenTree* op2Dup2 = fgMakeMultiUse(&op2Dup);
@@ -24373,7 +24373,7 @@ GenTree* Compiler::gtNewSimdBinOpNode(
                 //   3) pmullw(x >> 8, y & 0xFF00) is the equivalent of 2) for the odd input bytes,
                 //      leaving the result in the high (odd) byte, with a zero low byte.
 
-                GenTree* op1Dup = fgMakeMultiUse(&op1);
+                GenTree* op1Dup = fgMakeMultiUse(&op1, op2);
                 GenTree* op2Dup = fgMakeMultiUse(&op2);
 
                 // Vector128<short> hiByteMask = Vector128.Create(unchecked((short)0xFF00));
@@ -24415,7 +24415,7 @@ GenTree* Compiler::gtNewSimdBinOpNode(
 
                 NamedIntrinsic muludq = (simdSize == 16) ? NI_X86Base_Multiply : NI_AVX2_Multiply;
 
-                GenTree* op1Dup1 = fgMakeMultiUse(&op1);
+                GenTree* op1Dup1 = fgMakeMultiUse(&op1, op2);
                 GenTree* op1Dup2 = gtCloneExpr(op1Dup1);
                 GenTree* op2Dup1 = fgMakeMultiUse(&op2);
                 GenTree* op2Dup2 = gtCloneExpr(op2Dup1);
@@ -24481,7 +24481,7 @@ GenTree* Compiler::gtNewSimdBinOpNode(
                 }
 
                 // Make the original op1 and op2 multi-use:
-                GenTree* op1Dup = fgMakeMultiUse(op1ToDup);
+                GenTree* op1Dup = fgMakeMultiUse(op1ToDup, op2);
                 GenTree* op2Dup = fgMakeMultiUse(op2ToDup);
 
                 gtUpdateNodeSideEffects(op1);
@@ -27524,7 +27524,7 @@ GenTree* Compiler::gtNewSimdMinMaxNode(var_types type,
                 // but, it propagates sNaN and does not propagate qNaN. So we need
                 // an additional fixup to ensure we propagate qNaN as well.
 
-                GenTree* op1Clone = fgMakeMultiUse(&op1);
+                GenTree* op1Clone = fgMakeMultiUse(&op1, op2);
                 GenTree* op2Clone = fgMakeMultiUse(&op2);
 
                 GenTree* op3 = gtNewIconNode(ctrlByte);
@@ -27687,7 +27687,7 @@ GenTree* Compiler::gtNewSimdMinMaxNode(var_types type,
 
         if (retNode == nullptr)
         {
-            GenTree* op1Dup = fgMakeMultiUse(&op1);
+            GenTree* op1Dup = fgMakeMultiUse(&op1, op2);
             GenTree* op2Dup = fgMakeMultiUse(&op2);
 
             GenTree* absOp1Dup = nullptr;
@@ -27785,7 +27785,7 @@ GenTree* Compiler::gtNewSimdMinMaxNode(var_types type,
 
     if (isMagnitude && !varTypeIsUnsigned(simdBaseType))
     {
-        GenTree* op1Dup = fgMakeMultiUse(&op1);
+        GenTree* op1Dup = fgMakeMultiUse(&op1, op2);
         GenTree* op2Dup = fgMakeMultiUse(&op2);
 
         GenTree* absOp1 = gtNewSimdAbsNode(type, op1, simdBaseType, simdSize);
@@ -27989,7 +27989,7 @@ GenTree* Compiler::gtNewSimdMinMaxNativeNode(
 
     assert(!isScalar);
 
-    GenTree* op1Dup = fgMakeMultiUse(&op1);
+    GenTree* op1Dup = fgMakeMultiUse(&op1, op2);
     GenTree* op2Dup = fgMakeMultiUse(&op2);
 
     // op1 = op1 < op2
@@ -28249,7 +28249,7 @@ GenTree* Compiler::gtNewSimdNarrowNode(
 
                 var_types opBaseType = (simdBaseType == TYP_INT) ? TYP_LONG : TYP_ULONG;
 
-                GenTree* op1Dup = fgMakeMultiUse(&op1);
+                GenTree* op1Dup = fgMakeMultiUse(&op1, op2);
                 GenTree* op2Dup = fgMakeMultiUse(&op2);
 
                 tmp1 = gtNewSimdHWIntrinsicNode(type, op1, op2, NI_AVX2_UnpackLow, simdBaseType, simdSize);
@@ -28369,7 +28369,7 @@ GenTree* Compiler::gtNewSimdNarrowNode(
                 // var tmp2 = Sse2.UnpackHigh(op1.AsUInt32(), op2.AsUInt32());
                 // return Sse2.UnpackLow(tmp1, tmp2).As<T>();
 
-                GenTree* op1Dup = fgMakeMultiUse(&op1);
+                GenTree* op1Dup = fgMakeMultiUse(&op1, op2);
                 GenTree* op2Dup = fgMakeMultiUse(&op2);
 
                 tmp1 = gtNewSimdHWIntrinsicNode(type, op1, op2, NI_X86Base_UnpackLow, simdBaseType, simdSize);
