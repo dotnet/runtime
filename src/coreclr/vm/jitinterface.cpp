@@ -4922,6 +4922,7 @@ enum class DeferredCallLookupKind : int32_t
     InstantiationArgument = 1, // The context handle to embed.
     MethodEntry, // The method from the call token.
     ConstrainedMethodEntry,
+    ResolvedConstrainedEntry, // The implementation selected by constrained resolution.
 };
 
 static CORINFO_LOOKUP DeferredCallLookup(DeferredCallLookupKind kind, void* data)
@@ -5260,22 +5261,19 @@ void CEEInfo::getCallInfo(
         {
             pResult->kind = CORINFO_CALL_CODE_POINTER;
 
-            DeferredCallLookupKind kind;
             if (constrainedType.IsNull() || ((flags & CORINFO_CALLINFO_CALLVIRT) && !constrainedType.IsValueType()))
             {
-                // For reference types, the constrained type does not affect method resolution on a callvirt, and if there is no
-                // constraint, it doesn't effect it either
-                kind = DeferredCallLookupKind::MethodEntry;
+                pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::MethodEntry, pMD);
+            }
+            else if (fResolvedConstraint && !fForceUseRuntimeLookup && !pTargetMD->IsInterface() &&
+                     pResolvedToken->tokenScope == pConstrainedResolvedToken->tokenScope)
+            {
+                pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::ResolvedConstrainedEntry, pTargetMD);
             }
             else
             {
-                // constrained. callvirt case where the constraint type is a valuetype
-                // OR
-                // constrained. call or constrained. ldftn case
-                kind = DeferredCallLookupKind::ConstrainedMethodEntry;
+                pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::ConstrainedMethodEntry, pMD);
             }
-            // Keep the entry kind until import requests the code pointer.
-            pResult->codePointerLookup = DeferredCallLookup(kind, pMD);
         }
         else
         {
@@ -5615,6 +5613,24 @@ void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         CORINFO_GENERICHANDLE_RESULT embedInfo;
         embedGenericHandleInternal(lookupToken, embedParent, callerHandle, &embedInfo);
         *pLookup = embedInfo.lookup;
+        break;
+    }
+
+    case DeferredCallLookupKind::ResolvedConstrainedEntry:
+    {
+        _ASSERTE(pConstrainedResolvedToken != nullptr && pResolvedToken->tokenScope == pConstrainedResolvedToken->tokenScope);
+        MethodDesc* target = (MethodDesc*)request.data;
+        _ASSERTE(!target->IsInterface());
+
+        // Bind the implementation to the constrained owner with the call site's method arguments.
+        CORINFO_RESOLVED_TOKEN token = *pResolvedToken;
+        token.hMethod = (CORINFO_METHOD_HANDLE)target;
+        token.hClass = pConstrainedResolvedToken->hClass;
+        token.pTypeSpec = pConstrainedResolvedToken->pTypeSpec;
+        token.cbTypeSpec = pConstrainedResolvedToken->cbTypeSpec;
+        *pLookup = {};
+        ComputeRuntimeLookupForSharedGenericToken(MethodEntrySlot, &token, pConstrainedResolvedToken, target,
+                                                  GetMethod(callerHandle), pLookup);
         break;
     }
 
