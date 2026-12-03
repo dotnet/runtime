@@ -12672,7 +12672,8 @@ static bool InterpreterPgoInstrumentationEnabled()
 }
 
 // PGO data is keyed by the IL of the method it describes. The method being compiled
-// uses m_ILHeader, which may have been generated. Inlinees use their own IL.
+// uses m_ILHeader, which may have been generated. Inlinees use their own IL, preferring
+// transient IL (e.g. UnsafeAccessor or IL intrinsics) like getMethodInfoWorker does.
 const COR_ILMETHOD_DECODER* CEECodeGenInfo::getILHeaderForPgo(MethodDesc* pMD, COR_ILMETHOD_DECODER* pDecoder)
 {
     STANDARD_VM_CONTRACT;
@@ -12683,6 +12684,12 @@ const COR_ILMETHOD_DECODER* CEECodeGenInfo::getILHeaderForPgo(MethodDesc* pMD, C
     }
 
     MethodDesc* pILMD = pMD->GetOrdinaryVariantIfAsyncVersion();
+
+    TransientMethodDetails* details;
+    if (FindTransientMethodDetails(pILMD, &details))
+    {
+        return details->Header;
+    }
 
     COR_ILMETHOD* pILHeader;
     if (pILMD->MayHaveILHeader() && (pILHeader = pILMD->GetILHeader()) != NULL)
