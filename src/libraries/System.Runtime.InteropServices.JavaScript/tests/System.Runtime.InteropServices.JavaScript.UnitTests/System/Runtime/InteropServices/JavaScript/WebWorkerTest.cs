@@ -297,7 +297,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }, cts.Token);
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/96628#issuecomment-1907602744")]
         [Fact]
         // this will say something like `JSSynchronizationContext is still installed on worker 0x4ff0030.` in the console during shutdown.
         public async Task JSWebWorker_Abandon_Running()
@@ -538,7 +537,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Theory, MemberData(nameof(GetTargetThreadsAndBlockingCalls))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/99951")]
         public async Task WaitInAsyncAssertsOnlyOnJSWebWorker(Executor executor, NamedCall method)
         {
             using var cts = CreateTestCaseTimeoutSource();
