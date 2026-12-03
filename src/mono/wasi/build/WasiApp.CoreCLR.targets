@@ -42,11 +42,10 @@
 
     Performs a per-app native link of the shipping wasihost corehost (libWasiHost.a, from
     src/native/corehost/wasihost) so reverse P/Invoke thunks for the app/test
-    [UnmanagedCallersOnly] methods are covered (the baked libcoreclr_gen_static.a
-    only covers framework top-level UCO callbacks). Runs crossgen2's portable call-helpers
+    [UnmanagedCallersOnly] methods are covered. Runs crossgen2's portable call-helpers
     generator (TargetOS=wasi) over the bundle, compiles the generated callhelpers and runtime
     configuration properties with the wasi-sdk clang, and links libWasiHost.a from the runtime-pack
-    static archives + the per-app objects (replacing libcoreclr_gen_static.a) via wasm-component-ld.
+    static archives + the per-app objects via wasm-component-ld.
     The WIT worlds of framework
     libraries that import WASI interfaces directly (@(NetCoreAppComponentType), e.g. the
     wasi:http world System.Net.Http uses) are passed as component-type link flags; wasmtime
@@ -499,7 +498,7 @@
   <Target Name="_WasiCoreCLRLinkHost"
           DependsOnTargets="_WasiCoreCLRInitializeRelink;_WasiCoreCLRResolveLinkLibraries">
     <!-- 3. Link the host: host archive (libWasiHost.a by default) + runtime-pack static libs + the
-         per-app objects (replacing libcoreclr_gen_static.a) + the wasi:http world. The duplicated
+         generated objects + the wasi:http world. The duplicated
          libminipal.a and mid-list -lstdc++ preserve order-dependent wasm-ld archive resolution. -->
     <PropertyGroup>
       <_WasiRelinkOutput Condition="'$(_WasiRelinkOutput)' == ''">$(_WasiRelinkObjDir)corerun</_WasiRelinkOutput>

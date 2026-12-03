@@ -7,7 +7,7 @@
     Runtime tests that need their own native code link a private corerun by setting:
       CoreRunOutputDir       - directory to place the linked corerun in.
       CoreRunIntermediateDir - directory for intermediate files.
-      CoreRunGeneratedSources - generated callhelpers sources that replace libcoreclr_gen_static.a.
+      CoreRunGeneratedSources - test-specific generated callhelpers sources instead of framework-only helpers.
       CoreRunNativeSources   - additional native sources to compile and link.
       CoreRunNativeLibs      - additional native archives or objects to link.
       CoreRunSkipStaging=true - reuse the runtime archives staged by the product link instead of copying them again.
@@ -65,8 +65,6 @@
     <_CoreCLRHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.js" Kind="js-library" />
     <_CoreCLRHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.extpost.js" Kind="extern-post-js" />
 
-    <!-- The runtime already generated the framework interop helpers; a test relink regenerates them for its own assemblies. -->
-    <NativeFileReference Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclr_gen_static.a" Condition="'$(_CoreRunHasGeneratedSources)' != 'true'" />
     <NativeFileReference Include="$([MSBuild]::Unescape('$(CoreRunNativeSources);$(CoreRunNativeLibs)'))" />
   </ItemGroup>
 
@@ -75,7 +73,6 @@
     <!-- Point the shared WASI targets at the staged native files instead of a resolved runtime pack. -->
     <MicrosoftNetCoreAppRuntimePackDir>$(CoreRunStagingDir)</MicrosoftNetCoreAppRuntimePackDir>
     <MicrosoftNetCoreAppRuntimePackRidDir>$(CoreRunStagingDir)</MicrosoftNetCoreAppRuntimePackRidDir>
-    <MicrosoftNetCoreAppRuntimePackRidLibTfmDir>$(CoreRunStagingDir)</MicrosoftNetCoreAppRuntimePackRidLibTfmDir>
     <WasiCoreCLRHostNativeDir>$(MicrosoftNetCoreAppRuntimePackRidNativeDir)</WasiCoreCLRHostNativeDir>
     <WasiCoreCLRNativeRuntimeDir>$(MicrosoftNetCoreAppRuntimePackRidNativeDir)</WasiCoreCLRNativeRuntimeDir>
     <_WasiRelinkObjDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'relink'))</_WasiRelinkObjDir>
@@ -131,12 +128,11 @@
     <Error Condition="!Exists('$(CoreRunStaticDir)libcorerun.a')"
            Text="The corerun static library was not found in '$(CoreRunStaticDir)'. Build the clr.hosts subset first." />
     <ItemGroup>
-      <_CoreRunRequiredNativeFile Include="@(_CoreRunStagedLinkInput);$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclr_gen_static.a" />
       <_CoreRunNativeFile Include="@(RuntimeFiles->WithMetadataValue('IsNative', 'true'));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', 'true'));$(CoreRunStaticDir)*" />
       <_CoreRunUnusedNativeFile Include="@(_CoreRunNativeFile)" />
-      <_CoreRunUnusedNativeFile Remove="@(_CoreRunRequiredNativeFile)" MatchOnMetadata="Filename;Extension" />
+      <_CoreRunUnusedNativeFile Remove="@(_CoreRunStagedLinkInput)" MatchOnMetadata="Filename;Extension" />
       <_CoreRunNativeFile Remove="@(_CoreRunUnusedNativeFile)" />
-      <_CoreRunMissingNativeFile Include="@(_CoreRunRequiredNativeFile)" />
+      <_CoreRunMissingNativeFile Include="@(_CoreRunStagedLinkInput)" />
       <_CoreRunMissingNativeFile Remove="@(_CoreRunNativeFile)" MatchOnMetadata="Filename;Extension" />
     </ItemGroup>
     <Error Condition="'@(_CoreRunMissingNativeFile)' != ''"
@@ -181,6 +177,21 @@
             Condition="'$(CoreRunInBrowser)' != 'true'" />
   </Target>
 
+  <Target Name="_CoreRunResolveCallHelperAssemblies"
+          Condition="'$(_CoreRunHasGeneratedSources)' != 'true'"
+          DependsOnTargets="ResolveLibrariesManagedRuntimeFilesFromLocalBuild">
+    <ItemGroup>
+      <_CoreRunCallHelperAssembly Include="@(RuntimeFiles->WithMetadataValue('IsNative', ''));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', ''))"
+                                  Condition="'%(Extension)' == '.dll'" />
+      <WasmAssembliesToBundle Include="@(_CoreRunCallHelperAssembly->Distinct())" Condition="'$(TargetOS)' == 'browser'" />
+      <_WasiBundledFile Include="@(_CoreRunCallHelperAssembly->Distinct())" Condition="'$(TargetOS)' == 'wasi'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_CoreRunGenerateBrowserCallHelpers"
+          Condition="'$(_CoreRunHasGeneratedSources)' != 'true'"
+          DependsOnTargets="_CoreRunResolveCallHelperAssemblies;_CoreCLRGenerateManagedToNative" />
+
   <!-- Browser: compile the test's generated callhelpers with the runtime ABI flags. -->
   <Target Name="_CoreRunAddGeneratedSources"
           Condition="'$(TargetOS)' == 'browser' and '$(_CoreRunHasGeneratedSources)' == 'true'"
@@ -203,6 +214,7 @@
                             _CoreCLRResolveWasmOpt;
                             _CoreCLRPrepareForNativeBuild;
                             _CoreRunPrepareBrowserPreload;
+                            _CoreRunGenerateBrowserCallHelpers;
                             _CoreRunAddGeneratedSources;
                             _CoreCLRWriteCompileRsp;
                             _CoreCLRCompileNativeSources;
@@ -224,7 +236,11 @@
     </Copy>
   </Target>
 
-  <!-- WASI: add the test's generated callhelpers and native code, or the runtime's prebuilt helpers. -->
+  <Target Name="_CoreRunGenerateWasiCallHelpers"
+          Condition="'$(_CoreRunHasGeneratedSources)' != 'true'"
+          DependsOnTargets="_CoreRunResolveCallHelperAssemblies;_WasiCoreCLRGenerateRelinkCallHelpers" />
+
+  <!-- WASI: add test-specific generated callhelpers and native code. -->
   <Target Name="_CoreRunAddWasiRelinkInputs"
           Condition="'$(TargetOS)' == 'wasi'"
           DependsOnTargets="_WasiCoreCLRInitializeRelink">
@@ -232,13 +248,12 @@
       <_CoreRunGeneratedSource Include="$([MSBuild]::Unescape('$(CoreRunGeneratedSources)'))" />
       <_WasiCallHelperSource Include="@(_CoreRunGeneratedSource)" ObjectFile="$(_WasiRelinkObjDir)%(FileName).o" />
       <_WasiRelinkNativeSource Include="$([MSBuild]::Unescape('$(CoreRunNativeSources)'))" />
-      <_WasiRelinkObject Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclr_gen_static.a" Condition="'$(_CoreRunHasGeneratedSources)' != 'true'" />
       <_WasiRelinkObject Include="$([MSBuild]::Unescape('$(CoreRunNativeLibs)'))" />
     </ItemGroup>
   </Target>
 
   <Target Name="_CoreRunWriteWasiRelinkInputManifest"
-          DependsOnTargets="PrepareCoreRun;_CoreRunAddWasiRelinkInputs;_CoreRunResolveWasiStagedInputs">
+          DependsOnTargets="PrepareCoreRun;_CoreRunAddWasiRelinkInputs;_CoreRunGenerateWasiCallHelpers;_CoreRunResolveWasiStagedInputs">
     <PropertyGroup>
       <_CoreRunWasiRelinkInputManifest>$(_WasiRelinkObjDir)corerun-relink-inputs.txt</_CoreRunWasiRelinkInputManifest>
     </PropertyGroup>

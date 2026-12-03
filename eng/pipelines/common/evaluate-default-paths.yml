@@ -263,11 +263,9 @@ jobs:
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
 
-    # The checked-in CoreCLR wasm call helpers (src/coreclr/vm/wasm/{browser,wasi}/callhelpers-*.cpp)
-    # are generated from the framework's [UnmanagedCallersOnly] methods, P/Invokes and QCalls, so any
-    # change to that managed code can make them stale. Triggers the wasm CoreCLR build legs that run
-    # wasm-coreclr-callhelpers-check.yml.
-    - subset: wasm_coreclr_callhelpers
+    # Build the prebuilt CoreCLR wasm hosts when their framework interop inputs change.
+    # Their call helpers are generated from the managed framework during host relinking.
+    - subset: wasm_coreclr_framework_interop
       combined: true
       include:
       - src/libraries/*/src/*

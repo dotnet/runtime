@@ -47,9 +47,10 @@ This document serves as a guide for contributors to the WebAssembly implementati
 
 For debugging instructions including VS Code and Chrome DevTools setup, see the [WebAssembly Debugging Reference](debugging/wasm-debugging.md).
 
-### Running coreclr callhelpers generator
+### CoreCLR call-helper generation
 
-After building the runtime, use the `generate-coreclr-helpers` script for your platform (`.cmd` or `.sh`) in `src/coreclr/vm/wasm` to [re]generate the call helpers in `src/coreclr/vm/wasm`.
+CoreCLR WebAssembly hosts generate their call helpers during native relinking.
+See [Generating CoreCLR WebAssembly call helpers](../../src/coreclr/vm/wasm/generate-coreclr-helpers.md).
 
 ## Features and Configuration
 
