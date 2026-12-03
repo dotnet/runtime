@@ -169,8 +169,10 @@ public class R2RTestSuites
             }
 
             WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-            Assert.Equal(["[method]resource.call"],
+            Assert.Equal(["[method]resource.call", "[method]resource.call"],
                 WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "test:module/interface@1.0.0"));
+            Assert.Equal(2, WasmR2RAssert.GetWasmFunctionImportTypeIndices(
+                webcilReader, "test:module/interface@1.0.0", "[method]resource.call").Distinct().Count());
             Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),
                 name => name.Contains("resource.call", StringComparison.Ordinal));
             Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),

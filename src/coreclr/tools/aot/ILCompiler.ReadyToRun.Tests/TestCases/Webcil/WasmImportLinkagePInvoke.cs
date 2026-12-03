@@ -12,6 +12,10 @@ public static class WasmImportLinkagePInvoke
     [DllImport("test:module/interface@1.0.0", EntryPoint = "[method]resource.call")]
     private static extern int Imported(int value);
 
+    [WasmImportLinkage]
+    [DllImport("test:module/interface@1.0.0", EntryPoint = "[method]resource.call")]
+    private static extern double ImportedDouble(double value);
+
     [DllImport("NotDirect", EntryPoint = "NotDirect_Call")]
     private static extern int NotDirect(int value);
 
@@ -19,6 +23,8 @@ public static class WasmImportLinkagePInvoke
     private static extern int QCallTarget(int value);
 
     public static int CallImported(int value) => Imported(value);
+
+    public static double CallImportedDouble(double value) => ImportedDouble(value);
 
     public static int CallNotDirect(int value) => NotDirect(value);
 

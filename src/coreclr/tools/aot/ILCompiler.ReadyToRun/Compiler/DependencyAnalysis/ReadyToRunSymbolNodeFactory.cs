@@ -828,7 +828,10 @@ namespace ILCompiler.DependencyAnalysis
         private NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode> _wasmImportLinkagePInvokeTargets =
             new NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode>(key =>
             {
-                Utf8String symbolName = new Utf8String($"{key.ImportModule}#{key.ImportName}");
+                string signature = WasmLowering.GetSignature(
+                    key.Signature, WasmLowering.LoweringFlags.IsUnmanagedCallersOnly).SignatureString;
+                Utf8String symbolName = new Utf8String(
+                    $"WasmImport:{key.ImportModule.Length}:{key.ImportModule}:{key.ImportName.Length}:{key.ImportName}:{signature.Length}:{signature}");
                 return new ExternFunctionSymbolNode(symbolName, key.Signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
                     new WasmLinkageMetadata(new Utf8String(key.ImportName), new Utf8String(key.ImportModule)));
             });

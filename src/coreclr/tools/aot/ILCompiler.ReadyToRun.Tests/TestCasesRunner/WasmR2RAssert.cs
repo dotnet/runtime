@@ -35,7 +35,7 @@ internal static class WasmR2RAssert
         }
 
         uint importedFunctions = 0;
-        foreach (WasmImportIndex import in ReadWasmImports(reader).Values)
+        foreach (WasmImportIndex import in ReadWasmImports(reader))
         {
             if (import.Kind == WasmImportKind.Function)
                 importedFunctions++;
@@ -399,7 +399,7 @@ internal static class WasmR2RAssert
     public static bool WasmSymbolMapHasExpectedFunctionNames(ReadyToRunReader reader, out string diagnostic)
     {
         var webcilReader = (WebcilImageReader)reader.CompositeReader;
-        Dictionary<(string Module, string Name), WasmImportIndex> imports = ReadWasmImports(webcilReader);
+        List<WasmImportIndex> imports = ReadWasmImports(webcilReader);
         uint importedFunctionCount = CountWasmImports(imports, WasmImportKind.Function);
         uint definedFunctionCount = ReadWasmSectionEntryCount(webcilReader, WasmSectionKind.Function);
         uint expectedCount = importedFunctionCount + definedFunctionCount;
@@ -449,7 +449,7 @@ internal static class WasmR2RAssert
             return false;
         }
 
-        Dictionary<(string Module, string Name), WasmImportIndex> imports = ReadWasmImports(reader);
+        List<WasmImportIndex> imports = ReadWasmImports(reader);
         (string Name, WasmImportKind Kind, uint Index)[] expectedImports =
         [
             ("__stack_pointer", WasmImportKind.Global, 0),
@@ -464,15 +464,20 @@ internal static class WasmR2RAssert
         var failures = new List<string>();
         foreach ((string name, WasmImportKind expectedKind, uint expectedIndex) in expectedImports)
         {
-            if (!imports.TryGetValue(("webcil", name), out WasmImportIndex actual))
+            int importIndex = imports.FindIndex(import => import.Module == "webcil" && import.Name == name);
+            if (importIndex < 0)
             {
                 failures.Add($"Expected import 'webcil.{name}' was not found.");
             }
-            else if (actual.Kind != expectedKind || actual.Index != expectedIndex)
+            else
             {
-                failures.Add(
-                    $"Import 'webcil.{name}' was {actual.Kind} index {actual.Index}; " +
-                    $"expected {expectedKind} index {expectedIndex}.");
+                WasmImportIndex actual = imports[importIndex];
+                if (actual.Kind != expectedKind || actual.Index != expectedIndex)
+                {
+                    failures.Add(
+                        $"Import 'webcil.{name}' was {actual.Kind} index {actual.Index}; " +
+                        $"expected {expectedKind} index {expectedIndex}.");
+                }
             }
         }
 
@@ -511,18 +516,9 @@ internal static class WasmR2RAssert
         return failures.Count == 0;
     }
 
-    private static uint CountWasmImports(
-        Dictionary<(string Module, string Name), WasmImportIndex> imports,
-        WasmImportKind kind)
+    private static uint CountWasmImports(List<WasmImportIndex> imports, WasmImportKind kind)
     {
-        uint count = 0;
-        foreach (WasmImportIndex import in imports.Values)
-        {
-            if (import.Kind == kind)
-                count++;
-        }
-
-        return count;
+        return (uint)imports.Count(import => import.Kind == kind);
     }
 
     private static void CheckImportCount(
@@ -717,21 +713,27 @@ internal static class WasmR2RAssert
     }
 
     public static int GetWasmFunctionImportCount(WebcilImageReader reader)
-        => ReadWasmImports(reader).Values.Count(import => import.Kind == WasmImportKind.Function);
+        => ReadWasmImports(reader).Count(import => import.Kind == WasmImportKind.Function);
 
     public static List<string> GetWasmFunctionImportNames(WebcilImageReader reader, string module)
     {
         List<string> names = new();
-        foreach (((string importModule, string name), WasmImportIndex import) in ReadWasmImports(reader))
+        foreach (WasmImportIndex import in ReadWasmImports(reader))
         {
-            if (import.Kind == WasmImportKind.Function && importModule == module)
-                names.Add(name);
+            if (import.Kind == WasmImportKind.Function && import.Module == module)
+                names.Add(import.Name);
         }
 
         return names;
     }
 
-    private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(WebcilImageReader reader)
+    public static List<uint> GetWasmFunctionImportTypeIndices(WebcilImageReader reader, string module, string name)
+        => ReadWasmImports(reader)
+            .Where(import => import.Kind == WasmImportKind.Function && import.Module == module && import.Name == name)
+            .Select(import => import.TypeIndex)
+            .ToList();
+
+    private static List<WasmImportIndex> ReadWasmImports(WebcilImageReader reader)
     {
         ReadOnlySpan<byte> image = reader.GetEntireImage().AsSpan();
         if (image.Length < 8)
@@ -897,14 +899,14 @@ internal static class WasmR2RAssert
         return false;
     }
 
-    private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImportSection(
+    private static List<WasmImportIndex> ReadWasmImportSection(
         ReadOnlySpan<byte> image,
         ref int offset,
         int sectionEnd)
     {
         uint importCount = ReadWasmUleb32(image, ref offset, sectionEnd);
         uint[] nextIndices = new uint[(int)WasmImportKind.Count];
-        var imports = new Dictionary<(string Module, string Name), WasmImportIndex>();
+        var imports = new List<WasmImportIndex>();
 
         for (uint i = 0; i < importCount; i++)
         {
@@ -916,11 +918,12 @@ internal static class WasmR2RAssert
 
             var kind = (WasmImportKind)kindValue;
             uint index = nextIndices[kindValue]++;
+            uint typeIndex = 0;
 
             switch (kind)
             {
                 case WasmImportKind.Function:
-                    ReadWasmUleb32(image, ref offset, sectionEnd);
+                    typeIndex = ReadWasmUleb32(image, ref offset, sectionEnd);
                     break;
                 case WasmImportKind.Table:
                     SkipWasmRefType(image, ref offset, sectionEnd);
@@ -940,8 +943,7 @@ internal static class WasmR2RAssert
                     break;
             }
 
-            if (!imports.TryAdd((module, name), new WasmImportIndex(kind, index)))
-                throw new BadImageFormatException($"Duplicate WASM import '{module}.{name}'.");
+            imports.Add(new WasmImportIndex(module, name, kind, index, typeIndex));
         }
 
         if (offset != sectionEnd)
@@ -1069,14 +1071,20 @@ internal static class WasmR2RAssert
 
     private readonly struct WasmImportIndex
     {
-        public WasmImportIndex(WasmImportKind kind, uint index)
+        public WasmImportIndex(string module, string name, WasmImportKind kind, uint index, uint typeIndex)
         {
+            Module = module;
+            Name = name;
             Kind = kind;
             Index = index;
+            TypeIndex = typeIndex;
         }
 
+        public string Module { get; }
+        public string Name { get; }
         public WasmImportKind Kind { get; }
         public uint Index { get; }
+        public uint TypeIndex { get; }
     }
 
     private readonly struct WasmExportIndex
