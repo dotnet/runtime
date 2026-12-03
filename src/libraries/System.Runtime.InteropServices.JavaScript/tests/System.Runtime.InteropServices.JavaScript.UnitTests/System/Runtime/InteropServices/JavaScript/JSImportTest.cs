@@ -182,6 +182,68 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }
         }
 
+        // The main managed thread waits for the finalizer, which releases JSObject proxies, while
+        // the UI spins on sync JSExports to the main thread and other threads call JSImports.
+        // Each round produces a bounded amount of garbage: WaitForPendingFinalizers returns only once
+        // the finalization queue is empty, so producers that never stop can keep it waiting forever.
+        [ConditionalFact(typeof(JSImportTest), nameof(IsCoreCLRMultithreading))]
+        public async Task WaitForPendingFinalizersWhileUISpins()
+        {
+            const int Rounds = 30;
+            const int ObjectsPerWorker = 100;
+            Task<int> uiCalls = JavaScriptTestHelper.StartSyncExportLoop(nameof(JavaScriptTestHelper.SyncNoop));
+            try
+            {
+                for (int r = 0; r < Rounds; r++)
+                {
+                    var workers = new Task[4];
+                    for (int t = 0; t < workers.Length; t++)
+                    {
+                        workers[t] = Task.Run(() =>
+                        {
+                            for (int i = 0; i < ObjectsPerWorker; i++)
+                            {
+                                DropObject();
+                            }
+                        });
+                    }
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    await Task.Yield();
+                    await Task.WhenAll(workers);
+                }
+            }
+            finally
+            {
+                JavaScriptTestHelper.StopSyncExportLoop();
+            }
+            Assert.True(await uiCalls > 0);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static void DropObject()
+            {
+                JavaScriptTestHelper.CreateObject();
+            }
+        }
+
+        // Like Mono, contention on lock (obj) is not a blocking wait on a JS interop thread.
+        [ConditionalFact(typeof(JSImportTest), nameof(IsCoreCLRMultithreading))]
+        public async Task ContendedMonitorInSyncJSExport()
+        {
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var holder = new Thread(() =>
+            {
+                lock (JavaScriptTestHelper.ContendedLock)
+                {
+                    held.SetResult();
+                    Thread.Sleep(200);
+                }
+            });
+            holder.Start();
+            await held.Task;
+            Assert.True(JavaScriptTestHelper.invoke1_Boolean(true, nameof(JavaScriptTestHelper.LockedEchoBoolean)));
+            await Task.Run(holder.Join);
+        }
         [Fact]
         public unsafe void DotnetInstance()
         {

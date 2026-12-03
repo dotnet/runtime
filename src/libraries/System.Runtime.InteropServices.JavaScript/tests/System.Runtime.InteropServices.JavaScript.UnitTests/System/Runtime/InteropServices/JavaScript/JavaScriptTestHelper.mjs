@@ -357,6 +357,44 @@ export async function invokeExportWithPromiseNTimes(exportName, count, settled) 
 export function dropArg(arg1) {
 }
 
+export function createObject() {
+    return {};
+}
+
+let syncExportLoop = null;
+
+// calls a synchronous [JSExport] on every turn of the event loop until stopped;
+// MessageChannel turns are not clamped like nested setTimeout
+export function startSyncExportLoop(exportName) {
+    const fn = resolveExport(exportName);
+    return new Promise((resolve, reject) => {
+        const channel = new MessageChannel();
+        const state = { stopped: false, calls: 0 };
+        syncExportLoop = state;
+        channel.port1.onmessage = () => {
+            if (state.stopped) {
+                channel.port1.close();
+                resolve(state.calls);
+                return;
+            }
+            try {
+                fn();
+                state.calls++;
+            } catch (ex) {
+                channel.port1.close();
+                reject(ex);
+                return;
+            }
+            channel.port2.postMessage(0);
+        };
+        channel.port2.postMessage(0);
+    });
+}
+
+export function stopSyncExportLoop() {
+    syncExportLoop.stopped = true;
+}
+
 export async function tryGetAssemblyExports(assemblyName) {
     try {
         await App.runtime.getAssemblyExports(assemblyName);

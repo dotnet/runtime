@@ -639,6 +639,17 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return value;
         }
 
+        internal static readonly object ContendedLock = new object();
+
+        [JSExport]
+        internal static bool LockedEchoBoolean(bool value)
+        {
+            lock (ContendedLock)
+            {
+                return value;
+            }
+        }
+
         [JSExport]
         internal static void ReturnVoidSynchronously()
         {
@@ -1363,6 +1374,22 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [JSImport("dropArg", "JavaScriptTestHelper")]
         internal static partial void DropTask([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
+
+        [JSImport("createObject", "JavaScriptTestHelper")]
+        internal static partial JSObject CreateObject();
+
+        [JSExport]
+        public static void SyncNoop()
+        {
+        }
+
+        // resolves with the number of calls once stopped
+        [JSImport("startSyncExportLoop", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> StartSyncExportLoop(string exportName);
+
+        [JSImport("stopSyncExportLoop", "JavaScriptTestHelper")]
+        internal static partial void StopSyncExportLoop();
 
         [JSImport("tryGetAssemblyExports", "JavaScriptTestHelper")]
         internal static partial Task<string> TryGetAssemblyExports(string assemblyName);
