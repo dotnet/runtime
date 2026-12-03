@@ -722,8 +722,7 @@ HRESULT PgoManager::allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
 {
     // Initialize our out param
     *pInstrumentationData = NULL;
-    if (countSchemaItems == 0)
-        return E_INVALIDARG;
+    _ASSERTE(countSchemaItems > 0);
     int codehash;
     unsigned ilSize;
 
@@ -914,13 +913,8 @@ HRESULT PgoManager::getPgoInstrumentationResultsFromText(MethodDesc* pMD, const 
     }
 
     StackSArray<ICorJitInfo::PgoInstrumentationSchema> schemaArray;
-    auto appendSchema = [&schemaArray](const ICorJitInfo::PgoInstrumentationSchema& item)
-    {
-        schemaArray.Append(item);
-        return true;
-    };
 
-    if (!ReadInstrumentationSchemaWithLayout(found->GetData(), found->countsOffset, found->countsOffset, appendSchema))
+    if (!ReadInstrumentationSchemaWithLayoutIntoSArray(found->GetData(), found->countsOffset, found->countsOffset, &schemaArray))
     {
         _ASSERTE(!"Unable to parse schema data");
         return E_NOTIMPL;
@@ -1217,12 +1211,7 @@ HRESULT PgoManager::getPgoInstrumentationResultsInstance(MethodDesc* pMD, BYTE**
     }
 
     StackSArray<ICorJitInfo::PgoInstrumentationSchema> schemaArray;
-    auto appendSchema = [&schemaArray](const ICorJitInfo::PgoInstrumentationSchema& item)
-    {
-        schemaArray.Append(item);
-        return true;
-    };
-    if (ReadInstrumentationSchemaWithLayout(found->header.GetData(), found->header.countsOffset, 0, appendSchema))
+    if (ReadInstrumentationSchemaWithLayoutIntoSArray(found->header.GetData(), found->header.countsOffset, 0, &schemaArray))
     {
         size_t schemaDataSize = AlignUp(schemaArray.GetCount() * sizeof(ICorJitInfo::PgoInstrumentationSchema), PgoDataAlignment);
         size_t instrumentationDataSize = 0;
