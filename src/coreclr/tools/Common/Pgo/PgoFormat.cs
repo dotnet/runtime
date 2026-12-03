@@ -775,6 +775,7 @@ namespace Internal.Pgo
 
             List<T> values = new List<T>();
             List<double> masses = new List<double>();
+            Dictionary<T, int> indices = new Dictionary<T, int>(comparer);
             double totalMass = 0;
             foreach ((PgoSchemaElem table, long weight) in inputs)
             {
@@ -798,9 +799,9 @@ namespace Internal.Pgo
                         continue;
                     }
 
-                    int index = values.FindIndex(value => comparer.Equals(value, entry));
-                    if (index < 0)
+                    if (!indices.TryGetValue(entry, out int index))
                     {
+                        indices.Add(entry, values.Count);
                         values.Add(entry);
                         masses.Add(sampleMass);
                     }
@@ -824,20 +825,20 @@ namespace Internal.Pgo
                 assigned += slots[i];
             }
 
-            while (assigned < samples)
+            if (assigned < samples)
             {
-                int best = 0;
-                for (int i = 1; i < remainders.Length; i++)
+                int[] order = new int[values.Count];
+                for (int i = 0; i < order.Length; i++)
                 {
-                    if (remainders[i] > remainders[best])
-                    {
-                        best = i;
-                    }
+                    order[i] = i;
                 }
 
-                slots[best]++;
-                remainders[best] = double.NegativeInfinity;
-                assigned++;
+                Array.Sort(order, (a, b) => remainders[a] != remainders[b] ? remainders[b].CompareTo(remainders[a]) : a.CompareTo(b));
+                for (int i = 0; assigned < samples; i++)
+                {
+                    slots[order[i]]++;
+                    assigned++;
+                }
             }
 
             T[] result = new T[length];
