@@ -170,7 +170,7 @@ namespace System.Net.Http
                 // If using Expect 100 Continue, setup a TCS to wait to send content until we get a response.
                 if (_request.HasHeaders && _request.Headers.ExpectContinue == true)
                 {
-                    _expect100ContinueCompletionSource = new TaskCompletionSource<bool>();
+                    _expect100ContinueCompletionSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 }
 
                 if (_expect100ContinueCompletionSource != null || _request.Content == null)
@@ -448,23 +448,30 @@ namespace System.Net.Http
             try
             {
                 // If we're using Expect 100 Continue, wait to send content
-                // until we get a response back or until our timeout elapses.
+                // until we get a response back, our timeout elapses, or cancellation is requested.
                 if (_expect100ContinueCompletionSource != null)
                 {
                     Timer? timer = null;
 
                     try
                     {
-                        if (_connection.Pool.Settings._expect100ContinueTimeout != Timeout.InfiniteTimeSpan)
+                        using (cancellationToken.UnsafeRegister(static s => ((TaskCompletionSource<bool>)s!).TrySetResult(false), _expect100ContinueCompletionSource))
                         {
-                            timer = new Timer(static o => ((Http3RequestStream)o!)._expect100ContinueCompletionSource!.TrySetResult(true),
-                                this, _connection.Pool.Settings._expect100ContinueTimeout, Timeout.InfiniteTimeSpan);
-                        }
+                            if (_connection.Pool.Settings._expect100ContinueTimeout != Timeout.InfiniteTimeSpan &&
+                                !_expect100ContinueCompletionSource.Task.IsCompleted)
+                            {
+                                timer = new Timer(static o => ((Http3RequestStream)o!)._expect100ContinueCompletionSource!.TrySetResult(true),
+                                    this, _connection.Pool.Settings._expect100ContinueTimeout, Timeout.InfiniteTimeSpan);
+                            }
 
-                        if (!await _expect100ContinueCompletionSource.Task.ConfigureAwait(false))
-                        {
-                            // We received an error response code, so the body should not be sent.
-                            return;
+                            bool shouldSendContent = await _expect100ContinueCompletionSource.Task.ConfigureAwait(false);
+                            // By now, either we got a response from the server, the timer expired, or cancellation was requested.
+                            CancellationHelper.ThrowIfCancellationRequested(cancellationToken);
+                            if (!shouldSendContent)
+                            {
+                                // We received an error response code, so the body should not be sent.
+                                return;
+                            }
                         }
                     }
                     finally
