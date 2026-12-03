@@ -4,7 +4,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using ILCompiler.DependencyAnalysis;
+using ILCompiler.DependencyAnalysis.Wasm;
 using Internal.Text;
 using Internal.TypeSystem.TypesDebugInfo;
 
@@ -12,10 +14,15 @@ namespace ILCompiler.ObjectWriter
 {
     internal sealed partial class WasmRelocatableObjectWriter
     {
+        private protected override string WasmProducerName => "ILCompiler";
+
         private DwarfBuilder _dwarfBuilder;
         private SectionWriter _pdataSectionWriter;
         private SectionWriter _xdataSectionWriter;
         private uint _nextVirtualIP = 1; // Zero marks an invalid stack frame.
+        private readonly Dictionary<Utf8String, uint> _methodStartVirtualIPs = new();
+        private static readonly Utf8String RestoreContextTagName = new("__nativeaot_wasm_restore_context_tag");
+        private static readonly ObjectNodeSection HydrationTargetSection = new(".bss.hydrated", SectionType.Uninitialized);
 
         private protected override ITypesDebugInfoWriter CreateDebugInfoBuilder()
         {
@@ -170,6 +177,62 @@ namespace ILCompiler.ObjectWriter
             _pdataSectionWriter.EmitAlignment(sizeof(uint));
             _pdataSectionWriter.EmitSymbolDefinition(new Utf8String("__pdata_start"), global: true);
             _xdataSectionWriter = GetOrCreateSection(new ObjectNodeSection(".xdata", SectionType.ReadOnly));
+        }
+
+        partial void GetAotSpecificSection(ref ObjectNodeSection section)
+        {
+            if (section == ObjectNodeSection.HydrationTargetSection)
+            {
+                // wasm-ld omits zero-initialized segments whose names start with ".bss".
+                section = HydrationTargetSection;
+            }
+        }
+
+        partial void GetAotSpecificRelocationSymbolName(RelocType relocType, ref Utf8String symbolName)
+        {
+            if (relocType == RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB)
+            {
+                symbolName = RestoreContextTagName;
+            }
+        }
+
+        unsafe partial void TryWriteAotRelocation(
+            SymbolicRelocation reloc,
+            byte[] scratchBuffer,
+            int size,
+            long addend,
+            Stream sectionStream,
+            ref bool handled)
+        {
+            if (reloc.Type == RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
+            {
+                fixed (byte* pData = scratchBuffer)
+                {
+                    Relocation.WriteValue(reloc.Type, pData, checked(_methodStartVirtualIPs[reloc.SymbolName] + addend));
+                }
+                sectionStream.Position = reloc.Offset;
+                sectionStream.Write(scratchBuffer.AsSpan(0, size));
+                handled = true;
+            }
+            else if (reloc.Type == RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
+            {
+                Debug.Assert(addend == 0);
+                // Check that the method start fits alongside the frame-identity tag, then encode its i32 bits.
+                long frameIdentity = unchecked((int)checked(_methodStartVirtualIPs[reloc.SymbolName] * 2 + 1));
+                fixed (byte* pData = scratchBuffer)
+                {
+                    Relocation.WriteValue(reloc.Type, pData, frameIdentity);
+                }
+                sectionStream.Position = reloc.Offset;
+                sectionStream.Write(scratchBuffer.AsSpan(0, size));
+                handled = true;
+            }
+        }
+
+        partial void WriteAotImports()
+        {
+            int tagType = RegisterSignature(new WasmFuncType(new([]), new([])));
+            WriteImport(new WasmImport("env", RestoreContextTagName.ToString(), new WasmTagImportType(tagType)));
         }
 
         partial void FinishUnwindInfo()

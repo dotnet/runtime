@@ -15,13 +15,8 @@ namespace ILCompiler.ObjectWriter
 {
     internal sealed partial class WasmRelocatableObjectWriter : WasmObjectWriter
     {
-        private protected override string WasmProducerName => "ILCompiler";
-
         private readonly InstructionSetSupport _instructionSetSupport;
         private WasmDataSection _dataSection;
-        private readonly Dictionary<Utf8String, uint> _methodStartVirtualIPs = new();
-        private static readonly Utf8String RestoreContextTagName = new("__nativeaot_wasm_restore_context_tag");
-        private static readonly ObjectNodeSection HydrationTargetSection = new(".bss.hydrated", SectionType.Uninitialized);
 
         // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md
         private enum SymbolKind : byte
@@ -72,11 +67,7 @@ namespace ILCompiler.ObjectWriter
 
         private protected override ObjectNodeSection GetEmitSection(ObjectNodeSection section)
         {
-            if (section == ObjectNodeSection.HydrationTargetSection)
-            {
-                // wasm-ld omits zero-initialized segments whose names start with ".bss".
-                return HydrationTargetSection;
-            }
+            GetAotSpecificSection(ref section);
 
             if (section == ObjectNodeSection.TextSection ||
                 section == ObjectNodeSection.ManagedCodeUnixContentSection ||
@@ -411,18 +402,16 @@ namespace ILCompiler.ObjectWriter
                 fixed (byte* pData = relocScratchBuffer)
                 {
                     long addend = reloc.Addend + Relocation.ReadValue(reloc.Type, pData);
-                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
+                    bool handled = false;
+                    TryWriteAotRelocation(reloc, relocScratchBuffer, size, addend, sectionStream, ref handled);
+                    if (handled)
                     {
-                        Relocation.WriteValue(reloc.Type, pData, checked(_methodStartVirtualIPs[reloc.SymbolName] + addend));
-                        sectionStream.Position = reloc.Offset;
-                        sectionStream.Write(relocScratchBuffer.AsSpan(0, size));
                         continue;
                     }
-                    if (reloc.Type is RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
+
+                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
                     {
-                        Debug.Assert(addend == 0);
-                        // Check that the method start fits alongside the frame-identity tag, then encode its i32 bits.
-                        addend = unchecked((int)checked(_methodStartVirtualIPs[reloc.SymbolName] * 2 + 1));
+                        // ReadyToRun encodes virtual IPs and frame identities using runtime-function-table offsets.
                         Relocation.WriteValue(reloc.Type, pData, addend);
                         sectionStream.Position = reloc.Offset;
                         sectionStream.Write(relocScratchBuffer.AsSpan(0, size));
@@ -456,9 +445,9 @@ namespace ILCompiler.ObjectWriter
                         _ => throw new NotSupportedException($"Relocation type {reloc.Type} for symbol '{reloc.SymbolName}' in section {section.SectionName} not yet implemented"),
                     };
                     Utf8String symbolName = reloc.SymbolName;
-                    if (reloc.Type == RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB)
+                    GetAotSpecificRelocationSymbolName(reloc.Type, ref symbolName);
+                    if (!symbolName.Equals(reloc.SymbolName))
                     {
-                        symbolName = RestoreContextTagName;
                         symbol = _wasmSymbolManager.GetSymbol(symbolName);
                     }
                     if (isFunction && type != WasmRelocationType.FunctionOffsetI32 && addend != 0)
@@ -538,8 +527,7 @@ namespace ILCompiler.ObjectWriter
             WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Mut)));
             WriteImport(new WasmImport("env", "__indirect_function_table", new WasmTableImportType()));
             WriteImport(new WasmImport("env", "memory", new WasmMemoryImportType(WasmLimitType.HasMin, 0)));
-            int tagType = RegisterSignature(new WasmFuncType(new([]), new([])));
-            WriteImport(new WasmImport("env", RestoreContextTagName.ToString(), new WasmTagImportType(tagType)));
+            WriteAotImports();
         }
 
         private protected override void WriteExports()
@@ -563,5 +551,9 @@ namespace ILCompiler.ObjectWriter
         }
 
         partial void FinishUnwindInfo();
+        partial void GetAotSpecificSection(ref ObjectNodeSection section);
+        partial void GetAotSpecificRelocationSymbolName(RelocType relocType, ref Utf8String symbolName);
+        unsafe partial void TryWriteAotRelocation(SymbolicRelocation reloc, byte[] scratchBuffer, int size, long addend, Stream sectionStream, ref bool handled);
+        partial void WriteAotImports();
     }
 }

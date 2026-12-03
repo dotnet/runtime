@@ -83,7 +83,7 @@ namespace ILCompiler.ObjectWriter
         private int ActualFunctionCount => _wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Function);
 
         private protected virtual bool ShouldDeduplicateFunctionBodies => false;
-        private protected abstract string WasmProducerName { get; }
+        private protected virtual string WasmProducerName => "ILCompiler";
 
         private readonly struct FoldedFunctionAlias
         {
