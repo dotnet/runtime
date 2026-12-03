@@ -350,6 +350,17 @@ void InvokeUnmanagedCalliWithTransition(PCODE ftn, InterpreterCalliCookie cookie
     inlinedCallFrame.Pop();
 }
 
+// Compiled targets do not execute the interpreter's MethodEnter probe.
+static inline void NotifyDebuggerOfCompiledCall(PCODE target)
+{
+#ifdef DEBUGGING_SUPPORTED
+    if (CORDebuggerTraceCall() && target != (PCODE)NULL && GetThread()->PreemptiveGCDisabled())
+    {
+        g_pDebugInterface->TraceCall(reinterpret_cast<const BYTE*>(target));
+    }
+#endif // DEBUGGING_SUPPORTED
+}
+
 #ifndef TARGET_WASMARCH
 #include "callstubgenerator.h"
 
@@ -439,17 +450,6 @@ static NOINLINE CallStubHeader *InvokeManagedMethodHelper(MethodDesc *pMD, PCODE
     pResult = UpdateCallStubForMethod(pMD, target == (PCODE)NULL ? pMD->GetMultiCallableAddrOfCode(CORINFO_ACCESS_ANY) : target);
     GCX_PREEMP_REGION_END();
     return pResult;
-}
-
-// Compiled targets do not execute the interpreter's MethodEnter probe.
-static inline void NotifyDebuggerOfCompiledCall(PCODE target)
-{
-#ifdef DEBUGGING_SUPPORTED
-    if (CORDebuggerTraceCall() && target != (PCODE)NULL && GetThread()->PreemptiveGCDisabled())
-    {
-        g_pDebugInterface->TraceCall(reinterpret_cast<const BYTE*>(target));
-    }
-#endif // DEBUGGING_SUPPORTED
 }
 
 void InvokeManagedMethod(MethodDesc *pMD, int8_t *pArgs, int8_t *pRet, PCODE target, Object** pContinuationRet)
