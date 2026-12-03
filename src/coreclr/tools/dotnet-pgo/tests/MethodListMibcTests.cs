@@ -42,13 +42,29 @@ namespace DotNetPgo.Tests
             Assert.All(merged, element => Assert.Equal(PgoInstrumentationKind.EdgeLongCount, element.InstrumentationKind));
             Assert.Throws<InvalidOperationException>(() => Merge(firstEdges, interpreterBlocks));
 
-            TypeSystemEntityOrUnknown empty = new TypeSystemEntityOrUnknown(0), observedType = new TypeSystemEntityOrUnknown(0x800001);
-            PgoSchemaElem histogram = new PgoSchemaElem { InstrumentationKind = PgoInstrumentationKind.HandleHistogramTypes, Count = 3, DataObject = new[] { empty, observedType, empty } };
-            PgoSchemaElem[] partialHistogram = [Counter(PgoInstrumentationKind.HandleHistogramLongCount, 0, 1), histogram];
-            PgoSchemaElem compacted = Assert.Single(Merge(partialHistogram), element => element.InstrumentationKind == PgoInstrumentationKind.HandleHistogramTypes);
-            Assert.Equal(1, compacted.Count);
-            Assert.Equal(new[] { observedType }, (TypeSystemEntityOrUnknown[])compacted.DataObject);
-            Assert.Equal(3, ((Array)partialHistogram[1].DataObject).Length);
+            TypeSystemEntityOrUnknown empty = new TypeSystemEntityOrUnknown(0), observedType = new TypeSystemEntityOrUnknown(0x800001), collectibleType = new TypeSystemEntityOrUnknown(0x800002);
+            static PgoSchemaElem Table<T>(PgoInstrumentationKind kind, params T[] entries)
+                => new PgoSchemaElem { InstrumentationKind = kind, ILOffset = 8, Count = entries.Length, DataObject = entries };
+            static T[] TableAt<T>(PgoSchemaElem[] schema, PgoInstrumentationKind kind)
+                => (T[])Assert.Single(schema, element => element.InstrumentationKind == kind).DataObject;
+            PgoSchemaElem[] partialTypes =
+            [
+                Counter(PgoInstrumentationKind.HandleHistogramLongCount, 8, 2), Table(PgoInstrumentationKind.HandleHistogramTypes, observedType, collectibleType, empty, empty),
+                Counter(PgoInstrumentationKind.ValueHistogramLongCount, 8, 1), Table(PgoInstrumentationKind.ValueHistogram, 0, 0, 0),
+            ];
+            PgoSchemaElem[] trimmed = Merge(partialTypes);
+            Assert.Equal(new[] { observedType, collectibleType }, TableAt<TypeSystemEntityOrUnknown>(trimmed, PgoInstrumentationKind.HandleHistogramTypes));
+            Assert.Equal(new[] { 0 }, TableAt<int>(trimmed, PgoInstrumentationKind.ValueHistogram));
+            Assert.Equal(4, ((Array)partialTypes[1].DataObject).Length);
+
+            PgoSchemaElem[] fullTypes = [Counter(PgoInstrumentationKind.HandleHistogramLongCount, 8, 10), Table(PgoInstrumentationKind.HandleHistogramTypes, observedType, observedType, collectibleType, observedType)];
+            Assert.Same(fullTypes, Merge(fullTypes));
+            PgoSchemaElem[] unreachedTypes = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 1, 4), Counter(PgoInstrumentationKind.HandleHistogramLongCount, 8, 0), Table(PgoInstrumentationKind.HandleHistogramTypes, empty, empty)];
+            Assert.DoesNotContain(Merge(unreachedTypes), element => element.InstrumentationKind == PgoInstrumentationKind.HandleHistogramTypes);
+
+            PgoSchemaElem[] mergedTypes = Merge(partialTypes, [Counter(PgoInstrumentationKind.HandleHistogramLongCount, 8, 1), Table(PgoInstrumentationKind.HandleHistogramTypes, observedType, empty, empty, empty)]);
+            Assert.Equal(3, Assert.Single(mergedTypes, element => element.InstrumentationKind == PgoInstrumentationKind.HandleHistogramLongCount).DataLong);
+            Assert.Equal(new[] { observedType, collectibleType, observedType }, TableAt<TypeSystemEntityOrUnknown>(mergedTypes, PgoInstrumentationKind.HandleHistogramTypes));
 
             static PgoSchemaElem[] Merge(params PgoSchemaElem[][] profiles)
             {
