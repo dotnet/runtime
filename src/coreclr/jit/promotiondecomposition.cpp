@@ -367,7 +367,7 @@ private:
                     case 4:
                         primitiveType = TYP_INT;
                         break;
-#ifdef TARGET_64BIT
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
                     case 8:
                         primitiveType = TYP_LONG;
                         break;

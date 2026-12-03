@@ -11305,9 +11305,9 @@ GenTree* Compiler::fgMorphRetInd(GenTreeOp* ret)
         // int<-SIMD16` etc. Note this will also require the offset of the field to be zero.
         assert(indSize <= lclVarSize);
 
-#if defined(TARGET_64BIT)
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
         bool canFold = (indSize == lclVarSize);
-#else // !TARGET_64BIT
+#else // !TARGET_64BIT && !TARGET_WASMARCH
       // TODO: improve 32 bit targets handling for LONG returns if necessary, nowadays we do not support `BITCAST
       // long<->double` there.
         bool canFold = (indSize == lclVarSize) && (lclVarSize <= REGSIZE_BYTES);
