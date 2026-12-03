@@ -366,7 +366,7 @@ inline bool IsPgoHistogramTable(ICorJitInfo::PgoInstrumentationKind kind)
 //
 inline bool CheckIfPgoSchemaIsSubsetAndSetOffsets(const uint8_t *pByte, size_t cbDataMax, ICorJitInfo::PgoInstrumentationSchema* schemaTable, size_t cSchemas)
 {
-    SArray<ICorJitInfo::PgoInstrumentationSchema> existing;
+    StackSArray<ICorJitInfo::PgoInstrumentationSchema> existing;
     if (!ReadInstrumentationSchemaWithLayoutIntoSArray(pByte, cbDataMax, cbDataMax, &existing))
     {
         return false;
