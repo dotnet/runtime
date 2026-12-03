@@ -144,7 +144,8 @@ namespace ILCompiler.ObjectWriter
     public enum WasmLimitType : byte
     {
         HasMin = 0x00,
-        HasMinAndMax = 0x01
+        HasMinAndMax = 0x01,
+        HasMinAndMaxShared = 0x03
     }
 
     public class WasmMemoryImportType : WasmImportType
@@ -155,9 +156,9 @@ namespace ILCompiler.ObjectWriter
 
         public WasmMemoryImportType(WasmLimitType limitType, uint min, uint? max = null) : base(WasmExternalKind.Memory)
         {
-            if (limitType == WasmLimitType.HasMinAndMax && !max.HasValue)
+            if (limitType != WasmLimitType.HasMin && !max.HasValue)
             {
-                throw new ArgumentException("Max must be provided when LimitType is HasMinAndMax");
+                throw new ArgumentException("Max must be provided when LimitType is HasMinAndMax or HasMinAndMaxShared");
             }
 
             _limitType = limitType;
@@ -170,7 +171,7 @@ namespace ILCompiler.ObjectWriter
             int pos = 0;
             buffer[pos++] = (byte)_limitType;
             pos += DwarfHelper.WriteULEB128(buffer.Slice(pos), _min);
-            if (_limitType == WasmLimitType.HasMinAndMax)
+            if (_limitType != WasmLimitType.HasMin)
             {
                 pos += DwarfHelper.WriteULEB128(buffer.Slice(pos), _max!.Value);
             }
@@ -180,7 +181,7 @@ namespace ILCompiler.ObjectWriter
         public override int EncodeSize()
         {
             uint size = 1 + DwarfHelper.SizeOfULEB128(_min);
-            if (_limitType == WasmLimitType.HasMinAndMax)
+            if (_limitType != WasmLimitType.HasMin)
             {
                 size += DwarfHelper.SizeOfULEB128(_max!.Value);
             }

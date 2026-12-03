@@ -4,7 +4,8 @@
   <UsingTask TaskName="Microsoft.NET.Sdk.WebAssembly.DefinePrecompressedWasmAssets" AssemblyFile="$(_WebAssemblySdkTasksAssembly)" />
 
   <Target Name="_ResolvePrecompressedWasmRuntimeAssets"
-          AfterTargets="ResolveRuntimePackAssets">
+          AfterTargets="ResolveRuntimePackAssets"
+          Condition="'@(ResolvedRuntimePack)' != '' or '$(MicrosoftNetCoreAppRuntimePackDir)' != ''">
     <ItemGroup>
       <_WasmCoreRuntimePack Include="@(ResolvedRuntimePack)" Condition="'%(FrameworkName)' == 'Microsoft.NETCore.App'" />
     </ItemGroup>

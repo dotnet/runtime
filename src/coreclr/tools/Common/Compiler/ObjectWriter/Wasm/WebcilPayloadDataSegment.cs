@@ -23,16 +23,19 @@ namespace ILCompiler.ObjectWriter
         private readonly WebcilSection[] _sections;
         private readonly int _alignment;
         private readonly WasmInstructionGroup _initExpr;
+        private readonly bool _passive;
         private int _paddingBytesCount;
 
         public WebcilPayloadDataSegment(
             WebcilHeader header,
             WebcilSection[] sections,
-            WasmInstructionGroup initExpr)
+            WasmInstructionGroup initExpr,
+            bool passive = false)
         {
             _header = header;
             _sections = sections;
             _initExpr = initExpr;
+            _passive = passive;
             _alignment = WebCilObjectWriter.WebcilSectionAlignment;
             foreach (WebcilSection section in sections)
             {
@@ -41,7 +44,7 @@ namespace ILCompiler.ObjectWriter
         }
 
         public int HeaderSize =>
-            WasmDataSegmentEncoding.GetHeaderSize(WasmDataSegmentType.Active, _initExpr);
+            WasmDataSegmentEncoding.GetHeaderSize(SegmentType, _initExpr);
 
         public int FileAlignment => _alignment;
 
@@ -66,7 +69,7 @@ namespace ILCompiler.ObjectWriter
 
         public int ContentSize => checked(RawContentSize + _paddingBytesCount);
 
-        public WasmDataSegmentType SegmentType => WasmDataSegmentType.Active;
+        public WasmDataSegmentType SegmentType => _passive ? WasmDataSegmentType.Passive : WasmDataSegmentType.Active;
 
         public int EncodeSize() => HeaderSize + ContentSize;
 
@@ -75,7 +78,7 @@ namespace ILCompiler.ObjectWriter
             Span<byte> headerBuffer = stackalloc byte[HeaderSize];
             int headerSize = WasmDataSegmentEncoding.EncodeHeader(
                 headerBuffer,
-                WasmDataSegmentType.Active,
+                SegmentType,
                 _initExpr,
                 ContentSize);
             Debug.Assert(headerSize == HeaderSize);

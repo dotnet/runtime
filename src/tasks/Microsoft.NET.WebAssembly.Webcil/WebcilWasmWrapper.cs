@@ -60,6 +60,7 @@ public class WebcilWasmWrapper
     private readonly Stream _webcilPayloadStream;
     private readonly uint _webcilPayloadSize;
     private readonly bool _selfInstalling;
+    private readonly bool _sharedMemory;
     private static readonly string? s_converterVersion =
         typeof(WebcilWasmWrapper).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
 
@@ -74,8 +75,11 @@ public class WebcilWasmWrapper
     {
     }
 
-    public WebcilWasmWrapper(Stream webcilPayloadStream, bool selfInstalling)
+    public WebcilWasmWrapper(Stream webcilPayloadStream, bool selfInstalling, bool sharedMemory = false)
     {
+        if (sharedMemory && !selfInstalling)
+            throw new ArgumentException("A shared memory wrapper has to be self-installing.", nameof(sharedMemory));
+        _sharedMemory = sharedMemory;
         _webcilPayloadStream = webcilPayloadStream;
         long len = webcilPayloadStream.Length;
         if (len > (long)uint.MaxValue)
@@ -181,7 +185,7 @@ public class WebcilWasmWrapper
 #else
         byte[]
 #endif
-        WasmWrapperPrefix => _selfInstalling ? s_selfInstallingWasmWrapperPrefix : s_wasmWrapperPrefix;
+        WasmWrapperPrefix => _sharedMemory ? s_selfInstallingSharedMemoryWasmWrapperPrefix : _selfInstalling ? s_selfInstallingWasmWrapperPrefix : s_wasmWrapperPrefix;
 
     //
     // Everything from the above version 0 wat module before the data section
@@ -231,6 +235,39 @@ public class WebcilWasmWrapper
         0x06, 0x01, 0x7f, 0x00, 0x41, 0x02, 0x0b, 0x07, 0x21, 0x02, 0x0d, 0x77, 0x65, 0x62, 0x63, 0x69, 0x6c, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x03, 0x01, 0x0d, 0x67, 0x65, 0x74, 0x57, 0x65,
         0x62, 0x63, 0x69, 0x6c, 0x53, 0x69, 0x7a, 0x65, 0x00, 0x00, 0x0c, 0x01, 0x02, 0x0a, 0x0e, 0x01, 0x0c, 0x00, 0x20, 0x00, 0x41, 0x00, 0x41, 0x04, 0xfc, 0x08, 0x00, 0x00, 0x0b,
     };
+
+    private static readonly
+#if NET
+        ReadOnlyMemory<byte>
+#else
+        byte[]
+#endif
+        s_selfInstallingSharedMemoryWasmWrapperPrefix = CreateSharedMemoryPrefix(
+#if NET
+            s_selfInstallingWasmWrapperPrefix.ToArray()
+#else
+            s_selfInstallingWasmWrapperPrefix
+#endif
+            );
+
+    private static byte[] CreateSharedMemoryPrefix(byte[] prefix)
+    {
+        const int importSectionSizeIndex = 16;
+        const int limitsIndex = 33;
+        if (prefix[15] != 0x02 || prefix[importSectionSizeIndex] != 0x2a || prefix[32] != 0x02 || prefix[limitsIndex] != 0x00 || prefix[limitsIndex + 1] != 0x01)
+            throw new InvalidOperationException("The wrapper prefix does not have the expected layout.");
+
+        byte[] shared = new byte[prefix.Length + 3];
+        Array.Copy(prefix, shared, limitsIndex);
+        shared[importSectionSizeIndex] = 0x2a + 3;
+        shared[limitsIndex] = 0x03;
+        shared[limitsIndex + 1] = 0x01;
+        shared[limitsIndex + 2] = 0x80;
+        shared[limitsIndex + 3] = 0x80;
+        shared[limitsIndex + 4] = 0x04;
+        Array.Copy(prefix, limitsIndex + 2, shared, limitsIndex + 5, prefix.Length - (limitsIndex + 2));
+        return shared;
+    }
 
     // The version 2 payload segment's offset expression: global.get 0 (the imported __memory_base), end.
     private static readonly byte[] s_selfInstallingPayloadOffsetExpr = { 0x23, 0x00, 0x0b };

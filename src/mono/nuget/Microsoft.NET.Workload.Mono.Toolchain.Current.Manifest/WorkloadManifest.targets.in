@@ -108,6 +108,9 @@
       <TargetingPackVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</TargetingPackVersion>
       <LatestRuntimeFrameworkVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</LatestRuntimeFrameworkVersion>
     </KnownFrameworkReference>
+    <KnownFrameworkReference Update="Microsoft.NETCore.App" Condition="'$(WasmEnableThreads)' == 'true' and '$(RuntimeIdentifier)' == 'browser-wasm'">
+      <RuntimePackNamePatterns Condition="'%(KnownFrameworkReference.TargetFramework)' == '${NetVersion}.0'">Microsoft.NETCore.App.Runtime.multithread.**RID**</RuntimePackNamePatterns>
+    </KnownFrameworkReference>
     <KnownCrossgen2Pack Update="@(KnownCrossgen2Pack)">
       <Crossgen2PackVersion Condition="'%(KnownCrossgen2Pack.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</Crossgen2PackVersion>
     </KnownCrossgen2Pack>

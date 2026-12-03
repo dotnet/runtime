@@ -12,7 +12,8 @@
         Files="@(FilesToPackage)"
         OutputPath="$(IntermediateOutputPath)precompressed/"
         PackageId="$(PackageId)"
-        PackageVersion="$(PackageVersion)">
+        PackageVersion="$(PackageVersion)"
+        SharedMemory="$([MSBuild]::ValueOrDefault('$(WasmEnableThreads)', 'false'))">
       <Output TaskParameter="CompressedFiles" ItemName="_WasmPrecompressedPackageFiles" />
       <Output TaskParameter="ReplacedFiles" ItemName="_WasmPrecompressedReplacedFiles" />
       <Output TaskParameter="FileWrites" ItemName="FileWrites" />

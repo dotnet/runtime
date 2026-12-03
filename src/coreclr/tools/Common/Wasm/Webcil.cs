@@ -18,6 +18,8 @@ internal static class WebcilConstants
     /// </summary>
     public const int WASM_WRAPPER_VERSION_SELF_INSTALLING = 2;
 
+    public const int WASM_WRAPPER_VERSION_SHARED_MEMORY = 3;
+
     /// <summary>
     /// 'WbIL' magic bytes interpreted as a little-endian uint32.
     /// </summary>

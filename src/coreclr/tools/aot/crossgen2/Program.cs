@@ -720,7 +720,7 @@ namespace ILCompiler
                         .UseImageBase(_imageBase)
                         .UseContainerFormat(format)
                         .UseILProvider(ilProvider)
-                        .UseBackendOptions(Get(_command.CodegenOptions))
+                        .UseBackendOptions(GetBackendOptions(typeSystemContext))
                         .UseLogger(logger)
                         .UseParallelism(Get(_command.Parallelism))
                         .UseResilience(Get(_command.Resilient))
@@ -754,6 +754,19 @@ namespace ILCompiler
         {
             return operatingSystem is not (TargetOS.iOS or TargetOS.iOSSimulator or TargetOS.MacCatalyst or TargetOS.tvOS or TargetOS.tvOSSimulator or TargetOS.Browser or TargetOS.Wasi)
                 && architecture is not TargetArchitecture.Wasm32;
+        }
+
+        private string[] GetBackendOptions(ReadyToRunCompilerContext typeSystemContext)
+        {
+            string[] options = Get(_command.CodegenOptions) ?? Array.Empty<string>();
+            if (typeSystemContext.Target.Architecture == TargetArchitecture.Wasm32 &&
+                !typeSystemContext.TargetIsSingleThreaded &&
+                !Array.Exists(options, o => o.StartsWith("JitWasmThreads=", StringComparison.Ordinal)))
+            {
+                options = [.. options, "JitWasmThreads=1"];
+            }
+
+            return options;
         }
 
         // CoreCLR on WebAssembly is built without FEATURE_MULTITHREADING by default.

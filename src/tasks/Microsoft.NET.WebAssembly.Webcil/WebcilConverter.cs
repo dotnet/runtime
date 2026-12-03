@@ -53,6 +53,8 @@ public class WebcilConverter
     /// <summary>When wrapping in WebAssembly, also emit the tool-conventions producers + build_id sections.</summary>
     public bool EmitMetadataSections { get; set; }
 
+    public bool SharedMemory { get; set; }
+
     private WebcilConverter(string inputPath, string outputPath, int webcilVersion)
     {
         if (webcilVersion != 0 && webcilVersion != 1)
@@ -88,7 +90,7 @@ public class WebcilConverter
             using var memoryStream = new MemoryStream(checked((int)inputStream.Length));
             WriteConversionTo(memoryStream, inputStream, peInfo, wcInfo);
             memoryStream.Flush();
-            var wrapper = new WebcilWasmWrapper(memoryStream, selfInstalling: _webcilVersion >= 1)
+            var wrapper = new WebcilWasmWrapper(memoryStream, selfInstalling: _webcilVersion >= 1, sharedMemory: SharedMemory)
             {
                 EmitMetadataSections = EmitMetadataSections,
             };
