@@ -1227,20 +1227,21 @@ extends:
           useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
           scenarios:
             - WasmTestOnChrome
-            - ${{ if eq(variables.isRollingBuild, true) }}:
-              - WasmTestOnFirefox
 
-      - ${{ if ne(variables.isRollingBuild, true) }}:
-        - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
-          parameters:
-            platforms:
-              - browser_wasm
-            nameSuffix: _Firefox
-            runOnlyOnBrowserInfraChanges: true
-            extraBuildArgs: /p:AotHostArchitecture=x64 /p:AotHostOS=$(_hostedOS)
-            useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
-            scenarios:
-              - WasmTestOnFirefox
+      # WebAssembly CoreCLR with trimmed ReadyToRun library tests on Firefox and Windows Chrome
+      - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
+        parameters:
+          platforms:
+            - browser_wasm
+          alwaysRun: ${{ variables.isRollingBuild }}
+          runOnlyOnBrowserInfraChanges: true
+          nameSuffix: _Firefox_R2R
+          readyToRun: true
+          timeoutInMinutes: 480
+          extraBuildArgs: /p:AotHostArchitecture=x64 /p:AotHostOS=$(_hostedOS)
+          useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
+          scenarios:
+            - WasmTestOnFirefox
 
       - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
         parameters:
@@ -1248,6 +1249,9 @@ extends:
             - browser_wasm_win
           alwaysRun: ${{ variables.isRollingBuild }}
           runOnlyOnBrowserInfraChanges: true
+          nameSuffix: _R2R
+          readyToRun: true
+          timeoutInMinutes: 480
           extraBuildArgs: /p:AotHostArchitecture=x64 /p:AotHostOS=$(_hostedOS)
           useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
           scenarios:
