@@ -292,7 +292,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             typeName = _module.MetadataReader.GetString(typeNameHandle);
         }
 
-        internal uint Xoshiro128StarStar(uint[] s)
+        internal static uint Xoshiro128StarStar(uint[] s)
         {
             uint result = BitOperations.RotateLeft(s[1] * 5, 7) * 9;
             uint t = s[1] << 9;

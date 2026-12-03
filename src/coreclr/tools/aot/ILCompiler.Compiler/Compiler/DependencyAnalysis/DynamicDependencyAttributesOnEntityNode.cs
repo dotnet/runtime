@@ -73,7 +73,7 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private static void AddDependenciesDueToDynamicDependencyAttribute(
-            IDependencySink dependencies,
+            DependencySink dependencies,
             NodeFactory factory,
             TypeSystemEntity entity,
             TypeDesc owningType,

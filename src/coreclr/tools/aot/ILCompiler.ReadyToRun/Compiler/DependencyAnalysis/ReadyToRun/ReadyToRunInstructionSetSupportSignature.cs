@@ -71,7 +71,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             _instructionSetsSupport = instructionSetsSupport;
         }
 
-        private ReadyToRunInstructionSet InstructionSetFromString(string instructionSetString)
+        private static ReadyToRunInstructionSet InstructionSetFromString(string instructionSetString)
         {
             return Enum.Parse<ReadyToRunInstructionSet>(instructionSetString);
         }

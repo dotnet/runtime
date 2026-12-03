@@ -140,7 +140,7 @@ namespace ILCompiler
             var methodsByEntryPoint = new Dictionary<string, List<MethodDesc>>(StringComparer.Ordinal);
             foreach (MethodDefinitionHandle handle in module.MetadataReader.MethodDefinitions)
             {
-                MethodDesc method = module.GetMethod(handle);
+                EcmaMethod method = module.GetMethod(handle);
                 if (!method.IsPInvoke
                     || method.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute")
                     || method.GetPInvokeMethodMetadata().Module == "QCall"
@@ -284,7 +284,7 @@ namespace ILCompiler
 
         // Indicate whether or not the compiler can take a hard dependency on the meaning of
         // the compilation unit index.
-        private bool IsCompilationUnitIndexExact(CompilationUnitIndex compilationUnitIndex)
+        private static bool IsCompilationUnitIndexExact(CompilationUnitIndex compilationUnitIndex)
         {
             // Currently the implementation is only allowed to assume 2 details.
             // 1. That any assembly which is compiled with inputbubble set shall have its entire set of dependencies compiled as R2R
@@ -332,7 +332,7 @@ namespace ILCompiler
                 }
             }
 
-            public void UnionWith(ReadyToRunCompilationModuleGroupBase compilationGroup, CompilationUnitSet other)
+            public void UnionWith(CompilationUnitSet other)
             {
                 if (other._bits == null)
                     return;
@@ -369,7 +369,7 @@ namespace ILCompiler
                 {
                     if (_bits[i])
                     {
-                        if (!compilationGroup.IsCompilationUnitIndexExact((CompilationUnitIndex)i))
+                        if (!IsCompilationUnitIndexExact((CompilationUnitIndex)i))
                             inexactCompilationUnitCount++;
 
                         compilationUnitCount++;
@@ -407,7 +407,7 @@ namespace ILCompiler
 
             if ((type.BaseType != null) && !type.BaseType.IsObject && !type.IsValueType)
             {
-                moduleDependencySet.UnionWith(this, TypeLayoutCompilationUnits(type.BaseType));
+                moduleDependencySet.UnionWith(TypeLayoutCompilationUnits(type.BaseType));
             }
 
             foreach (FieldDesc field in defType.GetFields())
@@ -420,7 +420,7 @@ namespace ILCompiler
                 if (fieldType.IsValueType &&
                     !fieldType.IsPrimitive)
                 {
-                    moduleDependencySet.UnionWith(this, TypeLayoutCompilationUnits((MetadataType)fieldType));
+                    moduleDependencySet.UnionWith(TypeLayoutCompilationUnits((MetadataType)fieldType));
                 }
             }
 
