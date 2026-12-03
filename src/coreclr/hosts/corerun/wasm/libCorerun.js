@@ -210,6 +210,9 @@ function libCoreRunFactory() {
             } else {
                 return false;
             }
+            if (typeof SharedArrayBuffer !== "undefined" && wasmMemory.buffer instanceof SharedArrayBuffer) {
+                return false;
+            }
             let wasmBytes;
             try {
                 wasmBytes = FS.readFile(wasmPath);

@@ -13,12 +13,20 @@
 #include "gcheaputilities.h"
 #endif // FEATURE_NATIVEAOT
 
-#ifdef FEATURE_MULTITHREADING
-#error The current assembly implementation of write barriers assumes single-threaded Wasm
+#ifdef FEATURE_USE_SOFTWARE_WRITE_WATCH_FOR_GC_HEAP
+#error The current assembly implementation of write barriers does not implement software write watch
 #endif
 
 #ifdef FEATURE_MANUALLY_MANAGED_CARD_BUNDLES
 #error The current assembly implementation of write barriers does not implement card bundles
+#endif
+
+#ifdef __wasm_atomics__
+#define WB_I32_LOAD "i32.atomic.load"
+#define WB_RELEASE "atomic.fence\n"
+#else
+#define WB_I32_LOAD "i32.load"
+#define WB_RELEASE ""
 #endif
 
 // To simplify integration with the rest of the codebase and avoid complicating the build
@@ -49,15 +57,16 @@ ASM_HELPER_2(void, RhpAssignRef, Object **dst, Object *ref)
 {
     GC_ASM(
         /* *dst = ref */
+        WB_RELEASE
         "local.get 0\n"
         "local.get 1\n"
         "i32.store 0\n"
         /* if ((ref < ephemeral_low) || (ref >= ephemeral_high)) return */
         "local.get 1\n"
-        "i32.const 0\n i32.load %[g_ephemeral_low]\n"
+        "i32.const 0\n " WB_I32_LOAD " %[g_ephemeral_low]\n"
         "i32.lt_u\n"
         "local.get 1\n"
-        "i32.const 0\n i32.load %[g_ephemeral_high]\n"
+        "i32.const 0\n " WB_I32_LOAD " %[g_ephemeral_high]\n"
         "i32.ge_u\n"
         "i32.or\n"
         "if\n return\n end_if\n"
@@ -66,7 +75,7 @@ ASM_HELPER_2(void, RhpAssignRef, Object **dst, Object *ref)
         "i32.const %[card_byte_shift]\n"
         "i32.shr_u\n"
         "i32.const 0\n"
-        "i32.load %[g_card_table]\n"
+        "" WB_I32_LOAD " %[g_card_table]\n"
         "i32.add\n"
         "local.tee 0\n"
         /* if (*dst == 255) return */
@@ -87,24 +96,25 @@ ASM_HELPER_2(void, RhpCheckedAssignRef, Object **dst, Object *ref)
 {
     GC_ASM(
         /* *dst = ref */
+        WB_RELEASE
         "local.get 0\n"
         "local.get 1\n"
         "i32.store 0\n"
         /* if ((dst < lowest) || (dst >= highest)) return */
         "local.get 0\n"
-        "i32.const 0\n i32.load %[g_lowest_address]\n"
+        "i32.const 0\n " WB_I32_LOAD " %[g_lowest_address]\n"
         "i32.lt_u\n"
         "local.get 0\n"
-        "i32.const 0\n i32.load %[g_highest_address]\n"
+        "i32.const 0\n " WB_I32_LOAD " %[g_highest_address]\n"
         "i32.ge_u\n"
         "i32.or\n"
         "if\n return\n end_if\n"
         /* if ((ref < ephemeral_low) || (ref >= ephemeral_high)) return */
         "local.get 1\n"
-        "i32.const 0\n i32.load %[g_ephemeral_low]\n"
+        "i32.const 0\n " WB_I32_LOAD " %[g_ephemeral_low]\n"
         "i32.lt_u\n"
         "local.get 1\n"
-        "i32.const 0\n i32.load %[g_ephemeral_high]\n"
+        "i32.const 0\n " WB_I32_LOAD " %[g_ephemeral_high]\n"
         "i32.ge_u\n"
         "i32.or\n"
         "if\n return\n end_if\n"
@@ -113,7 +123,7 @@ ASM_HELPER_2(void, RhpCheckedAssignRef, Object **dst, Object *ref)
         "i32.const %[card_byte_shift]\n"
         "i32.shr_u\n"
         "i32.const 0\n"
-        "i32.load %[g_card_table]\n"
+        "" WB_I32_LOAD " %[g_card_table]\n"
         "i32.add\n"
         "local.tee 0\n"
         /* if (*dst == 255) return */

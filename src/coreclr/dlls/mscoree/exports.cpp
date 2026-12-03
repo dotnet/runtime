@@ -485,6 +485,13 @@ int coreclr_shutdown_2(
             unsigned int domainId,
             int* latchedExitCode)
 {
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+    if (IsEEShutDownStarted())
+    {
+        return S_OK;
+    }
+#endif // TARGET_BROWSER && FEATURE_MULTITHREADING
+
     ReleaseHolder<ICLRRuntimeHost4> host(reinterpret_cast<ICLRRuntimeHost4*>(hostHandle));
 
     HRESULT hr = host->UnloadAppDomain2(domainId, true, latchedExitCode); // Wait until done

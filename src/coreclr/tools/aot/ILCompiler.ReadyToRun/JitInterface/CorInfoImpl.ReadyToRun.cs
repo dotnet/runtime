@@ -1131,6 +1131,7 @@ namespace Internal.JitInterface
                 ftnNum);
 
             if (managedHelper is not null &&
+                !(ftnNum == CorInfoHelpFunc.CORINFO_HELP_POLL_GC && _compilation.TypeSystemContext is ReadyToRunCompilerContext { TargetIsSingleThreaded: false } && _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32) &&
                 _compilation.IsDirectManagedHelperEligible(managedHelper))
             {
                 Debug.Assert(_compilation.CompilationModuleGroup.ContainsMethodBody(managedHelper, unboxingStub: false));

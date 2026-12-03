@@ -123,6 +123,11 @@ else()
                 # Add Node.js host file system support.
                 list(APPEND CORERUN_BROWSER_LINK_OPTIONS -sNODERAWFS=1 -lnodefs.js)
             endif()
+            if (FEATURE_MULTITHREADING)
+                list(APPEND CORERUN_BROWSER_LINK_OPTIONS
+                    -sPROXY_TO_PTHREAD
+                    "${EMSCRIPTEN_ROOT_PATH}/cache/sysroot/lib/wasm32-emscripten/crt1_proxy_main.o")
+            endif()
             list(APPEND CORERUN_BROWSER_LINK_OPTIONS
                 -sINITIAL_MEMORY=134217728
                 -sMAXIMUM_MEMORY=4294967296

@@ -4944,6 +4944,10 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     // Expand stack allocated arrays
     DoPhase(this, PHASE_EXPAND_STACK_ARR, &Compiler::fgExpandStackArrayAllocations);
 
+#ifdef TARGET_WASM
+    DoPhase(this, PHASE_WASM_GC_POLLS, &Compiler::fgWasmMarkGCPolls);
+#endif
+
     // Insert GC Polls
     DoPhase(this, PHASE_INSERT_GC_POLLS, &Compiler::fgInsertGCPolls);
 

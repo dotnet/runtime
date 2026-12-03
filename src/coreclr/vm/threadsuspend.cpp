@@ -3297,7 +3297,7 @@ void ThreadSuspend::SuspendAllThreads()
         }
     }
 
-#if defined(TARGET_ARM) || defined(TARGET_ARM64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(__wasm_atomics__)
     // Flush the store buffers on all CPUs, to ensure that all changes made so far are seen
     // by the GC threads. This only matters on weak memory ordered processors as
     // the strong memory ordered processors wouldn't have reordered the relevant writes.
@@ -3520,7 +3520,7 @@ void ThreadSuspend::ResumeAllThreads(BOOL SuspendSucceeded)
         thread->PrepareForEERestart(SuspendSucceeded);
     }
 
-#if defined(TARGET_ARM) || defined(TARGET_ARM64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(__wasm_atomics__)
         // Flush the store buffers on all CPUs, to ensure that they all see changes made
         // by the GC threads. This only matters on weak memory ordered processors as
         // the strong memory ordered processors wouldn't have reordered the relevant reads.
@@ -5380,7 +5380,7 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
 
     FireEtwGCRestartEEBegin_V1(GetClrInstanceId());
 
-#if defined(TARGET_ARM) || defined(TARGET_ARM64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(__wasm_atomics__)
     // Flush the store buffers on all CPUs, to ensure that they all see changes made
     // by the GC threads. This only matters on weak memory ordered processors as
     // the strong memory ordered processors wouldn't have reordered the relevant reads.

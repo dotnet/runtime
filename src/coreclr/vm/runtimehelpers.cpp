@@ -774,6 +774,9 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(ThreadNative_SetPriority)
     DllImportEntry(ThreadNative_Start)
     DllImportEntry(Thread_CatchAtSafePoint)
+#ifdef TARGET_BROWSER
+    DllImportEntry(Thread_GetThreadStaticsBase)
+#endif // TARGET_BROWSER
     DllImportEntry(Thread_CurrentThreadIsFinalizerThread)
     DllImportEntry(Thread_FinalizeInternal)
     DllImportEntry(Thread_GetOptimalMaxSpinWaitsPerSpinIteration)

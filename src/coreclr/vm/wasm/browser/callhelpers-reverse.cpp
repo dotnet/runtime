@@ -33,43 +33,94 @@ static void Call_System_Private_CoreLib_System_GC__RegisterNoGCRegionCallback_g_
     }
 }
 
+#ifndef FEATURE_MULTITHREADING
 static MethodDesc* MD_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid = nullptr;
 static void* R2RCode_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid = (void*)(intptr_t)-1;
 static void Call_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid()
+#else
+static MethodDesc* MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_AfterSyncJSExport_I32_RetVoid = nullptr;
+static void Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_AfterSyncJSExport_I32_RetVoid(void * arg0)
+#endif
 {
     // Lazy lookup of MethodDesc for the function export scenario.
+#ifndef FEATURE_MULTITHREADING
     if (!MD_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid)
+#else
+    if (!MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_AfterSyncJSExport_I32_RetVoid)
+#endif
     {
+#ifndef FEATURE_MULTITHREADING
         LookupUnmanagedCallersOnlyMethodByName("System.Threading.ThreadPool, System.Private.CoreLib", "BackgroundJobHandler", &MD_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid);
+#else
+        LookupUnmanagedCallersOnlyMethodByName("System.Runtime.InteropServices.JavaScript.JavaScriptExports, System.Runtime.InteropServices.JavaScript", "AfterSyncJSExport", &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_AfterSyncJSExport_I32_RetVoid);
+#endif
     }
+#ifndef FEATURE_MULTITHREADING
     // Prefer the R2R native entrypoint when this callback was compiled (partial R2R).
     // Resolve once and cache; if the method gains native code later, the interpreter
     // fallback below reports it and refreshes the cache.
     void* r2r = __atomic_load_n(&R2RCode_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid, __ATOMIC_ACQUIRE);
     if (r2r == (void*)(intptr_t)-1)
+#else
+
+    int64_t args[1] = { (int64_t)arg0 };
+    void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_AfterSyncJSExport_I32_RetVoid, (int8_t*)args, sizeof(args), nullptr, (PCODE)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_AfterSyncJSExport_I32_RetVoid);
+    if (nativeCode != nullptr)
+#endif
     {
+#ifndef FEATURE_MULTITHREADING
         r2r = GetR2RNativeCodeForUnmanagedCallersOnly(MD_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid);
         __atomic_store_n(&R2RCode_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid, r2r, __ATOMIC_RELEASE);
+#else
+        ((void(*)(void *))nativeCode)(arg0);
+        return;
+#endif
     }
+#ifndef FEATURE_MULTITHREADING
     if (r2r != nullptr)
+#else
+}
+
+static MethodDesc* MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BeforeSyncJSExport_I32_RetVoid = nullptr;
+static void Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BeforeSyncJSExport_I32_RetVoid(void * arg0)
+{
+    // Lazy lookup of MethodDesc for the function export scenario.
+    if (!MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BeforeSyncJSExport_I32_RetVoid)
+#endif
     {
+#ifndef FEATURE_MULTITHREADING
         ((void(*)())r2r)();
         return;
+#else
+        LookupUnmanagedCallersOnlyMethodByName("System.Runtime.InteropServices.JavaScript.JavaScriptExports, System.Runtime.InteropServices.JavaScript", "BeforeSyncJSExport", &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BeforeSyncJSExport_I32_RetVoid);
+#endif
     }
+#ifndef FEATURE_MULTITHREADING
     void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid, nullptr, 0, nullptr, (PCODE)&Call_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid);
+#else
+
+    int64_t args[1] = { (int64_t)arg0 };
+    void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BeforeSyncJSExport_I32_RetVoid, (int8_t*)args, sizeof(args), nullptr, (PCODE)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BeforeSyncJSExport_I32_RetVoid);
+#endif
     if (nativeCode != nullptr)
     {
+#ifndef FEATURE_MULTITHREADING
         __atomic_store_n(&R2RCode_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid, nativeCode, __ATOMIC_RELEASE);
         ((void(*)())nativeCode)();
+#else
+        ((void(*)(void *))nativeCode)(arg0);
+#endif
         return;
     }
 }
 
+#ifndef FEATURE_MULTITHREADING
 extern "C" void SystemJS_ExecuteBackgroundJobCallback()
 {
     Call_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid();
 }
 
+#endif
 static MethodDesc* MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BindAssemblyExports_I32_RetVoid = nullptr;
 static void* R2RCode_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BindAssemblyExports_I32_RetVoid = (void*)(intptr_t)-1;
 static void Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BindAssemblyExports_I32_RetVoid(void * arg0)
@@ -934,6 +985,47 @@ static void Call_System_Private_CoreLib_System_Threading_Lock_InitializeForMonit
     }
 }
 
+#ifdef FEATURE_MULTITHREADING
+static MethodDesc* MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid = nullptr;
+static void* R2RCode_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid = (void*)(intptr_t)-1;
+static void Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid(void * arg0)
+{
+    // Lazy lookup of MethodDesc for the function export scenario.
+    if (!MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid)
+    {
+        LookupUnmanagedCallersOnlyMethodByName("System.Runtime.InteropServices.JavaScript.JavaScriptExports, System.Runtime.InteropServices.JavaScript", "InstallMainSynchronizationContext", &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid);
+    }
+    // Prefer the R2R native entrypoint when this callback was compiled (partial R2R).
+    // Resolve once and cache; if the method gains native code later, the interpreter
+    // fallback below reports it and refreshes the cache.
+    void* r2r = __atomic_load_n(&R2RCode_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid, __ATOMIC_ACQUIRE);
+    if (r2r == (void*)(intptr_t)-1)
+    {
+        r2r = GetR2RNativeCodeForUnmanagedCallersOnly(MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid);
+        __atomic_store_n(&R2RCode_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid, r2r, __ATOMIC_RELEASE);
+    }
+    if (r2r != nullptr)
+    {
+        ((void(*)(void *))r2r)(arg0);
+        return;
+    }
+
+    int64_t args[1] = { (int64_t)arg0 };
+    void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid, (int8_t*)args, sizeof(args), nullptr, (PCODE)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid);
+    if (nativeCode != nullptr)
+    {
+        __atomic_store_n(&R2RCode_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid, nativeCode, __ATOMIC_RELEASE);
+        ((void(*)(void *))nativeCode)(arg0);
+        return;
+    }
+}
+
+extern "C" void SystemInteropJS_InstallMainSynchronizationContext(void * arg0)
+{
+    Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid(arg0);
+}
+
+#endif
 static MethodDesc* MD_System_Private_CoreLib_System_Exception_InternalPreserveStackTrace_I32_I32_RetVoid = nullptr;
 static void Call_System_Private_CoreLib_System_Exception_InternalPreserveStackTrace_I32_I32_RetVoid(void * arg0, void * arg1)
 {
@@ -1317,6 +1409,42 @@ static void Call_System_Private_CoreLib_System_Reflection_AssemblyName_ParseAsAs
     }
 }
 
+#ifdef FEATURE_MULTITHREADING
+static MethodDesc* MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JSSynchronizationContext_PumpHandler_Void_RetVoid = nullptr;
+static void Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JSSynchronizationContext_PumpHandler_Void_RetVoid()
+{
+    // Lazy lookup of MethodDesc for the function export scenario.
+    if (!MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JSSynchronizationContext_PumpHandler_Void_RetVoid)
+    {
+        LookupUnmanagedCallersOnlyMethodByName("System.Runtime.InteropServices.JavaScript.JSSynchronizationContext, System.Runtime.InteropServices.JavaScript", "PumpHandler", &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JSSynchronizationContext_PumpHandler_Void_RetVoid);
+    }
+    void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JSSynchronizationContext_PumpHandler_Void_RetVoid, nullptr, 0, nullptr, (PCODE)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JSSynchronizationContext_PumpHandler_Void_RetVoid);
+    if (nativeCode != nullptr)
+    {
+        ((void(*)())nativeCode)();
+        return;
+    }
+}
+
+static MethodDesc* MD_System_Private_CoreLib_System_Threading_Thread_RegisterMemoryPressure_I32_RetVoid = nullptr;
+static void Call_System_Private_CoreLib_System_Threading_Thread_RegisterMemoryPressure_I32_RetVoid(void * arg0)
+{
+    // Lazy lookup of MethodDesc for the function export scenario.
+    if (!MD_System_Private_CoreLib_System_Threading_Thread_RegisterMemoryPressure_I32_RetVoid)
+    {
+        LookupUnmanagedCallersOnlyMethodByName("System.Threading.Thread, System.Private.CoreLib", "RegisterMemoryPressure", &MD_System_Private_CoreLib_System_Threading_Thread_RegisterMemoryPressure_I32_RetVoid);
+    }
+
+    int64_t args[1] = { (int64_t)arg0 };
+    void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Private_CoreLib_System_Threading_Thread_RegisterMemoryPressure_I32_RetVoid, (int8_t*)args, sizeof(args), nullptr, (PCODE)&Call_System_Private_CoreLib_System_Threading_Thread_RegisterMemoryPressure_I32_RetVoid);
+    if (nativeCode != nullptr)
+    {
+        ((void(*)(void *))nativeCode)(arg0);
+        return;
+    }
+}
+
+#endif
 static MethodDesc* MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_ReleaseJSOwnedObjectByGCHandle_I32_RetVoid = nullptr;
 static void* R2RCode_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_ReleaseJSOwnedObjectByGCHandle_I32_RetVoid = (void*)(intptr_t)-1;
 static void Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_ReleaseJSOwnedObjectByGCHandle_I32_RetVoid(void * arg0)
@@ -1573,29 +1701,57 @@ static void Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContex
     }
 }
 
+#ifndef FEATURE_MULTITHREADING
 static MethodDesc* MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid = nullptr;
 static void Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid(void * arg0, void * arg1)
+#else
+static MethodDesc* MD_System_Private_CoreLib_System_Threading_Thread_StartCallback_I32_RetVoid = nullptr;
+static void Call_System_Private_CoreLib_System_Threading_Thread_StartCallback_I32_RetVoid(void * arg0)
+#endif
 {
     // Lazy lookup of MethodDesc for the function export scenario.
+#ifndef FEATURE_MULTITHREADING
     if (!MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid)
+#else
+    if (!MD_System_Private_CoreLib_System_Threading_Thread_StartCallback_I32_RetVoid)
+#endif
     {
+#ifndef FEATURE_MULTITHREADING
         LookupUnmanagedCallersOnlyMethodByName("System.Runtime.Loader.AssemblyLoadContext, System.Private.CoreLib", "StopAssemblyLoad", &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid);
+#else
+        LookupUnmanagedCallersOnlyMethodByName("System.Threading.Thread, System.Private.CoreLib", "StartCallback", &MD_System_Private_CoreLib_System_Threading_Thread_StartCallback_I32_RetVoid);
+#endif
     }
 
+#ifndef FEATURE_MULTITHREADING
     int64_t args[2] = { (int64_t)arg0, (int64_t)arg1 };
     void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid, (int8_t*)args, sizeof(args), nullptr, (PCODE)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid);
+#else
+    int64_t args[1] = { (int64_t)arg0 };
+    void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Private_CoreLib_System_Threading_Thread_StartCallback_I32_RetVoid, (int8_t*)args, sizeof(args), nullptr, (PCODE)&Call_System_Private_CoreLib_System_Threading_Thread_StartCallback_I32_RetVoid);
+#endif
     if (nativeCode != nullptr)
     {
+#ifndef FEATURE_MULTITHREADING
         ((void(*)(void *, void *))nativeCode)(arg0, arg1);
+#else
+        ((void(*)(void *))nativeCode)(arg0);
+#endif
         return;
     }
 }
 
+#ifndef FEATURE_MULTITHREADING
 static MethodDesc* MD_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid = nullptr;
 static void* R2RCode_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid = (void*)(intptr_t)-1;
 static void Call_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid()
+#else
+static MethodDesc* MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid = nullptr;
+static void Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid(void * arg0, void * arg1)
+#endif
 {
     // Lazy lookup of MethodDesc for the function export scenario.
+#ifndef FEATURE_MULTITHREADING
     if (!MD_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid)
     {
         LookupUnmanagedCallersOnlyMethodByName("System.Threading.TimerQueue, System.Private.CoreLib", "TimerHandler", &MD_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid);
@@ -1610,28 +1766,52 @@ static void Call_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler
         __atomic_store_n(&R2RCode_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid, r2r, __ATOMIC_RELEASE);
     }
     if (r2r != nullptr)
+#else
+    if (!MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid)
+#endif
     {
+#ifndef FEATURE_MULTITHREADING
         ((void(*)())r2r)();
         return;
+#else
+        LookupUnmanagedCallersOnlyMethodByName("System.Runtime.Loader.AssemblyLoadContext, System.Private.CoreLib", "StopAssemblyLoad", &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid);
+#endif
     }
+#ifndef FEATURE_MULTITHREADING
     void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid, nullptr, 0, nullptr, (PCODE)&Call_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid);
+#else
+
+    int64_t args[2] = { (int64_t)arg0, (int64_t)arg1 };
+    void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid, (int8_t*)args, sizeof(args), nullptr, (PCODE)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid);
+#endif
     if (nativeCode != nullptr)
     {
+#ifndef FEATURE_MULTITHREADING
         __atomic_store_n(&R2RCode_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid, nativeCode, __ATOMIC_RELEASE);
         ((void(*)())nativeCode)();
+#else
+        ((void(*)(void *, void *))nativeCode)(arg0, arg1);
+#endif
         return;
     }
 }
 
+#ifndef FEATURE_MULTITHREADING
 extern "C" void SystemJS_ExecuteTimerCallback()
 {
     Call_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid();
 }
 
+#endif
 const ReverseThunkMapEntry g_ReverseThunks[] =
 {
     { 2020995354, "<RegisterNoGCRegionCallback>g__Callback|66_0#1:System.Private.CoreLib:System:GC", { &MD_System_Private_CoreLib_System_GC__RegisterNoGCRegionCallback_g__Callback_7C_66_0_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_GC__RegisterNoGCRegionCallback_g__Callback_7C_66_0_I32_RetVoid } },
+#ifndef FEATURE_MULTITHREADING
     { 1336557534, "BackgroundJobHandler#0:System.Private.CoreLib:System.Threading:ThreadPool", { &MD_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid, (void*)&Call_System_Private_CoreLib_System_Threading_ThreadPool_BackgroundJobHandler_Void_RetVoid } },
+#else
+    { 2620902263, "AfterSyncJSExport#1:System.Runtime.InteropServices.JavaScript:System.Runtime.InteropServices.JavaScript:JavaScriptExports", { &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_AfterSyncJSExport_I32_RetVoid, (void*)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_AfterSyncJSExport_I32_RetVoid } },
+    { 1985415946, "BeforeSyncJSExport#1:System.Runtime.InteropServices.JavaScript:System.Runtime.InteropServices.JavaScript:JavaScriptExports", { &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BeforeSyncJSExport_I32_RetVoid, (void*)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BeforeSyncJSExport_I32_RetVoid } },
+#endif
     { 2901966433, "BindAssemblyExports#1:System.Runtime.InteropServices.JavaScript:System.Runtime.InteropServices.JavaScript:JavaScriptExports", { &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BindAssemblyExports_I32_RetVoid, (void*)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_BindAssemblyExports_I32_RetVoid } },
     { 1361004804, "CallClassConstructor#3:System.Private.CoreLib:System.Runtime.CompilerServices:InitHelpers", { &MD_System_Private_CoreLib_System_Runtime_CompilerServices_InitHelpers_CallClassConstructor_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_CompilerServices_InitHelpers_CallClassConstructor_I32_I32_I32_RetVoid } },
     { 3858976135, "CallDefaultConstructor#3:System.Private.CoreLib:System.Runtime.CompilerServices:RuntimeHelpers", { &MD_System_Private_CoreLib_System_Runtime_CompilerServices_RuntimeHelpers_CallDefaultConstructor_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_CompilerServices_RuntimeHelpers_CallDefaultConstructor_I32_I32_I32_RetVoid } },
@@ -1674,6 +1854,9 @@ const ReverseThunkMapEntry g_ReverseThunks[] =
     { 1351540042, "InitializeDefaultContext#1:System.Private.CoreLib:System.Runtime.Loader:AssemblyLoadContext", { &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_InitializeDefaultContext_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_InitializeDefaultContext_I32_RetVoid } },
     { 513042204, "InitializeDefaultEventSources#1:System.Private.CoreLib:System.Diagnostics.Tracing:EventSource", { &MD_System_Private_CoreLib_System_Diagnostics_Tracing_EventSource_InitializeDefaultEventSources_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Diagnostics_Tracing_EventSource_InitializeDefaultEventSources_I32_RetVoid } },
     { 266659693, "InitializeForMonitor#4:System.Private.CoreLib:System.Threading:Lock", { &MD_System_Private_CoreLib_System_Threading_Lock_InitializeForMonitor_I32_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Threading_Lock_InitializeForMonitor_I32_I32_I32_I32_RetVoid } },
+#ifdef FEATURE_MULTITHREADING
+    { 388580078, "InstallMainSynchronizationContext#1:System.Runtime.InteropServices.JavaScript:System.Runtime.InteropServices.JavaScript:JavaScriptExports", { &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid, (void*)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_InstallMainSynchronizationContext_I32_RetVoid } },
+#endif
     { 288803216, "InternalPreserveStackTrace#2:System.Private.CoreLib:System:Exception", { &MD_System_Private_CoreLib_System_Exception_InternalPreserveStackTrace_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Exception_InternalPreserveStackTrace_I32_I32_RetVoid } },
     { 2611291109, "InvokeArrayContentsConverter#5:System.Private.CoreLib:System.StubHelpers:StubHelpers", { &MD_System_Private_CoreLib_System_StubHelpers_StubHelpers_InvokeArrayContentsConverter_I32_I32_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_StubHelpers_StubHelpers_InvokeArrayContentsConverter_I32_I32_I32_I32_I32_RetVoid } },
     { 2854474997, "InvokeFunction#1:System.Private.CoreLib:System.Diagnostics:Debugger", { &MD_System_Private_CoreLib_System_Diagnostics_Debugger_InvokeFunction_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Diagnostics_Debugger_InvokeFunction_I32_RetVoid } },
@@ -1695,6 +1878,10 @@ const ReverseThunkMapEntry g_ReverseThunks[] =
     { 3572430398, "OnTypeResolve#4:System.Private.CoreLib:System.Runtime.Loader:AssemblyLoadContext", { &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_OnTypeResolve_I32_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_OnTypeResolve_I32_I32_I32_I32_RetVoid } },
     { 4206970338, "OnUnhandledException#2:System.Private.CoreLib:System:AppContext", { &MD_System_Private_CoreLib_System_AppContext_OnUnhandledException_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_AppContext_OnUnhandledException_I32_I32_RetVoid } },
     { 1873201650, "ParseAsAssemblySpec#3:System.Private.CoreLib:System.Reflection:AssemblyName", { &MD_System_Private_CoreLib_System_Reflection_AssemblyName_ParseAsAssemblySpec_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Reflection_AssemblyName_ParseAsAssemblySpec_I32_I32_I32_RetVoid } },
+#ifdef FEATURE_MULTITHREADING
+    { 942890488, "PumpHandler#0:System.Runtime.InteropServices.JavaScript:System.Runtime.InteropServices.JavaScript:JSSynchronizationContext", { &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JSSynchronizationContext_PumpHandler_Void_RetVoid, (void*)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JSSynchronizationContext_PumpHandler_Void_RetVoid } },
+    { 1742093759, "RegisterMemoryPressure#1:System.Private.CoreLib:System.Threading:Thread", { &MD_System_Private_CoreLib_System_Threading_Thread_RegisterMemoryPressure_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Threading_Thread_RegisterMemoryPressure_I32_RetVoid } },
+#endif
     { 1403522766, "ReleaseJSOwnedObjectByGCHandle#1:System.Runtime.InteropServices.JavaScript:System.Runtime.InteropServices.JavaScript:JavaScriptExports", { &MD_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_ReleaseJSOwnedObjectByGCHandle_I32_RetVoid, (void*)&Call_System_Runtime_InteropServices_JavaScript_System_Runtime_InteropServices_JavaScript_JavaScriptExports_ReleaseJSOwnedObjectByGCHandle_I32_RetVoid } },
     { 225437511, "Resolve#4:System.Private.CoreLib:System.Runtime.Loader:AssemblyLoadContext", { &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_Resolve_I32_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_Resolve_I32_I32_I32_I32_RetVoid } },
     { 260403842, "ResolveSatelliteAssembly#4:System.Private.CoreLib:System.Runtime.Loader:AssemblyLoadContext", { &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_ResolveSatelliteAssembly_I32_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_ResolveSatelliteAssembly_I32_I32_I32_I32_RetVoid } },
@@ -1708,8 +1895,13 @@ const ReverseThunkMapEntry g_ReverseThunks[] =
     { 4273572779, "RunFinalizers#0:System.Private.CoreLib:System:GC", { &MD_System_Private_CoreLib_System_GC_RunFinalizers_Void_RetI32, (void*)&Call_System_Private_CoreLib_System_GC_RunFinalizers_Void_RetI32 } },
     { 1963568864, "Setup#4:System.Private.CoreLib:System:AppContext", { &MD_System_Private_CoreLib_System_AppContext_Setup_I32_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_AppContext_Setup_I32_I32_I32_I32_RetVoid } },
     { 1343309100, "StartAssemblyLoad#3:System.Private.CoreLib:System.Runtime.Loader:AssemblyLoadContext", { &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StartAssemblyLoad_I32_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StartAssemblyLoad_I32_I32_I32_RetVoid } },
+#ifndef FEATURE_MULTITHREADING
     { 3495913109, "StopAssemblyLoad#2:System.Private.CoreLib:System.Runtime.Loader:AssemblyLoadContext", { &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid } },
     { 167179540, "TimerHandler#0:System.Private.CoreLib:System.Threading:TimerQueue", { &MD_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid, (void*)&Call_System_Private_CoreLib_System_Threading_TimerQueue_TimerHandler_Void_RetVoid } }
+#else
+    { 3372184251, "StartCallback#1:System.Private.CoreLib:System.Threading:Thread", { &MD_System_Private_CoreLib_System_Threading_Thread_StartCallback_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Threading_Thread_StartCallback_I32_RetVoid } },
+    { 3495913109, "StopAssemblyLoad#2:System.Private.CoreLib:System.Runtime.Loader:AssemblyLoadContext", { &MD_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid, (void*)&Call_System_Private_CoreLib_System_Runtime_Loader_AssemblyLoadContext_StopAssemblyLoad_I32_I32_RetVoid } }
+#endif
 };
 
 const size_t g_ReverseThunksCount = sizeof(g_ReverseThunks) / sizeof(g_ReverseThunks[0]);

@@ -597,6 +597,16 @@ FCIMPL1(void, Thread_FinalizeInternal, ThreadBaseObject* pThisUNSAFE)
 }
 FCIMPLEND
 
+#ifdef TARGET_BROWSER
+FCIMPL0(void*, Thread_GetThreadStaticsBase)
+{
+    FCALL_CONTRACT;
+
+    return &t_ThreadStatics;
+}
+FCIMPLEND
+#endif // TARGET_BROWSER
+
 FCIMPL0(FC_BOOL_RET, Thread_CatchAtSafePoint)
 {
     FCALL_CONTRACT;

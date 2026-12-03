@@ -14,6 +14,10 @@
                       browser or wasi to regenerate only that flavor's tables (default: both).
                       Lets a build that produced only one flavor, such as a CI leg, regenerate
                       its own tables.
+    CallHelperMultithreaded
+                      true to scan a build made with WasmEnableThreads=true. The browser tables hold
+                      both builds, with the entries that differ under FEATURE_MULTITHREADING;
+                      a run replaces its own build's side and keeps the other one. Browser only.
 -->
 <Project Sdk="Microsoft.Build.NoTargets">
 
@@ -48,6 +52,8 @@
   <!-- The generator leaves its output unstamped: run over a user application it would be writing a
        file full of names taken from that application, which are not ours to license. The copies
        checked in here are ours, so the regeneration path stamps them on the way out of staging.
+       The browser tables hold the single-threaded and the multithreaded build: Threading says which
+       one the staged files are, and the other build's lines are taken from the committed file.
        Writing only on a real change keeps the timestamp the generator's own WriteIfDifferent was
        protecting, so regenerating an unchanged table does not retrigger the native build. -->
   <UsingTask TaskName="WriteWithLicenseHeader"
@@ -56,22 +62,95 @@
     <ParameterGroup>
       <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
       <DestinationFolder ParameterType="System.String" Required="true" />
+      <Threading ParameterType="System.String" />
     </ParameterGroup>
     <Task>
       <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
       <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
       <Code Type="Fragment" Language="cs">
         <![CDATA[
+        const string Ifdef = "#ifdef FEATURE_MULTITHREADING";
+        const string Ifndef = "#ifndef FEATURE_MULTITHREADING";
+        const string Header = "// Licensed to the .NET Foundation under one or more agreements.\n" +
+            "// The .NET Foundation licenses this file to you under the MIT license.\n//\n\n";
+
+        string[] View(string[] lines, bool multithreaded)
+        {
+            var view = new List<string>();
+            int state = 0; // 0 outside, 1 in #ifndef, 2 in #ifdef, 3 in #else of the #ifndef
+            foreach (string line in lines)
+            {
+                if (line == Ifndef) state = 1;
+                else if (line == Ifdef) state = 2;
+                else if (line == "#else" && state == 1) state = 3;
+                else if (line == "#endif" && state != 0) state = 0;
+                else if (state == 0 || (multithreaded ? state != 1 : state == 1)) view.Add(line);
+            }
+            return view.ToArray();
+        }
+
+        string[] Merge(string[] single, string[] multi)
+        {
+            int start = 0;
+            while (start < single.Length && start < multi.Length && single[start] == multi[start]) start++;
+            int endS = single.Length, endM = multi.Length;
+            while (endS > start && endM > start && single[endS - 1] == multi[endM - 1]) { endS--; endM--; }
+
+            int n = endS - start, m = endM - start;
+            var lcs = new int[n + 1, m + 1];
+            for (int i = n - 1; i >= 0; i--)
+                for (int j = m - 1; j >= 0; j--)
+                    lcs[i, j] = single[start + i] == multi[start + j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+
+            var merged = new List<string>(single.Take(start));
+            var onlySingle = new List<string>();
+            var onlyMulti = new List<string>();
+            void Flush()
+            {
+                if (onlySingle.Count != 0) { merged.Add(Ifndef); merged.AddRange(onlySingle); }
+                if (onlySingle.Count != 0 && onlyMulti.Count != 0) merged.Add("#else");
+                if (onlySingle.Count == 0 && onlyMulti.Count != 0) merged.Add(Ifdef);
+                merged.AddRange(onlyMulti);
+                if (onlySingle.Count + onlyMulti.Count != 0) merged.Add("#endif");
+                onlySingle.Clear();
+                onlyMulti.Clear();
+            }
+
+            int x = 0, y = 0;
+            while (x < n || y < m)
+            {
+                if (x < n && y < m && single[start + x] == multi[start + y]) { Flush(); merged.Add(single[start + x]); x++; y++; }
+                else if (y >= m || (x < n && lcs[x + 1, y] >= lcs[x, y + 1])) onlySingle.Add(single[start + x++]);
+                else onlyMulti.Add(multi[start + y++]);
+            }
+            Flush();
+            merged.AddRange(single.Skip(endS));
+            return merged.ToArray();
+        }
+
         foreach (ITaskItem file in Files)
         {
             string text = File.ReadAllText(file.ItemSpec);
             string newLine = text.Contains("\r\n") ? "\r\n" : "\n";
-            string content =
-                "// Licensed to the .NET Foundation under one or more agreements." + newLine +
-                "// The .NET Foundation licenses this file to you under the MIT license." + newLine +
-                "//" + newLine + newLine + text;
-
             string destination = Path.Combine(DestinationFolder, Path.GetFileName(file.ItemSpec));
+            string[] lines = text.Replace("\r\n", "\n").Split('\n');
+
+            if (!string.IsNullOrEmpty(Threading))
+            {
+                string[] committed = lines;
+                if (File.Exists(destination))
+                {
+                    string old = File.ReadAllText(destination).Replace("\r\n", "\n");
+                    committed = (old.StartsWith(Header) ? old.Substring(Header.Length) : old).Split('\n');
+                }
+                lines = Threading == "multi"
+                    ? Merge(View(committed, false), lines)
+                    : Merge(lines, View(committed, true));
+            }
+
+            string content = Header.Replace("\n", newLine) + string.Join(newLine, lines);
             if (File.Exists(destination) && File.ReadAllText(destination) == content)
             {
                 continue;
@@ -98,8 +177,13 @@
       <!-- The self-contained crossgen2 from the same per-flavor build output that produced the
            scan path. -->
       <_Crossgen2Path>$([MSBuild]::NormalizePath('$(ArtifactsBinDir)', 'coreclr', '$(_TargetOS).wasm.$(Configuration)', '$(BuildArchitecture)', 'crossgen2', 'crossgen2$(ExeSuffix)'))</_Crossgen2Path>
+      <_Threading></_Threading>
+      <_Threading Condition="'$(_TargetOS)' == 'browser'">single</_Threading>
+      <_Threading Condition="'$(_TargetOS)' == 'browser' and '$(CallHelperMultithreaded)' == 'true'">multi</_Threading>
+      <_FlavorSuffix></_FlavorSuffix>
+      <_FlavorSuffix Condition="'$(_Threading)' == 'multi'">-mt</_FlavorSuffix>
       <_OutputDir>$(MSBuildThisFileDirectory)$(_TargetOS)/</_OutputDir>
-      <_ResponseFileDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'wasm-callhelpers', '$(_TargetOS)'))</_ResponseFileDir>
+      <_ResponseFileDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'wasm-callhelpers', '$(_TargetOS)$(_FlavorSuffix)'))</_ResponseFileDir>
       <_ResponseFile>$(_ResponseFileDir)generate-coreclr-helpers.rsp</_ResponseFile>
       <_StagingDir>$(_ResponseFileDir)generated/</_StagingDir>
     </PropertyGroup>
@@ -151,7 +235,7 @@
 
     <Error Condition="'@(_StagedCallHelper)' == ''" Text="The generator produced no files in $(_StagingDir)." />
 
-    <WriteWithLicenseHeader Files="@(_StagedCallHelper)" DestinationFolder="$(_OutputDir)" />
+    <WriteWithLicenseHeader Files="@(_StagedCallHelper)" DestinationFolder="$(_OutputDir)" Threading="$(_Threading)" />
   </Target>
 
 </Project>

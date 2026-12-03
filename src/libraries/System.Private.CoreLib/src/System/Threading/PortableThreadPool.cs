@@ -17,7 +17,7 @@ namespace System.Threading
 
         private const short MaxPossibleThreadCount = short.MaxValue;
 
-#if TARGET_BROWSER
+#if TARGET_BROWSER && MONO
         private const short DefaultMaxWorkerThreadCount = 10;
 #elif TARGET_64BIT
         private const short DefaultMaxWorkerThreadCount = MaxPossibleThreadCount;

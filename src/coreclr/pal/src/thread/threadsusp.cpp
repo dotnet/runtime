@@ -65,6 +65,29 @@ CThreadSuspensionInfo::InternalSuspendNewThreadFromData(
     pThread->suspensionInfo.SetSelfSusp(TRUE);
     ReleaseSuspensionLock(pThread);
 
+#ifdef TARGET_BROWSER
+    AcquireSuspensionLock(pThread);
+    if (!pThread->suspensionInfo.m_fStartGateInitialized)
+    {
+        ReleaseSuspensionLock(pThread);
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+    pThread->suspensionInfo.m_fStartGateOpen = FALSE;
+    pThread->suspensionInfo.SetBlockingPipe(0);
+    ReleaseSuspensionLock(pThread);
+
+    pThread->SetStartStatus(TRUE);
+
+    AcquireSuspensionLock(pThread);
+    while (!pThread->suspensionInfo.m_fStartGateOpen)
+    {
+        pthread_cond_wait(&pThread->suspensionInfo.m_ptcStartGate, &pThread->suspensionInfo.m_ptmSuspmutex);
+    }
+    pThread->suspensionInfo.SetSelfSusp(FALSE);
+    ReleaseSuspensionLock(pThread);
+
+    return NO_ERROR;
+#else // TARGET_BROWSER
     int pipe_descs[2];
     int pipeRv =
 #if HAVE_PIPE2
@@ -118,6 +141,7 @@ CThreadSuspensionInfo::InternalSuspendNewThreadFromData(
     close(pipe_descs[1]);
 
     return palError;
+#endif // TARGET_BROWSER
 }
 #endif // FEATURE_MULTITHREADING
 
@@ -237,7 +261,9 @@ CThreadSuspensionInfo::InternalResumeThreadFromData(
 {
     PAL_ERROR palError = NO_ERROR;
 
+#ifndef TARGET_BROWSER
     int nWrittenBytes = -1;
+#endif // !TARGET_BROWSER
 
     // Acquire suspension mutex
     AcquireSuspensionLocks(pthrResumer, pthrTarget);
@@ -266,6 +292,10 @@ CThreadSuspensionInfo::InternalResumeThreadFromData(
     // If there is a blocking pipe on this thread, resume it by writing the wake up code to that pipe.
     if (-1 != pthrTarget->suspensionInfo.GetBlockingPipe())
     {
+#ifdef TARGET_BROWSER
+        pthrTarget->suspensionInfo.m_fStartGateOpen = TRUE;
+        pthread_cond_signal(&pthrTarget->suspensionInfo.m_ptcStartGate);
+#else // TARGET_BROWSER
         // If write() is interrupted by a signal before writing data,
         // it returns -1 and sets errno to EINTR. In this case, we
         // attempt the write() again.
@@ -298,6 +328,8 @@ CThreadSuspensionInfo::InternalResumeThreadFromData(
                 goto InternalResumeThreadFromDataExit;
             }
         }
+
+#endif // TARGET_BROWSER
 
         // Reset blocking pipe to -1 since we're done using it.
         pthrTarget->suspensionInfo.SetBlockingPipe(-1);
@@ -469,6 +501,16 @@ CThreadSuspensionInfo::InitializeSuspensionLock()
         return;
     }
     m_fSuspmutexInitialized = TRUE;
+
+#ifdef TARGET_BROWSER
+    iError = pthread_cond_init(&m_ptcStartGate, NULL);
+    if (0 != iError)
+    {
+        ASSERT("pthread_cond_init(&startgate) returned %d\n", iError);
+        return;
+    }
+    m_fStartGateInitialized = TRUE;
+#endif // TARGET_BROWSER
 }
 
 /*++
@@ -485,6 +527,15 @@ CThreadSuspensionInfo::InitializePreCreate()
 
 CThreadSuspensionInfo::~CThreadSuspensionInfo()
 {
+#ifdef TARGET_BROWSER
+    if (m_fStartGateInitialized)
+    {
+        INDEBUG(int iError = )
+        pthread_cond_destroy(&m_ptcStartGate);
+        _ASSERT_MSG(0 == iError, "pthread_cond_destroy returned %d (%s)\n", iError, strerror(iError));
+    }
+#endif // TARGET_BROWSER
+
     if (m_fSuspmutexInitialized)
     {
         INDEBUG(int iError = )
