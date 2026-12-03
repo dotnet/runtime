@@ -1373,6 +1373,43 @@ namespace System.Net.Tests
             });
         }
 
+        [Fact]
+        public async Task Address_AbortAfterRedirect_ReturnsRedirectedUri()
+        {
+            TaskCompletionSource redirected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource releaseServer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await LoopbackServer.CreateClientAndServerAsync(async uri =>
+            {
+                HttpWebRequest request = WebRequest.CreateHttp(uri);
+                Task<WebResponse> responseTask = GetResponseAsync(request);
+                await redirected.Task;
+
+                try
+                {
+                    request.Abort();
+                    Assert.Equal(uri, request.RequestUri);
+                    Assert.Equal(new Uri(uri, "redirected"), request.Address);
+                }
+                finally
+                {
+                    releaseServer.SetResult();
+                }
+
+                await Assert.ThrowsAsync<WebException>(() => responseTask);
+            }, async server =>
+            {
+                Uri redirectedUri = new(server.Address, "redirected");
+                await server.HandleRequestAsync(HttpStatusCode.Redirect, new[] { new HttpHeaderData("Location", redirectedUri.AbsoluteUri) });
+                await server.AcceptConnectionAsync(async connection =>
+                {
+                    await connection.ReadRequestDataAsync();
+                    redirected.SetResult();
+                    await releaseServer.Task;
+                    await connection.SendResponseAsync("INVALID RESPONSE LINE\r\n\r\n");
+                });
+            });
+        }
+
         [Theory]
         [InlineData("http://original.example/", "http://redirected.example:8080/", null, "original.example", "redirected.example:8080")]
         [InlineData("http://original.example:8080/", "http://redirected.example/", "virtual.example", "virtual.example:80", "virtual.example:80")]
