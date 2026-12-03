@@ -60,33 +60,6 @@ namespace System
         }
 
         // Callers are responsive to keep pLengths and pLowerBounds immutable.
-        [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
-        private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* pLengths, int* pLowerBounds)
-        {
-            CheckElementType(elementType);
-
-            if (pLowerBounds != null)
-            {
-                for (int i = 0; i < rank; i++)
-                {
-                    if (pLowerBounds[i] != 0)
-                        throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
-                }
-            }
-
-            if (rank == 1)
-            {
-                return RuntimeAugments.NewArray(elementType.MakeArrayType().TypeHandle, pLengths[0]);
-            }
-            else
-            {
-                Type arrayType = elementType.MakeArrayType(rank);
-
-                return NewMultiDimArray(arrayType.TypeHandle.ToMethodTable(), pLengths, rank);
-            }
-        }
-
-        // Callers are responsive to keep pLengths and pLowerBounds immutable.
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
             Justification = "The compiler ensures that if we have a TypeHandle of a Rank-1 MdArray, we also generated the SzArray.")]
         private static unsafe Array InternalCreateFromArrayType(RuntimeType arrayType, int rank, int* pLengths, int* pLowerBounds)

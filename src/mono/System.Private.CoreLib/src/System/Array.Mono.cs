@@ -278,6 +278,21 @@ namespace System
             return false;
         }
 
+        private static void CheckElementType(RuntimeType elementType)
+        {
+            if (elementType.IsByRefLike)
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_ByRefLikeArray);
+
+            if (elementType.ContainsGenericParameters)
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_OpenType);
+
+            if (elementType == typeof(void))
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_VoidArray);
+
+            if (elementType.IsByRef || elementType.IsGenericParameter)
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_Type);
+        }
+
         private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* lengths, int* lowerBounds)
         {
             Array? array = null;

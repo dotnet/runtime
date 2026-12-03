@@ -46,23 +46,14 @@ namespace System
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_CreateInstance")]
         private static unsafe partial void InternalCreate(QCallTypeHandle type, int rank, int* pLengths, int* pLowerBounds,
-            [MarshalAs(UnmanagedType.Bool)] bool fromArrayType, ObjectHandleOnStack retArray);
-
-        // Callers are responsive to keep pLengths and pLowerBounds immutable.
-        private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* pLengths, int* pLowerBounds)
-        {
-            Array? retArray = null;
-            InternalCreate(new QCallTypeHandle(ref elementType), rank, pLengths, pLowerBounds,
-                fromArrayType: false, ObjectHandleOnStack.Create(ref retArray));
-            return retArray!;
-        }
+            ObjectHandleOnStack retArray);
 
         // Callers are responsive to keep pLengths and pLowerBounds immutable.
         private static unsafe Array InternalCreateFromArrayType(RuntimeType arrayType, int rank, int* pLengths, int* pLowerBounds)
         {
             Array? retArray = null;
             InternalCreate(new QCallTypeHandle(ref arrayType), rank, pLengths, pLowerBounds,
-                fromArrayType: true, ObjectHandleOnStack.Create(ref retArray));
+                ObjectHandleOnStack.Create(ref retArray));
             return retArray!;
         }
 
