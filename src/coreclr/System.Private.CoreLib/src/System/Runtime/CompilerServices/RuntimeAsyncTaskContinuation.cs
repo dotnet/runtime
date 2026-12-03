@@ -34,11 +34,51 @@ namespace System.Runtime.CompilerServices
                 {
                     RuntimeAsyncTask.ExecuteDirectly(null);
                 }
-                else
+                else if (!TryPostToNextSynchronizationContext())
                 {
                     ThreadPool.UnsafeQueueUserWorkItemInternal(RuntimeAsyncTask, preferLocal: true);
                 }
             }
+        }
+
+        // When this continuation has no context of its own (e.g. a transparent await of a Task returned by a non-async method),
+        // the frames above it run transparently until the first one that captured a context, which would then be posted to its
+        // captured SynchronizationContext. Post directly to that context instead of hopping through the thread pool first, as
+        // classic async does. Otherwise a SynchronizationContext awaiting a task created with
+        // TaskCreationOptions.RunContinuationsAsynchronously would have to wait for a free thread pool thread.
+        private bool TryPostToNextSynchronizationContext()
+        {
+            Debug.Assert(RuntimeAsyncTask != null);
+
+            if ((Flags & ContinuationFlags.AllContinuationFlags) != 0)
+            {
+                return false;
+            }
+
+            Continuation? next = Next;
+            while (next != null && (next.Flags & (ContinuationFlags.AllContinuationFlags | ContinuationFlags.ValueTaskAdaptedToTask)) == 0)
+            {
+                next = next.Next;
+            }
+
+            if (next == null || (next.Flags & ContinuationFlags.ContinueOnCapturedSynchronizationContext) == 0)
+            {
+                return false;
+            }
+
+            object continuationContext = next.GetContinuationContext();
+            Debug.Assert(continuationContext is SynchronizationContext { });
+
+            try
+            {
+                ((SynchronizationContext)continuationContext).Post(TaskContinuationResume.s_postCallback, RuntimeAsyncTask);
+            }
+            catch (Exception ex)
+            {
+                Task.ThrowAsync(ex, targetContext: null);
+            }
+
+            return true;
         }
 
         private bool QueueIfNecessary(bool canInline)
