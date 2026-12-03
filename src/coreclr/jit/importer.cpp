@@ -19,6 +19,16 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 #include "corexcep.h"
 
+// Inlining can use a larger stack when reimporting a block.
+void Compiler::impCheckCanPush()
+{
+    if ((stackState.esStackDepth >= info.compMaxStack) &&
+        (stackState.esStackDepth >= impStkSize || !compCurBB->HasFlag(BBF_IMPORTED)))
+    {
+        BADCODE("stack overflow");
+    }
+}
+
 /*****************************************************************************
  *
  *  Pushes the given tree on the stack.
@@ -26,14 +36,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 void Compiler::impPushOnStack(GenTree* tree, typeInfo ti)
 {
-    /* Check for overflow. If inlining, we may be using a bigger stack */
-
-    if ((stackState.esStackDepth >= info.compMaxStack) &&
-        (stackState.esStackDepth >= impStkSize || !compCurBB->HasFlag(BBF_IMPORTED)))
-    {
-        BADCODE("stack overflow");
-    }
-
+    impCheckCanPush();
     stackState.esStack[stackState.esStackDepth].seTypeInfo = ti;
     stackState.esStack[stackState.esStackDepth++].val      = tree;
 
@@ -1472,20 +1475,14 @@ GenTreeCall* Compiler::impReadyToRunHelperToTree(CORINFO_RESOLVED_TOKEN* pResolv
     return op1;
 }
 
-// Match the scanner's ldftn/newobj pair. Once we inspect a newobj token, the
-// next opcode can reuse it even if it turns out to be an ordinary constructor.
-bool Compiler::impMatchLdftnDelegateCtor(const CORINFO_CALL_INFO& ldftn,
-                                         const BYTE*              methodToken,
-                                         const BYTE*              blockEnd,
-                                         CORINFO_RESOLVED_TOKEN*  nextNewObj)
+// Import an adjacent NativeAOT ldftn and delegate constructor as a pair, including in debug code.
+// The scanner relies on this for a boxed receiver in the same block. Resolving newobj here
+// also lets the next instruction reuse the token when the constructor is an ordinary one.
+bool Compiler::impMatchLdftnDelegateCtor(const BYTE*             methodToken,
+                                         const BYTE*             blockEnd,
+                                         CORINFO_RESOLVED_TOKEN* nextNewObj)
 {
-    if (!IsNativeAot() || opts.compDbgCode || (ldftn.kind != CORINFO_CALL_CODE_POINTER))
-    {
-        return false;
-    }
-
-    const CORINFO_LOOKUP_KIND& lookup = ldftn.codePointerLookup.lookupKind;
-    if (!lookup.needsRuntimeLookup)
+    if (!IsNativeAot())
     {
         return false;
     }
@@ -1495,12 +1492,14 @@ bool Compiler::impMatchLdftnDelegateCtor(const CORINFO_CALL_INFO& ldftn,
         return false;
     }
 
-    // The delegate helper consumes the receiver. The unfused ldftn must also fit on the IL stack.
-    if ((impStackHeight() == 0) || (impStackHeight() >= info.compMaxStack) || !impStackTop().val->TypeIs(TYP_REF))
+    // The delegate helper consumes the receiver.
+    if ((impStackHeight() == 0) || !impStackTop().val->TypeIs(TYP_REF))
     {
         return false;
     }
 
+    // Validate the stack space the original ldftn would have used.
+    impCheckCanPush();
     impResolveToken(methodToken + sizeof(mdToken) + 1, nextNewObj, CORINFO_TOKENKIND_NewObj);
     return ((info.compCompHnd->getClassAttribs(nextNewObj->hClass) & CORINFO_FLG_DELEGATE) != 0) &&
            ((info.compCompHnd->getMethodAttribs(nextNewObj->hMethod) & CORINFO_FLG_CONSTRUCTOR) != 0);
@@ -9048,8 +9047,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 heapToken->m_token.hMethod = callInfo.hMethod;
 
 #ifdef FEATURE_READYTORUN
-                if ((opcode == CEE_LDFTN) &&
-                    impMatchLdftnDelegateCtor(callInfo, codeAddr, codeEndp, &pendingNewObj.ctor))
+                if ((opcode == CEE_LDFTN) && impMatchLdftnDelegateCtor(codeAddr, codeEndp, &pendingNewObj.ctor))
                 {
                     pendingNewObj.delegateTarget = heapToken;
                     break;

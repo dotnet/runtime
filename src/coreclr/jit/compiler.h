@@ -5349,6 +5349,7 @@ protected:
 
     void impResolveToken(const BYTE* addr, CORINFO_RESOLVED_TOKEN* pResolvedToken, CorInfoTokenKind kind);
 
+    void impCheckCanPush();
     void impPushOnStack(GenTree* tree, typeInfo ti);
     StackEntry impPopStack();
     void impPopStack(unsigned n);
@@ -5712,8 +5713,7 @@ public:
                                            var_types               type,
                                            GenTree*                arg1               = nullptr);
 
-    bool impMatchLdftnDelegateCtor(const CORINFO_CALL_INFO& ldftn, const BYTE* methodToken, const BYTE* blockEnd,
-                                   CORINFO_RESOLVED_TOKEN* nextNewObj);
+    bool impMatchLdftnDelegateCtor(const BYTE* methodToken, const BYTE* blockEnd, CORINFO_RESOLVED_TOKEN* nextNewObj);
     GenTreeCall* impBuildDelegateCtorHelperCall(CORINFO_CLASS_HANDLE clsHnd,
                                                 methodPointerInfo*   target,
                                                 GenTree*             delegateObj,
