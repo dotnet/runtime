@@ -20,7 +20,26 @@ namespace System.Globalization.Tests
         {
             yield return (35, 3, 384);
             yield return (60, 3, 354);
+            yield return (36, 3, 355);
+            yield return (38, 3, 384);
+            yield return (41, 3, 383);
+            yield return (50, 3, 354);
+            yield return (59, 3, 384);
+
             yield return (2, 4, 384);
+            yield return (5, 4, 383);
+            yield return (12, 4, 354);
+            yield return (16, 4, 384);
+            yield return (30, 4, 354);
+
+            // Reiwa (era 5) might not be available in older environments.
+            if (calendar.Eras.Contains(5))
+            {
+                yield return (2, 5, 384);
+                yield return (3, 5, 354);
+                yield return (4, 5, 355);
+                yield return (5, 5, 384);
+            }
         }
 
         [Fact]
