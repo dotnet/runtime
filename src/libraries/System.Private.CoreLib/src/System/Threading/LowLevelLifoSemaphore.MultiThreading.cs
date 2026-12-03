@@ -8,32 +8,26 @@ namespace System.Threading;
 
 internal sealed partial class LowLevelLifoSemaphore
 {
-    private bool WaitSlow(int timeoutMs)
+    private bool WaitSlow(int timeoutMs, out int claimCapStep)
     {
         RuntimeFeature.ThrowIfBlockingIsNotSupported(timeoutMs);
+        claimCapStep = 0;
 
         int spinLimitScaled = Environment.IsSingleProcessor ? 0 : SpinLimitScaled();
-        long spinStartTick = 0;
         if (spinLimitScaled > 0)
         {
-            // While the thread spins it is counted as a spinner, so that a signal it can claim does not wake a parked thread.
-            // A thread that registers beyond the spinner cap does not spin: it stops being a spinner right away, there is no spin
-            // to record, and its park is a trial of one more spinner (see TrialCapStep).
+            // Count the thread as a spinner so signals it can claim do not wake a parked waiter. If registration exceeds the
+            // spinner cap, skip spinning and record the refusal timestamp so the subsequent park serves as a cap trial.
             Counts registeredCounts = _separated._counts.InterlockedIncrementSpinnerCount();
-            bool capped = IsBeyondSpinnerCap(registeredCounts);
-            long refusalTick = 0;
-            if (capped)
+            bool refusedByCap = IsBeyondSpinnerCap(registeredCounts);
+            long waitStartTick = Stopwatch.GetTimestamp();
+
+            if (!refusedByCap)
             {
-                refusalTick = Stopwatch.GetTimestamp();
-            }
-            else
-            {
-                spinStartTick = Stopwatch.GetTimestamp();
                 long spinLimitTicks = ScaledUsecToTicks(spinLimitScaled);
 
-                // Each iteration spin-waits with the exponential backoff, whose iterations are capped at a few microseconds,
-                // and then tries to claim a signal. After the first InitialSpinIterations, an iteration also ends the spin at
-                // the deadline and otherwise yields the processor. The iteration after a yield checks the deadline.
+                // Spin-wait without reading the clock or yielding for InitialSpinIterations, then yield and check the deadline
+                // on each subsequent iteration.
                 uint iteration = 0;
                 while (true)
                 {
@@ -48,14 +42,14 @@ internal sealed partial class LowLevelLifoSemaphore
                         Counts countsBeforeUpdate = _separated._counts.InterlockedCompareExchange(newCounts, counts);
                         if (countsBeforeUpdate == counts)
                         {
-                            // we've consumed a signal
-                            return ClaimedBySpin(spinStartTick, spinLimitScaled);
+                            claimCapStep = RecordSpinClaim(waitStartTick, spinLimitScaled);
+                            return true;
                         }
                     }
 
                     if (iteration > InitialSpinIterations)
                     {
-                        if (Stopwatch.GetTimestamp() - spinStartTick >= spinLimitTicks)
+                        if (Stopwatch.GetTimestamp() - waitStartTick >= spinLimitTicks)
                         {
                             break;
                         }
@@ -65,8 +59,8 @@ internal sealed partial class LowLevelLifoSemaphore
                 }
             }
 
-            // Stop being a spinner. In the same update, claim a signal that arrived since the last try (a signal that a spinner
-            // could claim did not wake a waiter), or else become a waiter, so there is no signal that would need a wake.
+            // Atomically unregister as a spinner and either claim a signal that arrived since the last check or register as a
+            // waiter, ensuring no signal counted against this spinner is left without a wake.
             uint collisionCount = 0;
             while (true)
             {
@@ -87,10 +81,15 @@ internal sealed partial class LowLevelLifoSemaphore
                 {
                     if (counts.SignalCount != 0)
                     {
-                        return capped || ClaimedBySpin(spinStartTick, spinLimitScaled);
+                        if (!refusedByCap)
+                        {
+                            claimCapStep = RecordSpinClaim(waitStartTick, spinLimitScaled);
+                        }
+
+                        return true;
                     }
 
-                    if (!capped)
+                    if (!refusedByCap)
                     {
                         RecordSpinRunOut(spinLimitScaled);
                     }
@@ -100,25 +99,23 @@ internal sealed partial class LowLevelLifoSemaphore
                         return false;
                     }
 
-                    return WaitAsWaiter(timeoutMs, spinStartTick, refusalTick);
+                    return WaitAsWaiter(timeoutMs, waitStartTick, refusedByCap, out claimCapStep);
                 }
 
                 Backoff.Exponential(collisionCount++);
             }
         }
 
-        return WaitNoSpin(timeoutMs, spinStartTick);
+        return WaitNoSpin(timeoutMs);
     }
 
-    private bool ClaimedBySpin(long spinStartTick, int spinLimitScaled)
+    private int RecordSpinClaim(long spinStartTick, int spinLimitScaled)
     {
         long arrivalTicks = Stopwatch.GetTimestamp() - spinStartTick;
         RecordSpinArrival(arrivalTicks);
 
-        // The time spun was wasted if the dispatch that follows finds no work (see RecordClaimOutcome). A spin ends about at its
-        // limit, so time beyond the limit is time that the thread was descheduled, not spinning.
-        t_claimCapStep = WastedSpinCapStep(Math.Max(1, Math.Min(ToScaledUsec(arrivalTicks), spinLimitScaled)));
-        return true;
+        // Cap the charged spin time at spinLimitScaled so off-CPU preemption time is not counted as wasted spinning.
+        return WastedSpinCapStep(Math.Max(1, Math.Min(ToScaledUsec(arrivalTicks), spinLimitScaled)));
     }
 
     // Converts scaled microseconds to a Stopwatch interval.

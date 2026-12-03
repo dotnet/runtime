@@ -155,9 +155,15 @@ namespace System.Threading
                 while (true)
                 {
                     bool noSpin = false;
-                    while (noSpin ? semaphore.WaitNoSpin(timeoutMs) : semaphore.Wait(timeoutMs))
+                    while (true)
                     {
-                        noSpin = WorkerDoWork(threadPoolInstance);
+                        int claimCapStep = 0;
+                        if (!(noSpin ? semaphore.WaitNoSpin(timeoutMs) : semaphore.Wait(timeoutMs, out claimCapStep)))
+                        {
+                            break;
+                        }
+
+                        noSpin = WorkerDoWork(threadPoolInstance, claimCapStep);
                     }
 
                     // We've timed out waiting on the semaphore. Time to exit.
@@ -170,11 +176,10 @@ namespace System.Threading
             }
 
             // returns true if the worker should Wait without spinning.
-            private static bool WorkerDoWork(PortableThreadPool threadPoolInstance)
+            private static bool WorkerDoWork(PortableThreadPool threadPoolInstance, int claimCapStep)
             {
                 bool spurious = false;
                 bool didWork = false;
-                int claimCapStep = LowLevelLifoSemaphore.TakeClaimCapStep();
                 short numProcessingWork;
 
                 do
@@ -227,6 +232,11 @@ namespace System.Threading
                     // back for another try to clear the thread request and do Dispatch - without consuming a signal.
                     // See `TryIncrementProcessingWork` for details about Saturated state.
                 } while (!TryRemoveWorkingWorker(threadPoolInstance, out numProcessingWork));
+
+                if (claimCapStep != 0)
+                {
+                    s_semaphore.RecordClaimOutcome(claimCapStep, empty: true);
+                }
 
                 // Spinners have already left NumProcessingWork, so a low processing count alone does not
                 // imply that another poller is useful. Preserve polling capacity for recent external producers,
