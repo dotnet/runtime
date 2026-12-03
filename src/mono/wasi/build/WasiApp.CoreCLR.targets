@@ -449,9 +449,8 @@
   <Target Name="_WasiCoreCLRLinkHost"
           DependsOnTargets="_WasiCoreCLRInitializeRelink">
     <!-- 3. Link the host: host archive (libWasiHost.a by default) + runtime-pack static libs + the
-         per-app objects (replacing libcoreclr_gen_static.a) + the wasi:http world. Lib
-         set/order (incl. the duplicated libminipal.a and mid-list -lstdc++) mirrors the original
-         corerun link line; wasm-ld archive resolution is order-sensitive. -->
+         per-app objects (replacing libcoreclr_gen_static.a) + the wasi:http world. The duplicated
+         libminipal.a and mid-list -lstdc++ preserve order-dependent wasm-ld archive resolution. -->
     <ItemGroup>
       <!-- libWasiHost.a is whole-archive-wrapped below (not here) so main()/_start are
            pulled: wasm-ld only pulls archive members for strong refs, and main is weakly
@@ -465,11 +464,8 @@
       <!-- Per-app generated objects go here, replacing libcoreclr_gen_static.a. -->
       <_WasiHostLibsPre Include="@(_WasiRelinkObject)" />
       <_WasiHostLibsPre Include="$(WasiCoreCLRNativeRuntimeDir)libnativeresourcestring.a" />
-      <!-- Not linking libgcinfo_unix_wasm.a (browser does): it's the gcinfo ENCODER
-           (GcInfoArrayList, JIT/crossgen emit) the interp/R2R host never uses, so its refs
-           in libcoreclr_static.a gc-strip. The DECODER for GC stackwalks
-           (TGcInfoDecoder<Wasm32GcInfoEncoding>) is in libcoreclr_static.a. Mirrors the
-           corerun executable link, which also omits it. -->
+      <!-- libgcinfo_unix_wasm.a is the gcinfo encoder, which the interp/R2R host never uses;
+           the decoder for GC stackwalks is in libcoreclr_static.a. -->
       <!-- Globalization + ICU only when not invariant, matching browser and the generator's
            globalization P/Invoke handling (ignored/omitted above when invariant). -->
       <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Globalization.Native.a" />

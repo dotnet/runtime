@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.Build.NoTargets"
-         TreatAsLocalProperty="IsBrowserWasmProject;IsWasiProject;RequiresCrossgen2Pack;WasmBuildNative;InvariantGlobalization;InvariantTimezone;EnableDiagnostics;WasmInitialHeapSize;EmccMaximumHeapSize;EmccStackSize;EmccExtraLDFlags;MicrosoftNetCoreAppRuntimePackDir;MicrosoftNetCoreAppRuntimePackRidDir;MicrosoftNetCoreAppRuntimePackRidLibTfmDir;MicrosoftNetCoreAppRuntimePackRidNativeDir">
+         TreatAsLocalProperty="IsBrowserWasmProject;IsWasiProject;RequiresCrossgen2Pack;WasmBuildNative;InvariantGlobalization;InvariantTimezone;WasmInitialHeapSize;EmccMaximumHeapSize;EmccStackSize;EmccExtraLDFlags;MicrosoftNetCoreAppRuntimePackDir;MicrosoftNetCoreAppRuntimePackRidDir;MicrosoftNetCoreAppRuntimePackRidLibTfmDir;MicrosoftNetCoreAppRuntimePackRidNativeDir">
   <!--
     Links the WebAssembly corerun executable from the corerun static library (built by the clr.hosts
     subset into corerun-static/) and the runtime and libraries static archives.
@@ -44,8 +44,6 @@
     <InvariantTimezone>true</InvariantTimezone>
   </PropertyGroup>
 
-  <!-- ============================== Browser ============================== -->
-
   <PropertyGroup Condition="'$(TargetOS)' == 'browser'">
     <_WasmNativeOutputName>corerun</_WasmNativeOutputName>
     <_CoreCLRHostExportedRuntimeMethods>CORERUN,ENV</_CoreCLRHostExportedRuntimeMethods>
@@ -73,8 +71,6 @@
     <NativeFileReference Include="$([MSBuild]::Unescape('$(CoreRunNativeSources);$(CoreRunNativeLibs)'))" />
   </ItemGroup>
 
-  <!-- ================================ WASI ================================ -->
-
   <PropertyGroup Condition="'$(TargetOS)' == 'wasi'">
     <WasmBuildNative>false</WasmBuildNative>
     <!-- Point the shared WASI targets at the staged native files instead of a resolved runtime pack. -->
@@ -93,10 +89,8 @@
     <_WasiRelinkExtraLinkFlag Include="-Wl,--export=GetDotNetRuntimeContractDescriptor" />
   </ItemGroup>
 
-  <!-- ============================== Targets ============================== -->
-
   <Target Name="PrepareCoreRun"
-          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild">
+          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesNativeRuntimeFilesFromLocalBuild">
     <!-- $(CoreCLRArtifactsPath) is defined by liveBuilds.targets, which is imported after this project's body. -->
     <PropertyGroup>
       <CoreRunOutputDir Condition="'$(CoreRunOutputDir)' == ''">$(CoreCLRArtifactsPath)</CoreRunOutputDir>
