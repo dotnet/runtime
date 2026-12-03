@@ -10767,10 +10767,18 @@ private:
 #endif // FEATURE_SIMD
 
 public:
+    // Widest integer type usable for unrolled loads and stores. Wasm has native
+    // 64-bit integers even though pointers are 32 bits.
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
+    static const unsigned MAX_GPR_SIZE_BYTES = 8;
+#else
+    static const unsigned MAX_GPR_SIZE_BYTES = 4;
+#endif
+
     // Similar to roundUpSIMDSize, but for General Purpose Registers (GPR)
     unsigned roundUpGPRSize(unsigned size)
     {
-        if (size > 4 && (REGSIZE_BYTES == 8))
+        if (size > 4 && (MAX_GPR_SIZE_BYTES == 8))
         {
             return 8;
         }
@@ -10810,7 +10818,7 @@ public:
         }
 #endif
         int nearestPow2 = 1 << BitOperations::Log2((unsigned)size);
-        switch (min(nearestPow2, REGSIZE_BYTES))
+        switch (min((unsigned)nearestPow2, MAX_GPR_SIZE_BYTES))
         {
             case 1:
                 return TYP_UBYTE;
@@ -10819,7 +10827,7 @@ public:
             case 4:
                 return TYP_INT;
             case 8:
-                assert(REGSIZE_BYTES == 8);
+                assert(MAX_GPR_SIZE_BYTES == 8);
                 return TYP_LONG;
             default:
                 unreached();

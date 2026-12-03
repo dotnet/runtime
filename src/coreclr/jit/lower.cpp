@@ -5394,7 +5394,7 @@ bool Lowering::IsFieldListCompatibleWithRegisters(GenTreeFieldList*   fieldList,
         if ((i == numRegs - 1) && !varTypeUsesFloatReg(regType))
         {
             // Allow tail end to pass undefined bits into the register
-            regEnd = regStart + REGSIZE_BYTES;
+            regEnd = max(regEnd, regStart + REGSIZE_BYTES);
         }
 
         // TODO-CQ: Could just create a 0 for this.
@@ -5487,7 +5487,7 @@ void Lowering::LowerFieldListToFieldListOfRegisters(GenTreeFieldList*   fieldLis
         if ((i == numRegs - 1) && !varTypeUsesFloatReg(regType))
         {
             // Allow tail end to pass undefined bits into the register
-            regEnd = regStart + REGSIZE_BYTES;
+            regEnd = max(regEnd, regStart + REGSIZE_BYTES);
         }
 
         GenTreeFieldList::Use* regEntry = use;
@@ -12451,8 +12451,19 @@ bool Lowering::TryDecomposeBlockStoreAsIndirs(GenTreeBlk* blkNode)
             } while ((i < slots) && !layout->IsGCPtr(i));
 
             const unsigned runSlots = i - runStart;
-            ClassLayout*   runLayout =
-                (runSlots > 1) ? m_compiler->typGetBlkLayout(runSlots * TARGET_POINTER_SIZE) : nullptr;
+            const unsigned runSize  = runSlots * TARGET_POINTER_SIZE;
+
+#ifdef TARGET_WASMARCH
+            // An 8 byte run is cheaper as an i64 load/store pair (which can fold the
+            // offsets) than as a memory.copy.
+            if (runSize == genTypeSize(TYP_LONG))
+            {
+                emitStore(runStart * TARGET_POINTER_SIZE, TYP_LONG, nullptr);
+                continue;
+            }
+#endif
+
+            ClassLayout* runLayout = (runSlots > 1) ? m_compiler->typGetBlkLayout(runSize) : nullptr;
 
             emitStore(runStart * TARGET_POINTER_SIZE, TYP_I_IMPL, runLayout);
         }
