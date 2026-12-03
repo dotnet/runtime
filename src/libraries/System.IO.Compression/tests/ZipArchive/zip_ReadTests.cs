@@ -1313,7 +1313,7 @@ namespace System.IO.Compression.Tests
 
             await Assert.ThrowsAsync<InvalidDataException>(() => OpenEntryStream(async, entry, "PLACEHOLDER"));
 
-            using (Stream goodbyeStream = await OpenEntryStream(async, entry, "S3cur3P@ssw0rd1"))
+            using (Stream goodbyeStream = await OpenEntryStream(async, entry, "S3cur3P@ssw0rd"))
             using (StreamReader goodbyeReader = new(goodbyeStream))
             {
                 Assert.Equal("Goodbye", goodbyeReader.ReadToEnd().TrimEnd());
