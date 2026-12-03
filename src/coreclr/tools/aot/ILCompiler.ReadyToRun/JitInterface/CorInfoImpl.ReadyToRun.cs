@@ -3659,10 +3659,27 @@ namespace Internal.JitInterface
         private void getAddressOfPInvokeTarget(CORINFO_METHOD_STRUCT_* method, ref CORINFO_CONST_LOOKUP pLookup)
         {
             MethodDesc methodDesc = HandleToObject(method);
+            MethodSignature nativeSignature = methodDesc.Signature;
             if (methodDesc is IL.Stubs.PInvokeTargetNativeMethod rawPInvoke)
                 methodDesc = rawPInvoke.Target;
             Debug.Assert(_compilation.CompilationModuleGroup.VersionsWithMethodBody(methodDesc));
             EcmaMethod ecmaMethod = (EcmaMethod)methodDesc;
+
+            if (_compilation.NodeFactory.Target.IsWasm
+                && _compilation.CompilationModuleGroup.IsDirectPInvoke(ecmaMethod)
+                && ecmaMethod.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute"))
+            {
+                // [WasmImportLinkage] P/Invokes are ordinary WebAssembly function imports. Other P/Invokes use
+                // the PInvokeTarget fixup and generated table below.
+                PInvokeMetadata metadata = ecmaMethod.GetPInvokeMethodMetadata();
+                string entryPoint = metadata.Name ?? ecmaMethod.GetName();
+                ExternFunctionSymbolNode target = _compilation.SymbolNodeFactory.GetWasmImportLinkagePInvokeTargetNode(
+                    metadata.Module, entryPoint, nativeSignature);
+                pLookup.addr = (void*)ObjectToHandle(target);
+                pLookup.accessType = InfoAccessType.IAT_VALUE;
+                return;
+            }
+
             ModuleToken moduleToken = new ModuleToken(ecmaMethod.Module, ecmaMethod.Handle);
             MethodWithToken methodWithToken = new MethodWithToken(ecmaMethod, moduleToken, constrainedType: null, unboxing: false, genericContextObject: null);
 

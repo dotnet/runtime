@@ -125,6 +125,62 @@ public class R2RTestSuites
             }
             Assert.NotEmpty(globalizationTargets);
             Assert.Equal(directModule, globalizationTargets.Contains(true));
+
+            // P/Invokes into configured direct modules keep the PInvokeTarget fixup instead of importing the native symbol.
+            WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+            Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),
+                name => name.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
+        }
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    public void WasmImportLinkagePInvokesImportFromTheirModule()
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmImportLinkagePInvokesImportFromTheirModule),
+            SourceResourceNames = ["Webcil/WasmImportLinkagePInvoke.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmImportLinkagePInvokesImportFromTheirModule),
+            [
+                new(nameof(WasmImportLinkagePInvokesImportFromTheirModule), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--codegenopt", "JitNoInline=1"],
+                    OutputFileExtension = ".wasm",
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            SignatureFormattingOptions formattingOptions = new();
+            List<string> pinvokeTargets = new();
+            foreach (ReadyToRunImportSection section in reader.ImportSections)
+            {
+                foreach (ReadyToRunImportSection.ImportSectionEntry entry in section.Entries)
+                {
+                    if (entry.Signature?.FixupKind == ReadyToRunFixupKind.PInvokeTarget)
+                    {
+                        pinvokeTargets.Add(entry.Signature.ToString(formattingOptions));
+                    }
+                }
+            }
+
+            WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+            Assert.Equal(["[method]resource.call", "[method]resource.call"],
+                WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "test:module/interface@1.0.0"));
+            Assert.Equal(2, WasmR2RAssert.GetWasmFunctionImportTypeIndices(
+                webcilReader, "test:module/interface@1.0.0", "[method]resource.call").Distinct().Count());
+            Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),
+                name => name.Contains("resource.call", StringComparison.Ordinal));
+            Assert.DoesNotContain(WasmR2RAssert.GetWasmFunctionImportNames(webcilReader, "webcil"),
+                name => name.Contains("QCall_Test", StringComparison.Ordinal));
+            Assert.DoesNotContain(pinvokeTargets, target => target.Contains(".Imported(", StringComparison.Ordinal));
+            Assert.Contains(pinvokeTargets, target => target.Contains(".NotDirect(", StringComparison.Ordinal));
+            Assert.Contains(pinvokeTargets, target => target.Contains(".QCallTarget(", StringComparison.Ordinal));
+            Assert.True(WasmR2RAssert.WasmIndexSpacesHaveExpectedEntries(webcilReader, out string diagnostic), diagnostic);
         }
     }
 
@@ -184,6 +240,9 @@ public class R2RTestSuites
                 uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)callee.EntryPointRuntimeFunctionId);
                 int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
                 Assert.True(functionIndex >= 0);
+                // GetFunctionIndexFromTableIndex returns a defined-function index; call operands index
+                // the whole function space, which starts with the imported functions.
+                functionIndex += WasmR2RAssert.GetWasmFunctionImportCount(webcilReader);
                 Span<byte> pattern = stackalloc byte[12];
                 int length = 0;
                 pattern[length++] = 0x41; // i32.const

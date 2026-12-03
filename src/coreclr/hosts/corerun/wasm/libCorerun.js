@@ -268,18 +268,24 @@ function libCoreRunFactory() {
                     throw new Error("__async_continuation was not preserved by the linker or optimizer");
                 }
                 payloadPtr = HEAPU32[ptrPtr >>> 2 >>> 0];
-                wasmInstance = new WebAssembly.Instance(wasmModule, {
-                    webcil: {
-                        memory: wasmMemory,
-                        __stack_pointer: wasmExports.__stack_pointer,
-                        __coreclr_wasm_rtlrestorecontext_tag: wasmExports.__coreclr_wasm_rtlrestorecontext_tag,
-                        __indirect_function_table: wasmTable,
-                        __table_base: new WebAssembly.Global({ value: "i32", mutable: false }, tableStartIndex),
-                        __memory_base: new WebAssembly.Global({ value: "i32", mutable: false }, payloadPtr),
-                        // Runtime-async continuation return value, shared with the runtime module.
-                        __async_continuation: wasmExports.__async_continuation
-                    }
-                });
+                const webcilImports = {
+                    memory: wasmMemory,
+                    __stack_pointer: wasmExports.__stack_pointer,
+                    __coreclr_wasm_rtlrestorecontext_tag: wasmExports.__coreclr_wasm_rtlrestorecontext_tag,
+                    __indirect_function_table: wasmTable,
+                    __table_base: new WebAssembly.Global({ value: "i32", mutable: false }, tableStartIndex),
+                    __memory_base: new WebAssembly.Global({ value: "i32", mutable: false }, payloadPtr),
+                    // Runtime-async continuation return value, shared with the runtime module.
+                    __async_continuation: wasmExports.__async_continuation
+                };
+                // R2R Webcil images can import [WasmImportLinkage] P/Invoke targets from their declared modules.
+                // Reuse Emscripten's host imports for "env" and "wasi_snapshot_preview1".
+                const imports = { webcil: webcilImports };
+                if (typeof (wasmImports) !== "undefined") {
+                    imports.env = wasmImports;
+                    imports.wasi_snapshot_preview1 = wasmImports;
+                }
+                wasmInstance = new WebAssembly.Instance(wasmModule, imports);
             } catch (e) {
                 const errorMessage = e instanceof Error ? e.message : String(e);
                 console.error("Failed to construct WebAssembly instance for Webcil image:", { wasmPath, errorMessage });

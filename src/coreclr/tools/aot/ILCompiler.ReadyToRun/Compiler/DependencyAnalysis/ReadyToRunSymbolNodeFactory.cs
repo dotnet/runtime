@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 using ILCompiler.DependencyAnalysis.ReadyToRun;
 
+using Internal.IL;
 using Internal.JitInterface;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
@@ -821,6 +823,25 @@ namespace ILCompiler.DependencyAnalysis
         public Import GetPInvokeTargetNode(MethodWithToken methodWithToken)
         {
             return _pInvokeTargetNodes.GetOrAdd(new PInvokeTargetKey(methodWithToken, isIndirect: false));
+        }
+
+        private NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode> _wasmImportLinkagePInvokeTargets =
+            new NodeCache<(string ImportModule, string ImportName, MethodSignature Signature), ExternFunctionSymbolNode>(key =>
+            {
+                string signature = WasmLowering.GetSignature(
+                    key.Signature, WasmLowering.LoweringFlags.IsUnmanagedCallersOnly).SignatureString;
+                Utf8String symbolName = new Utf8String(
+                    $"WasmImport:{key.ImportModule.Length}:{key.ImportModule}:{key.ImportName.Length}:{key.ImportName}:{signature.Length}:{signature}");
+                return new ExternFunctionSymbolNode(symbolName, key.Signature, isUnmanagedCallersOnly: true, isAsyncCall: false, hasGenericContextArg: false,
+                    new WasmLinkageMetadata(new Utf8String(key.ImportName), new Utf8String(key.ImportModule)));
+            });
+
+        /// <summary>
+        /// A native function a Wasm image imports and calls directly through WasmImportLinkage.
+        /// </summary>
+        public ExternFunctionSymbolNode GetWasmImportLinkagePInvokeTargetNode(string importModule, string importName, MethodSignature signature)
+        {
+            return _wasmImportLinkagePInvokeTargets.GetOrAdd((importModule, importName, signature));
         }
 
         internal Import ResumptionStubEntryPoint(MethodWithGCInfo resumptionStub)

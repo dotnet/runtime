@@ -6399,14 +6399,6 @@ GenTree* Lowering::LowerDirectCall(GenTreeCall* call)
             // For JIT helper based tailcall (only used on x86) the target
             // address is passed as an arg to the helper so we want a node for
             // it.
-#ifdef TARGET_WASMARCH
-            if (m_compiler->IsReadyToRun())
-            {
-                // IAT_VALUE identifies a directly callable symbol rather than a portable entrypoint cell.
-                call->gtDirectCallAddress = addr;
-                break;
-            }
-#endif
             if (!IsCallTargetInRange(addr) || call->IsTailCallViaJitHelper())
             {
                 result = AddrGen(addr);
