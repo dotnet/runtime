@@ -26,6 +26,8 @@ function libBrowserHostFactory() {
         "BrowserHost_InitializeDotnet",
         "BrowserHost_ExecuteAssembly",
         "BrowserHost_ShutdownDotnet",
+        "BrowserHost_ActivateDeferredR2R",
+        "BrowserHost_GetDeferredR2RStats",
     ];
     let commonDeps = [
         "$DOTNET",

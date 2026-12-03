@@ -15,6 +15,7 @@ import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
 import { fetchAppSettings } from "./assets";
 import { beforeInitializeCoreCLR, markEagerAssetsReady, queueAuxiliaryR2R } from "./auxiliary-r2r";
+import * as deferredR2R from "./deferred-r2r";
 
 const runMainPromiseController = createPromiseCompletionSource<number>();
 
@@ -47,8 +48,11 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         if (downloadedIntoMemory && !downloadOnly) {
             Module.runtimeKeepalivePush();
             queueAuxiliaryR2R();
+            deferredR2R.queueDeferredR2R();
             markEagerAssetsReady();
+            deferredR2R.markDeferredR2REagerAssetsReady();
             await initializeCoreCLR();
+            deferredR2R.resolveDeferredR2RActivationGate();
 
             await loaderCallbacks.dotnetReady?.();
 
@@ -142,6 +146,7 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         // The auxiliary ReadyToRun module is queued after the eager assets so it does not delay them.
         if (!downloadOnly) {
             queueAuxiliaryR2R();
+            deferredR2R.queueDeferredR2R();
         }
 
         // Signal that all first-attempt asset fetches queued above via forEachResource/fetch* have been queued.
@@ -173,7 +178,10 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         await wasmNativePromise; // this is just to propagate errors
 
         if (!downloadOnly) {
+            // With a deferred composite image, all component assemblies are registered before the VM starts.
+            if (deferredR2R.hasDeferredR2R()) await assembliesPromise;
             markEagerAssetsReady();
+            deferredR2R.markDeferredR2REagerAssetsReady();
             Module.runtimeKeepalivePush();
             await initializeCoreCLR();
         }
@@ -193,11 +201,13 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
             return;
         }
 
+        deferredR2R.resolveDeferredR2RActivationGate();
         await loaderCallbacks.dotnetReady?.();
 
         await Promise.all([...modulesAfterConfigLoadedPromises, ...modulesAfterRuntimeReadyPromises].map(callLibraryInitializerOnRuntimeReady));
 
     } catch (err) {
+        deferredR2R.rejectDeferredR2RActivationGate(err);
         downloadDeferred?.reject(err);
         exit(1, err);
     } finally {
@@ -213,7 +223,8 @@ export function abortStartup(reason: any): void {
 async function initializeCoreCLR(): Promise<void> {
     dotnetAssert.check(!runtimeState.dotnetReady, "CoreCLR should be initialized just once");
     await beforeInitializeCoreCLR();
-    const res = dotnetBrowserHostExports.initializeCoreCLR();
+    const deferR2R = await deferredR2R.beforeInitializeCoreCLR();
+    const res = dotnetBrowserHostExports.initializeCoreCLR(deferR2R);
     if (res != 0) {
         const reason = new Error("Failed to initialize CoreCLR");
         runMainPromiseController.reject(reason);

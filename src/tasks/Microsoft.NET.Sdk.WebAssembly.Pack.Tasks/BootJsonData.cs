@@ -244,6 +244,9 @@ public class ResourcesData
     [DataMember(EmitDefaultValue = false)]
     public ResourceHashesByNameDictionary lazyAssembly { get; set; }
 
+    [DataMember(EmitDefaultValue = false)]
+    public ResourceHashesByNameDictionary r2rAssembly { get; set; }
+
     /// <summary>
     /// Auxiliary ReadyToRun modules holding profile-cold method bodies of the composite image.
     /// They are loaded after startup and activated in the background.
@@ -348,6 +351,9 @@ public class AssetsData
     /// </summary>
     [DataMember(EmitDefaultValue = false)]
     public List<WebcilAsset> lazyAssembly { get; set; }
+
+    [DataMember(EmitDefaultValue = false)]
+    public List<WebcilAsset> r2rAssembly { get; set; }
 
     /// <summary>
     /// Auxiliary ReadyToRun modules holding profile-cold method bodies of the composite image.

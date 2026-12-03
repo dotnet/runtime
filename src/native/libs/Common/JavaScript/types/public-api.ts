@@ -224,6 +224,11 @@ export interface Assets {
      * They are downloaded after the eager assets and activated in the background.
      */
     r2rAuxiliary?: AssemblyAsset[];
+    /**
+     * A composite ReadyToRun image whose download is deferred: its component assemblies start interpreted
+     * and switch to the precompiled code after the image is downloaded and activated in the background.
+     */
+    r2rAssembly?: AssemblyAsset[];
     corePdb?: PdbAsset[];
     pdb?: PdbAsset[];
     jsModuleDiagnostics?: JsAsset[];

@@ -65,6 +65,7 @@ function mergeResources(target: Assets, source: Assets): Assets {
     source.assembly = [...target.assembly!, ...source.assembly || []];
     source.lazyAssembly = [...target.lazyAssembly!, ...source.lazyAssembly || []];
     source.r2rAuxiliary = [...target.r2rAuxiliary!, ...source.r2rAuxiliary || []];
+    source.r2rAssembly = [...target.r2rAssembly!, ...source.r2rAssembly || []];
     source.corePdb = [...target.corePdb!, ...source.corePdb || []];
     source.pdb = [...target.pdb!, ...source.pdb || []];
     source.jsModuleNative = [...target.jsModuleNative!, ...source.jsModuleNative || []];
@@ -118,6 +119,7 @@ function normalizeResources(target: Assets) {
     if (!target.assembly) target.assembly = [];
     if (!target.lazyAssembly) target.lazyAssembly = [];
     if (!target.r2rAuxiliary) target.r2rAuxiliary = [];
+    if (!target.r2rAssembly) target.r2rAssembly = [];
     if (!target.corePdb) target.corePdb = [];
     if (!target.pdb) target.pdb = [];
     if (!target.jsModuleNative) target.jsModuleNative = [];

@@ -51,7 +51,7 @@ export function registerDllBytes(bytes: Uint8Array, virtualPath: string, shortNa
     }
 }
 
-export async function instantiateWebcilModule(webcilPromise: Promise<Response>, memory: WebAssembly.Memory, virtualPath: string, tableSize?: number, payloadSize?: number): Promise<void> {
+export async function instantiateWebcilModule(webcilPromise: Promise<Response | WebAssembly.Module>, memory: WebAssembly.Memory, virtualPath: string, tableSize?: number, payloadSize?: number): Promise<void> {
     // Boot-config sizes let us reserve the payload and table ranges before streaming instantiation.
     // Assets without a tableSize are IL-only images.
     if (typeof payloadSize !== "number" || payloadSize === 0) {
@@ -59,18 +59,22 @@ export async function instantiateWebcilModule(webcilPromise: Promise<Response>, 
     }
     const tableEntries = typeof tableSize === "number" ? tableSize : 0;
 
-    const res = await checkWebcilResponse(webcilPromise, virtualPath);
+    const input = await webcilPromise;
+    const module = input instanceof WebAssembly.Module ? input : undefined;
+    const res = module ? undefined : await checkWebcilResponse(Promise.resolve(input as Response), virtualPath);
     let payloadPtr = 0;
     try {
         payloadPtr = allocWebcilPayload(payloadSize);
         const imports: WebAssembly.Imports = { webcil: buildWebcilImports(memory, payloadPtr, tableEntries) };
         let instance: WebAssembly.Instance;
-        const contentType = res.headers && res.headers.get ? res.headers.get("Content-Type") : undefined;
+        const contentType = res?.headers?.get?.("Content-Type");
         const streamingOk = hasInstantiateStreaming && typeof globalThis.Response === "function" && res instanceof globalThis.Response && contentType === "application/wasm";
-        if (streamingOk) {
-            instance = (await WebAssembly.instantiateStreaming(res, imports)).instance;
+        if (module) {
+            instance = await WebAssembly.instantiate(module, imports);
+        } else if (streamingOk) {
+            instance = (await WebAssembly.instantiateStreaming(res!, imports)).instance;
         } else {
-            const data = await res.arrayBuffer();
+            const data = await res!.arrayBuffer();
             instance = (await WebAssembly.instantiate(data, imports)).instance;
         }
         finishWebcilInstance(instance, payloadPtr, payloadSize, tableEntries, virtualPath);

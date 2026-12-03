@@ -617,10 +617,13 @@ function onDownloadedAsset(asset: AssetEntryInternal, reportProgress = true): vo
 }
 
 // Prepares a background asset that is not part of the startup download progress.
-export function prepareBackgroundWebcilAsset(asset: AssemblyAsset): AssetEntryInternal {
+export function prepareBackgroundWebcilAsset(asset: AssemblyAsset, registersImage = false): AssetEntryInternal {
     const assetInternal = asset as AssetEntryInternal;
     if (assetInternal.name && !asset.resolvedUrl) {
         asset.resolvedUrl = locateFile(assetInternal.name);
+    }
+    if (registersImage) {
+        normalizeVirtualPath(assetInternal);
     }
     assetInternal.behavior = "webcil";
     return assetInternal;
@@ -736,6 +739,7 @@ export async function prefetchAllResources(appsettings?: AppSettings[]): Promise
     if (resources.pdb) resources.pdb.forEach(a => enqueueAsset(a, "pdb"));
     if (resources.wasmSymbols) resources.wasmSymbols.forEach(a => enqueueAsset(a, "symbols"));
     if (resources.r2rAuxiliary) resources.r2rAuxiliary.forEach(a => enqueueAsset(a, "webcil"));
+    if (resources.r2rAssembly) resources.r2rAssembly.forEach(a => enqueueAsset(a, "webcil"));
     // Satellite resources
     if (loaderConfig.loadAllSatelliteResources && resources.satelliteResources) {
         for (const culture of Object.keys(resources.satelliteResources)) {

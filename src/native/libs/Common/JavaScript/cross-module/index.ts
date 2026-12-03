@@ -157,6 +157,8 @@ export function dotnetUpdateInternalsSubscriber() {
             instantiateWasm: table[5],
             instantiateWebcilModule: table[6],
             instantiateAuxiliaryWebcilModule: table[7],
+            activateDeferredR2R: table[8],
+            getDeferredR2RStats: table[9],
         };
         Object.assign(native, nativeLocal);
     }
