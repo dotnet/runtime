@@ -169,7 +169,7 @@ namespace System
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_NeedAtLeast1Rank);
 
             // Create the array type before making defensive copy so that overly large rank will be rejected and won't cause stack overflow
-            RuntimeType arrayType = CreateArrayTypeFromElementType(elementType, lengths.Length);
+            RuntimeType arrayType = CreateArrayTypeFromElementType(elementType, lengths.Length, hasLowerBound: true);
 
             // Check to make sure the lengths are all non-negative. Note that we check this here to give
             // a good exception message if they are not; however we check this again inside the execution
@@ -210,7 +210,9 @@ namespace System
             return CreateInstance(elementType, intLengths);
         }
 
-        private static RuntimeType CreateArrayTypeFromElementType(Type elementType, int rank)
+        [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static RuntimeType CreateArrayTypeFromElementType(Type elementType, int rank, bool hasLowerBound = false)
         {
             RuntimeType? t = elementType.UnderlyingSystemType as RuntimeType;
             if (t == null)
@@ -218,7 +220,14 @@ namespace System
 
             CheckElementType(t);
 
-            // The underlying runtime is expected to normalize MD array with rank=1, lb=0 to SZ array
+            if (rank == 1 && (!hasLowerBound || !SupportsNonZeroLowerBound))
+            {
+                // Although the underlying runtime supports normalizing MD array rank 1 to SZ array, doing this preemptively has benefits:
+                // - Helps taking the dedicated path for SZ array
+                // - Avoid requiring metadata of MD array rank 1 on NativeAOT when only SZ array is preserved
+                return (RuntimeType)t.MakeArrayType();
+            }
+
             return (RuntimeType)t.MakeArrayType(rank);
         }
 
