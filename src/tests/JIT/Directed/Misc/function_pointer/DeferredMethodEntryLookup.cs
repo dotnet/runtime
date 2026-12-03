@@ -15,6 +15,19 @@ public class DeferredMethodEntryLookup
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static unsafe delegate* managed<Type> Pointer<T>() => &Target<T>;
 
+    private struct Receiver
+    {
+        public int Value;
+        public Type Read<T>() => Value == 42 ? typeof(T) : throw new InvalidOperationException();
+    }
+
+    // Keep the receiver expression on the IL stack long enough to spill at ldftn/newobj in a scanned debug build.
+    private const decimal Step = 10000000000.00000000001m;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<Type> BindStruct<T>(Receiver[] receivers, decimal index) =>
+        new Func<Type>(receivers[(int)((index + Step + Step + Step + Step + Step + Step + Step) % receivers.Length)].Read<T>);
+
     private readonly unsafe struct Holder
     {
         public readonly delegate* managed<Type> Pointer;
@@ -30,6 +43,7 @@ public class DeferredMethodEntryLookup
     {
         Assert.Equal(typeof(string), Bind<string>()());
         Assert.Equal(typeof(object), Bind<object>()());
+        Assert.Equal(typeof(string), BindStruct<string>(new[] { new Receiver { Value = 42 } }, 1)());
         Assert.Equal(typeof(string), Pointer<string>()());
         Assert.Equal(typeof(object), Wrap<object>().Pointer());
     }

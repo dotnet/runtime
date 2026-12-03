@@ -840,7 +840,6 @@ namespace Internal.IL
 
             MethodDesc targetForDelegate = !resolvedConstraint || forceUseRuntimeLookup ? runtimeDeterminedMethod : targetMethod;
             TypeDesc constraintForDelegate = !resolvedConstraint || forceUseRuntimeLookup ? _constrained : null;
-            int numDependenciesBeforeTargetDetermination = _dependencies.Count;
 
             bool allowInstParam = opcode != ILOpcode.ldvirtftn && opcode != ILOpcode.ldftn;
 
@@ -1046,12 +1045,8 @@ namespace Internal.IL
                 var ctorMethod = (MethodDesc)_methodIL.GetObject(ctorToken);
                 if (ctorMethod.OwningType.IsDelegate)
                 {
-                    // Yep, verifiable delegate creation
-
-                    // Drop any dependencies we inserted so far - the delegate construction helper is the only dependency
-                    while (_dependencies.Count > numDependenciesBeforeTargetDetermination)
-                        _dependencies.RemoveAt(_dependencies.Count - 1);
-
+                    // The importer can materialize the function pointer before it constructs the delegate.
+                    // Keep the pointer's dependencies as well as those for the bound delegate target.
                     TypeDesc canonDelegateType = ctorMethod.OwningType.ConvertToCanonForm(CanonicalFormKind.Specific);
                     DelegateCreationInfo info = _compilation.GetDelegateCtor(canonDelegateType, targetForDelegate, constraintForDelegate, opcode == ILOpcode.ldvirtftn);
 
