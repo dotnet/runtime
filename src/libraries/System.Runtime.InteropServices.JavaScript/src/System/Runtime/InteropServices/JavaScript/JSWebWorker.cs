@@ -46,32 +46,26 @@ namespace System.Runtime.InteropServices.JavaScript
             return instance.Start();
         }
 
-        internal sealed class JSWebWorkerInstance<T> : IDisposable
+        // The managed thread runs the body and its message loop. JS code runs in a JS realm on another pthread,
+        // which it pairs with, see JSSynchronizationContext.
+        internal sealed class JSWebWorkerInstance<T>
         {
             private readonly TaskCompletionSource<T> _taskCompletionSource;
             private readonly Thread _thread;
             private readonly CancellationToken _cancellationToken;
             private readonly Func<Task<T>> _body;
-
-            private CancellationTokenRegistration? _cancellationRegistration;
             private JSSynchronizationContext? _jsSynchronizationContext;
-            private Task<T>? _resultTask;
-            private bool _isDisposed;
 
             public JSWebWorkerInstance(Func<Task<T>> body, CancellationToken cancellationToken)
             {
                 // Task created from this TCS is consumed by external caller, on outer thread.
                 // We don't want the continuations of that task to run on JSWebWorker
                 // only the tasks created inside of the callback should run in JSWebWorker
-                // TODO TaskCreationOptions.HideScheduler ?
                 _taskCompletionSource = new TaskCompletionSource<T>(this, TaskCreationOptions.RunContinuationsAsynchronously);
                 _thread = new Thread(ThreadMain);
                 _thread.Name = "JSWebWorker";
-                _resultTask = null;
                 _cancellationToken = cancellationToken;
-                _cancellationRegistration = null;
                 _body = body;
-                JSHostImplementation.SetHasExternalEventLoop(_thread);
             }
 
             public Task<T> Start()
@@ -82,115 +76,52 @@ namespace System.Runtime.InteropServices.JavaScript
 
             private void ThreadMain()
             {
+                if (_cancellationToken.IsCancellationRequested)
+                {
+                    _taskCompletionSource.TrySetCanceled(_cancellationToken);
+                    return;
+                }
+
                 try
                 {
-                    if (_cancellationToken.IsCancellationRequested)
-                    {
-                        PropagateCompletionAndDispose(Task.FromCanceled<T>(_cancellationToken));
-                        return;
-                    }
-
-                    // JSSynchronizationContext also registers to _cancellationToken
+                    // JSSynchronizationContext also registers to _cancellationToken, it stops this thread
                     _jsSynchronizationContext = JSSynchronizationContext.InstallWebWorkerInterop(false, _cancellationToken);
-
-                    // receive callback when the cancellation is requested
-                    _cancellationRegistration = _cancellationToken.Register(static (o) =>
-                    {
-                        var self = (JSWebWorkerInstance<T>)o!;
-                        // this could be executing on any thread
-                        self.PropagateCompletionAndDispose(Task.FromCanceled<T>(self._cancellationToken));
-                    }, this);
-
-                    var childScheduler = TaskScheduler.FromCurrentSynchronizationContext();
-
-                    // This code is exiting thread ThreadMain() before all promises are resolved.
-                    // the continuation is executed by setTimeout() callback of the WebWorker thread.
-                    _body().ContinueWith(PropagateCompletionAndDispose, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, childScheduler);
                 }
                 catch (Exception ex)
                 {
-                    PropagateCompletionAndDispose(Task.FromException<T>(ex));
+                    _taskCompletionSource.TrySetException(ex);
+                    return;
                 }
-            }
 
-            // run actions on correct thread
-            private void PropagateCompletionAndDispose(Task<T> result)
-            {
-                _resultTask = result;
-
-                _cancellationRegistration?.Dispose();
-                _cancellationRegistration = null;
-
-                if (Thread.CurrentThread == _thread)
+                using (_cancellationToken.UnsafeRegister(static (o) =>
                 {
-                    // if cancelation was requested, the JSSynchronizationContext will stop the thread
-                    if (_jsSynchronizationContext != null && !_cancellationToken.IsCancellationRequested)
+                    // this could be executing on any thread
+                    var self = (JSWebWorkerInstance<T>)o!;
+                    self._taskCompletionSource.TrySetCanceled(self._cancellationToken);
+                }, this))
+                {
+                    try
                     {
-                        // this will lead to __emscripten_thread_exit() later
-                        _jsSynchronizationContext.UninstallWebWorkerInterop();
+                        var childScheduler = TaskScheduler.FromCurrentSynchronizationContext();
+                        _body().ContinueWith(static (t, o) => ((JSWebWorkerInstance<T>)o!).Complete(t),
+                            this, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, childScheduler);
                     }
-                    _jsSynchronizationContext = null;
-
-                    // propagate the result on thread pool, rather than the JSWebWorker
-                    Task.Run(PropagateCompletion);
-                }
-                else
-                {
-                    // if cancelation was requested, the JSSynchronizationContext will stop the thread
-                    if (_jsSynchronizationContext != null && !_cancellationToken.IsCancellationRequested)
+                    catch (Exception ex)
                     {
-                        // we can only uninstall JS interop on it's own thread
-                        _jsSynchronizationContext.Post(static o =>
-                        {
-                            var jsSynchronizationContext = (JSSynchronizationContext)o!;
-                            // this will lead to __emscripten_thread_exit() later
-                            jsSynchronizationContext?.UninstallWebWorkerInterop();
-                        }, _jsSynchronizationContext);
+                        Complete(Task.FromException<T>(ex));
                     }
-                    _jsSynchronizationContext = null;
 
-                    PropagateCompletion();
+                    // Runs JSExports, callbacks and continuations of this thread until UninstallWebWorkerInterop.
+                    Interop.Runtime.RunDispatcher();
                 }
-
-                Dispose();
+                _jsSynchronizationContext = null;
             }
 
-            private void PropagateCompletion() => _taskCompletionSource.TrySetFromTask(_resultTask!);
-
-            private void Dispose(bool disposing)
+            // Runs on this thread.
+            private void Complete(Task<T> result)
             {
-                lock (this)
-                {
-                    if (_isDisposed)
-                    {
-                        return;
-                    }
-                    _isDisposed = true;
-                }
-
-                if (disposing)
-                {
-                    _cancellationRegistration?.Dispose();
-                    _cancellationRegistration = null;
-                    _thread?.Join(50);
-                }
-
-                if (_jsSynchronizationContext != null)
-                {
-                    // this should not happen
-                    Environment.FailFast($"JSWebWorker was disposed while running, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
-                }
-            }
-
-            ~JSWebWorkerInstance()
-            {
-                Dispose(disposing: false);
-            }
-
-            public void Dispose()
-            {
-                Dispose(disposing: true);
-                GC.SuppressFinalize(this);
+                _jsSynchronizationContext!.UninstallWebWorkerInterop();
+                _taskCompletionSource.TrySetFromTask(result);
             }
         }
     }

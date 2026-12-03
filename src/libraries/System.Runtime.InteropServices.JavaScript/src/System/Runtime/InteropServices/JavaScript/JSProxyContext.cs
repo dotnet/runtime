@@ -71,37 +71,37 @@ namespace System.Runtime.InteropServices.JavaScript
 #pragma warning restore CA1822 // Mark members as static
 #else
         public nint ContextHandle;
-        public nint JSNativeTID; // target thread where JavaScript is running
-        public nint NativeTID; // current pthread id
+        public nint JSNativeTID; // mailbox of the JS realm: the UI thread, or the realm pthread of a JSWebWorker
+        public nint NativeTID; // mailbox of the managed thread which owns this context
         public int ManagedTID; // current managed thread id
         public bool IsMainThread;
         public JSSynchronizationContext SynchronizationContext;
-        public JSAsyncTaskScheduler? AsyncTaskScheduler;
+        // Set by JSSynchronizationContext.UninstallWebWorkerInterop, the realm doesn't take requests anymore.
+        internal volatile bool _isRealmUninstalled;
 
-        public static JSThreadBlockingMode ThreadBlockingMode = JSThreadBlockingMode.PreventSynchronousJSExport;
-        public bool IsPendingSynchronousCall;
+        // Configured by the loader (jsThreadBlockingMode), see SystemInteropJS_InitializeMailboxes.
+        public static readonly JSThreadBlockingMode ThreadBlockingMode = (JSThreadBlockingMode)Interop.Runtime.GetThreadBlockingMode();
 
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
         public bool IsCurrentThread()
         {
-            return ManagedTID == Environment.CurrentManagedThreadId && !IsMainThread;
+            return ManagedTID == Environment.CurrentManagedThreadId;
         }
 
-        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "thread_id")]
-        private static extern ref long GetThreadNativeThreadId(Thread @this);
-
+        // The mailbox of the current managed thread, which receives the calls from JS, see interop_mailbox.c.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static IntPtr GetNativeThreadId()
         {
-            return (int)GetThreadNativeThreadId(Thread.CurrentThread);
+            return Interop.Runtime.GetCurrentMailbox();
         }
 
-        public JSProxyContext(bool isMainThread, JSSynchronizationContext synchronizationContext)
+        public JSProxyContext(bool isMainThread, JSSynchronizationContext synchronizationContext, nint jsMailbox)
         {
             SynchronizationContext = synchronizationContext;
-            NativeTID = JSNativeTID = GetNativeThreadId();
+            NativeTID = GetNativeThreadId();
+            JSNativeTID = jsMailbox;
             ManagedTID = Environment.CurrentManagedThreadId;
             IsMainThread = isMainThread;
             ContextHandle = (nint)GCHandle.Alloc(this, GCHandleType.Normal);
@@ -164,7 +164,7 @@ namespace System.Runtime.InteropServices.JavaScript
         }
 
         // we are at the end of marshaling of the JSImport parameters
-        public static JSProxyContext SealJSImportCapturing()
+        public static JSProxyContext SealJSImportCapturing(bool isNetworking)
         {
             if (_CapturingState != JSImportOperationState.JSImportParams)
             {
@@ -179,22 +179,18 @@ namespace System.Runtime.InteropServices.JavaScript
                 return capturedOperationContext;
             }
             // it could happen that we are in operation, in which we didn't capture target thread/context
-            var executionContext = ExecutionContext;
-            if (executionContext != null)
-            {
-                // we could will call JS on the task's AsyncLocal context, if it has the JS interop installed
-                return executionContext;
-            }
+            // we could will call JS on the task's AsyncLocal context or on the current thread, if it has the JS interop installed
+            var context = ExecutionContext ?? CurrentThreadContext;
 
-            var currentThreadContext = CurrentThreadContext;
-            if (currentThreadContext != null)
+            // HTTP and WebSocket of a JSWebWorker stay in its realm, all other start in the networking realm, not on the UI thread.
+            // Their JS objects then carry the affinity of the realm for the following calls.
+            if (isNetworking && (context == null || context.IsMainThread))
             {
-                // we could will call JS on the current thread (or child task), if it has the JS interop installed
-                return currentThreadContext;
+                return JSSynchronizationContext.NetworkingContext;
             }
 
             // otherwise we will call JS on the main thread, which always has JS interop
-            return MainThreadContext;
+            return context ?? MainThreadContext;
         }
 
         // this is called only during marshaling (in) parameters of JSImport, which have existing ProxyContext (thread affinity)
@@ -280,11 +276,8 @@ namespace System.Runtime.InteropServices.JavaScript
         public static JSProxyContext AssertIsInteropThread()
         {
 #if FEATURE_WASM_MANAGED_THREADS
-            var ctx = CurrentThreadContext;
-            if (ctx == null)
-            {
-                throw new InvalidOperationException($"Please use dedicated worker for working with JavaScript interop, ManagedThreadId:{Environment.CurrentManagedThreadId}. See https://aka.ms/dotnet-JS-interop-threads");
-            }
+            // Threads without their own JS realm use the main thread's realm.
+            var ctx = CurrentThreadContext ?? MainThreadContext;
             if (ctx._isDisposed)
             {
                 ObjectDisposedException.ThrowIf(ctx._isDisposed, ctx);
@@ -585,23 +578,23 @@ namespace System.Runtime.InteropServices.JavaScript
                 {
                     Environment.FailFast($"ReleaseCSOwnedObject expected to find registration for JSHandle: {jsHandle}, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
                 }
+#if FEATURE_WASM_MANAGED_THREADS
+                // The realm disposes its proxies when it is uninstalled.
+                if (!skipJS && !ctx._isRealmUninstalled)
+#else
                 if (!skipJS)
+#endif
                 {
 #if FEATURE_WASM_MANAGED_THREADS
-                    if (ctx.IsCurrentThread())
+                    // A JSHandle stays alive in JS until all handoffs counted by its proxies are released.
+                    // A JSVHandle is reused right after FreeJSVHandle below, so JS must release it first.
+                    if (jsHandle > 0)
                     {
-                        Interop.Runtime.ReleaseCSOwnedObject(jsHandle);
+                        Interop.Runtime.PostToRealm(ctx.JSNativeTID, Interop.Runtime.OpReleaseCSOwnedObject, jsHandle, jso.Handoffs);
                     }
                     else
                     {
-                        if (IsJSVHandle(jsHandle))
-                        {
-                            Environment.FailFast($"TODO implement blocking ReleaseCSOwnedObjectSend to make sure the order of FreeJSVHandle is correct, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
-                        }
-
-                        // this is async message, we need to call this as the last thing
-                        // the same jsHandle would not be re-used until JS side considers it free
-                        Interop.Runtime.ReleaseCSOwnedObjectPost(ctx.JSNativeTID, jsHandle);
+                        Interop.Runtime.DispatchToRealm(ctx.JSNativeTID, Interop.Runtime.OpReleaseCSOwnedObject, jsHandle, jso.Handoffs);
                     }
 #else
                     // A JSHandle stays alive in JS until all handoffs counted by its proxies are released,
@@ -629,7 +622,8 @@ namespace System.Runtime.InteropServices.JavaScript
                 if (!_isDisposed)
                 {
 #if FEATURE_WASM_MANAGED_THREADS
-                    if (!IsCurrentThread())
+                    // The finalizer runs on another thread, after the JS realm is gone.
+                    if (disposing && !IsCurrentThread())
                     {
                         Environment.FailFast($"JSProxyContext must be disposed on the thread which owns it, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
                     }
@@ -645,7 +639,6 @@ namespace System.Runtime.InteropServices.JavaScript
                     }
 
 #if FEATURE_WASM_MANAGED_THREADS
-                    Interop.Runtime.UninstallWebWorkerInterop();
                     ((GCHandle)ContextHandle).Free();
 #endif
 

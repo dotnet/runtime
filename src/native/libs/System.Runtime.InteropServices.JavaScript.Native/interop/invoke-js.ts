@@ -41,6 +41,23 @@ export function invokeJSImportST(functionHandle: JSFnHandle, args: JSMarshalerAr
     boundFn(args);
 }
 
+// With threads, each realm binds the JSImport on first use; the function handle is the same in every realm.
+export function invokeJSImportBySignature(signature: JSFunctionSignature, args: JSMarshalerArguments): void {
+    assertRuntimeRunning();
+    signature = fixupPointer(signature, 0);
+    args = fixupPointer(args, 0);
+    let boundFn = jsImportWrapperByFnHandle[getSignatureHandle(signature)];
+    if (!boundFn) {
+        try {
+            boundFn = bindJsImport(signature) as WrappedJSFunction;
+        } catch (ex: any) {
+            marshalExceptionToCs(<any>args, ex);
+            return;
+        }
+    }
+    boundFn(args);
+}
+
 function bindJsImport(signature: JSFunctionSignature): Function {
     assertJsInterop();
     const mark = startMeasure();

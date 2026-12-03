@@ -13,9 +13,9 @@
     <TargetPlatformIdentifier>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</TargetPlatformIdentifier>
     <GeneratePlatformNotSupportedAssemblyMessage Condition="'$(TargetPlatformIdentifier)' != 'browser'">SR.SystemRuntimeInteropServicesJavaScript_PlatformNotSupported</GeneratePlatformNotSupportedAssemblyMessage>
     <WasmEnableJsInteropByValue Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(WasmEnableJsInteropByValue)' == ''">true</WasmEnableJsInteropByValue>
-    <_EnableWasmThreadedJsInterop Condition="'$(RuntimeFlavor)' == 'Mono' and '$(WasmEnableThreads)' == 'true'">true</_EnableWasmThreadedJsInterop>
+    <_EnableWasmThreadedJsInterop Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(WasmEnableThreads)' == 'true'">true</_EnableWasmThreadedJsInterop>
     <DefineConstants Condition="'$(_EnableWasmThreadedJsInterop)' == 'true'">$(DefineConstants);FEATURE_WASM_MANAGED_THREADS</DefineConstants>
-    <!-- CoreCLR threads keep the single UI realm model; any managed thread can use it, so guard the handle tables. -->
+    <!-- Any managed thread can use the main thread's JS realm, so guard the handle tables. -->
     <DefineConstants Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(WasmEnableThreads)' == 'true'">$(DefineConstants);FEATURE_WASM_JS_INTEROP_LOCKS</DefineConstants>
     <DefineConstants Condition="'$(WasmEnableJsInteropByValue)' == 'true'">$(DefineConstants);ENABLE_JS_INTEROP_BY_VALUE</DefineConstants>
     <DefineConstants>$(DefineConstants);CORECLR</DefineConstants>
@@ -71,14 +71,9 @@
     <Compile Include="System\Runtime\InteropServices\JavaScript\Marshaling\JSMarshalerArgument.Exception.cs" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(_EnableWasmThreadedJsInterop)' != 'true' and '$(WasmEnableThreads)' == 'true'">
-    <Compile Include="System\Runtime\InteropServices\JavaScript\JSMainThreadSynchronizationContext.cs" />
-  </ItemGroup>
-
   <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'browser' and '$(_EnableWasmThreadedJsInterop)' == 'true'">
     <Compile Include="System\Runtime\InteropServices\JavaScript\JSWebWorker.cs" />
     <Compile Include="System\Runtime\InteropServices\JavaScript\JSSynchronizationContext.cs" />
-    <Compile Include="System\Runtime\InteropServices\JavaScript\JSAsyncTaskScheduler.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(_EnableWasmThreadedJsInterop)' == 'true'">
     <ApiCompatSuppressionFile Include="CompatibilitySuppressions.xml;CompatibilitySuppressions.WasmThreads.xml" />

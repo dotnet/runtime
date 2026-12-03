@@ -22,6 +22,11 @@ extern "C" {
     void SystemInteropJS_InvokeJSImportST (int32_t, void *) { _ASSERTE(!"Should not be reached"); }
     void SystemInteropJS_ReleaseCSOwnedObject (void *, int32_t) { _ASSERTE(!"Should not be reached"); }
     void SystemInteropJS_ResolveOrRejectPromise (void *) { _ASSERTE(!"Should not be reached"); }
-    void SystemInteropJS_ScheduleMainThreadPump () { _ASSERTE(!"Should not be reached"); }
+    void * SystemInteropJS_CreateRealm (void *) { _ASSERTE(!"Should not be reached"); return nullptr; }
+    int32_t SystemInteropJS_DispatchToRealm (void *, int32_t, void *, void *) { _ASSERTE(!"Should not be reached"); return 0; }
+    void * SystemInteropJS_GetCurrentMailbox () { _ASSERTE(!"Should not be reached"); return nullptr; }
+    void * SystemInteropJS_GetUIMailbox () { _ASSERTE(!"Should not be reached"); return nullptr; }
+    void SystemInteropJS_PostToRealm (void *, int32_t, void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_RunDispatcher () { _ASSERTE(!"Should not be reached"); }
     int32_t SystemInteropJS_GetThreadBlockingMode () { _ASSERTE(!"Should not be reached"); return 0; }
 }

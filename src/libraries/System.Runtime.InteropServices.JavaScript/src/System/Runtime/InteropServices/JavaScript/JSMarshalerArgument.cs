@@ -166,16 +166,13 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !FEATURE_WASM_MANAGED_THREADS
             return JSProxyContext.MainThreadContext;
 #else
-            var currentThreadContext = JSProxyContext.CurrentThreadContext;
-            if (currentThreadContext == null)
+            // The JS realm sets the context of the stack frame. A realm runs nested JSExports on the thread
+            // which is waiting for it, which is not necessarily the thread which owns the context.
+            if (slot.ContextHandle == IntPtr.Zero)
             {
-                Environment.FailFast($"Must be called on same thread with JS interop, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
+                Environment.FailFast($"ContextHandle not set, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
             }
-            if (slot.ContextHandle != currentThreadContext.ContextHandle)
-            {
-                Environment.FailFast($"Must be called on same thread which created the stack frame, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
-            }
-            return currentThreadContext;
+            return (JSProxyContext)((GCHandle)slot.ContextHandle).Target!;
 #endif
         }
     }

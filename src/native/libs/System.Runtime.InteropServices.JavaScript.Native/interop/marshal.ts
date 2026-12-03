@@ -301,12 +301,12 @@ export function getArgJsHandle(arg: JSMarshalerArgument): JSHandle {
     return <any>dotnetApi.getHeapI32(<any>arg + JSMarshalerArgumentOffsets.JSHandle);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// With threads, tells managed code which JSProxyContext owns the proxies of this realm; see JSMarshalerArgument.ToManagedContext.
 export function setArgProxyContext(arg: JSMarshalerArgument): void {
-    /*TODO-WASM threads only
-    dotnetAssert.check(arg, "Null arg");
-    dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.ContextHandle, <any>jsInteropState.proxyGCHandle);
-    */
+    if (jsInteropState.proxyGCHandle !== undefined) {
+        dotnetAssert.fastCheck(arg, () => "Null arg");
+        dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.ContextHandle, <any>jsInteropState.proxyGCHandle);
+    }
 }
 
 export function setJsHandle(arg: JSMarshalerArgument, jsHandle: JSHandle): void {

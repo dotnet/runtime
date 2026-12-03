@@ -62,6 +62,10 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
     }
 
     function setupEmscripten() {
+        // a JSWebWorker realm initializes the modules on a pthread, after Emscripten processed these hooks
+        if (_ems_.DOTNET.wasmEnableThreads && _ems_.ENVIRONMENT_IS_PTHREAD) {
+            return;
+        }
         _ems_.Module.preInit = [() => {
             if (_ems_.dotnetApi.getConfig) {
                 const virtualWorkingDirectory = _ems_.dotnetApi.getConfig().virtualWorkingDirectory;

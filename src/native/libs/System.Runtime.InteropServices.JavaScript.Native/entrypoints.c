@@ -18,8 +18,13 @@ EXTERN_C void SystemInteropJS_CancelPromise (int32_t taskHolderGCHandle);
 EXTERN_C void SystemInteropJS_InvokeJSFunction (int32_t functionJSSHandle, void *args);
 #ifdef __EMSCRIPTEN_PTHREADS__
 // implemented in interop_mailbox.c
-EXTERN_C void SystemInteropJS_ScheduleMainThreadPump (void);
 EXTERN_C int32_t SystemInteropJS_GetThreadBlockingMode (void);
+EXTERN_C int32_t SystemInteropJS_DispatchToRealm (int32_t mailbox, int32_t op, int32_t arg0, int32_t arg1);
+EXTERN_C void SystemInteropJS_PostToRealm (int32_t mailbox, int32_t op, int32_t arg0, int32_t arg1);
+EXTERN_C int32_t SystemInteropJS_GetUIMailbox (void);
+EXTERN_C int32_t SystemInteropJS_GetCurrentMailbox (void);
+EXTERN_C int32_t SystemInteropJS_CreateRealm (int32_t managedMailbox);
+EXTERN_C void SystemInteropJS_RunDispatcher (void);
 #endif
 
 static const Entry s_browserNative[] =
@@ -31,8 +36,13 @@ static const Entry s_browserNative[] =
     DllImportEntry(SystemInteropJS_CancelPromise)
     DllImportEntry(SystemInteropJS_InvokeJSFunction)
 #ifdef __EMSCRIPTEN_PTHREADS__
-    DllImportEntry(SystemInteropJS_ScheduleMainThreadPump)
     DllImportEntry(SystemInteropJS_GetThreadBlockingMode)
+    DllImportEntry(SystemInteropJS_DispatchToRealm)
+    DllImportEntry(SystemInteropJS_PostToRealm)
+    DllImportEntry(SystemInteropJS_GetUIMailbox)
+    DllImportEntry(SystemInteropJS_GetCurrentMailbox)
+    DllImportEntry(SystemInteropJS_CreateRealm)
+    DllImportEntry(SystemInteropJS_RunDispatcher)
 #endif
 };
 

@@ -56,14 +56,13 @@ namespace direct_pinvoke {
     int32_t GlobalizationNative_StartsWith (void *, void *, int32_t, void *, int32_t, int32_t, void *) __asm__("GlobalizationNative_StartsWith");
     int32_t GlobalizationNative_ToAscii (uint32_t, void *, int32_t, void *, int32_t) __asm__("GlobalizationNative_ToAscii");
     int32_t GlobalizationNative_ToUnicode (uint32_t, void *, int32_t, void *, int32_t) __asm__("GlobalizationNative_ToUnicode");
-    void * SystemInteropJS_BindJSImportST (void *) __asm__("SystemInteropJS_BindJSImportST");
-    void SystemInteropJS_CancelPromise (void *) __asm__("SystemInteropJS_CancelPromise");
+    void * SystemInteropJS_CreateRealm (void *) __asm__("SystemInteropJS_CreateRealm");
+    int32_t SystemInteropJS_DispatchToRealm (void *, int32_t, void *, void *) __asm__("SystemInteropJS_DispatchToRealm");
+    void * SystemInteropJS_GetCurrentMailbox () __asm__("SystemInteropJS_GetCurrentMailbox");
     int32_t SystemInteropJS_GetThreadBlockingMode () __asm__("SystemInteropJS_GetThreadBlockingMode");
-    void SystemInteropJS_InvokeJSFunction (void *, void *) __asm__("SystemInteropJS_InvokeJSFunction");
-    void SystemInteropJS_InvokeJSImportST (int32_t, void *) __asm__("SystemInteropJS_InvokeJSImportST");
-    void SystemInteropJS_ReleaseCSOwnedObject (void *, int32_t) __asm__("SystemInteropJS_ReleaseCSOwnedObject");
-    void SystemInteropJS_ResolveOrRejectPromise (void *) __asm__("SystemInteropJS_ResolveOrRejectPromise");
-    void SystemInteropJS_ScheduleMainThreadPump () __asm__("SystemInteropJS_ScheduleMainThreadPump");
+    void * SystemInteropJS_GetUIMailbox () __asm__("SystemInteropJS_GetUIMailbox");
+    void SystemInteropJS_PostToRealm (void *, int32_t, void *, void *) __asm__("SystemInteropJS_PostToRealm");
+    void SystemInteropJS_RunDispatcher () __asm__("SystemInteropJS_RunDispatcher");
     void * SystemJS_GetLocaleInfo (void *, int32_t, void *, int32_t, void *, int32_t, void *) __asm__("SystemJS_GetLocaleInfo");
     int32_t SystemNative_Access (void *, int32_t) __asm__("SystemNative_Access");
     void * SystemNative_AlignedAlloc (void *, void *) __asm__("SystemNative_AlignedAlloc");
@@ -316,14 +315,13 @@ static const Entry s_libSystem_Native_Browser [] = {
 };
 
 static const Entry s_libSystem_Runtime_InteropServices_JavaScript_Native [] = {
-    { "SystemInteropJS_BindJSImportST", (void*)&direct_pinvoke::SystemInteropJS_BindJSImportST }, // System.Runtime.InteropServices.JavaScript
-    { "SystemInteropJS_CancelPromise", (void*)&direct_pinvoke::SystemInteropJS_CancelPromise }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_CreateRealm", (void*)&direct_pinvoke::SystemInteropJS_CreateRealm }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_DispatchToRealm", (void*)&direct_pinvoke::SystemInteropJS_DispatchToRealm }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_GetCurrentMailbox", (void*)&direct_pinvoke::SystemInteropJS_GetCurrentMailbox }, // System.Runtime.InteropServices.JavaScript
     { "SystemInteropJS_GetThreadBlockingMode", (void*)&direct_pinvoke::SystemInteropJS_GetThreadBlockingMode }, // System.Runtime.InteropServices.JavaScript
-    { "SystemInteropJS_InvokeJSFunction", (void*)&direct_pinvoke::SystemInteropJS_InvokeJSFunction }, // System.Runtime.InteropServices.JavaScript
-    { "SystemInteropJS_InvokeJSImportST", (void*)&direct_pinvoke::SystemInteropJS_InvokeJSImportST }, // System.Runtime.InteropServices.JavaScript
-    { "SystemInteropJS_ReleaseCSOwnedObject", (void*)&direct_pinvoke::SystemInteropJS_ReleaseCSOwnedObject }, // System.Runtime.InteropServices.JavaScript
-    { "SystemInteropJS_ResolveOrRejectPromise", (void*)&direct_pinvoke::SystemInteropJS_ResolveOrRejectPromise }, // System.Runtime.InteropServices.JavaScript
-    { "SystemInteropJS_ScheduleMainThreadPump", (void*)&direct_pinvoke::SystemInteropJS_ScheduleMainThreadPump }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_GetUIMailbox", (void*)&direct_pinvoke::SystemInteropJS_GetUIMailbox }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_PostToRealm", (void*)&direct_pinvoke::SystemInteropJS_PostToRealm }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_RunDispatcher", (void*)&direct_pinvoke::SystemInteropJS_RunDispatcher }, // System.Runtime.InteropServices.JavaScript
 };
 
 typedef struct PInvokeTable {
@@ -337,7 +335,7 @@ static PInvokeTable s_PInvokeTables[] = {
     {"libSystem.IO.Compression.Native", s_libSystem_IO_Compression_Native, 9},
     {"libSystem.Native", s_libSystem_Native, 96},
     {"libSystem.Native.Browser", s_libSystem_Native_Browser, 1},
-    {"libSystem.Runtime.InteropServices.JavaScript.Native", s_libSystem_Runtime_InteropServices_JavaScript_Native, 8}
+    {"libSystem.Runtime.InteropServices.JavaScript.Native", s_libSystem_Runtime_InteropServices_JavaScript_Native, 7}
 };
 const size_t s_PInvokeTablesCount = sizeof(s_PInvokeTables) / sizeof(s_PInvokeTables[0]);
 

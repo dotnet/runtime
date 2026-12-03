@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import type { InternalExchange, InteropJavaScriptExports, InteropJavaScriptExportsTable, JSFnHandle, JSFunctionSignature, JSMarshalerArguments, VoidPtr } from "../interop/types";
-import type { GCHandle, JSHandle, CSFnHandle } from "../types";
+import type { GCHandle, JSHandle, CSFnHandle, CharPtr } from "../types";
 import { InternalExchangeIndex } from "../types";
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
@@ -65,6 +65,47 @@ export function SystemInteropJS_InvokeJSFunction(functionJSSHandle: JSHandle, ar
     _ems_.dotnetRuntimeExports.invokeJSFunction(functionJSSHandle, args);
 }
 
+// Runs on a new JSWebWorker realm pthread, see SystemInteropJS_CreateRealm in interop_mailbox.c.
+// The worker has the Emscripten closure but no loader, so the JS modules are initialized here
+// with a minimal internals table, the first time the worker hosts a realm.
+export function SystemInteropJS_StartRealm(realm: number, managed: number, completion: number, threadBlockingMode: number, runtimeUrlPtr: number): void {
+    const start = async () => {
+        let internals = _ems_.DOTNET_INTEROP.realmInternals;
+        if (!internals) {
+            internals = [
+                {
+                    Module: _ems_.Module,
+                    runtimeBuildInfo: { gitHash: _ems_.DOTNET.gitHash, wasmEnableThreads: true },
+                    INTERNAL: {},
+                    getConfig: () => ({}),
+                } as any,
+                [], {} as any,
+                undefined as any, undefined as any, undefined as any, undefined as any, undefined as any, undefined as any, undefined as any,
+            ];
+            _ems_.DOTNET.dotnetInitializeModule(internals);
+            const browserUtils: any = {};
+            _ems_.libBrowserUtilsFn(browserUtils);
+            browserUtils.dotnetInitializeModule(internals);
+            _ems_.DOTNET_INTEROP.dotnetInitializeModule(internals);
+
+            // the URL is ASCII, it was percent-encoded by the browser
+            let runtimeUrl = "";
+            for (let i = runtimeUrlPtr; _ems_.HEAPU8[i] !== 0; i++) {
+                runtimeUrl += String.fromCharCode(_ems_.HEAPU8[i]);
+            }
+            const runtimeModule = await import(/*! webpackIgnore: true */runtimeUrl);
+            runtimeModule.dotnetInitializeRealm(internals);
+            _ems_.DOTNET_INTEROP.realmInternals = internals;
+        }
+        await _ems_.dotnetRuntimeExports.startRealmMailbox(realm, managed, completion, threadBlockingMode);
+    };
+    start().catch((error) => {
+        // The managed thread keeps waiting for the realm and reports the stall.
+        // eslint-disable-next-line no-console
+        console.error("DOTNET: Failed to start the JSWebWorker realm", error);
+    });
+}
+
 
 export const gitHash = GitHash;
 export function dotnetInitializeModule(internals: InternalExchange): void {
@@ -83,9 +124,10 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args),
         SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_BindAssemblyExports(args),
         SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => _ems_._SystemInteropJS_CallJSExport(methodHandle, args),
-        SystemInteropJS_InitializeMailboxes: (mailboxes: VoidPtr, threadBlockingMode: number) => _ems_._SystemInteropJS_InitializeMailboxes(mailboxes, threadBlockingMode),
+        SystemInteropJS_InitializeMailboxes: (mailboxes: VoidPtr, threadBlockingMode: number, runtimeUrl: CharPtr) => _ems_._SystemInteropJS_InitializeMailboxes(mailboxes, threadBlockingMode, runtimeUrl),
         emscripten_main_thread_process_queued_calls: () => _ems_._emscripten_main_thread_process_queued_calls(),
         reservePthreadWorkers,
+        SystemInteropJS_ExitRealm: () => _ems_._SystemInteropJS_ExitRealm(),
     });
     function interopJavaScriptExportsToTable(map: InteropJavaScriptExports): InteropJavaScriptExportsTable {
         // keep in sync with interopJavaScriptExportsFromTable()
@@ -99,6 +141,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.SystemInteropJS_InitializeMailboxes,
             map.emscripten_main_thread_process_queued_calls,
             map.reservePthreadWorkers,
+            map.SystemInteropJS_ExitRealm,
         ];
     }
     // Chrome starts a new worker only after the UI returns to its event loop, but the UI spins while it waits

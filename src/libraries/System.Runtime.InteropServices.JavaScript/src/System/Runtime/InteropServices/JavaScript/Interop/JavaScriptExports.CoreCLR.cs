@@ -279,12 +279,12 @@ namespace System.Runtime.InteropServices.JavaScript
 
 #if FEATURE_WASM_JS_INTEROP_LOCKS
         [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_InstallMainSynchronizationContext")]
-        // called by the host on the main managed thread before Main
+        // called by the host on the main managed thread, after the runtime is initialized
         public static void InstallMainSynchronizationContext()
         {
             try
             {
-                JSMainThreadSynchronizationContext.Install();
+                JSSynchronizationContext.InstallWebWorkerInterop(true, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -293,11 +293,11 @@ namespace System.Runtime.InteropServices.JavaScript
         }
 
         [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_PumpMainSynchronizationContext")]
-        // called by the message loop of the main managed thread, see SystemInteropJS_ScheduleMainThreadPump
-        public static void PumpMainSynchronizationContext()
+        // called by the message loop of a managed thread with JS interop, the main thread or a JSWebWorker, see JSSynchronizationContext.SchedulePump
+        public static void PumpSynchronizationContext()
         {
             // like the thread pool, an unhandled exception in a posted callback terminates the process
-            JSMainThreadSynchronizationContext.Pump();
+            JSProxyContext.CurrentThreadContext?.SynchronizationContext.Pump();
         }
 #endif
     }

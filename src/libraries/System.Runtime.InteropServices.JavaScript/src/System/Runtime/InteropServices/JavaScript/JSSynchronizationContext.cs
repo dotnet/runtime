@@ -3,69 +3,135 @@
 
 #if FEATURE_WASM_MANAGED_THREADS
 
+using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
-using System.Threading.Channels;
-using System.Runtime.CompilerServices;
-using WorkItemQueueType = System.Threading.Channels.Channel<System.Runtime.InteropServices.JavaScript.JSSynchronizationContext.WorkItem>;
 
 namespace System.Runtime.InteropServices.JavaScript
 {
     /// <summary>
-    /// Provides a thread-safe default SynchronizationContext for the browser that will automatically
-    ///  route callbacks to the original browser thread where they can interact with the DOM and other
-    ///  thread-affinity-having APIs like WebSockets, fetch, WebGL, etc.
-    /// Callbacks are processed during event loop turns via the runtime's background job system.
-    /// See also https://github.com/dotnet/runtime/blob/main/src/mono/wasm/threads.md#JS-interop-on-dedicated-threads
+    /// The SynchronizationContext of a managed thread with JS interop: the main managed thread, paired with the UI thread,
+    /// or a JSWebWorker thread, paired with its own JS realm pthread. Callbacks run in the message loop of the managed thread,
+    /// which also runs JSExports and other calls from its JS realm, see interop_mailbox.c.
     /// </summary>
     internal sealed class JSSynchronizationContext : SynchronizationContext
     {
         internal readonly JSProxyContext ProxyContext;
-        private readonly Action _ScheduleJSPump;// don't allocate Action on each call to UnsafeOnCompleted
-        private readonly WorkItemQueueType Queue;
 
-        internal SynchronizationContext? previousSynchronizationContext;
-        internal bool _isDisposed;
-        internal bool _isCancellationRequested;
-        internal bool _isRunning;
+        // Guards the queue and the lifetime of the thread's mailbox: nothing is posted to it after Dispose.
+        private readonly object _lock = new();
+        private readonly Queue<WorkItem> _queue = new();
+        private bool _pumpScheduled;
         private CancellationTokenRegistration _cancellationTokenRegistration;
 
-        internal struct WorkItem
+        internal SynchronizationContext? previousSynchronizationContext;
+        internal volatile bool _isDisposed;
+        internal volatile bool _isCancellationRequested;
+
+        private readonly struct WorkItem
         {
             public readonly SendOrPostCallback Callback;
-            public readonly object? Data;
+            public readonly object? State;
             public readonly ManualResetEventSlim? Signal;
 
-            public WorkItem(SendOrPostCallback callback, object? data, ManualResetEventSlim? signal)
+            public WorkItem(SendOrPostCallback callback, object? state, ManualResetEventSlim? signal)
             {
                 Callback = callback;
-                Data = data;
+                State = state;
                 Signal = signal;
             }
         }
 
-        // this need to be called from JSWebWorker or UI thread
-        public static unsafe JSSynchronizationContext InstallWebWorkerInterop(bool isMainThread, CancellationToken cancellationToken)
+        private static readonly object s_networkingLock = new();
+        private static JSProxyContext? s_networkingContext;
+
+        // The context of the HTTP and WebSocket calls from threads without own JS realm, see JSProxyContext.SealJSImportCapturing.
+        // Its thread only runs the message loop, so that fetch and sockets don't wait for the UI thread.
+        internal static JSProxyContext NetworkingContext => Volatile.Read(ref s_networkingContext) ?? StartNetworkingContext();
+
+        private static JSProxyContext StartNetworkingContext()
         {
-            var ctx = new JSSynchronizationContext(isMainThread, cancellationToken);
-            ctx.previousSynchronizationContext = SynchronizationContext.Current;
-            SynchronizationContext.SetSynchronizationContext(ctx);
+            lock (s_networkingLock)
+            {
+                if (s_networkingContext is JSProxyContext existing)
+                {
+                    return existing;
+                }
+
+                JSProxyContext? started = null;
+                Exception? error = null;
+                // not disposed, the thread could still be in Set() when Wait() returns
+                var ready = new ManualResetEventSlim(false);
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        started = InstallWebWorkerInterop(false, CancellationToken.None).ProxyContext;
+                        // no user code runs on this thread
+                        Thread.ThrowOnBlockingWaitOnJSInteropThread = false;
+                        Thread.WarnOnBlockingWaitOnJSInteropThread = false;
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex;
+                    }
+                    finally
+                    {
+                        ready.Set();
+                    }
+                    if (error == null)
+                    {
+                        Interop.Runtime.RunDispatcher();
+                    }
+                });
+                thread.IsBackground = true;
+                thread.Name = ".NET JS Networking";
+                thread.Start();
+                ready.Wait();
+                if (error != null)
+                {
+                    ExceptionDispatchInfo.Throw(error);
+                }
+                Volatile.Write(ref s_networkingContext, started);
+                return started!;
+            }
+        }
+
+        private JSSynchronizationContext(bool isMainThread, nint jsMailbox)
+        {
+            ProxyContext = new JSProxyContext(isMainThread, this, jsMailbox);
+        }
+
+        // Called on the main managed thread before any JSExport, or on a new JSWebWorker thread.
+        public static JSSynchronizationContext InstallWebWorkerInterop(bool isMainThread, CancellationToken cancellationToken)
+        {
+            nint jsMailbox = isMainThread
+                ? Interop.Runtime.GetUIMailbox()
+                : Interop.Runtime.CreateRealm(Interop.Runtime.GetCurrentMailbox());
+            if (jsMailbox == 0)
+            {
+                throw new InvalidOperationException("Failed to start the JS realm of the JSWebWorker.");
+            }
+
+            var ctx = new JSSynchronizationContext(isMainThread, jsMailbox);
+            ctx.previousSynchronizationContext = Current;
+            SetSynchronizationContext(ctx);
 
             if (!isMainThread)
             {
-                if (JSProxyContext.ThreadBlockingMode == JSHostImplementation.JSThreadBlockingMode.ThrowWhenBlockingWait)
+                switch (JSProxyContext.ThreadBlockingMode)
                 {
-                    Thread.ThrowOnBlockingWaitOnJSInteropThread = true;
-                }
-                else if (JSProxyContext.ThreadBlockingMode == JSHostImplementation.JSThreadBlockingMode.WarnWhenBlockingWait
-                    || JSProxyContext.ThreadBlockingMode == JSHostImplementation.JSThreadBlockingMode.PreventSynchronousJSExport
-                    )
-                {
-                    Thread.WarnOnBlockingWaitOnJSInteropThread = true;
+                    case JSHostImplementation.JSThreadBlockingMode.ThrowWhenBlockingWait:
+                        Thread.ThrowOnBlockingWaitOnJSInteropThread = true;
+                        break;
+                    case JSHostImplementation.JSThreadBlockingMode.WarnWhenBlockingWait:
+                    case JSHostImplementation.JSThreadBlockingMode.PreventSynchronousJSExport:
+                        Thread.WarnOnBlockingWaitOnJSInteropThread = true;
+                        break;
                 }
             }
 
             var proxyContext = ctx.ProxyContext;
-            proxyContext.AsyncTaskScheduler = new JSAsyncTaskScheduler(ctx);
             JSProxyContext.CurrentThreadContext = proxyContext;
             JSProxyContext.ExecutionContext = proxyContext;
             if (isMainThread)
@@ -73,249 +139,210 @@ namespace System.Runtime.InteropServices.JavaScript
                 JSProxyContext.MainThreadContext = proxyContext;
             }
 
-            ctx.AwaitNewData();
+            // The realm stamps this context on the calls into managed code. A new realm handles it after its startup.
+            Interop.Runtime.DispatchToRealm(jsMailbox, Interop.Runtime.OpInstallRealm, proxyContext.ContextHandle, 0);
 
-            Interop.Runtime.InstallWebWorkerInterop(proxyContext.ContextHandle,
-                (delegate* unmanaged[Cdecl]<JSMarshalerArgument*, void>)&JavaScriptExports.BeforeSyncJSExport,
-                (delegate* unmanaged[Cdecl]<JSMarshalerArgument*, void>)&JavaScriptExports.AfterSyncJSExport,
-                (delegate* unmanaged[Cdecl]<void>)&PumpHandler);
-
+            if (cancellationToken.CanBeCanceled)
+            {
+                ctx._cancellationTokenRegistration = cancellationToken.Register(static o => ((JSSynchronizationContext)o!).OnCancellationRequested(), ctx);
+            }
             return ctx;
         }
 
-        // this need to be called from JSWebWorker thread
+        // Called on the JSWebWorker thread. Stops the JS realm, then the message loop of this thread, see JSWebWorker.
         internal void UninstallWebWorkerInterop()
         {
-            if (_isDisposed)
+            var proxyContext = ProxyContext;
+            if (_isDisposed || proxyContext.IsMainThread)
             {
                 return;
             }
-            if (!_isRunning)
+            if (!proxyContext.IsCurrentThread())
             {
-                return;
+                Environment.FailFast($"UninstallWebWorkerInterop must be called on the JSWebWorker thread, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
+            }
+            if (Current == this)
+            {
+                SetSynchronizationContext(previousSynchronizationContext);
             }
 
-            var jsProxyContext = JSProxyContext.AssertIsInteropThread();
-            if (jsProxyContext != ProxyContext)
+            lock (proxyContext)
             {
-                Environment.FailFast($"UninstallWebWorkerInterop failed, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
+                // From now on, releasing a proxy doesn't call the realm, which disposes all its proxies.
+                proxyContext._isRealmUninstalled = true;
             }
-            if (SynchronizationContext.Current == this)
-            {
-                SynchronizationContext.SetSynchronizationContext(this.previousSynchronizationContext);
-            }
+            // The realm may still call this thread, with the context handle which is valid until Dispose below.
+            Interop.Runtime.DispatchToRealm(proxyContext.JSNativeTID, Interop.Runtime.OpUninstallRealm, 0, 0);
 
-            // this will runtimeKeepalivePop()
-            // and later maybeExit() -> __emscripten_thread_exit()
-            // this will also call JSSynchronizationContext.Dispose() on this instance
-            jsProxyContext.Dispose();
+            // also disposes this instance
+            proxyContext.Dispose();
 
             JSProxyContext.CurrentThreadContext = null;
             JSProxyContext.ExecutionContext = null;
-            _isRunning = false;
+            Thread.ThrowOnBlockingWaitOnJSInteropThread = false;
+            Thread.WarnOnBlockingWaitOnJSInteropThread = false;
+
+            Interop.Runtime.PostToRealm(proxyContext.NativeTID, Interop.Runtime.OpStopDispatcher, 0, 0);
         }
 
-        public JSSynchronizationContext(bool isMainThread, CancellationToken cancellationToken)
-        {
-            ProxyContext = new JSProxyContext(isMainThread, this);
-            Queue = Channel.CreateUnbounded<WorkItem>(new UnboundedChannelOptions { SingleWriter = false, SingleReader = true, AllowSynchronousContinuations = true });
-            _ScheduleJSPump = ScheduleJSPump;
-
-            // receive callback (on any thread) that cancelation is requested
-            _cancellationTokenRegistration = cancellationToken.Register(() =>
-            {
-
-                _isCancellationRequested = true;
-                Queue.Writer.TryComplete();
-
-                while (Queue.Reader.TryRead(out var item))
-                {
-                    // the Post is checking _isCancellationRequested after .Wait()
-                    item.Signal?.Set();
-                }
-            });
-        }
-
-        public override SynchronizationContext CreateCopy()
-        {
-            return this;
-        }
-
-        // this must be called from the worker thread
-        internal void AwaitNewData()
-        {
-            if (_isDisposed)
-            {
-                return;
-            }
-            if (_isCancellationRequested)
-            {
-                UninstallWebWorkerInterop();
-                return;
-            }
-            _isRunning = true;
-
-            var vt = Queue.Reader.WaitToReadAsync();
-            if (_isCancellationRequested)
-            {
-                UninstallWebWorkerInterop();
-                return;
-            }
-
-            if (vt.IsCompleted)
-            {
-                ScheduleJSPump();
-                return;
-            }
-
-            // Once data is added to the queue, vt will be completed on the thread that added the data
-            //  because we created the channel with AllowSynchronousContinuations = true. We want to
-            //  fire a callback that will schedule a background job to pump the queue on the main thread.
-            var awaiter = vt.AsTask().ConfigureAwait(false).GetAwaiter();
-            // UnsafeOnCompleted avoids spending time flowing the execution context (we don't need it.)
-            awaiter.UnsafeOnCompleted(_ScheduleJSPump);
-        }
-
-        private unsafe void ScheduleJSPump()
-        {
-            // While we COULD pump here, we don't want to. We want the pump to happen on the next event loop turn.
-            // Otherwise we could get a chain where a pump generates a new work item and that makes us pump again, forever.
-            ScheduleSynchronizationContext(ProxyContext.NativeTID);
-        }
+        public override SynchronizationContext CreateCopy() => this;
 
         public override void Post(SendOrPostCallback d, object? state)
         {
-            ObjectDisposedException.ThrowIf(_isDisposed, this);
-            if (_isCancellationRequested)
-            {
-                // propagate the cancellation to the caller
-                throw new OperationCanceledException(_cancellationTokenRegistration.Token);
-            }
-
-            var workItem = new WorkItem(d, state, null);
-            if (!Queue.Writer.TryWrite(workItem))
-            {
-                if (_isCancellationRequested)
-                {
-                    // propagate the cancellation to the caller
-                    throw new OperationCanceledException(_cancellationTokenRegistration.Token);
-                }
-                ObjectDisposedException.ThrowIf(_isDisposed, this);
-                Environment.FailFast($"JSSynchronizationContext.Post failed, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
-            }
+            // Unlike Send, callbacks posted after the JSWebWorker was canceled or stopped are dropped, they can't run anymore.
+            // Throwing would crash the process when called by an await continuation, for example after WaitAsync(cancellationToken).
+            TryEnqueue(new WorkItem(d, state, null));
         }
-
-        // This path can only run when threading is enabled
-#pragma warning disable CA1416
 
         public override void Send(SendOrPostCallback d, object? state)
         {
-            ObjectDisposedException.ThrowIf(_isDisposed, this);
-
             if (ProxyContext.IsCurrentThread())
             {
                 d(state);
                 return;
             }
 
+            ThrowIfStopped();
             Thread.AssureBlockingPossible();
 
-            using (var signal = new ManualResetEventSlim(false))
+            ExceptionDispatchInfo? error = null;
+            bool ran = false;
+            using var signal = new ManualResetEventSlim(false);
+            if (TryEnqueue(new WorkItem(s =>
             {
-                var workItem = new WorkItem(d, state, signal);
-                if (!Queue.Writer.TryWrite(workItem))
+                ran = true;
+                try
                 {
-                    if (_isCancellationRequested)
-                    {
-                        // propagate the cancellation to the caller
-                        throw new OperationCanceledException(_cancellationTokenRegistration.Token);
-                    }
-                    ObjectDisposedException.ThrowIf(_isDisposed, this);
-
-                    Environment.FailFast($"JSSynchronizationContext.Send failed, ManagedThreadId: {Environment.CurrentManagedThreadId}. {Environment.NewLine} {Environment.StackTrace}");
+                    d(s);
                 }
-
+                catch (Exception ex)
+                {
+                    error = ExceptionDispatchInfo.Capture(ex);
+                }
+            }, state, signal)))
+            {
                 signal.Wait();
-
+            }
+            error?.Throw();
+            if (!ran)
+            {
+                // the callback was pending when the JSWebWorker was canceled or stopped
                 if (_isCancellationRequested)
                 {
-                    // propagate the cancellation to the caller
-                    throw new OperationCanceledException(_cancellationTokenRegistration.Token);
+                    throw new OperationCanceledException();
                 }
+                ObjectDisposedException.ThrowIf(true, this);
             }
         }
 
-        [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        internal static extern unsafe void ScheduleSynchronizationContext(IntPtr targetTID);
-
-#pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
-        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-#pragma warning restore CS3016
-        // this callback will arrive on the target thread, called from mono_background_exec
-        private static void PumpHandler()
+        private void ThrowIfStopped()
         {
-            var ctx = JSProxyContext.AssertIsInteropThread();
-            ctx.SynchronizationContext.Pump();
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            if (_isCancellationRequested)
+            {
+                throw new OperationCanceledException();
+            }
         }
 
-        private void Pump()
+        private bool TryEnqueue(WorkItem item)
         {
-            if (_isDisposed || _isCancellationRequested)
+            lock (_lock)
             {
-                UninstallWebWorkerInterop();
-                return;
-            }
-            try
-            {
-                if (SynchronizationContext.Current == null)
+                if (_isDisposed || _isCancellationRequested)
                 {
-                    SetSynchronizationContext(this);
+                    return false;
                 }
-                while (Queue.Reader.TryRead(out var item))
-                {
-                    try
-                    {
-                        item.Callback(item.Data);
-                        // While we would ideally have a catch block here and do something to dispatch/forward unhandled
-                        //  exceptions, the standard threadpool (and thus standard synchronizationcontext) have zero
-                        //  error handling, so for consistency with them we do nothing. Don't throw in SyncContext callbacks.
-                    }
-                    finally
-                    {
-                        item.Signal?.Set();
-                    }
-                    if (_isDisposed || _isCancellationRequested)
-                    {
-                        UninstallWebWorkerInterop();
-                        return;
-                    }
-                }
-                // if anything throws unhandled exception, we will abort the program
-                // otherwise, we could schedule another round
-                AwaitNewData();
-            }
-            catch (Exception ex)
-            {
-                Environment.FailFast($"JSSynchronizationContext.Pump: Unexpected failure (ManagedThreadId {Environment.CurrentManagedThreadId}): " + ex);
+                _queue.Enqueue(item);
+                SchedulePump();
+                return true;
             }
         }
 
-
-        internal void Dispose()
+        // One pump request in the mailbox at a time. While we could pump right away on the owner thread,
+        // a pump request lets the other requests in the mailbox run in between, such as calls from the realm.
+        private void SchedulePump()
         {
-            if (!_isDisposed)
+            if (!_pumpScheduled)
             {
+                _pumpScheduled = true;
+                Interop.Runtime.PostToRealm(ProxyContext.NativeTID, Interop.Runtime.OpPumpSyncContext, 0, 0);
+            }
+        }
+
+        // Called on any thread.
+        private void OnCancellationRequested()
+        {
+            lock (_lock)
+            {
+                if (_isDisposed)
+                {
+                    return;
+                }
                 _isCancellationRequested = true;
-                Queue.Writer.TryComplete();
-                while (Queue.Reader.TryRead(out var item))
+                // the pump stops the JSWebWorker
+                SchedulePump();
+            }
+        }
+
+        // Called from the message loop of the owner thread, see JavaScriptExports.PumpSynchronizationContext.
+        internal void Pump()
+        {
+            int count;
+            lock (_lock)
+            {
+                _pumpScheduled = false;
+                count = _queue.Count;
+            }
+            if (Current == null && !_isDisposed)
+            {
+                SetSynchronizationContext(this);
+            }
+            // Items posted meanwhile schedule another pump, so requests queued in the mailbox
+            // are not starved by callbacks which post more callbacks.
+            for (; count > 0 && !_isDisposed && !_isCancellationRequested; count--)
+            {
+                WorkItem item;
+                lock (_lock)
                 {
-                    // the Post is checking _isCancellationRequested after .Wait()
+                    item = _queue.Dequeue();
+                }
+                try
+                {
+                    // Like the thread pool, an unhandled exception in a posted callback terminates the process.
+                    item.Callback(item.State);
+                }
+                finally
+                {
                     item.Signal?.Set();
                 }
-                _isDisposed = true;
-                _cancellationTokenRegistration.Dispose();
-                previousSynchronizationContext = null;
             }
+            if (_isCancellationRequested)
+            {
+                UninstallWebWorkerInterop();
+            }
+        }
+
+        // Called by JSProxyContext.Dispose on the owner thread.
+        internal void Dispose()
+        {
+            WorkItem[] pending;
+            lock (_lock)
+            {
+                if (_isDisposed)
+                {
+                    return;
+                }
+                _isDisposed = true;
+                pending = _queue.ToArray();
+                _queue.Clear();
+            }
+            foreach (var item in pending)
+            {
+                // Send checks the state after the wait
+                item.Signal?.Set();
+            }
+            _cancellationTokenRegistration.Dispose();
+            previousSynchronizationContext = null;
         }
     }
 }

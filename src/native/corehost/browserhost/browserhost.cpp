@@ -230,10 +230,17 @@ static int32_t BrowserHost_HandleMainThreadRequest(int32_t op, int32_t arg0, int
     switch (op)
     {
         case BROWSER_HOST_OP_INITIALIZE:
-            return BrowserHost_InitializeDotnet(arg0, static_cast<const char**>(args[0]), static_cast<const char**>(args[1]));
+        {
+            int result = BrowserHost_InitializeDotnet(arg0, static_cast<const char**>(args[0]), static_cast<const char**>(args[1]));
+            if (result == 0)
+            {
+                // Pairs this thread with the UI realm, before any JSExport. Also apps which never run Main use JS interop.
+                // Async Main and JSExport continuations resume on this thread.
+                SystemInteropJS_InstallMainSynchronizationContext();
+            }
+            return result;
+        }
         case BROWSER_HOST_OP_EXECUTE_ASSEMBLY:
-            // Async Main and JSExport continuations resume on this thread.
-            SystemInteropJS_InstallMainSynchronizationContext();
             return BrowserHost_ExecuteAssembly(static_cast<const char*>(args[0]), arg0, static_cast<const char**>(args[1]));
         default:
             std::abort();

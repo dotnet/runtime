@@ -109,6 +109,7 @@ export function dotnetUpdateInternalsSubscriber() {
             forceDisposeProxies: table[6],
             abortInteropTimers: table[7],
             startInteropMailbox: table[8],
+            startRealmMailbox: table[9],
         };
         Object.assign(runtime, runtimerLocal);
     }
@@ -173,6 +174,7 @@ export function dotnetUpdateInternalsSubscriber() {
             SystemInteropJS_InitializeMailboxes: table[6],
             emscripten_main_thread_process_queued_calls: table[7],
             reservePthreadWorkers: table[8],
+            SystemInteropJS_ExitRealm: table[9],
         };
         Object.assign(interop, interopLocal);
     }

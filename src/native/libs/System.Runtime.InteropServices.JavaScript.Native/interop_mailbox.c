@@ -4,8 +4,8 @@
 // Cross-thread JavaScript interop transport for the multithreaded CoreCLR browser runtime.
 // The UI realm side is in interop/mailbox.ts.
 //
-// Every realm (the UI thread) and every managed thread that receives interop work owns a
-// multi-producer, single-consumer mailbox in linear memory. Producers push requests on a
+// Every realm (the UI thread and each JSWebWorker realm pthread) and every managed thread that
+// receives interop work owns a multi-producer, single-consumer mailbox in linear memory. Producers push requests on a
 // lock-free stack and ring the doorbell word; the consumer takes the whole stack, reverses it
 // to FIFO order and waits on the doorbell with a futex (managed threads) or Atomics.waitAsync (UI).
 // A completed sync request also rings the caller's doorbell, so a waiting caller blocks on a
@@ -52,13 +52,17 @@ static_assert(sizeof(JSInteropRequest) == 32, "keep in sync with interop/mailbox
 #define JS_INTEROP_FLAG_FREE_REQUEST 2
 #define JS_INTEROP_FLAG_FREE_ARG1 4
 
-// Operations executed by the UI realm; keep in sync with JSInteropOp in interop/mailbox.ts.
+// Operations executed by a realm; keep in sync with JSInteropOp in interop/mailbox.ts.
 #define JS_INTEROP_OP_BIND_JSIMPORT 1
 #define JS_INTEROP_OP_INVOKE_JSIMPORT 2
 #define JS_INTEROP_OP_INVOKE_JSFUNCTION 3
 #define JS_INTEROP_OP_RELEASE_CS_OWNED_OBJECT 4
 #define JS_INTEROP_OP_RESOLVE_OR_REJECT_PROMISE 5
 #define JS_INTEROP_OP_CANCEL_PROMISE 6
+// Binds the JSImport in the target realm on first use; the function handle is the same in every realm.
+#define JS_INTEROP_OP_INVOKE_JSIMPORT_BY_SIGNATURE 7
+#define JS_INTEROP_OP_INSTALL_REALM 8
+#define JS_INTEROP_OP_UNINSTALL_REALM 9
 
 // Operations executed by managed threads.
 #define JS_INTEROP_OP_CALL_JSEXPORT 16
@@ -67,7 +71,8 @@ static_assert(sizeof(JSInteropRequest) == 32, "keep in sync with interop/mailbox
 #define JS_INTEROP_OP_BIND_ASSEMBLY_EXPORTS 19
 #define JS_INTEROP_OP_COMPLETE_TASK 20
 #define JS_INTEROP_OP_RELEASE_JS_OWNED_OBJECT 21
-#define JS_INTEROP_OP_PUMP_MAIN_SYNC_CONTEXT 22
+#define JS_INTEROP_OP_PUMP_SYNC_CONTEXT 22
+#define JS_INTEROP_OP_STOP_DISPATCHER 23
 
 // Operations at or above this value are forwarded to the host, see SystemInteropJS_SetHostHandler.
 #define JS_INTEROP_OP_HOST_FIRST 64
@@ -90,9 +95,11 @@ static JSInteropMailbox s_mainMailbox;
 static JSInteropMailbox s_completionMailbox;
 static JSInteropHostHandler s_hostHandler;
 static int32_t s_threadBlockingMode;
+static char* s_runtimeUrl;
 
 static __thread JSInteropMailbox t_ownMailbox;
 static __thread JSInteropMailbox* t_mailbox;
+static __thread bool t_stopDispatcher;
 
 static JSInteropMailbox* current_mailbox(void)
 {
@@ -181,8 +188,12 @@ static void handle(JSInteropRequest* request)
         case JS_INTEROP_OP_RELEASE_JS_OWNED_OBJECT:
             SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args);
             break;
-        case JS_INTEROP_OP_PUMP_MAIN_SYNC_CONTEXT:
+        case JS_INTEROP_OP_PUMP_SYNC_CONTEXT:
+            // Pumps the JSSynchronizationContext of the current thread.
             SystemInteropJS_PumpMainSynchronizationContext();
+            break;
+        case JS_INTEROP_OP_STOP_DISPATCHER:
+            t_stopDispatcher = true;
             break;
         default:
             if (request->op >= JS_INTEROP_OP_HOST_FIRST && s_hostHandler != NULL)
@@ -195,9 +206,9 @@ static void handle(JSInteropRequest* request)
     complete(request, 0);
 }
 
-// Sync call into the UI realm. While waiting, service sync requests addressed to this thread,
+// Sync call into a realm. While waiting, service sync requests addressed to this thread,
 // such as a nested sync JSExport called by the JS code we are waiting on.
-EMSCRIPTEN_KEEPALIVE int32_t SystemInteropJS_DispatchToUI(int32_t op, int32_t arg0, int32_t arg1)
+static int32_t dispatch(JSInteropMailbox* target, int32_t op, int32_t arg0, int32_t arg1)
 {
     JSInteropMailbox* self = current_mailbox();
     JSInteropRequest request;
@@ -207,7 +218,7 @@ EMSCRIPTEN_KEEPALIVE int32_t SystemInteropJS_DispatchToUI(int32_t op, int32_t ar
     request.caller = (int32_t)(intptr_t)self;
     request.arg0 = arg0;
     request.arg1 = arg1;
-    push(&s_uiMailbox, &request);
+    push(target, &request);
 
     JSInteropRequest* deferred = NULL;
     JSInteropRequest* deferredTail = NULL;
@@ -249,8 +260,8 @@ EMSCRIPTEN_KEEPALIVE int32_t SystemInteropJS_DispatchToUI(int32_t op, int32_t ar
         if (emscripten_futex_wait((void*)&self->doorbell, (uint32_t)seen, JS_INTEROP_STALL_WARNING_MS) == -ETIMEDOUT && !reported)
         {
             reported = true;
-            // Not stdio: it is proxied to the UI thread, which is what we are waiting for.
-            emscripten_errf("Managed thread %p is waiting for the UI thread for more than %d ms (interop operation %d).",
+            // Not stdio: it is proxied to the UI thread, which may be what we are waiting for.
+            emscripten_errf("Managed thread %p is waiting for a JS realm for more than %d ms (interop operation %d).",
                 (void*)pthread_self(), JS_INTEROP_STALL_WARNING_MS, op);
         }
     }
@@ -265,11 +276,17 @@ EMSCRIPTEN_KEEPALIVE int32_t SystemInteropJS_DispatchToUI(int32_t op, int32_t ar
     return request.result;
 }
 
-// Runs the message loop of a managed thread; never returns.
+EMSCRIPTEN_KEEPALIVE int32_t SystemInteropJS_DispatchToUI(int32_t op, int32_t arg0, int32_t arg1)
+{
+    return dispatch(&s_uiMailbox, op, arg0, arg1);
+}
+
+// Runs the message loop of a managed thread until a STOP_DISPATCHER request, which may have been
+// handled already by a sync call before the loop started.
 static void run_dispatcher(JSInteropMailbox* mailbox)
 {
     t_mailbox = mailbox;
-    for (;;)
+    while (!t_stopDispatcher)
     {
         int32_t seen = atomic_load(&mailbox->doorbell);
         JSInteropRequest* pending = take_all(mailbox);
@@ -279,8 +296,13 @@ static void run_dispatcher(JSInteropMailbox* mailbox)
             handle(pending);
             pending = next;
         }
+        if (t_stopDispatcher)
+        {
+            break;
+        }
         emscripten_futex_wait((void*)&mailbox->doorbell, (uint32_t)seen, INFINITY);
     }
+    t_stopDispatcher = false;
 }
 
 static void* completion_thread(void* arg)
@@ -325,8 +347,8 @@ EMSCRIPTEN_KEEPALIVE JSInteropRequest* SystemInteropJS_PostToMainThread(int32_t 
     return request;
 }
 
-// Fire-and-forget request to the UI realm, which frees it. FIFO with the other requests of this thread.
-EMSCRIPTEN_KEEPALIVE void SystemInteropJS_PostToUI(int32_t op, int32_t arg0, int32_t arg1)
+// Fire-and-forget request, freed by the consumer. FIFO with the other requests of this thread.
+static void post(JSInteropMailbox* target, int32_t op, int32_t arg0, int32_t arg1)
 {
     JSInteropRequest* request = (JSInteropRequest*)calloc(1, sizeof(JSInteropRequest));
     if (request == NULL)
@@ -337,28 +359,105 @@ EMSCRIPTEN_KEEPALIVE void SystemInteropJS_PostToUI(int32_t op, int32_t arg0, int
     request->flags = JS_INTEROP_FLAG_FREE_REQUEST;
     request->arg0 = arg0;
     request->arg1 = arg1;
-    push(&s_uiMailbox, request);
+    push(target, request);
 }
 
-// Asks the main managed thread to run JSMainThreadSynchronizationContext callbacks, after the requests
-// already in its mailbox. Called by any managed thread; the main thread frees the request.
-void SystemInteropJS_ScheduleMainThreadPump(void)
+EMSCRIPTEN_KEEPALIVE void SystemInteropJS_PostToUI(int32_t op, int32_t arg0, int32_t arg1)
 {
-    JSInteropRequest* request = (JSInteropRequest*)calloc(1, sizeof(JSInteropRequest));
-    if (request == NULL)
+    post(&s_uiMailbox, op, arg0, arg1);
+}
+
+// Sync request to any mailbox: a realm, or a managed thread.
+int32_t SystemInteropJS_DispatchToRealm(int32_t mailbox, int32_t op, int32_t arg0, int32_t arg1)
+{
+    return dispatch((JSInteropMailbox*)(intptr_t)mailbox, op, arg0, arg1);
+}
+
+// Fire-and-forget request to any mailbox: a realm, or a managed thread.
+void SystemInteropJS_PostToRealm(int32_t mailbox, int32_t op, int32_t arg0, int32_t arg1)
+{
+    post((JSInteropMailbox*)(intptr_t)mailbox, op, arg0, arg1);
+}
+
+int32_t SystemInteropJS_GetUIMailbox(void)
+{
+    return (int32_t)(intptr_t)&s_uiMailbox;
+}
+
+int32_t SystemInteropJS_GetCurrentMailbox(void)
+{
+    return (int32_t)(intptr_t)current_mailbox();
+}
+
+// Runs the message loop of the calling managed thread until it receives STOP_DISPATCHER.
+void SystemInteropJS_RunDispatcher(void)
+{
+    run_dispatcher(current_mailbox());
+}
+
+// Implemented in native/index.ts: bootstraps the interop JS in the worker and runs the realm mailbox.
+extern void SystemInteropJS_StartRealm(int32_t realm, int32_t managed, int32_t completion, int32_t threadBlockingMode, const char* runtimeUrl);
+
+typedef struct JSInteropRealmStart
+{
+    JSInteropMailbox* realm;
+    JSInteropMailbox* managed;
+} JSInteropRealmStart;
+
+static void* realm_thread(void* arg)
+{
+    JSInteropRealmStart start = *(JSInteropRealmStart*)arg;
+    free(arg);
+    // The realm lives in the JS event loop of this worker until SystemInteropJS_ExitRealm.
+    emscripten_runtime_keepalive_push();
+    SystemInteropJS_StartRealm((int32_t)(intptr_t)start.realm, (int32_t)(intptr_t)start.managed,
+        (int32_t)(intptr_t)&s_completionMailbox, s_threadBlockingMode, s_runtimeUrl);
+    return NULL;
+}
+
+// Starts a JS realm pthread paired with the managed thread that owns managedMailbox. Requests can be
+// dispatched to the returned mailbox right away; they run once the realm has started.
+int32_t SystemInteropJS_CreateRealm(int32_t managedMailbox)
+{
+    JSInteropMailbox* realm = (JSInteropMailbox*)calloc(1, sizeof(JSInteropMailbox));
+    JSInteropRealmStart* start = (JSInteropRealmStart*)malloc(sizeof(JSInteropRealmStart));
+    if (realm == NULL || start == NULL)
     {
         abort();
     }
-    request->op = JS_INTEROP_OP_PUMP_MAIN_SYNC_CONTEXT;
-    request->flags = JS_INTEROP_FLAG_FREE_REQUEST;
-    push(&s_mainMailbox, request);
+    start->realm = realm;
+    start->managed = (JSInteropMailbox*)(intptr_t)managedMailbox;
+
+    pthread_t thread;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    int rc = pthread_create(&thread, &attr, realm_thread, start);
+    pthread_attr_destroy(&attr);
+    if (rc != 0)
+    {
+        free(start);
+        free(realm);
+        return 0;
+    }
+    return (int32_t)(intptr_t)realm;
+}
+
+// Called by the realm JS after UNINSTALL_REALM. The mailbox is leaked on purpose: a late post may still target it.
+// pthread_exit throws 'unwind' to the calling JS.
+EMSCRIPTEN_KEEPALIVE void SystemInteropJS_ExitRealm(void)
+{
+    emscripten_runtime_keepalive_pop();
+    pthread_exit(NULL);
 }
 
 // Called by interop/mailbox.ts before the main managed thread starts.
-// Returns the [ui, main, completion] mailbox addresses and stores the JSThreadBlockingMode for managed code.
-EMSCRIPTEN_KEEPALIVE void SystemInteropJS_InitializeMailboxes(int32_t* mailboxes, int32_t threadBlockingMode)
+// Returns the [ui, main, completion] mailbox addresses and stores the JSThreadBlockingMode for managed code
+// and the URL of dotnet.runtime.js for JS realms. Takes ownership of runtimeUrl.
+EMSCRIPTEN_KEEPALIVE void SystemInteropJS_InitializeMailboxes(int32_t* mailboxes, int32_t threadBlockingMode, char* runtimeUrl)
 {
     s_threadBlockingMode = threadBlockingMode;
+    s_runtimeUrl = runtimeUrl;
     mailboxes[0] = (int32_t)(intptr_t)&s_uiMailbox;
     mailboxes[1] = (int32_t)(intptr_t)&s_mainMailbox;
     mailboxes[2] = (int32_t)(intptr_t)&s_completionMailbox;

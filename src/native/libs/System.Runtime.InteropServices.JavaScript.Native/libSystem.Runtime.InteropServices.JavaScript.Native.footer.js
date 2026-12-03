@@ -47,7 +47,7 @@ function libDotnetInteropFactory() {
         mergeDotnetInterop[name] = exports[name];
     }
     if (PTHREADS) {
-        commonDeps.push("SystemInteropJS_DispatchToUI", "SystemInteropJS_PostToUI", "SystemInteropJS_InitializeMailboxes", "emscripten_main_thread_process_queued_calls", "$PThread");
+        commonDeps.push("SystemInteropJS_DispatchToUI", "SystemInteropJS_PostToUI", "SystemInteropJS_InitializeMailboxes", "SystemInteropJS_ExitRealm", "emscripten_main_thread_process_queued_calls", "$PThread", "$libBrowserUtilsFn");
     }
 
     autoAddDeps(mergeDotnetInterop, "$DOTNET_INTEROP");

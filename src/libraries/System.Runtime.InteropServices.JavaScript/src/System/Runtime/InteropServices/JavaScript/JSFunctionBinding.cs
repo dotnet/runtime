@@ -31,6 +31,10 @@ namespace System.Runtime.InteropServices.JavaScript
         internal int ImportHandle;
         internal bool IsAsync;
         internal bool IsDiscardNoWait;
+#if FEATURE_WASM_MANAGED_THREADS
+        // HTTP and WebSocket imports of System.Net.*, see JSProxyContext.SealJSImportCapturing
+        internal bool IsNetworking;
+#endif
 #if DEBUG
         internal string? FunctionName;
 #endif
@@ -210,34 +214,18 @@ namespace System.Runtime.InteropServices.JavaScript
 #if FEATURE_WASM_MANAGED_THREADS
             ref JSMarshalerArgument exc = ref arguments[0];
             exc.slot.CallerNativeTID = JSProxyContext.GetNativeThreadId();
-
-            // if we are on correct thread already, just call it
-            if (jsFunction.ProxyContext.IsCurrentThread())
-            {
-                InvokeJSFunctionCurrent(jsFunction, arguments);
-            }
-            else
-            {
-                DispatchJSFunctionSync(jsFunction, arguments);
-            }
-            // async functions are not implemented
+            DispatchToRealm(jsFunction.ProxyContext, Interop.Runtime.OpInvokeJSFunction, jsFunction.JSHandle, arguments);
 #else
             InvokeJSFunctionCurrent(jsFunction, arguments);
 #endif
         }
 
+#if !FEATURE_WASM_MANAGED_THREADS
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
         internal static unsafe void InvokeJSFunctionCurrent(JSObject jsFunction, Span<JSMarshalerArgument> arguments)
         {
-#if FEATURE_WASM_MANAGED_THREADS
-            if (jsFunction.ProxyContext.IsPendingSynchronousCall && jsFunction.ProxyContext.IsMainThread)
-            {
-                throw new PlatformNotSupportedException("Cannot call synchronous JS function from inside a synchronous call to a C# method.");
-            }
-#endif
-
             var functionHandle = (int)jsFunction.JSHandle;
             fixed (JSMarshalerArgument* ptr = arguments)
             {
@@ -249,36 +237,20 @@ namespace System.Runtime.InteropServices.JavaScript
                 }
             }
         }
-
-
-#if FEATURE_WASM_MANAGED_THREADS
-#if !DEBUG
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#endif
-        internal static unsafe void DispatchJSFunctionSync(JSObject jsFunction, Span<JSMarshalerArgument> arguments)
+#else
+        // Blocks until the JS realm of the target context handles the call. While waiting, this thread
+        // handles synchronous calls from that realm, so JS can call back into this thread.
+        private static unsafe void DispatchToRealm(JSProxyContext targetContext, int op, nint arg0, Span<JSMarshalerArgument> arguments)
         {
-#if FEATURE_WASM_MANAGED_THREADS
-            if (jsFunction.ProxyContext.IsPendingSynchronousCall && jsFunction.ProxyContext.IsMainThread)
+            ObjectDisposedException.ThrowIf(targetContext._isDisposed || targetContext._isRealmUninstalled, targetContext);
+            fixed (JSMarshalerArgument* ptr = arguments)
             {
-                throw new PlatformNotSupportedException("Cannot call synchronous JS function from inside a synchronous call to a C# method.");
+                Interop.Runtime.DispatchToRealm(targetContext.JSNativeTID, op, arg0, (nint)ptr);
             }
-#endif
-            fixed (JSMarshalerArgument* argsPtr = arguments)
+            ref JSMarshalerArgument exceptionArg = ref arguments[0];
+            if (exceptionArg.slot.Type != MarshalerType.None)
             {
-                var args = (nint)argsPtr;
-                var functionHandle = jsFunction.JSHandle;
-
-                // we already know that we are not on the right thread
-                // this will be blocking until resolved by that thread
-                // we know that the target has JS interop installed and that it could not block
-                // so it could take some time, while target is CPU busy, but not forever
-                Interop.Runtime.InvokeJSFunctionSend(jsFunction.ProxyContext.JSNativeTID, functionHandle, args);
-
-                ref JSMarshalerArgument exceptionArg = ref arguments[0];
-                if (exceptionArg.slot.Type != MarshalerType.None)
-                {
-                    JSHostImplementation.ThrowException(ref exceptionArg);
-                }
+                JSHostImplementation.ThrowException(ref exceptionArg);
             }
         }
 #endif
@@ -295,7 +267,7 @@ namespace System.Runtime.InteropServices.JavaScript
             ref JSMarshalerArgument exc = ref arguments[0];
             ref JSMarshalerArgument res = ref arguments[1];
 #if FEATURE_WASM_MANAGED_THREADS
-            var targetContext = JSProxyContext.SealJSImportCapturing();
+            var targetContext = JSProxyContext.SealJSImportCapturing(signature.IsNetworking);
             exc.slot.CallerNativeTID = JSProxyContext.GetNativeThreadId();
             exc.slot.ContextHandle = targetContext.ContextHandle;
             res.slot.ContextHandle = targetContext.ContextHandle;
@@ -311,19 +283,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 preCreatedHolder = holder;
                 res.slot.Type = MarshalerType.TaskPreCreated;
                 res.slot.GCHandle = holder.GCHandle;
-#if FEATURE_WASM_MANAGED_THREADS
-                res.slot.IntPtrValue = (IntPtr)holder.State;
-#endif
             }
-#if FEATURE_WASM_MANAGED_THREADS
-            else
-            {
-                if (targetContext.IsPendingSynchronousCall && targetContext.IsMainThread && !signature.IsDiscardNoWait)
-                {
-                    throw new PlatformNotSupportedException("Cannot call synchronous JS function from inside a synchronous call to a C# method.");
-                }
-            }
-#endif
 
             if (signature.IsDiscardNoWait)
             {
@@ -333,31 +293,16 @@ namespace System.Runtime.InteropServices.JavaScript
 #if FEATURE_WASM_MANAGED_THREADS
             try
             {
-                // if we are on correct thread already or this is synchronous call, just call it
-                if (targetContext.IsCurrentThread())
-                {
-                    InvokeJSImportCurrent(signature, arguments);
+                // The JS realm binds the import on the first call, see invokeJSImportBySignature in invoke-js.ts.
+                // Async imports are dispatched synchronously too: the call returns as soon as JS returns the promise.
+                DispatchToRealm(targetContext, Interop.Runtime.OpInvokeJSImportBySignature, (nint)signature.Header, arguments);
 
-                    // if js synchronously returned null
-                    if (signature.IsAsync && arguments[1].slot.Type == MarshalerType.None)
-                    {
-                        targetContext.ReleasePromiseHolder(preCreatedHolder!.GCHandle);
-                        // cleared so the catch below does not release it a second time
-                        preCreatedHolder = null;
-#if DEBUG
-                        throw new InvalidOperationException("null Task/Promise return is not supported");
-#endif
-                    }
-                }
-                else if (signature.IsAsync || signature.IsDiscardNoWait)
+                // if js synchronously returned null
+                if (signature.IsAsync && arguments[1].slot.Type == MarshalerType.None)
                 {
-                    //async
-                    DispatchJSImportAsyncPost(signature, targetContext, arguments);
-                }
-                else
-                {
-                    //sync
-                    DispatchJSImportSyncSend(signature, targetContext, arguments);
+                    targetContext.ReleasePromiseHolder(preCreatedHolder!.GCHandle);
+                    // cleared so the catch below does not release it a second time
+                    preCreatedHolder = null;
                 }
             }
             catch
@@ -395,6 +340,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         }
 
+#if !FEATURE_WASM_MANAGED_THREADS
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
@@ -402,11 +348,7 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             fixed (JSMarshalerArgument* args = arguments)
             {
-#if FEATURE_WASM_MANAGED_THREADS
-                Interop.Runtime.InvokeJSImportSync((nint)signature.Header, (nint)args);
-#else
                 Interop.Runtime.InvokeJSImportST(signature.ImportHandle, (nint)args);
-#endif
             }
 
             ref JSMarshalerArgument exceptionArg = ref arguments[0];
@@ -415,53 +357,6 @@ namespace System.Runtime.InteropServices.JavaScript
                 JSHostImplementation.ThrowException(ref exceptionArg);
             }
         }
-
-#if FEATURE_WASM_MANAGED_THREADS
-
-#if !DEBUG
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#endif
-        internal static unsafe void DispatchJSImportSyncSend(JSFunctionBinding signature, JSProxyContext targetContext, Span<JSMarshalerArgument> arguments)
-        {
-            fixed (JSMarshalerArgument* argsPtr = arguments)
-            {
-                var args = (nint)argsPtr;
-                var sig = (nint)signature.Header;
-
-                ref JSMarshalerArgument exc = ref arguments[0];
-
-                // we already know that we are not on the right thread
-                // this will be blocking until resolved by that thread
-                Interop.Runtime.InvokeJSImportSyncSend(targetContext.JSNativeTID, sig, args);
-
-                if (exc.slot.Type != MarshalerType.None)
-                {
-                    JSHostImplementation.ThrowException(ref exc);
-                }
-            }
-        }
-
-#if !DEBUG
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#endif
-        internal static unsafe void DispatchJSImportAsyncPost(JSFunctionBinding signature, JSProxyContext targetContext, Span<JSMarshalerArgument> arguments)
-        {
-            // meaning JS side needs to dispose it
-            ref JSMarshalerArgument exc = ref arguments[0];
-            exc.slot.ReceiverShouldFree = true;
-
-            var bytes = sizeof(JSMarshalerArgument) * arguments.Length;
-            void* cpy = NativeMemory.Alloc((nuint)bytes);
-            arguments.CopyTo(new Span<JSMarshalerArgument>(cpy, arguments.Length));
-            var sig = (nint)signature.Header;
-
-            // we already know that we are not on the right thread
-            // this will return quickly after sending the message
-            // async
-            Interop.Runtime.InvokeJSImportAsyncPost(targetContext.JSNativeTID, sig, (nint)cpy);
-
-        }
-
 #endif
 
         internal static unsafe JSFunctionBinding BindJSImportImpl(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
@@ -492,34 +387,15 @@ namespace System.Runtime.InteropServices.JavaScript
             ref JSMarshalerArgument exc = ref arguments[0];
 #if FEATURE_WASM_MANAGED_THREADS
             exc.slot.CallerNativeTID = JSProxyContext.GetNativeThreadId();
-
-            if (targetContext.IsCurrentThread())
-#endif
+            DispatchToRealm(targetContext, Interop.Runtime.OpResolveOrRejectPromise, 0, arguments);
+#else
+            fixed (JSMarshalerArgument* ptr = arguments)
             {
-                fixed (JSMarshalerArgument* ptr = arguments)
+                Interop.Runtime.ResolveOrRejectPromise((nint)ptr);
+                if (exc.slot.Type != MarshalerType.None)
                 {
-                    Interop.Runtime.ResolveOrRejectPromise((nint)ptr);
-                    if (exc.slot.Type != MarshalerType.None)
-                    {
-                        JSHostImplementation.ThrowException(ref exc);
-                    }
+                    JSHostImplementation.ThrowException(ref exc);
                 }
-            }
-#if FEATURE_WASM_MANAGED_THREADS
-            else
-            {
-                // meaning JS side needs to dispose it
-                exc.slot.ReceiverShouldFree = true;
-
-                // this copy is freed in SystemInteropJS_ResolveOrRejectPromise
-                var bytes = sizeof(JSMarshalerArgument) * arguments.Length;
-                void* cpy = NativeMemory.Alloc((nuint)bytes);
-                arguments.CopyTo(new Span<JSMarshalerArgument>(cpy, arguments.Length));
-
-                // async
-                Interop.Runtime.ResolveOrRejectPromisePost(targetContext.JSNativeTID, (nint)cpy);
-
-                // this never throws directly
             }
 #endif
         }

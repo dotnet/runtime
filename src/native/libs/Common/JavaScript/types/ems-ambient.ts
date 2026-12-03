@@ -41,7 +41,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _SystemInteropJS_PostToMainThread: (op: number, arg0: number, arg1: number) => VoidPtr;
     _SystemInteropJS_DispatchToUI: (op: number, arg0: number, arg1: number) => number;
     _SystemInteropJS_PostToUI: (op: number, arg0: number, arg1: number) => void;
-    _SystemInteropJS_InitializeMailboxes: (mailboxes: VoidPtr, threadBlockingMode: number) => void;
+    _SystemInteropJS_InitializeMailboxes: (mailboxes: VoidPtr, threadBlockingMode: number, runtimeUrl: CharPtr) => void;
+    _SystemInteropJS_ExitRealm: () => void;
     _emscripten_main_thread_process_queued_calls: () => void;
     PThread: {
         unusedWorkers: Worker[];
@@ -76,10 +77,14 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
         completeCorerunAsyncMain?: (exitCode: number) => void;
         wasmEnableThreads: boolean;
         gitHash?: string;
+        dotnetInitializeModule: (internals: InternalExchange) => void;
     }
     DOTNET_INTEROP: {
         gitHash?: string;
+        dotnetInitializeModule: (internals: InternalExchange) => void;
+        realmInternals?: InternalExchange;
     };
+    libBrowserUtilsFn: (exports: any) => void;
     BROWSER_HOST: {};
     BROWSER_UTILS: {};
 

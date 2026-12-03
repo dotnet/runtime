@@ -156,6 +156,11 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             signature.IsAsync = types[0]._signatureType.Type == MarshalerType.Task;
             signature.IsDiscardNoWait = types[0]._signatureType.Type == MarshalerType.DiscardNoWait;
+#if FEATURE_WASM_MANAGED_THREADS
+            signature.IsNetworking = string.IsNullOrEmpty(moduleName)
+                && functionName is not null
+                && (functionName.StartsWith("INTERNAL.http", StringComparison.Ordinal) || functionName.StartsWith("INTERNAL.ws", StringComparison.Ordinal));
+#endif
 
             signature.Header[0].ImportHandle = signature.ImportHandle;
             signature.Header[0].FunctionNameLength = functionNameBytes;
@@ -270,16 +275,6 @@ namespace System.Runtime.InteropServices.JavaScript
                 return Task.FromException<int>(ex);
             }
         }
-
-#if FEATURE_WASM_MANAGED_THREADS
-        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "external_eventloop")]
-        private static extern ref bool GetThreadExternalEventloop(Thread @this);
-
-        public static void SetHasExternalEventLoop(Thread thread)
-        {
-            GetThreadExternalEventloop(thread) = true;
-        }
-#endif
 
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

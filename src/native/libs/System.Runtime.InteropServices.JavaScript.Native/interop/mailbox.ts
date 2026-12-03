@@ -1,22 +1,25 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-// UI realm side of the cross-thread interop transport, see interop_mailbox.c.
-// With threads, managed code never runs on the UI thread:
-// - managed threads post JSImport calls to the UI mailbox and wait for completion;
-// - the UI posts JSExport, delegate and stack-trace calls to the managed thread that is
-//   blocked on the UI (if any) or to the main managed thread, and spin-waits;
+// JS realm side of the cross-thread interop transport, see interop_mailbox.c.
+// With threads, managed code never runs on a thread with a JS realm. A realm is either the UI thread,
+// paired with the main managed thread, or a JSWebWorker realm pthread, paired with the JSWebWorker managed thread:
+// - managed threads send JSImport calls to the realm mailbox and wait for completion;
+// - the realm sends JSExport, delegate and stack-trace calls to the managed thread that is
+//   blocked on the realm (if any) or to its paired managed thread, and waits;
 // - promise completions and releases of JS-owned objects go to the completion thread.
-// The UI never blocks its event loop: when idle it waits for its doorbell with Atomics.waitAsync.
+// The realm never blocks its event loop when idle: it waits for its doorbell with Atomics.waitAsync.
+// The UI cannot block at all, so it spins while it waits for a managed thread.
 
 import type { CSFnHandle, GCHandle, JSFnHandle, JSFunctionSignature, JSHandle, JSMarshalerArguments, LoaderConfigInternal } from "./types";
 
-import { dotnetApi, dotnetInteropJSExports, dotnetLogger, dotnetNativeBrowserExports, Module } from "./cross-module";
-import { bindJSImportST, invokeJSFunction, invokeJSImportST } from "./invoke-js";
-import { releaseCSOwnedObject } from "./gc-handles";
+import { dotnetApi, dotnetBrowserUtilsExports, dotnetInteropJSExports, dotnetLogger, dotnetNativeBrowserExports, Module } from "./cross-module";
+import { bindJSImportST, invokeJSFunction, invokeJSImportBySignature, invokeJSImportST } from "./invoke-js";
+import { forceDisposeProxies, releaseCSOwnedObject } from "./gc-handles";
 import { resolveOrRejectPromise } from "./marshal-to-js";
-import { setReceiverShouldFree } from "./marshal";
+import { jsInteropState, setReceiverShouldFree } from "./marshal";
 import { cancelPromise } from "./cancelable-promise";
+import { abortInteropTimers } from "./scheduling";
 import { JavaScriptMarshalerArgSize } from "./types";
 
 // Keep in sync with interop_mailbox.c.
@@ -27,13 +30,17 @@ const enum JSInteropOp {
     ReleaseCSOwnedObject = 4,
     ResolveOrRejectPromise = 5,
     CancelPromise = 6,
+    InvokeJSImportBySignature = 7,
+    InstallRealm = 8,
+    UninstallRealm = 9,
     CallJSExport = 16,
     CallDelegate = 17,
     GetManagedStackTrace = 18,
     BindAssemblyExports = 19,
     CompleteTask = 20,
     ReleaseJSOwnedObject = 21,
-    PumpMainSyncContext = 22,
+    PumpSyncContext = 22,
+    StopDispatcher = 23,
 }
 
 const enum JSInteropFlags {
@@ -56,6 +63,8 @@ const enum JSInteropRequestOffsets {
 
 const CompleteTaskFrameSize = 5;
 const SpinWarningMs = 3000;
+// A realm worker can block, but it wakes up periodically to report a stall.
+const RealmWaitMs = 50;
 // Loaded workers kept ready for threads that start while the UI spins, see reservePthreadWorkers.
 const PthreadWorkerReserve = 4;
 
@@ -67,10 +76,14 @@ const enum JSThreadBlockingMode {
     DangerousAllowBlockingWait = 100,
 }
 
-let uiMailbox = 0;
-let mainMailbox = 0;
+// The mailbox of this realm, the UI or a JSWebWorker realm.
+let ownMailbox = 0;
+// The managed thread paired with this realm: the main managed thread or the JSWebWorker thread.
+let pairedMailbox = 0;
 let completionMailbox = 0;
 let isStarted = false;
+let isRealm = false;
+let isStopping = false;
 let threadBlockingMode = JSThreadBlockingMode.PreventSynchronousJSExport;
 
 let heapBuffer: ArrayBufferLike | undefined;
@@ -172,12 +185,21 @@ function handleRequest(request: number): void {
             case JSInteropOp.CancelPromise:
                 cancelPromise(arg0 as any as GCHandle);
                 break;
+            case JSInteropOp.InvokeJSImportBySignature:
+                invokeJSImportBySignature(arg0 as any as JSFunctionSignature, arg1 as any as JSMarshalerArguments);
+                break;
+            case JSInteropOp.InstallRealm:
+                jsInteropState.proxyGCHandle = arg0 as any as GCHandle;
+                break;
+            case JSInteropOp.UninstallRealm:
+                uninstallRealm();
+                break;
             default:
                 throw new Error(`Unexpected interop operation ${op}`);
         }
     } catch (error) {
         // The marshalers report expected exceptions in the arguments buffer; anything else is a bug.
-        dotnetLogger.error(`Interop operation ${op} failed on the UI thread`, error);
+        dotnetLogger.error(`Interop operation ${op} failed on the ${isRealm ? "JSWebWorker" : "UI"} thread`, error);
     } finally {
         if (isSync) {
             syncCallers.pop();
@@ -186,16 +208,25 @@ function handleRequest(request: number): void {
     }
 }
 
-// Sync request from the UI to a managed thread. The UI cannot block, so it spins, servicing sync
-// requests addressed to the UI (nested JSImports from any managed thread) and Emscripten's
-// proxied calls, which still include file I/O until WASMFS.
+function uninstallRealm(): void {
+    forceDisposeProxies(true, false);
+    abortInteropTimers();
+    jsInteropState.proxyGCHandle = undefined;
+    if (isRealm) {
+        isStopping = true;
+    }
+}
+
+// Sync request from the realm to a managed thread, servicing sync requests addressed to this realm
+// (nested JSImports from any managed thread) while it waits. The UI cannot block, so it spins and also
+// services Emscripten's proxied calls, which still include file I/O until WASMFS.
 function callManagedSync(target: number, op: JSInteropOp, arg0: number, arg1: number): void {
     const request = Module._malloc(JSInteropRequestOffsets.Size) as any as number;
     heap32();
     heapU8.fill(0, request, request + JSInteropRequestOffsets.Size);
     heap[(request + JSInteropRequestOffsets.Op) >>> 2] = op;
     heap[(request + JSInteropRequestOffsets.Flags) >>> 2] = JSInteropFlags.Sync;
-    heap[(request + JSInteropRequestOffsets.Caller) >>> 2] = uiMailbox;
+    heap[(request + JSInteropRequestOffsets.Caller) >>> 2] = ownMailbox;
     heap[(request + JSInteropRequestOffsets.Arg0) >>> 2] = arg0;
     heap[(request + JSInteropRequestOffsets.Arg1) >>> 2] = arg1;
     push(target, request);
@@ -204,25 +235,34 @@ function callManagedSync(target: number, op: JSInteropOp, arg0: number, arg1: nu
     const start = globalThis.performance.now();
     let reported = false;
     while (Atomics.load(heap32(), doneIndex) === 0) {
-        for (const pending of takeAll(uiMailbox)) {
+        const seen = Atomics.load(heap32(), ownMailbox >>> 2);
+        for (const pending of takeAll(ownMailbox)) {
             if (heap32()[(pending + JSInteropRequestOffsets.Flags) >>> 2] & JSInteropFlags.Sync) {
                 handleRequest(pending);
             } else {
                 deferred.push(pending);
             }
         }
-        dotnetInteropJSExports.emscripten_main_thread_process_queued_calls();
-        (Atomics as any).pause?.();
+        if (isRealm) {
+            if (Atomics.load(heap32(), doneIndex) === 0) {
+                Atomics.wait(heap32(), ownMailbox >>> 2, seen, RealmWaitMs);
+            }
+        } else {
+            dotnetInteropJSExports.emscripten_main_thread_process_queued_calls();
+            (Atomics as any).pause?.();
+        }
         if (!reported && globalThis.performance.now() - start > SpinWarningMs) {
             reported = true;
-            dotnetLogger.warn(`The UI thread has been blocked for ${SpinWarningMs} ms by a synchronous call (operation ${op}) to a managed thread. A blocking wait on the main managed thread or a JSExport waiting for a UI promise can deadlock the UI.`);
+            dotnetLogger.warn(isRealm
+                ? `The JSWebWorker thread has been blocked for ${SpinWarningMs} ms by a synchronous call (operation ${op}) to a managed thread.`
+                : `The UI thread has been blocked for ${SpinWarningMs} ms by a synchronous call (operation ${op}) to a managed thread. A blocking wait on the main managed thread or a JSExport waiting for a UI promise can deadlock the UI.`);
         }
     }
     Module._free(request as any);
 }
 
 function exportTarget(): number {
-    return syncCallers.length > 0 ? syncCallers[syncCallers.length - 1] : mainMailbox;
+    return syncCallers.length > 0 ? syncCallers[syncCallers.length - 1] : pairedMailbox;
 }
 
 // The arguments live on the UI stack, so the frame is copied and freed by the completion thread.
@@ -257,8 +297,9 @@ export function tryPostJSExport(methodHandle: CSFnHandle, args: JSMarshalerArgum
 }
 
 // JSThreadBlockingMode.PreventSynchronousJSExport: the UI must not wait for synchronous JSExports and delegates.
+// A JSWebWorker realm can block, so it always allows them.
 export function assertSynchronousJSExportAllowed(): void {
-    if (isStarted && threadBlockingMode === JSThreadBlockingMode.PreventSynchronousJSExport) {
+    if (isStarted && !isRealm && threadBlockingMode === JSThreadBlockingMode.PreventSynchronousJSExport) {
         throw new Error("Cannot call synchronous C# methods.");
     }
 }
@@ -285,16 +326,19 @@ function getThreadBlockingMode(): JSThreadBlockingMode {
 }
 
 async function runIdleLoop(): Promise<void> {
-    for (; ;) {
-        const doorbell = uiMailbox >>> 2;
+    while (!isStopping) {
+        const doorbell = ownMailbox >>> 2;
         const seen = Atomics.load(heap32(), doorbell);
         const pending = deferred;
         deferred = [];
         for (const request of pending) {
             handleRequest(request);
         }
-        for (const request of takeAll(uiMailbox)) {
+        for (const request of takeAll(ownMailbox)) {
             handleRequest(request);
+        }
+        if (isStopping) {
+            break;
         }
         if (Atomics.load(heap32(), doorbell) !== seen) {
             continue;
@@ -310,22 +354,7 @@ async function runIdleLoop(): Promise<void> {
     }
 }
 
-// Called once the Wasm instance is ready, before the main managed thread starts.
-export function startInteropMailbox(): void {
-    if (isStarted) {
-        return;
-    }
-    isStarted = true;
-    threadBlockingMode = getThreadBlockingMode();
-    dotnetInteropJSExports.reservePthreadWorkers(PthreadWorkerReserve);
-    const mailboxes = Module._malloc(3 * 4) as any as number;
-    dotnetInteropJSExports.SystemInteropJS_InitializeMailboxes(mailboxes as any, threadBlockingMode);
-    const h = heap32();
-    uiMailbox = h[mailboxes >>> 2];
-    mainMailbox = h[(mailboxes >>> 2) + 1];
-    completionMailbox = h[(mailboxes >>> 2) + 2];
-    Module._free(mailboxes as any);
-
+function installOverrides(): void {
     dotnetInteropJSExports.SystemInteropJS_CallJSExport = (methodHandle: CSFnHandle, args: JSMarshalerArguments) =>
         callManagedSync(exportTarget(), JSInteropOp.CallJSExport, methodHandle as any as number, args as any as number);
     dotnetInteropJSExports.SystemInteropJS_CallDelegate = (args: JSMarshalerArguments) =>
@@ -339,6 +368,55 @@ export function startInteropMailbox(): void {
     // Must stay synchronous: the caller frees the GCVHandle right after the call returns.
     dotnetInteropJSExports.SystemInteropJS_ReleaseJSOwnedObjectByGCHandle = (args: JSMarshalerArguments) =>
         callManagedSync(completionMailbox, JSInteropOp.ReleaseJSOwnedObject, 0, args as any as number);
+}
 
+// Called once the Wasm instance is ready, before the main managed thread starts.
+export function startInteropMailbox(): void {
+    if (isStarted) {
+        return;
+    }
+    isStarted = true;
+    threadBlockingMode = getThreadBlockingMode();
+    dotnetInteropJSExports.reservePthreadWorkers(PthreadWorkerReserve);
+    const mailboxes = Module._malloc(3 * 4) as any as number;
+    // dotnet.runtime.js is loaded again by JSWebWorker realms; the native side takes ownership of the string.
+    const runtimeUrl = dotnetBrowserUtilsExports.stringToUTF8Ptr(import.meta.url);
+    dotnetInteropJSExports.SystemInteropJS_InitializeMailboxes(mailboxes as any, threadBlockingMode, runtimeUrl);
+    const h = heap32();
+    ownMailbox = h[mailboxes >>> 2];
+    pairedMailbox = h[(mailboxes >>> 2) + 1];
+    completionMailbox = h[(mailboxes >>> 2) + 2];
+    Module._free(mailboxes as any);
+
+    installOverrides();
     runIdleLoop();
+}
+
+// Runs the mailbox of a JSWebWorker realm pthread until UNINSTALL_REALM, then exits the pthread.
+// The worker may be reused for another realm later, so the module state is reset.
+export async function startRealmMailbox(realm: number, managed: number, completion: number, blockingMode: number): Promise<void> {
+    isStarted = true;
+    isRealm = true;
+    isStopping = false;
+    ownMailbox = realm;
+    pairedMailbox = managed;
+    completionMailbox = completion;
+    threadBlockingMode = blockingMode;
+    syncCallers.length = 0;
+    deferred = [];
+    installOverrides();
+    try {
+        await runIdleLoop();
+    } catch (error) {
+        dotnetLogger.error("JSWebWorker realm failed", error);
+    }
+    isStarted = false;
+    try {
+        dotnetInteropJSExports.SystemInteropJS_ExitRealm();
+    } catch (error) {
+        // pthread_exit unwinds the JS stack
+        if (error !== "unwind") {
+            throw error;
+        }
+    }
 }
