@@ -439,6 +439,63 @@ namespace System.Resources.Tests
             }
         }
 
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(null, null, false)]
+        [InlineData(false, null, false)]
+        [InlineData(true, null, true)]
+        [InlineData(null, "0", false)]
+        [InlineData(null, "1", true)]
+        [InlineData(true, "0", false)]
+        public static void File_CurrentDirectoryLookup_RequiresOptIn(bool? switchValue, string envVarValue, bool expectedFound)
+        {
+            const string BaseName = "TestResx.netstandard17";
+            const string SwitchName = "System.Resources.ResourceManager.AllowCurrentDirectoryLookup";
+            const string EnvVarName = "DOTNET_SYSTEM_RESOURCES_ALLOWCURRENTDIRECTORYLOOKUP";
+
+            RemoteInvokeOptions options = new RemoteInvokeOptions();
+            if (switchValue.HasValue)
+            {
+                options.RuntimeConfigurationOptions.Add(SwitchName, switchValue.Value);
+            }
+            options.StartInfo.Environment.Remove(EnvVarName);
+            if (envVarValue is not null)
+            {
+                options.StartInfo.Environment[EnvVarName] = envVarValue;
+            }
+
+            string sourceFile = Path.Combine(AppContext.BaseDirectory, BaseName + ".resources");
+
+            RemoteExecutor.Invoke(static (sourceFile, expectedFound) =>
+            {
+                DirectoryInfo currentDir = Directory.CreateTempSubdirectory();
+                DirectoryInfo resourceDir = Directory.CreateTempSubdirectory();
+                try
+                {
+                    File.Copy(sourceFile, Path.Combine(currentDir.FullName, BaseName + ".resources"));
+                    Directory.SetCurrentDirectory(currentDir.FullName);
+
+                    ResourceManager manager = ResourceManager.CreateFileBasedResourceManager(BaseName, resourceDir.FullName, null);
+
+                    if (bool.Parse(expectedFound))
+                    {
+                        Assert.Equal(42, manager.GetObject("Int", CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        Assert.Throws<MissingManifestResourceException>(() => manager.GetObject("Int", CultureInfo.InvariantCulture));
+                    }
+
+                    manager.ReleaseAllResources();
+                }
+                finally
+                {
+                    Directory.SetCurrentDirectory(Path.GetTempPath());
+                    currentDir.Delete(recursive: true);
+                    resourceDir.Delete(recursive: true);
+                }
+            }, sourceFile, expectedFound.ToString(), options).Dispose();
+        }
+
         [Fact]
         public static void GetStream()
         {
