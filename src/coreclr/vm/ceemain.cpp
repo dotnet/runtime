@@ -1223,8 +1223,9 @@ void WaitForEndOfShutdown()
         MODE_PREEMPTIVE;
     } CONTRACTL_END;
 
-    // We are shutting down.  GC triggers does not have any effect now.
-    CONTRACT_VIOLATION(GCViolation);
+    // We are shutting down. GC triggers do not have any effect now, and the alertable wait cannot
+    // throw because interrupts are ignored once TSNC_BlockedForShutdown is set.
+    CONTRACT_VIOLATION(GCViolation | ThrowsViolation);
 
     Thread *pThread = GetThreadNULLOk();
     // After a thread is blocked in WaitForEndOfShutdown, the thread should not enter runtime again,
@@ -1235,18 +1236,7 @@ void WaitForEndOfShutdown()
         pThread->SetThreadStateNC(Thread::TSNC_BlockedForShutdown);
     }
 
-    for (;;)
-    {
-        EX_TRY
-        {
-            // Alertable waits can throw; this thread must remain blocked during shutdown.
-            g_pEEShutDownEvent->Wait(INFINITE, TRUE, false);
-        }
-        EX_CATCH
-        {
-        }
-        EX_END_CATCH
-    }
+    for (;;) g_pEEShutDownEvent->Wait(INFINITE, TRUE, false);
 }
 
 // ---------------------------------------------------------------------------
