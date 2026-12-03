@@ -359,9 +359,13 @@ namespace System.Runtime.CompilerServices
         [LibraryImport(QCall, EntryPoint = "ObjectNative_AllocateUninitializedClone")]
         internal static partial void AllocateUninitializedClone(ObjectHandleOnStack objHandle);
 
-        /// <returns>true if given type is bitwise equatable (memcmp can be used for equality checking)</returns>
+        /// <returns>true if the type is known to be bitwise equatable (memcmp can be used for equality checking); otherwise, false.</returns>
         /// <remarks>
         /// Only use the result of this for Equals() comparison, not for CompareTo() comparison.
+        /// <para>
+        /// The result is not stable and may change during execution, for example if a profiler uses ReJIT
+        /// to modify an equality method. Do not cache the result.
+        /// </para>
         /// <para>
         /// A bitwise comparison may read the value using accesses wider than an individual field. Under an
         /// unsynchronized concurrent mutation -- already a data race with undefined behavior -- this can observe
@@ -371,7 +375,7 @@ namespace System.Runtime.CompilerServices
         /// </para>
         /// </remarks>
         [Intrinsic]
-        internal static bool IsBitwiseEquatable<T>() => IsBitwiseEquatable<T>();
+        internal static bool IsKnownBitwiseEquatable<T>() => IsKnownBitwiseEquatable<T>();
 
         [Intrinsic]
         internal static bool EnumEquals<T>(T x, T y) where T : struct, Enum

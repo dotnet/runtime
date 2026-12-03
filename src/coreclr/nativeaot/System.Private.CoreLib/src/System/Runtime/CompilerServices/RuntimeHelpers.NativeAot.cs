@@ -165,7 +165,7 @@ namespace System.Runtime.CompilerServices
 
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static bool IsBitwiseEquatable<T>()
+        internal static bool IsKnownBitwiseEquatable<T>()
         {
             // Only reachable for universal shared code - the compiler replaces this otherwise.
             // Returning false is conservative.

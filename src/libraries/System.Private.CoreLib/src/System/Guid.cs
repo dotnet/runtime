@@ -1083,7 +1083,7 @@ namespace System
         //  by o is the same as this instance.
         public override bool Equals([NotNullWhen(true)] object? o) => o is Guid g && Equals(g);
 
-        // Field-wise so the runtime can prove Guid is bitwise-equatable (see RuntimeHelpers.IsBitwiseEquatable).
+        // Field-wise so the runtime can prove Guid is bitwise-equatable (see RuntimeHelpers.IsKnownBitwiseEquatable).
         // Equality funnels through Equals; == and != defer to it so this stays the single canonical comparison.
         public bool Equals(Guid g) =>
             _a == g._a && _b == g._b && _c == g._c && _d == g._d && _e == g._e && _f == g._f &&

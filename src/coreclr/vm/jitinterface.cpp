@@ -7838,7 +7838,7 @@ void CEEInfo::beginInlining(CORINFO_METHOD_HANDLE inlinerHnd,
 
 #if defined FEATURE_REJIT && !defined(DACCESS_COMPILE)
 // Records that 'pCaller' incorporated 'pCallee's IL -- a real inline, or the field-wise Equals scan that
-// folds RuntimeHelpers.IsBitwiseEquatable -- so that a profiler ReJIT of 'pCallee' also rejits 'pCaller'.
+// folds RuntimeHelpers.IsKnownBitwiseEquatable -- so that a profiler ReJIT of 'pCallee' also rejits 'pCaller'.
 static void TrackInliningForRejit(MethodDesc* pCaller, MethodDesc* pCallee)
 {
     STANDARD_VM_CONTRACT;

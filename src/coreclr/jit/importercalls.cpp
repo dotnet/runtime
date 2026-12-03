@@ -4095,7 +4095,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
         return compIsAsync() ? gtNewTrue() : gtNewFalse();
     }
 
-    if (ni == NI_System_Runtime_CompilerServices_RuntimeHelpers_IsBitwiseEquatable)
+    if (ni == NI_System_Runtime_CompilerServices_RuntimeHelpers_IsKnownBitwiseEquatable)
     {
         assert(sig->numArgs == 0);
         assert(sig->sigInst.methInstCount == 1);
@@ -4105,7 +4105,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             type = sig->sigInst.methInst[0];
         }
         bool result = BitwiseEquatableScanner(this).IsBitwiseEquatableSafely(type);
-        JITDUMP("\nExpanding RuntimeHelpers.IsBitwiseEquatable to %s early\n", result ? "true" : "false");
+        JITDUMP("\nExpanding RuntimeHelpers.IsKnownBitwiseEquatable to %s early\n", result ? "true" : "false");
         return gtNewIconNode(result);
     }
 
@@ -12794,9 +12794,9 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                             {
                                 result = NI_System_Runtime_CompilerServices_RuntimeHelpers_IsKnownConstant;
                             }
-                            else if (strcmp(methodName, "IsBitwiseEquatable") == 0)
+                            else if (strcmp(methodName, "IsKnownBitwiseEquatable") == 0)
                             {
-                                result = NI_System_Runtime_CompilerServices_RuntimeHelpers_IsBitwiseEquatable;
+                                result = NI_System_Runtime_CompilerServices_RuntimeHelpers_IsKnownBitwiseEquatable;
                             }
                             else if (strcmp(methodName, "IsRuntimeAsync") == 0)
                             {

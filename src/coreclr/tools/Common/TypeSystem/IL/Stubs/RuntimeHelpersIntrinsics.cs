@@ -29,7 +29,7 @@ namespace Internal.IL.Stubs
                 return null;
 
             bool? result;
-            if (method.Name == "IsBitwiseEquatable"u8)
+            if (method.Name == "IsKnownBitwiseEquatable"u8)
             {
                 result = ComparerIntrinsics.GetBitwiseEquatableInfo(
                     elementType,

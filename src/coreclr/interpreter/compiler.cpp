@@ -4145,7 +4145,7 @@ bool InterpCompiler::EmitNamedIntrinsicCall(NamedIntrinsic ni, bool nonVirtualCa
 
             return true;
         }
-        case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsBitwiseEquatable:
+        case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsKnownBitwiseEquatable:
         {
             CORINFO_METHOD_HANDLE equalsMethod;
             CORINFO_METHOD_HANDLE comparerGetDefault;

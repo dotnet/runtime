@@ -118,8 +118,8 @@ NamedIntrinsic GetNamedIntrinsic(COMP_HANDLE compHnd, CORINFO_METHOD_HANDLE comp
             }
             else if (!strcmp(className, "RuntimeHelpers"))
             {
-                if (!strcmp(methodName, "IsBitwiseEquatable"))
-                    return NI_System_Runtime_CompilerServices_RuntimeHelpers_IsBitwiseEquatable;
+                if (!strcmp(methodName, "IsKnownBitwiseEquatable"))
+                    return NI_System_Runtime_CompilerServices_RuntimeHelpers_IsKnownBitwiseEquatable;
                 else if (!strcmp(methodName, "IsReferenceOrContainsReferences"))
                     return NI_System_Runtime_CompilerServices_RuntimeHelpers_IsReferenceOrContainsReferences;
                 else if (!strcmp(methodName, "IsRuntimeAsync"))

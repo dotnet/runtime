@@ -13,20 +13,20 @@ namespace BitwiseEquatableTests
 {
     public static class BitwiseEquatable
     {
-        // Call the internal RuntimeHelpers.IsBitwiseEquatable<T> directly via UnsafeAccessor so the
+        // Call the internal RuntimeHelpers.IsKnownBitwiseEquatable<T> directly via UnsafeAccessor so the
         // intrinsic is exercised as the JIT/AOT compiler expands it, rather than through reflection
         // (which wouldn't hit the intrinsic path and doesn't work under NativeAOT).
-        [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "IsBitwiseEquatable")]
-        private static extern bool IsBitwiseEquatable<T>([UnsafeAccessorType("System.Runtime.CompilerServices.RuntimeHelpers")] object o);
+        [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "IsKnownBitwiseEquatable")]
+        private static extern bool IsKnownBitwiseEquatable<T>([UnsafeAccessorType("System.Runtime.CompilerServices.RuntimeHelpers")] object o);
 
         private static void Check<T>(bool expected)
         {
-            bool actual = IsBitwiseEquatable<T>(null!);
+            bool actual = IsKnownBitwiseEquatable<T>(null!);
             Assert.True(expected == actual, $"{typeof(T)}: expected {expected}, actual {actual}");
         }
 
         [Fact]
-        public static void IsBitwiseEquatable_MatchesExpected()
+        public static void IsKnownBitwiseEquatable_MatchesExpected()
         {
             // Primitive: '==' and Equals lower to the same bit-for-bit compare.
             Check<int>(true);

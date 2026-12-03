@@ -16,6 +16,11 @@ namespace System.Runtime.CompilerServices
         internal const string QCall = "QCall";
 #endif
 
+#if MONO
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool IsKnownBitwiseEquatable<T>() => IsBitwiseEquatable<T>();
+#endif
+
         public delegate void TryCode(object? userData);
 
         public delegate void CleanupCode(object? userData, bool exceptionThrown);
