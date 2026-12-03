@@ -287,6 +287,7 @@ namespace ILCompiler
                 return PortableCallHelpers.PortableCallHelpersGenerator.Run(typeSystemContext, new PortableCallHelpers.PortableCallHelpersGeneratorOptions
                 {
                     OutputDirectory = _generatePortableCallHelpers,
+                    WasmImportsInCpp = Get(_command.PortableCallHelpersWasmImportsInCpp),
                     PInvokeModules = Get(_command.DirectPInvoke),
                     PInvokeModuleLists = Get(_command.DirectPInvokeList),
                     // The normalized name, so that platform attributes match regardless of how

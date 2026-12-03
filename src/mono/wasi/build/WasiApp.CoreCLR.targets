@@ -235,6 +235,7 @@
       <_WasiSysroot>$(WASI_SDK_PATH)share/wasi-sysroot</_WasiSysroot>
 
       <_WasiPInvokeTablePath>$(_WasiRelinkObjDir)callhelpers-pinvoke.cpp</_WasiPInvokeTablePath>
+      <_WasiImportTableObjectPath>$(_WasiRelinkObjDir)callhelpers-wasm-imports.o</_WasiImportTableObjectPath>
       <_WasiReversePInvokeTablePath>$(_WasiRelinkObjDir)callhelpers-reverse.cpp</_WasiReversePInvokeTablePath>
       <_WasiInterpToNativeTablePath>$(_WasiRelinkObjDir)callhelpers-interp-to-managed.cpp</_WasiInterpToNativeTablePath>
       <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$(_WasiRelinkObjDir)runtimeconfig.cpp</_WasiRuntimeConfigPropertiesSourcePath>
@@ -325,10 +326,11 @@
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
 
     <ItemGroup>
-      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasiPInvokeTablePath);$(_WasiReversePInvokeTablePath);$(_WasiInterpToNativeTablePath)" />
+      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasiPInvokeTablePath);$(_WasiImportTableObjectPath);$(_WasiReversePInvokeTablePath);$(_WasiInterpToNativeTablePath)" />
       <_WasiCallHelperSource Include="$(_WasiPInvokeTablePath)"        ObjectFile="$(_WasiRelinkObjDir)callhelpers-pinvoke.o" />
       <_WasiCallHelperSource Include="$(_WasiReversePInvokeTablePath)" ObjectFile="$(_WasiRelinkObjDir)callhelpers-reverse.o" />
       <_WasiCallHelperSource Include="$(_WasiInterpToNativeTablePath)" ObjectFile="$(_WasiRelinkObjDir)callhelpers-interp-to-managed.o" />
+      <_WasiRelinkObject Include="$(_WasiImportTableObjectPath)" />
     </ItemGroup>
   </Target>
 

@@ -27,6 +27,26 @@ The sources, compiled objects, and `callhelpers-generator.rsp` are written under
 intermediate output directory in `artifacts/obj/corerun/` or `artifacts/obj/browserhost/`.
 The response file records the exact generator invocation for diagnosing unexpected entries.
 
+## The WasmImportLinkage import table
+
+Each invocation also emits `callhelpers-wasm-imports.o`. This relocatable WebAssembly object
+replaces C++ declarations and P/Invoke table entries for methods marked `WasmImportLinkage`.
+Its imports use the `DllImport` module and entrypoint names and the compiler's native WASM ABI
+lowering. The object defines `g_WasmPInvokeImports`, an array of three-pointer records
+`(module name, entrypoint name, imported function)` terminated by a record with a null module.
+String pointers use memory-address relocations and function pointers use table-index relocations.
+Duplicate module/entrypoint pairs share a record; incompatible signatures are diagnosed and omitted.
+
+CoreCLR consults this table only for attributed P/Invokes. The reference is weak, so a runtime
+linked without the object skips the lookup and retains its existing P/Invoke resolution.
+The host must supply each imported module/name when instantiating the runtime's WASM module;
+the table does not load other modules or register JavaScript imports.
+
+The object is a fixed generator output, so deleting it causes an incremental relink to
+regenerate it. When no supported imports exist, the object defines no import table.
+Passing `--portable-callhelpers-wasm-imports-in-cpp` keeps these imports in
+`callhelpers-pinvoke.cpp` instead and suppresses the object.
+
 ## The shared QCall/FCall table
 
 `callhelpers-pinvoke.cpp` contains an entrypoint table for the scanned P/Invokes, as well as

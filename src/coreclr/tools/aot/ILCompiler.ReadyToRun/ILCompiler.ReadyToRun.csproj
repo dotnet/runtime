@@ -408,6 +408,7 @@
     <Compile Include="PortableCallHelpers\PInvokeCollector.cs" />
     <Compile Include="PortableCallHelpers\PInvokeTableGenerator.cs" />
     <Compile Include="PortableCallHelpers\TypeNames.cs" />
+    <Compile Include="PortableCallHelpers\WasmImportTableGenerator.cs" />
     <Compile Include="JitInterface\WasmLowering.ReadyToRun.cs" />
     <Compile Include="ObjectWriter\TargetExtensions.cs" />
     <Compile Include="TypeSystem\MethodDescExtensions.cs" />

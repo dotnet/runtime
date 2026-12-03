@@ -20,7 +20,7 @@ namespace ILCompiler.PortableCallHelpers
     /// </summary>
     internal sealed class PInvokeTableGenerator(InteropLogger log)
     {
-        public void EmitPInvokeTable(TextWriter w, TargetDetails target, ModuleDesc systemModule, IEnumerable<string> pinvokeModules, List<PInvokeInfo> pinvokes, IEnumerable<string> pinvokeModuleLists = null)
+        public void EmitPInvokeTable(TextWriter w, TargetDetails target, ModuleDesc systemModule, IEnumerable<string> pinvokeModules, List<PInvokeInfo> pinvokes, IEnumerable<string> pinvokeModuleLists = null, bool wasmImportsInCpp = false)
         {
             var linked = new DirectPInvokeSet(target, pinvokeModules, pinvokeModuleLists ?? []);
 
@@ -34,6 +34,9 @@ namespace ILCompiler.PortableCallHelpers
 
             foreach (PInvokeInfo pinvoke in pinvokes)
             {
+                if (pinvoke.WasmLinkage && !wasmImportsInCpp)
+                    continue;
+
                 if (pinvoke.Module == "QCall")
                 {
                     if (pinvoke.Method.Module == systemModule)
@@ -78,7 +81,8 @@ namespace ILCompiler.PortableCallHelpers
 
             // Whole-module linkage includes every P/Invoke of the module.
             List<PInvokeInfo> emitted = pinvokes
-                .Where(pinvoke => modules.Contains(pinvoke.Module) || linkedEntryPoints.Contains(pinvoke))
+                .Where(pinvoke => (!pinvoke.WasmLinkage || wasmImportsInCpp)
+                    && (modules.Contains(pinvoke.Module) || linkedEntryPoints.Contains(pinvoke)))
                 .ToList();
             modules.UnionWith(linkedEntryPoints.Select(pinvoke => pinvoke.Module));
 

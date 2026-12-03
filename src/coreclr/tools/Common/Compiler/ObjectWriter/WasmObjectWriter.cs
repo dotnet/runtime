@@ -659,10 +659,17 @@ namespace ILCompiler.ObjectWriter
 
         private protected void FinalizeSectionEntryCounts()
         {
-            _sections.GetSection<WasmExternallyCountedSection>(ObjectNodeSection.WasmTypeSection.Name)
-                .SetEntryCount(_wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Type));
-            _sections.GetSection<WasmExternallyCountedSection>(ObjectNodeSection.WasmCodeSection.Name)
-                .SetEntryCount(ActualFunctionCount);
+            // An object can define only data (for example an empty import table), with no types or code.
+            if (_sections.Contains(ObjectNodeSection.WasmTypeSection.Name))
+            {
+                _sections.GetSection<WasmExternallyCountedSection>(ObjectNodeSection.WasmTypeSection.Name)
+                    .SetEntryCount(_wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Type));
+            }
+            if (_sections.Contains(ObjectNodeSection.WasmCodeSection.Name))
+            {
+                _sections.GetSection<WasmExternallyCountedSection>(ObjectNodeSection.WasmCodeSection.Name)
+                    .SetEntryCount(ActualFunctionCount);
+            }
 
             Debug.Assert(!_sections.Contains(WasmObjectNodeSection.FunctionSection.Name)
                 || _sections.GetSection<WasmFunctionSection>(WasmObjectNodeSection.FunctionSection.Name).EntryCount == ActualFunctionCount);

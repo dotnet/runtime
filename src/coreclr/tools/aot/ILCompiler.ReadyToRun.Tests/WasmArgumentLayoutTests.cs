@@ -4,9 +4,11 @@
 extern alias crossgen2;
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -1484,6 +1486,195 @@ public class WasmArgumentLayoutTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PortableCallHelpersWasmImportsUseModuleAndEntryPoint(bool wasmImportsInCpp)
+    {
+        string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(workingDirectory);
+        try
+        {
+            string input = CompileCallbackAssembly("""
+                using System.Runtime.CompilerServices;
+                using System.Runtime.InteropServices;
+                [assembly: DisableRuntimeMarshalling]
+                public static class Imports
+                {
+                    [DllImport("module-a", EntryPoint = "shared"), WasmImportLinkage]
+                    public static extern int First(int value);
+                    [DllImport("module-a", EntryPoint = "shared"), WasmImportLinkage]
+                    public static extern int Duplicate(int value);
+                    [DllImport("module-b", EntryPoint = "shared"), WasmImportLinkage]
+                    public static extern double Second(double value);
+                    [DllImport("module-c", EntryPoint = "incompatible"), WasmImportLinkage]
+                    public static extern int IncompatibleFirst(int value);
+                    [DllImport("module-c", EntryPoint = "incompatible"), WasmImportLinkage]
+                    public static extern double IncompatibleSecond(double value);
+                    [DllImport("Native", EntryPoint = "static_function")]
+                    public static extern int Static(int value);
+                }
+                """, Path.Combine(workingDirectory, "Imports.dll"));
+            ReadyToRunCompilerContext context = WasmTestHelpers.CreateContext(input);
+            var options = new PortableCallHelpersGeneratorOptions
+            {
+                OutputDirectory = Path.Combine(workingDirectory, "generated"),
+                TargetOS = "browser",
+                PInvokeModules = ["Native"],
+                WasmImportsInCpp = wasmImportsInCpp,
+            };
+            var log = new StringWriter();
+            Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
+                log.ToString());
+            Assert.Contains("WASM0001", log.ToString());
+            string cpp = File.ReadAllText(Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.PInvokeFileName));
+            Assert.Contains("(void*)&direct_pinvoke::static_function", cpp);
+            string objectPath = Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.WasmImportsFileName);
+            if (wasmImportsInCpp)
+            {
+                Assert.Contains("import_module(\"module-a\"),import_name(\"shared\")", cpp);
+                Assert.Contains("import_module(\"module-b\"),import_name(\"shared\")", cpp);
+                Assert.False(File.Exists(objectPath));
+                return;
+            }
+
+            Assert.DoesNotContain("import_module", cpp);
+            Assert.DoesNotContain("module-a", cpp);
+            Assert.DoesNotContain("module-b", cpp);
+            byte[] importObject = File.ReadAllBytes(objectPath);
+            DateTime timestamp = File.GetLastWriteTimeUtc(objectPath);
+            Dictionary<string, byte[]> sections = ReadWasmObjectSections(importObject);
+            using var types = new BinaryReader(new MemoryStream(sections["1"]));
+            var signatures = new List<(byte[] Parameters, byte[] Returns)>();
+            int typeCount = types.Read7BitEncodedInt();
+            for (int i = 0; i < typeCount; i++)
+            {
+                Assert.Equal(0x60, types.ReadByte());
+                byte[] parameters = types.ReadBytes(types.Read7BitEncodedInt());
+                byte[] returns = types.ReadBytes(types.Read7BitEncodedInt());
+                signatures.Add((parameters, returns));
+            }
+
+            using var imports = new BinaryReader(new MemoryStream(sections["2"]));
+            var functions = new List<(string Module, string Name, int Type)>();
+            int importCount = imports.Read7BitEncodedInt();
+            for (int i = 0; i < importCount; i++)
+            {
+                string module = ReadWasmName(imports);
+                string name = ReadWasmName(imports);
+                switch (imports.ReadByte())
+                {
+                    case 0:
+                        functions.Add((module, name, imports.Read7BitEncodedInt()));
+                        break;
+                    case 1:
+                        imports.ReadByte(); // table element type
+                        ReadLimits(imports);
+                        break;
+                    case 2:
+                        ReadLimits(imports);
+                        break;
+                    case 3:
+                        imports.ReadByte();
+                        imports.ReadByte();
+                        break;
+                    case 4:
+                        imports.ReadByte();
+                        imports.Read7BitEncodedInt();
+                        break;
+                    default:
+                        Assert.Fail("Unexpected import kind");
+                        break;
+                }
+            }
+            Assert.Equal(2, functions.Count);
+            Assert.Equal(("module-a", "shared"), (functions[0].Module, functions[0].Name));
+            Assert.Equal(("module-b", "shared"), (functions[1].Module, functions[1].Name));
+            Assert.Equal(new byte[] { 0x7f }, signatures[functions[0].Type].Parameters);
+            Assert.Equal(new byte[] { 0x7f }, signatures[functions[0].Type].Returns);
+            Assert.Equal(new byte[] { 0x7c }, signatures[functions[1].Type].Parameters);
+            Assert.Equal(new byte[] { 0x7c }, signatures[functions[1].Type].Returns);
+            Assert.Contains("g_WasmPInvokeImports", Encoding.UTF8.GetString(sections["linking"]));
+
+            using var data = new BinaryReader(new MemoryStream(sections["11"]));
+            Assert.Equal(1, data.Read7BitEncodedInt());
+            Assert.Equal(0, data.Read7BitEncodedInt());
+            Assert.Equal(0x41, data.ReadByte());
+            Assert.Equal(0, data.Read7BitEncodedInt());
+            Assert.Equal(0x0b, data.ReadByte());
+            int recordSize = data.Read7BitEncodedInt();
+            int recordStart = checked((int)data.BaseStream.Position);
+            byte[] records = data.ReadBytes(recordSize);
+            Assert.All(records.AsSpan(24, 12).ToArray(), value => Assert.Equal(0, value));
+
+            using var relocations = new BinaryReader(new MemoryStream(sections["reloc.DATA"]));
+            relocations.Read7BitEncodedInt(); // target section index
+            Assert.Equal(6, relocations.Read7BitEncodedInt());
+            for (int i = 0; i < 6; i++)
+            {
+                byte type = relocations.ReadByte();
+                Assert.Equal(i % 3 == 2 ? 2 : 5, type); // table index / memory address
+                int offset = relocations.Read7BitEncodedInt() - recordStart;
+                Assert.Equal(i * 4, offset);
+                relocations.Read7BitEncodedInt(); // symbol index
+                if (type == 5)
+                    BinaryPrimitives.WriteInt32LittleEndian(records.AsSpan(offset), relocations.Read7BitEncodedInt());
+            }
+            Assert.Equal(relocations.BaseStream.Length, relocations.BaseStream.Position);
+            Assert.Equal("module-a", ReadRecordString(records, 0));
+            Assert.Equal("shared", ReadRecordString(records, 4));
+            Assert.Equal("module-b", ReadRecordString(records, 12));
+            Assert.Equal("shared", ReadRecordString(records, 16));
+            Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
+                log.ToString());
+            Assert.Equal(importObject, File.ReadAllBytes(objectPath));
+            Assert.Equal(timestamp, File.GetLastWriteTimeUtc(objectPath));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(workingDirectory, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        static void ReadLimits(BinaryReader reader)
+        {
+            int flags = reader.Read7BitEncodedInt();
+            reader.Read7BitEncodedInt();
+            if ((flags & 1) != 0)
+                reader.Read7BitEncodedInt();
+        }
+
+        static string ReadRecordString(byte[] data, int offset)
+        {
+            int start = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset));
+            return Encoding.UTF8.GetString(data, start, Array.IndexOf(data, (byte)0, start) - start);
+        }
+    }
+
+    private static Dictionary<string, byte[]> ReadWasmObjectSections(byte[] bytes)
+    {
+        using var reader = new BinaryReader(new MemoryStream(bytes));
+        Assert.Equal(new byte[] { 0, 0x61, 0x73, 0x6d, 1, 0, 0, 0 }, reader.ReadBytes(8));
+        var sections = new Dictionary<string, byte[]>();
+        while (reader.BaseStream.Position < reader.BaseStream.Length)
+        {
+            byte id = reader.ReadByte();
+            int size = reader.Read7BitEncodedInt();
+            long end = reader.BaseStream.Position + size;
+            string name = id == 0 ? ReadWasmName(reader) : id.ToString();
+            sections.Add(name, reader.ReadBytes(checked((int)(end - reader.BaseStream.Position))));
+        }
+        return sections;
+    }
+
+    private static string ReadWasmName(BinaryReader reader)
+        => Encoding.UTF8.GetString(reader.ReadBytes(reader.Read7BitEncodedInt()));
+
+    [Theory]
     [InlineData(TargetOS.Browser)]
     [InlineData(TargetOS.Wasi)]
     public void PortableCallHelpersGeneratorProducesStableEntryPointTable(TargetOS targetOS)
@@ -1503,6 +1694,11 @@ public class WasmArgumentLayoutTests
                 log.ToString());
             string path = Path.Combine(workingDirectory, PortableCallHelpersGenerator.PInvokeFileName);
             string table = File.ReadAllText(path);
+            string objectPath = Path.Combine(workingDirectory, PortableCallHelpersGenerator.WasmImportsFileName);
+            byte[] importObject = File.ReadAllBytes(objectPath);
+            Dictionary<string, byte[]> objectSections = ReadWasmObjectSections(importObject);
+            if (targetOS == TargetOS.Browser)
+                Assert.DoesNotContain("g_WasmPInvokeImports", Encoding.UTF8.GetString(objectSections["linking"]));
 
             Assert.Contains("callhelpers_pinvoke_override", table);
             Assert.Contains("ResolveRuntimeHelperEntrypoint", table);
@@ -1525,10 +1721,13 @@ public class WasmArgumentLayoutTests
             Assert.DoesNotContain("(void*)&QCall_", table);
 
             DateTime timestamp = File.GetLastWriteTimeUtc(path);
+            DateTime objectTimestamp = File.GetLastWriteTimeUtc(objectPath);
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
             Assert.Equal(table, File.ReadAllText(path));
             Assert.Equal(timestamp, File.GetLastWriteTimeUtc(path));
+            Assert.Equal(importObject, File.ReadAllBytes(objectPath));
+            Assert.Equal(objectTimestamp, File.GetLastWriteTimeUtc(objectPath));
         }
         finally
         {
