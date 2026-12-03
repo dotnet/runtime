@@ -5,6 +5,19 @@
 /* eslint-disable no-undef */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 var fetch = fetch || undefined; var dotnetNativeModuleLoaded = false; var dotnetInternals = null;
+var dotnetWorkerR2RModules = [];
+if (typeof isPthread !== "undefined" && isPthread) {
+    const onR2RModules = (data) => {
+        if (data && data.dotnetR2RModules) {
+            dotnetWorkerR2RModules.push(...data.dotnetR2RModules);
+        }
+    };
+    if (isNode) {
+        (await import('node:worker_threads')).parentPort.on('message', onR2RModules);
+    } else {
+        self.addEventListener('message', (e) => onR2RModules(e.data));
+    }
+}
 export function dotnetInitializeModule(internals) {
     if (dotnetNativeModuleLoaded) throw new Error("Native module already loaded");
     dotnetNativeModuleLoaded = true;

@@ -13,7 +13,16 @@ const HOST_PROPERTY_APP_PATHS = "APP_PATHS";
 const APP_CONTEXT_BASE_DIRECTORY = "APP_CONTEXT_BASE_DIRECTORY";
 const RUNTIME_IDENTIFIER = "RUNTIME_IDENTIFIER";
 
-export function initializeCoreCLR(): number {
+function holdEventLoopUntilSettled<T>(promise: Promise<T>): Promise<T> {
+    const timer = globalThis.setInterval(() => { }, 1000);
+    return promise.finally(() => globalThis.clearInterval(timer));
+}
+
+function isThreaded(): boolean {
+    return typeof SharedArrayBuffer !== "undefined" && _ems_.wasmMemory.buffer instanceof SharedArrayBuffer;
+}
+
+export function initializeCoreCLR(): number | Promise<number> {
     const loaderConfig = _ems_.dotnetApi.getConfig();
     const hostContractPtr = _ems_._BrowserHost_CreateHostContract();
     const runtimeConfigProperties = new Map<string, string>();
@@ -53,11 +62,41 @@ export function initializeCoreCLR(): number {
         buffers.push(valuePtr as any);
     }
 
-    const res = _ems_._BrowserHost_InitializeDotnet(propertyCount, appctx_keys, appctx_values);
-    for (const buf of buffers) {
-        _ems_._free(buf as any);
+    const freeBuffers = () => {
+        for (const buf of buffers) {
+            _ems_._free(buf as any);
+        }
+    };
+    if (isThreaded()) {
+        const completed = new Promise<number>(resolve => {
+            _ems_.BROWSER_HOST.initializeDotnetCompleted = resolve;
+        });
+        for (let i = 0; i < (loaderConfig.pthreadPoolInitialSize ?? 0); i++) {
+            _ems_.PThread.allocateUnusedWorker();
+        }
+        const poolReady = Promise.all(_ems_.PThread.unusedWorkers.map(worker => _ems_.PThread.loadWasmModuleToWorker(worker)));
+        return holdEventLoopUntilSettled(poolReady.then(() => {
+            const started = _ems_._BrowserHost_StartInitializeDotnet(propertyCount, appctx_keys, appctx_values);
+            return started === 0 ? completed.finally(freeBuffers) : started;
+        }));
     }
+
+    const res = _ems_._BrowserHost_InitializeDotnet(propertyCount, appctx_keys, appctx_values);
+    freeBuffers();
     return res;
+}
+
+function installMainSynchronizationContext(): void {
+    const sp = _ems_.stackSave();
+    try {
+        const argSize = 32;
+        const args: number = _ems_.stackAlloc(4 * argSize) as any;
+        _ems_.dotnetBrowserUtilsExports.zeroRegion(args as any, 4 * argSize);
+        _ems_._SystemInteropJS_InstallMainSynchronizationContext(args as any);
+        (_ems_.Module as any).dotnetProxyContextHandle = _ems_.dotnetApi.getHeapI32((args + argSize + 4) as any);
+    } finally {
+        _ems_.stackRestore(sp);
+    }
 }
 
 export async function runMain(mainAssemblyName?: string, args?: string[]): Promise<number> {
@@ -73,9 +112,15 @@ export async function runMain(mainAssemblyName?: string, args?: string[]): Promi
 
         args ??= [];
 
+        const threaded = isThreaded();
         const sp = _ems_.stackSave();
-        const argsvPtr: number = _ems_.stackAlloc((args.length + 1) * sizeOfPtr) as any;
+        const argsvPtr: number = (threaded ? _ems_._malloc((args.length + 1) * sizeOfPtr) : _ems_.stackAlloc((args.length + 1) * sizeOfPtr)) as any;
         const ptrs: VoidPtr[] = [];
+        const freeArgs = () => {
+            for (const ptr of ptrs) {
+                _ems_._free(ptr);
+            }
+        };
         try {
 
             for (let i = 0; i < args.length; i++) {
@@ -83,9 +128,15 @@ export async function runMain(mainAssemblyName?: string, args?: string[]): Promi
                 ptrs.push(ptr);
                 _ems_.HEAPU32[(argsvPtr >>> 2) + i] = ptr;
             }
-            _ems_.EXITSTATUS = _ems_._BrowserHost_ExecuteAssembly(mainAssemblyNamePtr, args.length, argsvPtr);
-            for (const ptr of ptrs) {
-                _ems_._free(ptr);
+            if (threaded
+                && typeof _ems_._SystemInteropJS_InstallMainSynchronizationContext === "function"
+                && [...config.resources!.coreAssembly, ...config.resources!.assembly].some(asset => /System\.Runtime\.InteropServices\.JavaScript\.(dll|wasm)$/.test(asset.virtualPath))) {
+                installMainSynchronizationContext();
+            }
+            const executeAssembly = threaded ? _ems_._BrowserHost_StartExecuteAssembly : _ems_._BrowserHost_ExecuteAssembly;
+            _ems_.EXITSTATUS = executeAssembly(mainAssemblyNamePtr, args.length, argsvPtr);
+            if (!threaded) {
+                freeArgs();
             }
 
             if (_ems_.EXITSTATUS == -1) {
@@ -94,7 +145,11 @@ export async function runMain(mainAssemblyName?: string, args?: string[]): Promi
                 throw reason;
             }
 
-            return _ems_.dotnetLoaderExports.getRunMainPromise();
+            const runMainPromise = _ems_.dotnetLoaderExports.getRunMainPromise();
+            return threaded ? holdEventLoopUntilSettled(runMainPromise.finally(() => {
+                freeArgs();
+                _ems_._free(argsvPtr as any);
+            })) : runMainPromise;
         } finally {
             _ems_.stackRestore(sp);
         }

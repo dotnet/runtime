@@ -2,6 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <pthread.h>
 #include <vector>
 
 #include <pal.h>
@@ -136,6 +139,64 @@ extern "C" int BrowserHost_ExecuteAssembly(const char* assemblyPath, int argc, c
         return -1;
     }
     return exit_code;
+}
+
+extern "C" void BrowserHost_InitializeDotnetCompleted(int result);
+extern "C" void BrowserHost_ExecuteAssemblyFailed();
+
+static int s_propertiesCount;
+static const char** s_propertyKeys;
+static const char** s_propertyValues;
+static const char* s_assemblyPath;
+static int s_argc;
+static const char** s_argv;
+
+static void* InitializeDotnetThread(void*)
+{
+    BrowserHost_InitializeDotnetCompleted(BrowserHost_InitializeDotnet(s_propertiesCount, s_propertyKeys, s_propertyValues));
+    return nullptr;
+}
+
+static void* ExecuteAssemblyThread(void*)
+{
+    if (BrowserHost_ExecuteAssembly(s_assemblyPath, s_argc, s_argv) == -1)
+    {
+        BrowserHost_ExecuteAssemblyFailed();
+    }
+    return nullptr;
+}
+
+static int StartDetachedThread(void* (*start)(void*))
+{
+    pthread_t thread;
+    if (pthread_create(&thread, nullptr, start, nullptr) != 0)
+    {
+        return -1;
+    }
+    pthread_detach(thread);
+    return 0;
+}
+
+extern "C" int BrowserHost_StartInitializeDotnet(int propertiesCount, const char** propertyKeys, const char** propertyValues)
+{
+    const char* diagnosticPorts = getenv("DOTNET_DiagnosticPorts");
+    if (diagnosticPorts != nullptr && strcmp(diagnosticPorts, "js://ready") == 0)
+    {
+        unsetenv("DOTNET_DiagnosticPorts");
+    }
+
+    s_propertiesCount = propertiesCount;
+    s_propertyKeys = propertyKeys;
+    s_propertyValues = propertyValues;
+    return StartDetachedThread(InitializeDotnetThread);
+}
+
+extern "C" int BrowserHost_StartExecuteAssembly(const char* assemblyPath, int argc, const char** argv)
+{
+    s_assemblyPath = assemblyPath;
+    s_argc = argc;
+    s_argv = argv;
+    return StartDetachedThread(ExecuteAssemblyThread);
 }
 
 extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
