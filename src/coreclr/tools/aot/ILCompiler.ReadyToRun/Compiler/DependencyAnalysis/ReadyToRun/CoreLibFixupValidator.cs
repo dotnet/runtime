@@ -78,10 +78,14 @@ internal sealed class CoreLibFixupValidator(IEcmaModule coreLib) : ISignatureTyp
             return false;
         }
 
-        foreach (TypeDesc argument in method.Method.Instantiation)
+        // A generic method definition encodes its token, not its formal parameters.
+        if (!method.Method.IsGenericMethodDefinition)
         {
-            if (!CheckType(argument))
-                return false;
+            foreach (TypeDesc argument in method.Method.Instantiation)
+            {
+                if (!CheckType(argument))
+                    return false;
+            }
         }
         return true;
     }

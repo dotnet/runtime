@@ -14,18 +14,30 @@ namespace ILCompiler
 {
     // Order deferred-call finalization using the emitted call graph. Recursive
     // components share a level; their callees occupy lower levels. The eager
-    // subset includes cold callees, while the non-eager remainder is releveled
-    // after eager methods become available. See #DeferredWasmCallFinalization.
+    // subset includes cold callees only when their activation is safe during
+    // CoreLib startup. The non-eager remainder is releveled after eager methods
+    // become available. See #DeferredWasmCallFinalization.
     internal sealed class DeferredWasmCallFinalizationPlan
     {
         private readonly MethodDesc[][] _methodsByLevel;
-        private readonly MethodDesc[] _methods;
+        private readonly MethodWithGCInfo[] _methodNodes;
         private readonly int[][] _adjacency;
+        private readonly NodeFactory _factory;
+        private readonly Func<MethodWithGCInfo, DeferredWasmCallNode, bool> _includeEagerCall;
 
-        private DeferredWasmCallFinalizationPlan(MethodDesc[] methods, int[][] adjacency, bool includeColdCalls)
+        private DeferredWasmCallFinalizationPlan(
+            MethodWithGCInfo[] methodNodes, int[][] adjacency, NodeFactory factory,
+            Func<MethodWithGCInfo, DeferredWasmCallNode, bool> includeEagerCall, bool includeColdCalls)
         {
-            _methods = methods;
+            _methodNodes = methodNodes;
             _adjacency = adjacency;
+            _factory = factory;
+            _includeEagerCall = includeEagerCall;
+            MethodDesc[] methods = new MethodDesc[methodNodes.Length];
+            for (int i = 0; i < methods.Length; i++)
+            {
+                methods[i] = methodNodes[i].Method;
+            }
             _methodsByLevel = ComputeMethodsByLevel(methods, adjacency, includeColdCalls);
         }
 
@@ -36,18 +48,36 @@ namespace ILCompiler
             return _methodsByLevel[level];
         }
 
+        // Every method finalized in the eager stage is rooted for module activation
+        // and has its precode fixups promoted, even if a candidate call to it is
+        // ultimately indirect. Do not follow a deferred edge whose activation
+        // signature is unsafe during CoreLib loading; its fallback resolves lazily.
+        //
+        // _adjacency merges edges by target, losing their call tokens and whether
+        // they were already direct. Revisit relocations in the reachable closure so
+        // the filter can use the same caller-specific token as rewriting. Keep
+        // already-direct edges, which cannot be rewritten to the lazy fallback.
+        //
+        // Filter the edges used for ordering as well as reachability: rejected
+        // calls must not introduce cycles or ordering constraints between methods
+        // reached by other paths. The non-eager plan retains the full graph: calls
+        // between non-eager methods may remain direct with lazy activation.
         internal DeferredWasmCallFinalizationPlan CreateEagerPlan(HashSet<MethodDesc> roots)
         {
-            bool[] included = new bool[_methods.Length];
+            bool[] included = new bool[_methodNodes.Length];
+            int[][] eagerAdjacency = new int[_methodNodes.Length][];
+            var methodIndices = new Dictionary<MethodDesc, int>(_methodNodes.Length);
             var pending = new Stack<int>();
-            for (int i = 0; i < _methods.Length; i++)
+            for (int i = 0; i < _methodNodes.Length; i++)
             {
-                if (roots.Contains(_methods[i]))
+                methodIndices.Add(_methodNodes[i].Method, i);
+                if (roots.Contains(_methodNodes[i].Method))
                 {
                     pending.Push(i);
                 }
             }
 
+            var calleeIndices = new HashSet<int>();
             while (pending.TryPop(out int method))
             {
                 if (included[method])
@@ -56,42 +86,67 @@ namespace ILCompiler
                 }
 
                 included[method] = true;
-                foreach (int callee in _adjacency[method])
+                calleeIndices.Clear();
+                foreach (Relocation relocation in _methodNodes[method].GetData(_factory, relocsOnly: false).Relocs.AsSpan())
+                {
+                    if (relocation.RelocType != RelocType.WASM_FUNCTION_INDEX_LEB)
+                    {
+                        continue;
+                    }
+
+                    MethodWithGCInfo target = relocation.Target switch
+                    {
+                        DeferredWasmCallNode call => call.Target,
+                        MethodWithGCInfo direct => direct,
+                        _ => null,
+                    };
+                    if (target is not null && methodIndices.TryGetValue(target.Method, out int callee) &&
+                        (relocation.Target is not DeferredWasmCallNode deferredCall || _includeEagerCall is null ||
+                            _includeEagerCall(_methodNodes[method], deferredCall)))
+                    {
+                        calleeIndices.Add(callee);
+                    }
+                }
+                int[] callees = new int[calleeIndices.Count];
+                calleeIndices.CopyTo(callees);
+                Array.Sort(callees);
+                eagerAdjacency[method] = callees;
+                foreach (int callee in callees)
                 {
                     pending.Push(callee);
                 }
             }
 
-            return CreateSubset(included, includeColdCalls: true);
+            return CreateSubset(included, eagerAdjacency, includeColdCalls: true);
         }
 
         internal DeferredWasmCallFinalizationPlan CreateNonEagerPlan(HashSet<MethodDesc> finalizedEagerMethods)
         {
-            bool[] included = new bool[_methods.Length];
-            for (int i = 0; i < _methods.Length; i++)
+            bool[] included = new bool[_methodNodes.Length];
+            for (int i = 0; i < _methodNodes.Length; i++)
             {
-                included[i] = !finalizedEagerMethods.Contains(_methods[i]);
+                included[i] = !finalizedEagerMethods.Contains(_methodNodes[i].Method);
             }
 
-            return CreateSubset(included, includeColdCalls: false);
+            return CreateSubset(included, _adjacency, includeColdCalls: false);
         }
 
-        private DeferredWasmCallFinalizationPlan CreateSubset(bool[] included, bool includeColdCalls)
+        private DeferredWasmCallFinalizationPlan CreateSubset(bool[] included, int[][] sourceAdjacency, bool includeColdCalls)
         {
-            var methods = new List<MethodDesc>();
-            int[] indices = new int[_methods.Length];
+            var methods = new List<MethodWithGCInfo>();
+            int[] indices = new int[_methodNodes.Length];
             Array.Fill(indices, -1);
-            for (int i = 0; i < _methods.Length; i++)
+            for (int i = 0; i < _methodNodes.Length; i++)
             {
                 if (included[i])
                 {
                     indices[i] = methods.Count;
-                    methods.Add(_methods[i]);
+                    methods.Add(_methodNodes[i]);
                 }
             }
 
             int[][] adjacency = new int[methods.Count][];
-            for (int i = 0; i < _methods.Length; i++)
+            for (int i = 0; i < _methodNodes.Length; i++)
             {
                 if (!included[i])
                 {
@@ -99,7 +154,7 @@ namespace ILCompiler
                 }
 
                 var callees = new List<int>();
-                foreach (int callee in _adjacency[i])
+                foreach (int callee in sourceAdjacency[i])
                 {
                     if (included[callee])
                     {
@@ -110,7 +165,7 @@ namespace ILCompiler
                 adjacency[indices[i]] = callees.ToArray();
             }
 
-            return new DeferredWasmCallFinalizationPlan(methods.ToArray(), adjacency, includeColdCalls);
+            return new DeferredWasmCallFinalizationPlan(methods.ToArray(), adjacency, _factory, _includeEagerCall, includeColdCalls);
         }
 
         internal static int[] ComputeLevelsForTest(int[][] adjacency)
@@ -125,7 +180,9 @@ namespace ILCompiler
             return levels;
         }
 
-        internal static DeferredWasmCallFinalizationPlan Create(List<MethodWithGCInfo> methodNodes, NodeFactory factory)
+        internal static DeferredWasmCallFinalizationPlan Create(
+            List<MethodWithGCInfo> methodNodes, NodeFactory factory,
+            Func<MethodWithGCInfo, DeferredWasmCallNode, bool> includeEagerCall = null)
         {
             methodNodes.Sort(static (left, right) => TypeSystemComparer.Instance.Compare(left.Method, right.Method));
 
@@ -167,7 +224,8 @@ namespace ILCompiler
                 adjacency[i] = callees;
             }
 
-            return new DeferredWasmCallFinalizationPlan(methods, adjacency, includeColdCalls: false);
+            return new DeferredWasmCallFinalizationPlan(
+                methodNodes.ToArray(), adjacency, factory, includeEagerCall, includeColdCalls: false);
         }
 
         private static MethodDesc[][] ComputeMethodsByLevel(MethodDesc[] methods, int[][] adjacency, bool includeColdCalls)
