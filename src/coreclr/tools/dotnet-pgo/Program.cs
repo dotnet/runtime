@@ -177,10 +177,11 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         {
             merged = null;
             // An allocation that never executed (such as an inlinee on a cold path) carries no evidence.
-            PgoSchemaElem[][] observed = profiles.Count <= 1 ? profiles.ToArray() : profiles.Where(HasObservedCounts).ToArray();
+            PgoSchemaElem[][] observed = (profiles.Count <= 1 ? profiles : profiles.Where(HasObservedCounts))
+                .Select(TrimUnfilledHistogramSlots).ToArray();
             if (observed.Length <= 1)
             {
-                merged = RemoveEmptyHandleHistogramSlots(observed.FirstOrDefault());
+                merged = observed.FirstOrDefault();
                 return true;
             }
 
@@ -204,31 +205,48 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 return false;
             }
 
-            merged = RemoveEmptyHandleHistogramSlots(merged);
             return true;
         }
 
-        // Handle histogram tables have a fixed number of slots, and unfilled slots hold a null handle. The JIT ignores
-        // null handles, but crossgen2 would compile them as unknown types that dilute the observed ones.
-        private static PgoSchemaElem[] RemoveEmptyHandleHistogramSlots(PgoSchemaElem[] schema)
+        // Histogram probes fill table slots in order and stop advancing the preceding count once the table is full,
+        // so only the first min(count, size) slots hold samples. Unfilled slots would otherwise be compiled as
+        // unknown entries that dilute the observed ones, especially once the tables of several allocations are merged.
+        // A table with no samples is dropped; consumers treat a count without a table as no histogram data.
+        private static PgoSchemaElem[] TrimUnfilledHistogramSlots(PgoSchemaElem[] schema)
         {
-            static bool IsEmpty(TypeSystemEntityOrUnknown entry) => entry.IsUnknown && entry.AsUnknown == 0;
+            if (schema is null)
+                return null;
 
-            if (schema is null || !schema.Any(element => element.DataObject is TypeSystemEntityOrUnknown[] table && table.Any(IsEmpty)))
-                return schema;
-
-            PgoSchemaElem[] result = (PgoSchemaElem[])schema.Clone();
-            for (int i = 0; i < result.Length; i++)
+            List<PgoSchemaElem> result = null;
+            for (int i = 0; i < schema.Length; i++)
             {
-                if (result[i].DataObject is TypeSystemEntityOrUnknown[] table &&
-                    table.Where(entry => !IsEmpty(entry)).ToArray() is { Length: > 0 } filled)
+                PgoSchemaElem element = schema[i];
+                if (i > 0 && IsHistogramTableWithCount(schema[i - 1], element) && element.DataObject is Array table)
                 {
-                    result[i].DataObject = filled;
-                    result[i].Count = filled.Length;
+                    int filled = (int)Math.Clamp(schema[i - 1].DataLong, 0, table.Length);
+                    if (filled != table.Length)
+                    {
+                        result ??= new List<PgoSchemaElem>(schema.Take(i));
+                        if (filled == 0)
+                            continue;
+
+                        Array trimmed = Array.CreateInstance(table.GetType().GetElementType(), filled);
+                        Array.Copy(table, trimmed, filled);
+                        element.DataObject = trimmed;
+                        element.Count = filled;
+                    }
                 }
+
+                result?.Add(element);
             }
 
-            return result;
+            return result?.ToArray() ?? schema;
+
+            static bool IsHistogramTableWithCount(PgoSchemaElem count, PgoSchemaElem table)
+                => count.ILOffset == table.ILOffset && count.DataHeldInDataLong &&
+                    // Type and method histograms share a descriptor, as do the int and long counts.
+                    ((IsKind(count, PgoInstrumentationKind.HandleHistogramIntCount) && IsKind(table, PgoInstrumentationKind.HandleHistogramTypes)) ||
+                     (IsKind(count, PgoInstrumentationKind.ValueHistogramIntCount) && IsKind(table, PgoInstrumentationKind.ValueHistogram)));
         }
 
         private static int Main(string[] args) =>
