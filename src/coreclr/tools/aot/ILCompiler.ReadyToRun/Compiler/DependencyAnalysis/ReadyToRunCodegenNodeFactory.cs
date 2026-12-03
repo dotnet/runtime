@@ -1103,7 +1103,7 @@ namespace ILCompiler.DependencyAnalysis
         {
             graph.ComputingDependencyPhaseChange += Graph_ComputingDependencyPhaseChange;
 
-            var compilerIdentifierNode = new CompilerIdentifierNode(Target);
+            var compilerIdentifierNode = new CompilerIdentifierNode();
             Header.Add(Internal.Runtime.ReadyToRunSectionType.CompilerIdentifier, compilerIdentifierNode);
 
             RuntimeFunctionsTable = new RuntimeFunctionsTableNode(this);
@@ -1397,7 +1397,7 @@ namespace ILCompiler.DependencyAnalysis
             CompilationCurrentPhase = newPhase;
         }
 
-        private ReadyToRunHelper GetGenericStaticHelper(ReadyToRunHelperId helperId)
+        private static ReadyToRunHelper GetGenericStaticHelper(ReadyToRunHelperId helperId)
         {
             ReadyToRunHelper r2rHelper;
 

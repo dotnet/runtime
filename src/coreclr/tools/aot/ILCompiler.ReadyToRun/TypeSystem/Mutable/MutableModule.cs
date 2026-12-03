@@ -79,7 +79,6 @@ namespace Internal.TypeSystem.Ecma
                                                       TypeSystemContext typeSystemContext,
                                                       AssemblyFlags assemblyFlags,
                                                       byte[] publicKeyArray,
-                                                      AssemblyHashAlgorithm hashAlgorithm,
                                                       Func<ModuleDesc, int> moduleToIndex,
                                                       MutableModule mutableModule)
                 : base(assemblyName, typeSystemContext, assemblyFlags, publicKeyArray)
@@ -209,17 +208,15 @@ namespace Internal.TypeSystem.Ecma
             private AssemblyFlags _assemblyFlags;
             private byte[] _publicKeyArray;
             private Version _version;
-            private AssemblyHashAlgorithm _hashAlgorithm;
             private Func<ModuleDesc, int> _moduleToIndex;
 
-            public Cache(MutableModule module, string assemblyName, AssemblyFlags assemblyFlags, byte[] publicKeyArray, Version version, AssemblyHashAlgorithm hashAlgorithm, Func<ModuleDesc, int> moduleToIndex)
+            public Cache(MutableModule module, string assemblyName, AssemblyFlags assemblyFlags, byte[] publicKeyArray, Version version, Func<ModuleDesc, int> moduleToIndex)
             {
                 _module = module;
                 _assemblyName = assemblyName;
                 _assemblyFlags = assemblyFlags;
                 _publicKeyArray = publicKeyArray;
                 _version = version;
-                _hashAlgorithm = hashAlgorithm;
                 _moduleToIndex = moduleToIndex;
                 ResetEmitter();
             }
@@ -229,7 +226,7 @@ namespace Internal.TypeSystem.Ecma
                 _reader = null;
                 AssemblyNameInfo assemblyName = new AssemblyNameInfo(name: _assemblyName, version: _version);
 
-                _currentBinaryEmitter = new ManagedBinaryEmitterForInternalUse(assemblyName, _module.Context, _assemblyFlags, _publicKeyArray, _hashAlgorithm, _moduleToIndex, _module);
+                _currentBinaryEmitter = new ManagedBinaryEmitterForInternalUse(assemblyName, _module.Context, _assemblyFlags, _publicKeyArray, _moduleToIndex, _module);
                 foreach (var entry in _values)
                 {
                     var perMetadata = _perMetadata[entry.Item1];
@@ -354,7 +351,7 @@ namespace Internal.TypeSystem.Ecma
                              ReadyToRunCompilationModuleGroupBase compilationGroup) : base(context, null)
         {
             _compilationGroup = compilationGroup;
-            _cache = new Cache(this, assemblyName, assemblyFlags, publicKeyArray, version, hashAlgorithm, moduleToIndex);
+            _cache = new Cache(this, assemblyName, assemblyFlags, publicKeyArray, version, moduleToIndex);
             TryGetHandle = _cache.CreateCacheFunc<TypeSystemEntity>(GetHandleForTypeSystemEntity);
             TryGetStringHandle = _cache.CreateCacheFunc<string>(GetUserStringHandle);
             TryGetAssemblyRefHandle = _cache.CreateCacheFunc<AssemblyNameInfo>(GetAssemblyRefHandle);

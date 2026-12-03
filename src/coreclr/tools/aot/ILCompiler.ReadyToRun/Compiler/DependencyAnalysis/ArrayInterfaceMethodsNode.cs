@@ -61,7 +61,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     if (helperMethodDef == null)
                         continue;
 
-                    MethodDesc helperMethod = factory.TypeSystemContext.GetInstantiatedMethod(helperMethodDef, new Instantiation(elementType));
+                    InstantiatedMethod helperMethod = factory.TypeSystemContext.GetInstantiatedMethod(helperMethodDef, new Instantiation(elementType));
                     MethodDesc canonHelperMethod = helperMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
 
                     if (!factory.CompilationModuleGroup.ContainsMethodBody(canonHelperMethod, false))

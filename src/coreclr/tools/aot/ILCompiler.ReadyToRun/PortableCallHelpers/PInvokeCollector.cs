@@ -190,7 +190,7 @@ namespace ILCompiler.PortableCallHelpers
             if (method.IsPInvoke || method.IsAbstract)
                 return;
 
-            MethodIL methodIL = EcmaMethodIL.Create(method);
+            EcmaMethodIL methodIL = EcmaMethodIL.Create(method);
             if (methodIL is null)
                 return;
 

@@ -86,7 +86,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return signatureBuilder.ToArray();
         }
 
-        private byte[] BuildSignatureForMethod(MethodWithGCInfo method, NodeFactory factory)
+        private static byte[] BuildSignatureForMethod(MethodWithGCInfo method, NodeFactory factory)
         {
             return BuildSignatureForMethodDefinedInModule(method.Method, factory);
         }
