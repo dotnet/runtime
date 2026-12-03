@@ -111,6 +111,14 @@ namespace System
             return IntPtr.Zero;
         }
 
+        [Intrinsic]
+        [AnalysisCharacteristic]
+        private static extern bool MulticastDelegatesPresent();
+
+        [Intrinsic]
+        [AnalysisCharacteristic]
+        private static extern bool ObjectArrayDelegatesPresent();
+
         /// <summary>
         /// The reflection apis use this api to figure out what MethodInfo is related
         /// to a delegate.
@@ -329,24 +337,12 @@ namespace System
                 unsafe
                 {
                     GenericMethodDescriptor* realTargetData = FunctionPointerOps.ConvertToGenericDescriptor(ldftnResult);
-#if TARGET_WASM
-                    functionPointer = realTargetData->MethodFunctionPointer;
-#else
-                    functionPointer = RuntimeAugments.GetCodeTarget(realTargetData->MethodFunctionPointer);
-#endif
+                    functionPointer = RuntimeAugments.GetTargetOfWrapperStub(realTargetData->MethodFunctionPointer, includeInstantiatingStubs: false);
                 }
             }
             else
             {
-#if TARGET_WASM
-                functionPointer = ldftnResult;
-#else
-                nint unboxedPointer = RuntimeAugments.GetCodeTarget(ldftnResult);
-                if (unboxedPointer == ldftnResult)
-                    unboxedPointer = RuntimeAugments.GetTargetOfUnboxingAndInstantiatingStub(ldftnResult);
-
-                functionPointer = unboxedPointer != 0 ? unboxedPointer : ldftnResult;
-#endif
+                functionPointer = RuntimeAugments.GetTargetOfWrapperStub(ldftnResult, includeInstantiatingStubs: true);
             }
             return RuntimeAugments.StackTraceCallbacksIfAvailable?.TryGetDiagnosticMethodInfoFromFunctionPointer(functionPointer);
         }
