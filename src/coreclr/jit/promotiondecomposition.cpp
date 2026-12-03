@@ -1581,7 +1581,7 @@ void ReplaceVisitor::HandleStructStore(GenTree** use)
         };
 
         // Morph requires the GT_STORE_LCL_VARS containing a tail-call candidate to remain
-        // the statement root, so do not wrap it in a GT_COMMA.
+        // the statement root, so create standalone statements instead of nested GT_COMMAs.
         if (src->IsCall() && src->AsCall()->CanTailCall())
         {
             assert(use == m_currentStmt->GetRootNodePointer());
