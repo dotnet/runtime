@@ -287,9 +287,10 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_WasmCoreClrConfigureReadyToRunPgo"
           Condition="'$(PublishReadyToRun)' == 'true'">
     <PropertyGroup>
-      <!-- Item-dependent configuration must run at target execution time. With auxiliary modules the
-           profile selects what stays in the primary module, so the remaining methods must still be compiled. -->
-      <PublishReadyToRunCrossgen2ExtraArgs Condition="'@(PublishReadyToRunPgoFiles)' != '' and '$(WasmEnableAuxiliaryR2RModules)' != 'true'">$(PublishReadyToRunCrossgen2ExtraArgs);--partial</PublishReadyToRunCrossgen2ExtraArgs>
+      <!-- Item-dependent configuration must run at target execution time. A profile normally limits compilation
+           to the profiled methods (partial compilation). PublishReadyToRunPartial=false compiles everything and uses the
+           profile only for optimization; with auxiliary modules the profile selects what stays in the primary module. -->
+      <PublishReadyToRunCrossgen2ExtraArgs Condition="'@(PublishReadyToRunPgoFiles)' != '' and '$(PublishReadyToRunPartial)' != 'false' and '$(WasmEnableAuxiliaryR2RModules)' != 'true'">$(PublishReadyToRunCrossgen2ExtraArgs);--partial</PublishReadyToRunCrossgen2ExtraArgs>
     </PropertyGroup>
   </Target>
 
