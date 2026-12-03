@@ -164,7 +164,7 @@ internal sealed class CallingConvention_1 : ICallingConvention
 
         CdacTypeHandle returnType = new CdacTypeHandle(methodSig.ReturnType, _target, this);
 
-        TransitionBlock transitionBlock = BuildTransitionBlock(runtimeInfo);
+        TransitionBlock transitionBlock = BuildTransitionBlock();
 
         CallingConventions callingConventions = hasThis
             ? CallingConventions.ManagedInstance
@@ -311,8 +311,9 @@ internal sealed class CallingConvention_1 : ICallingConvention
         return new ArgumentLayout(arguments, cbStackPop);
     }
 
-    private static TransitionBlock BuildTransitionBlock(IRuntimeInfo runtimeInfo)
+    private TransitionBlock BuildTransitionBlock()
     {
+        IRuntimeInfo runtimeInfo = _target.Contracts.RuntimeInfo;
         RuntimeInfoArchitecture arch = runtimeInfo.GetTargetArchitecture();
         RuntimeInfoOperatingSystem os = runtimeInfo.GetTargetOperatingSystem();
 
@@ -324,7 +325,9 @@ internal sealed class CallingConvention_1 : ICallingConvention
             RuntimeInfoArchitecture.Arm64 => Internal.TypeSystem.TargetArchitecture.ARM64,
             RuntimeInfoArchitecture.LoongArch64 => Internal.TypeSystem.TargetArchitecture.LoongArch64,
             RuntimeInfoArchitecture.RiscV64 => Internal.TypeSystem.TargetArchitecture.RiscV64,
-            RuntimeInfoArchitecture.Wasm => Internal.TypeSystem.TargetArchitecture.Wasm32,
+            RuntimeInfoArchitecture.Wasm => _target.PointerSize == sizeof(ulong)
+                ? Internal.TypeSystem.TargetArchitecture.Wasm64
+                : Internal.TypeSystem.TargetArchitecture.Wasm32,
             _ => throw new NotSupportedException($"Unsupported architecture: {arch}"),
         };
 
@@ -367,7 +370,7 @@ internal sealed class CallingConvention_1 : ICallingConvention
         bool isX86 = arch is RuntimeInfoArchitecture.X86;
 
         int pointerSize = _target.PointerSize;
-        TransitionBlock tb = BuildTransitionBlock(runtimeInfo);
+        TransitionBlock tb = BuildTransitionBlock();
 
         SortedDictionary<int, GCRefMapToken> tokens = new();
         ArgumentLayout enumeration = GetArgumentLayout(methodDesc);
@@ -455,17 +458,13 @@ internal sealed class CallingConvention_1 : ICallingConvention
 
                             if (arg.IsByRefLikeStruct)
                             {
-                                ITypeHandle? layoutType =
-                                    arg.TypeInfo.ExactTypeHandle ?? arg.TypeInfo.GenericTypeDefinition;
-                                if (layoutType is not null)
-                                {
-                                    // Preserve the legacy best-effort behavior: unreadable/corrupt field
-                                    // metadata should decline this part of the GC map rather than fail the
-                                    // entire argument walk for this target.
-                                    ByRefPointerOffsetsReporter reporter = new(_target);
-                                    foreach (ulong offset in reporter.Find(layoutType))
-                                        tokens[checked(arg.Offset + (int)offset)] = GCRefMapToken.Interior;
-                                }
+                                ITypeHandle layoutType =
+                                    arg.TypeInfo.ExactTypeHandle ?? arg.TypeInfo.GenericTypeDefinition
+                                    ?? throw new NotImplementedException("Runtime layout is unavailable for a byref-like argument.");
+                                // An exact argument map must not omit byrefs in unresolved nested fields.
+                                ByRefPointerOffsetsReporter reporter = new(_target, allowPartialResults: false);
+                                foreach (ulong offset in reporter.Find(layoutType))
+                                    tokens[checked(arg.Offset + (int)offset)] = GCRefMapToken.Interior;
                                 emitted = true;
                             }
 
@@ -537,6 +536,7 @@ internal sealed class CallingConvention_1 : ICallingConvention
         }
 
         GCRefMapEncoder enc = default;
+        bool legacyTokens = GCRefMapDecoder.UsesLegacyTokens(_target);
         if (isX86)
             enc.WriteStackPop(enumeration.CbStackPop / (uint)pointerSize);
 
@@ -545,7 +545,9 @@ internal sealed class CallingConvention_1 : ICallingConvention
             int offset = tb.OffsetFromGCRefMapPos(pos);
             if (tokens.TryGetValue(offset, out GCRefMapToken token) && token != GCRefMapToken.Skip)
             {
-                enc.WriteToken((uint)pos, (byte)token);
+                byte encodedToken = legacyTokens && token is GCRefMapToken.VASigCookie
+                    ? GCRefMapDecoder.LegacyVASigCookie : (byte)token;
+                enc.WriteToken((uint)pos, encodedToken);
                 if (enc.Length > MaxGCRefMapBlobLength)
                     return null;
             }

@@ -15,9 +15,9 @@ internal interface IWasmR2RInfo
 {
     /// <summary>
     /// Returns the base virtual IP represented by a frame identity. Returns false, or a base of 0,
-    /// when the identity does not map to a known R2R function.
+    /// when the identity does not map to a known R2R function. Also returns its unwind blob.
     /// </summary>
-    bool TryGetVirtualIPBase(uint frameIdentity, out ulong baseVirtualIP);
+    bool TryGetVirtualIPBase(ulong frameIdentity, out ulong baseVirtualIP, out TargetPointer unwindDataAddress);
 
     /// <summary>
     /// Returns the address of the WASM unwind blob for the function containing
@@ -33,8 +33,10 @@ internal interface IWasmR2RInfo
 /// convention is documented in <c>docs/design/coreclr/botr/clr-abi.md</c>.
 /// </summary>
 /// <remarks>
-/// Each R2R frame base stores its frame identity at offset 0 and its function-local virtual IP
-/// (divided by 2) at offset 4. A frame whose first word is
+/// Each R2R frame base stores its pointer-sized frame identity at offset 0 and its 32-bit
+/// function-local virtual IP (divided by 2) in the next pointer-sized slot, unless its unwind
+/// extent implies the sole IP is 1.
+/// A frame whose first word is
 /// <see cref="StackWalkIndirectToFramePointer"/> is a <c>localloc</c> frame whose real base
 /// pointer is stored one pointer-sized slot later. A frame whose first word is
 /// <see cref="TerminateR2RStackWalk"/> is not R2R code (an interpreter transition or the stack
@@ -46,11 +48,9 @@ internal sealed class WasmUnwinder
     // Sp values at or below the lowest linear-memory page carry nothing meaningful.
     private const ulong LinearStackFloor = 0x1000;
 
-    // WASM_STACKFRAME_FUNCTION_INDEX_OFFSET: tagged frame identity (32-bit).
+    // WASM_STACKFRAME_FUNCTION_INDEX_OFFSET: tagged frame identity (UINT_PTR). The sentinels below
+    // are compared as the 32-bit word native reads (int32_t).
     private const ulong FrameIdentityOffset = 0;
-
-    // WASM_STACKFRAME_VIRTUALIP_OFFSET: function-local virtual IP / 2 (always 32-bit).
-    private const ulong VirtualIpOffset = 4;
 
     // STACK_WALK_INDIRECT_TO_FRAMEPOINTER: this slot is not the frame base; the real base
     // pointer follows one pointer-sized slot later (localloc frames).
@@ -72,6 +72,42 @@ internal sealed class WasmUnwinder
         _target = target;
         _r2rInfo = r2rInfo;
         _pointerSize = (ulong)target.PointerSize;
+    }
+
+    // WASM_STACKFRAME_VIRTUALIP_OFFSET (TARGET_POINTER_SIZE): function-local virtual IP / 2 (always 32-bit).
+    private ulong VirtualIpOffset => _pointerSize;
+
+    private ulong ReadFrameIdentity(ulong frame) => _target.ReadPointer(frame + FrameIdentityOffset).Value;
+
+    // Native tests a UINT_PTR identity with static_cast<INT_PTR>.
+    private bool IsNegativeIdentity(ulong frameIdentity)
+        => _pointerSize == sizeof(ulong) ? (long)frameIdentity < 0 : (int)(uint)frameIdentity < 0;
+
+    /// <summary>
+    /// Advances a WASM context by one ReadyToRun frame over the managed linear stack. When the caller
+    /// is not R2R code (an interpreter transition, native code above a reverse P/Invoke, or the stack
+    /// top), StackPointer is the caller's SP and the IP and FP are null; the walker continues through
+    /// the explicit Frame chain / interpreter frame chain.
+    /// </summary>
+    internal void UnwindContext<TContext>(ref TContext context) where TContext : struct, IPlatformContext
+    {
+        TargetPointer sp = context.StackPointer;
+        if (TryUnwindOneFrame(ref sp, context.InstructionPointer, out TargetCodePointer ip))
+        {
+            context.StackPointer = sp;
+            context.InstructionPointer = ip;
+            // Native WasmUnwindStackFrame recomputes the caller's frame pointer from its stack pointer;
+            // funclets report the establishing method's frame base (GetWasmFramePointerFromStackPointer).
+            context.FramePointer = ip != TargetCodePointer.Null && TryGetLogicalFramePointer(sp, out TargetPointer fp)
+                ? fp
+                : TargetPointer.Null;
+        }
+        else
+        {
+            context.StackPointer = TargetPointer.Null;
+            context.InstructionPointer = TargetCodePointer.Null;
+            context.FramePointer = TargetPointer.Null;
+        }
     }
 
     /// <summary>
@@ -111,7 +147,7 @@ internal sealed class WasmUnwinder
         establishingFrame = frameBase;
         for (int i = 0; i < MaxEstablishingFrameDepth; i++)
         {
-            uint identity = _target.Read<uint>(establishingFrame.Value + FrameIdentityOffset);
+            ulong identity = ReadFrameIdentity(establishingFrame.Value);
             if ((identity & FrameIdentityTagMask) != EstablishingFrameTag)
                 return true;
 
@@ -142,22 +178,25 @@ internal sealed class WasmUnwinder
         if (!TryGetEstablishingFramePointer(frameBase, out TargetPointer establishingFrame))
             return TargetCodePointer.Null;
 
-        uint frameIdentity = _target.Read<uint>(establishingFrame.Value + FrameIdentityOffset);
-        // Virtual IPs are stored divided by 2; the low bit distinguishes virtual IPs from
-        // interpreter addresses / portable entrypoints.
-        uint functionLocalVirtualIP = _target.Read<uint>(frameBase.Value + VirtualIpOffset) * 2;
-
-        if (!_r2rInfo.TryGetVirtualIPBase(frameIdentity, out ulong baseVirtualIP) || baseVirtualIP == 0)
+        ulong frameIdentity = ReadFrameIdentity(establishingFrame.Value);
+        if (!_r2rInfo.TryGetVirtualIPBase(frameIdentity, out ulong baseVirtualIP, out TargetPointer unwindData) || baseVirtualIP == 0)
             return TargetCodePointer.Null;
+
+        ulong address = unwindData.Value;
+        DecodeULEB128(ref address); // Skip the fixed frame size.
+        uint virtualIPLength = DecodeULEB128(ref address);
+        uint functionLocalVirtualIP = virtualIPLength == 2 ? 2 : _target.Read<uint>(frameBase.Value + VirtualIpOffset) * 2;
 
         return new TargetCodePointer(baseVirtualIP + functionLocalVirtualIP);
     }
 
     /// <summary>
     /// Advances <paramref name="sp"/> by one R2R frame and produces the caller's virtual IP,
-    /// mirroring <c>WasmUnwindStackFrameCore</c>. Returns false when the R2R walk terminates
-    /// (no R2R frame at <paramref name="sp"/>), in which case <paramref name="sp"/> is set to
-    /// <see cref="TargetPointer.Null"/>.
+    /// mirroring <c>WasmUnwindStackFrameCore</c>. Returns false when the R2R walk cannot advance
+    /// (no R2R frame at <paramref name="sp"/>, missing unwind data, or a zero frame size), in
+    /// which case <paramref name="sp"/> is set to <see cref="TargetPointer.Null"/>. Otherwise
+    /// <paramref name="sp"/> is the caller's stack pointer, and <paramref name="ip"/> is null when
+    /// the caller is not ReadyToRun code.
     /// </summary>
     public bool TryUnwindOneFrame(ref TargetPointer sp, TargetCodePointer controlPC, out TargetCodePointer ip)
     {
@@ -174,8 +213,9 @@ internal sealed class WasmUnwinder
             return false;
         }
 
-        uint frameIdentity = _target.Read<uint>(frameBase.Value + FrameIdentityOffset);
-        uint frameSize = DecodeULEB128(unwindData.Value);
+        ulong frameIdentity = ReadFrameIdentity(frameBase.Value);
+        ulong address = unwindData.Value;
+        uint frameSize = DecodeULEB128(ref address);
         if (frameSize == 0)
         {
             // A zero frame size makes no progress; terminate rather than risk an unbounded walk.
@@ -184,7 +224,7 @@ internal sealed class WasmUnwinder
         }
 
         sp = new TargetPointer(frameBase.Value + frameSize);
-        if ((frameIdentity & 1) != 0 && (int)frameIdentity > 0)
+        if ((frameIdentity & 1) != 0 && !IsNegativeIdentity(frameIdentity))
         {
             // Positive odd identities are reverse P/Invoke roots. Their caller is native, so
             // preserve the caller SP for the Frame-chain walk but do not interpret it as an R2R
@@ -192,14 +232,9 @@ internal sealed class WasmUnwinder
             return true;
         }
 
+        // A null IP means the caller is not R2R code (an interpreter transition or the stack top).
+        // Like native, keep the caller's SP so the walk continues through the Frame chain.
         ip = GetVirtualIP(sp);
-        if (ip == TargetCodePointer.Null)
-        {
-            // The caller is not R2R-generated code (an interpreter transition or the stack top);
-            // the R2R walk is exhausted.
-            sp = TargetPointer.Null;
-            return false;
-        }
 
         return true;
     }
@@ -223,14 +258,14 @@ internal sealed class WasmUnwinder
 
     // Standard little-endian base-128 varint, matching the native DecodeULEB128AsU32. A ULEB128
     // uint32 is at most 5 bytes (5 * 7 = 35 >= 32 bits); a longer encoding is malformed.
-    private uint DecodeULEB128(ulong address)
+    private uint DecodeULEB128(ref ulong address)
     {
         const int MaxBytes = 5;
         uint result = 0;
         int shift = 0;
         for (ulong offset = 0; offset < MaxBytes; offset++)
         {
-            byte b = _target.Read<byte>(address + offset);
+            byte b = _target.Read<byte>(address++);
             result |= (uint)(b & 0x7F) << shift;
             if ((b & 0x80) == 0)
                 return result;
