@@ -56,6 +56,10 @@
 #include "interpexec.h"
 #endif // FEATURE_INTERPRETER
 
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING) && defined(_DEBUG)
+#include <emscripten/threading.h>
+#endif
+
 #ifndef DACCESS_COMPILE
 Thread* GetThreadAsyncSafe()
 {
@@ -630,6 +634,12 @@ Thread* SetupThread()
     // Disable the check on Apple platforms
     // See https://github.com/dotnet/runtime/issues/134571
     CheckThreadStateNotDestroyed();
+#endif
+
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+    // The browser's UI thread can't block, so it never runs managed code nor takes part in GC suspension.
+    // It talks to the managed threads only through the JS interop mailboxes, see interop_mailbox.c.
+    _ASSERTE_MSG(!emscripten_is_main_browser_thread(), "The browser UI thread must not become a managed thread");
 #endif
 
     // For interop debugging, we must mark that we're in a can't-stop region

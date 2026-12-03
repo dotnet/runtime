@@ -1,6 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using System.Threading;
@@ -240,6 +241,60 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
             Assert.False(shouldNotHitSend);
             Assert.False(shouldNotHitPost);
+        }
+
+        [Fact]
+        public async Task JSObject_Call_Racing_JSWebWorker_Stop()
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                using var cts = new CancellationTokenSource();
+                var ready = new TaskCompletionSource<JSObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var never = new TaskCompletionSource();
+
+                var worker = JSWebWorker.RunAsync(() =>
+                {
+                    ready.SetResult(JSHost.GlobalThis);
+                    return never.Task;
+                }, cts.Token);
+                JSObject workerGlobalThis = await ready.Task;
+
+                // calls from another thread into the realm, until it stops
+                var caller = Task.Run(() =>
+                {
+                    while (true)
+                    {
+                        try
+                        {
+                            workerGlobalThis.HasProperty("self");
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                            return;
+                        }
+                    }
+                });
+                await Task.Delay(i % 5);
+                cts.Cancel();
+
+                await caller.WaitAsync(TimeSpan.FromSeconds(30));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker);
+            }
+        }
+
+        [Fact]
+        public async Task JSObject_Of_Different_Realms_In_One_Call_Throws()
+        {
+            using var cts = CreateTestCaseTimeoutSource();
+            JSObject uiGlobalThis = JSHost.GlobalThis;
+
+            await JSWebWorker.RunAsync(() =>
+            {
+                var ex = Assert.Throws<InvalidOperationException>(() => JSHost.GlobalThis.SetProperty("uiGlobalThis", uiGlobalThis));
+                Assert.Contains($"the JSWebWorker of managed thread {Environment.CurrentManagedThreadId}", ex.Message);
+                Assert.Contains("the UI thread", ex.Message);
+                return Task.CompletedTask;
+            }, cts.Token);
         }
 
         [ActiveIssue("https://github.com/dotnet/runtime/issues/96628#issuecomment-1907602744")]
@@ -514,7 +569,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Theory, MemberData(nameof(GetTargetThreadsAndBlockingCalls))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/99951")]
         public async Task WaitAssertsOnSyncCallback(Executor executor, NamedCall method)
         {
             using var cts = CreateTestCaseTimeoutSource();
@@ -550,7 +604,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Theory, MemberData(nameof(GetTargetThreadsAndBlockingCalls))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/99951")]
         public async Task WaitAssertsOnSyncJSExport(Executor executor, NamedCall method)
         {
             using var cts = CreateTestCaseTimeoutSource();
@@ -596,6 +649,108 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             GC.Collect();
             await Task.Delay(100);
             Assert.True(FinalizerTest.FinalizerHit);
+        }
+
+        #endregion
+
+        #region Blocking and deadlock scenarios
+
+        // a sync JSExport called by the UI while the main thread is blocked runs after the main thread resumes
+        [Fact]
+        public async Task SyncJSExport_While_Main_Blocked()
+        {
+            using var cts = CreateTestCaseTimeoutSource();
+            await new Executor(ExecutorType.Main).Execute(async () =>
+            {
+                await WebWorkerTestHelper.InitializeAsync();
+                int exportThread = 0;
+                long exportTimestamp = 0;
+                WebWorkerTestHelper.CurrentCancellationToken = cts.Token;
+                WebWorkerTestHelper.CurrentCallback = new NamedCall
+                {
+                    Name = "record",
+                    Call = delegate (CancellationToken ct)
+                    {
+                        exportThread = Environment.CurrentManagedThreadId;
+                        exportTimestamp = Stopwatch.GetTimestamp();
+                    }
+                };
+
+                var callback = WebWorkerTestHelper.CallExportBackSyncAfter(nameof(WebWorkerTestHelper.CallCurrentCallback), 10);
+                Thread.Sleep(300);
+                long resumed = Stopwatch.GetTimestamp();
+                await callback;
+
+                Assert.Null(WebWorkerTestHelper.LastException);
+                Assert.Equal(1, exportThread);
+                Assert.True(exportTimestamp >= resumed);
+            }, cts.Token);
+        }
+
+        // more concurrently running threads than the pthread pool prepared at startup
+        [Fact]
+        public async Task ManyThreads_Beyond_Pool()
+        {
+            using var cts = CreateTestCaseTimeoutSource();
+            const int count = 12;
+            using var allStarted = new CountdownEvent(count);
+            using var release = new ManualResetEventSlim(false);
+            var threads = new Thread[count];
+            for (int i = 0; i < count; i++)
+            {
+                threads[i] = new Thread(() =>
+                {
+                    allStarted.Signal();
+                    release.Wait();
+                });
+                threads[i].Start();
+            }
+
+            await Task.Run(() => Assert.True(allStarted.Wait(TimeSpan.FromSeconds(30))), cts.Token);
+            release.Set();
+            await Task.Run(() =>
+            {
+                foreach (var thread in threads)
+                {
+                    Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+                }
+            }, cts.Token);
+        }
+
+        // JS promise completions on the main thread don't need a thread pool thread
+        [Fact]
+        public async Task JSDelay_While_ThreadPool_Saturated()
+        {
+            using var cts = CreateTestCaseTimeoutSource();
+            int workers = Environment.ProcessorCount;
+            using var release = new ManualResetEventSlim(false);
+            using var allBlocked = new CountdownEvent(workers);
+            var blockers = new Task[workers];
+            await new Executor(ExecutorType.Main).Execute(async () =>
+            {
+                await WebWorkerTestHelper.InitializeAsync();
+                try
+                {
+                    for (int i = 0; i < workers; i++)
+                    {
+                        blockers[i] = Task.Factory.StartNew(() =>
+                        {
+                            allBlocked.Signal();
+                            release.Wait();
+                        }, CancellationToken.None, TaskCreationOptions.DenyChildAttach, TaskScheduler.Default);
+                    }
+                    Assert.True(allBlocked.Wait(TimeSpan.FromSeconds(30)));
+
+                    using JSObject module = await JSHost.ImportAsync("PoolBlocked", "../WebWorkerTestHelper.mjs?" + Guid.NewGuid());
+                    await WebWorkerTestHelper.JSDelay(10);
+                    Assert.Equal(1, Environment.CurrentManagedThreadId);
+                }
+                finally
+                {
+                    release.Set();
+                }
+            }, cts.Token);
+            await Task.WhenAll(blockers);
         }
 
         #endregion

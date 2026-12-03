@@ -45,6 +45,9 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("callExportBackSync", "WebWorkerTestHelper")]
         public static partial Task CallExportBackSync(string syncExportName);
 
+        [JSImport("callExportBackSyncAfter", "WebWorkerTestHelper")]
+        public static partial Task CallExportBackSyncAfter(string syncExportName, int ms);
+
         public static NamedCall CurrentCallback;
         public static CancellationToken CurrentCancellationToken = CancellationToken.None;
         public static Exception? LastException = null;

@@ -243,10 +243,13 @@ namespace System.Runtime.InteropServices.JavaScript
         private static unsafe void DispatchToRealm(JSProxyContext targetContext, int op, nint arg0, Span<JSMarshalerArgument> arguments)
         {
             ObjectDisposedException.ThrowIf(targetContext._isDisposed || targetContext._isRealmUninstalled, targetContext);
+            int result;
             fixed (JSMarshalerArgument* ptr = arguments)
             {
-                Interop.Runtime.DispatchToRealm(targetContext.JSNativeTID, op, arg0, (nint)ptr);
+                result = Interop.Runtime.DispatchToRealm(targetContext.JSNativeTID, op, arg0, (nint)ptr);
             }
+            // the JSWebWorker stopped after the check above
+            ObjectDisposedException.ThrowIf(result == Interop.Runtime.ResultClosed, targetContext);
             ref JSMarshalerArgument exceptionArg = ref arguments[0];
             if (exceptionArg.slot.Type != MarshalerType.None)
             {

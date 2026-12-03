@@ -38,6 +38,7 @@ internal static partial class Interop
         public static partial int GetThreadBlockingMode();
 
         // Sync request to the mailbox of a JS realm or a managed thread, see interop_mailbox.c.
+        // Returns ResultClosed when the target stopped, for example a JSWebWorker.
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_DispatchToRealm")]
         public static partial int DispatchToRealm(nint mailbox, int op, nint arg0, nint arg1);
 
@@ -71,6 +72,8 @@ internal static partial class Interop
         internal const int OpUninstallRealm = 9;
         internal const int OpPumpSyncContext = 22;
         internal const int OpStopDispatcher = 23;
+
+        internal const int ResultClosed = int.MinValue;
 #endif
 
         // TODO-WASM: delete once we switch to CoreCLR only

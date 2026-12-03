@@ -101,7 +101,8 @@ namespace System.Runtime.InteropServices.JavaScript
                 CancelablePromise.CancelPromise((Task<JSObject>)s!);
             }, jsTask))
             {
-                return await jsTask.ConfigureAwait(false);
+                // stay on the captured context, a thread pool hop would make the import depend on a free pool thread
+                return await jsTask.ConfigureAwait(true);
             }
         }
 

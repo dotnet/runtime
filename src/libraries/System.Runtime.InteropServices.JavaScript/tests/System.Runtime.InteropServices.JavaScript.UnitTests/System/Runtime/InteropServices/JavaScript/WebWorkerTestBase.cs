@@ -171,6 +171,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             // things that should NOT throw PNSE
             new NamedCall { IsBlocking = false, Name = "Console.WriteLine", Call = delegate (CancellationToken ct) { Console.WriteLine("Blocking"); }},
             new NamedCall { IsBlocking = false, Name = "Directory.GetCurrentDirectory", Call = delegate (CancellationToken ct) { Directory.GetCurrentDirectory(); }},
+            new NamedCall { IsBlocking = false, Name = "GC.Collect", Call = delegate (CancellationToken ct) { GC.Collect(); }},
             new NamedCall { IsBlocking = false, Name = "CancellationTokenSource.ctor", Call = delegate (CancellationToken ct) {
                 using var cts = new CancellationTokenSource(8);
             }},
@@ -193,7 +194,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 LocalCtsIgnoringCall(mr.Wait);
             }},
             new NamedCall { IsBlocking = true, Name = "SemaphoreSlim.Wait", Call = delegate (CancellationToken ct) {
-                using var sem = new SemaphoreSlim(2);
+                using var sem = new SemaphoreSlim(0);
                 LocalCtsIgnoringCall(sem.Wait);
             }},
             new NamedCall { IsBlocking = true, Name = "Mutex.WaitOne", Call = delegate (CancellationToken ct) {

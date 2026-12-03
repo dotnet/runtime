@@ -10,6 +10,7 @@ import { assertJsInterop } from "./utils";
 import { fixupPointer } from "./utils";
 import { dotnetApi, dotnetAssert, dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetLogger } from "./cross-module";
 import { wrapAsCancelable } from "./cancelable-promise";
+import { assertNotNetworkingOnUI } from "./mailbox";
 
 const wasmWsPendingSendBuffer = Symbol.for("wasm ws_pending_send_buffer");
 const wasmWsPendingSendBufferOffset = Symbol.for("wasm ws_pending_send_buffer_offset");
@@ -44,6 +45,7 @@ export function wsGetState(ws: WebSocketExtension): number {
 export function wsCreate(uri: string, subProtocols: string[] | null, receiveStatusPtr: VoidPtr): WebSocketExtension {
     verifyEnvironment();
     assertJsInterop();
+    assertNotNetworkingOnUI();
     dotnetAssert.fastCheck(uri && typeof uri === "string", () => `ERR12: Invalid uri ${typeof uri}`);
     let ws: WebSocketExtension;
     try {

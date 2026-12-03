@@ -45,6 +45,8 @@ namespace System.Runtime.InteropServices.JavaScript
         private static readonly object s_networkingLock = new();
         private static JSProxyContext? s_networkingContext;
 
+        internal static bool IsNetworkingContext(JSProxyContext context) => context == Volatile.Read(ref s_networkingContext);
+
         // The context of the HTTP and WebSocket calls from threads without own JS realm, see JSProxyContext.SealJSImportCapturing.
         // Its thread only runs the message loop, so that fetch and sockets don't wait for the UI thread.
         internal static JSProxyContext NetworkingContext => Volatile.Read(ref s_networkingContext) ?? StartNetworkingContext();

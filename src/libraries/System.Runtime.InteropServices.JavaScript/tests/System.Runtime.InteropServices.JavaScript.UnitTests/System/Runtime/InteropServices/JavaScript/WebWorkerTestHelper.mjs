@@ -90,3 +90,8 @@ export async function callExportBackSync(syncExportName) {
     const method = WebWorkerTestHelper[syncExportName]
     method();
 }
+
+export async function callExportBackSyncAfter(syncExportName, ms) {
+    await delay(ms);
+    await callExportBackSync(syncExportName);
+}

@@ -31,6 +31,74 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }, cts.Token);
         }
 
+        [Theory, MemberData(nameof(GetBlockingFriendlyTargetThreads))]
+        public async Task HttpClient_SyncSend(Executor executor)
+        {
+            using var cts = CreateTestCaseTimeoutSource();
+            var uri = WebWorkerTestHelper.GetOriginUrl() + "/test.json";
+
+            await executor.Execute(() =>
+            {
+                using var client = new HttpClient();
+
+                using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
+                using (var response = client.Send(request, HttpCompletionOption.ResponseContentRead))
+                {
+                    response.EnsureSuccessStatusCode();
+                    using var reader = new StreamReader(response.Content.ReadAsStream());
+                    var body = reader.ReadToEnd();
+                    Assert.Contains("hello", body);
+                    Assert.Contains("world", body);
+                }
+
+                using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
+                using (var response = client.Send(request, HttpCompletionOption.ResponseHeadersRead))
+                {
+                    response.EnsureSuccessStatusCode();
+                    using var stream = response.Content.ReadAsStream();
+                    using var ms = new MemoryStream();
+                    var buffer = new byte[3];
+                    int read;
+                    while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        ms.Write(buffer, 0, read);
+                    }
+                    var body = Encoding.UTF8.GetString(ms.ToArray());
+                    Assert.Contains("hello", body);
+                    Assert.Contains("world", body);
+                }
+
+                using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
+                {
+                    request.Options.Set(WebAssemblyEnableStreamingResponseKey, false);
+                    using var response = client.Send(request, HttpCompletionOption.ResponseHeadersRead);
+                    response.EnsureSuccessStatusCode();
+                    using var reader = new StreamReader(response.Content.ReadAsStream());
+                    var body = reader.ReadToEnd();
+                    Assert.Contains("hello", body);
+                    Assert.Contains("world", body);
+                }
+                return Task.CompletedTask;
+            }, cts.Token);
+        }
+
+        // the test host configures jsThreadBlockingMode: "ThrowWhenBlockingWait", which applies to JSWebWorker threads
+        [Fact]
+        public async Task HttpClient_SyncSend_JSWebWorker_Throws()
+        {
+            using var cts = CreateTestCaseTimeoutSource();
+            var uri = WebWorkerTestHelper.GetOriginUrl() + "/test.json";
+
+            await new Executor(ExecutorType.JSWebWorker).Execute(() =>
+            {
+                using var client = new HttpClient();
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                Assert.Throws<PlatformNotSupportedException>(() => client.Send(request));
+                return Task.CompletedTask;
+            }, cts.Token);
+        }
+
+        private static HttpRequestOptionsKey<bool> WebAssemblyEnableStreamingResponseKey = new("WebAssemblyEnableStreamingResponse");
         private static HttpRequestOptionsKey<bool> WebAssemblyEnableStreamingRequestKey = new("WebAssemblyEnableStreamingRequest");
         private static string HelloJson = "{'hello':'world'}".Replace('\'', '"');
         private static string EchoStart = "{\"Method\":\"POST\",\"Url\":\"/Echo.ashx";

@@ -10,6 +10,10 @@
 // to FIFO order and waits on the doorbell with a futex (managed threads) or Atomics.waitAsync (UI).
 // A completed sync request also rings the caller's doorbell, so a waiting caller blocks on a
 // single word while it services reentrant sync requests addressed to it (the interop wait).
+//
+// The mailbox of a JSWebWorker realm, and of its managed thread, is closed when the JSWebWorker stops:
+// the head becomes JS_INTEROP_CLOSED, pending requests fail with JS_INTEROP_RESULT_CLOSED and so do
+// later ones, instead of waiting forever for a consumer that is gone. Such mailboxes are leaked on purpose.
 
 #ifdef __EMSCRIPTEN_PTHREADS__
 
@@ -51,6 +55,11 @@ static_assert(sizeof(JSInteropRequest) == 32, "keep in sync with interop/mailbox
 #define JS_INTEROP_FLAG_SYNC 1
 #define JS_INTEROP_FLAG_FREE_REQUEST 2
 #define JS_INTEROP_FLAG_FREE_ARG1 4
+
+// The head of a closed mailbox; requests are at least 4-byte aligned, so never 1.
+#define JS_INTEROP_CLOSED 1
+// The result of a request to a closed mailbox; keep in sync with interop/mailbox.ts and Interop.Runtime.CoreCLR.cs.
+#define JS_INTEROP_RESULT_CLOSED INT32_MIN
 
 // Operations executed by a realm; keep in sync with JSInteropOp in interop/mailbox.ts.
 #define JS_INTEROP_OP_BIND_JSIMPORT 1
@@ -100,6 +109,10 @@ static char* s_runtimeUrl;
 static __thread JSInteropMailbox t_ownMailbox;
 static __thread JSInteropMailbox* t_mailbox;
 static __thread bool t_stopDispatcher;
+// The mailbox of a JSWebWorker thread is on the heap, so that it outlives the thread, see SystemInteropJS_CreateRealm.
+static __thread bool t_mailboxClosesOnStop;
+// The mailbox of the realm running on this pthread, see realm_thread.
+static __thread JSInteropMailbox* t_realmMailbox;
 
 static JSInteropMailbox* current_mailbox(void)
 {
@@ -116,20 +129,27 @@ static void ring(JSInteropMailbox* mailbox)
     emscripten_futex_wake((void*)&mailbox->doorbell, INT_MAX);
 }
 
-static void push(JSInteropMailbox* mailbox, JSInteropRequest* request)
+// Returns false when the mailbox is closed.
+static bool push(JSInteropMailbox* mailbox, JSInteropRequest* request)
 {
     int32_t old = atomic_load(&mailbox->head);
     do
     {
+        if (old == JS_INTEROP_CLOSED)
+        {
+            return false;
+        }
         request->next = old;
     } while (!atomic_compare_exchange_weak(&mailbox->head, &old, (int32_t)(intptr_t)request));
     ring(mailbox);
+    return true;
 }
 
-// Takes all pending requests in FIFO order.
+// Takes all pending requests in FIFO order. Only the consumer calls it, and never after closing the mailbox.
 static JSInteropRequest* take_all(JSInteropMailbox* mailbox)
 {
     JSInteropRequest* lifo = (JSInteropRequest*)(intptr_t)atomic_exchange(&mailbox->head, 0);
+    assert((int32_t)(intptr_t)lifo != JS_INTEROP_CLOSED);
     JSInteropRequest* fifo = NULL;
     while (lifo != NULL)
     {
@@ -162,6 +182,18 @@ static void complete(JSInteropRequest* request, int32_t result)
     if (caller != NULL)
     {
         ring(caller);
+    }
+}
+
+// Called by the consumer when it stops for good.
+static void close_mailbox(JSInteropMailbox* mailbox)
+{
+    JSInteropRequest* pending = (JSInteropRequest*)(intptr_t)atomic_exchange(&mailbox->head, JS_INTEROP_CLOSED);
+    while (pending != NULL)
+    {
+        JSInteropRequest* next = (JSInteropRequest*)(intptr_t)pending->next;
+        complete(pending, JS_INTEROP_RESULT_CLOSED);
+        pending = next;
     }
 }
 
@@ -218,7 +250,10 @@ static int32_t dispatch(JSInteropMailbox* target, int32_t op, int32_t arg0, int3
     request.caller = (int32_t)(intptr_t)self;
     request.arg0 = arg0;
     request.arg1 = arg1;
-    push(target, &request);
+    if (!push(target, &request))
+    {
+        return JS_INTEROP_RESULT_CLOSED;
+    }
 
     JSInteropRequest* deferred = NULL;
     JSInteropRequest* deferredTail = NULL;
@@ -303,6 +338,13 @@ static void run_dispatcher(JSInteropMailbox* mailbox)
         emscripten_futex_wait((void*)&mailbox->doorbell, (uint32_t)seen, INFINITY);
     }
     t_stopDispatcher = false;
+    if (t_mailboxClosesOnStop && mailbox == t_mailbox)
+    {
+        // The JSWebWorker stopped: its realm may still have a late request on the way.
+        close_mailbox(mailbox);
+        t_mailboxClosesOnStop = false;
+        t_mailbox = &t_ownMailbox;
+    }
 }
 
 static void* completion_thread(void* arg)
@@ -343,7 +385,9 @@ EMSCRIPTEN_KEEPALIVE JSInteropRequest* SystemInteropJS_PostToMainThread(int32_t 
     request->op = op;
     request->arg0 = arg0;
     request->arg1 = arg1;
-    push(&s_mainMailbox, request);
+    bool pushed = push(&s_mainMailbox, request);
+    assert(pushed);
+    (void)pushed;
     return request;
 }
 
@@ -359,7 +403,11 @@ static void post(JSInteropMailbox* target, int32_t op, int32_t arg0, int32_t arg
     request->flags = JS_INTEROP_FLAG_FREE_REQUEST;
     request->arg0 = arg0;
     request->arg1 = arg1;
-    push(target, request);
+    if (!push(target, request))
+    {
+        // the target stopped; so did the work this request was for
+        free(request);
+    }
 }
 
 EMSCRIPTEN_KEEPALIVE void SystemInteropJS_PostToUI(int32_t op, int32_t arg0, int32_t arg1)
@@ -367,7 +415,7 @@ EMSCRIPTEN_KEEPALIVE void SystemInteropJS_PostToUI(int32_t op, int32_t arg0, int
     post(&s_uiMailbox, op, arg0, arg1);
 }
 
-// Sync request to any mailbox: a realm, or a managed thread.
+// Sync request to any mailbox: a realm, or a managed thread. Returns JS_INTEROP_RESULT_CLOSED if the target stopped.
 int32_t SystemInteropJS_DispatchToRealm(int32_t mailbox, int32_t op, int32_t arg0, int32_t arg1)
 {
     return dispatch((JSInteropMailbox*)(intptr_t)mailbox, op, arg0, arg1);
@@ -408,6 +456,7 @@ static void* realm_thread(void* arg)
 {
     JSInteropRealmStart start = *(JSInteropRealmStart*)arg;
     free(arg);
+    t_realmMailbox = start.realm;
     // The realm lives in the JS event loop of this worker until SystemInteropJS_ExitRealm.
     emscripten_runtime_keepalive_push();
     SystemInteropJS_StartRealm((int32_t)(intptr_t)start.realm, (int32_t)(intptr_t)start.managed,
@@ -415,10 +464,25 @@ static void* realm_thread(void* arg)
     return NULL;
 }
 
-// Starts a JS realm pthread paired with the managed thread that owns managedMailbox. Requests can be
+// Starts a JS realm pthread paired with the calling managed thread, whose mailbox is managedMailbox. Requests can be
 // dispatched to the returned mailbox right away; they run once the realm has started.
+// The mailbox of the calling thread moves to the heap and is closed when its dispatcher stops, because the realm
+// may still call it after the thread is gone. Nothing else knows the address of the thread's mailbox yet.
 int32_t SystemInteropJS_CreateRealm(int32_t managedMailbox)
 {
+    assert((JSInteropMailbox*)(intptr_t)managedMailbox == current_mailbox());
+    if (!t_mailboxClosesOnStop)
+    {
+        JSInteropMailbox* own = (JSInteropMailbox*)calloc(1, sizeof(JSInteropMailbox));
+        if (own == NULL)
+        {
+            abort();
+        }
+        t_mailbox = own;
+        t_mailboxClosesOnStop = true;
+    }
+    managedMailbox = (int32_t)(intptr_t)t_mailbox;
+
     JSInteropMailbox* realm = (JSInteropMailbox*)calloc(1, sizeof(JSInteropMailbox));
     JSInteropRealmStart* start = (JSInteropRealmStart*)malloc(sizeof(JSInteropRealmStart));
     if (realm == NULL || start == NULL)
@@ -443,10 +507,12 @@ int32_t SystemInteropJS_CreateRealm(int32_t managedMailbox)
     return (int32_t)(intptr_t)realm;
 }
 
-// Called by the realm JS after UNINSTALL_REALM. The mailbox is leaked on purpose: a late post may still target it.
-// pthread_exit throws 'unwind' to the calling JS.
+// Called by the realm JS after UNINSTALL_REALM. Requests that arrived meanwhile, and later ones, fail.
+// The mailbox is leaked on purpose: a late request may still target it. pthread_exit throws 'unwind' to the calling JS.
 EMSCRIPTEN_KEEPALIVE void SystemInteropJS_ExitRealm(void)
 {
+    close_mailbox(t_realmMailbox);
+    t_realmMailbox = NULL;
     emscripten_runtime_keepalive_pop();
     pthread_exit(NULL);
 }

@@ -4,8 +4,10 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Security;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
@@ -117,7 +119,11 @@ namespace System.Net.Http
 
         protected internal override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            throw new PlatformNotSupportedException();
+            if (!RuntimeFeature.IsMultithreadingSupported)
+            {
+                throw new PlatformNotSupportedException();
+            }
+            return BrowserHttpController.RunSynchronously(() => SendAsync(request, cancellationToken));
         }
 
         protected internal override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -228,6 +234,22 @@ namespace System.Net.Http
             }
             _headerNames = headerNames.ToArray();
             _headerValues = headerValues.ToArray();
+        }
+
+        // The blocking variants of the async operations, for HttpClient.Send and the sync stream APIs with threads.
+        // The operation runs on the thread pool, so that none of its continuations needs the blocked thread. Its JS calls
+        // run in the networking realm or in the realm of the calling JSWebWorker, not on the UI thread.
+        // A blocking wait on the main thread or a JSWebWorker thread is subject to JSThreadBlockingMode.
+        internal static T RunSynchronously<T>(Func<Task<T>> operation)
+        {
+            Debug.Assert(RuntimeFeature.IsMultithreadingSupported);
+            return Task.Run(operation).GetAwaiter().GetResult();
+        }
+
+        internal static void RunSynchronously(Func<Task> operation)
+        {
+            Debug.Assert(RuntimeFeature.IsMultithreadingSupported);
+            Task.Run(operation).GetAwaiter().GetResult();
         }
 
         public async Task<HttpResponseMessage> CallFetch()
@@ -436,11 +458,17 @@ namespace System.Net.Http
             throw new NotSupportedException();
         }
 
+        #endregion
+
         public override void Write(byte[] buffer, int offset, int count)
         {
-            throw new NotSupportedException(SR.net_http_synchronous_writes_not_supported);
+            if (!RuntimeFeature.IsMultithreadingSupported)
+            {
+                throw new NotSupportedException(SR.net_http_synchronous_writes_not_supported);
+            }
+            ValidateBufferArguments(buffer, offset, count);
+            BrowserHttpController.RunSynchronously(() => WriteAsync(buffer, offset, count, CancellationToken.None));
         }
-        #endregion
     }
 
     internal sealed class BrowserHttpContent : HttpContent
@@ -498,6 +526,19 @@ namespace System.Net.Http
             await stream.WriteAsync(data, cancellationToken).ConfigureAwait(false);
         }
 
+        protected override void SerializeToStream(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            if (!RuntimeFeature.IsMultithreadingSupported)
+            {
+                base.SerializeToStream(stream, context, cancellationToken);
+                return;
+            }
+            ArgumentNullException.ThrowIfNull(stream);
+
+            byte[] data = BrowserHttpController.RunSynchronously(() => GetResponseData(cancellationToken).AsTask());
+            stream.Write(data);
+        }
+
         protected internal override bool TryComputeLength(out long length)
         {
             if (_length != -1)
@@ -524,6 +565,16 @@ namespace System.Net.Http
         public BrowserHttpReadStream(BrowserHttpController controller)
         {
             _controller = controller;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (!RuntimeFeature.IsMultithreadingSupported)
+            {
+                throw new NotSupportedException(SR.net_http_synchronous_reads_not_supported);
+            }
+            ValidateBufferArguments(buffer, offset, count);
+            return BrowserHttpController.RunSynchronously(() => ReadAsync(buffer, offset, count, CancellationToken.None));
         }
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
@@ -576,10 +627,6 @@ namespace System.Net.Http
             set => throw new NotSupportedException();
         }
         public override long Length => throw new NotSupportedException();
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            throw new NotSupportedException(SR.net_http_synchronous_reads_not_supported);
-        }
 
         public override long Seek(long offset, SeekOrigin origin)
         {

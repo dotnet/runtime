@@ -10,6 +10,7 @@ import { ENVIRONMENT_IS_NODE } from "./per-module";
 import { assertJsInterop } from "./utils";
 import { MemoryViewType, Span } from "./marshaled-types";
 import { dotnetLogger, dotnetAssert } from "./cross-module";
+import { assertNotNetworkingOnUI } from "./mailbox";
 
 
 function verifyEnvironment() {
@@ -59,6 +60,7 @@ export function httpSupportsStreamingResponse(): boolean {
 export function httpCreateController(): HttpController {
     verifyEnvironment();
     assertJsInterop();
+    assertNotNetworkingOnUI();
     const controller: HttpController = {
         abortController: new AbortController()
     };

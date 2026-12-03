@@ -90,6 +90,13 @@ namespace System.Runtime.InteropServices.JavaScript
             return ManagedTID == Environment.CurrentManagedThreadId;
         }
 
+        // For diagnostics, the JS realm which owns the JS objects of this context.
+        internal string RealmDescription => IsMainThread
+            ? "the UI thread"
+            : JSSynchronizationContext.IsNetworkingContext(this)
+                ? "the networking realm"
+                : $"the JSWebWorker of managed thread {ManagedTID}";
+
         // The mailbox of the current managed thread, which receives the calls from JS, see interop_mailbox.c.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static IntPtr GetNativeThreadId()
@@ -212,7 +219,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 _CapturedOperationContext = null;
                 _CapturingState = JSImportOperationState.None;
-                throw new InvalidOperationException("All JSObject proxies need to have same thread affinity. See https://aka.ms/dotnet-JS-interop-threads");
+                throw new InvalidOperationException($"All JSObject proxies need to have same thread affinity, but this call mixes JS objects of {alreadyCapturedContext.RealmDescription} and of {parameterContext.RealmDescription}. See https://aka.ms/dotnet-JS-interop-threads");
             }
         }
 

@@ -11,6 +11,8 @@
 // The realm never blocks its event loop when idle: it waits for its doorbell with Atomics.waitAsync.
 // The UI cannot block at all, so it spins while it waits for a managed thread.
 
+import BuildConfiguration from "consts:configuration";
+
 import type { CSFnHandle, GCHandle, JSFnHandle, JSFunctionSignature, JSHandle, JSMarshalerArguments, LoaderConfigInternal } from "./types";
 
 import { dotnetApi, dotnetBrowserUtilsExports, dotnetInteropJSExports, dotnetLogger, dotnetNativeBrowserExports, Module } from "./cross-module";
@@ -60,6 +62,10 @@ const enum JSInteropRequestOffsets {
     Result = 28,
     Size = 32,
 }
+
+// Keep in sync with interop_mailbox.c.
+const MailboxClosed = 1;
+const ResultClosed = -0x80000000;
 
 const CompleteTaskFrameSize = 5;
 const SpinWarningMs = 3000;
@@ -113,17 +119,22 @@ function ring(mailbox: number): void {
     Atomics.notify(h, mailbox >>> 2);
 }
 
-function push(mailbox: number, request: number): void {
+// Returns false when the target mailbox is closed, see close_mailbox in interop_mailbox.c.
+function push(mailbox: number, request: number): boolean {
     const h = heap32();
     const head = (mailbox + 4) >>> 2;
     for (; ;) {
         const old = Atomics.load(h, head);
+        if (old === MailboxClosed) {
+            return false;
+        }
         h[(request + JSInteropRequestOffsets.Next) >>> 2] = old;
         if (Atomics.compareExchange(h, head, old, request) === old) {
             break;
         }
     }
     ring(mailbox);
+    return true;
 }
 
 // Takes all pending requests in FIFO order.
@@ -229,7 +240,10 @@ function callManagedSync(target: number, op: JSInteropOp, arg0: number, arg1: nu
     heap[(request + JSInteropRequestOffsets.Caller) >>> 2] = ownMailbox;
     heap[(request + JSInteropRequestOffsets.Arg0) >>> 2] = arg0;
     heap[(request + JSInteropRequestOffsets.Arg1) >>> 2] = arg1;
-    push(target, request);
+    if (!push(target, request)) {
+        Module._free(request as any);
+        throwStopped();
+    }
 
     const doneIndex = (request + JSInteropRequestOffsets.Done) >>> 2;
     const start = globalThis.performance.now();
@@ -258,7 +272,15 @@ function callManagedSync(target: number, op: JSInteropOp, arg0: number, arg1: nu
                 : `The UI thread has been blocked for ${SpinWarningMs} ms by a synchronous call (operation ${op}) to a managed thread. A blocking wait on the main managed thread or a JSExport waiting for a UI promise can deadlock the UI.`);
         }
     }
+    const result = heap32()[(request + JSInteropRequestOffsets.Result) >>> 2];
     Module._free(request as any);
+    if (result === ResultClosed) {
+        throwStopped();
+    }
+}
+
+function throwStopped(): never {
+    throw new Error("The managed thread of this JS realm has stopped.");
 }
 
 function exportTarget(): number {
@@ -281,7 +303,11 @@ function postCopy(target: number, op: JSInteropOp, arg0: number, args: JSMarshal
     heap[(request + JSInteropRequestOffsets.Flags) >>> 2] = JSInteropFlags.FreeRequest | JSInteropFlags.FreeArg1;
     heap[(request + JSInteropRequestOffsets.Arg0) >>> 2] = arg0;
     heap[(request + JSInteropRequestOffsets.Arg1) >>> 2] = frame;
-    push(target, request);
+    if (!push(target, request)) {
+        // the managed thread has stopped, so has the work this request was for
+        Module._free(frame as any);
+        Module._free(request as any);
+    }
 }
 
 // Task and DiscardNoWait JSExports don't block the UI, like on Mono: the call is posted and the pre-created
@@ -301,6 +327,14 @@ export function tryPostJSExport(methodHandle: CSFnHandle, args: JSMarshalerArgum
 export function assertSynchronousJSExportAllowed(): void {
     if (isStarted && !isRealm && threadBlockingMode === JSThreadBlockingMode.PreventSynchronousJSExport) {
         throw new Error("Cannot call synchronous C# methods.");
+    }
+}
+
+// With threads, fetch and WebSocket run in the realm of a JSWebWorker or in the networking realm, never on the UI thread,
+// see JSProxyContext.SealJSImportCapturing.
+export function assertNotNetworkingOnUI(): void {
+    if (BuildConfiguration === "Debug" && isStarted && !isRealm) {
+        throw new Error("HTTP and WebSocket must not run on the UI thread with threads enabled.");
     }
 }
 
