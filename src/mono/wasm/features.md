@@ -434,8 +434,8 @@ globalThis.getDotnetRuntime(0).collectPgoTrace({durationSeconds: 30})
 #### CoreCLR profile-guided ReadyToRun publishing
 
 Set `PublishReadyToRunPgoInstrumentation=true` to instrument compiled CoreCLR ReadyToRun
-methods, including inlined bodies. This setting is
-independent of `WasmPerformanceInstrumentation`, which controls CPU sampling.
+methods, including inlined bodies. This setting is independent of
+`WasmPerformanceInstrumentation`, which controls CPU sampling.
 
 Configure the producer in a single-threaded Browser/CoreCLR project:
 
@@ -455,10 +455,10 @@ dotnet publish -c Release
 ```
 
 The publish compiles both application and framework assemblies with instrumentation,
-using a crossgen2 matching the runtime. Publishing rejects threads and
-disabled diagnostics with this property set. Builds and publishes without ReadyToRun
-ignore the property. In composite builds, all original IL bodies are preserved even
-when `--strip-il-bodies` is specified.
+using a crossgen2 matching the runtime. Publishing rejects threads and disabled
+diagnostics with this property set. Builds and publishes without ReadyToRun ignore the
+property. In composite builds, all original IL bodies are preserved even when
+`--strip-il-bodies` is specified.
 
 The instrumentation is the same as the instrumentation for dynamic PGO, and the same
 JIT settings can be passed to crossgen2 with `--codegenopt`. The exception is the
