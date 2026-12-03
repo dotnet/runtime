@@ -296,12 +296,11 @@ export function getArgJsHandle(arg: JSMarshalerArgument): JSHandle {
     return <any>dotnetApi.getHeapI32(<any>arg + JSMarshalerArgumentOffsets.JSHandle);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function setArgProxyContext(arg: JSMarshalerArgument): void {
-    /*TODO-WASM threads only
-    dotnetAssert.check(arg, "Null arg");
-    dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.ContextHandle, <any>jsInteropState.proxyGCHandle);
-    */
+    const proxyContextHandle = (Module as any).dotnetProxyContextHandle;
+    if (proxyContextHandle) {
+        dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.ContextHandle, proxyContextHandle);
+    }
 }
 
 export function setJsHandle(arg: JSMarshalerArgument, jsHandle: JSHandle): void {

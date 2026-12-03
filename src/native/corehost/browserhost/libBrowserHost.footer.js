@@ -25,10 +25,11 @@ function libBrowserHostFactory() {
         "BrowserHost_CreateHostContract",
         "BrowserHost_InitializeDotnet",
         "BrowserHost_ExecuteAssembly",
-        "BrowserHost_StartExecuteAssembly",
-        "BrowserHost_StartInitializeDotnet",
         "BrowserHost_ShutdownDotnet",
     ];
+    if (typeof PTHREADS !== "undefined" && PTHREADS) {
+        explicitDeps.push("BrowserHost_PostExecuteAssembly", "BrowserHost_StartInitializeDotnet", "pthread_self");
+    }
     let commonDeps = [
         "$DOTNET",
         "$ENV",
@@ -98,6 +99,15 @@ function libBrowserHostFactory() {
                         PThread.unusedWorkers.push(worker);
                         return worker;
                     };
+                    const getNewWorker = PThread.getNewWorker;
+                    PThread.getNewWorker = function () {
+                        const worker = getNewWorker.call(PThread);
+                        while (PThread.unusedWorkers.length < (Module["dotnetPThreadPoolUnusedSize"] || 0)) {
+                            PThread.allocateUnusedWorker();
+                            PThread.loadWasmModuleToWorker(PThread.unusedWorkers[PThread.unusedWorkers.length - 1]);
+                        }
+                        return worker;
+                    };
                 }
                 if (isWorker) {
                     const threadInitTLS = PThread.threadInitTLS;
@@ -137,8 +147,8 @@ function libBrowserHostFactory() {
         return BROWSER_HOST.externalAssemblyProbe(pathPtr, outDataStartPtr, outSize);
     };
     mergeBrowserHost.BrowserHost_ExternalAssemblyProbe__proxy = "sync";
-    mergeBrowserHost.BrowserHost_InitializeDotnetCompleted = function (result) {
-        BROWSER_HOST.initializeDotnetCompleted(result);
+    mergeBrowserHost.BrowserHost_InitializeDotnetCompleted = function (result, deputyThread, ioThread) {
+        BROWSER_HOST.initializeDotnetCompleted(result, deputyThread, ioThread);
     };
     mergeBrowserHost.BrowserHost_InitializeDotnetCompleted__proxy = "async";
     mergeBrowserHost.BrowserHost_InitializeDotnetCompleted__deps = ["$BROWSER_HOST"];

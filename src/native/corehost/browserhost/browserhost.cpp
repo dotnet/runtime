@@ -4,8 +4,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <pthread.h>
 #include <vector>
+#ifdef __EMSCRIPTEN_PTHREADS__
+#include <pthread.h>
+#include <emscripten/eventloop.h>
+#include <emscripten/proxying.h>
+#endif // __EMSCRIPTEN_PTHREADS__
 
 #include <pal.h>
 #include <minipal/utils.h>
@@ -141,43 +145,46 @@ extern "C" int BrowserHost_ExecuteAssembly(const char* assemblyPath, int argc, c
     return exit_code;
 }
 
-extern "C" void BrowserHost_InitializeDotnetCompleted(int result);
+#ifdef __EMSCRIPTEN_PTHREADS__
+extern "C" void BrowserHost_InitializeDotnetCompleted(int result, pthread_t deputyThread, pthread_t ioThread);
 extern "C" void BrowserHost_ExecuteAssemblyFailed();
+extern "C" void SystemInteropJS_InstallMainSynchronizationContext(void* arguments);
 
 static int s_propertiesCount;
 static const char** s_propertyKeys;
 static const char** s_propertyValues;
-static const char* s_assemblyPath;
-static int s_argc;
-static const char** s_argv;
+static void* s_interopArguments;
+static pthread_t s_ioThread;
 
-static void* InitializeDotnetThread(void*)
+static void* IoThread(void*)
 {
-    BrowserHost_InitializeDotnetCompleted(BrowserHost_InitializeDotnet(s_propertiesCount, s_propertyKeys, s_propertyValues));
+    emscripten_runtime_keepalive_push();
     return nullptr;
 }
 
-static void* ExecuteAssemblyThread(void*)
+static void* DeputyThread(void*)
 {
-    if (BrowserHost_ExecuteAssembly(s_assemblyPath, s_argc, s_argv) == -1)
+    emscripten_runtime_keepalive_push();
+    int result = BrowserHost_InitializeDotnet(s_propertiesCount, s_propertyKeys, s_propertyValues);
+    if (result == 0 && s_interopArguments != nullptr)
     {
-        BrowserHost_ExecuteAssemblyFailed();
+        SystemInteropJS_InstallMainSynchronizationContext(s_interopArguments);
     }
+    BrowserHost_InitializeDotnetCompleted(result, pthread_self(), s_ioThread);
     return nullptr;
 }
 
-static int StartDetachedThread(void* (*start)(void*))
+static int StartDetachedThread(pthread_t* thread, void* (*start)(void*))
 {
-    pthread_t thread;
-    if (pthread_create(&thread, nullptr, start, nullptr) != 0)
+    if (pthread_create(thread, nullptr, start, nullptr) != 0)
     {
         return -1;
     }
-    pthread_detach(thread);
+    pthread_detach(*thread);
     return 0;
 }
 
-extern "C" int BrowserHost_StartInitializeDotnet(int propertiesCount, const char** propertyKeys, const char** propertyValues)
+extern "C" int BrowserHost_StartInitializeDotnet(int propertiesCount, const char** propertyKeys, const char** propertyValues, void* interopArguments)
 {
     const char* diagnosticPorts = getenv("DOTNET_DiagnosticPorts");
     if (diagnosticPorts != nullptr && strcmp(diagnosticPorts, "js://ready") == 0)
@@ -188,16 +195,50 @@ extern "C" int BrowserHost_StartInitializeDotnet(int propertiesCount, const char
     s_propertiesCount = propertiesCount;
     s_propertyKeys = propertyKeys;
     s_propertyValues = propertyValues;
-    return StartDetachedThread(InitializeDotnetThread);
+    s_interopArguments = interopArguments;
+
+    pthread_t deputyThread;
+    if (StartDetachedThread(&s_ioThread, IoThread) != 0)
+    {
+        return -1;
+    }
+    return StartDetachedThread(&deputyThread, DeputyThread);
 }
 
-extern "C" int BrowserHost_StartExecuteAssembly(const char* assemblyPath, int argc, const char** argv)
+struct ExecuteAssemblyRequest
 {
-    s_assemblyPath = assemblyPath;
-    s_argc = argc;
-    s_argv = argv;
-    return StartDetachedThread(ExecuteAssemblyThread);
+    char* assemblyPath;
+    std::vector<char*> arguments;
+};
+
+static void ExecuteAssemblyOnDeputy(void* data)
+{
+    ExecuteAssemblyRequest* request = static_cast<ExecuteAssemblyRequest*>(data);
+    BrowserHost_ExecuteAssembly(request->assemblyPath, static_cast<int>(request->arguments.size()), const_cast<const char**>(request->arguments.data()));
+    if (executeAssemblyFailed)
+    {
+        BrowserHost_ExecuteAssemblyFailed();
+    }
+
+    for (char* argument : request->arguments)
+    {
+        free(argument);
+    }
+    free(request->assemblyPath);
+    delete request;
 }
+
+extern "C" int BrowserHost_PostExecuteAssembly(pthread_t deputyThread, const char* assemblyPath, int argc, const char** argv)
+{
+    ExecuteAssemblyRequest* request = new ExecuteAssemblyRequest();
+    request->assemblyPath = strdup(assemblyPath);
+    for (int i = 0; i < argc; i++)
+    {
+        request->arguments.push_back(strdup(argv[i]));
+    }
+    return emscripten_proxy_async(emscripten_proxy_get_system_queue(), deputyThread, ExecuteAssemblyOnDeputy, request) ? 0 : -1;
+}
+#endif // __EMSCRIPTEN_PTHREADS__
 
 extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
 {

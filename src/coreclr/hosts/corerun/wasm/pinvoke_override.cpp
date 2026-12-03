@@ -24,6 +24,7 @@ extern "C" {
     void SystemInteropJS_ResolveOrRejectPromise (void *) { _ASSERTE(!"Should not be reached"); }
 #ifdef FEATURE_MULTITHREADING
     void SystemInteropJS_CancelPromisePost (void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void* SystemInteropJS_GetCurrentThreadId () { _ASSERTE(!"Should not be reached"); return nullptr; }
     void SystemInteropJS_InstallWebWorkerInterop (void *, void *, void *, void *) { _ASSERTE(!"Should not be reached"); }
     void SystemInteropJS_InvokeJSFunctionSend (void *, void *, void *) { _ASSERTE(!"Should not be reached"); }
     void SystemInteropJS_InvokeJSImportAsyncPost (void *, void *, void *) { _ASSERTE(!"Should not be reached"); }

@@ -9,7 +9,7 @@ import GitHash from "consts:gitHash";
 import { dotnetUpdateInternals, dotnetUpdateInternalsSubscriber } from "./cross-module";
 import {
     bindJSImportST, dynamicImport, getDotnetInstance, getGlobalThis, getProperty, getTypeOfProperty, hasProperty,
-    invokeJSFunction, invokeJSImportST, setModuleImports, setProperty
+    invokeJSFunction, invokeJSImportST, invokeJSImportSync, setModuleImports, setProperty
 } from "./invoke-js";
 import { bindCsFunction, getAssemblyExports } from "./invoke-cs";
 import { initializeMarshalersToJs, resolveOrRejectPromise } from "./marshal-to-js";
@@ -91,6 +91,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         invokeJSFunction,
         forceDisposeProxies,
         abortInteropTimers,
+        invokeJSImportSync,
     });
     dotnetUpdateInternals(internals, dotnetUpdateInternalsSubscriber);
 
@@ -111,6 +112,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.invokeJSFunction,
             map.forceDisposeProxies,
             map.abortInteropTimers,
+            map.invokeJSImportSync,
         ];
     }
 }

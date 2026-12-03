@@ -108,6 +108,7 @@ export function dotnetUpdateInternalsSubscriber() {
             invokeJSFunction: table[5],
             forceDisposeProxies: table[6],
             abortInteropTimers: table[7],
+            invokeJSImportSync: table[8],
         };
         Object.assign(runtime, runtimerLocal);
     }
@@ -168,6 +169,8 @@ export function dotnetUpdateInternalsSubscriber() {
             SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: table[3],
             SystemInteropJS_BindAssemblyExports: table[4],
             SystemInteropJS_CallJSExport: table[5],
+            SystemInteropJS_PostExportCall: table[6],
+            SystemInteropJS_SendExportCall: table[7],
         };
         Object.assign(interop, interopLocal);
     }

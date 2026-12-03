@@ -35,8 +35,9 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _BrowserHost_CreateHostContract: () => VoidPtr;
     _BrowserHost_InitializeDotnet: (propertiesCount: number, propertyKeys: CharPtrPtr, propertyValues: CharPtrPtr) => number;
     _BrowserHost_ExecuteAssembly: (mainAssemblyNamePtr: number, argsLength: number, argsPtr: number) => number;
-    _BrowserHost_StartInitializeDotnet: (propertiesCount: number, propertyKeys: CharPtrPtr, propertyValues: CharPtrPtr) => number;
-    _BrowserHost_StartExecuteAssembly: (mainAssemblyNamePtr: number, argsLength: number, argsPtr: number) => number;
+    _BrowserHost_StartInitializeDotnet: (propertiesCount: number, propertyKeys: CharPtrPtr, propertyValues: CharPtrPtr, interopArgs: number) => number;
+    _BrowserHost_PostExecuteAssembly: (deputyThread: number, mainAssemblyNamePtr: number, argsLength: number, argsPtr: number) => number;
+    _pthread_self: () => number;
     _BrowserHost_ShutdownDotnet: (exitCode: number) => number;
     _wasm_load_icu_data: (dataPtr: VoidPtr) => number;
     _SystemInteropJS_GetManagedStackTrace: (args: JSMarshalerArguments) => void;
@@ -45,7 +46,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => void;
-    _SystemInteropJS_InstallMainSynchronizationContext: (args: JSMarshalerArguments) => void;
+    _SystemInteropJS_PostExportCall: (targetThread: number, exportIndex: number, methodHandle: number, args: JSMarshalerArguments) => void;
+    _SystemInteropJS_SendExportCall: (targetThread: number, exportIndex: number, methodHandle: number, args: JSMarshalerArguments) => void;
     _SystemInteropJS_InvokeJSImportSync: (signature: any, args: JSMarshalerArguments) => void;
 
     FS: {
@@ -63,13 +65,13 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
         cryptoWarnOnce?: boolean;
         isAborting?: boolean;
         isAsyncMain?: boolean;
+        asyncMainFirstExitCode?: number;
         gitHash?: string;
     }
     DOTNET_INTEROP: {
         gitHash?: string;
-        pumpHandler?: number;
     };
-    BROWSER_HOST: { initializeDotnetCompleted: (result: number) => void };
+    BROWSER_HOST: { initializeDotnetCompleted: (result: number, deputyThread: number, ioThread: number) => void };
     PThread: { unusedWorkers: Worker[]; allocateUnusedWorker(): void; loadWasmModuleToWorker(worker: Worker): Promise<void> };
     BROWSER_UTILS: {};
 

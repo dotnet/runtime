@@ -48,6 +48,9 @@ function onEmExit(code: number) {
     if (runtimeState.originalOnExit) {
         runtimeState.originalOnExit(code);
     }
+    if (runtimeState.dotnetReady) {
+        dotnetLoaderExports.resolveRunMainPromise(code);
+    }
     exit(code, runtimeState.exitReason);
 }
 

@@ -10,6 +10,9 @@
 #include "callingconvention.h"
 #include "cgensys.h"
 #include "readytorun.h"
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+#include <emscripten/console.h>
+#endif // TARGET_BROWSER && FEATURE_MULTITHREADING
 
 #ifdef __wasm_atomics__
 #define WASM_POLL_I32_LOAD "i32.atomic.load"
@@ -1994,5 +1997,9 @@ extern "C" void SystemJS_ExecuteFinalizationCallback() {}
 
 extern "C" const char* SystemJS_GetMethodName(void*) { return nullptr; }
 
-extern "C" void Thread_WarnAboutBlockingWait(uintptr_t, void*, void*, int32_t) {}
+extern "C" void Thread_WarnAboutBlockingWait(uintptr_t, const WCHAR* stack, int32_t length, uintptr_t)
+{
+    SString warning(stack, length);
+    emscripten_console_warn(warning.GetUTF8());
+}
 #endif // TARGET_BROWSER && FEATURE_MULTITHREADING

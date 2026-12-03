@@ -5,7 +5,7 @@ import BuildConfiguration from "consts:configuration";
 
 import { dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetApi, dotnetAssert, dotnetLogger, Module } from "./cross-module";
 
-import type { BoundMarshalerToJs, JSHandle, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
+import type { BoundMarshalerToJs, JSHandle, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, PromiseCompletionSource, TypedArray } from "./types";
 import { GCHandleNull, JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
 import {
     arrayElementSize, csToJsMarshalers, jsinteropDoc, getMarshalerToCsByKind,
@@ -308,8 +308,31 @@ function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, r
     return false;
 }
 
+const pendingTasks = new Set<PromiseCompletionSource<any>>();
+let rejectOnExit = false;
+
+function rejectPendingTasks(exitCode: number): boolean {
+    for (const pcs of pendingTasks) {
+        pcs.reject(new Error(`The runtime exited with code ${exitCode}.`));
+    }
+    return true;
+}
+
 function createTaskHolder(resConverter?: MarshalerToJs) {
     const pcs = dotnetLoaderExports.createPromiseCompletionSource<any>();
+    if ((Module as any).dotnetProxyContextHandle) {
+        if (!rejectOnExit) {
+            rejectOnExit = true;
+            dotnetLoaderExports.addOnExitListener(rejectPendingTasks);
+        }
+        const timer = globalThis.setInterval(() => { }, 1000);
+        pendingTasks.add(pcs);
+        const settled = () => {
+            globalThis.clearInterval(timer);
+            pendingTasks.delete(pcs);
+        };
+        pcs.promise.then(settled, settled);
+    }
     const holder = new TaskHolder(pcs.promise, (kind, jsHandle, argInner) => {
         if (kind === MarshalerKind.TaskRejected) {
             const reason = marshalExceptionToJs(argInner);
