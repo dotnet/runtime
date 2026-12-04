@@ -712,6 +712,9 @@
       <_WasmImportTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-wasm-imports.o</_WasmImportTableObjectPath>
       <_WasmReversePInvokeTablePath>$(_WasmIntermediateOutputPath)callhelpers-reverse.cpp</_WasmReversePInvokeTablePath>
       <_WasmInterpToNativeTablePath>$(_WasmIntermediateOutputPath)callhelpers-interp-to-managed.cpp</_WasmInterpToNativeTablePath>
+      <_WasmPInvokeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-pinvoke-wasm.o</_WasmPInvokeTableObjectPath>
+      <_WasmReversePInvokeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-reverse-wasm.o</_WasmReversePInvokeTableObjectPath>
+      <_WasmInterpToNativeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-interp-to-managed-wasm.o</_WasmInterpToNativeTableObjectPath>
     </PropertyGroup>
 
     <!-- P/Invoke modules: user native libraries + system native libraries -->
@@ -804,19 +807,12 @@
 
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
 
+    <!-- The generator writes the call helpers as wasm objects too, so they link without compiling the C++. -->
     <ItemGroup>
       <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasmPInvokeTablePath);$(_WasmImportTableObjectPath);$(_WasmReversePInvokeTablePath);$(_WasmInterpToNativeTablePath)" />
-      <_WasmNativeFileForLinking Include="$(_WasmImportTableObjectPath)" />
-    </ItemGroup>
-
-    <ItemGroup>
+      <FileWrites Include="$(_WasmPInvokeTableObjectPath);$(_WasmReversePInvokeTableObjectPath);$(_WasmInterpToNativeTableObjectPath)" />
+      <_WasmNativeFileForLinking Include="$(_WasmImportTableObjectPath);$(_WasmPInvokeTableObjectPath);$(_WasmReversePInvokeTableObjectPath);$(_WasmInterpToNativeTableObjectPath)" />
       <_WasmSourceFileToCompileGenerated Remove="@(_WasmSourceFileToCompileGenerated)" />
-      <_WasmSourceFileToCompileGenerated Include="$(_WasmPInvokeTablePath)"          ObjectFile="$(_WasmIntermediateOutputPath)callhelpers-pinvoke.o"
-                                                                                     Dependencies="$(_WasmCompileRspGenerated);$(MSBuildThisFileDirectory)coreclr_compat.h;$(_VmWasmIncludeDir)callhelpers.hpp;$(_MinipalIncludeDir)entrypoints.h;$(_MinipalIncludeDir)utils.h" />
-      <_WasmSourceFileToCompileGenerated Include="$(_WasmReversePInvokeTablePath)"   ObjectFile="$(_WasmIntermediateOutputPath)callhelpers-reverse.o"
-                                                                                     Dependencies="$(_WasmCompileRspGenerated);$(MSBuildThisFileDirectory)coreclr_compat.h;$(_VmWasmIncludeDir)callhelpers.hpp;$(_MinipalIncludeDir)utils.h" />
-      <_WasmSourceFileToCompileGenerated Include="$(_WasmInterpToNativeTablePath)"   ObjectFile="$(_WasmIntermediateOutputPath)callhelpers-interp-to-managed.o"
-                                                                                     Dependencies="$(_WasmCompileRspGenerated);$(MSBuildThisFileDirectory)coreclr_compat.h;$(_VmWasmIncludeDir)callhelpers.hpp;$(_MinipalIncludeDir)utils.h" />
     </ItemGroup>
   </Target>
 

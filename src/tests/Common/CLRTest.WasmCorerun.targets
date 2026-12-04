@@ -12,11 +12,12 @@ with generated tables mapping [DllImport] and CoreLib QCall/FCall entrypoints to
 That is what this file does, once per test or merged runner that has native code:
 
   1. crossgen2, in its portable call-helpers generation mode, scans the test's managed assemblies
-     plus the whole framework closure and emits callhelpers-{pinvoke,reverse,interp-to-managed}.cpp
-     and callhelpers-wasm-imports.o for WasmImportLinkage imports.
+     plus the whole framework closure and emits the call-helper tables as wasm objects
+     (callhelpers-{pinvoke,reverse,interp-to-managed}-wasm.o, plus callhelpers-wasm-imports.o for
+     WasmImportLinkage imports), alongside the equivalent C++ sources.
   2. src/coreclr/hosts/corerun/wasm/corerun.proj, the project that links CORE_ROOT/corerun(.js),
-     compiles those sources and the test's native sources and links them, together with the import
-     object and the test's own static libraries, against the same runtime and libraries archives.
+     compiles the test's native sources and links them and the generated objects, together with the
+     test's own static libraries, against the same runtime and libraries archives.
 
 The result is <test output dir>/corerun.js (+ .wasm) on browser and <test output dir>/corerun.wasm
 on WASI, which the generated run script prefers over the shared host in CORE_ROOT.
@@ -136,7 +137,6 @@ tables and its native code, and corerun.proj performs the same relink as the pro
 
     <PropertyGroup Condition="'$(_WasmCorerunSkip)' != 'true'">
       <_Crossgen2GeneratorInputs>$(_WasmCorerunDir)callhelpers-inputs.txt</_Crossgen2GeneratorInputs>
-      <_WasmCorerunImportObject>$(_WasmCorerunDir)callhelpers-wasm-imports.o</_WasmCorerunImportObject>
       <_Crossgen2GeneratorRsp>$(_WasmCorerunDir)callhelpers-generator.rsp</_Crossgen2GeneratorRsp>
       <_Crossgen2GeneratorStamp>$(_WasmCorerunDir)callhelpers.stamp</_Crossgen2GeneratorStamp>
       <_Crossgen2ExeSuffix Condition="'$(OS)' == 'Windows_NT'">.exe</_Crossgen2ExeSuffix>
@@ -144,9 +144,10 @@ tables and its native code, and corerun.proj performs the same relink as the pro
     </PropertyGroup>
 
     <ItemGroup Condition="'$(_WasmCorerunSkip)' != 'true'">
-      <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-pinvoke.cpp" />
-      <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-reverse.cpp" />
-      <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-interp-to-managed.cpp" />
+      <_WasmCorerunGeneratedObject Include="$(_WasmCorerunDir)callhelpers-pinvoke-wasm.o" />
+      <_WasmCorerunGeneratedObject Include="$(_WasmCorerunDir)callhelpers-reverse-wasm.o" />
+      <_WasmCorerunGeneratedObject Include="$(_WasmCorerunDir)callhelpers-interp-to-managed-wasm.o" />
+      <_WasmCorerunGeneratedObject Include="$(_WasmCorerunDir)callhelpers-wasm-imports.o" />
       <_WasmCorerunGeneratorInput Include="$(Crossgen2Path);$([System.IO.Path]::GetDirectoryName('$(Crossgen2Path)'))\*.dll"
                                   Condition="'$(Crossgen2Path)' != ''" />
 
@@ -208,10 +209,8 @@ tables and its native code, and corerun.proj performs the same relink as the pro
 
       <!-- Crossgen2 preserves timestamps on unchanged sources. Use the completion stamp for
            freshness, but still regenerate if any source is missing. -->
-      <_WasmCorerunMissingGeneratedSource Include="@(_WasmCorerunGeneratedSource)"
-                                         Condition="!Exists('%(_WasmCorerunGeneratedSource.Identity)')" />
-      <_WasmCorerunMissingGeneratedSource Include="$(_WasmCorerunImportObject)"
-                                         Condition="!Exists('$(_WasmCorerunImportObject)')" />
+      <_WasmCorerunMissingGeneratedObject Include="@(_WasmCorerunGeneratedObject)"
+                                         Condition="!Exists('%(_WasmCorerunGeneratedObject.Identity)')" />
       <_Crossgen2GeneratorArg Include="--targetos:$(TargetOS)" />
       <_Crossgen2GeneratorArg Include="--targetarch:wasm" />
       <_Crossgen2GeneratorArg Include="--generate-portable-callhelpers:$(_WasmCorerunDir)" />
@@ -231,7 +230,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
           DependsOnTargets="_WasmWriteTestCallHelpersInputs"
           Condition="'$(_WasmCorerunSkip)' != 'true'"
           Inputs="@(_WasmCorerunAssembly);$(_Crossgen2GeneratorInputs);@(_WasmCorerunGeneratorInput)"
-          Outputs="$(_Crossgen2GeneratorStamp);@(_WasmCorerunMissingGeneratedSource)">
+          Outputs="$(_Crossgen2GeneratorStamp);@(_WasmCorerunMissingGeneratedObject)">
     <!--
       Tests may P/Invoke into a module that is deliberately absent (JIT/interpreter checks that
       DllNotFoundException is thrown), and the framework assemblies reference modules no wasm build
@@ -254,14 +253,13 @@ tables and its native code, and corerun.proj performs the same relink as the pro
                       WriteOnlyWhenDifferent="true" />
 
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
-    <Error Condition="!Exists('%(_WasmCorerunGeneratedSource.Identity)')"
-           Text="Crossgen2 did not generate '%(_WasmCorerunGeneratedSource.Identity)'." />
+    <Error Condition="!Exists('%(_WasmCorerunGeneratedObject.Identity)')"
+           Text="Crossgen2 did not generate '%(_WasmCorerunGeneratedObject.Identity)'." />
     <Touch Files="$(_Crossgen2GeneratorStamp)" AlwaysCreate="true" />
 
     <ItemGroup>
       <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_Crossgen2GeneratorStamp)" />
-      <FileWrites Include="@(_WasmCorerunGeneratedSource)" />
-      <FileWrites Include="$(_WasmCorerunImportObject)" />
+      <FileWrites Include="@(_WasmCorerunGeneratedObject)" />
     </ItemGroup>
   </Target>
 
@@ -273,14 +271,13 @@ tables and its native code, and corerun.proj performs the same relink as the pro
           DependsOnTargets="_WasmGenerateTestCallHelpers"
           Condition="'$(_WasmCorerunSkip)' != 'true'">
     <ItemGroup>
-      <_WasmCorerunNativeLib Include="$(_WasmCorerunImportObject)" />
       <_WasmCorerunNativeLib Include="@(_WasmCorerunTestLib->'%(FullPath)')" />
       <_WasmCorerunNativeLib Include="@(_WasmCorerunCommonLib->'%(FullPath)')" />
     </ItemGroup>
 
     <!-- Escape the separators so that each list reaches corerun.proj as a single global property. -->
     <PropertyGroup>
-      <_WasmCorerunGeneratedSources>@(_WasmCorerunGeneratedSource->'%(FullPath)', '%3B')</_WasmCorerunGeneratedSources>
+      <_WasmCorerunGeneratedObjects>@(_WasmCorerunGeneratedObject->'%(FullPath)', '%3B')</_WasmCorerunGeneratedObjects>
       <_WasmCorerunNativeSources>@(_WasmCorerunNativeSource->'%(FullPath)', '%3B')</_WasmCorerunNativeSources>
       <_WasmCorerunNativeLibs>@(_WasmCorerunNativeLib, '%3B')</_WasmCorerunNativeLibs>
     </PropertyGroup>
@@ -294,7 +291,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
                          CoreRunSkipStaging=true;
                          CoreRunOutputDir=$(OutDir);
                          CoreRunIntermediateDir=$(_WasmCorerunDir)link/;
-                         CoreRunGeneratedSources=$(_WasmCorerunGeneratedSources);
+                         CoreRunGeneratedObjects=$(_WasmCorerunGeneratedObjects);
                          CoreRunNativeSources=$(_WasmCorerunNativeSources);
                          CoreRunNativeLibs=$(_WasmCorerunNativeLibs)" />
 

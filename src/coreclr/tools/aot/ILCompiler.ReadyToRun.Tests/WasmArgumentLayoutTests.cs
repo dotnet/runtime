@@ -1534,8 +1534,15 @@ public class WasmArgumentLayoutTests
                 Assert.Contains("import_module(\"module-a\"),import_name(\"shared\")", cpp);
                 Assert.Contains("import_module(\"module-b\"),import_name(\"shared\")", cpp);
                 Assert.False(File.Exists(objectPath));
+                Assert.All(CallHelperObjectFileNames, name => Assert.False(File.Exists(Path.Combine(options.OutputDirectory, name))));
                 return;
             }
+
+            Dictionary<string, byte[]> callHelperObjects = ReadCallHelperObjects(options.OutputDirectory);
+            string pinvokeObject = Encoding.Latin1.GetString(callHelperObjects[PortableCallHelpersGenerator.PInvokeObjectFileName]);
+            Assert.Contains("_Z28callhelpers_pinvoke_overridePKcS0_", pinvokeObject);
+            Assert.Contains("static_function", pinvokeObject);
+            Assert.DoesNotContain("module-a", pinvokeObject);
 
             Assert.DoesNotContain("import_module", cpp);
             Assert.DoesNotContain("module-a", cpp);
@@ -1674,6 +1681,34 @@ public class WasmArgumentLayoutTests
     private static string ReadWasmName(BinaryReader reader)
         => Encoding.UTF8.GetString(reader.ReadBytes(reader.Read7BitEncodedInt()));
 
+    private static readonly string[] CallHelperObjectFileNames =
+    [
+        PortableCallHelpersGenerator.PInvokeObjectFileName,
+        PortableCallHelpersGenerator.ReversePInvokeObjectFileName,
+        PortableCallHelpersGenerator.InterpToNativeObjectFileName,
+    ];
+
+    // Reads the generated call helper objects and checks that each one is a relocatable object defining its
+    // table symbols.
+    private static Dictionary<string, byte[]> ReadCallHelperObjects(string directory)
+    {
+        var objects = CallHelperObjectFileNames.ToDictionary(name => name, name => File.ReadAllBytes(Path.Combine(directory, name)));
+        (string File, string[] Symbols)[] expectedSymbols =
+        [
+            (PortableCallHelpersGenerator.PInvokeObjectFileName, ["_Z28callhelpers_pinvoke_overridePKcS0_", "_Z30ResolveRuntimeHelperEntrypointPKc"]),
+            (PortableCallHelpersGenerator.ReversePInvokeObjectFileName, ["g_ReverseThunks", "g_ReverseThunksCount"]),
+            (PortableCallHelpersGenerator.InterpToNativeObjectFileName, ["g_portableCallHelperThunks", "g_portableCallHelperThunksCount"]),
+        ];
+        foreach ((string file, string[] symbols) in expectedSymbols)
+        {
+            Dictionary<string, byte[]> sections = ReadWasmObjectSections(objects[file]);
+            Assert.False(sections.ContainsKey("7"), $"{file} should not have an export section");
+            string linking = Encoding.UTF8.GetString(sections["linking"]);
+            Assert.All(symbols, symbol => Assert.Contains(symbol, linking));
+        }
+        return objects;
+    }
+
     [Theory]
     [InlineData(TargetOS.Browser)]
     [InlineData(TargetOS.Wasi)]
@@ -1719,15 +1754,25 @@ public class WasmArgumentLayoutTests
             Assert.DoesNotContain("DependentHandle_GetTarget", names);
             Assert.Contains("{ \"MathF_ModF\", (void*)&RuntimeHelper_MathF_ModF }", table);
             Assert.DoesNotContain("(void*)&QCall_", table);
+            Dictionary<string, byte[]> callHelperObjects = ReadCallHelperObjects(workingDirectory);
+            string pinvokeObject = Encoding.Latin1.GetString(callHelperObjects[PortableCallHelpersGenerator.PInvokeObjectFileName]);
+            Assert.Contains("MathF_ModF", pinvokeObject);
+            Assert.DoesNotContain("RuntimeHelper_MathF_ModF", pinvokeObject);
 
             DateTime timestamp = File.GetLastWriteTimeUtc(path);
             DateTime objectTimestamp = File.GetLastWriteTimeUtc(objectPath);
+            var callHelperTimestamps = CallHelperObjectFileNames.ToDictionary(name => name, name => File.GetLastWriteTimeUtc(Path.Combine(workingDirectory, name)));
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
             Assert.Equal(table, File.ReadAllText(path));
             Assert.Equal(timestamp, File.GetLastWriteTimeUtc(path));
             Assert.Equal(importObject, File.ReadAllBytes(objectPath));
             Assert.Equal(objectTimestamp, File.GetLastWriteTimeUtc(objectPath));
+            foreach (string name in CallHelperObjectFileNames)
+            {
+                Assert.Equal(callHelperObjects[name], File.ReadAllBytes(Path.Combine(workingDirectory, name)));
+                Assert.Equal(callHelperTimestamps[name], File.GetLastWriteTimeUtc(Path.Combine(workingDirectory, name)));
+            }
         }
         finally
         {

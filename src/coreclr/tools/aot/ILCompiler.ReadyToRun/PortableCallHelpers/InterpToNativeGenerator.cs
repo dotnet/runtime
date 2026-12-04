@@ -140,9 +140,6 @@ namespace ILCompiler.PortableCallHelpers
                 return $"    {{ \"M{signature}\", (void*)&{name} }}";
             }
 
-            static List<string> Args(List<string> tokens)
-                => tokens.Count > 1 ? tokens.GetRange(1, tokens.Count - 1) : [];
-
             static List<string> ArgsWithSlotOffsets(List<string> args)
             {
                 List<string> result = [];
@@ -168,18 +165,22 @@ namespace ILCompiler.PortableCallHelpers
                 return (returnToken == "v", InteropSignature.TokenToNativeType(returnToken));
             }
 
-            static bool IsPortableEntryPointCall(List<string> tokens)
-                => tokens.Count > 0 && tokens[^1] == "p";
-
-            static void RemoveAsyncCallMarker(List<string> tokens)
-            {
-                int asyncMarkerIndex = tokens.IndexOf("a");
-                if (asyncMarkerIndex >= 0)
-                    tokens.RemoveAt(asyncMarkerIndex);
-            }
         }
 
-        private static string CallFuncName(List<string> args, string result, bool isPortableEntryPointCall)
+        internal static List<string> Args(List<string> tokens)
+            => tokens.Count > 1 ? tokens.GetRange(1, tokens.Count - 1) : [];
+
+        internal static bool IsPortableEntryPointCall(List<string> tokens)
+            => tokens.Count > 0 && tokens[^1] == "p";
+
+        internal static void RemoveAsyncCallMarker(List<string> tokens)
+        {
+            int asyncMarkerIndex = tokens.IndexOf("a");
+            if (asyncMarkerIndex >= 0)
+                tokens.RemoveAt(asyncMarkerIndex);
+        }
+
+        internal static string CallFuncName(List<string> args, string result, bool isPortableEntryPointCall)
         {
             string paramTypes = args.Count > 0
                 ? string.Join("_", args.Select(InteropSignature.TokenToNameType))

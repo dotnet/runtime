@@ -23,7 +23,12 @@ the managed/native boundary. Each invocation emits:
 - `callhelpers-reverse.cpp`
 - `callhelpers-interp-to-managed.cpp`
 
-The sources, compiled objects, and `callhelpers-generator.rsp` are written under the host's
+It also emits each table as an equivalent relocatable WebAssembly object:
+`callhelpers-pinvoke-wasm.o`, `callhelpers-reverse-wasm.o`, and
+`callhelpers-interp-to-managed-wasm.o`. The relinks link these objects directly instead of
+compiling the C++ sources, which remain as a readable reference.
+
+The sources, objects, and `callhelpers-generator.rsp` are written under the host's
 intermediate output directory in `artifacts/obj/corerun/` or `artifacts/obj/browserhost/`.
 The response file records the exact generator invocation for diagnosing unexpected entries.
 
@@ -45,7 +50,7 @@ the table does not load other modules or register JavaScript imports.
 The object is a fixed generator output, so deleting it causes an incremental relink to
 regenerate it. When no supported imports exist, the object defines no import table.
 Passing `--portable-callhelpers-wasm-imports-in-cpp` keeps these imports in
-`callhelpers-pinvoke.cpp` instead and suppresses the object.
+`callhelpers-pinvoke.cpp` instead and suppresses all of the generated objects.
 
 ## The shared QCall/FCall table
 

@@ -53,6 +53,9 @@ namespace ILCompiler.PortableCallHelpers
         public const string ReversePInvokeFileName = "callhelpers-reverse.cpp";
         public const string InterpToNativeFileName = "callhelpers-interp-to-managed.cpp";
         public const string WasmImportsFileName = "callhelpers-wasm-imports.o";
+        public const string PInvokeObjectFileName = "callhelpers-pinvoke-wasm.o";
+        public const string ReversePInvokeObjectFileName = "callhelpers-reverse-wasm.o";
+        public const string InterpToNativeObjectFileName = "callhelpers-interp-to-managed-wasm.o";
 
         public static int Run(ReadyToRunCompilerContext context, PortableCallHelpersGeneratorOptions options, Logger logger)
         {
@@ -133,22 +136,12 @@ namespace ILCompiler.PortableCallHelpers
             foreach (PInvokeInfo entry in internalCallCollector.Entrypoints)
                 pinvokes.Add(entry);
 
+            // The C++ sources are written first: writing them validates the inputs, and the objects
+            // reuse the tables and symbols they settle on.
+            PInvokeTableModel pinvokeTable = null;
             WriteIfDifferent(Path.Combine(options.OutputDirectory, PInvokeFileName), log,
-                w => generator.EmitPInvokeTable(w, context.Target, context.SystemModule, options.PInvokeModules, pinvokes,
+                w => pinvokeTable = generator.EmitPInvokeTable(w, context.Target, context.SystemModule, options.PInvokeModules, pinvokes,
                     options.PInvokeModuleLists, options.WasmImportsInCpp));
-
-            if (!options.WasmImportsInCpp)
-            {
-                using var buffer = new MemoryStream();
-                WasmImportTableGenerator.Emit(buffer, context, compilationGroup, pinvokes, log, logger);
-                string path = Path.Combine(options.OutputDirectory, WasmImportsFileName);
-                byte[] content = buffer.ToArray();
-                if (!File.Exists(path) || !content.AsSpan().SequenceEqual(File.ReadAllBytes(path)))
-                {
-                    File.WriteAllBytes(path, content);
-                    log.Verbose($"Generated {path}.");
-                }
-            }
 
             WriteIfDifferent(Path.Combine(options.OutputDirectory, ReversePInvokeFileName), log,
                 w => generator.EmitNativeToInterp(w, callbacks));
@@ -158,6 +151,35 @@ namespace ILCompiler.PortableCallHelpers
 
             WriteIfDifferent(Path.Combine(options.OutputDirectory, InterpToNativeFileName), log,
                 w => InterpToNativeGenerator.Emit(w, signatures));
+
+            if (!options.WasmImportsInCpp)
+            {
+                WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, WasmImportsFileName), log,
+                    s => WasmImportTableGenerator.Emit(s, context, compilationGroup, pinvokes, log, logger));
+                WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, PInvokeObjectFileName), log,
+                    s => WasmCallHelperObjects.EmitPInvokeObject(s, context, compilationGroup, pinvokeTable, logger));
+                WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, ReversePInvokeObjectFileName), log,
+                    s => WasmCallHelperObjects.EmitReverseObject(s, context, compilationGroup, callbacks, logger));
+                WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, InterpToNativeObjectFileName), log,
+                    s => WasmCallHelperObjects.EmitInterpToNativeObject(s, context, compilationGroup, signatures, logger));
+            }
+        }
+
+        /// <summary>The binary counterpart of <see cref="WriteIfDifferent"/>.</summary>
+        private static void WriteObjectIfDifferent(string path, InteropLogger log, Action<Stream> emit)
+        {
+            using var buffer = new MemoryStream();
+            emit(buffer);
+            byte[] content = buffer.ToArray();
+            if (File.Exists(path) && content.AsSpan().SequenceEqual(File.ReadAllBytes(path)))
+            {
+                log.Verbose($"{path} is unchanged.");
+                return;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+            File.WriteAllBytes(path, content);
+            log.Verbose($"Generated {path}.");
         }
 
         /// <summary>

@@ -15,13 +15,24 @@ using Internal.TypeSystem.Ecma;
 
 namespace ILCompiler.PortableCallHelpers
 {
+    /// <summary>A native function the P/Invoke or QCall table resolves a name to.</summary>
+    internal readonly record struct NativeTableEntry(string Name, string Symbol, WasmFuncType Type);
+
+    /// <summary>The resolution tables <see cref="PInvokeTableGenerator.EmitPInvokeTable"/> emitted.</summary>
+    internal sealed class PInvokeTableModel
+    {
+        public List<(string Module, List<NativeTableEntry> Entries)> Modules { get; } = [];
+        public List<NativeTableEntry> QCalls { get; } = [];
+    }
+
     /// <summary>
     /// Emits the static P/Invoke resolution table and the native-to-interpreter reverse thunks.
     /// </summary>
     internal sealed class PInvokeTableGenerator(InteropLogger log)
     {
-        public void EmitPInvokeTable(TextWriter w, TargetDetails target, ModuleDesc systemModule, IEnumerable<string> pinvokeModules, List<PInvokeInfo> pinvokes, IEnumerable<string> pinvokeModuleLists = null, bool wasmImportsInCpp = false)
+        public PInvokeTableModel EmitPInvokeTable(TextWriter w, TargetDetails target, ModuleDesc systemModule, IEnumerable<string> pinvokeModules, List<PInvokeInfo> pinvokes, IEnumerable<string> pinvokeModuleLists = null, bool wasmImportsInCpp = false)
         {
+            var model = new PInvokeTableModel();
             var linked = new DirectPInvokeSet(target, pinvokeModules, pinvokeModuleLists ?? []);
 
             // Modules an unresolved P/Invoke has already been reported for, so each is logged once.
@@ -164,10 +175,12 @@ namespace ILCompiler.PortableCallHelpers
             foreach (string module in modules)
             {
                 // the order here is not important, because we use hash tables, we want it to be stable though
-                List<string> imports = emitted
+                var groups = emitted
                     .Where(pinvoke => pinvoke.Module == module && !pinvoke.Skip)
                     .OrderBy(pinvoke => pinvoke.EntryPoint, StringComparer.Ordinal)
                     .GroupBy(pinvoke => pinvoke.EntryPoint, StringComparer.Ordinal)
+                    .ToList();
+                List<string> imports = groups
                     .Select(group =>
                     {
                         PInvokeInfo p = group.First();
@@ -182,6 +195,9 @@ namespace ILCompiler.PortableCallHelpers
                 if (imports.Count == 0)
                     continue;
 
+                model.Modules.Add((module, groups
+                    .Select(group => new NativeTableEntry(group.Key, CEntryPoint(group.First()), GetNativeFuncType(group.First())))
+                    .ToList()));
                 moduleImports[module] = imports;
                 w.Write(
                     $$"""
@@ -222,7 +238,8 @@ namespace ILCompiler.PortableCallHelpers
 
                 """);
 
-            EmitQCallTable(w, target, qcallImports);
+            EmitQCallTable(w, target, qcallImports, model.QCalls);
+            return model;
 
             static string ListImports(PInvokeInfo[] candidates)
                 => string.Join(Environment.NewLine, candidates.Select(
@@ -267,7 +284,7 @@ namespace ILCompiler.PortableCallHelpers
             return false;
         }
 
-        private void EmitQCallTable(TextWriter w, TargetDetails target, List<PInvokeInfo> qcallImports)
+        private void EmitQCallTable(TextWriter w, TargetDetails target, List<PInvokeInfo> qcallImports, List<NativeTableEntry> entries)
         {
             var identities = new Dictionary<string, PInvokeInfo>(StringComparer.Ordinal);
             foreach (PInvokeInfo entry in qcallImports)
@@ -321,14 +338,27 @@ namespace ILCompiler.PortableCallHelpers
             w.WriteLine("} // extern \"C\"");
             w.WriteLine();
             w.WriteLine("static const Entry s_RuntimeHelpers[] = {");
+            // void* (void*, const void*/int, size_t), as string.h declares them.
+            var memoryFunctionType = new WasmFuncType(
+                new WasmResultType([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32]),
+                new WasmResultType([WasmValueType.I32]));
             foreach (PInvokeInfo qcall in qcalls)
             {
                 if (target.OperatingSystem == TargetOS.Browser && qcall.EntryPoint is "memmove" or "memset")
+                {
                     w.WriteLine($"    {{ \"{qcall.EntryPoint}\", (void*)&RuntimeHelper_{qcall.EntryPoint} }},");
+                    entries.Add(new NativeTableEntry(qcall.EntryPoint, "QCall_" + qcall.EntryPoint, memoryFunctionType));
+                }
                 else if (qcall.EntryPoint is "memmove" or "memset")
+                {
                     w.WriteLine($"    DllImportEntry({qcall.EntryPoint})");
+                    entries.Add(new NativeTableEntry(qcall.EntryPoint, qcall.EntryPoint, memoryFunctionType));
+                }
                 else
+                {
                     w.WriteLine($"    {{ \"{EscapeLiteral(qcall.EntryPoint)}\", (void*)&RuntimeHelper_{CEntryPoint(qcall)} }},");
+                    entries.Add(new NativeTableEntry(qcall.EntryPoint, CEntryPoint(qcall), GetNativeFuncType(qcall)));
+                }
             }
             w.WriteLine(
                 """
@@ -581,6 +611,43 @@ namespace ILCompiler.PortableCallHelpers
             return FixupSymbolName(pinvoke.EntryPoint);
         }
 
+        /// <summary>The wasm type of the C declaration <see cref="GenPInvokeDecl"/> emits.</summary>
+        private static WasmFuncType GetNativeFuncType(PInvokeInfo pinvoke)
+        {
+            MethodSignature signature = pinvoke.Method.Signature;
+            TypeDesc returnType = signature.ReturnType;
+            List<WasmValueType> parameters = [];
+            foreach (TypeDesc parameter in ParameterTypes(signature))
+                parameters.Add(CTypeToWasmType(MapType(parameter)));
+
+            if (pinvoke.Method.IsInternalCall)
+            {
+                if (!signature.IsStatic)
+                    parameters.Insert(0, WasmValueType.I32);
+                parameters.Insert(0, WasmValueType.I32);
+                parameters.Add(WasmValueType.I32);
+            }
+
+            if (IsPassedByReference(returnType))
+            {
+                returnType = pinvoke.Method.Context.GetWellKnownType(WellKnownType.Void);
+                parameters.Insert(0, WasmValueType.I32);
+            }
+
+            string returnCType = MapType(returnType);
+            return new WasmFuncType(new WasmResultType(parameters.ToArray()),
+                new WasmResultType(returnCType == "void" ? [] : [CTypeToWasmType(returnCType)]));
+        }
+
+        /// <summary>The wasm value type a C type that <see cref="MapType"/> produces lowers to.</summary>
+        internal static WasmValueType CTypeToWasmType(string cType) => cType switch
+        {
+            "double" => WasmValueType.F64,
+            "float" => WasmValueType.F32,
+            "int64_t" or "uint64_t" => WasmValueType.I64,
+            _ => WasmValueType.I32,
+        };
+
         private string GenPInvokeDecl(PInvokeInfo pinvoke, string symbolName = null)
         {
             MethodSignature signature = pinvoke.Method.Signature;
@@ -630,7 +697,7 @@ namespace ILCompiler.PortableCallHelpers
         /// several fields, or a type too wide for one slot all force the hidden-pointer form, so the
         /// C declaration has to say <c>void *</c> rather than unwrap to the field's type.
         /// </summary>
-        private static bool IsPassedByReference(TypeDesc type)
+        internal static bool IsPassedByReference(TypeDesc type)
         {
             if (!type.IsValueType || type.IsPrimitive || type.IsEnum || type is FunctionPointerType)
                 return false;
@@ -649,7 +716,7 @@ namespace ILCompiler.PortableCallHelpers
             return InteropSignature.TokenToNameType(InteropSignature.GetAbiToken(type));
         }
 
-        private static string MapType(TypeDesc type) => type.Category switch
+        internal static string MapType(TypeDesc type) => type.Category switch
         {
             TypeFlags.Void => "void",
             TypeFlags.Double => "double",
@@ -702,7 +769,7 @@ namespace ILCompiler.PortableCallHelpers
         private static readonly char[] s_charsToReplace = ['.', '-', '+', '<', '>'];
 
         /// <summary><see cref="MethodSignature"/> is indexable but not enumerable; this makes it LINQ-friendly.</summary>
-        private static IEnumerable<TypeDesc> ParameterTypes(MethodSignature signature)
+        internal static IEnumerable<TypeDesc> ParameterTypes(MethodSignature signature)
         {
             for (int i = 0; i < signature.Length; i++)
                 yield return signature[i];
@@ -763,7 +830,7 @@ namespace ILCompiler.PortableCallHelpers
         /// Equivalent to <c>ULONG HashString(LPCWSTR szStr)</c> in the CoreCLR runtime,
         /// src/coreclr/inc/utilcode.h.
         /// </summary>
-        private static uint HashString(string str)
+        internal static uint HashString(string str)
         {
             uint hash = 5381;
             foreach (char c in str)

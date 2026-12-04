@@ -7,7 +7,7 @@
     Runtime tests that need their own native code link a private corerun by setting:
       CoreRunOutputDir       - directory to place the linked corerun in.
       CoreRunIntermediateDir - directory for intermediate files.
-      CoreRunGeneratedSources - test-specific generated callhelpers sources instead of framework-only helpers.
+      CoreRunGeneratedObjects - test-specific generated callhelpers objects instead of framework-only helpers.
       CoreRunNativeSources   - additional native sources to compile and link.
       CoreRunNativeLibs      - additional native archives or objects to link.
       CoreRunSkipStaging=true - reuse the runtime archives staged by the product link instead of copying them again.
@@ -24,7 +24,7 @@
     <CoreRunIntermediateDir Condition="'$(CoreRunIntermediateDir)' == ''">$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'corerun', '$(TargetOS).$(TargetArchitecture).$(Configuration)'))</CoreRunIntermediateDir>
     <IntermediateOutputPath>$([MSBuild]::NormalizeDirectory('$(CoreRunIntermediateDir)'))</IntermediateOutputPath>
     <MicrosoftNetCoreAppRuntimePackRidNativeDir>$([MSBuild]::NormalizeDirectory('$(CoreRunStagingDir)', 'native'))</MicrosoftNetCoreAppRuntimePackRidNativeDir>
-    <_CoreRunHasGeneratedSources Condition="'$(CoreRunGeneratedSources)' != ''">true</_CoreRunHasGeneratedSources>
+    <_CoreRunHasGeneratedHelpers Condition="'$(CoreRunGeneratedObjects)' != ''">true</_CoreRunHasGeneratedHelpers>
     <WasmNativeDebugSymbols Condition="'$(WasmNativeDebugSymbols)' == '' and '$(Configuration)' == 'Debug'">true</WasmNativeDebugSymbols>
     <EmccLinkOptimizationFlag Condition="'$(EmccLinkOptimizationFlag)' == '' and '$(Configuration)' == 'Checked'">-O2</EmccLinkOptimizationFlag>
   </PropertyGroup>
@@ -33,7 +33,7 @@
   <Import Project="$(WasmCommonTargetsPath)WasmApp.Common.props" Condition="'$(TargetOS)' == 'wasi'" />
   <Import Project="$(WasiProjectRoot)build\WasiApp.InTree.targets" Condition="'$(TargetOS)' == 'wasi'" />
 
-  <ItemGroup Condition="'$(_CoreRunHasGeneratedSources)' != 'true'">
+  <ItemGroup Condition="'$(_CoreRunHasGeneratedHelpers)' != 'true'">
     <ProjectReference Include="$(LibrariesProjectRoot)sfx-src.proj"
                       OutputItemType="_CoreRunCallHelperAssembly" />
   </ItemGroup>
@@ -70,7 +70,7 @@
     <_CoreCLRHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.js" Kind="js-library" />
     <_CoreCLRHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.extpost.js" Kind="extern-post-js" />
 
-    <NativeFileReference Include="$([MSBuild]::Unescape('$(CoreRunNativeSources);$(CoreRunNativeLibs)'))" />
+    <NativeFileReference Include="$([MSBuild]::Unescape('$(CoreRunGeneratedObjects);$(CoreRunNativeSources);$(CoreRunNativeLibs)'))" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(TargetOS)' == 'wasi'">
@@ -99,8 +99,8 @@
       <!-- Include the virtual file system data for the browser scenario. -->
       <EmccExtraLDFlags Condition="'$(TargetOS)' == 'browser' and '$(CoreRunInBrowser)' == 'true' and Exists('$(CoreCLRArtifactsPath)IL')">$(EmccExtraLDFlags) --preload-file &quot;$(CoreCLRArtifactsPath.Replace('\','/'))IL@/&quot;</EmccExtraLDFlags>
       <!-- The run scripts invoke $CORE_ROOT/corerun; a test's private corerun lives next to its other outputs. -->
-      <_WasiRelinkOutput Condition="'$(TargetOS)' == 'wasi' and '$(_CoreRunHasGeneratedSources)' != 'true'">$(CoreRunOutputDir)corerun</_WasiRelinkOutput>
-      <_WasiRelinkOutput Condition="'$(TargetOS)' == 'wasi' and '$(_CoreRunHasGeneratedSources)' == 'true'">$(CoreRunOutputDir)corerun.wasm</_WasiRelinkOutput>
+      <_WasiRelinkOutput Condition="'$(TargetOS)' == 'wasi' and '$(_CoreRunHasGeneratedHelpers)' != 'true'">$(CoreRunOutputDir)corerun</_WasiRelinkOutput>
+      <_WasiRelinkOutput Condition="'$(TargetOS)' == 'wasi' and '$(_CoreRunHasGeneratedHelpers)' == 'true'">$(CoreRunOutputDir)corerun.wasm</_WasiRelinkOutput>
     </PropertyGroup>
     <Error Condition="('$(TargetOS)' != 'browser' and '$(TargetOS)' != 'wasi') or '$(TargetArchitecture)' != 'wasm' or '$(UseNativeAotCoreLib)' == 'true'"
            Text="corerun.proj links corerun for CoreCLR on browser-wasm or wasi-wasm." />
@@ -183,7 +183,7 @@
   </Target>
 
   <Target Name="_CoreRunResolveCallHelperAssemblies"
-          Condition="'$(_CoreRunHasGeneratedSources)' != 'true'"
+          Condition="'$(_CoreRunHasGeneratedHelpers)' != 'true'"
           DependsOnTargets="ResolveProjectReferences">
     <ItemGroup>
       <WasmAssembliesToBundle Include="@(_CoreRunCallHelperAssembly)" Condition="'$(TargetOS)' == 'browser'" />
@@ -192,21 +192,8 @@
   </Target>
 
   <Target Name="_CoreRunGenerateBrowserCallHelpers"
-          Condition="'$(_CoreRunHasGeneratedSources)' != 'true'"
+          Condition="'$(_CoreRunHasGeneratedHelpers)' != 'true'"
           DependsOnTargets="_CoreRunResolveCallHelperAssemblies;_CoreCLRGenerateManagedToNative" />
-
-  <!-- Browser: compile the test's generated callhelpers with the runtime ABI flags. -->
-  <Target Name="_CoreRunAddGeneratedSources"
-          Condition="'$(TargetOS)' == 'browser' and '$(_CoreRunHasGeneratedSources)' == 'true'"
-          DependsOnTargets="_CoreCLRPrepareForNativeBuild">
-    <ItemGroup>
-      <_CoreRunGeneratedSource Include="$([MSBuild]::Unescape('$(CoreRunGeneratedSources)'))" />
-      <_WasmSourceFileToCompileGenerated Remove="@(_WasmSourceFileToCompileGenerated)" />
-      <_WasmSourceFileToCompileGenerated Include="@(_CoreRunGeneratedSource)"
-                                         ObjectFile="$(_WasmIntermediateOutputPath)%(FileName).o"
-                                         Dependencies="$(_WasmCompileRspGenerated);$(BrowserProjectRoot)build\coreclr_compat.h;$(_VmWasmIncludeDir)callhelpers.hpp;$(_MinipalIncludeDir)entrypoints.h;$(_MinipalIncludeDir)utils.h" />
-    </ItemGroup>
-  </Target>
 
   <Target Name="_BuildCoreRunBrowser"
           Condition="'$(TargetOS)' == 'browser'"
@@ -218,7 +205,6 @@
                             _CoreCLRPrepareForNativeBuild;
                             _CoreRunPrepareBrowserPreload;
                             _CoreRunGenerateBrowserCallHelpers;
-                            _CoreRunAddGeneratedSources;
                             _CoreCLRWriteCompileRsp;
                             _CoreCLRCompileNativeSources;
                             _CoreCLRWriteLinkRsp;
@@ -240,16 +226,15 @@
   </Target>
 
   <Target Name="_CoreRunGenerateWasiCallHelpers"
-          Condition="'$(_CoreRunHasGeneratedSources)' != 'true'"
+          Condition="'$(_CoreRunHasGeneratedHelpers)' != 'true'"
           DependsOnTargets="_CoreRunResolveCallHelperAssemblies;_WasiCoreCLRGenerateRelinkCallHelpers" />
 
-  <!-- WASI: add test-specific generated callhelpers and native code. -->
+  <!-- WASI: add test-specific generated callhelpers objects and native code. -->
   <Target Name="_CoreRunAddWasiRelinkInputs"
           Condition="'$(TargetOS)' == 'wasi'"
           DependsOnTargets="_WasiCoreCLRInitializeRelink">
     <ItemGroup>
-      <_CoreRunGeneratedSource Include="$([MSBuild]::Unescape('$(CoreRunGeneratedSources)'))" />
-      <_WasiCallHelperSource Include="@(_CoreRunGeneratedSource)" ObjectFile="$(_WasiRelinkObjDir)%(FileName).o" />
+      <_WasiRelinkObject Include="$([MSBuild]::Unescape('$(CoreRunGeneratedObjects)'))" />
       <_WasiRelinkNativeSource Include="$([MSBuild]::Unescape('$(CoreRunNativeSources)'))" />
       <_WasiRelinkObject Include="$([MSBuild]::Unescape('$(CoreRunNativeLibs)'))" />
     </ItemGroup>
