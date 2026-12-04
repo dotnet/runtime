@@ -17,9 +17,12 @@
     private async Task IncrementCount()
     {
         currentCount = BlazorBasicTestApp.WasmPgoScenarios.RunOnce();
-        BlazorBasicTestApp.WasmPgoScenarios.CheckTypes(iterations++);
+        BlazorBasicTestApp.WasmPgoScenarios.CheckTypes(iterations);
+        if (await BlazorBasicTestApp.WasmPgoScenarios.RuntimeAsyncProbe(41) != 42)
+            throw new InvalidOperationException("The ReadyToRun task-returning thunk returned an unexpected result.");
         BlazorBasicTestApp.CpuSamplingScenarios.Run(currentCount);
         BlazorBasicTestApp.WasmPgoScenarios.CpuSamplingTarget(currentCount);
+        iterations++;
         await JS.InvokeVoidAsync("console.log", $"Button clicked at {DateTime.Now}");
     }
 }
