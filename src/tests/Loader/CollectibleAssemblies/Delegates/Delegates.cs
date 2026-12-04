@@ -31,11 +31,20 @@ public class CollectibleDelegates
         nameof(Factories.ClosedGenericStaticMethod) => "Prefix:" + typeName,
         nameof(Factories.ClosedGenericInstanceMethod) => "Inst:" + typeName,
         nameof(Factories.ClosedGenericVirtualMethod) => "Virtual:" + typeName,
+        nameof(ExactFactories.ClosedGenericInstanceMethodExact) => "Inst:" + typeName,
+        nameof(ExactFactories.ClosedGenericVirtualMethodExact) => "Virtual:" + typeName,
         _ => name,
     };
 
     private static Func<string> Create(string factory, Type type)
     {
+        if (factory == nameof(ExactFactories.ClosedGenericInstanceMethodExact) ||
+            factory == nameof(ExactFactories.ClosedGenericVirtualMethodExact))
+        {
+            MethodInfo exactMethod = type.Assembly.GetType(nameof(ExactFactories), throwOnError: true)!.GetMethod(factory)!;
+            return (Func<string>)exactMethod.Invoke(null, null)!;
+        }
+
         MethodInfo method = typeof(Factories).GetMethod(factory)!.MakeGenericMethod(type);
         object[] args = method.GetParameters() switch
         {
@@ -69,6 +78,8 @@ public class CollectibleDelegates
     [InlineData(nameof(Factories.StaticVirtualMethod))]
     [InlineData(nameof(Factories.ClosedGenericInstanceMethod))]
     [InlineData(nameof(Factories.ClosedGenericVirtualMethod))]
+    [InlineData(nameof(ExactFactories.ClosedGenericInstanceMethodExact))]
+    [InlineData(nameof(ExactFactories.ClosedGenericVirtualMethodExact))]
     public static void DelegatesKeepCollectibleTargetsAlive(string factory)
     {
         string assemblyPath = Assembly.GetExecutingAssembly().Location;
