@@ -39,13 +39,11 @@
     <_WasiR2RExeExt Condition="'$(HostOS)' == 'windows'">.exe</_WasiR2RExeExt>
   </PropertyGroup>
 
-  <!-- Composition runs on the build host, not on the wasm target. Use the same
-       version/host-keyed cache and atomic acquisition as wasi-sdk and wasmtime. -->
-  <Target Name="AcquireWasiR2RTools">
+  <Target Name="AcquireBinaryen">
     <Error Condition="'$(_WasiR2RToolOS)' == '' or '$(_WasiR2RToolArch)' == ''"
-           Text="WASI R2R tool acquisition requires a Linux, macOS, or Windows x64/arm64 host, not $(WasmToolHostRid)." />
-    <Error Condition="'$(_BinaryenSha256)' == '' or '$(_WasmToolsSha256)' == ''"
-           Text="WASI R2R tool acquisition has no SHA-256 hashes for host $(WasmToolHostRid)." />
+           Text="Binaryen acquisition requires a Linux, macOS, or Windows x64/arm64 host, not $(WasmToolHostRid)." />
+    <Error Condition="'$(_BinaryenSha256)' == ''"
+           Text="Binaryen acquisition has no SHA-256 hash for host $(WasmToolHostRid)." />
 
     <MSBuild Projects="$(RepositoryEngineeringDir)wasm\AcquireWasmTool.proj"
              Targets="AcquireWasmTool"
@@ -62,6 +60,13 @@
                          HostOS=$(HostOS)" />
     <Error Condition="!Exists('$(BinaryenCacheDir)bin/wasm-opt$(_WasiR2RExeExt)')"
            Text="The Binaryen $(BinaryenVersion) cache entry is missing wasm-opt: $(BinaryenCacheDir)" />
+  </Target>
+
+  <!-- Composition runs on the build host, not on the wasm target. Use the same
+       version/host-keyed cache and atomic acquisition as wasi-sdk and wasmtime. -->
+  <Target Name="AcquireWasiR2RTools" DependsOnTargets="AcquireBinaryen">
+    <Error Condition="'$(_WasmToolsSha256)' == ''"
+           Text="wasm-tools acquisition has no SHA-256 hash for host $(WasmToolHostRid)." />
 
     <MSBuild Projects="$(RepositoryEngineeringDir)wasm\AcquireWasmTool.proj"
              Targets="AcquireWasmTool"

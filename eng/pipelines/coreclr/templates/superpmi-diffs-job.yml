@@ -5,6 +5,15 @@ parameters:
   osSubgroup: ''                  # optional -- operating system subgroup
   condition: true
   pool: ''
+  container: ''
+  platform: ''
+  shouldContinueOnError: false
+  runtimeFlavor: 'coreclr'
+  helixQueueGroup: ''
+  crossBuild: false
+  cxxStandardLibrary: ''
+  cxxStandardLibraryStatic: false
+  cxxAbiLibrary: ''
   timeoutInMinutes: 360           # build timeout
   variables: {}
   helixQueues: ''
@@ -12,6 +21,8 @@ parameters:
   diffType: 'asmdiffs'            # required -- 'asmdiffs', 'tpdiff', 'metricdiff', or 'all'
   baseJitOptions: ''              # e.g. JitStressModeNames=STRESS_PHYSICAL_PROMOTION;JitFullyInt=1
   diffJitOptions: ''
+  wasmNativeDiffPackVersion: ' '
+  wasmNativeDiffCorpusRun: ' '
 
 jobs:
 - template: ${{ parameters.runJobTemplate }}
@@ -19,6 +30,8 @@ jobs:
     jobName: ${{ format('superpmi_diffs_{0}_{1}{2}_{3}', parameters.diffType, parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
     displayName: ${{ format('SuperPMI {0} {1}{2} {3}', parameters.diffType, parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
     pool: ${{ parameters.pool }}
+    container: ${{ parameters.container }}
+    continueOnError: ${{ parameters.shouldContinueOnError }}
     buildConfig: ${{ parameters.buildConfig }}
     archType: ${{ parameters.archType }}
     osGroup: ${{ parameters.osGroup }}
@@ -29,6 +42,8 @@ jobs:
     diffType: ${{ parameters.diffType }}
     baseJitOptions: ${{ parameters.baseJitOptions }}
     diffJitOptions: ${{ parameters.diffJitOptions }}
+    wasmNativeDiffPackVersion: ${{ parameters.wasmNativeDiffPackVersion }}
+    wasmNativeDiffCorpusRun: ${{ parameters.wasmNativeDiffCorpusRun }}
     dependsOn:
       - ${{ if in(parameters.diffType, 'asmdiffs', 'all') }}:
         - 'build_${{ parameters.osGroup }}${{ parameters.osSubgroup }}_${{ parameters.archType }}_checked_'
