@@ -3499,9 +3499,9 @@ void Compiler::fgFindBasicBlocks()
 
             if (clause.Flags & CORINFO_EH_CLAUSE_FILTER)
             {
-                if (clause.FilterOffset > info.compILCodeSize)
+                if (clause.FilterOffset >= info.compILCodeSize)
                 {
-                    BADCODE("filter offset > codesize");
+                    BADCODE("filter offset >= codesize");
                 }
                 jumpTarget->bitVectSet(clause.FilterOffset);
             }
@@ -3723,6 +3723,10 @@ void Compiler::fgFindBasicBlocks()
         if (clause.Flags & CORINFO_EH_CLAUSE_FILTER)
         {
             filtBB = HBtab->ebdFilter = fgLookupBB(clause.FilterOffset);
+            if (filtBB == nullptr)
+            {
+                BADCODE("Filter Clause is invalid");
+            }
             filtBB->SetCatchType(BBCT_FILTER);
             hndBegBB->SetCatchType(BBCT_FILTER_HANDLER);
 
