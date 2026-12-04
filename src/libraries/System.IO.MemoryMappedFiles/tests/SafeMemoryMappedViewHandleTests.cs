@@ -73,7 +73,12 @@ namespace System.IO.MemoryMappedFiles.Tests
             using MemoryMappedViewStream view = mmf.CreateViewStream(4096, 0);
 
             Assert.Equal(0, view.Length);
-            Assert.True(view.SafeMemoryMappedViewHandle.ByteLength > 0);
+
+            // For compatibility with Windows, an empty logical view exposes a native page through its handle.
+            SafeMemoryMappedViewHandle viewHandle = view.SafeMemoryMappedViewHandle;
+            Assert.True(viewHandle.ByteLength > 0);
+            viewHandle.Write(viewHandle.ByteLength - 1, (byte)42);
+            Assert.Equal(42, viewHandle.Read<byte>(viewHandle.ByteLength - 1));
         }
 
         [LibraryImport("libc")]
