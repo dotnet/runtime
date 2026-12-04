@@ -1250,7 +1250,7 @@ static void ValidateFuncEvalArgumentCount(DebuggerEval* pDE)
     }
     CONTRACTL_END;
 
-    IMDInternalImport* pImport = pDE->m_debuggerModule->GetRuntimeModule()->GetMDImport();
+    IMDInternalImport* pImport = pDE->m_pAssembly->GetModule()->GetMDImport();
     PCCOR_SIGNATURE signature;
     ULONG signatureSize;
     IfFailThrow(pImport->GetSigOfMethodDef(pDE->m_methodToken, &signatureSize, &signature));
@@ -1487,7 +1487,6 @@ static void GCProtectArgsAndInvokeManagedFuncEval(DebuggerEval *pDE)
     GCPROTECT_END();    // pMaybeInteriorPtrArray
     LOG((LF_CORDB, LL_EVERYTHING, "Managed func-eval: returning...\n"));
 }
-
 
 //
 // Managed threads enter through the architecture-specific FuncEvalHijack stub, which calls this worker to
