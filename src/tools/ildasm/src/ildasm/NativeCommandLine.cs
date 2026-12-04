@@ -41,7 +41,7 @@ internal static class NativeCommandLine
         ["VIS"] = "--visibility",
     };
 
-    // ADV only unlocked STATS, CLASSLIST and METADATA in release builds; PRE (PRETTY) is obsolete.
+    /// <summary>ADV only unlocked STATS, CLASSLIST and METADATA in release builds; PRE (PRETTY) is obsolete.</summary>
     private static readonly HashSet<string> s_ignoredOptions = new(StringComparer.OrdinalIgnoreCase)
     {
         "ADV",
@@ -182,7 +182,7 @@ internal static class NativeCommandLine
                 throw new ArgumentException($"Invalid native option '{arg}'.");
             }
 
-            // The native tool writes to the console for -OUT=CON.
+            // -OUT=CON writes to the console.
             if (normalizedOption == "--output" && normalizedValue.Equals("CON", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
