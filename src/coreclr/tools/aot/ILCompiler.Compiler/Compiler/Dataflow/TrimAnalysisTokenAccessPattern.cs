@@ -29,6 +29,11 @@ namespace ILCompiler.Dataflow
             {
                 case MethodDesc method:
                     reflectionMarker.CheckAndWarnOnReflectionAccess(Origin, method, ReflectionMarker.AccessKind.TokenAccess);
+#if !ILTRIM
+                    // The delegate type passed to CreateDelegate through a function pointer or a delegate is not known
+                    if (ReflectionMethodBodyScanner.IsCreateDelegate(method))
+                        reflectionMarker.Dependencies.Add(reflectionMarker.Factory.DelegateInvokeReflectedOnUnknownType, "CreateDelegate accessed by token");
+#endif
                     break;
 
                 case FieldDesc field:
