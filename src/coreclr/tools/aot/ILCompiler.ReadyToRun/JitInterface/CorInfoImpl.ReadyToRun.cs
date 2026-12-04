@@ -1486,7 +1486,37 @@ namespace Internal.JitInterface
                     throw new NotImplementedException(ftnNum.ToString());
             }
 
+            if (_compilation.NodeFactory.Target.Architecture == TargetArchitecture.Wasm32 &&
+                TryGetWasmEagerHelperStubSignature(id, out WasmSignature stubSignature))
+            {
+                return _compilation.NodeFactory.WasmEagerHelperStub(id, stubSignature);
+            }
+
             return _compilation.NodeFactory.GetReadyToRunHelperCell(id);
+        }
+
+        // Helpers reached through an eager import cell whose call sequence is better shared in a
+        // directly callable stub. Signatures are $sp, the helper arguments, and the portable entrypoint.
+        private static bool TryGetWasmEagerHelperStubSignature(ReadyToRunHelper id, out WasmSignature signature)
+        {
+            const WasmValueType I32 = WasmValueType.I32;
+            (WasmValueType[] Params, WasmValueType[] Returns, string Name) sig = id switch
+            {
+                ReadyToRunHelper.NewObject => ([I32, I32, I32], [I32], "iiii"),
+                ReadyToRunHelper.NewArray or ReadyToRunHelper.NewMaybeFrozenArray => ([I32, I32, I32, I32], [I32], "iiiii"),
+                ReadyToRunHelper.Throw or ReadyToRunHelper.ThrowExact => ([I32, I32, I32], [], "viii"),
+                ReadyToRunHelper.Rethrow => ([I32, I32], [], "vii"),
+                _ => (null, null, null),
+            };
+
+            if (sig.Params is null)
+            {
+                signature = default;
+                return false;
+            }
+
+            signature = new WasmSignature(new WasmFuncType(new WasmResultType(sig.Params), new WasmResultType(sig.Returns)), sig.Name);
+            return true;
         }
 
         private void getFunctionEntryPoint(CORINFO_METHOD_STRUCT_* ftn, ref CORINFO_CONST_LOOKUP pResult, CORINFO_ACCESS_FLAGS accessFlags)

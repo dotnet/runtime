@@ -999,6 +999,22 @@ namespace ILCompiler.DependencyAnalysis
             return _wasmImportThunks.GetOrAdd(thunkKey);
         }
 
+        private readonly Dictionary<ReadyToRunHelper, WasmEagerHelperStub> _wasmEagerHelperStubs = new();
+
+        public WasmEagerHelperStub WasmEagerHelperStub(ReadyToRunHelper helper, WasmSignature signature)
+        {
+            lock (_wasmEagerHelperStubs)
+            {
+                if (!_wasmEagerHelperStubs.TryGetValue(helper, out WasmEagerHelperStub stub))
+                {
+                    stub = new WasmEagerHelperStub(this, helper, signature);
+                    _wasmEagerHelperStubs.Add(helper, stub);
+                }
+
+                return stub;
+            }
+        }
+
         private struct WasmImportThunkPortableEntrypointKey : IEquatable<WasmImportThunkPortableEntrypointKey>
         {
             public readonly DelayLoadHelperImport Import;
