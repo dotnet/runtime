@@ -216,7 +216,7 @@ CORINFO_InstructionSet Compiler::lookupInstructionSet(const char* className)
             {
                 if (className[6] == 'B')
                 {
-                    if (strcmp(className + 7, "italg") == 0)
+                    if (strcmp(className + 7, "itAlg") == 0)
                     {
                         return InstructionSet_AVX512v3;
                     }
@@ -267,7 +267,10 @@ CORINFO_InstructionSet Compiler::lookupInstructionSet(const char* className)
                         {
                             return InstructionSet_AVX512VP2INTERSECT;
                         }
-                        else if (strcmp(className + 8, "opcntdq") == 0)
+                    }
+                    else if (className[7] == 'P')
+                    {
+                        if (strcmp(className + 8, "opcntDQ") == 0)
                         {
                             return InstructionSet_AVX512v3;
                         }
@@ -2607,6 +2610,32 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             intrinsic = NI_AVX512_ExpandLoadMask;
             op2       = gtNewSimdCvtVectorToMaskNode(TYP_MASK, op2, simdBaseType, simdSize);
             retNode   = gtNewSimdHWIntrinsicNode(retType, op1, op2, op3, intrinsic, simdBaseType, simdSize);
+            break;
+        }
+
+        case NI_AVX512v3_ShuffleBits:
+        {
+            assert(sig->numArgs == 2);
+
+            op2 = impSIMDPopStack();
+            op1 = impSIMDPopStack();
+
+            retType = TYP_MASK;
+            retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, intrinsic, simdBaseType, simdSize);
+            break;
+        }
+
+        case NI_AVX512v3_MaskShuffleBits:
+        {
+            assert(sig->numArgs == 3);
+
+            GenTree* control = impSIMDPopStack();
+            GenTree* value   = impSIMDPopStack();
+            GenTree* mask    = impSIMDPopStack();
+
+            retType = TYP_MASK;
+            mask    = gtNewSimdCvtVectorToMaskNode(TYP_MASK, mask, simdBaseType, simdSize);
+            retNode = gtNewSimdHWIntrinsicNode(retType, value, control, mask, intrinsic, simdBaseType, simdSize);
             break;
         }
 
