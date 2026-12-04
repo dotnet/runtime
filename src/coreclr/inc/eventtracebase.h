@@ -787,6 +787,9 @@ namespace ETW
         static VOID StartRundown();
         static VOID EndRundown();
         static VOID EnumerateForCaptureState();
+#ifdef FEATURE_PERFTRACING
+        static VOID EnumerateForEventPipeCaptureState(uint64_t keywords);
+#endif // FEATURE_PERFTRACING
 #else
     public:
         static VOID ProcessShutdown() {};

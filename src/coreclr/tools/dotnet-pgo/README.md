@@ -38,7 +38,9 @@ events. This complements ordinary instrumentation data, which remains enabled.
 It does not require `DOTNET_InterpPGO` or fabricate invocation or branch counts.
 Prepared code is evidence of method presence, not necessarily execution.
 Use the updated browser PGO collector: it captures method/type identities before
-the runtime provider stops. Older traces can contain code ranges without the
+the runtime provider stops by setting `EndEnumeration` on that session. An
+unresolvable method identity is skipped with a warning; other profile data is
+still processed. Older traces can contain code ranges without the
 `MethodDetails` needed to resolve their identities, in which case recollect rather
 than inferring generic arguments from display names.
 
