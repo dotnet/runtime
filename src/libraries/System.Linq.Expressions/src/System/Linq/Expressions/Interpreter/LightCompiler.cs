@@ -2658,12 +2658,20 @@ namespace System.Linq.Expressions.Interpreter
 
             if (node.Conversion != null)
             {
-                ParameterExpression temp = Expression.Parameter(node.Left.Type, "temp");
+                MethodInfo invokeMethod = node.Conversion.Type.GetInvokeMethod();
+                // The conversion's parameter can be the left operand's underlying type (`int` for `int?`),
+                // so type the temporary from the delegate's `Invoke` signature, not `node.Left.Type`.
+                // Not the lambda's parameter either: for reference types, it can be a base type
+                // of the delegate's parameter.
+                // `[0]` is safe because `Expression.Coalesce` throws unless the conversion takes exactly one
+                // parameter. Coalesce is binary (`left ?? right`), but the conversion applies only to `left`.
+                Type paramType = invokeMethod.GetParametersCached()[0].ParameterType;
+                ParameterExpression temp = Expression.Parameter(paramType, "temp");
                 LocalDefinition local = _locals.DefineLocal(temp, _instructions.Count);
                 _instructions.EmitStoreLocal(local.Index);
 
                 CompileMethodCallExpression(
-                    Expression.Call(node.Conversion, node.Conversion.Type.GetInvokeMethod(), new[] { temp })
+                    Expression.Call(node.Conversion, invokeMethod, new[] { temp })
                 );
 
                 _locals.UndefineLocal(local, _instructions.Count);
