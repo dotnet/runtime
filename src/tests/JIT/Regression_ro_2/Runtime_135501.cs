@@ -34,6 +34,12 @@ public static unsafe class Runtime_135501
         Assert.Throws<IndexOutOfRangeException>(() => AdvSimdStoreVectorAndZip(new nint[1], 5, null));
     }
 
+    [ConditionalFact(typeof(AdvSimd.Arm64), nameof(AdvSimd.Arm64.IsSupported))]
+    public static void TestAdvSimdStoreSelectedScalar()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => AdvSimdStoreSelectedScalar(new nint[1], 5, null));
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     private static void Test(Vector<byte>[] masks, int i, Holder h, byte[] buf)
     {
@@ -53,5 +59,11 @@ public static unsafe class Runtime_135501
     private static void AdvSimdStoreVectorAndZip(nint[] addrs, int i, Holder h)
     {
         AdvSimd.Arm64.StoreVectorAndZip((byte*)addrs[i], h.Table128);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static void AdvSimdStoreSelectedScalar(nint[] addrs, int i, Holder h)
+    {
+        AdvSimd.Arm64.StoreSelectedScalar((byte*)addrs[i], h.Table128, 0);
     }
 }
