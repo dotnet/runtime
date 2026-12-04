@@ -1323,7 +1323,120 @@ namespace System.Net.Tests
                     HttpWebResponse httpResponse = Assert.IsType<HttpWebResponse>(response);
                     Assert.Equal(HttpStatusCode.Redirect, httpResponse.StatusCode);
                 }
-            }, server => server.HandleRequestAsync(HttpStatusCode.Redirect));
+
+                Assert.Equal(uri, request.Address);
+            }, server => server.HandleRequestAsync(HttpStatusCode.Redirect, new[] { new HttpHeaderData("Location", new Uri(server.Address, "redirected").AbsoluteUri) }));
+        }
+
+        [Theory]
+        [InlineData(HttpStatusCode.OK)]
+        [InlineData(HttpStatusCode.NotFound)]
+        [InlineData(null)]
+        public async Task Address_AfterRedirect_ReturnsRedirectedUri(HttpStatusCode? finalStatusCode)
+        {
+            await LoopbackServer.CreateClientAndServerAsync(async uri =>
+            {
+                Uri redirectedUri = new(uri, "redirected");
+                HttpWebRequest request = WebRequest.CreateHttp(uri);
+                Assert.Equal(uri, request.Address);
+
+                if (finalStatusCode == HttpStatusCode.OK)
+                {
+                    using WebResponse response = await GetResponseAsync(request);
+                    Assert.Equal(redirectedUri, response.ResponseUri);
+                }
+                else
+                {
+                    WebException ex = await Assert.ThrowsAsync<WebException>(() => GetResponseAsync(request));
+                    Assert.Equal(finalStatusCode is null ? WebExceptionStatus.UnknownError : WebExceptionStatus.ProtocolError, ex.Status);
+                    ex.Response?.Dispose();
+                }
+
+                Assert.Equal(uri, request.RequestUri);
+                Assert.Equal(redirectedUri, request.Address);
+            }, async server =>
+            {
+                Uri redirectedUri = new(server.Address, "redirected");
+                await server.HandleRequestAsync(HttpStatusCode.Redirect, new[] { new HttpHeaderData("Location", redirectedUri.AbsoluteUri) });
+                if (finalStatusCode is HttpStatusCode statusCode)
+                {
+                    await server.HandleRequestAsync(statusCode);
+                }
+                else
+                {
+                    await server.AcceptConnectionAsync(async connection =>
+                    {
+                        await connection.ReadRequestDataAsync();
+                        await connection.SendResponseAsync("INVALID RESPONSE LINE\r\n\r\n");
+                    });
+                }
+            });
+        }
+
+        [Fact]
+        public async Task Address_AbortAfterRedirect_ReturnsRedirectedUri()
+        {
+            TaskCompletionSource redirected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource releaseServer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await LoopbackServer.CreateClientAndServerAsync(async uri =>
+            {
+                HttpWebRequest request = WebRequest.CreateHttp(uri);
+                Task<WebResponse> responseTask = GetResponseAsync(request);
+                await redirected.Task;
+
+                try
+                {
+                    request.Abort();
+                    Assert.Equal(uri, request.RequestUri);
+                    Assert.Equal(new Uri(uri, "redirected"), request.Address);
+                }
+                finally
+                {
+                    releaseServer.SetResult();
+                }
+
+                await Assert.ThrowsAsync<WebException>(() => responseTask);
+            }, async server =>
+            {
+                Uri redirectedUri = new(server.Address, "redirected");
+                await server.HandleRequestAsync(HttpStatusCode.Redirect, new[] { new HttpHeaderData("Location", redirectedUri.AbsoluteUri) });
+                await server.AcceptConnectionAsync(async connection =>
+                {
+                    await connection.ReadRequestDataAsync();
+                    redirected.SetResult();
+                    await releaseServer.Task;
+                    await connection.SendResponseAsync("INVALID RESPONSE LINE\r\n\r\n");
+                });
+            });
+        }
+
+        [Theory]
+        [InlineData("http://original.example/", "http://redirected.example:8080/", null, "original.example", "redirected.example:8080")]
+        [InlineData("http://original.example:8080/", "http://redirected.example/", "virtual.example", "virtual.example:80", "virtual.example:80")]
+        public async Task Host_AfterRedirect_UsesCustomHostOrRedirectedAddress(string originalUrl, string redirectedUrl, string customHost, string expectedInitialHost, string expectedRedirectedHost)
+        {
+            await LoopbackServer.CreateClientAndServerAsync(async proxyUri =>
+            {
+                HttpWebRequest request = WebRequest.CreateHttp(originalUrl);
+                request.Proxy = new WebProxy(proxyUri);
+                if (customHost is not null)
+                {
+                    request.Host = customHost;
+                }
+                Assert.Equal(expectedInitialHost, request.Host);
+
+                using WebResponse response = await GetResponseAsync(request);
+
+                Assert.Equal(new Uri(originalUrl), request.RequestUri);
+                Assert.Equal(new Uri(redirectedUrl), request.Address);
+                Assert.Equal(expectedRedirectedHost, request.Host);
+            }, async server =>
+            {
+                HttpRequestData requestData = await server.HandleRequestAsync(HttpStatusCode.Redirect, new[] { new HttpHeaderData("Location", redirectedUrl) });
+                Assert.Equal(expectedInitialHost, requestData.GetSingleHeaderValue("Host"));
+                HttpRequestData redirectedRequestData = await server.HandleRequestAsync();
+                Assert.Equal(expectedRedirectedHost, redirectedRequestData.GetSingleHeaderValue("Host"));
+            });
         }
 
         [Fact]

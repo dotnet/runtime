@@ -344,7 +344,8 @@ namespace System.Net
         {
             get
             {
-                return _requestUri;
+                // RedirectHandler updates the request message's RequestUri as redirects are followed.
+                return _sendRequestMessage?.RequestUri ?? _requestUri;
             }
         }
 
@@ -365,7 +366,8 @@ namespace System.Net
             get
             {
                 Uri hostUri = _hostUri ?? Address;
-                return (_hostUri == null || !_hostHasPort) && Address.IsDefaultPort ?
+                Uri portUri = _hostUri is null ? Address : _requestUri;
+                return (_hostUri == null || !_hostHasPort) && portUri.IsDefaultPort ?
                     hostUri.Host :
                     $"{hostUri.Host}:{hostUri.Port}";
             }
@@ -1268,16 +1270,16 @@ namespace System.Net
                 requestStream.Complete();
             }
 
-            if (_sendRequestTask is null && _requestStream is RequestBufferingStream requestBufferingStream)
-            {
-                ArraySegment<byte> buffer = requestBufferingStream.GetBuffer();
-                _sendRequestTask = SendRequest(async, new ByteArrayContent(buffer.Array!, buffer.Offset, buffer.Count));
-            }
-
-            _sendRequestTask ??= SendRequest(async);
-
             try
             {
+                if (_sendRequestTask is null && _requestStream is RequestBufferingStream requestBufferingStream)
+                {
+                    ArraySegment<byte> buffer = requestBufferingStream.GetBuffer();
+                    _sendRequestTask = SendRequest(async, new ByteArrayContent(buffer.Array!, buffer.Offset, buffer.Count));
+                }
+
+                _sendRequestTask ??= SendRequest(async);
+
                 HttpResponseMessage responseMessage = await _sendRequestTask.ConfigureAwait(false);
                 HttpWebResponse response = new(responseMessage, _requestUri, _cookieContainer);
 
