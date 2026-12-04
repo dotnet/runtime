@@ -74,6 +74,19 @@ For this, the builds get cached using `ProjectInfo` as the key.
 - `SHOW_BUILD_OUTPUT` - will show the build output to the console
 - `SKIP_PROJECT_CLEANUP` - won't remove the temporary project directories generated for the tests
 
+## Webcil incremental conversion
+
+`WebcilInWasmSizesTests.WebcilBuild_ReconvertsChangedAssembly` exercises
+the shipped build and publish conversion targets with a replacement assembly at a
+different path whose timestamp is unchanged or older. Per-output input stamps record
+assembly paths, so package version changes invalidate stale Webcil independently of
+timestamp ordering, including when the existing output is future-dated. Stamps are
+recorded only after successful conversion or staging. Same-path inputs retain normal
+timestamp-based incremental checks; content changes that preserve the input timestamp
+are not detected. The test covers newer same-path inputs and checks that an unchanged
+subsequent invocation preserves the output timestamp, unrelated assemblies are not
+touched, and regenerating a missing output produces the same bytes.
+
 ## Appsettings coverage
 
 `AppSettingsTests` covers environment selection for build and publish, including

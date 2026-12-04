@@ -151,14 +151,19 @@ public class ConvertDllsToWebcil : Task
             : OutputPath;
 
         string finalWebcil = Path.Combine(candidatePath, webcilFileName);
+        string inputStamp = finalWebcil + ".input";
+        string identity = Path.GetFullPath(dllFilePath) + Environment.NewLine;
+        bool inputChanged = !File.Exists(inputStamp) || File.ReadAllText(inputStamp) != identity;
+        _fileWrites.Add(inputStamp);
 
         // A prebuilt R2R webcil-in-wasm image from the runtime pack replaces conversion of the .dll:
         // stage (copy) it into the webcil output so it flows through the same downstream metadata as a
         // converted assembly, but carries native code. The .dll is kept only as the metadata source.
         string r2rWebcilPath = candidate.GetMetadata("R2RWebcilPath");
-        bool forceWebcilConversion = !string.IsNullOrEmpty(ConversionStamp)
-            && File.Exists(ConversionStamp)
-            && Utils.IsNewerThan(ConversionStamp, finalWebcil);
+        bool forceWebcilConversion = inputChanged
+            || (!string.IsNullOrEmpty(ConversionStamp)
+                && File.Exists(ConversionStamp)
+                && Utils.IsNewerThan(ConversionStamp, finalWebcil));
         if (string.IsNullOrEmpty(r2rWebcilPath) && !isCulture && !string.IsNullOrEmpty(PrebuiltR2RDirectory))
         {
             string assemblyName = Path.GetFileNameWithoutExtension(dllFilePath);
@@ -228,6 +233,9 @@ public class ConvertDllsToWebcil : Task
         {
             Log.LogMessage(MessageImportance.Low, $"Skipping {dllFilePath} as it is older than the output file {finalWebcil}");
         }
+
+        if (inputChanged)
+            File.WriteAllText(inputStamp, identity);
 
         _fileWrites.Add(finalWebcil);
 
