@@ -43,7 +43,8 @@ namespace System.Net.Http
         private int _headerBudgetRemaining;
 
         /// <summary>Reusable array used to get the values for each header being written to the wire.</summary>
-        private string[] _headerValues = Array.Empty<string>();
+        [ThreadStatic]
+        private static string[]? t_headerValues;
 
         /// <summary>Any trailing headers.</summary>
         private HttpResponseHeaders? _trailingHeaders;
@@ -772,14 +773,16 @@ namespace System.Net.Http
         {
             HeaderEncodingSelector<HttpRequestMessage>? encodingSelector = _connection.Pool.Settings._requestHeaderEncodingSelector;
 
+            ref string[]? tmpHeaderValuesArray = ref t_headerValues;
+
             ReadOnlySpan<HeaderEntry> entries = headers.GetEntries();
             int headerListSize = entries.Length * HeaderField.RfcOverhead;
 
             foreach (HeaderEntry header in entries)
             {
-                int headerValuesCount = HttpHeaders.GetStoreValuesIntoStringArray(header.Key, header.Value, ref _headerValues);
+                int headerValuesCount = HttpHeaders.GetStoreValuesIntoStringArray(header.Key, header.Value, ref tmpHeaderValuesArray);
                 Debug.Assert(headerValuesCount > 0, "No values for header??");
-                ReadOnlySpan<string> headerValues = _headerValues.AsSpan(0, headerValuesCount);
+                ReadOnlySpan<string> headerValues = tmpHeaderValuesArray.AsSpan(0, headerValuesCount);
 
                 Encoding? valueEncoding = encodingSelector?.Invoke(header.Key.Name, _request);
 
