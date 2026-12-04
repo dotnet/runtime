@@ -798,12 +798,14 @@ BYTE* PgoManager::allocPgoInstrumentationFromR2RSchema(Module* imageModule, Meth
                 COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
         }
 
+#ifdef _DEBUG
+        // crossgen2 rejects schemas with duplicate records, so this is only checked in debug builds.
         for (UINT32 j = 0; j < i; j++)
         {
-            if (schema[j].InstrumentationKind == item.InstrumentationKind &&
-                schema[j].ILOffset == item.ILOffset && schema[j].Other == item.Other)
-                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            _ASSERTE(schema[j].InstrumentationKind != item.InstrumentationKind ||
+                schema[j].ILOffset != item.ILOffset || schema[j].Other != item.Other);
         }
+#endif // _DEBUG
         previous = item;
         schema.Append(item);
     }
