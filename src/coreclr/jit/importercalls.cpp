@@ -448,7 +448,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
             // But don't do this under SuperPMI replay, because it's unlikely we'll have
             // the right data in the MethodContext in that case.
 
-            const bool isTailCall = canTailCall && (tailCallFlags != 0);
+            const bool isTailCall =
+                canTailCall && (tailCallFlags != 0) && ((prefixFlags & PREFIX_TAILCALL_IMPLICIT_POP) == 0);
 
 #if defined(FEATURE_READYTORUN)
             CORINFO_CONST_LOOKUP entryPoint;
@@ -1310,10 +1311,22 @@ DONE:
         // functions we don't want to require this detail of the calling convention to bubble up to helper
         // infrastructure.
         bool allowWidening = isImplicitTailCall && !call->AsCall()->IsAsync();
-        if (canTailCall &&
-            !impTailCallRetTypeCompatible(allowWidening, info.compRetType, info.compMethodInfo->args.retTypeClass,
-                                          info.compCallConv, callRetTyp, sig->retTypeClass,
-                                          call->AsCall()->GetUnmanagedCallConv()))
+        if (canTailCall && ((prefixFlags & PREFIX_TAILCALL_IMPLICIT_POP) != 0))
+        {
+            // "call; pop; ret" in a void method: the callee's (non-struct) return value is simply ignored.
+            assert(isImplicitTailCall && (info.compRetType == TYP_VOID));
+            if (call->AsCall()->IsAsync() || (info.compCallConv != CorInfoCallConvExtension::Managed) ||
+                (call->AsCall()->GetUnmanagedCallConv() != CorInfoCallConvExtension::Managed) ||
+                (callRetTyp == TYP_VOID) || varTypeIsStruct(callRetTyp))
+            {
+                canTailCall             = false;
+                szCanTailCallFailReason = "Return value can't be ignored by tail call";
+            }
+        }
+        else if (canTailCall &&
+                 !impTailCallRetTypeCompatible(allowWidening, info.compRetType, info.compMethodInfo->args.retTypeClass,
+                                               info.compCallConv, callRetTyp, sig->retTypeClass,
+                                               call->AsCall()->GetUnmanagedCallConv()))
         {
             canTailCall             = false;
             szCanTailCallFailReason = "Return types are not tail call compatible";
