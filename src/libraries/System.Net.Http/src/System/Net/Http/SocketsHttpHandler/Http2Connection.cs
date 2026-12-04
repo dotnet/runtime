@@ -176,8 +176,8 @@ namespace System.Net.Http
             if (NetEventSource.Log.IsEnabled()) TraceConnection(_stream);
 
             // Register with the pool before doing anything that may tear the connection down,
-            // so that the pool can run keep alive ping logic for the whole lifetime of the connection.
-            pool.AddHttp2ConnectionForHeartBeat(this);
+            // so that the pool can monitor it for the whole lifetime of the connection.
+            pool.AddHttp2ConnectionForMonitoring(this);
 
             static long TimeSpanToMs(TimeSpan value)
             {
@@ -1945,7 +1945,7 @@ namespace System.Net.Http
             // ProcessIncomingFramesAsync and ProcessOutgoingFramesAsync respectively, and those methods are
             // responsible for returning the buffers.
 
-            _pool.RemoveHttp2ConnectionFromHeartBeat(this);
+            _pool.RemoveHttp2ConnectionFromMonitoring(this);
 
             MarkConnectionAsClosed();
         }

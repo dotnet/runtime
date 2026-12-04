@@ -4053,8 +4053,10 @@ namespace System.Net.Http.Functional.Tests
         public SocketsHttpHandlerTest_Http2(ITestOutputHelper output) : base(output) { }
 
         [OuterLoop("Waits for the connection pool maintenance timer to fire.")]
-        [ConditionalFact(typeof(SocketsHttpHandlerTest_Http2), nameof(SupportsAlpn))]
-        public async Task ShouldEvictConnection_Http2ConnectionAtStreamLimit_EvictedWhileInFlightRequestsComplete()
+        [ConditionalTheory(typeof(SocketsHttpHandlerTest_Http2), nameof(SupportsAlpn))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ShouldEvictConnection_Http2ConnectionAtStreamLimit_EvictedWhileInFlightRequestsComplete(bool queueAdditionalRequest)
         {
             const int MaxConcurrentStreams = 2;
 
@@ -4062,11 +4064,18 @@ namespace System.Net.Http.Functional.Tests
             server.AllowMultipleConnections = true;
 
             var saturatedConnectionEvaluated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstConnectionDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool evaluateConnection = false;
             long firstConnectionId = -1;
 
             using SocketsHttpHandler handler = CreateHandler();
-            handler.ShouldEvictConnection = (context, _) =>
+            handler.ShouldEvictConnection = (context, cancellationToken) =>
             {
+                if (!Volatile.Read(ref evaluateConnection))
+                {
+                    return Task.FromResult(false);
+                }
+
                 // Only one connection exists at this point, saturated with in-flight requests, so the first id we
                 // observe is it. Evicting it verifies the callback runs for a connection that has reached its stream
                 // limit and has active requests in flight (such a connection can no longer accept new streams, so the
@@ -4075,6 +4084,7 @@ namespace System.Net.Http.Functional.Tests
                 bool evict = context.ConnectionId == Interlocked.Read(ref firstConnectionId);
                 if (evict)
                 {
+                    cancellationToken.Register(static s => ((TaskCompletionSource)s).TrySetResult(), firstConnectionDisposed);
                     saturatedConnectionEvaluated.TrySetResult();
                 }
                 return Task.FromResult(evict);
@@ -4088,6 +4098,10 @@ namespace System.Net.Http.Functional.Tests
             AcquireAllStreamSlots(server, client, sendTasks, MaxConcurrentStreams);
             int[] streamIds0 = await AcceptRequests(connection0, MaxConcurrentStreams).ConfigureAwait(false);
 
+            // An additional request removes the saturated connection from the available list.
+            Task<HttpResponseMessage> additionalTask = queueAdditionalRequest ? client.GetAsync(server.Address) : null;
+            Volatile.Write(ref evaluateConnection, true);
+
             // The connection is at its stream limit with active requests, yet the maintenance pass must still evaluate
             // and evict it.
             await saturatedConnectionEvaluated.Task.WaitAsync(TestHelper.PassingTestTimeout);
@@ -4096,14 +4110,22 @@ namespace System.Net.Http.Functional.Tests
             await SendResponses(connection0, streamIds0);
             await VerifySendTasks(sendTasks);
 
+            // The callback's signal precedes the pool marking and retiring the connection.
+            await firstConnectionDisposed.Task.WaitAsync(TestHelper.PassingTestTimeout);
+
             // A subsequent request must be served on a brand new connection, because the first was evicted.
             Task<HttpResponseMessage> nextTask = client.GetAsync(server.Address);
             Http2LoopbackConnection connection1 = await server.EstablishConnectionAsync(timeout: null, ackTimeout: TimeSpan.FromSeconds(10),
                 new SettingsEntry { SettingId = SettingId.MaxConcurrentStreams, Value = MaxConcurrentStreams }).WaitAsync(TestHelper.PassingTestTimeout);
-            (int nextStreamId, _) = await connection1.ReadAndParseRequestHeaderAsync().WaitAsync(TestHelper.PassingTestTimeout);
-            await connection1.SendDefaultResponseAsync(nextStreamId).WaitAsync(TestHelper.PassingTestTimeout);
+            int[] streamIds1 = await AcceptRequests(connection1, queueAdditionalRequest ? 2 : 1);
+            await SendResponses(connection1, streamIds1);
             using HttpResponseMessage nextResponse = await nextTask.WaitAsync(TestHelper.PassingTestTimeout);
             Assert.True(nextResponse.IsSuccessStatusCode);
+            if (additionalTask is not null)
+            {
+                using HttpResponseMessage additionalResponse = await additionalTask.WaitAsync(TestHelper.PassingTestTimeout);
+                Assert.True(additionalResponse.IsSuccessStatusCode);
+            }
         }
 
         [ConditionalFact(typeof(SocketsHttpHandlerTest_Http2), nameof(SupportsAlpn))]
