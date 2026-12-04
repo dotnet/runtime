@@ -246,6 +246,7 @@ class ReplaceVisitor : public GenTreeVisitor<ReplaceVisitor>
     bool               m_madeChanges       = false;
     bool               m_mayHaveForwardSub = false;
     Statement*         m_currentStmt       = nullptr;
+    Statement*         m_nextStmt          = nullptr;
     BasicBlock*        m_currentBlock      = nullptr;
 
     FlowGraphDfsTree* m_dfsTree;
@@ -275,6 +276,13 @@ class ReplaceVisitor : public GenTreeVisitor<ReplaceVisitor>
 
     ReplacementInfo* m_replacementInfo;
 
+    // Scratch locals that receive remainder bytes of promoted structs stored
+    // from calls. They are dead after the statement that defines them, so they
+    // are shared between statements.
+    jitstd::vector<unsigned> m_callRemainderScratch;
+
+    unsigned GetCallRemainderScratch(var_types type, jitstd::vector<unsigned>& usedScratch);
+
 public:
     enum
     {
@@ -303,6 +311,11 @@ public:
     void StartBlock(BasicBlock* block);
     void EndBlock();
     void StartStatement(Statement* stmt);
+
+    Statement* GetNextStatement() const
+    {
+        return m_nextStmt;
+    }
 
     fgWalkResult PostOrderVisit(GenTree** use, GenTree* user);
 
@@ -347,7 +360,7 @@ private:
     void              WriteBackBeforeUse(GenTree** use, unsigned lcl, unsigned offs, unsigned size);
     void              MarkForReadBack(GenTreeLclVarCommon* lcl, unsigned size DEBUGARG(const char* reason));
 
-    void HandleStructStore(GenTree** use, GenTree* user);
+    void HandleStructStore(GenTree** use);
     bool OverlappingReplacements(GenTreeLclVarCommon* lcl,
                                  Replacement**        firstReplacement,
                                  Replacement**        endReplacement = nullptr);

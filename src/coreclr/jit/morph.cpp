@@ -5033,6 +5033,7 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     //    Either a call stmt or
     //    GT_RETURN(GT_CALL(..)) or GT_RETURN(GT_CAST(GT_CALL(..)))
     //    var = GT_CALL(..) or var = (GT_CAST(GT_CALL(..)))
+    //    GT_STORE_LCL_VARS(GT_CALL(..)) or GT_STORE_LCL_VARS(GT_CAST(GT_CALL(..)))
     //    GT_COMMA(GT_CALL(..), GT_NOP) or GT_COMMA(GT_CAST(GT_CALL(..)), GT_NOP)
     // In the above,
     //    GT_CASTS may be nested.
@@ -5043,7 +5044,8 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     }
     else
     {
-        assert(stmtOper == GT_RETURN || stmtOper == GT_STORE_LCL_VAR || stmtOper == GT_COMMA);
+        assert(stmtOper == GT_RETURN || stmtOper == GT_STORE_LCL_VAR || stmtOper == GT_STORE_LCL_VARS ||
+               stmtOper == GT_COMMA);
         GenTree* treeWithCall;
         if (stmtOper == GT_RETURN)
         {
@@ -5054,6 +5056,10 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
             // Second operation must be nop.
             assert(stmtExpr->gtGetOp2()->IsNothingNode());
             treeWithCall = stmtExpr->gtGetOp1();
+        }
+        else if (stmtOper == GT_STORE_LCL_VARS)
+        {
+            treeWithCall = stmtExpr->AsStoreLclVars()->Data();
         }
         else
         {
@@ -6469,10 +6475,11 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
 #if FEATURE_MULTIREG_RET
         GenTree* stmtRoot = compCurStmt->GetRootNode();
         if (fgGlobalMorph && call->HasMultiRegRetVal() && varTypeIsStruct(call->TypeGet()) &&
-            !(stmtRoot->OperIs(GT_STORE_LCL_VAR) && (stmtRoot->Data() == call)))
+            !(stmtRoot->OperIs(GT_STORE_LCL_VAR, GT_STORE_LCL_VARS) && (stmtRoot->Data() == call)))
         {
-            // The tail call has been rejected so we must finish the work deferred
-            // by impFixupCallStructReturn for multi-reg-returning calls and transform
+            // After tail call rejection, materialize the temp deferred by impFixupCallStructReturn.
+            // A call directly stored by a STORE_LCL_VAR or STORE_LCL_VARS statement root
+            // already has a destination local and needs no temp. For example, transform
             //     ret call
             // into
             //     temp = call
@@ -7143,6 +7150,13 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
             }
         }
         break;
+
+        case GT_STORE_LCL_VARS:
+            if (tree->OperRequiresGlobRefFlag(this))
+            {
+                tree->AddAllEffectsFlags(GTF_GLOB_REF);
+            }
+            break;
 
         case GT_QMARK:
         case GT_JTRUE:
