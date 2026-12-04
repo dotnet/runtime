@@ -127,9 +127,15 @@ public class WasmArgumentLayoutTests
             Assert.Throws<InvalidOperationException>(() => PgoInstrumentationSchemaTableNode.Layout(schema, sizeof(uint)));
     }
 
+    public static IEnumerable<object[]> InstrumentationModes()
+    {
+        yield return [false];
+        if (TestPaths.IsBrowserTarget)
+            yield return [true];
+    }
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [MemberData(nameof(InstrumentationModes))]
     public void RecursiveIntrinsicBodyHasOneEdgeProbe(bool instrument)
     {
         string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -167,9 +173,8 @@ public class WasmArgumentLayoutTests
     }
 
     [Theory]
-    [InlineData(false, 0)]
-    [InlineData(true, 2)]
-    public void InlineeProfilingPreservesInlining(bool instrument, int expectedProbeCount)
+    [MemberData(nameof(InstrumentationModes))]
+    public void InlineeProfilingPreservesInlining(bool instrument)
     {
         string directory = Path.GetFullPath(Path.Combine("artifacts", "tmp", "inlinee-profiling", Path.GetRandomFileName()));
         Directory.CreateDirectory(directory);
@@ -209,7 +214,7 @@ public class WasmArgumentLayoutTests
             string listing = File.ReadAllText(listingPath);
             Assert.Contains("; Assembly listing for method Callbacks:Caller", listing);
             Assert.DoesNotMatch(@"\b(?:deferred\.call|call_indirect|call)\b[^\r\n]*Callbacks:Inlinee", listing);
-            Assert.Equal(expectedProbeCount, Regex.Matches(listing, @"\bi64\.add\b").Count);
+            Assert.Equal(instrument ? 2 : 0, Regex.Matches(listing, @"\bi64\.add\b").Count);
         }
         finally
         {
@@ -217,7 +222,7 @@ public class WasmArgumentLayoutTests
         }
     }
 
-    [Theory]
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserTarget))]
     [InlineData(true)]
     [InlineData(false)]
     public void PgoInstrumentationPreservesAllILWhenStrippingIsRequested(bool instrument)
@@ -269,7 +274,7 @@ public class WasmArgumentLayoutTests
         }
     }
 
-    [Theory]
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserTarget))]
     [InlineData(true)]
     [InlineData(false)]
     public void ReadyToRunProfilesVirtualAndInterfaceReceivers(bool classProfiling)
@@ -320,7 +325,7 @@ public class WasmArgumentLayoutTests
         }
     }
 
-    [Fact]
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserTarget))]
     public void ReadyToRunProfilesDelegateTargets()
     {
         string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -347,6 +352,46 @@ public class WasmArgumentLayoutTests
             ];
             string producer = CompileCountProfile(input, context, method, schema, directory, "--pgo-instrumentation");
             Assert.Contains("CORINFO_HELP_DELEGATEPROFILE64", producer);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserTarget))]
+    public void PgoInstrumentationSkipsTaskReturningThunk()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string input = CompileCallbackAssembly("""
+                using System.Threading.Tasks;
+
+                public static class Callbacks
+                {
+                    public static async Task<int> Run()
+                    {
+                        await Task.Yield();
+                        return 42;
+                    }
+
+                    public static int Increment(int value) => value + 1;
+                }
+                """, Path.Combine(directory, "AsyncProfile.dll"), optimize: true, runtimeAsync: true);
+            ReadyToRunCompilerContext context = WasmTestHelpers.CreateContext(input);
+            var module = (EcmaModule)context.GetModuleForSimpleName("AsyncProfile");
+            MetadataType callbacks = module.GetType(""u8, "Callbacks"u8);
+            var thunk = (EcmaMethod)callbacks.GetMethod("Run"u8, null);
+            Assert.True(thunk.IsAsync);
+            string thunkListing = CompileCountProfile(input, context, thunk, [], directory, "--pgo-instrumentation");
+            Assert.Contains("; Assembly listing for method Callbacks:Run", thunkListing);
+            Assert.DoesNotMatch(@"\bi64\.add\b", thunkListing);
+
+            var ordinary = (EcmaMethod)callbacks.GetMethod("Increment"u8, null);
+            string ordinaryListing = CompileCountProfile(input, context, ordinary, [], directory, "--pgo-instrumentation");
+            Assert.Matches(@"\bi64\.add\b", ordinaryListing);
         }
         finally
         {
@@ -2163,11 +2208,14 @@ public class WasmArgumentLayoutTests
     /// unless the source defines its own.
     /// </summary>
     private static string CompileCallbackAssembly(string source, string outputPath, bool allowUnsafe = false, bool useCoreLibReference = true,
-        bool optimize = false)
+        bool optimize = false, bool runtimeAsync = false)
     {
+        CSharpParseOptions parseOptions = runtimeAsync
+            ? CSharpParseOptions.Default.WithFeatures([new KeyValuePair<string, string>("runtime-async", "on")])
+            : CSharpParseOptions.Default;
         CSharpCompilation compilation = CSharpCompilation.Create(
             Path.GetFileNameWithoutExtension(outputPath),
-            [CSharpSyntaxTree.ParseText(source)],
+            [CSharpSyntaxTree.ParseText(source, parseOptions)],
             useCoreLibReference ? [MetadataReference.CreateFromFile(TestPaths.SystemPrivateCoreLibPath)] : [],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: allowUnsafe,
                 optimizationLevel: optimize ? OptimizationLevel.Release : OptimizationLevel.Debug));

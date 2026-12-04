@@ -3696,6 +3696,7 @@ namespace Internal.JitInterface
                 MethodDesc target = HandleToObject(ftnHnd).GetCanonMethodTarget(CanonicalFormKind.Specific);
                 if (target.GetTypicalMethodDefinition() is not EcmaMethod definition ||
                     definition.IsPInvoke || definition.IsInternalCall || definition.IsRuntimeImplemented ||
+                    ReadyToRunILProvider.NeedsTaskReturningThunk(definition) ||
                     definition.Module.MetadataReader.GetMethodDefinition(definition.Handle).RelativeVirtualAddress == 0)
                     return HRESULT.E_NOTIMPL;
 
