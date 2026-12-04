@@ -142,6 +142,32 @@ namespace Microsoft.Win32.SafeHandles
             return handle;
         }
 
+        // To minimize thread-static storage, this holds either the handle being disposed
+        // or a boxed ErrorInfo if closing that handle fails.
+        [ThreadStatic]
+        private static object? t_closeState;
+
+        internal void DisposeAndCheckForError()
+        {
+            object? previousState = t_closeState;
+            t_closeState = this;
+            object? closeState;
+            try
+            {
+                Dispose();
+                closeState = t_closeState;
+            }
+            finally
+            {
+                t_closeState = previousState;
+            }
+
+            if (closeState is Interop.ErrorInfo error)
+            {
+                throw Interop.GetExceptionForIoErrno(error, _path);
+            }
+        }
+
         protected override bool ReleaseHandle()
         {
             // If DeleteOnClose was requested when constructed, delete the file now.
@@ -168,7 +194,12 @@ namespace Microsoft.Win32.SafeHandles
             }
 
             // Close the descriptor.
-            return Interop.Sys.Close(handle) == 0;
+            int result = Interop.Sys.Close(handle);
+            if (result != 0 && t_closeState == this)
+            {
+                t_closeState = Interop.Sys.GetLastErrorInfo();
+            }
+            return result == 0;
         }
 
         public override bool IsInvalid
