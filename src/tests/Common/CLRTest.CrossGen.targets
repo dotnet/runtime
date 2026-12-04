@@ -92,7 +92,66 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
     export CompositeBuildMode=1
   fi
   compilationDoneFlagFile="$crossgen2OutputDirectory/done"
-  if [ -d "$crossgen2OutputDirectory" ]%3B then
+
+  # The cached compilation is stale when its done flag is older than one of its inputs: crossgen2,
+  # the test assemblies, MIBC profiles and, in whole-program mode, the Core_Root assemblies.
+  # The R2R images that overwrite the test assemblies are written before the done flag.
+  IsCrossgen2CacheStale()
+  {
+    if [ ! -f "$compilationDoneFlagFile" ]%3B then
+      return 1
+    fi
+    local __cg2CacheInputs=("$CORE_ROOT"/crossgen2/* ./*.dll ./*.mibc)
+    if [ ! -z ${WholeProgramCompositeBuildMode+x} ]%3B then
+      __cg2CacheInputs+=("$CORE_ROOT"/*.dll)
+    fi
+    local __cg2Args __cg2Arg __cg2ExpectMibc=0
+    read -r -a __cg2Args <<< "$ExtraCrossGen2Args $(CrossGen2TestExtraArguments) $(CompositeCrossGen2TestExtraArguments)"
+    for __cg2Arg in "${__cg2Args[@]}"%3B do
+      if [ $__cg2ExpectMibc -eq 1 ]%3B then
+        __cg2CacheInputs+=("$__cg2Arg")
+      fi
+      __cg2ExpectMibc=0
+      case "$__cg2Arg" in
+        --mibc|-m) __cg2ExpectMibc=1 %3B%3B
+        --mibc[:=]*|-m[:=]*) __cg2CacheInputs+=("${__cg2Arg#*[:=]}") %3B%3B
+      esac
+    done
+    local __cg2Input
+    for __cg2Input in "${__cg2CacheInputs[@]}"%3B do
+      if [ "$__cg2Input" -nt "$compilationDoneFlagFile" ]%3B then
+        echo "Crossgen2 cache is stale: $__cg2Input is newer than $compilationDoneFlagFile"
+        return 0
+      fi
+    done
+    return 1
+  }
+
+  # Must be called with the lock held. The done flag is hidden first, so that concurrent wrappers
+  # wait for the recompilation instead of running against outputs that are being replaced.
+  InvalidateCrossgen2Cache()
+  {
+    local __cg2StaleFlagFile="$compilationDoneFlagFile.stale"
+    mv -f "$compilationDoneFlagFile" "$__cg2StaleFlagFile"
+    # The compilation replaced the test assemblies with R2R images, so restore the cached IL
+    # of every assembly that has not been rebuilt since.
+    local __cg2CachedInput __cg2TestFile
+    for __cg2CachedInput in "$crossgen2InputDirectory"/*.dll%3B do
+      __cg2TestFile="./${__cg2CachedInput##*/}"
+      if [ ! -z ${WholeProgramCompositeBuildMode+x} ] && [ "$__cg2TestFile" == "./System.Private.CoreLib.dll" ]%3B then
+        # System.Private.CoreLib comes from Core_Root rather than from the test directory.
+        rm -f "$__cg2TestFile"
+        continue
+      fi
+      if [ -f "$__cg2TestFile" ] && [ ! "$__cg2TestFile" -nt "$__cg2StaleFlagFile" ]%3B then
+        cp "$__cg2CachedInput" "$__cg2TestFile"
+      fi
+    done
+    rm -rf "$crossgen2OutputDirectory"
+    rm -f ./composite-r2r.*
+  }
+
+  if [ -d "$crossgen2OutputDirectory" ] && ! IsCrossgen2CacheStale%3B then
     while [ ! -f $compilationDoneFlagFile ]%3B
     do
       echo "Waiting for concurrent Crossgen2 compilation: $compilationDoneFlagFile"
@@ -100,6 +159,10 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
     done
   else
     TakeLock
+    if [ -d "$crossgen2OutputDirectory" ] && IsCrossgen2CacheStale%3B then
+      echo "Recompiling the stale Crossgen2 cache: $crossgen2OutputDirectory"
+      InvalidateCrossgen2Cache
+    fi
     if [ ! -d "$crossgen2OutputDirectory" ]%3B then
       mkdir -p "$crossgen2InputDirectory"
       if [ ! -z ${WholeProgramCompositeBuildMode+x} ]%3B then
@@ -369,16 +432,21 @@ if defined RunCrossGen2 (
     set CrossGen2Status=0
     set R2RDumpStatus=0
     set compilationDoneFlagFile=!ScriptPath!!crossgen2OutputDirectory!\done
-    if exist "!crossgen2OutputDirectory!" (
-      REM We may have come in the middle of a concurrent CG2 compilation, wait for it to finish
-      :ProbeCompilationFinished
-      if exist "!compilationDoneFlagFile!" goto :DoneCrossgen2OperationsNoRelease
-      echo Waiting for concurrent Crossgen2 compilation^: !compilationDoneFlagFile!
-      timeout /t 5 /nobreak
-      goto :ProbeCompilationFinished
-    )
+    set "__Crossgen2CacheCompositeArgs=$(CompositeCrossGen2TestExtraArguments)"
+    if not exist "!crossgen2OutputDirectory!" goto :TakeCrossgen2Lock
+    call :CheckCrossgen2CacheStale
+    if defined __Crossgen2CacheStale goto :TakeCrossgen2Lock
+    REM We may have come in the middle of a concurrent CG2 compilation, wait for it to finish
+:ProbeCompilationFinished
+    if exist "!compilationDoneFlagFile!" goto :DoneCrossgen2OperationsNoRelease
+    echo Waiting for concurrent Crossgen2 compilation^: !compilationDoneFlagFile!
+    timeout /t 5 /nobreak
+    goto :ProbeCompilationFinished
+:TakeCrossgen2Lock
     call :TakeLock
-    if exist "!crossgen2OutputDirectory!" goto :DoneCrossgen2Operations
+    if exist "!crossgen2OutputDirectory!" call :CheckCrossgen2CacheStale
+    if exist "!crossgen2OutputDirectory!" if not defined __Crossgen2CacheStale goto :DoneCrossgen2Operations
+    if exist "!crossgen2OutputDirectory!" call :InvalidateCrossgen2Cache
 
     mkdir !crossgen2OutputDirectory!
     mkdir !crossgen2InputDirectory!
@@ -423,6 +491,26 @@ if defined RunCrossGen2 (
     )
 
     goto :DoneCrossgen2Operations
+:CheckCrossgen2CacheStale
+    REM The cached compilation is stale when its done flag is older than one of its inputs: crossgen2,
+    REM the test assemblies, MIBC profiles and, in whole-program mode, the Core_Root assemblies.
+    REM The R2R images that overwrite the test assemblies are written before the done flag.
+    set __Crossgen2CacheStale=
+    if not exist "!compilationDoneFlagFile!" Exit /b 0
+    powershell -NoProfile -NonInteractive -Command "$d=(Get-Item -LiteralPath $env:compilationDoneFlagFile).LastWriteTimeUtc%3B $p=(Join-Path $env:CORE_ROOT 'crossgen2\*'),'*.dll','*.mibc'%3B if ($env:WholeProgramCompositeBuildMode) { $p+=(Join-Path $env:CORE_ROOT '*.dll') }%3B foreach ($m in [regex]::Matches(' ' + $env:ExtraCrossGen2Args + ' ' + $env:__Crossgen2CacheCompositeArgs, '\s(?:--mibc|-m)(?:[:=]|\s+)(\S+)')) { $p+=$m.Groups[1].Value }%3B $n=Get-ChildItem -File -Path $p -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -gt $d } | Select-Object -First 1%3B if ($n) { Write-Host ('Crossgen2 cache is stale: ' + $n.FullName + ' is newer than ' + $env:compilationDoneFlagFile)%3B exit 3 }"
+    if "!ERRORLEVEL!"=="3" set __Crossgen2CacheStale=1
+    Exit /b 0
+:InvalidateCrossgen2Cache
+    REM Must be called with the lock held. The done flag is hidden first, so that concurrent wrappers
+    REM wait for the recompilation instead of running against outputs that are being replaced.
+    echo Recompiling the stale Crossgen2 cache^: !crossgen2OutputDirectory!
+    move /y "!compilationDoneFlagFile!" "!compilationDoneFlagFile!.stale" >nul
+    REM The compilation replaced the test assemblies with R2R images, so restore the cached IL
+    REM of every assembly that has not been rebuilt since. System.Private.CoreLib comes from Core_Root.
+    powershell -NoProfile -NonInteractive -Command "$d=(Get-Item -LiteralPath ($env:compilationDoneFlagFile + '.stale')).LastWriteTimeUtc%3B Get-ChildItem -File -Path (Join-Path $env:crossgen2InputDirectory '*.dll') | ForEach-Object { $t=Join-Path (Get-Location).Path $_.Name%3B if ($env:WholeProgramCompositeBuildMode -and $_.Name -eq 'System.Private.CoreLib.dll') { Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue } elseif ((Test-Path -LiteralPath $t) -and (Get-Item -LiteralPath $t).LastWriteTimeUtc -le $d) { Copy-Item -LiteralPath $_.FullName -Destination $t -Force } }"
+    rd /s /q "!crossgen2OutputDirectory!"
+    del /q composite-r2r.* 2>nul
+    Exit /b 0
 :CompileOneFileCrossgen2
     echo %time%
     set __ResponseFile=!__OutputFile!.rsp
