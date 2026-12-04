@@ -51,12 +51,14 @@ namespace System
 
         private static unsafe void CheckElementType(RuntimeType elementType)
         {
-            if (elementType.IsByRef || elementType.IsByRefLike)
-                throw new NotSupportedException(SR.NotSupported_ByRefLikeArray);
-            if (elementType == typeof(void))
-                throw new NotSupportedException(SR.NotSupported_VoidArray);
+            if (elementType.IsByRefLike)
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_ByRefLikeArray);
             if (elementType.ContainsGenericParameters)
-                throw new NotSupportedException(SR.NotSupported_OpenType);
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_OpenType);
+            if (elementType == typeof(void))
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_VoidArray);
+            if (elementType.IsByRef || elementType.IsGenericParameter)
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_Type);
         }
 
         // Callers are responsive to keep pLengths and pLowerBounds immutable.
