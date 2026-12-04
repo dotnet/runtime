@@ -12,6 +12,29 @@ namespace System.IO.Compression.Tests
 {
     public partial class zip_UpdateTests : ZipFileTestBase
     {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void DeleteDuplicateEntry_LookupReturnsFirstRemainingEntry(bool deleteFirst)
+        {
+            using MemoryStream stream = new();
+            using ZipArchive archive = new(stream, ZipArchiveMode.Update);
+            ZipArchiveEntry first = archive.CreateEntry("entry");
+            ZipArchiveEntry second = archive.CreateEntry("entry");
+            ZipArchiveEntry third = archive.CreateEntry("entry");
+            ZipArchiveEntry different = archive.CreateEntry("Entry");
+
+            Assert.Same(first, archive.GetEntry("entry"));
+            (deleteFirst ? first : second).Delete();
+            ZipArchiveEntry remaining = deleteFirst ? second : first;
+            Assert.Same(remaining, archive.GetEntry("entry"));
+            remaining.Delete();
+            Assert.Same(third, archive.GetEntry("entry"));
+            third.Delete();
+            Assert.Null(archive.GetEntry("entry"));
+            Assert.Same(different, archive.GetEntry("Entry"));
+        }
+
         public static IEnumerable<object[]> Get_UpdateReadNormal_Data()
         {
             foreach (bool async in _bools)
