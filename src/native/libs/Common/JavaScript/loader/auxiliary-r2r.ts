@@ -16,7 +16,7 @@ import { dotnetBrowserHostExports, dotnetLogger } from "./cross-module";
 import { exit, isExited } from "./exit";
 import { createPromiseCompletionSource, delay } from "./promise-completion-source";
 import { loaderConfig } from "./config";
-import { compositeImageInstantiatedController, loadBackgroundResource, nativeWasmReadyTime, prepareBackgroundWebcilAsset, releaseBackgroundResource } from "./assets";
+import { compileWebcilResponse, compositeImageInstantiatedController, loadBackgroundResource, nativeWasmReadyTime, prepareBackgroundWebcilAsset, releaseBackgroundResource, releaseDownloadSlot } from "./assets";
 import { ENVIRONMENT_IS_WEB } from "./per-module";
 
 type AuxiliaryR2RState = {
@@ -125,38 +125,26 @@ async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { 
             }
         }
 
-        // Compile while the primary composite image may still be loading, then instantiate against it.
-        let input: Response | WebAssembly.Module = response;
-        let primaryVirtualPath = compositeImageInstantiatedController.isDone ? await compositeImageInstantiatedController.promise : undefined;
-        if (primaryVirtualPath === undefined) {
-            input = await compile(response);
-            state.compiledTime = performance.now();
-            primaryVirtualPath = await compositeImageInstantiatedController.promise;
-        }
+        // Compile while the primary composite image may still be loading, and free the download slot before
+        // waiting for it.
+        const module = await compileWebcilResponse(response);
+        state.compiledTime = performance.now();
+        releaseDownloadSlot(asset);
+        const primaryVirtualPath = await compositeImageInstantiatedController.promise;
         if (state.startupMode !== "cached-native") {
             // Leave the current startup task before installing code into the shared table.
             await delay(0);
         }
         if (isExited()) throw new Error("Runtime exited before auxiliary ReadyToRun activation.");
         state.status = "activating";
-        await dotnetBrowserHostExports.instantiateAuxiliaryWebcilModule(input, primaryVirtualPath, asset.name);
+        await dotnetBrowserHostExports.instantiateAuxiliaryWebcilModule(module, primaryVirtualPath, asset.name);
         state.instantiatedTime = performance.now();
-        if (state.compiledTime === 0) state.compiledTime = state.instantiatedTime;
     } finally {
         releaseBackgroundResource(asset);
     }
     state.status = "completed";
     state.completedTime = performance.now();
     updateHistory(true);
-}
-
-async function compile(response: Response): Promise<WebAssembly.Module> {
-    const contentType = response.headers?.get("Content-Type");
-    if (typeof WebAssembly.compileStreaming === "function" && typeof globalThis.Response === "function" &&
-        response instanceof globalThis.Response && contentType === "application/wasm") {
-        return WebAssembly.compileStreaming(response);
-    }
-    return WebAssembly.compile(await response.arrayBuffer());
 }
 
 // Returns the cached response, or undefined when the module is not in the HTTP cache.
