@@ -730,7 +730,7 @@ namespace Internal.JitInterface
         partial void DetermineIfCompilationShouldBeRetried(ref CompilationResult result)
         {
             if (!_isCompilationProbe &&
-                (_ilBodiesNeeded == null) &&
+                (_ilBodiesNeeded == null) && !_pgoTokenMissing &&
                 _compilation.NodeFactory.OptimizationFlags.DeterminismStress > 0)
             {
                 HashCode hashCode = default(HashCode);
@@ -764,7 +764,7 @@ namespace Internal.JitInterface
             }
 
             // If any il bodies need to be recomputed, force recompilation
-            if ((_ilBodiesNeeded != null) ||
+            if ((_ilBodiesNeeded != null) || _pgoTokenMissing ||
                 (!_isCompilationProbe && (InfiniteCompileStress.Enabled || result == CompilationResult.CompilationRetryRequested)))
             {
                 if (!_isCompilationProbe)
@@ -1425,6 +1425,18 @@ namespace Internal.JitInterface
 
                 case CorInfoHelpFunc.CORINFO_HELP_WASM_PROF_SAMPLEPOINT:
                     id = ReadyToRunHelper.WasmProfSamplepoint;
+                    break;
+
+                case CorInfoHelpFunc.CORINFO_HELP_VALUEPROFILE64:
+                    id = ReadyToRunHelper.ValueProfile64;
+                    break;
+
+                case CorInfoHelpFunc.CORINFO_HELP_CLASSPROFILE64:
+                    id = ReadyToRunHelper.ClassProfile64;
+                    break;
+
+                case CorInfoHelpFunc.CORINFO_HELP_DELEGATEPROFILE64:
+                    id = ReadyToRunHelper.DelegateProfile64;
                     break;
 
                 case CorInfoHelpFunc.CORINFO_HELP_GETCURRENTMANAGEDTHREADID:
@@ -3506,9 +3518,28 @@ namespace Internal.JitInterface
         { throw new NotImplementedException("expandRawHandleIntrinsic"); }
 
         private byte[] _bbCounts;
+        private bool _pgoTokenMissing;
+        private readonly List<(MethodDesc Method, PgoInstrumentationSchemaTableNode.Entry Schema, byte[] Cell, ISymbolNode Import)> _pgoCells = new();
+
+        private ISymbolNode FindPgoCell(void* address)
+        {
+            foreach (var entry in _pgoCells)
+            {
+                if (address == (void*)GetPin(entry.Cell))
+                    return entry.Import;
+            }
+
+            return null;
+        }
 
         partial void findKnownBBCountBlock(ref BlockType blockType, void* location, ref int offset)
         {
+            if (FindPgoCell(location) is not null)
+            {
+                offset = 0;
+                blockType = BlockType.BBCounts;
+                return;
+            }
             if (_bbCounts != null)
             {
                 fixed (byte* pBBCountData = _bbCounts)
@@ -3629,11 +3660,72 @@ namespace Internal.JitInterface
             _deferredWasmActivationImports = null;
         }
 
+        // The fixup signature encodes the owning type and method instantiations, so every
+        // instantiation argument must be referenceable from this version bubble.
+        private bool CanEncodePgoInstrumentationTarget(MethodDesc target)
+        {
+            return CanEncodeInstantiation(target.Instantiation) && CanEncodeInstantiation(target.OwningType.Instantiation);
+
+            bool CanEncodeInstantiation(Instantiation instantiation)
+            {
+                foreach (TypeDesc type in instantiation)
+                {
+                    if (!type.IsCanonicalDefinitionType(CanonicalFormKind.Any) &&
+                        !_compilation.CompilationModuleGroup.VersionsWithTypeReference(type))
+                        return false;
+                }
+
+                return true;
+            }
+        }
+
         private unsafe HRESULT allocPgoInstrumentationBySchema(CORINFO_METHOD_STRUCT_* ftnHnd, PgoInstrumentationSchema* pSchema, uint countSchemaItems, byte** pInstrumentationData)
         {
             CORJIT_FLAGS flags = default(CORJIT_FLAGS);
             getJitFlags(ref flags, 0);
             *pInstrumentationData = null;
+
+            if (_compilation.NodeFactory.PgoInstrumentationSchemas is not null && countSchemaItems != 0)
+            {
+                MethodDesc target = HandleToObject(ftnHnd).GetCanonMethodTarget(CanonicalFormKind.Specific);
+                if (target.GetTypicalMethodDefinition() is not EcmaMethod definition ||
+                    definition.IsPInvoke || definition.IsInternalCall || definition.IsRuntimeImplemented ||
+                    definition.Module.MetadataReader.GetMethodDefinition(definition.Handle).RelativeVirtualAddress == 0)
+                    return HRESULT.E_NOTIMPL;
+
+                Span<PgoInstrumentationSchema> schema = new(pSchema, checked((int)countSchemaItems));
+                if (PgoInstrumentationSchemaTableNode.HasDuplicateRecords(schema) || !CanEncodePgoInstrumentationTarget(target))
+                    return HRESULT.E_NOTIMPL;
+
+                PgoInstrumentationSchemaTableNode.Layout(schema, _compilation.NodeFactory.Target.PointerSize);
+                PgoInstrumentationSchemaTableNode table = _compilation.NodeFactory.PgoInstrumentationSchemas;
+                PgoInstrumentationSchemaTableNode.Entry schemaEntry = table.Add(schema);
+                foreach (var existing in _pgoCells)
+                {
+                    if (existing.Method == target && existing.Schema == schemaEntry)
+                    {
+                        AddPrecodeFixup(existing.Import);
+                        *pInstrumentationData = (byte*)GetPin(existing.Cell);
+                        return HRESULT.S_OK;
+                    }
+                }
+
+                ModuleToken token = _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(
+                    target, allowDynamicallyCreatedReference: true, throwIfNotFound: false);
+                if (token.IsNull)
+                {
+                    _compilation.RequestPgoInstrumentationToken(target);
+                    _pgoTokenMissing = true;
+                    return HRESULT.E_NOTIMPL;
+                }
+                MethodWithToken method = new(target, token, null, false, null);
+                ISymbolNode import = table.GetImport(_compilation.NodeFactory, method, schemaEntry);
+                byte[] cell = new byte[_compilation.NodeFactory.Target.PointerSize];
+                _pgoCells.Add((target, schemaEntry, cell, import));
+                AddPrecodeFixup(import);
+                *pInstrumentationData = (byte*)GetPin(cell);
+                return HRESULT.S_OK;
+            }
 
             if (flags.IsSet(CorJitFlag.CORJIT_FLAG_IL_STUB))
             {
