@@ -373,6 +373,16 @@ GenTree* Lowering::LowerNode(GenTree* node)
         case GT_STOREIND:
             return LowerStoreIndirCommon(node->AsStoreInd());
 
+        case GT_CNS_INT:
+            // TYP_REF constants are either null or frozen objects, which are never moved or collected,
+            // so they don't need to be reported to the GC.
+            if (node->TypeIs(TYP_REF))
+            {
+                assert(node->IsIconHandle(GTF_ICON_OBJ_HDL) || node->IsIntegralConst(0));
+                node->ChangeType(TYP_I_IMPL);
+            }
+            break;
+
         case GT_ADD:
         {
             GenTree* next = LowerAdd(node->AsOp());
@@ -7428,8 +7438,10 @@ GenTree* Lowering::LowerVirtualVtableCall(GenTreeCall* call)
     }
     else
     {
-        // Split off the thisPtr and store to a temporary variable.
-        if (vtableCallTemp == BAD_VAR_NUM)
+        // Split off the thisPtr and store to a temporary variable. The temp is shared between
+        // calls, so grab a new one if the type differs (e.g. a frozen object retyped to TYP_I_IMPL).
+        if ((vtableCallTemp == BAD_VAR_NUM) ||
+            (m_compiler->lvaGetDesc(vtableCallTemp)->TypeGet() != genActualType(thisPtr)))
         {
             vtableCallTemp = m_compiler->lvaGrabTemp(true DEBUGARG("virtual vtable call"));
         }
