@@ -3403,6 +3403,7 @@ void Compiler::fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block)
 
         case GT_CATCH_ARG:
         case GT_ASYNC_CONTINUATION:
+        case GT_ASYNC_RESULT_AVAILABLE:
             expectedFlags |= GTF_ORDER_SIDEEFF;
             break;
 

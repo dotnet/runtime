@@ -2928,6 +2928,7 @@ class Compiler
     friend class Promotion;
     friend class ReplaceVisitor;
     friend class FlowGraphNaturalLoop;
+    friend class AsyncAwaitOptimizer;
 
 #ifdef FEATURE_HW_INTRINSICS
     friend struct GenTreeHWIntrinsic;
@@ -6442,9 +6443,13 @@ public:
     const ContinuationMember& GetContinuationMember(size_t index);
 
     PhaseStatus SaveAsyncContexts();
-    void AddContextArgsToAsyncCalls(BasicBlock* block);
+    void        AddContextArgsToAsyncCalls(BasicBlock* block);
     BasicBlock* CreateReturnBB(unsigned* mergedReturnLcl);
     PhaseStatus TransformAsync();
+    Statement*  fgInsertAsyncResultCheck(BasicBlock** block, Statement* stmt);
+    PhaseStatus fgOptimizeAsyncAwaits();
+    bool        fgIsAsyncAwaitOptCandidate(GenTreeCall* call);
+    bool        compHasAsyncResultAvailable = false;
 
     // This field keep the R2R helper call that would be inserted to trigger the constructor
     // of the static class. It is set as nongc or gc static base if they are imported, so
@@ -13374,6 +13379,19 @@ public:
                     }
                     break;
 #endif // defined(FEATURE_HW_INTRINSICS)
+
+                case GT_ASYNC_RESULT_AVAILABLE:
+                {
+                    for (GenTree** opUse : node->AsMultiOp()->UseEdges())
+                    {
+                        result = WalkTree(opUse, node);
+                        if (result == fgWalkResult::WALK_ABORT)
+                        {
+                            return result;
+                        }
+                    }
+                    break;
+                }
 
                 case GT_SELECT:
                 {
