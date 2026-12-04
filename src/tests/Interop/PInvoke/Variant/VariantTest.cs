@@ -65,12 +65,12 @@ partial class Test_VariantTest
         }
         else
         {
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<PlatformNotSupportedException>(
                     () =>
                     {
                         Marshal_ByValue_Object(new object());
                     });
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<PlatformNotSupportedException>(
                     () =>
                     {
                         Marshal_ByValue_Object_IUnknown(new UnknownWrapper(new object()));
@@ -162,13 +162,13 @@ partial class Test_VariantTest
         }
         else
         {
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<PlatformNotSupportedException>(
                     () =>
                     {
                         obj = new object();
                         Marshal_ByRef_Object(ref obj);
                     });
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<PlatformNotSupportedException>(
                     () =>
                     {
                         obj = new UnknownWrapper(new object());
@@ -269,13 +269,13 @@ partial class Test_VariantTest
         }
         else
         {
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<PlatformNotSupportedException>(
                 () =>
                 {
                     wrapper.value = new object();
                     Marshal_Struct_ByValue_Object(wrapper);
                 });
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<PlatformNotSupportedException>(
                 () =>
                 {
                     wrapper.value = new UnknownWrapper(new object());
@@ -364,13 +364,13 @@ partial class Test_VariantTest
         }
         else
         {
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<PlatformNotSupportedException>(
                     () =>
                     {
                         wrapper.value = new object();
                         Marshal_Struct_ByRef_Object(ref wrapper);
                     });
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<PlatformNotSupportedException>(
                     () =>
                     {
                         wrapper.value = new UnknownWrapper(new object());

@@ -24,11 +24,7 @@ namespace NetClient
             {
                 var server = new Server.Contract.Servers.NumericTesting();
             }
-            catch (NotSupportedException) when (OperatingSystem.IsWindows())
-            {
-                return 100;
-            }
-            catch (PlatformNotSupportedException) when (!OperatingSystem.IsWindows())
+            catch (PlatformNotSupportedException)
             {
                 return 100;
             }

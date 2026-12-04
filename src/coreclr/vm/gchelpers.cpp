@@ -1115,7 +1115,7 @@ OBJECTREF AllocateObject(MethodTable *pMT
     {
         if (!g_pConfig->IsBuiltInCOMSupported())
         {
-            COMPlusThrow(kNotSupportedException, W("NotSupported_COM"));
+            COMPlusThrow(kPlatformNotSupportedException, W("NotSupported_COM"));
         }
 
         // Create a instance of __ComObject here is not allowed as we don't know what COM object to create
