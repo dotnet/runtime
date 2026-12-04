@@ -5242,8 +5242,8 @@ namespace Internal.JitInterface
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     ComputeJitPgoInstrumentationSchema(ObjectToHandle, pgoResultsSchemas, out var nativeSchemas, _cachedMemoryStream
 #if READYTORUN
-                        // A speculative guard must not cause an otherwise compilable Wasm method to fall back.
-                        , _compilation.NodeFactory.Target.IsWasm ? _compilation.CompilationModuleGroup.VersionsWithTypeReference : null
+                        // A speculative guard must not cause an otherwise compilable method to fall back.
+                        , _compilation.CompilationModuleGroup.VersionsWithTypeReference
                         , _compilation.NodeFactory.Target.IsWasm ? CanReferenceDelegateProfileTarget : null
 #else
                         , _compilation.CanReferenceConstructedMethodTable
