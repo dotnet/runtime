@@ -179,14 +179,14 @@ namespace System
                 if (lengths[i] < 0)
                     ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.lengths, i, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
 
-            // Create a local copy of the lengths that cannot be modified by the caller
+            // Create a local copy of the lengths and bounds that cannot be modified by the caller
             int* pImmutableLengths = stackalloc int[lengths.Length];
             for (int i = 0; i < lengths.Length; i++)
                 pImmutableLengths[i] = lengths[i];
 
             int* pImmutableLowerBounds = stackalloc int[lowerBounds.Length];
             for (int i = 0; i < lowerBounds.Length; i++)
-                pImmutableLengths[i] = lowerBounds[i];
+                pImmutableLowerBounds[i] = lowerBounds[i];
 
             return InternalCreateFromArrayType(arrayType, lengths.Length, pImmutableLengths, pImmutableLowerBounds);
         }
