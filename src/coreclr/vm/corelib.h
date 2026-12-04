@@ -239,6 +239,8 @@ DEFINE_METHOD(DELEGATE,       CTOR_CLOSED,            CtorClosed,               
 DEFINE_METHOD(DELEGATE,       CTOR_CLOSED_STATIC,     CtorClosedStatic,           NoSig)
 DEFINE_METHOD(DELEGATE,       CTOR_RT_CLOSED,         CtorRTClosed,               NoSig)
 DEFINE_METHOD(DELEGATE,       CTOR_OPEN,              CtorOpen,                   NoSig)
+DEFINE_METHOD(DELEGATE,       CTOR_CLOSED_STATIC_INDIRECT, CtorClosedStaticIndirect, NoSig)
+DEFINE_METHOD(DELEGATE,       CTOR_OPEN_INDIRECT,     CtorOpenIndirect,           NoSig)
 DEFINE_METHOD(DELEGATE,       CTOR_VIRTUAL_DISPATCH,  CtorVirtualDispatch,        NoSig)
 DEFINE_METHOD(DELEGATE,       CTOR_COLLECTIBLE_CLOSED_STATIC,     CtorCollectibleClosedStatic,           NoSig)
 DEFINE_METHOD(DELEGATE,       CTOR_COLLECTIBLE_OPEN,              CtorCollectibleOpen,                   NoSig)

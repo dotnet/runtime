@@ -757,7 +757,43 @@ namespace System
             Debug.Assert(HasSingleTarget);
             InitializeVirtualCallStub(methodPtr);
         }
+
+        // The constructors below take a DelegateConstructionCell, obtained from a single generic
+        // dictionary lookup, in place of the target method pointer.
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorClosedStaticIndirect(object target, DelegateConstructionCell* cell)
+        {
+            _target = target;
+            _methodPtr = cell->MethodPtr;
+            if (cell->LoaderAllocatorHandle != IntPtr.Zero)
+                _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
+            Debug.Assert(HasSingleTarget);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorOpenIndirect(object target, DelegateConstructionCell* cell, IntPtr shuffleThunk)
+        {
+            _target = this;
+            _methodPtr = shuffleThunk;
+            _methodPtrAux = cell->MethodPtr;
+            if (cell->LoaderAllocatorHandle != IntPtr.Zero)
+                _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
+            Debug.Assert(HasSingleTarget);
+        }
 #pragma warning restore IDE0060
+    }
+
+    // Data with which a delegate constructor binds a delegate to its target. Must match
+    // DelegateConstructionCell in vm/comdelegate.h.
+    internal struct DelegateConstructionCell
+    {
+        // Entry point of the target method, as ldftn would produce it.
+        public IntPtr MethodPtr;
+        // Handle to the LoaderAllocator object that must be kept alive by the delegate, or zero.
+        public IntPtr LoaderAllocatorHandle;
     }
 
     // These flags effect the way BindToMethodInfo and BindToMethodName are allowed to bind a delegate to a target method. Their

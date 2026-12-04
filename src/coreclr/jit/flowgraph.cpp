@@ -1213,7 +1213,39 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
         ctorData.pArg4   = nullptr;
         ctorData.pArg5   = nullptr;
 
-        alternateCtor = info.compCompHnd->GetDelegateCtor(methHnd, clsHnd, targetMethodHnd, &ctorData);
+        // The EE may need the target as named by the ldftn token, rather than the possibly more
+        // precise targetMethodHnd, to look up the delegate's exact target at run time.
+        CORINFO_RESOLVED_TOKEN  targetToken;
+        CORINFO_RESOLVED_TOKEN* pTargetToken      = nullptr;
+        CORINFO_RESOLVED_TOKEN* pConstrainedToken = nullptr;
+        if (ldftnToken != nullptr)
+        {
+            targetToken         = ldftnToken->m_token;
+            targetToken.hMethod = ldftnToken->m_tokenMethod;
+            pTargetToken        = &targetToken;
+            if (ldftnToken->m_tokenConstraint != 0)
+            {
+                pConstrainedToken = &ldftnToken->m_constrainedToken;
+            }
+        }
+
+        CORINFO_LOOKUP targetLookup;
+        alternateCtor = info.compCompHnd->GetDelegateCtor(methHnd, clsHnd, pTargetToken, pConstrainedToken,
+                                                          targetMethodHnd, &ctorData, &targetLookup);
+
+        GenTree* targetCell = nullptr;
+        if ((alternateCtor != methHnd) && targetLookup.lookupKind.needsRuntimeLookup)
+        {
+            targetCell = impLookupToTree(&targetLookup, GTF_ICON_CONST_PTR, targetMethodHnd);
+            if (targetCell == nullptr)
+            {
+                // Runtime does not support inlining of all shapes of runtime lookups
+                assert(compIsForInlining());
+                JITDUMP("not optimized, generic inlining restriction\n");
+                return call;
+            }
+        }
+
         if (alternateCtor != methHnd)
         {
             JITDUMP("optimized\n");
@@ -1222,6 +1254,16 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
             *ExactContextHnd = nullptr;
 
             call->gtCallMethHnd = alternateCtor;
+
+            if (targetCell != nullptr)
+            {
+                // The constructor takes the looked up cell in place of the target method pointer. The
+                // computation of the method pointer is a runtime lookup as well, which is no longer needed.
+                CallArg* targetArg = call->gtArgs.GetArgByIndex(2);
+                GenTree* newTarget = gtWrapWithSideEffects(targetCell, targetArg->GetNode(), GTF_SIDE_EFFECT);
+                targetArg->SetEarlyNode(newTarget);
+                call->gtFlags |= newTarget->gtFlags & GTF_ALL_EFFECT;
+            }
 
 #ifdef FEATURE_READYTORUN
             if (IsAot())

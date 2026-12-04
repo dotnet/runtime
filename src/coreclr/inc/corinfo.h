@@ -3507,11 +3507,28 @@ public:
             void                  **ppIndirection = NULL
             ) CORINFO_PURE;
 
+    // Returns a constructor to use instead of methHnd, the constructor of delegate class clsHnd, to
+    // bind a delegate to targetMethodHnd, or methHnd if there is none. If it returns a different
+    // constructor, it populates pCtorData->pArg3-pArg5 with the additional arguments of that
+    // constructor, which follow the target object and target method pointer arguments.
+    //
+    // pTargetMethodToken, if non-null, is the resolved ldftn token for the target, with hMethod being
+    // the method named by the token (which may differ from targetMethodHnd, for example when a
+    // constrained static virtual method was resolved at compile time). pConstrainedToken, if non-null,
+    // is the resolved constraint type token of a constrained ldftn.
+    //
+    // The EE always initializes *pTargetLookup. If it sets pTargetLookup->lookupKind.needsRuntimeLookup,
+    // the returned constructor takes, instead of the target method pointer, the result of that runtime
+    // lookup: the address of a cell with which the constructor binds the delegate to its exact target.
+    // The EE only requests this in shared generic code, and only when given pTargetMethodToken.
     CORINFO_VIRTUAL CORINFO_METHOD_HANDLE GetDelegateCtor(
-            CORINFO_METHOD_HANDLE  methHnd,
-            CORINFO_CLASS_HANDLE   clsHnd,
-            CORINFO_METHOD_HANDLE  targetMethodHnd,
-            DelegateCtorArgs *     pCtorData
+            CORINFO_METHOD_HANDLE   methHnd,
+            CORINFO_CLASS_HANDLE    clsHnd,
+            CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+            CORINFO_RESOLVED_TOKEN* pConstrainedToken,
+            CORINFO_METHOD_HANDLE   targetMethodHnd,
+            DelegateCtorArgs *      pCtorData,
+            CORINFO_LOOKUP*         pTargetLookup
             ) CORINFO_PURE;
 
     CORINFO_VIRTUAL void MethodCompileComplete(

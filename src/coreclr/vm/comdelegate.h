@@ -34,6 +34,17 @@ struct BindToMethodDetails
     OBJECTHANDLE loaderAllocatorGCHandle; // The loader allocator needed if the delegate needs to keep it alive
 };
 
+// Data with which the Ctor*Indirect delegate constructors bind a delegate to its target. In shared
+// generic code, a pointer to a cell for the exact target is obtained from a single generic dictionary
+// lookup (DelegateCtorSlot). Must match System.DelegateConstructionCell.
+struct DelegateConstructionCell
+{
+    // Entry point of the target method, as ldftn would produce it.
+    PCODE methodPtr;
+    // Handle to the LoaderAllocator object that the delegate must keep alive, or NULL.
+    OBJECTHANDLE loaderAllocatorHandle;
+};
+
 // This class represents the native methods for the Delegate class
 class COMDelegate
 {
@@ -77,7 +88,23 @@ public:
                                        MethodDesc  *pInvokeMethod,
                                        int          flags,
                                        bool        *pfIsOpenDelegate);
-    static MethodDesc* GetDelegateCtor(TypeHandle delegateType, MethodDesc *pTargetMethod, DelegateCtorArgs *pCtorData);
+    // Returns the constructor to use for a delegate of delegateType bound to pTargetMethod, or NULL to
+    // use the slow path. If canUseLookup is true, the caller can replace the target method pointer
+    // argument with a DelegateConstructionCell* obtained from a DelegateCtorSlot runtime lookup; in
+    // that case *pUseLookup is set when the returned constructor expects that cell.
+    // targetDependsOnInstantiation indicates that pTargetMethod stands for a target that is only known
+    // for the exact instantiation of shared generic code, even if pTargetMethod itself isn't shared
+    // (e.g. a static virtual method resolved through a shared constraint type).
+    static MethodDesc* GetDelegateCtor(TypeHandle delegateType, MethodDesc *pTargetMethod, DelegateCtorArgs *pCtorData,
+                                       bool canUseLookup = false, bool* pUseLookup = NULL,
+                                       bool targetDependsOnInstantiation = false);
+
+    // Allocates a DelegateConstructionCell for the exact target pTargetMethod with entry point methodPtr.
+    // pTargetMethod is NULL if the target couldn't be resolved exactly; pFallbackLoaderAllocator then
+    // stands for the loader allocator that the delegate must keep alive.
+    static DelegateConstructionCell* GetDelegateConstructionCell(PCODE methodPtr, MethodDesc* pTargetMethod,
+                                                                 LoaderAllocator* pFallbackLoaderAllocator,
+                                                                 LoaderAllocator* pCellLoaderAllocator);
 
     static void BindToMethod(MethodTable* pDelegateMT,
                              MethodTable   *pTargetMT,
