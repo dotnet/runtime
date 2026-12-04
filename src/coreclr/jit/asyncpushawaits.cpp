@@ -774,21 +774,35 @@ private:
         return true;
     }
 
-    bool CollectReachingDefs(const BreadcrumbSite&    site,
-                             unsigned                 targetLcl,
-                             Statement*               searchAnchor,
-                             jitstd::vector<DefSite>& defSites,
-                             unsigned*                outFallbackCount)
+    bool CollectReachingDefs(const BreadcrumbSite&        site,
+                             BasicBlock*                  trueTarget,
+                             unsigned                     targetLcl,
+                             jitstd::vector<Statement*>&  copyStmts,
+                             jitstd::vector<BasicBlock*>& visitedBlocks,
+                             jitstd::vector<DefSite>&     defSites,
+                             unsigned*                    outFallbackCount)
     {
         struct WorkItem
         {
             BasicBlock* Block;
             Statement*  StartStmt;
+            unsigned    LclNum;
         };
 
-        jitstd::vector<BasicBlock*> visited(m_compiler->getAllocator(CMK_Async));
-        ArrayStack<WorkItem>        worklist(m_compiler->getAllocator(CMK_Async));
-        worklist.Push({site.Block, GetPrevStmtInBlock(site.Block, searchAnchor)});
+        struct VisitedKey
+        {
+            BasicBlock* Block;
+            unsigned    LclNum;
+
+            bool operator==(const VisitedKey& other) const
+            {
+                return (Block == other.Block) && (LclNum == other.LclNum);
+            }
+        };
+
+        jitstd::vector<VisitedKey> visited(m_compiler->getAllocator(CMK_Async));
+        ArrayStack<WorkItem>       worklist(m_compiler->getAllocator(CMK_Async));
+        worklist.Push({site.Block, GetPrevStmtInBlock(site.Block, site.Stmt), targetLcl});
 
         while (!worklist.Empty())
         {
@@ -800,15 +814,46 @@ private:
                 continue;
             }
 
-            bool foundDefOrBarrier = false;
+            unsigned curLcl            = item.LclNum;
+            bool     foundDefOrBarrier = false;
             for (Statement* s = item.StartStmt; s != nullptr; s = GetPrevStmtInBlock(item.Block, s))
             {
+                GenTree* root = s->GetRootNode();
+                if (root->OperIs(GT_STORE_LCL_VAR) && (root->AsLclVarCommon()->GetLclNum() == curLcl) &&
+                    root->Data()->OperIs(GT_LCL_VAR))
+                {
+                    unsigned   srcLcl = root->Data()->AsLclVarCommon()->GetLclNum();
+                    LclVarDsc* srcDsc = m_compiler->lvaGetDesc(srcLcl);
+                    if ((srcLcl != curLcl) && !srcDsc->IsAddressExposed() && !srcDsc->lvPinned && srcDsc->lvTracked &&
+                        !VarSetOps::IsMember(m_compiler, trueTarget->bbLiveIn, srcDsc->lvVarIndex))
+                    {
+                        if (!Contains(copyStmts, s))
+                        {
+                            copyStmts.push_back(s);
+                        }
+                        curLcl = srcLcl;
+                        continue;
+                    }
+                }
+
                 DefSite def;
-                if (TryMatchDefOfLocal(item.Block, s, targetLcl, site.AvailNode, &def))
+                if (TryMatchDefOfLocal(item.Block, s, curLcl, site.AvailNode, &def))
                 {
                     if (def.IsConvertible)
                     {
-                        defSites.push_back(def);
+                        bool alreadyFound = false;
+                        for (const DefSite& existing : defSites)
+                        {
+                            if (existing.Stmt == def.Stmt)
+                            {
+                                alreadyFound = true;
+                                break;
+                            }
+                        }
+                        if (!alreadyFound)
+                        {
+                            defSites.push_back(def);
+                        }
                     }
                     else
                     {
@@ -818,7 +863,7 @@ private:
                     break;
                 }
 
-                if (!IsPureInterveningStmt(item.Block, s, targetLcl))
+                if (!IsPureInterveningStmt(item.Block, s, curLcl))
                 {
                     (*outFallbackCount)++;
                     foundDefOrBarrier = true;
@@ -844,20 +889,25 @@ private:
                 {
                     return false;
                 }
-                if (!Contains(visited, pred))
+                VisitedKey key{pred, curLcl};
+                if (!Contains(visited, key))
                 {
                     if (visited.size() >= MaxVisitedBlocks)
                     {
                         return false;
                     }
-                    visited.push_back(pred);
-                    worklist.Push({pred, pred->lastStmt()});
+                    visited.push_back(key);
+                    if (!Contains(visitedBlocks, pred))
+                    {
+                        visitedBlocks.push_back(pred);
+                    }
+                    worklist.Push({pred, pred->lastStmt(), curLcl});
                 }
             }
         }
 
         // For non-redirectable paths, verify visited predecessor blocks post-dominate into site.Block.
-        for (BasicBlock* b : visited)
+        for (BasicBlock* b : visitedBlocks)
         {
             if (b->NumSucc() == 0)
             {
@@ -865,7 +915,7 @@ private:
             }
             for (BasicBlock* succ : b->Succs())
             {
-                if ((succ != site.Block) && !Contains(visited, succ))
+                if ((succ != site.Block) && !Contains(visitedBlocks, succ))
                 {
                     return false;
                 }
@@ -1074,37 +1124,11 @@ private:
             return bailOut();
         }
 
-        // Peel simple same-block local copies (e.g. from an inlined Identity wrapper) if dead at join.
-        Statement*                 searchAnchor = site.Stmt;
-        jitstd::vector<Statement*> peeledCopies(m_compiler->getAllocator(CMK_Async));
-        for (unsigned depth = 0; depth < 4; depth++)
-        {
-            Statement* prev = GetPrevStmtInBlock(site.Block, searchAnchor);
-            while ((prev != nullptr) && IsNopTree(prev->GetRootNode()))
-            {
-                prev = GetPrevStmtInBlock(site.Block, prev);
-            }
-            if ((prev == nullptr) || !prev->GetRootNode()->OperIs(GT_STORE_LCL_VAR) ||
-                (prev->GetRootNode()->AsLclVarCommon()->GetLclNum() != targetLcl) ||
-                !prev->GetRootNode()->Data()->OperIs(GT_LCL_VAR))
-            {
-                break;
-            }
-            unsigned   srcLcl = prev->GetRootNode()->Data()->AsLclVarCommon()->GetLclNum();
-            LclVarDsc* srcDsc = m_compiler->lvaGetDesc(srcLcl);
-            if ((srcLcl == targetLcl) || srcDsc->IsAddressExposed() || srcDsc->lvPinned || !srcDsc->lvTracked ||
-                VarSetOps::IsMember(m_compiler, trueTarget->bbLiveIn, srcDsc->lvVarIndex))
-            {
-                break;
-            }
-            peeledCopies.push_back(prev);
-            targetLcl    = srcLcl;
-            searchAnchor = prev;
-        }
-
-        jitstd::vector<DefSite> defSites(m_compiler->getAllocator(CMK_Async));
-        unsigned                numFallback = 0;
-        if (!CollectReachingDefs(site, targetLcl, searchAnchor, defSites, &numFallback))
+        jitstd::vector<Statement*>  copyStmts(m_compiler->getAllocator(CMK_Async));
+        jitstd::vector<BasicBlock*> visitedBlocks(m_compiler->getAllocator(CMK_Async));
+        jitstd::vector<DefSite>     defSites(m_compiler->getAllocator(CMK_Async));
+        unsigned                    numFallback = 0;
+        if (!CollectReachingDefs(site, trueTarget, targetLcl, copyStmts, visitedBlocks, defSites, &numFallback))
         {
             return bailOut();
         }
@@ -1112,7 +1136,7 @@ private:
         bool canRedirectDirectly = true;
         for (Statement* s = site.Block->firstStmt(); (s != nullptr) && (s != site.Stmt); s = s->GetNextStmt())
         {
-            if (!IsNopTree(s->GetRootNode()) && !Contains(peeledCopies, s))
+            if (!IsNopTree(s->GetRootNode()) && !Contains(copyStmts, s))
             {
                 canRedirectDirectly = false;
                 break;
@@ -1120,12 +1144,49 @@ private:
         }
         if (canRedirectDirectly)
         {
+            bool anyIndirectTarget = false;
             for (const DefSite& def : defSites)
             {
-                if ((def.Block == site.Block) || !def.Block->KindIs(BBJ_ALWAYS) || !def.Block->TargetIs(site.Block))
+                if ((def.Block == site.Block) || !def.Block->KindIs(BBJ_ALWAYS))
                 {
                     canRedirectDirectly = false;
                     break;
+                }
+                if (!def.Block->TargetIs(site.Block))
+                {
+                    anyIndirectTarget = true;
+                }
+            }
+
+            if (canRedirectDirectly && anyIndirectTarget)
+            {
+                for (BasicBlock* b : visitedBlocks)
+                {
+                    bool isDefBlock = false;
+                    for (const DefSite& def : defSites)
+                    {
+                        if (def.Block == b)
+                        {
+                            isDefBlock = true;
+                            break;
+                        }
+                    }
+                    if (isDefBlock)
+                    {
+                        continue;
+                    }
+                    for (Statement* s : b->Statements())
+                    {
+                        if (!IsNopTree(s->GetRootNode()) && !Contains(copyStmts, s))
+                        {
+                            canRedirectDirectly = false;
+                            break;
+                        }
+                    }
+                    if (!canRedirectDirectly)
+                    {
+                        break;
+                    }
                 }
             }
         }
@@ -1194,7 +1255,7 @@ private:
         else
         {
             assert(numFallback == 0);
-            for (Statement* copyStmt : peeledCopies)
+            for (Statement* copyStmt : copyStmts)
             {
                 copyStmt->SetRootNode(m_compiler->gtNewNothingNode());
                 FinalizeStmt(copyStmt);

@@ -97,6 +97,15 @@ public class Async2PushAwait
     }
 
     [Theory]
+    [InlineData(true, true, 1)]
+    [InlineData(false, true, 2)]
+    [InlineData(true, false, 3)]
+    public static async Task MultiLevelInlineCopy(bool a, bool b, int expected)
+    {
+        Assert.Equal(expected, await TestMultiLevelInlineCopy(a, b));
+    }
+
+    [Theory]
     [InlineData(true, 42)]
     [InlineData(false, 1)]
     public static async Task FoldCompleted(bool fast, int expected)
@@ -314,6 +323,20 @@ public class Async2PushAwait
         };
         return await t.ConfigureAwait(false);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<int> TestMultiLevelInlineCopy(bool a, bool b)
+    {
+        Task<int> t1 = a ? M1() : M2();
+        Task<int> t2 = PickTask(t1, b);
+        return await IdentityTask(t2).ConfigureAwait(false);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task<int> PickTask(Task<int> first, bool useFirst) => useFirst ? first : M3();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task<int> IdentityTask(Task<int> task) => task;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async Task<int> TestFoldCompleted(bool fast)
