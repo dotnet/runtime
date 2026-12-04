@@ -56,7 +56,7 @@
     <ItemGroup>
       <_BrowserHostNativeFile Include="@(RuntimeFiles->WithMetadataValue('IsNative', 'true'));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', 'true'))"
                               Exclude="$(LibrariesSharedFrameworkDir)dotnet.native.js;$(LibrariesSharedFrameworkDir)native-flavors\**\*"
-                              Condition="'%(Extension)' == '.a' or '%(Extension)' == '.js'" />
+                              Condition="('%(Extension)' == '.a' or '%(Extension)' == '.js') and !$([System.String]::Copy('%(FullPath)').Contains('native-flavors'))" />
     </ItemGroup>
     <Copy SourceFiles="@(_BrowserHostNativeFile->Distinct())"
           DestinationFolder="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)"
