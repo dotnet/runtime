@@ -1179,7 +1179,18 @@ namespace Internal.JitInterface
             if (!ModuleOptsIntoRefSafetyRules(ecmaMethod.Module, 11))
                 return true;
 
-            return ecmaMethod.HasCustomAttribute("System.Diagnostics.CodeAnalysis", "UnscopedRefAttribute");
+            if (ecmaMethod.HasCustomAttribute("System.Diagnostics.CodeAnalysis", "UnscopedRefAttribute"))
+                return true;
+
+            // C# emits [UnscopedRef] for properties on the property rather than on its accessors.
+            if (ecmaMethod.GetPropertyForAccessor() is PropertyPseudoDesc property)
+            {
+                MetadataReader reader = ecmaMethod.MetadataReader;
+                return !reader.GetCustomAttributeHandle(property.GetCustomAttributes,
+                    "System.Diagnostics.CodeAnalysis", "UnscopedRefAttribute").IsNil;
+            }
+
+            return false;
         }
 
         private static bool ModuleOptsIntoRefSafetyRules(EcmaModule module, int minVersion)
@@ -2664,7 +2675,7 @@ namespace Internal.JitInterface
                 if (fieldType.IsValueType)
                 {
                     var fieldDefType = (DefType)fieldType;
-                    if (!fieldDefType.ContainsGCPointers && !fieldDefType.IsByRefLike)
+                    if (!fieldDefType.ContainsGCPointers && !fieldDefType.ContainsByRefs)
                         continue;
 
                     gcType = CorInfoGCType.TYPE_GC_OTHER;
@@ -2696,16 +2707,19 @@ namespace Internal.JitInterface
 
                 if (isInlineArray)
                 {
-                    if (result > 0)
+                    Debug.Assert(field.Offset.AsInt == 0);
+                    int totalLayoutSize = type.GetElementSize().AsInt / PointerSize;
+                    int elementLayoutSize = fieldType.GetElementSize().AsInt / PointerSize;
+                    for (int offset = elementLayoutSize; offset < totalLayoutSize; offset += elementLayoutSize)
                     {
-                        Debug.Assert(field.Offset.AsInt == 0);
-                        int totalLayoutSize = type.GetElementSize().AsInt / PointerSize;
-                        int elementLayoutSize = fieldType.GetElementSize().AsInt / PointerSize;
-                        int gcPointersInElement = result;
-                        for (int offset = elementLayoutSize; offset < totalLayoutSize; offset += elementLayoutSize)
+                        // Other fields may already have marked GC slots in any of the elements.
+                        if (gcType == CorInfoGCType.TYPE_GC_OTHER)
                         {
-                            Buffer.MemoryCopy(gcPtrs, gcPtrs + offset, elementLayoutSize, elementLayoutSize);
-                            result += gcPointersInElement;
+                            result += GatherClassGCLayout((MetadataType)fieldType, gcPtrs + offset);
+                        }
+                        else
+                        {
+                            result += MarkGcField(gcPtrs + offset, gcType);
                         }
                     }
 

@@ -58,6 +58,18 @@
 #include "tailcallhelp.h"
 #include "patchpointinfo.h"
 
+#ifdef FEATURE_INTERPRETER_DIRECT_CALLS
+using RuntimeCodeGenInfo = CInterpreterJitInfo;
+static_assert(!std::is_polymorphic<ICorStaticInfo>::value);
+static_assert(!std::is_polymorphic<ICorDynamicInfo>::value);
+static_assert(!std::is_polymorphic<ICorJitInfo>::value);
+static_assert(!std::is_polymorphic<CInterpreterJitInfo>::value);
+#else
+using RuntimeCodeGenInfo = CEECodeGenInfo;
+static_assert(std::is_polymorphic<ICorJitInfo>::value);
+static_assert(std::is_polymorphic<CEECodeGenInfo>::value);
+#endif
+
 #if defined(FEATURE_INTERPRETER) && defined(FEATURE_PORTABLE_ENTRYPOINTS)
 void ExecuteInterpretedMethodWithArgs_PortableEntryPoint(PCODE portableEntrypoint, TransitionBlock* block, size_t argsSize, int8_t* retBuff);
 #endif
@@ -2289,33 +2301,54 @@ static unsigned ComputeGCLayout(MethodTable* pMT, BYTE* gcPtrs)
     for (FieldDesc *pFD = fieldIterator.Next(); pFD != NULL; pFD = fieldIterator.Next())
     {
         int fieldStartIndex = pFD->GetOffset() / TARGET_POINTER_SIZE;
+        MethodTable* pFieldMT = nullptr;
+        CorInfoGCType gcType = TYPE_GC_NONE;
 
         if (pFD->GetFieldType() == ELEMENT_TYPE_VALUETYPE)
         {
-            MethodTable* pFieldMT = pFD->GetApproxFieldTypeHandleThrowing().AsMethodTable();
-            result += ComputeGCLayout(pFieldMT, gcPtrs + fieldStartIndex);
+            pFieldMT = pFD->GetApproxFieldTypeHandleThrowing().AsMethodTable();
+            if (!pFieldMT->ContainsGCPointers() && !pFieldMT->IsByRefLike())
+                continue;
+
+            gcType = TYPE_GC_OTHER;
         }
         else if (pFD->IsObjRef())
         {
-            result += MarkGCField(gcPtrs + fieldStartIndex, TYPE_GC_REF);
+            gcType = TYPE_GC_REF;
         }
         else if (pFD->IsByRef())
         {
-            result += MarkGCField(gcPtrs + fieldStartIndex, TYPE_GC_BYREF);
+            gcType = TYPE_GC_BYREF;
+        }
+        else
+        {
+            continue;
+        }
+
+        if (gcType == TYPE_GC_OTHER)
+        {
+            result += ComputeGCLayout(pFieldMT, gcPtrs + fieldStartIndex);
+        }
+        else
+        {
+            result += MarkGCField(gcPtrs + fieldStartIndex, gcType);
         }
 
         if (isInlineArray)
         {
-            if (result > 0)
+            _ASSERTE(pFD->GetOffset() == 0);
+            DWORD totalSize = pMT->GetNumInstanceFieldBytes();
+            DWORD elementSize = pFD->GetSize();
+            for (DWORD offset = elementSize; offset < totalSize; offset += elementSize)
             {
-                _ASSERTE(pFD->GetOffset() == 0);
-                DWORD totalLayoutSize = pMT->GetNumInstanceFieldBytes() / TARGET_POINTER_SIZE;
-                DWORD elementLayoutSize = pFD->GetSize() / TARGET_POINTER_SIZE;
-                DWORD gcPointersInElement = result;
-                for (DWORD offset = elementLayoutSize; offset < totalLayoutSize; offset += elementLayoutSize)
+                // Other fields may already have marked GC slots in any of the elements.
+                if (gcType == TYPE_GC_OTHER)
                 {
-                    memcpy(gcPtrs + offset, gcPtrs, elementLayoutSize);
-                    result += gcPointersInElement;
+                    result += ComputeGCLayout(pFieldMT, gcPtrs + offset / TARGET_POINTER_SIZE);
+                }
+                else
+                {
+                    result += MarkGCField(gcPtrs + offset / TARGET_POINTER_SIZE, gcType);
                 }
             }
 
@@ -6306,9 +6339,19 @@ bool CEEInfo::canValueClassInstancePointerEscape(CORINFO_METHOD_HANDLE ftn)
 
     // ECMA augment III.1.7.7 allows making this escaping assumption based on
     // RefSafetyRules and UnscopedRef attributes.
-    if (pMD->GetModule()->OptsIntoRefSafetyRulesV11())
+    Module* pModule = pMD->GetModule();
+    if (pModule->OptsIntoRefSafetyRulesV11())
     {
-        result = (pMD->GetCustomAttribute(WellKnownAttribute::UnscopedRef, NULL, NULL) == S_OK);
+        mdMethodDef md = pMD->GetMemberDef();
+        result = (pModule->GetCustomAttribute(md, WellKnownAttribute::UnscopedRef, NULL, NULL) == S_OK);
+
+        // C# emits [UnscopedRef] for properties on the property rather than on its accessors.
+        mdProperty pd;
+        if (!result && IsMdSpecialName(pMD->GetAttrs()) &&
+            (pModule->GetMDImport()->GetPropertyInfoForMethodDef(md, &pd, NULL, NULL) == S_OK))
+        {
+            result = (pModule->GetCustomAttribute(pd, WellKnownAttribute::UnscopedRef, NULL, NULL) == S_OK);
+        }
     }
 
     EE_TO_JIT_TRANSITION();
@@ -10839,7 +10882,7 @@ static CORJIT_FLAGS GetCompileFlags(PrepareCodeConfig* prepareConfig, MethodDesc
         else
         {
             if (!flags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_TIER0))
-                flags.Set(CORJIT_FLAGS::CORJIT_FLAG_BBOPT);
+                flags.Set(CORJIT_FLAGS::CORJIT_FLAG_PGO_OPT);
         }
 
         if (optType == OPT_SIZE)
@@ -10870,11 +10913,11 @@ static CORJIT_FLAGS GetCompileFlags(PrepareCodeConfig* prepareConfig, MethodDesc
 
     if (CLRConfig::GetConfigValue(CLRConfig::INTERNAL_ReadPGOData) > 0)
     {
-        flags.Set(CORJIT_FLAGS::CORJIT_FLAG_BBOPT);
+        flags.Set(CORJIT_FLAGS::CORJIT_FLAG_PGO_OPT);
     }
     else if (g_pConfig->TieredPGO() && flags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_TIER1))
     {
-        flags.Set(CORJIT_FLAGS::CORJIT_FLAG_BBOPT);
+        flags.Set(CORJIT_FLAGS::CORJIT_FLAG_PGO_OPT);
     }
 
 #endif
@@ -11710,7 +11753,11 @@ void CEECodeGenInfo::CompressDebugInfo(PCODE nativeEntry, NativeCodeVersion nati
             &m_dbgAsyncInfo, m_dbgAsyncSuspensionPoints, m_dbgAsyncContinuationVars, m_numAsyncContinuationVars,
             m_pMethodBeingCompiled->GetLoaderAllocator()->GetLowFrequencyHeap());
 
+#ifdef FEATURE_INTERPRETER_DIRECT_CALLS
+        static_cast<CInterpreterJitInfo*>(this)->SetDebugInfo(pDebugInfo);
+#else
         SetDebugInfo(pDebugInfo);
+#endif
     }
     EX_CATCH
     {
@@ -12199,18 +12246,23 @@ void CEEJitInfo::recordRelocation(void *       location,
             // Target is out of 32-bit range
             // If we're fixing up a jump, try jumping through a stub
             PCODE jumpStubAddr = (PCODE)NULL;
-            if ((fRelocType == CorInfoReloc::RISCV64_CALL_PLT) && !m_fJumpStubOverflow)
+            if (fRelocType == CorInfoReloc::RISCV64_CALL_PLT)
             {
-                BYTE* loAddr = (BYTE*)location - (1ll << 31) - (1ll << 11);
-                BYTE* hiAddr = (BYTE*)location + (1ll << 31) - (1ll << 11) - 1;
+                // Once an overflow has been recorded the code is thrown away and recompiled, so do not allocate
+                // more jump stubs; keep counting them so that the retry reserves enough space.
+                if (!m_fJumpStubOverflow)
+                {
+                    BYTE* loAddr = (BYTE*)location - (1ll << 31) - (1ll << 11);
+                    BYTE* hiAddr = (BYTE*)location + (1ll << 31) - (1ll << 11) - 1;
 
-                // Check for the wrap around cases
-                if (loAddr > location)
-                    loAddr = (BYTE*)UINT64_MIN; // overflow
-                if (hiAddr < location)
-                    hiAddr = (BYTE*)UINT64_MAX; // overflow
+                    // Check for the wrap around cases
+                    if (loAddr > location)
+                        loAddr = (BYTE*)UINT64_MIN; // overflow
+                    if (hiAddr < location)
+                        hiAddr = (BYTE*)UINT64_MAX; // overflow
 
-                PCODE jumpStubAddr = ExecutionManager::jumpStub(m_pMethodBeingCompiled, (PCODE)target, loAddr, hiAddr, nullptr);
+                    jumpStubAddr = ExecutionManager::jumpStub(m_pMethodBeingCompiled, (PCODE)target, loAddr, hiAddr, nullptr);
+                }
 
                 // Keep track of conservative estimate of how much memory may be needed by jump stubs. We will use it
                 // to reserve extra memory on retry to increase chances that the retry succeeds.
@@ -12555,7 +12607,8 @@ bool CEEInfo::getObjectContent(CORINFO_OBJECT_HANDLE handle, uint8_t* buffer, in
     _ASSERTE(objRef != NULL);
 
     // TODO: support types containing GC pointers
-    if (bufferSize + valueOffset <= (int)objRef->GetSize())
+    size_t objSize = objRef->GetSize();
+    if ((size_t)bufferSize <= objSize && (size_t)valueOffset <= objSize - (size_t)bufferSize)
     {
         Object* obj = OBJECTREFToObject(objRef);
         PTR_MethodTable type = obj->GetMethodTable();
@@ -13061,7 +13114,7 @@ void CEECodeGenInfo::getEHinfo(
 }
 
 static CorJitResult invokeCompileMethod(EECodeGenManager *jitMgr,
-                                       CEECodeGenInfo *comp,
+                                       RuntimeCodeGenInfo *comp,
                                        BYTE **nativeEntry,
                                        uint32_t *nativeSizeOfCode,
                                        NativeCodeVersion nativeCodeVersion)
@@ -13269,7 +13322,7 @@ void ThrowExceptionForJit(HRESULT res)
 
 static TADDR UnsafeJitFunctionWorker(
     EECodeGenManager *pJitMgr,
-    CEECodeGenInfo *pJitInfo,
+    RuntimeCodeGenInfo *pJitInfo,
     NativeCodeVersion nativeCodeVersion,
     _Out_ ULONG* pSizeOfCode)
 {
@@ -13597,6 +13650,12 @@ PCODE UnsafeJitFunction(PrepareCodeConfig* config,
         if (ret)
         {
             sizeOfILCode = interpreterJitInfo.getMethodInfoInternal()->ILCodeSize;
+
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+            // Passing auxiliary state through the JIT-EE interface would allow direct
+            // emission. Backpatch before publication to avoid extending that interface.
+            reinterpret_cast<InterpByteCodeStart*>(ret)->InitializeAuxiliaryEntry(config->GetAuxiliaryActivationFlag());
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
 #ifdef FEATURE_PORTABLE_ENTRYPOINTS
             PCODE portableEntryPoint = ftn->GetPortableEntryPoint();
@@ -14429,13 +14488,13 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
             ReadyToRunInfo * pR2RInfo = currentModule->GetReadyToRunInfo();
 
             DWORD stubRVA = GET_UNALIGNED_VAL32(pBlob);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             // Wasm code is a function-table index, not imageBase+RVA; resolve like a method entry point.
             //
             PCODE stubEntryPoint = pR2RInfo->GetMinFunctionTableIndex() + stubRVA;
 #else
             PCODE stubEntryPoint = dac_cast<TADDR>(pR2RInfo->GetImage()->GetBase()) + stubRVA;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
             pR2RInfo->RegisterResumptionStub(stubEntryPoint);
 
@@ -14455,12 +14514,12 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
             DWORD locationRVA = GET_UNALIGNED_VAL32(pBlob);
             pBlob += sizeof(DWORD);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             // Wasm code is a function-table index, not imageBase+RVA; but what we actually need is the virtual ip
             PCODE targetEntryPoint = pR2RInfo->R2RRelativeFunctionIndexToVirtualIP(targetRVA);
 #else
             PCODE targetEntryPoint = dac_cast<TADDR>(pR2RInfo->GetImage()->GetBase()) + targetRVA;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
             // The target entry point must already have been registered (e.g. by the
             // READYTORUN_FIXUP_ResumptionStubEntryPoint fixup, which is ordered before this one).
@@ -14703,7 +14762,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
                 DWORD instructionSetEncoded = CorSigUncompressData(pBlob);
                 bool mustInstructionSetBeSupported = !!(instructionSetEncoded & 1);
                 ReadyToRunInstructionSet instructionSet = (ReadyToRunInstructionSet)(instructionSetEncoded >> 1);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
                 // Other images must match the instruction sets CoreLib was compiled for.
                 if (mustInstructionSetBeSupported && currentModule->IsSystem())
                 {
@@ -14711,7 +14770,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
                     corjitFlags = ExecutionManager::GetEEJitManager()->GetCPUCompileFlags();
                     continue;
                 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
                 if (IsInstructionSetSupported(corjitFlags, instructionSet) != mustInstructionSetBeSupported)
                 {
                     return FALSE;
@@ -15051,7 +15110,7 @@ CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(void** entryPoint)
 
     if (msig.HasGenericContextArg())
     {
-        pCode->EmitLDC(0);
+        pCode->EmitLDC_I(0);
         pCode->EmitCALL(METHOD__RUNTIME_HELPERS__SET_NEXT_CALL_GENERIC_CONTEXT, 1, 0);
     }
 
@@ -15064,8 +15123,7 @@ CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(void** entryPoint)
     {
         if (md->GetMethodTable()->IsValueType())
         {
-            pCode->EmitLDC(0);
-            pCode->EmitCONV_U();
+            pCode->EmitLDC_I(0);
         }
         else
         {
@@ -15082,8 +15140,7 @@ CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(void** entryPoint)
         TypeHandle tyHnd = msig.GetLastTypeHandleThrowing();
         if (tyHnd.IsByRef())
         {
-            pCode->EmitLDC(0);
-            pCode->EmitCONV_U();
+            pCode->EmitLDC_I(0);
         }
         else
         {
@@ -15109,7 +15166,7 @@ CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(void** entryPoint)
         // expects and then delegating back into the OSR version (knowing to do
         // so through information stored in the continuation).
         _ASSERTE(m_pPatchpointInfoFromRuntime != NULL);
-        pCode->EmitLDC((DWORD_PTR)m_pPatchpointInfoFromRuntime->GetTier0EntryPoint());
+        pCode->EmitLDC_I((DWORD_PTR)m_pPatchpointInfoFromRuntime->GetTier0EntryPoint());
 #else // !FEATURE_ON_STACK_REPLACEMENT
         _ASSERTE(!"Unexpected optimization tier with OSR disabled");
 #endif // FEATURE_ON_STACK_REPLACEMENT
@@ -15121,7 +15178,7 @@ CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(void** entryPoint)
             m_finalCodeAddressSlot = (PCODE*)amTracker.Track(m_pMethodBeingCompiled->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(sizeof(PCODE))));
         }
 
-        pCode->EmitLDC((DWORD_PTR)m_finalCodeAddressSlot);
+        pCode->EmitLDC_I((DWORD_PTR)m_finalCodeAddressSlot);
         pCode->EmitLDIND_I();
     }
 
@@ -15489,7 +15546,7 @@ uint32_t CEEInfo::getExpectedTargetArchitecture()
     return CORINFO_ARCH_LOONGARCH64;
 #elif defined(TARGET_RISCV64)
     return CORINFO_ARCH_RISCV64;
-#elif defined(TARGET_WASM32)
+#elif defined(TARGET_WASM)
     return CORINFO_ARCH_WASM32;
 #else
     PORTABILITY_ASSERT("NYI: CEEInfo::getExpectedTargetArchitecture");
