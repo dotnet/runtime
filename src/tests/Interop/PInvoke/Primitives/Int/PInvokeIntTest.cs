@@ -9,28 +9,28 @@ using TestLibrary;
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
 public class ClientPInvokeIntNativeTest
 {
-    [DllImport("PInvokeIntNative")]
+    [DllImport("PInvokeIntNative", EntryPoint = "PInvokeIntNative_" + nameof(Marshal_In))]
     private static extern int Marshal_In([In]int intValue);
 
-    [DllImport("PInvokeIntNative")]
+    [DllImport("PInvokeIntNative", EntryPoint = "PInvokeIntNative_" + nameof(Marshal_InOut))]
     private static extern int Marshal_InOut([In, Out]int intValue);
 
-    [DllImport("PInvokeIntNative")]
+    [DllImport("PInvokeIntNative", EntryPoint = "PInvokeIntNative_" + nameof(Marshal_Out))]
     private static extern int Marshal_Out([Out]int intValue);
 
-    [DllImport("PInvokeIntNative")]
+    [DllImport("PInvokeIntNative", EntryPoint = "PInvokeIntNative_" + nameof(MarshalPointer_In))]
     private static extern int MarshalPointer_In([In]ref int pintValue);
 
-    [DllImport("PInvokeIntNative")]
+    [DllImport("PInvokeIntNative", EntryPoint = "PInvokeIntNative_" + nameof(MarshalPointer_InOut))]
     private static extern int MarshalPointer_InOut(ref int pintValue);
 
-    [DllImport("PInvokeIntNative")]
+    [DllImport("PInvokeIntNative", EntryPoint = "PInvokeIntNative_" + nameof(MarshalPointer_Out))]
     private static extern int MarshalPointer_Out(out int pintValue);
 
-    [DllImport("PInvokeIntNative")]
+    [DllImport("PInvokeIntNative", EntryPoint = "PInvokeIntNative_" + nameof(Marshal_InMany))]
     private static extern int Marshal_InMany([In]short i1, [In]short i2, [In]short i3, [In]short i4, [In]short i5, [In]short i6, [In]short i7, [In]short i8, [In]short i9, [In]short i10, [In]short i11, [In]byte i12, [In]byte i13, [In]int i14, [In]short i15);
 
-    [DllImport("PInvokeIntNative")]
+    [DllImport("PInvokeIntNative", EntryPoint = "PInvokeIntNative_" + nameof(Marshal_InMany_InOutPointer))]
     private static extern int Marshal_InMany_InOutPointer([In]short i1, [In]short i2, [In]short i3, [In]short i4, [In]short i5, [In]short i6, [In]short i7, [In]short i8, [In]short i9, [In]short i10, [In]short i11, [In]byte i12, [In]byte i13, [In]int i14, [In]short i15, ref int pintValue);
 
 
