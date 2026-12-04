@@ -12,6 +12,8 @@
 
 #if defined(TARGET_ANDROID)
 #define PORTABLE_RID_OS "linux-bionic"
+#elif defined(TARGET_OPENHARMONY)
+#define PORTABLE_RID_OS "openharmony"
 #elif defined(TARGET_LINUX_MUSL)
 #define PORTABLE_RID_OS "linux-musl"
 #elif defined(TARGET_LINUX)
@@ -50,7 +52,7 @@
 #define PORTABLE_RID_ARCH "riscv64"
 #elif defined(TARGET_S390X)
 #define PORTABLE_RID_ARCH "s390x"
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 #define PORTABLE_RID_ARCH "wasm"
 #elif defined(TARGET_X86)
 #define PORTABLE_RID_ARCH "x86"

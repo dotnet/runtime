@@ -105,5 +105,8 @@ namespace Internal.ReadyToRunConstants
         PackedSimd = 92,
         Cssc = 93,
         Zicond = 94,
+        Fp16 = 95,
+        SvePmull128 = 96,
+        RelaxedSimd = 97,
     }
 }

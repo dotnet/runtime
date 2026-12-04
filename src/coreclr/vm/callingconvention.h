@@ -115,7 +115,7 @@ struct ArgLocDesc
     }
 };
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #define TARGET_REGISTER_SIZE INTERP_STACK_SLOT_SIZE
 #else
 #define TARGET_REGISTER_SIZE TARGET_POINTER_SIZE
@@ -202,7 +202,7 @@ struct TransitionBlock
     };
     TADDR padding; // Keep size of TransitionBlock as multiple of 16-byte. Simplifies code in PROLOG_WITH_TRANSITION_BLOCK
     ArgumentRegisters       m_argumentRegisters;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // No transition block on WASM yet
     union {
         CalleeSavedRegisters m_calleeSavedRegisters;
@@ -261,7 +261,7 @@ struct TransitionBlock
         // on wasm we don't have registers, so instead we put the arguments
         // which would be in registers on other architectures
         // on the stack right after the transition block
-#if (defined(TARGET_AMD64) && !defined(UNIX_AMD64_ABI)) || defined(TARGET_WASM)
+#if (defined(TARGET_AMD64) && !defined(UNIX_AMD64_ABI)) || defined(TARGET_WASMARCH)
         offs = sizeof(TransitionBlock);
 #else
         offs = offsetof(TransitionBlock, m_argumentRegisters);
@@ -317,7 +317,7 @@ struct TransitionBlock
         return (offset - TransitionBlock::GetOffsetOfArgs());
     }
 
-#ifdef CALLDESCR_FPARGREGS
+#ifdef HAS_FLOAT_ARGUMENT_REGISTERS
     static BOOL IsFloatArgumentRegisterOffset(int offset)
     {
         LIMITED_METHOD_CONTRACT;
@@ -328,32 +328,12 @@ struct TransitionBlock
 #endif
     }
 
-    // Check if an argument has floating point register, that means that it is
-    // either a floating point argument or a struct passed in registers that
-    // has a floating point member.
-    static BOOL HasFloatRegister(int offset, ArgLocDesc* argLocDescForStructInRegs)
-    {
-        LIMITED_METHOD_CONTRACT;
-    #if defined(UNIX_AMD64_ABI)
-        if (offset == TransitionBlock::StructInRegsOffset)
-        {
-            return argLocDescForStructInRegs->m_cFloatReg > 0;
-        }
-    #elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-        if (argLocDescForStructInRegs != NULL)
-        {
-            return argLocDescForStructInRegs->m_cFloatReg > 0;
-        }
-    #endif
-        return offset < 0;
-    }
-
     static int GetOffsetOfFloatArgumentRegisters()
     {
         LIMITED_METHOD_CONTRACT;
         return -GetNegSpaceSize();
     }
-#endif // CALLDESCR_FPARGREGS
+#endif // HAS_FLOAT_ARGUMENT_REGISTERS
 
     static int GetOffsetOfCalleeSavedRegisters()
     {
@@ -365,7 +345,7 @@ struct TransitionBlock
     {
         LIMITED_METHOD_CONTRACT;
         int negSpaceSize = 0;
-#ifdef CALLDESCR_FPARGREGS
+#ifdef HAS_FLOAT_ARGUMENT_REGISTERS
         negSpaceSize += sizeof(FloatArgumentRegisters);
 #endif
 #ifdef TARGET_ARM
@@ -714,7 +694,7 @@ public:
     void GetAsyncContinuationLoc(ArgLocDesc * pLoc) { WRAPPER_NO_CONTRACT; GetSimpleLoc(GetAsyncContinuationArgOffset(), pLoc); }
     void GetVASigCookieLoc(ArgLocDesc * pLoc) { WRAPPER_NO_CONTRACT; GetSimpleLoc(GetVASigCookieOffset(), pLoc); }
 
-#ifndef CALLDESCR_RETBUFFARGREG
+#ifndef HAS_RETBUFF_ARGUMENT_REGISTER
     void GetRetBuffArgLoc(ArgLocDesc * pLoc) { WRAPPER_NO_CONTRACT; GetSimpleLoc(GetRetBuffArgOffset(), pLoc); }
 #endif
 
@@ -960,6 +940,14 @@ public:
             // At least one used integer register passed.
             pLoc->m_idxGenReg = TransitionBlock::GetArgumentIndexFromOffset(argOffset);
             pLoc->m_cGenReg = cSlots;
+
+            if (pLoc->m_idxGenReg + cSlots > NUM_ARGUMENT_REGISTERS)
+            {
+                // Split argument, the head is passed in the last register and the tail in the first stack slot
+                pLoc->m_cGenReg = NUM_ARGUMENT_REGISTERS - pLoc->m_idxGenReg;
+                pLoc->m_byteStackIndex = 0;
+                pLoc->m_byteStackSize = (cSlots - pLoc->m_cGenReg) << 3;
+            }
         }
         else
         {
@@ -972,14 +960,14 @@ public:
 
 #endif // TARGET_LOONGARCH64 || TARGET_RISCV64
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 
     // Get layout information for the argument that the ArgIterator is currently visiting.
     void GetArgLoc(int argOffset, ArgLocDesc *pLoc)
     {
         _ASSERTE(!"GetArgLoc not implemented for WASM");
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 protected:
     DWORD               m_dwFlags;              // Cached flags
@@ -1054,8 +1042,6 @@ protected:
         ASYNC_CONTINUATION_REGISTER_EDX   = 0x00C0,
 #endif
 
-        METHOD_INVOKE_NEEDS_ACTIVATION    = 0x0100,   // Flag used by ArgIteratorForMethodInvoke
-
         RETURN_FP_SIZE_SHIFT              = 10,       // The rest of the flags is cached value of GetFPReturnSize
     };
 
@@ -1066,7 +1052,7 @@ protected:
     {
         WRAPPER_NO_CONTRACT;
 
-#ifdef CALLDESCR_RETBUFFARGREG
+#ifdef HAS_RETBUFF_ARGUMENT_REGISTER
         // Codepaths where this could happen have been removed. If this occurs, something
         // has been missed and this needs another look.
         _ASSERTE(offset != TransitionBlock::GetOffsetOfRetBuffArgReg());
@@ -1166,7 +1152,6 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetParamTypeArgOffset()
         INSTANCE_CHECK;
         if (FORBIDGC_LOADER_USE_ENABLED()) NOTHROW; else THROWS;
         if (FORBIDGC_LOADER_USE_ENABLED()) GC_NOTRIGGER; else GC_TRIGGERS;
-        if (FORBIDGC_LOADER_USE_ENABLED()) FORBID_FAULT; else { INJECT_FAULT(COMPlusThrowOM()); }
         MODE_ANY;
     }
     CONTRACTL_END
@@ -1216,7 +1201,6 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetAsyncContinuationArgOffset()
         INSTANCE_CHECK;
         if (FORBIDGC_LOADER_USE_ENABLED()) NOTHROW; else THROWS;
         if (FORBIDGC_LOADER_USE_ENABLED()) GC_NOTRIGGER; else GC_TRIGGERS;
-        if (FORBIDGC_LOADER_USE_ENABLED()) FORBID_FAULT; else { INJECT_FAULT(COMPlusThrowOM()); }
         MODE_ANY;
     }
     CONTRACTL_END
@@ -1340,7 +1324,7 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
         m_idxGenReg = numRegistersUsed;
         m_ofsStack = 0;
         m_idxFPReg = 0;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         // we put everything on the stack, we don't have registers
         // so we put the this and retbuf arguments first, based on the numRegistersUsed count calculated above
         m_ofsStack = numRegistersUsed * INTERP_STACK_SLOT_SIZE;
@@ -1684,7 +1668,7 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
     {
         // Handle HFAs: packed structures of 1-4 floats, doubles, or short vectors
         // that are passed in FP argument registers if possible.
-        if (thValueType.IsHFA())
+        if (thValueType.IsHFA() && !this->IsVarArg())
         {
             CorInfoHFAElemType type = thValueType.GetHFAType();
 
@@ -1703,8 +1687,7 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
         }
         else
         {
-            // Composite greater than 16bytes should be passed by reference
-            if (argSize > ENREGISTERED_PARAMTYPE_MAXSIZE)
+            if (IsArgPassedByRef())
             {
                 argSize = sizeof(TADDR);
             }
@@ -1920,7 +1903,7 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
     m_ofsStack += ALIGN_UP(cbArg, TARGET_POINTER_SIZE);
 
     return argOfs;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 
     unsigned align;
     if (argType == ELEMENT_TYPE_VALUETYPE)
@@ -1956,7 +1939,6 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ComputeReturnFlags()
         INSTANCE_CHECK;
         if (FORBIDGC_LOADER_USE_ENABLED()) NOTHROW; else THROWS;
         if (FORBIDGC_LOADER_USE_ENABLED()) GC_NOTRIGGER; else GC_TRIGGERS;
-        if (FORBIDGC_LOADER_USE_ENABLED()) FORBID_FAULT; else { INJECT_FAULT(COMPlusThrowOM()); }
         MODE_ANY;
     }
     CONTRACTL_END
@@ -2059,13 +2041,17 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ComputeReturnFlags()
 #if defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
             if  (size <= ENREGISTERED_RETURNTYPE_INTEGER_MAXSIZE)
             {
-                assert(!thValueType.IsTypeDesc());
                 FpStructInRegistersInfo info = MethodTable::GetFpStructInRegistersInfo(thValueType);
                 flags |= info.flags << RETURN_FP_SIZE_SHIFT;
                 m_returnedFpFieldOffsets[0] = info.offset1st;
                 m_returnedFpFieldOffsets[1] = info.offset2nd;
                 break;
             }
+#elif defined(TARGET_ARM64)
+            // On ARM64, the return value follows the same rules as arguments, when deciding
+            // whether to pass by reference (therefore through the return buffer).
+            if  (!IsArgPassedByRef(thValueType))
+                break;
 #else
             if  (size <= ENREGISTERED_RETURNTYPE_INTEGER_MAXSIZE)
                 break;
@@ -2082,7 +2068,7 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ComputeReturnFlags()
         break;
     }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // WebAssembly ArgIterator follows the Interpreter calling convention which does not use a return buffer arg in the normal argument stream
     flags &= ~RETURN_HAS_RET_BUFFER;
 #endif
@@ -2098,7 +2084,6 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ForceSigWalk()
         INSTANCE_CHECK;
         if (FORBIDGC_LOADER_USE_ENABLED()) NOTHROW; else THROWS;
         if (FORBIDGC_LOADER_USE_ENABLED()) GC_NOTRIGGER; else GC_TRIGGERS;
-        if (FORBIDGC_LOADER_USE_ENABLED()) FORBID_FAULT; else { INJECT_FAULT(COMPlusThrowOM()); }
         MODE_ANY;
     }
     CONTRACTL_END
@@ -2243,14 +2228,14 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ForceSigWalk()
     // Clear the iterator started flag
     m_dwFlags &= ~ITERATION_STARTED;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     if (this->NumFixedArgs() == 0)
     {
         // We have zero arguments, but we still need to reserve space for hidden arguments which are in registers on other architectures
         // in non-zero argument cases, the offset is already included in first argument offset.
         maxOffset += m_ofsStack;
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     int nSizeOfArgStack = maxOffset - TransitionBlock::GetOffsetOfArgs();
 
@@ -2440,17 +2425,6 @@ inline BOOL HasRetBuffArg(MetaSig * pSig)
     ArgIterator argit(pSig);
     return argit.HasRetBuffArg();
 }
-
-#ifdef UNIX_X86_ABI
-// For UNIX_X86_ABI and unmanaged function, we always need RetBuf if the return type is VALUETYPE
-inline BOOL HasRetBuffArgUnmanagedFixup(MetaSig * pSig)
-{
-    WRAPPER_NO_CONTRACT;
-    // We cannot just pSig->GetReturnType() here since it will return ELEMENT_TYPE_VALUETYPE for enums
-    CorElementType type = pSig->GetRetTypeHandleThrowing().GetInternalCorElementType();
-    return type == ELEMENT_TYPE_VALUETYPE;
-}
-#endif
 
 inline BOOL IsRetBuffPassedAsFirstArg()
 {

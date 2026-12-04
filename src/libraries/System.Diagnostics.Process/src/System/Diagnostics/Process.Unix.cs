@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
@@ -61,15 +62,26 @@ namespace System.Diagnostics
 
             EnsureState(State.HaveId);
 
+            SignalCore(PosixSignal.SIGKILL);
+        }
+
+        private bool SignalCore(PosixSignal signal)
+        {
             // Check if we know the process has exited. This avoids us targeting another
             // process that has a recycled PID. This only checks our internal state, the Kill call below
             // actively checks if the process is still alive.
             if (GetHasExited(refresh: false))
             {
-                return;
+                return false;
             }
 
-            int killResult = Interop.Sys.Kill(_processId, Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGKILL));
+            int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
+            if (signalNumber == 0)
+            {
+                throw new PlatformNotSupportedException();
+            }
+
+            int killResult = Interop.Sys.Kill(_processId, signalNumber);
             if (killResult != 0)
             {
                 Interop.Error error = Interop.Sys.GetLastError();
@@ -77,11 +89,13 @@ namespace System.Diagnostics
                 // Don't throw if the process has exited.
                 if (error == Interop.Error.ESRCH)
                 {
-                    return;
+                    return false;
                 }
 
                 throw new Win32Exception(); // same exception as on Windows
             }
+
+            return true;
         }
 
         private bool GetHasExited(bool refresh)
@@ -112,8 +126,16 @@ namespace System.Diagnostics
             finally
             {
                 // Kill all stopped processes even if StopTree threw partway through.
-                foreach (Process process in stoppedProcesses)
+                // stoppedProcesses is in depth-first pre-order, so walking it backwards kills
+                // descendants before their ancestors. Killing a parent first would reparent its
+                // still-stopped children. When a reparented process exits, macOS can orphan the
+                // process group without correctly accounting for the reparenting. If the group
+                // still has stopped members, the kernel then sends SIGHUP and SIGCONT to every
+                // process in it, including unrelated processes that share the group (such as the
+                // caller and its ancestors).
+                for (int i = stoppedProcesses.Count - 1; i >= 0; i--)
                 {
+                    Process process = stoppedProcesses[i];
                     int killResult = Interop.Sys.Kill(process._processId, Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGKILL));
                     if (killResult != 0)
                     {
@@ -271,6 +293,17 @@ namespace System.Diagnostics
             {
                 _exitCode = exitStatus.ExitCode;
             }
+        }
+
+        private bool TryGetExitStatus([NotNullWhen(true)] out ProcessExitStatus? exitStatus)
+        {
+            if (GetWaitState().GetExited(out exitStatus, refresh: false) && exitStatus is not null)
+            {
+                return true;
+            }
+
+            exitStatus = null;
+            return false;
         }
 
         /// <summary>Gets the time that the associated process exited.</summary>

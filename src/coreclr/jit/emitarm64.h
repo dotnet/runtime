@@ -808,22 +808,6 @@ static bool isValidUimm_MultipleOf(ssize_t value)
     return isValidUimm<bits>(value / mod) && (value % mod == 0);
 }
 
-// Returns true if 'value' is a legal signed immediate with 'bits' number of bits.
-template <const size_t bits>
-static bool isValidSimm(ssize_t value)
-{
-    constexpr ssize_t max = 1 << (bits - 1);
-    return (-max <= value) && (value < max);
-}
-
-// Returns true if 'value' is a legal signed multiple of 'mod' immediate with 'bits' number of bits.
-template <const size_t bits, const ssize_t mod>
-static bool isValidSimm_MultipleOf(ssize_t value)
-{
-    static_assert(mod != 0);
-    return isValidSimm<bits>(value / mod) && (value % mod == 0);
-}
-
 // Returns true if 'imm' is a valid broadcast immediate for some SVE DUP variants
 static bool isValidBroadcastImm(ssize_t imm, emitAttr laneSize)
 {
@@ -1086,6 +1070,32 @@ static bool canEncodeByteShiftedImm(INT64 imm, emitAttr size, bool allow_MSL, em
 // true if 'immDbl' can be encoded using a 'float immediate', also returns the encoding if wbFPI is non-null
 static bool canEncodeFloatImm8(double immDbl, emitter::floatImm8* wbFPI = nullptr);
 
+// Returns true if 'value' is a legal signed immediate with 'bits' number of bits.
+template <const size_t bits>
+static bool isValidSimm(ssize_t value)
+{
+    constexpr size_t ssize_t_bits = sizeof(ssize_t) * BITS_PER_BYTE;
+    static_assert(bits > 0);
+    static_assert(bits <= ssize_t_bits);
+    if constexpr (bits == ssize_t_bits)
+    {
+        return true;
+    }
+    else
+    {
+        constexpr size_t max = size_t{1} << (bits - 1);
+        return (-static_cast<ssize_t>(max) <= value) && (value < static_cast<ssize_t>(max));
+    }
+}
+
+// Returns true if 'value' is a legal signed multiple of 'mod' immediate with 'bits' number of bits.
+template <const size_t bits, const ssize_t mod>
+static bool isValidSimm_MultipleOf(ssize_t value)
+{
+    static_assert(mod != 0);
+    return isValidSimm<bits>(value / mod) && (value % mod == 0);
+}
+
 // Returns the number of bits used by the given 'size'.
 inline static unsigned getBitWidth(emitAttr size)
 {
@@ -1113,7 +1123,7 @@ inline static bool isValidGeneralDatasize(emitAttr size)
 
 inline static bool isValidScalarDatasize(emitAttr size)
 {
-    return (size == EA_8BYTE) || (size == EA_4BYTE);
+    return (size == EA_8BYTE) || (size == EA_4BYTE) || (size == EA_2BYTE);
 }
 
 inline static bool isValidScalableDatasize(emitAttr size)
@@ -1331,12 +1341,12 @@ inline static bool insOptsConvertFloatToFloat(insOpts opt)
 
 inline static bool insOptsConvertFloatToInt(insOpts opt)
 {
-    return ((opt >= INS_OPTS_S_TO_4BYTE) && (opt <= INS_OPTS_D_TO_8BYTE));
+    return ((opt >= INS_OPTS_S_TO_4BYTE) && (opt <= INS_OPTS_H_TO_8BYTE));
 }
 
 inline static bool insOptsConvertIntToFloat(insOpts opt)
 {
-    return ((opt >= INS_OPTS_4BYTE_TO_S) && (opt <= INS_OPTS_8BYTE_TO_D));
+    return ((opt >= INS_OPTS_4BYTE_TO_S) && (opt <= INS_OPTS_8BYTE_TO_H));
 }
 
 inline static bool insOptsScalable(insOpts opt)
@@ -1518,8 +1528,9 @@ void emitIns_R_R(instruction     ins,
                  emitAttr        attr,
                  regNumber       reg1,
                  regNumber       reg2,
-                 insOpts         opt  = INS_OPTS_NONE,
-                 insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
+                 insOpts         opt         = INS_OPTS_NONE,
+                 insScalableOpts sopt        = INS_SCALABLE_OPTS_NONE,
+                 bool            canPeephole = true);
 
 void emitInsSve_R_R(instruction     ins,
                     emitAttr        attr,
@@ -1549,8 +1560,9 @@ void emitIns_R_R_I(instruction     ins,
                    regNumber       reg1,
                    regNumber       reg2,
                    ssize_t         imm,
-                   insOpts         opt  = INS_OPTS_NONE,
-                   insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
+                   insOpts         opt         = INS_OPTS_NONE,
+                   insScalableOpts sopt        = INS_SCALABLE_OPTS_NONE,
+                   bool            canPeephole = true);
 
 void emitInsSve_R_R_I(instruction     ins,
                       emitAttr        attr,
@@ -1764,7 +1776,7 @@ void emitIns_C(instruction ins, emitAttr attr, CORINFO_FIELD_HANDLE fdlHnd, int 
 
 void emitIns_S(instruction ins, emitAttr attr, int varx, int offs);
 
-void emitIns_S_R(instruction ins, emitAttr attr, regNumber ireg, int varx, int offs);
+void emitIns_S_R(instruction ins, emitAttr attr, regNumber ireg, int varx, int offs, bool canPeephole = true);
 
 void emitIns_S_S_R_R(
     instruction ins, emitAttr attr, emitAttr attr2, regNumber ireg, regNumber ireg2, int varx, int offs);
@@ -1782,7 +1794,7 @@ void emitIns_R_R_R_I_LdStPair(instruction ins,
                               int         offs2 = -1 DEBUG_ARG(unsigned var1RefsOffs = BAD_IL_OFFSET)
                                               DEBUG_ARG(unsigned var2RefsOffs = BAD_IL_OFFSET));
 
-void emitIns_R_S(instruction ins, emitAttr attr, regNumber ireg, int varx, int offs);
+void emitIns_R_S(instruction ins, emitAttr attr, regNumber ireg, int varx, int offs, bool canPeephole = true);
 
 void emitIns_R_R_S_S(
     instruction ins, emitAttr attr, emitAttr attr2, regNumber ireg, regNumber ireg2, int varx, int offs);

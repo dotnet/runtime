@@ -7,7 +7,10 @@ trigger: none
 pr:
   branches:
     include:
-    - main
+    - '*'
+    exclude:
+    - release/*
+    - internal/release/*
   paths:
     include:
     - eng/pipelines/performance/*
@@ -19,7 +22,7 @@ resources:
     - repository: performance
       type: github
       name: dotnet/performance
-      endpoint: public
+      endpoint: 'GitHub - dotnet + NuGet'
 
 variables:
   - template: /eng/pipelines/common/variables.yml
@@ -35,6 +38,7 @@ extends:
           runtimeRepoAlias: self
           performanceRepoAlias: performance
           runProfile: 'v8'
+          runMono: false
           jobParameters:
             onlySanityCheck: true
           #downloadSpecificBuild:

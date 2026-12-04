@@ -69,7 +69,7 @@ enum HWIntrinsicCategory : uint8_t
     // - have to be addressed specially
     HW_Category_Special
 };
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 enum HWIntrinsicCategory : uint8_t
 {
     // Operations which operate on one or more SIMD values
@@ -260,10 +260,12 @@ enum HWIntrinsicFlag : uint64_t
     // operations into mask operations when the intrinsic is operating on mask vectors (mainly bitwise operations).
     HW_Flag_HasAllMaskVariant = 0x4000000,
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // The intrinsic supports some sort of containment analysis
     HW_Flag_SupportsContainment   = 0x400,
     HW_Flag_ReturnsPerElementMask = 0x800,
+    // The intrinsic has a required immediate operand
+    HW_Flag_HasImmediateOperand = 0x1000,
 #else
 #error Unsupported platform
 #endif
@@ -559,13 +561,14 @@ struct HWIntrinsicInfo
 
     static const HWIntrinsicInfo& lookup(NamedIntrinsic id);
 
-    static NamedIntrinsic lookupId(Compiler*         comp,
-                                   CORINFO_SIG_INFO* sig,
-                                   const char*       className,
-                                   const char*       methodName,
-                                   const char*       innerEnclosingClassName,
-                                   const char*       outerEnclosingClassName,
-                                   bool              isXplatIntrinsic);
+    static NamedIntrinsic lookupId(CORINFO_SIG_INFO* sig, CORINFO_InstructionSet isa, const char* methodName);
+
+    static CORINFO_InstructionSet lookupVectorIsa(uint32_t size);
+
+    static NamedIntrinsic resolveId(Compiler*              comp,
+                                    NamedIntrinsic         id,
+                                    CORINFO_InstructionSet isa,
+                                    bool                   isXplatIntrinsic);
 
     static unsigned lookupSimdSize(Compiler* comp, NamedIntrinsic id, CORINFO_SIG_INFO* sig);
 
@@ -574,7 +577,7 @@ struct HWIntrinsicInfo
 #elif defined(TARGET_ARM64)
     static void lookupImmBounds(
         NamedIntrinsic intrinsic, int simdSize, var_types baseType, int immNumber, int* lowerBound, int* upperBound);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     static int lookupImmUpperBound(NamedIntrinsic intrinsic, unsigned int simdSize, var_types baseType);
 #else
 #error Unsupported platform
@@ -718,7 +721,7 @@ struct HWIntrinsicInfo
         HWIntrinsicFlag flags = lookupFlags(id);
 #if defined(TARGET_XARCH)
         return (flags & HW_Flag_MaybeCommutative) != 0;
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         return false;
 #else
 #error Unsupported platform
@@ -736,7 +739,7 @@ struct HWIntrinsicInfo
         HWIntrinsicFlag flags = lookupFlags(id);
 #if defined(TARGET_XARCH)
         return (flags & HW_Flag_NoContainment) == 0;
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         return (flags & HW_Flag_SupportsContainment) != 0;
 #else
 #error Unsupported platform
@@ -746,7 +749,7 @@ struct HWIntrinsicInfo
     static bool ReturnsPerElementMask(NamedIntrinsic id)
     {
         HWIntrinsicFlag flags = lookupFlags(id);
-#if defined(TARGET_XARCH) || defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_XARCH) || defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         return (flags & HW_Flag_ReturnsPerElementMask) != 0;
 #else
 #error Unsupported platform
@@ -856,7 +859,7 @@ struct HWIntrinsicInfo
         return (flags & HW_Flag_NoRMWSemantics) == 0;
 #elif defined(TARGET_ARM64)
         return (flags & HW_Flag_HasRMWSemantics) != 0;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         // WASM doesn't have Read/Modify/Write semantics
         return false;
 #else
@@ -1003,10 +1006,10 @@ struct HWIntrinsicInfo
 
     static bool HasImmediateOperand(NamedIntrinsic id)
     {
-#if defined(TARGET_ARM64)
+#if defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         const HWIntrinsicFlag flags = lookupFlags(id);
         return ((flags & HW_Flag_HasImmediateOperand) != 0);
-#elif defined(TARGET_XARCH) || defined(TARGET_WASM)
+#elif defined(TARGET_XARCH)
         return lookupCategory(id) == HW_Category_IMM;
 #else
         return false;
@@ -1182,6 +1185,20 @@ struct HWIntrinsicInfo
     }
 #endif // FEATURE_MASKED_HW_INTRINSICS
 
+    // IsSveConditionalSelect: Is this intrinsic a ConditionalSelect intrinsic?
+    //
+    // Arguments:
+    //     id       -- Intrinsic ID to test
+    //
+    // Return value:
+    //     Returns true if the ID is either of the vector or mask variant of
+    //     ConditionalSelect.
+    //
+    static bool IsSveConditionalSelect(NamedIntrinsic id)
+    {
+        return (id == NI_Sve_ConditionalSelect) || (id == NI_Sve_ConditionalSelect_Predicates);
+    }
+
 #endif // TARGET_ARM64
 
     static bool HasSpecialSideEffect(NamedIntrinsic id)
@@ -1291,7 +1308,7 @@ struct HWIntrinsicInfo
             }
         }
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     //------------------------------------------------------------------------------------------------
     // GetImmOpPositions: Get the positions of the immediate operands in the signature of an intrinsic
     // with an immediate.
@@ -1335,7 +1352,7 @@ struct HWIntrinsicInfo
             }
         }
     }
-#endif // TARGET_ARM64 || TARGET_WASM
+#endif // TARGET_ARM64 || TARGET_WASMARCH
 };
 
 #ifdef TARGET_ARM64
@@ -1441,7 +1458,7 @@ private:
         }
     }
 };
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 struct HWIntrinsic final
 {
     HWIntrinsic(const GenTreeHWIntrinsic* node)
@@ -1472,7 +1489,12 @@ struct HWIntrinsic final
 
     inline bool needsJumpTableFallback() const
     {
-        return !m_node->GetImmOp()->IsCnsIntOrI();
+        if (HWIntrinsicInfo::HasImmediateOperand(id))
+        {
+            return !m_node->GetImmOp()->IsCnsIntOrI();
+        }
+
+        return false;
     }
 
     uint8_t GetImmediateLaneOperand() const
@@ -1553,7 +1575,7 @@ private:
     }
 };
 
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #endif // FEATURE_HW_INTRINSICS
 

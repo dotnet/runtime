@@ -20,22 +20,39 @@ namespace Wasm.Build.Tests
 
         [Theory]
         [BuildAndRun(aot: false)]
+        [TestCategory("wasm-opt")]
         public Task ProjectWithNativeReference(Configuration config, bool aot) =>
             ProjectWithNativeReferenceCore(config, aot);
 
         [Theory]
-        [BuildAndRun(config: Configuration.Release, aot: true)]
-        [TestCategory("native-mono")]
-        public Task ProjectWithNativeReference_AOT(Configuration config, bool aot) =>
-            ProjectWithNativeReferenceCore(config, aot);
+        [InlineData(Configuration.Release)]
+        [TestCategory("native"), TestCategory("workload"), TestCategory("wasm-opt")]
+        public Task ProjectWithNativeReference_ReadyToRun(Configuration config) =>
+            ProjectWithNativeReferenceCore(config, aot: false, readyToRun: true);
 
-        private async Task ProjectWithNativeReferenceCore(Configuration config, bool aot)
+        private async Task ProjectWithNativeReferenceCore(Configuration config, bool aot, bool readyToRun = false)
         {
             string objectFilename = "native-lib.o";
             string extraItems = $"<NativeFileReference Include=\"{objectFilename}\" />";
             string extraProperties = "<WasmBuildNative>true</WasmBuildNative>";
+            if (readyToRun)
+                extraProperties += "<PublishReadyToRun>true</PublishReadyToRun><PublishReadyToRunComposite>false</PublishReadyToRunComposite>";
+            string insertAtEnd = readyToRun
+                ? """
+                    <Target Name="PrintReadyToRunPInvokeModules" AfterTargets="_WasmConfigureReadyToRunPInvokes">
+                      <Message Text="** ReadyToRunPInvokeModules: @(_WasmReadyToRunPInvokeModule)" Importance="High" />
+                    </Target>
+                    """
+                : string.Empty;
 
-            ProjectInfo info = CopyTestAsset(config, aot, TestAsset.WasmBasicTestApp, "AppUsingNativeLib-a", extraItems: extraItems, extraProperties: extraProperties);
+            ProjectInfo info = CopyTestAsset(
+                config,
+                aot,
+                TestAsset.WasmBasicTestApp,
+                "AppUsingNativeLib-a",
+                extraItems: extraItems,
+                extraProperties: extraProperties,
+                insertAtEnd: insertAtEnd);
             File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "native-libs", objectFilename), Path.Combine(_projectDir, objectFilename));
             Utils.DirectoryCopy(Path.Combine(BuildEnvironment.TestAssetsPath, "AppUsingNativeLib"), _projectDir, overwrite: true);
             DeleteFile(Path.Combine(_projectDir, "Common", "Program.cs"));
@@ -44,24 +61,41 @@ namespace Wasm.Build.Tests
             // calls getAssemblyExports) would fail at startup.
             ReplaceMainJsWithMinimalRunMain();
 
-            (string _, string buildOutput) = PublishProject(info, config, new PublishOptions(AOT: aot), isNativeBuild: true);
+            string extraArgs = readyToRun ? GetCrossgen2PathArgument(config) : string.Empty;
+            (string _, string buildOutput) = PublishProject(
+                info,
+                config,
+                new PublishOptions(AOT: aot, ExtraMSBuildArgs: extraArgs, AssertAppBundle: !readyToRun),
+                isNativeBuild: true);
+            if (readyToRun)
+            {
+                Assert.Contains("Linking CoreCLR WASM", buildOutput);
+                Assert.Contains("** ReadyToRunPInvokeModules: native-lib;", buildOutput);
+                AssertReadyToRunWasmOpt(Path.Combine(_projectDir, "obj", config.ToString(), DefaultTargetFramework, "R2R"), buildOutput, composite: false);
+            }
+
             RunResult output = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun"));
 
             Assert.Contains(output.TestOutput, m => m.Contains("print_line: 100"));
             Assert.Contains(output.TestOutput, m => m.Contains("from pinvoke: 142"));
         }
 
+        private static string GetCrossgen2PathArgument(Configuration config)
+        {
+            string? baseDir = EnvironmentVariables.BaseDir;
+            if (string.IsNullOrEmpty(baseDir))
+                return string.Empty;
+
+            string hostArch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+            string executableName = OperatingSystem.IsWindows() ? "crossgen2.exe" : "crossgen2";
+            string crossgen2Path = Path.Combine(baseDir, "coreclr", $"browser.wasm.{config}", hostArch, "crossgen2", executableName);
+            return File.Exists(crossgen2Path) ? $"-p:Crossgen2Path=\"{crossgen2Path}\"" : string.Empty;
+        }
+
         [Theory]
         [BuildAndRun(aot: false)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/103566")]
         public Task ProjectUsingSkiaSharp(Configuration config, bool aot) =>
-            ProjectUsingSkiaSharpCore(config, aot);
-
-        [Theory]
-        [BuildAndRun(config: Configuration.Release, aot: true)]
-        [TestCategory("native-mono")]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/103566")]
-        public Task ProjectUsingSkiaSharp_AOT(Configuration config, bool aot) =>
             ProjectUsingSkiaSharpCore(config, aot);
 
         private async Task ProjectUsingSkiaSharpCore(Configuration config, bool aot)
@@ -85,12 +119,6 @@ namespace Wasm.Build.Tests
         public Task ProjectUsingBrowserNativeCrypto(Configuration config, bool aot) =>
             ProjectUsingBrowserNativeCryptoCore(config, aot);
 
-        [Theory]
-        [BuildAndRun(config: Configuration.Release, aot: true)]
-        [TestCategory("native-mono")]
-        public Task ProjectUsingBrowserNativeCrypto_AOT(Configuration config, bool aot) =>
-            ProjectUsingBrowserNativeCryptoCore(config, aot);
-
         private async Task ProjectUsingBrowserNativeCryptoCore(Configuration config, bool aot)
         {
             ProjectInfo info = CopyTestAsset(config, aot, TestAsset.WasmBasicTestApp, "AppUsingBrowserNativeCrypto");
@@ -109,12 +137,6 @@ namespace Wasm.Build.Tests
         [Theory]
         [BuildAndRun(aot: false)]
         public Task ProjectWithNativeLibrary(Configuration config, bool aot) =>
-            ProjectWithNativeLibraryCore(config, aot);
-
-        [Theory]
-        [BuildAndRun(config: Configuration.Release, aot: true)]
-        [TestCategory("native-mono")]
-        public Task ProjectWithNativeLibrary_AOT(Configuration config, bool aot) =>
             ProjectWithNativeLibraryCore(config, aot);
 
         private async Task ProjectWithNativeLibraryCore(Configuration config, bool aot)

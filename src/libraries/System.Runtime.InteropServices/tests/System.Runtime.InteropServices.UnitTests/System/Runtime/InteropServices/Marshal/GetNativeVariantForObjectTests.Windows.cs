@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.InteropServices.Tests.Common;
 using Xunit;
 
@@ -106,19 +107,30 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetNativeVariantForObject_InvalidArrayType_TestData))]
-        public void GetNativeVariantForObject_InvalidArrayType_ThrowsInvalidCastException(object obj)
+        public unsafe void GetNativeVariantForObject_InvalidArrayType_ThrowsInvalidCastException(object obj)
         {
-            Variant v = new Variant();
-            IntPtr pNative = Marshal.AllocHGlobal(Marshal.SizeOf(v));
-            try
-            {
-                Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject(obj, pNative));
-                Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject<object>(obj, pNative));
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(pNative);
-            }
+            ComVariant variant = default;
+            nint pNative = (nint)(&variant);
+
+            Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject(obj, pNative));
+            Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject<object>(obj, pNative));
+        }
+
+        [ConditionalTheory(typeof(GetObjectForNativeVariantTests), nameof(GetObjectForNativeVariantTests.IsScalarVariantMarshallingSupported))]
+        [InlineData(true, (short)-1)]
+        [InlineData(false, (short)0)]
+        public unsafe void GetNativeVariantForObject_Boolean_ReturnsVariantBool(bool value, short expectedRawValue)
+        {
+            // VT_BOOL owns no native resources.
+            ComVariant variant = default;
+            Marshal.GetNativeVariantForObject(value, (nint)(&variant));
+            Assert.Equal(VarEnum.VT_BOOL, variant.VarType);
+            Assert.Equal(expectedRawValue, variant.GetRawDataRef<short>());
+
+            ComVariant genericVariant = default;
+            Marshal.GetNativeVariantForObject<bool>(value, (nint)(&genericVariant));
+            Assert.Equal(VarEnum.VT_BOOL, genericVariant.VarType);
+            Assert.Equal(expectedRawValue, genericVariant.GetRawDataRef<short>());
         }
     }
 }

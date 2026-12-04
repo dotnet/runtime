@@ -21,6 +21,15 @@ bool WrapICorJitInfo::isIntrinsic(
     return temp;
 }
 
+bool WrapICorJitInfo::canValueClassInstancePointerEscape(
+          CORINFO_METHOD_HANDLE ftn)
+{
+    API_ENTER(canValueClassInstancePointerEscape);
+    bool temp = wrapHnd->canValueClassInstancePointerEscape(ftn);
+    API_LEAVE(canValueClassInstancePointerEscape);
+    return temp;
+}
+
 bool WrapICorJitInfo::notifyMethodInfoUsage(
           CORINFO_METHOD_HANDLE ftn)
 {
@@ -268,14 +277,6 @@ bool WrapICorJitInfo::satisfiesMethodConstraints(
     return temp;
 }
 
-void WrapICorJitInfo::methodMustBeLoadedBeforeCodeIsRun(
-          CORINFO_METHOD_HANDLE method)
-{
-    API_ENTER(methodMustBeLoadedBeforeCodeIsRun);
-    wrapHnd->methodMustBeLoadedBeforeCodeIsRun(method);
-    API_LEAVE(methodMustBeLoadedBeforeCodeIsRun);
-}
-
 void WrapICorJitInfo::getGSCookie(
           GSCookie* pCookieVal,
           GSCookie** ppCookieVal)
@@ -423,6 +424,24 @@ bool WrapICorJitInfo::isValueClass(
     API_ENTER(isValueClass);
     bool temp = wrapHnd->isValueClass(cls);
     API_LEAVE(isValueClass);
+    return temp;
+}
+
+bool WrapICorJitInfo::isByRefLike(
+          CORINFO_CLASS_HANDLE cls)
+{
+    API_ENTER(isByRefLike);
+    bool temp = wrapHnd->isByRefLike(cls);
+    API_LEAVE(isByRefLike);
+    return temp;
+}
+
+bool WrapICorJitInfo::isSharedInst(
+          CORINFO_CLASS_HANDLE cls)
+{
+    API_ENTER(isSharedInst);
+    bool temp = wrapHnd->isSharedInst(cls);
+    API_LEAVE(isSharedInst);
     return temp;
 }
 
@@ -725,14 +744,6 @@ CorInfoInitClassResult WrapICorJitInfo::initClass(
     CorInfoInitClassResult temp = wrapHnd->initClass(field, method, context);
     API_LEAVE(initClass);
     return temp;
-}
-
-void WrapICorJitInfo::classMustBeLoadedBeforeCodeIsRun(
-          CORINFO_CLASS_HANDLE cls)
-{
-    API_ENTER(classMustBeLoadedBeforeCodeIsRun);
-    wrapHnd->classMustBeLoadedBeforeCodeIsRun(cls);
-    API_LEAVE(classMustBeLoadedBeforeCodeIsRun);
 }
 
 CORINFO_CLASS_HANDLE WrapICorJitInfo::getBuiltinClass(
@@ -1190,6 +1201,19 @@ CORINFO_METHOD_HANDLE WrapICorJitInfo::getAwaitReturnCall(
     return temp;
 }
 
+CORINFO_METHOD_HANDLE WrapICorJitInfo::getAwaitAwaiterInContinuationCall(
+          CORINFO_METHOD_HANDLE callerHandle,
+          CORINFO_RESOLVED_TOKEN* pResolvedToken,
+          bool isUnsafe,
+          CORINFO_CONTEXT_HANDLE* contextHandle,
+          CORINFO_LOOKUP* instArg)
+{
+    API_ENTER(getAwaitAwaiterInContinuationCall);
+    CORINFO_METHOD_HANDLE temp = wrapHnd->getAwaitAwaiterInContinuationCall(callerHandle, pResolvedToken, isUnsafe, contextHandle, instArg);
+    API_LEAVE(getAwaitAwaiterInContinuationCall);
+    return temp;
+}
+
 mdMethodDef WrapICorJitInfo::getMethodDefFromMethod(
           CORINFO_METHOD_HANDLE hMethod)
 {
@@ -1404,16 +1428,6 @@ void WrapICorJitInfo::getAddressOfPInvokeTarget(
     API_LEAVE(getAddressOfPInvokeTarget);
 }
 
-void* WrapICorJitInfo::GetCookieForPInvokeCalliSig(
-          CORINFO_SIG_INFO* szMetaSig,
-          void** ppIndirection)
-{
-    API_ENTER(GetCookieForPInvokeCalliSig);
-    void* temp = wrapHnd->GetCookieForPInvokeCalliSig(szMetaSig, ppIndirection);
-    API_LEAVE(GetCookieForPInvokeCalliSig);
-    return temp;
-}
-
 void* WrapICorJitInfo::GetCookieForInterpreterCalliSig(
           CORINFO_SIG_INFO* szMetaSig)
 {
@@ -1595,10 +1609,11 @@ bool WrapICorJitInfo::convertPInvokeCalliToCall(
 
 bool WrapICorJitInfo::notifyInstructionSetUsage(
           CORINFO_InstructionSet instructionSet,
-          bool supportEnabled)
+          bool supportEnabled,
+          bool preserveNegativeDependency)
 {
     API_ENTER(notifyInstructionSetUsage);
-    bool temp = wrapHnd->notifyInstructionSetUsage(instructionSet, supportEnabled);
+    bool temp = wrapHnd->notifyInstructionSetUsage(instructionSet, supportEnabled, preserveNegativeDependency);
     API_LEAVE(notifyInstructionSetUsage);
     return temp;
 }
@@ -1741,6 +1756,14 @@ void WrapICorJitInfo::recordWasmManagedCallSig(
     API_ENTER(recordWasmManagedCallSig);
     wrapHnd->recordWasmManagedCallSig(callSig);
     API_LEAVE(recordWasmManagedCallSig);
+}
+
+void WrapICorJitInfo::recordWasmVirtualFunctionPointerLookup(
+          CORINFO_METHOD_HANDLE method)
+{
+    API_ENTER(recordWasmVirtualFunctionPointerLookup);
+    wrapHnd->recordWasmVirtualFunctionPointerLookup(method);
+    API_LEAVE(recordWasmVirtualFunctionPointerLookup);
 }
 
 void WrapICorJitInfo::recordRelocation(

@@ -1,9 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+
 // ===========================================================================
 // File: CEELOAD.H
-//
-
 //
 // CEELOAD.H defines the class use to represent the PE file
 // ===========================================================================
@@ -58,7 +57,9 @@ class SString;
 class MethodTable;
 class DynamicMethodTable;
 class TieredCompilationManager;
+#ifdef FEATURE_INLINE_TRACKING
 class JITInlineTrackingMap;
+#endif // FEATURE_INLINE_TRACKING
 
 #ifdef FEATURE_METADATA_UPDATER
 class EnCEEClassData;
@@ -72,7 +73,9 @@ class EnCEEClassData;
 #define METHOD_STUBS_HASH_BUCKETS 11
 #define GUID_TO_TYPE_HASH_BUCKETS 16
 
+#ifdef FEATURE_INLINE_TRACKING
 typedef DPTR(JITInlineTrackingMap) PTR_JITInlineTrackingMap;
+#endif // FEATURE_INLINE_TRACKING
 
 //
 // LookupMaps are used to implement RID maps
@@ -326,9 +329,10 @@ typedef DPTR(class MemberRef) PTR_MemberRef;
 
 
 // flag used to mark member ref pointers to field descriptors in the member ref cache
-#define IS_FIELD_MEMBER_REF ((TADDR)0x00000002)
+#define IS_FIELD_MEMBER_REF ((TADDR)0x00000002) // [cDAC] [Loader]: Contract depends on this value.
 
 
+#ifdef FEATURE_VARARGS
 //
 // VASigCookies are allocated to encapsulate a varargs call signature.
 // A reference to the cookie is embedded in the code stream.  Cookies
@@ -376,6 +380,7 @@ struct VASigCookieBlock final
     UINT                 m_numCookies;
     VASigCookie          m_cookies[kVASigCookieBlockSize];
 };
+#endif // FEATURE_VARARGS
 
 
 // Hashtable of absolute addresses of IL blobs for dynamics, keyed by token
@@ -693,13 +698,20 @@ private:
         RUNTIME_MARSHALLING_ENABLED = 0x00010000,
 
         SKIP_TYPE_VALIDATION = 0x00020000,
+
+        //If the RefSafetyRules >= v11 setting has been cached
+        REF_SAFETY_RULES_V11_IS_CACHED = 0x00040000,
+        //If this module opted into RefSafetyRules version 11 or above
+        REF_SAFETY_RULES_V11 = 0x00080000,
     };
 
     Volatile<DWORD>          m_dwTransientFlags;
     Volatile<DWORD>          m_dwPersistedFlags;
 
+#ifdef FEATURE_VARARGS
     // Linked list of VASig cookie blocks: protected by m_pStubListCrst
     VASigCookieBlock        *m_pVASigCookieBlock;
+#endif // FEATURE_VARARGS
 
     PTR_Assembly            m_pAssembly;
 
@@ -809,9 +821,11 @@ public:
     bool GetJMCStatus();
     void SetJMCStatus(bool fStatus);
 
+#ifdef FEATURE_METADATA_PERSISTENCE
     // If this is a dynamic module, eagerly serialize the metadata so that it is available for DAC.
     // This is a nop for non-dynamic modules.
     void UpdateDynamicMetadataIfNeeded();
+#endif
 
 #ifdef _DEBUG
     //
@@ -846,12 +860,25 @@ private:
     PTR_NativeImage         m_pNativeImage;
 #endif
 
-#if PROFILING_SUPPORTED_DATA
+#if defined(PROFILING_SUPPORTED_DATA) || defined(FEATURE_METADATA_UPDATER)
 private:
-    DWORD                   m_dwTypeCount;
-    DWORD                   m_dwExportedTypeCount;
-    DWORD                   m_dwCustomAttributeCount;
-#endif // PROFILING_SUPPORTED_DATA
+    struct TypeCounts final
+    {
+        DWORD TypeCount;
+        DWORD ExportedTypeCount;
+        DWORD CustomAttributeCount;
+
+        bool operator==(const TypeCounts& other) const
+        {
+            return TypeCount == other.TypeCount
+                && ExportedTypeCount == other.ExportedTypeCount
+                && CustomAttributeCount == other.CustomAttributeCount;
+        }
+    };
+    TypeCounts GetCurrentTypeCounts();
+
+    TypeCounts              m_typeCounts;
+#endif // PROFILING_SUPPORTED_DATA || FEATURE_METADATA_UPDATER
 
 protected:
     void DoInit(AllocMemTracker *pamTracker, LPCWSTR szName);
@@ -918,7 +945,7 @@ protected:
 #endif
 
     BOOL IsReflectionEmit() const { WRAPPER_NO_CONTRACT; SUPPORTS_DAC; return (m_dwTransientFlags & IS_REFLECTION_EMIT) != 0; }
-    BOOL IsSystem() { WRAPPER_NO_CONTRACT; SUPPORTS_DAC; return m_pPEAssembly->IsSystem(); }
+    bool IsSystem() { WRAPPER_NO_CONTRACT; SUPPORTS_DAC; return m_pPEAssembly->IsSystem(); }
 
     virtual BOOL IsEditAndContinueCapable() const { return FALSE; }
 
@@ -1021,7 +1048,7 @@ public:
         return m_pPEAssembly->GetMDImport();
     }
 
-#ifndef DACCESS_COMPILE
+#if !defined(DACCESS_COMPILE) && (defined(PROFILING_SUPPORTED) || defined(FEATURE_METADATA_UPDATER))
     IMetaDataEmit *GetEmitter()
     {
         WRAPPER_NO_CONTRACT;
@@ -1035,14 +1062,11 @@ public:
 
         return m_pPEAssembly->GetRWImporter();
     }
+#endif // !DACCESS_COMPILE && (PROFILING_SUPPORTED || FEATURE_METADATA_UPDATER)
 
+#ifdef PROFILING_SUPPORTED
     HRESULT GetReadablePublicMetaDataInterface(DWORD dwOpenFlags, REFIID riid, LPVOID * ppvInterface);
-#endif // !DACCESS_COMPILE
-
-#if defined(FEATURE_READYTORUN)
-    BOOL IsInSameVersionBubble(Module *target);
-#endif // FEATURE_READYTORUN
-
+#endif // PROFILING_SUPPORTED
 
     LPCWSTR GetPathForErrorMessages() final;
 
@@ -1205,13 +1229,13 @@ public:
 #ifndef DACCESS_COMPILE
     VOID EnsureTypeDefCanBeStored(mdTypeDef token)
     {
-        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/INJECT_FAULT()/MODE_ANY
+        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/MODE_ANY
         m_TypeDefToMethodTableMap.EnsureElementCanBeStored(this, RidFromToken(token));
     }
 
     void EnsuredStoreTypeDef(mdTypeDef token, TypeHandle value)
     {
-        WRAPPER_NO_CONTRACT; // NOTHROW/GC_NOTRIGGER/FORBID_FAULT/MODE_ANY
+        WRAPPER_NO_CONTRACT; // NOTHROW/GC_NOTRIGGER/MODE_ANY
 
         _ASSERTE(TypeFromToken(token) == mdtTypeDef);
         m_TypeDefToMethodTableMap.SetElement(RidFromToken(token), value.AsMethodTable());
@@ -1230,7 +1254,7 @@ public:
 
     void EnsureTypeRefCanBeStored(mdTypeRef token)
     {
-        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/INJECT_FAULT()/MODE_ANY
+        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/MODE_ANY
 
         _ASSERTE(TypeFromToken(token) == mdtTypeRef);
         m_TypeRefToMethodTableMap.EnsureElementCanBeStored(this, RidFromToken(token));
@@ -1242,13 +1266,13 @@ public:
 #ifndef DACCESS_COMPILE
     void EnsureMethodDefCanBeStored(mdMethodDef token)
     {
-        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/INJECT_FAULT()/MODE_ANY
+        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/MODE_ANY
         m_MethodDefToDescMap.EnsureElementCanBeStored(this, RidFromToken(token));
     }
 
     void EnsuredStoreMethodDef(mdMethodDef token, MethodDesc *value)
     {
-        WRAPPER_NO_CONTRACT; // NOTHROW/GC_NOTRIGGER/FORBID_FAULT/MODE_ANY
+        WRAPPER_NO_CONTRACT; // NOTHROW/GC_NOTRIGGER/MODE_ANY
 
         _ASSERTE(TypeFromToken(token) == mdtMethodDef);
         m_MethodDefToDescMap.SetElement(RidFromToken(token), value);
@@ -1261,14 +1285,14 @@ public:
 #ifndef DACCESS_COMPILE
     void EnsureILCodeVersioningStateCanBeStored(mdMethodDef token)
     {
-        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/INJECT_FAULT()/MODE_ANY
+        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/MODE_ANY
         _ASSERTE(CodeVersionManager::IsLockOwnedByCurrentThread());
         m_ILCodeVersioningStateMap.EnsureElementCanBeStored(this, RidFromToken(token));
     }
 
     void EnsuredStoreILCodeVersioningState(mdMethodDef token, PTR_ILCodeVersioningState value)
     {
-        WRAPPER_NO_CONTRACT; // NOTHROW/GC_NOTRIGGER/FORBID_FAULT/MODE_ANY
+        WRAPPER_NO_CONTRACT; // NOTHROW/GC_NOTRIGGER/MODE_ANY
         _ASSERTE(CodeVersionManager::IsLockOwnedByCurrentThread());
         _ASSERTE(TypeFromToken(token) == mdtMethodDef);
         m_ILCodeVersioningStateMap.SetElement(RidFromToken(token), value);
@@ -1292,13 +1316,13 @@ public:
 #ifndef DACCESS_COMPILE
     void EnsureFieldDefCanBeStored(mdFieldDef token)
     {
-        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/INJECT_FAULT()/MODE_ANY
+        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/MODE_ANY
         m_FieldDefToDescMap.EnsureElementCanBeStored(this, RidFromToken(token));
     }
 
     void EnsuredStoreFieldDef(mdFieldDef token, FieldDesc *value)
     {
-        WRAPPER_NO_CONTRACT; // NOTHROW/GC_NOTRIGGER/FORBID_FAULT/MODE_ANY
+        WRAPPER_NO_CONTRACT; // NOTHROW/GC_NOTRIGGER/MODE_ANY
 
         _ASSERTE(TypeFromToken(token) == mdtFieldDef);
         m_FieldDefToDescMap.SetElement(RidFromToken(token), value);
@@ -1346,7 +1370,7 @@ public:
 
     void EnsureAssemblyRefCanBeStored(mdAssemblyRef token)
     {
-        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/INJECT_FAULT()/MODE_ANY
+        WRAPPER_NO_CONTRACT; // THROWS/GC_NOTRIGGER/MODE_ANY
 
         _ASSERTE(TypeFromToken(token) == mdtAssemblyRef);
         m_ManifestModuleReferencesMap.EnsureElementCanBeStored(this, RidFromToken(token));
@@ -1393,28 +1417,40 @@ public:
                                               DEBUGGER_INFO_SHIFT_PRIV);
     }
 
+#if defined(PROFILING_SUPPORTED) || defined(FEATURE_METADATA_UPDATER)
     void UpdateNewlyAddedTypes();
+    void CaptureInitialTypeCounts();
+#endif // PROFILING_SUPPORTED || FEATURE_METADATA_UPDATER
 
 #ifdef PROFILING_SUPPORTED
     BOOL IsProfilerNotified() {LIMITED_METHOD_CONTRACT;  return (m_dwTransientFlags & IS_PROFILER_NOTIFIED) != 0; }
     void NotifyProfilerLoadFinished(HRESULT hr);
 #endif // PROFILING_SUPPORTED
 
+#ifdef FEATURE_INLINE_TRACKING
     BOOL HasReadyToRunInlineTrackingMap();
     COUNT_T GetReadyToRunInliners(PTR_Module inlineeOwnerMod, mdMethodDef inlineeTkn, COUNT_T inlinersSize, MethodInModule inliners[], BOOL *incompleteData);
-#if defined(PROFILING_SUPPORTED) && !defined(DACCESS_COMPILE)
+#endif // FEATURE_INLINE_TRACKING
+#if defined(FEATURE_REJIT) && !defined(DACCESS_COMPILE)
     BOOL HasJitInlineTrackingMap();
     PTR_JITInlineTrackingMap GetJitInlineTrackingMap() { LIMITED_METHOD_CONTRACT; return m_pJitInlinerTrackingMap; }
     void AddInlining(MethodDesc *inliner, MethodDesc *inlinee);
-#endif // defined(PROFILING_SUPPORTED) && !defined(DACCESS_COMPILE)
+#endif // defined(FEATURE_REJIT) && !defined(DACCESS_COMPILE)
 
 public:
     void NotifyEtwLoadFinished(HRESULT hr);
 
+    // Computes the module that owns runtime artifacts created for a standalone signature.
+    // Clears *pTypeContext if the signature does not actually use the generic context.
+    Module* GetLoaderModuleForSignature(Signature signature, SigTypeContext* pTypeContext);
+
+#ifdef FEATURE_VARARGS
     // Enregisters a VASig.
     VASigCookie *GetVASigCookie(Signature vaSignature, const SigTypeContext* typeContext);
+
 private:
     static VASigCookie *GetVASigCookieWorker(Module* pDefiningModule, Module* pLoaderModule, Signature vaSignature, const SigTypeContext* typeContext);
+#endif // FEATURE_VARARGS
 
 public:
 #ifndef DACCESS_COMPILE
@@ -1447,10 +1483,10 @@ public:
     PTR_READYTORUN_IMPORT_SECTION GetImportSectionFromIndex(COUNT_T index);
     PTR_READYTORUN_IMPORT_SECTION GetImportSectionForRVA(RVA rva);
 
-    // These are overridden by reflection modules
+    // This is overridden by reflection modules
     virtual TADDR GetIL(RVA il);
 
-    virtual PTR_VOID GetRvaField(RVA field);
+    PTR_VOID GetRvaField(RVA field);
     CHECK CheckRvaField(RVA field);
     CHECK CheckRvaField(RVA field, COUNT_T size);
 
@@ -1546,12 +1582,10 @@ public:
 #endif // !DACCESS_COMPILE
     TADDR GetDynamicIL(mdToken token);
 
-protected:
 #ifndef DACCESS_COMPILE
     void SetDynamicRvaField(mdToken token, TADDR blobAddress);
 #endif // !DACCESS_COMPILE
 
-public:
     TADDR GetDynamicRvaField(mdToken token);
 
     // store and retrieve the instrumented IL offset mapping for a particular method
@@ -1568,12 +1602,6 @@ protected:
 
 public:
     //-----------------------------------------------------------------------------------------
-    // Returns a BOOL to indicate if we have computed whether compiler has instructed us to
-    // wrap the non-CLS compliant exceptions or not.
-    //-----------------------------------------------------------------------------------------
-    BOOL                    IsRuntimeWrapExceptionsStatusComputed();
-
-    //-----------------------------------------------------------------------------------------
     // If true,  any non-CLSCompliant exceptions (i.e. ones which derive from something other
     // than System.Exception) are wrapped in a RuntimeWrappedException instance.  In other
     // words, they become compliant
@@ -1588,11 +1616,11 @@ public:
     //-----------------------------------------------------------------------------------------
     BOOL                    IsRuntimeMarshallingEnabled();
 
-    BOOL                    IsRuntimeMarshallingEnabledCached()
-    {
-        LIMITED_METHOD_CONTRACT;
-        return (m_dwPersistedFlags & RUNTIME_MARSHALLING_ENABLED_IS_CACHED);
-    }
+    //-----------------------------------------------------------------------------------------
+    // If true, this module opted into the ECMA-335 augment tied to RefSafetyRulesAttribute with a
+    // version of at least 11 (i.e. RefSafetyRulesAttribute(version) with version >= 11).
+    //-----------------------------------------------------------------------------------------
+    BOOL                    OptsIntoRefSafetyRulesV11();
 
 protected:
     // For reflection emit modules we set this flag when we emit the attribute, and always consider
@@ -1605,12 +1633,6 @@ protected:
 public:
 
     BOOL                    HasDefaultDllImportSearchPathsAttribute();
-
-    BOOL IsDefaultDllImportSearchPathsAttributeCached()
-    {
-        LIMITED_METHOD_CONTRACT;
-        return (m_dwPersistedFlags & DEFAULT_DLL_IMPORT_SEARCH_PATHS_IS_CACHED) != 0;
-    }
 
     ULONG DefaultDllImportSearchPathsAttributeCachedValue()
     {
@@ -1656,9 +1678,9 @@ private:
 
     DebuggerSpecificData  m_debuggerSpecificData;
 
-#if defined(PROFILING_SUPPORTED) || defined(PROFILING_SUPPORTED_DATA)
+#if defined(FEATURE_INLINE_TRACKING) && defined(FEATURE_REJIT)
     PTR_JITInlineTrackingMap m_pJitInlinerTrackingMap;
-#endif // defined(PROFILING_SUPPORTED) || defined(PROFILING_SUPPORTED_DATA)
+#endif // FEATURE_INLINE_TRACKING && FEATURE_REJIT
 
     // a.dll calls a method in b.dll and that method call a method in c.dll. When ngening
     // a.dll it is possible then method in b.dll can be inlined. When that happens a.dll R2R image stores
@@ -1746,11 +1768,6 @@ class ReflectionModule : public Module
 {
     VPTR_VTABLE_CLASS(ReflectionModule, Module)
 
- public:
-    HCEESECTION m_sdataSection;
-
- protected:
-    ICeeGenInternal * m_pCeeFileGen;
 private:
     RefClassWriter       *m_pInMemoryWriter;
 
@@ -1775,11 +1792,8 @@ public:
     void Destruct();
 #endif // !DACCESS_COMPILE
 
-    // Overrides functions to access sections
-    virtual TADDR GetIL(RVA target);
-    virtual PTR_VOID GetRvaField(RVA rva);
-
-    ICeeGenInternal *GetCeeGen() {LIMITED_METHOD_CONTRACT;  return m_pCeeFileGen; }
+    // Emitted methods use their tokens in the metadata RVA column.
+    virtual TADDR GetIL(RVA methodToken);
 
     RefClassWriter *GetClassWriter()
     {
@@ -1788,8 +1802,10 @@ public:
         return m_pInMemoryWriter;
     }
 
+#ifdef FEATURE_METADATA_PERSISTENCE
     // Eagerly serialize the metadata to a buffer that the debugger can retrieve.
     void CaptureModuleMetaDataToMemory();
+#endif
 };
 
 struct ModuleHolderTraits final
@@ -1823,18 +1839,6 @@ struct ReflectionModuleHolderTraits final
 };
 
 using ReflectionModuleHolder = LifetimeHolder<ReflectionModuleHolderTraits>;
-
-
-
-//----------------------------------------------------------------------
-// VASigCookieEx (used to create a fake VASigCookie for unmanaged->managed
-// calls to vararg functions. These fakes are distinguished from the
-// real thing by having a null mdVASig.
-//----------------------------------------------------------------------
-struct VASigCookieEx : public VASigCookie
-{
-    const BYTE *m_pArgs;        // pointer to first unfixed unmanaged arg
-};
 
 // Save the command line for the current process.
 void SaveManagedCommandLine(LPCWSTR pwzAssemblyPath, int argc, LPCWSTR *argv);

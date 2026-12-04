@@ -149,11 +149,13 @@ public:
     }
 #endif // TARGET_XARCH
 
+#if HAS_FIXED_REGISTER_SET
     // genSpillVar is called by compUpdateLifeVar.
     // TODO-Cleanup: We should handle the spill directly in CodeGen, rather than
     // calling it from compUpdateLifeVar.  Then this can be non-virtual.
 
     virtual void genSpillVar(GenTree* tree) = 0;
+#endif // HAS_FIXED_REGISTER_SET
 
     //-------------------------------------------------------------------------
     //  The following property indicates whether to align loops.
@@ -192,7 +194,7 @@ private:
 #if defined(TARGET_XARCH)
     static const insFlags instInfo[INS_count];
 #elif defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) ||        \
-    defined(TARGET_WASM)
+    defined(TARGET_WASMARCH)
     static const BYTE instInfo[INS_count];
 #else
 #error Unsupported target architecture
@@ -212,7 +214,7 @@ public:
 
     bool IsEmbeddedBroadcastEnabled(instruction ins, GenTree* op);
 #endif // TARGET_XARCH
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // On wasm, we store the simd element size in the upper 7 bits of the instruction info.
     // The lower bit is reserved as an FP flag.
     static constexpr unsigned InstInfoElemSizeShift = 1;
@@ -246,7 +248,7 @@ public:
     bool genWriteBarrierUsed;
 #endif
 
-    regMaskTP genGetGSCookieTempRegs(bool tailCall);
+    regMaskTP genGetGSCookieTempRegs(bool tailCall, GenTreeCall* tailCallNode = nullptr);
 
     // The following property indicates whether the current method sets up
     // an explicit stack frame or not.
