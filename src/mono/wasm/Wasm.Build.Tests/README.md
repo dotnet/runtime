@@ -234,8 +234,11 @@ The scenario sources and replacement Counter pages live in the
 diagnostics tests reference its library, so ordinary Blazor tests do not compile
 the profiling workloads or enable unsafe code. Scenario changes must preserve
 the exact training counts and exercise the untrained cast and delegate fallbacks
-on the consumer's sixth iteration.
+on the consumer's sixth iteration. The counter reports completion only after
+the fallback checks and the runtime-async task-returning thunk have succeeded.
 
 Interpreter PGO runs via build and `dotnet run` in the workload lane.
 `ReadyToRunTests.PgoRejectsUnsupportedConfiguration` owns the publish-validation
-cases so they run in the split-out ReadyToRun work item.
+cases so they run in the split-out ReadyToRun work item. The direct-publish test
+verifies that caller-supplied Crossgen2 arguments survive the instrumentation
+toggle and that an unchanged repeat does not recompile the images.

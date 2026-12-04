@@ -537,7 +537,7 @@ namespace Wasm.Build.Tests
             Assert.Contains("--opt-cross-module:*", crossgen2Args);
         }
 
-        private static string GetCrossgen2ExtraCommandLineArgs(string binlogPath)
+        private static string GetCrossgen2ExtraCommandLineArgs(string binlogPath, bool expectCompiler = true)
         {
             SL.Build build = SL.BinaryLog.ReadBuild(binlogPath);
             List<string> extraArgs = [];
@@ -553,7 +553,10 @@ namespace Wasm.Build.Tests
                 });
             });
 
-            Assert.NotEmpty(extraArgs);
+            if (expectCompiler)
+                Assert.NotEmpty(extraArgs);
+            else
+                Assert.Empty(extraArgs);
             return string.Join(" ", extraArgs);
         }
 
@@ -570,16 +573,31 @@ namespace Wasm.Build.Tests
                     <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
                     <PublishReadyToRunPgoInstrumentation>true</PublishReadyToRunPgoInstrumentation>
                     """);
-            string args = $"{GetR2RBuildArgs(Config)} -p:UsingBrowserRuntimeWorkload=false -p:WasmEnableHotReload=false -p:CompressionEnabled=false";
+            const string CallerArgument = "--parallelism:1";
+            string args = $"{GetR2RBuildArgs(Config)} -p:UsingBrowserRuntimeWorkload=false -p:WasmEnableHotReload=false -p:CompressionEnabled=false -p:PublishReadyToRunCrossgen2ExtraArgs={CallerArgument}";
             BlazorBuild(info, Config, new BuildOptions(AssertAppBundle: false, ExtraMSBuildArgs: args));
             AssertPerAppCrossgenRan(Config, expected: false);
 
-            string binlog = Path.Combine(info.LogPath, "direct-publish.binlog");
-            using var command = new DotNetCommand(s_buildEnv, _testOutput).WithWorkingDirectory(_projectDir)
-                .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir);
-            command.ExecuteWithCapturedOutput($"msbuild -t:Publish -p:Configuration={Config} -nr:false -bl:\"{binlog}\" {args}").EnsureSuccessful();
+            string uninstrumented = Publish("uninstrumented", instrument: false);
+            Assert.Contains(CallerArgument, uninstrumented);
+            Assert.DoesNotContain("--pgo-instrumentation", uninstrumented);
+
+            string instrumented = Publish("instrumented", instrument: true);
             AssertPerAppCrossgenRan(Config, expected: true);
-            Assert.Contains("--pgo-instrumentation", GetCrossgen2ExtraCommandLineArgs(binlog));
+            Assert.Contains(CallerArgument, instrumented);
+            Assert.Contains("--pgo-instrumentation", instrumented);
+
+            Publish("unchanged", instrument: true, expectCompiler: false);
+
+            string Publish(string label, bool instrument, bool expectCompiler = true)
+            {
+                string binlog = Path.Combine(info.LogPath, $"direct-publish-{label}.binlog");
+                string instrumentation = instrument ? "true" : "false";
+                using var command = new DotNetCommand(s_buildEnv, _testOutput).WithWorkingDirectory(_projectDir)
+                    .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir);
+                command.ExecuteWithCapturedOutput($"msbuild -t:Publish -p:Configuration={Config} -nr:false -bl:\"{binlog}\" {args} -p:PublishReadyToRunPgoInstrumentation={instrumentation}").EnsureSuccessful();
+                return GetCrossgen2ExtraCommandLineArgs(binlog, expectCompiler);
+            }
         }
 
         [Theory]
