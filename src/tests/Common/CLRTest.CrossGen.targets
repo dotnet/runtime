@@ -495,9 +495,11 @@ if defined RunCrossGen2 (
     REM The cached compilation is stale when its done flag is older than one of its inputs: crossgen2,
     REM the test assemblies, MIBC profiles and, in whole-program mode, the Core_Root assemblies.
     REM The R2R images that overwrite the test assemblies are written before the done flag.
+    REM Helix work items always start from a fresh payload, so skip the PowerShell startup cost there.
     set __Crossgen2CacheStale=
+    if defined HELIX_CORRELATION_PAYLOAD Exit /b 0
     if not exist "!compilationDoneFlagFile!" Exit /b 0
-    powershell -NoProfile -NonInteractive -Command "$d=(Get-Item -LiteralPath $env:compilationDoneFlagFile).LastWriteTimeUtc%3B $p=(Join-Path $env:CORE_ROOT 'crossgen2\*'),'*.dll','*.mibc'%3B if ($env:WholeProgramCompositeBuildMode) { $p+=(Join-Path $env:CORE_ROOT '*.dll') }%3B foreach ($m in [regex]::Matches(' ' + $env:ExtraCrossGen2Args + ' ' + $env:__Crossgen2CacheCompositeArgs, '\s(?:--mibc|-m)(?:[:=]|\s+)(\S+)')) { $p+=$m.Groups[1].Value }%3B $n=Get-ChildItem -File -Path $p -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -gt $d } | Select-Object -First 1%3B if ($n) { Write-Host ('Crossgen2 cache is stale: ' + $n.FullName + ' is newer than ' + $env:compilationDoneFlagFile)%3B exit 3 }"
+    powershell -NoProfile -NonInteractive -Command "$d=(Get-Item -LiteralPath $env:compilationDoneFlagFile).LastWriteTimeUtc%3B $p=(Join-Path $env:CORE_ROOT 'crossgen2/*'),'*.dll','*.mibc'%3B if ($env:WholeProgramCompositeBuildMode) { $p+=(Join-Path $env:CORE_ROOT '*.dll') }%3B foreach ($m in [regex]::Matches(' ' + $env:ExtraCrossGen2Args + ' ' + $env:__Crossgen2CacheCompositeArgs, ' (?:--mibc|-m)(?:[:=]| +)([^ ]+)')) { $p+=$m.Groups[1].Value }%3B $n=Get-ChildItem -File -Path $p -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -gt $d } | Select-Object -First 1%3B if ($n) { Write-Host ('Crossgen2 cache is stale: ' + $n.FullName + ' is newer than ' + $env:compilationDoneFlagFile)%3B exit 3 }"
     if "!ERRORLEVEL!"=="3" set __Crossgen2CacheStale=1
     Exit /b 0
 :InvalidateCrossgen2Cache
