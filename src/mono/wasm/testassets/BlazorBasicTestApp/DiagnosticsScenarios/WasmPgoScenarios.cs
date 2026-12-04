@@ -4,6 +4,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 
 namespace BlazorBasicTestApp;
 
@@ -50,6 +51,9 @@ public static partial class WasmPgoScenarios
 
         return result;
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static async Task<int> RuntimeAsyncProbe(int value) => (await Task.FromResult(value)) + 1;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static int DirectCalls()

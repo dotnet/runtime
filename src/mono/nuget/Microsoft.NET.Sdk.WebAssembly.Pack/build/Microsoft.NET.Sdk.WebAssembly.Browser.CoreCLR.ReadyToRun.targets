@@ -27,7 +27,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <Error Condition="'$(WasmEnableThreads)' == 'true'"
            Text="PublishReadyToRunPgoInstrumentation supports only single-threaded applications. Set WasmEnableThreads=false or clear PublishReadyToRunPgoInstrumentation." />
     <PropertyGroup>
-      <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs);--pgo-instrumentation</PublishReadyToRunCrossgen2ExtraArgs>
+      <_PublishReadyToRunCrossgen2ExtraArgs>$(_PublishReadyToRunCrossgen2ExtraArgs);--pgo-instrumentation</_PublishReadyToRunCrossgen2ExtraArgs>
     </PropertyGroup>
   </Target>
 

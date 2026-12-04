@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net$(WBT_NETCOREAPP_MAXIMUM_VERSION)</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Features>$(Features);runtime-async=on</Features>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
