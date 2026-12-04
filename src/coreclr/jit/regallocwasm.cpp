@@ -1054,8 +1054,8 @@ void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* fun
         Interval*  interval = nullptr;
         if (isIntervalCandidate(varDsc, funcletData))
         {
-            regNumber virtReg = varDsc->GetRegNum();
-            interval          = new (m_compiler->getAllocator(CMK_LSRA_Interval)) Interval(virtReg, i);
+            regNumber virtReg     = varDsc->GetRegNum();
+            interval              = new (m_compiler->getAllocator(CMK_LSRA_Interval)) Interval(virtReg, i);
             hasIntervalCandidates = true;
         }
         funcletData->m_intervals[i] = interval;
