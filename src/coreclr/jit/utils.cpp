@@ -504,14 +504,14 @@ unsigned dumpSingleInstr(const BYTE* const codeAddr, unsigned codeSize, IL_OFFSE
         printf("%s", prefix);
     }
 
-#define CHECK_IL_SIZE(count, size)                                                                                      \
-    do                                                                                                                  \
-    {                                                                                                                   \
-        if ((count) > static_cast<size_t>(codeEnd - opcodePtr) / (size))                                                  \
-        {                                                                                                               \
-            printf("(truncated)\n");                                                                                     \
-            return codeSize - offs;                                                                                      \
-        }                                                                                                               \
+#define CHECK_IL_SIZE(count, size)                                                                                     \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if ((count) > static_cast<size_t>(codeEnd - opcodePtr) / (size))                                               \
+        {                                                                                                              \
+            printf("(truncated)\n");                                                                                   \
+            return codeSize - offs;                                                                                    \
+        }                                                                                                              \
     } while (0)
 
     CHECK_IL_SIZE(1, sizeof(int8_t));

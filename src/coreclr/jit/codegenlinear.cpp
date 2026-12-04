@@ -543,7 +543,7 @@ void CodeGen::genCodeForBlock(BasicBlock* block)
                        (genCurDispOffset < m_compiler->info.compILCodeSize))
                 {
                     genCurDispOffset += dumpSingleInstr(m_compiler->info.compCode, m_compiler->info.compILCodeSize,
-                                                       genCurDispOffset, ">    ");
+                                                        genCurDispOffset, ">    ");
                 }
             }
 
