@@ -813,7 +813,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 {
                     unsigned tmp = lvaGrabTemp(true DEBUGARG("StoreVectorN"));
 
-                    impStoreToTemp(tmp, op2, CHECK_SPILL_NONE);
+                    impStoreToTemp(tmp, op2, CHECK_SPILL_ALL);
                     op2 = gtNewLclvNode(tmp, argType);
                 }
                 op2     = gtConvertTableOpToFieldList(op2, fieldCount);
