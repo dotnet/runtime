@@ -17523,10 +17523,20 @@ GenTree* Compiler::gtTryRemoveBoxUpstreamEffects(GenTree* op, BoxRemovalOptions 
         }
     }
 
+    // The copy store implicitly normalizes small-typed values, and morph may
+    // have already removed an explicit cast from its source.
+    GenTree* boxedValue = copySrc;
+    if (varTypeIsSmall(copy) && fgCastNeeded(copySrc, copy->TypeGet()) &&
+        !(copySrc->IsIntegralConst() &&
+          IntegralRange::ForType(copy->TypeGet()).Contains(copySrc->AsIntConCommon()->IntegralValue())))
+    {
+        boxedValue = gtNewCastNode(TYP_INT, copySrc, false, copy->TypeGet());
+    }
+
     // If this was a trial removal, we're done.
     if (options == BR_DONT_REMOVE)
     {
-        return copySrc;
+        return boxedValue;
     }
 
     if (options == BR_DONT_REMOVE_WANT_TYPE_HANDLE)
@@ -17593,7 +17603,7 @@ GenTree* Compiler::gtTryRemoveBoxUpstreamEffects(GenTree* op, BoxRemovalOptions 
     }
     else
     {
-        return copySrc;
+        return boxedValue;
     }
 }
 
