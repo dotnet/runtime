@@ -168,8 +168,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         {
             // ExecutionManager::IsVirtualIP reserves the high and low bits for Wasm R2R code.
             const ulong WasmVirtualIpMask = 0x80000001;
-            return (string.Equals(architecture, "wasm", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(architecture, "wasm32", StringComparison.OrdinalIgnoreCase)) &&
+            return string.Equals(architecture, "wasm", StringComparison.OrdinalIgnoreCase) &&
                 pointerSize == 4 && startAddress != 0 && startAddress <= uint.MaxValue && methodSize > 0 &&
                 (startAddress & WasmVirtualIpMask) != WasmVirtualIpMask &&
                 (flags & MethodFlags.Jitted) != 0 &&
@@ -1145,7 +1144,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                     PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
                     TraceLog.CreateFromEventPipeDataFile(etlFileName, etlxFileName,
-                        new TraceLogOptions { KeepAllEvents = Get(_command.IncludeInterpretedRundown) });
+                        new TraceLogOptions { KeepAllEvents = true });
                     etlFileName = etlxFileName;
                 }
             }
@@ -1155,7 +1154,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             {
                 string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                 PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
-                TraceLog.CreateFromLttngTextDataFile(etlFileName, etlxFileName);
+                TraceLog.CreateFromLttngTextDataFile(etlFileName, etlxFileName, new TraceLogOptions { KeepAllEvents = true });
                 etlFileName = etlxFileName;
             }
 
@@ -1259,8 +1258,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 }
                 if (includeInterpretedRundown &&
                     (traceLog.PointerSize != 4 ||
-                     (!string.Equals(traceArchitecture, "wasm", StringComparison.OrdinalIgnoreCase) &&
-                      !string.Equals(traceArchitecture, "wasm32", StringComparison.OrdinalIgnoreCase))))
+                     !string.Equals(traceArchitecture, "wasm", StringComparison.OrdinalIgnoreCase)))
                 {
                     PrintError("--include-interpreted-rundown requires a 32-bit CoreCLR Browser/Wasm trace.");
                     return -5;

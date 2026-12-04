@@ -27,7 +27,8 @@ namespace DotNetPgo.Tests
 
         [Theory]
         [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, true)]
-        [InlineData("wasm32", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.Generic, 0x06000001, true)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.Generic, 0x06000001, true)]
+        [InlineData("wasm32", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
         [InlineData("x86", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
         [InlineData("wasm", 8, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
         [InlineData("wasm", 4, 0UL, 32, MethodFlags.Jitted, 0x06000001, false)]
