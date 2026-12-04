@@ -20,6 +20,9 @@ function libDotnetFactory() {
     let commonDeps = [
         "$FS",
         "$BROWSER_UTILS",
+        "$safeSetTimeout",
+        "$runtimeKeepalivePop",
+        "$wasmTable",
         "SystemJS_ExecuteTimerCallback",
         "SystemJS_ExecuteBackgroundJobCallback",
         "SystemJS_ExecuteFinalizationCallback",

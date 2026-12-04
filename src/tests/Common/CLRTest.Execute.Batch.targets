@@ -257,13 +257,20 @@ Exit /b !ERRORLEVEL!
            flavors share $(OutDir), emitting the check into Mono's run script as well would let a
            Mono test pick up a CoreCLR host left behind by an earlier build, so it is emitted for
            CoreCLR only. -->
-      <BatchSelectTestCorerun Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'"><![CDATA[
+      <BatchSelectTestCorerun Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser' and '$(TestBuildMode)' != 'nativeaot'"><![CDATA[
     REM __TestNativeAssetsLinked tells PlatformDetection.PlatformDoesNotSupportNativeTestAssets that
     REM this test's native assets are available, so the checks guarding them can run.
     IF EXIST "!CD!\corerun.js" (
         set "__CorerunJs=!CD!\corerun.js"
         set "__TestNativeAssetsLinked=true"
     )]]></BatchSelectTestCorerun>
+
+      <BatchBrowserNodeCommand><![CDATA[
+    ECHO corerun: !__CorerunJs!
+    set "__RunCmd=node --experimental-wasm-exnref --stack-size=8192 "!__CorerunJs!" -c "!__ManagedCoreRoot!" $(CoreRunArgs) "!__ExePathUnix!" %CLRTestExecutionArguments%"]]></BatchBrowserNodeCommand>
+      <!-- NativeAOT compiles the test into its own JavaScript host and WebAssembly module in the 'native' subdirectory -->
+      <BatchBrowserNodeCommand Condition="'$(TestBuildMode)' == 'nativeaot'"><![CDATA[
+    set "__RunCmd=node --experimental-wasm-exnref --stack-size=8192 "!CD!\native\!ExePath:~0,-4!.js" %CLRTestExecutionArguments%"]]></BatchBrowserNodeCommand>
 
       <!-- CoreCLR on browser defaults to running tests with Node.js -->
       <BatchDefaultRunWithNodeJS Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'"><![CDATA[
@@ -382,12 +389,10 @@ $(BatchSelectTestCorerun)
 
     ECHO Running with node
     ECHO CORE_ROOT: !CORE_ROOT!
-    ECHO corerun: !__CorerunJs!
     ECHO ExePath: !__ExePathUnix!
     ECHO CLRTestExecutionArguments: %CLRTestExecutionArguments%
     ECHO Timeout in ms: !__TestTimeout!
-    
-    set "__RunCmd=node --experimental-wasm-exnref --stack-size=8192 "!__CorerunJs!" -c "!__ManagedCoreRoot!" $(CoreRunArgs) "!__ExePathUnix!" %CLRTestExecutionArguments%"
+$(BatchBrowserNodeCommand)
     ECHO Running: !__RunCmd!
 
     IF EXIST "$(AssemblyName).HasOutOfProcessTests" (

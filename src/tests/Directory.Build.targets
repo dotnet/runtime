@@ -580,6 +580,19 @@
 
   <Import Project="$(RepositoryEngineeringDir)AcquireWasiSdk.targets" Condition="'$(TestBuildMode)' == 'nativeaot' and '$(TargetOS)' == 'wasi'" />
 
+  <PropertyGroup Condition="'$(TestBuildMode)' == 'nativeaot' and '$(TargetOS)' == 'browser'">
+    <EMSDK_PATH Condition="'$(EMSDK_PATH)' == '' and Exists('$(EmscriptenSdkStampFile)')">$(EmscriptenSdkCacheDir)</EMSDK_PATH>
+    <!-- Match the memory configuration of corerun (src/coreclr/hosts/corerun/CMakeLists.txt) -->
+    <EmccInitialHeapSize>134217728</EmccInitialHeapSize>
+    <EmccMaximumHeapSize>4294967296</EmccMaximumHeapSize>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TestBuildMode)' == 'nativeaot' and '$(TargetOS)' == 'browser'">
+    <!-- Like corerun, give tests running under Node.js access to the host file system -->
+    <LinkerArg Include="-sNODERAWFS=1" />
+    <_BrowserJsLibrary Include="$(MSBuildThisFileDirectory)Common/NativeAotNodeTestHost.js" />
+  </ItemGroup>
+
   <Target Name="SetNativeAotWasiSdkPath"
           BeforeTargets="SetupOSSpecificProps"
           DependsOnTargets="AcquireWasiSdk"
