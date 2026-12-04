@@ -130,14 +130,18 @@ namespace System.Net
 
         public static unsafe SocketError TryGetAddrInfo(string name, bool justAddresses, AddressFamily addressFamily, out string? hostName, out string[] aliases, out IPAddress[] addresses, out int nativeErrorCode)
         {
-            if (name == "")
+            bool localMachine = name == "";
+            if (localMachine)
             {
                 // To match documented behavior on Windows, if an empty string is passed in, use the local host's name.
                 name = Dns.GetHostName();
             }
 
             Interop.Sys.HostEntry entry;
-            int result = Interop.Sys.GetHostEntryForName(name, addressFamily, &entry);
+            // Android can report "localhost" as its host name; empty-name lookups still need local interface addresses.
+            int result = localMachine && OperatingSystem.IsAndroid() ?
+                Interop.Sys.GetHostEntryForLocalMachine(name, addressFamily, &entry) :
+                Interop.Sys.GetHostEntryForName(name, addressFamily, &entry);
             if (result != 0)
             {
                 nativeErrorCode = result;
