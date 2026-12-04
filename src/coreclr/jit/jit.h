@@ -785,7 +785,10 @@ inline size_t unsigned_abs(int64_t x)
 
 extern void dumpILBytes(const BYTE* const codeAddr, unsigned codeSize, unsigned alignSize);
 
-extern unsigned dumpSingleInstr(const BYTE* const codeAddr, IL_OFFSET offs, const char* prefix = nullptr);
+extern unsigned dumpSingleInstr(const BYTE* const codeAddr,
+                                unsigned          codeSize,
+                                IL_OFFSET         offs,
+                                const char*       prefix = nullptr);
 
 extern void dumpILRange(const BYTE* const codeAddr, unsigned codeSize); // in bytes
 
