@@ -2324,7 +2324,7 @@ public:
             compiler->compR2RPgoInstrumentation()
                   ? BlockCountInstrumentor::GetProfileAddress(compiler, m_profileMemory, countEntry.Offset)
                   : compiler->gtNewIconNode(reinterpret_cast<ssize_t>(m_profileMemory + countEntry.Offset), TYP_I_IMPL);
-        unsigned   helper     = is32 ? CORINFO_HELP_VALUEPROFILE32 : CORINFO_HELP_VALUEPROFILE64;
+        unsigned     helper         = is32 ? CORINFO_HELP_VALUEPROFILE32 : CORINFO_HELP_VALUEPROFILE64;
         GenTreeCall* helperCallNode = compiler->gtNewHelperCallNode(helper, TYP_VOID, lengthNode, histNode);
 
         *lenArgRef = compiler->gtNewOperNode(GT_COMMA, lengthLocal->TypeGet(), helperCallNode,
