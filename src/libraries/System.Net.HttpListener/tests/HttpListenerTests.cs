@@ -7,6 +7,7 @@ using System.Security.Authentication.ExtendedProtection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 
 namespace System.Net.Tests
@@ -291,6 +292,50 @@ namespace System.Net.Tests
 
                 listener.Close();
             }
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.AnyUnix)] // Managed implementation
+        public async Task Start_ClientConnectingWhileStarting_Succeeds()
+        {
+            // In a new process, the first Start is slow enough that a client which keeps connecting
+            // gets a connection queued before the first accept.
+            await RemoteExecutor.Invoke(() =>
+            {
+                var probe = new TcpListener(IPAddress.Loopback, 0);
+                probe.Start();
+                int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+                probe.Stop();
+
+                using var connecting = new ManualResetEventSlim();
+                using var cts = new CancellationTokenSource();
+                Task client = Task.Factory.StartNew(() =>
+                {
+                    while (!cts.IsCancellationRequested)
+                    {
+                        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                        try
+                        {
+                            socket.Connect(IPAddress.Loopback, port);
+                        }
+                        catch (SocketException)
+                        {
+                            // Refused until the listener listens.
+                        }
+                        connecting.Set();
+                    }
+                }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+                connecting.Wait();
+                using (var listener = new HttpListener())
+                {
+                    listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+                    listener.Start();
+                }
+
+                cts.Cancel();
+                client.Wait();
+            }).DisposeAsync();
         }
     }
 }
