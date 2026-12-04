@@ -46,6 +46,12 @@ public static unsafe class Runtime_135501
         Assert.Throws<IndexOutOfRangeException>(() => AdvSimdLoadAndInsertScalar(new int[1], 5, null, new byte[64]));
     }
 
+    [ConditionalFact(typeof(AdvSimd.Arm64), nameof(AdvSimd.Arm64.IsSupported))]
+    public static void TestAdvSimdVectorTableLookup()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => AdvSimdVectorTableLookup(new int[1], 5, null));
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     private static void Test(Vector<byte>[] masks, int i, Holder h, byte[] buf)
     {
@@ -80,6 +86,12 @@ public static unsafe class Runtime_135501
         {
             Consume(arr[i], AdvSimd.Arm64.LoadAndInsertScalar(h.Table128, 0, p));
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static void AdvSimdVectorTableLookup(int[] arr, int i, Holder h)
+    {
+        Consume(arr[i], AdvSimd.Arm64.VectorTableLookup(h.Table128, Vector128<byte>.Zero));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
