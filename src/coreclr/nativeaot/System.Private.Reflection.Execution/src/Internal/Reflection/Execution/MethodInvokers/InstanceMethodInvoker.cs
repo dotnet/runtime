@@ -24,7 +24,12 @@ namespace Internal.Reflection.Execution.MethodInvokers
 
             if (methodInvokeInfo.Method.IsConstructor && !methodInvokeInfo.Method.IsStatic)
             {
-                if (RuntimeAugments.IsByRefLike(declaringTypeHandle))
+                _isAbstractConstructor = methodInvokeInfo.Method.DeclaringType.IsAbstract;
+                if (_isAbstractConstructor)
+                {
+                    _allocatorMethod = &ThrowAbstractConstructorException;
+                }
+                else if (RuntimeAugments.IsByRefLike(declaringTypeHandle))
                 {
                     _allocatorMethod = &ThrowTargetException;
                 }
@@ -38,6 +43,21 @@ namespace Internal.Reflection.Execution.MethodInvokers
         private static object ThrowTargetException(IntPtr _)
         {
             throw new TargetException();
+        }
+
+        private static object ThrowAbstractConstructorException(IntPtr declaringType)
+        {
+            throw new MemberAccessException(SR.Format(SR.Acc_CreateAbstEx, Type.GetTypeFromHandle(RuntimeTypeHandle.FromIntPtr(declaringType))));
+        }
+
+        private void ValidateInvocationTarget(object? thisObject)
+        {
+            if (thisObject is null && _isAbstractConstructor)
+            {
+                ThrowAbstractConstructorException(_declaringTypeHandle.Value);
+            }
+
+            ValidateThis(thisObject, _declaringTypeHandle);
         }
 
         [DebuggerGuidedStepThrough]
@@ -63,7 +83,7 @@ namespace Internal.Reflection.Execution.MethodInvokers
         {
             if (MethodInvokeInfo.IsSupportedSignature) // Workaround to match expected argument validation order
             {
-                ValidateThis(thisObject, _declaringTypeHandle);
+                ValidateInvocationTarget(thisObject);
             }
 
             object? result = MethodInvokeInfo.Invoke(
@@ -79,7 +99,7 @@ namespace Internal.Reflection.Execution.MethodInvokers
         {
             if (MethodInvokeInfo.IsSupportedSignature) // Workaround to match expected argument validation order
             {
-                ValidateThis(thisObject, _declaringTypeHandle);
+                ValidateInvocationTarget(thisObject);
             }
 
             object? result = MethodInvokeInfo.InvokeDirectWithFewArgs(
@@ -157,6 +177,7 @@ namespace Internal.Reflection.Execution.MethodInvokers
 
         private RuntimeTypeHandle _declaringTypeHandle;
         private delegate*<nint, object> _allocatorMethod;
+        private readonly bool _isAbstractConstructor;
 
         private static class RawCalliHelper
         {

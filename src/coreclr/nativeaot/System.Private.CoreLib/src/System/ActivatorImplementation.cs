@@ -133,9 +133,9 @@ namespace System
                     throw new NotSupportedException(SR.NotSupported_CallToVarArg);
                 }
 
-                // Desktop compat: CoreClr invokes a "fast-path" here (call Activator.CreateInstance(type, true)) that also
-                // bypasses the binder.ReorderArgumentArray() call. That "fast-path" isn't a fast-path for us so we won't do that
-                // but we'll still null out the "state" variable to bypass the Reorder call.
+                // Desktop compat: For instance constructors, CoreCLR uses a fast path (call Activator.CreateInstance(type, true))
+                // that also bypasses the binder.ReorderArgumentArray() call. That isn't a fast path for us, but we'll still
+                // null out the "state" variable to bypass the Reorder call.
                 //
                 // The only time this matters at all is if (1) a third party binder is being used and (2) it actually reordered the array
                 // which it shouldn't have done because (a) we didn't request it to bind arguments by name, and (b) it's kinda hard to

@@ -3961,7 +3961,11 @@ namespace System
                         throw new NotSupportedException(SR.NotSupported_CallToVarArg);
                     }
 
-                    // fast path??
+                    if (invokeMethod.IsStatic)
+                    {
+                        throw new MemberAccessException(SR.Acc_NotClassInit);
+                    }
+
                     instance = CreateInstanceLocal(wrapExceptions: wrapExceptions);
                 }
                 else
