@@ -63,6 +63,7 @@ public class GenerateWasmBootJson : Task
     public string[]? Profilers { get; set; }
 
     public string? RuntimeConfigJsonPath { get; set; }
+    public ITaskItem[] HostConfigurationOptions { get; set; } = Array.Empty<ITaskItem>();
 
     public string? RuntimeConfigDevJsonPath { get; set; }
 
@@ -556,6 +557,17 @@ public class GenerateWasmBootJson : Task
         }
 
         result.runtimeConfig = ReadRuntimeConfigFiles(RuntimeConfigJsonPath, IsPublish ? null : RuntimeConfigDevJsonPath);
+        // Publish can change host options after the build runtimeconfig was written.
+        if (HostConfigurationOptions.Length > 0 && result.runtimeConfig is not null)
+        {
+            result.runtimeConfig.runtimeOptions ??= new RuntimeOptionsData();
+            var properties = result.runtimeConfig.runtimeOptions.configProperties ??= new Dictionary<string, object>();
+            foreach (var option in HostConfigurationOptions)
+            {
+                string value = option.GetMetadata("Value");
+                properties[option.ItemSpec] = bool.TryParse(value, out bool boolValue) ? boolValue : int.TryParse(value, out int intValue) ? (object)intValue : value;
+            }
+        }
 
         Profilers ??= Array.Empty<string>();
         var browserProfiler = Profilers.FirstOrDefault(p => p.StartsWith("browser:"));
