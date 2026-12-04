@@ -463,6 +463,16 @@ namespace Wasm.Build.Tests
                     Assert.Equal("cache-hit", await page.EvaluateAsync<string>("getDotnetRuntime(0).INTERNAL.getAuxiliaryR2RState().cacheStatus"));
                     await InteractAllPagesAsync(page);
                 }));
+
+            BlazorPublish(info, config,
+                new PublishOptions(
+                    UseCache: false,
+                    ExtraMSBuildArgs: $"{extraArgs} -p:WasmEnableAuxiliaryR2RModules=false"),
+                isNativeBuild: nativeRelink ? true : null);
+
+            frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
+            assets = (AssetsData)_provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir)).resources;
+            Assert.Null(assets.r2rAuxiliary);
         }
 
         private string PublishR2RClosure(ProjectInfo info, Configuration config, string extraArgs, string label)
