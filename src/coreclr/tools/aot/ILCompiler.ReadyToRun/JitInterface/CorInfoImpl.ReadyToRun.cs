@@ -3704,6 +3704,18 @@ namespace Internal.JitInterface
                 if (PgoInstrumentationSchemaTableNode.HasDuplicateRecords(schema) || !CanEncodePgoInstrumentationTarget(target))
                     return HRESULT.E_NOTIMPL;
 
+                ModuleToken token = _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(
+                    target, allowDynamicallyCreatedReference: true, throwIfNotFound: false);
+                if (token.IsNull)
+                {
+                    if (_compilation.CompilationModuleGroup.CrossModuleInlineableModule(definition.Module))
+                    {
+                        _compilation.RequestPgoInstrumentationToken(target);
+                        _pgoTokenMissing = true;
+                    }
+                    return HRESULT.E_NOTIMPL;
+                }
+
                 PgoInstrumentationSchemaTableNode.Layout(schema, _compilation.NodeFactory.Target.PointerSize);
                 PgoInstrumentationSchemaTableNode table = _compilation.NodeFactory.PgoInstrumentationSchemas;
                 PgoInstrumentationSchemaTableNode.Entry schemaEntry = table.Add(schema);
@@ -3717,14 +3729,6 @@ namespace Internal.JitInterface
                     }
                 }
 
-                ModuleToken token = _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(
-                    target, allowDynamicallyCreatedReference: true, throwIfNotFound: false);
-                if (token.IsNull)
-                {
-                    _compilation.RequestPgoInstrumentationToken(target);
-                    _pgoTokenMissing = true;
-                    return HRESULT.E_NOTIMPL;
-                }
                 MethodWithToken method = new(target, token, null, false, null);
                 ISymbolNode import = table.GetImport(_compilation.NodeFactory, method, schemaEntry);
                 byte[] cell = new byte[_compilation.NodeFactory.Target.PointerSize];
