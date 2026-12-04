@@ -8309,7 +8309,7 @@ void Compiler::pickGDV(GenTreeCall*           call,
     bool                    isInferredGDV   = false;
 
     bool useMethodProfile = !IsAot() && (call->IsVirtualVtable() || call->IsDelegateInvoke());
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Wasm R2R delegates hold the target's portable entry point, which the guard can compare against.
     useMethodProfile |= IsReadyToRun() && call->IsDelegateInvoke();
 #endif
