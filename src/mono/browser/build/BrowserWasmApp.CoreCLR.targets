@@ -1007,7 +1007,10 @@
 
     <WriteLinesToFile Lines="@(_EmccLinkStepArgs)" File="$(_WasmLinkRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <!-- wasm-opt rewrites dotnet.native.wasm in place, so changing its settings must rerun the link. -->
-    <WriteLinesToFile Lines="WasmRunWasmOpt=$(WasmRunWasmOpt);@(_WasmOptArgs)" File="$(_WasmOptArgsFile)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <PropertyGroup>
+      <_WasmOptWorkerState Condition="'$(WasmRunWasmOpt)' == 'true' and '$(_TargetingNET120OrLater)' == 'true'">WasmRunInWorker=$(WasmRunInWorker)</_WasmOptWorkerState>
+    </PropertyGroup>
+    <WriteLinesToFile Lines="WasmRunWasmOpt=$(WasmRunWasmOpt);$(_WasmOptWorkerState);@(_WasmOptArgs)" File="$(_WasmOptArgsFile)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <FileWrites Include="$(_WasmLinkRsp)" />
       <FileWrites Include="$(_WasmOptArgsFile)" />
@@ -1040,6 +1043,7 @@
     <WasmRegenerateBuildId WasmPath="$(_WasmRelinkedWasmPath)"
                            WorkingDirectory="$(MSBuildProjectDirectory)"
                            WasmOptArguments="@(_WasmOptArgs, ' ')"
+                           MakeMemoryShared="$(WasmRunInWorker)"
                            Condition="'$(WasmRunWasmOpt)' == 'true' and '$(_TargetingNET120OrLater)' == 'true'" />
     <ItemGroup>
       <FileWrites Include="$(_WasmRelinkedWasmPath)" />

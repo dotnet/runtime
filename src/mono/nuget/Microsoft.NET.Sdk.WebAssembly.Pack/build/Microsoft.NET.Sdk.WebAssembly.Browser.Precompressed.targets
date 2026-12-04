@@ -43,7 +43,7 @@
       <_WasmUsePrecompressedAssets>false</_WasmUsePrecompressedAssets>
       <_WasmUsePrecompressedAssets Condition="'$(Configuration)' == 'Debug' and '$(_WasmEnableWebcil)' == 'true' and
           '$(_WasmWebcilVersion)' != '0' and '$(BlazorIcuDataFileName)' == '' and '$(WasmPerformanceInstrumentation)' == '' and
-          '$(PublishReadyToRun)' != 'true' and '$(WasmBuildNative)' != 'true' and '$(RunAOTCompilation)' != 'true' and
+          '$(PublishReadyToRun)' != 'true' and '$(WasmBuildNative)' != 'true' and '$(RunAOTCompilation)' != 'true' and '$(WasmRunInWorker)' != 'true' and
           '$(_IsPublishing)' != 'true' and '$(DeployOnBuild)' != 'true' and
           '$(WasmBuildOnlyAfterPublish)' != 'true' and '$(WasmBuildingForNestedPublish)' != 'true'">true</_WasmUsePrecompressedAssets>
       <_WasmPrecompressedPackR2RDirectory>$([MSBuild]::NormalizeDirectory('$(_WasmPrecompressedPackDirectory)', 'runtimes', 'browser-wasm', 'native', 'r2r'))</_WasmPrecompressedPackR2RDirectory>
