@@ -135,6 +135,7 @@ namespace System.Text.Json
 #endif
 
                 Func<object>? createObjectForExtensionDataProp = jsonPropertyInfo.JsonTypeInfo.CreateObject
+                    ?? jsonPropertyInfo.ExtensionDataObjectCreator
                     ?? jsonPropertyInfo.JsonTypeInfo.CreateObjectForExtensionDataProperty;
 
                 if (createObjectForExtensionDataProp is null)

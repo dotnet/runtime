@@ -507,9 +507,6 @@ namespace System.Text.Json.Serialization.Tests
         }
 
         [Theory]
-#if BUILDING_SOURCE_GENERATOR_TESTS
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/87005")]
-#endif
         [MemberData(nameof(GetCustomOverflowConverters))]
         public async Task ExtensionProperty_IgnoresCustomSerializerWithOptions<TDictionary>(JsonConverter<TDictionary> dictionaryConverter) where TDictionary : IDictionary
         {

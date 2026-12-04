@@ -226,6 +226,10 @@ namespace System.Text.Json.Serialization.Metadata
             propertyInfo.SrcGen_HasJsonInclude = propertyInfoValues.HasJsonInclude;
             propertyInfo.IsExtensionData = propertyInfoValues.IsExtensionData;
             propertyInfo.CustomConverter = propertyInfoValues.Converter;
+            if (propertyInfoValues.ExtensionDataObjectCreator is { } creator)
+            {
+                propertyInfo.ExtensionDataObjectCreator = () => creator()!;
+            }
 
             if (propertyInfo.IgnoreCondition != JsonIgnoreCondition.Always)
             {

@@ -69,6 +69,11 @@ namespace System.Text.Json.Serialization.Metadata
         public bool IsExtensionData { get; init; }
 
         /// <summary>
+        /// Creates the extension data dictionary when the property value is null.
+        /// </summary>
+        public Func<T>? ExtensionDataObjectCreator { get; init; }
+
+        /// <summary>
         /// If the property or field is a number, specifies how it should processed when serializing and deserializing.
         /// </summary>
         public JsonNumberHandling? NumberHandling { get; init; }
