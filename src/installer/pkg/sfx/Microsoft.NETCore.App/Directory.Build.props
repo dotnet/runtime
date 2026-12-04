@@ -224,6 +224,11 @@
     <PlatformManifestFileEntry Include="callhelpers.hpp" IsNative="true" />
     <PlatformManifestFileEntry Include="entrypoints.h" IsNative="true" />
     <PlatformManifestFileEntry Include="utils.h" IsNative="true" />
+    <PlatformManifestFileEntry Include="pal_datetime_time_zone_data.c" IsNative="true" />
+    <PlatformManifestFileEntry Include="pal_datetime.h" IsNative="true" />
+    <PlatformManifestFileEntry Include="pal_compiler.h" IsNative="true" />
+    <PlatformManifestFileEntry Include="pal_types.h" IsNative="true" />
+    <PlatformManifestFileEntry Include="types.h" IsNative="true" />
     <PlatformManifestFileEntry Include="libcoreclrminipal.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libcoreclrpal.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libgcinfo_unix_wasm.a" IsNative="true" />
