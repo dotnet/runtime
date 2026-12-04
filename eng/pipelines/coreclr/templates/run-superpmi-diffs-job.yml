@@ -9,29 +9,23 @@ parameters:
   archType: ''                    # required -- targeting CPU architecture
   osGroup: ''                     # required -- operating system for the job
   osSubgroup: ''                  # optional -- operating system subgroup
-  crossBuild: ''                  # optional -- 'true' if this is a cross-build
+  condition: true
   continueOnError: 'false'        # optional -- determines whether to continue the build if the step errors
   dependsOn: ''                   # optional -- dependencies of the job
   timeoutInMinutes: 180           # optional -- timeout for the job
-  enableTelemetry: false          # optional -- enable for telemetry
-  liveLibrariesBuildConfig: ''    # optional -- live-live libraries configuration to use for the run
   helixQueues: ''                 # required -- Helix queues
   diffType: 'asmdiffs'            # required -- 'asmdiffs', 'tpdiff', 'metricdiff', or 'all'
   baseJitOptions: ''              # e.g. JitStressModeNames=STRESS_PHYSICAL_PROMOTION;JitFullyInt=1
   diffJitOptions: ''
+  wasmNativeDiffPackVersion: ' '
+  wasmNativeDiffCorpusRun: ' '
 
 jobs:
-- template: /eng/pipelines/common/templates/runtimes/xplat-job.yml
+- template: /eng/common/core-templates/job/job.yml
   parameters:
+    name: ${{ parameters.jobName }}
     dependsOn: ${{ parameters.dependsOn }}
-    buildConfig: ${{ parameters.buildConfig }}
-    archType: ${{ parameters.archType }}
-    osGroup: ${{ parameters.osGroup }}
-    osSubgroup: ${{ parameters.osSubgroup }}
-    crossBuild: ${{ parameters.crossBuild }}
-    liveLibrariesBuildConfig: ${{ parameters.liveLibrariesBuildConfig }}
-    enableTelemetry: ${{ parameters.enableTelemetry }}
-    enablePublishBuildArtifacts: true
+    condition: and(succeeded(), ${{ parameters.condition }})
     continueOnError: ${{ parameters.continueOnError }}
     timeoutInMinutes: ${{ parameters.timeoutInMinutes }}
 
@@ -47,15 +41,34 @@ jobs:
     - name: diffType
       value: ${{ parameters.diffType }}
 
+    - name: buildConfig
+      value: ${{ parameters.buildConfig }}
+    - name: _HelixSource
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        value: pr/dotnet/runtime/$(Build.SourceBranch)
+      ${{ elseif eq(variables['System.TeamProject'], 'internal') }}:
+        value: official/dotnet/runtime/$(Build.SourceBranch)
+      ${{ else }}:
+        value: ci/dotnet/runtime/$(Build.SourceBranch)
+
+    - name: WasmNativeDiffSummaryArg
+      ${{ if and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffCorpusRun), '')) }}:
+        value: --wasm-native-corpus
+      ${{ elseif and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffPackVersion), '')) }}:
+        value: --wasm-native-diffs
+      ${{ else }}:
+        value: ''
+    - name: WasmNativeDiffInputs
+      value: '$(Build.SourcesDirectory)\artifacts\wasm-native-diffs-inputs'
+    - name: WasmNativeDiffToolSet
+      ${{ if ne(trim(parameters.wasmNativeDiffCorpusRun), '') }}:
+        value: v8
+      ${{ else }}:
+        value: v8-and-binaryen
+
     - template: /eng/pipelines/coreclr/templates/jit-python-variables.yml
       parameters:
         osGroup: ${{ parameters.osGroup }}
-
-    - template: /eng/pipelines/common/templates/runtimes/native-test-assets-variables.yml
-      parameters:
-        runtimeFlavor: coreclr
-        testGroup: ${{ parameters.testGroup }}
-        liveLibrariesBuildConfig: ${{ parameters.liveLibrariesBuildConfig }}
 
     - ${{ if eq(parameters.osGroup, 'windows') }}:
       - name: SpmiCollectionLocation
@@ -97,6 +110,13 @@ jobs:
       ${{ parameters.pool }}
     container: ${{ parameters.container }}
     steps:
+    - ${{ if eq(parameters.osGroup, 'windows') }}:
+      - template: /eng/pipelines/common/templates/disable-vsupdate-or-failfast.yml
+    - checkout: self
+      clean: true
+      fetchDepth: $(checkoutFetchDepth)
+      fetchTags: false
+    - template: /eng/common/templates/steps/enable-internal-sources.yml
     - ${{ parameters.steps }}
 
     - script: $(PythonSetupScript)
@@ -118,6 +138,47 @@ jobs:
     - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_diffs_setup.py -source_directory $(Build.SourcesDirectory) $(SetupScriptDirs) -type $(diffType) -platform $(osGroup) -arch $(archType)
       displayName: ${{ format('SuperPMI diffs setup ({0} {1}{2} {3})', parameters.diffType, parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
 
+    - ${{ if and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), or(ne(trim(parameters.wasmNativeDiffPackVersion), ''), ne(trim(parameters.wasmNativeDiffCorpusRun), ''))) }}:
+      - ${{ if ne(trim(parameters.wasmNativeDiffCorpusRun), '') }}:
+        - task: DownloadPipelineArtifact@2
+          displayName: Download Browser/Wasm collection inputs
+          continueOnError: true
+          inputs:
+            source: specific
+            project: $(System.TeamProjectId)
+            runVersion: specific
+            runId: '${{ parameters.wasmNativeDiffCorpusRun }}'
+            patterns: 'SuperPMI_WasmCorpus_*/**'
+            path: '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus'
+      - task: Cache@2
+        displayName: Cache Browser/Wasm native diff tools
+        continueOnError: true
+        inputs:
+          key: 'superpmi-wasm-tools-v1 | windows-x64 | $(WasmNativeDiffToolSet) | eng/wasm/SuperPmiWasmNativeDiffTools.proj | eng/wasm/WasmToolCache.props | eng/AcquireWasiR2RTools.targets | eng/wasm/AcquireWasmTool.proj'
+          path: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
+
+      - powershell: |
+          . "$(Build.SourcesDirectory)\eng\common\tools.ps1"
+          $dotnetRoot = InitializeDotNetCli $true $false
+          if (([string]$env:WASM_NATIVE_CORPUS_RUN).Trim()) {
+            $modeArgs = @('--corpus', '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus',
+                          '--shard-manifest', '$(SpmiDiffsLocation)\WasmNativeDiffShards.json')
+          } else {
+            $modeArgs = @('--pack-version', $env:WASM_NATIVE_PACK_VERSION.Trim())
+          }
+          & "$(PythonScript)" "$(Build.SourcesDirectory)\src\coreclr\scripts\superpmi_wasm_native_diffs_ci.py" `
+            prepare --payload "$(CorrelationPayloadDirectory)" --inputs "$(WasmNativeDiffInputs)" `
+            --dotnet (Join-Path $dotnetRoot 'dotnet.exe') @modeArgs
+          exit $LASTEXITCODE
+        displayName: Prepare Browser/Wasm native diff inputs
+        continueOnError: true
+        env:
+          DOTNET_WASM_TOOL_CACHE_DIR: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
+          WASM_NATIVE_PACK_VERSION: ${{ parameters.wasmNativeDiffPackVersion }}
+          WASM_NATIVE_CORPUS_RUN: ${{ parameters.wasmNativeDiffCorpusRun }}
+          WASM_NATIVE_BASE_JIT_OPTIONS: ${{ parameters.baseJitOptions }}
+          WASM_NATIVE_DIFF_JIT_OPTIONS: ${{ parameters.diffJitOptions }}
+
       # Run superpmi-diffs.py script in helix
     - template: /eng/pipelines/common/templates/runtimes/send-to-helix-step.yml
       parameters:
@@ -125,19 +186,22 @@ jobs:
         helixBuild: $(Build.BuildNumber)
         helixSource: $(_HelixSource)
         helixType: 'build/tests/'
-        helixQueues: ${{ join(',', parameters.helixQueues) }}
+        helixQueues: ${{ parameters.helixQueues }}
         creator: dotnet-bot
-        WorkItemTimeout: 5:00 # 5 hours
-        WorkItemDirectory: '$(WorkItemDirectory)'
-        CorrelationPayloadDirectory: '$(CorrelationPayloadDirectory)'
         helixProjectArguments: '$(Build.SourcesDirectory)/src/coreclr/scripts/superpmi-diffs.proj'
-        BuildConfig: ${{ parameters.buildConfig }}
+        buildConfig: ${{ parameters.buildConfig }}
         osGroup: ${{ parameters.osGroup }}
         osSubgroup: ${{ parameters.osSubgroup }}
         archType: ${{ parameters.archType }}
         SuperPmiDiffType: ${{ parameters.diffType }}
         SuperPmiBaseJitOptions: ${{ parameters.baseJitOptions }}
         SuperPmiDiffJitOptions: ${{ parameters.diffJitOptions }}
+        ${{ if and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffCorpusRun), '')) }}:
+          extraHelixArguments: /p:CorrelationPayloadDirectory="$(CorrelationPayloadDirectory)" /p:SuperPmiWasmNativeCorpus=true /p:WasmNativeDiffInputs="$(WasmNativeDiffInputs)"
+        ${{ elseif and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffPackVersion), '')) }}:
+          extraHelixArguments: /p:CorrelationPayloadDirectory="$(CorrelationPayloadDirectory)" /p:SuperPmiWasmNativeDiffs=true /p:WasmNativeDiffInputs="$(WasmNativeDiffInputs)"
+        ${{ else }}:
+          extraHelixArguments: /p:CorrelationPayloadDirectory="$(CorrelationPayloadDirectory)"
 
       # Always upload the available logs for diagnostics
     - task: CopyFiles@2
@@ -165,7 +229,19 @@ jobs:
           targetFolder: '$(SpmiDiffsLocation)'
         condition: always()
 
-    - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_diffs_summarize.py -source_directory $(Build.SourcesDirectory) -diff_summary_dir $(SpmiDiffsLocation) -type $(diffType) -platform $(osGroup) -arch $(archType)
+    - ${{ if and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), or(ne(trim(parameters.wasmNativeDiffPackVersion), ''), ne(trim(parameters.wasmNativeDiffCorpusRun), ''))) }}:
+      - task: CopyFiles@2
+        displayName: Copy Browser/Wasm native diffs
+        inputs:
+          sourceFolder: '$(HelixResultLocation)'
+          contents: '**/WasmNativeDiffs*.*'
+          targetFolder: '$(SpmiDiffsLocation)'
+        condition: always()
+
+    - script: >-
+        $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_diffs_summarize.py
+        -source_directory $(Build.SourcesDirectory) -diff_summary_dir $(SpmiDiffsLocation)
+        -type $(diffType) -platform $(osGroup) -arch $(archType) $(WasmNativeDiffSummaryArg)
       displayName: ${{ format('Summarize ({0} {1}{2} {3})', parameters.diffType, parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
       condition: always()
 

@@ -3,6 +3,7 @@
 
 from collections import Counter
 import difflib
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ import sys
 import tempfile
 
 from jitutil import crossgen2_collection_args, get_assembly_simple_name, is_managed_assembly
-from superpmi_wasm_native_diffs import (COMMON_V8_FLAGS, REPO, TIERS, ComparisonError, invoke,
+from superpmi_wasm_native_diffs import (COMMON_V8_FLAGS, NATIVE_EXAMPLE_LINES, REPO, TIERS, ComparisonError, invoke,
                                       normalize_native_block, read_library_ranges, sha256, write_json)
 
 
@@ -317,6 +318,10 @@ def compare(args):
                     continue
                 totals[tier].update(summary)
                 result["stages"][tier] = summary
+                example = output / module_patch.name
+                if summary["changed"] and not example.exists():
+                    with module_patch.open(encoding="utf-8") as source, example.open("w", encoding="utf-8") as target:
+                        target.writelines(islice(source, NATIVE_EXAMPLE_LINES + 1))
                 if not summary["changed"]:
                     module_patch.unlink()
             if errors:

@@ -1,11 +1,15 @@
 # Licensed to the .NET Foundation under one or more agreements.
 # The .NET Foundation licenses this file to you under the MIT license.
 
+import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 
-from superpmi_wasm_native_corpus import index_dumps, read_dump
+from superpmi_diffs_summarize import append_wasm_corpus_diffs, append_wasm_native_diffs
+from superpmi_wasm_native_corpus import COUNT_FIELDS, index_dumps, read_dump
 from superpmi_wasm_native_diffs import BEGIN, RESULT, SYMBOL, ComparisonError, parse_native, wasm_body
 
 
@@ -134,6 +138,78 @@ class NativeDumpTests(unittest.TestCase):
         self.assertEqual(wasm_body(data, 1), b"\x00\x01\x0b")
         with self.assertRaises(ComparisonError):
             wasm_body(data[:-1], 1)
+
+
+class CiSummaryTests(unittest.TestCase):
+    def test_corpus_summary_sums_shards_and_reports_missing_or_partial_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "WasmNativeDiffShards.json").write_text(json.dumps(["libraries-0", "coreclr_tests-0", "coreclr_tests-1"]),
+                                                         encoding="utf-8")
+            full = dict(dict.fromkeys(COUNT_FIELDS, 0), selected=3, matched=3, base_bytes=100, diff_bytes=100)
+            partial = dict(full, selected=5, matched=2, base_bytes=70, diff_bytes=80, diff_only=2, missing_dumps=1)
+            for name, status, counts in [("libraries-0", "unchanged", full), ("coreclr_tests-0", "partial", partial)]:
+                (root / f"WasmNativeDiffs-{name}.json").write_text(json.dumps({
+                    "schema_version": 1, "status": status, "stages": dict(Liftoff=counts, TurboFan=counts),
+                }), encoding="utf-8")
+            output = io.StringIO()
+            append_wasm_corpus_diffs(output, root)
+            report = output.getvalue()
+            self.assertIn("1/3 complete shards", report)
+            self.assertIn("| Liftoff | 5/8 | 0 | 170 | 180 | +10 | 0 | 2 | 0 | 1 |", report)
+            self.assertIn("coreclr_tests-0: not all functions matched", report)
+            self.assertIn("coreclr_tests-1: expected one result, found 0", report)
+
+    def test_includes_bounded_example_for_changed_native_tier_even_at_equal_size(self):
+        body = {"matched": 1, "selected": 1, "changed": 0, "base_bytes": 4, "diff_bytes": 4, "delta_bytes": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "WasmNativeDiffs.json"
+            report.write_text(json.dumps({
+                "schema_version": 1, "status": "changed", "method": "Program.Target(int)", "v8": "V8 version test",
+                "stages": {"Wasm": body, "Liftoff": body, "TurboFan": dict(body, changed=1)},
+            }), encoding="utf-8")
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            self.assertIn("Example diffs unavailable", output.getvalue())
+
+            with zipfile.ZipFile(report.with_suffix(".zip"), "w") as archive:
+                archive.writestr("TurboFan.diff", "--- base/TurboFan\n+++ diff/TurboFan\n@@ -1 +1 @@\n"
+                                 "-0000 90 nop\n+0000 c3 ret\n" + " context\n" * 50 + "+omitted tail\n")
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            summary = output.getvalue()
+            self.assertIn("<summary>Example diffs</summary>", summary)
+            self.assertIn("| TurboFan | 1/1 | 1 | 4 | 4 | +0 |", summary)
+            self.assertIn("```diff\n--- base/TurboFan\n+++ diff/TurboFan\n@@ -1 +1 @@\n-0000 90 nop\n+0000 c3 ret\n", summary)
+            self.assertIn("truncated", summary)
+            self.assertNotIn("+omitted tail", summary)
+            self.assertNotIn("**Liftoff**", summary)
+
+    def test_wasm_only_change_does_not_require_a_native_example(self):
+        body = {"matched": 1, "selected": 1, "changed": 0, "base_bytes": 4, "diff_bytes": 4, "delta_bytes": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "WasmNativeDiffs.json").write_text(json.dumps({
+                "schema_version": 1, "status": "changed", "method": "Program.Target(int)", "v8": "V8 version test",
+                "stages": {"Wasm": dict(body, changed=1, diff_bytes=3, delta_bytes=-1),
+                           "Liftoff": body, "TurboFan": body},
+            }), encoding="utf-8")
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            self.assertIn("| Wasm | 1/1 | 1 | 4 | 3 | -1 |", output.getvalue())
+            self.assertNotIn("Example diffs", output.getvalue())
+
+    def test_missing_and_incomplete_results_are_not_reported_as_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            self.assertIn("Comparison incomplete: expected one work-item result, found 0", output.getvalue())
+
+            report = Path(directory) / "WasmNativeDiffs.json"
+            report.write_text(json.dumps({"schema_version": 1, "status": "incomplete", "error": "Missing snapshot"}))
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            self.assertIn("Comparison incomplete: Missing snapshot", output.getvalue())
+            self.assertNotIn("Matched bodies", output.getvalue())
 
 
 if __name__ == "__main__":

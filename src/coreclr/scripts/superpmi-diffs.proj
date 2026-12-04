@@ -82,5 +82,21 @@
       <DownloadFilesFromResults Condition=" '$(SuperPmiDiffType)'=='metricdiff' ">superpmi_download_%(Identity).log;superpmi_metricdiff_%(Identity).log;superpmi_metricdiff_summary_%(Identity).json</DownloadFilesFromResults>
       <DownloadFilesFromResults Condition=" '$(SuperPmiDiffType)'=='all' "     >superpmi_download_%(Identity).log;superpmi_asmdiffs_%(Identity).log;superpmi_asmdiffs_summary_%(Identity).json;Asmdiffs_%(Identity).zip;superpmi_tpdiff_%(Identity).log;superpmi_tpdiff_summary_%(Identity).json;superpmi_metricdiff_%(Identity).log;superpmi_metricdiff_summary_%(Identity).json</DownloadFilesFromResults>
     </HelixWorkItem>
+    <HelixWorkItem Include="browser-wasm-native-diffs" Condition="'$(SuperPmiWasmNativeDiffs)' == 'true'">
+      <PayloadDirectory Condition="Exists('$(WasmNativeDiffInputs)/ready')">$(WasmNativeDiffInputs)</PayloadDirectory>
+      <Command>$(Python) &quot;$(ProductDirectory)/superpmi_wasm_native_diffs_ci.py&quot; run --inputs &quot;$(HelixWorkDir)&quot; --work &quot;$(HelixWorkDir)&quot; --upload &quot;$(SuperpmiLogsLocation)&quot;</Command>
+      <Timeout>00:20:00</Timeout>
+      <DownloadFilesFromResults>WasmNativeDiffs.json;WasmNativeDiffs.zip</DownloadFilesFromResults>
+    </HelixWorkItem>
+  </ItemGroup>
+  <ItemGroup Condition="'$(SuperPmiWasmNativeCorpus)' == 'true' and Exists('$(WasmNativeDiffInputs)/ready')">
+    <WasmCorpusPartitionPath Include="$([System.IO.Directory]::GetDirectories('$(WasmNativeDiffInputs)/partitions'))"/>
+    <WasmCorpusPartition Include="@(WasmCorpusPartitionPath -> '%(Filename)')" />
+    <HelixWorkItem Include="@(WasmCorpusPartition)">
+      <PayloadDirectory>$(WasmNativeDiffInputs)/partitions/%(Identity)</PayloadDirectory>
+      <Command>$(Python) &quot;$(ProductDirectory)/superpmi_wasm_native_diffs_ci.py&quot; run --inputs &quot;$(HelixWorkDir)&quot; --work &quot;$(HelixWorkDir)&quot; --upload &quot;$(SuperpmiLogsLocation)&quot; --payload &quot;$(ProductDirectory)&quot; --corpus-shard %(Identity)</Command>
+      <Timeout>$(WorkItemTimeout)</Timeout>
+      <DownloadFilesFromResults>WasmNativeDiffs-%(Identity).json;WasmNativeDiffs-%(Identity).zip</DownloadFilesFromResults>
+    </HelixWorkItem>
   </ItemGroup>
   </Project>
