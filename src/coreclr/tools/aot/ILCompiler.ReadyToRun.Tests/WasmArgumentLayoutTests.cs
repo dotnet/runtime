@@ -74,8 +74,7 @@ public class WasmArgumentLayoutTests
                 public abstract class Target { public abstract int Run(); }
                 public sealed class Hot : Target, ITarget
                 {
-                    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-                    public override int Run() => 5;
+                    public override int Run() => 719;
                 }
                 public static class Callbacks
                 {
@@ -109,8 +108,7 @@ public class WasmArgumentLayoutTests
                         ILOffset = callOffset, Other = flags, Count = 1, DataObject = new object[] { hot } },
                 ], directory);
                 Assert.Contains("; ReadyToRun compilation", profiled);
-                Assert.Contains("Direct call [", profiled);
-                Assert.Contains("Residual call [", profiled);
+                AssertGuardedCall(profiled, 719);
             }
         }
         finally
@@ -153,14 +151,18 @@ public class WasmArgumentLayoutTests
                 new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.HandleHistogramMethods,
                     ILOffset = callOffset, Other = DelegateFlag, Count = 5, DataObject = new object[] { target, target, target, target, target } },
             ], directory);
-            Assert.Contains("Direct call [", consumer);
-            Assert.Contains("Residual call [", consumer);
-            Assert.Matches(@"(?m)\bi32\.const 731[ \t]*\r?$", consumer);
+            AssertGuardedCall(consumer, 731);
         }
         finally
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    private static void AssertGuardedCall(string listing, int inlinedTargetConstant)
+    {
+        Assert.Matches($@"(?m)\bi32\.const {inlinedTargetConstant}[ \t]*\r?$", listing);
+        Assert.Matches(@"(?m)\bcall_indirect\b", listing);
     }
 
     [Theory]
@@ -236,7 +238,6 @@ public class WasmArgumentLayoutTests
             "--singlemethodtypename", $"Callbacks, {method.Module.Assembly.GetName().Name}",
             "--singlemethodname", methodName,
             "-m", profile,
-            $"--codegenopt:JitDump=Callbacks:{methodName}",
             $"--codegenopt:JitDisasm=Callbacks:{methodName}",
             $"--codegenopt:JitStdOutFile={listingPath}",
             "--out", Path.Combine(directory, "profile.wasm"),
