@@ -487,10 +487,12 @@ method, `dotnet-pgo` warns and omits that method's counters.
 
 Convert the downloaded `xxx.nettrace` into an `.mibc` with `dotnet-pgo` (installed via
 `dotnet tool install --global dotnet-pgo`, or from `artifacts/bin/coreclr/<host-os>.<arch>.<config>/dotnet-pgo/`
-in a runtime build):
+in a runtime build). `--include-interpreted-rundown` adds interpreted methods from the
+trace's rundown events as method-presence roots for the next compilation. Convert the
+original `.nettrace`; a previously converted `.etlx` may have discarded those events.
 
 ```console
-dotnet-pgo create-mibc --trace xxx.nettrace --reference "<matching-IL-directory>/*.dll" --output app.mibc
+dotnet-pgo create-mibc --include-interpreted-rundown --trace xxx.nettrace --reference "<matching-IL-directory>/*.dll" --output app.mibc
 dotnet-pgo dump --input app.mibc --output app.json
 ```
 
