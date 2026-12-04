@@ -231,11 +231,11 @@ One can build 32- or 64-bit binaries or for any architecture by specifying in th
 
 ### Building with static analysis and ILLink validation
 
-By default, code analyzers and ILLink trimming are disabled during local and PR product builds to improve build performance. They remain required merge gates in CI, and official product builds continue to run ILLink trimming validation. To enable these features locally, pass the following properties:
+By default, code analyzers and ILLink trimming are disabled during local and PR product builds to improve build performance. They remain required merge gates in CI, and official product builds continue to run ILLink trimming validation. They also remain enabled during IDE live analysis. To enable these features locally, pass the following properties:
 
-- **Analyzers**: To run code analyzers during the build, use `/p:RunAnalyzersInBuild=true`:
+- **Analyzers**: To run code analyzers during the build, use `/p:RunAnalyzersDuringBuild=true`:
   ```bash
-  ./build.sh libs -c Release /p:RunAnalyzersInBuild=true
+  ./build.sh libs -c Release /p:RunAnalyzersDuringBuild=true
   ```
 
 - **ILLink Trimming**: To run ILLink trimming during the build, use `/p:RunILLinkInBuild=true`:
@@ -245,7 +245,7 @@ By default, code analyzers and ILLink trimming are disabled during local and PR 
 
 - **Both**: To enable both analyzers and trimming:
   ```bash
-  ./build.sh libs -c Release /p:RunAnalyzersInBuild=true /p:RunILLinkInBuild=true
+  ./build.sh libs -c Release /p:RunAnalyzersDuringBuild=true /p:RunILLinkInBuild=true
   ```
 
 These features run in dedicated jobs in the global-build CI pipeline for relevant PRs, keeping them as merge gates without adding them to every product build.
