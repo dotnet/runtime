@@ -100,7 +100,7 @@ ICorDebugFrame * UpdateFrame(ICorDebugThread * pThread, ICorDebugFrame * pOldFra
         CordbFrame * pFrame = static_cast<CordbFrame *> (pOldFrame);
         if (pFrame != NULL)
         {
-            FramePointer fp = pFrame->GetFramePointer();
+            CORDB_ADDRESS fp = pFrame->GetFramePointer();
 
             CordbThread * pThread2 = static_cast<CordbThread *> (pThread);
             pThread2->FindFrame(&pNewFrame, fp);

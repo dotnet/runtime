@@ -5462,10 +5462,10 @@ void CordbProcess::RawDispatchEvent(
             //
             RSSmartPtr<CordbFrame> pFrame;
 
-            FramePointer fp = FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(pEvent->ExceptionCallback2.framePointer));
-            if (fp != LEAF_MOST_FRAME)
+            CORDB_ADDRESS fp = pEvent->ExceptionCallback2.framePointer;
+            if (fp != 0)
             {
-                // The interface forces us to pass a FramePointer via an ICorDebugFrame.
+                // The interface forces us to pass a frame address via an ICorDebugFrame.
                 // However, we can't get a real ICDFrame without a stackwalk, and we don't
                 // want to do a stackwalk now. so pass a netuered proxy frame. The shim
                 // can map this to a real frame.

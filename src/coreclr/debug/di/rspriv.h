@@ -6103,8 +6103,8 @@ public:
 
     CorDebugUserState GetUserState();
 
-    // Given a FramePointer, find the matching CordbFrame.
-    HRESULT FindFrame(ICorDebugFrame ** ppFrame, FramePointer fp);
+    // Given a target frame address, find the matching CordbFrame.
+    HRESULT FindFrame(ICorDebugFrame ** ppFrame, CORDB_ADDRESS fp);
 
     // Get the task ID for this thread.
     TASKID GetTaskID();
@@ -6416,11 +6416,11 @@ class CordbFrame : public CordbBase, public ICorDebugFrame
 {
 protected:
     // Ctor to provide dummy frame that just wraps a frame-pointer
-    CordbFrame(CordbProcess * pProcess, FramePointer fp);
+    CordbFrame(CordbProcess * pProcess, CORDB_ADDRESS fp);
 
 public:
     CordbFrame(CordbThread *    pThread,
-               FramePointer     fp,
+               CORDB_ADDRESS    fp,
                SIZE_T           ip,
                CordbAppDomain * pCurrentAppDomain);
 
@@ -6474,7 +6474,7 @@ public:
     // Internal helper to get a CordbFunction for this frame.
     virtual CordbFunction *GetFunction() = 0;
 
-    FramePointer GetFramePointer()
+    CORDB_ADDRESS GetFramePointer()
     {
         return m_fp;
     }
@@ -6488,7 +6488,7 @@ public:
     virtual CordbNativeFrame * GetAsNativeFrame()       { return NULL; }
 
     // determine if the frame pointer is in the stack range owned by the frame
-    bool IsContainedInFrame(FramePointer fp);
+    bool IsContainedInFrame(CORDB_ADDRESS fp);
 
     // This is basically a complicated cast function.  We are casting from an ICorDebugFrame to a CordbFrame.
     static CordbFrame* GetCordbFrameFromInterface(ICorDebugFrame *pFrame);
@@ -6496,7 +6496,7 @@ public:
     virtual const ContextBuffer GetContext() const { return ContextBuffer{}; }
 
     // Reads an integer register from this frame's CONTEXT buffer via the DAC.
-    HRESULT ReadContextRegister(CorDebugRegister reg, TADDR * pValue) const;
+    HRESULT ReadContextRegister(CorDebugRegister reg, CORDB_REGISTER * pValue) const;
 
     // Reads a floating-point / SIMD register's scalar value (as a double bit
     // pattern) from this frame's CONTEXT buffer via the DAC.
@@ -6510,7 +6510,7 @@ public:
     CordbThread *           m_pThread;
 
     CordbAppDomain         *m_currentAppDomain;
-    FramePointer            m_fp;
+    CORDB_ADDRESS           m_fp;
 
 protected:
     // indicates whether this frame is the leaf frame; lazily initialized
@@ -6524,7 +6524,7 @@ private:
 };
 
 // Dummy frame that just wraps a frame pointer.
-// This is used to pass a FramePointer back in the Exception2 callback.
+// This is used to pass a target frame address back in the Exception2 callback.
 // Currently, the callback passes back an ICorDebugFrame as a way of exposing a cross-platform
 // frame pointer. However passing back an ICDFrame means we need to do a stackwalk, and
 // that may not be possible in V3:
@@ -6538,7 +6538,7 @@ class CordbPlaceholderFrame : public CordbFrame
 {
 public:
     // Ctor to provide dummy frame that just wraps a frame-pointer
-    CordbPlaceholderFrame(CordbProcess * pProcess, FramePointer fp)
+    CordbPlaceholderFrame(CordbProcess * pProcess, CORDB_ADDRESS fp)
         : CordbFrame(pProcess, fp)
     {
     }
@@ -6564,12 +6564,12 @@ class CordbInternalFrame : public CordbFrame, public ICorDebugInternalFrame, pub
 {
 public:
     CordbInternalFrame(CordbThread *          pThread,
-                       FramePointer           fp,
+                       CORDB_ADDRESS          fp,
                        CordbAppDomain *       pCurrentAppDomain,
                        const Debugger_STRData * pData);
 
     CordbInternalFrame(CordbThread *             pThread,
-                       FramePointer              fp,
+                       CORDB_ADDRESS             fp,
                        CordbAppDomain *       pCurrentAppDomain,
                        CorDebugInternalFrameType frameType,
                        mdMethodDef               funcMetadataToken,
@@ -6695,7 +6695,7 @@ class CordbRuntimeUnwindableFrame : public CordbFrame, public ICorDebugRuntimeUn
 {
 public:
     CordbRuntimeUnwindableFrame(CordbThread *    pThread,
-                                FramePointer     fp,
+                                CORDB_ADDRESS    fp,
                                 CordbAppDomain * pCurrentAppDomain,
                                 ContextBuffer    contextBuffer);
 
@@ -6851,7 +6851,7 @@ public:
     CordbMiscFrame(Debugger_JITFuncData * pJITFuncData);
 
     SIZE_T             parentIP;
-    FramePointer       fpParentOrSelf;
+    CORDB_ADDRESS      fpParentOrSelf;
     bool               fIsFilterFunclet;
 };
 
@@ -6864,10 +6864,10 @@ class CordbNativeFrame : public CordbFrame, public ICorDebugNativeFrame, public 
 {
 public:
     CordbNativeFrame(CordbThread *        pThread,
-                     FramePointer         fp,
+                     CORDB_ADDRESS        fp,
                      CordbNativeCode *    pNativeCode,
                      SIZE_T               ip,
-                     TADDR                addrAmbientESP,
+                     CORDB_ADDRESS        addrAmbientESP,
                      CordbAppDomain *     pCurrentAppDomain,
                      CordbMiscFrame *     pMisc = NULL,
                      ContextBuffer        contextBuffer = {});
@@ -6986,7 +6986,7 @@ public:
     // Given the native variable information of a variable, return its value.
     // This function assumes that the value is either in a register or on the stack
     // (i.e. VLT_REG or VLT_STK).
-    SIZE_T  GetRegisterOrStackValue(const ICorDebugInfo::NativeVarInfo * pNativeVarInfo);
+    CORDB_REGISTER GetRegisterOrStackValue(const ICorDebugInfo::NativeVarInfo * pNativeVarInfo);
 
     HRESULT GetLocalRegisterValue(CorDebugRegister reg,
                                      CordbType * pType,
@@ -7027,7 +7027,7 @@ public:
                                             CordbType * pType,
                                             ICorDebugValue **ppValue);
 
-    HRESULT ReadJitRegFromContext(ULONG32 jitRegNum, TADDR * pValue) const;
+    HRESULT ReadJitRegFromContext(ULONG32 jitRegNum, CORDB_REGISTER * pValue) const;
 
     CorDebugRegister ConvertJitRegToCorDebugRegister(ULONG32 jitRegNum) const;
 
@@ -7051,7 +7051,7 @@ public:
     // return the offset of the parent method frame at which an exception occurs
     SIZE_T    GetParentIP();
 
-    TADDR GetAmbientESP() { return m_taAmbientESP; }
+    CORDB_ADDRESS GetAmbientESP() { return m_taAmbientESP; }
 
     // accessor for the shim private hook code:CordbThread::ConvertFrameForILMethodWithoutMetadata
     BOOL ConvertNativeFrameForILMethodWithoutMetadata(ICorDebugInternalFrame2 ** ppInternalFrame2);
@@ -7071,7 +7071,7 @@ public:
 private:
     // the ambient SP value only used on x86 to retrieve sp-relative local variables
     // (most likely in a frameless method)
-    TADDR    m_taAmbientESP;
+    CORDB_ADDRESS m_taAmbientESP;
     NewArrayHolder<BYTE> m_pContextBuffer;
 };
 
@@ -7670,8 +7670,6 @@ public:
     CorDebugIntercept m_rgfInterceptStop;
 };
 
-#define REG_SIZE sizeof(SIZE_T)
-
 // class RegisterInfo: encapsulates information necessary to identify and access a specific register in a
 // register display
 class RegisterInfo
@@ -7681,8 +7679,9 @@ public:
     // Arguments:
     //     input:  kNumber - value from CorDebugRegister to identify the register
     //             addr    - address in remote register display that holds the value
+    //             value   - target register value in fixed-width transport
     //     output: no out parameters, but this instance of RegisterInfo has been initialized
-    RegisterInfo(const CorDebugRegister kNumber, CORDB_ADDRESS addr, SIZE_T value):
+    RegisterInfo(const CorDebugRegister kNumber, CORDB_ADDRESS addr, CORDB_REGISTER value):
         m_kRegNumber((CorDebugRegister)kNumber),
         m_regAddr(addr),
         m_regValue(value)
@@ -7711,7 +7710,7 @@ public:
     CORDB_ADDRESS     m_regAddr;
 
     // the actual value of the register
-    SIZE_T            m_regValue;
+    CORDB_REGISTER    m_regValue;
 }; // class RegisterInfo
 
 // class EnregisteredValueHome: abstract class to encapsulate basic information for a register value, and
@@ -7782,6 +7781,8 @@ public:
     // data members
     //-------------------------------------
 protected:
+    ULONG32 GetRegisterSize() const;
+
     // The frame on which the value resides
     const CordbNativeFrame * m_pFrame;
 
@@ -7827,7 +7828,7 @@ public:
 
     void SetContextRegister(ContextBuffer    contextBuffer,
                             CorDebugRegister regNum,
-                            SIZE_T           newVal);
+                            CORDB_REGISTER   newVal);
 
     // set the value of a remote enregistered value
     virtual
@@ -7842,12 +7843,12 @@ public:
     void CopyToIPCEType(RemoteAddress * pRegAddr);
 
 protected:
-    static SIZE_T ReadFrameRegister(const CordbNativeFrame * pFrame, CorDebugRegister regNum)
+    static CORDB_REGISTER ReadFrameRegister(const CordbNativeFrame * pFrame, CorDebugRegister regNum)
     {
-        TADDR v = 0;
+        CORDB_REGISTER v = 0;
         HRESULT hr = pFrame->ReadContextRegister(regNum, &v);
         IfFailThrow(hr);
-        return (SIZE_T)v;
+        return v;
     }
 
     //-------------------------------------
@@ -8849,10 +8850,11 @@ class CordbGenericValue : public CordbValue, public ICorDebugGenericValue, publi
 public:
     CordbGenericValue(CordbAppDomain *              appdomain,
                       CordbType *                   type,
+                      ULONG32                       size,
                       TargetBuffer                  remoteValue,
                       EnregisteredValueHomeHolder * ppRemoteRegAddr);
 
-    CordbGenericValue(CordbType * pType);
+    CordbGenericValue(CordbType * pType, ULONG32 size);
     // destructor
     ~CordbGenericValue();
 
@@ -8981,8 +8983,9 @@ public:
                         MemoryRange                   localValue,
                         TargetBuffer                  remoteValue,
                         EnregisteredValueHomeHolder * ppRegAddr,
-                        VMPTR_OBJECTHANDLE            vmObjectHandle);
-    CordbReferenceValue(CordbType * pType);
+                        VMPTR_OBJECTHANDLE            vmObjectHandle,
+                        ULONG32                       pointerSize);
+    CordbReferenceValue(CordbType * pType, ULONG32 pointerSize);
     virtual ~CordbReferenceValue();
     virtual void Neuter();
 
@@ -9076,7 +9079,7 @@ public:
     // an array or string
     static
     void GetObjectData(CordbProcess *            pProcess,
-                       void *                    objectAddress,
+                       CORDB_ADDRESS             objectAddress,
                        CorElementType            type,
                        VMPTR_AppDomain           vmAppdomain,
                        DacDbiObjectData * pInfo);
@@ -9090,7 +9093,7 @@ public:
                            DacDbiObjectData * pInfo);
 
     //  get the address of the object referenced
-    void * GetObjectAddress(MemoryRange localValue);
+    CORDB_ADDRESS GetObjectAddress(MemoryRange localValue);
 
     // update type information after initializing -- when we initialize, we may get more exact type
     // information than we previously had
@@ -9797,7 +9800,8 @@ class CordbHandleValue : public CordbValue, public ICorDebugHandleValue, public 
 public:
     CordbHandleValue(CordbAppDomain *appdomain,
                      CordbType *type,
-                     CorDebugHandleType handleType);
+                     CorDebugHandleType handleType,
+                     ULONG32 pointerSize);
     HRESULT Init(VMPTR_OBJECTHANDLE pHandle);
 
     virtual ~CordbHandleValue();
