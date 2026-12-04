@@ -1077,7 +1077,7 @@ void Thread::ValidateExInfoStack()
 #ifndef DACCESS_COMPILE
 
 #ifndef TARGET_UNIX
-EXTERN_C uint32_t QCALLTYPE RhCompatibleReentrantWaitAny(UInt32_BOOL alertable, uint32_t timeout, uint32_t count, HANDLE* pHandles)
+EXTERN_C uint32_t QCALLTYPE Thread_CompatibleReentrantWaitAny(UInt32_BOOL alertable, uint32_t timeout, uint32_t count, HANDLE* pHandles)
 {
     return PalCompatibleWaitAny(alertable, timeout, count, pHandles, /*allowReentrantWait:*/ TRUE);
 }
@@ -1162,7 +1162,7 @@ Object** Thread::GetThreadStaticStorage()
     return &m_pThreadLocalStatics;
 }
 
-FCIMPL0(Object**, RhGetThreadStaticStorage)
+FCIMPL0(Object**, ThreadStatics_GetThreadStaticStorage)
 {
     Thread* pCurrentThread = ThreadStore::RawGetCurrentThread();
     return pCurrentThread->GetThreadStaticStorage();
@@ -1206,7 +1206,7 @@ static NEWTHREAD_RETURN_TYPE RhThreadEntryPoint(void* pContext)
     return pFn(pContext);
 }
 
-FCIMPL0(void*, RhGetThreadEntryPointAddress)
+FCIMPL0(void*, Thread_GetThreadEntryPointAddress)
 {
     return (void*)&RhThreadEntryPoint;
 }
@@ -1226,14 +1226,14 @@ void Thread::RegisterInlinedThreadStaticRoot(InlinedThreadStaticRoot* newRoot, T
     newRoot->m_typeManager = typeManager;
 }
 
-FCIMPL2(void, RhRegisterInlinedThreadStaticRoot, Object** root, TypeManager* typeManager)
+FCIMPL2(void, ThreadStatics_RegisterInlinedThreadStaticRoot, Object** root, TypeManager* typeManager)
 {
     Thread* pCurrentThread = ThreadStore::RawGetCurrentThread();
     pCurrentThread->RegisterInlinedThreadStaticRoot((InlinedThreadStaticRoot*)root, typeManager);
 }
 FCIMPLEND
 
-FCIMPL0(size_t, RhGetDefaultStackSize)
+FCIMPL0(size_t, Thread_GetDefaultStackSize)
 {
     return GetDefaultStackSizeSetting();
 }
@@ -1257,13 +1257,13 @@ static VOID CALLBACK InterruptApcCallback(ULONG_PTR /* parameter */)
 }
 
 // Function to get the address of the interrupt APC callback
-FCIMPL0(void*, RhGetInterruptApcCallback)
+FCIMPL0(void*, Thread_GetInterruptApcCallback)
 {
     return (void*)InterruptApcCallback;
 }
 FCIMPLEND
 
-FCIMPL0(FC_BOOL_RET, RhCheckAndClearPendingInterrupt)
+FCIMPL0(FC_BOOL_RET, Thread_CheckAndClearPendingInterrupt)
 {
     Thread* pCurrentThread = ThreadStore::RawGetCurrentThread();
     if (pCurrentThread->CheckInterrupted())
@@ -1325,7 +1325,7 @@ FCIMPLEND
 #endif // !DACCESS_COMPILE
 
 
-EXTERN_C void QCALLTYPE RhSetCurrentThreadName(const TCHAR* name)
+EXTERN_C void QCALLTYPE Thread_SetCurrentThreadName(const TCHAR* name)
 {
 #ifdef TARGET_WINDOWS
     PalSetCurrentThreadNameW(name);

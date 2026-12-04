@@ -33,7 +33,7 @@ namespace System.Runtime.InteropServices
         /// <param name="trackResurrection">Whether to track the object when it's resurrected in the finalizer.</param>
         public WeakGCHandle(T target, bool trackResurrection = false)
         {
-            _handle = GCHandle.InternalAlloc(target, trackResurrection ? GCHandleType.WeakTrackResurrection : GCHandleType.Weak);
+            _handle = GCHandle.AllocHandle(target, trackResurrection ? GCHandleType.WeakTrackResurrection : GCHandleType.Weak);
         }
 
         private WeakGCHandle(IntPtr handle) => _handle = handle;
@@ -53,7 +53,7 @@ namespace System.Runtime.InteropServices
             IntPtr handle = _handle;
             GCHandle.CheckUninitialized(handle);
             // Skip the type check to provide lowest overhead.
-            T? obj = Unsafe.As<T>(GCHandle.InternalGet(handle));
+            T? obj = Unsafe.As<T>(GCHandle.GetTarget(handle));
             target = obj;
             return obj != null;
         }
@@ -65,7 +65,7 @@ namespace System.Runtime.InteropServices
         {
             IntPtr handle = _handle;
             GCHandle.CheckUninitialized(handle);
-            GCHandle.InternalSet(handle, target);
+            GCHandle.SetTarget(handle, target);
         }
 
         /// <summary>
@@ -103,7 +103,7 @@ namespace System.Runtime.InteropServices
             if (handle != IntPtr.Zero)
             {
                 _handle = IntPtr.Zero;
-                GCHandle.InternalFree(handle);
+                GCHandle.FreeHandle(handle);
             }
         }
 
