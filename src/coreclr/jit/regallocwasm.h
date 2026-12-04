@@ -207,7 +207,7 @@ private:
     void      CollectReference(GenTree* node);
     void      RequestTemporaryRegisterForMultiplyUsedNode(GenTree* node);
     regNumber RequestInternalRegister(GenTree* node, var_types type);
-    void      ConsumeTemporaryRegForOperand(GenTree* operand DEBUGARG(const char* reason));
+    void      ConsumeTemporaryRegForOperand(GenTree* consumer, GenTree* operand DEBUGARG(const char* reason));
 
     void         BuildIntervals();
     unsigned int ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spVirtReg, regNumber fpVirtReg);

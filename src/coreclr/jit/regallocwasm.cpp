@@ -501,7 +501,7 @@ void WasmRegAlloc::CollectReferencesForNode(GenTree* node)
             break;
 
         case GT_CKFINITE:
-            ConsumeTemporaryRegForOperand(node->gtGetOp1() DEBUGARG("ckfinite finiteness check"));
+            ConsumeTemporaryRegForOperand(node, node->gtGetOp1() DEBUGARG("ckfinite finiteness check"));
             break;
 
         case GT_HWINTRINSIC:
@@ -526,8 +526,8 @@ void WasmRegAlloc::CollectReferencesForNode(GenTree* node)
 //
 void WasmRegAlloc::CollectReferencesForDivMod(GenTreeOp* divModNode)
 {
-    ConsumeTemporaryRegForOperand(divModNode->gtGetOp2() DEBUGARG("div-by-zero / overflow check"));
-    ConsumeTemporaryRegForOperand(divModNode->gtGetOp1() DEBUGARG("div-by-zero / overflow check"));
+    ConsumeTemporaryRegForOperand(divModNode, divModNode->gtGetOp2() DEBUGARG("div-by-zero / overflow check"));
+    ConsumeTemporaryRegForOperand(divModNode, divModNode->gtGetOp1() DEBUGARG("div-by-zero / overflow check"));
 }
 
 //------------------------------------------------------------------------
@@ -561,8 +561,8 @@ void WasmRegAlloc::CollectReferencesForIndexAddr(GenTreeIndexAddr* indexAddrNode
 {
     // Bounds checking requires both operands be used multiple times.
     //
-    ConsumeTemporaryRegForOperand(indexAddrNode->Index() DEBUGARG("bounds check"));
-    ConsumeTemporaryRegForOperand(indexAddrNode->Arr() DEBUGARG("bounds check"));
+    ConsumeTemporaryRegForOperand(indexAddrNode, indexAddrNode->Index() DEBUGARG("bounds check"));
+    ConsumeTemporaryRegForOperand(indexAddrNode, indexAddrNode->Arr() DEBUGARG("bounds check"));
 }
 
 //------------------------------------------------------------------------
@@ -579,7 +579,7 @@ void WasmRegAlloc::CollectReferencesForCall(GenTreeCall* callNode)
 
     if (thisArg != nullptr)
     {
-        ConsumeTemporaryRegForOperand(thisArg->GetNode() DEBUGARG("call this argument"));
+        ConsumeTemporaryRegForOperand(callNode, thisArg->GetNode() DEBUGARG("call this argument"));
     }
 
     // For a fast tail call, wrap the SP arg with ADD(SP, FRAME_SIZE) so codegen
@@ -612,7 +612,7 @@ void WasmRegAlloc::CollectReferencesForCall(GenTreeCall* callNode)
 //
 void WasmRegAlloc::CollectReferencesForCast(GenTreeOp* castNode)
 {
-    ConsumeTemporaryRegForOperand(castNode->gtGetOp1() DEBUGARG("cast overflow check"));
+    ConsumeTemporaryRegForOperand(castNode, castNode->gtGetOp1() DEBUGARG("cast overflow check"));
 }
 
 //------------------------------------------------------------------------
@@ -645,8 +645,8 @@ void WasmRegAlloc::CollectReferencesForBinop(GenTreeOp* binopNode)
         assert(releasedReg == internalReg);
     }
 
-    ConsumeTemporaryRegForOperand(binopNode->gtGetOp2() DEBUGARG("binop overflow check"));
-    ConsumeTemporaryRegForOperand(binopNode->gtGetOp1() DEBUGARG("binop overflow check"));
+    ConsumeTemporaryRegForOperand(binopNode, binopNode->gtGetOp2() DEBUGARG("binop overflow check"));
+    ConsumeTemporaryRegForOperand(binopNode, binopNode->gtGetOp1() DEBUGARG("binop overflow check"));
 }
 
 //------------------------------------------------------------------------
@@ -663,7 +663,7 @@ void WasmRegAlloc::CollectReferencesForNullCheck(GenTreeIndir* node)
 
     if (base->gtLIRFlags & LIR::Flags::MultiplyUsed)
     {
-        ConsumeTemporaryRegForOperand(base DEBUGARG("Orphaned GT_NULLCHECK with multiply-used flag"));
+        ConsumeTemporaryRegForOperand(node, base DEBUGARG("Orphaned GT_NULLCHECK with multiply-used flag"));
     }
 }
 
@@ -677,7 +677,7 @@ void WasmRegAlloc::CollectReferencesForIndir(GenTreeIndir* node)
 {
     // "Base" is the address itself unless it is a contained address mode, which is never materialized.
     //
-    ConsumeTemporaryRegForOperand(node->Base() DEBUGARG("indirection address"));
+    ConsumeTemporaryRegForOperand(node, node->Base() DEBUGARG("indirection address"));
 
     if (node->OperIs(GT_STOREIND) && node->TypeIs(TYP_SIMD12))
     {
@@ -702,8 +702,8 @@ void WasmRegAlloc::CollectReferencesForBlockStore(GenTreeBlk* node)
         src = src->gtGetOp1();
     }
 
-    ConsumeTemporaryRegForOperand(src DEBUGARG("block store source"));
-    ConsumeTemporaryRegForOperand(node->Addr() DEBUGARG("block store destination"));
+    ConsumeTemporaryRegForOperand(node, src DEBUGARG("block store source"));
+    ConsumeTemporaryRegForOperand(node, node->Addr() DEBUGARG("block store destination"));
 }
 
 //------------------------------------------------------------------------
@@ -744,7 +744,7 @@ void WasmRegAlloc::CollectReferencesForHardwareIntrinsic(GenTreeHWIntrinsic* nod
     // the mask), so release its temporary register here.
     if ((node->GetHWIntrinsicId() == NI_PackedSimd_Swizzle) && node->Op(2)->isContained())
     {
-        ConsumeTemporaryRegForOperand(node->Op(1) DEBUGARG("i8x16.shuffle source reuse"));
+        ConsumeTemporaryRegForOperand(node, node->Op(1) DEBUGARG("i8x16.shuffle source reuse"));
         return;
     }
 
@@ -767,7 +767,7 @@ void WasmRegAlloc::CollectReferencesForHardwareIntrinsic(GenTreeHWIntrinsic* nod
         int operandCount = static_cast<int>(node->GetOperandCount());
         for (int i = operandCount; i >= 1; i--)
         {
-            ConsumeTemporaryRegForOperand(node->Op(i) DEBUGARG("hardware intrinsic fallback"));
+            ConsumeTemporaryRegForOperand(node, node->Op(i) DEBUGARG("hardware intrinsic fallback"));
         }
     }
     else
@@ -777,7 +777,7 @@ void WasmRegAlloc::CollectReferencesForHardwareIntrinsic(GenTreeHWIntrinsic* nod
         GenTree* addr;
         if (node->OperIsMemoryLoad(&addr) || node->OperIsMemoryStore(&addr))
         {
-            ConsumeTemporaryRegForOperand(addr DEBUGARG("hardware intrinsic memory address null check"));
+            ConsumeTemporaryRegForOperand(node, addr DEBUGARG("hardware intrinsic memory address null check"));
         }
     }
 }
@@ -971,7 +971,7 @@ void WasmRegAlloc::RequestTemporaryRegisterForMultiplyUsedNode(GenTree* node)
 //    operand - The node to consume the register for
 //    reason  - What was the register allocated for
 //
-void WasmRegAlloc::ConsumeTemporaryRegForOperand(GenTree* operand DEBUGARG(const char* reason))
+void WasmRegAlloc::ConsumeTemporaryRegForOperand(GenTree* consumer, GenTree* operand DEBUGARG(const char* reason))
 {
     if ((operand->gtLIRFlags & LIR::Flags::MultiplyUsed) == LIR::Flags::None)
     {
@@ -980,6 +980,7 @@ void WasmRegAlloc::ConsumeTemporaryRegForOperand(GenTree* operand DEBUGARG(const
 
     if (operand->OperIs(GT_LCL_VAR) && m_compiler->lvaGetDesc(operand->AsLclVar())->lvIsRegCandidate())
     {
+        consumer->gtLIRFlags |= LIR::Flags::HasMultiplyUsedLclVar;
         return;
     }
 
@@ -1025,21 +1026,6 @@ void WasmRegAlloc::BuildIntervals()
     DumpIntervals();
 }
 
-GenTree* getNonContainedUser(GenTree* node, LIR::Range& blockRange)
-{
-    GenTree* useNode = node;
-    LIR::Use treeUse;
-    bool     foundUse;
-    do
-    {
-        foundUse = blockRange.TryGetUse(useNode, &treeUse);
-        useNode  = treeUse.User();
-        assert(foundUse);
-    } while (useNode->isContained());
-
-    return useNode;
-}
-
 bool WasmRegAlloc::isIntervalCandidate(LclVarDsc* varDsc, PerFuncletData* funcletData)
 {
     if (varDsc->lvIsRegCandidate())
@@ -1055,12 +1041,6 @@ bool WasmRegAlloc::isIntervalCandidate(LclVarDsc* varDsc, PerFuncletData* funcle
 
 void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* funcletData)
 {
-    struct PendingLclUse
-    {
-        GenTree*     UserNode;
-        unsigned int trackedLcl;
-    };
-
     for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
     {
         LclVarDsc* varDsc   = m_compiler->lvaGetDescByTrackedIndex(i);
@@ -1121,7 +1101,21 @@ void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* fun
     JITDUMP("----------------------------------------\n");
     JITDUMP("Building intervals for funclet %u\n", m_currentFunclet);
     JITDUMP("----------------------------------------\n");
-    ArrayStack<PendingLclUse> pendingMultipleUse(m_compiler->getAllocator(CMK_LSRA));
+
+    auto visitOperandAndContainedNodes = [](GenTree* operand, auto&& visitOperandAndContainedNodes,
+                                            auto&& visit) -> void {
+        if (operand->isContained())
+        {
+            for (GenTree* child : operand->Operands())
+            {
+                visitOperandAndContainedNodes(child, visitOperandAndContainedNodes, visit);
+            }
+        }
+        else
+        {
+            visit(operand);
+        }
+    };
 
     // Note: This phase should run after fgWasmControlFlow, so can expect each funclet's blocks to be ordered in
     // a Wasm-compatible loop-aware RPO
@@ -1145,14 +1139,6 @@ void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* fun
         {
             JITDUMP("%10u: ", pos);
             DISPNODE(tree);
-            // Consume any multiple-use local reads used by this node;
-            // if a read of a reg candidate is MultiplyUsed, its underlying local lifetime must extend through the node
-            // that consumes it since it won't get a separate temp.
-            while (!pendingMultipleUse.Empty() && tree == pendingMultipleUse.TopRef().UserNode)
-            {
-                PendingLclUse pendingUse = pendingMultipleUse.Pop();
-                updateIntervalEnd(pendingUse.trackedLcl, pos);
-            }
 
             if (tree->OperIsLocal())
             {
@@ -1175,17 +1161,29 @@ void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* fun
                     }
                     else if (tree->OperIs(GT_LCL_VAR))
                     {
-                        if ((tree->gtLIRFlags & LIR::Flags::MultiplyUsed) != 0)
-                        {
-                            GenTree* user = getNonContainedUser(tree, CurrentRange());
-                            pendingMultipleUse.Push({user, dsc->lvVarIndex});
-                        }
-                        else
-                        {
-                            // Ordinary single-use local var read; extend the var's interval to potentially end here
-                            updateIntervalEnd(dsc->lvVarIndex, pos);
-                        }
+                        // Extend the local's interval through this read.
+                        updateIntervalEnd(dsc->lvVarIndex, pos);
                     }
+                }
+            }
+
+            if ((tree->gtLIRFlags & LIR::Flags::HasMultiplyUsedLclVar) != LIR::Flags::None)
+            {
+                for (GenTree* op : tree->Operands())
+                {
+                    visitOperandAndContainedNodes(op, visitOperandAndContainedNodes, [&](GenTree* operand) {
+                        if (operand->OperIs(GT_LCL_VAR) &&
+                            ((operand->gtLIRFlags & LIR::Flags::MultiplyUsed) != LIR::Flags::None))
+                        {
+                            GenTreeLclVarCommon* lcl = operand->AsLclVarCommon();
+                            LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
+
+                            if (isIntervalCandidate(dsc, funcletData))
+                            {
+                                updateIntervalEnd(dsc->lvVarIndex, pos);
+                            }
+                        }
+                    });
                 }
             }
 
