@@ -2034,11 +2034,11 @@ extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegat
 #ifdef DEBUGGING_SUPPORTED
         ILCodeLabel *invokeTraceHelper = pCode->NewCodeLabel();
         ILCodeLabel *debuggerCheckEnd = pCode->NewCodeLabel();
+        DWORD_PTR traceCounterAddress = (DWORD_PTR)DebuggerTracepointHelpers::GetCounterAddress(DEBUGGER_TRACEPOINT_MULTICAST_DELEGATE);
 
         // Call MulticastDebuggerTraceHelper only if we have a controller subscribing to the event
-        pCode->EmitLDC_I((DWORD_PTR)&g_multicastDelegateTraceActiveCount);
+        pCode->EmitLDC_I(traceCounterAddress);
         pCode->EmitLDIND_I4();
-        // g_multicastDelegateTraceActiveCount != 0
         pCode->EmitLDC_I4(0);
         pCode->EmitCEQ();
         pCode->EmitBRFALSE(invokeTraceHelper);
@@ -2075,6 +2075,19 @@ extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegat
         pCode->EmitLoadThis();
         pCode->EmitLDFLD(pCode->GetToken(CoreLibBinder::GetField(FIELD__DELEGATE__EXTRA_DATA)));
         pCode->EmitBLT(nextDelegate);
+
+#ifdef DEBUGGING_SUPPORTED
+        ILCodeLabel *afterLoopTraceEnd = pCode->NewCodeLabel();
+
+        // Also notify after the last delegate, so stepping can leave the multicast stub.
+        pCode->EmitLDC_I(traceCounterAddress);
+        pCode->EmitLDIND_I4();
+        pCode->EmitBRFALSE(afterLoopTraceEnd);
+        pCode->EmitLoadThis();
+        pCode->EmitLDLOC(dwLoopCounterNum);
+        pCode->EmitCALL(METHOD__STUBHELPERS__MULTICAST_DEBUGGER_TRACE_HELPER, 2, 0);
+        pCode->EmitLabel(afterLoopTraceEnd);
+#endif // DEBUGGING_SUPPORTED
 
         // load the return value. return value from the last delegate call is returned
         if (fReturnVal)
