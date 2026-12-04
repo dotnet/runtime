@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
 
@@ -264,6 +265,91 @@ namespace System.Diagnostics.Tests
         {
             Thread.Sleep(Timeout.Infinite);
             return RemoteExecutor.SuccessExitCode;
+        }
+
+        private const string LongPathExecutableName = "LongPathCmd.exe";
+
+        private static readonly Lazy<bool> s_areLongPathsEnabled = new(() =>
+        {
+            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\FileSystem");
+            return key?.GetValue("LongPathsEnabled") is int value && value != 0;
+        });
+
+        private static bool AreLongPathsEnabled => s_areLongPathsEnabled.Value;
+
+        private static bool AreLongPathsEnabledAndRemoteExecutorSupported => AreLongPathsEnabled && RemoteExecutor.IsSupported;
+
+        private static string GetRelativeLongDirectoryPath()
+            => Path.Combine(new string('a', 100), new string('b', 100), new string('c', 100));
+
+        private static string CopyCmdTo(string executablePath)
+        {
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), executablePath);
+            return executablePath;
+        }
+
+        private string CreateExecutableInLongDirectory()
+        {
+            string longDirectory = Path.Combine(TestDirectory, GetRelativeLongDirectoryPath());
+            Directory.CreateDirectory(longDirectory);
+
+            string executablePath = CopyCmdTo(Path.Combine(longDirectory, LongPathExecutableName));
+
+            Assert.True(executablePath.Length > Interop.Kernel32.MAX_PATH);
+            return executablePath;
+        }
+
+        private static void StartAndAssertExitCode(string fileName, bool quoted)
+        {
+            const int ExpectedExitCode = 42;
+
+            using Process process = Process.Start(new ProcessStartInfo(quoted ? $"\"{fileName}\"" : fileName, $"/d /c exit /b {ExpectedExitCode}") { UseShellExecute = false });
+            Assert.True(process.WaitForExit(WaitInMS));
+            Assert.Equal(ExpectedExitCode, process.ExitCode);
+        }
+
+        [ConditionalTheory(typeof(ProcessTests), nameof(AreLongPathsEnabled))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Start_FullyQualifiedLongPath(bool quoted)
+        {
+            StartAndAssertExitCode(CreateExecutableInLongDirectory(), quoted);
+        }
+
+        [ConditionalTheory(typeof(ProcessTests), nameof(AreLongPathsEnabled))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Start_FullyQualifiedPathOfMaxPathLength(bool quoted)
+        {
+            const string Extension = ".exe";
+            if (TestDirectory.Length > Interop.Kernel32.MAX_PATH - 1 - Extension.Length)
+            {
+                throw new SkipTestException("The test directory is too long to construct an executable path of exactly MAX_PATH characters.");
+            }
+
+            string fileName = new string('a', Interop.Kernel32.MAX_PATH - TestDirectory.Length - 1 - Extension.Length) + Extension;
+            string executablePath = CopyCmdTo(Path.Combine(TestDirectory, fileName));
+            Assert.Equal(Interop.Kernel32.MAX_PATH, executablePath.Length);
+
+            StartAndAssertExitCode(executablePath, quoted);
+        }
+
+        [ConditionalTheory(typeof(ProcessTests), nameof(AreLongPathsEnabledAndRemoteExecutorSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Start_RelativeLongPath(bool quoted)
+        {
+            CreateExecutableInLongDirectory();
+
+            RemoteExecutor.Invoke(static (string currentDirectory, string quoted) =>
+            {
+                Directory.SetCurrentDirectory(currentDirectory);
+
+                string relativePath = Path.Combine(GetRelativeLongDirectoryPath(), LongPathExecutableName);
+                Assert.True(relativePath.Length > Interop.Kernel32.MAX_PATH);
+
+                StartAndAssertExitCode(relativePath, bool.Parse(quoted));
+            }, TestDirectory, quoted.ToString()).Dispose();
         }
     }
 }
