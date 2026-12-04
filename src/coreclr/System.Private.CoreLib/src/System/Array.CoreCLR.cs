@@ -15,24 +15,45 @@ namespace System
     // IList<U> and IReadOnlyList<U>, where T : U dynamically.  See the SZArrayHelper class for details.
     public abstract partial class Array : ICloneable, IList, IStructuralComparable, IStructuralEquatable
     {
+        private static unsafe void CheckElementType(RuntimeType elementType)
+        {
+            TypeHandle th = elementType.GetNativeTypeHandle();
+            if (!th.IsTypeDesc)
+            {
+                MethodTable* pMT = th.AsMethodTable();
+
+                // Check for byref-like types.
+                if (pMT->IsByRefLike)
+                    ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_ByRefLikeArray);
+
+                // Check for open generic types.
+                if (pMT->ContainsGenericVariables)
+                    ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_OpenType);
+
+                // Check for Void.
+                if (elementType == typeof(void))
+                    ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_VoidArray);
+            }
+            else
+            {
+                // ByRefs and generic type variables are never allowed.
+                TypeDesc* typeDesc = th.AsTypeDesc();
+                if (typeDesc->IsByRef || typeDesc->IsGenericVariable)
+                    ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_Type);
+            }
+        }
+
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_CreateInstance")]
         private static unsafe partial void InternalCreate(QCallTypeHandle type, int rank, int* pLengths, int* pLowerBounds,
-            [MarshalAs(UnmanagedType.Bool)] bool fromArrayType, ObjectHandleOnStack retArray);
+            ObjectHandleOnStack retArray);
 
-        private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* pLengths, int* pLowerBounds)
-        {
-            Array? retArray = null;
-            InternalCreate(new QCallTypeHandle(ref elementType), rank, pLengths, pLowerBounds,
-                fromArrayType: false, ObjectHandleOnStack.Create(ref retArray));
-            return retArray!;
-        }
-
+        // Callers are responsive to keep pLengths and pLowerBounds immutable.
         private static unsafe Array InternalCreateFromArrayType(RuntimeType arrayType, int rank, int* pLengths, int* pLowerBounds)
         {
             Array? retArray = null;
             InternalCreate(new QCallTypeHandle(ref arrayType), rank, pLengths, pLowerBounds,
-                fromArrayType: true, ObjectHandleOnStack.Create(ref retArray));
+                ObjectHandleOnStack.Create(ref retArray));
             return retArray!;
         }
 

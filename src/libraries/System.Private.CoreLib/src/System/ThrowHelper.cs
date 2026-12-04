@@ -1248,6 +1248,14 @@ namespace System
                     return SR.ConcurrentDictionary_TypeOfValueIncorrect;
                 case ExceptionResource.InvalidOperation_NoElements:
                     return SR.InvalidOperation_NoElements;
+                case ExceptionResource.NotSupported_ByRefLikeArray:
+                    return SR.NotSupported_ByRefLikeArray;
+                case ExceptionResource.NotSupported_OpenType:
+                    return SR.NotSupported_OpenType;
+                case ExceptionResource.NotSupported_VoidArray:
+                    return SR.NotSupported_VoidArray;
+                case ExceptionResource.NotSupported_Type:
+                    return SR.NotSupported_Type;
                 default:
                     Debug.Fail("The enum value is not defined, please check the ExceptionResource Enum.");
                     return "";
@@ -1450,5 +1458,9 @@ namespace System
         ConcurrentDictionary_ItemKeyIsNull,
         ConcurrentDictionary_TypeOfValueIncorrect,
         InvalidOperation_NoElements,
+        NotSupported_ByRefLikeArray,
+        NotSupported_OpenType,
+        NotSupported_VoidArray,
+        NotSupported_Type,
     }
 }
