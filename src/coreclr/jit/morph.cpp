@@ -1747,6 +1747,38 @@ GenTree* Compiler::fgMakeMultiUse(GenTree** pOp)
 }
 
 //------------------------------------------------------------------------------
+// fgMakeMultiUse : Like fgMakeMultiUse(pOp), but captures a local into a
+//    fresh temporary when `interferingOp` may modify that local before
+//    subsequent uses are evaluated.
+//
+// Arguments:
+//    pOp            - pointer to the node to prepare for multiple uses
+//    interferingOp  - sibling expression evaluated between the first use of
+//                     *pOp and the returned duplicate
+//
+// Return Value:
+//    A fresh tree referencing the captured or cloned operand.
+//
+GenTree* Compiler::fgMakeMultiUse(GenTree** pOp, GenTree* interferingOp)
+{
+    GenTree* const tree = *pOp;
+
+    if (tree->OperIsLocal() && (interferingOp != nullptr) &&
+        ((interferingOp->gtFlags & GTF_PERSISTENT_SIDE_EFFECTS) != 0))
+    {
+        const unsigned   lclNum = tree->AsLclVarCommon()->GetLclNum();
+        LclVarDsc* const varDsc = lvaGetDesc(lclNum);
+
+        if (varDsc->lvHasLdAddrOp || varDsc->IsAddressExposed() || gtHasRef(interferingOp, lclNum))
+        {
+            return fgInsertCommaFormTemp(pOp);
+        }
+    }
+
+    return fgMakeMultiUse(pOp);
+}
+
+//------------------------------------------------------------------------------
 // fgInsertCommaFormTemp: Create a new temporary variable to hold the result of *ppTree,
 //                        and replace *ppTree with comma(store<newLcl>(*ppTree)), newLcl)
 //
