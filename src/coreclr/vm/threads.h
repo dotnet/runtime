@@ -1805,26 +1805,25 @@ private:
     static void  LockAbortRequest(Thread *pThread);
     static void  UnlockAbortRequest(Thread *pThread);
 
-    struct AbortRequestLockHolderTraits final
+    class AbortRequestLock final
     {
-        using Type = Thread*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type value) noexcept
+        Thread* m_thread;
+
+    public:
+        explicit AbortRequestLock(Thread* thread) : m_thread(thread) { }
+
+        void lock()
+        {
+            WRAPPER_NO_CONTRACT;
+            LockAbortRequest(m_thread);
+        }
+
+        void unlock() noexcept
         {
             LIMITED_METHOD_CONTRACT;
-            if (value != NULL)
-                Thread::UnlockAbortRequest(value);
+            UnlockAbortRequest(m_thread);
         }
     };
-
-    using AbortRequestLockHolder = LifetimeHolder<AbortRequestLockHolderTraits>;
-
-    AbortRequestLockHolder TakeAbortRequestLock()
-    {
-        WRAPPER_NO_CONTRACT;
-        LockAbortRequest(this);
-        return AbortRequestLockHolder(this);
-    }
 
     static void AcquireAbortControl(Thread *pThread)
     {
@@ -3034,32 +3033,32 @@ private:
         pThread->m_hijackLock = FALSE;
     }
 
-    struct HijackLockHolderTraits final
+public:
+    class HijackLock final
     {
-        using Type = Thread*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type value) noexcept
+        Thread* m_thread;
+
+    public:
+        explicit HijackLock(Thread* thread) : m_thread(thread) { }
+
+        void lock()
+        {
+            WRAPPER_NO_CONTRACT;
+            YIELD_WHILE(!try_lock());
+        }
+
+        bool try_lock()
         {
             LIMITED_METHOD_CONTRACT;
-            if (value != NULL)
-                Thread::LeaveHijackLock(value);
+            return EnterHijackLock(m_thread) != FALSE;
+        }
+
+        void unlock() noexcept
+        {
+            LIMITED_METHOD_CONTRACT;
+            LeaveHijackLock(m_thread);
         }
     };
-
-public:
-    using HijackLockHolder = LifetimeHolder<HijackLockHolderTraits>;
-
-    bool TryAcquireHijackLock(HijackLockHolder& holder)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        _ASSERTE(!holder);
-        if (!EnterHijackLock(this))
-            return false;
-
-        holder = this;
-        return true;
-    }
     //-------------------------------------------------------------------------
 
     void PrepareForEERestart(BOOL SuspendSucceeded)

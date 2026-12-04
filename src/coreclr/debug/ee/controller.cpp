@@ -4165,7 +4165,8 @@ void DebuggerController::EnableMethodEnter()
     CONTRACTL_END;
 
     ControllerLockHolder chController;
-    Debugger::DebuggerDataLockHolder chInfo = Debugger::TakeDebuggerDataLock(g_pDebugger);
+    Debugger::DataLock chInfoMutex(g_pDebugger);
+    std::lock_guard<Debugger::DataLock> chInfo(chInfoMutex);
 
     // Both JMC + Traditional steppers may use MethodEnter.
     // For JMC, it's a core part of functionality. For Traditional steppers, we use it as a backstop
@@ -4197,7 +4198,8 @@ void DebuggerController::DisableMethodEnter()
     CONTRACTL_END;
 
     ControllerLockHolder chController;
-    Debugger::DebuggerDataLockHolder chInfo = Debugger::TakeDebuggerDataLock(g_pDebugger);
+    Debugger::DataLock chInfoMutex(g_pDebugger);
+    std::lock_guard<Debugger::DataLock> chInfo(chInfoMutex);
 
     if (m_fEnableMethodEnter)
     {
@@ -9506,7 +9508,8 @@ TP_RESULT DebuggerEnCBreakpoint::TriggerPatch(DebuggerControllerPatch *patch,
     EditAndContinueModule *pModule = (EditAndContinueModule*)module;
 
     // Release the controller lock for the rest of this method
-    CrstBase::UnsafeCrstInverseHolder inverseLock = CrstBase::ReleaseForScope(&g_criticalSection);
+    InverseLock<CrstBase> inverseMutex(&g_criticalSection);
+    std::lock_guard<InverseLock<CrstBase>> inverseLock(inverseMutex);
 
     // resumeIL is the IL offset in the new version of the method the debugger wants
     // to resume to.  We'll pass the address of this variable over to the right-side
@@ -9625,7 +9628,8 @@ TP_RESULT DebuggerEnCBreakpoint::HandleRemapComplete(DebuggerControllerPatch *pa
     LOG((LF_ENC, LL_ALWAYS, "DEnCBP::HRC: unlocking controller\n"));
 
     // Unlock the controller lock and dispatch the remap complete event
-    CrstBase::UnsafeCrstInverseHolder inverseLock = CrstBase::ReleaseForScope(&g_criticalSection);
+    InverseLock<CrstBase> inverseMutex(&g_criticalSection);
+    std::lock_guard<InverseLock<CrstBase>> inverseLock(inverseMutex);
 
     LOG((LF_ENC, LL_ALWAYS, "DEnCBP::HRC: sending RemapCompleteEvent\n"));
 

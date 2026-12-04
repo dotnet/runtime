@@ -5485,7 +5485,7 @@ namespace
 
             // take the domain level lock
             ListLock* pILStubGenLock = AppDomain::GetCurrentDomain()->GetILStubGenLock();
-            ListLockHolder pILStubLock = pILStubGenLock->TakeLock();
+            std::unique_lock<ListLock> pILStubLock(*pILStubGenLock);
 
             {
                 ilStubCreatorHelper.GetStubMethodDesc();
@@ -5499,10 +5499,10 @@ namespace
 
                 {
                     // take the MethodDesc level locker
-                    ListLockEntryHolder pEntry(ListLockEntry::Find(pILStubLock, pStubMD, "il stub gen lock"));
+                    ListLockEntryHolder pEntry(ListLockEntry::Find(pILStubLock.mutex(), pStubMD, "il stub gen lock"));
 
                     // We have the entry lock we need to use, so we can release the global lock.
-                    pILStubLock.Free();
+                    pILStubLock.unlock();
 
                     ListLockEntryLockHolder pEntryLock;
                     {
@@ -5517,7 +5517,7 @@ namespace
                         {
                             // We need to re-acquire the lock in case we need to get a new pStubMD
                             // in the case that the owner of the shared stub was destroyed.
-                            pILStubLock = pILStubGenLock->TakeLock();
+                            pILStubLock.lock();
 
                             // Assure that pStubMD we have now has not been destroyed by other threads
                             ilStubCreatorHelper.GetStubMethodDesc();
@@ -5526,18 +5526,18 @@ namespace
                             {
                                 pStubMD = ilStubCreatorHelper.GetStubMD();
 
-                                pEntry = ListLockEntry::Find(pILStubLock, pStubMD, "il stub gen lock");
+                                pEntry = ListLockEntry::Find(pILStubLock.mutex(), pStubMD, "il stub gen lock");
                                 pEntryLock.Free();
 
                                 // We have the entry lock we need to use, so we can release the global lock.
-                                pILStubLock.Free();
+                                pILStubLock.unlock();
 
                                 if (!pEntryLock.DeadlockAwareAcquire(pEntry))
                                 {
                                     UNREACHABLE_MSG("unexpected deadlock in IL stub generation!");
                                 }
 
-                                pILStubLock = pILStubGenLock->TakeLock();
+                                pILStubLock.lock();
 
                                 ilStubCreatorHelper.GetStubMethodDesc();
                             }
@@ -5546,7 +5546,8 @@ namespace
                         for (;;)
                         {
                             // We have the entry lock now, we can release the global lock
-                            pILStubLock.Free();
+                            if (pILStubLock.owns_lock())
+                                pILStubLock.unlock();
 
                             _ASSERTE(pEntry->HasLock());
 

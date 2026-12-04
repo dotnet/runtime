@@ -164,28 +164,27 @@ void StressLog::Leave(CRITSEC_COOKIE) {
 
 namespace
 {
-    struct StressLogLockHolderTraits final
+    class StressLogLock final
     {
-        using Type = CRITSEC_COOKIE;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type cookie) noexcept
+        CRITSEC_COOKIE m_cookie;
+
+    public:
+        StressLogLock() : m_cookie(StressLog::theLog.lock) { }
+
+        void lock()
         {
             STATIC_CONTRACT_WRAPPER;
-            if (cookie != NULL)
-                StressLog::Leave(cookie);
+            if (m_cookie != nullptr)
+                StressLog::Enter(m_cookie);
+        }
+
+        void unlock() noexcept
+        {
+            STATIC_CONTRACT_WRAPPER;
+            if (m_cookie != nullptr)
+                StressLog::Leave(m_cookie);
         }
     };
-
-    using StressLogLockHolder = LifetimeHolder<StressLogLockHolderTraits>;
-
-    StressLogLockHolder TakeStressLogLock()
-    {
-        STATIC_CONTRACT_WRAPPER;
-        CRITSEC_COOKIE cookie = StressLog::theLog.lock;
-        if (cookie != NULL)
-            StressLog::Enter(cookie);
-        return StressLogLockHolder(cookie);
-    }
 }
 
 void ReplacePid(LPCWSTR original, LPWSTR replaced, size_t replacedLength)
@@ -540,10 +539,11 @@ void StressLog::Terminate(BOOL fProcessDetach) {
 
     theLog.facilitiesToLog = 0;
 
-    StressLogLockHolder lockh;
+    StressLogLock mutex;
+    std::unique_lock<StressLogLock> lockh(mutex, std::defer_lock);
     if (!fProcessDetach) {
-        lockh = TakeStressLogLock();
-        lockh.Free();            // The Enter() Leave() forces a memory barrier on weak memory model systems
+        lockh.lock();
+        lockh.unlock();          // The Enter() Leave() forces a memory barrier on weak memory model systems
                                 // we want all the other threads to notice that facilitiesToLog is now zero
 
                 // This is not strictly threadsafe, since there is no way of ensuring when all the
@@ -551,7 +551,7 @@ void StressLog::Terminate(BOOL fProcessDetach) {
                 // and there are no blocking operations in logMsg, simply sleeping will ensure
                 // that everyone gets out.
         minipal_sleep(2);
-        lockh = TakeStressLogLock();
+        lockh.lock();
     }
 
     // Free the log memory
@@ -564,7 +564,7 @@ void StressLog::Terminate(BOOL fProcessDetach) {
     }
 
     if (!fProcessDetach) {
-        lockh.Free();
+        lockh.unlock();
     }
 
 #if !defined (STRESS_LOG_READONLY) && defined(HOST_WINDOWS)
@@ -618,7 +618,8 @@ ThreadStressLog* StressLog::CreateThreadStressLog() {
         return NULL;
     }
 
-    StressLogLockHolder lockh;
+    StressLogLock mutex;
+    std::unique_lock<StressLogLock> lockh(mutex, std::defer_lock);
 
     class NestedCaller
     {
@@ -645,7 +646,7 @@ ThreadStressLog* StressLog::CreateThreadStressLog() {
         // Acquiring the lack can throw an OOM exception the first time its called on a thread. We go
         // ahead and try to provoke that now, before we've altered the list of available stress logs, and bail if
         // we fail.
-        lockh = TakeStressLogLock();
+        lockh.lock();
         nested.Mark();
 
         // ClrFlsSetValue can throw an OOM exception the first time its called on a thread for a given slot. We go

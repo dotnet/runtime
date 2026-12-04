@@ -10,6 +10,7 @@ tests remain under `src/tests/tracing/eventpipe`.
 | `common/` | Shared native-test runner and managed process helper |
 | `containers/` | Tests for `src/native/containers`, including SIMD hash tables |
 | `eventpipe/` | Tests for `src/native/eventpipe` using a standalone native test host |
+| `locks/` | Tests for CoreCLR native lock ownership adapters |
 | `minipal/` | Tests for `src/native/minipal` and `src/coreclr/minipal` |
 
 ## Build and output layout

@@ -301,7 +301,7 @@ HRESULT EnsureEEStarted()
         BOOL bStarted=FALSE;
 
         {
-            DangerousNonHostedSpinLockHolder lockHolder = g_EEStartupLock.TakeLock();
+            std::lock_guard<DangerousNonHostedSpinLock> lockHolder(g_EEStartupLock);
 
             // Now that we've acquired the lock, check again to make sure we aren't in
             // the process of starting the CLR or that it hasn't already been fully started.
@@ -353,7 +353,7 @@ HRESULT EnsureEEStarted()
         //
         if (g_EEStartupLock.IsHeld() && g_startupThreadId != minipal_get_current_thread_id())
         {
-            DangerousNonHostedSpinLockHolder lockHolder = g_EEStartupLock.TakeLock();
+            std::lock_guard<DangerousNonHostedSpinLock> lockHolder(g_EEStartupLock);
         }
 
         hr = g_EEStartupStatus;

@@ -663,7 +663,7 @@ PCODE MethodDesc::JitCompileCode(PrepareCodeConfig* pConfig)
     PCODE pCode = (PCODE)NULL;
     {
         // Enter the global lock which protects the list of all functions being JITd
-        JitListLock::LockHolder pJitLock = AppDomain::GetCurrentDomain()->GetJitLock()->TakeLock();
+        std::unique_lock<JitListLock> pJitLock(*AppDomain::GetCurrentDomain()->GetJitLock());
 
         // It is possible that another thread stepped in before we entered the global lock for the first time.
         if ((pCode = pConfig->IsJitCancellationRequested()))
@@ -676,10 +676,10 @@ PCODE MethodDesc::JitCompileCode(PrepareCodeConfig* pConfig)
         const char *description = "jit lock";
         INDEBUG(description = m_pszDebugMethodName;)
         ReleaseHolder<JitListLockEntry> pEntry(JitListLockEntry::Find(
-            pJitLock, version, description));
+            pJitLock.mutex(), version, description));
 
         // We have an entry now, we can release the global lock
-        pJitLock.Free();
+        pJitLock.unlock();
 
         // Take the entry lock
         {

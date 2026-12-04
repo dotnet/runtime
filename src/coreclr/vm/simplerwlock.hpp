@@ -8,6 +8,7 @@
 #define _SimpleRWLock_hpp_
 
 #include "threads.h"
+#include <shared_mutex>
 
 class SimpleRWLock;
 
@@ -111,57 +112,71 @@ private:
     void                PreLeave ();
 #endif //_DEBUG
 
-#ifndef DACCESS_COMPILE
-    static void AcquireReadLock(SimpleRWLock *s) { LIMITED_METHOD_CONTRACT; s->EnterRead(); }
-    static void ReleaseReadLock(SimpleRWLock *s) { LIMITED_METHOD_CONTRACT; s->LeaveRead(); }
-
-    static void AcquireWriteLock(SimpleRWLock *s) { LIMITED_METHOD_CONTRACT; s->EnterWrite(); }
-    static void ReleaseWriteLock(SimpleRWLock *s) { LIMITED_METHOD_CONTRACT; s->LeaveWrite(); }
-#else // DACCESS_COMPILE
-    // in DAC builds, we don't actually acquire the lock, we just determine whether the LS
-    // already holds it. If so, we assume the data is inconsistent and throw an exception.
-    // Argument:
-    //     input: s - the lock to be checked.
-    // Note: Throws
-    static void AcquireReadLock(SimpleRWLock *s)
+public:
+    void lock_shared()
     {
+        WRAPPER_NO_CONTRACT;
         SUPPORTS_DAC;
-        if (s->IsWriterLock())
+#ifndef DACCESS_COMPILE
+        EnterRead();
+#else // DACCESS_COMPILE
+        // A writer in the target can leave the inspected data inconsistent.
+        if (IsWriterLock())
         {
             ThrowHR(CORDBG_E_PROCESS_NOT_SYNCHRONIZED);
         }
-    };
-    static void ReleaseReadLock(SimpleRWLock *s) { };
+#endif // DACCESS_COMPILE
+    }
 
-    static void AcquireWriteLock(SimpleRWLock *s) { SUPPORTS_DAC; ThrowHR(CORDBG_E_TARGET_READONLY); };
-    static void ReleaseWriteLock(SimpleRWLock *s) { };
+    void unlock_shared() noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+#ifndef DACCESS_COMPILE
+        LeaveRead();
+#endif // !DACCESS_COMPILE
+    }
+
+    void lock()
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+#ifndef DACCESS_COMPILE
+        EnterWrite();
+#else // DACCESS_COMPILE
+        ThrowHR(CORDBG_E_TARGET_READONLY);
+#endif // DACCESS_COMPILE
+    }
+
+    void unlock() noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+#ifndef DACCESS_COMPILE
+        LeaveWrite();
+#endif // !DACCESS_COMPILE
+    }
+
+#ifndef DACCESS_COMPILE
+    bool try_lock();
+    bool try_lock_shared();
+#else // DACCESS_COMPILE
+    bool try_lock()
+    {
+        SUPPORTS_DAC;
+        ThrowHR(CORDBG_E_TARGET_READONLY);
+        return false;
+    }
+
+    bool try_lock_shared()
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+        lock_shared();
+        return true;
+    }
 #endif // DACCESS_COMPILE
 
-    struct ReadLockHolderTraits final
-    {
-        using Type = SimpleRWLock*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type lock) noexcept
-        {
-            STATIC_CONTRACT_WRAPPER;
-            if (lock != NULL)
-                ReleaseReadLock(lock);
-        }
-    };
-
-    struct WriteLockHolderTraits final
-    {
-        using Type = SimpleRWLock*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type lock) noexcept
-        {
-            STATIC_CONTRACT_WRAPPER;
-            if (lock != NULL)
-                ReleaseWriteLock(lock);
-        }
-    };
-
-public:
     SimpleRWLock (GC_MODE gcMode, LOCK_TYPE locktype)
         : m_gcMode (gcMode)
     {
@@ -229,27 +244,6 @@ public:
 
 #endif // DACCESS_COMPILE
 
-    using SimpleReadLockHolder = LifetimeHolder<ReadLockHolderTraits>;
-    using SimpleWriteLockHolder = LifetimeHolder<WriteLockHolderTraits>;
-
-    static SimpleReadLockHolder TakeReadLock(SimpleRWLock* lock)
-    {
-        WRAPPER_NO_CONTRACT;
-        SUPPORTS_DAC;
-        if (lock != NULL)
-            AcquireReadLock(lock);
-        return SimpleReadLockHolder(lock);
-    }
-
-    static SimpleWriteLockHolder TakeWriteLock(SimpleRWLock* lock)
-    {
-        WRAPPER_NO_CONTRACT;
-        SUPPORTS_DAC;
-        if (lock != NULL)
-            AcquireWriteLock(lock);
-        return SimpleWriteLockHolder(lock);
-    }
-
 #ifdef _DEBUG
     BOOL LockTaken ()
     {
@@ -273,8 +267,6 @@ public:
 
 };
 
-typedef SimpleRWLock::SimpleReadLockHolder SimpleReadLockHolder;
-typedef SimpleRWLock::SimpleWriteLockHolder SimpleWriteLockHolder;
 typedef DPTR(SimpleRWLock) PTR_SimpleRWLock;
 
 #endif
