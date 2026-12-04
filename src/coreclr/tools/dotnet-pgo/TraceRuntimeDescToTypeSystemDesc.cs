@@ -333,7 +333,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     {
                         if (tinfo.TypeValue.TypeParameters.Length != 1)
                         {
-                            throw new Exception("Bad format for BulkType");
+                            throw new InvalidDataException("A BulkType array record must have exactly one type parameter.");
                         }
 
                         TypeDesc elementType = ResolveTypeHandle((long)tinfo.TypeValue.TypeParameters[0], ref dependsOnKnownNonLoadableType, throwIfNotFound);
@@ -354,7 +354,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     {
                         if (tinfo.TypeValue.TypeParameters.Length != 1)
                         {
-                            throw new Exception("Bad format for BulkType");
+                            throw new InvalidDataException("A BulkType by-ref record must have exactly one type parameter.");
                         }
 
                         TypeDesc elementType = ResolveTypeHandle((long)tinfo.TypeValue.TypeParameters[0], ref dependsOnKnownNonLoadableType, throwIfNotFound);
@@ -367,7 +367,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     {
                         if (tinfo.TypeValue.TypeParameters.Length != 1)
                         {
-                            throw new Exception("Bad format for BulkType");
+                            throw new InvalidDataException("A BulkType pointer record must have exactly one type parameter.");
                         }
 
                         TypeDesc elementType = ResolveTypeHandle((long)tinfo.TypeValue.TypeParameters[0], ref dependsOnKnownNonLoadableType, throwIfNotFound);
@@ -402,7 +402,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
                         if ((tinfo.TypeValue.TypeNameID & 0xFF000000) != 0x02000000)
                         {
-                            throw new Exception($"Invalid typedef {tinfo.TypeValue.TypeNameID:4x}");
+                            throw new InvalidDataException($"Invalid typedef {tinfo.TypeValue.TypeNameID:4x}");
                         }
 
                         int typedefRow = tinfo.TypeValue.TypeNameID & 0xFFFFFF;
@@ -423,7 +423,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         {
                             if (uninstantiatedType.Instantiation.Length != tinfo.TypeValue.TypeParameters.Length)
                             {
-                                throw new Exception($"Invalid TypeParameterCount {tinfo.TypeValue.TypeParameters.Length} expected {uninstantiatedType.Instantiation.Length} as needed by '{uninstantiatedType}'");
+                                throw new InvalidDataException($"Invalid TypeParameterCount {tinfo.TypeValue.TypeParameters.Length} expected {uninstantiatedType.Instantiation.Length} as needed by '{uninstantiatedType}'");
                             }
 
                             TypeDesc[] instantiation = new TypeDesc[tinfo.TypeValue.TypeParameters.Length];
@@ -481,11 +481,11 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
                     MetadataType owningMDType = owningType as MetadataType;
                     if (owningMDType == null)
-                        throw new Exception("Method not parented by MetadataType");
+                        throw new InvalidDataException("Method not parented by MetadataType");
 
                     if ((minfo.MethodDetailsTraceData.MethodToken & 0xFF000000) != 0x06000000)
                     {
-                        throw new Exception($"Invalid methoddef {minfo.MethodDetailsTraceData.MethodToken:4x}");
+                        throw new InvalidDataException($"Invalid methoddef {minfo.MethodDetailsTraceData.MethodToken:4x}");
                     }
 
                     MethodDefinitionHandle methoddef = MetadataTokens.MethodDefinitionHandle(minfo.MethodDetailsTraceData.MethodToken & 0xFFFFFF);
@@ -522,7 +522,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     {
                         if (uninstantiatedMethod.Instantiation.Length != minfo.MethodDetailsTraceData.TypeParameters.Length)
                         {
-                            throw new Exception($"Invalid TypeParameterCount {minfo.MethodDetailsTraceData.TypeParameters.Length} expected {uninstantiatedMethod.Instantiation.Length} as needed by '{uninstantiatedMethod}'");
+                            throw new InvalidDataException($"Invalid TypeParameterCount {minfo.MethodDetailsTraceData.TypeParameters.Length} expected {uninstantiatedMethod.Instantiation.Length} as needed by '{uninstantiatedMethod}'");
                         }
 
                         TypeDesc[] instantiation = new TypeDesc[minfo.MethodDetailsTraceData.TypeParameters.Length];
