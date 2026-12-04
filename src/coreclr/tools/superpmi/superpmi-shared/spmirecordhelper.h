@@ -109,9 +109,9 @@ public:
 
     static CORINFO_RUNTIME_LOOKUP RestoreCORINFO_RUNTIME_LOOKUP(const Agnostic_CORINFO_RUNTIME_LOOKUP& lookup);
 
-    static Agnostic_CORINFO_LOOKUP StoreAgnostic_CORINFO_LOOKUP(CORINFO_LOOKUP* pLookup);
+    static Agnostic_CORINFO_LOOKUP StoreAgnostic_CORINFO_LOOKUP(CORINFO_LOOKUP* pLookup, bool runtimeLookupIsDeferred = false);
 
-    static CORINFO_LOOKUP RestoreCORINFO_LOOKUP(const Agnostic_CORINFO_LOOKUP& agnosticLookup);
+    static CORINFO_LOOKUP RestoreCORINFO_LOOKUP(const Agnostic_CORINFO_LOOKUP& agnosticLookup, bool runtimeLookupIsDeferred = false);
 
     static Agnostic_CORINFO_TYPE_LAYOUT_NODE StoreAgnostic_CORINFO_TYPE_LAYOUT_NODE(const CORINFO_TYPE_LAYOUT_NODE& node);
     static CORINFO_TYPE_LAYOUT_NODE RestoreCORINFO_TYPE_LAYOUT_NODE(const Agnostic_CORINFO_TYPE_LAYOUT_NODE& node);
@@ -516,17 +516,20 @@ inline CORINFO_RUNTIME_LOOKUP SpmiRecordsHelper::RestoreCORINFO_RUNTIME_LOOKUP(
     return runtimeLookup;
 }
 
-inline Agnostic_CORINFO_LOOKUP SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(CORINFO_LOOKUP* pLookup)
+inline Agnostic_CORINFO_LOOKUP SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(CORINFO_LOOKUP* pLookup, bool runtimeLookupIsDeferred)
 {
     Agnostic_CORINFO_LOOKUP lookup;
     ZeroMemory(&lookup, sizeof(lookup));
-    lookup.lookupKind = CreateAgnostic_CORINFO_LOOKUP_KIND(&pLookup->lookupKind);
-    if (pLookup->lookupKind.needsRuntimeLookup && pLookup->lookupKind.runtimeLookupKind == CORINFO_LOOKUP_DEFERRED)
+    if (runtimeLookupIsDeferred && pLookup->lookupKind.needsRuntimeLookup)
     {
+        lookup.lookupKind.needsRuntimeLookup = true;
         lookup.deferredLookup.kind = (DWORD)pLookup->deferredLookup.kind;
         lookup.deferredLookup.data = CastPointer(pLookup->deferredLookup.data);
+        return lookup;
     }
-    else if (pLookup->lookupKind.needsRuntimeLookup)
+
+    lookup.lookupKind = CreateAgnostic_CORINFO_LOOKUP_KIND(&pLookup->lookupKind);
+    if (pLookup->lookupKind.needsRuntimeLookup)
     {
         lookup.runtimeLookup = StoreAgnostic_CORINFO_RUNTIME_LOOKUP(&pLookup->runtimeLookup);
     }
@@ -537,17 +540,20 @@ inline Agnostic_CORINFO_LOOKUP SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(C
     return lookup;
 }
 
-inline CORINFO_LOOKUP SpmiRecordsHelper::RestoreCORINFO_LOOKUP(const Agnostic_CORINFO_LOOKUP& agnosticLookup)
+inline CORINFO_LOOKUP SpmiRecordsHelper::RestoreCORINFO_LOOKUP(const Agnostic_CORINFO_LOOKUP& agnosticLookup, bool runtimeLookupIsDeferred)
 {
     CORINFO_LOOKUP lookup;
     ZeroMemory(&lookup, sizeof(lookup));
-    lookup.lookupKind = RestoreCORINFO_LOOKUP_KIND(agnosticLookup.lookupKind);
-    if (lookup.lookupKind.needsRuntimeLookup && lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_DEFERRED)
+    if (runtimeLookupIsDeferred && agnosticLookup.lookupKind.needsRuntimeLookup)
     {
+        lookup.lookupKind.needsRuntimeLookup = true;
         lookup.deferredLookup.kind = (int32_t)agnosticLookup.deferredLookup.kind;
         lookup.deferredLookup.data = (void*)agnosticLookup.deferredLookup.data;
+        return lookup;
     }
-    else if (lookup.lookupKind.needsRuntimeLookup)
+
+    lookup.lookupKind = RestoreCORINFO_LOOKUP_KIND(agnosticLookup.lookupKind);
+    if (lookup.lookupKind.needsRuntimeLookup)
     {
         lookup.runtimeLookup = RestoreCORINFO_RUNTIME_LOOKUP(agnosticLookup.runtimeLookup);
     }

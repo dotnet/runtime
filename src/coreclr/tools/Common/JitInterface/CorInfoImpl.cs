@@ -1108,7 +1108,6 @@ namespace Internal.JitInterface
         {
             lookup = default;
             lookup.lookupKind.needsRuntimeLookup = true;
-            lookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_DEFERRED;
             lookup.deferredLookup.kind = (int)kind;
             lookup.deferredLookup.data = data;
         }
@@ -1116,7 +1115,7 @@ namespace Internal.JitInterface
         private void prepareCallLookup(ref CORINFO_RESOLVED_TOKEN resolvedToken,
             CORINFO_RESOLVED_TOKEN* constrainedToken, CORINFO_METHOD_STRUCT_* caller, ref CORINFO_LOOKUP lookup)
         {
-            Debug.Assert(lookup.lookupKind.needsRuntimeLookup && lookup.lookupKind.runtimeLookupKind == CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_DEFERRED);
+            Debug.Assert(lookup.lookupKind.needsRuntimeLookup);
             switch ((DeferredCallLookupKind)lookup.deferredLookup.kind)
             {
                 case DeferredCallLookupKind.InstantiationArgument:

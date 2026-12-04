@@ -4491,7 +4491,7 @@ void InterpCompiler::EmitPushHelperCall(const CorInfoHelpFunc ftn, const CORINFO
 void InterpCompiler::EmitPushCallLookup(CORINFO_RESOLVED_TOKEN* token, CORINFO_RESOLVED_TOKEN* constrainedToken,
                                       CORINFO_LOOKUP& lookup)
 {
-    if (lookup.lookupKind.needsRuntimeLookup && (lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_DEFERRED))
+    if (lookup.lookupKind.needsRuntimeLookup)
     {
         m_compHnd->prepareCallLookup(token, constrainedToken, m_methodInfo->ftn, &lookup);
     }
@@ -4508,9 +4508,6 @@ void InterpCompiler::EmitPushCallLookup(CORINFO_RESOLVED_TOKEN* token, CORINFO_R
 
 void InterpCompiler::EmitPushCORINFO_LOOKUP(const CORINFO_LOOKUP& lookup)
 {
-    assert(!lookup.lookupKind.needsRuntimeLookup ||
-           (lookup.lookupKind.runtimeLookupKind != CORINFO_LOOKUP_DEFERRED));
-
     PushStackType(StackTypeI, NULL);
     int32_t resultVar = m_pStackPointer[-1].var;
 
