@@ -173,7 +173,7 @@ namespace ILCompiler
                     methodNameWithoutType = unresolvedNamespaceTypeAndMethodName.Length > lastDotIndex ? unresolvedNamespaceTypeAndMethodName.Substring(lastDotIndex + 1) : "";
                 }
 
-                var resolvedMethod = ResolveMethodName(context, resolvedModule, namespaceAndTypeName, methodNameWithoutType);
+                var resolvedMethod = ResolveMethodName(resolvedModule, namespaceAndTypeName, methodNameWithoutType);
                 if (resolvedMethod != null)
                 {
 #if DEBUG
@@ -194,7 +194,7 @@ namespace ILCompiler
 
                 foreach (var module in _referenceableModules)
                 {
-                    var resolvedMethod = ResolveMethodName(context, module, namespaceAndTypeName, methodNameWithoutType);
+                    var resolvedMethod = ResolveMethodName(module, namespaceAndTypeName, methodNameWithoutType);
                     if (resolvedMethod != null)
                     {
 #if DEBUG
@@ -215,7 +215,7 @@ namespace ILCompiler
         /// but different signatures? For now we'll take the first matching and ignore others. Ideally we'll improve the profile data to include this.
         /// </summary>
         /// <returns>MethodDesc if found, null otherwise</returns>
-        private MethodDesc ResolveMethodName(CompilerTypeSystemContext context, ModuleDesc module, string namespaceAndTypeName, string methodName)
+        private static MethodDesc ResolveMethodName(ModuleDesc module, string namespaceAndTypeName, string methodName)
         {
             TypeDesc resolvedType = module.GetTypeByCustomAttributeTypeName(namespaceAndTypeName, false,
                 (module, typeDefName) => (MetadataType)module.Context.GetCanonType(typeDefName));
@@ -232,7 +232,7 @@ namespace ILCompiler
             return null;
         }
 
-        private Dictionary<string, Dictionary<string, int>> ReadCallChainAnalysisData(string jsonProfileFile)
+        private static Dictionary<string, Dictionary<string, int>> ReadCallChainAnalysisData(string jsonProfileFile)
         {
             Dictionary<string, Dictionary<string, int>> profileData = new Dictionary<string, Dictionary<string, int>>();
 

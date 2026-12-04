@@ -740,7 +740,7 @@ namespace ILCompiler
                 FieldDesc fieldToReport = writtenField;
 
                 // The field could be on something odd like Foo<__Canon, object>. Normalize to Foo<__Canon, __Canon>.
-                DefType fieldOwningType = writtenField.OwningType;
+                MetadataType fieldOwningType = writtenField.OwningType;
                 if (fieldOwningType.IsCanonicalSubtype(CanonicalFormKind.Specific))
                 {
                     TypeDesc fieldOwningTypeNormalized = fieldOwningType.NormalizeInstantiation();

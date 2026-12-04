@@ -71,7 +71,7 @@ namespace Internal.IL
         /// It can return null if it's not an intrinsic recognized by the compiler,
         /// but an intrinsic e.g. recognized by codegen.
         /// </summary>
-        private MethodIL TryGetIntrinsicMethodIL(MethodDesc method)
+        private static MethodIL TryGetIntrinsicMethodIL(MethodDesc method)
         {
             var mdType = method.OwningType as MetadataType;
             if (mdType == null)
@@ -192,27 +192,24 @@ namespace Internal.IL
             return false;
         }
 
-        private static bool NeedsTaskReturningThunk(MethodDesc method)
+        private static bool NeedsTaskReturningThunk(EcmaMethod method)
         {
             Debug.Assert(method.IsTypicalMethodDefinition);
-            if (method is not EcmaMethod ecmaMethod)
-                return false;
-
             if (!method.IsAsync)
                 return false;
 
             if (method.Signature.ReturnsTaskOrValueTask())
                 return true;
 
-            if (ecmaMethod.OwningType.Module != ecmaMethod.Context.SystemModule)
+            if (method.OwningType.Module != method.Context.SystemModule)
                 return true;
 
             return false;
         }
 
-        private MethodIL GetMethodILForAsyncMethod(MethodDesc method)
+        private static MethodIL GetMethodILForAsyncMethod(EcmaMethod method)
         {
-            Debug.Assert(method.IsAsync && method is EcmaMethod);
+            Debug.Assert(method.IsAsync);
             if (method.Signature.ReturnsTaskOrValueTask())
             {
                 return AsyncThunkILEmitter.EmitTaskReturningThunk(method, method.GetAsyncVariant());

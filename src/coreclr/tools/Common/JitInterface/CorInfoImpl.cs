@@ -814,7 +814,7 @@ namespace Internal.JitInterface
 
         private const int handleMultiplier = 8;
         private const int handleBase = 0x420000;
-        private void* InvalidHandle => (void*)(handleBase - handleMultiplier);
+        private static void* InvalidHandle => (void*)(handleBase - handleMultiplier);
 
         private IntPtr ObjectToHandle(object obj)
         {
@@ -1803,7 +1803,9 @@ namespace Internal.JitInterface
             return ObjectToHandle(method);
         }
 
+#pragma warning disable CA1822 // The ReadyToRun implementation uses the compilation.
         private bool IsTypeVersionResilientForComparer(TypeDesc type)
+#pragma warning restore CA1822
         {
 #if READYTORUN
             // A type (or one of its base types) can gain IEquatable<T> or IComparable<T> across version bubbles
@@ -3916,7 +3918,7 @@ namespace Internal.JitInterface
                 isUnsafe ? "UnsafeAwaitAwaiterInContinuation"u8 : "AwaitAwaiterInContinuation"u8,
                 signature);
             MethodDesc result = typicalMethod.MakeInstantiatedMethod(awaiterType);
-            MethodDesc runtimeDeterminedResult = typicalMethod.MakeInstantiatedMethod(runtimeDeterminedAwaiterType);
+            InstantiatedMethod runtimeDeterminedResult = typicalMethod.MakeInstantiatedMethod(runtimeDeterminedAwaiterType);
 
             MethodDesc targetMethod = runtimeDeterminedResult.GetCanonMethodTarget(CanonicalFormKind.Specific);
             *contextHandle = contextFromMethod(result);

@@ -641,7 +641,9 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        private bool IsEhFrameSection(int sectionIndex) => false;
+#pragma warning disable IDE0060 // The shared call sites also use the NativeAOT implementation.
+        private static bool IsEhFrameSection(int sectionIndex) => false;
+#pragma warning restore IDE0060
 #endif
 
         // Apple ld-prime stores the addend of SUBTRACTOR/UNSIGNED relocations in a

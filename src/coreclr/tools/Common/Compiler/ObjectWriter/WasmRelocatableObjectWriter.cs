@@ -350,7 +350,7 @@ namespace ILCompiler.ObjectWriter
         private void AddSymbolIndex(Utf8String name) =>
             _linkingSymbolIndices.Add(name, _linkingSymbolIndices.Count);
 
-        private void WriteIndexedSymbol(Stream entries, WasmSymbol symbol)
+        private void WriteIndexedSymbol(MemoryStream entries, WasmSymbol symbol)
         {
             AddSymbolIndex(symbol.Name);
             SymbolKind kind = symbol.IndexSpace switch
@@ -379,14 +379,14 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private static void WriteSLEB128(Stream stream, long value)
+        private static void WriteSLEB128(MemoryStream stream, long value)
         {
             Span<byte> buffer = stackalloc byte[10];
             int size = DwarfHelper.WriteSLEB128(buffer, value);
             stream.Write(buffer.Slice(0, size));
         }
 
-        private static void WriteSubsection(Stream stream, byte kind, MemoryStream payload)
+        private static void WriteSubsection(MemoryStream stream, byte kind, MemoryStream payload)
         {
             stream.WriteByte(kind); // type: code identifying the type of subsection.
             WriteULEB128(stream, (ulong)payload.Length); // payload_len: size of this subsection in bytes.
