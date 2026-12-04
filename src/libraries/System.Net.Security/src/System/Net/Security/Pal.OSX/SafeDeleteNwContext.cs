@@ -75,8 +75,13 @@ namespace System.Net.Security
             }
         };
         private ArrayBuffer _appReceiveBuffer = new(InitialReceiveBufferSize);
+        private readonly object _appDataLock = new object();
         private ResettableValueTaskSource _appReceiveBufferTcs = new ResettableValueTaskSource();
         private Task? _pendingAppReceiveBufferFillTask;
+        private bool _nativeAppReceivePending;
+        private TaskCompletionSource? _nativeAppReceiveCompletion;
+        private bool _nativeAppWritePending;
+        private TaskCompletionSource? _nativeAppWriteCompletion;
         private readonly TaskCompletionSource _connectionClosedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         private CancellationTokenSource _shutdownCts = new CancellationTokenSource();
 
@@ -147,22 +152,30 @@ namespace System.Net.Security
                             }
                             else
                             {
-                                // EOF reached, signal completion
-                                _transportReadTcs.TrySetResult(final: true);
-
-                                // If NW hasn't already signalled a clean TLS close, treat this as
-                                // an unclean EOF (possibly mid-frame) and fault any pending app
-                                // receive directly. NW's pending nw_connection_receive may never
-                                // complete once the framer has buffered a partial TLS record.
-                                if (!_connectionClosedTcs.Task.IsCompleted)
+                                lock (_appDataLock)
                                 {
-                                    _transportEofUnclean = true;
-                                    _appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
-                                    _handshakeCompletionSource.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
-                                }
+                                    if (_disposed)
+                                    {
+                                        break;
+                                    }
 
-                                // TODO: can this race with actual handshake completion?
-                                Interop.NetworkFramework.Tls.NwConnectionCancel(ConnectionHandle);
+                                    // EOF reached, signal completion
+                                    _transportReadTcs.TrySetResult(final: true);
+
+                                    // If NW hasn't already signalled a clean TLS close, treat this as
+                                    // an unclean EOF (possibly mid-frame) and fault any pending app
+                                    // receive directly. NW's pending nw_connection_receive may never
+                                    // complete once the framer has buffered a partial TLS record.
+                                    if (!_connectionClosedTcs.Task.IsCompleted)
+                                    {
+                                        _transportEofUnclean = true;
+                                        _appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
+                                        _handshakeCompletionSource.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
+                                    }
+
+                                    // TODO: can this race with actual handshake completion?
+                                    Interop.NetworkFramework.Tls.NwConnectionCancel(ConnectionHandle);
+                                }
                                 break;
                             }
                         }
@@ -197,17 +210,44 @@ namespace System.Net.Security
 
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(null, $"App sending {buffer.Length} bytes");
 
-            TaskCompletionSource transportWriteCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _currentWriteCompletionSource = transportWriteCompletion;
-
-            bool success = _appWriteTcs.TryGetValueTask(out ValueTask valueTask, this, CancellationToken.None);
-            Debug.Assert(success, "Concurrent WriteAsync detected");
-
+            TaskCompletionSource? transportWriteCompletion = null;
+            ValueTask valueTask;
             using MemoryHandle memoryHandle = buffer.Pin();
-            unsafe
+            lock (_appDataLock)
             {
-                Interop.NetworkFramework.Tls.NwConnectionSend(ConnectionHandle, StateHandle, memoryHandle.Pointer, buffer.Length, &CompletionCallback);
+                ObjectDisposedException.ThrowIf(_disposed || _sslStream.IsDisposed, _sslStream);
+
+                bool success = _appWriteTcs.TryGetValueTask(out valueTask, this, CancellationToken.None);
+                Debug.Assert(success, "Concurrent WriteAsync detected");
+
+                if (!valueTask.IsCompleted)
+                {
+                    transportWriteCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _currentWriteCompletionSource = transportWriteCompletion;
+                    _nativeAppWritePending = true;
+                    try
+                    {
+                        unsafe
+                        {
+                            Interop.NetworkFramework.Tls.NwConnectionSend(ConnectionHandle, StateHandle, memoryHandle.Pointer, buffer.Length, &CompletionCallback);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _nativeAppWritePending = false;
+                        _currentWriteCompletionSource = null;
+                        _appWriteTcs.TrySetException(ex);
+                        throw;
+                    }
+                }
             }
+
+            if (transportWriteCompletion is null)
+            {
+                await valueTask.ConfigureAwait(false);
+                return;
+            }
+
             try
             {
                 await valueTask.ConfigureAwait(false);
@@ -227,13 +267,29 @@ namespace System.Net.Security
                 SafeDeleteNwContext thisContext = ResolveThisHandle(context);
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(thisContext, $"Completing WriteAsync", nameof(WriteAsync));
 
-                if (error != null)
+                lock (thisContext._appDataLock)
                 {
-                    thisContext._appWriteTcs.TrySetException(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error));
-                }
-                else
-                {
-                    thisContext._appWriteTcs.TrySetResult();
+                    try
+                    {
+                        if (error != null)
+                        {
+                            thisContext._appWriteTcs.TrySetException(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error));
+                        }
+                        else
+                        {
+                            thisContext._appWriteTcs.TrySetResult();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        thisContext._appWriteTcs.TrySetException(ex);
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(thisContext, ex);
+                    }
+                    finally
+                    {
+                        thisContext._nativeAppWritePending = false;
+                        thisContext._nativeAppWriteCompletion?.TrySetResult();
+                    }
                 }
             }
         }
@@ -242,14 +298,13 @@ namespace System.Net.Security
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (_pendingAppReceiveBufferFillTask == null && _appReceiveBuffer.ActiveLength > 0)
+            lock (_appDataLock)
             {
-                // fast path, data available
-                int length = Math.Min(_appReceiveBuffer.ActiveLength, buffer.Length);
-                _appReceiveBuffer.ActiveSpan.Slice(0, length).CopyTo(buffer.Span);
-                _appReceiveBuffer.Discard(length);
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Read {length} bytes");
-                return ValueTask.FromResult(length);
+                ObjectDisposedException.ThrowIf(_disposed || _sslStream.IsDisposed, _sslStream);
+                if (_pendingAppReceiveBufferFillTask == null && _appReceiveBuffer.ActiveLength > 0)
+                {
+                    return ValueTask.FromResult(ReadBufferedAppData(buffer));
+                }
             }
 
             return ReadAsyncInternal(buffer, cancellationToken);
@@ -267,11 +322,17 @@ namespace System.Net.Security
                 // on the next ReadAsync call, we don't issue another native
                 // nw_connection_receive call, but rather wait for the pending
                 // task to complete.
-                _pendingAppReceiveBufferFillTask ??= FillAppDataBufferAsync();
+                Task pendingFill;
+                lock (_appDataLock)
+                {
+                    ObjectDisposedException.ThrowIf(_disposed || _sslStream.IsDisposed, _sslStream);
+                    pendingFill = _pendingAppReceiveBufferFillTask ??= FillAppDataBufferAsync();
+                }
+
                 try
                 {
                     // Wait for the pending task to complete, which will fill the buffer
-                    await _pendingAppReceiveBufferFillTask.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+                    await pendingFill.WaitAsync(linkedCts.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -282,39 +343,76 @@ namespace System.Net.Security
                     // otherwise we are tearing down the connection, simulate EOS
                     Debug.Assert(_shutdownCts.IsCancellationRequested, "Expected shutdown cancellation token to be triggered");
 
-                    ObjectDisposedException.ThrowIf(_disposed, _sslStream);
+                    lock (_appDataLock)
+                    {
+                        ObjectDisposedException.ThrowIf(_disposed || _sslStream.IsDisposed, _sslStream);
+                        if (_appReceiveBuffer.ActiveLength > 0)
+                        {
+                            return ReadBufferedAppData(buffer);
+                        }
+
+                        if (_transportEofUnclean)
+                        {
+                            throw new IOException(SR.net_io_eof);
+                        }
+
+                        // Keep the pending task until the native receive callback finishes.
+                        return 0;
+                    }
                 }
                 // other exception types are expected to be fatal and it is okay to not
                 // clear the pending task and rethrow the same exception
 
-                _pendingAppReceiveBufferFillTask = null;
-
-                if (_appReceiveBuffer.ActiveLength == 0)
+                lock (_appDataLock)
                 {
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "ReadAsync returning 0 bytes, end of stream reached");
-                    _appReceiveBufferTcs.TrySetResult(final: true);
-                    return 0; // EOF
+                    ObjectDisposedException.ThrowIf(_disposed || _sslStream.IsDisposed, _sslStream);
+                    _pendingAppReceiveBufferFillTask = null;
+
+                    if (_appReceiveBuffer.ActiveLength == 0)
+                    {
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "ReadAsync returning 0 bytes, end of stream reached");
+                        _appReceiveBufferTcs.TrySetResult(final: true);
+                        return 0; // EOF
+                    }
+
+                    return ReadBufferedAppData(buffer);
                 }
-
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"ReadAsync filled buffer with {_appReceiveBuffer.ActiveLength} bytes");
-
-                int length = Math.Min(_appReceiveBuffer.ActiveLength, buffer.Length);
-                _appReceiveBuffer.ActiveSpan.Slice(0, length).CopyTo(buffer.Span);
-                _appReceiveBuffer.Discard(length);
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Read {length} bytes");
-                return length;
             }
         }
 
-        internal Task FillAppDataBufferAsync()
+        private int ReadBufferedAppData(Memory<byte> buffer)
         {
+            Debug.Assert(Monitor.IsEntered(_appDataLock));
+            int length = Math.Min(_appReceiveBuffer.ActiveLength, buffer.Length);
+            _appReceiveBuffer.ActiveSpan.Slice(0, length).CopyTo(buffer.Span);
+            _appReceiveBuffer.Discard(length);
+            if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Read {length} bytes");
+            return length;
+        }
+
+        private Task FillAppDataBufferAsync()
+        {
+            Debug.Assert(Monitor.IsEntered(_appDataLock));
             bool success = _appReceiveBufferTcs.TryGetValueTask(out ValueTask valueTask, this, CancellationToken.None);
             Debug.Assert(success, "Concurrent FillAppDataBufferAsync detected");
 
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Waiting for read from connection");
-            unsafe
+            if (!valueTask.IsCompleted)
             {
-                Interop.NetworkFramework.Tls.NwConnectionReceive(ConnectionHandle, StateHandle, 16 * 1024, &CompletionCallback);
+                _nativeAppReceivePending = true;
+                try
+                {
+                    unsafe
+                    {
+                        Interop.NetworkFramework.Tls.NwConnectionReceive(ConnectionHandle, StateHandle, 16 * 1024, &CompletionCallback);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _nativeAppReceivePending = false;
+                    _appReceiveBufferTcs.TrySetException(ex);
+                    throw;
+                }
             }
 
             return _pendingAppReceiveBufferFillTask = valueTask.AsTask();
@@ -328,33 +426,53 @@ namespace System.Net.Security
                 if (NetEventSource.Log.IsEnabled())
                     NetEventSource.Info(thisContext, $"Completing ConnectionRead, status: {(error != null ? error->ErrorCode : 0)}, len: {length}", nameof(FillAppDataBufferAsync));
 
-                ref ArrayBuffer buffer = ref thisContext._appReceiveBuffer;
-
-                if (error != null && error->ErrorCode != 0)
+                lock (thisContext._appDataLock)
                 {
-                    if (error->ErrorDomain == (int)Interop.NetworkFramework.NetworkFrameworkErrorDomain.POSIX &&
-                        error->ErrorCode == (int)Interop.NetworkFramework.NWErrorDomainPOSIX.OperationCanceled)
+                    try
                     {
-                        if (thisContext._transportEofUnclean)
+                        if (thisContext._disposed)
                         {
-                            if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(thisContext, "Connection read cancelled after unclean transport EOF");
-                            thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
-                            return;
+                            thisContext._appReceiveBufferTcs.TrySetException(new ObjectDisposedException(nameof(SafeDeleteNwContext)));
                         }
-
-                        // We cancelled the connection, so this is expected as pending read will be cancelled.
-                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(thisContext, "Connection read cancelled, no data to process");
-                        thisContext._appReceiveBufferTcs.TrySetResult();
-                        return;
+                        else if (error != null && error->ErrorCode != 0)
+                        {
+                            if (error->ErrorDomain == (int)Interop.NetworkFramework.NetworkFrameworkErrorDomain.POSIX &&
+                                error->ErrorCode == (int)Interop.NetworkFramework.NWErrorDomainPOSIX.OperationCanceled)
+                            {
+                                if (thisContext._transportEofUnclean)
+                                {
+                                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(thisContext, "Connection read cancelled after unclean transport EOF");
+                                    thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
+                                }
+                                else
+                                {
+                                    thisContext._appReceiveBufferTcs.TrySetResult();
+                                }
+                            }
+                            else
+                            {
+                                thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error)));
+                            }
+                        }
+                        else
+                        {
+                            ref ArrayBuffer receiveBuffer = ref thisContext._appReceiveBuffer;
+                            receiveBuffer.EnsureAvailableSpace(length);
+                            new Span<byte>(data, length).CopyTo(receiveBuffer.AvailableSpan);
+                            receiveBuffer.Commit(length);
+                            thisContext._appReceiveBufferTcs.TrySetResult();
+                        }
                     }
-                    thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error)));
-                }
-                else
-                {
-                    buffer.EnsureAvailableSpace(length);
-                    new Span<byte>(data, length).CopyTo(buffer.AvailableSpan);
-                    buffer.Commit(length);
-                    thisContext._appReceiveBufferTcs.TrySetResult();
+                    catch (Exception ex)
+                    {
+                        thisContext._appReceiveBufferTcs.TrySetException(ex);
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(thisContext, ex);
+                    }
+                    finally
+                    {
+                        thisContext._nativeAppReceivePending = false;
+                        thisContext._nativeAppReceiveCompletion?.TrySetResult();
+                    }
                 }
             }
         }
@@ -511,18 +629,37 @@ namespace System.Net.Security
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && !_disposed)
+            Task? pendingNativeReceive = null;
+            Task? pendingNativeWrite = null;
+            bool disposeContext = false;
+            if (disposing)
             {
-                _disposed = true;
+                lock (_appDataLock)
+                {
+                    if (!_disposed)
+                    {
+                        _disposed = true;
+                        disposeContext = true;
+                        if (_nativeAppReceivePending)
+                        {
+                            pendingNativeReceive = (_nativeAppReceiveCompletion ??=
+                                new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                        }
+                        if (_nativeAppWritePending)
+                        {
+                            pendingNativeWrite = (_nativeAppWriteCompletion ??=
+                                new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                        }
+                    }
+                }
+            }
 
+            if (disposeContext)
+            {
                 Shutdown();
 
-                // Bounded wait: the task usually exits within a few ms after Shutdown()
-                // (NwConnectionCancel unblocks any framer await). If the loop is parked
-                // in TransportStream.ReadAsync on a stream that ignores cancellation,
-                // it will unwind once the inner stream is closed (base.Dispose below
-                // when leaveInnerStreamOpen=false, or by the caller). The task swallows
-                // all exceptions internally so it cannot raise UnobservedTaskException.
+                // A transport read can ignore cancellation; in that case its task
+                // keeps the context alive until any in-flight framer input completes.
                 bool transportCompleted = true;
                 if (_transportReadTask is Task transportTask)
                 {
@@ -530,19 +667,17 @@ namespace System.Net.Security
                     {
                         transportCompleted = transportTask.Wait(TimeSpan.FromMilliseconds(250));
                     }
-                    catch
+                    catch (AggregateException ex)
                     {
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, ex);
                         transportCompleted = transportTask.IsCompleted;
                     }
                 }
 
-                // Wait for any pending app receive tasks so that we may safely dispose the app receive buffer.
-                if (_pendingAppReceiveBufferFillTask is Task t)
+                lock (_appDataLock)
                 {
-                    t.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();
+                    _appReceiveBuffer.Dispose();
                 }
-
-                _appReceiveBuffer.Dispose();
 
                 // wait for callback signalling connection has been truly closed.
                 _connectionClosedTcs.Task.GetAwaiter().GetResult();
@@ -550,7 +685,6 @@ namespace System.Net.Security
                 var disposedException = new ObjectDisposedException(nameof(SafeDeleteNwContext));
 
                 _appReceiveBufferTcs.TrySetException(disposedException);
-                _transportReadTcs.TrySetException(disposedException);
                 _handshakeCompletionSource.TrySetException(disposedException);
 
                 // Complete any pending writes with disposed exception
@@ -566,12 +700,19 @@ namespace System.Net.Security
                 _peerCertChainHandle?.Dispose();
                 _shutdownCts?.Dispose();
 
-                // The GCHandle is the resolution target for native callbacks (framer
-                // completion, status updates). Only free it once we know the transport
-                // read loop has stopped issuing native calls. If it did not finish in
-                // the bounded wait above, defer the free via a continuation (same
-                // pattern used by SocketsHttpHandler for orphaned tasks).
-                if (transportCompleted)
+                // Native callbacks still need the GCHandle even when their managed operations
+                // have already faulted. The transport task also keeps framer input pinned.
+                Task? pendingCallbacks = pendingNativeReceive;
+                if (pendingNativeWrite is not null)
+                {
+                    pendingCallbacks = pendingCallbacks is null ? pendingNativeWrite : Task.WhenAll(pendingCallbacks, pendingNativeWrite);
+                }
+                if (!transportCompleted)
+                {
+                    pendingCallbacks = pendingCallbacks is null ? _transportReadTask : Task.WhenAll(pendingCallbacks, _transportReadTask!);
+                }
+
+                if (pendingCallbacks is null || pendingCallbacks.IsCompleted)
                 {
                     if (_thisHandle.IsAllocated)
                     {
@@ -581,7 +722,7 @@ namespace System.Net.Security
                 else
                 {
                     GCHandle handleToFree = _thisHandle;
-                    _transportReadTask!.ContinueWith(static (_, state) =>
+                    pendingCallbacks.ContinueWith(static (_, state) =>
                     {
                         GCHandle h = (GCHandle)state!;
                         if (h.IsAllocated)
@@ -679,17 +820,40 @@ namespace System.Net.Security
         {
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Receiving {buf.Length} bytes");
 
-            if (_framerHandle != null && buf.Length > 0)
+            if (buf.Length > 0)
             {
                 // the data needs to be pinned until the callback fires
                 using MemoryHandle memoryHandle = buf.Pin();
+                ValueTask valueTask;
 
-                bool success = _transportReadTcs.TryGetValueTask(out ValueTask valueTask, this, CancellationToken.None);
-                Debug.Assert(success, "Concurrent WriteInboundWireDataAsync detected");
-
-                unsafe
+                lock (_appDataLock)
                 {
-                    Interop.NetworkFramework.Tls.NwFramerDeliverInput(_framerHandle, StateHandle, (byte*)memoryHandle.Pointer, buf.Length, &CompletionCallback);
+                    if (_disposed || _framerHandle is null)
+                    {
+                        return;
+                    }
+
+                    bool success = _transportReadTcs.TryGetValueTask(out valueTask, this, CancellationToken.None);
+                    Debug.Assert(success, "Concurrent WriteInboundWireDataAsync detected");
+
+                    if (!valueTask.IsCompleted)
+                    {
+                        try
+                        {
+                            unsafe
+                            {
+                                if (Interop.NetworkFramework.Tls.NwFramerDeliverInput(_framerHandle, StateHandle, (byte*)memoryHandle.Pointer, buf.Length, &CompletionCallback) != 0)
+                                {
+                                    _transportReadTcs.TrySetException(new IOException(SR.net_io_eof));
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _transportReadTcs.TrySetException(ex);
+                            throw;
+                        }
+                    }
                 }
 
                 await valueTask.ConfigureAwait(false);
@@ -703,7 +867,10 @@ namespace System.Net.Security
                 SafeDeleteNwContext thisContext = ResolveThisHandle(context);
                 Debug.Assert(thisContext != null, "Expected thisContext to be non-null");
 
-                thisContext._transportReadTcs.TrySetResult();
+                lock (thisContext._appDataLock)
+                {
+                    thisContext._transportReadTcs.TrySetResult();
+                }
             }
         }
 
