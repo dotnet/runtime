@@ -256,6 +256,8 @@ HRESULT g_EEStartupStatus = S_OK;
 // checking this flag.
 Volatile<BOOL> g_fEEStarted = FALSE;
 
+Volatile<BOOL> g_fDefaultDomainInitialized = FALSE;
+
 // The OS thread ID of the thread currently performing EE startup, or 0 if there is no such thread.
 size_t  g_startupThreadId = 0;
 
