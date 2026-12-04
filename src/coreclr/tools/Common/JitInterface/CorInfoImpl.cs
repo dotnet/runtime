@@ -1280,8 +1280,8 @@ namespace Internal.JitInterface
                 // including multicast.
                 result |= CorInfoFlag.CORINFO_FLG_DELEGATE_INVOKE;
 
-                // RyuJIT special cases this method; it would assert if it's not final
-                // and we might not have set the bit in the code above.
+                // RyuJIT requires FINAL together with DELEGATE_INVOKE to lower a delegate
+                // invoke directly through its fields.
                 result |= CorInfoFlag.CORINFO_FLG_FINAL;
             }
 

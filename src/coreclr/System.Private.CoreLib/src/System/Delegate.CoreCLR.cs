@@ -462,6 +462,8 @@ namespace System
                     _target = this;
                 else
                     _target = target;
+
+                InitializeAsyncFields();
             }
             return ret;
         }
@@ -507,6 +509,8 @@ namespace System
                     _target = this;
                 else
                     _target = target;
+
+                InitializeAsyncFields();
             }
             return ret;
         }
@@ -560,7 +564,23 @@ namespace System
                 _target = this;
             else
                 _target = target;
+
+            InitializeAsyncFields();
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private unsafe void InitializeAsyncFields()
+        {
+            if (RuntimeHelpers.GetMethodTable(this)->HasAsyncDelegateFields)
+            {
+                Delegate d = this;
+                InitializeAsyncFields(ObjectHandleOnStack.Create(ref d));
+            }
+        }
+
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_InitializeAsyncFields")]
+        private static partial void InitializeAsyncFields(ObjectHandleOnStack d);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_Construct")]
@@ -640,6 +660,7 @@ namespace System
             result._target = result;
             result._helperObject = invocationList;
             result._extraData = invocationCount;
+            result.InitializeAsyncFields();
 
             return result;
         }
@@ -757,7 +778,112 @@ namespace System
             Debug.Assert(HasSingleTarget);
             InitializeVirtualCallStub(methodPtr);
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private unsafe void SetAsyncMethodPtrs(IntPtr entryPoint, IntPtr auxiliary)
+        {
+            Debug.Assert(RuntimeHelpers.GetMethodTable(this)->HasAsyncDelegateFields);
+            nuint offset = RuntimeHelpers.GetRawObjectDataSize(this) - (nuint)(2 * IntPtr.Size);
+            ref IntPtr fields = ref Unsafe.As<byte, IntPtr>(ref Unsafe.AddByteOffset(ref RuntimeHelpers.GetRawData(this), offset));
+            fields = entryPoint;
+            Unsafe.Add(ref fields, 1) = auxiliary;
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private void CtorClosedAsync(object target, IntPtr methodPtr, IntPtr entryPoint, IntPtr auxiliary)
+        {
+            CtorClosed(target, methodPtr);
+            SetAsyncMethodPtrs(entryPoint, auxiliary);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private void CtorClosedStaticAsync(object target, IntPtr methodPtr, IntPtr entryPoint, IntPtr auxiliary)
+        {
+            CtorClosedStatic(target, methodPtr);
+            SetAsyncMethodPtrs(entryPoint, auxiliary);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private void CtorOpenAsync(object target, IntPtr methodPtr, IntPtr shuffleThunk, IntPtr entryPoint, IntPtr auxiliary)
+        {
+            CtorOpen(target, methodPtr, shuffleThunk);
+            SetAsyncMethodPtrs(entryPoint, auxiliary);
+        }
+
+        // The *Indirect constructors take a DelegateConstructionCell for the exact delegate type and target
+        // as their last argument. Shared generic code obtains it from a generic dictionary lookup.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private unsafe void InitializeFromCell(DelegateConstructionCell* cell)
+        {
+            if (cell->LoaderAllocatorHandle != IntPtr.Zero)
+                _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
+            if (cell->AsyncEntryPoint != IntPtr.Zero)
+                SetAsyncMethodPtrs(cell->AsyncEntryPoint, cell->AsyncAuxiliary);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorClosedIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
+        {
+            CtorClosed(target, methodPtr);
+            InitializeFromCell(cell);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorClosedStaticIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
+        {
+            CtorClosedStatic(target, methodPtr);
+            InitializeFromCell(cell);
+            Debug.Assert(HasSingleTarget);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorRTClosedIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
+        {
+            CtorRTClosed(target, methodPtr);
+            InitializeFromCell(cell);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorOpenIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, DelegateConstructionCell* cell)
+        {
+            CtorOpen(target, methodPtr, shuffleThunk);
+            InitializeFromCell(cell);
+            Debug.Assert(HasSingleTarget);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorVirtualDispatchIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, DelegateConstructionCell* cell)
+        {
+            _target = this;
+            _methodPtr = shuffleThunk;
+            InitializeFromCell(cell);
+            Debug.Assert(HasSingleTarget);
+            InitializeVirtualCallStub(methodPtr);
+        }
 #pragma warning restore IDE0060
+    }
+
+    // Data with which a delegate constructor binds a delegate to its target. Must match
+    // DelegateConstructionCell in vm/comdelegate.h.
+    internal struct DelegateConstructionCell
+    {
+        // Entry point of the target method, as ldftn would produce it. The JIT may load the target
+        // method pointer argument from here instead of computing it with a separate lookup.
+        public IntPtr MethodPtr;
+        // Handle to the LoaderAllocator object that must be kept alive by the delegate, or zero.
+        public IntPtr LoaderAllocatorHandle;
+        // Values for the async entrypoint fields of a delegate type that has them. AsyncEntryPoint is
+        // zero if the exact delegate type has no async fields.
+        public IntPtr AsyncEntryPoint;
+        public IntPtr AsyncAuxiliary;
     }
 
     // These flags effect the way BindToMethodInfo and BindToMethodName are allowed to bind a delegate to a target method. Their

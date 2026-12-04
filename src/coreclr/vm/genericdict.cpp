@@ -30,6 +30,7 @@
 #include "virtualcallstub.h"
 #include "sigbuilder.h"
 #include "dllimport.h"
+#include "comdelegate.h"
 
 #ifndef DACCESS_COMPILE
 
@@ -795,6 +796,16 @@ Dictionary::PopulateEntry(
 
         TypeHandle constraintType;
         TypeHandle declaringType;
+        TypeHandle delegateType;
+        uint32_t delegateCtorFlags = 0;
+
+        // For DelegateCtorSlot, the slot is computed as for MethodEntrySlot (or ConstrainedMethodEntrySlot
+        // if there is a constraint, or MethodDescSlot if the target method pointer is computed by a
+        // virtual lookup), and then wrapped in a DelegateConstructionCell for the delegate type and the
+        // exact target.
+        BOOL fDelegateCtor = (kind == DelegateCtorSlot);
+        MethodDesc* pDelegateTargetMD = NULL;
+        MethodTable* pDelegateTargetOwnerMT = NULL;
 
         switch (kind)
         {
@@ -841,9 +852,10 @@ Dictionary::PopulateEntry(
             break;
         }
 
-        case ConstrainedMethodEntrySlot:
+        case DelegateCtorSlot:
         {
-            constraintType = ptr.GetTypeHandleThrowing(
+            _ASSERTE(!isReadyToRunModule);
+            delegateType = ptr.GetTypeHandleThrowing(
                 pLookupModule,
                 &typeContext,
                 ClassLoader::LoadTypes,
@@ -852,6 +864,31 @@ Dictionary::PopulateEntry(
                 NULL,
                 pZapSigContext);
             IfFailThrow(ptr.SkipExactlyOne());
+            IfFailThrow(ptr.GetData(&delegateCtorFlags));
+            if ((delegateCtorFlags & DelegateCtorSlotFlags_Constrained) != 0)
+                kind = ConstrainedMethodEntrySlot;
+            else if ((delegateCtorFlags & DelegateCtorSlotFlags_Virtual) != 0)
+                kind = MethodDescSlot;
+            else
+                kind = MethodEntrySlot;
+
+            FALLTHROUGH;
+        }
+
+        case ConstrainedMethodEntrySlot:
+        {
+            if (kind == ConstrainedMethodEntrySlot)
+            {
+                constraintType = ptr.GetTypeHandleThrowing(
+                    pLookupModule,
+                    &typeContext,
+                    ClassLoader::LoadTypes,
+                    CLASS_LOADED,
+                    FALSE,
+                    NULL,
+                    pZapSigContext);
+                IfFailThrow(ptr.SkipExactlyOne());
+            }
 
             FALLTHROUGH;
         }
@@ -1213,6 +1250,7 @@ Dictionary::PopulateEntry(
                 if (isReadyToRunModule)
                     pResolvedMD->PrepareForUseAsACallTargetOfANativeImage();
 
+                pDelegateTargetMD = pResolvedMD;
                 result = (CORINFO_GENERIC_HANDLE)pResolvedMD->GetMultiCallableAddrOfCode();
             }
             else
@@ -1221,6 +1259,8 @@ Dictionary::PopulateEntry(
                 if (isReadyToRunModule)
                     pMethod->PrepareForUseAsACallTargetOfANativeImage();
 
+                pDelegateTargetMD = pMethod;
+                pDelegateTargetOwnerMT = pOwnerMT;
                 result = (CORINFO_GENERIC_HANDLE)pMethod->GetMultiCallableAddrOfCode();
             }
             else
@@ -1237,7 +1277,17 @@ Dictionary::PopulateEntry(
             else
             {
                 _ASSERTE(kind == MethodDescSlot);
-                result = (CORINFO_GENERIC_HANDLE)pMethod;
+                if (fDelegateCtor)
+                {
+                    // The target method pointer is computed by a virtual lookup, which the cell doesn't provide.
+                    pDelegateTargetMD = pMethod;
+                    pDelegateTargetOwnerMT = pOwnerMT;
+                    result = NULL;
+                }
+                else
+                {
+                    result = (CORINFO_GENERIC_HANDLE)pMethod;
+                }
             }
             break;
         }
@@ -1281,6 +1331,16 @@ Dictionary::PopulateEntry(
         default:
             _ASSERTE(!"Invalid DictionaryEntryKind");
             break;
+        }
+
+        if (fDelegateCtor)
+        {
+            // If the target couldn't be resolved exactly (an ambiguous or missing static virtual
+            // implementation), the delegate keeps the caller's exact instantiation alive instead.
+            LoaderAllocator* pDictLoaderAllocator = (pMT != NULL) ? pMT->GetLoaderAllocator() : pMD->GetLoaderAllocator();
+            result = (CORINFO_GENERIC_HANDLE)COMDelegate::GetDelegateConstructionCell(
+                delegateType.AsMethodTable(), (PCODE)result, pDelegateTargetMD, pDelegateTargetOwnerMT,
+                pDictLoaderAllocator, pDictLoaderAllocator);
         }
 
         uint32_t slotIndex;

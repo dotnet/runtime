@@ -61,6 +61,20 @@ enum DictionaryEntryKind
     // Only used by ReadyToRun signatures (READYTORUN_FIXUP_DeclaringTypeHandle). The signature encodes a
     // method and the slot is populated with the type which declares that method.
     DeclaringTypeHandleFromMethodSlot = 8,
+    // Only used by the JIT. The signature encodes a delegate type, flags (DelegateCtorSlotFlags), the
+    // optional constraint type, and a delegate's target method as for MethodEntrySlot. The slot holds a
+    // pointer to a DelegateConstructionCell for that delegate type and the exact target.
+    DelegateCtorSlot = 9,
+};
+
+// Flags in the signature of a DelegateCtorSlot.
+enum DelegateCtorSlotFlags
+{
+    // A constraint type follows; the target is looked up as for ConstrainedMethodEntrySlot.
+    DelegateCtorSlotFlags_Constrained = 1,
+    // The target method pointer is computed separately by a virtual lookup (ldvirtftn), so the cell
+    // doesn't provide it.
+    DelegateCtorSlotFlags_Virtual = 2,
 };
 
 enum DictionaryEntrySignatureSource : BYTE

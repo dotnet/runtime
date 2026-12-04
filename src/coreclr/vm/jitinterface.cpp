@@ -1076,6 +1076,14 @@ void CEEInfo::resolveToken(/* IN, OUT */ CORINFO_RESOLVED_TOKEN * pResolvedToken
 
         case CORINFO_TOKENKIND_Await:
             {
+                if (!th.IsTypeDesc() && th.AsMethodTable()->IsDelegate() &&
+                    COMDelegate::IsDelegateInvokeMethod(pMD) && th.AsMethodTable()->HasAsyncDelegateFields() &&
+                    (!th.IsCanonicalSubtype() || COMDelegate::CanUseAsyncInvokeDirectly(th.AsMethodTable())))
+                {
+                    pMD = COMDelegate::GetAsyncInvokeMethod(th.AsMethodTable());
+                    break;
+                }
+
                 // in rare cases a method that returns Task is not actually TaskReturning (i.e. returns T).
                 // we cannot resolve to an Async variant in such case.
                 // return NULL, so that caller would re-resolve as a regular method call
@@ -2689,14 +2697,20 @@ void CEEInfo::getLocationOfThisType(CORINFO_METHOD_HANDLE context, CORINFO_LOOKU
 CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
                                         CORINFO_METHOD_HANDLE methHnd,
                                         CORINFO_CLASS_HANDLE clsHnd,
+                                        CORINFO_RESOLVED_TOKEN* pCtorToken,
+                                        CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+                                        CORINFO_RESOLVED_TOKEN* pConstrainedToken,
                                         CORINFO_METHOD_HANDLE targetMethodHnd,
-                                        DelegateCtorArgs *pCtorData)
+                                        DelegateCtorArgs *pCtorData,
+                                        CORINFO_LOOKUP* pTargetLookup)
 {
     STANDARD_VM_CONTRACT;
 
     CORINFO_METHOD_HANDLE result = NULL;
 
     JIT_TO_EE_TRANSITION();
+
+    memset(pTargetLookup, 0, sizeof(*pTargetLookup));
 
     MethodDesc *pCurrentCtor = (MethodDesc*)methHnd;
     if (!pCurrentCtor->IsFCall())
@@ -2708,7 +2722,78 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
         MethodDesc *pTargetMethod = (MethodDesc*)targetMethodHnd;
         TypeHandle delegateType = (TypeHandle)clsHnd;
 
-        MethodDesc *pDelegateCtor = COMDelegate::GetDelegateCtor(delegateType, pTargetMethod, pCtorData);
+        // In shared code, a return type argument of __Canon may hide whether the exact delegate
+        // type has async fields. Recover the argument's shape from the constructor's TypeSpec.
+        TypeHandle approxReturnType;
+        if (pCtorToken != nullptr && pCtorToken->pTypeSpec != nullptr && !IsDynamicScope(pCtorToken->tokenScope) &&
+            delegateType.IsSharedByGenericInstantiations())
+        {
+            SigPointer ret = MetaSig(COMDelegate::FindDelegateInvokeMethod(delegateType.AsMethodTable())).GetReturnProps();
+            CorElementType retType;
+            IfFailThrow(ret.GetElemType(&retType));
+            if (retType == ELEMENT_TYPE_VAR)
+            {
+                uint32_t index;
+                IfFailThrow(ret.GetData(&index));
+
+                SigPointer typeSpec(pCtorToken->pTypeSpec, pCtorToken->cbTypeSpec);
+                CorElementType specType;
+                IfFailThrow(typeSpec.GetElemType(&specType));
+                if (specType == ELEMENT_TYPE_GENERICINST)
+                {
+                    IfFailThrow(typeSpec.SkipExactlyOne());
+                    uint32_t argCount;
+                    IfFailThrow(typeSpec.GetData(&argCount));
+                    if (index < argCount)
+                    {
+                        for (uint32_t i = 0; i < index; i++)
+                            IfFailThrow(typeSpec.SkipExactlyOne());
+
+                        SigTypeContext typeContext;
+                        GetTypeContext(pCtorToken->tokenContext, &typeContext);
+                        approxReturnType = typeSpec.GetTypeHandleThrowing(GetModule(pCtorToken->tokenScope), &typeContext);
+                    }
+                }
+            }
+        }
+
+        // In shared generic code, the data with which the delegate is bound to its exact delegate type
+        // and target can be looked up in the caller's generic dictionary. The lookup's template method is
+        // the one named by the ldftn token: for a constrained static virtual, the dictionary resolves it
+        // again for the exact constraint type.
+        MethodDesc* pCallerMD = (MethodDesc*)pCtorData->pMethod;
+        bool canUseLookup = pTargetMethodToken != nullptr && pCtorToken != nullptr && pCallerMD != nullptr &&
+            pCallerMD->IsSharedByGenericInstantiations() &&
+            !IsDynamicScope(pCtorToken->tokenScope) && !IsDynamicScope(pTargetMethodToken->tokenScope) &&
+            (pConstrainedToken == nullptr || !IsDynamicScope(pConstrainedToken->tokenScope));
+
+        MethodTable* pTargetOwnerMT = nullptr;
+        if (pTargetMethodToken != nullptr && pConstrainedToken == nullptr)
+        {
+            TypeHandle targetOwner(pTargetMethodToken->hClass);
+            if (!targetOwner.IsTypeDesc())
+                pTargetOwnerMT = targetOwner.AsMethodTable();
+        }
+
+        // A static virtual method referenced through a shared constraint type is resolved for the exact
+        // constraint type at run time; its implementation may be on a collectible type.
+        bool targetDependsOnInstantiation = pConstrainedToken != nullptr &&
+            TypeHandle(pConstrainedToken->hClass).IsCanonicalSubtype();
+
+        bool useLookup = false;
+        MethodDesc *pDelegateCtor = COMDelegate::GetDelegateCtor(delegateType, pTargetMethod, pCtorData, approxReturnType,
+            canUseLookup, &useLookup, pTargetOwnerMT, targetDependsOnInstantiation);
+        if (pDelegateCtor != nullptr && useLookup)
+        {
+            ComputeRuntimeLookupForSharedGenericToken(DelegateCtorSlot,
+                                                      pTargetMethodToken,
+                                                      pConstrainedToken,
+                                                      (MethodDesc*)pTargetMethodToken->hMethod,
+                                                      pCallerMD,
+                                                      pTargetLookup,
+                                                      pCtorToken);
+        }
+
         if (!pDelegateCtor)
             pDelegateCtor = pCurrentCtor;
         result = (CORINFO_METHOD_HANDLE)pDelegateCtor;
@@ -3015,11 +3100,13 @@ void CEEInfo::ComputeRuntimeLookupForSharedGenericToken(DictionaryEntryKind entr
                                                         CORINFO_RESOLVED_TOKEN * pConstrainedResolvedToken,
                                                         MethodDesc * pTemplateMD /* for method-based slots */,
                                                         MethodDesc * pCallerMD,
-                                                        CORINFO_LOOKUP *pResultLookup)
+                                                        CORINFO_LOOKUP *pResultLookup,
+                                                        CORINFO_RESOLVED_TOKEN * pDelegateCtorToken)
 {
     CONTRACTL{
         STANDARD_VM_CHECK;
         PRECONDITION(CheckPointer(pResultLookup));
+        PRECONDITION((entryKind == DelegateCtorSlot) == (pDelegateCtorToken != NULL));
     } CONTRACTL_END;
 
     _ASSERT(pCallerMD != nullptr);
@@ -3218,17 +3305,38 @@ NoSpecialCase:
         }
         break;
 
-    case ConstrainedMethodEntrySlot:
-        // Encode constrained type token
-        if (pConstrainedResolvedToken->pTypeSpec != NULL)
+    case DelegateCtorSlot:
+        // Encode the delegate type, and flags for whether a constraint type follows and whether the target
+        // method pointer is computed by a virtual lookup
+        if (pDelegateCtorToken->pTypeSpec != NULL)
         {
-            SigPointer sigptr(pConstrainedResolvedToken->pTypeSpec, pConstrainedResolvedToken->cbTypeSpec);
-            sigptr.ConvertToInternalExactlyOne(pModule, NULL, &sigBuilder);
+            SigPointer sigptr(pDelegateCtorToken->pTypeSpec, pDelegateCtorToken->cbTypeSpec);
+            sigptr.ConvertToInternalExactlyOne(GetModule(pDelegateCtorToken->tokenScope), NULL, &sigBuilder);
         }
         else
         {
             sigBuilder.AppendElementType(ELEMENT_TYPE_INTERNAL);
-            sigBuilder.AppendPointer(pConstrainedResolvedToken->hClass);
+            sigBuilder.AppendPointer(pDelegateCtorToken->hClass);
+        }
+        sigBuilder.AppendData(((pConstrainedResolvedToken != NULL) ? DelegateCtorSlotFlags_Constrained : 0) |
+                              ((pResolvedToken->tokenType == CORINFO_TOKENKIND_Ldvirtftn) ? DelegateCtorSlotFlags_Virtual : 0));
+        FALLTHROUGH;
+
+    case ConstrainedMethodEntrySlot:
+        // Encode constrained type token
+        _ASSERTE((entryKind != ConstrainedMethodEntrySlot) || (pConstrainedResolvedToken != NULL));
+        if (pConstrainedResolvedToken != NULL)
+        {
+            if (pConstrainedResolvedToken->pTypeSpec != NULL)
+            {
+                SigPointer sigptr(pConstrainedResolvedToken->pTypeSpec, pConstrainedResolvedToken->cbTypeSpec);
+                sigptr.ConvertToInternalExactlyOne(pModule, NULL, &sigBuilder);
+            }
+            else
+            {
+                sigBuilder.AppendElementType(ELEMENT_TYPE_INTERNAL);
+                sigBuilder.AppendPointer(pConstrainedResolvedToken->hClass);
+            }
         }
         FALLTHROUGH;
 
@@ -3262,7 +3370,11 @@ NoSpecialCase:
                 methodFlags |= ENCODE_METHOD_SIG_UnboxingStub;
             // Always create instantiating stub for method entry points even if the template does not ask for it. It saves caller
             // from creating throw-away instantiating stub.
-            if (pTemplateMD->IsInstantiatingStub() || (entryKind == MethodEntrySlot))
+            // The same applies to the exact target of a delegate, unless it is resolved through a constraint
+            // or by a virtual lookup.
+            if (pTemplateMD->IsInstantiatingStub() || (entryKind == MethodEntrySlot) ||
+                ((entryKind == DelegateCtorSlot) && (pConstrainedResolvedToken == NULL) &&
+                 (pResolvedToken->tokenType != CORINFO_TOKENKIND_Ldvirtftn)))
                 methodFlags |= ENCODE_METHOD_SIG_InstantiatingStub;
             if (fMethodNeedsInstantiation)
                 methodFlags |= ENCODE_METHOD_SIG_MethodInstantiation;
@@ -5343,6 +5455,12 @@ void CEEInfo::getCallInfo(
         //carry around the parent MethodTable for both Caller and Callee.
         TypeHandle calleeTypeForSecurity = TypeHandle(pResolvedToken->hClass);
         MethodDesc * pCalleeForSecurity = pMD;
+        if (pMD->IsILStub() && pMD->AsDynamicMethodDesc()->IsDelegateInvokeMethodStub() && pMD->IsAsyncMethod())
+        {
+            // The synthesized async Invoke stub has no metadata access semantics; check access
+            // against the delegate's declared Invoke method instead.
+            pCalleeForSecurity = COMDelegate::FindDelegateInvokeMethod(calleeTypeForSecurity.AsMethodTable());
+        }
 
         MethodDesc * pCallerForSecurity = GetMethodForSecurity(callerHandle); //Should this be the open MD?
 
@@ -5410,11 +5528,11 @@ void CEEInfo::getCallInfo(
                     IfFailThrow(sp.SkipExactlyOne());
                 }
 
-                pCalleeForSecurity = MethodDesc::FindOrCreateAssociatedMethodDesc(pMD, calleeTypeForSecurity.GetMethodTable(), FALSE, Instantiation(genericMethodArgs, nGenericMethodArgs), FALSE);
+                pCalleeForSecurity = MethodDesc::FindOrCreateAssociatedMethodDesc(pCalleeForSecurity, calleeTypeForSecurity.GetMethodTable(), FALSE, Instantiation(genericMethodArgs, nGenericMethodArgs), FALSE);
             }
             else if (pResolvedToken->pTypeSpec != NULL)
             {
-                pCalleeForSecurity = MethodDesc::FindOrCreateAssociatedMethodDesc(pMD, calleeTypeForSecurity.GetMethodTable(), FALSE, Instantiation(), TRUE);
+                pCalleeForSecurity = MethodDesc::FindOrCreateAssociatedMethodDesc(pCalleeForSecurity, calleeTypeForSecurity.GetMethodTable(), FALSE, Instantiation(), TRUE);
             }
         }
 
@@ -6504,11 +6622,14 @@ DWORD CEEInfo::getMethodAttribsInternal (CORINFO_METHOD_HANDLE ftn)
         result |= CORINFO_FLG_FORCEINLINE;
     }
 
-    if (pMT->IsDelegate() && ((DelegateEEClass*)(pMT->GetClass()))->GetInvokeMethod() == pMD)
+    if (pMT->IsDelegate() &&
+        (((DelegateEEClass*)(pMT->GetClass()))->GetInvokeMethod() == pMD ||
+         (pMD->IsILStub() && pMD->AsDynamicMethodDesc()->IsDelegateInvokeMethodStub() && pMD->IsAsyncMethod() &&
+          COMDelegate::CanUseAsyncInvokeDirectly(pMT))))
     {
         // This is now used to emit efficient invoke code for any delegate invoke,
         // including multicast.
-        result |= CORINFO_FLG_DELEGATE_INVOKE;
+        result |= CORINFO_FLG_DELEGATE_INVOKE | CORINFO_FLG_FINAL;
     }
 
 #ifdef FEATURE_TIERED_COMPILATION

@@ -656,7 +656,14 @@ namespace Internal.JitInterface
         // These are internal flags that can only be on methods
         CORINFO_FLG_FORCEINLINE = 0x00010000, // The method should be inlined if possible.
         CORINFO_FLG_SHAREDINST = 0x00020000, // the code for this method is shared between different generic instantiations (also set on classes/types)
-        CORINFO_FLG_DELEGATE_INVOKE = 0x00040000, // "Delegate
+        // The JIT may lower this non-static, final delegate invoke directly through delegate fields.
+        // This flag must be accompanied by CORINFO_FLG_FINAL. For async invokes, every valid receiver
+        // must have a compatible async entrypoint field; a stub that must check the receiver type is
+        // not marked with this flag. The async entrypoint is the first of two trailing non-GC pointer
+        // fields, at roundUp(getHeapClassSize(delegateClass), TARGET_POINTER_SIZE) - 2 * TARGET_POINTER_SIZE;
+        // the second field is the auxiliary entrypoint read by async shuffle stubs. The delegate is
+        // passed as the async entrypoint's receiver.
+        CORINFO_FLG_DELEGATE_INVOKE = 0x00040000,
         CORINFO_FLG_PINVOKE = 0x00080000, // Is a P/Invoke call
         // CORINFO_FLG_UNUSED = 0x00100000,
         CORINFO_FLG_NOGCCHECK = 0x00200000, // This method is FCALL that has no GC check.  Don't put alone in loops
@@ -1498,7 +1505,8 @@ namespace Internal.JitInterface
         // token comes from resolved static virtual method
         CORINFO_TOKENKIND_ResolvedStaticVirtualMethod = 0x1000 | CORINFO_TOKENKIND_Method,
 
-        // token comes from runtime async awaiting pattern
+        // Token comes from the runtime async awaiting pattern. The EE may resolve a delegate Invoke
+        // token to a synthesized async Invoke method using the async calling convention.
         CORINFO_TOKENKIND_Await = 0x2000 | CORINFO_TOKENKIND_Method,
     };
 

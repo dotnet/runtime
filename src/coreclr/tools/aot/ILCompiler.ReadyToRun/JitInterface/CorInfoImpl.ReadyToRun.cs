@@ -1506,17 +1506,22 @@ namespace Internal.JitInterface
             pResult = CreateConstLookupToSymbol(entrypoint);
         }
 
-        private CORINFO_METHOD_STRUCT_* GetDelegateCtor(CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_METHOD_STRUCT_* targetMethodHnd, ref DelegateCtorArgs pCtorData)
+        private CORINFO_METHOD_STRUCT_* GetDelegateCtor(CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, ref CORINFO_RESOLVED_TOKEN pCtorToken, CORINFO_RESOLVED_TOKEN* pTargetMethodToken, CORINFO_RESOLVED_TOKEN* pConstrainedToken, CORINFO_METHOD_STRUCT_* targetMethodHnd, ref DelegateCtorArgs pCtorData, ref CORINFO_LOOKUP pTargetLookup)
         {
             // Only Wasm calls this; other targets use the dynamically composed delegate constructor helpers.
             Debug.Assert(_compilation.NodeFactory.Target.IsWasm);
+
+            pTargetLookup = default;
 
             MethodDesc targetMethod = HandleToObject(targetMethodHnd);
             MethodDesc delegateInvoke = HandleToObject(clsHnd).GetKnownMethod("Invoke"u8, null);
             MetadataType systemDelegate = _compilation.TypeSystemContext.SystemModule.GetKnownType("System"u8, "Delegate"u8);
 
-            // Closed over a reference type instance, matching COMDelegate::GetDelegateCtor.
+            // Closed over a reference type instance, matching COMDelegate::GetDelegateCtor. Delegates
+            // that may have async entrypoint fields go through DelegateConstruct, which initializes them.
             if (!targetMethod.Signature.IsStatic &&
+                !delegateInvoke.Signature.ReturnsTaskOrValueTask() &&
+                !delegateInvoke.Signature.ReturnType.IsCanonicalSubtype(CanonicalFormKind.Any) &&
                 !targetMethod.OwningType.IsValueType &&
                 delegateInvoke.Signature.Length == targetMethod.Signature.Length)
             {

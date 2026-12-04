@@ -1531,6 +1531,18 @@ public:
         SetFlag(enum_flag_ContainsGenericVariables);
     }
 
+    bool HasAsyncDelegateFields()
+    {
+        LIMITED_METHOD_DAC_CONTRACT;
+        return GetFlag(enum_flag_HasAsyncDelegateFields);
+    }
+
+    void SetHasAsyncDelegateFields()
+    {
+        LIMITED_METHOD_CONTRACT;
+        SetFlag(enum_flag_HasAsyncDelegateFields);
+    }
+
     inline void SetHasVariance()
     {
         LIMITED_METHOD_CONTRACT;
@@ -3841,7 +3853,7 @@ private:
 
         enum_flag_HasFinalizer                = 0x00100000, // instances require finalization. GC depends on this bit.
         enum_flag_Collectible                 = 0x00200000, // GC depends on this bit. [cDAC] [RuntimeTypeSystem]: Contract depends on this value
-        // enum_flag_unused                   = 0x00400000,
+        enum_flag_HasAsyncDelegateFields      = 0x00400000,
 
 #ifdef FEATURE_64BIT_ALIGNMENT
         enum_flag_RequiresAlign8              = 0x00800000, // Type requires 8-byte alignment (only set on platforms that require this and don't get it implicitly) [cDAC] [RuntimeTypeSystem]: Contract depends on this value
