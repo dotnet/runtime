@@ -18,6 +18,7 @@ NESTED_ENTRY CallSignalHandlerWrapper\Alignment, _TEXT, NoHandler
 	std %r0, 16(%r1)
     stdu %r1,-32(%r1)
     bl      EXTERNAL_C_FUNC(signal_handler_worker)
+    nop
 LOCAL_LABEL(SignalHandlerWorkerReturn\Alignment):
     addi %r1, %r1, 32
     ld %r0, 16(%r1)

@@ -60,4 +60,5 @@ LEAF_ENTRY ThrowExceptionFromContextInternal, _TEXT
 	// The PAL_SEHException pointer
 	mr     %r3, %r4
 	b      EXTERNAL_C_FUNC(ThrowExceptionHelper)
+	nop
 LEAF_END ThrowExceptionFromContextInternal, _TEXT
