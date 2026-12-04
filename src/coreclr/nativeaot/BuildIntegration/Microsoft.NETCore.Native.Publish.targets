@@ -37,7 +37,7 @@
       <ResolvedFileToPublish Remove="@(_DebugSymbolsIntermediatePath)" />
       <ResolvedFileToPublish Remove="@(IlcSatelliteAssembly)" />
       <!-- replace apphost with binary we generated during native compilation -->
-      <ResolvedFileToPublish Include="$(NativeBinary)">
+      <ResolvedFileToPublish Include="$(NativeBinary)" Condition="'$(_IlcBrowserDotnetJsHost)' != 'true'">
         <RelativePath>$(NativeBinaryPrefix)$(TargetName)$(NativeBinaryExt)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
@@ -62,6 +62,12 @@
         <RelativePath>%(_AggregateExecutableShimSymbolRecursivePath.RelativePath)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
+    </ItemGroup>
+
+    <!-- The WebAssembly SDK replaces the runtime pack's native module with the linked outputs. -->
+    <ItemGroup Condition="'$(_IlcBrowserDotnetJsHost)' == 'true'">
+      <WasmNativeAsset Remove="@(WasmNativeAsset)" Condition="'%(Filename)%(Extension)' == 'dotnet.native.js' or '%(Filename)%(Extension)' == 'dotnet.native.wasm'" />
+      <WasmNativeAsset Include="$(NativeBinary);$(_BrowserWasmBinary)" />
     </ItemGroup>
 
     <PropertyGroup Condition="'$(CopyOutputSymbolsToPublishDirectory)' == 'true'">
@@ -89,6 +95,12 @@
       </ResolvedFileToPublish>
     </ItemGroup>
   </Target>
+
+  <!-- Link before the WebAssembly SDK computes the publish assets. -->
+  <Target Name="_IlcBrowserNativeCompile"
+          DependsOnTargets="NativeCompile"
+          BeforeTargets="ProcessPublishFilesForWasm"
+          Condition="'$(_IlcBrowserDotnetJsHost)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true'" />
 
   <!-- Back-compat: keep ComputeLinkedFilesToPublish scheduled after NativeCompile so that
        external targets using BeforeTargets/AfterTargets="ComputeLinkedFilesToPublish" still
@@ -121,8 +133,8 @@
 
     <Error Condition="'$(DynamicCodeSupport)' == 'true'" Text="DynamicCodeSupport property cannot be set to true with native compilation." />
 
-    <!-- Fail with descriptive error message for common unsupported cases. -->
-    <Error Condition="'$(DisableUnsupportedError)' != 'true' and '$(OS)' == 'Windows_NT' and '$(_targetOS)' != 'win'"
+    <!-- Fail with descriptive error message for common unsupported cases. WebAssembly targets don't depend on the host OS. -->
+    <Error Condition="'$(DisableUnsupportedError)' != 'true' and '$(OS)' == 'Windows_NT' and '$(_targetOS)' != 'win' and '$(_targetArchitecture)' != 'wasm'"
       Text="Cross-OS native compilation is not supported." />
 
     <Error Condition="'$(DisableUnsupportedError)' != 'true' and '$(OS)' != 'Windows_NT' and '$(_targetOS)' == 'win'"
@@ -148,6 +160,9 @@
 
     <!-- Replace CoreCLR runtime pack with NativeAOT equivalents, tagged PostprocessAssembly=true. -->
     <ItemGroup>
+      <!-- Keep the browser loader, JS runtime, and ICU data from the runtime pack. -->
+      <_RuntimePackFilesToSkipPublish Remove="@(_RuntimePackFilesToSkipPublish)"
+                                      Condition="'$(_IlcBrowserDotnetJsHost)' == 'true' and ('%(Extension)' == '.dat' or '%(Filename)%(Extension)' == 'dotnet.js' or '%(Filename)%(Extension)' == 'dotnet.runtime.js')" />
       <ResolvedFileToPublish Remove="@(_RuntimePackFilesToSkipPublish)" />
       <ResolvedFileToPublish Include="@(DefaultFrameworkAssemblies)">
         <PostprocessAssembly>true</PostprocessAssembly>

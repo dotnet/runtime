@@ -293,7 +293,7 @@ fi
            flavors share $(OutDir), emitting the check into Mono's run script as well would let a
            Mono test pick up a CoreCLR host left behind by an earlier build, so it is emitted for
            CoreCLR only. -->
-      <BashSelectTestCorerun Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'"><![CDATA[
+      <BashSelectTestCorerun Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser' and '$(TestBuildMode)' != 'nativeaot'"><![CDATA[
     if [ -f "${PWD}/corerun.js" ]
     then
       corerun_js="${PWD}/corerun.js"
@@ -301,6 +301,13 @@ fi
       # assets are available, so the checks guarding them can run.
       export __TestNativeAssetsLinked=true
     fi]]></BashSelectTestCorerun>
+
+      <BashBrowserNodeCommand><![CDATA[
+    echo corerun: ${corerun_js}
+    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${corerun_js}" -c "${managed_core_root}" $(CoreRunArgs) "${PWD}/${ExePath}" "${CLRTestExecutionArguments[@]}" )]]></BashBrowserNodeCommand>
+      <!-- NativeAOT compiles the test into its own JavaScript host and WebAssembly module in the 'native' subdirectory -->
+      <BashBrowserNodeCommand Condition="'$(TestBuildMode)' == 'nativeaot'"><![CDATA[
+    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${PWD}/native/%24(basename "${ExePath}" .dll).js" "${CLRTestExecutionArguments[@]}" )]]></BashBrowserNodeCommand>
 
       <!-- CoreCLR on browser defaults to running tests with Node.js -->
       <BashDefaultRunWithNodeJS Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'"><![CDATA[
@@ -676,12 +683,11 @@ $(BashSelectTestCorerun)
 
     echo Running with node
     echo CORE_ROOT: ${CORE_ROOT}
-    echo corerun: ${corerun_js}
     echo ExePath: ${PWD}/${ExePath}
     echo CLRTestExecutionArguments: ${CLRTestExecutionArguments[@]}
     echo node version: `node -v`
     echo Timeout in ms: $__TestTimeout
-    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${corerun_js}" -c "${managed_core_root}" $(CoreRunArgs) "${PWD}/${ExePath}" "${CLRTestExecutionArguments[@]}" )
+$(BashBrowserNodeCommand)
     echo Running: "${cmd[@]}"
     run_with_timeout $__TestTimeout "${cmd[@]}"
   fi

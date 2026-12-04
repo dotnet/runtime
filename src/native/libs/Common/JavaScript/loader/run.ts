@@ -27,7 +27,7 @@ let modulesAfterConfigLoadedCache: [JsAsset, Promise<any>][] = [];
 // many things happen in parallel here, but order matters for performance!
 // ideally we want to utilize network and CPU at the same time
 export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolean = false): Promise<any> {
-    if (!loaderConfig.resources || !loaderConfig.resources.coreAssembly || !loaderConfig.resources.coreAssembly.length) throw new Error("Invalid config, resources is not set");
+    if (!loaderConfig.resources || !loaderConfig.resources.coreAssembly) throw new Error("Invalid config, resources is not set");
     try {
         runtimeState.creatingRuntime = true;
 

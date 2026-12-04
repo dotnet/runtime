@@ -25,6 +25,10 @@ It is **Emscripten application** statically linked from libraries.
 - `host/libBrowserHost.footer.js` -> compiled -> `libBrowserHost.js` linked -> `dotnet.native.js`
 - `host/browserhost.cpp` compiled -> `libBrowserHost.a` linked -> `dotnet.native.wasm`
 
+NativeAOT applications built with the WebAssembly SDK link the same JavaScript libraries into their own `dotnet.native.js`.
+The native part of the host is `src/coreclr/nativeaot/Bootstrap/browserhost/browserhost.cpp` (`libbrowserhost.o`),
+which implements the `BrowserHost_*` functions for a NativeAOT application instead of CoreCLR.
+
 ## Build
 TypeScript is compiled by `src/native/rollup.config.js`
 JavaScript tools like `npm`, `tsc`, `rollup` are installed in `src/native/package.json`.

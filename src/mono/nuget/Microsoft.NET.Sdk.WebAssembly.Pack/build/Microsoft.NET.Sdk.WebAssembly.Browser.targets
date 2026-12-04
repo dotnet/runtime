@@ -150,7 +150,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </GeneratePublishWasmBootJsonDependsOn>
   </PropertyGroup>
 
-  <Target Name="_WasmNativeForBuild" DependsOnTargets="_GatherWasmFilesToBuild;WasmBuildApp" Condition="'$(UsingBrowserRuntimeWorkload)' == 'true'" />
+  <Target Name="_WasmNativeForBuild" DependsOnTargets="_GatherWasmFilesToBuild;WasmBuildApp" Condition="'$(UsingBrowserRuntimeWorkload)' == 'true' and '$(PublishAot)' != 'true'" />
 
   <Target Name="_GatherWasmFilesToBuild">
     <ItemGroup>
@@ -1002,7 +1002,8 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <Target Name="ProvideDefaultUserRuntimeConfig" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(GenerateRuntimeConfigurationFiles)' == 'true'">
+  <!-- The default only configures WasmAppHost (dotnet run). NativeAOT publish doesn't use a runtimeconfig.json. -->
+  <Target Name="ProvideDefaultUserRuntimeConfig" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(GenerateRuntimeConfigurationFiles)' == 'true' and ('$(PublishAot)' != 'true' or '$(_IsPublishing)' != 'true')">
     <PropertyGroup Condition="!Exists('$(UserRuntimeConfig)')">
       <UserRuntimeConfig>$(MSBuildThisFileDirectory)browser.runtimeconfig.template.json</UserRuntimeConfig>
     </PropertyGroup>
@@ -1450,7 +1451,7 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_WasmNative"
       DependsOnTargets="_EnsureWasmRuntimeWorkload;WasmTriggerPublishApp"
       BeforeTargets="ProcessPublishFilesForWasm"
-      Condition="'$(UsingBrowserRuntimeWorkload)' == 'true'" />
+      Condition="'$(UsingBrowserRuntimeWorkload)' == 'true' and '$(PublishAot)' != 'true'" />
 
   <Target Name="_EnsureWasmRuntimeWorkload" Condition="'$(UsingBlazorAOTWorkloadManifest)' != 'true'">
     <Error

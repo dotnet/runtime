@@ -75,6 +75,7 @@ The .NET Foundation licenses this file to you under the MIT license.
     <NativeBinaryExt Condition="'$(IsNativeExecutable)' == 'true' and '$(_targetOS)' == 'win'">.exe</NativeBinaryExt>
     <NativeBinaryExt Condition="'$(IsNativeExecutable)' == 'true' and '$(_targetOS)' != 'win'"></NativeBinaryExt>
     <NativeBinaryExt Condition="'$(IsNativeExecutable)' == 'true' and '$(_targetArchitecture)' == 'wasm'">.wasm</NativeBinaryExt>
+    <NativeBinaryExt Condition="'$(IsNativeExecutable)' == 'true' and '$(_targetOS)' == 'browser'">.js</NativeBinaryExt>
     <NativeBinaryExt Condition="'$(IsNativeExecutable)' != 'true' and '$(_targetOS)' == 'win' and '$(NativeLib)' == 'Shared'">.dll</NativeBinaryExt>
     <NativeBinaryExt Condition="'$(IsNativeExecutable)' != 'true' and '$(_IsApplePlatform)' == 'true' and '$(NativeLib)' == 'Shared'">.dylib</NativeBinaryExt>
     <NativeBinaryExt Condition="'$(IsNativeExecutable)' != 'true' and '$(_targetOS)' != 'win' and '$(_IsApplePlatform)' != 'true' and '$(NativeLib)' == 'Shared'">.so</NativeBinaryExt>
@@ -94,6 +95,7 @@ The .NET Foundation licenses this file to you under the MIT license.
     <NativeBinary>$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName)$(NativeBinaryExt)</NativeBinary>
     <NativeImportLibrary Condition="'$(NativeImportLibrary)' == '' and '$(_targetOS)' == 'win' and '$(NativeLib)' == 'Shared'">$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName)$(LibFileExt)</NativeImportLibrary>
     <NativeExecutableExt Condition="'$(NativeExecutableExt)' == '' and '$(_targetOS)' == 'win'">.exe</NativeExecutableExt>
+    <NativeExecutableExt Condition="'$(NativeExecutableExt)' == '' and '$(_targetOS)' == 'browser'">.js</NativeExecutableExt>
     <NativeExecutableExt Condition="'$(NativeExecutableExt)' == '' and '$(_targetArchitecture)' == 'wasm'">.wasm</NativeExecutableExt>
     <NativeExecutableExt Condition="'$(NativeExecutableExt)' == ''"></NativeExecutableExt>
     <IlcExportUnmanagedEntrypoints Condition="'$(IlcExportUnmanagedEntrypoints)' == '' and '$(NativeLib)' == 'Shared'">true</IlcExportUnmanagedEntrypoints>
@@ -386,13 +388,15 @@ The .NET Foundation licenses this file to you under the MIT license.
   <Target Name="_ComputeLinkNativeOutputs">
     <PropertyGroup>
       <_LinkNativeOutputs>$(NativeBinary)</_LinkNativeOutputs>
+      <_BrowserWasmBinary Condition="'$(_targetOS)' == 'browser' and '$(IsNativeExecutable)' == 'true'">$([System.IO.Path]::ChangeExtension('$(NativeBinary)', '.wasm'))</_BrowserWasmBinary>
+      <_LinkNativeOutputs Condition="'$(_BrowserWasmBinary)' != ''">$(NativeBinary);$(_BrowserWasmBinary)</_LinkNativeOutputs>
       <!-- The linker may leave an existing import library unchanged when only the implementation changes. -->
       <_LinkNativeOutputs Condition="'$(_targetOS)' == 'win' and '$(NativeLib)' == 'Shared' and '$(NativeImportLibrary)' != '' and !Exists('$(NativeImportLibrary)')">$(NativeBinary);$(NativeImportLibrary)</_LinkNativeOutputs>
     </PropertyGroup>
   </Target>
 
   <Target Name="LinkNative"
-      Inputs="$(NativeObject);@(NativeLibrary)"
+      Inputs="$(NativeObject);@(NativeLibrary);@(_LinkNativeAdditionalInputs)"
       Outputs="$(_LinkNativeOutputs)"
       DependsOnTargets="$(LinkNativeDependsOn);_ComputeLinkNativeOutputs">
 
@@ -433,11 +437,17 @@ The .NET Foundation licenses this file to you under the MIT license.
     <!-- write linker script for lld (13+) to retain the __modules section -->
     <WriteLinesToFile File="$(NativeIntermediateOutputPath)sections.ld" Lines="OVERWRITE_SECTIONS { __modules : { KEEP(*(__modules)) } }" Overwrite="true" Condition="'$(_targetOS)' != 'win' and '$(_IsApplePlatform)' != 'true' and '$(_targetArchitecture)' != 'wasm' and '$(LinkerFlavor)' == 'lld' and '$(_LinkerVersion)' &gt; '12'" />
 
-    <Exec Command="&quot;$(CppLinker)&quot; @(CustomLinkerArg, ' ')"
-      Condition="'$(_targetOS)' != 'win' and '$(NativeLib)' != 'Static'"
+    <Exec Command="&quot;$(CppLinker)&quot; @&quot;$(_WasmLinkRspFile)&quot;"
+      Condition="'$(_targetArchitecture)' == 'wasm' and '$(NativeLib)' != 'Static'"
+      EnvironmentVariables="@(_LinkerEnvironmentVariable)"
       IgnoreStandardErrorWarningFormat="$(_IgnoreLinkerWarnings)"
       CustomWarningRegularExpression="$(IlcCppLinkerCustomWarningRegularExpression)" />
-    <Exec Command="&quot;$(CppLibCreator)&quot; @(CustomLibArg, ' ')" Condition="'$(_targetOS)' != 'win' and '$(NativeLib)' == 'Static'" />
+    <Exec Command="&quot;$(CppLinker)&quot; @(CustomLinkerArg, ' ')"
+      Condition="'$(_targetOS)' != 'win' and '$(_targetArchitecture)' != 'wasm' and '$(NativeLib)' != 'Static'"
+      EnvironmentVariables="@(_LinkerEnvironmentVariable)"
+      IgnoreStandardErrorWarningFormat="$(_IgnoreLinkerWarnings)"
+      CustomWarningRegularExpression="$(IlcCppLinkerCustomWarningRegularExpression)" />
+    <Exec Command="&quot;$(CppLibCreator)&quot; @(CustomLibArg, ' ')" Condition="'$(_targetOS)' != 'win' and '$(NativeLib)' == 'Static'" EnvironmentVariables="@(_LinkerEnvironmentVariable)" />
 
     <WriteLinesToFile File="$(NativeIntermediateOutputPath)link.rsp" Lines="@(CustomLinkerArg)" Overwrite="true" Encoding="utf-8" Condition="'$(_targetOS)' == 'win' and '$(NativeLib)' != 'Static'" />
     <Exec Command="&quot;$(CppLinker)&quot; @&quot;$(NativeIntermediateOutputPath)link.rsp&quot;"
