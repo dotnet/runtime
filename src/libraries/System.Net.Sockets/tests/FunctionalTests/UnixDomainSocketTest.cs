@@ -459,6 +459,60 @@ namespace System.Net.Sockets.Tests
             Assert.False(File.Exists(clientAddress));
         }
 
+        [ConditionalTheory(typeof(Socket), nameof(Socket.OSSupportsUnixDomainSockets))]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [SkipOnPlatform(TestPlatforms.LinuxBionic, "SElinux blocks UNIX sockets in our CI environment")]
+        [InlineData("Task", 20)]
+        [InlineData("Task", 100)]
+        [InlineData("SocketAsyncEventArgs", 20)]
+        [InlineData("SocketAsyncEventArgs", 100)]
+        public async Task AcceptAsync_RemoteAddressLongerThanListenerAddress_Success(string acceptMode, int clientAddressLength)
+        {
+            string serverAddress = "\0" + Guid.NewGuid().ToString("N").Substring(0, 4);
+            string clientAddress = ("\0" + Guid.NewGuid().ToString("N") + new string('x', clientAddressLength)).Substring(0, clientAddressLength);
+
+            using Socket server = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            server.Bind(new UnixDomainSocketEndPoint(serverAddress));
+            server.Listen(1);
+
+            using Socket client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            client.Bind(new UnixDomainSocketEndPoint(clientAddress));
+
+            Task<Socket> acceptTask = acceptMode == "Task" ? server.AcceptAsync() : AcceptWithSocketAsyncEventArgs(server);
+
+            await client.ConnectAsync(new UnixDomainSocketEndPoint(serverAddress));
+
+            using Socket accepted = await acceptTask.WaitAsync(TestSettings.PassingTestTimeout);
+            Assert.Equal('@' + clientAddress.Substring(1), accepted.RemoteEndPoint.ToString());
+
+            static Task<Socket> AcceptWithSocketAsyncEventArgs(Socket server)
+            {
+                var tcs = new TaskCompletionSource<Socket>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var saea = new SocketAsyncEventArgs();
+                saea.Completed += (_, e) => Complete(e);
+                if (!server.AcceptAsync(saea))
+                {
+                    Complete(saea);
+                }
+
+                return tcs.Task;
+
+                void Complete(SocketAsyncEventArgs e)
+                {
+                    if (e.SocketError == SocketError.Success)
+                    {
+                        tcs.SetResult(e.AcceptSocket);
+                    }
+                    else
+                    {
+                        tcs.SetException(new SocketException((int)e.SocketError));
+                    }
+
+                    e.Dispose();
+                }
+            }
+        }
+
         [ConditionalFact(typeof(Socket), nameof(Socket.OSSupportsUnixDomainSockets))]
         [PlatformSpecific(TestPlatforms.AnyUnix & ~TestPlatforms.Linux)] // Don't support abstract socket addresses.
         [ActiveIssue("https://github.com/dotnet/runtime/issues/50568", TestPlatforms.Android | TestPlatforms.LinuxBionic)]
