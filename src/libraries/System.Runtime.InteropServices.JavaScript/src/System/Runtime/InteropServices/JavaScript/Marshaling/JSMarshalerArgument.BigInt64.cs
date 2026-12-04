@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.Int64Value;
+            value = slot.Value.Int64Value;
         }
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJSBig(long value)
         {
             slot.Type = MarshalerType.BigInt64;
-            slot.Int64Value = value;
+            slot.Value.Int64Value = value;
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.Int64Value;
+            value = slot.Value.Int64Value;
         }
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Type = MarshalerType.BigInt64;
-                slot.Int64Value = value.Value;
+                slot.Value.Int64Value = value.Value;
             }
             else
             {

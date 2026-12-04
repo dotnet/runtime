@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.DoubleValue;
+            value = slot.Value.DoubleValue;
         }
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(double value)
         {
             slot.Type = MarshalerType.Double;
-            slot.DoubleValue = value;
+            slot.Value.DoubleValue = value;
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.DoubleValue;
+            value = slot.Value.DoubleValue;
         }
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Type = MarshalerType.Double;
-                slot.DoubleValue = value.Value;
+                slot.Value.DoubleValue = value.Value;
             }
             else
             {
@@ -94,8 +94,8 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             value = new double[slot.Length];
-            Marshal.Copy(slot.IntPtrValue, value, 0, slot.Length);
-            NativeMemory.Free((void*)slot.IntPtrValue);
+            Marshal.Copy(slot.Value.IntPtrValue, value, 0, slot.Length);
+            NativeMemory.Free((void*)slot.Value.IntPtrValue);
         }
 
         /// <summary>
@@ -114,10 +114,10 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             slot.Type = MarshalerType.Array;
-            slot.IntPtrValue = (IntPtr)NativeMemory.Alloc((nuint)(value.Length * sizeof(double)));
+            slot.Value.IntPtrValue = (IntPtr)NativeMemory.Alloc((nuint)(value.Length * sizeof(double)));
             slot.Length = value.Length;
             slot.ElementType = MarshalerType.Double;
-            Marshal.Copy(value, 0, slot.IntPtrValue, slot.Length);
+            Marshal.Copy(value, 0, slot.Value.IntPtrValue, slot.Length);
         }
 
         /// <summary>
@@ -128,9 +128,9 @@ namespace System.Runtime.InteropServices.JavaScript
         // this only supports array round-trip
         public unsafe void ToManaged(out ArraySegment<double> value)
         {
-            var array = (double[])((GCHandle)slot.GCHandle).Target!;
+            var array = (double[])((GCHandle)slot.Value.Handle.Value).Target!;
             var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(array));
-            int byteOffset = (int)(slot.IntPtrValue - (nint)refPtr);
+            int byteOffset = (int)(slot.Value.IntPtrValue - (nint)refPtr);
             value = new ArraySegment<double>(array, byteOffset / sizeof(double), slot.Length);
         }
 
@@ -148,9 +148,9 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             slot.Type = MarshalerType.ArraySegment;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(value.Array, GCHandleType.Pinned);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(value.Array, GCHandleType.Pinned);
             var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(value.Array));
-            slot.IntPtrValue = refPtr + (value.Offset * sizeof(double));
+            slot.Value.IntPtrValue = refPtr + (value.Offset * sizeof(double));
             slot.Length = value.Count;
         }
 
@@ -161,7 +161,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="value">The value to be marshaled.</param>
         public unsafe void ToManaged(out Span<double> value)
         {
-            value = new Span<double>((void*)slot.IntPtrValue, slot.Length);
+            value = new Span<double>((void*)slot.Value.IntPtrValue, slot.Length);
         }
 
         /// <summary>
@@ -173,7 +173,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public unsafe void ToJS(Span<double> value)
         {
             slot.Length = value.Length;
-            slot.IntPtrValue = (IntPtr)Unsafe.AsPointer(ref value.GetPinnableReference());
+            slot.Value.IntPtrValue = (IntPtr)Unsafe.AsPointer(ref value.GetPinnableReference());
             slot.Type = MarshalerType.Span;
         }
     }

@@ -51,7 +51,7 @@ namespace System.Runtime.InteropServices.JavaScript
             lock (ctx)
 #endif
             {
-                PromiseHolder holder = ctx.GetPromiseHolder(slot.GCHandle);
+                PromiseHolder holder = ctx.GetPromiseHolder(slot.Value.Handle.Value);
                 TaskCompletionSource tcs = new TaskCompletionSource(holder, TaskCreationOptions.RunContinuationsAsynchronously);
                 ToManagedCallback callback = (JSMarshalerArgument* arguments_buffer) =>
                 {
@@ -111,7 +111,7 @@ namespace System.Runtime.InteropServices.JavaScript
             lock (ctx)
 #endif
             {
-                var holder = ctx.GetPromiseHolder(slot.GCHandle);
+                var holder = ctx.GetPromiseHolder(slot.Value.Handle.Value);
                 TaskCompletionSource<T> tcs = new TaskCompletionSource<T>(holder, TaskCreationOptions.RunContinuationsAsynchronously);
                 ToManagedCallback callback = (JSMarshalerArgument* arguments_buffer) =>
                 {
@@ -202,16 +202,16 @@ namespace System.Runtime.InteropServices.JavaScript
             if (slot.Type != MarshalerType.TaskPreCreated)
             {
                 // this path should only happen when the Task is passed as argument of JSImport
-                slot.JSHandle = ctx.AllocJSVHandle();
+                slot.Value.Handle.Value = ctx.AllocJSVHandle();
                 slot.Type = MarshalerType.Task;
             }
             else
             {
                 // this path should hit for return values from JSExport/call_entry_point
-                // promise and handle is pre-allocated in slot.JSHandle
+                // promise and handle is pre-allocated in slot.Value.Handle.Value
             }
 
-            var taskHolder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
 
 #if FEATURE_WASM_MANAGED_THREADS
             // AsyncTaskScheduler will make sure that the resolve message is always sent after this call is completed
@@ -288,16 +288,16 @@ namespace System.Runtime.InteropServices.JavaScript
             if (slot.Type != MarshalerType.TaskPreCreated)
             {
                 // this path should only happen when the Task is passed as argument of JSImport
-                slot.JSHandle = ctx.AllocJSVHandle();
+                slot.Value.Handle.Value = ctx.AllocJSVHandle();
                 slot.Type = MarshalerType.Task;
             }
             else
             {
                 // this path should hit for return values from JSExport/call_entry_point
-                // promise and handle is pre-allocated in slot.JSHandle
+                // promise and handle is pre-allocated in slot.Value.Handle.Value
             }
 
-            var taskHolder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
 
 #if FEATURE_WASM_MANAGED_THREADS
             // AsyncTaskScheduler will make sure that the resolve message is always sent after this call is completed
@@ -367,16 +367,16 @@ namespace System.Runtime.InteropServices.JavaScript
             if (slot.Type != MarshalerType.TaskPreCreated)
             {
                 // this path should only happen when the Task is passed as argument of JSImport
-                slot.JSHandle = ctx.AllocJSVHandle();
+                slot.Value.Handle.Value = ctx.AllocJSVHandle();
                 slot.Type = MarshalerType.Task;
             }
             else
             {
                 // this path should hit for return values from JSExport/call_entry_point
-                // promise and handle is pre-allocated in slot.JSHandle
+                // promise and handle is pre-allocated in slot.Value.Handle.Value
             }
 
-            var taskHolder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
 
 #if FEATURE_WASM_MANAGED_THREADS
             // AsyncTaskScheduler will make sure that the resolve message is always sent after this call is completed
@@ -464,7 +464,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
             // should update existing promise
             arg_handle.slot.Type = MarshalerType.TaskRejected;
-            arg_handle.slot.JSHandle = holder.JSHandle;
+            arg_handle.slot.Value.Handle.Value = holder.JSHandle;
 
             // should fail it with exception
             arg_value.ToJS(ex);
@@ -499,7 +499,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
             // should update existing promise
             arg_handle.slot.Type = MarshalerType.TaskResolved;
-            arg_handle.slot.JSHandle = holder.JSHandle;
+            arg_handle.slot.Value.Handle.Value = holder.JSHandle;
 
             arg_value.slot.Type = MarshalerType.Void;
 
@@ -533,7 +533,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
             // should update existing promise
             arg_handle.slot.Type = MarshalerType.TaskResolved;
-            arg_handle.slot.JSHandle = holder.JSHandle;
+            arg_handle.slot.Value.Handle.Value = holder.JSHandle;
 
             // and resolve it with value
             marshaler(ref arg_value, value);

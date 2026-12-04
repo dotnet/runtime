@@ -171,7 +171,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var holder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             value = new ActionJS(holder).InvokeJS;
         }
 
@@ -191,7 +191,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var holder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             value = new ActionJS<T>(holder, arg1Marshaler).InvokeJS;
         }
 
@@ -213,7 +213,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var holder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             value = new ActionJS<T1, T2>(holder, arg1Marshaler, arg2Marshaler).InvokeJS;
         }
 
@@ -237,7 +237,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var holder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             value = new ActionJS<T1, T2, T3>(holder, arg1Marshaler, arg2Marshaler, arg3Marshaler).InvokeJS;
         }
 
@@ -427,7 +427,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var holder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             value = new FuncJS<TResult>(holder, resMarshaler).InvokeJS;
         }
 
@@ -449,7 +449,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var holder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             value = new FuncJS<T, TResult>(holder, arg1Marshaler, resMarshaler).InvokeJS;
 
         }
@@ -474,7 +474,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var holder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             value = new FuncJS<T1, T2, TResult>(holder, arg1Marshaler, arg2Marshaler, resMarshaler).InvokeJS;
         }
 
@@ -499,7 +499,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            var holder = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
             value = new FuncJS<T1, T2, T3, TResult>(holder, arg1Marshaler, arg2Marshaler, arg3Marshaler, resMarshaler).InvokeJS;
         }
 
@@ -519,7 +519,7 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Type = MarshalerType.Function;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
         }
 
         /// <summary>
@@ -541,7 +541,7 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Type = MarshalerType.Action;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
         }
 
         /// <summary>
@@ -567,7 +567,7 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Type = MarshalerType.Action;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
         }
 
         /// <summary>
@@ -597,7 +597,7 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Type = MarshalerType.Action;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
         }
 
         /// <summary>
@@ -619,7 +619,7 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Type = MarshalerType.Function;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
         }
 
         /// <summary>
@@ -645,7 +645,7 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Type = MarshalerType.Function;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
         }
 
         /// <summary>
@@ -675,7 +675,7 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Type = MarshalerType.Function;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
         }
 
         /// <summary>
@@ -709,7 +709,7 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Type = MarshalerType.Function;
             var ctx = ToJSContext;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
+            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
         }
     }
 }

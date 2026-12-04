@@ -23,7 +23,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             var ctx = ToManagedContext;
-            value = ctx.CreateCSOwnedProxy(slot.JSHandle);
+            value = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
         }
 
         /// <summary>
@@ -59,7 +59,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 }
 #endif
                 slot.Type = MarshalerType.JSObject;
-                slot.JSHandle = value.JSHandle;
+                slot.Value.Handle.Value = value.JSHandle;
             }
         }
 
@@ -80,7 +80,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             value = new JSObject?[slot.Length];
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.IntPtrValue;
+            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.Value.IntPtrValue;
             for (int i = 0; i < slot.Length; i++)
             {
                 ref JSMarshalerArgument arg = ref payload[i];
@@ -88,7 +88,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 arg.ToManaged(out val);
                 value[i] = val;
             }
-            NativeMemory.Free((void*)slot.IntPtrValue);
+            NativeMemory.Free((void*)slot.Value.IntPtrValue);
         }
 
         /// <summary>
@@ -119,7 +119,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 arg.ToJS(val);
                 value[i] = val;
             }
-            slot.IntPtrValue = (IntPtr)payload;
+            slot.Value.IntPtrValue = (IntPtr)payload;
         }
     }
 }

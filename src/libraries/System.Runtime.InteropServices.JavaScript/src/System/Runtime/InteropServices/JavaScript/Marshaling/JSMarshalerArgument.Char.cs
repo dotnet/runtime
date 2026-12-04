@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.CharValue;
+            value = slot.Value.CharValue;
         }
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(char value)
         {
             slot.Type = MarshalerType.Char;
-            slot.CharValue = value;
+            slot.Value.CharValue = value;
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.CharValue;
+            value = slot.Value.CharValue;
         }
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Type = MarshalerType.Char;
-                slot.CharValue = value.Value;
+                slot.Value.CharValue = value.Value;
             }
             else
             {

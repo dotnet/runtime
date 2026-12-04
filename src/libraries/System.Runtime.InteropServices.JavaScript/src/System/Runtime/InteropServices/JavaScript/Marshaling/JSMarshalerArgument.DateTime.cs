@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.DoubleValue);
+            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue);
         }
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(DateTimeOffset value)
         {
             slot.Type = MarshalerType.DateTimeOffset;
-            slot.DoubleValue = (double)value.ToUnixTimeMilliseconds();
+            slot.Value.DoubleValue = (double)value.ToUnixTimeMilliseconds();
         }
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.DoubleValue);
+            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue);
         }
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Type = MarshalerType.DateTimeOffset;
-                slot.DoubleValue = value.Value.ToUnixTimeMilliseconds(); ;
+                slot.Value.DoubleValue = value.Value.ToUnixTimeMilliseconds(); ;
             }
             else
             {
@@ -93,7 +93,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.DoubleValue).UtcDateTime;
+            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue).UtcDateTime;
         }
 
         /// <summary>
@@ -107,7 +107,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(DateTime value)
         {
             slot.Type = MarshalerType.DateTime;
-            slot.DoubleValue = new DateTimeOffset(value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+            slot.Value.DoubleValue = new DateTimeOffset(value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
         }
 
         /// <summary>
@@ -125,7 +125,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.DoubleValue).UtcDateTime;
+            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue).UtcDateTime;
         }
 
         /// <summary>
@@ -141,7 +141,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Type = MarshalerType.DateTime;
-                slot.DoubleValue = new DateTimeOffset(value.Value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+                slot.Value.DoubleValue = new DateTimeOffset(value.Value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
             }
             else
             {
