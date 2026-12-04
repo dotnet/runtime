@@ -26,6 +26,20 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         private readonly Dictionary<(MethodDesc Method, Entry Schema), PrecodeHelperImport> _imports = new();
         private Entry[] _orderedEntries;
 
+        // The runtime looks up records by (kind, IL offset, other), so a schema with duplicate keys
+        // cannot be used. Validating here keeps the per-method check out of the runtime's load path.
+        internal static bool HasDuplicateRecords(ReadOnlySpan<PgoInstrumentationSchema> schema)
+        {
+            HashSet<(PgoInstrumentationKind, int, int)> keys = new(schema.Length);
+            foreach (ref readonly PgoInstrumentationSchema record in schema)
+            {
+                if (!keys.Add((record.InstrumentationKind, record.ILOffset, record.Other)))
+                    return true;
+            }
+
+            return false;
+        }
+
         internal static void Layout(Span<PgoInstrumentationSchema> schema, int pointerSize)
         {
             int offset = 0;
