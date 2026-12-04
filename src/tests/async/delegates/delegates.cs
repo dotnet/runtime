@@ -177,6 +177,13 @@ public class Async2Delegates
         Func<Task> covariant = CreateSharedInstance(genericTarget);
         await covariant();
 
+        Assert.Equal("derived", await CreateSharedVirtual(new DerivedVirtualTarget<string>("base", "derived", suspend))());
+        Assert.Equal("base", await CreateSharedVirtual(new VirtualTarget<string>("base", "derived", suspend))());
+        Assert.Equal(2, await CreateSharedVirtual(new DerivedVirtualTarget<int>(1, 2, suspend))());
+        Assert.Equal("derived", await CreateSharedVirtualExact<object>(new DerivedVirtualTarget<string>("base", "derived", suspend))());
+        Assert.Equal("value", await CreateSharedValueTarget(new ValueGetter<string>("value"))());
+        Assert.Equal(42, await CreateSharedValueTarget(new ValueGetter<int>(42))());
+
         Func<Task<string>> exactGenericClass = genericTarget.Get;
         Assert.Equal("value", await exactGenericClass());
         Target derived = new DerivedTarget(suspend);
@@ -203,6 +210,15 @@ public class Async2Delegates
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Func<Task<T>> CreateSharedInstance<T>(GenericTarget<T> target) => target.Get;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<Task<T>> CreateSharedVirtual<T>(VirtualTarget<T> target) => target.Get;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<Task<string>> CreateSharedVirtualExact<T>(VirtualTarget<string> target) => target.Get;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<Task<T>> CreateSharedValueTarget<T>(ValueGetter<T> target) => target.Get;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Func<T, Task<T>> CreateSharedGenericMethod<T>(Target target, T unused) => target.Echo<T>;
@@ -274,6 +290,45 @@ public class Async2Delegates
         }
     }
 
+    private class VirtualTarget<T>
+    {
+        private readonly T _value;
+        protected readonly T _derivedValue;
+        protected readonly bool _suspend;
+
+        public VirtualTarget(T value, T derivedValue, bool suspend)
+        {
+            _value = value;
+            _derivedValue = derivedValue;
+            _suspend = suspend;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public virtual async Task<T> Get()
+        {
+            if (_suspend)
+                await Task.Yield();
+
+            return _value;
+        }
+    }
+
+    private sealed class DerivedVirtualTarget<T> : VirtualTarget<T>
+    {
+        public DerivedVirtualTarget(T value, T derivedValue, bool suspend) : base(value, derivedValue, suspend)
+        {
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public override async Task<T> Get()
+        {
+            if (_suspend)
+                await Task.Yield();
+
+            return _derivedValue;
+        }
+    }
+
     private readonly struct ValueGetter<T> : IGetter<T>
     {
         private readonly T _value;
@@ -322,13 +377,29 @@ public class Async2Delegates
             GC.WaitForPendingFinalizers();
         }
 
-        WeakReference collectible = await InvokeCollectibleTarget();
+        Delegate[] holder = new Delegate[2];
+        WeakReference collectible = await InvokeCollectibleTarget(holder);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        Assert.True(collectible.IsAlive);
+        await InvokeCollectibleDelegates(holder);
+
+        holder[0] = null;
+        holder[1] = null;
         for (int i = 0; i < 10 && collectible.IsAlive; i++)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
         Assert.False(collectible.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task InvokeCollectibleDelegates(Delegate[] holder)
+    {
+        Assert.Equal(42, await ((Func<Task<int>>)holder[0])());
+        if (holder[1] is not null)
+            Assert.Equal("Target", await ((Func<Task<string>>)holder[1])());
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -348,8 +419,11 @@ public class Async2Delegates
         Assert.Equal(2 * value + 1, await del(1));
     }
 
+    // Creates delegates to async targets whose loader allocator is collectible: one from code in the
+    // collectible assembly, and one from shared generic code instantiated over a collectible type. The
+    // delegates must keep their targets alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<WeakReference> InvokeCollectibleTarget()
+    private static async Task<WeakReference> InvokeCollectibleTarget(Delegate[] holder)
     {
         AssemblyBuilder assembly = AssemblyBuilder.DefineDynamicAssembly(
             new AssemblyName("CollectibleAsyncDelegate"), AssemblyBuilderAccess.RunAndCollect);
@@ -360,10 +434,41 @@ public class Async2Delegates
         il.Emit(OpCodes.Ldc_I4, 42);
         il.Emit(OpCodes.Call, typeof(Task).GetMethod(nameof(Task.FromResult)).MakeGenericMethod(typeof(int)));
         il.Emit(OpCodes.Ret);
-        var del = type.CreateType().GetMethod("Invoke").CreateDelegate<NoArguments>();
+        MethodBuilder create = type.DefineMethod("Create", MethodAttributes.Public | MethodAttributes.Static,
+            typeof(Func<Task<int>>), Type.EmptyTypes);
+        il = create.GetILGenerator();
+        il.Emit(OpCodes.Ldnull);
+        il.Emit(OpCodes.Ldftn, method);
+        il.Emit(OpCodes.Newobj, typeof(Func<Task<int>>).GetConstructors()[0]);
+        il.Emit(OpCodes.Ret);
+        Type created = type.CreateType();
+        var del = created.GetMethod("Invoke").CreateDelegate<NoArguments>();
         Assert.Equal(42, await del());
 
-        return new WeakReference(assembly);
+        holder[0] = (Delegate)created.GetMethod("Create").Invoke(null, null);
+        // The interpreter can't run async code instantiated over a type from a collectible dynamic
+        // assembly, regardless of how it is called.
+        if (!TestLibrary.Utilities.IsCoreClrInterpreter)
+        {
+            holder[1] = (Delegate)typeof(Async2Delegates).GetMethod(nameof(CreateSharedHolder), BindingFlags.Static | BindingFlags.NonPublic)
+                .MakeGenericMethod(created).Invoke(null, null);
+        }
+
+        return new WeakReference(created);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<Task<string>> CreateSharedHolder<T>() => AsyncHolder<T>.Name;
+
+    private static class AsyncHolder<T>
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static async Task<string> Name()
+        {
+            await Task.Yield();
+
+            return typeof(T).Name;
+        }
     }
 
     private delegate Task<double> ManyArguments(
