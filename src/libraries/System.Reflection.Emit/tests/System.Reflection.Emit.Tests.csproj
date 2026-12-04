@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- TODO: Remove once migrated to unsafe-v2. -->
+    <MemorySafetyRulesVersion>1</MemorySafetyRulesVersion>
     <TargetFramework>$(NetCoreAppCurrent)</TargetFramework>
     <TestRuntime>true</TestRuntime>
     <IncludeRemoteExecutor>true</IncludeRemoteExecutor>
@@ -80,6 +82,7 @@
     <Compile Include="PersistedAssemblyBuilder\AssemblySaveResourceTests.cs" />
     <Compile Include="PersistedAssemblyBuilder\AssemblySaveTools.cs" />
     <Compile Include="PersistedAssemblyBuilder\AssemblySaveTypeBuilderTests.cs" />
+    <Compile Include="PersistedAssemblyBuilder\ParameterInfoTests.cs" />
     <Compile Include="PortablePdb\ILGeneratorScopesAndSequencePointsTests.cs" />
     <Compile Include="PortablePdb\PortablePdbStandalonePdbTest.cs" />
     <Compile Include="PropertyBuilder\PropertyBuilderAddOtherMethod.cs" />
