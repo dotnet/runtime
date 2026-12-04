@@ -167,7 +167,7 @@ struct JitInterfaceCallbacks
     InfoAccessType (* constructStringLiteral)(void * thisHandle, CorInfoExceptionClass** ppException, CORINFO_MODULE_HANDLE module, unsigned int metaTok, void** ppValue);
     InfoAccessType (* emptyStringLiteral)(void * thisHandle, CorInfoExceptionClass** ppException, void** ppValue);
     uint32_t (* getFieldThreadLocalStoreID)(void * thisHandle, CorInfoExceptionClass** ppException, CORINFO_FIELD_HANDLE field, void** ppIndirection);
-    CORINFO_METHOD_HANDLE (* GetDelegateCtor)(void * thisHandle, CorInfoExceptionClass** ppException, CORINFO_METHOD_HANDLE methHnd, CORINFO_CLASS_HANDLE clsHnd, CORINFO_METHOD_HANDLE targetMethodHnd, DelegateCtorArgs* pCtorData);
+    CORINFO_METHOD_HANDLE (* GetDelegateCtor)(void * thisHandle, CorInfoExceptionClass** ppException, CORINFO_METHOD_HANDLE methHnd, CORINFO_CLASS_HANDLE clsHnd, CORINFO_RESOLVED_TOKEN* pCtorToken, CORINFO_RESOLVED_TOKEN* pTargetMethodToken, CORINFO_RESOLVED_TOKEN* pConstrainedToken, CORINFO_METHOD_HANDLE targetMethodHnd, DelegateCtorArgs* pCtorData, CORINFO_LOOKUP* pAsyncEntryPointsLookup);
     void (* MethodCompileComplete)(void * thisHandle, CorInfoExceptionClass** ppException, CORINFO_METHOD_HANDLE methHnd);
     bool (* getTailCallHelpers)(void * thisHandle, CorInfoExceptionClass** ppException, CORINFO_RESOLVED_TOKEN* callToken, CORINFO_SIG_INFO* sig, CORINFO_GET_TAILCALL_HELPERS_FLAGS flags, CORINFO_TAILCALL_HELPERS* pResult);
     CORINFO_CLASS_HANDLE (* getContinuationType)(void * thisHandle, CorInfoExceptionClass** ppException, size_t dataSize, bool* objRefs, size_t objRefsSize);
@@ -1734,11 +1734,15 @@ public:
     virtual CORINFO_METHOD_HANDLE GetDelegateCtor(
           CORINFO_METHOD_HANDLE methHnd,
           CORINFO_CLASS_HANDLE clsHnd,
+          CORINFO_RESOLVED_TOKEN* pCtorToken,
+          CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+          CORINFO_RESOLVED_TOKEN* pConstrainedToken,
           CORINFO_METHOD_HANDLE targetMethodHnd,
-          DelegateCtorArgs* pCtorData)
+          DelegateCtorArgs* pCtorData,
+          CORINFO_LOOKUP* pAsyncEntryPointsLookup)
 {
     CorInfoExceptionClass* pException = nullptr;
-    CORINFO_METHOD_HANDLE temp = _callbacks->GetDelegateCtor(_thisHandle, &pException, methHnd, clsHnd, targetMethodHnd, pCtorData);
+    CORINFO_METHOD_HANDLE temp = _callbacks->GetDelegateCtor(_thisHandle, &pException, methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd, pCtorData, pAsyncEntryPointsLookup);
     if (pException != nullptr) throw pException;
     return temp;
 }

@@ -6540,6 +6540,17 @@ GenTree* Lowering::LowerDelegateInvoke(GenTreeCall* call)
         thisExpr = thisExprUse.Def(); // it's changed; reload it.
     }
 
+    if (call->IsAsync())
+    {
+        assert(!m_compiler->IsAot());
+        CORINFO_CLASS_HANDLE delegateClass = m_compiler->info.compCompHnd->getMethodClass(call->gtCallMethHnd);
+        unsigned             delegateSize  = m_compiler->info.compCompHnd->getHeapClassSize(delegateClass);
+        unsigned             targetOffs    = roundUp(delegateSize, TARGET_POINTER_SIZE) - 2 * TARGET_POINTER_SIZE;
+        // Async shuffle thunks take the delegate itself so they can load the async auxiliary entrypoint.
+        GenTree* result = new (m_compiler, GT_LEA) GenTreeAddrMode(TYP_BYREF, base, nullptr, 0, targetOffs);
+        return Ind(result);
+    }
+
     // replace original expression feeding into thisPtr with
     // [originalThis + offsetOfDelegateInstance]
 

@@ -4959,10 +4959,14 @@ void MethodContext::repGetLocationOfThisType(CORINFO_METHOD_HANDLE context, CORI
     *pLookupKind = SpmiRecordsHelper::RestoreCORINFO_LOOKUP_KIND(value);
 }
 
-void MethodContext::recGetDelegateCtor(CORINFO_METHOD_HANDLE methHnd,
-                                       CORINFO_CLASS_HANDLE  clsHnd,
-                                       CORINFO_METHOD_HANDLE targetMethodHnd,
+void MethodContext::recGetDelegateCtor(CORINFO_METHOD_HANDLE   methHnd,
+                                       CORINFO_CLASS_HANDLE    clsHnd,
+                                       CORINFO_RESOLVED_TOKEN* pCtorToken,
+                                       CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+                                       CORINFO_RESOLVED_TOKEN* pConstrainedToken,
+                                       CORINFO_METHOD_HANDLE   targetMethodHnd,
                                        DelegateCtorArgs*     pCtorData,
+                                       CORINFO_LOOKUP*         pAsyncEntryPointsLookup,
                                        CORINFO_METHOD_HANDLE result)
 {
     if (GetDelegateCtor == nullptr)
@@ -4972,13 +4976,28 @@ void MethodContext::recGetDelegateCtor(CORINFO_METHOD_HANDLE methHnd,
     ZeroMemory(&key, sizeof(key)); // Zero key including any struct padding
     key.methHnd         = CastHandle(methHnd);
     key.clsHnd          = CastHandle(clsHnd);
+    key.CtorToken       = SpmiRecordsHelper::StoreAgnostic_CORINFO_RESOLVED_TOKEN(pCtorToken, GetDelegateCtor);
+    if (pTargetMethodToken != nullptr)
+    {
+        key.TargetMethodToken =
+            SpmiRecordsHelper::StoreAgnostic_CORINFO_RESOLVED_TOKEN(pTargetMethodToken, GetDelegateCtor);
+        key.hasTargetMethodToken = 1;
+    }
+    if (pConstrainedToken != nullptr)
+    {
+        key.ConstrainedToken =
+            SpmiRecordsHelper::StoreAgnostic_CORINFO_RESOLVED_TOKEN(pConstrainedToken, GetDelegateCtor);
+        key.hasConstrainedToken = 1;
+    }
     key.targetMethodHnd = CastHandle(targetMethodHnd);
 
     Agnostic_GetDelegateCtorOut value;
+    ZeroMemory(&value, sizeof(value));
     value.CtorData.pMethod = CastPointer(pCtorData->pMethod);
     value.CtorData.pArg3   = CastPointer(pCtorData->pArg3);
     value.CtorData.pArg4   = CastPointer(pCtorData->pArg4);
     value.CtorData.pArg5   = CastPointer(pCtorData->pArg5);
+    value.AsyncEntryPointsLookup = SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(pAsyncEntryPointsLookup);
     value.result           = CastHandle(result);
 
     GetDelegateCtor->Add(key, value);
@@ -4986,20 +5005,43 @@ void MethodContext::recGetDelegateCtor(CORINFO_METHOD_HANDLE methHnd,
 }
 void MethodContext::dmpGetDelegateCtor(const Agnostic_GetDelegateCtorIn& key, const Agnostic_GetDelegateCtorOut& value)
 {
-    printf("GetDelegateCtor key ftn-%016" PRIX64 " cls-%016" PRIX64 " tftn-%016" PRIX64 ", value pm-%016" PRIX64 " a3-%016" PRIX64 " a4-%016" PRIX64 " "
-           "a5-%016" PRIX64 " res-%016" PRIX64 "",
-           key.methHnd, key.clsHnd, key.targetMethodHnd, value.CtorData.pMethod, value.CtorData.pArg3,
-           value.CtorData.pArg4, value.CtorData.pArg5, value.result);
+    printf("GetDelegateCtor key ftn-%016" PRIX64 " cls-%016" PRIX64 " tk{%s} ttk-%u{%s} ctk-%u{%s} tftn-%016" PRIX64
+           ", value pm-%016" PRIX64 " a3-%016" PRIX64 " a4-%016" PRIX64 " a5-%016" PRIX64 " lookup{%s} res-%016" PRIX64 "",
+           key.methHnd, key.clsHnd, SpmiDumpHelper::DumpAgnostic_CORINFO_RESOLVED_TOKEN(key.CtorToken).c_str(),
+           key.hasTargetMethodToken, SpmiDumpHelper::DumpAgnostic_CORINFO_RESOLVED_TOKEN(key.TargetMethodToken).c_str(),
+           key.hasConstrainedToken, SpmiDumpHelper::DumpAgnostic_CORINFO_RESOLVED_TOKEN(key.ConstrainedToken).c_str(),
+           key.targetMethodHnd, value.CtorData.pMethod, value.CtorData.pArg3, value.CtorData.pArg4,
+           value.CtorData.pArg5, SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(value.AsyncEntryPointsLookup).c_str(),
+           value.result);
 }
-CORINFO_METHOD_HANDLE MethodContext::repGetDelegateCtor(CORINFO_METHOD_HANDLE methHnd,
-                                                        CORINFO_CLASS_HANDLE  clsHnd,
-                                                        CORINFO_METHOD_HANDLE targetMethodHnd,
-                                                        DelegateCtorArgs*     pCtorData)
+CORINFO_METHOD_HANDLE MethodContext::repGetDelegateCtor(CORINFO_METHOD_HANDLE   methHnd,
+                                                        CORINFO_CLASS_HANDLE    clsHnd,
+                                                        CORINFO_RESOLVED_TOKEN* pCtorToken,
+                                                        CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+                                                        CORINFO_RESOLVED_TOKEN* pConstrainedToken,
+                                                        CORINFO_METHOD_HANDLE   targetMethodHnd,
+                                                        DelegateCtorArgs*       pCtorData,
+                                                        CORINFO_LOOKUP*         pAsyncEntryPointsLookup)
 {
+    AssertMapExistsNoMessage(GetDelegateCtor);
+
     Agnostic_GetDelegateCtorIn key;
     ZeroMemory(&key, sizeof(key)); // Zero key including any struct padding
     key.methHnd         = CastHandle(methHnd);
     key.clsHnd          = CastHandle(clsHnd);
+    key.CtorToken       = SpmiRecordsHelper::RestoreAgnostic_CORINFO_RESOLVED_TOKEN(pCtorToken, GetDelegateCtor);
+    if (pTargetMethodToken != nullptr)
+    {
+        key.TargetMethodToken =
+            SpmiRecordsHelper::RestoreAgnostic_CORINFO_RESOLVED_TOKEN(pTargetMethodToken, GetDelegateCtor);
+        key.hasTargetMethodToken = 1;
+    }
+    if (pConstrainedToken != nullptr)
+    {
+        key.ConstrainedToken =
+            SpmiRecordsHelper::RestoreAgnostic_CORINFO_RESOLVED_TOKEN(pConstrainedToken, GetDelegateCtor);
+        key.hasConstrainedToken = 1;
+    }
     key.targetMethodHnd = CastHandle(targetMethodHnd);
 
     Agnostic_GetDelegateCtorOut value = LookupByKeyOrMiss(GetDelegateCtor, key, ": key %016" PRIX64 "", key.methHnd);
@@ -5010,6 +5052,7 @@ CORINFO_METHOD_HANDLE MethodContext::repGetDelegateCtor(CORINFO_METHOD_HANDLE me
     pCtorData->pArg3   = (void*)value.CtorData.pArg3;
     pCtorData->pArg4   = (void*)value.CtorData.pArg4;
     pCtorData->pArg5   = (void*)value.CtorData.pArg5;
+    *pAsyncEntryPointsLookup = SpmiRecordsHelper::RestoreCORINFO_LOOKUP(value.AsyncEntryPointsLookup);
     return (CORINFO_METHOD_HANDLE)value.result;
 }
 

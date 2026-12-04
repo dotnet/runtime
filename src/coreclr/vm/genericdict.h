@@ -61,6 +61,10 @@ enum DictionaryEntryKind
     // Only used by ReadyToRun signatures (READYTORUN_FIXUP_DeclaringTypeHandle). The signature encodes a
     // method and the slot is populated with the type which declares that method.
     DeclaringTypeHandleFromMethodSlot = 8,
+    // Only used by the JIT. The signature encodes a delegate type, an optional constraint type, and a
+    // target method; the slot holds a pointer to the async entrypoint and auxiliary entrypoint values
+    // with which a delegate of that type, bound to that target, initializes its async fields.
+    AsyncDelegateEntryPointsSlot = 9,
 };
 
 enum DictionaryEntrySignatureSource : BYTE

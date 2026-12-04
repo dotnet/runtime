@@ -8887,8 +8887,10 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 // Call info may have more precise information about the function than
                 // the resolved token.
-                mdToken constrainedToken     = prefixFlags & PREFIX_CONSTRAINED ? constrainedResolvedToken.token : 0;
-                methodPointerInfo* heapToken = impAllocateMethodPointerInfo(resolvedToken, constrainedToken);
+                methodPointerInfo* heapToken =
+                    impAllocateMethodPointerInfo(resolvedToken, (prefixFlags & PREFIX_CONSTRAINED)
+                                                                    ? &constrainedResolvedToken
+                                                                    : nullptr);
                 assert(callInfo.hMethod != nullptr);
                 heapToken->m_token.hMethod = callInfo.hMethod;
                 impPushOnStack(op1, typeInfo(heapToken));
@@ -8961,7 +8963,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     return;
                 }
 
-                methodPointerInfo* heapToken = impAllocateMethodPointerInfo(resolvedToken, 0);
+                methodPointerInfo* heapToken = impAllocateMethodPointerInfo(resolvedToken, nullptr);
 
                 assert(heapToken->m_token.tokenType == CORINFO_TOKENKIND_Method);
                 assert(callInfo.hMethod != nullptr);
@@ -14969,14 +14971,21 @@ bool Compiler::impInlineIsGuaranteedThisDerefBeforeAnySideEffects(GenTree*    ad
 //
 // Arguments:
 //    token - init value for the allocated token.
-//    tokenConstrained - init value for the constraint associated with the token
+//    constrainedToken - the constraint associated with the token, or nullptr
 //
 // Return Value:
 //    pointer to token into jit-allocated memory.
-methodPointerInfo* Compiler::impAllocateMethodPointerInfo(const CORINFO_RESOLVED_TOKEN& token, mdToken tokenConstrained)
+methodPointerInfo* Compiler::impAllocateMethodPointerInfo(const CORINFO_RESOLVED_TOKEN& token,
+                                                          const CORINFO_RESOLVED_TOKEN* constrainedToken)
 {
     methodPointerInfo* memory = getAllocator(CMK_ASTNode).allocate<methodPointerInfo>(1);
     memory->m_token           = token;
-    memory->m_tokenConstraint = tokenConstrained;
+    memory->m_tokenMethod     = token.hMethod;
+    memory->m_tokenConstraint = 0;
+    if (constrainedToken != nullptr)
+    {
+        memory->m_tokenConstraint  = constrainedToken->token;
+        memory->m_constrainedToken = *constrainedToken;
+    }
     return memory;
 }

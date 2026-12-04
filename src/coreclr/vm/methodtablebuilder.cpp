@@ -6,6 +6,7 @@
 //
 
 #include "common.h"
+#include "comdelegate.h"
 
 #include "methodtablebuilder.h"
 
@@ -11835,6 +11836,12 @@ MethodTableBuilder::SetupMethodTable2(
             DWORD* pSizeSlot = (DWORD*)(pDictionarySlots + bmtGenerics->GetNumGenericArgs());
             *pSizeSlot = cbDictSlotSize;
         }
+    }
+
+    if (IsDelegate() && COMDelegate::HasAsyncFields(pMT))
+    {
+        pMT->SetBaseSize(pMT->GetBaseSize() + 2 * TARGET_POINTER_SIZE);
+        pMT->SetHasAsyncDelegateFields();
     }
 
     CorElementType normalizedType = ELEMENT_TYPE_CLASS;

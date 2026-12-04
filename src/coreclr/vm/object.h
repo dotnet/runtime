@@ -1740,6 +1740,20 @@ public:
     void SetExtraData(INT_PTR extraData) { LIMITED_METHOD_CONTRACT; _extraData = extraData; }
     static int GetOffsetOfExtraData() { LIMITED_METHOD_CONTRACT; return offsetof(DelegateObject, _extraData); }
 
+    static DWORD GetOffsetOfAsyncMethodPtr(MethodTable* pMT)
+    {
+        LIMITED_METHOD_CONTRACT;
+        return pMT->GetBaseSize() - sizeof(ObjHeader) - 2 * TARGET_POINTER_SIZE;
+    }
+
+    void SetAsyncMethodPtrs(PCODE methodPtr, PCODE methodPtrAux)
+    {
+        LIMITED_METHOD_CONTRACT;
+        PCODE* fields = reinterpret_cast<PCODE*>(reinterpret_cast<BYTE*>(this) + GetOffsetOfAsyncMethodPtr(GetMethodTable()));
+        fields[0] = methodPtr;
+        fields[1] = methodPtrAux;
+    }
+
     // README:
     // If you modify the order of these fields, make sure to update the definition in
     // BCL for this object.

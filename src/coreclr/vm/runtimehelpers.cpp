@@ -197,6 +197,7 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(Delegate_GetMethodDesc)
     DllImportEntry(Delegate_GetMulticastInvoke)
     DllImportEntry(Delegate_GetMulticastInvokeSlow)
+    DllImportEntry(Delegate_InitializeAsyncFields)
     DllImportEntry(Delegate_InitializeVirtualCallStub)
     DllImportEntry(DependentHandle_InternalAlloc)
     DllImportEntry(DependentHandle_InternalAllocWithGCTransition)

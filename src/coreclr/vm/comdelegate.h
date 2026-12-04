@@ -38,6 +38,14 @@ struct BindToMethodDetails
 class COMDelegate
 {
 public:
+    // Computes whether a delegate type's layout needs the hidden async entrypoint slots. Only for use
+    // while building the delegate's MethodTable; afterwards, use MethodTable::HasAsyncDelegateFields.
+    static bool HasAsyncFields(MethodTable* pMT);
+    static bool IsTaskOrValueTaskType(TypeHandle type);
+    static bool CanUseAsyncInvokeDirectly(MethodTable* pMT);
+    static void InitializeAsyncFields(DELEGATEREF* pDelegate);
+    static MethodDesc* GetAsyncInvokeMethod(MethodTable* pMT);
+
     // One time init.
     static void Init();
 
@@ -77,7 +85,20 @@ public:
                                        MethodDesc  *pInvokeMethod,
                                        int          flags,
                                        bool        *pfIsOpenDelegate);
-    static MethodDesc* GetDelegateCtor(TypeHandle delegateType, MethodDesc *pTargetMethod, DelegateCtorArgs *pCtorData);
+    // approxReturnType, if known, is the delegate's Invoke return type loaded in the caller's
+    // (possibly canonical) context from the constructor token's TypeSpec.
+    // canUseAsyncLookup indicates the caller can append a runtime-looked-up async entrypoints cell
+    // (see GetAsyncDelegateEntryPointsCell) as the final constructor argument. When the returned
+    // constructor requires that argument, *pUseAsyncLookup is set to true.
+    // pTargetOwnerMT, if non-null, is the type through which pTargetMethod was referenced.
+    static MethodDesc* GetDelegateCtor(TypeHandle delegateType, MethodDesc *pTargetMethod, DelegateCtorArgs *pCtorData,
+        TypeHandle approxReturnType = TypeHandle(), bool canUseAsyncLookup = false, bool* pUseAsyncLookup = nullptr,
+        MethodTable* pTargetOwnerMT = nullptr);
+
+    // Allocates a cell holding the async entrypoint and auxiliary entrypoint for a delegate of exact
+    // type pDelMT bound to pTarget (nullptr if the target is only known when the delegate is created).
+    static void* GetAsyncDelegateEntryPointsCell(MethodTable* pDelMT, MethodDesc* pTarget,
+        MethodTable* pExactOwnerMT, LoaderAllocator* pLoaderAllocator);
 
     static void BindToMethod(MethodTable* pDelegateMT,
                              MethodTable   *pTargetMT,
@@ -102,6 +123,7 @@ extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegat
 extern "C" PCODE QCALLTYPE Delegate_AdjustTarget(MethodTable* pMTTarg, PCODE method, QCallExceptionStatus* qcallError);
 
 extern "C" void QCALLTYPE Delegate_InitializeVirtualCallStub(QCall::ObjectHandleOnStack d, PCODE method, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE Delegate_InitializeAsyncFields(QCall::ObjectHandleOnStack d, QCallExceptionStatus* qcallError);
 
 // These flags effect the way BindToMethodInfo and BindToMethodName are allowed to bind a delegate to a target method. Their
 // values must be kept in sync with the definition in bcl\system\delegate.cs.

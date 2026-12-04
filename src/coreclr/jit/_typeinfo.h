@@ -24,14 +24,17 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 //
 // m_token is the CORINFO_RESOLVED_TOKEN from the IL, potentially with a more
 //         precise method handle from getCallInfo
+// m_tokenMethod is the method handle originally resolved from the IL token
 // m_tokenConstraint is the constraint if this was a constrained ldftn.
-//
+// m_constrainedToken is the resolved constraint token; only valid if m_tokenConstraint is nonzero.
 //
 class methodPointerInfo
 {
 public:
     CORINFO_RESOLVED_TOKEN m_token;
+    CORINFO_METHOD_HANDLE  m_tokenMethod;
     mdToken                m_tokenConstraint;
+    CORINFO_RESOLVED_TOKEN m_constrainedToken;
 };
 
 // Declares the typeInfo class, which represents the type of an entity on the stack.

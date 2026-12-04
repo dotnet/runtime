@@ -489,9 +489,14 @@ struct Agnostic_CORINFO_GENERICHANDLE_RESULT
 
 struct Agnostic_GetDelegateCtorIn
 {
-    DWORDLONG methHnd;
-    DWORDLONG clsHnd;
-    DWORDLONG targetMethodHnd;
+    DWORDLONG                       methHnd;
+    DWORDLONG                       clsHnd;
+    Agnostic_CORINFO_RESOLVED_TOKEN CtorToken;
+    Agnostic_CORINFO_RESOLVED_TOKEN TargetMethodToken;
+    Agnostic_CORINFO_RESOLVED_TOKEN ConstrainedToken;
+    DWORD                           hasTargetMethodToken;
+    DWORD                           hasConstrainedToken;
+    DWORDLONG                       targetMethodHnd;
 };
 
 struct Agnostic_DelegateCtorArgs
@@ -505,6 +510,7 @@ struct Agnostic_DelegateCtorArgs
 struct Agnostic_GetDelegateCtorOut
 {
     Agnostic_DelegateCtorArgs CtorData;
+    Agnostic_CORINFO_LOOKUP   AsyncEntryPointsLookup;
     DWORDLONG                 result;
 };
 

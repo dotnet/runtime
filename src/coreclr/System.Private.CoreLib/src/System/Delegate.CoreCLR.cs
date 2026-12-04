@@ -462,6 +462,8 @@ namespace System
                     _target = this;
                 else
                     _target = target;
+
+                InitializeAsyncFields();
             }
             return ret;
         }
@@ -507,6 +509,8 @@ namespace System
                     _target = this;
                 else
                     _target = target;
+
+                InitializeAsyncFields();
             }
             return ret;
         }
@@ -560,7 +564,23 @@ namespace System
                 _target = this;
             else
                 _target = target;
+
+            InitializeAsyncFields();
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private unsafe void InitializeAsyncFields()
+        {
+            if (RuntimeHelpers.GetMethodTable(this)->HasAsyncDelegateFields)
+            {
+                Delegate d = this;
+                InitializeAsyncFields(ObjectHandleOnStack.Create(ref d));
+            }
+        }
+
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_InitializeAsyncFields")]
+        private static partial void InitializeAsyncFields(ObjectHandleOnStack d);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_Construct")]
@@ -640,6 +660,7 @@ namespace System
             result._target = result;
             result._helperObject = invocationList;
             result._extraData = invocationCount;
+            result.InitializeAsyncFields();
 
             return result;
         }
@@ -756,6 +777,74 @@ namespace System
             _helperObject = GCHandle.InternalGet(gchandle);
             Debug.Assert(HasSingleTarget);
             InitializeVirtualCallStub(methodPtr);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private unsafe void SetAsyncMethodPtrs(IntPtr entryPoint, IntPtr auxiliary)
+        {
+            Debug.Assert(RuntimeHelpers.GetMethodTable(this)->HasAsyncDelegateFields);
+            nuint offset = RuntimeHelpers.GetRawObjectDataSize(this) - (nuint)(2 * IntPtr.Size);
+            ref IntPtr fields = ref Unsafe.As<byte, IntPtr>(ref Unsafe.AddByteOffset(ref RuntimeHelpers.GetRawData(this), offset));
+            fields = entryPoint;
+            Unsafe.Add(ref fields, 1) = auxiliary;
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private void CtorClosedAsync(object target, IntPtr methodPtr, IntPtr entryPoint, IntPtr auxiliary)
+        {
+            CtorClosed(target, methodPtr);
+            SetAsyncMethodPtrs(entryPoint, auxiliary);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private void CtorClosedStaticAsync(object target, IntPtr methodPtr, IntPtr entryPoint, IntPtr auxiliary)
+        {
+            CtorClosedStatic(target, methodPtr);
+            SetAsyncMethodPtrs(entryPoint, auxiliary);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private void CtorOpenAsync(object target, IntPtr methodPtr, IntPtr shuffleThunk, IntPtr entryPoint, IntPtr auxiliary)
+        {
+            CtorOpen(target, methodPtr, shuffleThunk);
+            SetAsyncMethodPtrs(entryPoint, auxiliary);
+        }
+
+        // The *AsyncIndirect constructors are used by shared generic code, which looks up a cell holding
+        // the async entrypoint and auxiliary entrypoint for the exact delegate type and target.
+        private unsafe void SetAsyncMethodPtrsIndirect(IntPtr* entryPoints)
+        {
+            if (entryPoints[0] != IntPtr.Zero)
+            {
+                SetAsyncMethodPtrs(entryPoints[0], entryPoints[1]);
+            }
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorClosedAsyncIndirect(object target, IntPtr methodPtr, IntPtr* entryPoints)
+        {
+            CtorClosed(target, methodPtr);
+            SetAsyncMethodPtrsIndirect(entryPoints);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorClosedStaticAsyncIndirect(object target, IntPtr methodPtr, IntPtr* entryPoints)
+        {
+            CtorClosedStatic(target, methodPtr);
+            SetAsyncMethodPtrsIndirect(entryPoints);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorOpenAsyncIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, IntPtr* entryPoints)
+        {
+            CtorOpen(target, methodPtr, shuffleThunk);
+            SetAsyncMethodPtrsIndirect(entryPoints);
         }
 #pragma warning restore IDE0060
     }

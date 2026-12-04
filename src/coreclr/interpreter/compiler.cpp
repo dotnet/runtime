@@ -5287,7 +5287,7 @@ void InterpCompiler::EmitCall(CORINFO_RESOLVED_TOKEN* pConstrainedToken, bool re
             }
         }
 
-        if (callInfo.methodFlags & CORINFO_FLG_DELEGATE_INVOKE)
+        if ((callInfo.methodFlags & CORINFO_FLG_DELEGATE_INVOKE) && !callInfo.sig.isAsyncCall())
         {
             isDelegateInvoke = true;
         }
@@ -7509,7 +7509,10 @@ bool InterpCompiler::IsLdftnDelegateCtorPeep(const uint8_t* ip, OpcodePeepElemen
     peepInfo.ctorData.pArg4   = nullptr;
     peepInfo.ctorData.pArg5   = nullptr;
 
-    peepInfo.alternateCtor = m_compHnd->GetDelegateCtor(peepInfo.newObjResolvedToken.hMethod, peepInfo.newObjResolvedToken.hClass, peepInfo.ldftnResolvedToken.hMethod, &peepInfo.ctorData);
+    // The interpreter doesn't support the async entrypoints lookup, so it doesn't pass the target token.
+    CORINFO_LOOKUP asyncEntryPointsLookup;
+    peepInfo.alternateCtor = m_compHnd->GetDelegateCtor(peepInfo.newObjResolvedToken.hMethod, peepInfo.newObjResolvedToken.hClass, &peepInfo.newObjResolvedToken, nullptr, nullptr, peepInfo.ldftnResolvedToken.hMethod, &peepInfo.ctorData, &asyncEntryPointsLookup);
+    assert(!asyncEntryPointsLookup.lookupKind.needsRuntimeLookup);
     if (peepInfo.alternateCtor == peepInfo.newObjResolvedToken.hMethod)
     {
         return false;

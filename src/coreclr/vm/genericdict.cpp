@@ -30,6 +30,7 @@
 #include "virtualcallstub.h"
 #include "sigbuilder.h"
 #include "dllimport.h"
+#include "comdelegate.h"
 
 #ifndef DACCESS_COMPILE
 
@@ -795,6 +796,8 @@ Dictionary::PopulateEntry(
 
         TypeHandle constraintType;
         TypeHandle declaringType;
+        TypeHandle delegateType;
+        uint32_t hasConstraint = 0;
 
         switch (kind)
         {
@@ -841,9 +844,10 @@ Dictionary::PopulateEntry(
             break;
         }
 
-        case ConstrainedMethodEntrySlot:
+        case AsyncDelegateEntryPointsSlot:
         {
-            constraintType = ptr.GetTypeHandleThrowing(
+            _ASSERTE(!isReadyToRunModule);
+            delegateType = ptr.GetTypeHandleThrowing(
                 pLookupModule,
                 &typeContext,
                 ClassLoader::LoadTypes,
@@ -852,6 +856,25 @@ Dictionary::PopulateEntry(
                 NULL,
                 pZapSigContext);
             IfFailThrow(ptr.SkipExactlyOne());
+            IfFailThrow(ptr.GetData(&hasConstraint));
+
+            FALLTHROUGH;
+        }
+
+        case ConstrainedMethodEntrySlot:
+        {
+            if ((kind == ConstrainedMethodEntrySlot) || (hasConstraint != 0))
+            {
+                constraintType = ptr.GetTypeHandleThrowing(
+                    pLookupModule,
+                    &typeContext,
+                    ClassLoader::LoadTypes,
+                    CLASS_LOADED,
+                    FALSE,
+                    NULL,
+                    pZapSigContext);
+                IfFailThrow(ptr.SkipExactlyOne());
+            }
 
             FALLTHROUGH;
         }
@@ -1124,7 +1147,35 @@ Dictionary::PopulateEntry(
 
             _ASSERTE((!!isAsyncVariant) == pMethod->IsAsyncVariantMethod());
 
-            if (kind == ConstrainedMethodEntrySlot)
+            if (kind == AsyncDelegateEntryPointsSlot)
+            {
+                MethodDesc* pTargetMD = pMethod;
+                if (!constraintType.IsNull())
+                {
+                    // Only static virtual methods can be the target of a constrained ldftn. A target that
+                    // can't be resolved uniquely here uses the ordinary entrypoint, which reports the
+                    // resolution failure when the delegate is invoked.
+                    pTargetMD = nullptr;
+                    if (pMethod->IsStatic() && !ownerType.IsTypeDesc() && ownerType.IsInterface())
+                    {
+                        BOOL uniqueResolution;
+                        MethodDesc* pResolvedMD = constraintType.GetMethodTable()->ResolveVirtualStaticMethod(
+                            ownerType.GetMethodTable(),
+                            pMethod,
+                            ResolveVirtualStaticMethodFlags::AllowNullResult |
+                            ResolveVirtualStaticMethodFlags::AllowVariantMatches |
+                            ResolveVirtualStaticMethodFlags::InstantiateResultOverFinalMethodDesc,
+                            &uniqueResolution);
+                        if (uniqueResolution && (pResolvedMD != NULL) && !pResolvedMD->IsAbstract())
+                            pTargetMD = pResolvedMD;
+                    }
+                }
+
+                LoaderAllocator* pDictLoaderAllocator = (pMT != NULL) ? pMT->GetLoaderAllocator() : pMD->GetLoaderAllocator();
+                result = (CORINFO_GENERIC_HANDLE)COMDelegate::GetAsyncDelegateEntryPointsCell(
+                    delegateType.AsMethodTable(), pTargetMD, constraintType.IsNull() ? pOwnerMT : NULL, pDictLoaderAllocator);
+            }
+            else if (kind == ConstrainedMethodEntrySlot)
             {
                 if (isReadyToRunModule)
                 {
