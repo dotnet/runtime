@@ -1765,7 +1765,7 @@ public:
 
     static bool OperIsMultiOp(genTreeOps gtOper)
     {
-        return OperIsHWIntrinsic(gtOper);
+        return OperIsHWIntrinsic(gtOper) || (gtOper == GT_ASYNC_RESULT_AVAILABLE);
     }
 
     bool OperIsMultiOp() const
@@ -1775,7 +1775,7 @@ public:
 
     bool OperIsSsaDef() const
     {
-        return OperIsLocalStore() || OperIs(GT_CALL);
+        return OperIsLocalStore() || OperIs(GT_CALL, GT_ASYNC_RESULT_AVAILABLE);
     }
 
     static bool OperIsHWIntrinsic(genTreeOps gtOper)
@@ -4530,6 +4530,8 @@ struct AsyncCallInfo
     // This async call defines a 'resumed' indicator local
     bool DefinesResumedIndicator = false;
 
+    bool HasResultCheck = false;
+
     bool NeedsToSaveAndRestoreExecutionContext() const
     {
         return true;
@@ -6292,6 +6294,13 @@ protected:
         InitializeOperands(operands, operandCount);
     }
 
+    GenTreeMultiOp(genTreeOps oper, var_types type, GenTree** operands, size_t operandCount DEBUGARG(bool largeNode))
+        : GenTree(oper, type DEBUGARG(largeNode))
+    {
+        m_operands = operands;
+        InitializeOperands(operands, operandCount);
+    }
+
 public:
 #if DEBUGGABLE_GENTREE
     GenTreeMultiOp()
@@ -6448,6 +6457,162 @@ private:
 #endif // DEBUG
 
         return m_operands;
+    }
+};
+
+struct AsyncResultAvailableInfo
+{
+    AsyncCallInfo*        AsyncInfo               = nullptr;
+    CORINFO_METHOD_HANDLE AwaitMethHnd            = NO_METHOD_HANDLE;
+    ClassLayout*          RetLayout               = nullptr;
+    ClassLayout*          AwaitableLayout         = nullptr;
+    var_types             RetType                 = TYP_VOID;
+    bool                  HasConfigOption         = false;
+    bool                  HasRetAddr              = false;
+    bool                  HasContextArgs          = false;
+    bool                  DefinesRetLocal         = false;
+    bool                  DefinesResumedIndicator = false;
+};
+
+struct GenTreeAsyncResultAvailable final : public GenTreeMultiOp
+{
+    AsyncResultAvailableInfo* gtInfo;
+
+    GenTreeAsyncResultAvailable(GenTree** operands, size_t operandCount, AsyncResultAvailableInfo* info)
+        : GenTreeMultiOp(GT_ASYNC_RESULT_AVAILABLE, TYP_INT, operands, operandCount DEBUGARG(false))
+        , gtInfo(info)
+    {
+    }
+
+#if DEBUGGABLE_GENTREE
+    GenTreeAsyncResultAvailable()
+        : GenTreeMultiOp()
+        , gtInfo(nullptr)
+    {
+    }
+#endif
+
+    GenTree* GetAwaitable() const
+    {
+        return Op(1);
+    }
+
+    GenTree*& AwaitableRef()
+    {
+        return Op(1);
+    }
+
+    bool HasConfigOption() const
+    {
+        return gtInfo->HasConfigOption;
+    }
+
+    GenTree* GetConfigOption() const
+    {
+        assert(HasConfigOption());
+        return Op(2);
+    }
+
+    bool HasRetAddr() const
+    {
+        return gtInfo->HasRetAddr;
+    }
+
+    size_t RetAddrIndex() const
+    {
+        assert(HasRetAddr());
+        return HasConfigOption() ? 3 : 2;
+    }
+
+    GenTree* GetRetAddr() const
+    {
+        return Op(RetAddrIndex());
+    }
+
+    GenTree*& RetAddrRef()
+    {
+        return Op(RetAddrIndex());
+    }
+
+    bool HasContextArgs() const
+    {
+        return gtInfo->HasContextArgs;
+    }
+
+    size_t ContextArgsStartIndex() const
+    {
+        return 2 + (HasConfigOption() ? 1 : 0) + (HasRetAddr() ? 1 : 0);
+    }
+
+    GenTree* GetAsyncResumedDef() const
+    {
+        assert(HasContextArgs());
+        return Op(ContextArgsStartIndex());
+    }
+
+    size_t GetContextFrameCount() const
+    {
+        if (!HasContextArgs())
+        {
+            return 0;
+        }
+
+        size_t totalContextOps = GetOperandCount() - (ContextArgsStartIndex() - 1);
+        assert((totalContextOps >= 4) && (((totalContextOps - 1) % 3) == 0));
+        return (totalContextOps - 1) / 3;
+    }
+
+    GenTree* GetContextFrameArg(size_t frameIndex, size_t argWithinTriple) const
+    {
+        assert(frameIndex < GetContextFrameCount());
+        assert(argWithinTriple < 3);
+        return Op(ContextArgsStartIndex() + 1 + frameIndex * 3 + argWithinTriple);
+    }
+
+    AsyncCallInfo& GetAsyncInfo() const
+    {
+        assert(gtInfo->AsyncInfo != nullptr);
+        return *gtInfo->AsyncInfo;
+    }
+
+    var_types GetRetType() const
+    {
+        return gtInfo->RetType;
+    }
+
+    ClassLayout* GetRetLayout() const
+    {
+        return gtInfo->RetLayout;
+    }
+
+    ClassLayout* GetAwaitableLayout() const
+    {
+        return gtInfo->AwaitableLayout;
+    }
+
+    CORINFO_METHOD_HANDLE GetAwaitMethHnd() const
+    {
+        return gtInfo->AwaitMethHnd;
+    }
+
+    bool DefinesRetLocal() const
+    {
+        return gtInfo->DefinesRetLocal;
+    }
+
+    void SetDefinesRetLocal(bool value)
+    {
+        gtInfo->DefinesRetLocal = value;
+    }
+
+    bool DefinesResumedIndicator() const
+    {
+        return gtInfo->DefinesResumedIndicator;
+    }
+
+    void SetDefinesResumedIndicator(bool value)
+    {
+        gtInfo->DefinesResumedIndicator = value;
     }
 };
 

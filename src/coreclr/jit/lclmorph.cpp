@@ -1530,6 +1530,48 @@ private:
                 }
             }
         }
+        else if ((user != nullptr) && user->OperIs(GT_ASYNC_RESULT_AVAILABLE) &&
+                 m_compiler->IsValidLclAddr(lclNum, val.Offset()))
+        {
+            GenTreeAsyncResultAvailable* asyncNode = user->AsAsyncResultAvailable();
+            unsigned                     defSize   = UINT_MAX;
+            if (asyncNode->HasRetAddr() && (val.Node() == asyncNode->GetRetAddr()))
+            {
+                bool isSuitableLocal =
+                    !m_compiler->lvaIsUnknownSizeLocal(lclNum) && !m_compiler->lvaIsImplicitByRefLocal(lclNum) &&
+                    (!varDsc->lvIsStructField || !m_compiler->lvaIsImplicitByRefLocal(varDsc->lvParentLcl));
+                if (isSuitableLocal)
+                {
+                    var_types retType = asyncNode->GetRetType();
+                    unsigned  retSize =
+                        varTypeIsStruct(retType) ? asyncNode->GetRetLayout()->GetSize() : genTypeSize(retType);
+                    if (!m_compiler->IsWideAccess(lclNum, val.Offset(), ValueSize(retSize)))
+                    {
+                        asyncNode->SetDefinesRetLocal(true);
+                        defSize = retSize;
+                    }
+                }
+            }
+            else if (asyncNode->HasContextArgs() && (val.Node() == asyncNode->GetAsyncResumedDef()))
+            {
+                asyncNode->SetDefinesResumedIndicator(true);
+                defSize = TARGET_POINTER_SIZE;
+            }
+
+            if (defSize != UINT_MAX)
+            {
+                INDEBUG(varDsc->SetDefinedViaAddress(true));
+                escapeAddr = false;
+                defFlags   = GTF_VAR_DEF;
+                m_stmtSideEffectsModified |= (asyncNode->gtFlags & GTF_ASG) == 0;
+                asyncNode->gtFlags |= GTF_ASG;
+
+                if (!m_compiler->IsEntireAccess(lclNum, val.Offset(), ValueSize(defSize)))
+                {
+                    defFlags |= GTF_VAR_USEASG;
+                }
+            }
+        }
 
         if (escapeAddr)
         {

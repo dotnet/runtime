@@ -4355,12 +4355,13 @@ GenTree::VisitResult GenTree::VisitOperandUses(TVisitor visitor)
     {
 #if defined(FEATURE_HW_INTRINSICS)
         case GT_HWINTRINSIC:
+#endif
+        case GT_ASYNC_RESULT_AVAILABLE:
             for (GenTree** use : this->AsMultiOp()->UseEdges())
             {
                 RETURN_IF_ABORT(visitor(use));
             }
             return VisitResult::Continue;
-#endif
 
         case GT_PHI:
             for (GenTreePhi::Use& use : AsPhi()->Uses())
@@ -4862,7 +4863,7 @@ template <typename TVisitor>
 GenTree::VisitResult GenTree::VisitLocalDef(
     Compiler* comp, GenTreeLclVarCommon* def, bool isEntire, ssize_t offset, ValueSize size, TVisitor visitor)
 {
-    assert(OperIs(GT_CALL));
+    assert(OperIs(GT_CALL, GT_ASYNC_RESULT_AVAILABLE));
 
     unsigned   lclNum       = def->GetLclNum();
     LclVarDsc* varDsc       = comp->lvaGetDesc(lclNum);
@@ -4969,6 +4970,31 @@ GenTree::VisitResult GenTree::VisitLogicalLocalDefsInternal(Compiler* comp, TVis
 
             return VisitLocalDef(comp, retBufLclAddr, isEntire, retBufLclAddr->GetLclOffs(), ValueSize(storeSize),
                                  visitor);
+        }
+    }
+    if (OperIs(GT_ASYNC_RESULT_AVAILABLE))
+    {
+        GenTreeAsyncResultAvailable* asyncNode = AsAsyncResultAvailable();
+
+        if (asyncNode->DefinesResumedIndicator())
+        {
+            GenTreeLclVarCommon* asyncResumedLclAddr = asyncNode->GetAsyncResumedDef()->AsLclVarCommon();
+            bool isEntire = comp->lvaLclExactSize(asyncResumedLclAddr->GetLclNum()) == TARGET_POINTER_SIZE;
+
+            RETURN_IF_ABORT(VisitLocalDef(comp, asyncResumedLclAddr, isEntire, asyncResumedLclAddr->GetLclOffs(),
+                                          ValueSize(TARGET_POINTER_SIZE), visitor));
+        }
+
+        if (asyncNode->DefinesRetLocal())
+        {
+            GenTreeLclVarCommon* retLclAddr = asyncNode->GetRetAddr()->AsLclVarCommon();
+            var_types            retType    = asyncNode->GetRetType();
+            unsigned storeSize = varTypeIsStruct(retType) ? asyncNode->GetRetLayout()->GetSize() : genTypeSize(retType);
+
+            bool isEntire =
+                comp->IsEntireAccess(retLclAddr->GetLclNum(), retLclAddr->GetLclOffs(), ValueSize(storeSize));
+
+            return VisitLocalDef(comp, retLclAddr, isEntire, retLclAddr->GetLclOffs(), ValueSize(storeSize), visitor);
         }
     }
 

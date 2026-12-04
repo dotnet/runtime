@@ -109,6 +109,7 @@ set( JIT_SOURCES
   assertionprop.cpp
   async.cpp
   asyncanalysis.cpp
+  asyncpushawaits.cpp
   bitset.cpp
   block.cpp
   boundscheckcoalesce.cpp

@@ -3592,7 +3592,8 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
         return node;
     }
 
-    if (ni == NI_System_Runtime_CompilerServices_AsyncHelpers_Await)
+    if ((ni == NI_System_Runtime_CompilerServices_AsyncHelpers_Await) ||
+        (ni == NI_System_Runtime_CompilerServices_AsyncHelpers_TransparentAwait))
     {
         // These are marked intrinsics simply to match them by name in
         // the Await pattern optimization. Make sure we keep pIntrinsicName assigned
@@ -12364,6 +12365,10 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                             else if (strcmp(methodName, "Await") == 0)
                             {
                                 result = NI_System_Runtime_CompilerServices_AsyncHelpers_Await;
+                            }
+                            else if (strcmp(methodName, "TransparentAwait") == 0)
+                            {
+                                result = NI_System_Runtime_CompilerServices_AsyncHelpers_TransparentAwait;
                             }
                             else if (strcmp(methodName, "AsyncCallContinuation") == 0)
                             {

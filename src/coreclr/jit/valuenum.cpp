@@ -11615,7 +11615,7 @@ static genTreeOps genTreeOpsIllegalAsVNFunc[] = {GT_IND, // When we do heap memo
                                                  // These control-flow operations need no values.
                                                  GT_JTRUE, GT_RETURN, GT_RETURN_SUSPEND, GT_PATCHPOINT,
                                                  GT_PATCHPOINT_FORCED, GT_SWITCH, GT_RETFILT, GT_CKFINITE,
-                                                 GT_SWIFT_ERROR_RET};
+                                                 GT_SWIFT_ERROR_RET, GT_ASYNC_RESULT_AVAILABLE};
 
 void ValueNumStore::ValidateValueNumStoreStatics()
 {
@@ -14094,6 +14094,26 @@ void Compiler::fgValueNumberTree(GenTree* tree)
             case GT_CALL:
                 fgValueNumberCall(tree->AsCall());
                 break;
+
+            case GT_ASYNC_RESULT_AVAILABLE:
+            {
+                GenTreeAsyncResultAvailable* asyncNode = tree->AsAsyncResultAvailable();
+                if (asyncNode->HasRetAddr() && !asyncNode->DefinesRetLocal())
+                {
+                    fgMutateGcHeap(tree DEBUGARG("GT_ASYNC_RESULT_AVAILABLE"));
+                }
+                tree->gtVNPair.SetBoth(vnStore->VNForExpr(compCurBB, TYP_INT));
+
+                auto visitDef = [this, tree](const auto& def) {
+                    ValueNum     newVN = vnStore->VNForExpr(compCurBB, lvaGetDesc(def.GetLclNum())->TypeGet());
+                    ValueNumPair storeValue(newVN, newVN);
+                    fgValueNumberLocalStore(tree, def, storeValue);
+                    return GenTree::VisitResult::Continue;
+                };
+
+                tree->VisitLogicalLocalDefs(this, visitDef);
+                break;
+            }
 
 #ifdef FEATURE_HW_INTRINSICS
             case GT_HWINTRINSIC:
