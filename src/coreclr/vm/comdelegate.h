@@ -34,12 +34,13 @@ struct BindToMethodDetails
     OBJECTHANDLE loaderAllocatorGCHandle; // The loader allocator needed if the delegate needs to keep it alive
 };
 
-// Data with which the Ctor*Indirect delegate constructors bind a delegate to its target. In shared
-// generic code, a pointer to a cell for the exact target is obtained from a single generic dictionary
-// lookup (DelegateCtorSlot). Must match System.DelegateConstructionCell.
+// Data with which the Ctor*Indirect delegate constructors bind a delegate to its exact target. In shared
+// generic code, a pointer to a cell for the exact target is obtained from a generic dictionary lookup
+// (DelegateCtorSlot). Must match System.DelegateConstructionCell.
 struct DelegateConstructionCell
 {
-    // Entry point of the target method, as ldftn would produce it.
+    // Entry point of the target method, as ldftn would produce it. The JIT may load the target method
+    // pointer argument from here, so that it only needs one dictionary lookup.
     PCODE methodPtr;
     // Handle to the LoaderAllocator object that the delegate must keep alive, or NULL.
     OBJECTHANDLE loaderAllocatorHandle;
@@ -89,9 +90,9 @@ public:
                                        int          flags,
                                        bool        *pfIsOpenDelegate);
     // Returns the constructor to use for a delegate of delegateType bound to pTargetMethod, or NULL to
-    // use the slow path. If canUseLookup is true, the caller can replace the target method pointer
-    // argument with a DelegateConstructionCell* obtained from a DelegateCtorSlot runtime lookup; in
-    // that case *pUseLookup is set when the returned constructor expects that cell.
+    // use the slow path. If canUseLookup is true, the caller can pass a DelegateConstructionCell*
+    // obtained from a DelegateCtorSlot runtime lookup as the last constructor argument; in that case
+    // *pUseLookup is set when the returned constructor expects that cell.
     // targetDependsOnInstantiation indicates that pTargetMethod stands for a target that is only known
     // for the exact instantiation of shared generic code, even if pTargetMethod itself isn't shared
     // (e.g. a static virtual method resolved through a shared constraint type).

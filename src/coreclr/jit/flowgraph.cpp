@@ -1255,16 +1255,6 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
 
             call->gtCallMethHnd = alternateCtor;
 
-            if (targetCell != nullptr)
-            {
-                // The constructor takes the looked up cell in place of the target method pointer. The
-                // computation of the method pointer is a runtime lookup as well, which is no longer needed.
-                CallArg* targetArg = call->gtArgs.GetArgByIndex(2);
-                GenTree* newTarget = gtWrapWithSideEffects(targetCell, targetArg->GetNode(), GTF_SIDE_EFFECT);
-                targetArg->SetEarlyNode(newTarget);
-                call->gtFlags |= newTarget->gtFlags & GTF_ALL_EFFECT;
-            }
-
 #ifdef FEATURE_READYTORUN
             if (IsAot())
             {
@@ -1292,6 +1282,31 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
             {
                 GenTree* arg5 = gtNewIconHandleNode(size_t(ctorData.pArg5), GTF_ICON_FTN_ADDR);
                 lastArg       = call->gtArgs.InsertAfter(this, lastArg, NewCallArg::Primitive(arg5));
+            }
+
+            if (targetCell != nullptr)
+            {
+                // The cell starts with the target method pointer that a direct ldftn produces. In that case,
+                // load the target method pointer from the cell rather than computing it with another
+                // runtime lookup.
+                if (ldftnToken->m_token.tokenType != CORINFO_TOKENKIND_Ldvirtftn)
+                {
+                    GenTree* cellCopy;
+                    targetCell = impCloneExpr(targetCell, &cellCopy, CHECK_SPILL_ALL,
+                                              nullptr DEBUGARG("delegate construction cell"));
+
+                    CallArg* targetArg = call->gtArgs.GetArgByIndex(2);
+                    GenTree* methodPtr =
+                        gtNewIndir(TYP_I_IMPL, cellCopy, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
+                    methodPtr = gtWrapWithSideEffects(methodPtr, targetArg->GetNode(), GTF_SIDE_EFFECT);
+                    targetArg->SetEarlyNode(methodPtr);
+                    call->gtFlags |= methodPtr->gtFlags & GTF_ALL_EFFECT;
+                }
+
+                NewCallArg arg = NewCallArg::Primitive(targetCell);
+                lastArg        = (lastArg == nullptr) ? call->gtArgs.PushBack(this, arg)
+                                                      : call->gtArgs.InsertAfter(this, lastArg, arg);
+                call->gtFlags |= targetCell->gtFlags & GTF_ALL_EFFECT;
             }
         }
         else

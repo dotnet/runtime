@@ -2713,7 +2713,7 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
         MethodDesc *pTargetMethod = (MethodDesc*)targetMethodHnd;
         TypeHandle delegateType = (TypeHandle)clsHnd;
 
-        // In shared generic code, the data with which the delegate is bound to the exact target can be
+        // In shared generic code, the data with which the delegate is bound to its exact target can be
         // looked up in the caller's generic dictionary. The lookup's template method is the one named by
         // the ldftn token: for a constrained static virtual, the dictionary resolves it again for the exact
         // constraint type.

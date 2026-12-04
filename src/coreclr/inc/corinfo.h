@@ -3518,9 +3518,12 @@ public:
     // is the resolved constraint type token of a constrained ldftn.
     //
     // The EE always initializes *pTargetLookup. If it sets pTargetLookup->lookupKind.needsRuntimeLookup,
-    // the returned constructor takes, instead of the target method pointer, the result of that runtime
-    // lookup: the address of a cell with which the constructor binds the delegate to its exact target.
-    // The EE only requests this in shared generic code, and only when given pTargetMethodToken.
+    // the returned constructor takes one more argument, after any pArg3-pArg5 arguments: the result of
+    // that runtime lookup, which is the address of a cell with which the constructor binds the delegate
+    // to its exact target. The first pointer-sized field of the cell holds the target method pointer
+    // that ldftn of pTargetMethodToken (with pConstrainedToken) produces in the same generic context, so
+    // the JIT may load the target method pointer argument from the cell instead of computing it. The EE
+    // only requests the lookup in shared generic code, and only when given pTargetMethodToken.
     CORINFO_VIRTUAL CORINFO_METHOD_HANDLE GetDelegateCtor(
             CORINFO_METHOD_HANDLE   methHnd,
             CORINFO_CLASS_HANDLE    clsHnd,

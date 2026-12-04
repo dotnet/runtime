@@ -758,15 +758,15 @@ namespace System
             InitializeVirtualCallStub(methodPtr);
         }
 
-        // The constructors below take a DelegateConstructionCell, obtained from a single generic
-        // dictionary lookup, in place of the target method pointer.
+        // The constructors below take a DelegateConstructionCell, obtained from a generic dictionary
+        // lookup, as their last argument.
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
-        private unsafe void CtorClosedStaticIndirect(object target, DelegateConstructionCell* cell)
+        private unsafe void CtorClosedStaticIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
         {
             _target = target;
-            _methodPtr = cell->MethodPtr;
+            _methodPtr = methodPtr;
             if (cell->LoaderAllocatorHandle != IntPtr.Zero)
                 _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
             Debug.Assert(HasSingleTarget);
@@ -774,11 +774,11 @@ namespace System
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
-        private unsafe void CtorOpenIndirect(object target, DelegateConstructionCell* cell, IntPtr shuffleThunk)
+        private unsafe void CtorOpenIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, DelegateConstructionCell* cell)
         {
             _target = this;
             _methodPtr = shuffleThunk;
-            _methodPtrAux = cell->MethodPtr;
+            _methodPtrAux = methodPtr;
             if (cell->LoaderAllocatorHandle != IntPtr.Zero)
                 _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
             Debug.Assert(HasSingleTarget);
@@ -790,7 +790,8 @@ namespace System
     // DelegateConstructionCell in vm/comdelegate.h.
     internal struct DelegateConstructionCell
     {
-        // Entry point of the target method, as ldftn would produce it.
+        // Entry point of the target method, as ldftn would produce it. The JIT may load the target
+        // method pointer argument from here instead of computing it with a separate lookup.
         public IntPtr MethodPtr;
         // Handle to the LoaderAllocator object that must be kept alive by the delegate, or zero.
         public IntPtr LoaderAllocatorHandle;

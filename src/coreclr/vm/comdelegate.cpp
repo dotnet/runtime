@@ -2646,7 +2646,7 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     // Another is to pass a gchandle to the delegate ctor. This is fastest, but only works if we can predict the gc handle at this time.
     //
     // In shared generic code, the gchandle for the exact instantiation is passed in a DelegateConstructionCell, together with the
-    // exact target, obtained from a single generic dictionary lookup.
+    // exact target, obtained from a generic dictionary lookup.
     //
     // If you modify this logic, please update cDAC IObject.GetDelegateInfo.
 
