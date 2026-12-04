@@ -201,8 +201,19 @@ Copyright (c) .NET Foundation. All rights reserved.
   <!-- Fail comprehensibly instead of emitting PE images the runtime cannot load. The config checks
        run on both build and publish; the crossgen2 requirement is publish-only, since a dev-loop build stages
        the pack R2R and never invokes crossgen2. -->
+  <!-- HACK (macrobench experiment): auxiliary modules need a profile to split hot/cold methods, so default
+       composite aux publishes to the Havit bootstrap profile shipped in this pack. -->
+  <Target Name="_WasmCoreClrDefaultReadyToRunPgo"
+          Condition="'$(PublishReadyToRun)' == 'true' and '$(WasmEnableAuxiliaryR2RModules)' == 'true' and '$(WasmDefaultReadyToRunPgo)' != 'false'"
+          BeforeTargets="_WasmCoreClrValidateReadyToRun;PrepareReadyToRunFiles;_PrepareForReadyToRunCompilation">
+    <ItemGroup Condition="'@(PublishReadyToRunPgoFiles)' == ''">
+      <PublishReadyToRunPgoFiles Include="$(MSBuildThisFileDirectory)DotNet_Havit_Bootstrap.mibc" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="_WasmCoreClrValidateReadyToRun"
           Condition="'$(PublishReadyToRun)' == 'true'"
+          DependsOnTargets="_WasmCoreClrDefaultReadyToRunPgo"
           BeforeTargets="_WasmCoreClrSelectR2RDirectories;_ResolveWasmOutputs">
     <ItemGroup>
       <_WasmMissingReadyToRunPgoFile Include="@(PublishReadyToRunPgoFiles)"

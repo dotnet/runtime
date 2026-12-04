@@ -1031,6 +1031,19 @@ Copyright (c) .NET Foundation. All rights reserved.
       <RuntimeHostConfigurationOption Remove="System.Diagnostics.StackTrace.IsLineNumberSupported" />
       <RuntimeHostConfigurationOption Include="System.Diagnostics.StackTrace.IsLineNumberSupported" Value="false" Trim="true" />
     </ItemGroup>
+
+    <!-- HACK (macrobench experiment, runtime-side equivalent of dotnet/sdk#57401): the Blazor SDK defaults
+         metrics, EventSource and HTTP activity propagation on. Publish them as trimmed-off unless the app
+         references OpenTelemetry. Opt out with WasmTrimDiagnosticsOnPublish=false. -->
+    <ItemGroup Condition="'$(WasmTrimDiagnosticsOnPublish)' != 'false'">
+      <_WasmOpenTelemetryReference Include="@(ReferencePath);@(ReferenceCopyLocalPaths)"
+                                   Condition="$([System.String]::Copy('%(Filename)').StartsWith('OpenTelemetry'))" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(WasmTrimDiagnosticsOnPublish)' != 'false' and '@(_WasmOpenTelemetryReference)' == ''">
+      <RuntimeHostConfigurationOption Remove="System.Diagnostics.Metrics.Meter.IsSupported;System.Diagnostics.Tracing.EventSource.IsSupported;System.Net.Http.EnableActivityPropagation" />
+      <RuntimeHostConfigurationOption Include="System.Diagnostics.Metrics.Meter.IsSupported;System.Diagnostics.Tracing.EventSource.IsSupported;System.Net.Http.EnableActivityPropagation"
+                                      Value="false" Trim="true" />
+    </ItemGroup>
   </Target>
 
   <Target Name="_PrintWasmBrowserPublishOutputDirectory" AfterTargets="Publish" Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
