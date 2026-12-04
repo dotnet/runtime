@@ -1,5 +1,4 @@
-<Project Sdk="Microsoft.Build.NoTargets"
-         TreatAsLocalProperty="IsBrowserWasmProject;RequiresCrossgen2Pack;InvariantGlobalization;InvariantTimezone;EnableDiagnostics;WasmInitialHeapSize;EmccMaximumHeapSize;EmccStackSize">
+<Project Sdk="Microsoft.Build.NoTargets">
   <PropertyGroup>
     <IsBrowserWasmProject>false</IsBrowserWasmProject>
     <RequiresCrossgen2Pack>false</RequiresCrossgen2Pack>

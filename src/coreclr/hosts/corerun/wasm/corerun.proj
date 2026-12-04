@@ -1,5 +1,4 @@
-<Project Sdk="Microsoft.Build.NoTargets"
-         TreatAsLocalProperty="IsBrowserWasmProject;IsWasiProject;RequiresCrossgen2Pack;WasmBuildNative;InvariantGlobalization;InvariantTimezone;WasmInitialHeapSize;EmccMaximumHeapSize;EmccStackSize;EmccExtraLDFlags;MicrosoftNetCoreAppRuntimePackDir;MicrosoftNetCoreAppRuntimePackRidDir;MicrosoftNetCoreAppRuntimePackRidLibTfmDir;MicrosoftNetCoreAppRuntimePackRidNativeDir">
+<Project Sdk="Microsoft.Build.NoTargets">
   <!--
     Links the WebAssembly corerun executable from the corerun static library (built by the clr.hosts
     subset into corerun-static/) and the runtime and libraries static archives.
