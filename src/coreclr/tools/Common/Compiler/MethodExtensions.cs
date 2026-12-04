@@ -13,6 +13,10 @@ namespace ILCompiler
 {
     public static class MethodExtensions
     {
+        // A non-generic implementation on the constrained struct itself can take its type handle as the context.
+        public static bool CanUseConstrainedTypeAsContext(this MethodDesc implementation, TypeDesc constrainedType) =>
+            !implementation.HasInstantiation && constrainedType.IsValueType && implementation.OwningType == constrainedType;
+
         public static string GetRuntimeImportName(this EcmaMethod This)
         {
             var decoded = This.GetDecodedCustomAttribute("System.Runtime", "RuntimeImportAttribute");

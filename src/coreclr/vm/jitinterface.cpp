@@ -2750,9 +2750,21 @@ void CEEInfo::embedGenericHandle(
 {
     STANDARD_VM_CONTRACT;
 
-    INDEBUG(memset(pResult, 0xCC, sizeof(*pResult)));
-
     JIT_TO_EE_TRANSITION();
+
+    embedGenericHandleInternal(pResolvedToken, fEmbedParent, callerHandle, pResult);
+
+    EE_TO_JIT_TRANSITION();
+}
+
+void CEEInfo::embedGenericHandleInternal(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                         bool fEmbedParent,
+                                         CORINFO_METHOD_HANDLE callerHandle,
+                                         CORINFO_GENERICHANDLE_RESULT* pResult)
+{
+    STANDARD_VM_CONTRACT;
+
+    INDEBUG(memset(pResult, 0xCC, sizeof(*pResult)));
 
     BOOL fRuntimeLookup;
     MethodDesc * pTemplateMD = NULL;
@@ -2856,8 +2868,6 @@ void CEEInfo::embedGenericHandle(
         pResult->lookup.constLookup.handle = pResult->compileTimeHandle;
         pResult->lookup.constLookup.accessType = IAT_VALUE;
     }
-
-    EE_TO_JIT_TRANSITION();
 }
 
 //
@@ -4907,6 +4917,21 @@ static void getMethodSigInternal(
     _ASSERTE( (IsMdStatic(ftn->GetAttrs()) == 0) == ((sigRet->callConv & CORINFO_CALLCONV_HASTHIS) != 0) );
 }
 
+enum class DeferredCallLookupKind : int32_t
+{
+    InstantiationArgument = 1, // The context handle to embed.
+};
+
+static CORINFO_LOOKUP DeferredCallLookup(DeferredCallLookupKind kind, void* data)
+{
+    LIMITED_METHOD_CONTRACT;
+    CORINFO_LOOKUP lookup = {};
+    lookup.lookupKind.needsRuntimeLookup = true;
+    lookup.lookupKind.runtimeLookupKind = CORINFO_LOOKUP_DEFERRED;
+    lookup.deferredLookup = {static_cast<int32_t>(kind), data};
+    return lookup;
+}
+
 /***********************************************************************/
 // return the address of a pointer to a callable stub that will do the
 // virtual or interface call
@@ -5181,25 +5206,14 @@ void CEEInfo::getCallInfo(
 
         bool allowInstParam = (flags & CORINFO_CALLINFO_ALLOWINSTPARAM);
 
-        // If the target method is resolved via constrained static virtual dispatch
-        // And it requires an instParam, we do not have the generic dictionary infrastructure
-        // to load the correct generic context arg via EmbedGenericHandle.
-        // Instead, force the call to go down the CORINFO_CALL_CODE_POINTER code path
-        // which should have somewhat inferior performance. This should only actually happen in the case
-        // of shared generic code calling a shared generic implementation method, which should be rare.
-        //
-        // An alternative design would be to add a new generic dictionary entry kind to hold the MethodDesc
-        // of the constrained target instead, and use that in some circumstances; however, implementation of
-        // that design requires refactoring variuos parts of the JIT interface as well as
-        // TryResolveConstraintMethodApprox. In particular we would need to be abled to embed a constrained lookup
-        // via EmbedGenericHandle, as well as decide in TryResolveConstraintMethodApprox if the call can be made
-        // via a single use of CORINFO_CALL_CODE_POINTER, or would be better done with a CORINFO_CALL + embedded
-        // constrained generic handle, or if there is a case where we would want to use both a CORINFO_CALL and
-        // embedded constrained generic handle. Given the current expected high performance use case of this feature
-        // which is generic numerics which will always resolve to exact valuetypes, it is not expected that
-        // the complexity involved would be worth the risk. Other scenarios are not expected to be as performance
-        // sensitive.
-        if (IsMdStatic(dwTargetMethodAttrs) && constrainedType != NULL && pResult->exactContextNeedsRuntimeLookup)
+        // A non-generic method on the constrained struct can take its type context from the constrained token.
+        bool canPassConstrainedTypeArg = allowInstParam && fResolvedConstraint && !fForceUseRuntimeLookup &&
+                                         !pTargetMD->HasMethodInstantiation() && exactType.IsValueType() &&
+                                         exactType == constrainedType;
+
+        // Other shared static virtual targets still need a callable entry that supplies their context.
+        if (IsMdStatic(dwTargetMethodAttrs) && constrainedType != NULL && pResult->exactContextNeedsRuntimeLookup &&
+            !canPassConstrainedTypeArg)
         {
             allowInstParam = FALSE;
         }
@@ -5214,23 +5228,12 @@ void CEEInfo::getCallInfo(
                 FALSE /* allowInstParam */);
         }
 
-        // We don't allow a JIT to call the code directly if a runtime lookup is
-        // needed. This is the case if
-        //     1. the scan of the call token indicated that it involves code sharing
-        // AND 2. the method is an instantiating stub
-        //
-        // In these cases the correct instantiating stub is only found via a runtime lookup.
-        //
-        // Note that most JITs don't call instantiating stubs directly if they can help it -
-        // they call the underlying shared code and provide the type context parameter
-        // explicitly. However
-        //    (a) some JITs may call instantiating stubs (it makes the JIT simpler) and
-        //    (b) if the method is a remote stub then the EE will force the
-        //        call through an instantiating stub and
-        //    (c) constraint calls that require runtime context lookup are never resolved
-        //        to underlying shared generic code
-
-        if (((pResult->exactContextNeedsRuntimeLookup && pTargetMD->IsInstantiatingStub() && (!allowInstParam || fResolvedConstraint)) || fForceUseRuntimeLookup))
+        // When the JIT can pass the instantiation argument, it can call the shared body directly.
+        // Otherwise a shared call through an instantiating stub needs a lookup for the exact entry.
+        bool canPassInstParam = allowInstParam && (!fResolvedConstraint || canPassConstrainedTypeArg);
+        bool needsStubLookup =
+            !canPassInstParam && pResult->exactContextNeedsRuntimeLookup && pTargetMD->IsInstantiatingStub();
+        if (fForceUseRuntimeLookup || needsStubLookup)
         {
             pResult->kind = CORINFO_CALL_CODE_POINTER;
 
@@ -5540,6 +5543,55 @@ void CEEInfo::getCallInfo(
             pResult->callsiteCalloutHelper.args[2].classHandle = (CORINFO_CLASS_HANDLE)constrainedType.AsMethodTable();
             pResult->callsiteCalloutHelper.args[2].argType = CORINFO_HELPER_ARG_TYPE_Class;
         }
+    }
+
+    pResult->instParamLookup = {};
+    if (pResult->sig.hasTypeArg() && pResult->exactContextNeedsRuntimeLookup)
+    {
+        pResult->instParamLookup = DeferredCallLookup(DeferredCallLookupKind::InstantiationArgument, pResult->contextHandle);
+    }
+    else if (pResult->sig.hasTypeArg())
+    {
+        pResult->instParamLookup.constLookup.accessType = IAT_VALUE;
+        pResult->instParamLookup.constLookup.handle =
+            (CORINFO_GENERIC_HANDLE)((SIZE_T)pResult->contextHandle & ~CORINFO_CONTEXTFLAGS_MASK);
+    }
+
+    EE_TO_JIT_TRANSITION();
+}
+
+void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                CORINFO_METHOD_HANDLE callerHandle,
+                                CORINFO_LOOKUP* pLookup)
+{
+    STANDARD_VM_CONTRACT;
+
+    JIT_TO_EE_TRANSITION();
+
+    _ASSERTE(pLookup->lookupKind.needsRuntimeLookup && pLookup->lookupKind.runtimeLookupKind == CORINFO_LOOKUP_DEFERRED);
+    CORINFO_DEFERRED_LOOKUP request = pLookup->deferredLookup;
+    switch (static_cast<DeferredCallLookupKind>(request.kind))
+    {
+    case DeferredCallLookupKind::InstantiationArgument:
+    {
+        SIZE_T context = (SIZE_T)request.data;
+        bool embedParent = (context & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_CLASS;
+        CORINFO_RESOLVED_TOKEN* lookupToken = pResolvedToken;
+        if (embedParent && pConstrainedResolvedToken != nullptr &&
+            (CORINFO_CLASS_HANDLE)(context & ~CORINFO_CONTEXTFLAGS_MASK) == pConstrainedResolvedToken->hClass)
+        {
+            lookupToken = pConstrainedResolvedToken;
+            embedParent = false;
+        }
+        CORINFO_GENERICHANDLE_RESULT embedInfo;
+        embedGenericHandleInternal(lookupToken, embedParent, callerHandle, &embedInfo);
+        *pLookup = embedInfo.lookup;
+        break;
+    }
+
+    default:
+        COMPlusThrowHR(E_UNEXPECTED);
     }
 
     EE_TO_JIT_TRANSITION();

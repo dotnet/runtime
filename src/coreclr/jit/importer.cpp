@@ -1302,8 +1302,28 @@ GenTree* Compiler::impTokenToHandle(CORINFO_RESOLVED_TOKEN* pResolvedToken,
     return result;
 }
 
+//------------------------------------------------------------------------
+// impCallLookupToTree: Prepare a call lookup on demand and materialize it.
+//
+GenTree* Compiler::impCallLookupToTree(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                       CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                       CORINFO_LOOKUP*         lookup,
+                                       GenTreeFlags            handleFlags,
+                                       void*                   compileTimeHandle)
+{
+    if (lookup->lookupKind.needsRuntimeLookup && (lookup->lookupKind.runtimeLookupKind == CORINFO_LOOKUP_DEFERRED))
+    {
+        info.compCompHnd->prepareCallLookup(pResolvedToken, pConstrainedResolvedToken, info.compMethodHnd, lookup);
+    }
+    return impLookupToTree(lookup, handleFlags, compileTimeHandle);
+}
+
 GenTree* Compiler::impLookupToTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleFlags, void* compileTimeHandle)
 {
+    // A runtime lookup must be prepared before materialization.
+    assert(!pLookup->lookupKind.needsRuntimeLookup ||
+           (pLookup->lookupKind.runtimeLookupKind != CORINFO_LOOKUP_DEFERRED));
+
     if (!pLookup->lookupKind.needsRuntimeLookup)
     {
         // No runtime lookup is required.
