@@ -2689,14 +2689,19 @@ void CEEInfo::getLocationOfThisType(CORINFO_METHOD_HANDLE context, CORINFO_LOOKU
 CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
                                         CORINFO_METHOD_HANDLE methHnd,
                                         CORINFO_CLASS_HANDLE clsHnd,
+                                        CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+                                        CORINFO_RESOLVED_TOKEN* pConstrainedToken,
                                         CORINFO_METHOD_HANDLE targetMethodHnd,
-                                        DelegateCtorArgs *pCtorData)
+                                        DelegateCtorArgs *pCtorData,
+                                        CORINFO_LOOKUP* pTargetLookup)
 {
     STANDARD_VM_CONTRACT;
 
     CORINFO_METHOD_HANDLE result = NULL;
 
     JIT_TO_EE_TRANSITION();
+
+    memset(pTargetLookup, 0, sizeof(*pTargetLookup));
 
     MethodDesc *pCurrentCtor = (MethodDesc*)methHnd;
     if (!pCurrentCtor->IsFCall())
@@ -2708,7 +2713,34 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
         MethodDesc *pTargetMethod = (MethodDesc*)targetMethodHnd;
         TypeHandle delegateType = (TypeHandle)clsHnd;
 
-        MethodDesc *pDelegateCtor = COMDelegate::GetDelegateCtor(delegateType, pTargetMethod, pCtorData);
+        // In shared generic code, the data with which the delegate is bound to its exact target can be
+        // looked up in the caller's generic dictionary. The lookup's template method is the one named by
+        // the ldftn token: for a constrained static virtual, the dictionary resolves it again for the exact
+        // constraint type.
+        MethodDesc* pCallerMD = (MethodDesc*)pCtorData->pMethod;
+        bool canUseLookup = pTargetMethodToken != NULL && pCallerMD != NULL &&
+            pCallerMD->IsSharedByGenericInstantiations() &&
+            !IsDynamicScope(pTargetMethodToken->tokenScope) &&
+            (pConstrainedToken == NULL || !IsDynamicScope(pConstrainedToken->tokenScope));
+
+        // A static virtual method referenced through a shared constraint type is resolved for the exact
+        // constraint type at run time; its implementation may be on a collectible type.
+        bool targetDependsOnInstantiation = pConstrainedToken != NULL &&
+            TypeHandle(pConstrainedToken->hClass).IsCanonicalSubtype();
+
+        bool useLookup = false;
+        MethodDesc *pDelegateCtor = COMDelegate::GetDelegateCtor(delegateType, pTargetMethod, pCtorData, canUseLookup, &useLookup,
+            targetDependsOnInstantiation);
+        if (pDelegateCtor != NULL && useLookup)
+        {
+            ComputeRuntimeLookupForSharedGenericToken(DelegateCtorSlot,
+                                                      pTargetMethodToken,
+                                                      pConstrainedToken,
+                                                      (MethodDesc*)pTargetMethodToken->hMethod,
+                                                      pCallerMD,
+                                                      pTargetLookup);
+        }
+
         if (!pDelegateCtor)
             pDelegateCtor = pCurrentCtor;
         result = (CORINFO_METHOD_HANDLE)pDelegateCtor;
@@ -3218,17 +3250,26 @@ NoSpecialCase:
         }
         break;
 
+    case DelegateCtorSlot:
+        // Encode whether a constraint type follows
+        sigBuilder.AppendData(pConstrainedResolvedToken != NULL ? 1 : 0);
+        FALLTHROUGH;
+
     case ConstrainedMethodEntrySlot:
         // Encode constrained type token
-        if (pConstrainedResolvedToken->pTypeSpec != NULL)
+        _ASSERTE((entryKind != ConstrainedMethodEntrySlot) || (pConstrainedResolvedToken != NULL));
+        if (pConstrainedResolvedToken != NULL)
         {
-            SigPointer sigptr(pConstrainedResolvedToken->pTypeSpec, pConstrainedResolvedToken->cbTypeSpec);
-            sigptr.ConvertToInternalExactlyOne(pModule, NULL, &sigBuilder);
-        }
-        else
-        {
-            sigBuilder.AppendElementType(ELEMENT_TYPE_INTERNAL);
-            sigBuilder.AppendPointer(pConstrainedResolvedToken->hClass);
+            if (pConstrainedResolvedToken->pTypeSpec != NULL)
+            {
+                SigPointer sigptr(pConstrainedResolvedToken->pTypeSpec, pConstrainedResolvedToken->cbTypeSpec);
+                sigptr.ConvertToInternalExactlyOne(pModule, NULL, &sigBuilder);
+            }
+            else
+            {
+                sigBuilder.AppendElementType(ELEMENT_TYPE_INTERNAL);
+                sigBuilder.AppendPointer(pConstrainedResolvedToken->hClass);
+            }
         }
         FALLTHROUGH;
 
@@ -3262,7 +3303,9 @@ NoSpecialCase:
                 methodFlags |= ENCODE_METHOD_SIG_UnboxingStub;
             // Always create instantiating stub for method entry points even if the template does not ask for it. It saves caller
             // from creating throw-away instantiating stub.
-            if (pTemplateMD->IsInstantiatingStub() || (entryKind == MethodEntrySlot))
+            // The same applies to the exact target of a delegate, unless it is resolved through a constraint.
+            if (pTemplateMD->IsInstantiatingStub() || (entryKind == MethodEntrySlot) ||
+                ((entryKind == DelegateCtorSlot) && (pConstrainedResolvedToken == NULL)))
                 methodFlags |= ENCODE_METHOD_SIG_InstantiatingStub;
             if (fMethodNeedsInstantiation)
                 methodFlags |= ENCODE_METHOD_SIG_MethodInstantiation;

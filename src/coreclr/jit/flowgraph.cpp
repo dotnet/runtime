@@ -1213,7 +1213,39 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
         ctorData.pArg4   = nullptr;
         ctorData.pArg5   = nullptr;
 
-        alternateCtor = info.compCompHnd->GetDelegateCtor(methHnd, clsHnd, targetMethodHnd, &ctorData);
+        // The EE may need the target as named by the ldftn token, rather than the possibly more
+        // precise targetMethodHnd, to look up the delegate's exact target at run time.
+        CORINFO_RESOLVED_TOKEN  targetToken;
+        CORINFO_RESOLVED_TOKEN* pTargetToken      = nullptr;
+        CORINFO_RESOLVED_TOKEN* pConstrainedToken = nullptr;
+        if (ldftnToken != nullptr)
+        {
+            targetToken         = ldftnToken->m_token;
+            targetToken.hMethod = ldftnToken->m_tokenMethod;
+            pTargetToken        = &targetToken;
+            if (ldftnToken->m_tokenConstraint != 0)
+            {
+                pConstrainedToken = &ldftnToken->m_constrainedToken;
+            }
+        }
+
+        CORINFO_LOOKUP targetLookup;
+        alternateCtor = info.compCompHnd->GetDelegateCtor(methHnd, clsHnd, pTargetToken, pConstrainedToken,
+                                                          targetMethodHnd, &ctorData, &targetLookup);
+
+        GenTree* targetCell = nullptr;
+        if ((alternateCtor != methHnd) && targetLookup.lookupKind.needsRuntimeLookup)
+        {
+            targetCell = impLookupToTree(&targetLookup, GTF_ICON_CONST_PTR, targetMethodHnd);
+            if (targetCell == nullptr)
+            {
+                // Runtime does not support inlining of all shapes of runtime lookups
+                assert(compIsForInlining());
+                JITDUMP("not optimized, generic inlining restriction\n");
+                return call;
+            }
+        }
+
         if (alternateCtor != methHnd)
         {
             JITDUMP("optimized\n");
@@ -1250,6 +1282,31 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
             {
                 GenTree* arg5 = gtNewIconHandleNode(size_t(ctorData.pArg5), GTF_ICON_FTN_ADDR);
                 lastArg       = call->gtArgs.InsertAfter(this, lastArg, NewCallArg::Primitive(arg5));
+            }
+
+            if (targetCell != nullptr)
+            {
+                // The cell starts with the target method pointer that a direct ldftn produces. In that case,
+                // load the target method pointer from the cell rather than computing it with another
+                // runtime lookup.
+                if (ldftnToken->m_token.tokenType != CORINFO_TOKENKIND_Ldvirtftn)
+                {
+                    GenTree* cellCopy;
+                    targetCell = impCloneExpr(targetCell, &cellCopy, CHECK_SPILL_ALL,
+                                              nullptr DEBUGARG("delegate construction cell"));
+
+                    CallArg* targetArg = call->gtArgs.GetArgByIndex(2);
+                    GenTree* methodPtr =
+                        gtNewIndir(TYP_I_IMPL, cellCopy, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
+                    methodPtr = gtWrapWithSideEffects(methodPtr, targetArg->GetNode(), GTF_SIDE_EFFECT);
+                    targetArg->SetEarlyNode(methodPtr);
+                    call->gtFlags |= methodPtr->gtFlags & GTF_ALL_EFFECT;
+                }
+
+                NewCallArg arg = NewCallArg::Primitive(targetCell);
+                lastArg        = (lastArg == nullptr) ? call->gtArgs.PushBack(this, arg)
+                                                      : call->gtArgs.InsertAfter(this, lastArg, arg);
+                call->gtFlags |= targetCell->gtFlags & GTF_ALL_EFFECT;
             }
         }
         else

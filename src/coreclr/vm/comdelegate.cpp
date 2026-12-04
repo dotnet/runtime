@@ -2512,7 +2512,22 @@ bool COMDelegate::IsMethodDescCompatible(TypeHandle   thFirstArg,
     return true;
 }
 
-MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pTargetMethod, DelegateCtorArgs *pCtorData)
+DelegateConstructionCell* COMDelegate::GetDelegateConstructionCell(PCODE methodPtr, MethodDesc* pTargetMethod,
+    LoaderAllocator* pFallbackLoaderAllocator, LoaderAllocator* pCellLoaderAllocator)
+{
+    STANDARD_VM_CONTRACT;
+
+    LoaderAllocator* pTargetLoaderAllocator = (pTargetMethod != NULL) ? pTargetMethod->GetLoaderAllocator() : pFallbackLoaderAllocator;
+
+    DelegateConstructionCell* pCell = (DelegateConstructionCell*)(void*)pCellLoaderAllocator->GetHighFrequencyHeap()->AllocMem(
+        S_SIZE_T(sizeof(DelegateConstructionCell)));
+    pCell->methodPtr = methodPtr;
+    pCell->loaderAllocatorHandle = pTargetLoaderAllocator->IsCollectible() ? pTargetLoaderAllocator->GetLoaderAllocatorObjectHandle() : NULL;
+    return pCell;
+}
+
+MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pTargetMethod, DelegateCtorArgs *pCtorData,
+    bool canUseLookup, bool* pUseLookup, bool targetDependsOnInstantiation)
 {
     CONTRACTL
     {
@@ -2525,6 +2540,9 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     MethodDesc *pRealCtor = NULL;
 
     MethodTable *pDelMT = delegateType.AsMethodTable();
+
+    if (pUseLookup != NULL)
+        *pUseLookup = false;
 
     MethodDesc *pDelegateInvoke = COMDelegate::FindDelegateInvokeMethod(pDelMT);
 
@@ -2549,7 +2567,7 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         // report that it is. Hence, this collection of checks that will detect if the methoddesc
         // being used is a normal method desc to shared code, or if it is a wrapped methoddesc
         // corresponding to the actually uncallable instantiation over __Canon.
-        if (pTargetMethod->GetMethodTable()->IsSharedByGenericInstantiations())
+        if (targetDependsOnInstantiation || pTargetMethod->GetMethodTable()->IsSharedByGenericInstantiations())
         {
             fMaybeCollectibleAndStatic = TRUE;
         }
@@ -2571,9 +2589,10 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         }
     }
 
-    // If this might be collectible and is static, then we will go down the slow path. Implementing
-    // yet another fast path would require a methoddesc parameter, but hopefully isn't necessary.
-    if (fMaybeCollectibleAndStatic)
+    // If this might be collectible and is static, the delegate's _helperObject depends on the exact
+    // instantiation. The caller can supply it, together with the exact target, through a runtime
+    // lookup of a DelegateConstructionCell. Otherwise, go down the slow path.
+    if (fMaybeCollectibleAndStatic && !canUseLookup)
         return NULL;
 
     if (!isStatic)
@@ -2611,9 +2630,9 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     // Delegate invoke arg count == 1 + target method arg count - 1, 4, 5
     //
     // 1        - CtorClosed (or CtorRTClosed for value-type instance targets needing runtime lookup)
-    // 2, 6     - CtorOpen
+    // 2, 6     - CtorOpen (CtorOpenIndirect for static targets in shared generic code)
     // 3        - CtorVirtualDispatch
-    // 4        - CtorClosedStatic
+    // 4        - CtorClosedStatic (CtorClosedStaticIndirect for targets in shared generic code)
     // 5        - Retbuf static closed form (not differentiated on this fast path; see TODO below)
     // 7, 8     - Not handled here
     // Collectible delegates use the corresponding CtorCollectible* variants.
@@ -2625,6 +2644,9 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     // One is to simply use the slow path. We use this for unusual constructs. It is rather slow.
     //
     // Another is to pass a gchandle to the delegate ctor. This is fastest, but only works if we can predict the gc handle at this time.
+    //
+    // In shared generic code, the gchandle for the exact instantiation is passed in a DelegateConstructionCell, together with the
+    // exact target, obtained from a generic dictionary lookup.
     //
     // If you modify this logic, please update cDAC IObject.GetDelegateInfo.
 
@@ -2694,6 +2716,28 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
                 }
             }
         }
+    }
+
+    if (fMaybeCollectibleAndStatic)
+    {
+        // The looked up cell supplies the exact target and the loader allocator to keep alive, which
+        // may be collectible even if pTargetMethod's isn't.
+        _ASSERTE(isStatic);
+        if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED_STATIC) ||
+            pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_COLLECTIBLE_CLOSED_STATIC))
+        {
+            pCtorData->pArg3 = NULL;
+            pRealCtor = CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED_STATIC_INDIRECT);
+        }
+        else
+        {
+            _ASSERTE(pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_OPEN) ||
+                     pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_COLLECTIBLE_OPEN));
+            pCtorData->pArg4 = NULL;
+            pRealCtor = CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_OPEN_INDIRECT);
+        }
+
+        *pUseLookup = true;
     }
 
     return pRealCtor;
