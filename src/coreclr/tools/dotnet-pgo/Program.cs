@@ -231,10 +231,18 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         if (filled == 0)
                             continue;
 
-                        Array trimmed = Array.CreateInstance(table.GetType().GetElementType(), filled);
-                        Array.Copy(table, trimmed, filled);
-                        element.DataObject = trimmed;
                         element.Count = filled;
+                        if (element.DataHeldInDataLong)
+                        {
+                            element.DataLong = table is int[] intTable ? intTable[0] : ((long[])table)[0];
+                            element.DataObject = null;
+                        }
+                        else
+                        {
+                            Array trimmed = Array.CreateInstance(table.GetType().GetElementType(), filled);
+                            Array.Copy(table, trimmed, filled);
+                            element.DataObject = trimmed;
+                        }
                     }
                 }
 

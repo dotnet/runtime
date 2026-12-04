@@ -516,14 +516,13 @@ namespace Internal.Pgo
                 {
                     return x.ILOffset.CompareTo(y.ILOffset);
                 }
-                PgoInstrumentationKind xdescr = x.InstrumentationKind & PgoInstrumentationKind.DescriptorMask;
-                PgoInstrumentationKind ydescr = y.InstrumentationKind & PgoInstrumentationKind.DescriptorMask;
-                if (xdescr != ydescr)
+                int xKind = GetKindKey(x);
+                int yKind = GetKindKey(y);
+                if (xKind != yKind)
                 {
-                    return xdescr.CompareTo(ydescr);
+                    return xKind.CompareTo(yKind);
                 }
-                // We usually merge the Other field, except for edges, where we take care only to merge
-                // edges with equal ILOffset _and_ equal Other fields.
+                // Edges at the same IL offset are distinct if they have different targets.
                 if ((x.InstrumentationKind == PgoInstrumentationKind.EdgeIntCount || x.InstrumentationKind == PgoInstrumentationKind.EdgeLongCount)
                     && x.Other != y.Other)
                 {
@@ -535,14 +534,27 @@ namespace Internal.Pgo
 
             public bool Equals(PgoSchemaElem x, PgoSchemaElem y)
                 => Compare(x, y) == 0;
-            int IEqualityComparer<PgoSchemaElem>.GetHashCode(PgoSchemaElem obj) => obj.ILOffset ^ ((int)(obj.InstrumentationKind & PgoInstrumentationKind.DescriptorMask) << 20);
+            int IEqualityComparer<PgoSchemaElem>.GetHashCode(PgoSchemaElem obj) => obj.ILOffset ^ (GetKindKey(obj) << 20);
+
+            private static int GetKindKey(PgoSchemaElem element)
+            {
+                const int HistogramBase = (int)(PgoInstrumentationKind.HandleHistogramIntCount & PgoInstrumentationKind.DescriptorMask);
+                // Keep each handle histogram table immediately after its own count.
+                return element.InstrumentationKind switch
+                {
+                    PgoInstrumentationKind.HandleHistogramIntCount or PgoInstrumentationKind.HandleHistogramLongCount
+                        => ((ClassProfileFlags)element.Other & ClassProfileFlags.IsClass) != 0 ? HistogramBase : HistogramBase + 2,
+                    PgoInstrumentationKind.HandleHistogramTypes => HistogramBase + 1,
+                    PgoInstrumentationKind.HandleHistogramMethods => HistogramBase + 3,
+                    _ => (int)(element.InstrumentationKind & PgoInstrumentationKind.DescriptorMask),
+                };
+            }
         }
 
         public static PgoSchemaElem[] Merge<TType, TMethod>(ReadOnlySpan<PgoSchemaElem[]> schemasToMerge)
         {
             {
-                // The merging algorithm will sort the schema data by iloffset, then by InstrumentationKind
-                // From there each individual instrumentation kind shall have a specific merging rule
+                // Sort by IL offset, preserving histogram count/table pairs and using each kind's merging rule.
                 Dictionary<PgoSchemaElem, PgoSchemaElem> dataMerger = new Dictionary<PgoSchemaElem, PgoSchemaElem>(PgoSchemaMergeComparer.Singleton);
 
                 foreach (PgoSchemaElem[] schemaSet in schemasToMerge)
@@ -630,8 +642,11 @@ namespace Internal.Pgo
                         case PgoInstrumentationKind.ValueHistogram:
                             {
                                 mergedElem.Count = existingSchemaItem.Count + schema.Count;
-                                mergedElem.DataObject = (int[])[.. (int[])existingSchemaItem.DataObject, .. (int[])schema.DataObject];
+                                mergedElem.DataObject = (int[])[.. GetValues(existingSchemaItem), .. GetValues(schema)];
                                 break;
+
+                                static int[] GetValues(PgoSchemaElem element)
+                                    => element.DataHeldInDataLong ? [(int)element.DataLong] : (int[])element.DataObject;
                             }
 
                         case PgoInstrumentationKind.HandleHistogramMethods:
