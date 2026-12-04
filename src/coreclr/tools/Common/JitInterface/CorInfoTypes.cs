@@ -252,6 +252,13 @@ namespace Internal.JitInterface
         public CORINFO_CONST_LOOKUP helperEntryPoint;
     }
 
+    // EE-private request passed back to prepareCallLookup.
+    public unsafe struct CORINFO_DEFERRED_LOOKUP
+    {
+        public int kind;
+        public void* data;
+    }
+
     // Result of calling embedGenericHandle
     public unsafe struct CORINFO_LOOKUP
     {
@@ -259,6 +266,16 @@ namespace Internal.JitInterface
 
         // If kind.needsRuntimeLookup then this indicates how to do the lookup
         public CORINFO_RUNTIME_LOOKUP runtimeLookup;
+
+        public ref CORINFO_DEFERRED_LOOKUP deferredLookup
+        {
+            get
+            {
+                Debug.Assert(sizeof(CORINFO_RUNTIME_LOOKUP) >= sizeof(CORINFO_DEFERRED_LOOKUP));
+                fixed (CORINFO_RUNTIME_LOOKUP* p = &runtimeLookup)
+                    return ref *(CORINFO_DEFERRED_LOOKUP*)p;
+            }
+        }
 
         // If the handle is obtained at compile-time, then this handle is the "exact" handle (class, method, or field)
         // Otherwise, it's a representative...  If accessType is
@@ -1161,8 +1178,9 @@ namespace Internal.JitInterface
         // If kind.CORINFO_CALL_CODE_POINTER then entryPointLookup will be set.
         public CORINFO_LOOKUP codePointerOrStubLookup;
 
-        // Used by Ready-to-Run
-        public CORINFO_CONST_LOOKUP instParamLookup;
+        // getCallInfo returns an EE-private deferredLookup for runtime instantiation arguments.
+        // Otherwise constLookup is ready to use.
+        public CORINFO_LOOKUP instParamLookup;
     }
 
     public enum CORINFO_DEVIRTUALIZATION_DETAIL
