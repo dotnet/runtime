@@ -961,10 +961,6 @@ void StubManager::DbgGetLog(SString * pStringOut)
 
 #endif // _DEBUG
 
-#ifdef DACCESS_COMPILE
-extern "C" void STDCALL ThePreStubPatchLabel(void);
-#endif // DACCESS_COMPILE
-
 //-----------------------------------------------------------
 //-----------------------------------------------------------
 BOOL ThePreStubManager::DoTraceStub(PCODE stubStartAddress, TraceDestination *trace)
@@ -984,15 +980,12 @@ BOOL ThePreStubManager::DoTraceStub(PCODE stubStartAddress, TraceDestination *tr
     // We cannot tell where the stub will end up
     // until after the prestub worker has been run.
     //
-#if defined(DACCESS_COMPILE) && defined(TARGET_ARM64) && defined(TARGET_APPLE)
-    LOG((LF_CORDB, LL_INFO10000, "TPSM::DoTraceStub: DAC cannot follow the prestub on Apple arm64\n"));
+#ifdef DACCESS_COMPILE
     return FALSE;
-#elif defined(DACCESS_COMPILE)
-    trace->InitForFramePush(GetEEFuncEntryPoint(ThePreStubPatchLabel));
 #else
     trace->InitForTracepoint(DEBUGGER_TRACEPOINT_PRE_STUB);
-#endif // DACCESS_COMPILE
     return TRUE;
+#endif // DACCESS_COMPILE
 }
 
 //-----------------------------------------------------------

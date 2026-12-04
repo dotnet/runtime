@@ -52,10 +52,6 @@
 
 #ifndef DACCESS_COMPILE
 
-#if !defined(TARGET_ARM64) || !defined(TARGET_APPLE)
-EXTERN_C void STDCALL ThePreStubPatch();
-#endif // !TARGET_ARM64 || !TARGET_APPLE
-
 #ifndef FEATURE_PORTABLE_ENTRYPOINTS
 const TADDR g_cdacThePreStub = GetEEFuncEntryPoint(ThePreStub);
 #endif
@@ -1935,10 +1931,6 @@ static PCODE PreStubWorker_Preemptive(
         HardwareExceptionHolder;
 
         // Give debugger opportunity to stop here
-#if !defined(TARGET_ARM64) || !defined(TARGET_APPLE)
-        // DAC FollowStub uses this stopping point without subscribing to callbacks.
-        ThePreStubPatch();
-#endif // !TARGET_ARM64 || !TARGET_APPLE
 #ifdef DEBUGGING_SUPPORTED
         if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
         {
@@ -2066,10 +2058,6 @@ extern "C" PCODE STDCALL PreStubWorker(TransitionBlock* pTransitionBlock, Method
             HardwareExceptionHolder;
 
             // Give debugger opportunity to stop here
-#if !defined(TARGET_ARM64) || !defined(TARGET_APPLE)
-            // DAC FollowStub uses this stopping point without subscribing to callbacks.
-            ThePreStubPatch();
-#endif // !TARGET_ARM64 || !TARGET_APPLE
 #ifdef DEBUGGING_SUPPORTED
             if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
             {

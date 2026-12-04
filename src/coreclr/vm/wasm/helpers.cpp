@@ -664,11 +664,6 @@ extern "C" void RhpVTableOffsetDispatchAVLocation()
     PORTABILITY_ASSERT("RhpVTableOffsetDispatchAVLocation is not implemented on wasm");
 }
 
-extern "C" void STDCALL ThePreStubPatchLabel(void)
-{
-    PORTABILITY_ASSERT("ThePreStubPatchLabel is not implemented on wasm");
-}
-
 LONG CLRNoCatchHandler(EXCEPTION_POINTERS* pExceptionInfo, PVOID pv)
 {
     PORTABILITY_ASSERT("CLRNoCatchHandler is not implemented on wasm");
