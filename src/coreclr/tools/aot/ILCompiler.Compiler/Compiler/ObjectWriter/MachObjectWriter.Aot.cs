@@ -271,7 +271,7 @@ namespace ILCompiler.ObjectWriter
                     if (registerOffset[i + 1] != nextOffset - 8)
                         return UNWIND_ARM64_MODE_DWARF;
                     nextOffset -= 16;
-                    unwindCode |= UNWIND_ARM64_FRAME_D8_D9_PAIR << (i >> 1);
+                    unwindCode |= UNWIND_ARM64_FRAME_D8_D9_PAIR << ((i - REG_IDX_D8) >> 1);
                 }
             }
 
