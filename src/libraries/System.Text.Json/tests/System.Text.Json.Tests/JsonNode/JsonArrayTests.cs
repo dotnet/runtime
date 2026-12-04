@@ -268,6 +268,50 @@ namespace System.Text.Json.Nodes.Tests
         }
 
         [Fact]
+        public static void SetItem_SameNode_PreservesParent()
+        {
+            JsonNode child = new JsonObject();
+            var array = new JsonArray(child, null);
+
+            array[0] = child;
+
+            Assert.Same(child, array[0]);
+            Assert.Same(array, child.Parent);
+            Assert.Throws<InvalidOperationException>(() => array[1] = child);
+            Assert.Null(array[1]);
+        }
+
+        [Fact]
+        public static void SetItem_NullOverNull_InvalidatesEnumerator()
+        {
+            JsonArray array = [null, 1];
+            using IEnumerator<JsonNode?> enumerator = array.GetEnumerator();
+            Assert.True(enumerator.MoveNext());
+            Assert.Null(enumerator.Current);
+
+            array[0] = null;
+
+            Assert.Throws<InvalidOperationException>(() => enumerator.MoveNext());
+        }
+
+        [Theory]
+        [InlineData(-1)]
+        [InlineData(2)]
+        public static void InvalidIndex_DoesNotAttachNode(int index)
+        {
+            var array = new JsonArray(1);
+            JsonNode child = new JsonObject();
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => array.Insert(index, child));
+            Assert.Null(child.Parent);
+            Assert.Throws<ArgumentOutOfRangeException>(() => array[index] = child);
+            Assert.Null(child.Parent);
+
+            array.Insert(array.Count, child);
+            Assert.Same(array, child.Parent);
+        }
+
+        [Fact]
         public static void ReAddRemovedNode()
         {
             var jValue = JsonValue.Create(1);

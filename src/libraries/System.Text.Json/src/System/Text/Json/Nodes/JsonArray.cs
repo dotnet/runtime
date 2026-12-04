@@ -226,9 +226,16 @@ namespace System.Text.Json.Nodes
 
         private protected override void SetItem(int index, JsonNode? value)
         {
+            List<JsonNode?> list = List;
+            JsonNode? existing = list[index];
+            if (value is not null && ReferenceEquals(existing, value))
+            {
+                return;
+            }
+
             value?.AssignParent(this);
-            DetachParent(List[index]);
-            List[index] = value;
+            DetachParent(existing);
+            list[index] = value;
         }
 
         internal override unsafe void GetPath(ref ValueStringBuilder path, JsonNode? child)
