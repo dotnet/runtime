@@ -1,11 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 //
-// File: amsi.cpp
+// File: windowsloadchecks.cpp
 //
 
 #include "common.h"
-#include "amsi.h"
+#include "windowsloadchecks.h"
 
 namespace
 {
@@ -13,6 +13,7 @@ namespace
     DECLARE_HANDLE(HAMSICONTEXT);
     DECLARE_HANDLE(HAMSISESSION);
 
+    // https://learn.microsoft.com/windows/win32/api/amsi/ne-amsi-amsi_result
     enum AMSI_RESULT
     {
         AMSI_RESULT_CLEAN                   = 0,
@@ -33,6 +34,7 @@ namespace
             && result <= AMSI_RESULT_BLOCKED_BY_ADMIN_END;
     }
 
+    // https://learn.microsoft.com/windows/win32/api/amsi/nf-amsi-amsiscanbuffer
     using PAMSI_AMSISCANBUFFER_API = HRESULT(WINAPI *)(
         _In_ HAMSICONTEXT amsiContext,
         _In_ PVOID buffer,
@@ -49,7 +51,7 @@ namespace
     HAMSICONTEXT s_amsiContext;
     CRITSEC_COOKIE s_csAmsi;
 
-    bool InitializeLock()
+    bool InitializeAmsiLock()
     {
         if (s_csAmsi != nullptr)
             return true;
@@ -70,11 +72,11 @@ namespace
 // This should only run on in memory loads, Assembly.Load(byte[]) for example.
 // Loads from disk are already instrumented by Defender, so calling AmsiScanBuffer
 // wouldn't do anything.
-bool Amsi::IsBlockedByAmsiScan(PVOID flatImageBytes, COUNT_T size)
+static bool IsBlockedByAmsiScan(const BYTE* buffer, COUNT_T size)
 {
     STANDARD_VM_CONTRACT;
 
-    if (!InitializeLock())
+    if (!InitializeAmsiLock())
         return false;
 
     // Lazily initialize AMSI because it is very expensive
@@ -111,9 +113,24 @@ bool Amsi::IsBlockedByAmsiScan(PVOID flatImageBytes, COUNT_T size)
         return false;
 
     DWORD result;
-    HRESULT hr = AmsiScanBuffer(s_amsiContext, flatImageBytes, size, nullptr, nullptr, &result);
+    HRESULT hr = AmsiScanBuffer(s_amsiContext, const_cast<BYTE*>(buffer), size, nullptr, nullptr, &result);
     if (hr == S_OK && (AmsiResultIsMalware(result) || AmsiResultIsBlockedByAdmin(result)))
         return true;
 
     return false;
+}
+
+// Throws BadImageFormatException with the reason for denial if loading is blocked.
+void WindowsLoadChecks::EnsureLoadAllowed(const BYTE* buffer, COUNT_T size)
+{
+    STANDARD_VM_CONTRACT;
+
+    // Antimalware Scan Interface (AMSI):
+    // https://learn.microsoft.com/windows/win32/amsi/antimalware-scan-interface-portal
+    if (IsBlockedByAmsiScan(buffer, size))
+    {
+        SString virusHrString;
+        GetHRMsg(HRESULT_FROM_WIN32(ERROR_VIRUS_INFECTED), virusHrString);
+        ThrowHR(COR_E_BADIMAGEFORMAT, virusHrString);
+    }
 }
