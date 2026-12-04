@@ -3,6 +3,11 @@
     <BundleTestAppTargets>$(BundleTestAppTargets);BundleTestAndroidApp</BundleTestAppTargets>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(TestBuildMode)' == 'nativeaot'">
+    <TestNativeAOT Condition="'$(TestNativeAOT)' == ''">true</TestNativeAOT>
+    <UseNativeAOTRuntime Condition="'$(UseNativeAOTRuntime)' == ''">true</UseNativeAOTRuntime>
+  </PropertyGroup>
+
   <Import Project="$(MonoProjectRoot)\msbuild\android\build\AndroidBuild.props" />
   <Import Project="$(MonoProjectRoot)\msbuild\android\build\AndroidBuild.InTree.targets" />
 
@@ -13,11 +18,6 @@
 
   <PropertyGroup Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(IsFunctionalTest)' != 'true' and '$(TestBuildMode)' != 'nativeaot'">
     <DefineConstants>$(DefineConstants);SINGLE_FILE_TEST_RUNNER</DefineConstants>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(TestBuildMode)' == 'nativeaot'">
-    <TestNativeAOT Condition="'$(TestNativeAOT)' == ''">true</TestNativeAOT>
-    <UseNativeAOTRuntime Condition="'$(UseNativeAOTRuntime)' == ''">true</UseNativeAOTRuntime>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TestNativeAOT)' == 'true'">
