@@ -172,7 +172,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                  IsKind(element, PgoInstrumentationKind.HandleHistogramIntCount) || IsKind(element, PgoInstrumentationKind.ValueHistogramIntCount)));
 
         // Combines the allocations reported for one method, for example ReadyToRun inlinee copies and interpreter code.
-        // Returns true with a null schema when no allocation observed execution, and false when the data is incompatible.
+        // A single allocation is kept as is, even with zero counts. With several allocations, only those that observed
+        // execution are merged, so the result is null when none did. Returns false when the data is incompatible.
         private static bool TryMergeInstrumentationData(List<PgoSchemaElem[]> profiles, out PgoSchemaElem[] merged)
         {
             merged = null;
