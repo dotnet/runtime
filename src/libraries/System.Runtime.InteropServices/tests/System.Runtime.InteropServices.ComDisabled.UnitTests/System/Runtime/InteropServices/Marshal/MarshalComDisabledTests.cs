@@ -12,70 +12,70 @@ namespace System.Runtime.InteropServices.Tests
         [Fact]
         public void GetTypeFromCLSID_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetTypeFromCLSID(Guid.Empty));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetTypeFromCLSID(Guid.Empty));
         }
 
         [Fact]
         public void CreateAggregatedObject_ThrowsNotSupportedException()
         {
             object value = new object();
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.CreateAggregatedObject(IntPtr.Zero, value));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.CreateAggregatedObject(IntPtr.Zero, value));
         }
 
         [Fact]
         public void CreateAggregatedObject_T_ThrowsNotSupportedException()
         {
             object value = new object();
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.CreateAggregatedObject<object>(IntPtr.Zero, value));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.CreateAggregatedObject<object>(IntPtr.Zero, value));
         }
 
 
         [Fact]
         public void ReleaseComObject_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.ReleaseComObject(new object()));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.ReleaseComObject(new object()));
         }
         
         [Fact]
         public void FinalReleaseComObject_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.FinalReleaseComObject(new object()));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.FinalReleaseComObject(new object()));
         }        
 
         [Fact]
         public void GetComObjectData_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetComObjectData("key", "value"));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetComObjectData("key", "value"));
         }        
 
         [Fact]
         public void SetComObjectData_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.SetComObjectData(new object(), "key", "value"));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.SetComObjectData(new object(), "key", "value"));
         }        
 
         [Fact]
         public void CreateWrapperOfType_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.CreateWrapperOfType(new object(), typeof(object)));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.CreateWrapperOfType(new object(), typeof(object)));
         }        
 
         [Fact]
         public void CreateWrapperOfType_T_TWrapper_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.CreateWrapperOfType<object, object>(new object()));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.CreateWrapperOfType<object, object>(new object()));
         }        
 
         [Fact]
         public void GetNativeVariantForObject_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetNativeVariantForObject(99, IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetNativeVariantForObject(99, IntPtr.Zero));
         }
 
         [Fact]
         public void GetNativeVariantForObject_T_ThrowsNotSupportedException()
         {
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetNativeVariantForObject<double>(99, IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetNativeVariantForObject<double>(99, IntPtr.Zero));
         }
 
         public struct NativeVariant{}
@@ -88,7 +88,7 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 Marshal.StructureToPtr(variant, ptr, fDeleteOld: false);
-                Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetObjectForNativeVariant(ptr));
+                Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectForNativeVariant(ptr));
             }
             finally
             {
@@ -107,7 +107,7 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 Marshal.StructureToPtr(variant, ptr, fDeleteOld: false);
-                Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetObjectForNativeVariant<NativeVariant_T>(ptr));
+                Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectForNativeVariant<NativeVariant_T>(ptr));
             }
             finally
             {
@@ -122,7 +122,7 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(2 * Marshal.SizeOf<NativeVariant>());
             try
             {
-                Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetObjectsForNativeVariants(ptr, 2));
+                Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectsForNativeVariants(ptr, 2));
             }
             finally
             {
@@ -136,7 +136,7 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(2 * Marshal.SizeOf<NativeVariant_T>());
             try
             {
-                Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetObjectsForNativeVariants<sbyte>(ptr, 2));
+                Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectsForNativeVariants<sbyte>(ptr, 2));
             }
             finally
             {
@@ -148,7 +148,7 @@ namespace System.Runtime.InteropServices.Tests
         public void BindToMoniker_ThrowsNotSupportedException()
         {            
 #pragma warning disable IL2026 // With COM disabled, this always throws so it's safe
-            Assert.ThrowsAny<NotSupportedException>(() => Marshal.BindToMoniker("test"));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.BindToMoniker("test"));
 #pragma warning restore IL2026
         }        
 

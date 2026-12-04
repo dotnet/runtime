@@ -204,14 +204,7 @@ namespace System.Runtime.InteropServices
 #pragma warning disable IDE0060
         internal static Type? GetTypeFromCLSID(Guid clsid, string? server, bool throwOnError)
         {
-#if TARGET_WINDOWS
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
-#else
-            if (throwOnError)
-                throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
-
-            return null;
-#endif
         }
 #pragma warning restore IDE0060
 

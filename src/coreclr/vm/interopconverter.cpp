@@ -112,7 +112,7 @@ IUnknown *GetComIPFromObjectRef(OBJECTREF *poref, MethodTable *pMT, BOOL bEnable
     }
 
     if (!g_pConfig->IsBuiltInCOMSupported())
-        COMPlusThrow(kNotSupportedException, W("NotSupported_COM"));
+        COMPlusThrow(kPlatformNotSupportedException, W("NotSupported_COM"));
 
     SyncBlock* pBlock = (*poref)->GetSyncBlock();
 
@@ -213,7 +213,7 @@ IUnknown *GetComIPFromObjectRef(OBJECTREF *poref, ComIpType ReqIpType, ComIpType
     }
 
     if (!g_pConfig->IsBuiltInCOMSupported())
-        COMPlusThrow(kNotSupportedException, W("NotSupported_COM"));
+        COMPlusThrow(kPlatformNotSupportedException, W("NotSupported_COM"));
 
     MethodTable *pMT = (*poref)->GetMethodTable();
 
@@ -402,7 +402,7 @@ void GetObjectRefFromComIP(OBJECTREF* pObjOut, IUnknown **ppUnk, MethodTable *pM
     }
 
     if (!g_pConfig->IsBuiltInCOMSupported())
-        COMPlusThrow(kNotSupportedException, W("NotSupported_COM"));
+        COMPlusThrow(kPlatformNotSupportedException, W("NotSupported_COM"));
 
     Thread * pThread = GetThread();
 
