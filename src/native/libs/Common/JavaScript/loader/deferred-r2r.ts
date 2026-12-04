@@ -15,7 +15,7 @@ import { dotnetBrowserHostExports, dotnetLogger } from "./cross-module";
 import { exit, isExited, runtimeState } from "./exit";
 import { createPromiseCompletionSource, delay } from "./promise-completion-source";
 import { loaderConfig } from "./config";
-import { loadBackgroundResource, nativeModulePromiseController, nativeWasmReadyTime, prepareBackgroundWebcilAsset, releaseBackgroundResource, wasmMemoryPromiseController } from "./assets";
+import { compileWebcilResponse, loadBackgroundResource, nativeModulePromiseController, nativeWasmReadyTime, prepareBackgroundWebcilAsset, releaseBackgroundResource, releaseDownloadSlot, wasmMemoryPromiseController } from "./assets";
 import { ENVIRONMENT_IS_WEB } from "./per-module";
 
 type DeferredR2RState = {
@@ -146,20 +146,24 @@ async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { 
 
         state.status = "downloading";
         state.downloadStartedTime = performance.now();
-        if (response) {
-            // Native-first: install before the VM initializes; the component modules attach it as they load.
-            await nativeModulePromiseController.promise;
-            await install(asset, response);
-            state.compiledTime = state.instantiatedTime;
-            cachedImageInstalled.resolve();
-            await activationGate.promise;
-        } else {
+        const cached = response !== undefined;
+        if (!response) {
             response = await loadBackgroundResource(asset, false);
             if (!response.ok) {
                 throw new Error(`Failed to load deferred ReadyToRun image '${asset.name}'. HTTP status: ${response.status} ${response.statusText}`);
             }
-            const module = await compile(response);
-            state.compiledTime = performance.now();
+        }
+        // Free the download slot before waiting for the VM.
+        const module = await compileWebcilResponse(response);
+        state.compiledTime = performance.now();
+        releaseDownloadSlot(asset);
+        if (cached) {
+            // Native-first: install before the VM initializes; the component modules attach it as they load.
+            await nativeModulePromiseController.promise;
+            await install(asset, module);
+            cachedImageInstalled.resolve();
+            await activationGate.promise;
+        } else {
             await activationGate.promise;
             // Leave the current startup task before installing code into the shared table.
             await delay(0);
@@ -176,21 +180,12 @@ async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { 
     updateHistory(true);
 }
 
-async function install(asset: AssetEntryInternal, input: Response | WebAssembly.Module): Promise<void> {
+async function install(asset: AssetEntryInternal, module: WebAssembly.Module): Promise<void> {
     if (isExited()) throw new Error("Runtime exited before deferred ReadyToRun instantiation.");
     state.status = "activating";
     const memory = await wasmMemoryPromiseController.promise;
-    await dotnetBrowserHostExports.instantiateWebcilModule(Promise.resolve(input), memory, asset.virtualPath!, asset.tableSize, asset.payloadSize);
+    await dotnetBrowserHostExports.instantiateWebcilModule(Promise.resolve(module), memory, asset.virtualPath!, asset.tableSize, asset.payloadSize);
     state.instantiatedTime = performance.now();
-}
-
-async function compile(response: Response): Promise<WebAssembly.Module> {
-    const contentType = response.headers?.get("Content-Type");
-    if (typeof WebAssembly.compileStreaming === "function" && typeof globalThis.Response === "function" &&
-        response instanceof globalThis.Response && contentType === "application/wasm") {
-        return WebAssembly.compileStreaming(response);
-    }
-    return WebAssembly.compile(await response.arrayBuffer());
 }
 
 // Returns the cached response, or undefined when the image is not in the HTTP cache.
