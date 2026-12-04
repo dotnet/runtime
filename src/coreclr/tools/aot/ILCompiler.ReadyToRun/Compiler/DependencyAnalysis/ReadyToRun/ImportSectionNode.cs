@@ -61,10 +61,27 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             if (!_materializedSignature)
             {
+                bool requireCoreLibOnly = false;
+                if (IsEager)
+                {
+                    foreach (var module in r2rFactory.CompilationModuleGroup.CompilationModuleSet)
+                    {
+                        if (module == r2rFactory.TypeSystemContext.SystemModule)
+                        {
+                            requireCoreLibOnly = true;
+                            break;
+                        }
+                    }
+                }
+
                 _signatureList.MergeSortAllowDuplicates(new SortableDependencyNode.ObjectNodeComparer(CompilerComparer.Instance));
 
                 foreach (Signature signature in _signatureList)
                 {
+                    if (requireCoreLibOnly)
+                    {
+                        signature.RequireCoreLibOnly = true;
+                    }
                     signature.GetData(r2rFactory, relocsOnly: false);
                 }
                 _materializedSignature = true;
