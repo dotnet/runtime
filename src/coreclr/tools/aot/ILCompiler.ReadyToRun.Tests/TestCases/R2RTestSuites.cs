@@ -1310,7 +1310,7 @@ public class R2RTestSuites
             Assert.True(importedTypes.Contains("ICheckComparer`1<ExternalLib+ExternalStruct>"), d);
             Assert.True(importedTypes.Contains("ICheckComparer`1<ExternalLib+ExternalType>"), d);
 
-            // Per-instantiation synthesized intrinsics (EqualityComparer<T>.Create / RuntimeHelpers.IsBitwiseEquatable<T>)
+            // Per-instantiation synthesized intrinsics (EqualityComparer<T>.Create / RuntimeHelpers.IsKnownBitwiseEquatable<T>)
             // inline only when T versions with the bubble or opt-cross-module set.
             if (inputBubble)
                 Assert.Contains(importedTypes, s => s.Contains("ObjectEqualityComparer`1<LocalStruct>", StringComparison.Ordinal));
