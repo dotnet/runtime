@@ -17,6 +17,7 @@ namespace System.Threading
         private readonly uint _millisecondsTimeout;
         private readonly int _signedMillisecondsTimeout;
         private bool _repeating;
+        private SafeWaitHandle.WaitCompletionPacket? _waitCompletionPacket;
 
         /// <summary>
         /// The callback to execute when the wait on <see cref="Handle"/> either times out or completes.
@@ -58,7 +59,36 @@ namespace System.Threading
             get => _repeating;
         }
 
-        public bool Unregister(WaitHandle waitObject) =>
+        partial void InitializePortableCore()
+        {
+            _waitCompletionPacket = Handle.GetWaitCompletionPacket();
+        }
+
+        internal void RegisterWaitPortableCore()
+        {
+            _waitCompletionPacket!.StartWait(this);
+        }
+
+        internal void OnWaitPacketReleasedPortable()
+        {
+            Volatile.Write(ref _waitCompletionPacket, null);
+        }
+
+        internal void UnregisterWaitPortableCore()
+        {
+            Volatile.Read(ref _waitCompletionPacket)?.CancelWait(this);
+            OnRemoveWait();
+            if (IsBlocking)
+            {
+                WaitForCallbacks();
+            }
+            else
+            {
+                WaitForRemoval();
+            }
+        }
+
+        public bool Unregister(WaitHandle? waitObject) =>
             ThreadPool.UseWindowsThreadPool ?
             UnregisterWindowsThreadPool(waitObject) :
             UnregisterPortableCore(waitObject);

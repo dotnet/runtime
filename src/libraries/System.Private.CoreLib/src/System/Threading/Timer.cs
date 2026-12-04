@@ -839,6 +839,15 @@ namespace System.Threading
             TimerSetup(callback, state, (uint)dueTime, (uint)period, flowExecutionContext);
         }
 
+        internal Timer(TimerCallback callback,
+                       object? state,
+                       uint dueTime,
+                       uint period,
+                       bool flowExecutionContext)
+        {
+            TimerSetup(callback, state, dueTime, period, flowExecutionContext);
+        }
+
         public Timer(TimerCallback callback,
                      object? state,
                      TimeSpan dueTime,
