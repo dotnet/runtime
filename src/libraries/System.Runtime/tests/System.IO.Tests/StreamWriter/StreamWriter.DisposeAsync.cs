@@ -63,6 +63,33 @@ namespace System.IO.Tests
         }
 
         [Fact]
+        public async Task DisposeAsync_AwaitsUnderlyingStreamDisposal()
+        {
+            var stream = new AsyncDisposeStream();
+            var writer = new StreamWriter(stream);
+            Task disposal = writer.DisposeAsync().AsTask();
+
+            try
+            {
+                Assert.False(disposal.IsCompleted);
+            }
+            finally
+            {
+                stream.Disposal.SetResult();
+                await disposal;
+            }
+
+            Assert.Throws<ObjectDisposedException>(() => writer.Write('a'));
+        }
+
+        private sealed class AsyncDisposeStream : MemoryStream
+        {
+            public TaskCompletionSource Disposal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public override ValueTask DisposeAsync() => new ValueTask(Disposal.Task);
+        }
+
+        [Fact]
         public async Task DisposeAsync_DerivedTypeForcesDisposeToBeUsedUnlessOverridden()
         {
             var ms = new MemoryStream();
