@@ -2285,7 +2285,7 @@ bool GenTreeCall::HasSideEffects(Compiler* compiler, bool ignoreExceptions, bool
     }
 
     // If we also care about exceptions then check if the helper can throw
-    if (!ignoreExceptions && !helperProperties.NoThrow(helper, compiler->IsNativeAot()))
+    if (!ignoreExceptions && !helperProperties.NoThrow(helper))
     {
         return true;
     }
@@ -2495,7 +2495,7 @@ CorInfoHelpFunc GenTreeCall::GetHelperNum() const
 // Return Value:
 //     A bit set of exceptions this call may throw.
 //
-ExceptionSetFlags GenTreeCall::CallExceptions(Compiler* comp) const
+ExceptionSetFlags GenTreeCall::CallExceptions() const
 {
     CorInfoHelpFunc helper = GetHelperNum();
     if (helper == CORINFO_HELP_UNDEF)
@@ -2503,7 +2503,7 @@ ExceptionSetFlags GenTreeCall::CallExceptions(Compiler* comp) const
         return ExceptionSetFlags::UnknownException;
     }
 
-    return Compiler::s_helperCallProperties.ThrownExceptions(helper, comp->IsNativeAot());
+    return Compiler::s_helperCallProperties.ThrownExceptions(helper);
 }
 
 //--------------------------------------------------------------------------
@@ -8924,7 +8924,7 @@ ExceptionSetFlags GenTree::OperExceptions(Compiler* comp)
             return ExceptionSetFlags::None;
 
         case GT_CALL:
-            return AsCall()->CallExceptions(comp);
+            return AsCall()->CallExceptions();
 
         case GT_LOCKADD:
         case GT_XAND:
@@ -10417,7 +10417,7 @@ GenTreeCall* Compiler::gtNewCallNode(gtCallTypes           callType,
     }
     node->gtReturnType = type;
 
-    if (node->CallExceptions(this) != ExceptionSetFlags::None)
+    if (node->CallExceptions() != ExceptionSetFlags::None)
     {
         node->gtFlags |= GTF_EXCEPT;
     }
