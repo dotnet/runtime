@@ -18,7 +18,7 @@ public static class Program
 {
 	public static bool IsSystemV =>
 		(RuntimeInformation.ProcessArchitecture == Architecture.X64) &&
-		!RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+		!OperatingSystem.IsWindows();
 	public static bool IsRiscV64 => RuntimeInformation.ProcessArchitecture is Architecture.RiscV64;
 	public static bool IsArm32 => RuntimeInformation.ProcessArchitecture is Architecture.Arm;
 	public static bool IsArm64Or32 =>

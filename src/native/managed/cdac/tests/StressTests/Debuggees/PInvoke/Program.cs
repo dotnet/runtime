@@ -64,7 +64,7 @@ internal static class Program
     {
         for (int i = 0; i < 2; i++)
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
                 PInvokeScenario();
             PinnedScenario();
             StructWithRefsScenario();

@@ -4,7 +4,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using FluentAssertions;
 using Microsoft.DotNet.Cli.Build.Framework;
 using Microsoft.DotNet.CoreSetup.Test;
@@ -128,7 +127,7 @@ namespace HostActivation.Tests
                 Binaries.AppHost.FilePath,
                 appExe,
                 Path.GetRelativePath(subDir, app.AppDll),
-                enableMacOSCodeSign: RuntimeInformation.IsOSPlatform(OSPlatform.OSX));
+                enableMacOSCodeSign: OperatingSystem.IsMacOS());
 
             Command.Create(appExe)
                 .CaptureStdErr()
