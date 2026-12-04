@@ -2320,7 +2320,10 @@ public:
         GenTree*       storeLenToTemp = compiler->gtNewTempStore(lenTmpNum, *lenArgRef);
         GenTree*       lengthLocal    = compiler->gtNewLclvNode(lenTmpNum, genActualType(*lenArgRef));
         GenTreeOp* lengthNode = compiler->gtNewOperNode(GT_COMMA, lengthLocal->TypeGet(), storeLenToTemp, lengthLocal);
-        GenTree*   histNode   = BlockCountInstrumentor::GetProfileAddress(compiler, m_profileMemory, countEntry.Offset);
+        GenTree*   histNode =
+            compiler->compR2RPgoInstrumentation()
+                  ? BlockCountInstrumentor::GetProfileAddress(compiler, m_profileMemory, countEntry.Offset)
+                  : compiler->gtNewIconNode(reinterpret_cast<ssize_t>(m_profileMemory + countEntry.Offset), TYP_I_IMPL);
         unsigned   helper     = is32 ? CORINFO_HELP_VALUEPROFILE32 : CORINFO_HELP_VALUEPROFILE64;
         GenTreeCall* helperCallNode = compiler->gtNewHelperCallNode(helper, TYP_VOID, lengthNode, histNode);
 
@@ -2507,6 +2510,12 @@ void ValueInstrumentor::BuildSchemaElements(BasicBlock* block, Schema& schema)
     for (Statement* const stmt : block->Statements())
     {
         visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+    }
+
+    // Early block splitting can copy the flag into blocks without a probe.
+    if (block->bbValueHistogramSchemaIndex == (int)schema.size())
+    {
+        block->RemoveFlags(BBF_HAS_VALUE_PROFILE);
     }
 }
 

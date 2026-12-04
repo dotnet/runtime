@@ -3660,6 +3660,25 @@ namespace Internal.JitInterface
             _deferredWasmActivationImports = null;
         }
 
+        // The fixup signature encodes the owning type and method instantiations, so every
+        // instantiation argument must be referenceable from this version bubble.
+        private bool CanEncodePgoInstrumentationTarget(MethodDesc target)
+        {
+            return CanEncodeInstantiation(target.Instantiation) && CanEncodeInstantiation(target.OwningType.Instantiation);
+
+            bool CanEncodeInstantiation(Instantiation instantiation)
+            {
+                foreach (TypeDesc type in instantiation)
+                {
+                    if (!type.IsCanonicalDefinitionType(CanonicalFormKind.Any) &&
+                        !_compilation.CompilationModuleGroup.VersionsWithTypeReference(type))
+                        return false;
+                }
+
+                return true;
+            }
+        }
+
         private unsafe HRESULT allocPgoInstrumentationBySchema(CORINFO_METHOD_STRUCT_* ftnHnd, PgoInstrumentationSchema* pSchema, uint countSchemaItems, byte** pInstrumentationData)
         {
             CORJIT_FLAGS flags = default(CORJIT_FLAGS);
@@ -3675,6 +3694,9 @@ namespace Internal.JitInterface
                     return HRESULT.E_NOTIMPL;
 
                 Span<PgoInstrumentationSchema> schema = new(pSchema, checked((int)countSchemaItems));
+                if (PgoInstrumentationSchemaTableNode.HasDuplicateRecords(schema) || !CanEncodePgoInstrumentationTarget(target))
+                    return HRESULT.E_NOTIMPL;
+
                 PgoInstrumentationSchemaTableNode.Layout(schema, _compilation.NodeFactory.Target.PointerSize);
                 PgoInstrumentationSchemaTableNode table = _compilation.NodeFactory.PgoInstrumentationSchemas;
                 PgoInstrumentationSchemaTableNode.Entry schemaEntry = table.Add(schema);
