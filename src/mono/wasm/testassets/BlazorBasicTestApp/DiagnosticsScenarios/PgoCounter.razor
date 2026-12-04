@@ -1,0 +1,25 @@
+@page "/counter"
+@inject IJSRuntime JS
+
+<PageTitle>Counter</PageTitle>
+
+<h1>Counter</h1>
+
+<p role="status">Current count: @currentCount</p>
+<p id="iterations">Iterations: @iterations</p>
+
+<button class="btn btn-primary" @onclick="IncrementCount">Click me</button>
+
+@code {
+    private int currentCount;
+    private int iterations;
+
+    private async Task IncrementCount()
+    {
+        currentCount = BlazorBasicTestApp.WasmPgoScenarios.RunOnce();
+        BlazorBasicTestApp.WasmPgoScenarios.CheckTypes(iterations++);
+        BlazorBasicTestApp.CpuSamplingScenarios.Run(currentCount);
+        BlazorBasicTestApp.WasmPgoScenarios.CpuSamplingTarget(currentCount);
+        await JS.InvokeVoidAsync("console.log", $"Button clicked at {DateTime.Now}");
+    }
+}

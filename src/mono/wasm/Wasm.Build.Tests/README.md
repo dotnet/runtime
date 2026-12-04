@@ -217,3 +217,25 @@ category conventions above.
   invocations and the Helix work-item timeout. Choose category groups using
   measured durations and timeout headroom, including setup overhead; do not
   fan out every class solely because one group became slow.
+
+## EventPipe diagnostics coverage
+
+`Blazor.EventPipeDiagnosticsTests.BlazorReadyToRunPgoRoundtrip` shares one
+producer/consumer publish pair per composite mode across sparse-edge counts,
+integer value histograms, type and delegate profiles, and profile-guided
+optimizations. Both rows use Release IL for the backedge and inline assertions.
+The non-composite row also collects CPU samples in the existing producer and
+consumer browser sessions; the separate ReadyToRun CPU-sampling test retains
+Debug coverage. Crossgen2 remains single-threaded (`--parallelism:1`) to limit
+memory consumption on Helix machines without swap.
+
+The scenario sources and replacement Counter pages live in the
+`BlazorBasicTestApp/DiagnosticsScenarios` test asset. Only the ReadyToRun
+diagnostics tests reference its library, so ordinary Blazor tests do not compile
+the profiling workloads or enable unsafe code. Scenario changes must preserve
+the exact training counts and exercise the untrained cast and delegate fallbacks
+on the consumer's sixth iteration.
+
+Interpreter PGO runs via build and `dotnet run` in the workload lane.
+`ReadyToRunTests.PgoRejectsUnsupportedConfiguration` owns the publish-validation
+cases so they run in the split-out ReadyToRun work item.
