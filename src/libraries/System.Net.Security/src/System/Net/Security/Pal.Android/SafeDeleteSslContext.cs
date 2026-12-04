@@ -222,19 +222,25 @@ namespace System.Net
                 ? CreateKeyManagers(authOptions.CertificateContext)
                 : IntPtr.Zero;
 
+            WeakGCHandle<SslStream.JavaProxy> sslStreamProxyHandle = default;
             try
             {
-                SafeSslHandle sslHandle = Interop.AndroidCrypto.SSLStreamCreate(sslStreamProxy, targetHost, keyManagers);
+                sslStreamProxyHandle = new WeakGCHandle<SslStream.JavaProxy>(sslStreamProxy);
+                SafeSslHandle sslHandle = Interop.AndroidCrypto.SSLStreamCreate(sslStreamProxyHandle, targetHost, keyManagers);
                 if (sslHandle.IsInvalid)
                 {
                     sslHandle.Dispose();
                     throw new Interop.AndroidCrypto.SslException();
                 }
 
+                sslHandle.SetSslStreamProxyHandle(sslStreamProxyHandle);
+                sslStreamProxyHandle = default;
                 return sslHandle;
             }
             finally
             {
+                sslStreamProxyHandle.Dispose();
+
                 // keyManagers is a JNI global ref that was created to survive across
                 // P/Invoke boundaries. Release it now that SSLStreamCreate has consumed it.
                 if (keyManagers != IntPtr.Zero)
