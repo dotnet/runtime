@@ -28,8 +28,10 @@ using CompilerPgo = crossgen2::Internal.Pgo;
 using TypeSystemMetadataEmitter = crossgen2::Internal.TypeSystem.TypeSystemMetadataEmitter;
 
 using ILCompiler.ReadyToRun.Tests.TestCasesRunner;
+using ReadyToRunReader = ILCompiler.Reflection.ReadyToRun.ReadyToRunReader;
 using WebcilImageReader = ILCompiler.Reflection.ReadyToRun.WebcilImageReader;
 
+using Internal.ReadyToRunConstants;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 
@@ -387,11 +389,20 @@ public class WasmArgumentLayoutTests
             Assert.True(thunk.IsAsync);
             string thunkListing = CompileCountProfile(input, context, thunk, [], directory, "--pgo-instrumentation");
             Assert.Contains("; Assembly listing for method Callbacks:Run", thunkListing);
-            Assert.DoesNotMatch(@"\bi64\.add\b", thunkListing);
+            Assert.False(HasPgoFixup("Run"));
 
             var ordinary = (EcmaMethod)callbacks.GetMethod("Increment"u8, null);
-            string ordinaryListing = CompileCountProfile(input, context, ordinary, [], directory, "--pgo-instrumentation");
-            Assert.Matches(@"\bi64\.add\b", ordinaryListing);
+            CompileCountProfile(input, context, ordinary, [], directory, "--pgo-instrumentation");
+            Assert.True(HasPgoFixup("Increment"));
+
+            bool HasPgoFixup(string methodName)
+            {
+                var resolver = new SimpleAssemblyResolver(Directory.EnumerateFiles(TestPaths.LibrariesDir, "*.dll").Append(input));
+                var reader = new ReadyToRunReader(resolver, Path.Combine(directory, "profile.wasm"));
+                return reader.ImportSections.SelectMany(section => section.Entries)
+                    .Any(entry => entry.Signature.FixupKind == ReadyToRunFixupKind.PgoInstrumentationData &&
+                        entry.Signature.ToString(new()).Contains($"Callbacks.{methodName}(", StringComparison.Ordinal));
+            }
         }
         finally
         {
