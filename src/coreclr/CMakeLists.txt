@@ -95,18 +95,8 @@ endif()
 #-------------------------------
 # Include libraries native shims
 #-------------------------------
-if(NOT CLR_CROSS_COMPONENTS_BUILD)
+if(NOT CLR_CROSS_COMPONENTS_BUILD AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   set(STATIC_LIBS_ONLY 1)
-  if(CLR_CMAKE_TARGET_BROWSER)
-    set(GEN_PINVOKE 1)
-    set(STATIC_LIB_DESTINATION ${CMAKE_BINARY_DIR}/libs-native)
-    set(CORERUN_LIBS_ONLY 1)
-  endif()
-  if(CLR_CMAKE_TARGET_WASI)
-    # Side-build libs to avoid collision with the published libs.native artifact.
-    set(STATIC_LIB_DESTINATION ${CMAKE_BINARY_DIR}/libs-native)
-    set(CORERUN_LIBS_ONLY 1)
-  endif()
   add_subdirectory(${CLR_SRC_NATIVE_DIR}/libs libs-native)
 endif()
 
