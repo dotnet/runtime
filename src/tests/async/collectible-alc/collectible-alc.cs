@@ -121,7 +121,7 @@ public class Async2CollectibleAlc
     [MethodImpl(MethodImplOptions.NoInlining)]
     private async Task<string> SharedGenericInstanceMethodCore<T>(Task task)
     {
-        await GenericHolder<T>.WaitAndGetName(task);
+        await task;
         return typeof(T).Name;
     }
 
