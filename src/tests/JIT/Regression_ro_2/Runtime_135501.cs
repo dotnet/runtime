@@ -40,6 +40,12 @@ public static unsafe class Runtime_135501
         Assert.Throws<IndexOutOfRangeException>(() => AdvSimdStoreSelectedScalar(new nint[1], 5, null));
     }
 
+    [ConditionalFact(typeof(AdvSimd.Arm64), nameof(AdvSimd.Arm64.IsSupported))]
+    public static void TestAdvSimdLoadAndInsertScalar()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => AdvSimdLoadAndInsertScalar(new int[1], 5, null, new byte[64]));
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     private static void Test(Vector<byte>[] masks, int i, Holder h, byte[] buf)
     {
@@ -65,5 +71,19 @@ public static unsafe class Runtime_135501
     private static void AdvSimdStoreSelectedScalar(nint[] addrs, int i, Holder h)
     {
         AdvSimd.Arm64.StoreSelectedScalar((byte*)addrs[i], h.Table128, 0);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static void AdvSimdLoadAndInsertScalar(int[] arr, int i, Holder h, byte[] buf)
+    {
+        fixed (byte* p = buf)
+        {
+            Consume(arr[i], AdvSimd.Arm64.LoadAndInsertScalar(h.Table128, 0, p));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Consume<T>(int first, T second)
+    {
     }
 }
