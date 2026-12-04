@@ -43,7 +43,9 @@ Copyright (c) .NET Foundation. All rights reserved.
     <!-- Compile every assembly into one shared (large) version bubble. -->
     <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs);--opt-cross-module:*</PublishReadyToRunCrossgen2ExtraArgs>
     <!-- Experimental: profile-cold method bodies of the composite image go to an auxiliary module
-         (<composite>.1.wasm) that the loader activates after startup. -->
+         (<composite>.1.wasm) that the loader activates after startup. On by default for single-threaded
+         composite publishes; without a profile crossgen2 emits no auxiliary module. -->
+    <WasmEnableAuxiliaryR2RModules Condition="'$(WasmEnableAuxiliaryR2RModules)' == '' and '$(PublishReadyToRunComposite)' == 'true' and '$(WasmEnableThreads)' != 'true'">true</WasmEnableAuxiliaryR2RModules>
     <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(WasmEnableAuxiliaryR2RModules)' == 'true'">$(PublishReadyToRunCrossgen2ExtraArgs);--auxiliary-modules</PublishReadyToRunCrossgen2ExtraArgs>
   </PropertyGroup>
 
