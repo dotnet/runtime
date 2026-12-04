@@ -205,7 +205,6 @@ namespace Internal.JitInterface
         CORINFO_LOOKUP_METHODPARAM,
         CORINFO_LOOKUP_CLASSPARAM,
         CORINFO_LOOKUP_NOT_SUPPORTED, // Returned for attempts to inline dictionary lookups
-        CORINFO_LOOKUP_DEFERRED,      // Completed by prepareCallLookup before materialization
     }
 
     public unsafe struct CORINFO_LOOKUP_KIND
@@ -1179,7 +1178,8 @@ namespace Internal.JitInterface
         // If kind.CORINFO_CALL_CODE_POINTER then entryPointLookup will be set.
         public CORINFO_LOOKUP codePointerOrStubLookup;
 
-        // Used by Ready-to-Run
+        // getCallInfo returns an EE-private deferredLookup for runtime instantiation arguments.
+        // Otherwise constLookup is ready to use.
         public CORINFO_LOOKUP instParamLookup;
     }
 

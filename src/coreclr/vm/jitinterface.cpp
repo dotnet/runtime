@@ -4927,7 +4927,6 @@ static CORINFO_LOOKUP DeferredCallLookup(DeferredCallLookupKind kind, void* data
     LIMITED_METHOD_CONTRACT;
     CORINFO_LOOKUP lookup = {};
     lookup.lookupKind.needsRuntimeLookup = true;
-    lookup.lookupKind.runtimeLookupKind = CORINFO_LOOKUP_DEFERRED;
     lookup.deferredLookup = {static_cast<int32_t>(kind), data};
     return lookup;
 }
@@ -5591,7 +5590,7 @@ void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
 
     JIT_TO_EE_TRANSITION();
 
-    _ASSERTE(pLookup->lookupKind.needsRuntimeLookup && pLookup->lookupKind.runtimeLookupKind == CORINFO_LOOKUP_DEFERRED);
+    _ASSERTE(pLookup->lookupKind.needsRuntimeLookup);
     CORINFO_DEFERRED_LOOKUP request = pLookup->deferredLookup;
     switch (static_cast<DeferredCallLookupKind>(request.kind))
     {

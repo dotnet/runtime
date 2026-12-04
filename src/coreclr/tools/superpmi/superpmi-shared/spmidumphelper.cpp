@@ -68,18 +68,18 @@ std::string SpmiDumpHelper::DumpAgnostic_CORINFO_RUNTIME_LOOKUP(
     return resultDump;
 }
 
-std::string SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(const Agnostic_CORINFO_LOOKUP& lookup)
+std::string SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(const Agnostic_CORINFO_LOOKUP& lookup, bool runtimeLookupIsDeferred)
 {
-    std::string kind = DumpAgnostic_CORINFO_LOOKUP_KIND(lookup.lookupKind);
-    std::string lookupDescription;
-    if (lookup.lookupKind.needsRuntimeLookup && lookup.lookupKind.runtimeLookupKind == CORINFO_LOOKUP_DEFERRED)
+    if (runtimeLookupIsDeferred && lookup.lookupKind.needsRuntimeLookup)
     {
         char buffer[MAX_BUFFER_SIZE];
         sprintf_s(buffer, MAX_BUFFER_SIZE, "deferred kind-%u data-%016" PRIX64,
                   lookup.deferredLookup.kind, lookup.deferredLookup.data);
-        lookupDescription = buffer;
+        return buffer;
     }
-    else if (lookup.lookupKind.needsRuntimeLookup)
+
+    std::string lookupDescription;
+    if (lookup.lookupKind.needsRuntimeLookup)
     {
         lookupDescription = DumpAgnostic_CORINFO_RUNTIME_LOOKUP(lookup.runtimeLookup);
     }
@@ -87,7 +87,7 @@ std::string SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(const Agnostic_CORINFO_L
     {
         lookupDescription = DumpAgnostic_CORINFO_CONST_LOOKUP(lookup.constLookup);
     }
-    return kind + std::string(" ") + lookupDescription;
+    return DumpAgnostic_CORINFO_LOOKUP_KIND(lookup.lookupKind) + " " + lookupDescription;
 }
 
 // Dump the consecutive elements of a DenseLightweightMap, which are DWORDLONG, and assumed to represent an array of handles.
