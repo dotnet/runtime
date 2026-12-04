@@ -14,6 +14,7 @@ public static unsafe class Runtime_135501
     {
         public (Vector<byte>, Vector<byte>) Table;
         public (Vector128<byte>, Vector128<byte>) Table128;
+        public double Value;
     }
 
     [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
@@ -56,6 +57,12 @@ public static unsafe class Runtime_135501
     public static void TestAdvSimdVectorTableLookupExtension()
     {
         Assert.Throws<IndexOutOfRangeException>(() => AdvSimdVectorTableLookupExtension(new Vector64<byte>[1], 5, null));
+    }
+
+    [Fact]
+    public static void TestMinNumber()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => MinNumber(new int[1], 5, null));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
@@ -104,6 +111,12 @@ public static unsafe class Runtime_135501
     private static Vector64<byte> AdvSimdVectorTableLookupExtension(Vector64<byte>[] defaults, int i, Holder h)
     {
         return AdvSimd.VectorTableLookupExtension(defaults[i], h.Table128, Vector64<byte>.Zero);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static void MinNumber(int[] arr, int i, Holder h)
+    {
+        Consume(arr[i], double.MinNumber(1.0, h.Value));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
