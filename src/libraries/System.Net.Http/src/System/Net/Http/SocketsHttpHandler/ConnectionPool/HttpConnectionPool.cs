@@ -575,9 +575,10 @@ namespace System.Net.Http
             }
         }
 
-        private async ValueTask<(Stream, TransportContext?, Activity?, IPEndPoint?, long)> ConnectAsync(HttpRequestMessage request, bool async, bool isForHttp2, CancellationToken cancellationToken)
+        private async ValueTask<(Stream, TransportContext?, Activity?, IPEndPoint?, long, IdleAwareNetworkStream?)> ConnectAsync(HttpRequestMessage request, bool async, bool isForHttp2, CancellationToken cancellationToken)
         {
             Stream? stream = null;
+            IdleAwareNetworkStream? idleTransport = null;
             IPEndPoint? remoteEndPoint = null;
             Exception? exception = null;
             TransportContext? transportContext = null;
@@ -596,7 +597,8 @@ namespace System.Net.Http
                     case HttpConnectionKind.Http:
                     case HttpConnectionKind.Https:
                     case HttpConnectionKind.ProxyConnect:
-                        stream = await ConnectToTcpHostAsync(_originAuthority.IdnHost, _originAuthority.Port, request, async, connectionId, cancellationToken).ConfigureAwait(false);
+                        stream = await ConnectToTcpHostAsync(_originAuthority.IdnHost, _originAuthority.Port, request, async, connectionId, cancellationToken, UseIdleAwareTransport(isForHttp2)).ConfigureAwait(false);
+                        idleTransport = stream as IdleAwareNetworkStream;
                         // remoteEndPoint is returned for diagnostic purposes.
                         remoteEndPoint = GetRemoteEndPoint(stream);
                         if (_kind == HttpConnectionKind.ProxyConnect && _sslOptionsProxy != null)
@@ -667,12 +669,22 @@ namespace System.Net.Http
                 }
             }
 
-            return (stream, transportContext, activity, remoteEndPoint, connectionId);
+            return (stream, transportContext, activity, remoteEndPoint, connectionId, idleTransport);
 
             static IPEndPoint? GetRemoteEndPoint(Stream stream) => (stream as NetworkStream)?.Socket?.RemoteEndPoint as IPEndPoint;
         }
 
-        private async ValueTask<Stream> ConnectToTcpHostAsync(string host, int port, HttpRequestMessage initialRequest, bool async, long connectionId, CancellationToken cancellationToken)
+        // Only direct HTTPS connections that can only negotiate HTTP/1.x, whose socket and stream are created by the handler,
+        // and that are pooled with a finite, non-zero idle timeout.
+        private bool UseIdleAwareTransport(bool isForHttp2) =>
+            IdleAwareNetworkStream.IsSupported &&
+            _kind == HttpConnectionKind.Https &&
+            !isForHttp2 &&
+            Settings._connectCallback is null &&
+            Settings._plaintextStreamFilter is null &&
+            Settings._pooledConnectionIdleTimeout > TimeSpan.Zero;
+
+        private async ValueTask<Stream> ConnectToTcpHostAsync(string host, int port, HttpRequestMessage initialRequest, bool async, long connectionId, CancellationToken cancellationToken, bool idleAwareTransport = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -714,7 +726,7 @@ namespace System.Net.Http
                             }
                         }
 
-                        stream = new NetworkStream(socket, ownsSocket: true);
+                        stream = idleAwareTransport ? new IdleAwareNetworkStream(socket) : new NetworkStream(socket, ownsSocket: true);
                     }
                     catch
                     {
