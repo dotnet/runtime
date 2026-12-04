@@ -1225,7 +1225,6 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             op3     = getArgForHWIntrinsic(argType, argClass);
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
             op2     = impPopStack().val;
-            op1     = impPopStack().val;
 
             if (op2->TypeIs(TYP_STRUCT))
             {
@@ -1236,14 +1235,16 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 {
                     unsigned tmp = lvaGrabTemp(true DEBUGARG("VectorTableLookupExtension temp tree"));
 
-                    impStoreToTemp(tmp, op2, CHECK_SPILL_NONE);
+                    impStoreToTemp(tmp, op2, CHECK_SPILL_ALL);
                     op2 = gtNewLclvNode(tmp, argType);
                 }
 
                 op2 = gtConvertTableOpToFieldList(op2, fieldCount);
+                op1 = impPopStack().val;
             }
             else
             {
+                op1 = impPopStack().val;
                 assert(varTypeIsSIMD(op1->TypeGet()));
             }
 
