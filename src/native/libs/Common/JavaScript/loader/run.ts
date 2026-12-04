@@ -143,10 +143,11 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         const corePDBsPromise = forEachResource(resources.corePdb, fetchPdb, () => isDebuggingSupported);
         const pdbsPromise = forEachResource(resources.pdb, fetchPdb, () => isDebuggingSupported);
 
-        // The auxiliary ReadyToRun module is queued after the eager assets so it does not delay them.
+        // The late ReadyToRun images download after the eager assets so they don't delay them.
         if (!downloadOnly) {
-            queueAuxiliaryR2R();
-            deferredR2R.queueDeferredR2R();
+            const eagerAssetsSettled = Promise.allSettled([wasmNativePromise, coreAssembliesPromise, icuDataPromise, assembliesPromise, vfsPromise, appsettingsPromise]);
+            queueAuxiliaryR2R(eagerAssetsSettled);
+            deferredR2R.queueDeferredR2R(eagerAssetsSettled);
         }
 
         // Signal that all first-attempt asset fetches queued above via forEachResource/fetch* have been queued.
