@@ -242,3 +242,5 @@ Interpreter PGO runs via build and `dotnet run` in the workload lane.
 cases so they run in the split-out ReadyToRun work item. The direct-publish test
 verifies that caller-supplied Crossgen2 arguments survive the instrumentation
 toggle and that an unchanged repeat does not recompile the images.
+The non-composite roundtrip also compares partial publishes with and without
+the interpreted-rundown profile, verifying that it roots the interpreted method.

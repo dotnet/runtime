@@ -192,23 +192,38 @@ ep_rt_coreclr_session_stopping (void)
 {
 	STATIC_CONTRACT_NOTHROW;
 #if defined(FEATURE_PGO) && defined(PERFTRACING_DISABLE_THREADS)
+	if (!g_fEEStarted || g_fEEShutDown)
+		return;
+
 	// The EventPipe session_stopping helper has bound this thread to the stopping session as its rundown
-	// session, so ep_event_is_enabled_for_current_thread tests that session's mask and the events emitted by
-	// the flush route only to it (dotnet-pgo drops a method once data arrives after its final chunk, so a
-	// single destination is required).
+	// session, so both the counter flush and capture-state events route only to that session.
 	extern EventPipeEvent *EventPipeGetEventJitInstrumentationDataVerbose (void);
-	if (ep_event_is_enabled_for_current_thread (EventPipeGetEventJitInstrumentationDataVerbose ()))
+	EventPipeEvent *instrumentationEvent = EventPipeGetEventJitInstrumentationDataVerbose ();
+	if (!ep_event_is_enabled_for_current_thread (instrumentationEvent))
+		return;
+
+	EventPipeThread *thread = ep_thread_get ();
+	EP_ASSERT (thread != nullptr);
+	EventPipeSession *session = ep_thread_get_rundown_session (thread);
+	EP_ASSERT (session != nullptr);
+	uint64_t keywords;
 	{
-		EX_TRY
-		{
-			PgoManager::LogInstrumentationData ();
-		}
-		EX_CATCH { }
-		EX_END_CATCH
-		// Ordinary rundown runs after the runtime provider is disabled. Capture method/type
-		// identities now, even if exporting counters failed or there were no counters.
-		ETW::EnumerationLog::EnumerateForCaptureState ();
+		CrstHolder lock (&_ep_rt_coreclr_config_lock);
+		EventPipeSessionProvider *provider = ep_session_get_session_provider (session, ep_event_get_provider (instrumentationEvent));
+		if (provider == nullptr)
+			return;
+		keywords = ep_session_provider_get_keywords (provider);
 	}
+
+	EX_TRY
+	{
+		PgoManager::LogInstrumentationData ();
+	}
+	EX_CATCH { }
+	EX_END_CATCH
+
+	// Ordinary rundown runs after the runtime provider is disabled, so capture identities now.
+	ETW::EnumerationLog::EnumerateForEventPipeCaptureState (keywords);
 #endif // FEATURE_PGO && PERFTRACING_DISABLE_THREADS
 }
 

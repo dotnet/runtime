@@ -1525,7 +1525,17 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         return;
                     }
 
-                    MethodDesc method = idParser.ResolveMethodID(methodId, out _, throwIfNotFound: false);
+                    MethodDesc method;
+                    try
+                    {
+                        method = idParser.ResolveMethodID(methodId, out _, throwIfNotFound: false);
+                    }
+                    catch (Exception exception) when (exception is InvalidDataException or BadImageFormatException or TypeSystemException)
+                    {
+                        unresolvedInterpretedRanges++;
+                        PrintWarning($"Unable to resolve interpreted method {methodName ?? $"0x{methodId:x}"}: {exception.Message}");
+                        return;
+                    }
                     if (method is null)
                     {
                         unresolvedInterpretedRanges++;
