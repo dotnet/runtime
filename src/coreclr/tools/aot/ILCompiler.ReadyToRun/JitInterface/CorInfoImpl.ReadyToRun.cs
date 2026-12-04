@@ -3568,7 +3568,7 @@ namespace Internal.JitInterface
                 return;
             }
 
-            if (fRelocType != CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
+            if (fRelocType is not (CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64))
                 return;
 
             Debug.Assert(locationBlock is BlockType.ROData or BlockType.RWData);
@@ -3579,7 +3579,9 @@ namespace Internal.JitInterface
             Debug.Assert(dataBlobNode is not null);
 
             relocTarget = _compilation.NodeFactory.WasmMethodRelativeVirtualIP(_methodCodeNode);
-            relocType = RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32;
+            relocType = fRelocType == CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64
+                ? RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64
+                : RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32;
             _wasmMethodVirtualIPFixups ??= new();
             _wasmMethodVirtualIPFixups.Add((dataBlobNode, relocOffset));
 
@@ -4159,12 +4161,13 @@ namespace Internal.JitInterface
                     // The adapter accepts the managed instance shape
                     // (sp, this, retbuf, ..., pep). Require an indirect aggregate return,
                     // no async-continuation argument, and pointer-typed this/retbuf positions.
+                    WasmValueType pointerType = _compilation.NodeFactory.Target.PointerSize == 8 ? WasmValueType.I64 : WasmValueType.I32;
                     if (!sig.IsStatic &&
                         wasmSig.SignatureString[0] == 'S' &&
                         !wasmSig.SignatureString.Contains('a') &&
                         parameters.Length >= 4 &&
-                        parameters[1] == WasmValueType.I32 &&
-                        parameters[2] == WasmValueType.I32)
+                        parameters[1] == pointerType &&
+                        parameters[2] == pointerType)
                     {
                         AddWasmClosedStaticRetBufThunkDependencies(wasmSig);
                     }

@@ -8537,7 +8537,10 @@ void emitter::emitOutputDataSec(dataSecDsc* sec, AllocMemChunk* chunks)
                     emitRecordRelocation(&aDstRW[i].Resume, emitAsyncResumeStubEntryPoint, CorInfoReloc::DIRECT);
                     if (target != nullptr)
                     {
-#ifdef TARGET_WASMARCH
+#if defined(TARGET_WASM64)
+                        emitRecordRelocation(&aDstRW[i].DiagnosticIP, target,
+                                             CorInfoReloc::WASM_METHOD_RELATIVE_VIRTUAL_IP_I64);
+#elif defined(TARGET_WASM)
                         emitRecordRelocation(&aDstRW[i].DiagnosticIP, target,
                                              CorInfoReloc::WASM_METHOD_RELATIVE_VIRTUAL_IP_I32);
 #else

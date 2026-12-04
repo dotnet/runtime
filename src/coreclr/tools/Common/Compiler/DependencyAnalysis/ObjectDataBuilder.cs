@@ -293,6 +293,8 @@ namespace ILCompiler.DependencyAnalysis
                     }
                     EmitByte(checked((byte)value));
                     break;
+                case RelocType.WASM_TABLE_INDEX_I64:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64:
                 case RelocType.IMAGE_REL_BASED_DIR64:
                     EmitLong(delta);
                     break;

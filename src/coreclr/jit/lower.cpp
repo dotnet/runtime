@@ -927,6 +927,21 @@ GenTree* Lowering::LowerSwitch(GenTree* node)
 #ifdef TARGET_WASMARCH
     // Wasm's br_table maps exactly to GT_SWITCH
     //
+#ifdef TARGET_64BIT
+    // IL can switch on a native int, but br_table always takes an i32 index. Narrow it with a
+    // saturating conversion so out-of-range (including negative) indices still reach the default
+    // case: the conversion to double is exact in the u32 range, and float-to-int casts saturate.
+    GenTree* index = node->AsOp()->gtOp1;
+    if (genActualType(index) == TYP_LONG)
+    {
+        GenTree* indexAsDouble = m_compiler->gtNewCastNode(TYP_DOUBLE, index, /* fromUnsigned */ true, TYP_DOUBLE);
+        GenTree* indexAsUInt   = m_compiler->gtNewCastNode(TYP_INT, indexAsDouble, /* fromUnsigned */ false, TYP_UINT);
+        node->AsOp()->gtOp1 = indexAsUInt;
+        switchBBRange.InsertBefore(node, indexAsDouble, indexAsUInt);
+        LowerNode(indexAsDouble);
+        LowerNode(indexAsUInt);
+    }
+#endif // TARGET_64BIT
     return node->gtNext;
 #endif // TARGET_WASMARCH
 
