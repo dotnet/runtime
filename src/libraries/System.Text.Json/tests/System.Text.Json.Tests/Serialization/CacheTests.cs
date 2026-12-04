@@ -2,9 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+#if NET
+using System.Runtime.Loader;
+#endif
 using System.Text.Encodings.Web;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading.Tasks;
@@ -306,6 +311,283 @@ namespace System.Text.Json.Serialization.Tests
                 };
             }
         }
+
+#if NET
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(CollectibleTypeScenario.DefaultOptions)]
+        [InlineData(CollectibleTypeScenario.WebOptions)]
+        [InlineData(CollectibleTypeScenario.TransientOptionsEquivalentToLongLivedOptions)]
+        [InlineData(CollectibleTypeScenario.LongLivedOptionsWithCustomResolver)]
+        [InlineData(CollectibleTypeScenario.ObjectRootValue)]
+        [InlineData(CollectibleTypeScenario.CollectionsOfCollectibleType)]
+        [InlineData(CollectibleTypeScenario.PolymorphicFallBackToNearestAncestor)]
+        [InlineData(CollectibleTypeScenario.PolymorphicFallBackToBaseType)]
+        public static void TypesFromCollectibleAssemblyLoadContext_DoNotPreventUnloading(CollectibleTypeScenario scenario)
+        {
+            // The metadata caches are shared by equivalent options instances and can live for as long as the process,
+            // so every scenario runs in a process of its own.
+            RemoteExecutor.Invoke(static scenarioName =>
+                {
+                    CollectibleTypeScenario scenario = Enum.Parse<CollectibleTypeScenario>(scenarioName);
+                    JsonSerializerOptions longLivedOptions = CreateLongLivedOptions(scenario);
+
+                    WeakReference loadContext = RoundtripTypeFromCollectibleLoadContext(scenario, longLivedOptions);
+
+                    for (int i = 0; i < 10 && loadContext.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(loadContext.IsAlive);
+                    GC.KeepAlive(longLivedOptions);
+                }, scenario.ToString(), new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void TypesFromCollectibleAssemblyLoadContext_AreCachedWhileTheContextIsAlive()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(TypesFromCollectibleAssemblyLoadContext_AreCachedWhileTheContextIsAlive), isCollectible: true);
+                    Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+                    Assert.True(collectibleType.IsCollectible);
+                    var options = new JsonSerializerOptions();
+                    options.MakeReadOnly(populateMissingResolver: true);
+
+                    JsonTypeInfo typeInfo = options.GetTypeInfo(collectibleType);
+                    object value = JsonSerializer.Deserialize("""{"Name":"name","Number":42,"Child":{"Numbers":[1,2]}}""", collectibleType, options)!;
+
+                    Assert.Same(typeInfo, options.GetTypeInfo(collectibleType));
+                    Assert.True(options.TryGetTypeInfo(collectibleType, out JsonTypeInfo? cachedTypeInfo));
+                    Assert.Same(typeInfo, cachedTypeInfo);
+                    Assert.Equal("""{"Name":"name","Number":42,"Child":{"Numbers":[1,2]}}""", JsonSerializer.Serialize(value, collectibleType, options));
+                    Assert.Equal("""{"Name":"name","Number":42,"Child":{"Numbers":[1,2]}}""", JsonSerializer.Serialize(value, options));
+                    GC.KeepAlive(loadContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+        }
+
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void TypesFromCollectibleAssemblyLoadContext_DoNotPreventUnloading_WhenTheContextIsOnlyDropped()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    WeakReference collectibleType = SerializeTypeFromCollectibleLoadContextWithoutUnloading();
+
+                    // The context is unloaded by its finalizer, so more than one collection is needed.
+                    for (int i = 0; i < 20 && collectibleType.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(collectibleType.IsAlive);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference SerializeTypeFromCollectibleLoadContextWithoutUnloading()
+            {
+                var loadContext = new AssemblyLoadContext(nameof(TypesFromCollectibleAssemblyLoadContext_DoNotPreventUnloading_WhenTheContextIsOnlyDropped), isCollectible: true);
+                Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+                Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(Activator.CreateInstance(collectibleType), collectibleType));
+                return new WeakReference(collectibleType);
+            }
+        }
+
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void TypesFromCollectibleAssemblyLoadContext_KeepWorkingAfterAnotherContextUnloads()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    const string Json = """{"Name":"name","Number":42,"Child":{"Numbers":[1,2]}}""";
+                    var options = new JsonSerializerOptions();
+                    var survivingContext = new AssemblyLoadContext("surviving", isCollectible: true);
+                    Type survivingType = LoadCollectibleCopy(survivingContext, typeof(ClassLoadedIntoCollectibleContext));
+                    object value = JsonSerializer.Deserialize(Json, survivingType, options)!;
+                    Assert.Equal(Json, JsonSerializer.Serialize(value, survivingType, options));
+
+                    WeakReference unloadedContext = RoundtripTypeFromCollectibleLoadContext(CollectibleTypeScenario.LongLivedOptionsWithCustomResolver, options);
+                    for (int i = 0; i < 10 && unloadedContext.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(unloadedContext.IsAlive);
+                    Assert.Equal(Json, JsonSerializer.Serialize(value, survivingType, options));
+                    Assert.Equal(Json, JsonSerializer.Serialize(JsonSerializer.Deserialize(Json, survivingType, options), survivingType, options));
+                    Assert.Same(options.GetTypeInfo(survivingType), options.GetTypeInfo(survivingType));
+                    GC.KeepAlive(survivingContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+        }
+
+        public enum CollectibleTypeScenario
+        {
+            DefaultOptions,
+            WebOptions,
+            TransientOptionsEquivalentToLongLivedOptions,
+            LongLivedOptionsWithCustomResolver,
+            ObjectRootValue,
+            CollectionsOfCollectibleType,
+            PolymorphicFallBackToNearestAncestor,
+            PolymorphicFallBackToBaseType,
+        }
+
+        private static JsonSerializerOptions CreateLongLivedOptions(CollectibleTypeScenario scenario)
+        {
+            switch (scenario)
+            {
+                case CollectibleTypeScenario.DefaultOptions:
+                case CollectibleTypeScenario.ObjectRootValue:
+                case CollectibleTypeScenario.CollectionsOfCollectibleType:
+                    return JsonSerializerOptions.Default;
+
+                case CollectibleTypeScenario.WebOptions:
+                    return JsonSerializerOptions.Web;
+
+                case CollectibleTypeScenario.TransientOptionsEquivalentToLongLivedOptions:
+                    var options = new JsonSerializerOptions { IncludeFields = true };
+                    JsonSerializer.Serialize(42, options);
+                    return options;
+
+                case CollectibleTypeScenario.LongLivedOptionsWithCustomResolver:
+                    return new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+
+                case CollectibleTypeScenario.PolymorphicFallBackToNearestAncestor:
+                    return CreatePolymorphicOptions(JsonUnknownDerivedTypeHandling.FallBackToNearestAncestor);
+
+                case CollectibleTypeScenario.PolymorphicFallBackToBaseType:
+                    return CreatePolymorphicOptions(JsonUnknownDerivedTypeHandling.FallBackToBaseType);
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(scenario));
+            }
+
+            static JsonSerializerOptions CreatePolymorphicOptions(JsonUnknownDerivedTypeHandling unknownDerivedTypeHandling) =>
+                new JsonSerializerOptions
+                {
+                    TypeInfoResolver = new DefaultJsonTypeInfoResolver
+                    {
+                        Modifiers =
+                        {
+                            typeInfo =>
+                            {
+                                if (typeInfo.Type == typeof(EventArgs))
+                                {
+                                    typeInfo.PolymorphismOptions = new JsonPolymorphismOptions
+                                    {
+                                        UnknownDerivedTypeHandling = unknownDerivedTypeHandling,
+                                        DerivedTypes = { new JsonDerivedType(typeof(CancelEventArgs), "cancel") },
+                                    };
+                                }
+                            }
+                        }
+                    }
+                };
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference RoundtripTypeFromCollectibleLoadContext(CollectibleTypeScenario scenario, JsonSerializerOptions longLivedOptions)
+        {
+            const string ExpectedJson = """{"Name":"name","Number":42,"Child":{"Numbers":[1,2]}}""";
+
+            var loadContext = new AssemblyLoadContext(scenario.ToString(), isCollectible: true);
+            Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+            Assert.True(collectibleType.IsCollectible);
+
+            switch (scenario)
+            {
+                case CollectibleTypeScenario.DefaultOptions:
+                case CollectibleTypeScenario.WebOptions:
+                case CollectibleTypeScenario.LongLivedOptionsWithCustomResolver:
+                    object value = JsonSerializer.Deserialize(ExpectedJson, collectibleType, longLivedOptions)!;
+                    Assert.Equal(ExpectedJson, JsonSerializer.Serialize(value, collectibleType, JsonSerializerOptions.Default));
+                    Assert.NotNull(JsonSerializer.Serialize(value, collectibleType, longLivedOptions));
+                    break;
+
+                case CollectibleTypeScenario.TransientOptionsEquivalentToLongLivedOptions:
+                    var transientOptions = new JsonSerializerOptions { IncludeFields = true };
+                    value = JsonSerializer.Deserialize(ExpectedJson, collectibleType, transientOptions)!;
+                    Assert.Equal(ExpectedJson, JsonSerializer.Serialize(value, collectibleType, transientOptions));
+                    break;
+
+                case CollectibleTypeScenario.ObjectRootValue:
+                    value = JsonSerializer.Deserialize(ExpectedJson, collectibleType, longLivedOptions)!;
+                    Assert.Equal(ExpectedJson, JsonSerializer.Serialize<object>(value, longLivedOptions));
+                    Assert.Equal($$"""{"Value":{{ExpectedJson}}}""", JsonSerializer.Serialize(new ClassWithObjectProperty { Value = value }, longLivedOptions));
+                    break;
+
+                case CollectibleTypeScenario.CollectionsOfCollectibleType:
+                    Type listType = typeof(List<>).MakeGenericType(collectibleType);
+                    Type dictionaryType = typeof(Dictionary<,>).MakeGenericType(typeof(string), collectibleType);
+                    Type arrayType = collectibleType.MakeArrayType();
+                    Assert.True(listType.IsCollectible);
+                    Assert.Equal($"[{ExpectedJson}]", JsonSerializer.Serialize(JsonSerializer.Deserialize($"[{ExpectedJson}]", listType, longLivedOptions), listType, longLivedOptions));
+                    Assert.Equal($"[{ExpectedJson}]", JsonSerializer.Serialize(JsonSerializer.Deserialize($"[{ExpectedJson}]", arrayType, longLivedOptions), arrayType, longLivedOptions));
+                    Assert.Equal($$"""{"key":{{ExpectedJson}}}""", JsonSerializer.Serialize(JsonSerializer.Deserialize($$"""{"key":{{ExpectedJson}}}""", dictionaryType, longLivedOptions), dictionaryType, longLivedOptions));
+                    break;
+
+                case CollectibleTypeScenario.PolymorphicFallBackToNearestAncestor:
+                    Type derivedType = LoadCollectibleCopy(loadContext, typeof(CancelEventArgsLoadedIntoCollectibleContext));
+                    Assert.Equal("""{"$type":"cancel","Cancel":false}""", JsonSerializer.Serialize((EventArgs)Activator.CreateInstance(derivedType)!, longLivedOptions));
+                    break;
+
+                case CollectibleTypeScenario.PolymorphicFallBackToBaseType:
+                    derivedType = LoadCollectibleCopy(loadContext, typeof(CancelEventArgsLoadedIntoCollectibleContext));
+                    Assert.Equal("{}", JsonSerializer.Serialize((EventArgs)Activator.CreateInstance(derivedType)!, longLivedOptions));
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(scenario));
+            }
+
+            // Once unloading has been requested, the runtime keeps the context alive
+            // for as long as anything still references one of its assemblies or types.
+            loadContext.Unload();
+            return new WeakReference(loadContext);
+        }
+
+        private static Type LoadCollectibleCopy(AssemblyLoadContext loadContext, Type type)
+        {
+            Assembly assembly = loadContext.Assemblies.FirstOrDefault() ?? loadContext.LoadFromAssemblyPath(type.Assembly.Location);
+            Type collectibleType = assembly.GetType(type.FullName!, throwOnError: true)!;
+            Assert.NotSame(type, collectibleType);
+            return collectibleType;
+        }
+
+        public class ClassLoadedIntoCollectibleContext
+        {
+            public string? Name { get; set; }
+            public int Number { get; set; }
+            public ChildOfClassLoadedIntoCollectibleContext? Child { get; set; }
+        }
+
+        public class ChildOfClassLoadedIntoCollectibleContext
+        {
+            public int[]? Numbers { get; set; }
+        }
+
+        public class CancelEventArgsLoadedIntoCollectibleContext : CancelEventArgs
+        {
+            public int Number { get; set; }
+        }
+
+        public class ClassWithObjectProperty
+        {
+            public object? Value { get; set; }
+        }
+#endif
 
         [ActiveIssue("https://github.com/dotnet/runtime/issues/66232", TargetFrameworkMonikers.NetFramework)]
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
