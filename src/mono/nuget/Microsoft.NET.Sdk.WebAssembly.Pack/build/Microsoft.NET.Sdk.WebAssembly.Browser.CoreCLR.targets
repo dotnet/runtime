@@ -42,7 +42,21 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(PublishReadyToRunStripDebugInfo)' == 'true' and !$([System.String]::Copy('$(PublishReadyToRunCrossgen2ExtraArgs)').Contains('--strip-debug-info'))">$(PublishReadyToRunCrossgen2ExtraArgs);--strip-debug-info</PublishReadyToRunCrossgen2ExtraArgs>
     <!-- Compile every assembly into one shared (large) version bubble. -->
     <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs);--opt-cross-module:*</PublishReadyToRunCrossgen2ExtraArgs>
+    <!-- Experimental: profile-cold method bodies of the composite image go to an auxiliary module
+         (<composite>.1.wasm) that the loader activates after startup. -->
+    <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(WasmEnableAuxiliaryR2RModules)' == 'true'">$(PublishReadyToRunCrossgen2ExtraArgs);--auxiliary-modules</PublishReadyToRunCrossgen2ExtraArgs>
   </PropertyGroup>
+
+  <Target Name="_WasmCoreClrValidateAuxiliaryR2RModules"
+          Condition="'$(WasmEnableAuxiliaryR2RModules)' == 'true'"
+          DependsOnTargets="_WasmCoreClrSelectR2RDirectories"
+          BeforeTargets="CreateReadyToRunImages;GeneratePublishWasmBootJson">
+    <Error Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and ('$(PublishReadyToRun)' != 'true' or '$(PublishReadyToRunComposite)' != 'true')"
+           Text="WasmEnableAuxiliaryR2RModules requires PublishReadyToRun=true and PublishReadyToRunComposite=true." />
+    <!-- crossgen2 strip-il-bodies is compatible: it keeps the IL of auxiliary-module methods, which run interpreted until activation. -->
+    <Error Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and '$(WasmEnableThreads)' == 'true'"
+           Text="WasmEnableAuxiliaryR2RModules requires single-threaded execution." />
+  </Target>
 
   <!-- Prebuilt R2R probe directory for ConvertDllsToWebcil. PublishTrimmed is deliberately not consulted:
        publish always crossgens the whole closure, so framework and app R2R both come from obj/R2R. Only the
@@ -69,6 +83,16 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <Warning Condition="'$(WasmPerformanceInstrumentation)' != '' and '$(_WasmCoreClrUnderPublish)' != 'true'"
              Text="WasmPerformanceInstrumentation during build provides incomplete sampling coverage because prebuilt framework ReadyToRun images are not instrumented. Publish the application for complete instrumentation coverage." />
+  </Target>
+
+  <Target Name="_WasmCoreClrValidateDeferredR2R"
+          Condition="'$(WasmEnableDeferredR2R)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true'"
+          DependsOnTargets="_WasmCoreClrSelectR2RDirectories"
+          BeforeTargets="CreateReadyToRunImages;GeneratePublishWasmBootJson">
+    <Error Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and ('$(PublishReadyToRun)' != 'true' or '$(PublishReadyToRunComposite)' != 'true')"
+           Text="WasmEnableDeferredR2R requires PublishReadyToRun=true and PublishReadyToRunComposite=true." />
+    <Error Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and ('$(WasmEnableThreads)' == 'true' or '$(PublishReadyToRunStripILBodies)' == 'true')"
+           Text="WasmEnableDeferredR2R requires single-threaded execution and retained IL bodies." />
   </Target>
 
   <!-- Fail comprehensibly instead of emitting PE images the runtime cannot load. The config checks
@@ -274,8 +298,10 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_WasmCoreClrConfigureReadyToRunPgo"
           Condition="'$(PublishReadyToRun)' == 'true'">
     <PropertyGroup>
-      <!-- Item-dependent configuration must run at target execution time. -->
-      <PublishReadyToRunCrossgen2ExtraArgs Condition="'@(PublishReadyToRunPgoFiles)' != ''">$(PublishReadyToRunCrossgen2ExtraArgs);--partial</PublishReadyToRunCrossgen2ExtraArgs>
+      <!-- Item-dependent configuration must run at target execution time. A profile normally limits compilation
+           to the profiled methods (partial compilation). PublishReadyToRunPartial=false compiles everything and uses the
+           profile only for optimization; with auxiliary modules the profile selects what stays in the primary module. -->
+      <PublishReadyToRunCrossgen2ExtraArgs Condition="'@(PublishReadyToRunPgoFiles)' != '' and '$(PublishReadyToRunPartial)' != 'false' and '$(WasmEnableAuxiliaryR2RModules)' != 'true'">$(PublishReadyToRunCrossgen2ExtraArgs);--partial</PublishReadyToRunCrossgen2ExtraArgs>
     </PropertyGroup>
   </Target>
 
@@ -340,6 +366,9 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmEmittedPerAppR2R Include="@(_ReadyToRunCompileList->'%(OutputR2RImage)')" />
       <_WasmEmittedPerAppR2R Include="@(_ReadyToRunCompositeBuildInput->'$(_WasmPublishR2RDir)%(FileName).wasm');@(_ReadyToRunCompositeUnrootedBuildInput->'$(_WasmPublishR2RDir)%(FileName).wasm')"
                              Condition="'$(PublishReadyToRunComposite)' == 'true'" />
+      <_WasmCompositeOutputR2RImage Include="@(_ReadyToRunCompileList->WithMetadataValue('CreateCompositeImage', 'true')->'%(OutputR2RImage)')"
+                                    Condition="'$(PublishReadyToRunComposite)' == 'true' and '$(WasmEnableAuxiliaryR2RModules)' == 'true'" />
+      <_WasmEmittedPerAppR2R Include="@(_WasmCompositeOutputR2RImage->'%(RootDir)%(Directory)%(FileName).1.wasm')" />
       <!-- Both extensions: ConvertDll probes PrebuiltR2RDirectory for .dll before .wasm (a stock SDK names the
            R2R output <name>.dll), so a surviving .dll would win the probe over the current .wasm. -->
       <!-- Exclude by full path: OutputR2RImage keeps any '..' segments from IntermediateOutputPath (e.g. an

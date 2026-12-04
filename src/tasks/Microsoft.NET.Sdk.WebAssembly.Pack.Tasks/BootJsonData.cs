@@ -244,6 +244,16 @@ public class ResourcesData
     [DataMember(EmitDefaultValue = false)]
     public ResourceHashesByNameDictionary lazyAssembly { get; set; }
 
+    [DataMember(EmitDefaultValue = false)]
+    public ResourceHashesByNameDictionary r2rAssembly { get; set; }
+
+    /// <summary>
+    /// Auxiliary ReadyToRun modules holding profile-cold method bodies of the composite image.
+    /// They are loaded after startup and activated in the background.
+    /// </summary>
+    [DataMember(EmitDefaultValue = false)]
+    public ResourceHashesByNameDictionary r2rAuxiliary { get; set; }
+
     /// <summary>
     /// JavaScript module initializers that Blazor will be in charge of loading.
     /// </summary>
@@ -341,6 +351,15 @@ public class AssetsData
     /// </summary>
     [DataMember(EmitDefaultValue = false)]
     public List<WebcilAsset> lazyAssembly { get; set; }
+
+    [DataMember(EmitDefaultValue = false)]
+    public List<WebcilAsset> r2rAssembly { get; set; }
+
+    /// <summary>
+    /// Auxiliary ReadyToRun modules holding profile-cold method bodies of the composite image.
+    /// </summary>
+    [DataMember(EmitDefaultValue = false)]
+    public List<GeneralAsset> r2rAuxiliary { get; set; }
 
     /// <summary>
     /// JavaScript module initializers that Blazor will be in charge of loading.

@@ -319,6 +319,162 @@ namespace Wasm.Build.Tests
             Assert.Equal(fullBytes, restoredFullBytes);
         }
 
+        // WasmEnableAuxiliaryR2RModules splits the composite image: profiled methods stay in the eager primary
+        // module and the remaining compiled methods go to an auxiliary module that is downloaded in the background.
+        // A profile-cold method is interpreted until the auxiliary module is activated and runs precompiled
+        // afterwards. A reload with the auxiliary module in the HTTP cache activates it before the VM starts.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        [TestCategory("no-workload")]
+        public async Task PublishAuxiliaryReadyToRunModules(bool nativeRelink)
+        {
+            Configuration config = Configuration.Release;
+            string profile = Path.Combine(BuildEnvironment.TestDataPath, "DotNet_Blazor_Wasm.mibc");
+            Assert.True(File.Exists(profile), $"Missing test profile '{profile}'.");
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"r2r_aux{(nativeRelink ? "_native" : "")}",
+                extraProperties: """
+                    <PublishReadyToRun>true</PublishReadyToRun>
+                    <PublishReadyToRunComposite>true</PublishReadyToRunComposite>
+                    <WasmEnableAuxiliaryR2RModules>true</WasmEnableAuxiliaryR2RModules>
+                    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+                    """,
+                extraItems: $"""<PublishReadyToRunPgoFiles Include="{profile}" />""");
+            File.AppendAllText(Path.Combine(_projectDir, "Program.cs"), """
+
+                [System.Runtime.Versioning.SupportedOSPlatform("browser")]
+                public static partial class AuxiliaryR2RProbe
+                {
+                    [System.Runtime.InteropServices.JavaScript.JSExport]
+                    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+                    public static int Cold(int value) => value * 2;
+
+                    [System.Runtime.InteropServices.JavaScript.JSExport]
+                    public static int ColdEntryPoint() =>
+                        new System.Func<int, int>(Cold).Method.MethodHandle.GetFunctionPointer().ToInt32();
+                }
+                """);
+            UpdateFile(Path.Combine("wwwroot", "index.html"), new Dictionary<string, string>
+            {
+                {
+                    """<script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>""",
+                    """
+                    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" autostart="false"></script>
+                    <script>
+                        if (location.search.includes("aux-setup")) {
+                            document.querySelector("#app").classList.add("page");
+                        } else {
+                            Blazor.start({
+                                configureRuntime: dotnet => dotnet.withDotnetReady(() => {
+                                    globalThis.auxStatusAtDotnetReady = getDotnetRuntime(0).INTERNAL.getAuxiliaryR2RState().status;
+                                })
+                            });
+                        }
+                    </script>
+                    """
+                }
+            });
+
+            string extraArgs = GetR2RBuildArgs(config, composite: true);
+            if (nativeRelink)
+                extraArgs += " -p:WasmBuildNative=true -p:UsingBrowserRuntimeWorkload=false";
+            BlazorPublish(info, config, new PublishOptions(UseCache: false, ExtraMSBuildArgs: extraArgs),
+                isNativeBuild: nativeRelink ? true : (bool?)null);
+
+            string crossgen2Args = GetCrossgen2ExtraCommandLineArgs(Path.Combine(_logPath, $"{info.ProjectName}-publish.binlog"));
+            Assert.Contains("--auxiliary-modules", crossgen2Args);
+            Assert.DoesNotContain("--partial", crossgen2Args);
+
+            string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
+            AssetsData assets = (AssetsData)_provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir)).resources;
+            WebcilAsset composite = Assert.Single(assets.coreAssembly, asset => asset.isCompositeImage == true);
+            GeneralAsset auxiliary = Assert.Single(assets.r2rAuxiliary);
+            Assert.Equal("BlazorBasicTestApp.r2r.1.wasm", auxiliary.virtualPath);
+            Assert.True(File.Exists(Path.Combine(frameworkDir, auxiliary.name)), $"Auxiliary module '{auxiliary.name}' was not published.");
+            Assert.True(GetReadyToRunTableSize(Path.Combine(frameworkDir, composite.name)) > 0);
+
+            await RunForPublishWithWebServer(new BlazorRunOptions(config,
+                BrowserPath: "index.html?aux-setup",
+                CheckCounter: false,
+                Test: async page =>
+                {
+                    var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    int auxiliaryRequests = 0;
+                    await page.RouteAsync($"**/{auxiliary.name}", async route =>
+                    {
+                        auxiliaryRequests++;
+                        await release.Task;
+                        await route.ContinueAsync();
+                    });
+                    string baseUrl = new System.Uri(page.Url).GetLeftPart(System.UriPartial.Authority);
+                    await page.GotoAsync(baseUrl, new() { WaitUntil = WaitUntilState.Commit });
+                    await page.Locator(".page").WaitForAsync(new() { Timeout = InteractionTimeoutMs });
+                    Assert.NotEqual("completed", await page.EvaluateAsync<string>("globalThis.auxStatusAtDotnetReady"));
+
+                    // PortableEntryPoint: +0 actual code, +12 flags; 4 = prefers the interpreter entry point.
+                    uint[] before = await page.EvaluateAsync<uint[]>("""
+                        async () => {
+                            const runtime = getDotnetRuntime(0);
+                            const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+                            globalThis.auxProbe = exports.AuxiliaryR2RProbe;
+                            const cold = auxProbe.ColdEntryPoint() >>> 0;
+                            const value = auxProbe.Cold(42);
+                            return [value, cold, runtime.getHeapU32(cold), runtime.getHeapU32(cold + 12) & 4];
+                        }
+                        """);
+                    Assert.Equal(84u, before[0]);
+                    Assert.Equal(4u, before[3]);
+                    Assert.NotEqual("completed", await page.EvaluateAsync<string>("getDotnetRuntime(0).INTERNAL.getAuxiliaryR2RState().status"));
+
+                    release.TrySetResult();
+                    await page.EvaluateAsync("getDotnetRuntime(0).INTERNAL.waitForAuxiliaryR2R()");
+                    Assert.Equal(84, await page.EvaluateAsync<int>("auxProbe.Cold(42)"));
+                    Assert.Equal(84, await page.EvaluateAsync<int>("auxProbe.Cold(42)"));
+                    Assert.Equal(0u, await page.EvaluateAsync<uint>($"getDotnetRuntime(0).getHeapU32({before[1]} + 12) & 4"));
+                    Assert.NotEqual(before[2], await page.EvaluateAsync<uint>($"getDotnetRuntime(0).getHeapU32({before[1]})"));
+                    Assert.Equal("auxiliary", await page.EvaluateAsync<string>("getDotnetRuntime(0).INTERNAL.getAuxiliaryR2RState().startupMode"));
+                    Assert.Equal(1, auxiliaryRequests);
+                    await InteractAllPagesAsync(page);
+
+                    // Serve the cache-only probe from CacheStorage: HTTP cache retention is up to the browser.
+                    await page.UnrouteAllAsync();
+                    await page.EvaluateAsync("""
+                        async () => {
+                            const asset = getDotnetRuntime(0).getConfig().resources.r2rAuxiliary[0];
+                            const response = await fetch(asset.resolvedUrl, { cache: "reload" });
+                            if (!response.ok) throw new Error(`Could not warm the auxiliary module cache: ${response.status}`);
+                            await (await caches.open("aux-r2r-test")).put(asset.resolvedUrl, response);
+                        }
+                        """);
+                    await page.AddInitScriptAsync("""
+                        (() => {
+                            const original = globalThis.fetch.bind(globalThis);
+                            globalThis.fetch = (input, init) => {
+                                if (init?.cache !== "only-if-cached") return original(input, init);
+                                return caches.open("aux-r2r-test").then(cache => cache.match(input))
+                                    .then(response => response ?? new Response("", { status: 504 }));
+                            };
+                        })();
+                        """);
+                    await page.GotoAsync(baseUrl, new() { WaitUntil = WaitUntilState.Commit });
+                    await page.Locator(".page").WaitForAsync(new() { Timeout = InteractionTimeoutMs });
+                    Assert.Equal("completed", await page.EvaluateAsync<string>("globalThis.auxStatusAtDotnetReady"));
+                    Assert.Equal("cached-native", await page.EvaluateAsync<string>("getDotnetRuntime(0).INTERNAL.getAuxiliaryR2RState().startupMode"));
+                    Assert.Equal("cache-hit", await page.EvaluateAsync<string>("getDotnetRuntime(0).INTERNAL.getAuxiliaryR2RState().cacheStatus"));
+                    await InteractAllPagesAsync(page);
+                }));
+
+            BlazorPublish(info, config,
+                new PublishOptions(
+                    UseCache: false,
+                    ExtraMSBuildArgs: $"{extraArgs} -p:WasmEnableAuxiliaryR2RModules=false"),
+                isNativeBuild: nativeRelink ? true : null);
+
+            frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
+            assets = (AssetsData)_provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir)).resources;
+            Assert.Null(assets.r2rAuxiliary);
+        }
+
         private string PublishR2RClosure(ProjectInfo info, Configuration config, string extraArgs, string label)
         {
             string r2rArgs = $"{GetR2RBuildArgs(config)} {extraArgs}";

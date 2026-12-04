@@ -10,6 +10,90 @@
 #include "callingconvention.h"
 #include "cgensys.h"
 #include "readytorun.h"
+#include "readytoruninfo.h"
+#include "typehash.h"
+#include "instmethhash.h"
+
+namespace
+{
+    static const ReverseThunkMapValue* LookupThunk(MethodDesc* pMD);
+}
+
+#if defined(TARGET_BROWSER) && !defined(FEATURE_MULTITHREADING)
+static bool s_deferredR2RConfigured = false;
+static bool s_deferredR2RAttached = false;
+
+static void AttachDeferredR2R()
+{
+    STANDARD_VM_CONTRACT;
+    ReadyToRunInfo::SetDeferredR2R(false);
+    AppDomain* domain = AppDomain::GetCurrentDomain();
+    AppDomain::AssemblyIterator assemblies = domain->IterateAssembliesEx(
+        static_cast<AssemblyIterationFlags>(kIncludeLoaded | kIncludeExecution));
+    CollectibleAssemblyHolder assembly;
+    while (assemblies.Next(&assembly))
+    {
+        Module* module = assembly->GetModule();
+        if (!module->IsCollectible() && !module->IsReadyToRun() &&
+            module->GetPEAssembly()->HasLoadedPEImage() &&
+            module->GetPEAssembly()->GetLoadedLayout()->IsComponentAssembly())
+            module->AttachDeferredReadyToRunInfo();
+    }
+    ResolvePendingPortableEntryPointThunksGlobal();
+    ReadyToRunInfo::CompleteDeferredR2RAttachment();
+    s_deferredR2RAttached = true;
+}
+#endif // TARGET_BROWSER && !FEATURE_MULTITHREADING
+
+extern "C" int coreclr_wasm_defer_r2r()
+{
+#if defined(TARGET_BROWSER) && !defined(FEATURE_MULTITHREADING) && defined(FEATURE_READYTORUN_AUXILIARY_MODULES)
+    if (g_fEEStarted || s_deferredR2RConfigured)
+        return E_UNEXPECTED;
+    ReadyToRunInfo::SetDeferredR2R(true);
+    s_deferredR2RConfigured = true;
+    return S_OK;
+#else
+    return E_NOTIMPL;
+#endif // TARGET_BROWSER && !FEATURE_MULTITHREADING && FEATURE_READYTORUN_AUXILIARY_MODULES
+}
+
+extern "C" int coreclr_wasm_activate_deferred_r2r()
+{
+#if defined(TARGET_BROWSER) && !defined(FEATURE_MULTITHREADING)
+    if (!s_deferredR2RConfigured || s_deferredR2RAttached)
+        return E_INVALIDARG;
+    HRESULT status = S_OK;
+    EX_TRY
+    {
+        Thread* thread = GetThread();
+        if (thread == nullptr)
+            thread = SetupThread();
+        if (thread == nullptr)
+            ThrowOutOfMemory();
+        GCX_PREEMP();
+        AttachDeferredR2R();
+    }
+    EX_CATCH
+    {
+        status = GET_EXCEPTION()->GetHR();
+    }
+    EX_END_CATCH
+    return status;
+#else
+    return E_NOTIMPL;
+#endif // TARGET_BROWSER && !FEATURE_MULTITHREADING
+}
+
+extern "C" void coreclr_wasm_get_deferred_r2r_stats(uint32_t* result)
+{
+#if defined(TARGET_BROWSER) && !defined(FEATURE_MULTITHREADING)
+    ReadyToRunInfo::GetDeferredR2RStats(result);
+#else
+    EEPOLICY_HANDLE_FATAL_ERROR_WITH_MESSAGE(E_NOTIMPL,
+        W("Deferred ReadyToRun statistics require single-threaded Browser."));
+#endif // TARGET_BROWSER && !FEATURE_MULTITHREADING
+}
 
 #define WASM_STRINGIFY_HELPER(value) #value
 #define WASM_STRINGIFY(value) WASM_STRINGIFY_HELPER(value)
