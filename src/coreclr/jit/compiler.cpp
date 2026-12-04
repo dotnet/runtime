@@ -4530,6 +4530,11 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     //
     DoPhase(this, PHASE_FWD_SUB, &Compiler::fgForwardSub);
 
+    if (compHasAsyncResultAvailable)
+    {
+        DoPhase(this, PHASE_OPTIMIZE_ASYNC_AWAITS, &Compiler::fgOptimizeAsyncAwaits);
+    }
+
     // Promote struct locals based on primitive access patterns
     //
     DoPhase(this, PHASE_PHYSICAL_PROMOTION, &Compiler::PhysicalPromotion);
@@ -4757,22 +4762,6 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 // Value number the trees
                 //
                 DoPhase(this, PHASE_VALUE_NUMBER, &Compiler::fgValueNumber);
-            }
-
-            if (compIsAsync() && compHasAsyncResultAvailable && doValueNum && opts.OptimizationEnabled() &&
-                (JitConfig.JitOptimizeAwait() != 0))
-            {
-                DoPhase(this, PHASE_OPTIMIZE_ASYNC_AWAITS, &Compiler::fgOptimizeAsyncAwaits);
-
-                if (optAsyncAwaitNeedsSsaRebuild)
-                {
-                    DoPhase(this, PHASE_BUILD_SSA, &Compiler::fgSsaBuild);
-                    DoPhase(this, PHASE_VALUE_NUMBER, &Compiler::fgValueNumber);
-                }
-            }
-            else if (compHasAsyncResultAvailable)
-            {
-                fgCleanupAsyncResultAvailable();
             }
 
             if (doLoopHoisting)

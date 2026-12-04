@@ -1082,24 +1082,12 @@ public:
 
                 if (lcl->OperIs(GT_LCL_ADDR))
                 {
-                    if (user->OperIs(GT_ASYNC_RESULT_AVAILABLE))
-                    {
-                        GenTreeAsyncResultAvailable* asyncNode = user->AsAsyncResultAvailable();
-                        assert(dsc->IsDefinedViaAddress() && asyncNode->HasRetAddr() &&
-                               (asyncNode->GetRetAddr() == lcl));
-                        accessType   = TYP_STRUCT;
-                        accessLayout = asyncNode->GetRetLayout();
-                        accessFlags  = AccessKindFlags::IsCallRetBuf;
-                    }
-                    else
-                    {
-                        assert(user->OperIs(GT_CALL) && dsc->IsDefinedViaAddress() &&
-                               (user->AsCall()->gtArgs.GetRetBufferArg()->GetNode() == lcl));
+                    assert(user->OperIs(GT_CALL) && dsc->IsDefinedViaAddress() &&
+                           (user->AsCall()->gtArgs.GetRetBufferArg()->GetNode() == lcl));
 
-                        accessType   = TYP_STRUCT;
-                        accessLayout = m_compiler->typGetObjLayout(user->AsCall()->gtRetClsHnd);
-                        accessFlags  = AccessKindFlags::IsCallRetBuf;
-                    }
+                    accessType   = TYP_STRUCT;
+                    accessLayout = m_compiler->typGetObjLayout(user->AsCall()->gtRetClsHnd);
+                    accessFlags  = AccessKindFlags::IsCallRetBuf;
                 }
                 else
                 {
@@ -1561,12 +1549,6 @@ private:
 
                 break;
             }
-        }
-
-        else if (user->OperIs(GT_ASYNC_RESULT_AVAILABLE) &&
-                 (user->AsAsyncResultAvailable()->GetAwaitable()->gtEffectiveVal() == lcl))
-        {
-            flags |= AccessKindFlags::IsCallArg | AccessKindFlags::IsRegCallArg;
         }
 
 #ifdef DEBUG
@@ -2538,17 +2520,6 @@ bool ReplaceVisitor::ReplaceStructLocal(GenTree* user, GenTree** use, GenTreeLcl
     {
         return ReplaceCallArgWithFieldList(user->AsCall(), use, value);
     }
-    else if (user->OperIs(GT_ASYNC_RESULT_AVAILABLE))
-    {
-        GenTreeFieldList* fieldList = CreateFieldListForStructLocal(value);
-        if (fieldList == nullptr)
-        {
-            return false;
-        }
-        *use          = fieldList;
-        m_madeChanges = true;
-        return true;
-    }
     else
     {
         assert(user->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET));
@@ -2923,7 +2894,7 @@ void ReplaceVisitor::ReplaceLocal(GenTree** use, GenTree* user)
         JITDUMP("Processing struct use [%06u] of V%02u.[%03u..%03u)\n", Compiler::dspTreeID(lcl), lclNum, offs,
                 offs + lcl->GetLayout(m_compiler)->GetSize());
 
-        assert(effectiveUser->OperIs(GT_CALL, GT_RETURN, GT_SWIFT_ERROR_RET, GT_ASYNC_RESULT_AVAILABLE));
+        assert(effectiveUser->OperIs(GT_CALL, GT_RETURN, GT_SWIFT_ERROR_RET));
 
         if (!ReplaceStructLocal(effectiveUser, use, lcl))
         {

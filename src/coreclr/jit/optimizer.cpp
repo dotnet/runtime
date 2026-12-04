@@ -5441,16 +5441,6 @@ void Compiler::optComputeLoopSideEffectsOfBlock(BasicBlock* blk, FlowGraphNatura
                     break;
                 }
 
-                case GT_ASYNC_RESULT_AVAILABLE:
-                {
-                    GenTreeAsyncResultAvailable* asyncNode = tree->AsAsyncResultAvailable();
-                    if (asyncNode->HasRetAddr() && !asyncNode->DefinesRetLocal())
-                    {
-                        memoryHavoc |= memoryKindSet(GcHeap, ByrefExposed);
-                    }
-                    break;
-                }
-
                 default:
                     // All other gtOper node kinds, leave 'memoryHavoc' unchanged (i.e. false)
                     assert(!tree->OperRequiresAsgFlag());

@@ -2727,7 +2727,7 @@ void Compiler::fgMakeOutgoingStructArgCopy(GenTreeCall* call, CallArg* arg)
             //
             bool omitCopy = call->IsTailCall();
 
-            if (!omitCopy && fgGlobalMorph && (!call->IsAsync() || !call->GetAsyncInfo().HasResultCheck))
+            if (!omitCopy && fgGlobalMorph)
             {
                 omitCopy = (varDsc->lvIsLastUseCopyOmissionCandidate || (implicitByRefLcl != nullptr)) &&
                            !varDsc->lvPromoted && !varDsc->lvIsStructField && ((lcl->gtFlags & GTF_VAR_DEATH) != 0);
@@ -12898,23 +12898,6 @@ GenTree* Compiler::fgMorphTree(GenTree* tree)
             tree = fgMorphHWIntrinsic(tree->AsHWIntrinsic());
             break;
 #endif // FEATURE_HW_INTRINSICS
-
-        case GT_ASYNC_RESULT_AVAILABLE:
-        {
-            GenTreeAsyncResultAvailable* asyncNode = tree->AsAsyncResultAvailable();
-            GenTreeFlags                 flags     = GTF_CALL | GTF_GLOB_REF | GTF_ORDER_SIDEEFF;
-            if (asyncNode->DefinesRetLocal() || asyncNode->DefinesResumedIndicator())
-            {
-                flags |= GTF_ASG;
-            }
-            for (GenTree** use : asyncNode->UseEdges())
-            {
-                *use = fgMorphTree(*use);
-                flags |= (*use)->gtFlags & GTF_ALL_EFFECT;
-            }
-            asyncNode->gtFlags = (asyncNode->gtFlags & ~GTF_ALL_EFFECT) | flags;
-            break;
-        }
 
         case GT_ARR_ELEM:
             tree->AsArrElem()->gtArrObj = fgMorphTree(tree->AsArrElem()->gtArrObj);

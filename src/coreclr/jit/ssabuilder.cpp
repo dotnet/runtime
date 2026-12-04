@@ -435,7 +435,7 @@ void SsaBuilder::InsertPhiFunctions()
 //
 void SsaBuilder::RenameDef(GenTree* defNode, BasicBlock* block)
 {
-    assert(defNode->OperIsStore() || defNode->OperIs(GT_CALL, GT_ASYNC_RESULT_AVAILABLE));
+    assert(defNode->OperIsStore() || defNode->OperIs(GT_CALL));
 
     bool     anyDefs       = false;
     GenTree* lastMemoryDef = nullptr;
@@ -468,7 +468,7 @@ void SsaBuilder::RenameDef(GenTree* defNode, BasicBlock* block)
 
     if (!anyDefs)
     {
-        if (defNode->OperIs(GT_CALL, GT_ASYNC_RESULT_AVAILABLE))
+        if (defNode->OperIs(GT_CALL))
         {
             // If the current def is a call we either know the call is pure or else has arbitrary memory definitions,
             // the memory effect of the call is captured by the live out state from the block and doesn't need special
@@ -500,8 +500,7 @@ unsigned SsaBuilder::RenamePushDef(GenTree* defNode, BasicBlock* block, unsigned
 
     LclVarDsc* const varDsc = m_compiler->lvaGetDesc(lclNum);
     unsigned const   ssaNum =
-        varDsc->lvPerSsaData.AllocSsaNum(m_allocator, block,
-                                         defNode->OperIsLocalStore() ? defNode->AsLclVarCommon() : nullptr);
+        varDsc->lvPerSsaData.AllocSsaNum(m_allocator, block, !defNode->IsCall() ? defNode->AsLclVarCommon() : nullptr);
 
     if (!isFullDef)
     {
@@ -811,7 +810,7 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
     {
         for (GenTree* const tree : stmt->TreeList())
         {
-            if (tree->OperIsStore() || tree->OperIs(GT_CALL, GT_ASYNC_RESULT_AVAILABLE))
+            if (tree->OperIsStore() || tree->OperIs(GT_CALL))
             {
                 RenameDef(tree, block);
             }
