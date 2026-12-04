@@ -331,7 +331,7 @@ FUNCTIONS
     InfoAccessType constructStringLiteral(CORINFO_MODULE_HANDLE   module, mdToken                 metaTok, void                  **ppValue);
     InfoAccessType emptyStringLiteral(void                  **ppValue);
     uint32_t getFieldThreadLocalStoreID (CORINFO_FIELD_HANDLE    field, void                  **ppIndirection);
-    CORINFO_METHOD_HANDLE GetDelegateCtor(CORINFO_METHOD_HANDLE  methHnd, CORINFO_CLASS_HANDLE   clsHnd, CORINFO_RESOLVED_TOKEN* pCtorToken, CORINFO_RESOLVED_TOKEN_PTR pTargetMethodToken, CORINFO_RESOLVED_TOKEN_PTR pConstrainedToken, CORINFO_METHOD_HANDLE  targetMethodHnd, DelegateCtorArgs *     pCtorData, CORINFO_LOOKUP* pAsyncEntryPointsLookup);
+    CORINFO_METHOD_HANDLE GetDelegateCtor(CORINFO_METHOD_HANDLE  methHnd, CORINFO_CLASS_HANDLE   clsHnd, CORINFO_RESOLVED_TOKEN* pCtorToken, CORINFO_RESOLVED_TOKEN_PTR pTargetMethodToken, CORINFO_RESOLVED_TOKEN_PTR pConstrainedToken, CORINFO_METHOD_HANDLE  targetMethodHnd, DelegateCtorArgs *     pCtorData, CORINFO_LOOKUP* pTargetLookup);
     void MethodCompileComplete(CORINFO_METHOD_HANDLE methHnd);
     bool getTailCallHelpers(CORINFO_RESOLVED_TOKEN* callToken, CORINFO_SIG_INFO* sig, CORINFO_GET_TAILCALL_HELPERS_FLAGS flags, CORINFO_TAILCALL_HELPERS* pResult);
     CORINFO_CLASS_HANDLE getContinuationType(size_t dataSize, bool* objRefs, size_t objRefsSize);

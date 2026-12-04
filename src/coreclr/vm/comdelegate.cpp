@@ -1009,6 +1009,15 @@ bool COMDelegate::CanUseAsyncInvokeDirectly(MethodTable* pMT)
     return true;
 }
 
+// Whether a delegate bound to pTarget may call an override of it, depending on the delegate's target object.
+static bool MayBeOverridden(MethodDesc* pTarget)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    return pTarget->IsVirtual() && !pTarget->GetMethodTable()->IsValueType() &&
+        !pTarget->IsFinal() && !pTarget->GetMethodTable()->IsSealed();
+}
+
 // pExactOwnerMT, if non-null, is an exact type through which pTarget was referenced; it supplies the
 // exact instantiation of pTarget's return type when pTarget is shared code on a generic class.
 static void GetAsyncDelegateEntrypoints(MethodTable* pMT, MethodDesc* pTarget, bool open,
@@ -1019,9 +1028,7 @@ static void GetAsyncDelegateEntrypoints(MethodTable* pMT, MethodDesc* pTarget, b
     MethodDesc* pAsyncTarget = nullptr;
     // A virtual target on a reference type may stand for an override that is only known from the
     // delegate's target object, unless it can't be overridden.
-    if (pTarget != nullptr && pTarget->ReturnsTaskOrValueTask() &&
-        !(pTarget->IsVirtual() && !pTarget->GetMethodTable()->IsValueType() &&
-          !pTarget->IsFinal() && !pTarget->GetMethodTable()->IsSealed()))
+    if (pTarget != nullptr && pTarget->ReturnsTaskOrValueTask() && !MayBeOverridden(pTarget))
     {
         MethodDesc* pInvoke = static_cast<DelegateEEClass*>(pMT->GetClass())->GetInvokeMethod();
         SigTypeContext context(pMT->GetInstantiation(), Instantiation());
@@ -1048,35 +1055,6 @@ static void GetAsyncDelegateEntrypoints(MethodTable* pMT, MethodDesc* pTarget, b
     {
         *pEntryPoint = GetAsyncDelegateStub(pMT, nullptr, true)->GetMultiCallableAddrOfCode();
     }
-}
-
-void* COMDelegate::GetAsyncDelegateEntryPointsCell(MethodTable* pDelMT, MethodDesc* pTarget,
-    MethodTable* pExactOwnerMT, LoaderAllocator* pLoaderAllocator)
-{
-    STANDARD_VM_CONTRACT;
-
-    _ASSERTE(!pDelMT->IsSharedByGenericInstantiations());
-
-    PCODE* pCell = (PCODE*)(void*)pLoaderAllocator->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(2 * sizeof(PCODE)));
-    if (!pDelMT->HasAsyncDelegateFields())
-    {
-        // The JIT only requests this lookup for delegate types whose exact instantiations have
-        // async fields; a zero entrypoint tells the constructor to leave the object as is.
-        pCell[0] = 0;
-        pCell[1] = 0;
-        return pCell;
-    }
-
-    bool open = true;
-    if (pTarget != nullptr)
-    {
-        MethodDesc* pInvoke = FindDelegateInvokeMethod(pDelMT);
-        UINT targetArgCount = MetaSig(pTarget).NumFixedArgs() + (pTarget->IsStatic() ? 0 : 1);
-        open = MetaSig(pInvoke).NumFixedArgs() == targetArgCount;
-    }
-
-    GetAsyncDelegateEntrypoints(pDelMT, pTarget, open, &pCell[0], &pCell[1], pExactOwnerMT);
-    return pCell;
 }
 
 void COMDelegate::InitializeAsyncFields(DELEGATEREF* pDelegate)
@@ -2864,8 +2842,70 @@ bool COMDelegate::IsMethodDescCompatible(TypeHandle   thFirstArg,
     return true;
 }
 
+// Computes the values of the async fields of a delegate of exact type pDelMT bound to pTarget (NULL if
+// the target is only known when the delegate is created).
+static void GetAsyncDelegateEntrypointsForTarget(MethodTable* pDelMT, MethodDesc* pTarget, MethodTable* pExactOwnerMT,
+    PCODE* pEntryPoint, PCODE* pAuxiliary)
+{
+    STANDARD_VM_CONTRACT;
+
+    bool open = true;
+    if (pTarget != NULL)
+    {
+        MethodDesc* pInvoke = COMDelegate::FindDelegateInvokeMethod(pDelMT);
+        UINT targetArgCount = MetaSig(pTarget).NumFixedArgs() + (pTarget->IsStatic() ? 0 : 1);
+        open = MetaSig(pInvoke).NumFixedArgs() == targetArgCount;
+
+        // A closed delegate calls an instance method of a value type on the boxed target object, through
+        // the method's unboxing stub.
+        if (!open && !pTarget->IsStatic() && pTarget->GetMethodTable()->IsValueType() && !pTarget->IsUnboxingStub())
+        {
+            MethodTable* pOwnerMT = (pExactOwnerMT != NULL) ? pExactOwnerMT : pTarget->GetMethodTable();
+            if (pOwnerMT->IsSharedByGenericInstantiations() ||
+                TypeHandle::IsCanonicalSubtypeInstantiation(pTarget->GetMethodInstantiation()))
+            {
+                // The exact target is unknown; use the entrypoint that calls the delegate's Invoke.
+                pTarget = NULL;
+            }
+            else
+            {
+                pTarget = MethodDesc::FindOrCreateAssociatedMethodDesc(pTarget, pOwnerMT, TRUE,
+                    pTarget->GetMethodInstantiation(), FALSE);
+                pExactOwnerMT = NULL;
+            }
+        }
+    }
+
+    GetAsyncDelegateEntrypoints(pDelMT, pTarget, open, pEntryPoint, pAuxiliary, pExactOwnerMT);
+}
+
+DelegateConstructionCell* COMDelegate::GetDelegateConstructionCell(MethodTable* pDelMT, PCODE methodPtr,
+    MethodDesc* pTargetMethod, MethodTable* pExactOwnerMT, LoaderAllocator* pFallbackLoaderAllocator,
+    LoaderAllocator* pCellLoaderAllocator)
+{
+    STANDARD_VM_CONTRACT;
+
+    _ASSERTE(!pDelMT->IsSharedByGenericInstantiations());
+
+    LoaderAllocator* pTargetLoaderAllocator = (pTargetMethod != NULL) ? pTargetMethod->GetLoaderAllocator() : pFallbackLoaderAllocator;
+
+    PCODE asyncEntryPoint = 0;
+    PCODE asyncAuxiliary = 0;
+    if (pDelMT->HasAsyncDelegateFields())
+        GetAsyncDelegateEntrypointsForTarget(pDelMT, pTargetMethod, pExactOwnerMT, &asyncEntryPoint, &asyncAuxiliary);
+
+    DelegateConstructionCell* pCell = (DelegateConstructionCell*)(void*)pCellLoaderAllocator->GetHighFrequencyHeap()->AllocMem(
+        S_SIZE_T(sizeof(DelegateConstructionCell)));
+    pCell->methodPtr = methodPtr;
+    pCell->loaderAllocatorHandle = pTargetLoaderAllocator->IsCollectible() ? pTargetLoaderAllocator->GetLoaderAllocatorObjectHandle() : NULL;
+    pCell->asyncEntryPoint = asyncEntryPoint;
+    pCell->asyncAuxiliary = asyncAuxiliary;
+    return pCell;
+}
+
 MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pTargetMethod, DelegateCtorArgs *pCtorData,
-    TypeHandle approxReturnType, bool canUseAsyncLookup, bool* pUseAsyncLookup, MethodTable* pTargetOwnerMT)
+    TypeHandle approxReturnType, bool canUseLookup, bool* pUseLookup, MethodTable* pTargetOwnerMT,
+    bool targetDependsOnInstantiation)
 {
     CONTRACTL
     {
@@ -2879,8 +2919,8 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
 
     MethodTable *pDelMT = delegateType.AsMethodTable();
 
-    if (pUseAsyncLookup != nullptr)
-        *pUseAsyncLookup = false;
+    if (pUseLookup != nullptr)
+        *pUseLookup = false;
 
     // The async entrypoints depend on the exact delegate type and target. When either is only known
     // approximately, the fields must be initialized from a runtime lookup (if the caller supports
@@ -2937,7 +2977,12 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         }
     }
 
-    if (needsAsyncLookup && !canUseAsyncLookup)
+    // A target that may be overridden stands for whichever override the delegate's target object has, so
+    // the async entrypoints for it only depend on the delegate type.
+    if (needsAsyncLookup && !delegateType.IsCanonicalSubtype() && MayBeOverridden(pTargetMethod))
+        needsAsyncLookup = false;
+
+    if (needsAsyncLookup && !canUseLookup)
         return nullptr;
 
     // ReadyToRun helpers do not support the additional async constructor arguments.
@@ -2967,7 +3012,7 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         // report that it is. Hence, this collection of checks that will detect if the methoddesc
         // being used is a normal method desc to shared code, or if it is a wrapped methoddesc
         // corresponding to the actually uncallable instantiation over __Canon.
-        if (pTargetMethod->GetMethodTable()->IsSharedByGenericInstantiations())
+        if (targetDependsOnInstantiation || pTargetMethod->GetMethodTable()->IsSharedByGenericInstantiations())
         {
             fMaybeCollectibleAndStatic = TRUE;
         }
@@ -2989,9 +3034,10 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         }
     }
 
-    // If this might be collectible and is static, then we will go down the slow path. Implementing
-    // yet another fast path would require a methoddesc parameter, but hopefully isn't necessary.
-    if (fMaybeCollectibleAndStatic)
+    // If this might be collectible and is static, the delegate's _helperObject depends on the exact
+    // instantiation. The caller can supply it, together with the exact target, through a runtime
+    // lookup of a DelegateConstructionCell. Otherwise, go down the slow path.
+    if (fMaybeCollectibleAndStatic && !canUseLookup)
         return NULL;
 
     if (!isStatic)
@@ -3035,6 +3081,10 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     // 5        - Retbuf static closed form (not differentiated on this fast path; see TODO below)
     // 7, 8     - Not handled here
     // Collectible delegates use the corresponding CtorCollectible* variants.
+    // Delegates whose construction needs a DelegateConstructionCell (static targets that may be collectible in
+    // shared generic code, and most delegates with async fields) use the corresponding Ctor*Indirect variants.
+    // Delegates with async fields whose entrypoints are known exactly may use CtorClosedAsync, CtorClosedStaticAsync
+    // or CtorOpenAsync instead.
     //
     // With collectible types, we need to fill the _helperObject field in with a value that represents the LoaderAllocator of the target method
     // if the delegate is not a closed instance delegate.
@@ -3043,6 +3093,9 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     // One is to simply use the slow path. We use this for unusual constructs. It is rather slow.
     //
     // Another is to pass a gchandle to the delegate ctor. This is fastest, but only works if we can predict the gc handle at this time.
+    //
+    // In shared generic code, the gchandle for the exact instantiation is passed in a DelegateConstructionCell, together with the
+    // exact target, obtained from a generic dictionary lookup.
     //
     // If you modify this logic, please update cDAC IObject.GetDelegateInfo.
 
@@ -3114,73 +3167,98 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         }
     }
 
-    if (asyncFields)
+    // In shared generic code, a runtime lookup of a DelegateConstructionCell supplies the data that
+    // depends on the exact delegate type and target: the loader allocator to keep alive, which may be
+    // collectible even if pTargetMethod's isn't, and the async entrypoints. For an exact delegate type
+    // with async fields, a constant cell supplies the async entrypoints, unless they can be passed
+    // directly.
+    bool useLookup = needsAsyncLookup || fMaybeCollectibleAndStatic;
+    if (!useLookup && !asyncFields)
+        return pRealCtor;
+
+    BinderMethodID indirectCtor;
+    bool hasShuffleThunk;
+    if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED))
     {
-        BinderMethodID asyncCtor;
-        BinderMethodID asyncIndirectCtor;
-        bool open;
-        if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED))
-        {
-            asyncCtor = METHOD__DELEGATE__CTOR_CLOSED_ASYNC;
-            asyncIndirectCtor = METHOD__DELEGATE__CTOR_CLOSED_ASYNC_INDIRECT;
-            open = false;
-        }
-        else if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED_STATIC))
-        {
-            asyncCtor = METHOD__DELEGATE__CTOR_CLOSED_STATIC_ASYNC;
-            asyncIndirectCtor = METHOD__DELEGATE__CTOR_CLOSED_STATIC_ASYNC_INDIRECT;
-            open = false;
-        }
-        else if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_OPEN))
-        {
-            asyncCtor = METHOD__DELEGATE__CTOR_OPEN_ASYNC;
-            asyncIndirectCtor = METHOD__DELEGATE__CTOR_OPEN_ASYNC_INDIRECT;
-            open = true;
-        }
+        indirectCtor = METHOD__DELEGATE__CTOR_CLOSED_INDIRECT;
+        hasShuffleThunk = false;
+    }
+    else if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED_STATIC) ||
+             pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_COLLECTIBLE_CLOSED_STATIC))
+    {
+        indirectCtor = METHOD__DELEGATE__CTOR_CLOSED_STATIC_INDIRECT;
+        hasShuffleThunk = false;
+    }
+    else if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_RT_CLOSED))
+    {
+        indirectCtor = METHOD__DELEGATE__CTOR_RT_CLOSED_INDIRECT;
+        hasShuffleThunk = false;
+    }
+    else if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_OPEN) ||
+             pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_COLLECTIBLE_OPEN))
+    {
+        indirectCtor = METHOD__DELEGATE__CTOR_OPEN_INDIRECT;
+        hasShuffleThunk = true;
+    }
+    else
+    {
+        _ASSERTE(pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_VIRTUAL_DISPATCH) ||
+                 pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_COLLECTIBLE_VIRTUAL_DISPATCH));
+        indirectCtor = METHOD__DELEGATE__CTOR_VIRTUAL_DISPATCH_INDIRECT;
+        hasShuffleThunk = true;
+    }
+
+    if (useLookup)
+    {
+        // The caller appends the looked up cell as the final argument. It replaces the loader allocator
+        // handle argument of the collectible constructors.
+        _ASSERTE(canUseLookup);
+        if (hasShuffleThunk)
+            pCtorData->pArg4 = nullptr;
         else
-        {
-            return nullptr;
-        }
+            pCtorData->pArg3 = nullptr;
+        _ASSERTE(pCtorData->pArg5 == nullptr);
+        *pUseLookup = true;
+        return CoreLibBinder::GetMethod(indirectCtor);
+    }
 
-        if (needsAsyncLookup)
-        {
-            // The caller appends the looked up cell holding the entrypoints as the final argument.
-            _ASSERTE(pCtorData->pArg4 == nullptr && pCtorData->pArg5 == nullptr);
-            *pUseAsyncLookup = true;
-            return CoreLibBinder::GetMethod(asyncIndirectCtor);
-        }
+    _ASSERTE(!delegateType.IsCanonicalSubtype());
 
-        PCODE entryPoint;
-        PCODE auxiliary;
-        GetAsyncDelegateEntrypoints(pDelMT, pTargetMethod, open, &entryPoint, &auxiliary, pExactTargetOwnerMT);
-        if (auxiliary == 0)
-        {
-            // The JIT omits null constructor arguments, so pass the fallback entrypoint in a cell.
-            PCODE* pCell = (PCODE*)(void*)pDelMT->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(
-                S_SIZE_T(2 * sizeof(PCODE)));
-            pCell[0] = entryPoint;
-            pCell[1] = 0;
-            if (open)
-                pCtorData->pArg4 = pCell;
-            else
-                pCtorData->pArg3 = pCell;
-            return CoreLibBinder::GetMethod(asyncIndirectCtor);
-        }
+    PCODE entryPoint;
+    PCODE auxiliary;
+    GetAsyncDelegateEntrypointsForTarget(pDelMT, pTargetMethod, pExactTargetOwnerMT, &entryPoint, &auxiliary);
 
-        if (open)
-        {
-            pCtorData->pArg4 = reinterpret_cast<void*>(entryPoint);
-            pCtorData->pArg5 = reinterpret_cast<void*>(auxiliary);
-        }
-        else
+    // The JIT omits null constructor arguments, so the entrypoints can only be passed directly if both
+    // are nonzero. A closed instance delegate doesn't need to keep the target's loader allocator alive.
+    if (auxiliary != 0 && (!isCollectible || indirectCtor == METHOD__DELEGATE__CTOR_CLOSED_INDIRECT))
+    {
+        if (indirectCtor == METHOD__DELEGATE__CTOR_CLOSED_INDIRECT ||
+            indirectCtor == METHOD__DELEGATE__CTOR_CLOSED_STATIC_INDIRECT)
         {
             pCtorData->pArg3 = reinterpret_cast<void*>(entryPoint);
             pCtorData->pArg4 = reinterpret_cast<void*>(auxiliary);
+            return CoreLibBinder::GetMethod((indirectCtor == METHOD__DELEGATE__CTOR_CLOSED_INDIRECT) ?
+                METHOD__DELEGATE__CTOR_CLOSED_ASYNC : METHOD__DELEGATE__CTOR_CLOSED_STATIC_ASYNC);
         }
-        pRealCtor = CoreLibBinder::GetMethod(asyncCtor);
+
+        if (indirectCtor == METHOD__DELEGATE__CTOR_OPEN_INDIRECT)
+        {
+            pCtorData->pArg4 = reinterpret_cast<void*>(entryPoint);
+            pCtorData->pArg5 = reinterpret_cast<void*>(auxiliary);
+            return CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_OPEN_ASYNC);
+        }
     }
 
-    return pRealCtor;
+    // The cell lives as long as the calling code, which can only reference the target if the target's
+    // loader allocator lives at least as long.
+    LoaderAllocator* pCallerLoaderAllocator = pCallerMethod->GetLoaderAllocator();
+    DelegateConstructionCell* pCell = GetDelegateConstructionCell(pDelMT, 0, pTargetMethod, pExactTargetOwnerMT,
+        pCallerLoaderAllocator, pCallerLoaderAllocator);
+    if (hasShuffleThunk)
+        pCtorData->pArg4 = pCell;
+    else
+        pCtorData->pArg3 = pCell;
+    return CoreLibBinder::GetMethod(indirectCtor);
 }
 
 

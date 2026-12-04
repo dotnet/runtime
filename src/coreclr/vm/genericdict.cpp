@@ -797,7 +797,15 @@ Dictionary::PopulateEntry(
         TypeHandle constraintType;
         TypeHandle declaringType;
         TypeHandle delegateType;
-        uint32_t hasConstraint = 0;
+        uint32_t delegateCtorFlags = 0;
+
+        // For DelegateCtorSlot, the slot is computed as for MethodEntrySlot (or ConstrainedMethodEntrySlot
+        // if there is a constraint, or MethodDescSlot if the target method pointer is computed by a
+        // virtual lookup), and then wrapped in a DelegateConstructionCell for the delegate type and the
+        // exact target.
+        BOOL fDelegateCtor = (kind == DelegateCtorSlot);
+        MethodDesc* pDelegateTargetMD = NULL;
+        MethodTable* pDelegateTargetOwnerMT = NULL;
 
         switch (kind)
         {
@@ -844,7 +852,7 @@ Dictionary::PopulateEntry(
             break;
         }
 
-        case AsyncDelegateEntryPointsSlot:
+        case DelegateCtorSlot:
         {
             _ASSERTE(!isReadyToRunModule);
             delegateType = ptr.GetTypeHandleThrowing(
@@ -856,14 +864,20 @@ Dictionary::PopulateEntry(
                 NULL,
                 pZapSigContext);
             IfFailThrow(ptr.SkipExactlyOne());
-            IfFailThrow(ptr.GetData(&hasConstraint));
+            IfFailThrow(ptr.GetData(&delegateCtorFlags));
+            if ((delegateCtorFlags & DelegateCtorSlotFlags_Constrained) != 0)
+                kind = ConstrainedMethodEntrySlot;
+            else if ((delegateCtorFlags & DelegateCtorSlotFlags_Virtual) != 0)
+                kind = MethodDescSlot;
+            else
+                kind = MethodEntrySlot;
 
             FALLTHROUGH;
         }
 
         case ConstrainedMethodEntrySlot:
         {
-            if ((kind == ConstrainedMethodEntrySlot) || (hasConstraint != 0))
+            if (kind == ConstrainedMethodEntrySlot)
             {
                 constraintType = ptr.GetTypeHandleThrowing(
                     pLookupModule,
@@ -1147,35 +1161,7 @@ Dictionary::PopulateEntry(
 
             _ASSERTE((!!isAsyncVariant) == pMethod->IsAsyncVariantMethod());
 
-            if (kind == AsyncDelegateEntryPointsSlot)
-            {
-                MethodDesc* pTargetMD = pMethod;
-                if (!constraintType.IsNull())
-                {
-                    // Only static virtual methods can be the target of a constrained ldftn. A target that
-                    // can't be resolved uniquely here uses the ordinary entrypoint, which reports the
-                    // resolution failure when the delegate is invoked.
-                    pTargetMD = nullptr;
-                    if (pMethod->IsStatic() && !ownerType.IsTypeDesc() && ownerType.IsInterface())
-                    {
-                        BOOL uniqueResolution;
-                        MethodDesc* pResolvedMD = constraintType.GetMethodTable()->ResolveVirtualStaticMethod(
-                            ownerType.GetMethodTable(),
-                            pMethod,
-                            ResolveVirtualStaticMethodFlags::AllowNullResult |
-                            ResolveVirtualStaticMethodFlags::AllowVariantMatches |
-                            ResolveVirtualStaticMethodFlags::InstantiateResultOverFinalMethodDesc,
-                            &uniqueResolution);
-                        if (uniqueResolution && (pResolvedMD != NULL) && !pResolvedMD->IsAbstract())
-                            pTargetMD = pResolvedMD;
-                    }
-                }
-
-                LoaderAllocator* pDictLoaderAllocator = (pMT != NULL) ? pMT->GetLoaderAllocator() : pMD->GetLoaderAllocator();
-                result = (CORINFO_GENERIC_HANDLE)COMDelegate::GetAsyncDelegateEntryPointsCell(
-                    delegateType.AsMethodTable(), pTargetMD, constraintType.IsNull() ? pOwnerMT : NULL, pDictLoaderAllocator);
-            }
-            else if (kind == ConstrainedMethodEntrySlot)
+            if (kind == ConstrainedMethodEntrySlot)
             {
                 if (isReadyToRunModule)
                 {
@@ -1264,6 +1250,7 @@ Dictionary::PopulateEntry(
                 if (isReadyToRunModule)
                     pResolvedMD->PrepareForUseAsACallTargetOfANativeImage();
 
+                pDelegateTargetMD = pResolvedMD;
                 result = (CORINFO_GENERIC_HANDLE)pResolvedMD->GetMultiCallableAddrOfCode();
             }
             else
@@ -1272,6 +1259,8 @@ Dictionary::PopulateEntry(
                 if (isReadyToRunModule)
                     pMethod->PrepareForUseAsACallTargetOfANativeImage();
 
+                pDelegateTargetMD = pMethod;
+                pDelegateTargetOwnerMT = pOwnerMT;
                 result = (CORINFO_GENERIC_HANDLE)pMethod->GetMultiCallableAddrOfCode();
             }
             else
@@ -1288,7 +1277,17 @@ Dictionary::PopulateEntry(
             else
             {
                 _ASSERTE(kind == MethodDescSlot);
-                result = (CORINFO_GENERIC_HANDLE)pMethod;
+                if (fDelegateCtor)
+                {
+                    // The target method pointer is computed by a virtual lookup, which the cell doesn't provide.
+                    pDelegateTargetMD = pMethod;
+                    pDelegateTargetOwnerMT = pOwnerMT;
+                    result = NULL;
+                }
+                else
+                {
+                    result = (CORINFO_GENERIC_HANDLE)pMethod;
+                }
             }
             break;
         }
@@ -1332,6 +1331,16 @@ Dictionary::PopulateEntry(
         default:
             _ASSERTE(!"Invalid DictionaryEntryKind");
             break;
+        }
+
+        if (fDelegateCtor)
+        {
+            // If the target couldn't be resolved exactly (an ambiguous or missing static virtual
+            // implementation), the delegate keeps the caller's exact instantiation alive instead.
+            LoaderAllocator* pDictLoaderAllocator = (pMT != NULL) ? pMT->GetLoaderAllocator() : pMD->GetLoaderAllocator();
+            result = (CORINFO_GENERIC_HANDLE)COMDelegate::GetDelegateConstructionCell(
+                delegateType.AsMethodTable(), (PCODE)result, pDelegateTargetMD, pDelegateTargetOwnerMT,
+                pDictLoaderAllocator, pDictLoaderAllocator);
         }
 
         uint32_t slotIndex;

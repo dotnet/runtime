@@ -2699,12 +2699,12 @@ namespace Internal.JitInterface
         }
 
         [UnmanagedCallersOnly]
-        private static CORINFO_METHOD_STRUCT_* _GetDelegateCtor(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_RESOLVED_TOKEN* pCtorToken, CORINFO_RESOLVED_TOKEN* pTargetMethodToken, CORINFO_RESOLVED_TOKEN* pConstrainedToken, CORINFO_METHOD_STRUCT_* targetMethodHnd, DelegateCtorArgs* pCtorData, CORINFO_LOOKUP* pAsyncEntryPointsLookup)
+        private static CORINFO_METHOD_STRUCT_* _GetDelegateCtor(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_RESOLVED_TOKEN* pCtorToken, CORINFO_RESOLVED_TOKEN* pTargetMethodToken, CORINFO_RESOLVED_TOKEN* pConstrainedToken, CORINFO_METHOD_STRUCT_* targetMethodHnd, DelegateCtorArgs* pCtorData, CORINFO_LOOKUP* pTargetLookup)
         {
             var _this = GetThis(thisHandle);
             try
             {
-                return _this.GetDelegateCtor(methHnd, clsHnd, ref *pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd, ref *pCtorData, ref *pAsyncEntryPointsLookup);
+                return _this.GetDelegateCtor(methHnd, clsHnd, ref *pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd, ref *pCtorData, ref *pTargetLookup);
             }
             catch (Exception ex)
             {

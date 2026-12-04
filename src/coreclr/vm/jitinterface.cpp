@@ -2702,7 +2702,7 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
                                         CORINFO_RESOLVED_TOKEN* pConstrainedToken,
                                         CORINFO_METHOD_HANDLE targetMethodHnd,
                                         DelegateCtorArgs *pCtorData,
-                                        CORINFO_LOOKUP* pAsyncEntryPointsLookup)
+                                        CORINFO_LOOKUP* pTargetLookup)
 {
     STANDARD_VM_CONTRACT;
 
@@ -2710,7 +2710,7 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
 
     JIT_TO_EE_TRANSITION();
 
-    memset(pAsyncEntryPointsLookup, 0, sizeof(*pAsyncEntryPointsLookup));
+    memset(pTargetLookup, 0, sizeof(*pTargetLookup));
 
     MethodDesc *pCurrentCtor = (MethodDesc*)methHnd;
     if (!pCurrentCtor->IsFCall())
@@ -2757,12 +2757,12 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
             }
         }
 
-        // In shared generic code, the async entrypoints for the exact delegate type and target can be
-        // looked up in the caller's generic dictionary. The lookup's template method is the one named
-        // by the ldftn token: for a constrained static virtual, the dictionary resolves it again for
-        // the exact constraint type.
+        // In shared generic code, the data with which the delegate is bound to its exact delegate type
+        // and target can be looked up in the caller's generic dictionary. The lookup's template method is
+        // the one named by the ldftn token: for a constrained static virtual, the dictionary resolves it
+        // again for the exact constraint type.
         MethodDesc* pCallerMD = (MethodDesc*)pCtorData->pMethod;
-        bool canUseAsyncLookup = pTargetMethodToken != nullptr && pCtorToken != nullptr && pCallerMD != nullptr &&
+        bool canUseLookup = pTargetMethodToken != nullptr && pCtorToken != nullptr && pCallerMD != nullptr &&
             pCallerMD->IsSharedByGenericInstantiations() &&
             !IsDynamicScope(pCtorToken->tokenScope) && !IsDynamicScope(pTargetMethodToken->tokenScope) &&
             (pConstrainedToken == nullptr || !IsDynamicScope(pConstrainedToken->tokenScope));
@@ -2775,17 +2775,22 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
                 pTargetOwnerMT = targetOwner.AsMethodTable();
         }
 
-        bool useAsyncLookup = false;
+        // A static virtual method referenced through a shared constraint type is resolved for the exact
+        // constraint type at run time; its implementation may be on a collectible type.
+        bool targetDependsOnInstantiation = pConstrainedToken != nullptr &&
+            TypeHandle(pConstrainedToken->hClass).IsCanonicalSubtype();
+
+        bool useLookup = false;
         MethodDesc *pDelegateCtor = COMDelegate::GetDelegateCtor(delegateType, pTargetMethod, pCtorData, approxReturnType,
-            canUseAsyncLookup, &useAsyncLookup, pTargetOwnerMT);
-        if (pDelegateCtor != nullptr && useAsyncLookup)
+            canUseLookup, &useLookup, pTargetOwnerMT, targetDependsOnInstantiation);
+        if (pDelegateCtor != nullptr && useLookup)
         {
-            ComputeRuntimeLookupForSharedGenericToken(AsyncDelegateEntryPointsSlot,
+            ComputeRuntimeLookupForSharedGenericToken(DelegateCtorSlot,
                                                       pTargetMethodToken,
                                                       pConstrainedToken,
                                                       (MethodDesc*)pTargetMethodToken->hMethod,
                                                       pCallerMD,
-                                                      pAsyncEntryPointsLookup,
+                                                      pTargetLookup,
                                                       pCtorToken);
         }
 
@@ -3101,7 +3106,7 @@ void CEEInfo::ComputeRuntimeLookupForSharedGenericToken(DictionaryEntryKind entr
     CONTRACTL{
         STANDARD_VM_CHECK;
         PRECONDITION(CheckPointer(pResultLookup));
-        PRECONDITION((entryKind == AsyncDelegateEntryPointsSlot) == (pDelegateCtorToken != NULL));
+        PRECONDITION((entryKind == DelegateCtorSlot) == (pDelegateCtorToken != NULL));
     } CONTRACTL_END;
 
     _ASSERT(pCallerMD != nullptr);
@@ -3300,8 +3305,9 @@ NoSpecialCase:
         }
         break;
 
-    case AsyncDelegateEntryPointsSlot:
-        // Encode the delegate type and whether a constraint type follows
+    case DelegateCtorSlot:
+        // Encode the delegate type, and flags for whether a constraint type follows and whether the target
+        // method pointer is computed by a virtual lookup
         if (pDelegateCtorToken->pTypeSpec != NULL)
         {
             SigPointer sigptr(pDelegateCtorToken->pTypeSpec, pDelegateCtorToken->cbTypeSpec);
@@ -3312,11 +3318,13 @@ NoSpecialCase:
             sigBuilder.AppendElementType(ELEMENT_TYPE_INTERNAL);
             sigBuilder.AppendPointer(pDelegateCtorToken->hClass);
         }
-        sigBuilder.AppendData(pConstrainedResolvedToken != NULL ? 1 : 0);
+        sigBuilder.AppendData(((pConstrainedResolvedToken != NULL) ? DelegateCtorSlotFlags_Constrained : 0) |
+                              ((pResolvedToken->tokenType == CORINFO_TOKENKIND_Ldvirtftn) ? DelegateCtorSlotFlags_Virtual : 0));
         FALLTHROUGH;
 
     case ConstrainedMethodEntrySlot:
         // Encode constrained type token
+        _ASSERTE((entryKind != ConstrainedMethodEntrySlot) || (pConstrainedResolvedToken != NULL));
         if (pConstrainedResolvedToken != NULL)
         {
             if (pConstrainedResolvedToken->pTypeSpec != NULL)
@@ -3362,10 +3370,11 @@ NoSpecialCase:
                 methodFlags |= ENCODE_METHOD_SIG_UnboxingStub;
             // Always create instantiating stub for method entry points even if the template does not ask for it. It saves caller
             // from creating throw-away instantiating stub.
-            // Async delegate entrypoints for non-virtual targets also need the exact (instantiating) method;
-            // virtual and constrained targets are resolved separately when the slot is populated.
+            // The same applies to the exact target of a delegate, unless it is resolved through a constraint
+            // or by a virtual lookup.
             if (pTemplateMD->IsInstantiatingStub() || (entryKind == MethodEntrySlot) ||
-                ((entryKind == AsyncDelegateEntryPointsSlot) && (pConstrainedResolvedToken == NULL) && !pTemplateMD->IsVirtual()))
+                ((entryKind == DelegateCtorSlot) && (pConstrainedResolvedToken == NULL) &&
+                 (pResolvedToken->tokenType != CORINFO_TOKENKIND_Ldvirtftn)))
                 methodFlags |= ENCODE_METHOD_SIG_InstantiatingStub;
             if (fMethodNeedsInstantiation)
                 methodFlags |= ENCODE_METHOD_SIG_MethodInstantiation;

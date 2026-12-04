@@ -1527,11 +1527,11 @@ CORINFO_METHOD_HANDLE MyICJI::GetDelegateCtor(CORINFO_METHOD_HANDLE   methHnd,
                                               CORINFO_RESOLVED_TOKEN* pConstrainedToken,
                                               CORINFO_METHOD_HANDLE   targetMethodHnd,
                                               DelegateCtorArgs*       pCtorData,
-                                              CORINFO_LOOKUP*         pAsyncEntryPointsLookup)
+                                              CORINFO_LOOKUP*         pTargetLookup)
 {
     jitInstance->mc->cr->AddCall("GetDelegateCtor");
     return jitInstance->mc->repGetDelegateCtor(methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken,
-                                               targetMethodHnd, pCtorData, pAsyncEntryPointsLookup);
+                                               targetMethodHnd, pCtorData, pTargetLookup);
 }
 
 void MyICJI::MethodCompileComplete(CORINFO_METHOD_HANDLE methHnd)

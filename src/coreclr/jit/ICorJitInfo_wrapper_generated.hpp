@@ -1553,10 +1553,10 @@ CORINFO_METHOD_HANDLE WrapICorJitInfo::GetDelegateCtor(
           CORINFO_RESOLVED_TOKEN* pConstrainedToken,
           CORINFO_METHOD_HANDLE targetMethodHnd,
           DelegateCtorArgs* pCtorData,
-          CORINFO_LOOKUP* pAsyncEntryPointsLookup)
+          CORINFO_LOOKUP* pTargetLookup)
 {
     API_ENTER(GetDelegateCtor);
-    CORINFO_METHOD_HANDLE temp = wrapHnd->GetDelegateCtor(methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd, pCtorData, pAsyncEntryPointsLookup);
+    CORINFO_METHOD_HANDLE temp = wrapHnd->GetDelegateCtor(methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd, pCtorData, pTargetLookup);
     API_LEAVE(GetDelegateCtor);
     return temp;
 }

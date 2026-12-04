@@ -1776,14 +1776,14 @@ CORINFO_METHOD_HANDLE interceptor_ICJI::GetDelegateCtor(CORINFO_METHOD_HANDLE   
                                                         CORINFO_RESOLVED_TOKEN* pConstrainedToken,
                                                         CORINFO_METHOD_HANDLE   targetMethodHnd,
                                                         DelegateCtorArgs*       pCtorData,
-                                                        CORINFO_LOOKUP*         pAsyncEntryPointsLookup)
+                                                        CORINFO_LOOKUP*         pTargetLookup)
 {
     mc->cr->AddCall("GetDelegateCtor");
     CORINFO_METHOD_HANDLE temp =
         original_ICorJitInfo->GetDelegateCtor(methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken,
-                                              targetMethodHnd, pCtorData, pAsyncEntryPointsLookup);
+                                              targetMethodHnd, pCtorData, pTargetLookup);
     mc->recGetDelegateCtor(methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd,
-                           pCtorData, pAsyncEntryPointsLookup, temp);
+                           pCtorData, pTargetLookup, temp);
     return temp;
 }
 

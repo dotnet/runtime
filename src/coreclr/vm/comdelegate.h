@@ -34,6 +34,22 @@ struct BindToMethodDetails
     OBJECTHANDLE loaderAllocatorGCHandle; // The loader allocator needed if the delegate needs to keep it alive
 };
 
+// Data with which the Ctor*Indirect delegate constructors bind a delegate to its exact target. In shared
+// generic code, a pointer to a cell for the exact target is obtained from a generic dictionary lookup
+// (DelegateCtorSlot). Must match System.DelegateConstructionCell.
+struct DelegateConstructionCell
+{
+    // Entry point of the target method, as ldftn would produce it. The JIT may load the target method
+    // pointer argument from here, so that it only needs one dictionary lookup.
+    PCODE methodPtr;
+    // Handle to the LoaderAllocator object that the delegate must keep alive, or NULL.
+    OBJECTHANDLE loaderAllocatorHandle;
+    // Values for the async entrypoint fields of a delegate type that has them. asyncEntryPoint is zero
+    // if the exact delegate type has no async fields.
+    PCODE asyncEntryPoint;
+    PCODE asyncAuxiliary;
+};
+
 // This class represents the native methods for the Delegate class
 class COMDelegate
 {
@@ -85,20 +101,30 @@ public:
                                        MethodDesc  *pInvokeMethod,
                                        int          flags,
                                        bool        *pfIsOpenDelegate);
+    // Returns the constructor to use for a delegate of delegateType bound to pTargetMethod, or NULL to
+    // use the slow path.
     // approxReturnType, if known, is the delegate's Invoke return type loaded in the caller's
     // (possibly canonical) context from the constructor token's TypeSpec.
-    // canUseAsyncLookup indicates the caller can append a runtime-looked-up async entrypoints cell
-    // (see GetAsyncDelegateEntryPointsCell) as the final constructor argument. When the returned
-    // constructor requires that argument, *pUseAsyncLookup is set to true.
+    // If canUseLookup is true, the caller can pass a DelegateConstructionCell* obtained from a
+    // DelegateCtorSlot runtime lookup as the last constructor argument; in that case *pUseLookup is set
+    // when the returned constructor expects that cell.
     // pTargetOwnerMT, if non-null, is the type through which pTargetMethod was referenced.
+    // targetDependsOnInstantiation indicates that pTargetMethod stands for a target that is only known
+    // for the exact instantiation of shared generic code, even if pTargetMethod itself isn't shared
+    // (e.g. a static virtual method resolved through a shared constraint type).
     static MethodDesc* GetDelegateCtor(TypeHandle delegateType, MethodDesc *pTargetMethod, DelegateCtorArgs *pCtorData,
-        TypeHandle approxReturnType = TypeHandle(), bool canUseAsyncLookup = false, bool* pUseAsyncLookup = nullptr,
-        MethodTable* pTargetOwnerMT = nullptr);
+        TypeHandle approxReturnType = TypeHandle(), bool canUseLookup = false, bool* pUseLookup = nullptr,
+        MethodTable* pTargetOwnerMT = nullptr, bool targetDependsOnInstantiation = false);
 
-    // Allocates a cell holding the async entrypoint and auxiliary entrypoint for a delegate of exact
-    // type pDelMT bound to pTarget (nullptr if the target is only known when the delegate is created).
-    static void* GetAsyncDelegateEntryPointsCell(MethodTable* pDelMT, MethodDesc* pTarget,
-        MethodTable* pExactOwnerMT, LoaderAllocator* pLoaderAllocator);
+    // Allocates a DelegateConstructionCell, from pCellLoaderAllocator, for a delegate of exact type pDelMT
+    // bound to the exact target pTargetMethod with entry point methodPtr. pTargetMethod is NULL if the
+    // target couldn't be resolved exactly; pFallbackLoaderAllocator then stands for the loader allocator
+    // that the delegate must keep alive. pExactOwnerMT, if non-null, is an exact type through which
+    // pTargetMethod was referenced.
+    static DelegateConstructionCell* GetDelegateConstructionCell(MethodTable* pDelMT, PCODE methodPtr,
+                                                                 MethodDesc* pTargetMethod, MethodTable* pExactOwnerMT,
+                                                                 LoaderAllocator* pFallbackLoaderAllocator,
+                                                                 LoaderAllocator* pCellLoaderAllocator);
 
     static void BindToMethod(MethodTable* pDelegateMT,
                              MethodTable   *pTargetMT,

@@ -3519,34 +3519,40 @@ public:
             void                  **ppIndirection = NULL
             ) CORINFO_PURE;
 
-    // clsHnd is the delegate class from the resolved constructor token; in shared generic code it
-    // may be canonical. pCtorToken is that resolved constructor token; the EE may inspect its
-    // TypeSpec to learn the shape of type arguments that canonicalized to __Canon. The EE may
-    // return a specialized async constructor and populate pCtorData->pArg3-pArg5 with its
-    // additional arguments only when the delegate's layout is known precisely enough.
+    // Returns a constructor to use instead of methHnd, the constructor of delegate class clsHnd, to
+    // bind a delegate to targetMethodHnd, or methHnd if there is none. If it returns a different
+    // constructor, it populates pCtorData->pArg3-pArg5 with the additional arguments of that
+    // constructor, which follow the target object and target method pointer arguments. If it returns
+    // methHnd, a delegate whose type has async fields gets them initialized at run time.
+    //
+    // clsHnd is the delegate class from the resolved constructor token; in shared generic code it may
+    // be canonical. pCtorToken is that resolved constructor token; the EE may inspect its TypeSpec to
+    // learn the shape of type arguments that canonicalized to __Canon. The EE only returns an
+    // alternate constructor when the delegate's layout is known precisely enough.
     //
     // pTargetMethodToken, if non-null, is the resolved ldftn/ldvirtftn token for the target, with
-    // hMethod being the method named by the token (which may differ from targetMethodHnd, for
-    // example when a constrained static virtual call was resolved at compile time).
+    // hMethod being the method named by the token (which may differ from targetMethodHnd, for example
+    // when a constrained static virtual method was resolved at compile time). Its tokenType is
+    // CORINFO_TOKENKIND_Ldvirtftn if the target method pointer is computed by a virtual lookup.
     // pConstrainedToken, if non-null, is the resolved constraint type token of a constrained ldftn.
     //
-    // The EE always initializes *pAsyncEntryPointsLookup. If it sets
-    // pAsyncEntryPointsLookup->lookupKind.needsRuntimeLookup, the returned constructor takes, after
-    // any pArg3-pArg5 arguments, one more argument: the runtime-looked-up address of a cell holding
-    // the async entrypoint and auxiliary entrypoint for the exact delegate type and target (or zero
-    // when the exact delegate type has no async fields). The EE only requests this in shared generic
-    // code, and only when given pTargetMethodToken.
-    //
-    // Otherwise, if the EE returns methHnd, the delegate's async fields are initialized at run time.
+    // The EE always initializes *pTargetLookup. If it sets pTargetLookup->lookupKind.needsRuntimeLookup,
+    // the returned constructor takes one more argument, after any pArg3-pArg5 arguments: the result of
+    // that runtime lookup, which is the address of a cell with which the constructor binds the delegate
+    // to its exact delegate type and target. Unless pTargetMethodToken is a Ldvirtftn token, the first
+    // pointer-sized field of the cell holds the target method pointer that ldftn of pTargetMethodToken
+    // (with pConstrainedToken) produces in the same generic context, so the JIT may load the target
+    // method pointer argument from the cell instead of computing it. The EE only requests the lookup in
+    // shared generic code, and only when given pTargetMethodToken.
     CORINFO_VIRTUAL CORINFO_METHOD_HANDLE GetDelegateCtor(
-            CORINFO_METHOD_HANDLE  methHnd,
-            CORINFO_CLASS_HANDLE   clsHnd,
+            CORINFO_METHOD_HANDLE   methHnd,
+            CORINFO_CLASS_HANDLE    clsHnd,
             CORINFO_RESOLVED_TOKEN* pCtorToken,
             CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
             CORINFO_RESOLVED_TOKEN* pConstrainedToken,
-            CORINFO_METHOD_HANDLE  targetMethodHnd,
-            DelegateCtorArgs *     pCtorData,
-            CORINFO_LOOKUP*        pAsyncEntryPointsLookup
+            CORINFO_METHOD_HANDLE   targetMethodHnd,
+            DelegateCtorArgs *      pCtorData,
+            CORINFO_LOOKUP*         pTargetLookup
             ) CORINFO_PURE;
 
     CORINFO_VIRTUAL void MethodCompileComplete(

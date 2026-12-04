@@ -813,40 +813,77 @@ namespace System
             SetAsyncMethodPtrs(entryPoint, auxiliary);
         }
 
-        // The *AsyncIndirect constructors are used by shared generic code, which looks up a cell holding
-        // the async entrypoint and auxiliary entrypoint for the exact delegate type and target.
-        private unsafe void SetAsyncMethodPtrsIndirect(IntPtr* entryPoints)
+        // The *Indirect constructors take a DelegateConstructionCell for the exact delegate type and target
+        // as their last argument. Shared generic code obtains it from a generic dictionary lookup.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private unsafe void InitializeFromCell(DelegateConstructionCell* cell)
         {
-            if (entryPoints[0] != IntPtr.Zero)
-            {
-                SetAsyncMethodPtrs(entryPoints[0], entryPoints[1]);
-            }
+            if (cell->LoaderAllocatorHandle != IntPtr.Zero)
+                _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
+            if (cell->AsyncEntryPoint != IntPtr.Zero)
+                SetAsyncMethodPtrs(cell->AsyncEntryPoint, cell->AsyncAuxiliary);
         }
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
-        private unsafe void CtorClosedAsyncIndirect(object target, IntPtr methodPtr, IntPtr* entryPoints)
+        private unsafe void CtorClosedIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
         {
             CtorClosed(target, methodPtr);
-            SetAsyncMethodPtrsIndirect(entryPoints);
+            InitializeFromCell(cell);
         }
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
-        private unsafe void CtorClosedStaticAsyncIndirect(object target, IntPtr methodPtr, IntPtr* entryPoints)
+        private unsafe void CtorClosedStaticIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
         {
             CtorClosedStatic(target, methodPtr);
-            SetAsyncMethodPtrsIndirect(entryPoints);
+            InitializeFromCell(cell);
+            Debug.Assert(HasSingleTarget);
         }
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
-        private unsafe void CtorOpenAsyncIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, IntPtr* entryPoints)
+        private unsafe void CtorRTClosedIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
+        {
+            CtorRTClosed(target, methodPtr);
+            InitializeFromCell(cell);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorOpenIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, DelegateConstructionCell* cell)
         {
             CtorOpen(target, methodPtr, shuffleThunk);
-            SetAsyncMethodPtrsIndirect(entryPoints);
+            InitializeFromCell(cell);
+            Debug.Assert(HasSingleTarget);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorVirtualDispatchIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, DelegateConstructionCell* cell)
+        {
+            _target = this;
+            _methodPtr = shuffleThunk;
+            InitializeFromCell(cell);
+            Debug.Assert(HasSingleTarget);
+            InitializeVirtualCallStub(methodPtr);
         }
 #pragma warning restore IDE0060
+    }
+
+    // Data with which a delegate constructor binds a delegate to its target. Must match
+    // DelegateConstructionCell in vm/comdelegate.h.
+    internal struct DelegateConstructionCell
+    {
+        // Entry point of the target method, as ldftn would produce it. The JIT may load the target
+        // method pointer argument from here instead of computing it with a separate lookup.
+        public IntPtr MethodPtr;
+        // Handle to the LoaderAllocator object that must be kept alive by the delegate, or zero.
+        public IntPtr LoaderAllocatorHandle;
+        // Values for the async entrypoint fields of a delegate type that has them. AsyncEntryPoint is
+        // zero if the exact delegate type has no async fields.
+        public IntPtr AsyncEntryPoint;
+        public IntPtr AsyncAuxiliary;
     }
 
     // These flags effect the way BindToMethodInfo and BindToMethodName are allowed to bind a delegate to a target method. Their

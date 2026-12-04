@@ -645,7 +645,7 @@ public:
                             CORINFO_RESOLVED_TOKEN* pConstrainedToken,
                             CORINFO_METHOD_HANDLE   targetMethodHnd,
                             DelegateCtorArgs*     pCtorData,
-                            CORINFO_LOOKUP*         pAsyncEntryPointsLookup,
+                            CORINFO_LOOKUP*         pTargetLookup,
                             CORINFO_METHOD_HANDLE result);
     void dmpGetDelegateCtor(const Agnostic_GetDelegateCtorIn& key, const Agnostic_GetDelegateCtorOut& value);
     CORINFO_METHOD_HANDLE repGetDelegateCtor(CORINFO_METHOD_HANDLE   methHnd,
@@ -655,7 +655,7 @@ public:
                                              CORINFO_RESOLVED_TOKEN* pConstrainedToken,
                                              CORINFO_METHOD_HANDLE   targetMethodHnd,
                                              DelegateCtorArgs*     pCtorData,
-                                             CORINFO_LOOKUP*         pAsyncEntryPointsLookup);
+                                             CORINFO_LOOKUP*         pTargetLookup);
 
     void recGetFunctionFixedEntryPoint(CORINFO_METHOD_HANDLE ftn, CORINFO_CONST_LOOKUP* pResult);
     void dmpGetFunctionFixedEntryPoint(DWORDLONG key, const Agnostic_CORINFO_CONST_LOOKUP& value);

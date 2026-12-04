@@ -510,7 +510,7 @@ struct Agnostic_DelegateCtorArgs
 struct Agnostic_GetDelegateCtorOut
 {
     Agnostic_DelegateCtorArgs CtorData;
-    Agnostic_CORINFO_LOOKUP   AsyncEntryPointsLookup;
+    Agnostic_CORINFO_LOOKUP   TargetLookup;
     DWORDLONG                 result;
 };
 
