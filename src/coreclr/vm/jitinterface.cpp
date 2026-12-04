@@ -14117,7 +14117,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
             SigPointer signature(afterMethod, static_cast<DWORD>(image->GetVirtualSize() - (indexAddress - image->GetBase())));
             if (FAILED(signature.GetData(&schemaIndex)))
                 COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
-            if (method->IsDynamicMethod() || method->IsILStub() || !method->IsIL() || method->GetILHeader() == nullptr)
+            if (method->IsDynamicMethod() || method->IsILStub() || !method->MayHaveILHeader() || method->GetILHeader() == nullptr)
                 COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
             if (g_fEEStarted)
                 method->EnsureActive();

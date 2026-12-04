@@ -192,7 +192,7 @@ namespace Internal.IL
             return false;
         }
 
-        private static bool NeedsTaskReturningThunk(MethodDesc method)
+        internal static bool NeedsTaskReturningThunk(MethodDesc method)
         {
             Debug.Assert(method.IsTypicalMethodDefinition);
             if (method is not EcmaMethod ecmaMethod)
