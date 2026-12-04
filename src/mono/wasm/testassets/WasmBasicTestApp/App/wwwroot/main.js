@@ -344,6 +344,8 @@ switch (testCase) {
         break;
     case "DevServer_UploadPattern":
         break;
+    case "MultiThreadingTest":
+        break;
     case "BrowserProfilerTest":
         break;
     case "MainWithArgs":
@@ -610,6 +612,11 @@ try {
             console.debug(`ret: ${retHttp}`);
 
             exit(retHttp == 42 ? 0 : 1);
+            break;
+        case "MultiThreadingTest":
+            const retMt = await exports.MultiThreadingTest.Run();
+            document.getElementById("out").innerHTML = retMt;
+            exit(retMt == 42 ? 0 : 1);
             break;
         case "EnvVariablesTest":
             console.log("not ready yet")
