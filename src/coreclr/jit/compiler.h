@@ -5349,6 +5349,7 @@ protected:
 
     void impResolveToken(const BYTE* addr, CORINFO_RESOLVED_TOKEN* pResolvedToken, CorInfoTokenKind kind);
 
+    void impCheckCanPush();
     void impPushOnStack(GenTree* tree, typeInfo ti);
     StackEntry impPopStack();
     void impPopStack(unsigned n);
@@ -5420,11 +5421,8 @@ protected:
                             IL_OFFSET          rawILOffset);
 
     GenTree* impGetInstParamArg(CORINFO_RESOLVED_TOKEN* pResolvedToken,
-                                CORINFO_CALL_INFO*      callInfo,
-                                CORINFO_CONTEXT_HANDLE  exactContextHnd,
-                                bool                    exactContextNeedsRuntimeLookup,
-                                unsigned                clsFlags,
-                                bool                    isReadonlyCall);
+                               CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                               CORINFO_CALL_INFO* callInfo, unsigned clsFlags, bool isReadonlyCall);
 
     void impTryOptimizeAwaitAwaiter(GenTreeCall*              call,
                                     CORINFO_RESOLVED_TOKEN*   pResolvedToken,
@@ -5633,7 +5631,9 @@ protected:
 
     GenTree* impKeepAliveIntrinsic(GenTree* objToKeepAlive);
 
-    GenTree* impMethodPointer(CORINFO_CALL_INFO* pCallInfo);
+    GenTree* impMethodPointer(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                              CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                              CORINFO_CALL_INFO*      pCallInfo);
 
     GenTree* impTransformThis(GenTree*                thisPtr,
                               CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
@@ -5693,6 +5693,12 @@ public:
         return impTokenToHandle(pResolvedToken, pRuntimeLookup, true);
     }
 
+    GenTree* impCallLookupToTree(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                               CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                               CORINFO_LOOKUP* lookup,
+                               GenTreeFlags handleFlags,
+                               void* compileTimeHandle);
+
     GenTree* impLookupToTree(CORINFO_LOOKUP*         pLookup,
                              GenTreeFlags            flags,
                              void*                   compileTimeHandle);
@@ -5706,6 +5712,12 @@ public:
                                            CorInfoHelpFunc         helper,
                                            var_types               type,
                                            GenTree*                arg1               = nullptr);
+
+    bool impMatchLdftnDelegateCtor(const BYTE* methodToken, const BYTE* blockEnd, CORINFO_RESOLVED_TOKEN* nextNewObj);
+    GenTreeCall* impBuildDelegateCtorHelperCall(CORINFO_CLASS_HANDLE clsHnd,
+                                                methodPointerInfo*   target,
+                                                GenTree*             delegateObj,
+                                                GenTree*             receiver);
 
     bool impIsCastHelperEligibleForClassProbe(GenTree* tree);
     bool impIsCastHelperMayHaveProfileData(CorInfoHelpFunc helper);
