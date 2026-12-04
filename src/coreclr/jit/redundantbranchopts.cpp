@@ -1506,7 +1506,6 @@ struct JumpThreadInfo
         , m_truePreds(BitVecOps::MakeEmpty(&traits))
         , m_ambiguousPreds(BitVecOps::MakeEmpty(&traits))
         , m_phiUses(comp->getAllocator(CMK_RedundantBranch))
-        , m_phiDefsToRemove(comp->getAllocator(CMK_RedundantBranch))
         , m_numPreds(0)
         , m_numAmbiguousPreds(0)
         , m_numTruePreds(0)
@@ -1531,7 +1530,7 @@ struct JumpThreadInfo
     // Pred blocks that can't be threaded or for which the predicate
     // value can't be determined
     BitVec m_ambiguousPreds;
-    // Uses of block-local phi defs that must be updated if threading bypasses the block.
+    // Uses of block-local phi defs found in the block or its successors.
     struct PhiUse
     {
         PhiUse(BasicBlock* block, GenTreeLclVarCommon* use)
@@ -1542,12 +1541,8 @@ struct JumpThreadInfo
 
         BasicBlock*          m_block;
         GenTreeLclVarCommon* m_use;
-        unsigned             m_replacementSsaNum = SsaConfig::RESERVED_SSA_NUM;
     };
     ArrayStack<PhiUse> m_phiUses;
-    // Phi-def statements in the threaded block that become redundant once
-    // all remaining incoming paths agree on the same reaching SSA def.
-    ArrayStack<Statement*> m_phiDefsToRemove;
     // Total number of predecessors
     int m_numPreds;
     // Number of predecessors that can't be threaded or for which the predicate
@@ -1613,84 +1608,66 @@ private:
 };
 
 //------------------------------------------------------------------------
-// optGetThreadedSsaNumForBlock: determine the replacement SSA number for
-//   uses in the threaded block once only ambiguous preds still reach it.
+// optPhiArgsAgreeForPreds: check if the phi args flowing in from a set of
+//   preds all refer to the same SSA def.
 //
 // Arguments:
-//   jti               - threading classification for the block
-//   phiDef            - phi definition in the threaded block
-//   replacementSsaNum - [OUT] the common reaching SSA number for ambiguous preds
+//   jti    - threading classification for the block
+//   phiDef - phi definition in the threaded block
+//   preds  - set of preds to check
 //
 // Returns:
-//   True if all ambiguous preds reaching block agree on one SSA number.
+//   True if there is a phi arg for each pred in the set, and all of those
+//   phi args have the same SSA number.
 //
-static bool optGetThreadedSsaNumForBlock(JumpThreadInfo& jti, GenTreeLclVar* phiDef, unsigned* replacementSsaNum)
+static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, GenTreeLclVar* phiDef, BitVec preds)
 {
-    assert(jti.m_numAmbiguousPreds != 0);
-
-    bool              foundReplacement = false;
-    BitVec            coveredPreds     = BitVecOps::MakeEmpty(&jti.traits);
-    unsigned          replacementSsa   = SsaConfig::RESERVED_SSA_NUM;
-    GenTreePhi* const phi              = phiDef->Data()->AsPhi();
+    bool              foundSsaNum  = false;
+    BitVec            coveredPreds = BitVecOps::MakeEmpty(&jti.traits);
+    unsigned          ssaNum       = SsaConfig::RESERVED_SSA_NUM;
+    GenTreePhi* const phi          = phiDef->Data()->AsPhi();
 
     for (GenTreePhi::Use& use : phi->Uses())
     {
         GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
         BasicBlock* const    predBlock  = phiArgNode->gtPredBB;
 
-        if (!BitVecOps::IsMember(&jti.traits, jti.m_ambiguousPreds, predBlock->bbPostorderNum))
+        if (!BitVecOps::IsMember(&jti.traits, preds, predBlock->bbPostorderNum))
         {
             continue;
         }
 
         BitVecOps::AddElemD(&jti.traits, coveredPreds, predBlock->bbPostorderNum);
 
-        if (!foundReplacement)
+        if (!foundSsaNum)
         {
-            replacementSsa   = phiArgNode->GetSsaNum();
-            foundReplacement = true;
+            ssaNum      = phiArgNode->GetSsaNum();
+            foundSsaNum = true;
         }
-        else if (replacementSsa != phiArgNode->GetSsaNum())
+        else if (ssaNum != phiArgNode->GetSsaNum())
         {
             return false;
         }
     }
 
-    if (!foundReplacement || !BitVecOps::Equal(&jti.traits, coveredPreds, jti.m_ambiguousPreds))
-    {
-        return false;
-    }
-
-    *replacementSsaNum = replacementSsa;
-    return true;
+    return foundSsaNum && BitVecOps::Equal(&jti.traits, coveredPreds, preds);
 }
 
 //------------------------------------------------------------------------
-// optGetThreadedSsaNumForSuccessor: determine the replacement SSA number
-//   for uses in a successor once all non-ambiguous preds are threaded.
+// optPredsReachingSuccessor: determine the preds of the threaded block whose
+//   flow will reach a successor once threading is done.
 //
 // Arguments:
-//   jti               - threading classification for the block
-//   phiDef            - phi definition in the threaded block
-//   successor         - successor being considered for rewriting
-//   hasThreadedPreds  - [OUT] true if one or more preds will be redirected here
-//   replacementSsaNum - [OUT] the common reaching SSA number for those preds
+//   jti       - threading classification for the block
+//   successor - successor of the threaded block
 //
 // Returns:
-//   True if all post-threading paths reaching successor agree on one SSA number.
+//   The ambiguous preds, plus the true or false preds that will be
+//   redirected to successor.
 //
-static bool optGetThreadedSsaNumForSuccessor(JumpThreadInfo& jti,
-                                             GenTreeLclVar*  phiDef,
-                                             BasicBlock*     successor,
-                                             bool*           hasThreadedPreds,
-                                             unsigned*       replacementSsaNum)
+static BitVec optPredsReachingSuccessor(JumpThreadInfo& jti, BasicBlock* successor)
 {
-    assert(successor != nullptr);
-
-    *hasThreadedPreds  = false;
-    *replacementSsaNum = SsaConfig::RESERVED_SSA_NUM;
-
-    BitVec expectedPreds = BitVecOps::MakeCopy(&jti.traits, jti.m_ambiguousPreds);
+    BitVec preds = BitVecOps::MakeCopy(&jti.traits, jti.m_ambiguousPreds);
     for (BasicBlock* const predBlock : jti.m_block->PredBlocks())
     {
         if (BitVecOps::IsMember(&jti.traits, jti.m_ambiguousPreds, predBlock->bbPostorderNum))
@@ -1698,53 +1675,17 @@ static bool optGetThreadedSsaNumForSuccessor(JumpThreadInfo& jti,
             continue;
         }
 
-        BasicBlock* predTarget = nullptr;
-        if (BitVecOps::IsMember(&jti.traits, jti.m_truePreds, predBlock->bbPostorderNum))
-        {
-            predTarget = jti.m_trueTarget;
-        }
-        else
-        {
-            assert(jti.m_numFalsePreds != 0);
-            predTarget = jti.m_falseTarget;
-        }
+        BasicBlock* const predTarget = BitVecOps::IsMember(&jti.traits, jti.m_truePreds, predBlock->bbPostorderNum)
+                                           ? jti.m_trueTarget
+                                           : jti.m_falseTarget;
 
         if (predTarget == successor)
         {
-            BitVecOps::AddElemD(&jti.traits, expectedPreds, predBlock->bbPostorderNum);
-            *hasThreadedPreds = true;
+            BitVecOps::AddElemD(&jti.traits, preds, predBlock->bbPostorderNum);
         }
     }
 
-    bool              foundReplacement = false;
-    BitVec            coveredPreds     = BitVecOps::MakeEmpty(&jti.traits);
-    unsigned          replacementSsa   = SsaConfig::RESERVED_SSA_NUM;
-    GenTreePhi* const phi              = phiDef->Data()->AsPhi();
-
-    for (GenTreePhi::Use& use : phi->Uses())
-    {
-        GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
-        BasicBlock* const    predBlock  = phiArgNode->gtPredBB;
-        if (!BitVecOps::IsMember(&jti.traits, expectedPreds, predBlock->bbPostorderNum))
-        {
-            continue;
-        }
-
-        BitVecOps::AddElemD(&jti.traits, coveredPreds, predBlock->bbPostorderNum);
-
-        if (!foundReplacement)
-        {
-            replacementSsa   = phiArgNode->GetSsaNum();
-            foundReplacement = true;
-        }
-        else if (replacementSsa != phiArgNode->GetSsaNum())
-        {
-            return false;
-        }
-    }
-
-    *replacementSsaNum = replacementSsa;
-    return foundReplacement && BitVecOps::Equal(&jti.traits, coveredPreds, expectedPreds);
+    return preds;
 }
 
 //------------------------------------------------------------------------
@@ -1799,27 +1740,26 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclV
 }
 
 //------------------------------------------------------------------------
-// optCanRewritePhiUses: determine if PHIs with global uses can be handled
-//   safely for jump threading by rewriting successor uses.
+// optPhiUsesAllowThreading: determine if PHIs with global uses are simple
+//   enough to allow jump threading.
 //
 // Arguments:
 //   jti  - threading information for the block
 //
 // Returns:
-//   True if all PHI uses are accounted for and any successor uses can be
-//   rewritten to a unique reaching SSA def.
+//   True if all PHI uses are in block or its immediate successors, and
+//   after threading each of those uses would see a unique reaching SSA def.
 //
 // Notes:
-//   We bail out in cases where a successor has a PHI or would need to have
-//   a PHI for any of the locals that have PHIs in block.
+//   These are the cases where SSA could be updated in place after threading.
+//   SSA and VNs are now rebuilt after the phase instead, so these limits no
+//   longer serve correctness; they keep phi-based threading (and the cost of
+//   the rebuild) restricted to simple cases.
 //
-bool Compiler::optCanRewritePhiUses(JumpThreadInfo& jti)
+bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
 {
     BasicBlock* const block = jti.m_block;
 
-    // Now check if we can find all of the uses of the PHIs in block,
-    // either in block or in its successors.
-    //
     for (Statement* const stmt : block->Statements())
     {
         if (!stmt->IsPhiDefnStmt())
@@ -1844,111 +1784,46 @@ bool Compiler::optCanRewritePhiUses(JumpThreadInfo& jti)
             return false;
         }
 
-        bool hasBlockUse = false;
-        for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
-        {
-            if ((phiUse.m_use->GetLclNum() != lclNum) || (phiUse.m_use->GetSsaNum() != ssaNum))
-            {
-                continue;
-            }
-
-            if (phiUse.m_block == block)
-            {
-                hasBlockUse = true;
-                break;
-            }
-        }
-
-        bool     removePhiDef        = false;
-        unsigned blockReplacementSsa = SsaConfig::RESERVED_SSA_NUM;
-        if (hasBlockUse && (jti.m_numAmbiguousPreds != 0))
-        {
-            if (!optGetThreadedSsaNumForBlock(jti, phiDef, &blockReplacementSsa))
-            {
-                JITDUMP("Ambiguous preds do not agree on a replacement SSA for V%02u.%u in " FMT_BB "\n", lclNum,
-                        ssaNum, block->bbNum);
-                return false;
-            }
-
+        // Is the phi def used in block or in a successor?
+        //
+        auto hasUseIn = [&](BasicBlock* useBlock) {
             for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
             {
-                if ((phiUse.m_use->GetLclNum() != lclNum) || (phiUse.m_use->GetSsaNum() != ssaNum))
+                if ((phiUse.m_block == useBlock) && (phiUse.m_use->GetLclNum() == lclNum) &&
+                    (phiUse.m_use->GetSsaNum() == ssaNum))
                 {
-                    continue;
-                }
-
-                if (phiUse.m_block == block)
-                {
-                    phiUse.m_replacementSsaNum = blockReplacementSsa;
+                    return true;
                 }
             }
+            return false;
+        };
 
-            jti.m_phiDefsToRemove.Push(stmt);
-            removePhiDef = true;
+        if (hasUseIn(block) && (jti.m_numAmbiguousPreds != 0) &&
+            !optPhiArgsAgreeForPreds(jti, phiDef, jti.m_ambiguousPreds))
+        {
+            JITDUMP("Ambiguous preds do not agree on a reaching SSA def for V%02u.%u in " FMT_BB "\n", lclNum, ssaNum,
+                    block->bbNum);
+            return false;
         }
 
         for (BasicBlock* const successor : block->Succs())
         {
-            bool hasSuccUse = false;
-            for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
-            {
-                if ((phiUse.m_use->GetLclNum() != lclNum) || (phiUse.m_use->GetSsaNum() != ssaNum))
-                {
-                    continue;
-                }
-
-                if (phiUse.m_block == successor)
-                {
-                    hasSuccUse = true;
-                    break;
-                }
-            }
-
-            if (!hasSuccUse)
+            if (!hasUseIn(successor))
             {
                 continue;
             }
 
-            // If successor is a join, we might need to introduce or modify a PHI. Bail instead.
-            //
             if (successor->GetUniquePred(this) != block)
             {
-                JITDUMP(FMT_BB " successor " FMT_BB " is a join with phi uses; cannot rewrite phi uses\n", block->bbNum,
-                        successor->bbNum);
+                JITDUMP(FMT_BB " successor " FMT_BB " is a join with phi uses\n", block->bbNum, successor->bbNum);
                 return false;
             }
 
-            // Verify that all post-threading incoming defs that can reach successor agree on the same
-            // SSA number so no phi is needed in successor, just a rewrite of the uses to the common SSA number.
-            //
-            bool     hasThreadedPreds = false;
-            unsigned replacementSsa   = SsaConfig::RESERVED_SSA_NUM;
-            if (!optGetThreadedSsaNumForSuccessor(jti, phiDef, successor, &hasThreadedPreds, &replacementSsa))
+            if (!optPhiArgsAgreeForPreds(jti, phiDef, optPredsReachingSuccessor(jti, successor)))
             {
                 JITDUMP(FMT_BB " successor " FMT_BB " incoming defs for V%02u.%u do not agree\n", block->bbNum,
                         successor->bbNum, lclNum, ssaNum);
                 return false;
-            }
-
-            if (!hasThreadedPreds && !removePhiDef)
-            {
-                continue;
-            }
-
-            assert(!removePhiDef || (jti.m_numAmbiguousPreds != 0));
-            assert(!removePhiDef || (replacementSsa != SsaConfig::RESERVED_SSA_NUM));
-
-            for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
-            {
-                if ((phiUse.m_use->GetLclNum() != lclNum) || (phiUse.m_use->GetSsaNum() != ssaNum))
-                {
-                    continue;
-                }
-
-                if (phiUse.m_block == successor)
-                {
-                    phiUse.m_replacementSsaNum = replacementSsa;
-                }
             }
         }
     }
@@ -1964,7 +1839,7 @@ bool Compiler::optCanRewritePhiUses(JumpThreadInfo& jti)
 //   domBlock - dom block used in inferencing (if any)
 //
 // Returns:
-//   Viability of jump threading: either CannotThread, CanThread, or NeedsPhiUseResolution.
+//   Viability of jump threading: either CannotThread, CanThread, or NeedsPhiUseCheck.
 //
 Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock)
 {
@@ -1996,13 +1871,12 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     // Since flow is going to bypass block, make sure there
     // is nothing in block that can cause a side effect.
     //
-    // For non-PHI RBO, we neglect PHI stores; SSA and VNs are rebuilt after
-    // the phase if we thread.
+    // PHI stores are not side effects. Bypassing them leaves SSA and VNs
+    // stale, but they are rebuilt after the phase if we thread.
     //
-    // For PHI-based RBO we need to be more cautious. We can now tolerate
-    // some non-local PHI uses, but only when all uses are found in the
-    // block or its immediate successors so the needed SSA/VN updates can be
-    // made.
+    // For PHI-based RBO we additionally limit threading to cases where
+    // PHIs are only used locally, or where all uses are found in the block
+    // or its immediate successors (see optPhiUsesAllowThreading).
     //
     // TODO: handle blocks with side effects. For those predecessors that are
     // favorable (ones that don't reach block via a critical edge), consider
@@ -2017,9 +1891,6 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     {
         GenTree* const tree = stmt->GetRootNode();
 
-        // If we are doing PHI-based RBO then each local PHI must either be
-        // locally consumed or have only tracked uses that we can safely rewrite.
-        //
         if (stmt->IsPhiDefnStmt())
         {
             if (isPhiRBO)
@@ -2042,7 +1913,6 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
 
                 LclSsaVarDsc* const ssaVarDsc = varDsc->GetPerSsaData(ssaNum);
 
-                // Bypassing a global use might require SSA updates.
                 // Note a phi use is ok if it's local (self loop)
                 //
                 if (ssaVarDsc->HasGlobalUse())
@@ -2053,9 +1923,6 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
                 }
             }
 
-            // We are either not doing PHI-based RBO or this PHI won't cause
-            // problems. Carry on.
-            //
             continue;
         }
 
@@ -2091,7 +1958,7 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
         }
     }
 
-    return hasGlobalPhiUses ? JumpThreadCheckResult::NeedsPhiUseResolution : JumpThreadCheckResult::CanThread;
+    return hasGlobalPhiUses ? JumpThreadCheckResult::NeedsPhiUseCheck : JumpThreadCheckResult::CanThread;
 }
 
 //------------------------------------------------------------------------
@@ -2194,7 +2061,7 @@ bool Compiler::optJumpThreadDom(
         return false;
     }
 
-    if (check == JumpThreadCheckResult::NeedsPhiUseResolution)
+    if (check == JumpThreadCheckResult::NeedsPhiUseCheck)
     {
         JITDUMP(FMT_BB " has global phi uses; no jump threading\n", block->bbNum);
         return false;
@@ -2551,7 +2418,7 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         }
     }
 
-    if ((check == JumpThreadCheckResult::NeedsPhiUseResolution) && !optCanRewritePhiUses(jti))
+    if ((check == JumpThreadCheckResult::NeedsPhiUseCheck) && !optPhiUsesAllowThreading(jti))
     {
         JITDUMP(FMT_BB " has global phi uses we cannot safely account for; no phi-based threading\n", block->bbNum);
         return false;
@@ -2590,70 +2457,6 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
     // We should be good to go
     //
     JITDUMP("Optimizing via jump threading\n");
-
-    for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
-    {
-        if (phiUse.m_replacementSsaNum == SsaConfig::RESERVED_SSA_NUM)
-        {
-            continue;
-        }
-
-        GenTreeLclVarCommon* const use       = phiUse.m_use;
-        unsigned const             oldSsaNum = use->GetSsaNum();
-        unsigned const             lclNum    = use->GetLclNum();
-
-        assert(oldSsaNum != phiUse.m_replacementSsaNum);
-
-        JITDUMP("Updating [%06u] in " FMT_BB " from u:%u to u:%u\n", dspTreeID(use), phiUse.m_block->bbNum, oldSsaNum,
-                phiUse.m_replacementSsaNum);
-
-        LclSsaVarDsc* const replacementSsaDef = lvaGetDesc(lclNum)->GetPerSsaData(phiUse.m_replacementSsaNum);
-
-        use->SetSsaNum(phiUse.m_replacementSsaNum);
-
-        // Keep the use's value number in sync with the rewritten SSA def.
-        //
-        if (use->gtVNPair != replacementSsaDef->m_vnPair)
-        {
-            ValueNumPair newVNPair = replacementSsaDef->m_vnPair;
-
-            // If this is a field use, get the proper field VN.
-
-            if (use->OperIs(GT_LCL_FLD))
-            {
-                GenTreeLclFld* const lclFld = use->AsLclFld();
-
-                newVNPair = vnStore->VNPairForLoad(replacementSsaDef->m_vnPair, lvaLclValueSize(lclNum),
-                                                   lclFld->TypeGet(), lclFld->GetLclOffs(), lclFld->GetValueSize());
-            }
-            else
-            {
-                assert(use->OperIs(GT_LCL_VAR));
-            }
-
-            JITDUMP("Updating [%06u] VN from ", dspTreeID(use));
-            JITDUMPEXEC(vnpPrint(use->gtVNPair, 1));
-            JITDUMP(" to ");
-            JITDUMPEXEC(vnpPrint(newVNPair, 1));
-            JITDUMP("\n");
-
-            // Ancestors of the use may now have stale VNs; they are fixed when SSA and VNs
-            // are rebuilt after the phase.
-            //
-            use->SetVNs(newVNPair);
-        }
-
-        replacementSsaDef->AddUse(phiUse.m_block);
-    }
-
-    // If there were ambiguous preds, and all agreed on the incoming SSA def
-    // for some local, we can remove the associated PHI.
-    //
-    for (Statement* const phiDefStmt : jti.m_phiDefsToRemove.BottomUpOrder())
-    {
-        JITDUMP("Removing redundant phi def from " FMT_BB "\n", jti.m_block->bbNum);
-        fgRemoveStmt(jti.m_block, phiDefStmt);
-    }
 
     bool setNoCseIn = false;
 
@@ -2749,9 +2552,6 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
     // If block didn't get fully optimized, and now has just one pred, see if
     // we can sharpen the predicate's VN.
     //
-    // (Todo, perhaps: revisit all the uses of the old SSA def, update to the
-    // surviving ssa input, and update all the value numbers...)
-    //
     BasicBlock* const ambBlock = jti.m_ambiguousVNBlock;
     if ((ambBlock != nullptr) && jti.m_block->KindIs(BBJ_COND) && (jti.m_block->GetUniquePred(this) == ambBlock))
     {
@@ -2783,9 +2583,10 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         JITDUMP("Updating [%06u] liberal VN from " FMT_VN " to " FMT_VN "\n", dspTreeID(tree), treeOldVN, treeNewVN);
     }
 
-    // We optimized. Threading invalidates SSA and value numbers (stale phis, phi args,
-    // and VNs of trees using rewritten locals), so they must be rebuilt before later
-    // phases rely on them.
+    // We optimized. Threading invalidates SSA and value numbers: uses of the
+    // bypassed block's phi defs (and trees computed from them) may now be
+    // reached by flow that bypasses those phis. So SSA and VNs must be rebuilt
+    // before later phases rely on them.
     //
     optRboNeedsSsaRebuild = true;
     Metrics.JumpThreadingsPerformed++;
