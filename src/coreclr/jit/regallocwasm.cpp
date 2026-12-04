@@ -1041,6 +1041,13 @@ bool WasmRegAlloc::isIntervalCandidate(LclVarDsc* varDsc, PerFuncletData* funcle
 
 void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* funcletData)
 {
+    // If we are not enregistering local variables, there is no need to build intervals.
+    if (!willEnregisterLocalVars())
+    {
+        return;
+    }
+
+    bool hasIntervalCandidates = false;
     for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
     {
         LclVarDsc* varDsc   = m_compiler->lvaGetDescByTrackedIndex(i);
@@ -1049,8 +1056,16 @@ void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* fun
         {
             regNumber virtReg = varDsc->GetRegNum();
             interval          = new (m_compiler->getAllocator(CMK_LSRA_Interval)) Interval(virtReg, i);
+            hasIntervalCandidates = true;
         }
         funcletData->m_intervals[i] = interval;
+    }
+
+    // If there are no interval candidates, there is no need to proceed further
+    // and we can skip building intervals for this funclet.
+    if (!hasIntervalCandidates)
+    {
+        return;
     }
 
     auto updateIntervalStart = [&](unsigned trackedIdx, unsigned pos) {
@@ -1548,7 +1563,11 @@ void WasmRegAlloc::ResolveReferences()
                 intervals.push_back(data->m_intervals[i]);
             }
         }
-        AssignIntervals(intervals, physRegMap);
+
+        if (!intervals.empty())
+        {
+            AssignIntervals(intervals, physRegMap);
+        }
 
         for (Interval* interval : intervals)
         {
