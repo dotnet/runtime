@@ -68,6 +68,38 @@ namespace System.Text.Json.SourceGeneration.UnitTests
 #endif
 
         [Fact]
+        public void ContextsWithTheSameSimpleNameGenerateDistinctFiles()
+        {
+            string source = """
+                using System.Text.Json.Serialization;
+                namespace First
+                {
+                    [JsonSerializable(typeof(int))]
+                    internal partial class Context : JsonSerializerContext { }
+
+                    internal partial class Outer
+                    {
+                        [JsonSerializable(typeof(int))]
+                        internal partial class Context : JsonSerializerContext { }
+                    }
+                }
+
+                namespace Second
+                {
+                    [JsonSerializable(typeof(int))]
+                    internal partial class CONTEXT : JsonSerializerContext { }
+
+                    [JsonSerializable(typeof(int))]
+                    internal partial class UniqueContext : JsonSerializerContext { }
+                }
+                """;
+
+            Compilation compilation = CompilationHelper.CreateCompilation(source);
+            JsonSourceGeneratorResult result = CompilationHelper.RunJsonSourceGenerator(compilation, logger: logger);
+            Assert.Contains(result.NewCompilation.SyntaxTrees, tree => System.IO.Path.GetFileName(tree.FilePath) == "UniqueContext.g.cs");
+        }
+
+        [Fact]
         public void TypeDiscoveryPrimitivePOCO()
         {
             string source = """
