@@ -5300,7 +5300,7 @@ inline void LclVarDsc::incLvRefCntWtd(weight_t delta, RefCountState state)
 #endif
 
     weight_t oldRefCntWtd = m_lvRefCntWtd;
-    m_lvRefCntWtd += delta;
+    m_lvRefCntWtd = min(USHRT_MAX, (int)(m_lvRefCntWtd + delta));
     assert(m_lvRefCntWtd >= oldRefCntWtd);
 }
 
