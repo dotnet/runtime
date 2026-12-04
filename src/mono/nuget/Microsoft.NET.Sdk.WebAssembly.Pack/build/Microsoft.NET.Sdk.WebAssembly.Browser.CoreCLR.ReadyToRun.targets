@@ -19,7 +19,7 @@ Copyright (c) .NET Foundation. All rights reserved.
   </Target>
 
   <Target Name="_WasmCoreClrAddPgoInstrumentationToReadyToRun"
-          Condition="'$(PublishReadyToRunPgoInstrumentation)' == 'true'"
+          Condition="'$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunPgoInstrumentation)' == 'true'"
           BeforeTargets="_PrepareForReadyToRunCompilation">
     <Error Condition="'$(EnableDiagnostics)' != 'true'"
            Text="PublishReadyToRunPgoInstrumentation requires EnableDiagnostics=true so collectPgoTrace() can export the collected counts." />
