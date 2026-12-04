@@ -756,6 +756,7 @@ FCIMPLEND
 // WASM doesn't have assembly stubs, but the FCALL calling convention passes the callersStackPointer in as a hidden argument.
 // WASM-TODO At the moment actual handling of the R2R stack walk isn't implemented, so if there isn't an actual R2R stack
 // just pass NULL for the transition block, but the check is left in place for future implementation of R2R stack walking on WASM.
+__attribute__((export_name("IL_Throw")))
 FCIMPL1(void, IL_Throw, Object* obj)
 {
     FCALL_CONTRACT;
@@ -768,6 +769,7 @@ FCIMPL1(void, IL_Throw, Object* obj)
 }
 FCIMPLEND
 
+__attribute__((export_name("IL_Rethrow")))
 FCIMPL0(void, IL_Rethrow)
 {
     FCALL_CONTRACT;
@@ -780,6 +782,7 @@ FCIMPL0(void, IL_Rethrow)
 }
 FCIMPLEND
 
+__attribute__((export_name("IL_ThrowExact")))
 FCIMPL1(void, IL_ThrowExact, Object* obj)
 {
     FCALL_CONTRACT;

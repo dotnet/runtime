@@ -13,6 +13,10 @@ using Xunit;
 // supported, would strengthen coverage of allocation and throw helpers.
 public class WasmGCLiveness
 {
+    // Keep the tested slot's card away from neighboring objects.
+    private const int BarrierSlotIndex = 512;
+    private static BarrierSlot[] s_barrierDestination;
+
     private sealed class Box
     {
         public int Value;
@@ -24,6 +28,11 @@ public class WasmGCLiveness
     {
         public Box First;
         public Box Second;
+    }
+
+    private struct BarrierSlot
+    {
+        public Box Next;
     }
 
     public enum Scenario
@@ -251,6 +260,83 @@ public class WasmGCLiveness
         int value = x.Value;
         Collect();
         return destination.Next.Value == value ? value : -1;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void WriteBarrierPreservesYoungReference(bool useByref)
+    {
+        bool checkGenerations = !TestLibrary.CoreClrConfigurationDetection.IsGCStress;
+        // Wasm stack roots are pinned, so keep the destination in a static while promoting it.
+        InitializeBarrierDestination();
+        Collect();
+        BarrierSlot[] destination = s_barrierDestination;
+        if (checkGenerations)
+        {
+            Assert.True(GC.GetGeneration(destination) > 0, "Destination was not promoted before the store.");
+        }
+
+        WeakReference<Box> weak = StoreYoungReference(destination, useByref, checkGenerations);
+        int gen1Collections = GC.CollectionCount(1);
+        GC.Collect(0, GCCollectionMode.Forced, blocking: true, compacting: true);
+
+        if (checkGenerations)
+        {
+            Assert.Equal(gen1Collections, GC.CollectionCount(1));
+        }
+        Assert.True(weak.TryGetTarget(out Box target), "The stored young reference was collected.");
+        Assert.Same(target, destination[BarrierSlotIndex].Next);
+        Assert.Equal(2201, target.Value);
+        s_barrierDestination = null;
+    }
+
+    [Fact]
+    public static void CheckedWriteBarrierStoresToStack()
+    {
+        Box destination = null;
+        Box value = Make(2301);
+        StoreByref(ref destination, value);
+        Assert.Same(value, destination);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void InitializeBarrierDestination()
+    {
+        s_barrierDestination = new BarrierSlot[1024];
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Box> StoreYoungReference(BarrierSlot[] destination, bool useByref, bool checkGenerations)
+    {
+        WeakReference<Box> weak = new WeakReference<Box>(null);
+        Box value = Make(2201);
+        weak.SetTarget(value);
+        if (checkGenerations)
+        {
+            Assert.Equal(0, GC.GetGeneration(value));
+        }
+        if (useByref)
+        {
+            StoreByref(ref destination[BarrierSlotIndex].Next, value);
+        }
+        else
+        {
+            StoreField(destination, value);
+        }
+        return weak;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StoreField(BarrierSlot[] destination, Box value)
+    {
+        destination[BarrierSlotIndex].Next = value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StoreByref(ref Box destination, Box value)
+    {
+        destination = value;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

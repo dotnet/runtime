@@ -1486,6 +1486,12 @@ namespace Internal.JitInterface
                     throw new NotImplementedException(ftnNum.ToString());
             }
 
+            if (_compilation.NodeFactory.Target.Architecture == TargetArchitecture.Wasm32 &&
+                _compilation.NodeFactory.GetWasmHelperImport(id) is ExternFunctionSymbolNode helperImport)
+            {
+                return helperImport;
+            }
+
             return _compilation.NodeFactory.GetReadyToRunHelperCell(id);
         }
 
