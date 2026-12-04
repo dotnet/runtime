@@ -633,6 +633,7 @@ namespace System.Text.Json.Serialization.Metadata
                     Get is not null &&
                     (!PropertyType.IsValueType || Set is not null) &&
                     !DeclaringTypeInfo.SupportsPolymorphicDeserialization &&
+                    !JsonTypeInfo.SupportsPolymorphicDeserialization &&
                     !(Set is null && IgnoreReadOnlyMember);
 
                 effectiveObjectCreationHandling = canPopulate ? JsonObjectCreationHandling.Populate : JsonObjectCreationHandling.Replace;
