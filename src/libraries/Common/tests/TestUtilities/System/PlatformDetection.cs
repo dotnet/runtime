@@ -201,6 +201,7 @@ namespace System
         public static bool IsNodeJS => IsEnvironmentVariableTrue("IsNodeJS");
         public static bool IsFirefox => IsEnvironmentVariableTrue("IsFirefox");
         public static bool IsChromium => IsEnvironmentVariableTrue("IsChromium");
+        public static bool IsSafari => IsEnvironmentVariableTrue("IsSafari");
         public static bool IsNotNodeJS => !IsNodeJS;
         public static bool IsNotNodeJSOrFirefox => !IsNodeJS && !IsFirefox;
         public static bool IsNodeJSOnWindows => GetNodeJSPlatform() == "win32";

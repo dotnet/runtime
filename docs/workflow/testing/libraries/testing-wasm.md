@@ -144,6 +144,38 @@ At the moment supported values are:
 
 By default, `chrome` browser is used.
 
+### Running tests on Safari
+
+On macOS, `/p:Scenario=WasmTestOnSafari` runs the tests in the system Safari through the system `safaridriver`. Nothing is downloaded, and XHarness can't use a custom browser path, browser arguments or headless mode with Safari. A logged-in graphical user session is required, and Safari windows will open during the run.
+
+Enable Safari remote automation once per machine:
+
+```bash
+sudo safaridriver --enable
+```
+
+Then run a test suite:
+
+```bash
+./dotnet.sh build /t:Test src/libraries/System.Runtime/tests/System.IO.UnmanagedMemoryStream.Tests /p:TargetOS=browser /p:TargetArchitecture=wasm /p:Scenario=WasmTestOnSafari /p:EnableHotReloadInRuntimeConfigDevFile=false
+```
+
+The Hot Reload property disables SDK browser-tool initializers that aren't deployed by the standalone library-test runner in Debug builds.
+
+Safari allows only one WebDriver session at a time, so the test runner serializes Safari runs on the machine with the `/tmp/wasmtestonsafari.lock` directory. If a killed run leaves the lock behind, delete it. Tests can check `PlatformDetection.IsSafari`.
+
+The main `runtime` pipeline runs trimmed ReadyToRun smoke tests on Safari and Firefox on the same triggers: relevant PR changes and scheduled builds. Safari runs on macOS Arm64 Helix workers and is also available through the manual `runtime-wasm` and `runtime-wasm-libtests` pipelines. Add `/p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true` to the local command above to use the same test mode; see [CoreCLR ReadyToRun library tests](#coreclr-readytorun-library-tests) for build prerequisites.
+
+#### Helix worker setup
+
+The public queue is `OSX.26.Arm64.Open`; internal builds use `OSX.26.Arm64`. The worker image must include system Safari and `/usr/bin/safaridriver`. During worker provisioning, run the following command once as an administrator to enable Safari remote automation:
+
+```bash
+sudo /usr/bin/safaridriver --enable
+```
+
+The worker user must have a graphical login session. Each work item checks for the binaries and the login session and logs the macOS, Safari and driver versions. It does not enable remote automation.
+
 ## CoreCLR ReadyToRun library tests
 
 Build the browser CoreCLR runtime, libraries, packs, and host crossgen2 first:
