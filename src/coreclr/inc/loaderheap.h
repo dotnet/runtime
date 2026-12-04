@@ -696,21 +696,26 @@ public:
 };
 
 //===============================================================================
-// Create the LoaderHeap lock. It's the same lock for several different Heaps.
-//===============================================================================
-inline CRITSEC_COOKIE CreateLoaderHeapLock()
-{
-    return ClrCreateCriticalSection(CrstLoaderHeap,CrstFlags(CRST_UNSAFE_ANYMODE | CRST_DEBUGGER_THREAD));
-}
-
-//===============================================================================
 // Thread-safe variant of UnlockedLoaderHeap.
 //===============================================================================
 typedef DPTR(class LoaderHeap) PTR_LoaderHeap;
 class LoaderHeap : public UnlockedLoaderHeap
 {
 private:
-    CRITSEC_COOKIE    m_CriticalSection;
+    ClrCriticalSection m_CriticalSection;
+
+    // Acquires the heap lock, unless the heap was created unlocked.
+    std::unique_lock<ClrCriticalSection> AcquireLock()
+    {
+        WRAPPER_NO_CONTRACT;
+
+        if (!m_CriticalSection.IsInitialized())
+        {
+            return std::unique_lock<ClrCriticalSection>();
+        }
+
+        return std::unique_lock<ClrCriticalSection>(m_CriticalSection);
+    }
 
 #ifndef DACCESS_COMPILE
 public:
@@ -725,9 +730,13 @@ public:
                            NULL, 0,
                            pRangeList,
                            kind),
-        m_CriticalSection(fUnlocked ? NULL : CreateLoaderHeapLock())
+        m_CriticalSection()
     {
         WRAPPER_NO_CONTRACT;
+        if (!fUnlocked)
+        {
+            m_CriticalSection.Initialize(CrstLoaderHeap, CrstFlags(CRST_UNSAFE_ANYMODE | CRST_DEBUGGER_THREAD));
+        }
     }
 
 public:
@@ -745,9 +754,13 @@ public:
                            dwReservedRegionSize,
                            pRangeList,
                            kind),
-        m_CriticalSection(fUnlocked ? NULL : CreateLoaderHeapLock())
+        m_CriticalSection()
     {
         WRAPPER_NO_CONTRACT;
+        if (!fUnlocked)
+        {
+            m_CriticalSection.Initialize(CrstLoaderHeap, CrstFlags(CRST_UNSAFE_ANYMODE | CRST_DEBUGGER_THREAD));
+        }
     }
 
 #endif // DACCESS_COMPILE
@@ -756,12 +769,6 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-#ifndef DACCESS_COMPILE
-        if (m_CriticalSection != NULL)
-        {
-            ClrDeleteCriticalSection(m_CriticalSection);
-        }
-#endif // DACCESS_COMPILE
     }
 
 
@@ -829,8 +836,7 @@ private:
         void *pResult;
         TaggedMemAllocPtr tmap;
 
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         pResult = UnlockedAllocMem(dwSize
 #ifdef _DEBUG
                                  , szFile
@@ -861,8 +867,7 @@ private:
         void *pResult;
         TaggedMemAllocPtr tmap;
 
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
 
         pResult = UnlockedAllocMem_NoThrow(dwSize
 #ifdef _DEBUG
@@ -904,8 +909,7 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
 
 
         TaggedMemAllocPtr tmap;
@@ -944,8 +948,7 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
 
 
         TaggedMemAllocPtr tmap;
@@ -991,8 +994,7 @@ public:
                         )
     {
         WRAPPER_NO_CONTRACT;
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         UnlockedBackoutMem(pMem
                            , dwSize
 #ifdef _DEBUG
@@ -1010,24 +1012,21 @@ public:
     void ClearEvents()
     {
         WRAPPER_NO_CONTRACT;
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         UnlockedClearEvents();
     }
 
     void CompactEvents()
     {
         WRAPPER_NO_CONTRACT;
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         UnlockedCompactEvents();
     }
 
     void PrintEvents()
     {
         WRAPPER_NO_CONTRACT;
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         UnlockedPrintEvents();
     }
 #endif
@@ -1048,7 +1047,20 @@ typedef DPTR(class InterleavedLoaderHeap) PTR_InterleavedLoaderHeap;
 class InterleavedLoaderHeap : public UnlockedInterleavedLoaderHeap
 {
 private:
-    CRITSEC_COOKIE    m_CriticalSection;
+    ClrCriticalSection m_CriticalSection;
+
+    // Acquires the heap lock, unless the heap was created unlocked.
+    std::unique_lock<ClrCriticalSection> AcquireLock()
+    {
+        WRAPPER_NO_CONTRACT;
+
+        if (!m_CriticalSection.IsInitialized())
+        {
+            return std::unique_lock<ClrCriticalSection>();
+        }
+
+        return std::unique_lock<ClrCriticalSection>(m_CriticalSection);
+    }
 
 #ifndef DACCESS_COMPILE
 public:
@@ -1059,9 +1071,13 @@ public:
       : UnlockedInterleavedLoaderHeap(
                            pRangeList,
                            pConfig),
-        m_CriticalSection(fUnlocked ? NULL : CreateLoaderHeapLock())
+        m_CriticalSection()
     {
         WRAPPER_NO_CONTRACT;
+        if (!fUnlocked)
+        {
+            m_CriticalSection.Initialize(CrstLoaderHeap, CrstFlags(CRST_UNSAFE_ANYMODE | CRST_DEBUGGER_THREAD));
+        }
     }
 
 #endif // DACCESS_COMPILE
@@ -1070,12 +1086,6 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-#ifndef DACCESS_COMPILE
-        if (m_CriticalSection != NULL)
-        {
-            ClrDeleteCriticalSection(m_CriticalSection);
-        }
-#endif // DACCESS_COMPILE
     }
 
 public:
@@ -1088,8 +1098,7 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
 
 
         TaggedMemAllocPtr tmap;
@@ -1130,8 +1139,7 @@ public:
                         )
     {
         WRAPPER_NO_CONTRACT;
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         UnlockedBackoutStub(pMem
 #ifdef _DEBUG
                            , szFile
@@ -1148,24 +1156,21 @@ public:
     void ClearEvents()
     {
         WRAPPER_NO_CONTRACT;
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         UnlockedClearEvents();
     }
 
     void CompactEvents()
     {
         WRAPPER_NO_CONTRACT;
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         UnlockedCompactEvents();
     }
 
     void PrintEvents()
     {
         WRAPPER_NO_CONTRACT;
-        ClrCriticalSection cshMutex(m_CriticalSection);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
         UnlockedPrintEvents();
     }
 #endif

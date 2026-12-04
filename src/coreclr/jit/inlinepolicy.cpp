@@ -3603,7 +3603,7 @@ void SizePolicy::DetermineProfitability(CORINFO_METHOD_INFO* methodInfo)
 
 bool          ReplayPolicy::s_WroteReplayBanner = false;
 FILE*         ReplayPolicy::s_ReplayFile        = nullptr;
-CritSecObject ReplayPolicy::s_XmlReaderLock;
+ClrCriticalSection ReplayPolicy::s_XmlReaderLock(CrstLeafLock, CRST_DEFAULT);
 
 //------------------------------------------------------------------------/
 // ReplayPolicy: construct a new ReplayPolicy
@@ -4049,7 +4049,7 @@ void ReplayPolicy::DetermineProfitability(CORINFO_METHOD_INFO* methodInfo)
     // Grab the reader lock, since we'll be manipulating
     // the file pointer as we look for the relevant inline xml.
     {
-        CritSecHolder readerLock(s_XmlReaderLock);
+        std::lock_guard<ClrCriticalSection> readerLock(s_XmlReaderLock);
 
         // First, locate the entries for the root method.
         bool foundMethod = FindMethod();

@@ -617,7 +617,7 @@ private:
 
     static bool          s_WroteReplayBanner;
     static FILE*         s_ReplayFile;
-    static CritSecObject s_XmlReaderLock;
+    static ClrCriticalSection s_XmlReaderLock;
     InlineContext*       m_InlineContext;
     IL_OFFSET            m_Offset;
     bool                 m_WasForceInline;

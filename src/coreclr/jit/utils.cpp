@@ -2110,7 +2110,7 @@ double CachedCyclesPerSecond()
 {
     static volatile LONG s_CachedCyclesPerSecondInitialized = 0;
     static double        s_CachedCyclesPerSecond            = 0.0;
-    static CritSecObject s_CachedCyclesPerSecondLock;
+    static ClrCriticalSection s_CachedCyclesPerSecondLock(CrstLeafLock, CRST_DEFAULT);
 
     if (s_CachedCyclesPerSecondInitialized == 1)
     {
@@ -2120,7 +2120,7 @@ double CachedCyclesPerSecond()
     // It wasn't initialized yet, so initialize it. There might be a race,
     // so lock the update.
 
-    CritSecHolder cachedCyclesPerSecondLock(s_CachedCyclesPerSecondLock);
+    std::lock_guard<ClrCriticalSection> cachedCyclesPerSecondLock(s_CachedCyclesPerSecondLock);
 
     if (s_CachedCyclesPerSecondInitialized == 1)
     {

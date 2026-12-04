@@ -225,7 +225,12 @@ public:
     Volatile<ThreadStressLog*> logs;        // the list of logs for every thread.
     unsigned padding;                       // Preserve the layout for SOS
     Volatile<LONG> deadCount;               // count of dead threads in the log
-    CRITSEC_COOKIE lock;                    // lock
+#ifdef STRESS_LOG_READONLY
+    void* lock;                             // lock
+#else
+    ClrCriticalSection lock;                // lock
+    static_assert(sizeof(ClrCriticalSection) == sizeof(void*), "StressLog lock must remain pointer-sized.");
+#endif // STRESS_LOG_READONLY
     uint64_t tickFrequency;         // number of ticks per second
     uint64_t startTimeStamp;        // start time from when tick counter started
     uint64_t startTime;                     // time the application started in Windows FILETIME precision (100ns since 01 Jan 1601)
@@ -284,8 +289,8 @@ public:
     static thread_local ThreadStressLog* t_pCurrentThreadLog;
 
 // private:
-    static void Enter(CRITSEC_COOKIE dummy = NULL);
-    static void Leave(CRITSEC_COOKIE dummy = NULL);
+    static void Enter();
+    static void Leave();
     static ThreadStressLog* CreateThreadStressLog();
     static ThreadStressLog* CreateThreadStressLogHelper();
 

@@ -6789,8 +6789,8 @@ void CodeGen::genReportRichDebugInfoToFile()
         return;
     }
 
-    static CritSecObject s_critSect;
-    CritSecHolder        holder(s_critSect);
+    static ClrCriticalSection s_critSect(CrstLeafLock, CRST_DEFAULT);
+    std::lock_guard<ClrCriticalSection> holder(s_critSect);
 
     FILE* file = fopen(JitConfig.WriteRichDebugInfoFile(), "a");
     if (file == nullptr)

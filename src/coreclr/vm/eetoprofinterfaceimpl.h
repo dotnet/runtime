@@ -577,7 +577,7 @@ private:
     GCReferencesData * m_pGCRefDataFreeList;
 
     // This is for managing access to the free list above.
-    CRITSEC_COOKIE m_csGCRefDataFreeList;
+    ClrCriticalSection m_csGCRefDataFreeList;
 
     FunctionEnter *         m_pEnter;
     FunctionLeave *         m_pLeave;

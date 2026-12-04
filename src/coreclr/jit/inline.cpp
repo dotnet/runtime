@@ -1608,7 +1608,7 @@ void InlineStrategy::DumpDataContents(FILE* file)
 // and lock to prevent interleaved file writes
 
 bool          InlineStrategy::s_HasDumpedXmlHeader = false;
-CritSecObject InlineStrategy::s_XmlWriterLock;
+ClrCriticalSection InlineStrategy::s_XmlWriterLock(CrstLeafLock, CRST_DEFAULT);
 
 //------------------------------------------------------------------------
 // DumpXml: dump xml-formatted version of the inline tree.
@@ -1625,7 +1625,7 @@ void InlineStrategy::DumpXml(FILE* file, unsigned indent)
     }
 
     // Lock to prevent interleaving of trees.
-    CritSecHolder writeLock(s_XmlWriterLock);
+    std::lock_guard<ClrCriticalSection> writeLock(s_XmlWriterLock);
 
     // Dump header
     if (!s_HasDumpedXmlHeader)

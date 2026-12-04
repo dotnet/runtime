@@ -156,7 +156,7 @@ HRESULT ProfilingAPIDetach::RequestProfilerDetach(ProfilerInfo *pProfilerInfo, D
         EE_THREAD_NOT_REQUIRED;
         // Crst is used to synchronize the initialization of ProfilingAPIDetach internal structure
         CAN_TAKE_LOCK;
-        PRECONDITION(ProfilingAPIUtility::GetStatusCrst() != NULL);
+        PRECONDITION(ProfilingAPIUtility::GetStatusCrst().IsInitialized());
         PRECONDITION(s_eventDetachWorkAvailable.IsValid());
     }
     CONTRACTL_END;
@@ -176,8 +176,7 @@ HRESULT ProfilingAPIDetach::RequestProfilerDetach(ProfilerInfo *pProfilerInfo, D
     }
 
     {
-        ClrCriticalSection cshMutex(ProfilingAPIUtility::GetStatusCrst());
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::lock_guard<ClrCriticalSection> csh(ProfilingAPIUtility::GetStatusCrst());
 
         EEToProfInterfaceImpl *pEEToProf = pProfilerInfo->pProfInterface;
 
@@ -322,8 +321,7 @@ void ProfilingAPIDetach::ExecuteEvacuationLoop()
         }
 
         {
-            ClrCriticalSection cshMutex(ProfilingAPIUtility::GetStatusCrst());
-            std::lock_guard<ClrCriticalSection> csh(cshMutex);
+            std::lock_guard<ClrCriticalSection> csh(ProfilingAPIUtility::GetStatusCrst());
 
             while (s_profilerDetachInfos.Size() > 0)
             {
@@ -410,8 +408,7 @@ void ProfilingAPIDetach::SleepWhileProfilerEvacuates(ProfilerDetachInfo *pDetach
     ULONGLONG ui64ExpectedCompletionMilliseconds;
     ULONGLONG ui64DetachStartTime;
     {
-        ClrCriticalSection cshMutex(ProfilingAPIUtility::GetStatusCrst());
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::lock_guard<ClrCriticalSection> csh(ProfilingAPIUtility::GetStatusCrst());
 
         _ASSERTE(pDetachInfo->m_pProfilerInfo != NULL);
         ui64ExpectedCompletionMilliseconds = pDetachInfo->m_dwExpectedCompletionMilliseconds;
@@ -485,8 +482,7 @@ void ProfilingAPIDetach::UnloadProfiler(ProfilerDetachInfo *pDetachInfo)
     _ASSERTE(pDetachInfo->m_pProfilerInfo->curProfStatus.Get() == kProfStatusDetaching);
 
     {
-        ClrCriticalSection cshMutex(ProfilingAPIUtility::GetStatusCrst());
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::lock_guard<ClrCriticalSection> csh(ProfilingAPIUtility::GetStatusCrst());
 
         // Notify profiler it's about to be unloaded
         _ASSERTE(pDetachInfo->m_pProfilerInfo != NULL);
@@ -609,8 +605,7 @@ HRESULT ProfilingAPIDetach::CreateDetachThread()
     }
 
     {
-        ClrCriticalSection cshMutex(ProfilingAPIUtility::GetStatusCrst());
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::lock_guard<ClrCriticalSection> csh(ProfilingAPIUtility::GetStatusCrst());
 
         if (!s_profilerDetachThreadCreated)
         {
@@ -651,8 +646,7 @@ BOOL ProfilingAPIDetach::IsEEToProfPtrRegisteredForDetach(EEToProfInterfaceImpl 
 {
     LIMITED_METHOD_CONTRACT;
 
-    ClrCriticalSection cshMutex(ProfilingAPIUtility::GetStatusCrst());
-    std::lock_guard<ClrCriticalSection> csh(cshMutex);
+    std::lock_guard<ClrCriticalSection> csh(ProfilingAPIUtility::GetStatusCrst());
 
     for (SIZE_T pos = 0; pos < s_profilerDetachInfos.Size(); ++pos)
     {

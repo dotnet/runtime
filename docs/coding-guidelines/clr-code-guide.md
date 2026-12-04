@@ -1225,10 +1225,12 @@ The following standard lock-ownership APIs are legal in `MODE_COOPERATIVE`:
 
 - `std::lock_guard<Mutex>::lock_guard(Mutex&)`
 - `std::lock_guard<Mutex>::~lock_guard()`
+- `std::shared_lock<Mutex>::shared_lock(Mutex&)`
 - `std::shared_lock<Mutex>::shared_lock(Mutex&, std::defer_lock_t)`
 - `std::shared_lock<Mutex>::lock()`
 - `std::shared_lock<Mutex>::unlock()`
 - `std::shared_lock<Mutex>::~shared_lock()`
+- `std::unique_lock<Mutex>::unique_lock()`
 - `std::unique_lock<Mutex>::unique_lock(Mutex&)`
 - `std::unique_lock<Mutex>::unlock()`
 - `std::unique_lock<Mutex>::mutex() const`

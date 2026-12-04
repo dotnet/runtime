@@ -1718,7 +1718,7 @@ struct WrapICorJitInfo;
 class CompTimeSummaryInfo
 {
     // This lock protects the fields of all CompTimeSummaryInfo(s) (of which we expect there to be one).
-    static CritSecObject s_compTimeSummaryLock;
+    static ClrCriticalSection s_compTimeSummaryLock;
 
     int          m_numMethods;
     int          m_totMethods;
@@ -1769,7 +1769,7 @@ class JitTimer
 #endif
     CompTimeInfo m_info; // The CompTimeInfo for this compilation.
 
-    static CritSecObject s_csvLock; // Lock to protect the time log file.
+    static ClrCriticalSection s_csvLock; // Lock to protect the time log file.
     static FILE*         s_csvFile; // The time log file handle.
     void PrintCsvMethodStats(Compiler* comp);
 
@@ -12417,7 +12417,7 @@ public:
 
     void AddLoopHoistStats();
 
-    static CritSecObject s_loopHoistStatsLock; // This lock protects the data structures below.
+    static ClrCriticalSection s_loopHoistStatsLock; // This lock protects the data structures below.
     static unsigned      s_loopsConsidered;
     static unsigned      s_loopsWithHoistedExpressions;
     static unsigned      s_totalHoistedExpressions;

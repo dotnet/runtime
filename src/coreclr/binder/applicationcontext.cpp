@@ -24,10 +24,10 @@ using namespace clr::fs;
 namespace BINDER_SPACE
 {
     ApplicationContext::ApplicationContext()
+        : m_contextCS(CrstFusionAppCtx, CRST_REENTRANCY)
     {
         m_pExecutionContext = NULL;
         m_pFailureCache = NULL;
-        m_contextCS = NULL;
         m_pTrustedPlatformAssemblyMap = nullptr;
     }
 
@@ -35,11 +35,6 @@ namespace BINDER_SPACE
     {
         SAFE_DELETE(m_pExecutionContext);
         SAFE_DELETE(m_pFailureCache);
-
-        if (m_contextCS != NULL)
-        {
-            ClrDeleteCriticalSection(m_contextCS);
-        }
 
         if (m_pTrustedPlatformAssemblyMap != nullptr)
         {
@@ -60,20 +55,8 @@ namespace BINDER_SPACE
 
         SAFE_NEW(pFailureCache, FailureCache);
 
-        m_contextCS = ClrCreateCriticalSection(
-                                               CrstFusionAppCtx,
-                                               CRST_REENTRANCY);
-        if (!m_contextCS)
-        {
-            SAFE_DELETE(pFailureCache);
-            hr = E_OUTOFMEMORY;
-        }
-        else
-        {
-            m_pExecutionContext = pExecutionContext.Detach();
-
-            m_pFailureCache = pFailureCache;
-        }
+        m_pExecutionContext = pExecutionContext.Detach();
+        m_pFailureCache = pFailureCache;
 
     Exit:
         return hr;

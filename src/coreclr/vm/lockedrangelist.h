@@ -59,8 +59,7 @@ class LockedRangeList : public RangeList
     {
         WRAPPER_NO_CONTRACT;
         SUPPORTS_DAC;
-        std::shared_lock<SimpleRWLock> lhShared(m_RangeListRWLock, std::defer_lock);
-        std::lock_guard<std::shared_lock<SimpleRWLock>> lh(lhShared);
+        std::shared_lock<SimpleRWLock> lh(m_RangeListRWLock);
         return RangeList::IsInRangeWorker(address);
     }
 

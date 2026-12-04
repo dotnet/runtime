@@ -195,8 +195,7 @@ MethodTable::MethodData *MethodDataCache::Find(MethodTable *pMTDecl, MethodTable
     g_sdStats.m_cCacheLookups++;
 #endif
 
-    std::shared_lock<SimpleRWLock> lhShared(m_lock, std::defer_lock);
-    std::lock_guard<std::shared_lock<SimpleRWLock>> lh(lhShared);
+    std::shared_lock<SimpleRWLock> lh(m_lock);
 
     // Check the last touched entry.
     MethodData *pEntry = FindHelper(pMTDecl, pMTImpl, GetLastTouchedEntryIndex());

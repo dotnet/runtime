@@ -110,8 +110,7 @@ class CrstBase
     template <typename ELEMENT>
     friend class ListLockEntryBase;
     friend struct SavedExceptionInfo;
-    friend void ClrEnterCriticalSection(CRITSEC_COOKIE cookie);
-    friend void ClrLeaveCriticalSection(CRITSEC_COOKIE cookie) noexcept;
+    friend class ClrCriticalSection;
     friend class CodeVersionManager;
 
     friend class Debugger;

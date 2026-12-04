@@ -148,15 +148,14 @@ void CurrentProfilerStatus::Set(ProfilerStatus newProfStatus)
     }
     CONTRACTL_END;
 
-    _ASSERTE(ProfilingAPIUtility::GetStatusCrst() != NULL);
+    _ASSERTE(ProfilingAPIUtility::GetStatusCrst().IsInitialized());
 
     {
         // Need to serialize attempts to transition the profiler status.  For example, a
         // profiler in one thread could request a detach, while the CLR in another
         // thread is transitioning the profiler from kProfStatusInitializing* to
         // kProfStatusActive
-        ClrCriticalSection cshMutex(ProfilingAPIUtility::GetStatusCrst());
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::lock_guard<ClrCriticalSection> csh(ProfilingAPIUtility::GetStatusCrst());
 
         // Based on what the old status is, verify the new status is a legal transition.
         switch(m_profStatus)
@@ -221,7 +220,7 @@ void CurrentProfilerStatus::Set(ProfilerStatus newProfStatus)
 // ProfilingAPIUtility members
 
 // See code:#LoadUnloadCallbackSynchronization.
-CRITSEC_COOKIE ProfilingAPIUtility::s_csStatus = NULL;
+ClrCriticalSection ProfilingAPIUtility::s_csStatus;
 
 // ----------------------------------------------------------------------------
 // ProfilingAPIUtility::AppendSupplementaryInformation
@@ -896,15 +895,11 @@ HRESULT ProfilingAPIUtility::PerformDeferredInit()
     }
 #endif // FEATURE_PROFAPI_ATTACH_DETACH
 
-    if (s_csStatus == NULL)
+    if (!s_csStatus.IsInitialized())
     {
-        s_csStatus = ClrCreateCriticalSection(
+        s_csStatus.Initialize(
             CrstProfilingAPIStatus,
             (CrstFlags) (CRST_REENTRANCY | CRST_TAKEN_DURING_SHUTDOWN));
-        if (s_csStatus == NULL)
-        {
-            return E_OUTOFMEMORY;
-        }
     }
 
     return S_OK;
@@ -935,7 +930,7 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
     }
     CONTRACTL_END;
 
-    _ASSERTE(s_csStatus != NULL);
+    _ASSERTE(s_csStatus.IsInitialized());
 
     ProfilerCompatibilityFlag profilerCompatibilityFlag = kDisableV2Profiler;
     WStringHolder wszProfilerCompatibilitySetting;
@@ -1187,8 +1182,7 @@ HRESULT ProfilingAPIUtility::LoadProfiler(
     {
         // Now we register the profiler, from this point on we need to worry about
         // synchronization
-        ClrCriticalSection cshMutex(s_csStatus);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::lock_guard<ClrCriticalSection> csh(s_csStatus);
 
         // Check if this profiler is notification only and load as appropriate
         BOOL notificationOnly = FALSE;
@@ -1557,12 +1551,11 @@ void ProfilingAPIUtility::TerminateProfiling(ProfilerInfo *pProfilerInfo)
         return;
     }
 
-    _ASSERTE(s_csStatus != NULL);
+    _ASSERTE(s_csStatus.IsInitialized());
     {
         // We're modifying status and possibly unloading the profiler DLL below, so
         // serialize this code with any other loading / unloading / detaching code.
-        ClrCriticalSection cshMutex(s_csStatus);
-        std::lock_guard<ClrCriticalSection> csh(cshMutex);
+        std::lock_guard<ClrCriticalSection> csh(s_csStatus);
 
 
 #ifdef FEATURE_PROFAPI_ATTACH_DETACH
@@ -1617,9 +1610,7 @@ void ProfilingAPIUtility::TerminateProfiling(ProfilerInfo *pProfilerInfo)
             pProfilerInfo->pProfInterface.Store(NULL);
         }
 
-        // NOTE: Intentionally not destroying / NULLing s_csStatus. If
-        // s_csStatus is already initialized, we can reuse it each time we do another
-        // attach / detach, so no need to destroy it.
+        // Keep the initialized static lock across attach/detach cycles so it can be reused.
 
         // Attach/Load/Detach are all synchronized with the Status Crst, don't need to worry about races
         // If we disabled concurrent GC and somehow failed later during the initialization

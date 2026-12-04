@@ -142,23 +142,23 @@ uint64_t getTickFrequency()
 
 #ifdef STRESS_LOG
 
-StressLog StressLog::theLog = { 0, 0, 0, 0, 0, 0, TLS_OUT_OF_INDEXES, 0, 0, 0 };
+StressLog StressLog::theLog = { 0, 0, 0, 0, 0, 0, TLS_OUT_OF_INDEXES, 0, {}, 0 };
 const static uint64_t RECYCLE_AGE = 0x40000000L;        // after a billion cycles, we can discard old threads
 
 /*********************************************************************************/
-void StressLog::Enter(CRITSEC_COOKIE) {
+void StressLog::Enter() {
     STATIC_CONTRACT_LEAF;
 
     IncCantAllocCount();
-    ClrEnterCriticalSection(theLog.lock);
+    theLog.lock.lock();
     DecCantAllocCount();
 }
 
-void StressLog::Leave(CRITSEC_COOKIE) {
+void StressLog::Leave() {
     STATIC_CONTRACT_LEAF;
 
     IncCantAllocCount();
-    ClrLeaveCriticalSection(theLog.lock);
+    theLog.lock.unlock();
     DecCantAllocCount();
 }
 
@@ -166,23 +166,23 @@ namespace
 {
     class StressLogLock final
     {
-        CRITSEC_COOKIE m_cookie;
+        bool m_hasLock;
 
     public:
-        StressLogLock() : m_cookie(StressLog::theLog.lock) { }
+        StressLogLock() : m_hasLock(StressLog::theLog.lock.IsInitialized()) { }
 
         void lock()
         {
             STATIC_CONTRACT_WRAPPER;
-            if (m_cookie != nullptr)
-                StressLog::Enter(m_cookie);
+            if (m_hasLock)
+                StressLog::Enter();
         }
 
         void unlock() noexcept
         {
             STATIC_CONTRACT_WRAPPER;
-            if (m_cookie != nullptr)
-                StressLog::Leave(m_cookie);
+            if (m_hasLock)
+                StressLog::Leave();
         }
     };
 }
@@ -285,7 +285,21 @@ void StressLog::Initialize(unsigned facilities, unsigned level, unsigned maxByte
         return;
     }
 
-    theLog.lock = ClrCreateCriticalSection(CrstStressLog, (CrstFlags)(CRST_UNSAFE_ANYMODE | CRST_DEBUGGER_THREAD | CRST_TAKEN_DURING_SHUTDOWN));
+    PAL_CPP_TRY
+    {
+        theLog.lock.Initialize(CrstStressLog, (CrstFlags)(CRST_UNSAFE_ANYMODE | CRST_DEBUGGER_THREAD | CRST_TAKEN_DURING_SHUTDOWN));
+    }
+#pragma warning(suppress: 4101)
+    PAL_CPP_CATCH_NON_DERIVED(const std::bad_alloc&, obj)
+    {
+        // Continue without a lock if stress log initialization runs out of memory.
+    }
+#pragma warning(suppress: 4101)
+    PAL_CPP_CATCH_DERIVED(OutOfMemoryException, obj)
+    {
+        // Continue without a lock if stress log initialization runs out of memory.
+    }
+    PAL_CPP_ENDTRY;
     // StressLog::Terminate is going to free memory.
     size_t maxBytesPerThread = maxBytesPerThreadArg;
     if (maxBytesPerThread < STRESSLOG_CHUNK_SIZE)

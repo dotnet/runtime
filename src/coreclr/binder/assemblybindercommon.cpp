@@ -209,8 +209,7 @@ namespace BINDER_SPACE
     Retry:
         {
             // Lock the binding application context
-            ClrCriticalSection contextLockMutex(pApplicationContext->GetCriticalSectionCookie());
-            std::lock_guard<ClrCriticalSection> contextLock(contextLockMutex);
+            std::lock_guard<ClrCriticalSection> contextLock(pApplicationContext->GetCriticalSection());
 
             _ASSERTE(pAssemblyName != NULL);
             IF_FAIL_GO(BindByName(pApplicationContext,
@@ -1107,8 +1106,7 @@ namespace BINDER_SPACE
 
             {
                 // Lock the application context
-                ClrCriticalSection contextLockMutex(pApplicationContext->GetCriticalSectionCookie());
-                std::lock_guard<ClrCriticalSection> contextLock(contextLockMutex);
+                std::lock_guard<ClrCriticalSection> contextLock(pApplicationContext->GetCriticalSection());
 
                 // Only perform costly validation if other binds succeeded before us
                 if (kContextVersion != pApplicationContext->GetVersion())
@@ -1220,8 +1218,7 @@ Retry:
     bool mvidMismatch = false;
     {
         // Lock the application context
-        ClrCriticalSection contextLockMutex(pApplicationContext->GetCriticalSectionCookie());
-        std::lock_guard<ClrCriticalSection> contextLock(contextLockMutex);
+        std::lock_guard<ClrCriticalSection> contextLock(pApplicationContext->GetCriticalSection());
 
         // Attempt uncached bind and register stream if possible
         // We skip version compatibility check - so assemblies with same simple name will be reported

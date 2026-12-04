@@ -212,8 +212,7 @@ inline UINT_PTR EEToProfInterfaceImpl::LookupClientIDFromCache(FunctionID functi
 
     _ASSERTE(functionID != 0);
 
-    std::shared_lock<SimpleRWLock> readLockHolderShared(*m_pFunctionIDHashTableRWLock, std::defer_lock);
-    std::lock_guard<std::shared_lock<SimpleRWLock>> readLockHolder(readLockHolderShared);
+    std::shared_lock<SimpleRWLock> readLockHolder(*m_pFunctionIDHashTableRWLock);
     const FunctionIDAndClientID * entry = m_pFunctionIDHashTable->LookupPtr(functionID);
 
     // entry can be NULL when OOM happens.

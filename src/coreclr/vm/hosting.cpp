@@ -9,63 +9,39 @@
 #include "corhost.h"
 #include "threads.h"
 
-// Locking routines supplied by the EE to the other DLLs of the CLR.  In a _DEBUG
-// build of the EE, we poison the Crst as a poor man's attempt to do some argument
-// validation.
-#define POISON_BITS 3
-
-static inline CRITSEC_COOKIE CrstToCookie(Crst * pCrst) {
-    LIMITED_METHOD_CONTRACT;
-
-    _ASSERTE((((uintptr_t) pCrst) & POISON_BITS) == 0);
-#ifdef _DEBUG
-    if (pCrst)
-    {
-    pCrst = (Crst *) (((uintptr_t) pCrst) | POISON_BITS);
-    }
-#endif
-    return (CRITSEC_COOKIE) pCrst;
+// Locking routines supplied by the EE to the other DLLs of the CLR.
+ClrCriticalSection::ClrCriticalSection(CrstType crstType, CrstFlags flags)
+    : ClrCriticalSection()
+{
+    Initialize(crstType, flags);
 }
 
-static inline Crst *CookieToCrst(CRITSEC_COOKIE cookie) {
-    LIMITED_METHOD_CONTRACT;
-
-    _ASSERTE((((uintptr_t) cookie) & POISON_BITS) == POISON_BITS);
-#ifdef _DEBUG
-    cookie = (CRITSEC_COOKIE) (((uintptr_t) cookie) & ~POISON_BITS);
-#endif
-    return (Crst *) cookie;
+ClrCriticalSection::ClrCriticalSection() noexcept
+    : m_lock(nullptr)
+{
 }
 
-CRITSEC_COOKIE ClrCreateCriticalSection(CrstType crstType, CrstFlags flags) {
+ClrCriticalSection::ClrCriticalSection(ClrCriticalSection&& other) noexcept
+    : m_lock(other.m_lock)
+{
+    other.m_lock = nullptr;
+}
+
+void ClrCriticalSection::Initialize(CrstType crstType, CrstFlags flags)
+{
+    _ASSERTE(m_lock == nullptr);
+
     CONTRACTL
     {
-        NOTHROW;
+        THROWS;
         GC_NOTRIGGER;
     }
     CONTRACTL_END;
 
-    CRITSEC_COOKIE ret = NULL;
-
-    EX_TRY
-    {
-    // This may be controversial, but seems like the correct discipline.  If the
-    // EE has called out to any other DLL of the CLR in cooperative mode, we
-    // arbitrarily force lock acquisition to occur in preemptive mode.  See our
-    // treatment of AcquireLock below.
-    //_ASSERTE((flags & (CRST_UNSAFE_COOPGC | CRST_UNSAFE_ANYMODE)) == 0);
-        ret = CrstToCookie(new Crst(crstType, flags));
-    }
-    EX_CATCH
-    {
-    }
-    EX_END_CATCH
-
-    // Note: we'll return NULL if the create fails. That's a true NULL, not a poisoned NULL.
-    return ret;
+    m_lock = new Crst(crstType, flags);
 }
 
-void ClrDeleteCriticalSection(CRITSEC_COOKIE cookie)
+ClrCriticalSection::~ClrCriticalSection()
 {
     CONTRACTL
     {
@@ -74,14 +50,12 @@ void ClrDeleteCriticalSection(CRITSEC_COOKIE cookie)
     }
     CONTRACTL_END;
 
-    Crst *pCrst = CookieToCrst(cookie);
-    _ASSERTE(pCrst);
-
-    delete pCrst;
+    delete static_cast<Crst*>(m_lock);
 }
 
-DEBUG_NOINLINE void ClrEnterCriticalSection(CRITSEC_COOKIE cookie) {
-
+DEBUG_NOINLINE void ClrCriticalSection::lock()
+{
+    _ASSERTE(IsInitialized());
     // Entering a critical section has many different contracts
     // depending on the flags used to initialize the critical section.
     // See CrstBase::Enter() for the actual contract. It's much too
@@ -94,14 +68,12 @@ DEBUG_NOINLINE void ClrEnterCriticalSection(CRITSEC_COOKIE cookie) {
     }
     CONTRACTL_END;
 
-    Crst *pCrst = CookieToCrst(cookie);
-    _ASSERTE(pCrst);
-
-    pCrst->Enter();
+    static_cast<Crst*>(m_lock)->Enter();
 }
 
-DEBUG_NOINLINE void ClrLeaveCriticalSection(CRITSEC_COOKIE cookie) noexcept
+DEBUG_NOINLINE void ClrCriticalSection::unlock() noexcept
 {
+    _ASSERTE(IsInitialized());
     CONTRACTL
     {
         NOTHROW;
@@ -109,10 +81,7 @@ DEBUG_NOINLINE void ClrLeaveCriticalSection(CRITSEC_COOKIE cookie) noexcept
     }
     CONTRACTL_END;
 
-    Crst *pCrst = CookieToCrst(cookie);
-    _ASSERTE(pCrst);
-
-    pCrst->Leave();
+    static_cast<Crst*>(m_lock)->Leave();
 }
 
 #ifndef DACCESS_COMPILE

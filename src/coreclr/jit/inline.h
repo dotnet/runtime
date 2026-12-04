@@ -1176,7 +1176,7 @@ private:
 #if defined(DEBUG)
     static bool          s_HasDumpedDataHeader;
     static bool          s_HasDumpedXmlHeader;
-    static CritSecObject s_XmlWriterLock;
+    static ClrCriticalSection s_XmlWriterLock;
 #endif // defined(DEBUG)
 
     Compiler*         m_compiler;

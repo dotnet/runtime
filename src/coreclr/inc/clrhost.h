@@ -70,52 +70,29 @@ HANDLE ClrGetProcessExecutableHeap();
 // auto-generated from a tool that takes a high-level description of each Crst type and its dependencies.
 #include "crsttypes_generated.h"
 
-// critical section api
-CRITSEC_COOKIE ClrCreateCriticalSection(CrstType type, CrstFlags flags);
-void ClrDeleteCriticalSection(CRITSEC_COOKIE cookie);
-void ClrEnterCriticalSection(CRITSEC_COOKIE cookie);
-void ClrLeaveCriticalSection(CRITSEC_COOKIE cookie) noexcept;
-
-// Rather than use the above APIs directly, it is recommended that holder classes
-// be used.  This guarantees that the locks will be vacated when the scope is popped,
-// either on exception or on return.
-
+// A critical section that satisfies the BasicLockable named requirement after initialization.
+// A default-constructed instance has no lock and must be initialized before use.
+// Initialize and the initialized constructor throw an out-of-memory exception if allocation fails.
 class ClrCriticalSection final
 {
-    CRITSEC_COOKIE m_cookie;
+    void* m_lock;
 
 public:
-    explicit ClrCriticalSection(CRITSEC_COOKIE cookie) : m_cookie(cookie) { }
+    ClrCriticalSection() noexcept;
+    ClrCriticalSection(CrstType type, CrstFlags flags);
+    ~ClrCriticalSection();
 
-    void lock()
-    {
-        STATIC_CONTRACT_WRAPPER;
-        if (m_cookie != nullptr)
-            ClrEnterCriticalSection(m_cookie);
-    }
+    ClrCriticalSection(const ClrCriticalSection&) = delete;
+    ClrCriticalSection& operator=(const ClrCriticalSection&) = delete;
+    ClrCriticalSection(ClrCriticalSection&& other) noexcept;
+    ClrCriticalSection& operator=(ClrCriticalSection&&) = delete;
 
-    void unlock() noexcept
-    {
-        STATIC_CONTRACT_WRAPPER;
-        if (m_cookie != nullptr)
-            ClrLeaveCriticalSection(m_cookie);
-    }
+    void Initialize(CrstType type, CrstFlags flags);
+    bool IsInitialized() const noexcept { return m_lock != nullptr; }
+
+    void lock();
+    void unlock() noexcept;
 };
-
-// Use this holder to manage CRITSEC_COOKIE allocation to ensure it will be released if anything goes wrong
-struct CRITSECCookieAllocationTraits final
-{
-    using Type = CRITSEC_COOKIE;
-    static constexpr Type Default() { return NULL; }
-    static void Free(Type cs)
-    {
-        STATIC_CONTRACT_WRAPPER;
-        if (cs != NULL)
-            ClrDeleteCriticalSection(cs);
-    }
-};
-
-using CRITSEC_AllocationHolder = LifetimeHolder<CRITSECCookieAllocationTraits>;
 
 #ifndef DACCESS_COMPILE
 // Suspend/resume APIs that fail-fast on errors
