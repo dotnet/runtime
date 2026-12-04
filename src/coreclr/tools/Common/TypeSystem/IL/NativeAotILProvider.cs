@@ -74,6 +74,14 @@ namespace Internal.IL
                         ILOpcode.ldc_i4_1 : ILOpcode.ldc_i4_0;
                     return new ILStubMethodIL(method, new byte[] { (byte)value, (byte)ILOpcode.ret }, Array.Empty<LocalVariableDefinition>(), null);
                 }
+                else if (owningType.Namespace == "Internal.Runtime"u8 && method.Name == "get_ArrayInterfaceMap"u8)
+                {
+                    ILEmitter emit = new ILEmitter();
+                    ILCodeStream codeStream = emit.NewCodeStream();
+                    codeStream.Emit(ILOpcode.ldsflda, emit.NewToken(((CompilerTypeSystemContext)method.Context).ArrayInterfaceMapField));
+                    codeStream.Emit(ILOpcode.ret);
+                    return emit.Link(method);
+                }
             }
             else if (owningType.Name == "Stream"u8)
             {

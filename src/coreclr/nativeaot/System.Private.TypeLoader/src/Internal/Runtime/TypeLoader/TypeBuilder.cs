@@ -200,7 +200,10 @@ namespace Internal.Runtime.TypeLoader
             }
 
             PrepareBaseTypeAndDictionaries(type);
-            PrepareRuntimeInterfaces(type);
+
+            // Arrays use the interface map shared by all arrays
+            if (!type.IsArray)
+                PrepareRuntimeInterfaces(type);
 
             TypeLoaderLogger.WriteLine("Layout for type " + type.ToString() + " complete.");
         }
@@ -566,8 +569,6 @@ namespace Internal.Runtime.TypeLoader
                         }
                         state.HalfBakedRuntimeTypeHandle.SetComponentSize(componentSize);
                     }
-
-                    FinishInterfaces(state);
                 }
                 else if (type is PointerType)
                 {

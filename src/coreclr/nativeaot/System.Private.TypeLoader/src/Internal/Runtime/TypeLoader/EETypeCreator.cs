@@ -149,7 +149,8 @@ namespace Internal.Runtime.TypeLoader
                 bool isGeneric = pTemplateEEType->IsGeneric;
                 bool hasSealedVTable = pTemplateEEType->HasSealedVTableEntries;
                 ushort runtimeInterfacesLength = pTemplateEEType->NumInterfaces;
-                Debug.Assert(runtimeInterfacesLength == state.TypeBeingBuilt.RuntimeInterfaces.Length);
+                bool isArray = pTemplateEEType->IsArray;
+                Debug.Assert(isArray || runtimeInterfacesLength == state.TypeBeingBuilt.RuntimeInterfaces.Length);
                 uint flags = pTemplateEEType->Flags | (uint)EETypeFlags.IsDynamicTypeFlag;
                 bool isMdArray = state.TypeBeingBuilt.IsMdArray;
 
@@ -199,7 +200,7 @@ namespace Internal.Runtime.TypeLoader
                 {
                     int cbEEType = (int)MethodTable.GetSizeofEEType(
                         numVtableSlots,
-                        runtimeInterfacesLength,
+                        isArray ? (ushort)0 : runtimeInterfacesLength,
                         hasDispatchMap,
                         hasFinalizer,
                         hasSealedVTable,

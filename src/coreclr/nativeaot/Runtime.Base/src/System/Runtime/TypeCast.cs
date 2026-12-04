@@ -521,61 +521,63 @@ namespace System.Runtime
             // contra variant then the object can still match if it implements a different instantiation of
             // the interface with type compatible generic arguments.
             //
-            // Interfaces which are only variant for arrays have the HasGenericVariance flag set even if they
-            // are not variant.
-            bool fArrayCovariance = pObjType->IsArray;
-            if (pTargetType->HasGenericVariance)
+            return pTargetType->HasGenericVariance &&
+                ImplementsVariantInterface(pObjType, pTargetType->GenericDefinition, pTargetType->GenericArguments, (int)pTargetType->GenericArity, pVisited);
+        }
+
+        internal static unsafe bool IsAssignableToVariantInterface(MethodTable* pSourceType, MethodTable* pTargetDefinition, MethodTable* pTargetArgument)
+        {
+            MethodTableList targetInstantiation = new MethodTableList((MethodTable*)&pTargetArgument);
+
+            if (pSourceType->IsInterface && pSourceType->IsGeneric && pSourceType->GenericDefinition == pTargetDefinition &&
+                TypeParametersAreCompatible(1, pSourceType->GenericArguments, targetInstantiation, pTargetDefinition->GenericVariance, false, null))
             {
-                // Grab details about the instantiation of the target generic interface.
-                MethodTable* pTargetGenericType = pTargetType->GenericDefinition;
-                MethodTableList targetInstantiation = pTargetType->GenericArguments;
-                int targetArity = (int)pTargetType->GenericArity;
-                GenericVariance* pTargetVarianceInfo = pTargetType->GenericVariance;
+                return true;
+            }
 
-                Debug.Assert(pTargetVarianceInfo != null, "did not expect empty variance info");
+            return ImplementsVariantInterface(pSourceType, pTargetDefinition, targetInstantiation, 1, null);
+        }
 
+        private static unsafe bool ImplementsVariantInterface(MethodTable* pObjType, MethodTable* pTargetDefinition,
+                                                              MethodTableList targetInstantiation, int targetArity, EETypePairList* pVisited)
+        {
+            GenericVariance* pTargetVarianceInfo = pTargetDefinition->GenericVariance;
+            Debug.Assert(pTargetVarianceInfo != null, "did not expect empty variance info");
 
-                for (int i = 0; i < numInterfaces; i++)
+            bool fArrayCovariance = pObjType->IsArray;
+            int numInterfaces = pObjType->NumInterfaces;
+            MethodTable** interfaceMap = pObjType->InterfaceMap;
+            for (int i = 0; i < numInterfaces; i++)
+            {
+                MethodTable* pInterfaceType = interfaceMap[i];
+
+                // Generic array interfaces carry the variance flag even if declared invariant.
+                if (!pInterfaceType->HasGenericVariance)
+                    continue;
+
+                if (pInterfaceType->IsGenericTypeDefinition)
                 {
-                    MethodTable* pInterfaceType = interfaceMap[i];
-
-                    // We can ignore interfaces which are not also marked as having generic variance
-                    // unless we're dealing with array covariance.
-                    //
-                    // Interfaces which are only variant for arrays have the HasGenericVariance flag set even if they
-                    // are not variant.
-                    if (pInterfaceType->HasGenericVariance)
+                    Debug.Assert(pObjType->IsSzArray);
+                    if (pInterfaceType == pTargetDefinition &&
+                        ArrayElementTypesAreCompatible(pObjType->RelatedParameterType, targetInstantiation[0], pVisited))
                     {
-                        MethodTable* pInterfaceGenericType = pInterfaceType->GenericDefinition;
-
-                        // If the generic types aren't the same then the types aren't compatible.
-                        if (pInterfaceGenericType != pTargetGenericType)
-                            continue;
-
-                        // Grab instantiation details for the candidate interface.
-                        MethodTableList interfaceInstantiation = pInterfaceType->GenericArguments;
-                        int interfaceArity = (int)pInterfaceType->GenericArity;
-                        GenericVariance* pInterfaceVarianceInfo = pInterfaceType->GenericVariance;
-
-                        Debug.Assert(pInterfaceVarianceInfo != null, "did not expect empty variance info");
-
-                        // The types represent different instantiations of the same generic type. The
-                        // arity of both had better be the same.
-                        Debug.Assert(targetArity == interfaceArity, "arity mismatch between generic instantiations");
-
-                        // Compare the instantiations to see if they're compatible taking variance into account.
-                        if (TypeParametersAreCompatible(targetArity,
-                                                        interfaceInstantiation,
-                                                        targetInstantiation,
-                                                        pTargetVarianceInfo,
-                                                        fArrayCovariance,
-                                                        pVisited))
-                            return true;
+                        return true;
                     }
+                }
+                else if (pInterfaceType->GenericDefinition == pTargetDefinition &&
+                    TypeParametersAreCompatible(targetArity, pInterfaceType->GenericArguments, targetInstantiation,
+                        pTargetVarianceInfo, fArrayCovariance, pVisited))
+                {
+                    return true;
                 }
             }
 
             return false;
+        }
+
+        internal static unsafe bool ArrayElementTypesAreCompatible(MethodTable* pSource, MethodTable* pTarget, EETypePairList* pVisited)
+        {
+            return AreTypesAssignableInternal(pSource, pTarget, AssignmentVariation.AllowSizeEquivalence, pVisited);
         }
 
         // Compare two types to see if they are compatible via generic variance.
@@ -680,7 +682,7 @@ namespace System.Runtime
 
                         // This call is just like the call for Covariance above except true is passed
                         // to the fAllowSizeEquivalence parameter to allow the int/uint matching to work
-                        if (!AreTypesAssignableInternal(pSourceArgType, pTargetArgType, AssignmentVariation.AllowSizeEquivalence, pVisited))
+                        if (!ArrayElementTypesAreCompatible(pSourceArgType, pTargetArgType, pVisited))
                             return false;
 
                         break;
