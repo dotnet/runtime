@@ -68,8 +68,9 @@ export function markEagerAssetsReady(): void {
     if (state.eagerReadyTime === 0) state.eagerReadyTime = performance.now();
 }
 
-// Queues the auxiliary module download behind the eager assets that are already queued.
-export function queueAuxiliaryR2R(): void {
+// Queues the auxiliary module behind the eager assets: its network download starts once they have settled,
+// so it doesn't compete with them for bandwidth. A cache probe for a cached-native startup starts at once.
+export function queueAuxiliaryR2R(eagerAssetsSettled: Promise<unknown> = Promise.resolve()): void {
     const assets = loaderConfig.resources?.r2rAuxiliary;
     if (!assets?.length || activationPromise) return;
     if (assets.length !== 1) {
@@ -84,7 +85,7 @@ export function queueAuxiliaryR2R(): void {
     const probeCache = nativeFirst && readHistory();
     const cacheHit = createPromiseCompletionSource<boolean>();
     cacheHitPromise = cacheHit.promise;
-    activationPromise = load(asset, probeCache, cacheHit);
+    activationPromise = load(asset, probeCache, cacheHit, eagerAssetsSettled);
     activationPromise.catch(error => {
         cacheHit.resolve(false);
         if (isExited()) {
@@ -106,7 +107,7 @@ export async function beforeInitializeCoreCLR(): Promise<void> {
     await activationPromise;
 }
 
-async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { resolve: (hit: boolean) => void }): Promise<void> {
+async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { resolve: (hit: boolean) => void }, eagerAssetsSettled: Promise<unknown>): Promise<void> {
     let response: Response | undefined;
     try {
         if (probeCache) {
@@ -119,6 +120,8 @@ async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { 
         state.status = "downloading";
         state.downloadStartedTime = performance.now();
         if (!response) {
+            await eagerAssetsSettled;
+            state.downloadStartedTime = performance.now();
             response = await loadBackgroundResource(asset, false);
             if (!response.ok) {
                 throw new Error(`Failed to load auxiliary ReadyToRun module '${asset.name}'. HTTP status: ${response.status} ${response.statusText}`);

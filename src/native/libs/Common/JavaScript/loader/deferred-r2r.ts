@@ -85,7 +85,7 @@ export function markDeferredR2REagerAssetsReady(): void {
 }
 
 // Queues the composite image download behind the eager assets that are already queued.
-export function queueDeferredR2R(): void {
+export function queueDeferredR2R(eagerAssetsSettled: Promise<unknown> = Promise.resolve()): void {
     const assets = loaderConfig.resources?.r2rAssembly;
     if (!assets?.length || activationPromise) return;
     const internal = assets[0] as AssetEntryInternal;
@@ -102,7 +102,7 @@ export function queueDeferredR2R(): void {
     if (!nativeFirst) state.cacheStatus = "not-probed";
     const cacheHit = createPromiseCompletionSource<boolean>();
     cacheHitPromise = cacheHit.promise;
-    activationPromise = load(asset, probeCache, cacheHit);
+    activationPromise = load(asset, probeCache, cacheHit, eagerAssetsSettled);
     activationPromise.catch(error => {
         cacheHit.resolve(false);
         cachedImageInstalled.reject(error);
@@ -136,7 +136,7 @@ export function rejectDeferredR2RActivationGate(reason: any): void {
     if (activationPromise) activationGate.reject(reason);
 }
 
-async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { resolve: (hit: boolean) => void }): Promise<void> {
+async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { resolve: (hit: boolean) => void }, eagerAssetsSettled: Promise<unknown>): Promise<void> {
     try {
         let response: Response | undefined;
         if (probeCache) {
@@ -148,6 +148,8 @@ async function load(asset: AssetEntryInternal, probeCache: boolean, cacheHit: { 
         state.downloadStartedTime = performance.now();
         const cached = response !== undefined;
         if (!response) {
+            await eagerAssetsSettled;
+            state.downloadStartedTime = performance.now();
             response = await loadBackgroundResource(asset, false);
             if (!response.ok) {
                 throw new Error(`Failed to load deferred ReadyToRun image '${asset.name}'. HTTP status: ${response.status} ${response.statusText}`);
