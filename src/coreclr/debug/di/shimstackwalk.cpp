@@ -16,9 +16,9 @@
 
 namespace
 {
-    TADDR ReadCtxReg(CordbThread * pThread,
-                     ContextBuffer contextBuffer,
-                     CorDebugRegister reg)
+    CORDB_REGISTER ReadCtxReg(CordbThread * pThread,
+                             ContextBuffer contextBuffer,
+                             CorDebugRegister reg)
     {
         CORDB_REGISTER value = 0;
         IDacDbiInterface * pDAC = pThread->GetProcess()->GetDAC();
@@ -27,7 +27,7 @@ namespace
             &reg,
             1,
             &value));
-        return (TADDR)value;
+        return value;
     }
 }
 
@@ -532,7 +532,8 @@ void ShimStackWalk::Populate()
 
     // top off the stackwalk with a thread start chain
     chainInfo.m_reason = CHAIN_THREAD_START;
-    chainInfo.m_rootFP = ROOT_MOST_FRAME;       // In Whidbey, we actually use the cached stack base value.
+    // Keep the root sentinel above every target address, independent of the debugger's pointer size.
+    chainInfo.m_rootFP = static_cast<CORDB_ADDRESS>(-1);
     AppendChain(&chainInfo, &swInfo);
 }
 
@@ -967,20 +968,19 @@ void ShimStackWalk::GetCalleeForFrame(ICorDebugFrame * pFrame, ICorDebugFrame **
     }
 }
 
-FramePointer ShimStackWalk::GetFramePointerForChain(ContextBuffer contextBuffer)
+CORDB_ADDRESS ShimStackWalk::GetFramePointerForChain(ContextBuffer contextBuffer)
 {
     CordbThread * pThread = static_cast<CordbThread *>(m_pThread.GetValue());
-    TADDR sp = ReadCtxReg(pThread, contextBuffer, REGISTER_STACK_POINTER);
-    return FramePointer::MakeFramePointer(reinterpret_cast<void *>(sp));
+    return ReadCtxReg(pThread, contextBuffer, REGISTER_STACK_POINTER);
 }
 
-FramePointer ShimStackWalk::GetFramePointerForChain(ICorDebugInternalFrame2 * pInternalFrame2)
+CORDB_ADDRESS ShimStackWalk::GetFramePointerForChain(ICorDebugInternalFrame2 * pInternalFrame2)
 {
     CORDB_ADDRESS frameAddr;
     HRESULT hr = pInternalFrame2->GetAddress(&frameAddr);
     IfFailThrow(hr);
 
-    return FramePointer::MakeFramePointer(reinterpret_cast<void *>(frameAddr));
+    return frameAddr;
 }
 
 CorDebugInternalFrameType ShimStackWalk::GetInternalFrameType(ICorDebugInternalFrame2 * pFrame2)
@@ -1066,7 +1066,7 @@ void ShimStackWalk::AppendFrame(ICorDebugInternalFrame2 * pInternalFrame2, Stack
 
 void ShimStackWalk::AppendChainWorker(StackWalkInfo *     pStackWalkInfo,
                                       ContextBuffer       contextBuffer,
-                                      FramePointer        fpRoot,
+                                      CORDB_ADDRESS       fpRoot,
                                       CorDebugChainReason chainReason,
                                       BOOL                fIsManagedChain)
 {
@@ -1135,8 +1135,7 @@ void ShimStackWalk::AppendChain(ChainInfo * pChainInfo, StackWalkInfo * pStackWa
             _ASSERTE(pChainInfo->m_fLeafNativeContextIsValid);
             CordbThread * pThread = static_cast<CordbThread *>(m_pThread.GetValue());
             ContextBuffer nativeContext = pChainInfo->GetLeafNativeContext();
-            BYTE * sp = reinterpret_cast<BYTE *>(
-                ReadCtxReg(pThread, nativeContext, REGISTER_STACK_POINTER));
+            CORDB_ADDRESS sp = ReadCtxReg(pThread, nativeContext, REGISTER_STACK_POINTER);
             IDacDbiInterface::TargetInfo targetInfo;
             // Dev11 324806: on ARM we use the caller's SP for a frame's ending delimiter so we cannot
             // subtract from the chain's ending delimiter else the frame might never be in range.
@@ -1149,12 +1148,10 @@ void ShimStackWalk::AppendChain(ChainInfo * pChainInfo, StackWalkInfo * pStackWa
             {
                 sp -= targetInfo.pointerSize;
             }
-            FramePointer fp = FramePointer::MakeFramePointer(sp);
-
             ContextBuffer managedContext = pChainInfo->GetLeafManagedContext();
             AppendChainWorker(pStackWalkInfo,
                               managedContext,
-                              fp,
+                              sp,
                               CHAIN_ENTER_MANAGED,
                               TRUE);
 
@@ -1261,8 +1258,7 @@ BOOL ShimStackWalk::CheckInternalFrame(ICorDebugFrame *     pNextStackFrame,
         // Get the SP from the CONTEXT.  This is the caller SP.
         CordbThread * pThread = static_cast<CordbThread *>(m_pThread.GetValue());
         ContextBuffer contextBuffer = { ctx, ctxSize };
-        CORDB_ADDRESS sp = PTR_TO_CORDB_ADDRESS(
-            ReadCtxReg(pThread, contextBuffer, REGISTER_STACK_POINTER));
+        CORDB_ADDRESS sp = ReadCtxReg(pThread, contextBuffer, REGISTER_STACK_POINTER);
 
         // get the frame address
         CORDB_ADDRESS frameAddr = 0;
@@ -1462,7 +1458,7 @@ void ShimStackWalk::TrackUMChain(ChainInfo * pChainInfo, StackWalkInfo * pStackW
         // check whether we get any stack range
         _ASSERTE(pChainInfo->m_fLeafNativeContextIsValid);
         ContextBuffer contextBuffer = pChainInfo->GetLeafNativeContext();
-        FramePointer fpLeaf = GetFramePointerForChain(contextBuffer);
+        CORDB_ADDRESS fpLeaf = GetFramePointerForChain(contextBuffer);
 
         // Don't bother creating an unmanaged chain if the stack range is empty.
         if (fpLeaf != pChainInfo->m_rootFP)
@@ -1607,7 +1603,7 @@ BOOL ShimStackWalk::StackWalkInfo::HasConvertedFrame()
 
 ShimChain::ShimChain(ShimStackWalk *     pSW,
                      ContextBuffer       contextBuffer,
-                     FramePointer        fpRoot,
+                     CORDB_ADDRESS       fpRoot,
                      UINT32              chainIndex,
                      UINT32              frameStartIndex,
                      UINT32              frameEndIndex,
@@ -1721,14 +1717,13 @@ HRESULT ShimChain::GetStackRange(CORDB_ADDRESS * pStart, CORDB_ADDRESS * pEnd)
         {
             CordbThread * pThread = static_cast<CordbThread *>(m_pStackWalk->GetThread());
             ContextBuffer contextBuffer = { m_pContext, m_contextSize };
-            *pStart = PTR_TO_CORDB_ADDRESS(
-                ReadCtxReg(pThread, contextBuffer, REGISTER_STACK_POINTER));
+            *pStart = ReadCtxReg(pThread, contextBuffer, REGISTER_STACK_POINTER);
         }
 
         // Return the rootmost end of the stack range.  It is represented by the frame pointer of the chain.
         if (pEnd)
         {
-            *pEnd = PTR_TO_CORDB_ADDRESS(m_fpRoot.GetSPValue());
+            *pEnd = m_fpRoot;
         }
     }
     EX_CATCH_HRESULT(hr);

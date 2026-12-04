@@ -571,13 +571,13 @@ bool CordbThread::OwnsFrame(CordbFrame * pFrame)
         if (m_stackFrames.Count() != 0)
         {
             // get the stack range of this thread
-            FramePointer fpLeaf = (*(m_stackFrames.Get(0)))->GetFramePointer();
-            FramePointer fpRoot = (*(m_stackFrames.Get(m_stackFrames.Count() - 1)))->GetFramePointer();
+            CORDB_ADDRESS fpLeaf = (*(m_stackFrames.Get(0)))->GetFramePointer();
+            CORDB_ADDRESS fpRoot = (*(m_stackFrames.Get(m_stackFrames.Count() - 1)))->GetFramePointer();
 
-            FramePointer fpCurrent = pFrame->GetFramePointer();
+            CORDB_ADDRESS fpCurrent = pFrame->GetFramePointer();
 
             // compare the stack range against the frame pointer of the specified frame
-            if (IsEqualOrCloserToLeaf(fpLeaf, fpCurrent) && IsEqualOrCloserToRoot(fpRoot, fpCurrent))
+            if ((fpLeaf <= fpCurrent) && (fpRoot >= fpCurrent))
             {
                 return true;
             }
@@ -1358,11 +1358,11 @@ void CordbThread::SetExInfo(VMPTR_OBJECTHANDLE vmExcepObjHandle)
 // CordbThread::FindFrame
 //
 // Description:
-// Given a FramePointer, find the matching CordbFrame.
+// Given a target frame address, find the matching CordbFrame.
 //
 // Arguments:
 //    * ppFrame - out parameter; the CordbFrame to be returned
-//    * fp      - the input FramePointer
+//    * fp      - the input target frame address
 //
 // Return Value:
 //    Return S_OK on success.
@@ -1372,12 +1372,12 @@ void CordbThread::SetExInfo(VMPTR_OBJECTHANDLE vmExcepObjHandle)
 //    * This function is only called from the shim.
 //
 // Notes:
-//    * Currently this function is only used by the shim to map the FramePointer it gets via the
+//    * Currently this function is only used by the shim to map the frame address it gets via the
 //        DB_IPCE_EXCEPTION_CALLBACK2 callback.  When we figure out what to do with the
 //        DB_IPCE_EXCEPTION_CALLBACK2, we should remove this function.
 //
 
-HRESULT CordbThread::FindFrame(ICorDebugFrame ** ppFrame, FramePointer fp)
+HRESULT CordbThread::FindFrame(ICorDebugFrame ** ppFrame, CORDB_ADDRESS fp)
 {
     FAIL_IF_NEUTERED(this);
 
@@ -2002,7 +2002,7 @@ HRESULT CordbThread::InterceptCurrentException(ICorDebugFrame * pFrame)
             GetProcess()->InitIPCEvent(&event, DB_IPCE_INTERCEPT_EXCEPTION, true, VMPTR_AppDomain::NullPtr());
 
             event.InterceptException.vmThreadToken = m_vmThreadToken;
-            event.InterceptException.frameToken  = PTR_TO_CORDB_ADDRESS(pRealFrame->GetFramePointer().GetSPValue());
+            event.InterceptException.frameToken  = pRealFrame->GetFramePointer();
 
             hr = GetProcess()->m_cordb->SendIPCEvent(GetProcess(), &event, sizeof(DebuggerIPCEvent));
 
@@ -2122,7 +2122,7 @@ void CordbThread::GetActiveInternalFramesCallback(const Debugger_STRData * pFram
 
     // Create a CordbInternalFrame.
     CordbInternalFrame * pInternalFrame = new CordbInternalFrame(pThis,
-                                                                 FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(pFrameData->fp)),
+                                                                 pFrameData->fp,
                                                                  pAppDomain,
                                                                  pFrameData);
 
@@ -3872,8 +3872,8 @@ HRESULT RemoveRemotePatch(CordbProcess * pProcess, const void * pRemoteAddress, 
  * ------------------------------------------------------------------------- */
 
 
-// This is just used as a proxy object to pass a FramePointer around.
-CordbFrame::CordbFrame(CordbProcess * pProcess, FramePointer fp)
+// This is just used as a proxy object to pass a target frame address around.
+CordbFrame::CordbFrame(CordbProcess * pProcess, CORDB_ADDRESS fp)
  : CordbBase(pProcess, 0, enumCordbFrame),
  m_fp(fp)
 {
@@ -3882,7 +3882,7 @@ CordbFrame::CordbFrame(CordbProcess * pProcess, FramePointer fp)
 
 
 CordbFrame::CordbFrame(CordbThread *    pThread,
-                       FramePointer     fp,
+                       CORDB_ADDRESS    fp,
                        SIZE_T           ip,
                        CordbAppDomain * pCurrentAppDomain)
   : CordbBase(pThread->GetProcess(), 0, enumCordbFrame),
@@ -4168,7 +4168,7 @@ HRESULT CordbFrame::CreateStepper(ICorDebugStepper **ppStepper)
 //    whether the specified frame pointer is in the stack range or not
 //
 
-bool CordbFrame::IsContainedInFrame(FramePointer fp)
+bool CordbFrame::IsContainedInFrame(CORDB_ADDRESS fp)
 {
     CORDB_ADDRESS stackStart;
     CORDB_ADDRESS stackEnd;
@@ -4178,7 +4178,7 @@ bool CordbFrame::IsContainedInFrame(FramePointer fp)
     hr = GetStackRange(&stackStart, &stackEnd);
     _ASSERTE(SUCCEEDED(hr));
 
-    CORDB_ADDRESS sp  = PTR_TO_CORDB_ADDRESS(fp.GetSPValue());
+    CORDB_ADDRESS sp = fp;
 
     // On x86, the runtime sends CallerSP - sizeof(TADDR) as the frame pointer
     // for exception notifications (see GetSpForDiagnosticReporting). Since this
@@ -4515,7 +4515,7 @@ HRESULT CordbValueEnum::Next(ULONG celt, ICorDebugValue *values[], ULONG *pceltF
 // CordbInternalFrame
 //-----------------------------------------------------------------------------
 CordbInternalFrame::CordbInternalFrame(CordbThread *          pThread,
-                                       FramePointer           fp,
+                                       CORDB_ADDRESS          fp,
                                        CordbAppDomain *       pCurrentAppDomain,
                                        const Debugger_STRData * pData)
   : CordbFrame(pThread, fp, 0, pCurrentAppDomain)
@@ -4560,7 +4560,7 @@ CordbInternalFrame::CordbInternalFrame(CordbThread *          pThread,
 }
 
 CordbInternalFrame::CordbInternalFrame(CordbThread *             pThread,
-                                       FramePointer              fp,
+                                       CORDB_ADDRESS             fp,
                                        CordbAppDomain *          pCurrentAppDomain,
                                        CorDebugInternalFrameType frameType,
                                        mdMethodDef               funcMetadataToken,
@@ -4642,7 +4642,7 @@ HRESULT CordbInternalFrame::GetStackRange(CORDB_ADDRESS *pStart,
 
     if (GetProcess()->GetShim() != NULL)
     {
-        CORDB_ADDRESS pFramePointer = PTR_TO_CORDB_ADDRESS(GetFramePointer().GetSPValue());
+        CORDB_ADDRESS pFramePointer = GetFramePointer();
         if (pStart)
         {
             *pStart = pFramePointer;
@@ -4758,7 +4758,7 @@ HRESULT CordbInternalFrame::GetAddress(CORDB_ADDRESS * pAddress)
         return E_INVALIDARG;
     }
 
-    *pAddress = PTR_TO_CORDB_ADDRESS(GetFramePointer().GetSPValue());
+    *pAddress = GetFramePointer();
     return S_OK;
 }
 
@@ -4770,7 +4770,7 @@ HRESULT CordbInternalFrame::GetAddress(CORDB_ADDRESS * pAddress)
 BOOL CordbInternalFrame::IsCloserToLeafWorker(ICorDebugFrame * pFrameToCompare)
 {
     // Get the address of the "this" internal frame.
-    CORDB_ADDRESS thisFrameAddr = PTR_TO_CORDB_ADDRESS(this->GetFramePointer().GetSPValue());
+    CORDB_ADDRESS thisFrameAddr = this->GetFramePointer();
 
     // Note that a QI on ICorDebugJITILFrame for ICorDebugNativeFrame will work.
     RSExtSmartPtr<ICorDebugNativeFrame> pNativeFrame;
@@ -4809,7 +4809,7 @@ BOOL CordbInternalFrame::IsCloserToLeafWorker(ICorDebugFrame * pFrameToCompare)
         CordbInternalFrame * pCInternalFrame =
             static_cast<CordbInternalFrame *>(pInternalFrame.GetValue());
 
-        CORDB_ADDRESS frameAddr = PTR_TO_CORDB_ADDRESS(pCInternalFrame->GetFramePointer().GetSPValue());
+        CORDB_ADDRESS frameAddr = pCInternalFrame->GetFramePointer();
         return (thisFrameAddr < frameAddr);
     }
 
@@ -4854,7 +4854,7 @@ HRESULT CordbInternalFrame::IsCloserToLeaf(ICorDebugFrame * pFrameToCompare,
 
 
 CordbRuntimeUnwindableFrame::CordbRuntimeUnwindableFrame(CordbThread *    pThread,
-                                                         FramePointer     fp,
+                                                         CORDB_ADDRESS    fp,
                                                          CordbAppDomain * pCurrentAppDomain,
                                                          ContextBuffer    contextBuffer)
   : CordbFrame(pThread, fp, 0, pCurrentAppDomain)
@@ -4916,7 +4916,7 @@ const ContextBuffer CordbRuntimeUnwindableFrame::GetContext() const
 CordbMiscFrame::CordbMiscFrame()
 {
     this->parentIP       = 0;
-    this->fpParentOrSelf = LEAF_MOST_FRAME;
+    this->fpParentOrSelf = 0;
     this->fIsFilterFunclet = false;
 }
 
@@ -4924,7 +4924,7 @@ CordbMiscFrame::CordbMiscFrame()
 CordbMiscFrame::CordbMiscFrame(Debugger_JITFuncData * pJITFuncData)
 {
     this->parentIP       = (SIZE_T)pJITFuncData->parentNativeOffset;
-    this->fpParentOrSelf = FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(pJITFuncData->fpParentOrSelf));
+    this->fpParentOrSelf = pJITFuncData->fpParentOrSelf;
     this->fIsFilterFunclet = (pJITFuncData->fIsFilterFrame == TRUE);
 }
 
@@ -4934,7 +4934,7 @@ CordbMiscFrame::CordbMiscFrame(Debugger_JITFuncData * pJITFuncData)
 
 
 CordbNativeFrame::CordbNativeFrame(CordbThread *        pThread,
-                                   FramePointer         fp,
+                                   CORDB_ADDRESS        fp,
                                    CordbNativeCode *    pNativeCode,
                                    SIZE_T               ip,
                                    CORDB_ADDRESS        taAmbientESP,
@@ -5301,7 +5301,7 @@ HRESULT CordbNativeFrame::GetStackRange(CORDB_ADDRESS *pStart,
             // <NOTE>
             // This is not true on AMD64, on which we use the stack pointer as the frame pointer.
             // </NOTE>
-            *pEnd = PTR_TO_CORDB_ADDRESS(GetFramePointer().GetSPValue());
+            *pEnd = GetFramePointer();
         }
         return S_OK;
     }
@@ -5417,8 +5417,8 @@ HRESULT CordbNativeFrame::IsMatchingParentFrame(ICorDebugNativeFrame2 * pPotenti
         }
         else
         {
-            FramePointer fpParent  = this->m_misc.fpParentOrSelf;
-            FramePointer fpToCheck = pFrameToCheck->m_misc.fpParentOrSelf;
+            CORDB_ADDRESS fpParent  = this->m_misc.fpParentOrSelf;
+            CORDB_ADDRESS fpToCheck = pFrameToCheck->m_misc.fpParentOrSelf;
             *pIsParent = (fpParent == fpToCheck);
         }
     }

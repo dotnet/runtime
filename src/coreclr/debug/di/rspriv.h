@@ -6021,8 +6021,8 @@ public:
 
     CorDebugUserState GetUserState();
 
-    // Given a FramePointer, find the matching CordbFrame.
-    HRESULT FindFrame(ICorDebugFrame ** ppFrame, FramePointer fp);
+    // Given a target frame address, find the matching CordbFrame.
+    HRESULT FindFrame(ICorDebugFrame ** ppFrame, CORDB_ADDRESS fp);
 
     // Get the task ID for this thread.
     TASKID GetTaskID();
@@ -6334,11 +6334,11 @@ class CordbFrame : public CordbBase, public ICorDebugFrame
 {
 protected:
     // Ctor to provide dummy frame that just wraps a frame-pointer
-    CordbFrame(CordbProcess * pProcess, FramePointer fp);
+    CordbFrame(CordbProcess * pProcess, CORDB_ADDRESS fp);
 
 public:
     CordbFrame(CordbThread *    pThread,
-               FramePointer     fp,
+               CORDB_ADDRESS    fp,
                SIZE_T           ip,
                CordbAppDomain * pCurrentAppDomain);
 
@@ -6392,7 +6392,7 @@ public:
     // Internal helper to get a CordbFunction for this frame.
     virtual CordbFunction *GetFunction() = 0;
 
-    FramePointer GetFramePointer()
+    CORDB_ADDRESS GetFramePointer()
     {
         return m_fp;
     }
@@ -6406,7 +6406,7 @@ public:
     virtual CordbNativeFrame * GetAsNativeFrame()       { return NULL; }
 
     // determine if the frame pointer is in the stack range owned by the frame
-    bool IsContainedInFrame(FramePointer fp);
+    bool IsContainedInFrame(CORDB_ADDRESS fp);
 
     // This is basically a complicated cast function.  We are casting from an ICorDebugFrame to a CordbFrame.
     static CordbFrame* GetCordbFrameFromInterface(ICorDebugFrame *pFrame);
@@ -6428,7 +6428,7 @@ public:
     CordbThread *           m_pThread;
 
     CordbAppDomain         *m_currentAppDomain;
-    FramePointer            m_fp;
+    CORDB_ADDRESS           m_fp;
 
 protected:
     // indicates whether this frame is the leaf frame; lazily initialized
@@ -6442,7 +6442,7 @@ private:
 };
 
 // Dummy frame that just wraps a frame pointer.
-// This is used to pass a FramePointer back in the Exception2 callback.
+// This is used to pass a target frame address back in the Exception2 callback.
 // Currently, the callback passes back an ICorDebugFrame as a way of exposing a cross-platform
 // frame pointer. However passing back an ICDFrame means we need to do a stackwalk, and
 // that may not be possible in V3:
@@ -6456,7 +6456,7 @@ class CordbPlaceholderFrame : public CordbFrame
 {
 public:
     // Ctor to provide dummy frame that just wraps a frame-pointer
-    CordbPlaceholderFrame(CordbProcess * pProcess, FramePointer fp)
+    CordbPlaceholderFrame(CordbProcess * pProcess, CORDB_ADDRESS fp)
         : CordbFrame(pProcess, fp)
     {
     }
@@ -6482,12 +6482,12 @@ class CordbInternalFrame : public CordbFrame, public ICorDebugInternalFrame, pub
 {
 public:
     CordbInternalFrame(CordbThread *          pThread,
-                       FramePointer           fp,
+                       CORDB_ADDRESS          fp,
                        CordbAppDomain *       pCurrentAppDomain,
                        const Debugger_STRData * pData);
 
     CordbInternalFrame(CordbThread *             pThread,
-                       FramePointer              fp,
+                       CORDB_ADDRESS             fp,
                        CordbAppDomain *       pCurrentAppDomain,
                        CorDebugInternalFrameType frameType,
                        mdMethodDef               funcMetadataToken,
@@ -6613,7 +6613,7 @@ class CordbRuntimeUnwindableFrame : public CordbFrame, public ICorDebugRuntimeUn
 {
 public:
     CordbRuntimeUnwindableFrame(CordbThread *    pThread,
-                                FramePointer     fp,
+                                CORDB_ADDRESS    fp,
                                 CordbAppDomain * pCurrentAppDomain,
                                 ContextBuffer    contextBuffer);
 
@@ -6769,7 +6769,7 @@ public:
     CordbMiscFrame(Debugger_JITFuncData * pJITFuncData);
 
     SIZE_T             parentIP;
-    FramePointer       fpParentOrSelf;
+    CORDB_ADDRESS      fpParentOrSelf;
     bool               fIsFilterFunclet;
 };
 
@@ -6782,7 +6782,7 @@ class CordbNativeFrame : public CordbFrame, public ICorDebugNativeFrame, public 
 {
 public:
     CordbNativeFrame(CordbThread *        pThread,
-                     FramePointer         fp,
+                     CORDB_ADDRESS        fp,
                      CordbNativeCode *    pNativeCode,
                      SIZE_T               ip,
                      CORDB_ADDRESS        addrAmbientESP,
