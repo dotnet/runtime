@@ -93,21 +93,14 @@ namespace System.Reflection.Tests
             }
         }
 
-        [Fact]
-        public static void TestByRefLikeRefReturn_AbstractMethod()
+        // Whether an instance method is abstract doesn't change the error for a by-ref-like ref return
+        [Theory]
+        [InlineData(typeof(ByRefLikeRefReturningBase), nameof(ByRefLikeRefReturningBase.AbstractMethod))]
+        [InlineData(typeof(IByRefLikeRefReturning), nameof(IByRefLikeRefReturning.InterfaceMethod))]
+        public static void TestByRefLikeRefReturn_AbstractMethod(Type type, string methodName)
         {
-            // An abstract method is rejected as one with a body is
-            ByRefLikeRefReturningClass target = new ByRefLikeRefReturningClass();
-            MethodInfo[] methods =
-            {
-                typeof(ByRefLikeRefReturningBase).GetMethod(nameof(ByRefLikeRefReturningBase.AbstractMethod)),
-                typeof(IByRefLikeRefReturning).GetMethod(nameof(IByRefLikeRefReturning.InterfaceMethod)),
-            };
-
-            foreach (MethodInfo mi in methods)
-            {
-                Assert.Throws<NotSupportedException>(() => mi.Invoke(target, null));
-            }
+            MethodInfo mi = type.GetMethod(methodName);
+            Assert.Throws<NotSupportedException>(() => mi.Invoke(new ByRefLikeRefReturningClass(), null));
         }
 
         public static IEnumerable<object[]> RefReturnInvokeTestData

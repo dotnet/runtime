@@ -22,7 +22,7 @@ namespace System.Reflection
                 || IsDisallowedByRefType(returnType) // Return type is an invalid by-ref (i.e., by-ref-like or void*)
                 || (CallingConvention & CallingConventions.VarArgs) == CallingConventions.VarArgs // Managed varargs
                 || IsDisallowedAsyncHelper
-                || IsStaticAbstract // Static abstract interface method has no body to call
+                || IsStaticAbstract // Static abstract method has no body to call
                 )
             {
                 invocationFlags = InvocationFlags.NoInvoke;

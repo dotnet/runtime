@@ -18,6 +18,8 @@ namespace System.Reflection.Tests
     /// </summary>
     public sealed class MethodInfoTests : MethodCommonTests
     {
+        private const string EmittedMethodName = "M";
+
         public override object? Invoke(MethodInfo methodInfo, object? obj, object?[]? parameters)
         {
             return methodInfo.Invoke(obj, parameters);
@@ -1326,173 +1328,297 @@ namespace System.Reflection.Tests
             Assert.Equal(testString, methodDelegate());
         }
 
-        // A struct returned through a hidden buffer takes another path when a delegate closes over a static method
+        // An instance virtual method closed over an object of a derived type still calls the override
+        [Fact]
+        public void CreateDelegate_InstanceVirtual_ClosedOverFirstArgument_CallsOverride()
+        {
+            const string testString = "test";
+
+            Func<string?> toString = typeof(object).GetMethod(nameof(ToString))!.CreateDelegate<Func<string?>>(testString);
+            Assert.Equal(testString, toString());
+        }
+
+        // A struct returned through a hidden buffer takes another path when a delegate closes over a static method. Each
+        // field gets a distinct value, so one written to the wrong place fails.
         [Fact]
         public void CreateDelegate_StaticVirtual_ClosedOverFirstArgument_LargeStructReturn()
         {
             MethodInfo miStaticVirtual = GetMethod(typeof(IStaticInterface), nameof(IStaticInterface.StaticVirtualLargeStruct));
 
-            Func<LargeStruct> methodDelegate = miStaticVirtual.CreateDelegate<Func<LargeStruct>>("test");
+            Func<LargeStruct> methodDelegate = miStaticVirtual.CreateDelegate<Func<LargeStruct>>("x");
             LargeStruct returnValue = methodDelegate();
-            Assert.Equal(4, returnValue.A);
+            Assert.Equal(1, returnValue.A);
             Assert.Equal(2, returnValue.B);
             Assert.Equal(3, returnValue.C);
             Assert.Equal(4, returnValue.D);
         }
 
-        [Fact]
-        public void CreateDelegate_StaticAbstract_ThrowsMemberAccessException()
+        // The method is checked before the delegate signature (the Action<int> row), also on an open generic type
+        [Theory]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), null, typeof(Action))]
+        [InlineData(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg), null, typeof(Func<int, int>))]
+        [InlineData(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg), null, typeof(Func<string, string>))]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs), typeof(int), typeof(Action))]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs), typeof(string), typeof(Action))]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), null, typeof(Action<int>))]
+        [InlineData(typeof(IStaticAbstractMethods<>), nameof(IStaticAbstractMethods<int>.OneArg), null, typeof(Func<int, int>))]
+        public void CreateDelegate_StaticAbstract_ThrowsMemberAccessException(Type type, string methodName, Type? methodTypeArgument, Type delegateType)
         {
-            MethodInfo noArgs = GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs));
-            Assert.Throws<MemberAccessException>(() => noArgs.CreateDelegate<Action>());
-            Assert.Throws<MemberAccessException>(() => Delegate.CreateDelegate(typeof(Action), noArgs, throwOnBindFailure: false));
-            Assert.Throws<MemberAccessException>(() => Delegate.CreateDelegate(typeof(Action), null, noArgs, throwOnBindFailure: false));
+            MethodInfo method = GetStaticAbstractMethod(type, methodName, methodTypeArgument);
+            Assert.Throws<MemberAccessException>(() => method.CreateDelegate(delegateType));
+        }
 
-            MethodInfo oneArg = GetMethod(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg));
-            Assert.Throws<MemberAccessException>(() => oneArg.CreateDelegate<Func<int, int>>());
+        // The method is checked before the delegate signature (the Action<int> row), also on an open generic type
+        [Theory]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), typeof(Action))]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), typeof(Action<int>))]
+        [InlineData(typeof(IStaticAbstractMethods<>), nameof(IStaticAbstractMethods<int>.OneArg), typeof(Func<int, int>))]
+        public void CreateDelegate_StaticAbstract_NoThrowOnBindFailure_ThrowsMemberAccessException(Type type, string methodName, Type delegateType)
+        {
+            MethodInfo method = GetStaticAbstractMethod(type, methodName, null);
+            Assert.Throws<MemberAccessException>(() => Delegate.CreateDelegate(delegateType, method, throwOnBindFailure: false));
+        }
 
-            MethodInfo genericNoArgs = GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs)).MakeGenericMethod(typeof(int));
-            Assert.Throws<MemberAccessException>(() => genericNoArgs.CreateDelegate<Action>());
+        [Theory]
+        [InlineData(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg), typeof(Func<string>), "test")]
+        [InlineData(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg), typeof(Func<string>), null)]
+        [InlineData(typeof(IStaticAbstractLargeStruct), nameof(IStaticAbstractLargeStruct.StaticAbstractLargeStruct), typeof(Func<LargeStruct>), "test")]
+        [InlineData(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg), typeof(Func<int>), 42)]
+        public void CreateDelegate_StaticAbstract_Closed_ThrowsMemberAccessException(Type type, string methodName, Type delegateType, object? target)
+        {
+            MethodInfo method = GetStaticAbstractMethod(type, methodName, null);
+            Assert.Throws<MemberAccessException>(() => method.CreateDelegate(delegateType, target));
+        }
 
-            // Instantiated over a reference type
-            MethodInfo genericNoArgsString = GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs)).MakeGenericMethod(typeof(string));
-            Assert.Throws<MemberAccessException>(() => genericNoArgsString.CreateDelegate<Action>());
-            MethodInfo oneStringArg = GetMethod(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg));
-            Assert.Throws<MemberAccessException>(() => oneStringArg.CreateDelegate<Func<string, string>>());
+        [Theory]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), typeof(Action), null)]
+        [InlineData(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg), typeof(Func<string>), "test")]
+        public void CreateDelegate_StaticAbstract_ClosedNoThrowOnBindFailure_ThrowsMemberAccessException(Type type, string methodName, Type delegateType, object? target)
+        {
+            MethodInfo method = GetStaticAbstractMethod(type, methodName, null);
+            Assert.Throws<MemberAccessException>(() => Delegate.CreateDelegate(delegateType, target, method, throwOnBindFailure: false));
+        }
 
-            // Closed over the first argument
-            Assert.Throws<MemberAccessException>(() => oneStringArg.CreateDelegate<Func<string>>("test"));
-            Assert.Throws<MemberAccessException>(() => Delegate.CreateDelegate(typeof(Func<string>), "test", oneStringArg, throwOnBindFailure: false));
-            Assert.Throws<MemberAccessException>(() => oneStringArg.CreateDelegate<Func<string>>(null));
-            MethodInfo largeStruct = GetMethod(typeof(IStaticAbstractLargeStruct), nameof(IStaticAbstractLargeStruct.StaticAbstractLargeStruct));
-            Assert.Throws<MemberAccessException>(() => largeStruct.CreateDelegate<Func<LargeStruct>>("test"));
-            Assert.Throws<MemberAccessException>(() => oneArg.CreateDelegate<Func<int>>(42));
-
-            // The method is checked before the delegate signature, also on an open generic type or over an open type argument
-            Assert.Throws<MemberAccessException>(() => noArgs.CreateDelegate<Action<int>>());
-            Assert.Throws<MemberAccessException>(() => Delegate.CreateDelegate(typeof(Action<int>), noArgs, throwOnBindFailure: false));
-            MethodInfo openOneArg = GetMethod(typeof(IStaticAbstractMethods<>), nameof(IStaticAbstractMethods<int>.OneArg));
-            Assert.Throws<MemberAccessException>(() => openOneArg.CreateDelegate<Func<int, int>>());
-            Assert.Throws<MemberAccessException>(() => Delegate.CreateDelegate(typeof(Func<int, int>), openOneArg, throwOnBindFailure: false));
-            MethodInfo genericDefinition = GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs));
-            MethodInfo openArgument = genericDefinition.MakeGenericMethod(typeof(IStaticAbstractMethods<>).GetGenericArguments()[0]);
+        [Fact]
+        public void CreateDelegate_StaticAbstractOverOpenTypeArgument_ThrowsMemberAccessException()
+        {
+            MethodInfo openArgument = GetStaticAbstractMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs), typeof(IStaticAbstractMethods<>).GetGenericArguments()[0]);
             Assert.Throws<MemberAccessException>(() => openArgument.CreateDelegate<Action>());
         }
 
-        // The generic method definition check comes first
-        [Fact]
+        private static MethodInfo GetStaticAbstractMethod(Type type, string methodName, Type? methodTypeArgument)
+        {
+            MethodInfo method = GetMethod(type, methodName);
+            return methodTypeArgument is null ? method : method.MakeGenericMethod(methodTypeArgument);
+        }
+
+        // A generic method definition gets ArgumentException: its check comes before the static abstract one
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/136099", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
-        public void CreateDelegate_StaticAbstractGenericMethodDefinition_ThrowsArgumentException()
+        public void CreateDelegate_StaticAbstractGenericMethodDefinition_ThrowsArgumentException(bool throwOnBindFailure)
         {
             MethodInfo genericDefinition = GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs));
-            Assert.Throws<ArgumentException>(() => genericDefinition.CreateDelegate<Action>());
-            Assert.Throws<ArgumentException>(() => Delegate.CreateDelegate(typeof(Action), genericDefinition, throwOnBindFailure: false));
+            if (throwOnBindFailure)
+            {
+                Assert.Throws<ArgumentException>(() => genericDefinition.CreateDelegate<Action>());
+            }
+            else
+            {
+                Assert.Throws<ArgumentException>(() => Delegate.CreateDelegate(typeof(Action), genericDefinition, throwOnBindFailure: false));
+            }
+        }
+
+        [Theory]
+        [InlineData(typeof(Action), typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), true)]
+        [InlineData(typeof(Action), typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), false)]
+        [InlineData(typeof(Func<int, int>), typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg), true)]
+        [InlineData(typeof(Func<int, int>), typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg), false)]
+        public void CreateDelegate_ByName_StaticAbstract_DoesNotBind(Type delegateType, Type target, string methodName, bool throwOnBindFailure)
+        {
+            if (throwOnBindFailure)
+            {
+                Assert.Throws<ArgumentException>(() => Delegate.CreateDelegate(delegateType, target, methodName));
+            }
+            else
+            {
+                Assert.Null(Delegate.CreateDelegate(delegateType, target, methodName, ignoreCase: false, throwOnBindFailure: false));
+            }
         }
 
         [Fact]
-        public void CreateDelegate_ByName_StaticAbstract_DoesNotBind()
+        public void CreateDelegate_ByName_StaticVirtual_Binds()
         {
-            Assert.Throws<ArgumentException>(() => Delegate.CreateDelegate(typeof(Action), typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs)));
-            Assert.Null(Delegate.CreateDelegate(typeof(Action), typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), ignoreCase: false, throwOnBindFailure: false));
-            Assert.Throws<ArgumentException>(() => Delegate.CreateDelegate(typeof(Func<int, int>), typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg)));
-
-            // A static virtual method with a body still binds by name
             Func<string?, string?> byName = (Func<string?, string?>)Delegate.CreateDelegate(typeof(Func<string?, string?>), typeof(IStaticInterface), nameof(IStaticInterface.StaticVirtual));
             Assert.Equal("test", byName("test"));
         }
 
         // A case-insensitive match skips the static abstract method whatever the declaration order
-        [Fact]
+        [Theory]
+        [InlineData(typeof(IStaticAbstractFirstCaseTwins), true)]
+        [InlineData(typeof(IStaticAbstractFirstCaseTwins), false)]
+        [InlineData(typeof(IStaticVirtualFirstCaseTwins), true)]
+        [InlineData(typeof(IStaticVirtualFirstCaseTwins), false)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/136098", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
-        public void CreateDelegate_ByName_IgnoreCase_SkipsStaticAbstract()
+        public void CreateDelegate_ByName_IgnoreCase_SkipsStaticAbstract(Type target, bool throwOnBindFailure)
         {
-            foreach (Type type in new[] { typeof(IStaticAbstractFirstCaseTwins), typeof(IStaticVirtualFirstCaseTwins) })
-            {
-                Func<int> byName = (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), type, "Twin", ignoreCase: true);
-                Assert.Equal(2, byName());
-
-                byName = (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), type, "Twin", ignoreCase: true, throwOnBindFailure: false)!;
-                Assert.Equal(2, byName());
-            }
+            Func<int> byName = throwOnBindFailure ?
+                (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), target, nameof(IStaticAbstractFirstCaseTwins.Twin), ignoreCase: true) :
+                (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), target, nameof(IStaticAbstractFirstCaseTwins.Twin), ignoreCase: true, throwOnBindFailure: false)!;
+            Assert.Equal(2, byName());
         }
 
-        // A static abstract method in an abstract class, sealed or not, or in a sealed interface is rejected as one in an
-        // interface. The method comes from its token: Type.GetMethod would list the type's methods, and a Checked CoreLib
-        // asserts there that a non-virtual method of a class isn't abstract.
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
         [InlineData(TypeAttributes.Public | TypeAttributes.Abstract, (MethodAttributes)0)]
         [InlineData(TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed, (MethodAttributes)0)]
         [InlineData(TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Sealed, MethodAttributes.Virtual)]
         public void CreateDelegate_EmittedStaticAbstract_ThrowsMemberAccessException(TypeAttributes typeAttributes, MethodAttributes virtualAttribute)
         {
+            MethodInfo method = DefineStaticAbstractMethod(typeAttributes, virtualAttribute).Method;
+            Assert.Throws<MemberAccessException>(() => method.CreateDelegate<Func<int>>());
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        [InlineData(TypeAttributes.Public | TypeAttributes.Abstract, (MethodAttributes)0, true)]
+        [InlineData(TypeAttributes.Public | TypeAttributes.Abstract, (MethodAttributes)0, false)]
+        [InlineData(TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed, (MethodAttributes)0, true)]
+        [InlineData(TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed, (MethodAttributes)0, false)]
+        [InlineData(TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Sealed, MethodAttributes.Virtual, true)]
+        [InlineData(TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Sealed, MethodAttributes.Virtual, false)]
+        public void CreateDelegate_ByName_EmittedStaticAbstract_DoesNotBind(TypeAttributes typeAttributes, MethodAttributes virtualAttribute, bool throwOnBindFailure)
+        {
+            Type type = DefineStaticAbstractMethod(typeAttributes, virtualAttribute).Type;
+            if (throwOnBindFailure)
+            {
+                Assert.Throws<ArgumentException>(() => Delegate.CreateDelegate(typeof(Func<int>), type, EmittedMethodName));
+            }
+            else
+            {
+                Assert.Null(Delegate.CreateDelegate(typeof(Func<int>), type, EmittedMethodName, ignoreCase: false, throwOnBindFailure: false));
+            }
+        }
+
+        // IL also allows a static abstract method in an abstract class, sealed or not, and in a sealed interface. The
+        // method comes from its token: Type.GetMethod would list the type's methods, and a Checked CoreLib asserts
+        // there that a non-virtual method of a class isn't abstract.
+        private static (Type Type, MethodInfo Method) DefineStaticAbstractMethod(TypeAttributes typeAttributes, MethodAttributes virtualAttribute)
+        {
             AssemblyBuilder assembly = AssemblyBuilder.DefineDynamicAssembly(
-                new AssemblyName(nameof(CreateDelegate_EmittedStaticAbstract_ThrowsMemberAccessException)), AssemblyBuilderAccess.RunAndCollect);
+                new AssemblyName(nameof(DefineStaticAbstractMethod)), AssemblyBuilderAccess.RunAndCollect);
             TypeBuilder typeBuilder = assembly.DefineDynamicModule("Module").DefineType("Target", typeAttributes);
             MethodBuilder methodBuilder = typeBuilder.DefineMethod(
-                "M", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.Abstract | virtualAttribute,
+                EmittedMethodName, MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.Abstract | virtualAttribute,
                 typeof(int), Type.EmptyTypes);
             Type type = typeBuilder.CreateType()!;
-            MethodInfo method = (MethodInfo)type.Module.ResolveMethod(methodBuilder.MetadataToken)!;
-
-            Assert.Throws<MemberAccessException>(() => method.CreateDelegate<Func<int>>());
-            Assert.Throws<ArgumentException>(() => Delegate.CreateDelegate(typeof(Func<int>), type, "M"));
-            Assert.Null(Delegate.CreateDelegate(typeof(Func<int>), type, "M", ignoreCase: false, throwOnBindFailure: false));
+            return (type, (MethodInfo)type.Module.ResolveMethod(methodBuilder.MetadataToken)!);
         }
 
-        // As for an abstract instance method: an entry point on CoreCLR, PlatformNotSupportedException on NativeAOT
-        [Fact]
-        public void GetFunctionPointer_StaticAbstract_MatchesAbstractMethod()
+        // For these closed methods, a static abstract method's address behaves as an abstract instance method's: an
+        // entry point on CoreCLR, and PlatformNotSupportedException from the invoker on NativeAOT
+        [Theory]
+        [InlineData(typeof(MI_AbstractBaseClass), nameof(MI_AbstractBaseClass.AbstractMethod), null)]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), null)]
+        [InlineData(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg), null)]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs), typeof(string))]
+        public void GetFunctionPointer_StaticAbstract_MatchesAbstractMethod(Type type, string methodName, Type? methodTypeArgument)
         {
-            MethodInfo[] methods =
+            MethodInfo method = GetMethod(type, methodName);
+            if (methodTypeArgument is not null)
             {
-                GetMethod(typeof(MI_AbstractBaseClass), nameof(MI_AbstractBaseClass.AbstractMethod)),
-                GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs)),
-                GetMethod(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg)),
-                GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs)).MakeGenericMethod(typeof(string)),
-            };
-
-            foreach (MethodInfo method in methods)
-            {
-                if (PlatformDetection.IsNativeAot)
-                {
-                    Assert.Throws<PlatformNotSupportedException>(() => method.MethodHandle.GetFunctionPointer());
-                }
-                else
-                {
-                    Assert.NotEqual(IntPtr.Zero, method.MethodHandle.GetFunctionPointer());
-                }
+                method = method.MakeGenericMethod(methodTypeArgument);
             }
 
-            // On an open generic type or a generic method definition the open generic error comes first, as for any other method
-            MethodInfo openOneArg = GetMethod(typeof(IStaticAbstractMethods<>), nameof(IStaticAbstractMethods<int>.OneArg));
-            Assert.Throws<InvalidOperationException>(() => openOneArg.MethodHandle.GetFunctionPointer());
-            MethodInfo genericDefinition = GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs));
-            Assert.Throws<InvalidOperationException>(() => genericDefinition.MethodHandle.GetFunctionPointer());
+            if (PlatformDetection.IsNativeAot)
+            {
+                Assert.Throws<PlatformNotSupportedException>(() => method.MethodHandle.GetFunctionPointer());
+            }
+            else
+            {
+                Assert.NotEqual(IntPtr.Zero, method.MethodHandle.GetFunctionPointer());
+            }
+        }
 
-            // A static virtual method with a body still has an address
-            Assert.NotEqual(IntPtr.Zero, GetMethod(typeof(IStaticInterface), nameof(IStaticInterface.StaticVirtual)).MethodHandle.GetFunctionPointer());
+        // On an open generic type or a generic method definition the open generic error comes before the static abstract one
+        [Theory]
+        [InlineData(typeof(IStaticAbstractMethods<>), nameof(IStaticAbstractMethods<int>.OneArg))]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs))]
+        public void GetFunctionPointer_StaticAbstractOpenGeneric_ThrowsInvalidOperationException(Type type, string methodName)
+        {
+            MethodInfo method = GetMethod(type, methodName);
+            Assert.Throws<InvalidOperationException>(() => method.MethodHandle.GetFunctionPointer());
         }
 
         [Fact]
-        public void Invoke_StaticAbstract_WrongArgumentCount_ThrowsMemberAccessException()
+        public void GetFunctionPointer_StaticVirtual_ReturnsAddress()
         {
-            // MethodInfo.Invoke rejects a method it can't invoke before it checks the argument count
+            MethodInfo staticVirtual = GetMethod(typeof(IStaticInterface), nameof(IStaticInterface.StaticVirtual));
+            Assert.NotEqual(IntPtr.Zero, staticVirtual.MethodHandle.GetFunctionPointer());
+        }
+
+        public static IEnumerable<object?[]> Invoke_StaticAbstract_WrongArgumentCount_TestData()
+        {
+            yield return new object?[] { null };
+            yield return new object?[] { new object[] { 42, 43 } };
+        }
+
+        // MethodInfo.Invoke rejects a method it can't invoke before it checks the argument count
+        [Theory]
+        [MemberData(nameof(Invoke_StaticAbstract_WrongArgumentCount_TestData))]
+        public void Invoke_StaticAbstract_WrongArgumentCount_ThrowsMemberAccessException(object?[]? parameters)
+        {
             MethodInfo oneArg = GetMethod(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg));
-            Assert.Throws<MemberAccessException>(() => oneArg.Invoke(null, null));
-            Assert.Throws<MemberAccessException>(() => oneArg.Invoke(null, new object[] { 42, 43 }));
+            Assert.Throws<MemberAccessException>(() => oneArg.Invoke(null, parameters));
+        }
+
+        [Theory]
+        [InlineData(typeof(IStaticAbstractMethods<>), nameof(IStaticAbstractMethods<int>.OneArg), new object[] { 42 })]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs), null)]
+        public void Invoke_StaticAbstract_OpenGeneric_ThrowsInvalidOperationException(Type type, string methodName, object?[]? parameters)
+        {
+            MethodInfo method = GetMethod(type, methodName);
+            Assert.Throws<InvalidOperationException>(() => method.Invoke(null, parameters));
         }
 
         [Fact]
-        public void Invoke_StaticAbstract_OpenGeneric_ThrowsInvalidOperationException()
+        public void Invoke_StaticAbstractOverOpenTypeArgument_ThrowsInvalidOperationException()
         {
-            MethodInfo openOneArg = GetMethod(typeof(IStaticAbstractMethods<>), nameof(IStaticAbstractMethods<int>.OneArg));
-            Assert.Throws<InvalidOperationException>(() => openOneArg.Invoke(null, new object[] { 42 }));
-
-            // A generic method definition, and the method constructed over an open type argument
-            MethodInfo genericNoArgs = GetMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs));
-            Assert.Throws<InvalidOperationException>(() => genericNoArgs.Invoke(null, null));
-            MethodInfo openArgument = genericNoArgs.MakeGenericMethod(typeof(IStaticAbstractMethods<>).GetGenericArguments()[0]);
+            MethodInfo openArgument = GetStaticAbstractMethod(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.GenericNoArgs), typeof(IStaticAbstractMethods<>).GetGenericArguments()[0]);
             Assert.Throws<InvalidOperationException>(() => openArgument.Invoke(null, null));
+        }
+
+        private abstract class GenericMethodsWithoutCode
+        {
+            public static int Static<T>() => 1;
+            public abstract int Abstract<T>();
+            public int Instance<T>() => 3;
+        }
+
+        private sealed class GenericMethodsWithoutCodeImpl : GenericMethodsWithoutCode
+        {
+            public override int Abstract<T>() => 2;
+        }
+
+        // NativeAOT has no code for a method instantiated over a value type that only reflection names (the type comes
+        // from theory data, which the compiler doesn't see), so such a method misses the invoke map as a static abstract
+        // one does. A method that is only static, only abstract, or neither still reports the missing code.
+        [Theory]
+        [InlineData(nameof(GenericMethodsWithoutCode.Static), typeof(int), 1)]
+        [InlineData(nameof(GenericMethodsWithoutCode.Abstract), typeof(int), 2)]
+        [InlineData(nameof(GenericMethodsWithoutCode.Instance), typeof(int), 3)]
+        public void Invoke_GenericMethodWithoutCode_IsNotStaticAbstract(string methodName, Type typeArgument, int expected)
+        {
+            MethodInfo method = GetMethod(typeof(GenericMethodsWithoutCode), methodName).MakeGenericMethod(typeArgument);
+            object? target = method.IsStatic ? null : new GenericMethodsWithoutCodeImpl();
+
+            if (PlatformDetection.IsNativeAot)
+            {
+                Assert.Throws<NotSupportedException>(() => method.Invoke(target, null));
+            }
+            else
+            {
+                Assert.Equal(expected, method.Invoke(target, null));
+            }
         }
 
         [Theory]

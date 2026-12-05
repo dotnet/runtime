@@ -1104,14 +1104,13 @@ public:
 #endif // FEATURE_DEFAULT_INTERFACES
     }
 
-    // Is this a static abstract method (it has no implementation to call)
     inline BOOL IsStaticAbstract()
     {
         WRAPPER_NO_CONTRACT;
 
-        // Only abstract types (interfaces included) can declare an abstract method, and the type's flags are cached,
-        // unlike the method's attributes.
-        return IsStatic() && GetMethodTable()->IsAbstract() && IsAbstract();
+        // The type's flag is cached, unlike the method's attributes, so a static method of a type that declares no
+        // static abstract method, such as a static class, reads no metadata here.
+        return IsStatic() && GetMethodTable()->HasStaticAbstractMethods() && IsAbstract();
     }
 
     inline BOOL HasNonVtableSlot();

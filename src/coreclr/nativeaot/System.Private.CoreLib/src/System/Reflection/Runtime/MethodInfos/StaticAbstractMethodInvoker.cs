@@ -8,16 +8,17 @@ using Internal.Reflection.Core.Execution;
 
 namespace System.Reflection.Runtime.MethodInfos
 {
-    // A static abstract interface method has no implementation to call: invoking it or binding a delegate to it throws
-    // MemberAccessException, as on CoreCLR. Taking its address throws PlatformNotSupportedException, as for other
-    // abstract methods.
+    // A static abstract method has no code to call or point to: invoking it throws MemberAccessException (after the
+    // argument count check that MethodInvoker leaves to the invoker), and its address PlatformNotSupportedException.
     internal sealed class StaticAbstractMethodInvoker : MethodBaseInvoker
     {
         private readonly MethodInfo _method;
+        private readonly int _parameterCount;
 
-        public StaticAbstractMethodInvoker(MethodInfo method)
+        public StaticAbstractMethodInvoker(MethodInfo method, int parameterCount)
         {
             _method = method;
+            _parameterCount = parameterCount;
         }
 
         private MemberAccessException CreateException()
@@ -57,10 +58,9 @@ namespace System.Reflection.Runtime.MethodInfos
             throw CreateException();
         }
 
-        // MethodInvoker leaves the argument count check to the invoker.
         private void ValidateArgumentCount(int argumentCount)
         {
-            if (argumentCount != _method.GetParametersAsSpan().Length)
+            if (argumentCount != _parameterCount)
                 throw new TargetParameterCountException(SR.Arg_ParmCnt);
         }
 

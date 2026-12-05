@@ -458,8 +458,8 @@ namespace ILCompiler
             if (!IsReflectionInvokable(method))
                 return false;
 
-            // Static abstract interface methods have no body to invoke
-            if (method.Signature.IsStatic && method.IsAbstract)
+            // Static abstract methods have no body to invoke
+            if (method is { Signature.IsStatic: true, IsAbstract: true })
                 return false;
 
             return true;

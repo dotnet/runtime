@@ -1122,7 +1122,8 @@ extern "C" BOOL QCALLTYPE Delegate_BindToMethodInfo(MethodTable* pDelegateMT, Me
     if (method->IsGenericMethodDefinition())
         COMPlusThrow(kArgumentException, W("Arg_DlgtTargMeth"));
 
-    // A static abstract method has no implementation to call.
+    // A static abstract method has no implementation to call. Checked before the delegate signature, so any delegate
+    // type gets this error.
     if (method->IsStaticAbstract())
         COMPlusThrow(kMemberAccessException, W("Acc_BindStaticAbstract"));
 
