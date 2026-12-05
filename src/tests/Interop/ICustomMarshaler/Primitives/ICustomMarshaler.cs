@@ -207,6 +207,124 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Equal(expectedOrderingSixthCall.Skip(15), OrderTrackingCustomMarshaler.Events.Skip(15));
         }
 
+        public static void Return_CustomMarshaler_CleansUpNativeData()
+        {
+            IntPtr value = new IntPtr(0x1234);
+            ReturnCleanupCustomMarshaler.NativeCleanups.Clear();
+            ReturnCleanupCustomMarshaler.Conversions = 0;
+            Assert.Equal(value, (IntPtr)CustomMarshalerReturn(value));
+            Assert.Equal(1, ReturnCleanupCustomMarshaler.Conversions);
+            Assert.True(ReturnCleanupCustomMarshaler.NativeCleanups.SequenceEqual(new[] { value }));
+
+            ReturnCleanupCustomMarshaler.NativeCleanups.Clear();
+            ReturnCleanupCustomMarshaler.Conversions = 0;
+            Assert.Null(CustomMarshalerReturn(IntPtr.Zero));
+            Assert.Equal(0, ReturnCleanupCustomMarshaler.Conversions);
+            Assert.Empty(ReturnCleanupCustomMarshaler.NativeCleanups);
+
+            ReturnCleanupCustomMarshaler.ThrowOnConversion = true;
+            try
+            {
+                Assert.Throws<InvalidOperationException>(() => CustomMarshalerReturn(value));
+                Assert.True(ReturnCleanupCustomMarshaler.NativeCleanups.SequenceEqual(new[] { value }));
+            }
+            finally
+            {
+                ReturnCleanupCustomMarshaler.ThrowOnConversion = false;
+            }
+        }
+
+        public static void Return_CustomMarshaler_CleansUpArgumentsBeforeReturn(bool throwOnConversion, bool throwOnCleanup = false)
+        {
+            IntPtr value = new IntPtr(0x1234);
+            ReturnOrderCustomMarshaler.Events.Clear();
+            ReturnOrderCustomMarshaler.ThrowOnConversion = throwOnConversion;
+            ReturnOrderCustomMarshaler.ThrowOnCleanup = throwOnCleanup;
+            try
+            {
+                if (throwOnConversion)
+                {
+                    Assert.Throws<InvalidOperationException>(() => CustomMarshalerParameterAndReturn(value));
+                }
+                else
+                {
+                    Assert.Equal(value, (IntPtr)CustomMarshalerParameterAndReturn(value));
+                }
+                Assert.Equal(new[] { "argument", "return" }, ReturnOrderCustomMarshaler.Events);
+            }
+            finally
+            {
+                ReturnOrderCustomMarshaler.ThrowOnConversion = false;
+                ReturnOrderCustomMarshaler.ThrowOnCleanup = false;
+            }
+        }
+
+        public static void Return_CustomMarshaler_NullArgumentDoesNotCleanUp()
+        {
+            ReturnOrderCustomMarshaler.Events.Clear();
+            Assert.Null(CustomMarshalerParameterAndReturn(IntPtr.Zero));
+            Assert.Empty(ReturnOrderCustomMarshaler.Events);
+        }
+
+        public sealed class ReturnOrderCustomMarshaler : ICustomMarshaler
+        {
+            private readonly string _cookie;
+            public static List<string> Events { get; } = new List<string>();
+            public static bool ThrowOnConversion;
+            public static bool ThrowOnCleanup;
+            private ReturnOrderCustomMarshaler(string cookie) => _cookie = cookie;
+            public static ICustomMarshaler GetInstance(string cookie) => new ReturnOrderCustomMarshaler(cookie);
+            public int GetNativeDataSize() => IntPtr.Size;
+            public IntPtr MarshalManagedToNative(object managedData) => (IntPtr)managedData;
+            public object MarshalNativeToManaged(IntPtr nativeData)
+            {
+                if (ThrowOnConversion && _cookie == "return")
+                {
+                    throw new InvalidOperationException();
+                }
+                return nativeData;
+            }
+            public void CleanUpNativeData(IntPtr nativeData)
+            {
+                Events.Add(_cookie);
+                if (ThrowOnCleanup)
+                {
+                    throw new NotSupportedException();
+                }
+            }
+            public void CleanUpManagedData(object managedData) { }
+        }
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeReturnCustomMarshalerData")]
+        [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ReturnOrderCustomMarshaler), MarshalCookie = "return")]
+        public static extern object CustomMarshalerParameterAndReturn(
+            [MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ReturnOrderCustomMarshaler), MarshalCookie = "argument")] object nativeData);
+
+        public sealed class ReturnCleanupCustomMarshaler : ICustomMarshaler
+        {
+            public static List<IntPtr> NativeCleanups { get; } = new List<IntPtr>();
+            public static int Conversions;
+            public static bool ThrowOnConversion;
+            public static ICustomMarshaler GetInstance(string cookie) => new ReturnCleanupCustomMarshaler();
+            public int GetNativeDataSize() => IntPtr.Size;
+            public object MarshalNativeToManaged(IntPtr nativeData)
+            {
+                Conversions++;
+                if (ThrowOnConversion)
+                {
+                    throw new InvalidOperationException();
+                }
+                return nativeData;
+            }
+            public IntPtr MarshalManagedToNative(object managedData) => throw new NotSupportedException();
+            public void CleanUpNativeData(IntPtr nativeData) => NativeCleanups.Add(nativeData);
+            public void CleanUpManagedData(object managedData) { }
+        }
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeReturnCustomMarshalerData")]
+        [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ReturnCleanupCustomMarshaler))]
+        public static extern object CustomMarshalerReturn(IntPtr nativeData);
+
         // This should only be used *once*, as it uses static state.
         public class OrderTrackingCustomMarshaler : ICustomMarshaler
         {
@@ -699,6 +817,12 @@ namespace System.Runtime.InteropServices.Tests
                 CustomMarshaler_BoxedValueType_Success();
                 Parameter_CustomMarshalerProvidedOnClassType_ForwardsCorrectly();
                 Parameter_CustomMarshalerProvided_CallsMethodsInCorrectOrdering();
+                Return_CustomMarshaler_CleansUpNativeData();
+                Return_CustomMarshaler_CleansUpArgumentsBeforeReturn(false);
+                Return_CustomMarshaler_CleansUpArgumentsBeforeReturn(true);
+                Return_CustomMarshaler_CleansUpArgumentsBeforeReturn(false, true);
+                Return_CustomMarshaler_CleansUpArgumentsBeforeReturn(true, true);
+                Return_CustomMarshaler_NullArgumentDoesNotCleanUp();
                 CustomMarshaler_BothMarshalTypeRefAndMarshalTypeProvided_PicksMarshalType();
                 Parameter_CookieProvided_PassesCookieToGetInstance();
                 Parameter_NotCustomMarshalerType_UsesSpecifiedMarshaler();
