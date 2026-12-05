@@ -276,6 +276,8 @@ function libCoreRunFactory() {
                         IL_Throw: wasmExports.IL_Throw,
                         IL_ThrowExact: wasmExports.IL_ThrowExact,
                         IL_Rethrow: wasmExports.IL_Rethrow,
+                        JIT_PInvokeBegin: wasmExports.JIT_PInvokeBegin,
+                        JIT_PInvokeEnd: wasmExports.JIT_PInvokeEnd,
                         RhpAssignRef: wasmExports.RhpAssignRef,
                         RhpCheckedAssignRef: wasmExports.RhpCheckedAssignRef,
                         memory: wasmMemory,

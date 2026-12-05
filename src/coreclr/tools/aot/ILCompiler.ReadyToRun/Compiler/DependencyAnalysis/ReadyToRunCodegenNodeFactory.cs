@@ -462,6 +462,8 @@ namespace ILCompiler.DependencyAnalysis
                     ReadyToRunHelper.Throw => ("IL_Throw", 1, false, false),
                     ReadyToRunHelper.ThrowExact => ("IL_ThrowExact", 1, false, false),
                     ReadyToRunHelper.Rethrow => ("IL_Rethrow", 0, false, false),
+                    ReadyToRunHelper.PInvokeBegin => ("JIT_PInvokeBegin", 1, false, false),
+                    ReadyToRunHelper.PInvokeEnd => ("JIT_PInvokeEnd", 1, false, false),
                     ReadyToRunHelper.WriteBarrier => ("RhpAssignRef", 2, false, true),
                     ReadyToRunHelper.CheckedWriteBarrier => ("RhpCheckedAssignRef", 2, false, true),
                     _ => (null, 0, false, false),
@@ -478,7 +480,7 @@ namespace ILCompiler.DependencyAnalysis
                     helper.ReturnsValue ? intPtrType : TypeSystemContext.GetWellKnownType(WellKnownType.Void), parameters);
                 Utf8String name = new Utf8String(helper.Name);
 
-                // The FCALLs use the managed Wasm ABI but ignore the portable-entrypoint context.
+                // The FCALLs and P/Invoke helpers use the managed Wasm ABI but ignore the portable-entrypoint context.
                 // Write barriers use the stackless native ABI instead.
                 return new ExternFunctionSymbolNode(name, signature,
                     isUnmanagedCallersOnly: helper.IsUnmanaged, isAsyncCall: false, hasGenericContextArg: false,

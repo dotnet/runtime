@@ -418,7 +418,7 @@ EXTERN_C void JIT_PInvokeBeginImpl(uintptr_t callersStackPointer, InlinedCallFra
 // R2R keeps its shadow SP in a local and leaves the __stack_pointer global stale, so publish
 // the incoming sp to __stack_pointer before any native code runs and leave it there so the
 // subsequent native pinvoke target is also safe.
-extern "C" __attribute__((naked)) void JIT_PInvokeBegin(void* sp, InlinedCallFrame* pFrame, PCODE pep)
+extern "C" __attribute__((naked, export_name("JIT_PInvokeBegin"))) void JIT_PInvokeBegin(void* sp, InlinedCallFrame* pFrame, PCODE pep)
 {
     asm("local.get 0\n"                /* sp */
         "global.set __stack_pointer\n" /* __stack_pointer = sp before any native code runs */
@@ -449,7 +449,7 @@ EXTERN_C void JIT_PInvokeEndImpl(TADDR sp, TADDR stack_pointer_global_value, Inl
     }
 }
 
-extern "C" __attribute__((naked)) void JIT_PInvokeEnd(void* sp, InlinedCallFrame* pFrame, PCODE pep)
+extern "C" __attribute__((naked, export_name("JIT_PInvokeEnd"))) void JIT_PInvokeEnd(void* sp, InlinedCallFrame* pFrame, PCODE pep)
 {
     asm(
         "local.get 0\n"                /* sp */
@@ -461,7 +461,7 @@ extern "C" __attribute__((naked)) void JIT_PInvokeEnd(void* sp, InlinedCallFrame
         "return" ::"i"(JIT_PInvokeEndImpl));
 }
 #else
-extern "C" void JIT_PInvokeEnd(void* sp, InlinedCallFrame* pFrame, PCODE pep)
+extern "C" __attribute__((export_name("JIT_PInvokeEnd"))) void JIT_PInvokeEnd(void* sp, InlinedCallFrame* pFrame, PCODE pep)
 {
     UNREFERENCED_PARAMETER(sp);
     UNREFERENCED_PARAMETER(pep);

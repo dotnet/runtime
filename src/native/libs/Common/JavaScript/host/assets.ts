@@ -120,7 +120,7 @@ function buildWebcilImports(memory: WebAssembly.Memory, payloadPtr: number, tabl
         __memory_base: new WebAssembly.Global({ value: "i32", mutable: false }, payloadPtr),
     };
     if (tableSize > 0) {
-        for (const name of ["RhpNew", "RhpNewVariableSizeObject", "RhpNewArrayMaybeFrozen", "IL_Throw", "IL_ThrowExact", "IL_Rethrow", "RhpAssignRef", "RhpCheckedAssignRef"]) {
+        for (const name of ["RhpNew", "RhpNewVariableSizeObject", "RhpNewArrayMaybeFrozen", "IL_Throw", "IL_ThrowExact", "IL_Rethrow", "JIT_PInvokeBegin", "JIT_PInvokeEnd", "RhpAssignRef", "RhpCheckedAssignRef"]) {
             const helper = _ems_.wasmExports?.[name];
             if (typeof helper !== "function") {
                 throw new Error(`Runtime helper '${name}' was not preserved by the linker or optimizer`);
