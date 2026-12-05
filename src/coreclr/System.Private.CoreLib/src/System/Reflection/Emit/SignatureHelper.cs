@@ -110,11 +110,34 @@ namespace System.Reflection.Emit
         {
             Debug.Assert(functionPointerType.IsFunctionPointer);
 
-            // Without a scope, the encoding below writes class and value types as process-local type handles and drops
-            // modifiers. A module's signature can't hold the handles and a type other than a RuntimeType may carry
-            // modifiers, so neither is encoded without a scope.
-            if (scope == null && (module != null || functionPointerType is not RuntimeType))
-                throw new NotSupportedException(SR.Format(SR.NotSupported_FunctionPointerSignature, functionPointerType));
+            if (scope is null)
+            {
+                // Without a scope, the encoding below writes class and value types that have no element type of their
+                // own as process-local type handles (ELEMENT_TYPE_INTERNAL, docs/design/datacontracts/Signature.md) and
+                // drops modifiers. A module's signature can't hold the handles and a type other than a RuntimeType may
+                // carry modifiers, so neither a signature with a module nor such a type is encoded without a scope.
+                if (module is not null || functionPointerType is not RuntimeType)
+                    throw new NotSupportedException(SR.Format(SR.NotSupported_FunctionPointerSignature, functionPointerType));
+
+                Type returnType = functionPointerType.GetFunctionPointerReturnType();
+                Type[] parameterTypes = functionPointerType.GetFunctionPointerParameterTypes();
+                bool isUnmanaged = functionPointerType.IsUnmanagedFunctionPointer;
+
+                // Only the default and unmanaged conventions are written here: which unmanaged convention a pointer has
+                // takes no part in the type's identity (docs/design/specs/Ecma-335-Augments.md, "Function Pointer Type
+                // Identity"), and a vararg or instance pointer, which MakeFunctionPointerType can't rebuild, would load
+                // as another type.
+                if (returnType.MakeFunctionPointerType(parameterTypes, isUnmanaged) != functionPointerType)
+                    throw new NotSupportedException(SR.Format(SR.NotSupported_FunctionPointerSignature, functionPointerType));
+
+                // Readers of the signature take an ELEMENT_TYPE_INTERNAL type handle for a class or value type, so a
+                // function pointer among the return and parameter types is written as FNPTR followed by its own method
+                // signature (ECMA-335 II.23.2.12), not as a type handle. A RuntimeType carries no custom modifiers.
+                SignatureHelper signature = new(null, isUnmanaged ? MdSigCallingConvention.Unmanaged : MdSigCallingConvention.Default);
+                signature.AddOneArgTypeHelper(returnType);
+                signature.AddArguments(parameterTypes, null, null);
+                return signature;
+            }
 
             Type retType = functionPointerType.GetFunctionPointerReturnType();
             Type[] retTypeModReqs = retType.GetRequiredCustomModifiers();
@@ -153,25 +176,8 @@ namespace System.Reflection.Emit
 
             SignatureHelper sig = new(null, callConv);
             sig.m_returnType = retType;
-
-            // No scope means no tokens: write the module-independent shape the runtime itself produces
-            // (SigPointer::ConvertToInternalExactlyOne). A RuntimeType carries no custom modifiers.
-            if (scope == null)
-            {
-                // Only the default and unmanaged conventions are written here; a vararg or instance pointer, which
-                // MakeFunctionPointerType can't rebuild, would load as another type.
-                if (retType.MakeFunctionPointerType(paramTypes, functionPointerType.IsUnmanagedFunctionPointer) != functionPointerType)
-                    throw new NotSupportedException(SR.Format(SR.NotSupported_FunctionPointerSignature, functionPointerType));
-
-                sig.AddOneArgTypeHelper(retType);
-                sig.AddArguments(paramTypes, null, null);
-            }
-            else
-            {
-                sig.AddDynamicArgument(scope, retType, retTypeModReqs, retTypeModOpts, false);
-                sig.AddArguments(scope, paramTypes, paramModReqs, paramModOpts);
-            }
-
+            sig.AddDynamicArgument(scope, retType, retTypeModReqs, retTypeModOpts, false);
+            sig.AddArguments(scope, paramTypes, paramModReqs, paramModOpts);
             return sig;
         }
 

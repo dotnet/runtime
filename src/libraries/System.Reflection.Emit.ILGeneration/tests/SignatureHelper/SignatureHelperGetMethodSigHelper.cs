@@ -13,6 +13,16 @@ namespace System.Reflection.Emit.Tests
 {
     public class SignatureHelperGetMethodSigHelper
     {
+        private const byte Fnptr = (byte)SignatureTypeCode.FunctionPointer;
+        private const byte DefaultCall = (byte)SignatureCallingConvention.Default;
+        private const byte UnmanagedCall = (byte)SignatureCallingConvention.Unmanaged;
+        private const byte Void = (byte)SignatureTypeCode.Void;
+        private const byte I4 = (byte)SignatureTypeCode.Int32;
+        private const byte Ptr = (byte)SignatureTypeCode.Pointer;
+        private const byte ByRef = (byte)SignatureTypeCode.ByReference;
+        private const byte SzArray = (byte)SignatureTypeCode.SZArray;
+        private const byte Internal = 0x21; // ELEMENT_TYPE_INTERNAL, followed by a type handle; System.Reflection.Metadata has no name for it.
+
         [Theory]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/2383", TestRuntimes.Mono)]
         [InlineData(CallingConventions.Any, typeof(int))]
@@ -88,22 +98,36 @@ namespace System.Reflection.Emit.Tests
             AssertExtensions.Throws<NotSupportedException>(() => SignatureHelper.GetMethodSigHelper(module, typeof(int), [typeof(delegate*<int, int>)]));
         }
 
+        // The function pointer is rejected before ELEMENT_TYPE_FNPTR is written, so a helper used again doesn't read its
+        // next type as the rest of a function pointer. A field signature has no count, so it holds its header alone.
+        [Fact]
+        public unsafe void AddArgument_ModuleFunctionPointer_ThrowsBeforeWriting()
+        {
+            ModuleBuilder module = Helpers.DynamicModule();
+            SignatureHelper sig = SignatureHelper.GetFieldSigHelper(module);
+            AssertExtensions.Throws<NotSupportedException>(() => sig.AddArgument(typeof(delegate*<int>)));
+            Assert.Equal(new byte[] { (byte)SignatureKind.Field }, sig.GetSignature());
+        }
+
+        // Each row: FNPTR, calling convention, parameter count, return type, parameter types.
         public static unsafe IEnumerable<object[]> FunctionPointerParameter_TestData() =>
         [
-            [typeof(delegate*<int, int>), new byte[] { 0x1B, 0x00, 0x01, 0x08, 0x08 }],
-            [typeof(delegate* unmanaged<int>), new byte[] { 0x1B, 0x09, 0x00, 0x08 }],
-            [typeof(delegate* unmanaged[Cdecl]<int>), new byte[] { 0x1B, 0x09, 0x00, 0x08 }],
-            [typeof(delegate*<delegate*<int>, void>), new byte[] { 0x1B, 0x00, 0x01, 0x01, 0x1B, 0x00, 0x00, 0x08 }],
-            [typeof(delegate*<int[], ref int, int*>), new byte[] { 0x1B, 0x00, 0x02, 0x0F, 0x08, 0x1D, 0x08, 0x10, 0x08 }],
-            [typeof(delegate*<Version, TimeSpan>), Concat([0x1B, 0x00, 0x01], InternalType(typeof(TimeSpan)), InternalType(typeof(Version)))],
+            [typeof(delegate*<int, int>), new byte[] { Fnptr, DefaultCall, 1, I4, I4 }],
+            [typeof(delegate* unmanaged<int>), new byte[] { Fnptr, UnmanagedCall, 0, I4 }],
+            [typeof(delegate* unmanaged[Cdecl]<int>), new byte[] { Fnptr, UnmanagedCall, 0, I4 }],
+            [typeof(delegate*<delegate*<int>, void>), new byte[] { Fnptr, DefaultCall, 1, Void, Fnptr, DefaultCall, 0, I4 }],
+            [typeof(delegate*<int[], ref int, int*>), new byte[] { Fnptr, DefaultCall, 2, Ptr, I4, SzArray, I4, ByRef, I4 }],
+            [typeof(delegate*<Version, TimeSpan>), Concat([Fnptr, DefaultCall, 1], InternalType(typeof(TimeSpan)), InternalType(typeof(Version)))],
         ];
 
+        // A call that succeeds doesn't show whether the signature holds FNPTR or a type handle for the whole function
+        // pointer, which readers such as the P/Invoke marshaling check take for a class or value type; the bytes do.
         [Theory]
         [MemberData(nameof(FunctionPointerParameter_TestData))]
         public void GetMethodSigHelper_FunctionPointerParameter_EncodesFunctionPointerSignature(Type functionPointerType, byte[] expected)
         {
             SignatureHelper sig = SignatureHelper.GetMethodSigHelper(null, typeof(void), [functionPointerType]);
-            Assert.Equal(Concat([0x00, 0x01, 0x01], expected), sig.GetSignature());
+            Assert.Equal(Concat([DefaultCall, 1, Void], expected), sig.GetSignature());
         }
 
         [Theory]
@@ -128,11 +152,12 @@ namespace System.Reflection.Emit.Tests
         private static byte[] InternalType(Type type)
         {
             nint handle = type.TypeHandle.Value;
-            return Concat([0x21], IntPtr.Size == 8 ? BitConverter.GetBytes((long)handle) : BitConverter.GetBytes((int)handle));
+            return Concat([Internal], IntPtr.Size == 8 ? BitConverter.GetBytes((long)handle) : BitConverter.GetBytes((int)handle));
         }
 
         // C# and Type.MakeFunctionPointerType can't create a vararg or instance function pointer type, so read one
-        // from a field whose signature is FIELD FNPTR <callingConvention>, no parameters, returning int.
+        // from a field whose signature (ECMA-335 II.23.2.4) is FIELD FNPTR <callingConvention>, no parameters,
+        // returning int.
         private static Type GetFunctionPointerFieldType(byte callingConvention)
         {
             string name = $"FunctionPointer{callingConvention:X2}";

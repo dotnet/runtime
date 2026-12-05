@@ -646,14 +646,17 @@ namespace System.Reflection.Emit.Tests
 
         private static int Int32Sum(int a, int b) => a + b;
 
-        [Fact]
-        public unsafe void FunctionPointerParameterAndLocal_Success()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public unsafe void FunctionPointerParameterOrLocal_Success(bool parameterIsFunctionPointer)
         {
-            DynamicMethod dynamicMethod = new DynamicMethod("Test", typeof(int), [typeof(delegate*<int, int, int>)], typeof(DynamicILInfoTests), false);
+            Type functionPointerType = typeof(delegate*<int, int, int>);
+            DynamicMethod dynamicMethod = new DynamicMethod("Test", typeof(int), [parameterIsFunctionPointer ? functionPointerType : typeof(nint)], typeof(DynamicILInfoTests), skipVisibility: false);
             DynamicILInfo dynamicILInfo = dynamicMethod.GetDynamicILInfo();
 
             SignatureHelper sigHelper = SignatureHelper.GetLocalVarSigHelper();
-            sigHelper.AddArgument(typeof(delegate*<int, int, int>), false);
+            sigHelper.AddArgument(parameterIsFunctionPointer ? typeof(nint) : functionPointerType, pinned: false);
             dynamicILInfo.SetLocalSignature(sigHelper.GetSignature());
 
             SignatureHelper calliSigHelper = SignatureHelper.GetMethodSigHelper(CallingConventions.Standard, typeof(int));
