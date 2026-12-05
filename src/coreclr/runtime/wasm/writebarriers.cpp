@@ -30,8 +30,14 @@
 // *must* be implemented without use of the linear memory stack, and the best way to guarantee that
 // is to implement the barriers by hand in assembly.
 
+#ifdef FEATURE_NATIVEAOT
+#define CORECLR_WRITE_BARRIER_EXPORT(funcname)
+#else
+#define CORECLR_WRITE_BARRIER_EXPORT(funcname) __attribute__((export_name(#funcname)))
+#endif
+
 #define ASM_HELPER_2(rettype, funcname, a1, a2) \
-    EXTERN_C rettype __attribute__((naked)) F_CALL_CONV funcname(a1, a2)
+    EXTERN_C rettype __attribute__((naked)) CORECLR_WRITE_BARRIER_EXPORT(funcname) F_CALL_CONV funcname(a1, a2)
 
 // Helper to make relevant GC globals and constants visible inside of inline assembly
 #define GC_ASM(text) \

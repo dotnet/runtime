@@ -452,6 +452,41 @@ namespace ILCompiler.DependencyAnalysis
                 return new Import(EagerImports, new ReadyToRunHelperSignature(helperId));
             });
 
+            _wasmHelperImports = new NodeCache<ReadyToRunHelper, ExternFunctionSymbolNode>(helperId =>
+            {
+                (string Name, int ArgumentCount, bool ReturnsValue, bool IsUnmanaged) helper = helperId switch
+                {
+                    ReadyToRunHelper.NewObject => ("RhpNew", 1, true, false),
+                    ReadyToRunHelper.NewArray => ("RhpNewVariableSizeObject", 2, true, false),
+                    ReadyToRunHelper.NewMaybeFrozenArray => ("RhpNewArrayMaybeFrozen", 2, true, false),
+                    ReadyToRunHelper.Throw => ("IL_Throw", 1, false, false),
+                    ReadyToRunHelper.ThrowExact => ("IL_ThrowExact", 1, false, false),
+                    ReadyToRunHelper.Rethrow => ("IL_Rethrow", 0, false, false),
+                    ReadyToRunHelper.PInvokeBegin => ("JIT_PInvokeBegin", 1, false, false),
+                    ReadyToRunHelper.PInvokeEnd => ("JIT_PInvokeEnd", 1, false, false),
+                    ReadyToRunHelper.WriteBarrier => ("RhpAssignRef", 2, false, true),
+                    ReadyToRunHelper.CheckedWriteBarrier => ("RhpCheckedAssignRef", 2, false, true),
+                    _ => (null, 0, false, false),
+                };
+                if (helper.Name is null)
+                {
+                    return null;
+                }
+
+                TypeDesc intPtrType = TypeSystemContext.GetWellKnownType(WellKnownType.IntPtr);
+                TypeDesc[] parameters = new TypeDesc[helper.ArgumentCount];
+                Array.Fill(parameters, intPtrType);
+                MethodSignature signature = new MethodSignature(MethodSignatureFlags.Static, 0,
+                    helper.ReturnsValue ? intPtrType : TypeSystemContext.GetWellKnownType(WellKnownType.Void), parameters);
+                Utf8String name = new Utf8String(helper.Name);
+
+                // The FCALLs and P/Invoke helpers use the managed Wasm ABI but ignore the portable-entrypoint context.
+                // Write barriers use the stackless native ABI instead.
+                return new ExternFunctionSymbolNode(name, signature,
+                    isUnmanagedCallersOnly: helper.IsUnmanaged, isAsyncCall: false, hasGenericContextArg: false,
+                    linkageMetadata: new WasmLinkageMetadata(name, new Utf8String("webcil")));
+            });
+
             _importThunks = new NodeCache<ImportThunkKey, ISymbolDefinitionNode>(key =>
             {
                 return new ImportThunk(this, key.Helper, key.ContainingImportSection, key.UseVirtualCall, key.UseJumpableStub);
@@ -672,6 +707,13 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private NodeCache<ReadyToRunHelper, Import> _constructedHelpers;
+
+        private NodeCache<ReadyToRunHelper, ExternFunctionSymbolNode> _wasmHelperImports;
+
+        public ExternFunctionSymbolNode GetWasmHelperImport(ReadyToRunHelper helperId)
+        {
+            return _wasmHelperImports.GetOrAdd(helperId);
+        }
 
         private LazyGenericsSupport.GenericCycleDetector _genericCycleDetector;
 

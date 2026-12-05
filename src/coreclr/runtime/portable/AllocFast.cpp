@@ -92,6 +92,9 @@ static Object* AllocateObject(MethodTable* pMT, uint32_t uFlags, intptr_t numEle
 }
 
 ALLOC_FCDECL2(Object*, RhpNewVariableSizeObject, MethodTable* pMT, intptr_t numElements);
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_NATIVEAOT)
+__attribute__((export_name("RhpNewVariableSizeObject")))
+#endif // TARGET_WASMARCH && !FEATURE_NATIVEAOT
 FCIMPL2(Object*, RhpNewVariableSizeObject, MethodTable* pMT, intptr_t numElements)
 {
     WRAPPER_NO_CONTRACT;
