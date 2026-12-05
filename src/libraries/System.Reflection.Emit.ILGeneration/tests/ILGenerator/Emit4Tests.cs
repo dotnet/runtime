@@ -253,14 +253,14 @@ namespace System.Reflection.Emit.Tests
         [Fact]
         public unsafe void TestDynamicMethodUnmanagedFnPtrParameter()
         {
-            DynamicMethod dynamicMethod = new("Test", typeof(nint), [typeof(delegate* unmanaged[Cdecl]<nint>)]);
+            DynamicMethod dynamicMethod = new("Test", typeof(nint), [typeof(delegate* unmanaged[Cdecl]<delegate*<int, int, int>>)]);
 
             ILGenerator il = dynamicMethod.GetILGenerator();
             il.Emit(OpCodes.Ldarg_0);
-            il.EmitCalli(OpCodes.Calli, CallingConvention.Cdecl, typeof(nint), Type.EmptyTypes);
+            il.EmitCalli(OpCodes.Calli, CallingConvention.Cdecl, typeof(delegate*<int, int, int>), Type.EmptyTypes);
             il.Emit(OpCodes.Ret);
 
-            nint result = (nint)dynamicMethod.Invoke(null, [(nint)(delegate* unmanaged[Cdecl]<nint>)&GetInt32SumUnmanaged])!;
+            nint result = (nint)dynamicMethod.Invoke(null, [(nint)(delegate* unmanaged[Cdecl]<delegate*<int, int, int>>)&GetInt32SumUnmanaged])!;
 
             Assert.Equal(15, ((delegate*<int, int, int>)result)(10, 5));
         }
@@ -301,7 +301,7 @@ namespace System.Reflection.Emit.Tests
             il.Emit(OpCodes.Ret);
 
             nint getter = unmanaged
-                ? (nint)(delegate* unmanaged[Cdecl]<nint>)&GetInt32SumUnmanaged
+                ? (nint)(delegate* unmanaged[Cdecl]<delegate*<int, int, int>>)&GetInt32SumUnmanaged
                 : (nint)(delegate*<delegate*<int, int, int>>)&GetInt32Sum;
             delegate*<int, int, int> fn = ((Int32SumGetter)dynamicMethod.CreateDelegate(typeof(Int32SumGetter)))(getter);
 
@@ -430,10 +430,8 @@ namespace System.Reflection.Emit.Tests
 
         private unsafe static delegate*<int, int, int> GetInt32Sum() => &Int32Sum;
 
-        // Returns nint: Mono cannot create the UnmanagedCallersOnly wrapper for a function pointer return type
-        // (https://github.com/dotnet/runtime/issues/136448).
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private unsafe static nint GetInt32SumUnmanaged() => (nint)(delegate*<int, int, int>)&Int32Sum;
+        private unsafe static delegate*<int, int, int> GetInt32SumUnmanaged() => &Int32Sum;
 
         private unsafe static int Apply(int value, delegate*<int, int> fn) => fn(value);
 

@@ -647,7 +647,6 @@ namespace System.Reflection.Emit.Tests
         private static int Int32Sum(int a, int b) => a + b;
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public unsafe void FunctionPointerParameterAndLocal_Success()
         {
             DynamicMethod dynamicMethod = new DynamicMethod("Test", typeof(int), [typeof(delegate*<int, int, int>)], typeof(DynamicILInfoTests), false);

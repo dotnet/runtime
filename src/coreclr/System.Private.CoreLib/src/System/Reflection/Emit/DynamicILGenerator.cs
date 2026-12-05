@@ -253,7 +253,7 @@ namespace System.Reflection.Emit
             if (!functionPointerType.IsFunctionPointer)
                 throw new ArgumentException(SR.Argument_MustBeFunctionPointer, nameof(functionPointerType));
 
-            SignatureHelper sig = SignatureHelper.GetMethodSigHelper(m_scope, functionPointerType);
+            SignatureHelper sig = SignatureHelper.GetMethodSigHelper(m_scope, functionPointerType, null);
             Emit(OpCodes.Calli, sig);
         }
 

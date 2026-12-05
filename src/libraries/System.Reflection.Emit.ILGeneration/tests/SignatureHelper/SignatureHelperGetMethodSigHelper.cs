@@ -72,7 +72,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's SignatureHelper does not reject function pointer types.")]
         public void GetMethodSigHelper_FunctionPointerParameterWithGenericDefinitionReturn_ThrowsNotSupportedException()
         {
             // MakeFunctionPointerType rejects a generic type definition as a return type, so the later check, which
@@ -83,7 +82,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's SignatureHelper does not reject function pointer types.")]
         public unsafe void GetMethodSigHelper_ModuleFunctionPointerParameter_ThrowsNotSupportedException()
         {
             ModuleBuilder module = Helpers.DynamicModule();
@@ -101,7 +99,6 @@ namespace System.Reflection.Emit.Tests
         ];
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2383", TestRuntimes.Mono)]
         [MemberData(nameof(FunctionPointerParameter_TestData))]
         public void GetMethodSigHelper_FunctionPointerParameter_EncodesFunctionPointerSignature(Type functionPointerType, byte[] expected)
         {
@@ -110,7 +107,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [SkipOnMono("Mono's SignatureHelper does not reject function pointer types.")]
         [InlineData((byte)0x05)] // vararg
         [InlineData((byte)0x20)] // instance
         [InlineData((byte)0x29)] // instance unmanaged

@@ -106,9 +106,15 @@ namespace System.Reflection.Emit
             return new SignatureHelper(mod, intCall, returnType, null, null);
         }
 
-        internal static SignatureHelper GetMethodSigHelper(DynamicScope? scope, Type functionPointerType)
+        internal static SignatureHelper GetMethodSigHelper(DynamicScope? scope, Type functionPointerType, ModuleBuilder? module)
         {
             Debug.Assert(functionPointerType.IsFunctionPointer);
+
+            // Without a scope, the encoding below writes class and value types as process-local type handles and drops
+            // modifiers. A module's signature can't hold the handles and a type other than a RuntimeType may carry
+            // modifiers, so neither is encoded without a scope.
+            if (scope == null && (module != null || functionPointerType is not RuntimeType))
+                throw new NotSupportedException(SR.Format(SR.NotSupported_FunctionPointerSignature, functionPointerType));
 
             Type retType = functionPointerType.GetFunctionPointerReturnType();
             Type[] retTypeModReqs = retType.GetRequiredCustomModifiers();
@@ -492,15 +498,10 @@ namespace System.Reflection.Emit
             }
             else if (clsArgument.IsFunctionPointer)
             {
-                // Without a scope, this encoding writes class and value types as process-local type handles and drops
-                // modifiers. A module's signature can't hold the handles and a type other than a RuntimeType may carry
-                // modifiers, so neither is encoded without a scope.
-                if (scope == null && (m_module != null || clsArgument is not RuntimeType))
-                    throw new NotSupportedException(SR.Format(SR.NotSupported_FunctionPointerSignature, clsArgument));
+                SignatureHelper sig = GetMethodSigHelper(scope, clsArgument, m_module);
+                byte[] bytes = sig.GetSignature();
 
                 AddData((int)CorElementType.ELEMENT_TYPE_FNPTR);
-                SignatureHelper sig = GetMethodSigHelper(scope, clsArgument);
-                byte[] bytes = sig.GetSignature();
 
                 if (m_currSig + bytes.Length > m_signature.Length)
                 {
