@@ -4395,6 +4395,59 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
         }
 
         //------------------------------------------------------------------------
+        // IsHoistableCctorHelperCall: determine if a node is a pure helper call
+        //   that may run a class constructor which is allowed to run early.
+        //
+        // Arguments:
+        //   node -- node in question
+        //
+        // Returns:
+        //   true if node is such a helper call.
+        //
+        // Note:
+        //   GTF_CALL_HOISTABLE on a helper that may run a cctor means the class is
+        //   beforefieldinit, so its cctor may run at any point before the first static
+        //   access. Exceptions thrown by the cctor are therefore not ordered with respect
+        //   to other side effects in the loop.
+        //
+        bool IsHoistableCctorHelperCall(GenTree* node)
+        {
+            if (!node->IsCall() || ((node->gtFlags & GTF_CALL_HOISTABLE) == 0))
+            {
+                return false;
+            }
+
+            GenTreeCall* call = node->AsCall();
+            if (!call->IsHelperCall())
+            {
+                return false;
+            }
+
+            CorInfoHelpFunc helpFunc = call->GetHelperNum();
+            return s_helperCallProperties.IsPure(helpFunc) && s_helperCallProperties.MayRunCctor(helpFunc);
+        }
+
+        //------------------------------------------------------------------------
+        // MayThrowOrderedException: determine if a tree may throw an exception
+        //   that must stay ordered with respect to earlier side effects in the loop.
+        //
+        // Arguments:
+        //   tree -- tree in question
+        //
+        // Returns:
+        //   true if the tree may throw an exception other than one raised by the
+        //   class constructor of a beforefieldinit class.
+        //
+        bool MayThrowOrderedException(GenTree* tree)
+        {
+            auto mayThrowOrdered = [this](GenTree* node) {
+                return !IsHoistableCctorHelperCall(node) && node->OperMayThrow(m_compiler);
+            };
+
+            return m_compiler->gtFindNodeInTree<GTF_EXCEPT>(tree, mayThrowOrdered) != nullptr;
+        }
+
+        //------------------------------------------------------------------------
         // IsTreeLoopMemoryInvariant: determine if the value number of tree
         //   is dependent on the tree being executed within the current loop
         //
@@ -4523,7 +4576,7 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
                 Value& value = m_values.BottomRef(m_nextValue++);
                 assert(value.Node() == node);
 
-                if (value.m_hoistable && (m_canHoistSideEffects || ((node->gtFlags & GTF_EXCEPT) == 0)))
+                if (value.m_hoistable && (m_canHoistSideEffects || !MayThrowOrderedException(node)))
                 {
                     JITDUMP("      [%06u] %s: hoist selection: considering candidate\n", dspTreeID(node),
                             GenTree::OpName(node->OperGet()));
@@ -4743,7 +4796,7 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
                         // block).
                         // TODO-CQ: this is when we might do loop cloning.
                         //
-                        if ((tree->gtFlags & GTF_EXCEPT) != 0)
+                        if (MayThrowOrderedException(tree))
                         {
                             INDEBUG(failReason = "side effect ordering constraint";)
                             treeIsHoistable = false;
