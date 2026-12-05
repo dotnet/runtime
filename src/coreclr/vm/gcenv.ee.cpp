@@ -1105,10 +1105,23 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
         return; // unlike other branches we have already done cleanup so bailing out here
 
     case WriteBarrierOp::StompEphemeral:
-        assert(args->is_runtime_suspended && "the runtime must be suspended here!");
+        // StompEphemeral can be triggered by region allocation on a mutator thread,
+        // so determine the suspension state here rather than assuming the EE is suspended.
+        is_runtime_suspended = ThreadSuspend::SysIsSuspended();
+        args->is_runtime_suspended = is_runtime_suspended;
+
         // StompEphemeral requires a new ephemeral low and a new ephemeral high
         assert(args->ephemeral_low != nullptr);
         assert(args->ephemeral_high != nullptr);
+
+#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+        if (!is_runtime_suspended)
+        {
+            // The GC may have updated the region-to-generation map before this call.
+            // Publish those updates before exposing expanded ephemeral bounds to mutators.
+            minipal_memory_barrier_process_wide();
+        }
+#endif
         g_ephemeral_low = args->ephemeral_low;
         g_ephemeral_high = args->ephemeral_high;
         g_region_to_generation_table = args->region_to_generation_table;
@@ -1121,7 +1134,18 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
             g_region_use_bitwise_write_barrier = false;
         }
 #endif
-        stompWBCompleteActions |= ::StompWriteBarrierEphemeral(args->is_runtime_suspended);
+        stompWBCompleteActions |= ::StompWriteBarrierEphemeral(is_runtime_suspended);
+
+#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+        // Ensure the newly published ephemeral bounds are visible before subsequent
+        // mutator allocations can use them. If changing the write barrier requires an EE
+        // restart, RestartEE provides this process-wide ordering before managed threads resume.
+        is_runtime_suspended = (stompWBCompleteActions & SWB_EE_RESTART) || is_runtime_suspended;
+        if (!is_runtime_suspended)
+        {
+            minipal_memory_barrier_process_wide();
+        }
+#endif
         break;
 
     case WriteBarrierOp::Initialize:

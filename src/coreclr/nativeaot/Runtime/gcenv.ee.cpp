@@ -32,6 +32,9 @@ GPTR_IMPL(MethodTable, g_pFreeObjectMethodTable);
 
 #ifndef DACCESS_COMPILE
 
+// Tracks completed EE suspension so StompEphemeral can avoid redundant process-wide barriers.
+static bool s_isRuntimeSuspended = false;
+
 void RhEnableFinalization();
 
 void GCToEEInterface::SuspendEE(SUSPEND_REASON reason)
@@ -48,6 +51,7 @@ void GCToEEInterface::SuspendEE(SUSPEND_REASON reason)
     GetThreadStore()->LockThreadStore();
     GCHeapUtilities::GetGCHeap()->SetGCInProgress(TRUE);
     GetThreadStore()->SuspendAllThreads(true);
+    VolatileStore(&s_isRuntimeSuspended, true);
 
     FireEtwGCSuspendEEEnd_V1(GetClrInstanceId());
 }
@@ -68,6 +72,8 @@ void GCToEEInterface::RestartEE(bool /* bUnused */)
 
     SyncClean::CleanUp();
 
+    // Clear the state before making managed threads runnable again.
+    VolatileStore(&s_isRuntimeSuspended, false);
     GetThreadStore()->ResumeAllThreads(true);
     GCHeapUtilities::GetGCHeap()->SetGCInProgress(FALSE);
     GetThreadStore()->UnlockThreadStore();
@@ -418,11 +424,31 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
 #endif
         return;
     case WriteBarrierOp::StompEphemeral:
+        // StompEphemeral can be triggered by region allocation on a mutator thread.
+        is_runtime_suspended = VolatileLoad(&s_isRuntimeSuspended);
+        args->is_runtime_suspended = is_runtime_suspended;
+
         // StompEphemeral requires a new ephemeral low and a new ephemeral high
         assert(args->ephemeral_low != nullptr);
         assert(args->ephemeral_high != nullptr);
+
+#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+        if (!is_runtime_suspended)
+        {
+            // Publish the GC's region metadata before exposing expanded bounds to mutators.
+            minipal_memory_barrier_process_wide();
+        }
+#endif
         g_ephemeral_low = args->ephemeral_low;
         g_ephemeral_high = args->ephemeral_high;
+
+#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+        if (!is_runtime_suspended)
+        {
+            // Ensure the new bounds are visible before subsequent mutator accesses.
+            minipal_memory_barrier_process_wide();
+        }
+#endif
         return;
     case WriteBarrierOp::Initialize:
         // This operation should only be invoked once, upon initialization.
