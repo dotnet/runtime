@@ -57,6 +57,45 @@ namespace System.Reflection.Tests
         public static ref object? RefReturningArgumentMany(ref object? value, object? a, object? b, object? c, object? d) => ref value;
 
         [Theory]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), null)]
+        [InlineData(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg), 42)]
+        [InlineData(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg), "abc")]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.SpanReturn), null)]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.RefSpanReturn), null)]
+        public void Invoke_StaticAbstract_FixedArguments_ThrowsMemberAccessException(Type type, string methodName, object? argument)
+        {
+            MethodInfo method = type.GetMethod(methodName)!;
+            MethodInvoker invoker = MethodInvoker.Create(method);
+            if (method.GetParameters().Length == 0)
+            {
+                Assert.Throws<MemberAccessException>(() => invoker.Invoke(null));
+            }
+            else
+            {
+                Assert.Throws<MemberAccessException>(() => invoker.Invoke(null, argument));
+            }
+        }
+
+        // For a static abstract method, MethodInvoker checks the argument count first, unlike MethodInfo.Invoke
+        [Theory]
+        [InlineData(0, true)]
+        [InlineData(2, true)]
+        [InlineData(0, false)]
+        [InlineData(2, false)]
+        public void Invoke_StaticAbstract_WrongArgumentCount_ThrowsTargetParameterCountException(int argumentCount, bool span)
+        {
+            MethodInvoker oneArg = MethodInvoker.Create(typeof(IStaticAbstractMethods<int>).GetMethod(nameof(IStaticAbstractMethods<int>.OneArg))!);
+            if (span)
+            {
+                Assert.Throws<TargetParameterCountException>(() => oneArg.Invoke(null, argumentCount == 0 ? Span<object?>.Empty : new Span<object?>(new object?[] { 42, 43 })));
+            }
+            else
+            {
+                Assert.Throws<TargetParameterCountException>(() => argumentCount == 0 ? oneArg.Invoke(null) : oneArg.Invoke(null, 42, 43));
+            }
+        }
+
+        [Theory]
         [InlineData(false)]
         [InlineData(true)]
         public void SharedThunk_CachedInvokerPromotes(bool useByRef)

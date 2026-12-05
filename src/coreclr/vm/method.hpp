@@ -1104,6 +1104,15 @@ public:
 #endif // FEATURE_DEFAULT_INTERFACES
     }
 
+    inline BOOL IsStaticAbstract()
+    {
+        WRAPPER_NO_CONTRACT;
+
+        // The type's flag is cached, unlike the method's attributes, so a static method of a type that declares no
+        // static abstract method, such as a static class, reads no metadata here.
+        return IsStatic() && GetMethodTable()->HasStaticAbstractMethods() && IsAbstract();
+    }
+
     inline BOOL HasNonVtableSlot();
 
     void SetHasNonVtableSlot()

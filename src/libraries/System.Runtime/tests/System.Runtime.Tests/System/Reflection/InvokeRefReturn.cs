@@ -93,6 +93,16 @@ namespace System.Reflection.Tests
             }
         }
 
+        // Whether an instance method is abstract doesn't change the error for a by-ref-like ref return
+        [Theory]
+        [InlineData(typeof(ByRefLikeRefReturningBase), nameof(ByRefLikeRefReturningBase.AbstractMethod))]
+        [InlineData(typeof(IByRefLikeRefReturning), nameof(IByRefLikeRefReturning.InterfaceMethod))]
+        public static void TestByRefLikeRefReturn_AbstractMethod(Type type, string methodName)
+        {
+            MethodInfo mi = type.GetMethod(methodName);
+            Assert.Throws<NotSupportedException>(() => mi.Invoke(new ByRefLikeRefReturningClass(), null));
+        }
+
         public static IEnumerable<object[]> RefReturnInvokeTestData
         {
             get
@@ -161,6 +171,22 @@ namespace System.Reflection.Tests
         }
 
         public ref struct ByRefLike { }
+
+        private interface IByRefLikeRefReturning
+        {
+            ref ByRefLike InterfaceMethod();
+        }
+
+        private abstract class ByRefLikeRefReturningBase
+        {
+            public abstract ref ByRefLike AbstractMethod();
+        }
+
+        private sealed class ByRefLikeRefReturningClass : ByRefLikeRefReturningBase, IByRefLikeRefReturning
+        {
+            public override ref ByRefLike AbstractMethod() => throw new InvalidOperationException();
+            public ref ByRefLike InterfaceMethod() => throw new InvalidOperationException();
+        }
 
         private sealed class TestClass<T>
         {

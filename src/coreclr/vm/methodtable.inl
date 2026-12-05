@@ -225,6 +225,13 @@ inline BOOL MethodTable::IsAbstract()
 }
 
 //==========================================================================================
+inline BOOL MethodTable::HasStaticAbstractMethods()
+{
+    WRAPPER_NO_CONTRACT;
+    return GetClass()->HasStaticAbstractMethods();
+}
+
+//==========================================================================================
 
 #ifdef FEATURE_COMINTEROP
 //==========================================================================================

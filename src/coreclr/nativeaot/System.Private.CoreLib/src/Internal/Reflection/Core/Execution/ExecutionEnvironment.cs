@@ -89,7 +89,7 @@ namespace Internal.Reflection.Core.Execution
         //==============================================================================================
         // Non-public methods
         //==============================================================================================
-        internal MethodBaseInvoker GetMethodInvoker(RuntimeTypeInfo declaringType, QMethodDefinition methodHandle, RuntimeTypeInfo[] genericMethodTypeArguments, MemberInfo exceptionPertainant, int parameterCount, out Exception exception)
+        internal MethodBaseInvoker GetMethodInvoker(RuntimeTypeInfo declaringType, QMethodDefinition methodHandle, RuntimeTypeInfo[] genericMethodTypeArguments, MemberInfo exceptionPertainant, int parameterCount, MethodAttributes methodAttributes, out Exception exception)
         {
             exception = null;
 
@@ -110,7 +110,14 @@ namespace Internal.Reflection.Core.Execution
             }
             MethodBaseInvoker methodInvoker = TryGetMethodInvokerNoConstraintCheck(typeDefinitionHandle, methodHandle, genericMethodTypeArgumentHandles);
             if (methodInvoker == null)
+            {
+                // A static abstract method has no invoke map entry, so it is tested only after a failed lookup, off the
+                // path of every method the map has
+                if ((methodAttributes & (MethodAttributes.Static | MethodAttributes.Abstract)) == (MethodAttributes.Static | MethodAttributes.Abstract))
+                    return new StaticAbstractMethodInvoker((MethodInfo)ExecutionDomain.GetMethod(typeDefinitionHandle, methodHandle, genericMethodTypeArgumentHandles), parameterCount);
+
                 exception = ReflectionCoreExecution.ExecutionEnvironment.CreateNonInvokabilityException(exceptionPertainant);
+            }
             return methodInvoker;
         }
 

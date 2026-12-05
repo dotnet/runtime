@@ -1244,6 +1244,11 @@ public:
         LIMITED_METHOD_CONTRACT;
         m_VMFlags |= (DWORD) VMFLAG_ONLY_ABSTRACT_METHODS;
     }
+    void SetHasStaticAbstractMethods()
+    {
+        LIMITED_METHOD_CONTRACT;
+        m_VMFlags |= (DWORD) VMFLAG_HAS_STATIC_ABSTRACT_METHODS;
+    }
 #ifdef FEATURE_COMINTEROP
     void SetSparseForCOMInterop()
     {
@@ -1316,6 +1321,12 @@ public:
     {
         LIMITED_METHOD_CONTRACT;
         return m_VMFlags & VMFLAG_ONLY_ABSTRACT_METHODS;
+    }
+
+    BOOL HasStaticAbstractMethods()
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_VMFlags & VMFLAG_HAS_STATIC_ABSTRACT_METHODS;
     }
 
 #ifdef FEATURE_COMINTEROP
@@ -1642,6 +1653,7 @@ public:
         VMFLAG_FIXED_ADDRESS_VT_STATICS        = 0x00000020, // Value type Statics in this class will be pinned
         VMFLAG_HASLAYOUT                       = 0x00000040,
         VMFLAG_ISNESTED                        = 0x00000080,
+        VMFLAG_HAS_STATIC_ABSTRACT_METHODS     = 0x00000100, // Type declares a static abstract method
 
         VMFLAG_IS_EQUIVALENT_TYPE              = 0x00000200,
 
