@@ -84,6 +84,9 @@ namespace System.Reflection
         [DoesNotReturn]
         internal void ThrowNoInvokeException()
         {
+            if (ContainsGenericParameters)
+                throw new MemberAccessException(SR.Format(SR.Acc_CreateGenericEx, DeclaringType));
+
             CheckCanCreateInstance(DeclaringType!, (CallingConvention & CallingConventions.VarArgs) == CallingConventions.VarArgs);
 
             // ctor is .cctor
