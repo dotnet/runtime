@@ -1361,8 +1361,12 @@ namespace System.Reflection.Emit
             return _globalTypeBuilder.GetMethods(bindingFlags);
         }
 
-        public override int GetSignatureMetadataToken(SignatureHelper signature) =>
-            MetadataTokens.GetToken(_metadataBuilder.AddStandaloneSignature(_metadataBuilder.GetOrAddBlob(signature.GetSignature())));
+        public override int GetSignatureMetadataToken(SignatureHelper signature)
+        {
+            byte[] blob = signature.GetSignature();
+            MetadataSignatureHelper.ValidateSignature(blob);
+            return MetadataTokens.GetToken(_metadataBuilder.AddStandaloneSignature(_metadataBuilder.GetOrAddBlob(blob)));
+        }
 
         internal int GetSignatureToken(CallingConventions callingConventions, Type? returnType, Type[]? parameterTypes, Type[]? optionalParameterTypes) =>
             MetadataTokens.GetToken(_metadataBuilder.AddStandaloneSignature(

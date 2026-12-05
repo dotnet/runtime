@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Reflection.Metadata;
 using Xunit;
 
 namespace System.Reflection.Emit.Tests
@@ -25,6 +26,18 @@ namespace System.Reflection.Emit.Tests
         {
             SignatureHelper helper = SignatureHelper.GetPropertySigHelper(null, typeof(string), new Type[] { typeof(string), typeof(int) });
             Assert.Equal(5, helper.GetSignature().Length);
+        }
+
+        // The factory writes the property's type when it creates the helper: here a function pointer, as FNPTR and its
+        // own signature (default calling convention, one int parameter, int return), after the property header and its
+        // parameter count.
+        [Fact]
+        public unsafe void GetPropertySigHelper_NullModule_FunctionPointerType_EncodesFunctionPointerSignature()
+        {
+            SignatureHelper helper = SignatureHelper.GetPropertySigHelper(null, typeof(delegate*<int, int>), Type.EmptyTypes);
+
+            byte[] expected = [(byte)SignatureKind.Property, 0, (byte)SignatureTypeCode.FunctionPointer, (byte)SignatureCallingConvention.Default, 1, (byte)SignatureTypeCode.Int32, (byte)SignatureTypeCode.Int32];
+            Assert.Equal(expected, helper.GetSignature());
         }
 
         [Fact]

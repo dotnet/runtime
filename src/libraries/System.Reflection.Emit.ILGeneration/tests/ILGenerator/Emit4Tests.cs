@@ -194,6 +194,198 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
+        public unsafe void TestDynamicMethodFnPtrLocal()
+        {
+            DynamicMethod dynamicMethod = new("Test", typeof(int), [typeof(nint)]);
+
+            ILGenerator il = dynamicMethod.GetILGenerator();
+            LocalBuilder local = il.DeclareLocal(typeof(delegate*<int, int, int>));
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Stloc, local);
+            il.Emit(OpCodes.Ldc_I4_S, (byte)10);
+            il.Emit(OpCodes.Ldc_I4_S, (byte)5);
+            il.Emit(OpCodes.Ldloc, local);
+            il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(int), [typeof(int), typeof(int)], null);
+            il.Emit(OpCodes.Ret);
+
+            object resultValue = dynamicMethod.Invoke(null, [((Func<int, int, int>)Int32Sum).Method.MethodHandle.GetFunctionPointer()]);
+
+            Assert.Equal(15, resultValue);
+        }
+
+        [Fact]
+        public unsafe void TestDynamicMethodNestedFnPtrParameter()
+        {
+            DynamicMethod dynamicMethod = new("Test", typeof(int), [typeof(delegate*<int, delegate*<int, int>, int>), typeof(delegate*<int, int>)]);
+
+            ILGenerator il = dynamicMethod.GetILGenerator();
+            il.Emit(OpCodes.Ldc_I4_S, (byte)21);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Ldarg_0);
+            il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(int), [typeof(int), typeof(delegate*<int, int>)], null);
+            il.Emit(OpCodes.Ret);
+
+            object resultValue = dynamicMethod.Invoke(null, [(nint)(delegate*<int, delegate*<int, int>, int>)&Apply, (nint)(delegate*<int, int>)&Twice]);
+
+            Assert.Equal(42, resultValue);
+        }
+
+        [Fact]
+        public unsafe void TestDynamicMethodFnPtrWithClassAndValueTypeParameters()
+        {
+            DynamicMethod dynamicMethod = new("Test", typeof(int), [typeof(delegate*<Version, TimeSpan, int>), typeof(Version)]);
+
+            ILGenerator il = dynamicMethod.GetILGenerator();
+            LocalBuilder local = il.DeclareLocal(typeof(delegate*<Version, TimeSpan, int>));
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Stloc, local);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Ldsfld, typeof(TimeSpan).GetField(nameof(TimeSpan.MaxValue)));
+            il.Emit(OpCodes.Ldloc, local);
+            il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(int), [typeof(Version), typeof(TimeSpan)], null);
+            il.Emit(OpCodes.Ret);
+
+            object resultValue = dynamicMethod.Invoke(null, [(nint)(delegate*<Version, TimeSpan, int>)&MajorPlusHours, new Version(3, 0)]);
+
+            Assert.Equal(3 + TimeSpan.MaxValue.Hours, resultValue);
+        }
+
+        [Fact]
+        public unsafe void TestDynamicMethodUnmanagedFnPtrParameter()
+        {
+            DynamicMethod dynamicMethod = new("Test", typeof(nint), [typeof(delegate* unmanaged[Cdecl]<delegate*<int, int, int>>)]);
+
+            ILGenerator il = dynamicMethod.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.EmitCalli(OpCodes.Calli, CallingConvention.Cdecl, typeof(delegate*<int, int, int>), Type.EmptyTypes);
+            il.Emit(OpCodes.Ret);
+
+            nint result = (nint)dynamicMethod.Invoke(null, [(nint)(delegate* unmanaged[Cdecl]<delegate*<int, int, int>>)&GetInt32SumUnmanaged]);
+
+            unsafe
+            {
+                Assert.Equal(15, ((delegate*<int, int, int>)result)(10, 5));
+            }
+        }
+
+        [Fact]
+        public unsafe void TestDynamicMethodFnPtrReturnType()
+        {
+            DynamicMethod dynamicMethod = new("Test", typeof(delegate*<int, int, int>), Type.EmptyTypes);
+
+            ILGenerator il = dynamicMethod.GetILGenerator();
+            il.Emit(OpCodes.Ldftn, typeof(ILGeneratorEmit4).GetMethod(nameof(Int32Sum), BindingFlags.NonPublic | BindingFlags.Static));
+            il.Emit(OpCodes.Ret);
+
+            delegate*<int, int, int> fn = ((Int32SumGetter)dynamicMethod.CreateDelegate(typeof(Int32SumGetter)))();
+
+            unsafe
+            {
+                Assert.Equal(15, fn(10, 5));
+            }
+        }
+
+        [Fact]
+        public unsafe void TestDynamicMethodEmitCallFnPtrReturnType()
+        {
+            DynamicMethod dynamicMethod = new("Test", typeof(int), Type.EmptyTypes);
+
+            ILGenerator il = dynamicMethod.GetILGenerator();
+            LocalBuilder local = il.DeclareLocal(typeof(nint));
+            il.EmitCall(OpCodes.Call, typeof(ILGeneratorEmit4).GetMethod(nameof(GetInt32Sum), BindingFlags.NonPublic | BindingFlags.Static), null);
+            il.Emit(OpCodes.Stloc, local);
+            il.Emit(OpCodes.Ldc_I4_S, (byte)10);
+            il.Emit(OpCodes.Ldc_I4_S, (byte)5);
+            il.Emit(OpCodes.Ldloc, local);
+            il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(int), [typeof(int), typeof(int)], null);
+            il.Emit(OpCodes.Ret);
+
+            object resultValue = dynamicMethod.Invoke(null, null);
+
+            Assert.Equal(15, resultValue);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public unsafe void TestDynamicMethodEmitCalliFnPtrReturnType(bool unmanaged)
+        {
+            DynamicMethod dynamicMethod = new("Test", typeof(nint), [typeof(nint)]);
+
+            ILGenerator il = dynamicMethod.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            if (unmanaged)
+                il.EmitCalli(OpCodes.Calli, CallingConvention.Cdecl, typeof(delegate*<int, int, int>), Type.EmptyTypes);
+            else
+                il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(delegate*<int, int, int>), Type.EmptyTypes, null);
+            il.Emit(OpCodes.Ret);
+
+            nint getter = unmanaged
+                ? (nint)(delegate* unmanaged[Cdecl]<delegate*<int, int, int>>)&GetInt32SumUnmanaged
+                : (nint)(delegate*<delegate*<int, int, int>>)&GetInt32Sum;
+            nint result = (nint)dynamicMethod.Invoke(null, [getter]);
+
+            unsafe
+            {
+                Assert.Equal(15, ((delegate*<int, int, int>)result)(10, 5));
+            }
+        }
+
+        [Fact]
+        public unsafe void TestDynamicMethodEmitCalliSignatureHelperFnPtrParameter()
+        {
+            SignatureHelper sig = SignatureHelper.GetMethodSigHelper(null, typeof(int), [typeof(int), typeof(delegate*<int, int>)]);
+            DynamicMethod dynamicMethod = new("Test", typeof(int), [typeof(nint), typeof(nint)]);
+
+            ILGenerator il = dynamicMethod.GetILGenerator();
+            il.Emit(OpCodes.Ldc_I4_S, (byte)21);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Calli, sig);
+            il.Emit(OpCodes.Ret);
+
+            object resultValue = dynamicMethod.Invoke(null, [(nint)(delegate*<int, delegate*<int, int>, int>)&Apply, (nint)(delegate*<int, int>)&Twice]);
+
+            Assert.Equal(42, resultValue);
+        }
+
+        // A TypeBuilder method takes the signature's token from its module, not from a DynamicMethod's scope.
+        [Fact]
+        public unsafe void TestTypeBuilderEmitCalliSignatureHelperFnPtrParameter()
+        {
+            SignatureHelper sig = SignatureHelper.GetMethodSigHelper(null, typeof(int), [typeof(int), typeof(delegate*<int, int>)]);
+            TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
+            MethodBuilder method = type.DefineMethod("Test", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(nint), typeof(nint)]);
+
+            ILGenerator il = method.GetILGenerator();
+            il.Emit(OpCodes.Ldc_I4_S, (byte)21);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Calli, sig);
+            il.Emit(OpCodes.Ret);
+
+            object resultValue = type.CreateType().GetMethod("Test").Invoke(null, [(nint)(delegate*<int, delegate*<int, int>, int>)&Apply, (nint)(delegate*<int, int>)&Twice]);
+
+            Assert.Equal(42, resultValue);
+        }
+
+        // A vararg call's optional parameter types are written without a scope. Only the emission is checked, as a vararg
+        // call runs on Windows alone: the call's opcode and its token take five bytes.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public unsafe void TestDynamicMethodVarArgsFnPtrOptionalParameter(bool calli)
+        {
+            ILGenerator il = new DynamicMethod("Test", typeof(int), Type.EmptyTypes).GetILGenerator();
+            if (calli)
+                il.EmitCalli(OpCodes.Calli, CallingConventions.VarArgs, typeof(int), [typeof(int)], [typeof(delegate*<int, int>)]);
+            else
+                il.EmitCall(OpCodes.Call, typeof(ILGeneratorEmit4).GetMethod(nameof(VarArgs), BindingFlags.NonPublic | BindingFlags.Static), [typeof(delegate*<int, int>)]);
+
+            Assert.Equal(5, il.ILOffset);
+        }
+
+        [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/133123", TestPlatforms.Wasi, TargetFrameworkMonikers.Any, TestRuntimes.CoreCLR)]
         public void TestDynamicMethodEmitCalliFnPtrStdCall()
@@ -291,7 +483,28 @@ namespace System.Reflection.Emit.Tests
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate string StringReverseCdecl(string a);
 
+        private delegate delegate*<int, int, int> Int32SumGetter();
+
         private static int Int32Sum(int a, int b) => a + b;
+
+        private static delegate*<int, int, int> GetInt32Sum() => &Int32Sum;
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        private static delegate*<int, int, int> GetInt32SumUnmanaged() => &Int32Sum;
+
+        private static int Apply(int value, delegate*<int, int> fn)
+        {
+            unsafe
+            {
+                return fn(value);
+            }
+        }
+
+        private static int Twice(int value) => value * 2;
+
+        private static int MajorPlusHours(Version version, TimeSpan time) => version.Major + time.Hours;
+
+        private static int VarArgs(int value, __arglist) => value;
 
         private static string StringReverse(string a) => string.Join("", a.Reverse());
 
