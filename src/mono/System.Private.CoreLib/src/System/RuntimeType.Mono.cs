@@ -413,7 +413,7 @@ namespace System
 
             bindingFlags ^= BindingFlags.DeclaredOnly;
             #region Check CallingConvention
-            if ((callConv & CallingConventions.Any) == 0)
+            if ((callConv & CallingConventions.Any) != 0)
             {
                 if ((callConv & CallingConventions.VarArgs) != 0 &&
                     (methodBase.CallingConvention & CallingConventions.VarArgs) == 0)
