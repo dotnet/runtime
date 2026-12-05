@@ -5898,7 +5898,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                         {
                             // Build expression:  isNumber(minMax) ? minMax : op1
                             GenTree* minMaxClone;
-                            minMax = impCloneExpr(minMax, &minMaxClone, CHECK_SPILL_NONE,
+                            minMax = impCloneExpr(minMax, &minMaxClone, CHECK_SPILL_ALL,
                                                   nullptr DEBUGARG("Clone min/max result in Math.Min/MaxNumber"));
 
                             GenTreeOp* isNumber = gtNewOperNode(GT_EQ, TYP_INT, minMax, minMaxClone);

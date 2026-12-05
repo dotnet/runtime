@@ -813,7 +813,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 {
                     unsigned tmp = lvaGrabTemp(true DEBUGARG("StoreVectorN"));
 
-                    impStoreToTemp(tmp, op2, CHECK_SPILL_NONE);
+                    impStoreToTemp(tmp, op2, CHECK_SPILL_ALL);
                     op2 = gtNewLclvNode(tmp, argType);
                 }
                 op2     = gtConvertTableOpToFieldList(op2, fieldCount);
@@ -868,10 +868,20 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             argType             = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
             op2                 = impPopStack().val;
             unsigned fieldCount = info.compCompHnd->getClassNumInstanceFields(argClass);
-            argType             = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
-            op1                 = getArgForHWIntrinsic(argType, argClass);
 
             assert(op2->TypeIs(TYP_STRUCT));
+            if (!op2->OperIs(GT_LCL_VAR))
+            {
+                unsigned tmp = lvaGrabTemp(true DEBUGARG("StoreVectorNx2 temp tree"));
+
+                impStoreToTemp(tmp, op2, CHECK_SPILL_ALL);
+                op2 = gtNewLclvNode(tmp, argType);
+            }
+            op2 = gtConvertTableOpToFieldList(op2, fieldCount);
+
+            argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
+            op1     = getArgForHWIntrinsic(argType, argClass);
+
             if (op1->OperIs(GT_CAST))
             {
                 // Although the API specifies a pointer, if what we have is a BYREF, that's what
@@ -881,15 +891,6 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                     op1 = op1->gtGetOp1();
                 }
             }
-
-            if (!op2->OperIs(GT_LCL_VAR))
-            {
-                unsigned tmp = lvaGrabTemp(true DEBUGARG("StoreVectorNx2 temp tree"));
-
-                impStoreToTemp(tmp, op2, CHECK_SPILL_NONE);
-                op2 = gtNewLclvNode(tmp, argType);
-            }
-            op2 = gtConvertTableOpToFieldList(op2, fieldCount);
 
             intrinsic = simdSize == 8 ? NI_AdvSimd_StoreVectorAndZip : NI_AdvSimd_Arm64_StoreVectorAndZip;
 
@@ -933,7 +934,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 {
                     unsigned tmp = lvaGrabTemp(true DEBUGARG("StoreSelectedScalarN"));
 
-                    impStoreToTemp(tmp, op2, CHECK_SPILL_NONE);
+                    impStoreToTemp(tmp, op2, CHECK_SPILL_ALL);
                     op2 = gtNewLclvNode(tmp, argType);
                 }
                 op2 = gtConvertTableOpToFieldList(op2, fieldCount);
@@ -1162,7 +1163,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             {
                 unsigned tmp = lvaGrabTemp(true DEBUGARG("LoadAndInsertScalar temp tree"));
 
-                impStoreToTemp(tmp, op1, CHECK_SPILL_NONE);
+                impStoreToTemp(tmp, op1, CHECK_SPILL_ALL);
                 op1 = gtNewLclvNode(tmp, argType);
             }
 
@@ -1195,7 +1196,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 {
                     unsigned tmp = lvaGrabTemp(true DEBUGARG("VectorTableLookup temp tree"));
 
-                    impStoreToTemp(tmp, op1, CHECK_SPILL_NONE);
+                    impStoreToTemp(tmp, op1, CHECK_SPILL_ALL);
                     op1 = gtNewLclvNode(tmp, argType);
                 }
 
@@ -1224,7 +1225,6 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             op3     = getArgForHWIntrinsic(argType, argClass);
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
             op2     = impPopStack().val;
-            op1     = impPopStack().val;
 
             if (op2->TypeIs(TYP_STRUCT))
             {
@@ -1235,14 +1235,16 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 {
                     unsigned tmp = lvaGrabTemp(true DEBUGARG("VectorTableLookupExtension temp tree"));
 
-                    impStoreToTemp(tmp, op2, CHECK_SPILL_NONE);
+                    impStoreToTemp(tmp, op2, CHECK_SPILL_ALL);
                     op2 = gtNewLclvNode(tmp, argType);
                 }
 
                 op2 = gtConvertTableOpToFieldList(op2, fieldCount);
+                op1 = impPopStack().val;
             }
             else
             {
+                op1 = impPopStack().val;
                 assert(varTypeIsSIMD(op1->TypeGet()));
             }
 
@@ -1290,7 +1292,7 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
                 {
                     unsigned tmp = lvaGrabTemp(true DEBUGARG("SveStoreN"));
 
-                    impStoreToTemp(tmp, op3, CHECK_SPILL_NONE);
+                    impStoreToTemp(tmp, op3, CHECK_SPILL_ALL);
                     op3 = gtNewLclvNode(tmp, argType);
                 }
                 op3 = gtConvertTableOpToFieldList(op3, fieldCount);
