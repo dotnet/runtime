@@ -694,7 +694,7 @@ namespace System.Reflection.Emit
                 return false;
             }
 
-            if ((callConv & CallingConventions.Any) == 0)
+            if ((callConv & CallingConventions.Any) != 0)
             {
                 if ((callConv & CallingConventions.VarArgs) != 0 && (method.CallingConvention & CallingConventions.VarArgs) == 0)
                 {
