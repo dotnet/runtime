@@ -29,6 +29,10 @@ public abstract record RunOptions
     string CustomBundleDir = "",
     int? TimeoutSeconds = 60,
     Func<RunOptions, IPage, Task>? ExecuteAfterLoaded = null
-);
+)
+{
+    // IANA time zone of the browser context; null keeps the time zone of the machine.
+    public string? TimezoneId { get; init; }
+}
 
 public enum RunHost { DotnetRun, WebServer };

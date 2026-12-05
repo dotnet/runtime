@@ -546,7 +546,8 @@ public class WasmTemplateTestsBase : BuildTestBase
             onConsoleMessage: OnConsoleMessage,
             onServerMessage: OnServerMessage,
             onError: OnErrorMessage,
-            modifyBrowserUrl: browserUrl => new Uri(new Uri(browserUrl), runOptions.BrowserPath + queryString).ToString());
+            modifyBrowserUrl: browserUrl => new Uri(new Uri(browserUrl), runOptions.BrowserPath + queryString).ToString(),
+            timezoneId: runOptions.TimezoneId);
 
         _testOutput.WriteLine("Waiting for page to load");
         await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded, new() { Timeout = 1 * 60 * 1000 });
