@@ -120,8 +120,6 @@ namespace System.IO.Compression
             return (int)result;
         }
 
-        internal OperationStatus Flush(Memory<byte> destination, out int bytesWritten) => Flush(destination.Span, out bytesWritten);
-
         /// <summary>Compresses an empty read-only span of bytes into its destination, which ensures that output is produced for all the processed input. An actual flush is performed when the source is depleted and there is enough space in the destination for the remaining data.</summary>
         /// <param name="destination">When this method returns, a span of bytes where the compressed data will be stored.</param>
         /// <param name="bytesWritten">When this method returns, the total number of bytes that were written to <paramref name="destination" />.</param>
@@ -207,6 +205,14 @@ namespace System.IO.Compression
             if (window < BrotliUtils.WindowBits_Min || window > BrotliUtils.WindowBits_Max)
             {
                 throw new ArgumentOutOfRangeException(nameof(window), SR.Format(SR.BrotliEncoder_Window, window, BrotliUtils.WindowBits_Min, BrotliUtils.WindowBits_Max));
+            }
+
+            if (source.Length is >= MinimumParallelInputLength and <= MaximumParallelInputLength &&
+                !destination.IsEmpty && CanUseParallelCompression(quality, window) &&
+                !source.Overlaps(destination) &&
+                TryCompressParallel(source, destination, out bytesWritten))
+            {
+                return true;
             }
 
             unsafe
