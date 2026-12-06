@@ -222,10 +222,11 @@ void Compiler::eePrintTypeOrJitAlias(StringPrinter* printer, CORINFO_CLASS_HANDL
     }
 }
 
-static const char* s_jitHelperNames[CORINFO_HELP_COUNT] = {
+static const char* s_jitHelperNames[JIT_HELP_COUNT] = {
 #define JITHELPER(code, pfnHelper, binderId)        #code,
 #define DYNAMICJITHELPER(code, pfnHelper, binderId) #code,
 #include "jithelpers.h"
+    "JIT_HELP_ASYNC_RESULT_AVAILABLE",
 };
 
 void AppendCorInfoTypeWithModModifiers(StringPrinter* printer, CorInfoTypeWithMod corInfoTypeWithMod)
@@ -277,7 +278,7 @@ void Compiler::eePrintMethod(StringPrinter*        printer,
     CorInfoHelpFunc helper = eeGetHelperNum(methHnd);
     if (helper != CORINFO_HELP_UNDEF)
     {
-        assert(helper < CORINFO_HELP_COUNT);
+        assert(helper < JIT_HELP_COUNT);
         printer->Append(s_jitHelperNames[helper]);
         return;
     }

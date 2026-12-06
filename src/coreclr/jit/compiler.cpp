@@ -4530,6 +4530,11 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     //
     DoPhase(this, PHASE_FWD_SUB, &Compiler::fgForwardSub);
 
+    if (compHasAsyncResultAvailable)
+    {
+        DoPhase(this, PHASE_ASYNC_PUSH_AWAITS, &Compiler::fgAsyncPushAwaits);
+    }
+
     // Promote struct locals based on primitive access patterns
     //
     DoPhase(this, PHASE_PHYSICAL_PROMOTION, &Compiler::PhysicalPromotion);

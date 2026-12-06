@@ -12246,6 +12246,8 @@ bool Compiler::impWrapTopOfStackInAwait()
         impInheritAsyncContextsFromInliner(awaitCall);
     }
 
+    compHasAsyncAwaitCandidates = true;
+
     if (awaitCall->IsInlineCandidate())
     {
         // The struct return fixup does not create a new node for inline

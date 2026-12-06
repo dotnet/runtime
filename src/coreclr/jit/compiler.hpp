@@ -3759,7 +3759,7 @@ extern var_types JITtype2varType(CorInfoType type);
 
 inline CORINFO_METHOD_HANDLE Compiler::eeFindHelper(unsigned helper)
 {
-    assert(helper < CORINFO_HELP_COUNT);
+    assert(helper < JIT_HELP_COUNT);
 
     /* Helpers are marked by the fact that they are odd numbers
      * force this to be an odd number (will shift it back to extract) */
@@ -4962,7 +4962,9 @@ GenTree::VisitResult GenTree::VisitLogicalLocalDefsInternal(Compiler* comp, TVis
         GenTreeLclVarCommon* retBufLclAddr = comp->gtCallGetDefinedRetBufLclAddr(call);
         if (retBufLclAddr != nullptr)
         {
-            unsigned storeSize = comp->typGetObjLayout(AsCall()->gtRetClsHnd)->GetSize();
+            unsigned storeSize = (call->gtRetClsHnd != NO_CLASS_HANDLE)
+                                     ? comp->typGetObjLayout(call->gtRetClsHnd)->GetSize()
+                                     : genTypeSize(comp->lvaGetDesc(retBufLclAddr)->TypeGet());
 
             bool isEntire =
                 comp->IsEntireAccess(retBufLclAddr->GetLclNum(), retBufLclAddr->GetLclOffs(), ValueSize(storeSize));

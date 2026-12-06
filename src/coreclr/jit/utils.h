@@ -601,19 +601,23 @@ enum class ExceptionSetFlags : uint32_t
     UnknownException            = 0x80,
 };
 
+// JIT-internal pseudo-helpers (never emitted to codegen or passed to the EE).
+constexpr CorInfoHelpFunc JIT_HELP_ASYNC_RESULT_AVAILABLE = CORINFO_HELP_COUNT;
+constexpr CorInfoHelpFunc JIT_HELP_COUNT                  = static_cast<CorInfoHelpFunc>(CORINFO_HELP_COUNT + 1);
+
 class HelperCallProperties
 {
 private:
-    bool              m_isPure[CORINFO_HELP_COUNT];
-    ExceptionSetFlags m_exceptions[CORINFO_HELP_COUNT];
-    ExceptionSetFlags m_nativeAotExceptions[CORINFO_HELP_COUNT];
-    bool              m_alwaysThrow[CORINFO_HELP_COUNT];
-    bool              m_nonNullReturn[CORINFO_HELP_COUNT];
-    bool              m_isAllocator[CORINFO_HELP_COUNT];
-    bool              m_mutatesHeap[CORINFO_HELP_COUNT];
-    bool              m_mayRunCctor[CORINFO_HELP_COUNT];
-    bool              m_isNoEscape[CORINFO_HELP_COUNT];
-    bool              m_isNoGC[CORINFO_HELP_COUNT];
+    bool              m_isPure[JIT_HELP_COUNT];
+    ExceptionSetFlags m_exceptions[JIT_HELP_COUNT];
+    ExceptionSetFlags m_nativeAotExceptions[JIT_HELP_COUNT];
+    bool              m_alwaysThrow[JIT_HELP_COUNT];
+    bool              m_nonNullReturn[JIT_HELP_COUNT];
+    bool              m_isAllocator[JIT_HELP_COUNT];
+    bool              m_mutatesHeap[JIT_HELP_COUNT];
+    bool              m_mayRunCctor[JIT_HELP_COUNT];
+    bool              m_isNoEscape[JIT_HELP_COUNT];
+    bool              m_isNoGC[JIT_HELP_COUNT];
 
     void init();
 
@@ -626,7 +630,7 @@ public:
     bool IsPure(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return m_isPure[helperId];
     }
 
@@ -638,56 +642,56 @@ public:
     ExceptionSetFlags ThrownExceptions(CorInfoHelpFunc helperId, bool isNativeAot)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return isNativeAot ? m_nativeAotExceptions[helperId] : m_exceptions[helperId];
     }
 
     bool AlwaysThrow(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return m_alwaysThrow[helperId];
     }
 
     bool NonNullReturn(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return m_nonNullReturn[helperId];
     }
 
     bool IsAllocator(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return m_isAllocator[helperId];
     }
 
     bool MutatesHeap(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return m_mutatesHeap[helperId];
     }
 
     bool MayRunCctor(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return m_mayRunCctor[helperId];
     }
 
     bool IsNoEscape(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return m_isNoEscape[helperId];
     }
 
     bool IsNoGC(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
-        assert(helperId < CORINFO_HELP_COUNT);
+        assert(helperId < JIT_HELP_COUNT);
         return m_isNoGC[helperId];
     }
 };
