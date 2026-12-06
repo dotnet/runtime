@@ -11,7 +11,6 @@
 #include "class.h"
 #include "classcompat.h"
 #include "object.h"
-#include "gchandleutilities.h"
 #include "field.h"
 #include "util.hpp"
 #include "excep.h"
@@ -3606,17 +3605,12 @@ BOOL MethodTable::RunClassInitEx(OBJECTREF *pThrowable)
     return fRet;
 }
 
-// Recreate a cached TypeInitializationException after its weakly cached wrapper has
-// been collected. The original exception from the failing .cctor remains strongly rooted
-// in m_hInitException. While a caller still references the wrapper, the weak handle keeps
-// the historical same-object rethrow behavior.
-static OBJECTREF GetOrCreateWeakCachedTypeInitException(
+// Create a new TypeInitializationException for a subsequent access to a failed type.
+// The original exception from the .cctor is retained in the class-init entry.
+static OBJECTREF CreateTypeInitializationExceptionForRethrow(
     MethodTable* pMT,
-    ListLockEntry* pEntry,
     OBJECTREF pInnerException)
 {
-    _ASSERTE(pEntry->m_hWeakInitException != NULL);
-
     struct
     {
         OBJECTREF pInnerException;
@@ -3629,34 +3623,10 @@ static OBJECTREF GetOrCreateWeakCachedTypeInitException(
 
     GCPROTECT_BEGIN(gc);
 
-    gc.pInitException = ObjectFromHandle(pEntry->m_hWeakInitException);
-    if (gc.pInitException != NULL)
-    {
-        // The previous wrapper is still reachable by user code. Reuse exactly that object.
-        gc.pThrowable = gc.pInitException;
-    }
-    else
-    {
-        // No user-visible reference to the previous wrapper remains. Reconstruct it from
-        // the original inner exception retained by the failed class-init entry.
-        DefineFullyQualifiedNameForClassWOnStack();
-        LPCWSTR wszName = GetFullyQualifiedNameForClassW(pMT);
-        CreateTypeInitializationExceptionObject(
-            wszName, &gc.pInnerException, &gc.pInitException, &gc.pThrowable);
-
-        if (gc.pInitException != NULL &&
-            CoreLibBinder::GetException(kTypeInitializationException) == gc.pInitException->GetMethodTable())
-        {
-            // Another thread may have reconstructed the wrapper concurrently. Prefer the
-            // object it installed so all overlapping rethrows observe the same instance.
-            Object* pExisting = (Object*)InterlockedCompareExchangeObjectInHandle(
-                pEntry->m_hWeakInitException, gc.pInitException, NULL);
-            if (pExisting != NULL)
-                gc.pInitException = ObjectToOBJECTREF(pExisting);
-
-            gc.pThrowable = gc.pInitException;
-        }
-    }
+    DefineFullyQualifiedNameForClassWOnStack();
+    LPCWSTR wszName = GetFullyQualifiedNameForClassW(pMT);
+    CreateTypeInitializationExceptionObject(
+        wszName, &gc.pInnerException, &gc.pInitException, &gc.pThrowable);
 
     _ASSERTE(gc.pThrowable != NULL);
     OBJECTREF result = gc.pThrowable;
@@ -3741,9 +3711,9 @@ void MethodTable::DoRunClassInitThrowing()
         // managed code to re-enter into this codepath, causing a locking order violation.
         pInitLock.Free();
 
-        if (pEntry->m_hWeakInitException != NULL)
+        if (pEntry->m_fInitExceptionIsInnerException)
         {
-            gc.pThrowable = GetOrCreateWeakCachedTypeInitException(this, pEntry, gc.pInitException);
+            gc.pThrowable = CreateTypeInitializationExceptionForRethrow(this, gc.pInitException);
         }
         else if (CoreLibBinder::GetException(kTypeInitializationException) != gc.pInitException->GetMethodTable())
         {
@@ -3824,10 +3794,12 @@ void MethodTable::DoRunClassInitThrowing()
                         OBJECTREF pInnerException;
                         OBJECTREF pInitException;
                         OBJECTREF pThrowable;
+                        OBJECTREF pCachedException;
                     } gc;
                     gc.pInnerException = NULL;
                     gc.pInitException = NULL;
                     gc.pThrowable = NULL;
+                    gc.pCachedException = NULL;
                     GCPROTECT_BEGIN(gc);
 
                     if (!RunClassInitEx(&gc.pInnerException))
@@ -3863,12 +3835,21 @@ void MethodTable::DoRunClassInitThrowing()
 
                         pEntry->m_pLoaderAllocator = GetLoaderAllocator();
 
+                        // For a non-collectible type, cache the original exception rather than the
+                        // TypeInitializationException wrapper. The wrapper's stack trace can retain
+                        // collectible callers and prevent their AssemblyLoadContext from unloading.
+                        bool fCacheInnerException =
+                            !pEntry->m_pLoaderAllocator->IsCollectible() &&
+                            gc.pInnerException != NULL &&
+                            gc.pInitException->GetMethodTable() == CoreLibBinder::GetException(kTypeInitializationException);
+                        gc.pCachedException = fCacheInnerException ? gc.pInnerException : gc.pInitException;
+
                         // CreateHandle can throw due to OOM. We need to catch this so that we make sure to set the
                         // init error. Whatever exception was thrown will be rethrown below, so no worries.
                         bool fInitExceptionHandleAllocated = false;
                         EX_TRY {
                             // Save the exception object, and return to caller as well.
-                            pEntry->m_hInitException = pEntry->m_pLoaderAllocator->AllocateHandle(gc.pInitException);
+                            pEntry->m_hInitException = pEntry->m_pLoaderAllocator->AllocateHandle(gc.pCachedException);
                             fInitExceptionHandleAllocated = true;
                         } EX_CATCH {
                             // If we failed to create the handle (due to OOM), we'll just store the preallocated OOM
@@ -3876,28 +3857,8 @@ void MethodTable::DoRunClassInitThrowing()
                             pEntry->m_hInitException = pEntry->m_pLoaderAllocator->AllocateHandle(CLRException::GetPreallocatedOutOfMemoryException());
                         } EX_END_CATCH
 
-                        // A non-collectible failed type must not strongly cache the wrapper that will
-                        // acquire collectible caller keep-alives as it is thrown. Keep the .cctor's
-                        // original exception strongly, and keep the wrapper only while user code holds it.
-                        if (fInitExceptionHandleAllocated &&
-                            !pEntry->m_pLoaderAllocator->IsCollectible() &&
-                            gc.pInitException->GetMethodTable() == CoreLibBinder::GetException(kTypeInitializationException))
-                        {
-                            OBJECTHANDLE weakInitException = NULL;
-                            EX_TRY {
-                                weakInitException = pDomain->CreateTypedHandle(gc.pInitException, HNDTYPE_WEAK_SHORT);
-                            } EX_CATCH {
-                                // Weak caching is an optimization for unloadability. If it cannot be
-                                // established, preserve the existing strong-cache behavior.
-                                weakInitException = NULL;
-                            } EX_END_CATCH
-
-                            if (weakInitException != NULL)
-                            {
-                                pEntry->m_pLoaderAllocator->SetHandleValue(pEntry->m_hInitException, gc.pInnerException);
-                                pEntry->m_hWeakInitException = weakInitException;
-                            }
-                        }
+                        if (fInitExceptionHandleAllocated)
+                            pEntry->m_fInitExceptionIsInnerException = fCacheInnerException;
 
                         pEntry->m_hrResultCode = E_FAIL;
                         SetClassInitError();
@@ -3932,14 +3893,14 @@ void MethodTable::DoRunClassInitThrowing()
                     //
                     // (The IsException() is probably more appropriate as an assert but as this isn't a heavily tested code path,
                     // I prefer to be defensive here.)
-                    if (pEntry->m_hWeakInitException != NULL)
+                    if (pEntry->m_fInitExceptionIsInnerException)
                     {
                         OBJECTREF pInnerException =
                             pEntry->m_pLoaderAllocator->GetHandleValue(pEntry->m_hInitException);
                         pLock.Free();
 
                         OBJECTREF pThrowable =
-                            GetOrCreateWeakCachedTypeInitException(this, pEntry, pInnerException);
+                            CreateTypeInitializationExceptionForRethrow(this, pInnerException);
                         if (IsException(pThrowable->GetMethodTable()))
                         {
                             ((EXCEPTIONREF)(pThrowable))->ClearStackTraceForThrow();

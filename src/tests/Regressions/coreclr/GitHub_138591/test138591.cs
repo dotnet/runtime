@@ -13,8 +13,8 @@ public class Test138591
     public static void FailedTypeInitializationDoesNotRootCollectibleCallers()
     {
         AssertUnloaded(LoadInvokeAndUnload(0)); // Control: collectible code does not touch the failed type.
-        AssertUnloaded(LoadInvokeAndUnload(1)); // Same exception object while an external reference exists.
-        AssertUnloaded(LoadInvokeAndUnload(2)); // Recreate the wrapper after the weakly cached one is collected.
+        AssertUnloaded(LoadInvokeAndUnload(1)); // Each access gets a new wrapper with the same inner exception.
+        AssertUnloaded(LoadInvokeAndUnload(2)); // The wrapper is not cached; the original inner exception is preserved.
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -80,7 +80,8 @@ public class Test138591
                 TypeInitializationException first = CaptureException();
                 TypeInitializationException second = CaptureException();
                 return HasExpectedInner(first) && HasExpectedInner(second) &&
-                    ReferenceEquals(first, second) ? 1 : 101;
+                    !ReferenceEquals(first, second) &&
+                    ReferenceEquals(first.InnerException, second.InnerException) ? 1 : 101;
             }
 
             if (mode == 2)
