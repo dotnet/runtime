@@ -4532,7 +4532,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
 
     if (compHasAsyncResultAvailable)
     {
-        DoPhase(this, PHASE_OPTIMIZE_ASYNC_AWAITS, &Compiler::fgOptimizeAsyncAwaits);
+        DoPhase(this, PHASE_ASYNC_PUSH_AWAITS, &Compiler::fgAsyncPushAwaits);
     }
 
     // Promote struct locals based on primitive access patterns

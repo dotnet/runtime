@@ -2928,7 +2928,7 @@ class Compiler
     friend class Promotion;
     friend class ReplaceVisitor;
     friend class FlowGraphNaturalLoop;
-    friend class AsyncAwaitOptimizer;
+    friend class AsyncPushAwaits;
 
 #ifdef FEATURE_HW_INTRINSICS
     friend struct GenTreeHWIntrinsic;
@@ -6446,9 +6446,10 @@ public:
     void        AddContextArgsToAsyncCalls(BasicBlock* block);
     BasicBlock* CreateReturnBB(unsigned* mergedReturnLcl);
     PhaseStatus TransformAsync();
-    Statement*  fgInsertAsyncResultCheck(BasicBlock** block, Statement* stmt);
-    PhaseStatus fgOptimizeAsyncAwaits();
+    void        fgInsertAsyncResultChecks();
+    PhaseStatus fgAsyncPushAwaits();
     bool        fgIsAsyncAwaitOptCandidate(GenTreeCall* call);
+    bool        compHasAsyncAwaitCandidates = false;
     bool        compHasAsyncResultAvailable = false;
 
     // This field keep the R2R helper call that would be inserted to trigger the constructor
@@ -13379,19 +13380,6 @@ public:
                     }
                     break;
 #endif // defined(FEATURE_HW_INTRINSICS)
-
-                case GT_ASYNC_RESULT_AVAILABLE:
-                {
-                    for (GenTree** opUse : node->AsMultiOp()->UseEdges())
-                    {
-                        result = WalkTree(opUse, node);
-                        if (result == fgWalkResult::WALK_ABORT)
-                        {
-                            return result;
-                        }
-                    }
-                    break;
-                }
 
                 case GT_SELECT:
                 {

@@ -992,7 +992,6 @@ PhaseStatus Compiler::fgInline()
     BasicBlock*                                 block = fgFirstBB;
     SubstitutePlaceholdersAndDevirtualizeWalker walker(this);
     bool                                        madeChanges = false;
-    bool insertAsyncResultChecks = compIsAsync() && opts.OptimizationEnabled() && (JitConfig.JitOptimizeAwait() != 0);
 
     do
     {
@@ -1016,12 +1015,6 @@ PhaseStatus Compiler::fgInline()
             // replacement may have enabled optimizations by providing more
             // specific types for trees or variables.
             stmt = walker.WalkStatement(stmt);
-
-            if (insertAsyncResultChecks && ((stmt->GetRootNode()->gtFlags & GTF_CALL) != 0))
-            {
-                stmt      = fgInsertAsyncResultCheck(&block, stmt);
-                compCurBB = block;
-            }
 
             GenTree* expr = stmt->GetRootNode();
 

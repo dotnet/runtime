@@ -1480,10 +1480,13 @@ private:
             unsigned defSize = UINT_MAX;
             if (callUser->gtArgs.HasRetBuffer() && (val.Node() == callUser->gtArgs.GetRetBufferArg()->GetNode()))
             {
+                bool isAsyncResultHelper = callUser->IsHelperCall(JIT_HELP_ASYNC_RESULT_AVAILABLE);
+
                 // We will only attempt this optimization for locals that do not
                 // later turn into indirections.
                 bool isSuitableLocal =
-                    m_compiler->opts.compJitOptimizeStructHiddenBuffer && varTypeIsStruct(varDsc) &&
+                    (isAsyncResultHelper ||
+                     (m_compiler->opts.compJitOptimizeStructHiddenBuffer && varTypeIsStruct(varDsc))) &&
                     !m_compiler->lvaIsUnknownSizeLocal(lclNum) && !m_compiler->lvaIsImplicitByRefLocal(lclNum) &&
                     (!varDsc->lvIsStructField || !m_compiler->lvaIsImplicitByRefLocal(varDsc->lvParentLcl));
 #ifdef TARGET_X86
@@ -1497,10 +1500,15 @@ private:
                 {
                     // The return buffer may be wider than the local, e.g. if the address
                     // of a promoted field was reinterpreted as a pointer to a larger struct.
-                    unsigned retSize = m_compiler->typGetObjLayout(callUser->gtRetClsHnd)->GetSize();
+                    unsigned retSize = (callUser->gtRetClsHnd != NO_CLASS_HANDLE)
+                                           ? m_compiler->typGetObjLayout(callUser->gtRetClsHnd)->GetSize()
+                                           : genTypeSize(varDsc->TypeGet());
                     if (!m_compiler->IsWideAccess(lclNum, val.Offset(), ValueSize(retSize)))
                     {
-                        m_compiler->lvaSetHiddenBufferStructArg(lclNum);
+                        if (!isAsyncResultHelper)
+                        {
+                            m_compiler->lvaSetHiddenBufferStructArg(lclNum);
+                        }
                         callUser->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG_LCLOPT;
                         defSize = retSize;
                     }
@@ -1523,48 +1531,6 @@ private:
                 defFlags   = GTF_VAR_DEF;
                 m_stmtSideEffectsModified |= (callUser->gtFlags & GTF_ASG) == 0;
                 callUser->gtFlags |= GTF_ASG;
-
-                if (!m_compiler->IsEntireAccess(lclNum, val.Offset(), ValueSize(defSize)))
-                {
-                    defFlags |= GTF_VAR_USEASG;
-                }
-            }
-        }
-        else if ((user != nullptr) && user->OperIs(GT_ASYNC_RESULT_AVAILABLE) &&
-                 m_compiler->IsValidLclAddr(lclNum, val.Offset()))
-        {
-            GenTreeAsyncResultAvailable* asyncNode = user->AsAsyncResultAvailable();
-            unsigned                     defSize   = UINT_MAX;
-            if (asyncNode->HasRetAddr() && (val.Node() == asyncNode->GetRetAddr()))
-            {
-                bool isSuitableLocal =
-                    !m_compiler->lvaIsUnknownSizeLocal(lclNum) && !m_compiler->lvaIsImplicitByRefLocal(lclNum) &&
-                    (!varDsc->lvIsStructField || !m_compiler->lvaIsImplicitByRefLocal(varDsc->lvParentLcl));
-                if (isSuitableLocal)
-                {
-                    var_types retType = asyncNode->GetRetType();
-                    unsigned  retSize =
-                        varTypeIsStruct(retType) ? asyncNode->GetRetLayout()->GetSize() : genTypeSize(retType);
-                    if (!m_compiler->IsWideAccess(lclNum, val.Offset(), ValueSize(retSize)))
-                    {
-                        asyncNode->SetDefinesRetLocal(true);
-                        defSize = retSize;
-                    }
-                }
-            }
-            else if (asyncNode->HasContextArgs() && (val.Node() == asyncNode->GetAsyncResumedDef()))
-            {
-                asyncNode->SetDefinesResumedIndicator(true);
-                defSize = TARGET_POINTER_SIZE;
-            }
-
-            if (defSize != UINT_MAX)
-            {
-                INDEBUG(varDsc->SetDefinedViaAddress(true));
-                escapeAddr = false;
-                defFlags   = GTF_VAR_DEF;
-                m_stmtSideEffectsModified |= (asyncNode->gtFlags & GTF_ASG) == 0;
-                asyncNode->gtFlags |= GTF_ASG;
 
                 if (!m_compiler->IsEntireAccess(lclNum, val.Offset(), ValueSize(defSize)))
                 {

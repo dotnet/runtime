@@ -324,7 +324,6 @@ void GenTree::InitNodeSize()
     static_assert(sizeof(GenTreeRetExpr)      <= TREE_NODE_SZ_LARGE); // *** large node
     static_assert(sizeof(GenTreeILOffset)     <= TREE_NODE_SZ_SMALL);
     static_assert(sizeof(GenTreePhiArg)       <= TREE_NODE_SZ_SMALL);
-    static_assert(sizeof(GenTreeAsyncResultAvailable) <= TREE_NODE_SZ_SMALL);
     static_assert(sizeof(GenTreeAllocObj)     <= TREE_NODE_SZ_LARGE); // *** large node
     // TODO-Throughput: This should not need to be a large node. The object info should be
     // obtained from the child node.
@@ -3121,9 +3120,6 @@ AGAIN:
         case GT_CALL:
             return GenTreeCall::Equals(op1->AsCall(), op2->AsCall());
 
-        case GT_ASYNC_RESULT_AVAILABLE:
-            return false;
-
 #ifdef FEATURE_HW_INTRINSICS
         case GT_HWINTRINSIC:
             return GenTreeHWIntrinsic::Equals(op1->AsHWIntrinsic(), op2->AsHWIntrinsic());
@@ -3789,14 +3785,13 @@ AGAIN:
 
 #if defined(FEATURE_HW_INTRINSICS)
         case GT_HWINTRINSIC:
-#endif // FEATURE_HW_INTRINSICS
-        case GT_ASYNC_RESULT_AVAILABLE:
             // TODO-List: rewrite with a general visitor / iterator?
             for (GenTree* operand : tree->AsMultiOp()->Operands())
             {
                 hash = genTreeHashAdd(hash, gtHashValue(operand));
             }
             break;
+#endif // FEATURE_HW_INTRINSICS
 
         case GT_PHI:
             for (GenTreePhi::Use& use : tree->AsPhi()->Uses())
@@ -7882,9 +7877,8 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
 
 #if defined(FEATURE_HW_INTRINSICS)
         case GT_HWINTRINSIC:
-#endif // FEATURE_HW_INTRINSICS
-        case GT_ASYNC_RESULT_AVAILABLE:
             return gtSetMultiOpOrder(tree->AsMultiOp());
+#endif // FEATURE_HW_INTRINSICS
 
         case GT_ARR_ELEM:
         {
@@ -8490,8 +8484,6 @@ bool GenTree::TryGetUse(GenTree* operand, GenTree*** pUse)
         {
 #if defined(FEATURE_HW_INTRINSICS)
             case GT_HWINTRINSIC:
-#endif // FEATURE_HW_INTRINSICS
-            case GT_ASYNC_RESULT_AVAILABLE:
                 for (GenTree** opUse : AsMultiOp()->UseEdges())
                 {
                     if (*opUse == operand)
@@ -8501,6 +8493,7 @@ bool GenTree::TryGetUse(GenTree* operand, GenTree*** pUse)
                     }
                 }
                 return false;
+#endif // FEATURE_HW_INTRINSICS
 
             // Special nodes
             case GT_PHI:
@@ -8740,9 +8733,6 @@ bool GenTree::OperRequiresAsgFlag() const
             return AsCall()->IsOptimizingRetBufAsLocal() ||
                    (AsCall()->IsAsync() && AsCall()->GetAsyncInfo().DefinesResumedIndicator);
 
-        case GT_ASYNC_RESULT_AVAILABLE:
-            return AsAsyncResultAvailable()->DefinesRetLocal() || AsAsyncResultAvailable()->DefinesResumedIndicator();
-
 #ifdef FEATURE_HW_INTRINSICS
         case GT_HWINTRINSIC:
             return AsHWIntrinsic()->OperRequiresAsgFlag();
@@ -8767,7 +8757,6 @@ bool GenTree::OperRequiresCallFlag(Compiler* comp) const
         case GT_KEEPALIVE:
         case GT_LCLHEAP:
         case GT_ASYNC_CONTINUATION:
-        case GT_ASYNC_RESULT_AVAILABLE:
         case GT_RETURN_SUSPEND:
         case GT_PATCHPOINT:
         case GT_PATCHPOINT_FORCED:
@@ -9129,7 +9118,6 @@ bool GenTree::OperRequiresGlobRefFlag(Compiler* comp) const
         case GT_KEEPALIVE:
         case GT_LCLHEAP:
         case GT_ASYNC_CONTINUATION:
-        case GT_ASYNC_RESULT_AVAILABLE:
         case GT_RETURN_SUSPEND:
         case GT_PATCHPOINT:
         case GT_PATCHPOINT_FORCED:
@@ -9207,7 +9195,6 @@ bool GenTree::OperSupportsOrderingSideEffect() const
         case GT_UMOD:
         case GT_CATCH_ARG:
         case GT_ASYNC_CONTINUATION:
-        case GT_ASYNC_RESULT_AVAILABLE:
         case GT_RETURN_SUSPEND:
         case GT_PATCHPOINT:
         case GT_PATCHPOINT_FORCED:
@@ -11846,20 +11833,6 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
             copy = gtCloneExprCallHelper(tree->AsCall());
             break;
 
-        case GT_ASYNC_RESULT_AVAILABLE:
-        {
-            GenTreeAsyncResultAvailable* orig = tree->AsAsyncResultAvailable();
-            size_t                       cnt  = orig->GetOperandCount();
-            GenTree**                    ops  = getAllocator(CMK_Async).allocate<GenTree*>(cnt);
-            for (size_t i = 0; i < cnt; i++)
-            {
-                ops[i] = gtCloneExpr(orig->Op(i + 1));
-            }
-            AsyncResultAvailableInfo* infoCopy = new (this, CMK_Async) AsyncResultAvailableInfo(*orig->gtInfo);
-            copy = new (this, GT_ASYNC_RESULT_AVAILABLE) GenTreeAsyncResultAvailable(ops, cnt, infoCopy);
-            break;
-        }
-
 #ifdef FEATURE_HW_INTRINSICS
         case GT_HWINTRINSIC:
             copy = new (this, GT_HWINTRINSIC)
@@ -12474,10 +12447,9 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
 // Variadic nodes
 #ifdef FEATURE_HW_INTRINSICS
         case GT_HWINTRINSIC:
-#endif // FEATURE_HW_INTRINSICS
-        case GT_ASYNC_RESULT_AVAILABLE:
             SetEntryStateForMultiOp();
             return;
+#endif // FEATURE_HW_INTRINSICS
 
         // LEA, which may have no first operand
         case GT_LEA:
@@ -15292,62 +15264,6 @@ void Compiler::gtDispTree(GenTree*                    tree,
                 {
                     gtDispChild(call->gtControlExpr, indentStack,
                                 (call->gtControlExpr == lastChild) ? IIArcBottom : IIArc, "control expr", topOnly);
-                }
-            }
-        }
-        break;
-
-        case GT_ASYNC_RESULT_AVAILABLE:
-        {
-            GenTreeAsyncResultAvailable* node = tree->AsAsyncResultAvailable();
-            printf(" (%s)", eeGetMethodFullName(node->GetAwaitMethHnd()));
-            gtDispCommonEndLine(tree);
-
-            if (!topOnly)
-            {
-                size_t index = 0;
-                size_t count = node->GetOperandCount();
-                for (GenTree* operand : node->Operands())
-                {
-                    const char* label = nullptr;
-                    size_t      opNum = index + 1;
-                    if (opNum == 1)
-                    {
-                        label = "awaitable";
-                    }
-                    else if (node->HasConfigOption() && (opNum == 2))
-                    {
-                        label = "config opt";
-                    }
-                    else if (node->HasRetAddr() && (opNum == node->RetAddrIndex()))
-                    {
-                        label = "ret addr";
-                    }
-                    else if (node->HasContextArgs() && (opNum >= node->ContextArgsStartIndex()))
-                    {
-                        size_t ctxIdx = opNum - node->ContextArgsStartIndex();
-                        if (ctxIdx == 0)
-                        {
-                            label = "resumed def";
-                        }
-                        else
-                        {
-                            switch ((ctxIdx - 1) % 3)
-                            {
-                                case 0:
-                                    label = "resumed";
-                                    break;
-                                case 1:
-                                    label = "exec ctx";
-                                    break;
-                                case 2:
-                                    label = "sync ctx";
-                                    break;
-                            }
-                        }
-                    }
-
-                    gtDispChild(operand, indentStack, ++index < count ? IIArc : IIArcBottom, label, topOnly);
                 }
             }
         }
