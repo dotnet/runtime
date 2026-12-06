@@ -146,7 +146,8 @@ public class Test138591
         private static bool HasExpectedInner(TypeInitializationException exception)
         {
             return exception.InnerException is InvalidOperationException inner &&
-                inner.InnerException is ArgumentException;
+                inner.InnerException is ArgumentException &&
+                !string.IsNullOrEmpty(inner.StackTrace);
         }
     }
 }
