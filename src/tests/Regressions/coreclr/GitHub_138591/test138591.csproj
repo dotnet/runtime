@@ -7,5 +7,6 @@
   <ItemGroup>
     <Compile Include="test138591.cs" />
     <ProjectReference Include="helper.csproj" />
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>
