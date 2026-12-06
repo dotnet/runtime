@@ -18,16 +18,6 @@ class AsyncPushAwaits
         bool                  IsCovariantVoid = false;
     };
 
-    struct BreadcrumbSite
-    {
-        BasicBlock*  Block     = nullptr;
-        Statement*   Stmt      = nullptr;
-        GenTreeCall* AvailCall = nullptr;
-        GenTree**    NodeUse   = nullptr;
-        bool         IsJTrue   = false;
-        bool         Invert    = false;
-    };
-
     Compiler* m_compiler;
 
 public:
@@ -60,40 +50,57 @@ public:
 
     bool Run()
     {
-        jitstd::vector<BreadcrumbSite> sites(m_compiler->getAllocator(CMK_Async));
+        struct Visitor final : public GenTreeVisitor<Visitor>
+        {
+            AsyncPushAwaits* Owner;
+            BasicBlock*      Block   = nullptr;
+            Statement*       Stmt    = nullptr;
+            bool             Changed = false;
+
+            enum
+            {
+                DoPreOrder = true,
+            };
+
+            explicit Visitor(AsyncPushAwaits* owner)
+                : GenTreeVisitor(owner->m_compiler)
+                , Owner(owner)
+            {
+            }
+
+            Compiler::fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
+            {
+                if (IsAsyncResultAvailableCall(*use))
+                {
+                    bool removedStmt = false;
+                    Changed |= Owner->ProcessCheck(Block, Stmt, use, &removedStmt);
+                    if (removedStmt)
+                    {
+                        return Compiler::WALK_ABORT;
+                    }
+                    return Compiler::WALK_SKIP_SUBTREES;
+                }
+                return Compiler::WALK_CONTINUE;
+            }
+        };
+
+        Visitor visitor(this);
         for (BasicBlock* block : m_compiler->Blocks())
         {
-            for (Statement* stmt : block->Statements())
+            visitor.Block = block;
+            for (Statement* stmt = block->firstStmt(); stmt != nullptr;)
             {
-                if ((stmt->GetRootNode()->gtFlags & GTF_CALL) == 0)
+                Statement* nextStmt = stmt->GetNextStmt();
+                if ((stmt->GetRootNode()->gtFlags & GTF_CALL) != 0)
                 {
-                    continue;
+                    visitor.Stmt = stmt;
+                    visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
                 }
-
-                BreadcrumbSite site;
-                site.Block = block;
-                site.Stmt  = stmt;
-                if (IsJTrueOfAvailCall(block, stmt, &site.AvailCall, &site.Invert))
-                {
-                    site.IsJTrue = true;
-                    sites.push_back(site);
-                }
-                else if (GenTree** availUse = FindFirstAvailCallUse(stmt))
-                {
-                    site.AvailCall = (*availUse)->AsCall();
-                    site.NodeUse   = availUse;
-                    sites.push_back(site);
-                }
+                stmt = nextStmt;
             }
         }
 
-        bool anyChanged = false;
-        for (const BreadcrumbSite& site : sites)
-        {
-            anyChanged |= ProcessSite(site);
-        }
-
-        return anyChanged;
+        return visitor.Changed;
     }
 
 private:
@@ -144,68 +151,6 @@ private:
     {
         return (wka == WellKnownArg::AsyncResumedDef) || (wka == WellKnownArg::AsyncResumedUse) ||
                (wka == WellKnownArg::AsyncExecutionContext) || (wka == WellKnownArg::AsyncSynchronizationContext);
-    }
-
-    static bool IsJTrueOfAvailCall(BasicBlock* block, Statement* stmt, GenTreeCall** outAvail, bool* outInvert)
-    {
-        if (!block->KindIs(BBJ_COND) || (stmt != block->lastStmt()) || !stmt->GetRootNode()->OperIs(GT_JTRUE))
-        {
-            return false;
-        }
-
-        GenTree* cond = stmt->GetRootNode()->gtGetOp1();
-        if (!cond->OperIs(GT_NE, GT_EQ))
-        {
-            return false;
-        }
-
-        GenTree* op1 = cond->gtGetOp1();
-        GenTree* op2 = cond->gtGetOp2();
-        if (IsAsyncResultAvailableCall(op1) && op2->IsIntegralConst(0))
-        {
-            *outAvail  = op1->AsCall();
-            *outInvert = cond->OperIs(GT_EQ);
-            return true;
-        }
-        if (IsAsyncResultAvailableCall(op2) && op1->IsIntegralConst(0))
-        {
-            *outAvail  = op2->AsCall();
-            *outInvert = cond->OperIs(GT_EQ);
-            return true;
-        }
-        return false;
-    }
-
-    GenTree** FindFirstAvailCallUse(Statement* stmt)
-    {
-        struct Finder final : public GenTreeVisitor<Finder>
-        {
-            GenTree** FoundUse = nullptr;
-
-            enum
-            {
-                DoPreOrder = true,
-            };
-
-            explicit Finder(Compiler* c)
-                : GenTreeVisitor(c)
-            {
-            }
-
-            Compiler::fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
-            {
-                if (IsAsyncResultAvailableCall(*use))
-                {
-                    FoundUse = use;
-                    return Compiler::WALK_ABORT;
-                }
-                return Compiler::WALK_CONTINUE;
-            }
-        };
-
-        Finder finder(m_compiler);
-        finder.WalkTree(stmt->GetRootNodePointer(), nullptr);
-        return finder.FoundUse;
     }
 
     bool HasOtherLocalReferences(unsigned lclNum, Statement* first, Statement* second)
@@ -556,30 +501,6 @@ private:
         m_compiler->fgModified = true;
     }
 
-    bool FoldBreadcrumbToFalse(BasicBlock* block, Statement* stmt)
-    {
-        GenTreeCall* avail  = nullptr;
-        bool         invert = false;
-        if (IsJTrueOfAvailCall(block, stmt, &avail, &invert))
-        {
-            JITDUMP("Folding unoptimized JIT_HELP_ASYNC_RESULT_AVAILABLE [%06u] in " FMT_BB " to false\n",
-                    m_compiler->dspTreeID(avail), block->bbNum);
-            FoldCondBranchToTarget(block, stmt, /* takeTrue */ invert);
-            return true;
-        }
-
-        GenTree** availUse = FindFirstAvailCallUse(stmt);
-        if (availUse != nullptr)
-        {
-            *availUse = m_compiler->gtNewIconNode(0);
-            FinalizeStmt(stmt);
-            m_compiler->fgModified = true;
-            return true;
-        }
-
-        return false;
-    }
-
     void FinalizeStmt(Statement* stmt)
     {
         m_compiler->gtUpdateStmtSideEffects(stmt);
@@ -800,7 +721,8 @@ private:
         return true;
     }
 
-    bool CollectReachingDefs(const BreadcrumbSite&        site,
+    bool CollectReachingDefs(BasicBlock*                  checkBlock,
+                             Statement*                   checkStmt,
                              BasicBlock*                  trueTarget,
                              unsigned                     targetLcl,
                              var_types                    awaitRetType,
@@ -830,13 +752,13 @@ private:
 
         jitstd::vector<VisitedKey> visited(m_compiler->getAllocator(CMK_Async));
         ArrayStack<WorkItem>       worklist(m_compiler->getAllocator(CMK_Async));
-        worklist.Push({site.Block, GetPrevStmtInBlock(site.Block, site.Stmt), targetLcl});
+        worklist.Push({checkBlock, GetPrevStmtInBlock(checkBlock, checkStmt), targetLcl});
 
         while (!worklist.Empty())
         {
             WorkItem item = worklist.Pop();
-            if ((item.Block->bbTryIndex != site.Block->bbTryIndex) ||
-                (item.Block->bbHndIndex != site.Block->bbHndIndex))
+            if ((item.Block->bbTryIndex != checkBlock->bbTryIndex) ||
+                (item.Block->bbHndIndex != checkBlock->bbHndIndex))
             {
                 (*outFallbackCount)++;
                 continue;
@@ -913,7 +835,7 @@ private:
             for (FlowEdge* predEdge : item.Block->PredEdges())
             {
                 BasicBlock* pred = predEdge->getSourceBlock();
-                if (pred == site.Block)
+                if (pred == checkBlock)
                 {
                     return false;
                 }
@@ -934,7 +856,7 @@ private:
             }
         }
 
-        // For non-redirectable paths, verify visited predecessor blocks post-dominate into site.Block.
+        // For non-redirectable paths, verify visited predecessor blocks post-dominate into checkBlock.
         for (BasicBlock* b : visitedBlocks)
         {
             if (b->NumSucc() == 0)
@@ -943,7 +865,7 @@ private:
             }
             for (BasicBlock* succ : b->Succs())
             {
-                if ((succ != site.Block) && !Contains(visitedBlocks, succ))
+                if ((succ != checkBlock) && !Contains(visitedBlocks, succ))
                 {
                     return false;
                 }
@@ -1112,14 +1034,43 @@ private:
                 m_compiler->dspTreeID(call), m_compiler->eeGetMethodFullName(def.AsyncVariantHnd));
     }
 
-    bool ProcessSite(const BreadcrumbSite& site)
+    bool ProcessCheck(BasicBlock* block, Statement* stmt, GenTree** use, bool* outRemovedStmt)
     {
+        GenTreeCall* avail   = (*use)->AsCall();
+        bool         isJTrue = false;
+        bool         invert  = false;
+        if (block->KindIs(BBJ_COND) && (stmt == block->lastStmt()) && stmt->GetRootNode()->OperIs(GT_JTRUE))
+        {
+            GenTree* cond = stmt->GetRootNode()->gtGetOp1();
+            if (cond->OperIs(GT_NE, GT_EQ))
+            {
+                GenTree* op1 = cond->gtGetOp1();
+                GenTree* op2 = cond->gtGetOp2();
+                if (((op1 == avail) && op2->IsIntegralConst(0)) || ((op2 == avail) && op1->IsIntegralConst(0)))
+                {
+                    isJTrue = true;
+                    invert  = cond->OperIs(GT_EQ);
+                }
+            }
+        }
+
         auto bailOut = [&]() -> bool {
-            return FoldBreadcrumbToFalse(site.Block, site.Stmt);
+            if (isJTrue)
+            {
+                JITDUMP("Folding unoptimized JIT_HELP_ASYNC_RESULT_AVAILABLE [%06u] in " FMT_BB " to false\n",
+                        m_compiler->dspTreeID(avail), block->bbNum);
+                FoldCondBranchToTarget(block, stmt, /* takeTrue */ invert);
+                *outRemovedStmt = true;
+                return true;
+            }
+
+            *use = m_compiler->gtNewIconNode(0);
+            FinalizeStmt(stmt);
+            m_compiler->fgModified = true;
+            return true;
         };
 
-        GenTreeCall* avail     = site.AvailCall;
-        GenTree*     awaitable = avail->gtArgs.GetUserArgByIndex(0)->GetNode();
+        GenTree* awaitable = avail->gtArgs.GetUserArgByIndex(0)->GetNode();
         if (!awaitable->OperIs(GT_LCL_VAR))
         {
             return bailOut();
@@ -1139,8 +1090,7 @@ private:
             return bailOut();
         }
 
-        BasicBlock* trueTarget =
-            site.IsJTrue ? (site.Invert ? site.Block->GetFalseTarget() : site.Block->GetTrueTarget()) : nullptr;
+        BasicBlock* trueTarget = isJTrue ? (invert ? block->GetFalseTarget() : block->GetTrueTarget()) : nullptr;
         if (trueTarget == nullptr)
         {
             return bailOut();
@@ -1158,14 +1108,14 @@ private:
         jitstd::vector<BasicBlock*> visitedBlocks(m_compiler->getAllocator(CMK_Async));
         jitstd::vector<DefSite>     defSites(m_compiler->getAllocator(CMK_Async));
         unsigned                    numFallback = 0;
-        if (!CollectReachingDefs(site, trueTarget, targetLcl, retType, retLayout, copyStmts, visitedBlocks, defSites,
-                                 &numFallback))
+        if (!CollectReachingDefs(block, stmt, trueTarget, targetLcl, retType, retLayout, copyStmts, visitedBlocks,
+                                 defSites, &numFallback))
         {
             return bailOut();
         }
 
         bool canRedirectDirectly = true;
-        for (Statement* s = site.Block->firstStmt(); (s != nullptr) && (s != site.Stmt); s = s->GetNextStmt())
+        for (Statement* s = block->firstStmt(); (s != nullptr) && (s != stmt); s = s->GetNextStmt())
         {
             if (!IsNopTree(s->GetRootNode()) && !Contains(copyStmts, s))
             {
@@ -1178,12 +1128,12 @@ private:
             bool anyIndirectTarget = false;
             for (const DefSite& def : defSites)
             {
-                if ((def.Block == site.Block) || !def.Block->KindIs(BBJ_ALWAYS))
+                if ((def.Block == block) || !def.Block->KindIs(BBJ_ALWAYS))
                 {
                     canRedirectDirectly = false;
                     break;
                 }
-                if (!def.Block->TargetIs(site.Block))
+                if (!def.Block->TargetIs(block))
                 {
                     anyIndirectTarget = true;
                 }
@@ -1228,7 +1178,7 @@ private:
         }
 
         JITDUMP("Optimizing JIT_HELP_ASYNC_RESULT_AVAILABLE [%06u] in " FMT_BB " (%zu optimized, %u fallback%s)\n",
-                m_compiler->dspTreeID(avail), site.Block->bbNum, defSites.size(), numFallback,
+                m_compiler->dspTreeID(avail), block->bbNum, defSites.size(), numFallback,
                 canRedirectDirectly ? ", direct redirect" : "");
 
         unsigned resultLcl     = BAD_VAR_NUM;
@@ -1276,7 +1226,7 @@ private:
 
         if (canRedirectDirectly)
         {
-            FoldCondBranchToTarget(site.Block, site.Stmt, /* takeTrue */ site.Invert);
+            FoldCondBranchToTarget(block, stmt, /* takeTrue */ invert);
         }
         else
         {
@@ -1289,13 +1239,14 @@ private:
             if ((retAddr != nullptr) && !storeDirectly)
             {
                 GenTree*   store     = BuildRetAddrStore(retAddr, retType, retLayout, resultLcl);
-                Statement* storeStmt = m_compiler->gtNewStmt(store, site.Stmt->GetDebugInfo());
-                m_compiler->fgInsertStmtBefore(site.Block, site.Stmt, storeStmt);
+                Statement* storeStmt = m_compiler->gtNewStmt(store, stmt->GetDebugInfo());
+                m_compiler->fgInsertStmtBefore(block, stmt, storeStmt);
                 FinalizeStmt(storeStmt);
             }
-            FoldCondBranchToTarget(site.Block, site.Stmt, /* takeTrue */ !site.Invert);
+            FoldCondBranchToTarget(block, stmt, /* takeTrue */ !invert);
         }
 
+        *outRemovedStmt        = true;
         m_compiler->fgModified = true;
         return true;
     }
