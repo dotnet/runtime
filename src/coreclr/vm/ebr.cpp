@@ -248,16 +248,39 @@ EbrCollector::ThreadDetach()
 
     CrstHolder lock(&m_threadListLock);
 
-    // Physically prune detached nodes. New nodes are only ever CAS-pushed at
-    // the head, so unlinking interior nodes here is safe without interfering
-    // with concurrent inserts.
+    // New nodes are published by CAS-pushing at the head without taking
+    // m_threadListLock. Remove the head conditionally so a concurrent push
+    // cannot be overwritten. If the head changed, restart and unlink pData
+    // as an interior node; concurrent inserts do not modify interior links.
     EbrThreadData** pp = &m_pThreadListHead;
-    while (*pp != nullptr)
+    while (true)
     {
-        if ((*pp) == pData)
-            *pp = (*pp)->m_pNext;
-        else
-            pp = &(*pp)->m_pNext;
+        EbrThreadData* pCurrent = (pp == &m_pThreadListHead)
+            ? VolatileLoad(&m_pThreadListHead)
+            : *pp;
+        if (pCurrent == nullptr)
+            break;
+
+        if (pCurrent == pData)
+        {
+            EbrThreadData* pNext = pCurrent->m_pNext;
+            if (pp == &m_pThreadListHead)
+            {
+                if (InterlockedCompareExchangeT(&m_pThreadListHead, pNext, pCurrent) != pCurrent)
+                {
+                    pp = &m_pThreadListHead;
+                    continue;
+                }
+            }
+            else
+            {
+                *pp = pNext;
+            }
+
+            break;
+        }
+
+        pp = &pCurrent->m_pNext;
     }
 
     // Reset and then poison the thread's EBR data.
