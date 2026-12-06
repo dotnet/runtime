@@ -223,16 +223,9 @@ namespace System.Buffers
 
                 CandidateFound:
                     // We found potential matches, but they may be false-positives, so we must verify each one.
-                    foreach (int offsetInVector in result.EnumerateMatches())
+                    if (TryMatch(ref searchSpaceStart, searchSpaceLength, ref searchSpace, result, out int offset))
                     {
-                        ref char matchRef = ref Unsafe.Add(ref searchSpace, offsetInVector);
-
-                        ValidateReadPosition(ref searchSpaceStart, searchSpaceLength, ref matchRef, _valueState.Value.Length);
-
-                        if (CanSkipAnchorMatchVerification || TCaseSensitivity.Equals<TValueLength>(ref matchRef, in _valueState))
-                        {
-                            return (int)((nuint)Unsafe.ByteOffset(ref searchSpaceStart, ref matchRef) / sizeof(char));
-                        }
+                        return offset;
                     }
                     goto LoopFooter;
                 }
@@ -335,6 +328,21 @@ namespace System.Buffers
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private bool TryMatch(ref char searchSpaceStart, int searchSpaceLength, ref char searchSpace, Vector128<byte> result, out int offsetFromStart)
+        {
+            foreach (int offsetInVector in result.EnumerateMatches())
+            {
+                if (TryMatchAt(ref searchSpaceStart, searchSpaceLength, ref Unsafe.Add(ref searchSpace, offsetInVector), out offsetFromStart))
+                {
+                    return true;
+                }
+            }
+
+            offsetFromStart = 0;
+            return false;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool TryMatch(ref char searchSpaceStart, int searchSpaceLength, ref char searchSpace, uint mask, out int offsetFromStart)
         {
             // 'mask' encodes the input positions where at least 3 characters likely matched.
@@ -343,13 +351,8 @@ namespace System.Buffers
             {
                 int bitPos = BitOperations.TrailingZeroCount(mask);
 
-                ref char matchRef = ref Unsafe.Add(ref searchSpace, bitPos);
-
-                ValidateReadPosition(ref searchSpaceStart, searchSpaceLength, ref matchRef, _valueState.Value.Length);
-
-                if (CanSkipAnchorMatchVerification || TCaseSensitivity.Equals<TValueLength>(ref matchRef, in _valueState))
+                if (TryMatchAt(ref searchSpaceStart, searchSpaceLength, ref Unsafe.Add(ref searchSpace, bitPos), out offsetFromStart))
                 {
-                    offsetFromStart = (int)((nuint)Unsafe.ByteOffset(ref searchSpaceStart, ref matchRef) / sizeof(char));
                     return true;
                 }
 
@@ -370,19 +373,29 @@ namespace System.Buffers
             {
                 int bitPos = BitOperations.TrailingZeroCount(mask);
 
-                ref char matchRef = ref Unsafe.Add(ref searchSpace, bitPos);
-
-                ValidateReadPosition(ref searchSpaceStart, searchSpaceLength, ref matchRef, _valueState.Value.Length);
-
-                if (CanSkipAnchorMatchVerification || TCaseSensitivity.Equals<TValueLength>(ref matchRef, in _valueState))
+                if (TryMatchAt(ref searchSpaceStart, searchSpaceLength, ref Unsafe.Add(ref searchSpace, bitPos), out offsetFromStart))
                 {
-                    offsetFromStart = (int)((nuint)Unsafe.ByteOffset(ref searchSpaceStart, ref matchRef) / sizeof(char));
                     return true;
                 }
 
                 mask = BitOperations.ResetLowestSetBit(mask);
             }
             while (mask != 0);
+
+            offsetFromStart = 0;
+            return false;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private bool TryMatchAt(ref char searchSpaceStart, int searchSpaceLength, ref char matchRef, out int offsetFromStart)
+        {
+            ValidateReadPosition(ref searchSpaceStart, searchSpaceLength, ref matchRef, _valueState.Value.Length);
+
+            if (CanSkipAnchorMatchVerification || TCaseSensitivity.Equals<TValueLength>(ref matchRef, in _valueState))
+            {
+                offsetFromStart = (int)((nuint)Unsafe.ByteOffset(ref searchSpaceStart, ref matchRef) / sizeof(char));
+                return true;
+            }
 
             offsetFromStart = 0;
             return false;
