@@ -52,6 +52,7 @@ public:
     Entry_t *               m_pNext;
     DWORD                   m_dwRefCount;
     HRESULT                 m_hrResultCode;
+    bool                    m_fInitExceptionIsInnerException;
     LOADERHANDLE            m_hInitException;
     PTR_LoaderAllocator     m_pLoaderAllocator;
 
@@ -64,6 +65,7 @@ public:
         m_pNext(NULL),
         m_dwRefCount(1),
         m_hrResultCode(S_FALSE),
+        m_fInitExceptionIsInnerException(false),
         m_hInitException{},
         m_pLoaderAllocator(dac_cast<PTR_LoaderAllocator>(nullptr))
     {

@@ -3605,6 +3605,36 @@ BOOL MethodTable::RunClassInitEx(OBJECTREF *pThrowable)
     return fRet;
 }
 
+// Create a new TypeInitializationException for a subsequent access to a failed type.
+// The original exception from the .cctor is retained in the class-init entry.
+static OBJECTREF CreateTypeInitializationExceptionForRethrow(
+    MethodTable* pMT,
+    OBJECTREF pInnerException)
+{
+    struct
+    {
+        OBJECTREF pInnerException;
+        OBJECTREF pInitException;
+        OBJECTREF pThrowable;
+    } gc;
+    gc.pInnerException = pInnerException;
+    gc.pInitException = NULL;
+    gc.pThrowable = NULL;
+
+    GCPROTECT_BEGIN(gc);
+
+    DefineFullyQualifiedNameForClassWOnStack();
+    LPCWSTR wszName = GetFullyQualifiedNameForClassW(pMT);
+    CreateTypeInitializationExceptionObject(
+        wszName, &gc.pInnerException, &gc.pInitException, &gc.pThrowable);
+
+    _ASSERTE(gc.pThrowable != NULL);
+    OBJECTREF result = gc.pThrowable;
+    GCPROTECT_END();
+
+    return result;
+}
+
 //==========================================================================================
 void MethodTable::DoRunClassInitThrowing()
 {
@@ -3681,7 +3711,11 @@ void MethodTable::DoRunClassInitThrowing()
         // managed code to re-enter into this codepath, causing a locking order violation.
         pInitLock.Free();
 
-        if (CoreLibBinder::GetException(kTypeInitializationException) != gc.pInitException->GetMethodTable())
+        if (pEntry->m_fInitExceptionIsInnerException)
+        {
+            gc.pThrowable = CreateTypeInitializationExceptionForRethrow(this, gc.pInitException);
+        }
+        else if (CoreLibBinder::GetException(kTypeInitializationException) != gc.pInitException->GetMethodTable())
         {
             DefineFullyQualifiedNameForClassWOnStack();
             LPCWSTR wszName = GetFullyQualifiedNameForClassW(this);
@@ -3760,10 +3794,12 @@ void MethodTable::DoRunClassInitThrowing()
                         OBJECTREF pInnerException;
                         OBJECTREF pInitException;
                         OBJECTREF pThrowable;
+                        OBJECTREF pCachedException;
                     } gc;
                     gc.pInnerException = NULL;
                     gc.pInitException = NULL;
                     gc.pThrowable = NULL;
+                    gc.pCachedException = NULL;
                     GCPROTECT_BEGIN(gc);
 
                     if (!RunClassInitEx(&gc.pInnerException))
@@ -3799,16 +3835,41 @@ void MethodTable::DoRunClassInitThrowing()
 
                         pEntry->m_pLoaderAllocator = GetLoaderAllocator();
 
+                        // Cache the original exception rather than the TypeInitializationException wrapper.
+                        // Recreate the wrapper on every subsequent access, regardless of whether the previous
+                        // wrapper is still alive. The original exception's raw stack trace can also retain
+                        // collectible callers, so preserve it as a string before caching the exception.
+                        bool fCacheInnerException =
+                            gc.pInnerException != NULL &&
+                            gc.pInitException->GetMethodTable() == CoreLibBinder::GetException(kTypeInitializationException);
+                        gc.pCachedException = fCacheInnerException ? gc.pInnerException : gc.pInitException;
+
+                        if (fCacheInnerException && IsException(gc.pCachedException->GetMethodTable()))
+                        {
+                            EX_TRY {
+                                ExceptionPreserveStackTrace(gc.pCachedException);
+                            } EX_CATCH {
+                                // If preserving the stack trace as a string fails, avoid retaining its raw
+                                // stack trace object, which can hold collectible method descriptors alive.
+                                ((EXCEPTIONREF)(gc.pCachedException))->ClearStackTraceForThrow();
+                            } EX_END_CATCH
+                        }
+
                         // CreateHandle can throw due to OOM. We need to catch this so that we make sure to set the
                         // init error. Whatever exception was thrown will be rethrown below, so no worries.
+                        bool fInitExceptionHandleAllocated = false;
                         EX_TRY {
                             // Save the exception object, and return to caller as well.
-                            pEntry->m_hInitException = pEntry->m_pLoaderAllocator->AllocateHandle(gc.pInitException);
+                            pEntry->m_hInitException = pEntry->m_pLoaderAllocator->AllocateHandle(gc.pCachedException);
+                            fInitExceptionHandleAllocated = true;
                         } EX_CATCH {
                             // If we failed to create the handle (due to OOM), we'll just store the preallocated OOM
                             // handle here instead.
                             pEntry->m_hInitException = pEntry->m_pLoaderAllocator->AllocateHandle(CLRException::GetPreallocatedOutOfMemoryException());
                         } EX_END_CATCH
+
+                        if (fInitExceptionHandleAllocated)
+                            pEntry->m_fInitExceptionIsInnerException = fCacheInnerException;
 
                         pEntry->m_hrResultCode = E_FAIL;
                         SetClassInitError();
@@ -3843,11 +3904,28 @@ void MethodTable::DoRunClassInitThrowing()
                     //
                     // (The IsException() is probably more appropriate as an assert but as this isn't a heavily tested code path,
                     // I prefer to be defensive here.)
-                    if (IsException(pEntry->m_pLoaderAllocator->GetHandleValue(pEntry->m_hInitException)->GetMethodTable()))
+                    if (pEntry->m_fInitExceptionIsInnerException)
                     {
-                        ((EXCEPTIONREF)(pEntry->m_pLoaderAllocator->GetHandleValue(pEntry->m_hInitException)))->ClearStackTraceForThrow();
+                        OBJECTREF pInnerException =
+                            pEntry->m_pLoaderAllocator->GetHandleValue(pEntry->m_hInitException);
+                        pLock.Free();
+
+                        OBJECTREF pThrowable =
+                            CreateTypeInitializationExceptionForRethrow(this, pInnerException);
+                        if (IsException(pThrowable->GetMethodTable()))
+                        {
+                            ((EXCEPTIONREF)(pThrowable))->ClearStackTraceForThrow();
+                        }
+                        COMPlusThrow(pThrowable);
                     }
-                    COMPlusThrow(pEntry->m_pLoaderAllocator->GetHandleValue(pEntry->m_hInitException));
+                    else
+                    {
+                        if (IsException(pEntry->m_pLoaderAllocator->GetHandleValue(pEntry->m_hInitException)->GetMethodTable()))
+                        {
+                            ((EXCEPTIONREF)(pEntry->m_pLoaderAllocator->GetHandleValue(pEntry->m_hInitException)))->ClearStackTraceForThrow();
+                        }
+                        COMPlusThrow(pEntry->m_pLoaderAllocator->GetHandleValue(pEntry->m_hInitException));
+                    }
                 }
             }
         }
