@@ -12,6 +12,7 @@
 #ifndef LISTLOCK_H
 #define LISTLOCK_H
 
+#include "gchandleutilities.h"
 #include "vars.hpp"
 #include "threads.h"
 #include "crst.h"
@@ -53,6 +54,7 @@ public:
     DWORD                   m_dwRefCount;
     HRESULT                 m_hrResultCode;
     LOADERHANDLE            m_hInitException;
+    OBJECTHANDLE            m_hWeakInitException;
     PTR_LoaderAllocator     m_pLoaderAllocator;
 
     ListLockEntryBase(List_t *pList, ELEMENT data, const char *description = NULL)
@@ -65,6 +67,7 @@ public:
         m_dwRefCount(1),
         m_hrResultCode(S_FALSE),
         m_hInitException{},
+        m_hWeakInitException(NULL),
         m_pLoaderAllocator(dac_cast<PTR_LoaderAllocator>(nullptr))
     {
         WRAPPER_NO_CONTRACT;
@@ -167,8 +170,17 @@ public:
 
         if (InterlockedDecrement((LONG*)&m_dwRefCount) == 0)
         {
-            // Remove from list
+            // Remove from list before destroying the handle so no new users can acquire the entry.
             m_pList->Unlink(this);
+
+            OBJECTHANDLE weakInitException = m_hWeakInitException;
+            m_hWeakInitException = NULL;
+
+            // Handle destruction may take a lock. Do it after releasing the ListLock.
+            lock.Free();
+            if (weakInitException != NULL)
+                DestroyShortWeakHandle(weakInitException);
+
             delete this;
         }
     };
