@@ -290,7 +290,12 @@ namespace JSImportGenerator.Unit.Tests
                     [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>, JSType.Number>>] Action<Task<int>> a7,
                     [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Action<Task<DateTime>> a8,
                     [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number>>>] Task<Action<DateTime>> a9,
-                    [JSMarshalAs<JSType.Promise<JSType.Promise<JSType.Number>>>] Task<Task<int>> a10);
+                    [JSMarshalAs<JSType.Promise<JSType.Promise<JSType.Number>>>] Task<Task<int>> a10,
+                    [JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<byte>> a11,
+                    [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<ArraySegment<byte>> a12,
+                    [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<byte>> a13,
+                    [JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> a14,
+                    [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> a15);
             }
             """;
 

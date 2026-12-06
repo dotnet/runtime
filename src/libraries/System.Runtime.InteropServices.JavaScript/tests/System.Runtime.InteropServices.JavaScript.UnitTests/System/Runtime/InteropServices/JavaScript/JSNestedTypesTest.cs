@@ -346,10 +346,217 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         #endregion
+
+        #region Hand-bound: ArraySegment inside a Task or delegate
+
+        private static JSFunctionBinding? s_editSegmentOfTask;
+        private static JSFunctionBinding? s_getSegmentDoubler;
+        private static JSFunctionBinding? s_sumSegmentFromCallback;
+        private static JSFunctionBinding? s_sumSegmentFromAsyncCallback;
+
+        // JS awaits the segment, runs a compacting GC in C#, doubles the bytes in place and returns the same segment.
+        // C# sees the edit in its own array, so JS worked on the pinned memory, not a copy.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task HandBoundTaskOfArraySegment(bool pending)
+        {
+            byte[] array = [1, 2, 3, 4, 5, 6, 7, 8];
+            ArraySegment<byte> segment = new ArraySegment<byte>(array, 2, 4);
+
+            ArraySegment<byte> result;
+            if (pending)
+            {
+                var tcs = new TaskCompletionSource<ArraySegment<byte>>();
+                Task<ArraySegment<byte>> resultTask = InvokeEditSegmentOfTask(tcs.Task);
+                await Task.Yield();
+                tcs.SetResult(segment);
+                result = await resultTask;
+            }
+            else
+            {
+                result = await InvokeEditSegmentOfTask(Task.FromResult(segment));
+            }
+
+            Assert.Equal(new byte[] { 1, 2, 6, 8, 10, 12, 7, 8 }, array);
+            Assert.Same(array, result.Array);
+            Assert.Equal(2, result.Offset);
+            Assert.Equal(4, result.Count);
+        }
+
+        private static Task<ArraySegment<byte>> InvokeEditSegmentOfTask(Task<ArraySegment<byte>> value)
+        {
+            s_editSegmentOfTask ??= JSFunctionBinding.BindJSFunction("editSegmentOfTask", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte)), JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(value, static (ref JSMarshalerArgument argument, ArraySegment<byte> item) => argument.ToJS(item));
+            JSFunctionBinding.InvokeJS(s_editSegmentOfTask, arguments);
+            arguments[1].ToManaged(out Task<ArraySegment<byte>>? result, static (ref JSMarshalerArgument argument, out ArraySegment<byte> item) => argument.ToManaged(out item));
+            return result!;
+        }
+
+        // C# calls a JS function with a segment, and JS doubles the bytes in place
+        [Fact]
+        public void HandBoundActionOfArraySegmentFromJS()
+        {
+            s_getSegmentDoubler ??= JSFunctionBinding.BindJSFunction("getSegmentDoubler", "JavaScriptTestHelper",
+                [JSMarshalerType.Action(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            JSFunctionBinding.InvokeJS(s_getSegmentDoubler, arguments);
+            arguments[1].ToManaged(out Action<ArraySegment<byte>>? doubler, static (ref JSMarshalerArgument argument, ArraySegment<byte> item) => argument.ToJS(item));
+
+            byte[] array = [1, 2, 3, 4, 5];
+            doubler!(new ArraySegment<byte>(array, 1, 3));
+            Assert.Equal(new byte[] { 1, 4, 6, 8, 5 }, array);
+        }
+
+        // JS calls a C# Func that returns a segment
+        [Fact]
+        public void HandBoundFuncOfArraySegmentToJS()
+        {
+            s_sumSegmentFromCallback ??= JSFunctionBinding.BindJSFunction("sumSegmentFromCallback", "JavaScriptTestHelper",
+                [JSMarshalerType.Int32, JSMarshalerType.Function(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
+
+            Func<ArraySegment<byte>> producer = static () => new ArraySegment<byte>(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, 2, 4);
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(producer, static (ref JSMarshalerArgument argument, ArraySegment<byte> item) => argument.ToJS(item));
+            JSFunctionBinding.InvokeJS(s_sumSegmentFromCallback, arguments);
+            arguments[1].ToManaged(out int sum);
+            Assert.Equal(3 + 4 + 5 + 6, sum);
+        }
+
+        // Depth 3: JS calls a C# async callback whose Task completes later with a segment
+        [Fact]
+        public async Task HandBoundFuncOfTaskOfArraySegmentToJS()
+        {
+            s_sumSegmentFromAsyncCallback ??= JSFunctionBinding.BindJSFunction("sumSegmentFromAsyncCallback", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.Int32), JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte)))]);
+
+            var tcs = new TaskCompletionSource<ArraySegment<byte>>();
+            Func<Task<ArraySegment<byte>>> producer = () => tcs.Task;
+
+            Task<int> InvokeSum()
+            {
+                Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+                arguments[0].Initialize();
+                arguments[1].Initialize();
+                arguments[2].ToJS(producer, static (ref JSMarshalerArgument argument, Task<ArraySegment<byte>> task) =>
+                    argument.ToJS(task, static (ref JSMarshalerArgument taskArgument, ArraySegment<byte> item) => taskArgument.ToJS(item)));
+                JSFunctionBinding.InvokeJS(s_sumSegmentFromAsyncCallback, arguments);
+                arguments[1].ToManaged(out Task<int>? result, static (ref JSMarshalerArgument argument, out int item) => argument.ToManaged(out item));
+                return result!;
+            }
+
+            Task<int> sum = InvokeSum();
+            await Task.Yield();
+            tcs.SetResult(new ArraySegment<byte>(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, 2, 4));
+            Assert.Equal(3 + 4 + 5 + 6, await sum);
+        }
+
+        #endregion
+
+        #region Hand-bound: delegates with a Nullable argument or result
+
+        private static JSFunctionBinding? s_getNullableMapper;
+        private static JSFunctionBinding? s_callNullableMapper;
+        private static JSFunctionBinding? s_getNullableRecorder;
+        private static JSFunctionBinding? s_describeLastNullable;
+
+        // Maps null to 0 and 0 to null, so a converter that mixes up null and 0 fails in both directions
+        private static int? MapNullable(int? value) => value switch
+        {
+            null => 0,
+            0 => null,
+            _ => value + 1,
+        };
+
+        // C# calls a JS function: the argument goes C# to JS, the result JS to C#
+        [Theory]
+        [InlineData(null, 0)]
+        [InlineData(0, null)]
+        [InlineData(5, 6)]
+        public void HandBoundFuncOfNullableFromJS(int? value, int? expected)
+        {
+            s_getNullableMapper ??= JSFunctionBinding.BindJSFunction("getNullableMapper", "JavaScriptTestHelper",
+                [JSMarshalerType.Function(JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Nullable(JSMarshalerType.Int32))]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            JSFunctionBinding.InvokeJS(s_getNullableMapper, arguments);
+            arguments[1].ToManaged(out Func<int?, int?>? mapper,
+                static (ref JSMarshalerArgument argument, int? item) => argument.ToJS(item),
+                static (ref JSMarshalerArgument argument, out int? item) => argument.ToManaged(out item));
+
+            Assert.Equal(expected, mapper!(value));
+        }
+
+        // JS calls a C# Func: the argument goes JS to C#, the result C# to JS
+        [Fact]
+        public void HandBoundFuncOfNullableToJS()
+        {
+            s_callNullableMapper ??= JSFunctionBinding.BindJSFunction("callNullableMapper", "JavaScriptTestHelper",
+                [JSMarshalerType.String, JSMarshalerType.Function(JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Nullable(JSMarshalerType.Int32))]);
+
+            Func<int?, int?> mapper = MapNullable;
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(mapper,
+                static (ref JSMarshalerArgument argument, out int? item) => argument.ToManaged(out item),
+                static (ref JSMarshalerArgument argument, int? item) => argument.ToJS(item));
+            JSFunctionBinding.InvokeJS(s_callNullableMapper, arguments);
+            arguments[1].ToManaged(out string? result);
+            Assert.Equal("[0,null,6]", result);
+        }
+
+        // C# calls a JS Action, which records what it got; JS must see null, not undefined or 0
+        [Theory]
+        [InlineData(null, "null")]
+        [InlineData(0, "number:0")]
+        [InlineData(5, "number:5")]
+        public void HandBoundActionOfNullableFromJS(int? value, string expected)
+        {
+            s_getNullableRecorder ??= JSFunctionBinding.BindJSFunction("getNullableRecorder", "JavaScriptTestHelper",
+                [JSMarshalerType.Action(JSMarshalerType.Nullable(JSMarshalerType.Int32))]);
+            s_describeLastNullable ??= JSFunctionBinding.BindJSFunction("describeLastNullable", "JavaScriptTestHelper",
+                [JSMarshalerType.String]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            JSFunctionBinding.InvokeJS(s_getNullableRecorder, arguments);
+            arguments[1].ToManaged(out Action<int?>? recorder, static (ref JSMarshalerArgument argument, int? item) => argument.ToJS(item));
+
+            recorder!(value);
+
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            JSFunctionBinding.InvokeJS(s_describeLastNullable, arguments);
+            arguments[1].ToManaged(out string? description);
+            Assert.Equal(expected, description);
+        }
+
+        #endregion
     }
 
     public partial class JavaScriptTestHelper
     {
+        // a compacting GC, for tests that check pinned memory survives
+        [JSExport]
+        internal static void CollectGarbage()
+        {
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        }
+
         #region Nested types: Task of an array
 
         [JSImport("invoke1", "JavaScriptTestHelper")]

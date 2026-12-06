@@ -697,3 +697,53 @@ export function callWithCallback(outer) {
 export function taskOfAsyncCallback(value) {
     return Promise.resolve(async () => value);
 }
+
+// ArraySegment inside a Task or delegate
+
+// awaits the segment, runs a compacting GC in C#, doubles the bytes in place and returns the same segment
+export async function editSegmentOfTask(promise) {
+    const segment = await promise;
+    getTestHelperExport("CollectGarbage")();
+    const copy = segment.slice();
+    segment.set(copy.map(b => b * 2));
+    return segment;
+}
+
+export function getSegmentDoubler() {
+    return segment => {
+        const copy = segment.slice();
+        segment.set(copy.map(b => b * 2));
+    };
+}
+
+export function sumSegmentFromCallback(callback) {
+    const segment = callback();
+    return segment.slice().reduce((sum, b) => sum + b, 0);
+}
+
+export async function sumSegmentFromAsyncCallback(callback) {
+    const segment = await callback();
+    getTestHelperExport("CollectGarbage")();
+    return segment.slice().reduce((sum, b) => sum + b, 0);
+}
+
+// delegates with a Nullable argument or result
+
+// maps null to 0 and 0 to null, like MapNullable in C#
+export function getNullableMapper() {
+    return value => value === null ? 0 : value === 0 ? null : value + 1;
+}
+
+export function callNullableMapper(callback) {
+    return JSON.stringify([callback(null), callback(0), callback(5)]);
+}
+
+let lastNullable;
+
+export function getNullableRecorder() {
+    return value => { lastNullable = value; };
+}
+
+export function describeLastNullable() {
+    return lastNullable === null ? "null" : `${typeof lastNullable}:${lastNullable}`;
+}
