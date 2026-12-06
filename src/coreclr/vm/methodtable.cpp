@@ -3835,25 +3835,14 @@ void MethodTable::DoRunClassInitThrowing()
 
                         pEntry->m_pLoaderAllocator = GetLoaderAllocator();
 
-                        // Cache the original exception rather than the TypeInitializationException wrapper.
-                        // Recreate the wrapper on every subsequent access, regardless of whether the previous
-                        // wrapper is still alive. The original exception's raw stack trace can also retain
-                        // collectible callers, so preserve it as a string before caching the exception.
+                        // For a non-collectible type, cache the original exception rather than the
+                        // TypeInitializationException wrapper. The wrapper's stack trace can retain
+                        // collectible callers and prevent their AssemblyLoadContext from unloading.
                         bool fCacheInnerException =
+                            !pEntry->m_pLoaderAllocator->IsCollectible() &&
                             gc.pInnerException != NULL &&
                             gc.pInitException->GetMethodTable() == CoreLibBinder::GetException(kTypeInitializationException);
                         gc.pCachedException = fCacheInnerException ? gc.pInnerException : gc.pInitException;
-
-                        if (fCacheInnerException && IsException(gc.pCachedException->GetMethodTable()))
-                        {
-                            EX_TRY {
-                                ExceptionPreserveStackTrace(gc.pCachedException);
-                            } EX_CATCH {
-                                // If preserving the stack trace as a string fails, avoid retaining its raw
-                                // stack trace object, which can hold collectible method descriptors alive.
-                                ((EXCEPTIONREF)(gc.pCachedException))->ClearStackTraceForThrow();
-                            } EX_END_CATCH
-                        }
 
                         // CreateHandle can throw due to OOM. We need to catch this so that we make sure to set the
                         // init error. Whatever exception was thrown will be rethrown below, so no worries.
