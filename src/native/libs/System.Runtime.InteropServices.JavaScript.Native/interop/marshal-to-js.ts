@@ -8,10 +8,10 @@ import { dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetApi, dotnetAssert
 import type { BoundMarshalerToJs, JSHandle, JSFunctionSignature, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { GCHandleNull, JavaScriptMarshalerArgSize, MarshalerType } from "./types";
 import {
-    arrayElementSize, csToJsMarshalers, jsinteropDoc, getMarshalerToCsByType,
+    arrayElementSize, csToJsMarshalers, jsinteropDoc,
     getArg, getArgBool, getArgDate, getArgElementType, getArgF32, getArgF64, getArgGcHandle, getArgI16, getArgI32, getArgI52, getArgI64Big, getArgIntptr,
     getArgJsHandle, getArgLength, getArgType, getArgU16, getArgU8,
-    getMarshalerToJsByType, getSignatureArg1Type, getSignatureArg2Type, getSignatureArg3Type, getSignatureResType,
+    bindTypeToCs, bindTypeToJs, getMarshalerToJsByType, getSignatureArg1, getSignatureArg2, getSignatureArg3, getSignatureArg1Type, getSignatureRes, getSignatureResType,
     setArgType, setJsHandle,
     isReceiverShouldFree,
 } from "./marshal";
@@ -61,16 +61,13 @@ export function bindArgMarshalToJs(signature: JSFunctionSignature, sig: JSMarsha
         return undefined;
     }
 
-    let resMarshaler: MarshalerToJs | undefined = undefined;
-    let arg1Marshaler: MarshalerToCs | undefined = undefined;
-    let arg2Marshaler: MarshalerToCs | undefined = undefined;
-    let arg3Marshaler: MarshalerToCs | undefined = undefined;
-
-    arg1Marshaler = getMarshalerToCsByType(getSignatureArg1Type(signature, sig));
-    arg2Marshaler = getMarshalerToCsByType(getSignatureArg2Type(signature, sig));
-    arg3Marshaler = getMarshalerToCsByType(getSignatureArg3Type(signature, sig));
+    // the children are bound recursively; marshalerType may be a position-specific choice of the caller, such as TaskPreCreated
+    const isDelegate = marshalerType === MarshalerType.Action || marshalerType === MarshalerType.Function;
+    const resMarshaler = bindTypeToJs(signature, getSignatureRes(signature, sig));
+    const arg1Marshaler = isDelegate ? bindTypeToCs(signature, getSignatureArg1(signature, sig)) : undefined;
+    const arg2Marshaler = isDelegate ? bindTypeToCs(signature, getSignatureArg2(signature, sig)) : undefined;
+    const arg3Marshaler = isDelegate ? bindTypeToCs(signature, getSignatureArg3(signature, sig)) : undefined;
     const marshalerTypeRes = getSignatureResType(signature, sig);
-    resMarshaler = getMarshalerToJsByType(marshalerTypeRes);
     if (marshalerType === MarshalerType.Nullable) {
         // nullable has nested type information, it's stored in res slot of the signature. The marshaler is the same as for non-nullable primitive type.
         marshalerType = marshalerTypeRes;

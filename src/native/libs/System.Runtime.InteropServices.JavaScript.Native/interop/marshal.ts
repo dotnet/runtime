@@ -39,6 +39,55 @@ export function getMarshalerToJsByType(marshalerType: MarshalerType): MarshalerT
     return converter;
 }
 
+// Binds the C#->JS converter for a type entry, with its children already bound, so that nested types get their own element types and converters.
+// A Task result and a delegate result go the same way as their parent; delegate arguments go the other way.
+// Other Arg children are element types, which the array converters take as elementType only.
+// A leaf is today's by-type converter, without an extra closure.
+export function bindTypeToJs(signature: JSFunctionSignature, sig: JSMarshalerType): MarshalerToJs | undefined {
+    const type = getSignatureType(sig);
+    if (type === MarshalerType.Nullable) {
+        // the marshaler is the same as for the underlying primitive type
+        return bindTypeToJs(signature, getSignatureRes(signature, sig));
+    }
+    const converter = getMarshalerToJsByType(type);
+    if (!converter) {
+        return undefined;
+    }
+    const elementType = getSignatureArg1Type(signature, sig);
+    const resConverter = bindTypeToJs(signature, getSignatureRes(signature, sig));
+    const isDelegate = type === MarshalerType.Action || type === MarshalerType.Function;
+    const arg1Converter = isDelegate ? bindTypeToCs(signature, getSignatureArg1(signature, sig)) : undefined;
+    const arg2Converter = isDelegate ? bindTypeToCs(signature, getSignatureArg2(signature, sig)) : undefined;
+    const arg3Converter = isDelegate ? bindTypeToCs(signature, getSignatureArg3(signature, sig)) : undefined;
+    if (elementType === MarshalerType.None && !resConverter && !arg1Converter && !arg2Converter && !arg3Converter) {
+        return converter;
+    }
+    return (arg: JSMarshalerArgument) => converter(arg, elementType, resConverter, arg1Converter, arg2Converter, arg3Converter);
+}
+
+// The JS->C# mirror of bindTypeToJs.
+export function bindTypeToCs(signature: JSFunctionSignature, sig: JSMarshalerType): MarshalerToCs | undefined {
+    const type = getSignatureType(sig);
+    if (type === MarshalerType.Nullable) {
+        // the marshaler is the same as for the underlying primitive type
+        return bindTypeToCs(signature, getSignatureRes(signature, sig));
+    }
+    const converter = getMarshalerToCsByType(type);
+    if (!converter) {
+        return undefined;
+    }
+    const elementType = getSignatureArg1Type(signature, sig);
+    const resConverter = bindTypeToCs(signature, getSignatureRes(signature, sig));
+    const isDelegate = type === MarshalerType.Action || type === MarshalerType.Function;
+    const arg1Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg1(signature, sig)) : undefined;
+    const arg2Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg2(signature, sig)) : undefined;
+    const arg3Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg3(signature, sig)) : undefined;
+    if (elementType === MarshalerType.None && !resConverter && !arg1Converter && !arg2Converter && !arg3Converter) {
+        return converter;
+    }
+    return (arg: JSMarshalerArgument, value: any) => converter(arg, value, elementType, resConverter, arg1Converter, arg2Converter, arg3Converter);
+}
+
 export function allocStackFrame(size: number): JSMarshalerArguments {
     const bytes = JavaScriptMarshalerArgSize * size;
     const args = Module.stackAlloc(bytes) as any;

@@ -239,7 +239,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Action(JSMarshalerType arg1)
         {
-            CheckTask(arg1);
+            CheckDelegateArgument(arg1);
             return new JSMarshalerType(MarshalerType.Action, arg1: arg1);
         }
 
@@ -251,8 +251,8 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Action(JSMarshalerType arg1, JSMarshalerType arg2)
         {
-            CheckTask(arg1);
-            CheckTask(arg2);
+            CheckDelegateArgument(arg1);
+            CheckDelegateArgument(arg2);
             return new JSMarshalerType(MarshalerType.Action, arg1: arg1, arg2: arg2);
         }
 
@@ -265,9 +265,9 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Action(JSMarshalerType arg1, JSMarshalerType arg2, JSMarshalerType arg3)
         {
-            CheckTask(arg1);
-            CheckTask(arg2);
-            CheckTask(arg3);
+            CheckDelegateArgument(arg1);
+            CheckDelegateArgument(arg2);
+            CheckDelegateArgument(arg3);
             return new JSMarshalerType(MarshalerType.Action, arg1: arg1, arg2: arg2, arg3: arg3);
         }
 
@@ -278,7 +278,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Function(JSMarshalerType result)
         {
-            CheckTask(result);
+            CheckDelegateArgument(result);
             return new JSMarshalerType(MarshalerType.Function, result: result);
         }
 
@@ -290,8 +290,8 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Function(JSMarshalerType arg1, JSMarshalerType result)
         {
-            CheckTask(arg1);
-            CheckTask(result);
+            CheckDelegateArgument(arg1);
+            CheckDelegateArgument(result);
             return new JSMarshalerType(MarshalerType.Function, result: result, arg1: arg1);
         }
 
@@ -304,9 +304,9 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Function(JSMarshalerType arg1, JSMarshalerType arg2, JSMarshalerType result)
         {
-            CheckTask(arg1);
-            CheckTask(arg2);
-            CheckTask(result);
+            CheckDelegateArgument(arg1);
+            CheckDelegateArgument(arg2);
+            CheckDelegateArgument(result);
             return new JSMarshalerType(MarshalerType.Function, result: result, arg1: arg1, arg2: arg2);
         }
 
@@ -320,10 +320,10 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Function(JSMarshalerType arg1, JSMarshalerType arg2, JSMarshalerType arg3, JSMarshalerType result)
         {
-            CheckTask(arg1);
-            CheckTask(arg2);
-            CheckTask(arg3);
-            CheckTask(result);
+            CheckDelegateArgument(arg1);
+            CheckDelegateArgument(arg2);
+            CheckDelegateArgument(arg3);
+            CheckDelegateArgument(result);
             return new JSMarshalerType(MarshalerType.Function, result: result, arg1: arg1, arg2: arg2, arg3: arg3);
         }
 
@@ -371,17 +371,28 @@ namespace System.Runtime.InteropServices.JavaScript
             throw new ArgumentException(SR.Format(SR.UnsupportedElementType, underlying), nameof(underlyingType));
         }
 
+        // The checks are structural: the children were checked when they were created, and each check rejects only
+        // what can't work. Whether a converter exists in a given direction is checked when JS binds the signature.
+        // Which combinations users can write is decided by the generator.
+
         internal static void CheckTask(JSMarshalerType underlyingType)
         {
             MarshalerType underlying = underlyingType._type;
-            // TODO maybe allow Task<byte[]> and Task<int[]> which don't need element marshaler
-            if (underlying == MarshalerType.Array
-                || underlying == MarshalerType.ArraySegment
+            // JS flattens a promise of a promise, so Task<Task<T>> can't round-trip.
+            // A Span can't be a type argument.
+            if (underlying == MarshalerType.Task
                 || underlying == MarshalerType.Span
-                || underlying == MarshalerType.Task
-                || underlying == MarshalerType.Action
-                || underlying == MarshalerType.Function
                 )
+            {
+                throw new ArgumentException(SR.Format(SR.UnsupportedTaskResultType, underlying), nameof(underlyingType));
+            }
+        }
+
+        internal static void CheckDelegateArgument(JSMarshalerType underlyingType)
+        {
+            MarshalerType underlying = underlyingType._type;
+            // A Span can't be a type argument. A Task is allowed: an async callback.
+            if (underlying == MarshalerType.Span)
             {
                 throw new ArgumentException(SR.Format(SR.UnsupportedTaskResultType, underlying), nameof(underlyingType));
             }
