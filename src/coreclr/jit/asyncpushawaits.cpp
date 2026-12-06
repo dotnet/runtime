@@ -26,8 +26,9 @@ public:
     {
     }
 
-    void InsertChecks()
+    bool InsertChecks()
     {
+        bool changed = false;
         for (BasicBlock* block = m_compiler->fgFirstBB; block != nullptr; block = block->Next())
         {
             for (Statement* stmt = block->firstStmt(); stmt != nullptr;)
@@ -38,14 +39,16 @@ public:
                     BasicBlock* join = InsertCheck(block, stmt);
                     if (join != nullptr)
                     {
-                        block = join;
-                        stmt  = block->firstStmt();
+                        changed = true;
+                        block   = join;
+                        stmt    = block->firstStmt();
                         continue;
                     }
                 }
                 stmt = nextStmt;
             }
         }
+        return changed;
     }
 
     bool Run()
@@ -339,6 +342,13 @@ private:
 
         if (!task->OperIs(GT_LCL_VAR))
         {
+            bool canProducePushableCall = task->OperIs(GT_RET_EXPR) || (task->IsCall() && !task->AsCall()->IsAsync() &&
+                                                                        (task->AsCall()->gtCallType == CT_USER_FUNC));
+            if (!canProducePushableCall)
+            {
+                return nullptr;
+            }
+
             unsigned temp  = m_compiler->lvaGrabTemp(false DEBUGARG("Await operand"));
             GenTree* store = m_compiler->gtNewTempStore(temp, task);
             m_compiler->fgInsertStmtBefore(guard, stmt, m_compiler->gtNewStmt(store, debugInfo));
@@ -856,6 +866,11 @@ private:
             }
         }
 
+        if (defSites.empty())
+        {
+            return false;
+        }
+
         // For non-redirectable paths, verify visited predecessor blocks post-dominate into checkBlock.
         for (BasicBlock* b : visitedBlocks)
         {
@@ -872,7 +887,7 @@ private:
             }
         }
 
-        return !defSites.empty();
+        return true;
     }
 
     void RewriteCallDefToAsyncVariant(DefSite&                    def,
@@ -1269,10 +1284,10 @@ bool Compiler::fgIsAsyncAwaitOptCandidate(GenTreeCall* call)
            (ni == NI_System_Runtime_CompilerServices_AsyncHelpers_TransparentAwait);
 }
 
-void Compiler::fgInsertAsyncResultChecks()
+PhaseStatus Compiler::fgInsertAsyncResultChecks()
 {
     AsyncPushAwaits pusher(this);
-    pusher.InsertChecks();
+    return pusher.InsertChecks() ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }
 
 PhaseStatus Compiler::fgAsyncPushAwaits()

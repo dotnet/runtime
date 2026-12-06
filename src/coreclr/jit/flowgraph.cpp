@@ -590,15 +590,6 @@ PhaseStatus Compiler::fgImport()
         INDEBUG(fgPgoDeferredInconsistency = false);
     }
 
-    if (compHasAsyncAwaitCandidates && compIsAsync() && opts.OptimizationEnabled() && !opts.IsOSR() && !IsAot()
-#ifdef DEBUG
-        && (JitConfig.JitOptimizeAwait() != 0)
-#endif
-    )
-    {
-        fgInsertAsyncResultChecks();
-    }
-
     fgImportDone = true;
 
     return PhaseStatus::MODIFIED_EVERYTHING;

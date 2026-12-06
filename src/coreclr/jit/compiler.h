@@ -6446,7 +6446,7 @@ public:
     void        AddContextArgsToAsyncCalls(BasicBlock* block);
     BasicBlock* CreateReturnBB(unsigned* mergedReturnLcl);
     PhaseStatus TransformAsync();
-    void        fgInsertAsyncResultChecks();
+    PhaseStatus fgInsertAsyncResultChecks();
     PhaseStatus fgAsyncPushAwaits();
     bool        fgIsAsyncAwaitOptCandidate(GenTreeCall* call);
     bool        compHasAsyncAwaitCandidates = false;

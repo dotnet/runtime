@@ -4391,6 +4391,15 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     //
     DoPhase(this, PHASE_ASYNC_SAVE_CONTEXTS, &Compiler::SaveAsyncContexts);
 
+    if (compHasAsyncAwaitCandidates && compIsAsync() && opts.OptimizationEnabled() && !opts.IsOSR() && !IsAot()
+#ifdef DEBUG
+        && (JitConfig.JitOptimizeAwait() != 0)
+#endif
+    )
+    {
+        DoPhase(this, PHASE_ASYNC_INSERT_RESULT_CHECKS, &Compiler::fgInsertAsyncResultChecks);
+    }
+
     // If we're importing for inlining, we're done.
     if (compIsForInlining())
     {
