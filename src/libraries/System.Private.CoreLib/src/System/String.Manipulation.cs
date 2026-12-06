@@ -2339,24 +2339,19 @@ namespace System
 
                         if ((Vector128.Equals(packed, packedComparand1) | Vector128.Equals(packed, packedComparand2) | Vector128.Equals(packed, packedComparand3)) != Vector128<byte>.Zero)
                         {
-                            var cmp1 = Vector128.Equals(vector1, v1).AsByte() | Vector128.Equals(vector1, v2).AsByte() | Vector128.Equals(vector1, v3).AsByte();
-                            var cmp2 = Vector128.Equals(vector2, v1).AsByte() | Vector128.Equals(vector2, v2).AsByte() | Vector128.Equals(vector2, v3).AsByte();
+                            Vector128<ushort> cmp1 = Vector128.Equals(vector1, v1) | Vector128.Equals(vector1, v2) | Vector128.Equals(vector1, v3);
+                            Vector128<ushort> cmp2 = Vector128.Equals(vector2, v1) | Vector128.Equals(vector2, v2) | Vector128.Equals(vector2, v3);
 
-                            // Same logic as below, but for both vectors.
-                            uint mask1 = cmp1.ExtractMostSignificantBits() & 0x5555;
-                            uint mask2 = cmp2.ExtractMostSignificantBits() & 0x5555;
-                            bool shouldBreak = uint.PopCount(mask1) + uint.PopCount(mask2) > 1;
-                            while (mask1 != 0)
+                            Vector128.MatchEnumerator<ushort> matches1 = cmp1.FindMatches();
+                            Vector128.MatchEnumerator<ushort> matches2 = cmp2.FindMatches();
+                            bool shouldBreak = matches1.Count + matches2.Count > 1;
+                            foreach (int pos in matches1)
                             {
-                                uint bitPos = (uint)BitOperations.TrailingZeroCount(mask1) / sizeof(char);
-                                sepListBuilder.Append(baseIndex + (int)bitPos);
-                                mask1 = BitOperations.ResetLowestSetBit(mask1);
+                                sepListBuilder.Append(baseIndex + pos);
                             }
-                            while (mask2 != 0)
+                            foreach (int pos in matches2)
                             {
-                                uint bitPos = (uint)BitOperations.TrailingZeroCount(mask2) / sizeof(char);
-                                sepListBuilder.Append(baseIndex + (int)bitPos + Vector128<ushort>.Count);
-                                mask2 = BitOperations.ResetLowestSetBit(mask2);
+                                sepListBuilder.Append(baseIndex + pos + Vector128<ushort>.Count);
                             }
 
                             // Break out of the loop if we had > 1 match:
@@ -2376,18 +2371,14 @@ namespace System
                 while ((uint)remaining.Length >= (uint)Vector128<ushort>.Count)
                 {
                     Vector128<ushort> vector = Vector128.Create(remaining);
-                    Vector128<byte> cmp = Vector128.Equals(vector, v1).AsByte() | Vector128.Equals(vector, v2).AsByte() | Vector128.Equals(vector, v3).AsByte();
+                    Vector128<ushort> cmp = Vector128.Equals(vector, v1) | Vector128.Equals(vector, v2) | Vector128.Equals(vector, v3);
 
-                    if (cmp != Vector128<byte>.Zero)
+                    if (cmp != Vector128<ushort>.Zero)
                     {
-                        // Skip every other bit
-                        uint mask = cmp.ExtractMostSignificantBits() & 0x5555;
-                        do
+                        foreach (int pos in cmp.FindMatches())
                         {
-                            uint bitPos = (uint)BitOperations.TrailingZeroCount(mask) / sizeof(char);
-                            sepListBuilder.Append(baseIndex + (int)bitPos);
-                            mask = BitOperations.ResetLowestSetBit(mask);
-                        } while (mask != 0);
+                            sepListBuilder.Append(baseIndex + pos);
+                        }
                     }
 
                     baseIndex += Vector128<ushort>.Count;
@@ -2395,18 +2386,22 @@ namespace System
                 }
 
                 // Handle the last chunk in a vectorized way also.
-                // We do a whole vector's worth again, but just mask out the bits we've already handled.
+                // We do a whole vector's worth again, but skip elements we've already handled.
                 if (remaining.Length > 0)
                 {
                     Vector128<ushort> vector = Vector128.Create(sourceSpanUInt16.Slice(sourceSpanUInt16.Length - Vector128<ushort>.Count));
-                    Vector128<byte> cmp = Vector128.Equals(vector, v1).AsByte() | Vector128.Equals(vector, v2).AsByte() | Vector128.Equals(vector, v3).AsByte();
-                    int finalIndex = sourceSpanUInt16.Length - Vector128<ushort>.Count;
-                    uint mask = cmp.ExtractMostSignificantBits() & 0x5555 & ~((1u << (Vector128<byte>.Count - remaining.Length * sizeof(char))) - 1);
-                    while (mask != 0)
+                    Vector128<ushort> cmp = Vector128.Equals(vector, v1) | Vector128.Equals(vector, v2) | Vector128.Equals(vector, v3);
+                    if (cmp != Vector128<ushort>.Zero)
                     {
-                        uint bitPos = (uint)BitOperations.TrailingZeroCount(mask) / sizeof(char);
-                        sepListBuilder.Append(finalIndex + (int)bitPos);
-                        mask = BitOperations.ResetLowestSetBit(mask);
+                        int finalIndex = sourceSpanUInt16.Length - Vector128<ushort>.Count;
+                        int skipCount = Vector128<ushort>.Count - remaining.Length;
+                        foreach (int pos in cmp.FindMatches())
+                        {
+                            if (pos >= skipCount)
+                            {
+                                sepListBuilder.Append(finalIndex + pos);
+                            }
+                        }
                     }
                 }
                 return;

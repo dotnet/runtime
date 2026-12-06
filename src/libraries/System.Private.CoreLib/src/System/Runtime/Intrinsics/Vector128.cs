@@ -4368,6 +4368,140 @@ namespace System.Runtime.Intrinsics
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static MatchEnumerator<T> FindMatches<T>(this Vector128<T> vector) => new MatchEnumerator<T>(vector);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static ReverseMatchEnumerator<T> FindMatchesReverse<T>(this Vector128<T> vector) => new ReverseMatchEnumerator<T>(vector);
+
+        // Enumerates element indices of a per-element Zero/AllBitsSet comparison mask in ascending order.
+        internal unsafe ref struct MatchEnumerator<T>
+        {
+            private ulong _mask;
+            private int _current;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            internal MatchEnumerator(Vector128<T> vector)
+            {
+                Debug.Assert(sizeof(T) <= sizeof(ulong));
+
+                _mask = AdvSimd.IsSupported && BitConverter.IsLittleEndian
+                    ? AdvSimdExtractBitMask(vector)
+                    : vector.AsByte().ExtractMostSignificantBits();
+            }
+
+            public readonly int Current
+            {
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                get => _current;
+            }
+
+            public readonly int Count
+            {
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                get => AdvSimd.IsSupported && BitConverter.IsLittleEndian
+                    ? AdvSimdFixupBitCount<T>(BitOperations.PopCount(_mask))
+                    : BitOperations.PopCount((uint)_mask) >>> int.Log2(sizeof(T));
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly MatchEnumerator<T> GetEnumerator() => this;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public bool MoveNext()
+            {
+                ulong mask = _mask;
+                if (mask == 0)
+                {
+                    return false;
+                }
+
+                if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
+                {
+                    int bitPos = BitOperations.TrailingZeroCount(mask);
+                    _current = AdvSimdFixupBitCount<T>(bitPos);
+                    ulong elementMask = (1UL << (4 * sizeof(T))) - 1;
+                    _mask = mask & ~(elementMask << bitPos);
+                }
+                else
+                {
+                    uint mask32 = (uint)mask;
+                    int bitPos = BitOperations.TrailingZeroCount(mask32);
+                    _current = bitPos >>> int.Log2(sizeof(T));
+
+                    if (sizeof(T) == 1)
+                    {
+                        _mask = BitOperations.ResetLowestSetBit(mask32);
+                    }
+                    else if (sizeof(T) == 2)
+                    {
+                        _mask = BitOperations.ResetLowestSetBit(BitOperations.ResetLowestSetBit(mask32));
+                    }
+                    else
+                    {
+                        uint elementMask = (1u << sizeof(T)) - 1;
+                        _mask = mask32 & ~(elementMask << bitPos);
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        // Enumerates element indices of a per-element Zero/AllBitsSet comparison mask in descending order.
+        internal unsafe ref struct ReverseMatchEnumerator<T>
+        {
+            private ulong _mask;
+            private int _current;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            internal ReverseMatchEnumerator(Vector128<T> vector)
+            {
+                Debug.Assert(sizeof(T) <= sizeof(ulong));
+
+                _mask = AdvSimd.IsSupported && BitConverter.IsLittleEndian
+                    ? AdvSimdExtractBitMask(vector)
+                    : vector.AsByte().ExtractMostSignificantBits();
+            }
+
+            public readonly int Current
+            {
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                get => _current;
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly ReverseMatchEnumerator<T> GetEnumerator() => this;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public bool MoveNext()
+            {
+                ulong mask = _mask;
+                if (mask == 0)
+                {
+                    return false;
+                }
+
+                if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
+                {
+                    int lz = BitOperations.LeadingZeroCount(mask);
+                    _current = (Vector128<T>.Count - 1) - AdvSimdFixupBitCount<T>(lz);
+                    ulong highElementMask = ((1UL << (4 * sizeof(T))) - 1) << (64 - (4 * sizeof(T)));
+                    _mask = mask & ~(highElementMask >>> lz);
+                }
+                else
+                {
+                    uint mask32 = (uint)mask;
+                    int lz = BitOperations.LeadingZeroCount(mask32);
+                    _current = ((32 - sizeof(T)) - lz) >>> int.Log2(sizeof(T));
+                    uint highElementMask = ((1u << sizeof(T)) - 1) << (32 - sizeof(T));
+                    _mask = mask32 & ~(highElementMask >>> lz);
+                }
+
+                return true;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static T GetElementUnsafe<T>(in this Vector128<T> vector, int index)
         {
             Debug.Assert((index >= 0) && (index < Vector128<T>.Count));

@@ -223,9 +223,16 @@ namespace System.Buffers
 
                 CandidateFound:
                     // We found potential matches, but they may be false-positives, so we must verify each one.
-                    if (TryMatch(ref searchSpaceStart, searchSpaceLength, ref searchSpace, result.ExtractMostSignificantBits(), out int offset))
+                    foreach (int offsetInVector in result.FindMatches())
                     {
-                        return offset;
+                        ref char matchRef = ref Unsafe.Add(ref searchSpace, offsetInVector);
+
+                        ValidateReadPosition(ref searchSpaceStart, searchSpaceLength, ref matchRef, _valueState.Value.Length);
+
+                        if (CanSkipAnchorMatchVerification || TCaseSensitivity.Equals<TValueLength>(ref matchRef, in _valueState))
+                        {
+                            return (int)((nuint)Unsafe.ByteOffset(ref searchSpaceStart, ref matchRef) / sizeof(char));
+                        }
                     }
                     goto LoopFooter;
                 }

@@ -208,7 +208,7 @@ namespace System
 
                     Vector128<byte> cmpCh2 = Vector128.Equals(ch2, Vector128.LoadUnsafe(ref searchSpace, (nuint)(offset + ch1ch2Distance)));
                     Vector128<byte> cmpCh1 = Vector128.Equals(ch1, Vector128.LoadUnsafe(ref searchSpace, (nuint)offset));
-                    Vector128<byte> cmpAnd = (cmpCh1 & cmpCh2).AsByte();
+                    Vector128<byte> cmpAnd = cmpCh1 & cmpCh2;
 
                     // Early out: cmpAnd is all zeros
                     if (cmpAnd != Vector128<byte>.Zero)
@@ -229,20 +229,16 @@ namespace System
                     continue;
 
                 CANDIDATE_FOUND:
-                    uint mask = cmpAnd.ExtractMostSignificantBits();
-                    do
+                    foreach (int bytePos in cmpAnd.FindMatches())
                     {
-                        int bitPos = BitOperations.TrailingZeroCount(mask);
                         if (valueLength == 2 || // we already matched two bytes
                             SequenceEqual(
-                                ref Unsafe.Add(ref searchSpace, offset + bitPos),
+                                ref Unsafe.Add(ref searchSpace, offset + bytePos),
                                 ref value, (nuint)(uint)valueLength)) // The (nuint)-cast is necessary to pick the correct overload
                         {
-                            return (int)(offset + bitPos);
+                            return (int)(offset + bytePos);
                         }
-                        // Clear the lowest set bit
-                        mask = BitOperations.ResetLowestSetBit(mask);
-                    } while (mask != 0);
+                    }
                     goto LOOP_FOOTER;
 
                 } while (true);
@@ -408,27 +404,21 @@ namespace System
                 {
                     Vector128<byte> cmpCh1 = Vector128.Equals(ch1, Vector128.LoadUnsafe(ref searchSpace, (nuint)offset));
                     Vector128<byte> cmpCh2 = Vector128.Equals(ch2, Vector128.LoadUnsafe(ref searchSpace, (nuint)(offset + ch1ch2Distance)));
-                    Vector128<byte> cmpAnd = (cmpCh1 & cmpCh2).AsByte();
+                    Vector128<byte> cmpAnd = cmpCh1 & cmpCh2;
 
                     // Early out: cmpAnd is all zeros
-                    // it's especially important for ARM where ExtractMostSignificantBits is not cheap
                     if (cmpAnd != Vector128<byte>.Zero)
                     {
-                        uint mask = cmpAnd.ExtractMostSignificantBits();
-                        do
+                        foreach (int bytePos in cmpAnd.FindMatchesReverse())
                         {
-                            // unlike IndexOf, here we use LZCNT to process matches starting from the end
-                            int highestSetBitIndex = 31 - BitOperations.LeadingZeroCount(mask);
                             if (valueLength == 2 || // we already matched two bytes
                                 SequenceEqual(
-                                    ref Unsafe.Add(ref searchSpace, offset + highestSetBitIndex),
+                                    ref Unsafe.Add(ref searchSpace, offset + bytePos),
                                     ref value, (nuint)(uint)valueLength)) // The (nuint)-cast is necessary to pick the correct overload
                             {
-                                return highestSetBitIndex + offset;
+                                return bytePos + offset;
                             }
-                            // Clear the highest set bit.
-                            mask = BitOperations.FlipBit(mask, highestSetBitIndex);
-                        } while (mask != 0);
+                        }
                     }
 
                     offset -= Vector128<byte>.Count;

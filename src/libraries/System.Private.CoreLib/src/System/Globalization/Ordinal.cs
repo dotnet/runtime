@@ -537,8 +537,8 @@ namespace System.Globalization
                     // was no match.  If it wasn't, we have to do more work to check for a match.
                     Vector128<ushort> cmpCh2 = Vector128.Equals(ch2, Vector128.BitwiseOr(Vector128.LoadUnsafe(ref searchSpace, (nuint)(offset + ch1ch2Distance)), Vector128.Create((ushort)0x20)));
                     Vector128<ushort> cmpCh1 = Vector128.Equals(ch1, Vector128.BitwiseOr(Vector128.LoadUnsafe(ref searchSpace, (nuint)offset), Vector128.Create((ushort)0x20)));
-                    Vector128<byte> cmpAnd = (cmpCh1 & cmpCh2).AsByte();
-                    if (cmpAnd != Vector128<byte>.Zero)
+                    Vector128<ushort> cmpAnd = cmpCh1 & cmpCh2;
+                    if (cmpAnd != Vector128<ushort>.Zero)
                     {
                         goto CandidateFound;
                     }
@@ -563,25 +563,18 @@ namespace System.Globalization
                     continue;
 
                 CandidateFound:
-                    // Possible matches at the current location. Extract the bits for each element.
-                    // For each set bits, we'll check if it's a match at that location.
-                    uint mask = cmpAnd.ExtractMostSignificantBits();
-                    do
+                    // Possible matches at the current location. Verify each candidate.
+                    foreach (int charPos in cmpAnd.FindMatches())
                     {
                         // Do a full IgnoreCase equality comparison. SpanHelpers.IndexOf skips comparing the two characters in some cases,
                         // but we don't actually know that the two characters are equal, since we compared with | 0x20. So we just compare
                         // the full string always.
-                        nint charPos = (nint)(uint.TrailingZeroCount(mask) / sizeof(ushort));
                         if (EqualsIgnoreCase(ref Unsafe.Add(ref searchSpace, offset + charPos), ref valueRef, value.Length))
                         {
                             // Match! Return the index.
                             return (int)(offset + charPos);
                         }
-
-                        // Clear the two lowest set bits in the mask. If there are no more set bits, we're done.
-                        // If any remain, we loop around to do the next comparison.
-                        mask = BitOperations.ResetLowestSetBit(BitOperations.ResetLowestSetBit(mask));
-                    } while (mask != 0);
+                    }
                     goto LoopFooter;
 
                 } while (true);

@@ -197,9 +197,9 @@ namespace System.Buffers
                     ValidateReadPosition(ref searchSpaceStart, searchSpaceLength, ref searchSpace, Vector128<ushort>.Count + (int)(_ch3ByteOffset / sizeof(char)));
 
                     // Find which starting positions likely contain a match (likely match all 3 anchor characters).
-                    Vector128<byte> result = GetComparisonResult(ref searchSpace, ch2ByteOffset, ch3ByteOffset, ch1, ch2, ch3);
+                    Vector128<ushort> result = GetComparisonResult(ref searchSpace, ch2ByteOffset, ch3ByteOffset, ch1, ch2, ch3);
 
-                    if (result != Vector128<byte>.Zero)
+                    if (result != Vector128<ushort>.Zero)
                     {
                         goto CandidateFound;
                     }
@@ -222,9 +222,16 @@ namespace System.Buffers
 
                 CandidateFound:
                     // We found potential matches, but they may be false-positives, so we must verify each one.
-                    if (TryMatch(ref searchSpaceStart, searchSpaceLength, ref searchSpace, result.ExtractMostSignificantBits(), out int offset))
+                    foreach (int offsetInVector in result.FindMatches())
                     {
-                        return offset;
+                        ref char matchRef = ref Unsafe.Add(ref searchSpace, offsetInVector);
+
+                        ValidateReadPosition(ref searchSpaceStart, searchSpaceLength, ref matchRef, _valueState.Value.Length);
+
+                        if (CanSkipAnchorMatchVerification || TCaseSensitivity.Equals<TValueLength>(ref matchRef, in _valueState))
+                        {
+                            return (int)((nuint)Unsafe.ByteOffset(ref searchSpaceStart, ref matchRef) / sizeof(char));
+                        }
                     }
                     goto LoopFooter;
                 }
@@ -249,7 +256,7 @@ namespace System.Buffers
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static Vector128<byte> GetComparisonResult(ref char searchSpace, nuint ch2ByteOffset, nuint ch3ByteOffset, Vector128<ushort> ch1, Vector128<ushort> ch2, Vector128<ushort> ch3)
+        private static Vector128<ushort> GetComparisonResult(ref char searchSpace, nuint ch2ByteOffset, nuint ch3ByteOffset, Vector128<ushort> ch1, Vector128<ushort> ch2, Vector128<ushort> ch3)
         {
             // Load 3 vectors from the input.
             // One from the current search space, the other two at an offset based on the distance of those characters from the first one.
@@ -259,7 +266,7 @@ namespace System.Buffers
                 Vector128<ushort> cmpCh2 = Vector128.Equals(ch2, Vector128.LoadUnsafe(ref Unsafe.As<char, byte>(ref searchSpace), ch2ByteOffset).AsUInt16());
                 Vector128<ushort> cmpCh3 = Vector128.Equals(ch3, Vector128.LoadUnsafe(ref Unsafe.As<char, byte>(ref searchSpace), ch3ByteOffset).AsUInt16());
                 // AND all 3 together to get a mask of possible match positions that match in at least 3 places.
-                return (cmpCh1 & cmpCh2 & cmpCh3).AsByte();
+                return cmpCh1 & cmpCh2 & cmpCh3;
             }
             else
             {
@@ -272,7 +279,7 @@ namespace System.Buffers
                 Vector128<ushort> cmpCh2 = Vector128.Equals(ch2, Vector128.LoadUnsafe(ref Unsafe.As<char, byte>(ref searchSpace), ch2ByteOffset).AsUInt16() & caseConversion);
                 Vector128<ushort> cmpCh3 = Vector128.Equals(ch3, Vector128.LoadUnsafe(ref Unsafe.As<char, byte>(ref searchSpace), ch3ByteOffset).AsUInt16() & caseConversion);
                 // AND all 3 together to get a mask of possible match positions that likely match in at least 3 places.
-                return (cmpCh1 & cmpCh2 & cmpCh3).AsByte();
+                return cmpCh1 & cmpCh2 & cmpCh3;
             }
         }
 

@@ -577,9 +577,12 @@ namespace System.Buffers
 
                 if (result != Vector128<byte>.Zero)
                 {
-                    if (TryFindMatch<TUseFastContains>(ref cur, result.ExtractMostSignificantBits(), ref state, out int index))
+                    foreach (int index in result.FindMatches())
                     {
-                        return MatchOffset(ref searchSpace, ref cur) + index;
+                        if (state.ConfirmProbabilisticMatch<TUseFastContains>(Unsafe.Add(ref cur, index)))
+                        {
+                            return MatchOffset(ref searchSpace, ref cur) + index;
+                        }
                     }
                 }
 
@@ -761,9 +764,12 @@ namespace System.Buffers
 
                 if (result != Vector128<byte>.Zero)
                 {
-                    if (TryFindLastMatch<TUseFastContains>(ref cur, result.ExtractMostSignificantBits(), ref state, out int index))
+                    foreach (int index in result.FindMatchesReverse())
                     {
-                        return MatchOffset(ref searchSpace, ref cur) + index;
+                        if (state.ConfirmProbabilisticMatch<TUseFastContains>(Unsafe.Add(ref cur, index)))
+                        {
+                            return MatchOffset(ref searchSpace, ref cur) + index;
+                        }
                     }
                 }
 
