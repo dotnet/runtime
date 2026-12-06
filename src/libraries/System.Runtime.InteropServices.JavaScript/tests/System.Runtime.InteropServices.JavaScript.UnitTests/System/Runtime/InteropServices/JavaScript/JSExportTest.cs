@@ -518,6 +518,16 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("resolved", result);
         }
 
+        // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error
+        [Theory]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnCompletedTaskFaultedWithJSException))]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnAsyncTaskThrowingJSExceptionSynchronously))]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnPendingTaskFaultedWithJSException))]
+        public async Task JSExportTaskFaultedWithJSExceptionRejectsWithOriginalError(string exportName)
+        {
+            Assert.Equal("same", await JavaScriptTestHelper.InvokeExportDescribeRejection(exportName));
+        }
+
         #region Assertion Errors
         [Fact]
         public async Task JsExportTaskOfShortOutOfRange_ThrowsAssertionInTaskContinuation()
