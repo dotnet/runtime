@@ -1,6 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Reflection;
@@ -109,7 +110,19 @@ namespace System.Runtime.InteropServices.JavaScript
         public static unsafe JSFunctionBinding GetMethodSignature(ReadOnlySpan<JSMarshalerType> types, string? functionName, string? moduleName)
         {
             int argsCount = types.Length - 1;
-            int size = checked(JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize + ((argsCount + 2) * sizeof(JSFunctionBinding.JSBindingType)));
+
+            // one type reference per argument slot: 0 the exception, 1 the result, 2 and up the arguments
+            var typeTable = new List<JSFunctionBinding.JSTypeEntry> { default }; // entry 0 is None, meaning no child
+            ushort[] typeRefs = new ushort[argsCount + 2];
+            typeRefs[0] = InternType(JSMarshalerType.Exception, typeTable);
+            for (int i = 0; i < types.Length; i++)
+            {
+                typeRefs[i + 1] = InternType(types[i], typeTable);
+            }
+
+            int typeRefsSize = (typeRefs.Length * sizeof(ushort) + 3) & ~3;
+            int typeTableOffset = checked(JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize + typeRefsSize);
+            int size = checked(typeTableOffset + (typeTable.Count * sizeof(JSFunctionBinding.JSTypeEntry)));
 
             int functionNameBytes = 0;
             int functionNameOffset = 0;
@@ -134,13 +147,27 @@ namespace System.Runtime.InteropServices.JavaScript
             var signature = new JSFunctionBinding
             {
                 Header = (JSFunctionBinding.JSBindingHeader*)buffer,
-                Sigs = (JSFunctionBinding.JSBindingType*)(buffer + JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize + (2 * sizeof(JSFunctionBinding.JSBindingType))),
             };
 
-            signature.Version = 2;
+            signature.Version = 3;
             signature.ArgumentCount = argsCount;
-            signature.Exception = JSMarshalerType.Exception._signatureType;
-            signature.Result = types[0]._signatureType;
+            signature.Header[0].TypeTableOffset = checked((ushort)typeTableOffset);
+            signature.Header[0].TypeCount = checked((ushort)typeTable.Count);
+
+            ushort* refs = (ushort*)(buffer + JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize);
+            for (int i = 0; i < typeRefs.Length; i++)
+            {
+                refs[i] = typeRefs[i];
+            }
+            if ((typeRefs.Length & 1) != 0)
+            {
+                refs[typeRefs.Length] = 0; // padding
+            }
+            JSFunctionBinding.JSTypeEntry* entries = (JSFunctionBinding.JSTypeEntry*)(buffer + typeTableOffset);
+            for (int i = 0; i < typeTable.Count; i++)
+            {
+                entries[i] = typeTable[i];
+            }
 #if FEATURE_WASM_MANAGED_THREADS
             signature.ImportHandle = (int)Interlocked.Increment(ref JSFunctionBinding.nextImportHandle);
 #else
@@ -150,12 +177,8 @@ namespace System.Runtime.InteropServices.JavaScript
 #if DEBUG
             signature.FunctionName = functionName;
 #endif
-            for (int i = 0; i < argsCount; i++)
-            {
-                var type = signature.Sigs[i] = types[i + 1]._signatureType;
-            }
-            signature.IsAsync = types[0]._signatureType.Type == MarshalerType.Task;
-            signature.IsDiscardNoWait = types[0]._signatureType.Type == MarshalerType.DiscardNoWait;
+            signature.IsAsync = types[0]._type == MarshalerType.Task;
+            signature.IsDiscardNoWait = types[0]._type == MarshalerType.DiscardNoWait;
 
             signature.Header[0].ImportHandle = signature.ImportHandle;
             signature.Header[0].FunctionNameLength = functionNameBytes;
@@ -181,11 +204,34 @@ namespace System.Runtime.InteropServices.JavaScript
             return signature;
         }
 
+        // Adds the type tree to the table bottom-up and returns its reference.
+        // Children are added before their parent, so references only point backwards and the table has no cycles.
+        // Structurally equal subtrees share one entry. The table holds a handful of entries, so a linear scan is enough.
+        private static ushort InternType(JSMarshalerType type, List<JSFunctionBinding.JSTypeEntry> typeTable)
+        {
+            var entry = new JSFunctionBinding.JSTypeEntry
+            {
+                Type = type._type,
+                Result = type._result is null ? (ushort)0 : InternType(type._result, typeTable),
+                Arg1 = type._arg1 is null ? (ushort)0 : InternType(type._arg1, typeTable),
+                Arg2 = type._arg2 is null ? (ushort)0 : InternType(type._arg2, typeTable),
+                Arg3 = type._arg3 is null ? (ushort)0 : InternType(type._arg3, typeTable),
+            };
+            for (int i = 1; i < typeTable.Count; i++)
+            {
+                if (typeTable[i].IsSameAs(entry))
+                {
+                    return (ushort)i;
+                }
+            }
+            typeTable.Add(entry);
+            return checked((ushort)(typeTable.Count - 1));
+        }
+
         public static unsafe void FreeMethodSignatureBuffer(JSFunctionBinding signature)
         {
             NativeMemory.Free(signature.Header);
             signature.Header = null;
-            signature.Sigs = null;
         }
 
         [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "It's always part of the single compilation (and trimming) unit.")]

@@ -5,7 +5,7 @@ import BuildConfiguration from "consts:configuration";
 
 import { dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetApi, dotnetAssert, dotnetLogger, Module } from "./cross-module";
 
-import type { BoundMarshalerToJs, JSHandle, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
+import type { BoundMarshalerToJs, JSHandle, JSFunctionSignature, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { GCHandleNull, JavaScriptMarshalerArgSize, MarshalerType } from "./types";
 import {
     arrayElementSize, csToJsMarshalers, jsinteropDoc, getMarshalerToCsByType,
@@ -56,7 +56,7 @@ export function initializeMarshalersToJs(): void {
     }
 }
 
-export function bindArgMarshalToJs(sig: JSMarshalerType, marshalerType: MarshalerType, index: number): BoundMarshalerToJs | undefined {
+export function bindArgMarshalToJs(signature: JSFunctionSignature, sig: JSMarshalerType, marshalerType: MarshalerType, index: number): BoundMarshalerToJs | undefined {
     if (marshalerType === MarshalerType.None || marshalerType === MarshalerType.Void || marshalerType === MarshalerType.Discard || marshalerType === MarshalerType.DiscardNoWait) {
         return undefined;
     }
@@ -66,17 +66,17 @@ export function bindArgMarshalToJs(sig: JSMarshalerType, marshalerType: Marshale
     let arg2Marshaler: MarshalerToCs | undefined = undefined;
     let arg3Marshaler: MarshalerToCs | undefined = undefined;
 
-    arg1Marshaler = getMarshalerToCsByType(getSignatureArg1Type(sig));
-    arg2Marshaler = getMarshalerToCsByType(getSignatureArg2Type(sig));
-    arg3Marshaler = getMarshalerToCsByType(getSignatureArg3Type(sig));
-    const marshalerTypeRes = getSignatureResType(sig);
+    arg1Marshaler = getMarshalerToCsByType(getSignatureArg1Type(signature, sig));
+    arg2Marshaler = getMarshalerToCsByType(getSignatureArg2Type(signature, sig));
+    arg3Marshaler = getMarshalerToCsByType(getSignatureArg3Type(signature, sig));
+    const marshalerTypeRes = getSignatureResType(signature, sig);
     resMarshaler = getMarshalerToJsByType(marshalerTypeRes);
     if (marshalerType === MarshalerType.Nullable) {
         // nullable has nested type information, it's stored in res slot of the signature. The marshaler is the same as for non-nullable primitive type.
         marshalerType = marshalerTypeRes;
     }
     const converter = getMarshalerToJsByType(marshalerType)!;
-    const elementType = getSignatureArg1Type(sig);
+    const elementType = getSignatureArg1Type(signature, sig);
 
     const argOffset = index * JavaScriptMarshalerArgSize;
     return (args: JSMarshalerArguments) => {

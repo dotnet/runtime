@@ -36,16 +36,6 @@ namespace System.Runtime.InteropServices.JavaScript
             _arg3 = arg3;
         }
 
-        // The one-level description that the version 2 signature buffer holds: the children's own children are dropped.
-        internal JSFunctionBinding.JSBindingType _signatureType => new JSFunctionBinding.JSBindingType
-        {
-            Type = _type,
-            ResultMarshalerType = _result?._type ?? MarshalerType.None,
-            Arg1MarshalerType = _arg1?._type ?? MarshalerType.None,
-            Arg2MarshalerType = _arg2?._type ?? MarshalerType.None,
-            Arg3MarshalerType = _arg3?._type ?? MarshalerType.None,
-        };
-
         /// <summary>
         /// Marshaling validates that the JavaScript function returned undefined value.
         /// </summary>

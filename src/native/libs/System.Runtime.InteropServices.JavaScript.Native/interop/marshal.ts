@@ -4,7 +4,7 @@
 import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
 
 import type { GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, VoidPtr, PThreadPtr } from "./types";
-import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSBindingTypeOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSMarshalerTypeSize, MarshalerType } from "./types";
+import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSTypeEntryOffsets, JSTypeEntrySize, MarshalerType } from "./types";
 
 export const jsInteropState = {
     isPendingSynchronousCall: false,
@@ -86,34 +86,72 @@ export function setArgsContext(args: JSMarshalerArguments): void {
     setArgProxyContext(res);
 }
 
-export function getSig(signature: JSFunctionSignature, index: number): JSMarshalerType {
+// the type entry for an argument slot: 0 is the exception, 1 the result, 2 and up the arguments
+export function getSig(signature: JSFunctionSignature, position: number): JSMarshalerType {
     dotnetAssert.check(signature, "Null signatures");
-    return <any>signature + (index * JSMarshalerTypeSize) + JSMarshalerSignatureHeaderSize;
+    const typeRef = dotnetApi.getHeapU16(<any>signature + JSMarshalerSignatureHeaderSize + position * 2);
+    return getTypeEntry(signature, typeRef);
+}
+
+export function getTypeEntry(signature: JSFunctionSignature, typeRef: number): JSMarshalerType {
+    dotnetAssert.fastCheck(typeRef < getSignatureTypeCount(signature), () => `Type reference ${typeRef} is outside the signature's type table`);
+    return <any>signature + getSignatureTypeTableOffset(signature) + typeRef * JSTypeEntrySize;
+}
+
+export function getSignatureTypeTableOffset(signature: JSFunctionSignature): number {
+    dotnetAssert.check(signature, "Null signatures");
+    return dotnetApi.getHeapU16(<any>signature + JSBindingHeaderOffsets.TypeTableOffset);
+}
+
+export function getSignatureTypeCount(signature: JSFunctionSignature): number {
+    dotnetAssert.check(signature, "Null signatures");
+    return dotnetApi.getHeapU16(<any>signature + JSBindingHeaderOffsets.TypeCount);
+}
+
+// the size of the part that binding reads: the header, the type references and the type table, without the names
+export function getSignatureBindingSize(signature: JSFunctionSignature): number {
+    return getSignatureTypeTableOffset(signature) + getSignatureTypeCount(signature) * JSTypeEntrySize;
 }
 
 export function getSignatureType(sig: JSMarshalerType): MarshalerType {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Type);
+    return <any>dotnetApi.getHeapU8(<any>sig + JSTypeEntryOffsets.Type);
 }
 
-export function getSignatureResType(sig: JSMarshalerType): MarshalerType {
+export function getSignatureRes(signature: JSFunctionSignature, sig: JSMarshalerType): JSMarshalerType {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.ResultMarshalerType);
+    return getTypeEntry(signature, dotnetApi.getHeapU16(<any>sig + JSTypeEntryOffsets.Result));
 }
 
-export function getSignatureArg1Type(sig: JSMarshalerType): MarshalerType {
+export function getSignatureArg1(signature: JSFunctionSignature, sig: JSMarshalerType): JSMarshalerType {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg1MarshalerType);
+    return getTypeEntry(signature, dotnetApi.getHeapU16(<any>sig + JSTypeEntryOffsets.Arg1));
 }
 
-export function getSignatureArg2Type(sig: JSMarshalerType): MarshalerType {
+export function getSignatureArg2(signature: JSFunctionSignature, sig: JSMarshalerType): JSMarshalerType {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg2MarshalerType);
+    return getTypeEntry(signature, dotnetApi.getHeapU16(<any>sig + JSTypeEntryOffsets.Arg2));
 }
 
-export function getSignatureArg3Type(sig: JSMarshalerType): MarshalerType {
+export function getSignatureArg3(signature: JSFunctionSignature, sig: JSMarshalerType): JSMarshalerType {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg3MarshalerType);
+    return getTypeEntry(signature, dotnetApi.getHeapU16(<any>sig + JSTypeEntryOffsets.Arg3));
+}
+
+export function getSignatureResType(signature: JSFunctionSignature, sig: JSMarshalerType): MarshalerType {
+    return getSignatureType(getSignatureRes(signature, sig));
+}
+
+export function getSignatureArg1Type(signature: JSFunctionSignature, sig: JSMarshalerType): MarshalerType {
+    return getSignatureType(getSignatureArg1(signature, sig));
+}
+
+export function getSignatureArg2Type(signature: JSFunctionSignature, sig: JSMarshalerType): MarshalerType {
+    return getSignatureType(getSignatureArg2(signature, sig));
+}
+
+export function getSignatureArg3Type(signature: JSFunctionSignature, sig: JSMarshalerType): MarshalerType {
+    return getSignatureType(getSignatureArg3(signature, sig));
 }
 
 export function getSignatureArgumentCount(signature: JSFunctionSignature): number {

@@ -7,6 +7,7 @@ export interface JSFunctionSignature extends NativePointer {
     __brand: "JSFunctionSignatures"
 }
 
+// one entry of a signature's type table
 export interface JSMarshalerType extends NativePointer {
     __brand: "JSMarshalerType"
 }
@@ -141,27 +142,31 @@ export const enum JSMarshalerArgumentOffsets {
     CallerNativeTID = 24,
     SyncDoneSemaphorePtr = 28,
 }
-export const JSMarshalerTypeSize = 32;
-// keep in sync with JSFunctionBinding.JSBindingType
-export const enum JSBindingTypeOffsets {
-    Type = 0,
-    ResultMarshalerType = 16,
-    Arg1MarshalerType = 20,
-    Arg2MarshalerType = 24,
-    Arg3MarshalerType = 28,
-}
-export const JSMarshalerSignatureHeaderSize = 4 * 8; // without Exception and Result
+// The signature buffer, version 3:
+//   | header (32 bytes) | type references: ushort[2 + ArgumentCount], padded to 4 | type table: TypeCount entries | names (UTF-16) |
+// There is one type reference per argument slot: 0 is the exception, 1 the result, 2 and up the arguments.
+// A reference is an index into the type table. Entry 0 is None and means "no child".
+export const JSMarshalerSignatureHeaderSize = 4 * 8;
 // keep in sync with JSFunctionBinding.JSBindingHeader
 export const enum JSBindingHeaderOffsets {
     Version = 0,
     ArgumentCount = 4,
     ImportHandle = 8,
+    TypeTableOffset = 12,
+    TypeCount = 14,
     FunctionNameOffset = 16,
     FunctionNameLength = 20,
     ModuleNameOffset = 24,
     ModuleNameLength = 28,
-    Exception = 32,
-    Result = 64,
+}
+export const JSTypeEntrySize = 12;
+// keep in sync with JSFunctionBinding.JSTypeEntry
+export const enum JSTypeEntryOffsets {
+    Type = 0,
+    Result = 2,
+    Arg1 = 4,
+    Arg2 = 6,
+    Arg3 = 8,
 }
 
 export * from "../types";

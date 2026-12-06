@@ -33,7 +33,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     const mark = startMeasure();
     dotnetLogger.debug(() => `Binding [JSExport] ${namespaceName}.${shortClassName}:${methodName} from ${assemblyName} assembly`);
     const version = getSignatureVersion(signature);
-    dotnetAssert.fastCheck(version === 2, () => `Signature version ${version} mismatch.`);
+    dotnetAssert.fastCheck(version === 3, () => `Signature version ${version} mismatch.`);
 
 
     const argsCount = getSignatureArgumentCount(signature);
@@ -42,7 +42,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     for (let index = 0; index < argsCount; index++) {
         const sig = getSig(signature, index + 2);
         const marshalerType = getSignatureType(sig);
-        const argMarshaler = bindArgMarshalToCs(sig, marshalerType, index + 2);
+        const argMarshaler = bindArgMarshalToCs(signature, sig, marshalerType, index + 2);
         dotnetAssert.check(argMarshaler, "ERR43: argument marshaler must be resolved");
         argMarshalers[index] = argMarshaler;
     }
@@ -55,7 +55,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     if (isAsync) {
         resMarshalerType = MarshalerType.TaskPreCreated;
     }
-    const resConverter = bindArgMarshalToJs(resSig, resMarshalerType, 1);
+    const resConverter = bindArgMarshalToJs(signature, resSig, resMarshalerType, 1);
 
     const closure: BindingClosureCS = {
         methodHandle,
