@@ -577,7 +577,7 @@ namespace System.Buffers
 
                 if (result != Vector128<byte>.Zero)
                 {
-                    foreach (int index in result.FindMatches())
+                    foreach (int index in result.EnumerateMatches())
                     {
                         if (state.ConfirmProbabilisticMatch<TUseFastContains>(Unsafe.Add(ref cur, index)))
                         {
@@ -764,7 +764,7 @@ namespace System.Buffers
 
                 if (result != Vector128<byte>.Zero)
                 {
-                    foreach (int index in result.FindMatchesReverse())
+                    foreach (int index in result.EnumerateMatchesReverse())
                     {
                         if (state.ConfirmProbabilisticMatch<TUseFastContains>(Unsafe.Add(ref cur, index)))
                         {

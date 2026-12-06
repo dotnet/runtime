@@ -4367,13 +4367,14 @@ namespace System.Runtime.Intrinsics
             }
         }
 
+        // Enumerates element indices with all bits set in ascending order; each lane must be Zero or AllBitsSet.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static MatchEnumerator<T> FindMatches<T>(this Vector128<T> vector) => new MatchEnumerator<T>(vector);
+        internal static MatchEnumerator<T> EnumerateMatches<T>(this Vector128<T> vector) => new MatchEnumerator<T>(vector);
 
+        // Enumerates element indices with all bits set in descending order; each lane must be Zero or AllBitsSet.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static ReverseMatchEnumerator<T> FindMatchesReverse<T>(this Vector128<T> vector) => new ReverseMatchEnumerator<T>(vector);
+        internal static ReverseMatchEnumerator<T> EnumerateMatchesReverse<T>(this Vector128<T> vector) => new ReverseMatchEnumerator<T>(vector);
 
-        // Enumerates element indices of a per-element Zero/AllBitsSet comparison mask in ascending order.
         internal unsafe ref struct MatchEnumerator<T>
         {
             private ulong _mask;
@@ -4447,7 +4448,6 @@ namespace System.Runtime.Intrinsics
             }
         }
 
-        // Enumerates element indices of a per-element Zero/AllBitsSet comparison mask in descending order.
         internal unsafe ref struct ReverseMatchEnumerator<T>
         {
             private ulong _mask;

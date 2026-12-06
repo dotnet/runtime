@@ -564,7 +564,7 @@ namespace System.Globalization
 
                 CandidateFound:
                     // Possible matches at the current location. Verify each candidate.
-                    foreach (int charPos in cmpAnd.FindMatches())
+                    foreach (int charPos in cmpAnd.EnumerateMatches())
                     {
                         // Do a full IgnoreCase equality comparison. SpanHelpers.IndexOf skips comparing the two characters in some cases,
                         // but we don't actually know that the two characters are equal, since we compared with | 0x20. So we just compare

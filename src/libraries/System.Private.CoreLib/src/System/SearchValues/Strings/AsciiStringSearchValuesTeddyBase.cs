@@ -541,7 +541,7 @@ namespace System.Buffers
         {
             // Enumerate input positions where at least one bucket may contain a match.
             // These positions are offset by 'matchStartOffset' places.
-            foreach (int matchOffset in (~Vector128.Equals(result, Vector128<byte>.Zero)).FindMatches())
+            foreach (int matchOffset in (~Vector128.Equals(result, Vector128<byte>.Zero)).EnumerateMatches())
             {
                 // Calculate where in the input span this potential match begins.
                 ref char matchRef = ref Unsafe.Add(ref searchSpace, matchOffset - matchStartOffset);

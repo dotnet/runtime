@@ -222,7 +222,7 @@ namespace System.Buffers
 
                 CandidateFound:
                     // We found potential matches, but they may be false-positives, so we must verify each one.
-                    foreach (int offsetInVector in result.FindMatches())
+                    foreach (int offsetInVector in result.EnumerateMatches())
                     {
                         ref char matchRef = ref Unsafe.Add(ref searchSpace, offsetInVector);
 

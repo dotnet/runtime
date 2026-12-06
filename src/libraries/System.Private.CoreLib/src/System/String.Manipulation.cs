@@ -2342,8 +2342,8 @@ namespace System
                             Vector128<ushort> cmp1 = Vector128.Equals(vector1, v1) | Vector128.Equals(vector1, v2) | Vector128.Equals(vector1, v3);
                             Vector128<ushort> cmp2 = Vector128.Equals(vector2, v1) | Vector128.Equals(vector2, v2) | Vector128.Equals(vector2, v3);
 
-                            Vector128.MatchEnumerator<ushort> matches1 = cmp1.FindMatches();
-                            Vector128.MatchEnumerator<ushort> matches2 = cmp2.FindMatches();
+                            Vector128.MatchEnumerator<ushort> matches1 = cmp1.EnumerateMatches();
+                            Vector128.MatchEnumerator<ushort> matches2 = cmp2.EnumerateMatches();
                             bool shouldBreak = matches1.Count + matches2.Count > 1;
                             foreach (int pos in matches1)
                             {
@@ -2375,7 +2375,7 @@ namespace System
 
                     if (cmp != Vector128<ushort>.Zero)
                     {
-                        foreach (int pos in cmp.FindMatches())
+                        foreach (int pos in cmp.EnumerateMatches())
                         {
                             sepListBuilder.Append(baseIndex + pos);
                         }
@@ -2395,7 +2395,7 @@ namespace System
                     {
                         int finalIndex = sourceSpanUInt16.Length - Vector128<ushort>.Count;
                         int skipCount = Vector128<ushort>.Count - remaining.Length;
-                        foreach (int pos in cmp.FindMatches())
+                        foreach (int pos in cmp.EnumerateMatches())
                         {
                             if (pos >= skipCount)
                             {

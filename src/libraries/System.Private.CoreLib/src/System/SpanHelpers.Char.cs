@@ -241,7 +241,7 @@ namespace System
                     continue;
 
                 CANDIDATE_FOUND:
-                    foreach (int charPos in cmpAnd.FindMatches())
+                    foreach (int charPos in cmpAnd.EnumerateMatches())
                     {
                         if (valueLength == 2 || // we already matched two chars
                             SequenceEqual(
@@ -429,7 +429,7 @@ namespace System
                     // Early out: cmpAnd is all zeros
                     if (cmpAnd != Vector128<ushort>.Zero)
                     {
-                        foreach (int charPos in cmpAnd.FindMatchesReverse())
+                        foreach (int charPos in cmpAnd.EnumerateMatchesReverse())
                         {
                             if (valueLength == 2 || // we already matched two chars
                                 SequenceEqual(

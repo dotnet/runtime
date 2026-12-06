@@ -229,7 +229,7 @@ namespace System
                     continue;
 
                 CANDIDATE_FOUND:
-                    foreach (int bytePos in cmpAnd.FindMatches())
+                    foreach (int bytePos in cmpAnd.EnumerateMatches())
                     {
                         if (valueLength == 2 || // we already matched two bytes
                             SequenceEqual(
@@ -409,7 +409,7 @@ namespace System
                     // Early out: cmpAnd is all zeros
                     if (cmpAnd != Vector128<byte>.Zero)
                     {
-                        foreach (int bytePos in cmpAnd.FindMatchesReverse())
+                        foreach (int bytePos in cmpAnd.EnumerateMatchesReverse())
                         {
                             if (valueLength == 2 || // we already matched two bytes
                                 SequenceEqual(
