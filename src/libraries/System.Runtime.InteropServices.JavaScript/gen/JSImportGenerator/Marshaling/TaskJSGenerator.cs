@@ -5,7 +5,8 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    internal sealed class TaskJSGenerator(TypePositionInfo info, StubCodeContext context, MarshalerType resultMarshalerType) : BaseJSGenerator(info, context)
+    // resultBindingType is set when the result is an array or a delegate
+    internal sealed class TaskJSGenerator(TypePositionInfo info, StubCodeContext context, MarshalerType resultMarshalerType, JSBindingType? resultBindingType = null) : BaseJSGenerator(info, context)
     {
         public override void Generate(IndentedTextWriter writer, StubIdentifierContext context)
         {
@@ -34,11 +35,8 @@ namespace Microsoft.Interop.JavaScript
             var (managed, js) = context.GetIdentifiers(TypeInfo);
             string method = toManaged ? GetToManagedMethod(MarshalerType.Task) : GetToJSMethod(MarshalerType.Task);
             writer.Write($"{js}.{method}({(toManaged ? "out " : "")}{managed}");
-            if (taskType.ResultTypeInfo.KnownType != KnownManagedType.Void)
-            {
-                writer.Write(", ");
-                WriteMarshallingLambda(writer, taskType.ResultTypeInfo.FullTypeName, "__task_result_arg", "__task_result", resultMarshalerType, toManaged);
-            }
+            JSBindingType resultBinding = resultBindingType ?? new JSBindingType(resultMarshalerType);
+            WriteMarshallingLambdas(writer, taskType, new JSBindingType(MarshalerType.Task, [resultBinding]), toManaged, depth: 0);
             writer.WriteLine(");");
         }
     }

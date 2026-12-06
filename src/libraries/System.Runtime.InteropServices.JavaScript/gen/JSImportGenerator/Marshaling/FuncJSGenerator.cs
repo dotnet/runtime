@@ -1,12 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Globalization;
+using System;
 using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    internal sealed class FuncJSGenerator(TypePositionInfo info, StubCodeContext context, bool isAction, MarshalerType[] argumentMarshalerTypes) : BaseJSGenerator(info, context)
+    // argumentBindingTypes is set when an argument or the result is a Task
+    internal sealed class FuncJSGenerator(TypePositionInfo info, StubCodeContext context, bool isAction, MarshalerType[] argumentMarshalerTypes, JSBindingType[]? argumentBindingTypes = null) : BaseJSGenerator(info, context)
     {
         public override void Generate(IndentedTextWriter writer, StubIdentifierContext context)
         {
@@ -36,19 +37,8 @@ namespace Microsoft.Interop.JavaScript
             MarshalerType marshalerType = isAction ? MarshalerType.Action : MarshalerType.Function;
             string method = toManaged ? GetToManagedMethod(marshalerType) : GetToJSMethod(marshalerType);
             writer.Write($"{js}.{method}({(toManaged ? "out " : "")}{managed}");
-            for (int i = 0; i < functionType.ArgsTypeInfo.Length; i++)
-            {
-                bool isReturn = !isAction && i == functionType.ArgsTypeInfo.Length - 1;
-                string index = (i + 1).ToString(CultureInfo.InvariantCulture);
-                writer.Write(", ");
-                WriteMarshallingLambda(
-                    writer,
-                    functionType.ArgsTypeInfo[i].FullTypeName,
-                    "__delegate_arg_arg" + index,
-                    "__delegate_arg" + index,
-                    argumentMarshalerTypes[i],
-                    toManaged == isReturn);
-            }
+            JSBindingType[] argumentBindings = argumentBindingTypes ?? Array.ConvertAll(argumentMarshalerTypes, static type => new JSBindingType(type));
+            WriteMarshallingLambdas(writer, functionType, new JSBindingType(marshalerType, argumentBindings), toManaged, depth: 0);
             writer.WriteLine(");");
         }
     }

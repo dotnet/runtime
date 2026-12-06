@@ -1,6 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
@@ -49,20 +50,53 @@ namespace Microsoft.Interop.JavaScript
             return marshalerType == MarshalerType.BigInt64 ? Constants.ToJSBigMethod : Constants.ToJSMethod;
         }
 
-        protected static void WriteMarshallingLambda(
+        // Writes the marshalling lambdas that the ToJS or ToManaged call of a Task or a delegate takes after the value:
+        // one for a Task result, and one for each delegate argument and result. depth is how deep the lambdas sit inside other lambdas.
+        protected static void WriteMarshallingLambdas(IndentedTextWriter writer, JSTypeInfo typeInfo, JSBindingType bindingType, bool toManaged, int depth)
+        {
+            switch (typeInfo)
+            {
+                case JSTaskTypeInfo task when task.ResultTypeInfo.KnownType != KnownManagedType.Void:
+                    writer.Write(", ");
+                    WriteMarshallingLambda(writer, task.ResultTypeInfo, bindingType.Arguments![0], "__task_result_arg", "__task_result", toManaged, depth);
+                    break;
+                case JSFunctionTypeInfo function:
+                    for (int i = 0; i < function.ArgsTypeInfo.Length; i++)
+                    {
+                        // JS calls the delegate when it goes to JS, and C# when it comes from JS: arguments go the other way, the result the same way
+                        bool isReturn = !function.IsAction && i == function.ArgsTypeInfo.Length - 1;
+                        string index = (i + 1).ToString(CultureInfo.InvariantCulture);
+                        writer.Write(", ");
+                        WriteMarshallingLambda(writer, function.ArgsTypeInfo[i], bindingType.Arguments![i], "__delegate_arg_arg" + index, "__delegate_arg" + index, toManaged == isReturn, depth);
+                    }
+                    break;
+            }
+        }
+
+        private static void WriteMarshallingLambda(
             IndentedTextWriter writer,
-            string sourceType,
+            JSTypeInfo sourceType,
+            JSBindingType bindingType,
             string argumentIdentifier,
             string managedIdentifier,
-            MarshalerType marshalerType,
-            bool toManaged)
+            bool toManaged,
+            int depth)
         {
+            if (depth > 0)
+            {
+                // a nested lambda must not reuse the parameter names of the lambdas around it
+                string suffix = "_" + depth.ToString(CultureInfo.InvariantCulture);
+                argumentIdentifier += suffix;
+                managedIdentifier += suffix;
+            }
             string modifier = toManaged ? "out " : "";
-            string method = toManaged ? GetToManagedMethod(marshalerType) : GetToJSMethod(marshalerType);
-            writer.WriteLine($"static (ref {Constants.JSMarshalerArgumentGlobal} {argumentIdentifier}, {modifier}{sourceType} {managedIdentifier}) =>");
+            string method = toManaged ? GetToManagedMethod(bindingType.Type) : GetToJSMethod(bindingType.Type);
+            writer.WriteLine($"static (ref {Constants.JSMarshalerArgumentGlobal} {argumentIdentifier}, {modifier}{sourceType.FullTypeName} {managedIdentifier}) =>");
             writer.WriteLine('{');
             writer.Indent++;
-            writer.WriteLine($"{argumentIdentifier}.{method}({modifier}{managedIdentifier});");
+            writer.Write($"{argumentIdentifier}.{method}({modifier}{managedIdentifier}");
+            WriteMarshallingLambdas(writer, sourceType, bindingType, toManaged, depth + 1);
+            writer.WriteLine(");");
             writer.Indent--;
             writer.Write('}');
         }

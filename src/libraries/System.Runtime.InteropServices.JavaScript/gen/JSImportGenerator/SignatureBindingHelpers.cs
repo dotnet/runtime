@@ -22,17 +22,29 @@ namespace Microsoft.Interop.JavaScript
                 }
                 first = false;
 
-                var (baseType, subTypes) = JSGeneratorResolver.GetMarshallerTypeForBinding(element, context);
-                writer.Write(MarshalerTypeName(baseType));
-                if (subTypes is not null)
-                {
-                    writer.Write('(');
-                    writer.Write(string.Join(", ", subTypes.Select(MarshalerTypeName)));
-                    writer.Write(')');
-                }
+                WriteBindingType(writer, JSGeneratorResolver.GetMarshallerTypeForBinding(element, context));
             }
             writer.Write(']');
             return writer.ToString();
+        }
+
+        // A leaf is written as the JSMarshalerType property, and a type with children as the call of the JSMarshalerType factory, e.g. Task(Array(Int32)).
+        private static void WriteBindingType(IndentedTextWriter writer, JSBindingType bindingType)
+        {
+            writer.Write(MarshalerTypeName(bindingType.Type));
+            if (bindingType.Arguments is not null)
+            {
+                writer.Write('(');
+                for (int i = 0; i < bindingType.Arguments.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        writer.Write(", ");
+                    }
+                    WriteBindingType(writer, bindingType.Arguments[i]);
+                }
+                writer.Write(')');
+            }
         }
 
         private static string MarshalerTypeName(MarshalerType marshalerType)
@@ -40,4 +52,7 @@ namespace Microsoft.Interop.JavaScript
             return Constants.JSMarshalerTypeGlobalDot + marshalerType;
         }
     }
+
+    // A marshaler type with the marshaler types of its children, in the order the JSMarshalerType factory takes them; Arguments is null for a leaf.
+    internal sealed record JSBindingType(MarshalerType Type, JSBindingType[]? Arguments = null);
 }

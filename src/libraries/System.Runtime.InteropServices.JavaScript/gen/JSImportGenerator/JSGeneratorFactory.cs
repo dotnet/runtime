@@ -35,13 +35,16 @@ namespace Microsoft.Interop.JavaScript
             return Create(info, info.MarshallingAttributeInfo as JSMarshallingInfo, context).Generator;
         }
 
-        public static (MarshalerType BaseType, IEnumerable<MarshalerType>? SubTypes) GetMarshallerTypeForBinding(TypePositionInfo info, StubCodeContext context)
+        public static JSBindingType GetMarshallerTypeForBinding(TypePositionInfo info, StubCodeContext context)
         {
-            var (_, baseType, subTypes) = Create(info, info.MarshallingAttributeInfo as JSMarshallingInfo, context);
-            return (baseType, subTypes);
+            return Create(info, info.MarshallingAttributeInfo as JSMarshallingInfo, context).GetBindingType();
         }
 
-        private record struct ResolvedGeneratorAndType(ResolvedGenerator Generator, MarshalerType Type, IEnumerable<MarshalerType>? SubTypes = null);
+        // Binding is set for a nested type; for the others, Type and SubTypes make a binding type that is one level deep.
+        private record struct ResolvedGeneratorAndType(ResolvedGenerator Generator, MarshalerType Type, IEnumerable<MarshalerType>? SubTypes = null, JSBindingType? Binding = null)
+        {
+            public readonly JSBindingType GetBindingType() => Binding ?? new JSBindingType(Type, SubTypes?.Select(static subType => new JSBindingType(subType)).ToArray());
+        }
 
         private static ResolvedGeneratorAndType Create(TypePositionInfo info, JSMarshallingInfo jsMarshalingInfo, StubCodeContext context)
         {
@@ -52,6 +55,11 @@ namespace Microsoft.Interop.JavaScript
                 // invalid
                 case { TypeInfo: JSInvalidTypeInfo }:
                     return new(ResolvedGenerator.NotSupported(info, context, new(info)), MarshalerType.None);
+
+                // task of an array or a delegate, or a delegate with a task argument or result
+                case { TypeInfo: JSTaskTypeInfo { ResultTypeInfo: not JSSimpleTypeInfo } }:
+                case { TypeInfo: JSFunctionTypeInfo nestedFunction } when nestedFunction.ArgsTypeInfo.Any(static argument => argument is not JSSimpleTypeInfo):
+                    return CreateNested(info, context, isToJs, jsMarshalingInfo);
 
                 // primitive
                 case { TypeInfo: JSSimpleTypeInfo simple }:
@@ -86,6 +94,95 @@ namespace Microsoft.Interop.JavaScript
                 default:
                     return new(ResolvedGenerator.NotSupported(info, context, new(info)), MarshalerType.None);
             }
+        }
+
+        // A Task of an array or a delegate, or a delegate with a Task argument or result. The annotation has to name the JS type at every level.
+        // Each child resolves with the rules for a top-level type below, so a child cannot nest again.
+        private static ResolvedGeneratorAndType CreateNested(TypePositionInfo info, StubCodeContext context, bool isToJs, JSMarshallingInfo jsMarshalingInfo)
+        {
+            if (jsMarshalingInfo.JSType == JSTypeFlags.Missing)
+            {
+                return Fail(info, context, SR.Format(SR.UseJSMarshalAsAttribute, info.ManagedType.FullTypeName));
+            }
+
+            ImmutableArray<JSTypeArgument> jsTypeArguments = jsMarshalingInfo.NestedJSTypeArguments?.Array ?? ImmutableArray<JSTypeArgument>.Empty;
+            switch (jsMarshalingInfo.TypeInfo)
+            {
+                case JSTaskTypeInfo task when jsMarshalingInfo.JSType == JSTypeFlags.Promise && jsTypeArguments.Length == 1:
+                {
+                    ResolvedGeneratorAndType result = CreateChild(info, context, isToJs, task.ResultTypeInfo, jsTypeArguments[0]);
+                    if (result.Binding is not JSBindingType resultBinding)
+                    {
+                        return result;
+                    }
+                    return new(
+                        ResolvedGenerator.Resolved(new TaskJSGenerator(info, context, resultBinding.Type, resultBinding)),
+                        MarshalerType.Task,
+                        Binding: new JSBindingType(MarshalerType.Task, [resultBinding]));
+                }
+                case JSFunctionTypeInfo function when jsMarshalingInfo.JSType == JSTypeFlags.Function && jsTypeArguments.Length == function.ArgsTypeInfo.Length:
+                {
+                    if (function.ArgsTypeInfo.Length > (function.IsAction ? 3 : 4))
+                    {
+                        return Fail(info, context, SR.FuncTooManyArgs);
+                    }
+                    var arguments = new JSBindingType[function.ArgsTypeInfo.Length];
+                    for (int i = 0; i < arguments.Length; i++)
+                    {
+                        bool isReturn = !function.IsAction && i == arguments.Length - 1;
+                        ResolvedGeneratorAndType argument = CreateChild(info, context, isToJs ^ (!isReturn), function.ArgsTypeInfo[i], jsTypeArguments[i]);
+                        if (argument.Binding is not JSBindingType argumentBinding)
+                        {
+                            return argument;
+                        }
+                        arguments[i] = argumentBinding;
+                    }
+                    MarshalerType type = function.IsAction ? MarshalerType.Action : MarshalerType.Function;
+                    return new(
+                        ResolvedGenerator.Resolved(new FuncJSGenerator(info, context, function.IsAction, Array.ConvertAll(arguments, static argument => argument.Type), arguments)),
+                        type,
+                        Binding: new JSBindingType(type, arguments));
+                }
+                default:
+                    return Fail(info, context, SR.Format(SR.TypeNotSupportedName, info.ManagedType.FullTypeName));
+            }
+        }
+
+        // Resolves a Task result or a delegate argument with the rules for a top-level type. Only its binding type is kept:
+        // the generator of the parent writes the marshalling code for its children.
+        private static ResolvedGeneratorAndType CreateChild(TypePositionInfo info, StubCodeContext context, bool isToJs, JSTypeInfo typeInfo, JSTypeArgument jsTypeArgument)
+        {
+            KnownManagedType[] argumentTypes = typeInfo switch
+            {
+                JSTaskTypeInfo { ResultTypeInfo.KnownType: KnownManagedType.Void } => [],
+                JSTaskTypeInfo task => [task.ResultTypeInfo.KnownType],
+                JSArrayTypeInfo array => [array.ElementTypeInfo.KnownType],
+                JSFunctionTypeInfo function => function.ArgsTypeInfo.Select(static argument => argument.KnownType).ToArray(),
+                _ => [],
+            };
+            ResolvedGeneratorAndType child = Create(info, context, isToJs, typeInfo.KnownType, argumentTypes, jsTypeArgument.Type, jsTypeArgument.ArgumentTypes);
+            if (!child.Generator.IsResolvedWithoutErrors)
+            {
+                return child;
+            }
+
+            // the rules for a delegate let an argument that does not match its annotation through as None
+            JSBindingType binding = child.GetBindingType();
+            if (binding.Type == MarshalerType.None || binding.Arguments?.Any(static argument => argument.Type == MarshalerType.None) == true)
+            {
+                return Fail(info, context, SR.Format(SR.TypeNotSupportedName, info.ManagedType.FullTypeName));
+            }
+            return child with { Binding = binding };
+        }
+
+        private static ResolvedGeneratorAndType Fail(TypePositionInfo info, StubCodeContext context, string failReason)
+        {
+            return new(
+                ResolvedGenerator.NotSupported(info, context, new(info)
+                {
+                    NotSupportedDetails = failReason
+                }),
+                MarshalerType.None);
         }
 
         private static ResolvedGeneratorAndType Create(TypePositionInfo info, StubCodeContext context, bool isToJs, KnownManagedType marshaledType, KnownManagedType[] argumentTypes, JSTypeFlags jsType, SequenceEqualImmutableArray<JSTypeFlags>? jsTypeArguments)
