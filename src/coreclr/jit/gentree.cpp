@@ -16897,6 +16897,39 @@ GenTree* Compiler::gtFoldExprSpecial(GenTree* tree)
 
         case GT_MUL:
         {
+            if (!tree->gtOverflow() && (type == TYP_INT || type == TYP_LONG) && !cons->IsIconHandle() &&
+                op->OperIs(GT_LSH) && op->TypeIs(type) && op->gtGetOp1()->TypeIs(type))
+            {
+                GenTree* shift = op->gtGetOp2();
+                if (shift->IsCnsIntOrI() && !shift->IsIconHandle())
+                {
+                    ssize_t shiftVal = shift->AsIntCon()->IconValue();
+                    int64_t foldedVal =
+                        (type == TYP_INT) ? static_cast<int32_t>(static_cast<uint32_t>(val) << (shiftVal & 0x1F))
+                                          : static_cast<int64_t>(static_cast<uint64_t>(val) << (shiftVal & 0x3F));
+
+                    if ((type == TYP_INT) || (foldedVal == 0) || isPow2(static_cast<uint64_t>(foldedVal)) ||
+                        FitsIn<int32_t>(foldedVal) || !FitsIn<int32_t>(val))
+                    {
+                        op = op->gtGetOp1();
+                        if (cons == op1)
+                        {
+                            tree->AsOp()->gtOp2 = op;
+                        }
+                        else
+                        {
+                            tree->AsOp()->gtOp1 = op;
+                        }
+
+                        val = static_cast<ssize_t>(foldedVal);
+                        cons->AsIntCon()->SetValueTruncating(val);
+                        cons->AsIntConRef().SetFieldSeq(nullptr);
+                        fgUpdateConstTreeValueNumber(cons);
+                        gtUpdateNodeSideEffects(tree);
+                    }
+                }
+            }
+
             if (val == 1)
             {
                 goto DONE_FOLD;
