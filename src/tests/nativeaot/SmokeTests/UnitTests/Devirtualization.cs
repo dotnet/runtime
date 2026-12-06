@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -17,6 +18,7 @@ class Devirtualization
         RegressionGenericHierarchy.Run();
         DevirtualizationCornerCaseTests.Run();
         DevirtualizeIntoUnallocatedGenericType.Run();
+        RegressionBug137840.Run();
 
         return 100;
     }
@@ -274,6 +276,56 @@ class Devirtualization
         {
             if (GrabInst() != null)
                 GrabInst().GrabObject();
+        }
+    }
+
+    class RegressionBug137840
+    {
+        enum E { A, B }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static object TestIntArray(int[] a)
+        {
+            IEnumerator e = ((IEnumerable<int>)a).GetEnumerator();
+            e.MoveNext();
+            return e.Current;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static IEnumerator TestObjectArray(object[] a)
+        {
+            return ((IEnumerable<object>)a).GetEnumerator();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static object TestJaggedIntArray(int[][] a)
+        {
+            IEnumerator e = ((IEnumerable<int[]>)a).GetEnumerator();
+            e.MoveNext();
+            return e.Current;
+        }
+
+        public static void Run()
+        {
+            object o1 = TestIntArray(new int[] { 1 });
+            if (o1.GetType() != typeof(int) || (int)o1 != 1)
+                throw new Exception();
+
+            object o2 = TestIntArray((int[])(object)new E[] { E.B });
+            if (o2.GetType() != typeof(E) || (E)o2 != E.B)
+                throw new Exception();
+
+            object o3 = TestIntArray((int[])(object)new uint[] { 3 });
+            if (o3.GetType() != typeof(uint) || (uint)o3 != 3)
+                throw new Exception();
+
+            IEnumerator e = TestObjectArray(new string[] { "a" });
+            if (e.GetType() != ((IEnumerable<string>)new string[] { "a" }).GetEnumerator().GetType())
+                throw new Exception();
+
+            object o4 = TestJaggedIntArray((int[][])(object)new uint[][] { new uint[] { 3 } });
+            if (o4.GetType() != typeof(uint[]))
+                throw new Exception();
         }
     }
 }

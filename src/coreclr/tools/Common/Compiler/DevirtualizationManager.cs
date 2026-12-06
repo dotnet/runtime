@@ -24,6 +24,10 @@ namespace ILCompiler
             {
                 case TypeFlags.Array:
                 case TypeFlags.SzArray:
+                    TypeDesc elementType = ((ArrayType)type).ElementType;
+                    return !CastingHelper.IsArrayElementTypeCastableBySize(elementType) &&
+                        (!elementType.IsGCPointer || IsEffectivelySealed(elementType));
+
                 case TypeFlags.ByRef:
                 case TypeFlags.Pointer:
                 case TypeFlags.FunctionPointer:

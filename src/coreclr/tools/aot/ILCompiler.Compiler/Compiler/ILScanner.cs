@@ -700,8 +700,7 @@ namespace ILCompiler
                     return !metadataType.IsAbstract;
                 }
 
-                // Everything else can be considered sealed.
-                return true;
+                return base.IsEffectivelySealed(type);
             }
 
             public override bool IsEffectivelySealed(MethodDesc method)
