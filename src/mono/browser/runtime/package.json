@@ -35,7 +35,7 @@
     "magic-string": "0.30.19",
     "rollup": "4.59.0",
     "rollup-plugin-dts": "6.2.3",
-    "terser": "5.44.0",
+    "terser": "5.51.4",
     "tslib": "2.8.1",
     "typescript": "5.9.2"
   },
