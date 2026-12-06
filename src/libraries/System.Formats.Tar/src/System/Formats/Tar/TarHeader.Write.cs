@@ -567,6 +567,13 @@ namespace System.Formats.Tar
             // The last separator that fits the prefix field leaves the shortest possible name.
             int separator = pathNameBytes.Slice(0, Math.Min(pathNameBytes.Length, FieldLengths.Prefix + 1))
                 .LastIndexOfAny(PathInternal.Utf8DirectorySeparators);
+            // Keep a run of separators in the name field. The reader treats a trailing
+            // separator in the prefix as the join, which would otherwise lose a slash.
+            while (separator > 0 && PathInternal.Utf8DirectorySeparators.Contains(pathNameBytes[separator - 1]))
+            {
+                separator--;
+            }
+
             if (separator < 1 || pathNameBytes.Length - separator - 1 > FieldLengths.Name)
             {
                 throw new ArgumentException(SR.Format(SR.TarEntryFieldExceedsMaxLength, nameof(TarEntry.Name)), ArgNameEntry);
