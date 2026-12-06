@@ -512,13 +512,13 @@ function _marshalArraySegmentToJs(arg: JSMarshalerArgument, elementType?: Marsha
     const length = isDefault ? 0 : getArgLength(arg);
     let result: ArraySegment | null = null;
     if (elementType == MarshalerType.Byte) {
-        result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Byte, isDefault);
+        result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Byte);
     } else if (elementType == MarshalerType.Int32) {
-        result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Int32, isDefault);
+        result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Int32);
     } else if (elementType == MarshalerType.Double) {
-        result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Double, isDefault);
+        result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Double);
     } else if (elementType == MarshalerType.Single) {
-        result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Single, isDefault);
+        result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Single);
     } else {
         throw new Error(`NotImplementedException ${elementType}. ${jsinteropDoc}`);
     }

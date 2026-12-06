@@ -93,24 +93,15 @@ export class Span extends MemoryView {
 }
 
 export class ArraySegment extends MemoryView {
-    private _isDisposed = false;
-
-    public constructor(pointer: VoidPtr, length: number, viewType: MemoryViewType, public readonly _isDefault = false) {
+    public constructor(pointer: VoidPtr, length: number, viewType: MemoryViewType) {
         super(pointer, length, viewType);
     }
 
     dispose(): void {
-        if (this._isDefault) {
-            this._isDisposed = true;
-            return;
-        }
         teardownManagedProxy(this, GCHandleNull);
     }
 
     get isDisposed(): boolean {
-        if (this._isDefault) {
-            return this._isDisposed;
-        }
         return (this as any)[jsOwnedGcHandleSymbol] === GCHandleNull;
     }
 }

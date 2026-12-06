@@ -495,13 +495,12 @@ function _marshalSpanToCs(arg: JSMarshalerArgument, value: Span, elementType?: M
 // this only supports round-trip
 function _marshalArraySegmentToCs(arg: JSMarshalerArgument, value: ArraySegment, elementType?: MarshalerType): void {
     dotnetAssert.check(!!elementType, "Expected valid elementType parameter");
-    if (value._isDefault) {
-        dotnetAssert.check(!value.isDisposed, "ObjectDisposedException");
+    const gcHandle = assertNotDisposed(value);
+    if (gcHandle === undefined) {
         checkViewType(elementType, value._viewType);
         setArgType(arg, MarshalerType.None);
         return;
     }
-    const gcHandle = assertNotDisposed(value);
     dotnetAssert.check(gcHandle, "Only roundtrip of ArraySegment instance created by C#");
     checkViewType(elementType, value._viewType);
     setArgType(arg, MarshalerType.ArraySegment);
