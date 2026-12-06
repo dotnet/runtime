@@ -1070,6 +1070,11 @@ private:
             return true;
         };
 
+        if (!m_compiler->compHasAsyncTaskCalls)
+        {
+            return bailOut();
+        }
+
         GenTree* awaitable = avail->gtArgs.GetUserArgByIndex(0)->GetNode();
         if (!awaitable->OperIs(GT_LCL_VAR))
         {

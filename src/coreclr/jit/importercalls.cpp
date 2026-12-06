@@ -938,6 +938,12 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
             asyncContinuation = gtNewNull();
         }
     }
+    else if (impInlineRoot()->compIsAsync() && !impInlineRoot()->compHasAsyncTaskCalls &&
+             (ni != NI_System_Threading_Tasks_Task_ConfigureAwait) &&
+             ((callRetTyp == TYP_REF) || varTypeIsStruct(callRetTyp)))
+    {
+        impInlineRoot()->compHasAsyncTaskCalls = true;
+    }
 
     // Now create the argument list.
 
