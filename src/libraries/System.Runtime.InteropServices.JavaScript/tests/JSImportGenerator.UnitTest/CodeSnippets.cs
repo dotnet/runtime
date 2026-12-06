@@ -233,6 +233,86 @@ namespace JSImportGenerator.Unit.Tests
             }
             """;
 
+        public static readonly string NestedTaskAndDelegateSignatures = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            public partial class Nested
+            {
+                [JSImport("taskOfArray")]
+                [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+                public static partial Task<int[]> ImportTaskOfArray(
+                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>] Task<string[]> value);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+                public static Task<double[]> ExportTaskOfArray(
+                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>] Task<object[]> value) => throw null;
+
+                [JSImport("taskOfAction")]
+                [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number, JSType.BigInt>>>]
+                public static partial Task<Action<int, long>> ImportTaskOfAction(
+                    [JSMarshalAs<JSType.Promise<JSType.Function>>] Task<Action> value);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.String, JSType.Number>>>]
+                public static Task<Func<string, int>> ExportTaskOfFunc(
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Object>>>] Task<Func<JSObject>> value) => throw null;
+
+                [JSImport("delegateOfTask")]
+                [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Void>>>]
+                public static partial Func<Task> ImportFuncOfTask(
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>, JSType.String>>] Action<Task<int>, string> value);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Promise<JSType.BigInt>>>]
+                public static Func<int, Task<long>> ExportFuncOfTask(
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.String>>>] Action<Task<string>> value) => throw null;
+            }
+            """;
+
+        public static readonly string NestedTaskAndDelegateSignaturesToFail = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            partial class Basic
+            {
+                [JSImport("DoesNotExist")]
+                internal static partial void Nested(
+                    Task<int[]> a1,
+                    Func<Task<int>> a2,
+                    [JSMarshalAs<JSType.Promise<JSType.Any>>] Task<int[]> a3,
+                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<long[]> a4,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> a5,
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Task<int[]>> a6,
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>, JSType.Number>>] Action<Task<int>> a7,
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Action<Task<DateTime>> a8,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number>>>] Task<Action<DateTime>> a9,
+                    [JSMarshalAs<JSType.Promise<JSType.Promise<JSType.Number>>>] Task<Task<int>> a10);
+            }
+            """;
+
+        public static readonly string NestedTaskAndDelegateOutput = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            partial class Basic
+            {
+                [JSImport("DoesNotExist")]
+                [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number>>>]
+                public static partial Task<Action<int>> Import1(
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Func<Task<int>> a1);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+                public static Task<int[]> Export1(
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.String>>>] Action<Task<string>> a1) => throw null;
+            }
+            """;
+
         public static readonly string NestedDeclarations = """
             using System.Runtime.InteropServices.JavaScript;
 

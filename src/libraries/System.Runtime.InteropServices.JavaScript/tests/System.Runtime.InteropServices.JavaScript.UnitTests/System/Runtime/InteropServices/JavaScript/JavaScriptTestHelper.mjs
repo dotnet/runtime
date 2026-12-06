@@ -613,3 +613,87 @@ export function isSetTimeoutHit() {
 export function isPromiseThenHit() {
     return promiseThenHit;
 }
+
+// nested types, for JSNestedTypesTest
+
+function getTestHelperExport(name) {
+    return dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper[name];
+}
+
+// resolves to a function that adds value, right away when delayMs is 0
+export function taskOfAdder(value, delayMs) {
+    const adder = x => x + value;
+    return delayMs === 0 ? Promise.resolve(adder) : delay(delayMs).then(() => adder);
+}
+
+export function taskOfNull() {
+    return Promise.resolve(null);
+}
+
+export async function awaitAndCallAction(promise, value) {
+    const action = await promise;
+    action(value);
+}
+
+export async function invokeExportedTaskOfFunc(name, value) {
+    const fn = await getTestHelperExport(name)();
+    return fn(value);
+}
+
+// awaits the Task the C# callback returns; -1 stands for a null Task
+export async function awaitFuncOfTask(callback) {
+    const promise = callback();
+    if (promise === null) {
+        return -1;
+    }
+    return await promise;
+}
+
+// hands the C# callback a promise that is resolved, resolved later or rejected, or null
+export function callActionOfTask(callback, mode, value) {
+    if (mode === "resolved") {
+        callback(Promise.resolve(value));
+    } else if (mode === "delayed") {
+        callback(delay(10).then(() => value));
+    } else if (mode === "rejected") {
+        callback(Promise.reject(new Error("nested-rejected")));
+    } else {
+        callback(null);
+    }
+}
+
+export async function invokeExportedFuncOfTask(name, value) {
+    const callback = getTestHelperExport(name)();
+    return await callback(value);
+}
+
+// calls a JSExport that hands its callback one Task and returns another, and adds both results
+export async function invokeExportWithTaskCallback(name) {
+    let fromCallback = null;
+    const result = getTestHelperExport(name)(promise => { fromCallback = promise; });
+    return (await result) + (await fromCallback);
+}
+
+// for the hand-bound JSImports
+
+export function resolveValue(value) {
+    return Promise.resolve(value);
+}
+
+export function callWithNumbers(callback) {
+    callback([1, 2, 3]);
+}
+
+export function mapNumbers(callback, values) {
+    return callback(values);
+}
+
+export function callWithCallback(outer) {
+    let received = null;
+    outer(values => { received = values; });
+    return received;
+}
+
+export function taskOfAsyncCallback(value) {
+    return Promise.resolve(async () => value);
+}
