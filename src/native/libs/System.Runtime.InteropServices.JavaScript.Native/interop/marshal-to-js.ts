@@ -255,7 +255,7 @@ export function releaseEagerTaskHolder(eagerPromise: Promise<any> | null | undef
     releaseCSOwnedObject(jsHandle);
 }
 
-export function endMarshalTaskToJs(args: JSMarshalerArguments, resConverter: MarshalerToJs | undefined, eagerPromise: Promise<any> | null) {
+export function endMarshalTaskToJs(args: JSMarshalerArguments, eagerPromise: Promise<any> | null) {
     // this path is used when Task is returned from JSExport/call_entry_point
     const res = getArg(args, 1);
     const type = getArgType(res);
@@ -265,16 +265,27 @@ export function endMarshalTaskToJs(args: JSMarshalerArguments, resConverter: Mar
         return eagerPromise;
     }
 
-    // otherwise drop the eagerPromise's handle
-    releaseEagerTaskHolder(eagerPromise);
+    // a null Task
+    if (type === MarshalerType.None) {
+        releaseEagerTaskHolder(eagerPromise);
+        return null;
+    }
 
-    // get the synchronous result
-    const promise = tryMarshalSyncTaskToJs(res, type, resConverter);
+    // C# completed the Task during the call: the result or the exception is in this slot, and its own type was moved to ElementType.
+    dotnetAssert.fastCheck(type === MarshalerType.TaskResolved || type === MarshalerType.TaskRejected, () => `Expected synchronous result, got: ${type}`);
+    dotnetAssert.check(eagerPromise, "Expected the eagerly created promise");
+    // undo that shift, so that the slot looks like the separate result slot of a later completion
+    setArgType(res, getArgElementType(res));
 
-    // make sure we got the result
-    dotnetAssert.fastCheck(promise !== false, () => `Expected synchronous result, got: ${type}`);
+    // settle the eager promise through its holder, which captured the result converter from the signature,
+    // the same way a later completion does. The holder releases its own handle.
+    const jsHandle = (eagerPromise as any)[eagerTaskHandleSymbol];
+    (eagerPromise as any)[eagerTaskHandleSymbol] = undefined;
+    const holder = getJSObjectFromJSHandle(jsHandle) as TaskHolder;
+    dotnetAssert.fastCheck(holder, () => `Cannot find Promise for JSHandle ${jsHandle}`);
+    holder.resolveOrReject(type, jsHandle, res);
 
-    return promise;
+    return eagerPromise;
 }
 
 function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, type: MarshalerType, resConverter?: MarshalerToJs): Promise<any> | null | false {

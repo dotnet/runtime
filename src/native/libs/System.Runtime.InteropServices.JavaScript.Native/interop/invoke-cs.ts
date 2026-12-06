@@ -211,7 +211,7 @@ function bindFn_1RA(closure: BindingClosureCS) {
             }
 
             // in case the C# side returned synchronously
-            promise = endMarshalTaskToJs(args, undefined, promise);
+            promise = endMarshalTaskToJs(args, promise);
 
             return promise;
         } finally {
@@ -282,7 +282,7 @@ function bindFn_2RA(closure: BindingClosureCS) {
             }
 
             // in case the C# side returned synchronously
-            promise = endMarshalTaskToJs(args, undefined, promise);
+            promise = endMarshalTaskToJs(args, promise);
 
             return promise;
         } finally {
@@ -331,7 +331,7 @@ function bindFn(closure: BindingClosureCS) {
                     throw ex;
                 }
                 // in case the C# side returned synchronously
-                jsResult = endMarshalTaskToJs(args, undefined, jsResult);
+                jsResult = endMarshalTaskToJs(args, jsResult);
             } else if (isDiscardNoWait) {
                 // call C# side, fire and forget
                 invokeJSExport(methodHandle, args);

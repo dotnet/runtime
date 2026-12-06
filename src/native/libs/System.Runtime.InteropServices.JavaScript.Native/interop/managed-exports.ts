@@ -158,7 +158,7 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         marshalStringToCs(arg1, assemblyName);
 
         // because this is async, we could pre-allocate the promise
-        let promise = beginMarshalTaskToJs(res, MarshalerType.TaskPreCreated);
+        let promise = beginMarshalTaskToJs(res, MarshalerType.TaskPreCreated, marshalInt32ToJs);
 
         try {
             dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);
@@ -177,7 +177,7 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         }
 
         // in case the C# side returned synchronously
-        promise = endMarshalTaskToJs(args, marshalInt32ToJs, promise);
+        promise = endMarshalTaskToJs(args, promise);
 
         if (promise === null || promise === undefined) {
             promise = Promise.resolve();
