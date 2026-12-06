@@ -658,12 +658,22 @@ PROCLaunchCreateDump(
     _ASSERTE(errorMessageBuffer == nullptr || cbErrorMessageBuffer > 0);
 
     int pipe_descs[4];
-    if (pipe(pipe_descs) == -1 || pipe(pipe_descs + 2) == -1)
+    if (pipe(pipe_descs) == -1)
     {
-        if (errorMessageBuffer != nullptr)
+        if (errorMessageBuffer != nullptr && cbErrorMessageBuffer > 0)
         {
             snprintf(errorMessageBuffer, cbErrorMessageBuffer, "Problem launching createdump: pipe() FAILED %s (%d)\n", strerror(errno), errno);
         }
+        return false;
+    }
+    if (pipe(pipe_descs + 2) == -1)
+    {
+        if (errorMessageBuffer != nullptr && cbErrorMessageBuffer > 0)
+        {
+            snprintf(errorMessageBuffer, cbErrorMessageBuffer, "Problem launching createdump: pipe() FAILED %s (%d)\n", strerror(errno), errno);
+        }
+        close(pipe_descs[0]);
+        close(pipe_descs[1]);
         return false;
     }
 
@@ -680,7 +690,7 @@ PROCLaunchCreateDump(
     // If error, write an error to trace log and abort
     if (childpid == -1)
     {
-        if (errorMessageBuffer != nullptr)
+        if (errorMessageBuffer != nullptr && cbErrorMessageBuffer > 0)
         {
             snprintf(errorMessageBuffer, cbErrorMessageBuffer, "Problem launching createdump: fork() FAILED %s (%d)\n", strerror(errno), errno);
         }
@@ -765,7 +775,7 @@ PROCLaunchCreateDump(
         {
             fprintf(stderr, "Problem writing to createdump parent_write_pipe: %s (%d)\n", strerror(errno), errno);
             close(parent_read_pipe);
-            if (errorMessageBuffer != nullptr)
+            if (errorMessageBuffer != nullptr && cbErrorMessageBuffer > 0)
             {
                 errorMessageBuffer[0] = 0;
             }
@@ -773,14 +783,26 @@ PROCLaunchCreateDump(
         }
 
         // Read createdump's stderr messages (if any)
-        if (errorMessageBuffer != nullptr)
+        if (errorMessageBuffer != nullptr && cbErrorMessageBuffer > 0)
         {
             // Read createdump's stderr
             int bytesRead = 0;
-            int count = 0;
-            while ((count = read(parent_read_pipe, errorMessageBuffer + bytesRead, cbErrorMessageBuffer - bytesRead)) > 0)
+            ssize_t count = 0;
+            while (bytesRead < cbErrorMessageBuffer - 1)
             {
-                bytesRead += count;
+                count = read(parent_read_pipe, errorMessageBuffer + bytesRead, (size_t)(cbErrorMessageBuffer - 1 - bytesRead));
+                if (count > 0)
+                {
+                    bytesRead += (int)count;
+                }
+                else if (count == -1 && errno == EINTR)
+                {
+                    continue;
+                }
+                else
+                {
+                    break;
+                }
             }
             errorMessageBuffer[bytesRead] = 0;
             if (bytesRead > 0)
