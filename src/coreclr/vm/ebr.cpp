@@ -255,7 +255,9 @@ EbrCollector::ThreadDetach()
     EbrThreadData** pp = &m_pThreadListHead;
     while (true)
     {
-        EbrThreadData* pCurrent = VolatileLoad(pp);
+        EbrThreadData* pCurrent = (pp == &m_pThreadListHead)
+            ? VolatileLoad(&m_pThreadListHead)
+            : *pp;
         if (pCurrent == nullptr)
             break;
 
