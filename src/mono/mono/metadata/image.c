@@ -1284,7 +1284,7 @@ mono_image_storage_trypublish (MonoImageStorage *candidate, MonoImageStorage **o
 		*out_storage = val;
 		result = FALSE;
 	} else {
-		g_hash_table_insert (images_storage_hash, candidate->key, candidate);
+		g_hash_table_replace (images_storage_hash, candidate->key, candidate);
 		result = TRUE;
 	}
 	mono_images_storage_unlock ();
