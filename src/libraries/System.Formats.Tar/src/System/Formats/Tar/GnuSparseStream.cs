@@ -304,10 +304,6 @@ namespace System.Formats.Tar
                     {
                         int toRead = (int)Math.Min(segmentLength - written, buffer.Length);
                         int bytesRead = await ReadFromPackedDataCoreAsync<TAdapter>(buffer.AsMemory(0, toRead), _packedStartOffsets[i] + written, cancellationToken).ConfigureAwait(false);
-                        if (bytesRead == 0)
-                        {
-                            throw new EndOfStreamException();
-                        }
                         await TAdapter.WriteAsync(destination, buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
                         written += bytesRead;
                     }
@@ -345,6 +341,10 @@ namespace System.Formats.Tar
                 await TarHelpers.AdvanceStreamCoreAsync<TAdapter>(_rawStream, skipBytes, cancellationToken).ConfigureAwait(false);
             }
             int bytesRead = await TAdapter.ReadAsync(_rawStream, destination, cancellationToken).ConfigureAwait(false);
+            if (bytesRead == 0)
+            {
+                throw new EndOfStreamException();
+            }
             _nextPackedOffset = packedOffset + bytesRead;
             return bytesRead;
         }
