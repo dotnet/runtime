@@ -18,6 +18,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <IntermediateLinkDir Condition=" !HasTrailingSlash('$(IntermediateLinkDir)') ">$(IntermediateLinkDir)\</IntermediateLinkDir>
     <!-- Used to enable incremental build for the ILLink target. -->
     <_LinkSemaphore>$(IntermediateLinkDir.TrimEnd('\/')).semaphore</_LinkSemaphore>
+    <_TrimmerFeatureSettingsStamp>$(_LinkSemaphore).features</_TrimmerFeatureSettingsStamp>
   </PropertyGroup>
 
   <ItemGroup>
@@ -151,7 +152,7 @@ Copyright (c) .NET Foundation. All rights reserved.
        alongside the semaphore, outside the output directory that ILLink recreates. -->
   <Target Name="_WriteTrimmerFeatureSettingsStamp"
           DependsOnTargets="PrepareForILLink">
-    <WriteLinesToFile File="$(_LinkSemaphore).features"
+    <WriteLinesToFile File="$(_TrimmerFeatureSettingsStamp)"
                       Lines="@(_TrimmerFeatureSettings->'%(Identity)=%(Value)')"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
@@ -159,7 +160,7 @@ Copyright (c) .NET Foundation. All rights reserved.
 
   <Target Name="_RunILLink"
           DependsOnTargets="_WriteTrimmerFeatureSettingsStamp"
-          Inputs="$(MSBuildAllProjects);@(ManagedAssemblyToLink);@(TrimmerRootDescriptor);@(ReferencePath);$(_LinkSemaphore).features"
+          Inputs="$(MSBuildAllProjects);@(ManagedAssemblyToLink);@(TrimmerRootDescriptor);@(ReferencePath);$(_TrimmerFeatureSettingsStamp)"
           Outputs="$(_LinkSemaphore)">
     <NETSdkInformation ResourceName="ILLinkRunning" />
     <!-- When running from Desktop MSBuild, DOTNET_HOST_PATH is not set.
