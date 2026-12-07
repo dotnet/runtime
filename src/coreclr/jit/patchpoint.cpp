@@ -74,7 +74,7 @@ public:
                 // If we're instrumenting, we should not have decided to
                 // put class probes here, as that is driven by looking at IL.
                 //
-                assert(!block->HasFlag(BBF_HAS_HISTOGRAM_PROFILE));
+                assert(!block->HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE));
 
                 // Clear the partial comp flag.
                 //

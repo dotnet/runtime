@@ -2403,14 +2403,14 @@ void HandleHistogramProbeInstrumentor::Prepare(bool isPreImport)
 //
 void HandleHistogramProbeInstrumentor::BuildSchemaElements(BasicBlock* block, Schema& schema)
 {
-    if (!block->HasFlag(BBF_HAS_HISTOGRAM_PROFILE))
+    if (!block->HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE))
     {
         return;
     }
 
     // Remember the schema index for this block.
     //
-    block->bbHandleHistogramSchemaIndex = (int)schema.size();
+    const int startSchemaIndex = (int)schema.size();
 
     // Scan the statements and identify the class probes
     //
@@ -2419,6 +2419,15 @@ void HandleHistogramProbeInstrumentor::BuildSchemaElements(BasicBlock* block, Sc
     for (Statement* const stmt : block->Statements())
     {
         visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+    }
+
+    if ((int)schema.size() > startSchemaIndex)
+    {
+        block->bbHandleHistogramSchemaIndex = startSchemaIndex;
+    }
+    else
+    {
+        block->RemoveFlags(BBF_MAY_HAVE_HISTOGRAM_PROFILE);
     }
 }
 
@@ -2432,7 +2441,7 @@ void HandleHistogramProbeInstrumentor::BuildSchemaElements(BasicBlock* block, Sc
 //
 void HandleHistogramProbeInstrumentor::Instrument(BasicBlock* block, Schema& schema, uint8_t* profileMemory)
 {
-    if (!block->HasFlag(BBF_HAS_HISTOGRAM_PROFILE))
+    if (!block->HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE))
     {
         return;
     }
@@ -2488,18 +2497,27 @@ void ValueInstrumentor::Prepare(bool isPreImport)
 //
 void ValueInstrumentor::BuildSchemaElements(BasicBlock* block, Schema& schema)
 {
-    if (!block->HasFlag(BBF_HAS_VALUE_PROFILE))
+    if (!block->HasFlag(BBF_MAY_HAVE_VALUE_PROFILE))
     {
         return;
     }
 
-    block->bbValueHistogramSchemaIndex = (int)schema.size();
+    const int startSchemaIndex = (int)schema.size();
 
     BuildValueHistogramProbeSchemaGen                             schemaGen(schema, m_schemaCount);
     ValueHistogramProbeVisitor<BuildValueHistogramProbeSchemaGen> visitor(m_compiler, schemaGen);
     for (Statement* const stmt : block->Statements())
     {
         visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+    }
+
+    if ((int)schema.size() > startSchemaIndex)
+    {
+        block->bbValueHistogramSchemaIndex = startSchemaIndex;
+    }
+    else
+    {
+        block->RemoveFlags(BBF_MAY_HAVE_VALUE_PROFILE);
     }
 }
 
@@ -2514,7 +2532,7 @@ void ValueInstrumentor::BuildSchemaElements(BasicBlock* block, Schema& schema)
 //
 void ValueInstrumentor::Instrument(BasicBlock* block, Schema& schema, uint8_t* profileMemory)
 {
-    if (!block->HasFlag(BBF_HAS_VALUE_PROFILE))
+    if (!block->HasFlag(BBF_MAY_HAVE_VALUE_PROFILE))
     {
         return;
     }
