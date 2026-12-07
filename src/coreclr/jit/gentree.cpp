@@ -1635,6 +1635,7 @@ bool CallArgs::GetCustomRegister(Compiler* comp, CorInfoCallConvExtension cc, We
         case WellKnownArg::AsyncSynchronizationContext:
         case WellKnownArg::AsyncResumedUse:
         case WellKnownArg::AsyncResumedDef:
+        case WellKnownArg::AsyncReadyDef:
             // These are pseudo-args; they are not actual arguments, but we
             // reuse the argument mechanism to represent them as arbitrary uses
             // that are later expanded out.
@@ -8730,8 +8731,18 @@ bool GenTree::OperRequiresAsgFlag() const
             return true;
 
         case GT_CALL:
-            return AsCall()->IsOptimizingRetBufAsLocal() ||
-                   (AsCall()->IsAsync() && AsCall()->GetAsyncInfo().DefinesResumedIndicator);
+            if (AsCall()->IsOptimizingRetBufAsLocal() ||
+                (AsCall()->IsAsync() && AsCall()->GetAsyncInfo().DefinesResumedIndicator))
+            {
+                return true;
+            }
+            if (AsCall()->IsHelperCall(JIT_HELP_ASYNC_RESULT_AVAILABLE))
+            {
+                CallArg* readyDef =
+                    const_cast<GenTreeCall*>(AsCall())->gtArgs.FindWellKnownArg(WellKnownArg::AsyncReadyDef);
+                return (readyDef != nullptr) && ((readyDef->GetNode()->gtFlags & GTF_VAR_DEF) != 0);
+            }
+            return false;
 
 #ifdef FEATURE_HW_INTRINSICS
         case GT_HWINTRINSIC:
@@ -22350,6 +22361,40 @@ GenTreeLclVarCommon* Compiler::gtCallGetDefinedAsyncResumedLclAddr(GenTreeCall* 
 
     GenTree* node = arg->GetNode();
     assert(node->OperIs(GT_LCL_ADDR) && lvaGetDesc(node->AsLclVarCommon())->IsDefinedViaAddress());
+    return node->AsLclVarCommon();
+}
+
+//------------------------------------------------------------------------
+// gtCallGetDefinedAsyncReadyLclAddr:
+//   Get the tree corresponding to the address of the ready indicator local that
+//   JIT_HELP_ASYNC_RESULT_AVAILABLE defines.
+//
+// Parameters:
+//   call - The call node
+//
+// Returns:
+//   A tree representing the address of a local, or nullptr.
+//
+GenTreeLclVarCommon* Compiler::gtCallGetDefinedAsyncReadyLclAddr(GenTreeCall* call)
+{
+    if (!call->IsHelperCall(JIT_HELP_ASYNC_RESULT_AVAILABLE))
+    {
+        return nullptr;
+    }
+
+    CallArg* arg = call->gtArgs.FindWellKnownArg(WellKnownArg::AsyncReadyDef);
+    if (arg == nullptr)
+    {
+        return nullptr;
+    }
+
+    GenTree* node = arg->GetNode();
+    if (!node->OperIs(GT_LCL_ADDR) || ((node->gtFlags & GTF_VAR_DEF) == 0))
+    {
+        return nullptr;
+    }
+
+    assert(lvaGetDesc(node->AsLclVarCommon())->IsDefinedViaAddress());
     return node->AsLclVarCommon();
 }
 

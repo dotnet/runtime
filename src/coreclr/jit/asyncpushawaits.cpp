@@ -73,18 +73,21 @@ public:
 
             Compiler::fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
             {
-                if (IsAsyncResultAvailableCall(*use))
+                if ((*use)->IsCall() && (*use)->AsCall()->IsHelperCall(JIT_HELP_ASYNC_RESULT_AVAILABLE))
                 {
-                    bool removedStmt = false;
-                    Changed |= Owner->ProcessCheck(Block, Stmt, use, &removedStmt);
-                    if (removedStmt)
+                    bool removedBranch = false;
+                    Changed |= Owner->ProcessCheck(Block, Stmt, (*use)->AsCall(), &removedBranch);
+                    if (removedBranch)
                     {
+                        RemovedBranch = true;
                         return Compiler::WALK_ABORT;
                     }
                     return Compiler::WALK_SKIP_SUBTREES;
                 }
                 return Compiler::WALK_CONTINUE;
             }
+
+            bool RemovedBranch = false;
         };
 
         Visitor visitor(this);
@@ -93,11 +96,16 @@ public:
             visitor.Block = block;
             for (Statement* stmt = block->firstStmt(); stmt != nullptr;)
             {
-                Statement* nextStmt = stmt->GetNextStmt();
+                Statement* nextStmt   = stmt->GetNextStmt();
+                visitor.RemovedBranch = false;
                 if ((stmt->GetRootNode()->gtFlags & GTF_CALL) != 0)
                 {
                     visitor.Stmt = stmt;
                     visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+                }
+                if (visitor.RemovedBranch)
+                {
+                    break;
                 }
                 stmt = nextStmt;
             }
@@ -143,11 +151,6 @@ private:
     {
         return tree->IsNothingNode() ||
                (tree->OperIs(GT_COMMA) && IsNopTree(tree->gtGetOp1()) && IsNopTree(tree->gtGetOp2()));
-    }
-
-    static bool IsAsyncResultAvailableCall(GenTree* tree)
-    {
-        return tree->IsCall() && tree->AsCall()->IsHelperCall(JIT_HELP_ASYNC_RESULT_AVAILABLE);
     }
 
     static bool IsAsyncContextArg(WellKnownArg wka)
@@ -359,6 +362,7 @@ private:
         var_types            retType     = awaitCall->gtReturnType;
         CORINFO_CLASS_HANDLE retCls      = NO_CLASS_HANDLE;
         GenTree*             retAddrNode = nullptr;
+        unsigned             resultLcl   = BAD_VAR_NUM;
         if (awaitRetBuffer != nullptr)
         {
             retAddrNode = m_compiler->gtCloneExpr(awaitRetBuffer->GetNode());
@@ -366,7 +370,7 @@ private:
         }
         else if (retType != TYP_VOID)
         {
-            unsigned result = m_compiler->lvaGrabTemp(false DEBUGARG("Await result"));
+            resultLcl = m_compiler->lvaGrabTemp(false DEBUGARG("Await result"));
             if (varTypeIsStruct(retType))
             {
                 retCls = awaitCall->gtRetClsHnd;
@@ -376,11 +380,11 @@ private:
                     m_compiler->info.compCompHnd->getMethodSig(awaitCall->gtCallMethHnd, &awaitSig);
                     retCls = awaitSig.retTypeClass;
                 }
-                m_compiler->lvaSetStruct(result, retCls, false);
+                m_compiler->lvaSetStruct(resultLcl, retCls, false);
             }
             else
             {
-                m_compiler->lvaGetDesc(result)->lvType = retType;
+                m_compiler->lvaGetDesc(resultLcl)->lvType = retType;
             }
 
             if (awaitCall->IsInlineCandidate())
@@ -388,30 +392,44 @@ private:
                 InlineCandidateInfo* candidate = awaitCall->GetSingleInlineCandidateInfo();
                 GenTreeRetExpr*      original  = candidate->retExpr;
                 candidate->retExpr = m_compiler->gtNewInlineCandidateReturnExpr(awaitCall, original->TypeGet());
-                GenTree* store     = m_compiler->gtNewTempStore(result, candidate->retExpr);
+                GenTree* store     = m_compiler->gtNewTempStore(resultLcl, candidate->retExpr);
                 lastSlowStmt       = m_compiler->gtNewStmt(store, debugInfo);
                 m_compiler->fgInsertStmtAfter(guard, awaitStmt, lastSlowStmt);
-                original->gtSubstExpr = m_compiler->gtNewLclvNode(result, m_compiler->lvaGetActualType(result));
+                original->gtSubstExpr = m_compiler->gtNewLclvNode(resultLcl, m_compiler->lvaGetActualType(resultLcl));
                 original->gtSubstBB   = nullptr;
             }
             else
             {
-                GenTree* store = m_compiler->gtNewTempStore(result, awaitCall);
+                GenTree* store = m_compiler->gtNewTempStore(resultLcl, awaitCall);
                 lastSlowStmt   = m_compiler->gtNewStmt(store, debugInfo);
                 m_compiler->fgInsertStmtBefore(guard, awaitStmt, lastSlowStmt);
-                *awaitUse = m_compiler->gtNewLclvNode(result, m_compiler->lvaGetActualType(result));
+                *awaitUse = m_compiler->gtNewLclvNode(resultLcl, m_compiler->lvaGetActualType(resultLcl));
                 m_compiler->gtUpdateStmtSideEffects(awaitStmt);
                 if (stmt == awaitStmt)
                 {
                     firstSlowStmt = lastSlowStmt;
                 }
             }
-            retAddrNode                                   = m_compiler->gtNewLclAddrNode(result, 0);
-            m_compiler->lvaGetDesc(result)->lvHasLdAddrOp = true;
         }
 
-        GenTreeCall* availCall = m_compiler->gtNewHelperCallNode(JIT_HELP_ASYNC_RESULT_AVAILABLE, TYP_INT);
-        GenTree*     awaitable = m_compiler->gtCloneExpr(task);
+        var_types callNodeType = TYP_VOID;
+        if (resultLcl != BAD_VAR_NUM)
+        {
+            callNodeType = varTypeIsStruct(retType) ? m_compiler->lvaGetActualType(resultLcl) : genActualType(retType);
+        }
+
+        GenTreeCall* availCall  = m_compiler->gtNewHelperCallNode(JIT_HELP_ASYNC_RESULT_AVAILABLE, callNodeType);
+        availCall->gtReturnType = (retAddrNode != nullptr) ? TYP_STRUCT : retType;
+        availCall->gtRetClsHnd  = retCls;
+
+        if (retAddrNode != nullptr)
+        {
+            availCall->gtArgs.PushBack(m_compiler,
+                                       NewCallArg::Primitive(retAddrNode).WellKnown(WellKnownArg::RetBuffer));
+            availCall->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG;
+        }
+
+        GenTree* awaitable = m_compiler->gtCloneExpr(task);
         availCall->gtArgs.PushBack(m_compiler, varTypeIsStruct(awaitable)
                                                    ? NewCallArg::Struct(awaitable, awaitable->TypeGet(),
                                                                         awaitable->GetLayout(m_compiler))
@@ -420,13 +438,12 @@ private:
         {
             availCall->gtArgs.PushBack(m_compiler, NewCallArg::Primitive(m_compiler->gtCloneExpr(options), TYP_INT));
         }
-        if (retAddrNode != nullptr)
-        {
-            availCall->gtArgs.PushBack(m_compiler,
-                                       NewCallArg::Primitive(retAddrNode).WellKnown(WellKnownArg::RetBuffer));
-            availCall->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG;
-            availCall->gtRetClsHnd = retCls;
-        }
+
+        unsigned readyLcl                               = m_compiler->lvaGrabTemp(false DEBUGARG("Await ready"));
+        m_compiler->lvaGetDesc(readyLcl)->lvType        = TYP_INT;
+        m_compiler->lvaGetDesc(readyLcl)->lvHasLdAddrOp = true;
+        availCall->gtArgs.PushBack(m_compiler, NewCallArg::Primitive(m_compiler->gtNewLclAddrNode(readyLcl, 0))
+                                                   .WellKnown(WellKnownArg::AsyncReadyDef));
 
         for (CallArg& arg : awaitCall->gtArgs.Args())
         {
@@ -451,7 +468,11 @@ private:
         availCall->SetIsAsync(availAsyncInfo);
         m_compiler->gtUpdateNodeSideEffects(availCall);
 
-        GenTree* test = m_compiler->gtNewOperNode(GT_NE, TYP_INT, availCall, m_compiler->gtNewIconNode(0));
+        GenTree* callRoot = (resultLcl != BAD_VAR_NUM)
+                                ? static_cast<GenTree*>(m_compiler->gtNewStoreLclVarNode(resultLcl, availCall))
+                                : static_cast<GenTree*>(availCall);
+        GenTree* test     = m_compiler->gtNewOperNode(GT_NE, TYP_INT, m_compiler->gtNewLclvNode(readyLcl, TYP_INT),
+                                                      m_compiler->gtNewIconNode(0));
         test->gtFlags |= GTF_RELOP_JMP_USED;
 
         BasicBlock* slow     = (firstSlowStmt == guard->firstStmt())
@@ -462,6 +483,7 @@ private:
         FlowEdge*   fastEdge = m_compiler->fgAddRefPred(join, guard);
         fastEdge->setLikelihood(0.0);
         guard->SetCond(fastEdge, slowEdge);
+        m_compiler->fgInsertStmtAtEnd(guard, m_compiler->gtNewStmt(callRoot, debugInfo));
         m_compiler->fgInsertStmtAtEnd(guard, m_compiler->gtNewStmt(m_compiler->gtNewOperNode(GT_JTRUE, TYP_VOID, test),
                                                                    debugInfo));
 
@@ -518,36 +540,6 @@ private:
         {
             m_compiler->fgSequenceLocals(stmt);
         }
-    }
-
-    bool GetAwaitReturnInfo(GenTreeCall* avail, var_types* outRetType, ClassLayout** outRetLayout, GenTree** outRetAddr)
-    {
-        CallArg* retBufArg = avail->gtArgs.GetRetBufferArg();
-        if (retBufArg == nullptr)
-        {
-            *outRetType   = TYP_VOID;
-            *outRetLayout = nullptr;
-            *outRetAddr   = nullptr;
-            return true;
-        }
-
-        GenTree* retAddr = retBufArg->GetNode();
-        *outRetAddr      = retAddr;
-        if (avail->gtRetClsHnd != NO_CLASS_HANDLE)
-        {
-            *outRetLayout = m_compiler->typGetObjLayout(avail->gtRetClsHnd);
-            *outRetType   = TYP_STRUCT;
-            return true;
-        }
-
-        if (retAddr->OperIs(GT_LCL_ADDR))
-        {
-            *outRetLayout = nullptr;
-            *outRetType   = m_compiler->lvaGetDesc(retAddr->AsLclVarCommon())->TypeGet();
-            return true;
-        }
-
-        return false;
     }
 
     bool ResolveContextHandling(GenTreeCall* avail, ContinuationContextHandling* outHandling)
@@ -1049,19 +1041,28 @@ private:
                 m_compiler->dspTreeID(call), m_compiler->eeGetMethodFullName(def.AsyncVariantHnd));
     }
 
-    bool ProcessCheck(BasicBlock* block, Statement* stmt, GenTree** use, bool* outRemovedStmt)
+    bool ProcessCheck(BasicBlock* block, Statement* stmt, GenTreeCall* avail, bool* outRemovedBranch)
     {
-        GenTreeCall* avail   = (*use)->AsCall();
-        bool         isJTrue = false;
-        bool         invert  = false;
-        if (block->KindIs(BBJ_COND) && (stmt == block->lastStmt()) && stmt->GetRootNode()->OperIs(GT_JTRUE))
+        CallArg* readyDefArg = avail->gtArgs.FindWellKnownArg(WellKnownArg::AsyncReadyDef);
+        unsigned readyLcl    = ((readyDefArg != nullptr) && readyDefArg->GetNode()->OperIs(GT_LCL_ADDR))
+                                   ? readyDefArg->GetNode()->AsLclVarCommon()->GetLclNum()
+                                   : BAD_VAR_NUM;
+
+        Statement* branchStmt = stmt->GetNextStmt();
+        bool       isJTrue    = false;
+        bool       invert     = false;
+        if ((readyLcl != BAD_VAR_NUM) && block->KindIs(BBJ_COND) && (branchStmt == block->lastStmt()) &&
+            branchStmt->GetRootNode()->OperIs(GT_JTRUE))
         {
-            GenTree* cond = stmt->GetRootNode()->gtGetOp1();
+            GenTree* cond = branchStmt->GetRootNode()->gtGetOp1();
             if (cond->OperIs(GT_NE, GT_EQ))
             {
                 GenTree* op1 = cond->gtGetOp1();
                 GenTree* op2 = cond->gtGetOp2();
-                if (((op1 == avail) && op2->IsIntegralConst(0)) || ((op2 == avail) && op1->IsIntegralConst(0)))
+                if ((op1->OperIs(GT_LCL_VAR) && (op1->AsLclVarCommon()->GetLclNum() == readyLcl) &&
+                     op2->IsIntegralConst(0)) ||
+                    (op2->OperIs(GT_LCL_VAR) && (op2->AsLclVarCommon()->GetLclNum() == readyLcl) &&
+                     op1->IsIntegralConst(0)))
                 {
                     isJTrue = true;
                     invert  = cond->OperIs(GT_EQ);
@@ -1074,21 +1075,24 @@ private:
             {
                 JITDUMP("Folding unoptimized JIT_HELP_ASYNC_RESULT_AVAILABLE [%06u] in " FMT_BB " to false\n",
                         m_compiler->dspTreeID(avail), block->bbNum);
-                FoldCondBranchToTarget(block, stmt, /* takeTrue */ invert);
-                *outRemovedStmt = true;
+                m_compiler->fgRemoveStmt(block, stmt);
+                FoldCondBranchToTarget(block, branchStmt, /* takeTrue */ invert);
+                *outRemovedBranch = true;
                 return true;
             }
 
-            *use = m_compiler->gtNewIconNode(0);
+            if (readyLcl != BAD_VAR_NUM)
+            {
+                stmt->SetRootNode(m_compiler->gtNewStoreLclVarNode(readyLcl, m_compiler->gtNewIconNode(0)));
+            }
+            else
+            {
+                stmt->SetRootNode(m_compiler->gtNewNothingNode());
+            }
             FinalizeStmt(stmt);
             m_compiler->fgModified = true;
             return true;
         };
-
-        if (!m_compiler->compHasAsyncTaskCalls)
-        {
-            return bailOut();
-        }
 
         GenTree* awaitable = avail->gtArgs.GetUserArgByIndex(0)->GetNode();
         if (!awaitable->OperIs(GT_LCL_VAR))
@@ -1096,12 +1100,30 @@ private:
             return bailOut();
         }
 
-        var_types    retType   = TYP_VOID;
-        ClassLayout* retLayout = nullptr;
-        GenTree*     retAddr   = nullptr;
-        if (!GetAwaitReturnInfo(avail, &retType, &retLayout, &retAddr))
+        var_types    retType = avail->gtReturnType;
+        ClassLayout* retLayout =
+            (avail->gtRetClsHnd != NO_CLASS_HANDLE) ? m_compiler->typGetObjLayout(avail->gtRetClsHnd) : nullptr;
+        GenTree* retAddr       = nullptr;
+        unsigned resultLcl     = BAD_VAR_NUM;
+        bool     storeDirectly = false;
+        if (avail->gtArgs.HasRetBuffer())
         {
-            return bailOut();
+            retAddr = avail->gtArgs.GetRetBufferArg()->GetNode();
+            if (retAddr->OperIs(GT_LCL_ADDR) && (retAddr->AsLclFld()->GetLclOffs() == 0))
+            {
+                resultLcl     = retAddr->AsLclVarCommon()->GetLclNum();
+                storeDirectly = true;
+            }
+        }
+        else if (retType != TYP_VOID)
+        {
+            GenTree* root = stmt->GetRootNode();
+            if (!root->OperIs(GT_STORE_LCL_VAR) || (root->Data() != avail))
+            {
+                return bailOut();
+            }
+            resultLcl     = root->AsLclVarCommon()->GetLclNum();
+            storeDirectly = true;
         }
 
         ContinuationContextHandling targetHandling = ContinuationContextHandling::ContinueOnCapturedContext;
@@ -1201,26 +1223,16 @@ private:
                 m_compiler->dspTreeID(avail), block->bbNum, defSites.size(), numFallback,
                 canRedirectDirectly ? ", direct redirect" : "");
 
-        unsigned resultLcl     = BAD_VAR_NUM;
-        bool     storeDirectly = false;
-        if (retType != TYP_VOID)
+        if ((retType != TYP_VOID) && (resultLcl == BAD_VAR_NUM))
         {
-            if ((retAddr != nullptr) && retAddr->OperIs(GT_LCL_ADDR) && (retAddr->AsLclFld()->GetLclOffs() == 0))
+            resultLcl = m_compiler->lvaGrabTemp(true DEBUGARG("Pushed await result"));
+            if (varTypeIsStruct(retType))
             {
-                resultLcl     = retAddr->AsLclVarCommon()->GetLclNum();
-                storeDirectly = true;
+                m_compiler->lvaSetStruct(resultLcl, retLayout->GetClassHandle(), false);
             }
             else
             {
-                resultLcl = m_compiler->lvaGrabTemp(true DEBUGARG("Pushed await result"));
-                if (varTypeIsStruct(retType))
-                {
-                    m_compiler->lvaSetStruct(resultLcl, retLayout->GetClassHandle(), false);
-                }
-                else
-                {
-                    m_compiler->lvaGetDesc(resultLcl)->lvType = retType;
-                }
+                m_compiler->lvaGetDesc(resultLcl)->lvType = retType;
             }
         }
 
@@ -1246,7 +1258,8 @@ private:
 
         if (canRedirectDirectly)
         {
-            FoldCondBranchToTarget(block, stmt, /* takeTrue */ invert);
+            m_compiler->fgRemoveStmt(block, stmt);
+            FoldCondBranchToTarget(block, branchStmt, /* takeTrue */ invert);
         }
         else
         {
@@ -1263,10 +1276,11 @@ private:
                 m_compiler->fgInsertStmtBefore(block, stmt, storeStmt);
                 FinalizeStmt(storeStmt);
             }
-            FoldCondBranchToTarget(block, stmt, /* takeTrue */ !invert);
+            m_compiler->fgRemoveStmt(block, stmt);
+            FoldCondBranchToTarget(block, branchStmt, /* takeTrue */ !invert);
         }
 
-        *outRemovedStmt        = true;
+        *outRemovedBranch      = true;
         m_compiler->fgModified = true;
         return true;
     }
@@ -1286,12 +1300,26 @@ bool Compiler::fgIsAsyncAwaitOptCandidate(GenTreeCall* call)
 
 PhaseStatus Compiler::fgInsertAsyncResultChecks()
 {
+    if (!compHasAsyncAwaitCandidates || !compIsAsync() || !opts.OptimizationEnabled() || opts.IsOSR() || IsAot()
+#ifdef DEBUG
+        || (JitConfig.JitOptimizeAwait() == 0)
+#endif
+    )
+    {
+        return PhaseStatus::MODIFIED_NOTHING;
+    }
+
     AsyncPushAwaits pusher(this);
     return pusher.InsertChecks() ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }
 
 PhaseStatus Compiler::fgAsyncPushAwaits()
 {
+    if (!compHasAsyncResultAvailable)
+    {
+        return PhaseStatus::MODIFIED_NOTHING;
+    }
+
     assert(compIsAsync());
 
     AsyncPushAwaits pusher(this);

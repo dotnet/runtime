@@ -54,6 +54,9 @@ WELL_KNOWN_ARG(AsyncResumedUse,             "resumed",        false,   false)
 // the frame resumed.
 WELL_KNOWN_ARG(AsyncResumedDef,             "resumed def",    false,   false)
 
+// Address of the ready indicator local defined by JIT_HELP_ASYNC_RESULT_AVAILABLE.
+WELL_KNOWN_ARG(AsyncReadyDef,               "ready def",      false,   false)
+
 WELL_KNOWN_ARG(WasmShadowStackPointer,      "wasm sp",        false,   false)
 WELL_KNOWN_ARG(WasmPortableEntryPoint,      "wasm pep",       false,   false)
 WELL_KNOWN_ARG(SecretStubParam,             "secret arg",     true,    false)

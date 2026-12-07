@@ -1480,13 +1480,10 @@ private:
             unsigned defSize = UINT_MAX;
             if (callUser->gtArgs.HasRetBuffer() && (val.Node() == callUser->gtArgs.GetRetBufferArg()->GetNode()))
             {
-                bool isAsyncResultHelper = callUser->IsHelperCall(JIT_HELP_ASYNC_RESULT_AVAILABLE);
-
                 // We will only attempt this optimization for locals that do not
                 // later turn into indirections.
                 bool isSuitableLocal =
-                    (isAsyncResultHelper ||
-                     (m_compiler->opts.compJitOptimizeStructHiddenBuffer && varTypeIsStruct(varDsc))) &&
+                    m_compiler->opts.compJitOptimizeStructHiddenBuffer && varTypeIsStruct(varDsc) &&
                     !m_compiler->lvaIsUnknownSizeLocal(lclNum) && !m_compiler->lvaIsImplicitByRefLocal(lclNum) &&
                     (!varDsc->lvIsStructField || !m_compiler->lvaIsImplicitByRefLocal(varDsc->lvParentLcl));
 #ifdef TARGET_X86
@@ -1500,15 +1497,10 @@ private:
                 {
                     // The return buffer may be wider than the local, e.g. if the address
                     // of a promoted field was reinterpreted as a pointer to a larger struct.
-                    unsigned retSize = (callUser->gtRetClsHnd != NO_CLASS_HANDLE)
-                                           ? m_compiler->typGetObjLayout(callUser->gtRetClsHnd)->GetSize()
-                                           : genTypeSize(varDsc->TypeGet());
+                    unsigned retSize = m_compiler->typGetObjLayout(callUser->gtRetClsHnd)->GetSize();
                     if (!m_compiler->IsWideAccess(lclNum, val.Offset(), ValueSize(retSize)))
                     {
-                        if (!isAsyncResultHelper)
-                        {
-                            m_compiler->lvaSetHiddenBufferStructArg(lclNum);
-                        }
+                        m_compiler->lvaSetHiddenBufferStructArg(lclNum);
                         callUser->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG_LCLOPT;
                         defSize = retSize;
                     }
@@ -1521,6 +1513,14 @@ private:
                 {
                     callUser->GetAsyncInfo().DefinesResumedIndicator = true;
                     defSize                                          = TARGET_POINTER_SIZE;
+                }
+                else if (callUser->IsHelperCall(JIT_HELP_ASYNC_RESULT_AVAILABLE))
+                {
+                    CallArg* asyncReadyDef = callUser->gtArgs.FindWellKnownArg(WellKnownArg::AsyncReadyDef);
+                    if ((asyncReadyDef != nullptr) && (val.Node() == asyncReadyDef->GetNode()))
+                    {
+                        defSize = sizeof(int);
+                    }
                 }
             }
 
