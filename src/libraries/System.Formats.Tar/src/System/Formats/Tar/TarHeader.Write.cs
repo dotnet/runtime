@@ -919,13 +919,16 @@ namespace System.Formats.Tar
 
         private Dictionary<string, string> GetExtendedAttributesForWriting()
         {
-            Dictionary<string, string> extendedAttributes = new(ExtendedAttributes);
-
-            if (OperatingSystem.IsWindows() && _typeFlag is TarEntryType.SymbolicLink)
+            if (!OperatingSystem.IsWindows() ||
+                _typeFlag is not TarEntryType.SymbolicLink ||
+                _linkName is null ||
+                !_linkName.Contains('\\'))
             {
-                extendedAttributes[PaxEaLinkName] = GetLinkNameForWriting();
+                return ExtendedAttributes;
             }
 
+            Dictionary<string, string> extendedAttributes = new(ExtendedAttributes);
+            extendedAttributes[PaxEaLinkName] = GetLinkNameForWriting();
             return extendedAttributes;
         }
 
