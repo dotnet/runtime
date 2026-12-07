@@ -6461,7 +6461,7 @@ public:
                                          const BYTE*             codeEndp,
                                          var_types*              pCallTyp);
     void        impWrapAwaitInResultCheck(Statement*                  beforeSlowStmt,
-                                          unsigned                    taskLcl,
+                                          GenTree*                    awaitable,
                                           ContinuationContextHandling contextHandling,
                                           GenTreeCall*                awaitCall,
                                           CorInfoType                 retCorType,

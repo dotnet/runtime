@@ -8145,7 +8145,7 @@ void Compiler::impInheritAsyncContextsFromInliner(GenTreeCall* call)
 //   fgAsyncPushAwaits can later push the await to reaching task-producing calls.
 //
 void Compiler::impWrapAwaitInResultCheck(Statement*                  beforeSlowStmt,
-                                         unsigned                    taskLcl,
+                                         GenTree*                    awaitable,
                                          ContinuationContextHandling contextHandling,
                                          GenTreeCall*                awaitCall,
                                          CorInfoType                 retCorType,
@@ -8224,7 +8224,6 @@ void Compiler::impWrapAwaitInResultCheck(Statement*                  beforeSlowS
         availCall->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG;
     }
 
-    GenTree* awaitable = gtNewLclvNode(taskLcl, lvaGetActualType(taskLcl));
     availCall->gtArgs.PushBack(this, varTypeIsStruct(awaitable) ? NewCallArg::Struct(awaitable, awaitable->TypeGet(),
                                                                                      awaitable->GetLayout(this))
                                                                 : NewCallArg::Primitive(awaitable));
@@ -8342,8 +8341,8 @@ bool Compiler::impTryImportGuardedAwait(OPCODE                  opcode,
                                                       : ContinuationContextHandling::ContinueOnCapturedContext;
     }
 
-    GenTree* taskNode = impStackTop(taskStackIdx).val;
-    unsigned taskLcl  = BAD_VAR_NUM;
+    GenTree* taskNode      = impStackTop(taskStackIdx).val;
+    GenTree* guardTaskNode = nullptr;
     if (isConfigureAwait && taskNode->OperIs(GT_LCL_ADDR) && (taskNode->AsLclFld()->GetLclOffs() == 0))
     {
         unsigned lclNum = taskNode->AsLclVarCommon()->GetLclNum();
@@ -8351,7 +8350,7 @@ bool Compiler::impTryImportGuardedAwait(OPCODE                  opcode,
         {
             return false;
         }
-        taskLcl = lclNum;
+        guardTaskNode = gtNewLclvNode(lclNum, lvaGetActualType(lclNum));
     }
     else
     {
@@ -8377,10 +8376,6 @@ bool Compiler::impTryImportGuardedAwait(OPCODE                  opcode,
         {
             return false;
         }
-        if (taskNode->OperIs(GT_LCL_VAR))
-        {
-            taskLcl = taskNode->AsLclVarCommon()->GetLclNum();
-        }
     }
 
     if (isConfigureAwait)
@@ -8389,28 +8384,16 @@ bool Compiler::impTryImportGuardedAwait(OPCODE                  opcode,
                       &awaitCallInfo);
     }
 
-    // Spill non-local task expression to a temp so both the check and fallback share it.
-    if (taskLcl == BAD_VAR_NUM)
+    if (guardTaskNode == nullptr)
     {
-        taskLcl = lvaGrabTemp(false DEBUGARG("Await operand"));
-        if (varTypeIsStruct(taskNode))
-        {
-            CORINFO_CLASS_HANDLE taskCls = taskNode->GetLayout(this)->GetClassHandle();
-            lvaSetStruct(taskLcl, taskCls, false);
-        }
-        else
-        {
-            lvaGetDesc(taskLcl)->lvType = taskNode->TypeGet();
-        }
-
         StackEntry optEntry;
         if (isConfigureAwait)
         {
             optEntry = impPopStack();
         }
         StackEntry taskEntry = impPopStack();
-        impStoreToTemp(taskLcl, taskEntry.val, CHECK_SPILL_ALL);
-        impPushOnStack(gtNewLclvNode(taskLcl, lvaGetActualType(taskLcl)), taskEntry.seTypeInfo);
+        taskEntry.val = impCloneExpr(taskEntry.val, &guardTaskNode, CHECK_SPILL_ALL, nullptr DEBUGARG("Await operand"));
+        impPushOnStack(taskEntry.val, taskEntry.seTypeInfo);
         if (isConfigureAwait)
         {
             impPushOnStack(optEntry.val, optEntry.seTypeInfo);
@@ -8482,7 +8465,7 @@ bool Compiler::impTryImportGuardedAwait(OPCODE                  opcode,
         return true;
     }
 
-    impWrapAwaitInResultCheck(beforeSlowStmt, taskLcl, contextHandling, awaitCall, effAwaitInfo->sig.retType,
+    impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskNode, contextHandling, awaitCall, effAwaitInfo->sig.retType,
                               effAwaitInfo->sig.retTypeClass);
     return true;
 }

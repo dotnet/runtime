@@ -12153,7 +12153,7 @@ bool Compiler::impWrapTopOfStackInAwait()
         awaitable = impNormStructVal(awaitable, CHECK_SPILL_ALL);
     }
 
-    unsigned   guardTaskLcl   = BAD_VAR_NUM;
+    GenTree*   guardTaskNode  = nullptr;
     Statement* beforeSlowStmt = nullptr;
     if (compIsAsync() && opts.OptimizationEnabled()
 #ifdef DEBUG
@@ -12166,24 +12166,7 @@ bool Compiler::impWrapTopOfStackInAwait()
                                                            (awaitable->AsCall()->gtCallType == CT_USER_FUNC));
         if (canPush)
         {
-            if (awaitable->OperIs(GT_LCL_VAR))
-            {
-                guardTaskLcl = awaitable->AsLclVarCommon()->GetLclNum();
-            }
-            else
-            {
-                guardTaskLcl = lvaGrabTemp(false DEBUGARG("Await operand"));
-                if (taskJitType == TYP_STRUCT)
-                {
-                    lvaSetStruct(guardTaskLcl, taskTypeHnd, false);
-                }
-                else
-                {
-                    lvaGetDesc(guardTaskLcl)->lvType = awaitable->TypeGet();
-                }
-                impStoreToTemp(guardTaskLcl, awaitable, CHECK_SPILL_ALL);
-                awaitable = gtNewLclvNode(guardTaskLcl, lvaGetActualType(guardTaskLcl));
-            }
+            awaitable = impCloneExpr(awaitable, &guardTaskNode, CHECK_SPILL_ALL, nullptr DEBUGARG("Await operand"));
             beforeSlowStmt = impLastStmt;
         }
     }
@@ -12294,9 +12277,9 @@ bool Compiler::impWrapTopOfStackInAwait()
         if (callRetType == TYP_VOID)
         {
             assert(info.compRetType == TYP_VOID);
-            if (guardTaskLcl != BAD_VAR_NUM)
+            if (guardTaskNode != nullptr)
             {
-                impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskLcl, asyncInfo->ContinuationContextHandling,
+                impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskNode, asyncInfo->ContinuationContextHandling,
                                           awaitCall, awaitSig.retType, awaitSig.retTypeClass);
             }
             return true;
@@ -12316,9 +12299,9 @@ bool Compiler::impWrapTopOfStackInAwait()
         impPushOnStack(toPush, makeTypeInfo(awaitSig.retType, awaitSig.retTypeClass));
     }
 
-    if (guardTaskLcl != BAD_VAR_NUM)
+    if (guardTaskNode != nullptr)
     {
-        impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskLcl, asyncInfo->ContinuationContextHandling, awaitCall,
+        impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskNode, asyncInfo->ContinuationContextHandling, awaitCall,
                                   awaitSig.retType, awaitSig.retTypeClass);
     }
     return true;
