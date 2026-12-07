@@ -34,7 +34,7 @@ extern MethodDesc* g_pDebuggerInvokeFunctionMethodDesc;
 // For ARM/ARM64, EstablisherFrame is Caller-SP (SP just before executing call instruction).
 // This has been confirmed by AaronGi from the kernel team for Windows.
 //
-// For x86/Linux, RtlVirtualUnwind sets EstablisherFrame as Caller-SP.
+// For x86, RtlVirtualUnwind sets EstablisherFrame as Caller-SP.
 #define ESTABLISHER_FRAME_ADDRESS_IS_CALLER_SP
 #endif // TARGET_ARM || TARGET_ARM64 || TARGET_X86 || TARGET_LOONGARCH64 || TARGET_RISCV64
 
@@ -150,10 +150,10 @@ void FixContext(PCONTEXT pContextRecord)
 #undef FIXUPREG
 }
 
-#ifdef TARGET_UNIX
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
 BOOL HandleHardwareException(PAL_SEHException* ex);
 BOOL IsSafeToHandleHardwareException(PCONTEXT contextRecord, PEXCEPTION_RECORD exceptionRecord);
-#endif // TARGET_UNIX
+#endif // TARGET_UNIX && !TARGET_WASMARCH
 
 static inline void UpdatePerformanceMetrics(CrawlFrame *pcfThisFrame, BOOL bIsRethrownException, BOOL bIsNewException)
 {
@@ -170,13 +170,13 @@ void InitializeExceptionHandling()
 
     CLRAddVectoredHandlers();
 
-#ifdef TARGET_UNIX
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
     // Register handler of hardware exceptions like null reference in PAL
     PAL_SetHardwareExceptionHandler(HandleHardwareException, IsSafeToHandleHardwareException);
 
     // Register handler for determining whether the specified IP has code that is a GC marker for GCCover
     PAL_SetGetGcMarkerExceptionCode(GetGcMarkerExceptionCode);
-#endif // TARGET_UNIX
+#endif // TARGET_UNIX && !TARGET_WASMARCH
 }
 
 //static
@@ -293,7 +293,7 @@ void ExInfo::UpdateNonvolatileRegisters(CONTEXT *pContextRecord, REGDISPLAY *pRe
     UPDATEREG(S11);
     UPDATEREG(Fp);
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // nothing to do, wasm doesn't have registers
 #else
     PORTABILITY_ASSERT("ExInfo::UpdateNonvolatileRegisters");
@@ -539,6 +539,17 @@ ProcessCLRException(IN     PEXCEPTION_RECORD   pExceptionRecord,
     else
     {
         void *sp = (void*)GetSP(pContextRecord);
+#ifdef FEATURE_HIJACK
+        Frame* pFrame = pThread->GetFrame();
+        if ((pFrame < sp) && (pFrame->GetFrameIdentifier() == FrameIdentifier::RedirectedThreadFrame))
+        {
+            // The exception came from a thread interrupted in managed code, so this context
+            // points to the interrupted instruction, not a return address.
+            _ASSERTE(GetSP(static_cast<RedirectedThreadFrame*>(pFrame)->GetContext()) == GetSP(pContextRecord));
+            _ASSERTE(GetIP(static_cast<RedirectedThreadFrame*>(pFrame)->GetContext()) == GetIP(pContextRecord));
+            pContextRecord->ContextFlags |= CONTEXT_EXCEPTION_ACTIVE;
+        }
+#endif
         PopExplicitFrames(pThread, sp, NULL /* targetCallerSp */, false /* popGCFrames */);
         ExInfo::PopExInfos(pThread, sp);
 
@@ -827,7 +838,7 @@ VOID DECLSPEC_NORETURN DispatchManagedException(PAL_SEHException& ex, bool isHar
     UNREACHABLE();
 }
 
-#if defined(TARGET_AMD64) || defined(TARGET_X86)
+#if defined(TARGET_AMD64)
 
 /*++
 Function :
@@ -1241,8 +1252,9 @@ bool IsDivByZeroAnIntegerOverflow(PCONTEXT pContext)
     // must have been an overflow.
     return divisor != 0;
 }
-#endif // TARGET_AMD64 || TARGET_X86
+#endif // TARGET_AMD64
 
+#ifndef TARGET_WASMARCH
 BOOL IsSafeToCallExecutionManager()
 {
     Thread *pThread = GetThreadNULLOk();
@@ -1338,7 +1350,7 @@ BOOL HandleHardwareException(PAL_SEHException* ex)
             return TRUE;
         }
 
-#if defined(TARGET_AMD64) || defined(TARGET_X86)
+#if defined(TARGET_AMD64)
         // It is possible that an overflow was mapped to a divide-by-zero exception.
         // This happens when we try to divide the maximum negative value of a
         // signed integer with -1.
@@ -1351,7 +1363,7 @@ BOOL HandleHardwareException(PAL_SEHException* ex)
             // The exception was an integer overflow, so augment the exception code.
             ex->GetExceptionRecord()->ExceptionCode = EXCEPTION_INT_OVERFLOW;
         }
-#endif // TARGET_AMD64 || TARGET_X86
+#endif // TARGET_AMD64
 
         // Create frame necessary for the exception handling
         FaultingExceptionFrame fef;
@@ -1458,10 +1470,11 @@ BOOL HandleHardwareException(PAL_SEHException* ex)
 
     return FALSE;
 }
+#endif // !TARGET_WASMARCH
 
 #endif // TARGET_UNIX
 
-#if defined(FEATURE_INTERPRETER) && !defined(HOST_WASM)
+#if defined(FEATURE_INTERPRETER) && !defined(HOST_WASMARCH)
 
 // The ssp argument needs to match the pContext (SSP register value at that context)
 // isInterruptedContext: the context is where a thread was interrupted and redirected, not a call site. No shadow stack slot
@@ -1538,7 +1551,7 @@ VOID DECLSPEC_NORETURN RethrowResumeAfterCatchException(const ResumeAfterCatchEx
     RethrowResumeAfterCatchExceptionSkipManagedFrames(ex, rd.pCurrentContext, ssp);
 }
 
-#endif // FEATURE_INTERPRETER && !HOST_WASM
+#endif // FEATURE_INTERPRETER && !HOST_WASMARCH
 
 void FirstChanceExceptionNotification()
 {
@@ -2338,7 +2351,7 @@ bool ExInfo::IsInStackRegionUnwoundBySpecifiedException(CrawlFrame * pCF, PTR_Ex
     CallerStackFrame csfToCheck;
     if (pCF->IsFrameless())
     {
-        csfToCheck = CallerStackFrame::FromRegDisplay(pCF->GetRegisterSet());
+        csfToCheck = pCF->GetCallerStackFrame();
     }
     else
     {
@@ -2446,13 +2459,20 @@ bool ExInfo::HasFrameBeenUnwoundByAnyActiveException(CrawlFrame * pCF)
     // Enumerate all (nested) exception trackers and see if any of them has unwound the
     // specified CrawlFrame.
     Thread * pTargetThread = pCF->pThread;
+    PTR_ExInfo pTopExInfo = (PTR_ExInfo)pTargetThread->GetExceptionState()->GetCurrentExceptionTracker();
+    if (pTopExInfo == NULL)
+    {
+        return false;
+    }
+
     bool fHasFrameBeenUnwound = false;
 
+    if (StressLog::StressLogOn(LF_EH | LF_GCROOTS, LL_INFO100))
     {
         CallerStackFrame csfToCheck;
         if (pCF->IsFrameless())
         {
-            csfToCheck = CallerStackFrame::FromRegDisplay(pCF->GetRegisterSet());
+            csfToCheck = pCF->GetCallerStackFrame();
         }
         else
         {
@@ -2462,7 +2482,6 @@ bool ExInfo::HasFrameBeenUnwoundByAnyActiveException(CrawlFrame * pCF)
                     pCF, pCF->IsFrameless() ? "Yes" : "No", pCF->IsFrameless() ? "CallerSP" : "Address", (void*)csfToCheck.SP);
     }
 
-    PTR_ExInfo pTopExInfo = (PTR_ExInfo)pTargetThread->GetExceptionState()->GetCurrentExceptionTracker();
     for (PTR_ExInfo pCurrentExInfo = pTopExInfo; pCurrentExInfo != NULL; pCurrentExInfo = dac_cast<PTR_ExInfo>(pCurrentExInfo->m_pPrevNestedInfo))
     {
         STRESS_LOG2(LF_EH|LF_GCROOTS, LL_INFO100, "Checking lower bound %p, upper bound %p\n", (void*)pCurrentExInfo->m_ScannedStackRange.GetLowerBound().SP, (void*)pCurrentExInfo->m_ScannedStackRange.GetUpperBound().SP);
@@ -2510,7 +2529,7 @@ StackFrame ExInfo::GetStackFrameForParentCheck(CrawlFrame * pCF)
     // any dynamic stack allocation.  The stackwalker uses the current SP, i.e. the SP after all
     // dynamic stack allocations.  Thus, we cannot do an equality check.  Instead, we get the
     // CallerStackFrame, which is the caller SP.
-    sfResult = (StackFrame)CallerStackFrame::FromRegDisplay(pCF->GetRegisterSet());
+    sfResult = (StackFrame)pCF->GetCallerStackFrame();
 
     return sfResult;
 }
@@ -2540,7 +2559,6 @@ bool ExInfo::IsUnwoundToTargetParentFrame(CrawlFrame * pCF, StackFrame sfParent)
         MODE_ANY;
         PRECONDITION( CheckPointer(pCF, NULL_NOT_OK) );
         PRECONDITION( pCF->IsFrameless() );
-        PRECONDITION( pCF->GetRegisterSet()->IsCallerContextValid );
     }
     CONTRACTL_END;
 
@@ -2649,14 +2667,9 @@ StackFrame ExInfo::GetCallerSPOfParentOfNonExceptionallyInvokedFunclet(CrawlFram
     }
     CONTRACTL_END;
 
-    PREGDISPLAY pRD = pCF->GetRegisterSet();
-
-    // Ensure that the caller Context is valid.
-    _ASSERTE(pRD->IsCallerContextValid);
-
     // Make a copy of the caller context
     T_CONTEXT tempContext;
-    CopyOSContext(&tempContext, pRD->pCallerContext);
+    CopyOSContext(&tempContext, pCF->GetCallerContext());
 
     // Now unwind it to get the context of the caller's caller.
     pCF->GetCodeManager()->UnwindStackFrame(&tempContext);
@@ -2686,11 +2699,9 @@ StackFrame ExInfo::FindParentStackFrameHelper(CrawlFrame* pCF,
     CONTRACTL_END;
 
     StackFrame sfResult;
-    REGDISPLAY* pRegDisplay = pCF->GetRegisterSet();
 
-    // At this point, we need a valid caller SP and the CallerStackFrame::FromRegDisplay
-    // asserts that the RegDisplay contains one.
-    CallerStackFrame csfCurrent = CallerStackFrame::FromRegDisplay(pRegDisplay);
+    // At this point, we need a valid caller SP.
+    CallerStackFrame csfCurrent = pCF->GetCallerStackFrame();
     bool fIsFilterFunclet = pCF->IsFilterFunclet();
 
     // We can't do this on an unmanaged thread.
@@ -2704,7 +2715,7 @@ StackFrame ExInfo::FindParentStackFrameHelper(CrawlFrame* pCF,
     // Check for out-of-line finally funclets.  Filter funclets can't be out-of-line.
     if (!fIsFilterFunclet)
     {
-        PCODE callerIP = dac_cast<PCODE>(GetIP(pRegDisplay->pCallerContext));
+        PCODE callerIP = dac_cast<PCODE>(GetIP(pCF->GetCallerContext()));
         BOOL fIsCallerInVM = FALSE;
 
         // Check if the caller IP is in runtime native code.  If it is not, then it is an out-of-line finally.
@@ -2838,9 +2849,7 @@ StackWalkAction ExInfo::RareFindParentStackFrameCallback(CrawlFrame* pCF, LPVOID
     // At this point, we are done.
     pState->m_sfParent        = ExInfo::GetStackFrameForParentCheck(pCF);
     pState->m_dwParentOffset  = pCF->GetRelOffset();
-
-    _ASSERTE(pRegDisplay->IsCallerContextValid);
-    pState->m_uParentCallerSP = GetSP(pRegDisplay->pCallerContext);
+    pState->m_uParentCallerSP = pCF->GetCallerSp();
 
     return SWA_ABORT;
 }
@@ -3085,10 +3094,9 @@ void CallCatchFunclet(BYTE* pHandlerIP, REGDISPLAY* pvRegDisplay, ExInfo* exInfo
         forbidGCModeSwitch = ResumeTargetVerifiesGCModeTransitions(exInfo->m_frameIter.m_crawl.GetRegisterSet()->ControlPC);
 #endif // _DEBUG
 #ifdef _DEBUG
-        pCodeManager->EnsureCallerContextIsValid(pvRegDisplay);
-        _ASSERTE(exInfo->m_sfCallerOfActualHandlerFrame == GetSP(pvRegDisplay->pCallerContext));
+        _ASSERTE(exInfo->m_sfCallerOfActualHandlerFrame == exInfo->m_frameIter.m_crawl.GetCallerSp());
 #endif
-        exInfo->m_csfEnclosingClause = CallerStackFrame::FromRegDisplay(exInfo->m_frameIter.m_crawl.GetRegisterSet());
+        exInfo->m_csfEnclosingClause = exInfo->m_frameIter.m_crawl.GetCallerStackFrame();
 
         MethodDesc *pMD = exInfo->m_frameIter.m_crawl.GetFunction();
         // Profiler, debugger and ETW events
@@ -3248,12 +3256,12 @@ void CallCatchFunclet(BYTE* pHandlerIP, REGDISPLAY* pvRegDisplay, ExInfo* exInfo
 #endif
         {
             STRESS_LOG2(LF_EH, LL_INFO100, "Resuming propagation of managed exception through native frames at IP=%p, SP=%p\n", (void*)GetIP(pvRegDisplay->pCurrentContext), (void*)GetSP(pvRegDisplay->pCurrentContext));
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             // wasm cannot unwind frames, so we let C++ exception handling do all the work
             PropagateExceptionThroughNativeFrames(OBJECTREFToObject(throwable), targetSp);
-#else // !TARGET_WASM
+#else // !TARGET_WASMARCH
             ExecuteFunctionBelowContext((PCODE)PropagateExceptionThroughNativeFrames, pvRegDisplay->pCurrentContext, targetSSP, (size_t)OBJECTREFToObject(throwable));
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
         }
 #undef FIRST_ARG_REG
     }
@@ -3269,8 +3277,7 @@ void ResumeAtInterceptionLocation(REGDISPLAY* pvRegDisplay)
 
     pExInfo->m_ScannedStackRange.ExtendUpperBound(targetSp);
 
-    pExInfo->m_frameIter.m_crawl.GetCodeManager()->EnsureCallerContextIsValid(pvRegDisplay);
-    PopExplicitFrames(pThread, (void*)targetSp, (void*)CallerStackFrame::FromRegDisplay(pvRegDisplay).SP);
+    PopExplicitFrames(pThread, (void*)targetSp, (void*)pExInfo->m_frameIter.m_crawl.GetCallerStackFrame().SP);
 
     // This must be done before we pop the ExInfos.
     BOOL fIntercepted = pThread->GetExceptionState()->GetFlags()->DebuggerInterceptInfo();
@@ -3317,7 +3324,7 @@ void CallFinallyFunclet(BYTE* pHandlerIP, REGDISPLAY* pvRegDisplay, ExInfo* exIn
     Thread* pThread = GetThread();
     pThread->DecPreventAbort();
 
-    exInfo->m_csfEnclosingClause = CallerStackFrame::FromRegDisplay(exInfo->m_frameIter.m_crawl.GetRegisterSet());
+    exInfo->m_csfEnclosingClause = exInfo->m_frameIter.m_crawl.GetCallerStackFrame();
 
     MethodDesc *pMD = exInfo->m_frameIter.m_crawl.GetFunction();
     // Profiler, debugger and ETW events
@@ -3351,7 +3358,7 @@ extern "C" CLR_BOOL QCALLTYPE CallFilterFunclet(QCall::ObjectHandleOnStack excep
 
     ExInfo* pExInfo = (ExInfo*)pThread->GetExceptionState()->GetCurrentExceptionTracker();
 
-    pExInfo->m_csfEnclosingClause = CallerStackFrame::FromRegDisplay(pExInfo->m_frameIter.m_crawl.GetRegisterSet());
+    pExInfo->m_csfEnclosingClause = pExInfo->m_frameIter.m_crawl.GetCallerStackFrame();
     MethodDesc *pMD = pExInfo->m_frameIter.m_crawl.GetFunction();
     // Profiler, debugger and ETW events
     TADDR spForDebugger = GetSpForDiagnosticReporting(pvRegDisplay);
@@ -3607,8 +3614,7 @@ static void NotifyExceptionPassStarted(StackFrameIterator *pThis, Thread *pThrea
         pExInfo->m_csfEnclosingClause.Clear();
         if (pExInfo->m_idxCurClause != 0xffffffff) //  the reverse pinvoke case doesn't have the m_idxCurClause set
         {
-            pExInfo->m_frameIter.m_crawl.GetCodeManager()->EnsureCallerContextIsValid(pRD, NULL);
-            pExInfo->m_sfCallerOfActualHandlerFrame = CallerStackFrame::FromRegDisplay(pRD);
+            pExInfo->m_sfCallerOfActualHandlerFrame = pExInfo->m_frameIter.m_crawl.GetCallerStackFrame();
 
             // the 1st pass has just ended, so the m_CurrentClause is the catch clause
             pExInfo->m_ClauseForCatch = pExInfo->m_CurrentClause;
@@ -3826,7 +3832,7 @@ CLR_BOOL SfiInitWorker(StackFrameIterator* pThis, CONTEXT* pStackwalkCtx, CLR_BO
 
         if (!pThis->m_crawl.HasFaulted() && !pThis->m_crawl.IsIPadjusted())
         {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             // On Wasm, R2R code with virtual ips should not have its ip adjusted
             if (!ExecutionManager::IsVirtualIP(controlPC))
 #endif
@@ -4138,7 +4144,7 @@ Exit:;
         TADDR controlPC = pThis->m_crawl.GetRegisterSet()->ControlPC;
         if (!pThis->m_crawl.HasFaulted() && !pThis->m_crawl.IsIPadjusted())
         {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             // On Wasm, R2R code with virtual ips should not have its ip adjusted
             if (!ExecutionManager::IsVirtualIP(controlPC))
 #endif
