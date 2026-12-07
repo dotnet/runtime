@@ -45,7 +45,8 @@ namespace System.Reflection.Emit
 
         #region Internal Data Members
 
-        // _typeBuilderDict contains both TypeBuilder and EnumBuilder objects
+        // _typeBuilderDict contains both TypeBuilder and EnumBuilder objects. It is changed under SyncRoot and its own
+        // lock, so a signature, whose caller may hold another assembly's SyncRoot, can read it under the latter alone.
         private readonly Dictionary<string, Type> _typeBuilderDict;
         private readonly TypeBuilder _globalTypeBuilder;
         private bool _hasGlobalBeenCreated;
@@ -74,7 +75,13 @@ namespace System.Reflection.Emit
         #endregion
 
         #region Private Members
-        internal void AddType(string name, Type type) => _typeBuilderDict.Add(name, type);
+        internal void AddType(string name, Type type)
+        {
+            lock (_typeBuilderDict)
+            {
+                _typeBuilderDict.Add(name, type);
+            }
+        }
 
         internal void CheckTypeNameConflict(string strTypeName, Type? enclosingType)
         {
@@ -185,6 +192,15 @@ namespace System.Reflection.Emit
         #endregion
 
         #region Internal Members
+
+        // Takes the table's lock alone, not SyncRoot: a caller holding another assembly's SyncRoot must not take this one.
+        internal Type? FindTypeBuilderWithFullName(string fullName)
+        {
+            lock (_typeBuilderDict)
+            {
+                return _typeBuilderDict.GetValueOrDefault(fullName);
+            }
+        }
 
         internal Type? FindTypeBuilderWithName(string strTypeName, bool ignoreCase)
         {
@@ -463,8 +479,24 @@ namespace System.Reflection.Emit
                     break;
             }
 
-            Debug.Assert(method is RuntimeMethodInfo || method is RuntimeConstructorInfo);
+            Debug.Assert(method is not null);
             ReadOnlySpan<ParameterInfo> parameters = method.GetParametersAsSpan();
+
+            if (method is RuntimeMethodInfo or RuntimeConstructorInfo)
+            {
+                // The runtime compares a reference's signature with the definition's, custom modifiers included. A
+                // reflected parameter's modified type carries them where the definition has them, inside type arguments
+                // too. Another implementation's parameters need not support GetModifiedParameterType.
+                Type[] modifiedParameterTypes = new Type[parameters.Length];
+
+                for (int i = 0; i < parameters.Length; i++)
+                {
+                    modifiedParameterTypes[i] = parameters[i].GetModifiedParameterType();
+                }
+
+                Type? modifiedReturnType = (method as MethodInfo)?.ReturnParameter.GetModifiedParameterType();
+                return SignatureHelper.GetMethodSigHelper(this, method.CallingConvention, cGenericParameters, modifiedReturnType, null, null, modifiedParameterTypes, null, null);
+            }
 
             Type[] parameterTypes = new Type[parameters.Length];
             Type[][] requiredCustomModifiers = new Type[parameterTypes.Length][];
@@ -770,7 +802,10 @@ namespace System.Reflection.Emit
 
                 // This enum is not generic, nested, and cannot have any element type.
                 // Replace the TypeBuilder object in _typeBuilderDict with this EnumBuilder object.
-                _typeBuilderDict[name] = enumBuilder;
+                lock (_typeBuilderDict)
+                {
+                    _typeBuilderDict[name] = enumBuilder;
+                }
 
                 return enumBuilder;
             }
@@ -902,7 +937,7 @@ namespace System.Reflection.Emit
         {
             ArgumentNullException.ThrowIfNull(type);
 
-            // A modified type has no token of its own; the token is its unmodified type's.
+            // A wrapper, such as a modified type, has no token of its own; the token is its unmodified type's.
             type = SignatureHelper.GetUnmodifiedType(type);
 
             // Return a token for the class relative to the Module.  Tokens

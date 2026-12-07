@@ -308,14 +308,6 @@ namespace System.Reflection.Emit
         #endregion
 
         #region Private Members
-        private void AddOneArgTypeHelper(Type argument, bool pinned)
-        {
-            if (pinned)
-                AddElementType(CorElementType.ELEMENT_TYPE_PINNED);
-
-            AddOneArgTypeHelper(argument);
-        }
-
         private void AddOneArgTypeHelper(Type clsArgument, Type[]? requiredCustomModifiers, Type[]? optionalCustomModifiers)
         {
             // This function will not increase the argument count. It only fills in bytes
@@ -326,16 +318,16 @@ namespace System.Reflection.Emit
             // Required modifiers come first.
             if (requiredCustomModifiers != null)
                 AddCustomModifiers(requiredCustomModifiers, isOptional: false, nameof(requiredCustomModifiers));
-            else if (EncodesTypeModifiers)
+            else if (EncodesOwnModifiers(clsArgument))
                 AddCustomModifiers(clsArgument.GetRequiredCustomModifiers(), isOptional: false, paramName: null);
 
             if (optionalCustomModifiers != null)
                 AddCustomModifiers(optionalCustomModifiers, isOptional: true, nameof(optionalCustomModifiers));
-            else if (EncodesTypeModifiers)
+            else if (EncodesOwnModifiers(clsArgument))
                 AddCustomModifiers(clsArgument.GetOptionalCustomModifiers(), isOptional: true, paramName: null);
 
-            // The overload taking a DynamicScope would write the type's own modifiers again, including those an array
-            // replaced.
+            // The modifiers are decided above: each kind from its array, or with a module from the type. The worker
+            // writes none; the overload taking a DynamicScope would, with a module, add the type's own to them.
             AddOneArgTypeHelperWorker(clsArgument, lastWasGenericInst: false, null);
         }
 
@@ -349,10 +341,14 @@ namespace System.Reflection.Emit
 
                 ArgumentNullException.ThrowIfNull(t, paramName);
 
-                if (t.HasElementType)
+                // The token names the modifier's unmodified type, whose shape a wrapper such as a TypeDelegator may not
+                // report, so the checks read that type too.
+                Type unmodifiedType = GetUnmodifiedType(t);
+
+                if (t.HasElementType || unmodifiedType.HasElementType)
                     throw new ArgumentException(SR.Argument_ArraysInvalid, paramName);
 
-                if (t.ContainsGenericParameters)
+                if (t.ContainsGenericParameters || unmodifiedType.ContainsGenericParameters)
                     throw new ArgumentException(SR.Argument_GenericsInvalid, paramName);
 
                 AddElementType(isOptional ? CorElementType.ELEMENT_TYPE_CMOD_OPT : CorElementType.ELEMENT_TYPE_CMOD_REQD);
@@ -366,11 +362,32 @@ namespace System.Reflection.Emit
         // Modifier tokens come from m_module, which a DynamicMethod's signature doesn't have.
         private bool EncodesTypeModifiers => m_module is not null;
 
-        // A modified type's UnderlyingSystemType is its unmodified type, whichever Type implementation it is. A runtime
-        // TypeBuilder's or EnumBuilder's can be its created type or its enum's underlying type, which a token or
-        // signature must not name instead.
-        internal static Type GetUnmodifiedType(Type type) =>
-            type is RuntimeTypeBuilder or RuntimeEnumBuilder ? type : type.UnderlyingSystemType;
+        // A runtime type has no modifiers of its own: Type's GetRequiredCustomModifiers and GetOptionalCustomModifiers
+        // return none, and RuntimeType doesn't override them.
+        private bool EncodesOwnModifiers(Type type) => EncodesTypeModifiers && type is not RuntimeType;
+
+        // A wrapper's UnderlyingSystemType, such as a modified type's, is the type it wraps, whichever Type
+        // implementation it is; a runtime type's is itself. A runtime TypeBuilder's or EnumBuilder's can be its created
+        // type or its enum's underlying type, which a token or signature must not name instead, and a wrapper over one
+        // may forward that, so a type naming a type of a runtime module being built is that type, found among the
+        // module's builders by full name, as ModuleBuilder.GetType finds one not created yet.
+        internal static Type GetUnmodifiedType(Type type)
+        {
+            if (type is RuntimeType or RuntimeTypeBuilder or RuntimeEnumBuilder)
+                return type;
+
+            // A signature type's FullName is null and its Module throws. An array's, pointer's, by-ref's or generic
+            // type's FullName can be built from its element or argument types, whose members a modified type can throw
+            // from, so a type reporting one of these shapes is not looked up.
+            if (!type.HasElementType && !type.IsGenericType && type.FullName is string fullName && type.Module is RuntimeModuleBuilder module)
+            {
+                // Not under the module's SyncRoot: the caller may hold another assembly's.
+                if (module.FindTypeBuilderWithFullName(fullName) is Type builder)
+                    return builder;
+            }
+
+            return type.UnderlyingSystemType;
+        }
 
         // Reflection returns each kind's modifiers separately, without their interleaving. Required modifiers come
         // first.
@@ -380,10 +397,15 @@ namespace System.Reflection.Emit
             AddCustomModifiers(type.GetOptionalCustomModifiers(), isOptional: true, paramName: null);
         }
 
-        private void AddOneArgTypeHelper(Type clsArgument, DynamicScope? scope = null)
+        private void AddOneArgTypeHelper(Type clsArgument, DynamicScope? scope = null, bool pinned = false)
         {
-            if (EncodesTypeModifiers)
+            if (EncodesOwnModifiers(clsArgument))
                 AddTypeCustomModifiers(clsArgument);
+
+            // A local's own modifiers come before PINNED, since those of a by-ref can't follow it (LocalVarType in
+            // docs/design/specs/Ecma-335-Augments.md).
+            if (pinned)
+                AddElementType(CorElementType.ELEMENT_TYPE_PINNED);
 
             AddOneArgTypeHelperWorker(clsArgument, lastWasGenericInst: false, scope);
         }
@@ -392,14 +414,20 @@ namespace System.Reflection.Emit
         {
             // In a module's signature the caller has written the type's modifiers. Custom modifiers can also precede
             // element and type argument types (docs/design/specs/Ecma-335-Augments.md, "Custom modifiers can go in more
-            // places than specified"), so arrays, pointers, by-refs and constructed generic types stay wrapped and
-            // their parts are written with their own modifiers. A modified method type parameter doesn't report its
-            // declaring method, so unwrapping comes before the generic parameter check.
+            // places than specified"), so arrays, pointers, by-refs and generic types stay wrapped and their parts are
+            // written with their own modifiers. That includes a generic type definition: reflection reports a generic
+            // type instantiated over its own type parameters as its definition. The branches below read that shape
+            // from the wrapper, so it stays wrapped only if it reports the shape itself. A modified method type
+            // parameter doesn't report its declaring method, so unwrapping comes before the generic parameter check.
             if (EncodesTypeModifiers)
             {
                 Type unmodifiedType = GetUnmodifiedType(clsArgument);
-                if (!ReferenceEquals(unmodifiedType, clsArgument) && !unmodifiedType.HasElementType && !unmodifiedType.IsConstructedGenericType)
+                if (!ReferenceEquals(unmodifiedType, clsArgument)
+                    && !(clsArgument.HasElementType && unmodifiedType.HasElementType)
+                    && !(clsArgument.IsGenericType && unmodifiedType.IsGenericType))
+                {
                     clsArgument = unmodifiedType;
+                }
             }
 
             if (clsArgument.IsGenericParameter)
@@ -897,7 +925,7 @@ namespace System.Reflection.Emit
             ArgumentNullException.ThrowIfNull(argument);
 
             IncrementArgCounts();
-            AddOneArgTypeHelper(argument, pinned);
+            AddOneArgTypeHelper(argument, pinned: pinned);
         }
 
         public void AddArguments(Type[]? arguments, Type[][]? requiredCustomModifiers, Type[][]? optionalCustomModifiers)

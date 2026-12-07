@@ -14,6 +14,11 @@ namespace System.Reflection.Emit.Tests
 {
     public class TypeBuilderDefineMethodTests
     {
+        // A modifier is its tag and a one-byte token (see AssertModifiers); a modified Int32 here has one required and
+        // one optional modifier, then I4.
+        private const int ModifierSize = 2;
+        private const int ModifiedInt32Size = 2 * ModifierSize + 1;
+
         public static IEnumerable<object[]> TestData()
         {
             yield return new object[] { "Name", MethodAttributes.Abstract, CallingConventions.Standard, null, null };
@@ -306,34 +311,33 @@ namespace System.Reflection.Emit.Tests
             Assert.Equal(0, parameters[1].ParameterType.GenericParameterPosition);
         }
 
-        [Fact]
-        public void DefineMethod_ModifiedParameterTypeFromGenericParameter_WritesUnmodifiedTypes()
+        [Theory]
+        [InlineData("TypeParameterAsGenericType")]
+        [InlineData("TypeParameterAsArray")]
+        [InlineData("MethodParameterAsGenericType")]
+        public void DefineMethod_ModifiedParameterTypeFromGenericParameter_WritesUnmodifiedTypes(string substitution)
         {
             // A parameter declared as T or U has no signature for the element and generic argument types substituted for it.
-            Type[] parameterTypes =
-            [
-                typeof(GenericParameterHolder<List<int>>).GetMethod(nameof(GenericParameterHolder<int>.M)).GetParameters()[0].GetModifiedParameterType(),
-                typeof(GenericParameterHolder<int[]>).GetMethod(nameof(GenericParameterHolder<int>.M)).GetParameters()[0].GetModifiedParameterType(),
-                typeof(GenericParameterHolder<int>).GetMethod(nameof(GenericParameterHolder<int>.N)).MakeGenericMethod(typeof(List<int>)).GetParameters()[0].GetModifiedParameterType(),
-            ];
+            MethodInfo source = substitution switch
+            {
+                "TypeParameterAsGenericType" => typeof(GenericParameterHolder<List<int>>).GetMethod(nameof(GenericParameterHolder<int>.M)),
+                "TypeParameterAsArray" => typeof(GenericParameterHolder<int[]>).GetMethod(nameof(GenericParameterHolder<int>.M)),
+                "MethodParameterAsGenericType" => typeof(GenericParameterHolder<int>).GetMethod(nameof(GenericParameterHolder<int>.N)).MakeGenericMethod(typeof(List<int>)),
+                _ => throw new ArgumentOutOfRangeException(nameof(substitution)),
+            };
+            Type parameterType = source.GetParameters()[0].GetModifiedParameterType();
 
             TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
-            type.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, typeof(void), parameterTypes).GetILGenerator().Emit(OpCodes.Ret);
-            ParameterInfo[] parameters = type.CreateType().GetMethod("M").GetParameters();
+            type.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, typeof(void), [parameterType]).GetILGenerator().Emit(OpCodes.Ret);
+            ParameterInfo parameter = type.CreateType().GetMethod("M").GetParameters()[0];
 
-            Assert.Equal([typeof(List<int>), typeof(int[]), typeof(List<int>)], Array.ConvertAll(parameters, p => p.ParameterType));
-            Type[] nestedTypes =
-            [
-                parameters[0].GetModifiedParameterType().GetGenericArguments()[0],
-                parameters[1].GetModifiedParameterType().GetElementType(),
-                parameters[2].GetModifiedParameterType().GetGenericArguments()[0],
-            ];
-            foreach (Type nestedType in nestedTypes)
-            {
-                Assert.Equal(typeof(int), nestedType.UnderlyingSystemType);
-                Assert.Empty(nestedType.GetRequiredCustomModifiers());
-                Assert.Empty(nestedType.GetOptionalCustomModifiers());
-            }
+            bool isArray = substitution == "TypeParameterAsArray";
+            Assert.Equal(isArray ? typeof(int[]) : typeof(List<int>), parameter.ParameterType);
+            Type created = parameter.GetModifiedParameterType();
+            Type nestedType = isArray ? created.GetElementType() : created.GetGenericArguments()[0];
+            Assert.Equal(typeof(int), nestedType.UnderlyingSystemType);
+            Assert.Empty(nestedType.GetRequiredCustomModifiers());
+            Assert.Empty(nestedType.GetOptionalCustomModifiers());
         }
 
         public interface IInParameter
@@ -391,9 +395,10 @@ namespace System.Reflection.Emit.Tests
 
             // Reflection returns each kind separately, so only the blob shows that required modifiers come first. The
             // modifiers start after HASTHIS, the parameter count and VOID.
+            const int FirstModifierOffset = 3;
             byte[] signature = method.Module.ResolveSignature(method.MetadataToken);
             for (int i = 0; i < expectedRequired.Length + expectedOptional.Length; i++)
-                Assert.Equal((byte)(i < expectedRequired.Length ? SignatureTypeCode.RequiredModifier : SignatureTypeCode.OptionalModifier), signature[3 + 2 * i]);
+                Assert.Equal((byte)(i < expectedRequired.Length ? SignatureTypeCode.RequiredModifier : SignatureTypeCode.OptionalModifier), signature[FirstModifierOffset + ModifierSize * i]);
         }
 
         [Fact]
@@ -430,7 +435,8 @@ namespace System.Reflection.Emit.Tests
             Assert.Equal(42, created.Invoke(null, [42]));
             // Neither the call nor LocalVariableInfo shows a local's modifiers, so the test reads the local signature.
             byte[] localSignature = created.Module.ResolveSignature(created.GetMethodBody().LocalSignatureMetadataToken);
-            Assert.Equal(7, localSignature.Length);
+            // LOCAL_SIG and the local count, then the local.
+            Assert.Equal(2 + ModifiedInt32Size, localSignature.Length);
             Assert.Equal((byte)SignatureKind.LocalVariables, localSignature[0]);
             Assert.Equal(1, localSignature[1]);
             AssertModifiedInt32(created.Module, localSignature, 2);
@@ -468,11 +474,12 @@ namespace System.Reflection.Emit.Tests
             {
                 MethodInfo method = created.GetMethod(name);
                 byte[] signature = method.Module.ResolveSignature(BinaryPrimitives.ReadInt32LittleEndian(method.GetMethodBody().GetILAsByteArray().AsSpan(calliOffset + OpCodes.Calli.Size)));
-                Assert.Equal(12, signature.Length);
+                // The calling convention and the parameter count, then the return type and the parameter.
+                Assert.Equal(2 + 2 * ModifiedInt32Size, signature.Length);
                 Assert.Equal(callingConvention, signature[0]);
                 Assert.Equal(1, signature[1]);
                 AssertModifiedInt32(created.Module, signature, 2);
-                AssertModifiedInt32(created.Module, signature, 7);
+                AssertModifiedInt32(created.Module, signature, 2 + ModifiedInt32Size);
             }
         }
 
@@ -611,17 +618,523 @@ namespace System.Reflection.Emit.Tests
             Assert.Equal(7, created.GetMethod("Get").Invoke(null, [new int[,] { { 7 } }]));
         }
 
-        // TypeDefOrRefOrSpecEncoded (ECMA-335 II.23.2.8): two tag bits pick the table, the rest is the row.
-        private static Type ResolveSignatureToken(Module module, byte encoded) =>
-            module.ResolveType((int)((encoded & 3) switch { 0 => TableIndex.TypeDef, 1 => TableIndex.TypeRef, _ => TableIndex.TypeSpec }) << 24 | (encoded >> 2));
+        // The runtime compares a reference's signature with the definition's, custom modifiers included, and a
+        // parameter's ParameterType doesn't carry its type arguments' modifiers.
+        [Theory]
+        [InlineData("GenericTypeMethod", false)]
+        [InlineData("GenericTypeConstructor", false)]
+        [InlineData("GenericMethod", false)]
+        [InlineData("GenericMethod", true)]
+        [InlineData("GenericTypeMethodOverTypeBuilder", false)]
+        [InlineData("GenericTypeConstructorOverTypeBuilder", false)]
+        public void DefineMethod_CallOfMemberWithModifiedTypeArgument_BindsToDefinition(string calleeKind, bool callerInCalleeModule)
+        {
+            Type parameterType = typeof(IEnumerable<>).MakeGenericType(Type.MakeModifiedSignatureType(typeof(List<int>), [typeof(IsConst)], null));
+
+            TypeBuilder calleeType = Helpers.DynamicType(TypeAttributes.Public);
+            TypeBuilder callerType = callerInCalleeModule
+                ? ((ModuleBuilder)calleeType.Module).DefineType("Caller", TypeAttributes.Public)
+                : Helpers.DynamicType(TypeAttributes.Public, assemblyName: "CallerAssembly");
+            MethodBase definition;
+            MethodBase callee;
+            switch (calleeKind)
+            {
+                case "GenericTypeMethod":
+                case "GenericTypeMethodOverTypeBuilder":
+                {
+                    calleeType.DefineGenericParameters("T");
+                    ReturnOne(calleeType.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [parameterType]).GetILGenerator());
+                    Type created = calleeType.CreateType();
+                    definition = created.GetMethod("M");
+                    // Over a type being built, TypeBuilder.GetMethod returns the method of the instantiation.
+                    callee = calleeKind == "GenericTypeMethod"
+                        ? created.MakeGenericType(typeof(int)).GetMethod("M")
+                        : TypeBuilder.GetMethod(created.MakeGenericType(callerType), (MethodInfo)definition);
+                    break;
+                }
+                case "GenericTypeConstructor":
+                case "GenericTypeConstructorOverTypeBuilder":
+                {
+                    calleeType.DefineGenericParameters("T");
+                    ILGenerator constructorIL = calleeType.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, [parameterType]).GetILGenerator();
+                    constructorIL.Emit(OpCodes.Ldarg_0);
+                    constructorIL.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes));
+                    constructorIL.Emit(OpCodes.Ret);
+                    Type created = calleeType.CreateType();
+                    definition = created.GetConstructors()[0];
+                    callee = calleeKind == "GenericTypeConstructor"
+                        ? created.MakeGenericType(typeof(int)).GetConstructors()[0]
+                        : TypeBuilder.GetConstructor(created.MakeGenericType(callerType), (ConstructorInfo)definition);
+                    break;
+                }
+                case "GenericMethod":
+                {
+                    MethodBuilder method = calleeType.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static);
+                    method.DefineGenericParameters("T");
+                    method.SetSignature(typeof(int), null, null, [parameterType], null, null);
+                    ReturnOne(method.GetILGenerator());
+                    definition = calleeType.CreateType().GetMethod("M");
+                    callee = ((MethodInfo)definition).MakeGenericMethod(typeof(int));
+                    break;
+                }
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(calleeKind));
+            }
+
+            Assert.Equal([typeof(IsConst)], definition.GetParameters()[0].GetModifiedParameterType().GetGenericArguments()[0].GetRequiredCustomModifiers());
+
+            ILGenerator il = callerType.DefineMethod("Call", MethodAttributes.Public | MethodAttributes.Static, typeof(object), Type.EmptyTypes).GetILGenerator();
+            il.Emit(OpCodes.Ldnull);
+            if (callee is ConstructorInfo constructor)
+            {
+                il.Emit(OpCodes.Newobj, constructor);
+            }
+            else
+            {
+                il.Emit(OpCodes.Call, (MethodInfo)callee);
+                il.Emit(OpCodes.Box, typeof(int));
+            }
+            il.Emit(OpCodes.Ret);
+            object result = callerType.CreateType().GetMethod("Call").Invoke(null, null);
+
+            if (callee is ConstructorInfo)
+                Assert.Equal(definition.DeclaringType, result.GetType().GetGenericTypeDefinition());
+            else
+                Assert.Equal(1, result);
+
+            static void ReturnOne(ILGenerator il)
+            {
+                il.Emit(OpCodes.Ldc_I4_1);
+                il.Emit(OpCodes.Ret);
+            }
+        }
+
+        // The caller's reference names a type of a third AssemblyBuilder, which loads only through an assembly
+        // reference bound when the reference is emitted. A return type is compared as parameter types are.
+        [Theory]
+        [InlineData("Method", false)]
+        [InlineData("Method", true)]
+        [InlineData("Constructor", false)]
+        [InlineData("Constructor", true)]
+        [InlineData("MethodReturn", false)]
+        [InlineData("MethodReturn", true)]
+        public void DefineMethod_CallOfGenericTypeMemberNamingTypeOfAnotherAssembly_BindsToDefinition(string calleeKind, bool modifiedTypeArgument)
+        {
+            Type otherAssemblyType = Helpers.DynamicType(TypeAttributes.Public, assemblyName: "OtherAssembly", typeName: "OtherType").CreateType();
+            Type signatureType = modifiedTypeArgument
+                ? typeof(IEnumerable<>).MakeGenericType(Type.MakeModifiedSignatureType(typeof(List<>).MakeGenericType(otherAssemblyType), [typeof(IsConst)], null))
+                : otherAssemblyType;
+
+            TypeBuilder calleeType = Helpers.DynamicType(TypeAttributes.Public);
+            calleeType.DefineGenericParameters("T");
+            TypeBuilder callerType = Helpers.DynamicType(TypeAttributes.Public, assemblyName: "CallerAssembly");
+            ILGenerator il = callerType.DefineMethod("Call", MethodAttributes.Public | MethodAttributes.Static, typeof(object), Type.EmptyTypes).GetILGenerator();
+            ParameterInfo definitionParameter;
+            Type? expectedResultType;
+            switch (calleeKind)
+            {
+                case "Method":
+                {
+                    ILGenerator methodIL = calleeType.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [signatureType]).GetILGenerator();
+                    methodIL.Emit(OpCodes.Ldc_I4_1);
+                    methodIL.Emit(OpCodes.Ret);
+                    Type created = calleeType.CreateType();
+                    definitionParameter = created.GetMethod("M").GetParameters()[0];
+                    il.Emit(OpCodes.Ldnull);
+                    il.Emit(OpCodes.Call, created.MakeGenericType(typeof(int)).GetMethod("M"));
+                    il.Emit(OpCodes.Box, typeof(int));
+                    expectedResultType = typeof(int);
+                    break;
+                }
+                case "Constructor":
+                {
+                    ILGenerator constructorIL = calleeType.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, [signatureType]).GetILGenerator();
+                    constructorIL.Emit(OpCodes.Ldarg_0);
+                    constructorIL.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes));
+                    constructorIL.Emit(OpCodes.Ret);
+                    Type created = calleeType.CreateType();
+                    definitionParameter = created.GetConstructors()[0].GetParameters()[0];
+                    il.Emit(OpCodes.Ldnull);
+                    il.Emit(OpCodes.Newobj, created.MakeGenericType(typeof(int)).GetConstructors()[0]);
+                    expectedResultType = created.MakeGenericType(typeof(int));
+                    break;
+                }
+                case "MethodReturn":
+                {
+                    ILGenerator methodIL = calleeType.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, signatureType, Type.EmptyTypes).GetILGenerator();
+                    methodIL.Emit(OpCodes.Ldnull);
+                    methodIL.Emit(OpCodes.Ret);
+                    Type created = calleeType.CreateType();
+                    definitionParameter = created.GetMethod("M").ReturnParameter;
+                    il.Emit(OpCodes.Call, created.MakeGenericType(typeof(int)).GetMethod("M"));
+                    expectedResultType = null;
+                    break;
+                }
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(calleeKind));
+            }
+            il.Emit(OpCodes.Ret);
+
+            if (modifiedTypeArgument)
+                Assert.Equal([typeof(IsConst)], definitionParameter.GetModifiedParameterType().GetGenericArguments()[0].GetRequiredCustomModifiers());
+
+            object result = callerType.CreateType().GetMethod("Call").Invoke(null, null);
+
+            Assert.Equal(expectedResultType, result?.GetType());
+        }
+
+        // Reflection reports a generic type instantiated over its own type parameters as its definition, whose type
+        // arguments still carry the definition's modifiers.
+        [Theory]
+        [InlineData("Parameter")]
+        [InlineData("ParameterTypeArgument")]
+        [InlineData("Return")]
+        public void DefineMethod_CallOfMemberWithModifiedArgumentOfOwnType_BindsToDefinition(string position)
+        {
+            TypeBuilder calleeType = Helpers.DynamicType(TypeAttributes.Public);
+            GenericTypeParameterBuilder typeParameter = calleeType.DefineGenericParameters("T")[0];
+            Type ownType = calleeType.MakeGenericType(Type.MakeModifiedSignatureType(typeParameter, [typeof(IsConst)], null));
+            Type signatureType = position == "ParameterTypeArgument" ? typeof(List<>).MakeGenericType(ownType) : ownType;
+            bool isReturn = position == "Return";
+            ILGenerator methodIL = calleeType.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, isReturn ? signatureType : typeof(int), isReturn ? Type.EmptyTypes : [signatureType]).GetILGenerator();
+            methodIL.Emit(isReturn ? OpCodes.Ldnull : OpCodes.Ldc_I4_1);
+            methodIL.Emit(OpCodes.Ret);
+            Type created = calleeType.CreateType();
+            MethodInfo definition = created.GetMethod("M");
+            Type definitionOwnType = (isReturn ? definition.ReturnParameter : definition.GetParameters()[0]).GetModifiedParameterType();
+            if (position == "ParameterTypeArgument")
+                definitionOwnType = definitionOwnType.GetGenericArguments()[0];
+
+            Assert.Equal([typeof(IsConst)], definitionOwnType.GetGenericArguments()[0].GetRequiredCustomModifiers());
+
+            TypeBuilder callerType = Helpers.DynamicType(TypeAttributes.Public, assemblyName: "CallerAssembly");
+            ILGenerator il = callerType.DefineMethod("Call", MethodAttributes.Public | MethodAttributes.Static, typeof(object), Type.EmptyTypes).GetILGenerator();
+            if (!isReturn)
+                il.Emit(OpCodes.Ldnull);
+            il.Emit(OpCodes.Call, created.MakeGenericType(typeof(int)).GetMethod("M"));
+            if (!isReturn)
+                il.Emit(OpCodes.Box, typeof(int));
+            il.Emit(OpCodes.Ret);
+            object result = callerType.CreateType().GetMethod("Call").Invoke(null, null);
+
+            object? expected = isReturn ? null : 1;
+            Assert.Equal(expected, result);
+        }
+
+        // A varargs call's reference has the definition's calling convention and parameters, then the extra argument
+        // types.
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsArgIteratorSupported))]
+        [InlineData("Static", true, false)]
+        [InlineData("Static", false, false)]
+        [InlineData("Static", true, true)]
+        [InlineData("Instance", true, false)]
+        public void DefineMethod_VarArgsCallOfMethodWithModifiedTypeArgument_BindsToDefinition(string calleeKind, bool extraArguments, bool callerInCalleeModule)
+        {
+            Type parameterType = typeof(IEnumerable<>).MakeGenericType(Type.MakeModifiedSignatureType(typeof(List<int>), [typeof(IsConst)], null));
+            bool instance = calleeKind == "Instance";
+
+            TypeBuilder calleeType = Helpers.DynamicType(TypeAttributes.Public);
+            TypeBuilder callerType = callerInCalleeModule
+                ? ((ModuleBuilder)calleeType.Module).DefineType("Caller", TypeAttributes.Public)
+                : Helpers.DynamicType(TypeAttributes.Public, assemblyName: "CallerAssembly");
+            calleeType.DefineDefaultConstructor(MethodAttributes.Public);
+            MethodAttributes attributes = instance ? MethodAttributes.Public : MethodAttributes.Public | MethodAttributes.Static;
+            ILGenerator calleeIL = calleeType.DefineMethod("M", attributes, CallingConventions.VarArgs, typeof(int), [parameterType]).GetILGenerator();
+            LocalBuilder iterator = calleeIL.DeclareLocal(typeof(ArgIterator));
+            calleeIL.Emit(OpCodes.Ldloca_S, iterator);
+            calleeIL.Emit(OpCodes.Arglist);
+            calleeIL.Emit(OpCodes.Call, typeof(ArgIterator).GetConstructor([typeof(RuntimeArgumentHandle)]));
+            calleeIL.Emit(OpCodes.Ldloca_S, iterator);
+            calleeIL.Emit(OpCodes.Call, typeof(ArgIterator).GetMethod(nameof(ArgIterator.GetRemainingCount)));
+            calleeIL.Emit(OpCodes.Ret);
+            Type created = calleeType.CreateType();
+            MethodInfo callee = created.GetMethod("M");
+
+            Assert.Equal(instance ? CallingConventions.VarArgs | CallingConventions.HasThis : CallingConventions.VarArgs, callee.CallingConvention);
+            Assert.Equal([typeof(IsConst)], callee.GetParameters()[0].GetModifiedParameterType().GetGenericArguments()[0].GetRequiredCustomModifiers());
+
+            ILGenerator il = callerType.DefineMethod("Call", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes).GetILGenerator();
+            if (instance)
+                il.Emit(OpCodes.Newobj, created.GetConstructor(Type.EmptyTypes));
+            il.Emit(OpCodes.Ldnull);
+            Type[]? extraArgumentTypes = null;
+            if (extraArguments)
+            {
+                il.Emit(OpCodes.Ldc_I4_5);
+                il.Emit(OpCodes.Ldstr, "extra");
+                extraArgumentTypes = [typeof(int), typeof(string)];
+            }
+            il.EmitCall(OpCodes.Call, callee, extraArgumentTypes);
+            il.Emit(OpCodes.Ret);
+
+            Assert.Equal(extraArguments ? 2 : 0, callerType.CreateType().GetMethod("Call").Invoke(null, null));
+        }
+
+        // The call must be rejected before the callee gets its token: a MethodBuilder with one ignores SetParameters.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsArgIteratorSupported))]
+        public void DefineMethod_RejectedVarArgsCall_KeepsCalleeSignatureSettable()
+        {
+            TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
+            MethodBuilder callee = type.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, CallingConventions.VarArgs, typeof(int), [typeof(string)]);
+            ILGenerator il = type.DefineMethod("Call", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes).GetILGenerator();
+
+            Assert.Throws<ArgumentNullException>(() => il.EmitCall(OpCodes.Call, callee, [null]));
+
+            callee.SetParameters(typeof(int));
+            ILGenerator calleeIL = callee.GetILGenerator();
+            calleeIL.Emit(OpCodes.Ldarg_0);
+            calleeIL.Emit(OpCodes.Ret);
+            il.Emit(OpCodes.Ldc_I4, 42);
+            il.Emit(OpCodes.Ldc_I4_5);
+            il.EmitCall(OpCodes.Call, callee, [typeof(int)]);
+            il.Emit(OpCodes.Ret);
+            Type created = type.CreateType();
+
+            Assert.Equal(typeof(int), Assert.Single(created.GetMethod("M").GetParameters()).ParameterType);
+            Assert.Equal(42, created.GetMethod("Call").Invoke(null, null));
+        }
+
+        // Another implementation's MethodInfo; its parameters keep the base GetModifiedParameterType, which throws.
+        private sealed class DelegatingMethodInfo : MethodInfo
+        {
+            private readonly MethodInfo _method;
+
+            public DelegatingMethodInfo(MethodInfo method) => _method = method;
+
+            public override string Name => _method.Name;
+            public override Type? DeclaringType => _method.DeclaringType;
+            public override Type? ReflectedType => _method.ReflectedType;
+            public override Module Module => _method.Module;
+            public override MethodAttributes Attributes => _method.Attributes;
+            public override CallingConventions CallingConvention => _method.CallingConvention;
+            public override RuntimeMethodHandle MethodHandle => _method.MethodHandle;
+            public override Type ReturnType => _method.ReturnType;
+            public override ParameterInfo ReturnParameter => new DelegatingParameterInfo(_method.ReturnParameter, this);
+            public override ICustomAttributeProvider ReturnTypeCustomAttributes => _method.ReturnTypeCustomAttributes;
+            public override MethodInfo GetBaseDefinition() => this;
+            public override MethodImplAttributes GetMethodImplementationFlags() => _method.GetMethodImplementationFlags();
+            public override ParameterInfo[] GetParameters() => Array.ConvertAll(_method.GetParameters(), p => (ParameterInfo)new DelegatingParameterInfo(p, this));
+            public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture) =>
+                _method.Invoke(obj, invokeAttr, binder, parameters, culture);
+            public override object[] GetCustomAttributes(bool inherit) => _method.GetCustomAttributes(inherit);
+            public override object[] GetCustomAttributes(Type attributeType, bool inherit) => _method.GetCustomAttributes(attributeType, inherit);
+            public override bool IsDefined(Type attributeType, bool inherit) => _method.IsDefined(attributeType, inherit);
+        }
+
+        private sealed class DelegatingParameterInfo : ParameterInfo
+        {
+            public DelegatingParameterInfo(ParameterInfo parameter, MemberInfo member)
+            {
+                AttrsImpl = parameter.Attributes;
+                ClassImpl = parameter.ParameterType;
+                MemberImpl = member;
+                NameImpl = parameter.Name;
+                PositionImpl = parameter.Position;
+            }
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsArgIteratorSupported))]
+        public void DefineMethod_VarArgsCallOfMethodInfoOfAnotherImplementation_BindsToDefinition()
+        {
+            TypeBuilder calleeType = Helpers.DynamicType(TypeAttributes.Public);
+            ILGenerator calleeIL = calleeType.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, CallingConventions.VarArgs, typeof(int), [typeof(int)]).GetILGenerator();
+            calleeIL.Emit(OpCodes.Ldarg_0);
+            calleeIL.Emit(OpCodes.Ret);
+            MethodInfo callee = new DelegatingMethodInfo(calleeType.CreateType().GetMethod("M"));
+
+            // Varargs: a non-varargs call to a non-generic method of a non-generic type builds its reference on another path.
+            TypeBuilder callerType = Helpers.DynamicType(TypeAttributes.Public, assemblyName: "CallerAssembly");
+            ILGenerator il = callerType.DefineMethod("Call", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes).GetILGenerator();
+            il.Emit(OpCodes.Ldc_I4, 42);
+            il.Emit(OpCodes.Ldc_I4_5);
+            il.EmitCall(OpCodes.Call, callee, [typeof(int)]);
+            il.Emit(OpCodes.Ret);
+
+            Assert.Equal(42, callerType.CreateType().GetMethod("Call").Invoke(null, null));
+        }
+
+        [Theory]
+        [InlineData("Array")]
+        [InlineData("TypeBuilder")]
+        [InlineData("MethodTypeParameter")]
+        public void DefineMethod_LdtokenOfModifiedType_WritesTokenOfUnmodifiedType(string unmodifiedTypeKind)
+        {
+            TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
+            MethodBuilder method = type.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, typeof(Type), Type.EmptyTypes);
+            Type unmodifiedType = unmodifiedTypeKind switch
+            {
+                "Array" => typeof(int[]),
+                "TypeBuilder" => type,
+                "MethodTypeParameter" => method.DefineGenericParameters("T")[0],
+                _ => throw new ArgumentOutOfRangeException(nameof(unmodifiedTypeKind)),
+            };
+            ILGenerator il = method.GetILGenerator();
+            il.Emit(OpCodes.Ldtoken, Type.MakeModifiedSignatureType(unmodifiedType, [typeof(IsConst)], null));
+            il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle)));
+            il.Emit(OpCodes.Ret);
+            Type created = type.CreateType();
+            MethodInfo createdMethod = created.GetMethod("M");
+
+            switch (unmodifiedTypeKind)
+            {
+                case "Array":
+                    Assert.Equal(typeof(int[]), createdMethod.Invoke(null, null));
+                    // The runtime loads an array with a modifier in its type spec too, so only the type spec shows that
+                    // the token names the unmodified type.
+                    Assert.Equal([(byte)SignatureTypeCode.SZArray, (byte)SignatureTypeCode.Int32], created.Module.ResolveSignature(LdtokenOperand()));
+                    break;
+                case "TypeBuilder":
+                    Assert.Equal(created, createdMethod.Invoke(null, null));
+                    // A type spec naming the type would load as the type too, so only the token shows it is the TypeDef.
+                    Assert.Equal(created.MetadataToken, LdtokenOperand());
+                    break;
+                case "MethodTypeParameter":
+                    Assert.Equal(typeof(int), createdMethod.MakeGenericMethod(typeof(int)).Invoke(null, null));
+                    // As for the array: MVAR and the parameter's position, with no modifier.
+                    Assert.Equal([(byte)SignatureTypeCode.GenericMethodParameter, 0], created.Module.ResolveSignature(LdtokenOperand()));
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(unmodifiedTypeKind));
+            }
+
+            int LdtokenOperand() =>
+                BinaryPrimitives.ReadInt32LittleEndian(createdMethod.GetMethodBody().GetILAsByteArray().AsSpan(OpCodes.Ldtoken.Size));
+        }
+
+        [Theory]
+        [InlineData("ModifiedType")]
+        [InlineData("TypeDelegator")]
+        public void DefineMethod_LdtokenOfWrapperOverGenericTypeDefinition_WritesDefinitionToken(string wrapperKind)
+        {
+            Type wrapper = wrapperKind switch
+            {
+                "ModifiedType" => Type.MakeModifiedSignatureType(typeof(List<>), [typeof(IsConst)], null),
+                // TypeDelegator doesn't override IsGenericTypeDefinition.
+                "TypeDelegator" => new TypeDelegator(typeof(List<>)),
+                _ => throw new ArgumentOutOfRangeException(nameof(wrapperKind)),
+            };
+
+            TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
+            ILGenerator il = type.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, typeof(Type), Type.EmptyTypes).GetILGenerator();
+            il.Emit(OpCodes.Ldtoken, wrapper);
+            il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle)));
+            il.Emit(OpCodes.Ret);
+            MethodInfo method = type.CreateType().GetMethod("M");
+
+            // A type spec instantiating the definition over its own parameters would name another type.
+            int token = BinaryPrimitives.ReadInt32LittleEndian(method.GetMethodBody().GetILAsByteArray().AsSpan(OpCodes.Ldtoken.Size));
+            Assert.Equal(TableIndex.TypeRef, (TableIndex)(token >>> 24));
+            Assert.Equal(typeof(List<>), method.Invoke(null, null));
+        }
+
+        [Fact]
+        public void DefineMethod_LdtokenOfTypeDelegatorOverEnumTypeBuilder_LoadsEnum()
+        {
+            // The delegator forwards the builder's UnderlyingSystemType, which is the enum's underlying type.
+            ModuleBuilder module = Helpers.DynamicModule();
+            TypeBuilder enumType = module.DefineType("E", TypeAttributes.Public | TypeAttributes.Sealed, typeof(Enum));
+            enumType.DefineField("value__", typeof(int), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName);
+            TypeBuilder type = module.DefineType("C", TypeAttributes.Public);
+            ILGenerator il = type.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, typeof(Type), Type.EmptyTypes).GetILGenerator();
+            il.Emit(OpCodes.Ldtoken, new TypeDelegator(enumType));
+            il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle)));
+            il.Emit(OpCodes.Ret);
+
+            Type createdEnum = enumType.CreateType();
+
+            Assert.Equal(createdEnum, type.CreateType().GetMethod("M").Invoke(null, null));
+        }
+
+        [Fact]
+        public void DefineMethod_ModifiedVoidReturnType_ModifiersRoundTrip()
+        {
+            // Unlike a field's type, a return type may be void, so a modified one is written.
+            TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
+            type.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, Type.MakeModifiedSignatureType(typeof(void), [typeof(IsConst)], null), Type.EmptyTypes).GetILGenerator().Emit(OpCodes.Ret);
+            MethodInfo method = type.CreateType().GetMethod("M");
+
+            Assert.Equal(typeof(void), method.ReturnType);
+            Assert.Equal([typeof(IsConst)], method.ReturnParameter.GetModifiedParameterType().GetRequiredCustomModifiers());
+            Assert.Null(method.Invoke(null, null));
+        }
+
+        [Theory]
+        [InlineData("ModifiedInt32")]
+        [InlineData("ByRefToModifiedInt32")]
+        [InlineData("ModifiedByRef")]
+        public void DefineMethod_PinnedLocalOfModifiedType_WritesOwnModifiersBeforePinned(string localTypeKind)
+        {
+            Type modifiedType = Type.MakeModifiedSignatureType(typeof(int), [typeof(IsConst)], [typeof(IsLong)]);
+            Type localType = localTypeKind switch
+            {
+                "ModifiedInt32" => modifiedType,
+                "ByRefToModifiedInt32" => modifiedType.MakeByRefType(),
+                "ModifiedByRef" => Type.MakeModifiedSignatureType(typeof(int).MakeByRefType(), [typeof(IsConst)], [typeof(IsLong)]),
+                _ => throw new ArgumentOutOfRangeException(nameof(localTypeKind)),
+            };
+
+            TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
+            MethodBuilder method = type.DefineMethod("M", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(int)]);
+            ILGenerator il = method.GetILGenerator();
+            il.DeclareLocal(localType, pinned: true);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ret);
+            MethodInfo created = type.CreateType().GetMethod("M");
+
+            Assert.Equal(42, created.Invoke(null, [42]));
+            Assert.True(created.GetMethodBody().LocalVariables[0].IsPinned);
+            // No API returns a local's modifiers, so the test reads the local signature: LOCAL_SIG, the local count, then
+            // the local. A local's own modifiers come before PINNED, since those of a by-ref can't follow it (LocalVarType
+            // in docs/design/specs/Ecma-335-Augments.md); a by-ref's element type carries its own after BYREF.
+            byte[] signature = created.Module.ResolveSignature(created.GetMethodBody().LocalSignatureMetadataToken);
+            Assert.Equal([(byte)SignatureKind.LocalVariables, 1], signature[..2]);
+            byte[] local = signature[2..];
+            switch (localTypeKind)
+            {
+                case "ModifiedInt32":
+                    Assert.Equal([(byte)SignatureTypeCode.Pinned, (byte)SignatureTypeCode.Int32], local[AssertModifiers(created.Module, local, 0)..]);
+                    break;
+                case "ByRefToModifiedInt32":
+                    Assert.Equal([(byte)SignatureTypeCode.Pinned, (byte)SignatureTypeCode.ByReference], local[..2]);
+                    Assert.Equal([(byte)SignatureTypeCode.Int32], local[AssertModifiers(created.Module, local, 2)..]);
+                    break;
+                case "ModifiedByRef":
+                    Assert.Equal([(byte)SignatureTypeCode.Pinned, (byte)SignatureTypeCode.ByReference, (byte)SignatureTypeCode.Int32], local[AssertModifiers(created.Module, local, 0)..]);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(localTypeKind));
+            }
+        }
+
+        // TypeDefOrRefOrSpecEncoded (ECMA-335 II.23.2.8): two tag bits pick the table (tag 3 is unused), the rest is the
+        // row. The callers' tokens are one byte, a compressed integer with its high bit clear.
+        private static Type ResolveSignatureToken(Module module, byte encoded)
+        {
+            Assert.Equal(0, encoded & 0x80);
+            TableIndex table = (encoded & 3) switch
+            {
+                0 => TableIndex.TypeDef,
+                1 => TableIndex.TypeRef,
+                2 => TableIndex.TypeSpec,
+                _ => throw new ArgumentOutOfRangeException(nameof(encoded)),
+            };
+            return module.ResolveType((int)table << 24 | (encoded >> 2));
+        }
 
         private static void AssertModifiedInt32(Module module, byte[] blob, int offset)
+        {
+            Assert.Equal((byte)SignatureTypeCode.Int32, blob[AssertModifiers(module, blob, offset)]);
+        }
+
+        // Returns the offset after the modifiers. Each modifier's token takes one byte, as a new module's TypeRef rows
+        // are below 32.
+        private static int AssertModifiers(Module module, byte[] blob, int offset)
         {
             Assert.Equal((byte)SignatureTypeCode.RequiredModifier, blob[offset]);
             Assert.Equal(typeof(IsConst), ResolveSignatureToken(module, blob[offset + 1]));
             Assert.Equal((byte)SignatureTypeCode.OptionalModifier, blob[offset + 2]);
             Assert.Equal(typeof(IsLong), ResolveSignatureToken(module, blob[offset + 3]));
-            Assert.Equal((byte)SignatureTypeCode.Int32, blob[offset + 4]);
+            return offset + 4;
         }
 
         private static void VerifyMethod(TypeBuilder type, MethodBuilder method, string name, MethodAttributes attributes, CallingConventions callingConvention, Type returnType, Type[] parameterTypes)
