@@ -4367,10 +4367,10 @@ namespace System.Runtime.Intrinsics
             }
         }
 
-        // Enumerates element indices with all bits set in ascending order; each lane must be Zero or AllBitsSet.
+        /// <summary>Enumerates element indices with all bits set in ascending order; each lane must be Zero or AllBitsSet.</summary>
         internal static MatchEnumerator<T> EnumerateMatches<T>(this Vector128<T> vector) => new MatchEnumerator<T>(vector);
 
-        // Enumerates element indices with all bits set in descending order; each lane must be Zero or AllBitsSet.
+        /// <summary>Enumerates element indices with all bits set in descending order; each lane must be Zero or AllBitsSet.</summary>
         internal static ReverseMatchEnumerator<T> EnumerateMatchesReverse<T>(this Vector128<T> vector) => new ReverseMatchEnumerator<T>(vector);
 
         internal unsafe struct MatchEnumerator<T>
