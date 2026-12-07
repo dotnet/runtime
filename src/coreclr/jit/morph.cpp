@@ -6107,6 +6107,33 @@ void Compiler::fgMorphRecursiveFastTailCallIntoLoop(BasicBlock* block, GenTreeCa
         }
     }
 
+    // Materialize the call's receiver null check before removing the call node.
+    if (recursiveTailCall->NeedsNullCheck())
+    {
+        assert(!info.compIsStatic && recursiveTailCall->gtArgs.HasThisPointer());
+        GenTree* const thisArgNode = recursiveTailCall->gtArgs.GetThisArg()->GetNode();
+
+        unsigned   nullCheckLclNum;
+        Statement* nullCheckInsertionPoint;
+        if (thisArgNode->OperIs(GT_LCL_VAR))
+        {
+            nullCheckLclNum         = thisArgNode->AsLclVar()->GetLclNum();
+            nullCheckInsertionPoint = tmpAssignmentInsertionPoint;
+        }
+        else
+        {
+            nullCheckLclNum         = info.compThisArg;
+            nullCheckInsertionPoint = paramAssignmentInsertionPoint;
+        }
+
+        GenTree* const nullCheckTarget = gtNewLclVarNode(nullCheckLclNum);
+        if (fgAddrCouldBeNull(nullCheckTarget))
+        {
+            Statement* const nullCheckStmt = gtNewStmt(gtNewNullCheck(nullCheckTarget), callDI);
+            fgInsertStmtBefore(block, nullCheckInsertionPoint, nullCheckStmt);
+        }
+    }
+
     // If the method has starg.s 0 or ldarga.s 0 a special local (lvaArg0Var) is created so that
     // compThisArg stays immutable. Normally it's assigned in fgFirstBBScratch block. Since that
     // block won't be in the loop (it's assumed to have no predecessors), we need to update the special local here.
