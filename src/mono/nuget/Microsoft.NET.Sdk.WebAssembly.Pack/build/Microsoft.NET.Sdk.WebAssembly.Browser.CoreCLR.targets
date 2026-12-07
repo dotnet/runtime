@@ -44,8 +44,10 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs);--opt-cross-module:*</PublishReadyToRunCrossgen2ExtraArgs>
     <!-- Experimental: profile-cold method bodies of the composite image go to an auxiliary module
          (<composite>.1.wasm) that the loader activates after startup. On by default for single-threaded
-         composite publishes; without a profile crossgen2 emits no auxiliary module. -->
-    <WasmEnableAuxiliaryR2RModules Condition="'$(WasmEnableAuxiliaryR2RModules)' == '' and '$(PublishReadyToRunComposite)' == 'true' and '$(WasmEnableThreads)' != 'true'">true</WasmEnableAuxiliaryR2RModules>
+         composite publishes; without a profile crossgen2 emits no auxiliary module.
+         HACK (macrobench experiment): the R2RPgo preset (BenchmarkReadyToRunPgo) requires partial R2R, which
+         auxiliary modules disable, so it keeps the unsplit composite. -->
+    <WasmEnableAuxiliaryR2RModules Condition="'$(WasmEnableAuxiliaryR2RModules)' == '' and '$(PublishReadyToRunComposite)' == 'true' and '$(WasmEnableThreads)' != 'true' and '$(BenchmarkReadyToRunPgo)' != 'true'">true</WasmEnableAuxiliaryR2RModules>
     <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(WasmEnableAuxiliaryR2RModules)' == 'true'">$(PublishReadyToRunCrossgen2ExtraArgs);--auxiliary-modules</PublishReadyToRunCrossgen2ExtraArgs>
   </PropertyGroup>
 
