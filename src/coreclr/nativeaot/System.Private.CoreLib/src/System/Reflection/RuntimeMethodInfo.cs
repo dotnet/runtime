@@ -324,12 +324,6 @@ namespace System.Reflection
         {
             Debug.Assert(runtimeDelegateType.IsDelegate);
 
-            // A static abstract method has no implementation to call. Checked before the delegate signature, so any
-            // delegate type gets this error; a generic method definition is left to the checks that follow, so it
-            // fails as any other generic method definition does.
-            if (IsStatic && IsAbstract && !IsGenericMethodDefinition)
-                throw new MemberAccessException(SR.Acc_BindStaticAbstract);
-
             RuntimeMethodInfo invokeMethod = runtimeDelegateType.GetInvokeMethod();
 
             // Make sure the return type is assignment-compatible.

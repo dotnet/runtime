@@ -62,9 +62,16 @@ namespace System.Reflection.Tests
         [InlineData(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg), "abc")]
         [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.SpanReturn), null)]
         [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.RefSpanReturn), null)]
-        public void Invoke_StaticAbstract_FixedArguments_ThrowsMemberAccessException(Type type, string methodName, object? argument)
+        public void Invoke_StaticAbstract_FixedArguments_Throws(Type type, string methodName, object? argument)
         {
             MethodInfo method = type.GetMethod(methodName)!;
+            if (PlatformDetection.IsNativeAot)
+            {
+                // NativeAOT generates no code for a static abstract method, so it creates no invoker for one
+                Assert.Throws<NotSupportedException>(() => MethodInvoker.Create(method));
+                return;
+            }
+
             MethodInvoker invoker = MethodInvoker.Create(method);
             if (method.GetParameters().Length == 0)
             {
@@ -76,8 +83,9 @@ namespace System.Reflection.Tests
             }
         }
 
-        // For a static abstract method, MethodInvoker checks the argument count first, unlike MethodInfo.Invoke
-        [Theory]
+        // For a static abstract method, MethodInvoker checks the argument count first, unlike MethodInfo.Invoke. NativeAOT
+        // creates no invoker for one.
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
         [InlineData(0, true)]
         [InlineData(2, true)]
         [InlineData(0, false)]

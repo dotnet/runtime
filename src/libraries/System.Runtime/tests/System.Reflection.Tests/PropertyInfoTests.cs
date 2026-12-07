@@ -166,19 +166,35 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public void GetValue_StaticAbstract_ThrowsMemberAccessException()
+        public void GetValue_StaticAbstract_Throws()
         {
             PropertyInfo propertyInfo = GetProperty(typeof(IStaticAbstractProperty), nameof(IStaticAbstractProperty.Value));
-            MemberAccessException ex = Assert.Throws<MemberAccessException>(() => propertyInfo.GetValue(null));
-            Assert.Contains($"{nameof(IStaticAbstractProperty)}.get_{nameof(IStaticAbstractProperty.Value)}", ex.Message);
+            if (PlatformDetection.IsNativeAot)
+            {
+                // NativeAOT generates no code for a static abstract method
+                Assert.Throws<NotSupportedException>(() => propertyInfo.GetValue(null));
+            }
+            else
+            {
+                MemberAccessException ex = Assert.Throws<MemberAccessException>(() => propertyInfo.GetValue(null));
+                Assert.Contains($"{nameof(IStaticAbstractProperty)}.get_{nameof(IStaticAbstractProperty.Value)}", ex.Message);
+            }
         }
 
         [Fact]
-        public void SetValue_StaticAbstract_ThrowsMemberAccessException()
+        public void SetValue_StaticAbstract_Throws()
         {
             PropertyInfo propertyInfo = GetProperty(typeof(IStaticAbstractProperty), nameof(IStaticAbstractProperty.Value));
-            MemberAccessException ex = Assert.Throws<MemberAccessException>(() => propertyInfo.SetValue(null, 1));
-            Assert.Contains($"{nameof(IStaticAbstractProperty)}.set_{nameof(IStaticAbstractProperty.Value)}", ex.Message);
+            if (PlatformDetection.IsNativeAot)
+            {
+                // NativeAOT generates no code for a static abstract method
+                Assert.Throws<NotSupportedException>(() => propertyInfo.SetValue(null, 1));
+            }
+            else
+            {
+                MemberAccessException ex = Assert.Throws<MemberAccessException>(() => propertyInfo.SetValue(null, 1));
+                Assert.Contains($"{nameof(IStaticAbstractProperty)}.set_{nameof(IStaticAbstractProperty.Value)}", ex.Message);
+            }
         }
 
         [Theory]

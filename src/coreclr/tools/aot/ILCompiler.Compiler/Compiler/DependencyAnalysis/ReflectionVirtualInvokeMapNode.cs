@@ -128,7 +128,7 @@ namespace ILCompiler.DependencyAnalysis
 
                 MethodDesc method = mappingEntry.Entity;
 
-                // The runtime reads this map only for methods that have an invoke map entry
+                // The runtime reads this map only for methods that have an invoke map entry.
                 if (!factory.MetadataManager.ShouldMethodBeInInvokeMap(method))
                     continue;
 

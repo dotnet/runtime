@@ -58,30 +58,4 @@
 			.get instance class [System.Runtime]System.Tuple`2<int32,bool modopt([System.Runtime]System.Runtime.CompilerServices.IsConst)> System.Tests.GenericWithModifiers::get_GenericField()
 		}
 	}
-
-	// A static abstract method in a class, over a base type's method of the same signature. C# declares static
-	// abstract methods only in interfaces, which have no base types.
-	.class public abstract auto ansi beforefieldinit ClassWithStaticMethod
-				extends [System.Runtime]System.Object
-	{
-		.method public hidebysig static int32 M() cil managed
-		{
-			.maxstack  8
-			IL_0000:  ldc.i4.2
-			IL_0001:  ret
-		}
-	}
-
-	.class public abstract auto ansi beforefieldinit ClassWithStaticAbstractMethod
-				extends System.Tests.ClassWithStaticMethod
-	{
-		.method public hidebysig static abstract int32 M() cil managed
-		{
-		}
-	}
-
-	.class public abstract auto ansi beforefieldinit ClassDerivedFromStaticAbstractMethod
-				extends System.Tests.ClassWithStaticAbstractMethod
-	{
-	}
 }

@@ -1442,7 +1442,6 @@ public:
     inline BOOL IsSealed();
 
     inline BOOL IsAbstract();
-    inline BOOL HasStaticAbstractMethods();
 
     BOOL IsExternallyVisible();
 

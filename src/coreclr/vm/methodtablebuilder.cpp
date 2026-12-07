@@ -3278,12 +3278,6 @@ MethodTableBuilder::EnumerateClassMethods()
             bmtProp.fHasVirtualStaticMethods = TRUE;
         }
 
-        // Lets MethodDesc::IsStaticAbstract skip the metadata read for a static method of a type that declares none
-        if (IsMdStatic(dwMemberAttrs) && IsMdAbstract(dwMemberAttrs))
-        {
-            GetHalfBakedClass()->SetHasStaticAbstractMethods();
-        }
-
         //
         // But first - minimal flags validity checks
         //

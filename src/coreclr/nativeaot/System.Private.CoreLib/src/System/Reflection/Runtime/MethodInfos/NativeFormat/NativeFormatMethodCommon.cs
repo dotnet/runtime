@@ -24,7 +24,7 @@ namespace System.Reflection.Runtime.MethodInfos.NativeFormat
 
         public MethodBaseInvoker GetUncachedMethodInvoker(RuntimeTypeInfo[] methodArguments, MemberInfo exceptionPertainant, out Exception exception)
         {
-            return ReflectionCoreExecution.ExecutionEnvironment.GetMethodInvoker(DeclaringType, new QMethodDefinition(Reader, MethodHandle), methodArguments, exceptionPertainant, MethodSignature.ParameterCount, Attributes, out exception);
+            return ReflectionCoreExecution.ExecutionEnvironment.GetMethodInvoker(DeclaringType, new QMethodDefinition(Reader, MethodHandle), methodArguments, exceptionPertainant, MethodSignature.ParameterCount, out exception);
         }
 
         public Signature GetSignature(RuntimeTypeInfo[] methodTypeArguments) =>

@@ -313,25 +313,37 @@ namespace System.Reflection.Tests
         [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), null)]
         [InlineData(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg), new object[] { 42 })]
         [InlineData(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg), new object[] { "abc" })]
-        // A Span or ref Span return can't be invoked either; the static abstract error comes before the return type's.
+        // A Span or ref Span return can't be invoked either; CoreCLR reports the static abstract error first.
         [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.SpanReturn), null)]
         [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.RefSpanReturn), null)]
-        public void Invoke_StaticAbstract_ThrowsMemberAccessException(Type type, string methodName, object?[]? parameters)
+        public void Invoke_StaticAbstract_Throws(Type type, string methodName, object?[]? parameters)
         {
             MethodInfo method = type.GetMethod(methodName)!;
-            MemberAccessException ex = Assert.Throws<MemberAccessException>(() => Invoke(method, null, parameters));
-            Assert.Contains($"{type}.{methodName}", ex.Message);
+            Exception ex = AssertStaticAbstractThrows(() => Invoke(method, null, parameters));
+            if (PlatformDetection.IsNotNativeAot)
+            {
+                Assert.Contains($"{type}.{methodName}", ex.Message);
+            }
         }
 
         [Theory]
         [InlineData(typeof(int))]
         [InlineData(typeof(string))]
-        public void Invoke_StaticAbstractGenericMethod_ThrowsMemberAccessException(Type typeArgument)
+        public void Invoke_StaticAbstractGenericMethod_Throws(Type typeArgument)
         {
             MethodInfo method = typeof(IStaticAbstractMethods).GetMethod(nameof(IStaticAbstractMethods.GenericNoArgs))!.MakeGenericMethod(typeArgument);
-            MemberAccessException ex = Assert.Throws<MemberAccessException>(() => Invoke(method, null, null));
-            Assert.Contains($"{typeof(IStaticAbstractMethods)}.{nameof(IStaticAbstractMethods.GenericNoArgs)}", ex.Message);
+            Exception ex = AssertStaticAbstractThrows(() => Invoke(method, null, null));
+            if (PlatformDetection.IsNotNativeAot)
+            {
+                Assert.Contains($"{typeof(IStaticAbstractMethods)}.{nameof(IStaticAbstractMethods.GenericNoArgs)}", ex.Message);
+            }
         }
+
+        // A static abstract method has no body: CoreCLR rejects the call, and NativeAOT generates no code for the method
+        protected static Exception AssertStaticAbstractThrows(Action testCode) =>
+            PlatformDetection.IsNativeAot ?
+                Assert.Throws<NotSupportedException>(testCode) :
+                Assert.Throws<MemberAccessException>(testCode);
 
         protected interface IStaticAbstractMethods
         {

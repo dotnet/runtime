@@ -385,7 +385,8 @@ namespace ILCompiler
         }
 
         /// <summary>
-        /// Is a method that is reflectable a method which should be placed into the invoke map as invokable?
+        /// Is a method that is reflectable one that can get reflection invoke dependencies and an invoke map entry?
+        /// <see cref="ShouldMethodBeInInvokeMap"/> decides whether it gets the entry.
         /// </summary>
         public virtual bool IsReflectionInvokable(MethodDesc method)
         {
@@ -430,7 +431,6 @@ namespace ILCompiler
                     return false;
             }
 
-            // Everything else can go in the mapping table.
             return true;
         }
 
@@ -446,7 +446,7 @@ namespace ILCompiler
         }
 
         /// <summary>
-        /// Is there a reflection invoke stub for a method that is invokable?
+        /// Should a method be included in the reflection invoke map?
         /// </summary>
         public bool ShouldMethodBeInInvokeMap(MethodDesc method)
         {
@@ -458,8 +458,8 @@ namespace ILCompiler
             if (!IsReflectionInvokable(method))
                 return false;
 
-            // Static abstract methods have no body to invoke
-            if (method is { Signature.IsStatic: true, IsAbstract: true })
+            // Static abstract methods have no body to invoke, but still need reflection dependency tracking.
+            if (method is { IsAbstract: true, Signature.IsStatic: true })
                 return false;
 
             return true;
@@ -499,7 +499,8 @@ namespace ILCompiler
             {
                 if (IsReflectionInvokable(method))
                 {
-                    // We're going to generate a mapping table entry for this. Collect dependencies.
+                    // Collect the reflection invoke dependencies, also for a method that ShouldMethodBeInInvokeMap
+                    // leaves out of the mapping table.
                     ReflectionInvokeMapNode.AddDependenciesDueToReflectability(dependencies, factory, method);
 
                     ReflectionInvokeSupportDependencyAlgorithm.GetDependenciesFromParamsArray(dependencies, factory, method);

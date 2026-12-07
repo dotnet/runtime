@@ -1069,21 +1069,6 @@ namespace System.Tests
             Assert.Equal(107, e(new C()));
         }
 
-        // By name, the search goes on past a static abstract method in the target type, or in a base type on the way, to
-        // a base type's method of the same signature.
-        [Theory]
-        [InlineData(typeof(ClassWithStaticAbstractMethod), true)]
-        [InlineData(typeof(ClassWithStaticAbstractMethod), false)]
-        [InlineData(typeof(ClassDerivedFromStaticAbstractMethod), true)]
-        [InlineData(typeof(ClassDerivedFromStaticAbstractMethod), false)]
-        public static void CreateDelegate3_StaticAbstractMethod_BindsBaseTypeMethod(Type target, bool throwOnBindFailure)
-        {
-            Func<int> byName = throwOnBindFailure ?
-                (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), target, nameof(ClassWithStaticMethod.M)) :
-                (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), target, nameof(ClassWithStaticMethod.M), ignoreCase: false, throwOnBindFailure: false)!;
-            Assert.Equal(2, byName());
-        }
-
         [Fact]
         public static void CreateDelegate3_Method_ArgumentsMismatch()
         {

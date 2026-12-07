@@ -358,8 +358,7 @@ namespace Internal.Reflection.Augments
             while (type != null)
             {
                 MethodInfo? methodInfo = type.GetMethod(method, 0, bindingFlags, parameterTypes);
-                // A static abstract method has no implementation to call
-                if (methodInfo is not (null or { IsStatic: true, IsAbstract: true }) && methodInfo.ReturnType.Equals(invokeMethod.ReturnType))
+                if (methodInfo != null && methodInfo.ReturnType.Equals(invokeMethod.ReturnType))
                     return (RuntimeMethodInfo)methodInfo; // This cast is safe since we already verified that containingType is runtime implemented.
 
                 type = type.BaseType;
