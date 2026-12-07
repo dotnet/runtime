@@ -34,11 +34,11 @@ parameters:
     type: boolean
     default: true
 
+  # windows_x64 (windows.11.amd64.wombat.perf) is intentionally omitted until Windows Wombat runs are enabled.
   - name: wombat_micro_platforms
     type: object
     default:
       - linux_x64
-      - windows_x64
 
   - name: run_wombat_micro_runtime_async
     type: boolean
@@ -48,7 +48,6 @@ parameters:
     type: object
     default:
       - linux_x64
-      - windows_x64
 
   - name: run_android_coreclr_jit
     type: boolean
