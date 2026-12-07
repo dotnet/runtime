@@ -450,7 +450,7 @@ static void optAssertionProp_HWIntrinsic(Compiler* comp, GenTreeHWIntrinsic* tre
                 case NI_AVX_MoveMask:
                 case NI_AVX2_MoveMask:
                 case NI_AVX512_MoveMask:
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                 case NI_PackedSimd_Bitmask:
 #endif
                 case NI_Vector_ExtractMostSignificantBits:
@@ -486,7 +486,7 @@ static void optAssertionProp_HWIntrinsic(Compiler* comp, GenTreeHWIntrinsic* tre
                 case NI_ArmBase_LeadingZeroCount:
                 case NI_ArmBase_Arm64_LeadingZeroCount:
                 case NI_ArmBase_Arm64_LeadingSignCount:
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                 // TODO-WASM: See if we can support CTZ/CLZ ranges here
 #else
 #error Unsupported platform
@@ -5108,37 +5108,33 @@ GenTree* Compiler::optAssertionProp_Cast(ASSERT_VALARG_TP assertions,
         IntegralRange castRng = IntegralRange::ForCastInput(cast);
         int64_t       castLo  = IntegralRange::SymbolicToRealValue(castRng.GetLowerBound());
         int64_t       castHi  = IntegralRange::SymbolicToRealValue(castRng.GetUpperBound());
+        GenTree*      castOp  = cast->CastOp();
+        bool          inRange = false;
         if (FitsIn<int>(castLo) && FitsIn<int>(castHi))
         {
-            Range castToTypeRange = Range(Limit(Limit::keConstant, (int)castLo), Limit(Limit::keConstant, (int)castHi));
+            Range castOpRng = GetRange(this, castOp, block, assertions, /*fast*/ true);
+            inRange         = castOpRng.IsConstantRange() && (castOpRng.LowerLimit().GetConstant() >= castLo) &&
+                      (castOpRng.UpperLimit().GetConstant() <= castHi);
+        }
 
-            if (castToTypeRange.IsConstantRange())
+        if (!inRange && KnownBitsAnalysis(this).IsInRange(castOp, castLo, castHi, assertions))
+        {
+            JITDUMP("Cast %06u input is in range based on known bits.\n", dspTreeID(cast));
+            inRange = true;
+        }
+
+        if (inRange)
+        {
+            if (canDropCast)
             {
-                GenTree* castOp    = cast->CastOp();
-                Range    castOpRng = GetRange(this, castOp, block, assertions, /*fast*/ true);
-
-                if (castOpRng.IsConstantRange())
-                {
-                    int castFromLo = castOpRng.LowerLimit().GetConstant();
-                    int castFromHi = castOpRng.UpperLimit().GetConstant();
-                    int castToLo   = castToTypeRange.LowerLimit().GetConstant();
-                    int castToHi   = castToTypeRange.UpperLimit().GetConstant();
-
-                    if ((castFromLo >= castToLo) && (castFromHi <= castToHi))
-                    {
-                        if (canDropCast)
-                        {
-                            JITDUMP("Removing cast %06u as redundant based on VN assertions.\n", dspTreeID(cast));
-                            return optAssertionProp_Update(castOp, cast, stmt);
-                        }
-
-                        assert(cast->gtOverflow());
-                        JITDUMP("Clearing overflow flag for cast %06u based on VN assertions.\n", dspTreeID(cast));
-                        cast->ClearOverflow();
-                        return optAssertionProp_Update(cast, cast, stmt);
-                    }
-                }
+                JITDUMP("Removing cast %06u as redundant based on VN assertions.\n", dspTreeID(cast));
+                return optAssertionProp_Update(castOp, cast, stmt);
             }
+
+            assert(cast->gtOverflow());
+            JITDUMP("Clearing overflow flag for cast %06u based on VN assertions.\n", dspTreeID(cast));
+            cast->ClearOverflow();
+            return optAssertionProp_Update(cast, cast, stmt);
         }
         return nullptr;
     }
@@ -5202,13 +5198,22 @@ GenTree* Compiler::optAssertionProp_Ind(ASSERT_VALARG_TP assertions, GenTree* tr
 {
     assert(tree->OperIsIndirOrArrMetaData());
 
-    bool updated = optNonNullAssertionProp_Ind(assertions, tree);
+    bool nonNull = optNonNullAssertionProp_Ind(assertions, tree);
+    bool updated = false;
     if (tree->OperIs(GT_STOREIND))
     {
-        updated |= optWriteBarrierAssertionProp_StoreInd(assertions, tree->AsStoreInd());
+        updated = optWriteBarrierAssertionProp_StoreInd(assertions, tree->AsStoreInd());
     }
 
-    if (updated)
+    if (nonNull && !updated && (stmt != nullptr))
+    {
+        // Only flags changed; the statement's side effects are updated instead of re-morphing it.
+        optAssertionPropagated                 = true;
+        optAssertionPropNonFaultingCurrentStmt = true;
+        return nullptr;
+    }
+
+    if (updated || nonNull)
     {
         return optAssertionProp_Update(tree, tree, stmt);
     }
@@ -5235,7 +5240,7 @@ bool Compiler::optAssertionIsNonNull(GenTree* op, ASSERT_VALARG_TP assertions)
     }
 
     // Fast path when we have a VN
-    if (!optLocalAssertionProp && vnStore->IsKnownNonNull(op->gtVNPair.GetConservative()))
+    if (!optLocalAssertionProp && vnStore->IsKnownNonNull(optConservativeNormalVN(op)))
     {
         return true;
     }
@@ -6755,6 +6760,50 @@ void Compiler::optVnNonNullPropCurStmt(BasicBlock* block, Statement* stmt, GenTr
     }
 }
 
+//------------------------------------------------------------------------------
+// optAssertionPropUpdateNonFaultingStmt: finish a statement where assertion
+//   prop only made indirections non-faulting.
+//
+// Arguments:
+//    block - block containing the statement
+//    stmt  - the statement
+//
+// Notes:
+//    Updates side effect flags instead of re-morphing the statement. Morph is
+//    still needed when it can remove code that no longer has side effects
+//    (the statement itself, or a non-faulting indirection under a COMMA), or
+//    simplify a compare of a non-faulting indirection against a constant.
+//
+void Compiler::optAssertionPropUpdateNonFaultingStmt(BasicBlock* block, Statement* stmt)
+{
+    if (optAssertionPropagatedCurrentStmt || !optAssertionPropNonFaultingCurrentStmt)
+    {
+        return;
+    }
+
+    gtUpdateStmtSideEffects(stmt);
+
+    if (fgCheckRemoveStmt(block, stmt))
+    {
+        return;
+    }
+
+    for (GenTree* node = stmt->GetTreeList(); node != nullptr; node = node->gtNext)
+    {
+        GenTree* op1 = nullptr;
+        if (node->OperIs(GT_COMMA) || (node->OperIs(GT_LT, GT_LE, GT_GE, GT_GT) && node->gtGetOp2()->IsIntegralConst()))
+        {
+            op1 = node->gtGetOp1();
+        }
+
+        if ((op1 != nullptr) && op1->OperIsIndirOrArrMetaData() && ((op1->gtFlags & GTF_SIDE_EFFECT) == 0))
+        {
+            optAssertionPropagatedCurrentStmt = true;
+            break;
+        }
+    }
+}
+
 /*****************************************************************************
  *
  *   Perform VN based i.e., data flow based assertion prop first because
@@ -6778,10 +6827,13 @@ Statement* Compiler::optVNAssertionPropCurStmt(BasicBlock* block, Statement* stm
 
     // Perform VN based assertion prop first, in case we don't find
     // anything in assertion gen.
-    optAssertionPropagatedCurrentStmt = false;
+    optAssertionPropagatedCurrentStmt      = false;
+    optAssertionPropNonFaultingCurrentStmt = false;
 
     VNAssertionPropVisitor visitor(this, block, stmt);
     visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+
+    optAssertionPropUpdateNonFaultingStmt(block, stmt);
 
     if (optAssertionPropagatedCurrentStmt)
     {
@@ -6846,7 +6898,7 @@ PhaseStatus Compiler::optAssertionPropMain()
             {
                 // Perform VN based assertion prop before assertion gen.
                 Statement* nextStmt = optVNAssertionPropCurStmt(block, stmt);
-                madeChanges |= optAssertionPropagatedCurrentStmt;
+                madeChanges |= optAssertionPropagatedCurrentStmt || optAssertionPropNonFaultingCurrentStmt;
                 INDEBUG(madeChanges |= (baseTreeID != compGenTreeID));
 
                 // Propagation resulted in removal of the remaining stmts, perform it.
@@ -6971,6 +7023,7 @@ PhaseStatus Compiler::optAssertionPropMain()
 
             optAssertionPropagatedCurrentStmt = false; // set to true if a assertion propagation took place
                                                        // and thus we must morph, set order, re-link
+            optAssertionPropNonFaultingCurrentStmt = false;
             for (GenTree* tree = stmt->GetTreeList(); tree != nullptr; tree = tree->gtNext)
             {
                 optDumpAssertionIndices("Propagating ", assertions, " ");
@@ -6993,6 +7046,13 @@ PhaseStatus Compiler::optAssertionPropMain()
                     BitVecOps::AddElemD(apTraits, assertions, info.GetAssertionIndex() - 1);
                 }
             }
+
+            if (optAssertionPropNonFaultingCurrentStmt)
+            {
+                madeChanges = true;
+            }
+
+            optAssertionPropUpdateNonFaultingStmt(block, stmt);
 
             if (optAssertionPropagatedCurrentStmt)
             {
