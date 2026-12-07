@@ -250,7 +250,21 @@ internal static class WasmR2RAssert
         Assert.Contains(payload, value => value != 0);
 
         const int RuntimeFunctionEntrySize = 2 * sizeof(uint);
+        Assert.True(bodyModule.MethodCount > 2, "The fixture must exercise deferred runtime-function entries.");
+        Assert.Equal((bodyModule.MethodCount - 2) * RuntimeFunctionEntrySize, runtimeFunctionsPayload.Length);
+        Assert.Contains(runtimeFunctionsPayload, value => value != 0);
+
         ReadyToRunSection runtimeFunctions = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
+        int runtimeFunctionsOffset = reader.GetOffset(runtimeFunctions.RelativeVirtualAddress);
+        int firstAuxiliaryOffset = runtimeFunctionsOffset + metadata.PrimaryModuleMethodCount * RuntimeFunctionEntrySize;
+        int lastAuxiliaryOffset = runtimeFunctionsOffset + runtimeFunctions.Size - RuntimeFunctionEntrySize;
+        int deferredRuntimeFunctionsOffset = firstAuxiliaryOffset + RuntimeFunctionEntrySize;
+        int deferredRuntimeFunctionsRva = runtimeFunctions.RelativeVirtualAddress +
+            (metadata.PrimaryModuleMethodCount + 1) * RuntimeFunctionEntrySize;
+        Assert.NotEqual(0u, BinaryPrimitives.ReadUInt32LittleEndian(primary.AsSpan(firstAuxiliaryOffset + sizeof(uint))));
+        Assert.NotEqual(0u, BinaryPrimitives.ReadUInt32LittleEndian(primary.AsSpan(lastAuxiliaryOffset + sizeof(uint))));
+        Assert.All(primary.AsSpan(deferredRuntimeFunctionsOffset, runtimeFunctionsPayload.Length).ToArray(),
+            value => Assert.Equal((byte)0, value));
 
         ReadyToRunMethod[] primaryMethods = reader.Methods.Where(method => method.EntryPointRuntimeFunctionId >= 0).ToArray();
         Assert.NotEmpty(primaryMethods);
@@ -274,6 +288,7 @@ internal static class WasmR2RAssert
 
         byte[] activatedImage = (byte[])primary.Clone();
         payload.CopyTo(activatedImage, sectionOffset);
+        runtimeFunctionsPayload.CopyTo(activatedImage, deferredRuntimeFunctionsOffset);
         SimpleAssemblyResolver resolver = new([assemblyPath, .. Directory.GetFiles(TestPaths.LibrariesDir, "*.dll")]);
         ReadyToRunReader activated = new(resolver, reader.Filename, activatedImage);
         AssertRuntimeFunctionsAreOrderedAndResolved(activated, activatedImage);
@@ -354,7 +369,53 @@ internal static class WasmR2RAssert
         if (nodePath is not null)
         {
             AssertAuxiliaryActivation(nodePath, reader, payload, sectionRva,
-                runtimeFunctionsPayload, 0,
+                runtimeFunctionsPayload, deferredRuntimeFunctionsRva,
+                metadataSection.RelativeVirtualAddress, bodyModule);
+        }
+    }
+
+    public static void AssertAuxiliaryRuntimeFunctionRange(ReadyToRunReader reader, ReadyToRunReader unsplit,
+        int expectedPrimaryCount, int expectedAuxiliaryCount, string? nodePath)
+    {
+        ReadyToRunSection metadataSection = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.AuxiliaryModuleMetadata];
+        int metadataOffset = reader.GetOffset(metadataSection.RelativeVirtualAddress);
+        AuxiliaryModuleMetadataSection metadata = new(reader, metadataOffset, metadataOffset + metadataSection.Size);
+        AuxiliaryModuleEntry bodyModule = Assert.Single(metadata.Entries);
+        Assert.Equal(expectedPrimaryCount, metadata.PrimaryModuleMethodCount);
+        Assert.Equal(expectedAuxiliaryCount, bodyModule.MethodCount);
+
+        ReadyToRunMethod[] primaryMethods = reader.Methods.Where(method => method.EntryPointRuntimeFunctionId >= 0).ToArray();
+        Assert.Equal(expectedPrimaryCount, primaryMethods.Sum(method => method.RuntimeFunctionCount));
+        foreach (ReadyToRunMethod method in primaryMethods)
+        {
+            Assert.InRange(method.EntryPointRuntimeFunctionId + method.RuntimeFunctionCount, 1, expectedPrimaryCount);
+            Assert.Equal(method.RuntimeFunctionCount, method.RuntimeFunctions.Count);
+        }
+
+        (byte[] entryPoints, byte[] runtimeFunctions) = ReadAuxiliaryData(Path.ChangeExtension(reader.Filename, ".1.wasm"));
+        const int EntrySize = 2 * sizeof(uint);
+        Assert.Equal(Math.Max(0, expectedAuxiliaryCount - 2) * EntrySize, runtimeFunctions.Length);
+        ReadyToRunSection table = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
+        Assert.Equal((expectedPrimaryCount + expectedAuxiliaryCount) * EntrySize, table.Size);
+        int tableOffset = reader.GetOffset(table.RelativeVirtualAddress);
+        int firstAuxiliary = tableOffset + expectedPrimaryCount * EntrySize;
+        int lastAuxiliary = tableOffset + table.Size - EntrySize;
+        byte[] primary = File.ReadAllBytes(reader.Filename);
+        Assert.NotEqual(0u, BinaryPrimitives.ReadUInt32LittleEndian(primary.AsSpan(firstAuxiliary + sizeof(uint))));
+        Assert.NotEqual(0u, BinaryPrimitives.ReadUInt32LittleEndian(primary.AsSpan(lastAuxiliary + sizeof(uint))));
+        Assert.All(primary.AsSpan(firstAuxiliary + EntrySize, runtimeFunctions.Length).ToArray(),
+            value => Assert.Equal((byte)0, value));
+
+        runtimeFunctions.CopyTo(primary, firstAuxiliary + EntrySize);
+        AssertRuntimeFunctionsAreOrderedAndResolved(reader, primary);
+
+        if (nodePath is not null)
+        {
+            ReadyToRunSection auxiliaryTable =
+                Assert.Single(reader.ReadyToRunAssemblyHeaders).Sections[ReadyToRunSectionType.AuxiliaryMethodDefEntryPoints];
+            (int sectionRva, _, _) = FindWebcilSection(primary, auxiliaryTable.RelativeVirtualAddress);
+            AssertAuxiliaryActivation(nodePath, reader, entryPoints, sectionRva,
+                runtimeFunctions, table.RelativeVirtualAddress + (expectedPrimaryCount + 1) * EntrySize,
                 metadataSection.RelativeVirtualAddress, bodyModule);
         }
     }
@@ -382,11 +443,11 @@ internal static class WasmR2RAssert
     {
         byte[] auxiliary = File.ReadAllBytes(path);
         Assert.True(TryGetWasmSectionBounds(auxiliary, WasmSectionKind.DataCount, out int offset, out int end));
-        Assert.Equal(1u, ReadWasmUleb32(auxiliary, ref offset, end));
+        Assert.Equal(2u, ReadWasmUleb32(auxiliary, ref offset, end));
         Assert.Equal(end, offset);
         Assert.True(TryGetWasmSectionBounds(auxiliary, WasmSectionKind.Data, out offset, out end));
-        Assert.Equal(1u, ReadWasmUleb32(auxiliary, ref offset, end));
-        byte[] runtimeFunctions = [];
+        Assert.Equal(2u, ReadWasmUleb32(auxiliary, ref offset, end));
+        byte[] runtimeFunctions = ReadSegment();
         byte[] entryPoints = ReadSegment();
         Assert.Equal(end, offset);
         return (entryPoints, runtimeFunctions);

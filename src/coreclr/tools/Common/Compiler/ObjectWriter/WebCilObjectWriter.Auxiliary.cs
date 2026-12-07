@@ -166,9 +166,12 @@ namespace ILCompiler.ObjectWriter
             long auxiliaryModuleMetadataSectionRva = ResolveSymbolRVA(webcilSections,
                 _definedSymbols[GetMangledName(_nodeFactory.AuxiliaryModuleMetadata)]);
 
+            // Split the RuntimeFunctions table into primary and auxiliary parts
+            (long runtimeFunctionsRva, IWasmDataSegment runtimeFunctionsSegment) = PartitionRuntimeFunctions();
+
             // Create parallel arrays of auxiliary data segments and their corresponding destination RVAs
-            List<IWasmDataSegment> auxiliaryDataSegments = [];
-            List<long> destinationRvas = [];
+            List<IWasmDataSegment> auxiliaryDataSegments = [runtimeFunctionsSegment];
+            List<long> destinationRvas = [runtimeFunctionsRva];
             IEnumerable<AuxiliaryWebcilSection> auxiliaryWebcilSections =
                 webcilSections.OfType<AuxiliaryWebcilSection>();
             foreach (AuxiliaryWebcilSection auxiliaryWebcilSection in auxiliaryWebcilSections)
@@ -295,6 +298,40 @@ namespace ILCompiler.ObjectWriter
             CopyStream(resolvedCode, auxiliaryCodeSectionData, sourceOffset: auxiliaryCodeSectionOffset, resolvedCode.Length - auxiliaryCodeSectionOffset);
 
             return (primaryCodeSectionData, auxiliaryCodeSectionData);
+        }
+
+        private (long RvaDestination, IWasmDataSegment DataSegment) PartitionRuntimeFunctions()
+        {
+            const long EntrySize = 2 * sizeof(uint);
+            SymbolDefinition definition = _definedSymbols[GetMangledName(_nodeFactory.RuntimeFunctionsTable)];
+            if (_sections[definition.SectionIndex] is not WebcilSection section)
+                throw new InvalidDataException("The RuntimeFunctions table must be in a WebCIL section.");
+            int tableSize = _nodeFactory.RuntimeFunctionsTable.TableSizeExcludingSentinel;
+            if (tableSize < 0 || tableSize % EntrySize != 0 || _auxiliarySlotCount > tableSize / EntrySize)
+                throw new InvalidDataException("The auxiliary runtime-function range does not fit in the RuntimeFunctions table.");
+
+            long totalEntryCount = tableSize / EntrySize;
+            long primaryCount = totalEntryCount - _auxiliarySlotCount;
+            long deferredStartOffset = definition.Value + EntrySize * (primaryCount + 1);
+            long deferredDataSize = checked(Math.Max(0, _auxiliarySlotCount - 2) * EntrySize);
+            Stream content = section.ContentReadStream;
+            Debug.Assert(content.CanWrite, "The section's content stream is assumed to be" +
+                                           " writable after relocation resolution");
+            Debug.Assert(!(deferredStartOffset > content.Length ||
+                deferredDataSize > content.Length - deferredStartOffset),
+                "The deferred runtime-function range is outside its WebCIL section.");
+            // The first auxiliary row bounds pre-activation searches; the last supplies the full virtual-IP range.
+            byte[] deferredData = new byte[deferredDataSize];
+            content.Position = deferredStartOffset;
+            content.ReadExactly(deferredData);
+            content.Position = deferredStartOffset;
+            content.Write(new byte[deferredDataSize]);
+            int deferredDataRva = checked((int)(section.Header.VirtualAddress + deferredStartOffset));
+            return (deferredDataRva,
+                    new WasmByteArrayDataSegment(
+                        deferredData,
+                        new Utf8String("auxiliaryRuntimeFunctionsSegment"u8),
+                        fileAlignment: 1));
         }
 
         // Returns the byte offset in the auxiliary file of the first Code section entry's size prefix,

@@ -228,6 +228,53 @@ public class R2RTestSuites
             ]));
     }
 
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData(0, 3)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void AuxiliaryRuntimeFunctionsHandleSmallRanges(int primaryCount, int auxiliaryCount)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryRuntimeFunctionsHandleSmallRanges),
+            SourceResourceNames = ["Webcil/AuxiliaryRuntimeFunctionsSmallRanges.cs"],
+        };
+        // An abstract profiled method keeps the profile nonempty without adding a primary body.
+        List<MibcMethod> profile = [new(input.AssemblyName, "IAuxiliaryRuntimeFunctionsProfile", "ProfileOnly")];
+        string[] names = ["First", "Second", "Third"];
+        for (int i = 0; i < primaryCount; i++)
+            profile.Add(new(input.AssemblyName, "AuxiliaryRuntimeFunctionsSmallRanges", names[i]));
+
+        ReadyToRunReader? unsplit = null;
+        string? nodePath = FindNodePath();
+        _output.WriteLine(nodePath is null
+            ? "Node not found; emitted-module execution was not run."
+            : $"Validating small auxiliary ranges with {nodePath}.");
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryRuntimeFunctionsHandleSmallRanges),
+            [
+                new("Unsplit", [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    MibcMethods = profile,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader => unsplit = reader,
+                },
+                new("Split", [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules"],
+                    MibcMethods = profile,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        Assert.NotNull(unsplit);
+                        WasmR2RAssert.AssertAuxiliaryRuntimeFunctionRange(reader, unsplit, primaryCount, auxiliaryCount, nodePath);
+                    },
+                },
+            ]));
+    }
+
     private static string? FindNodePath()
     {
         foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
