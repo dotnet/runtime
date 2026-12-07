@@ -10,7 +10,7 @@ import { locateFile, makeURLAbsoluteWithApplicationBase } from "./bootstrap";
 import { fetchLike, responseLike } from "./polyfills";
 import { loaderConfig } from "./config";
 import { loaderCallbacks } from "./callbacks";
-import { lateR2RExperiment, markEagerBodyReceived, noteEagerHeaders, trackEagerBody } from "./late-r2r-experiment";
+import { lateR2RExperiment, markEagerBodyReceived, noteEagerHeaders, noteEagerRequestStart, trackEagerBody } from "./late-r2r-experiment";
 import type { AppSettings } from "./types";
 import { storeAppSettingsBytes } from "../appsettings";
 
@@ -511,10 +511,11 @@ async function loadResourceThrottle(asset: AssetEntryInternal): Promise<Response
     try {
 
         startThrottling(asset);
+        noteEagerRequestStart(asset.resolvedUrl);
         const responsePromise = loadResourceFetch(asset);
         const response = await responsePromise;
         dotnetAssert.check(response, "Bad response in loadResourceThrottle");
-        noteEagerHeaders(asset.resolvedUrl, response);
+        noteEagerHeaders(asset.resolvedUrl, response, !!noBuffer[asset.behavior]);
 
         const checkEmpty = response.ok && (asset.cache === "force-cache" || asset.cache === "reload") &&
             asset.behavior !== "vfs" && asset.behavior !== "symbols";

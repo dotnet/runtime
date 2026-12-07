@@ -15,23 +15,25 @@ import { ENVIRONMENT_IS_WEB } from "./per-module";
 
 export type LateR2RGate = "instantiated" | "drained" | "received" | "lead";
 type Experiment = { gate?: LateR2RGate; leadK?: number; mainCompile?: "early" | "late" };
-type Body = { contentLength?: number; bytes?: number; received: boolean };
-type Prediction = { at: number; predictedEnd: number; fireAt: number; totalBytes: number; completedBytes: number; bytesPerMs: number; rttMs: number };
+type Body = { contentLength?: number; bytes?: number; progress: number; startedAt: number; received: boolean };
+type Prediction = { at: number; remainingBytes: number; bytesPerMs: number; remainingMs: number; rttMs: number };
 
 export const lateR2RExperiment: Experiment = (globalThis as any).__dotnetLateR2RExperiment ?? {};
 const gate: LateR2RGate = lateR2RExperiment.gate ?? "drained";
 const leadK = lateR2RExperiment.leadK ?? 0.5;
-const tracking = ENVIRONMENT_IS_WEB && (gate === "received" || gate === "lead") && typeof PerformanceObserver === "function";
+const tracking = ENVIRONMENT_IS_WEB && (gate === "received" || gate === "lead") && typeof ReadableStream === "function";
 
 const bodies = new Map<string, Body>();
 const fired = createPromiseCompletionSource<void>();
 let sealed = false;
-let observer: PerformanceObserver | undefined;
-let timer: ReturnType<typeof setTimeout> | undefined;
-let t0 = Infinity, lastEnd = 0, completedBytes = 0, rttMs = Infinity;
+let rttMs = Infinity;
+// Cumulative received bytes over time, for the recent transfer rate.
+const samples: { at: number; bytes: number }[] = [];
+let receivedBytes = 0;
 const diagnostics = {
     gate, leadK, mainCompile: lateR2RExperiment.mainCompile ?? "late", tracking,
-    eagerCount: 0, fallbackReceived: 0, sealedAt: 0, firedAt: 0, firedBy: "", lastPrediction: undefined as Prediction | undefined, predictionCount: 0,
+    eagerCount: 0, fallbackReceived: 0, streamedReceived: 0, sealedAt: 0, firedAt: 0, firedBy: "",
+    lastPrediction: undefined as Prediction | undefined, predictionCount: 0,
 };
 (globalThis as any).__dotnetLateR2RDiagnostics = diagnostics;
 
@@ -43,57 +45,62 @@ function key(url: string): string {
     return new URL(url, globalThis.document.baseURI).href;
 }
 
-function startObserver(): void {
-    if (observer) return;
-    try {
-        performance.setResourceTimingBufferSize(4000);
-    } catch {
-        // Best effort; the observer also receives entries the buffer drops.
-    }
-    observer = new PerformanceObserver(list => {
-        for (const entry of list.getEntries() as PerformanceResourceTiming[]) markEagerBodyReceived(entry.name, entry);
-    });
-    observer.observe({ type: "resource", buffered: true });
-}
-
 // Called for each throttled download before it starts; only downloads started before the gate is sealed count.
 export function trackEagerBody(url: string | undefined): void {
     if (!tracking || sealed || !url) return;
-    startObserver();
     const k = key(url);
-    if (!bodies.has(k)) bodies.set(k, { received: false });
-    t0 = Math.min(t0, performance.now());
+    if (!bodies.has(k)) bodies.set(k, { progress: 0, startedAt: 0, received: false });
 }
 
-export function noteEagerHeaders(url: string | undefined, response: Response): void {
+export function noteEagerRequestStart(url: string | undefined): void {
+    const body = tracking && url ? bodies.get(key(url)) : undefined;
+    if (body) body.startedAt = performance.now();
+}
+
+// Records the size and request latency. For a streamed body (compiled from the response), reads a clone to count
+// the bytes as they arrive; the original response keeps its URL for the compiled-code cache.
+export function noteEagerHeaders(url: string | undefined, response: Response, streamed: boolean): void {
     if (!tracking || !url) return;
     const body = bodies.get(key(url));
     if (!body || body.received) return;
     const length = Number(response.headers?.get?.("Content-Length"));
     if (length > 0) body.contentLength = length;
+    if (body.startedAt > 0) rttMs = Math.min(rttMs, performance.now() - body.startedAt);
+    if (streamed && response.ok && response.body) {
+        const reader = response.clone().body!.getReader();
+        (async () => {
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                body.progress += value.byteLength;
+                addReceived(value.byteLength);
+            }
+            diagnostics.streamedReceived++;
+            markEagerBodyReceived(url);
+        })().catch(() => { /* the original response reports the failure */ });
+    }
     update();
 }
 
-// From Resource Timing (entry), or as a fallback when the download slot is released before the entry arrives.
-export function markEagerBodyReceived(url: string | undefined, entry?: PerformanceResourceTiming): void {
+function addReceived(bytes: number): void {
+    receivedBytes += bytes;
+    samples.push({ at: performance.now(), bytes: receivedBytes });
+    if (samples.length > 512) samples.splice(0, 256);
+    update();
+}
+
+// When the body is complete: the streamed clone ended, or the download slot was released (buffered bodies).
+export function markEagerBodyReceived(url: string | undefined): void {
     if (!tracking || !url) return;
     const body = bodies.get(key(url));
     if (!body || body.received) return;
     body.received = true;
-    if (entry) {
-        body.bytes = entry.encodedBodySize || body.contentLength || 0;
-        lastEnd = Math.max(lastEnd, entry.responseEnd);
-        if (entry.requestStart > 0) {
-            t0 = Math.min(t0, entry.requestStart);
-            if (entry.responseStart > entry.requestStart) rttMs = Math.min(rttMs, entry.responseStart - entry.requestStart);
-        }
-    } else {
+    if (body.progress === 0) {
         diagnostics.fallbackReceived++;
-        body.bytes = body.contentLength ?? 0;
-        lastEnd = Math.max(lastEnd, performance.now());
+        addReceived(body.contentLength ?? 0);
+    } else {
+        update();
     }
-    completedBytes += body.bytes;
-    update();
 }
 
 // Closes the set of eager downloads and returns the gate, or undefined when this gate isn't tracked here.
@@ -110,35 +117,31 @@ function fire(by: string): void {
     if (fired.isDone) return;
     diagnostics.firedBy = by;
     diagnostics.firedAt = performance.now();
-    if (timer) clearTimeout(timer);
-    observer?.disconnect();
     fired.resolve();
+}
+
+// Transfer rate over the last ~500 ms of received bytes.
+function recentBytesPerMs(now: number): number {
+    const from = samples.find(sample => sample.at >= now - 500) ?? samples[0];
+    const span = now - (from?.at ?? now);
+    return span >= 200 ? (receivedBytes - from.bytes) / span : NaN;
 }
 
 function update(): void {
     if (!sealed || fired.isDone) return;
-    const all = [...bodies.values()];
-    if (all.every(body => body.received)) {
+    const pending = [...bodies.values()].filter(body => !body.received);
+    if (pending.length === 0) {
         fire("received");
         return;
     }
-    if (gate !== "lead" || !all.every(body => body.received || body.contentLength !== undefined) ||
-        completedBytes < 256 * 1024 || !Number.isFinite(rttMs) || lastEnd <= t0) {
-        return;
-    }
-    // Shared-link model: bytes arrive at the rate observed so far. In-flight partial bytes aren't counted, so the
-    // rate and the predicted end err on the late side.
-    const totalBytes = all.reduce((sum, body) => sum + (body.bytes ?? body.contentLength ?? 0), 0);
-    const bytesPerMs = completedBytes / (lastEnd - t0);
-    const predictedEnd = t0 + totalBytes / bytesPerMs;
-    const fireAt = predictedEnd - leadK * rttMs;
+    if (gate !== "lead" || !Number.isFinite(rttMs) || pending.some(body => body.contentLength === undefined)) return;
+    // Buffered bodies report no progress until they finish, so the remaining bytes err on the high side.
+    const remainingBytes = pending.reduce((sum, body) => sum + Math.max(0, body.contentLength! - body.progress), 0);
     const now = performance.now();
-    diagnostics.lastPrediction = { at: now, predictedEnd, fireAt, totalBytes, completedBytes, bytesPerMs, rttMs };
+    const bytesPerMs = recentBytesPerMs(now);
+    if (!(bytesPerMs > 0)) return;
+    const remainingMs = remainingBytes / bytesPerMs;
+    diagnostics.lastPrediction = { at: now, remainingBytes, bytesPerMs, remainingMs, rttMs };
     diagnostics.predictionCount++;
-    if (now >= fireAt) {
-        fire("lead");
-        return;
-    }
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(update, fireAt - now);
+    if (remainingMs <= leadK * rttMs) fire("lead");
 }
