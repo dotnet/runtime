@@ -25,17 +25,6 @@ namespace System.Reflection.Runtime.BindingFlagSupport
             Debug.Assert(methodBase != null);
             Debug.Assert(argumentTypes != null);
 
-            #region Check CallingConvention
-            if ((callConv & CallingConventions.Any) == 0)
-            {
-                if ((callConv & CallingConventions.VarArgs) != 0 && (methodBase.CallingConvention & CallingConventions.VarArgs) == 0)
-                    return false;
-
-                if ((callConv & CallingConventions.Standard) != 0 && (methodBase.CallingConvention & CallingConventions.Standard) == 0)
-                    return false;
-            }
-            #endregion
-
             #region ArgumentTypes
             ParameterInfo[] parameterInfos = methodBase.GetParametersNoCopy();
 

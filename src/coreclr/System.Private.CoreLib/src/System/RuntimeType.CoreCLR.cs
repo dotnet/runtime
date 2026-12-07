@@ -2207,18 +2207,6 @@ namespace System
             if ((bindingFlags & methodFlags) != methodFlags)
                 return false;
 
-            // Check CallingConvention
-            if ((callConv & CallingConventions.Any) == 0)
-            {
-                if ((callConv & CallingConventions.VarArgs) != 0 &&
-                    (methodBase.CallingConvention & CallingConventions.VarArgs) == 0)
-                    return false;
-
-                if ((callConv & CallingConventions.Standard) != 0 &&
-                    (methodBase.CallingConvention & CallingConventions.Standard) == 0)
-                    return false;
-            }
-
             // Check if argumentTypes supplied
             if (argumentTypes != null)
             {

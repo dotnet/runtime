@@ -694,19 +694,6 @@ namespace System.Reflection.Emit
                 return false;
             }
 
-            if ((callConv & CallingConventions.Any) != 0)
-            {
-                if ((callConv & CallingConventions.VarArgs) != 0 && (method.CallingConvention & CallingConventions.VarArgs) == 0)
-                {
-                    return false;
-                }
-
-                if ((callConv & CallingConventions.Standard) != 0 && (method.CallingConvention & CallingConventions.Standard) == 0)
-                {
-                    return false;
-                }
-            }
-
             if (argumentTypes == null)
             {
                 // Not filtering by parameter types
