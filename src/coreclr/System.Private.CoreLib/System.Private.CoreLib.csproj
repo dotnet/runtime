@@ -82,7 +82,7 @@
   </PropertyGroup>
 
   <!-- Compilation options -->
-  <Import Project="$(CoreClrProjectRoot)clr.targetdefines.props" />
+  <Import Project="$(CoreClrProjectRoot)targetdefines.props" />
   <Import Project="$(CoreClrProjectRoot)clr.featuredefines.props" />
 
   <!-- Sources -->

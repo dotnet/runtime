@@ -77,7 +77,7 @@
     <DefineConstants>FEATURE_JAVAMARSHAL;$(DefineConstants)</DefineConstants>
   </PropertyGroup>
 
-  <Import Project="$(CoreClrProjectRoot)clr.targetdefines.props" />
+  <Import Project="$(CoreClrProjectRoot)targetdefines.props" />
 
   <!-- Configuration specific properties -->
   <PropertyGroup Condition="'$(Configuration)' == 'Debug' or '$(Configuration)' == 'Checked'">
