@@ -340,17 +340,10 @@ namespace System.IO
 
             int n = count;
             long spaceLeft = _capacity - position;
-            if (spaceLeft < 0)
+            ulong spaceNeeded = (ulong)(sizeOfT * count);
+            if ((ulong)spaceLeft < spaceNeeded)
             {
-                n = 0;
-            }
-            else
-            {
-                ulong spaceNeeded = (ulong)(sizeOfT * count);
-                if ((ulong)spaceLeft < spaceNeeded)
-                {
-                    n = (int)(spaceLeft / sizeOfT);
-                }
+                n = (int)(spaceLeft / sizeOfT);
             }
 
             _buffer.ReadArray((ulong)(_offset + position), array, offset, n);
