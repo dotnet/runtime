@@ -366,7 +366,7 @@ namespace System.Net
             get
             {
                 Uri hostUri = _hostUri ?? Address;
-                Uri portUri = _hostUri is null ? Address : _requestUri;
+                Uri portUri = _hostUri is null ? hostUri : _requestUri;
                 return (_hostUri == null || !_hostHasPort) && portUri.IsDefaultPort ?
                     hostUri.Host :
                     $"{hostUri.Host}:{hostUri.Port}";
