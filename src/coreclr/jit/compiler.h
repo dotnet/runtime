@@ -8182,6 +8182,8 @@ public:
                             LclNumToLiveDefsMap* curSsaName);
     int optCopyProp_LclVarScore(const LclVarDsc* lclVarDsc, const LclVarDsc* copyVarDsc, bool preferOp2);
     PhaseStatus optVnCopyProp();
+    // When set, copy prop only replaces locals defined as copies of CSE temps with those temps.
+    bool optCopyPropOnlyCSECopies = false;
     INDEBUG(void optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName));
 
     /**************************************************************************

@@ -4801,6 +4801,18 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 // Remove common sub-expressions
                 //
                 DoPhase(this, PHASE_OPTIMIZE_VALNUM_CSES, &Compiler::optOptimizeCSEs);
+
+#ifdef TARGET_WASMARCH
+                // Replace remaining copies of CSE values with the CSE temps. This shortens
+                // code on Wasm; elsewhere the longer temp lifetimes can add register pressure.
+                //
+                if (doCopyProp)
+                {
+                    optCopyPropOnlyCSECopies = true;
+                    DoPhase(this, PHASE_VN_COPY_PROP, &Compiler::optVnCopyProp);
+                    optCopyPropOnlyCSECopies = false;
+                }
+#endif // TARGET_WASMARCH
             }
 
             if (doAssertionProp)
