@@ -269,6 +269,22 @@ namespace JSImportGenerator.Unit.Tests
                 [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Promise<JSType.BigInt>>>]
                 public static Func<int, Task<long>> ExportFuncOfTask(
                     [JSMarshalAs<JSType.Function<JSType.Promise<JSType.String>>>] Action<Task<string>> value) => throw null;
+
+                // the nested shapes compose
+                [JSImport("taskOfAsyncCallback")]
+                [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
+                public static partial Task<Func<Task<int>>> ImportTaskOfAsyncCallback(
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.String>>>>] Task<Action<Task<string>>> value);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
+                public static Task<Func<Task<int>>> ExportTaskOfAsyncCallback(
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Task<int[]>> value) => throw null;
+
+                [JSImport("asyncCallbackOfDelegate")]
+                [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Number>>>>]
+                public static partial Func<Task<Action<int>>> ImportAsyncCallbackOfDelegate(
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>>] Func<Task<Func<Task<int>>>> value);
             }
             """;
 
@@ -285,8 +301,8 @@ namespace JSImportGenerator.Unit.Tests
                     Func<Task<int>> a2,
                     [JSMarshalAs<JSType.Promise<JSType.Any>>] Task<int[]> a3,
                     [JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<long[]> a4,
-                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> a5,
-                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Task<int[]>> a6,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.String>>>>] Task<Func<Task<int>>> a5,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Promise<JSType.Number>>>>>] Task<Func<Task<Task<int>>>> a6,
                     [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>, JSType.Number>>] Action<Task<int>> a7,
                     [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Action<Task<DateTime>> a8,
                     [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number>>>] Task<Action<DateTime>> a9,
@@ -295,7 +311,27 @@ namespace JSImportGenerator.Unit.Tests
                     [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<ArraySegment<byte>> a12,
                     [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<byte>> a13,
                     [JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> a14,
-                    [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> a15);
+                    [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> a15,
+                    [JSMarshalAs<JSType.Promise<JSType.Function>>] Task<Func<Task<int>>> a16);
+            }
+            """;
+
+        public static readonly string ComposedNestedTypesOutput = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            partial class Basic
+            {
+                [JSImport("DoesNotExist")]
+                [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
+                public static partial Task<Func<Task<int>>> Import1(
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> a1);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
+                public static Task<Func<Task<int>>> Export1(
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> a1) => throw null;
             }
             """;
 

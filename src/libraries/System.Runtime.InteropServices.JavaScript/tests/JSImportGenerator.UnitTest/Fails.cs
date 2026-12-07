@@ -96,9 +96,10 @@ namespace JSImportGenerator.Unit.Tests
                 $"Type global::System.Threading.Tasks.Task<int[]> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a3'. {MoreInfo}",
                 // the child is not supported at the top level either
                 $"Type global::System.Threading.Tasks.Task<long[]> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a4'. {MoreInfo}",
-                // a child cannot nest again
-                $"Type Task is not supported as argument of marshaled function. The generated source will not handle marshalling of parameter 'a5'. {MoreInfo}",
-                $"Type global::System.Func<global::System.Threading.Tasks.Task<int[]>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a6'. {MoreInfo}",
+                // the nested shapes compose, but a mismatch, a Task of a Task or a missing annotation deeper down still fails
+                $"Type global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<int>>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a5'. {MoreInfo}",
+                $"Type global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<global::System.Threading.Tasks.Task<int>>>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a6'. {MoreInfo}",
+                $"Type global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<int>>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a16'. {MoreInfo}",
                 // the annotation has another number of arguments
                 $"Type global::System.Action<global::System.Threading.Tasks.Task<int>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a7'. {MoreInfo}",
                 // the annotation of the child does not match its type

@@ -232,13 +232,128 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #endregion
 
+        #region Composed: a Task of an async callback, and async callbacks of an array or a delegate
+
+        // JS resolves, now or later, to an async function whose promises resolve now or later; C# calls it twice
+        [Theory]
+        [InlineData("now")]
+        [InlineData("outer-later")]
+        [InlineData("inner-later")]
+        public async Task TaskOfAsyncCallbackFromJS(string mode)
+        {
+            Func<Task<int>> callback = await JavaScriptTestHelper.getTaskOfAsyncCallback(mode, 42);
+            Assert.NotNull(callback);
+            Assert.Equal(42, await callback());
+            Assert.Equal(42, await callback());
+        }
+
+        [Fact]
+        public async Task TaskOfAsyncCallbackFromJSRejected()
+        {
+            JSException outer = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.getTaskOfAsyncCallback("outer-rejected", 0));
+            Assert.Contains("outer-rejected", outer.Message);
+
+            Func<Task<int>> callback = await JavaScriptTestHelper.getTaskOfAsyncCallback("inner-rejected", 0);
+            JSException inner = await Assert.ThrowsAsync<JSException>(() => callback());
+            Assert.Contains("inner-rejected", inner.Message);
+        }
+
+        [Fact]
+        public async Task TaskOfAsyncCallbackFromJSNull()
+        {
+            Assert.Null(await JavaScriptTestHelper.getTaskOfAsyncCallback("outer-null", 0));
+
+            // the JS function returns null instead of a promise
+            Func<Task<int>> callback = await JavaScriptTestHelper.getTaskOfAsyncCallback("inner-null", 0);
+            Assert.Null(callback());
+        }
+
+        // JS awaits the Task, calls the C# callback twice and adds what its Tasks resolve to, 21 and 22
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task TaskOfAsyncCallbackToJS(bool outerPending, bool innerPending)
+        {
+            Func<Task<int>> callback = JavaScriptTestHelper.CountingAsyncCallback(innerPending);
+            Task<Func<Task<int>>> task = outerPending ? JavaScriptTestHelper.Delayed(callback) : Task.FromResult(callback);
+            Assert.Equal(21 + 22, await JavaScriptTestHelper.sumTaskOfAsyncCallback(task));
+        }
+
+        [Fact]
+        public async Task TaskOfAsyncCallbackToJSFaulted()
+        {
+            var expected = new ArgumentException("nested");
+            // the outer Task faults
+            Assert.Same(expected, await Assert.ThrowsAsync<ArgumentException>(() =>
+                JavaScriptTestHelper.sumTaskOfAsyncCallback(Task.FromException<Func<Task<int>>>(expected))));
+            // the callback's Task faults
+            Assert.Same(expected, await Assert.ThrowsAsync<ArgumentException>(() =>
+                JavaScriptTestHelper.sumTaskOfAsyncCallback(Task.FromResult<Func<Task<int>>>(() => Task.FromException<int>(expected)))));
+        }
+
+        // The JSExport's Task is the position where JS pre-creates the promise; the callback's Tasks are not.
+        // A completed outer Task goes through the pre-created promise's holder.
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task TaskOfAsyncCallbackFromJSExport(bool outerPending, bool innerPending)
+        {
+            Assert.Equal(21 + 22, await JavaScriptTestHelper.sumExportedTaskOfAsyncCallback(outerPending, innerPending));
+        }
+
+        // JS hands a JSExport the same promises as getTaskOfAsyncCallback; the JSExport calls the callback twice and adds the results
+        [Theory]
+        [InlineData("now")]
+        [InlineData("outer-later")]
+        [InlineData("inner-later")]
+        public async Task TaskOfAsyncCallbackToJSExport(string mode)
+        {
+            Assert.Equal(42 + 42, await JavaScriptTestHelper.sumTaskOfAsyncCallbackInExport(mode, 42));
+        }
+
+        [Fact]
+        public async Task TaskOfAsyncCallbackToJSExportRejected()
+        {
+            JSException ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.sumTaskOfAsyncCallbackInExport("inner-rejected", 0));
+            Assert.Contains("inner-rejected", ex.Message);
+        }
+
+        // JS calls the C# callback and adds the numbers its Task resolves to
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AsyncCallbackOfArrayToJS(bool pending)
+        {
+            int[] values = [1, 2, 3];
+            Func<Task<int[]>> callback = pending ? () => JavaScriptTestHelper.Delayed(values) : () => Task.FromResult(values);
+            Assert.Equal(6, await JavaScriptTestHelper.sumArrayFromAsyncCallback(callback));
+        }
+
+        // JS calls the C# callback and calls the Action its Task resolves to
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AsyncCallbackOfActionToJS(bool pending)
+        {
+            int received = 0;
+            Action<int> action = value => received = value;
+            Func<Task<Action<int>>> callback = pending ? () => JavaScriptTestHelper.Delayed(action) : () => Task.FromResult(action);
+            await JavaScriptTestHelper.callActionFromAsyncCallback(callback, 42);
+            Assert.Equal(42, received);
+        }
+
+        #endregion
+
         #region Hand-bound: shapes the generator doesn't accept yet
 
         private static JSFunctionBinding? s_resolveValue;
         private static JSFunctionBinding? s_callWithNumbers;
         private static JSFunctionBinding? s_mapNumbers;
         private static JSFunctionBinding? s_callWithCallback;
-        private static JSFunctionBinding? s_taskOfAsyncCallback;
 
         [Theory]
         [InlineData(5)]
@@ -318,31 +433,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             JSFunctionBinding.InvokeJS(s_callWithCallback, arguments);
             arguments[1].ToManaged(out int[]? result);
             Assert.Equal(new[] { 1, 2, 3 }, result);
-        }
-
-        // Depth 3: a promise of an async JS function
-        [Fact]
-        public async Task HandBoundTaskOfFuncOfTask()
-        {
-            Func<Task<int>>? callback = await InvokeTaskOfAsyncCallback(42);
-            Assert.NotNull(callback);
-            Assert.Equal(42, await callback());
-        }
-
-        private static Task<Func<Task<int>>?> InvokeTaskOfAsyncCallback(int value)
-        {
-            s_taskOfAsyncCallback ??= JSFunctionBinding.BindJSFunction("taskOfAsyncCallback", "JavaScriptTestHelper",
-                [JSMarshalerType.Task(JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.Int32))), JSMarshalerType.Int32]);
-
-            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
-            arguments[0].Initialize();
-            arguments[1].Initialize();
-            arguments[2].ToJS(value);
-            JSFunctionBinding.InvokeJS(s_taskOfAsyncCallback, arguments);
-            arguments[1].ToManaged(out Task<Func<Task<int>>?>? result, static (ref JSMarshalerArgument argument, out Func<Task<int>>? callback) =>
-                argument.ToManaged(out callback, static (ref JSMarshalerArgument resultArgument, out Task<int> task) =>
-                    resultArgument.ToManaged(out task, static (ref JSMarshalerArgument taskArgument, out int item) => taskArgument.ToManaged(out item))));
-            return result!;
         }
 
         #endregion
@@ -713,6 +803,71 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         private static async Task<int> DelayedInt32(int value)
+        {
+            await Task.Delay(1);
+            return value;
+        }
+
+        #endregion
+
+        #region Nested types: composed
+
+        [JSImport("getTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
+        internal static partial Task<Func<Task<int>>> getTaskOfAsyncCallback([JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSImport("sumTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> sumTaskOfAsyncCallback([JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> task);
+
+        [JSImport("sumExportedTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> sumExportedTaskOfAsyncCallback([JSMarshalAs<JSType.Boolean>] bool outerPending, [JSMarshalAs<JSType.Boolean>] bool innerPending);
+
+        [JSImport("sumTaskOfAsyncCallbackInExport", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> sumTaskOfAsyncCallbackInExport([JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSImport("sumArrayFromAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> sumArrayFromAsyncCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Task<int[]>> callback);
+
+        [JSImport("callActionFromAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
+        internal static partial Task callActionFromAsyncCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Number>>>>] Func<Task<Action<int>>> callback, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
+        internal static Task<Func<Task<int>>> ExportedTaskOfAsyncCallback([JSMarshalAs<JSType.Boolean>] bool outerPending, [JSMarshalAs<JSType.Boolean>] bool innerPending)
+        {
+            Func<Task<int>> callback = CountingAsyncCallback(innerPending);
+            return outerPending ? Delayed(callback) : Task.FromResult(callback);
+        }
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static async Task<int> SumTaskOfAsyncCallback([JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> task)
+        {
+            Func<Task<int>> callback = await task;
+            return await callback() + await callback();
+        }
+
+        // a callback whose Tasks resolve to 21, 22 and so on, right away or after a delay
+        internal static Func<Task<int>> CountingAsyncCallback(bool pending)
+        {
+            int calls = 20;
+            if (pending)
+            {
+                return async () =>
+                {
+                    await Task.Delay(1);
+                    return ++calls;
+                };
+            }
+            return () => Task.FromResult(++calls);
+        }
+
+        internal static async Task<T> Delayed<T>(T value)
         {
             await Task.Delay(1);
             return value;

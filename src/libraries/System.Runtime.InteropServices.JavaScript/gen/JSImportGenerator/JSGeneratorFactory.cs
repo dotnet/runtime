@@ -57,9 +57,8 @@ namespace Microsoft.Interop.JavaScript
                     return new(ResolvedGenerator.NotSupported(info, context, new(info)), MarshalerType.None);
 
                 // task of an array or a delegate, or a delegate with a task argument or result
-                case { TypeInfo: JSTaskTypeInfo { ResultTypeInfo: not JSSimpleTypeInfo } }:
-                case { TypeInfo: JSFunctionTypeInfo nestedFunction } when nestedFunction.ArgsTypeInfo.Any(static argument => argument is not JSSimpleTypeInfo):
-                    return CreateNested(info, context, isToJs, jsMarshalingInfo);
+                case { TypeInfo: JSTypeInfo nested } when IsNested(nested):
+                    return CreateNested(info, context, isToJs, nested, jsMarshalingInfo.JSType, jsMarshalingInfo.NestedJSTypeArguments?.Array ?? ImmutableArray<JSTypeArgument>.Empty);
 
                 // primitive
                 case { TypeInfo: JSSimpleTypeInfo simple }:
@@ -96,19 +95,26 @@ namespace Microsoft.Interop.JavaScript
             }
         }
 
-        // A Task of an array or a delegate, or a delegate with a Task argument or result. The annotation has to name the JS type at every level.
-        // Each child resolves with the rules for a top-level type below, so a child cannot nest again.
-        private static ResolvedGeneratorAndType CreateNested(TypePositionInfo info, StubCodeContext context, bool isToJs, JSMarshallingInfo jsMarshalingInfo)
+        // A Task of an array or a delegate, or a delegate with a Task argument or result.
+        private static bool IsNested(JSTypeInfo typeInfo) => typeInfo switch
         {
-            if (jsMarshalingInfo.JSType == JSTypeFlags.Missing)
+            JSTaskTypeInfo { ResultTypeInfo: not JSSimpleTypeInfo } => true,
+            JSFunctionTypeInfo function => function.ArgsTypeInfo.Any(static argument => argument is not JSSimpleTypeInfo),
+            _ => false,
+        };
+
+        // Resolves a nested type, at the top level or as a child. The annotation has to name the JS type at every level.
+        // A child that nests again comes back here, so the nested shapes compose: Task<Func<Task<int>>> is a Task of a delegate with a Task result.
+        private static ResolvedGeneratorAndType CreateNested(TypePositionInfo info, StubCodeContext context, bool isToJs, JSTypeInfo typeInfo, JSTypeFlags jsType, ImmutableArray<JSTypeArgument> jsTypeArguments)
+        {
+            if (jsType == JSTypeFlags.Missing)
             {
                 return Fail(info, context, SR.Format(SR.UseJSMarshalAsAttribute, info.ManagedType.FullTypeName));
             }
 
-            ImmutableArray<JSTypeArgument> jsTypeArguments = jsMarshalingInfo.NestedJSTypeArguments?.Array ?? ImmutableArray<JSTypeArgument>.Empty;
-            switch (jsMarshalingInfo.TypeInfo)
+            switch (typeInfo)
             {
-                case JSTaskTypeInfo task when jsMarshalingInfo.JSType == JSTypeFlags.Promise && jsTypeArguments.Length == 1:
+                case JSTaskTypeInfo task when jsType == JSTypeFlags.Promise && jsTypeArguments.Length == 1:
                 {
                     ResolvedGeneratorAndType result = CreateChild(info, context, isToJs, task.ResultTypeInfo, jsTypeArguments[0]);
                     if (result.Binding is not JSBindingType resultBinding)
@@ -120,7 +126,7 @@ namespace Microsoft.Interop.JavaScript
                         MarshalerType.Task,
                         Binding: new JSBindingType(MarshalerType.Task, [resultBinding]));
                 }
-                case JSFunctionTypeInfo function when jsMarshalingInfo.JSType == JSTypeFlags.Function && jsTypeArguments.Length == function.ArgsTypeInfo.Length:
+                case JSFunctionTypeInfo function when jsType == JSTypeFlags.Function && jsTypeArguments.Length == function.ArgsTypeInfo.Length:
                 {
                     if (function.ArgsTypeInfo.Length > (function.IsAction ? 3 : 4))
                     {
@@ -148,10 +154,15 @@ namespace Microsoft.Interop.JavaScript
             }
         }
 
-        // Resolves a Task result or a delegate argument with the rules for a top-level type. Only its binding type is kept:
-        // the generator of the parent writes the marshalling code for its children.
+        // Resolves a Task result or a delegate argument: a nested child with the rules above, any other with the rules for a top-level type.
+        // Only its binding type is kept: the generator of the parent writes the marshalling code for its children.
         private static ResolvedGeneratorAndType CreateChild(TypePositionInfo info, StubCodeContext context, bool isToJs, JSTypeInfo typeInfo, JSTypeArgument jsTypeArgument)
         {
+            if (IsNested(typeInfo))
+            {
+                return CreateNested(info, context, isToJs, typeInfo, jsTypeArgument.Type, jsTypeArgument.Arguments.Array);
+            }
+
             KnownManagedType[] argumentTypes = typeInfo switch
             {
                 JSTaskTypeInfo { ResultTypeInfo.KnownType: KnownManagedType.Void } => [],
