@@ -2109,6 +2109,10 @@ struct CORINFO_FPSTRUCT_LOWERING
 
 #define OFFSETOF__CORINFO_Continuation__data              (SIZEOF__CORINFO_Object + TARGET_POINTER_SIZE /* Next */ + TARGET_POINTER_SIZE /* Resume */ + 8 /* Flags + State */)
 
+#define OFFSETOF__CORINFO_DelegateConstructionCell__delegateType  (0 * TARGET_POINTER_SIZE)
+#define OFFSETOF__CORINFO_DelegateConstructionCell__methodPtr     (1 * TARGET_POINTER_SIZE)
+#define OFFSETOF__CORINFO_DelegateConstructionCell__targetMethod  (3 * TARGET_POINTER_SIZE)
+#define OFFSETOF__CORINFO_DelegateConstructionCell__targetOwner   (4 * TARGET_POINTER_SIZE)
 
 /* data to optimize delegate construction */
 struct DelegateCtorArgs
@@ -3512,6 +3516,9 @@ public:
     // constructor, it populates pCtorData->pArg3-pArg5 with the additional arguments of that
     // constructor, which follow the target object and target method pointer arguments.
     //
+    // pCtorToken is the resolved constructor token. The EE uses its TypeSpec to resolve the exact
+    // delegate type in shared generic code.
+    //
     // pTargetMethodToken, if non-null, is the resolved ldftn token for the target, with hMethod being
     // the method named by the token (which may differ from targetMethodHnd, for example when a
     // constrained static virtual method was resolved at compile time). pConstrainedToken, if non-null,
@@ -3520,13 +3527,15 @@ public:
     // The EE always initializes *pTargetLookup. If it sets pTargetLookup->lookupKind.needsRuntimeLookup,
     // the returned constructor takes one more argument, after any pArg3-pArg5 arguments: the result of
     // that runtime lookup, which is the address of a cell with which the constructor binds the delegate
-    // to its exact target. The first pointer-sized field of the cell holds the target method pointer
-    // that ldftn of pTargetMethodToken (with pConstrainedToken) produces in the same generic context, so
-    // the JIT may load the target method pointer argument from the cell instead of computing it. The EE
-    // only requests the lookup in shared generic code, and only when given pTargetMethodToken.
+    // to its exact delegate type and target. The first field holds the exact delegate MethodTable. The
+    // next field holds the target method pointer that ldftn of pTargetMethodToken (with
+    // pConstrainedToken) produces in the same generic context. The remaining fields provide
+    // construction metadata, so the JIT can build the delegate from a single lookup. The EE only
+    // requests the lookup in shared generic code, and only when given pTargetMethodToken.
     CORINFO_VIRTUAL CORINFO_METHOD_HANDLE GetDelegateCtor(
             CORINFO_METHOD_HANDLE   methHnd,
             CORINFO_CLASS_HANDLE    clsHnd,
+            CORINFO_RESOLVED_TOKEN* pCtorToken,
             CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
             CORINFO_RESOLVED_TOKEN* pConstrainedToken,
             CORINFO_METHOD_HANDLE   targetMethodHnd,

@@ -1548,6 +1548,7 @@ uint32_t WrapICorJitInfo::getFieldThreadLocalStoreID(
 CORINFO_METHOD_HANDLE WrapICorJitInfo::GetDelegateCtor(
           CORINFO_METHOD_HANDLE methHnd,
           CORINFO_CLASS_HANDLE clsHnd,
+          CORINFO_RESOLVED_TOKEN* pCtorToken,
           CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
           CORINFO_RESOLVED_TOKEN* pConstrainedToken,
           CORINFO_METHOD_HANDLE targetMethodHnd,
@@ -1555,7 +1556,7 @@ CORINFO_METHOD_HANDLE WrapICorJitInfo::GetDelegateCtor(
           CORINFO_LOOKUP* pTargetLookup)
 {
     API_ENTER(GetDelegateCtor);
-    CORINFO_METHOD_HANDLE temp = wrapHnd->GetDelegateCtor(methHnd, clsHnd, pTargetMethodToken, pConstrainedToken, targetMethodHnd, pCtorData, pTargetLookup);
+    CORINFO_METHOD_HANDLE temp = wrapHnd->GetDelegateCtor(methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd, pCtorData, pTargetLookup);
     API_LEAVE(GetDelegateCtor);
     return temp;
 }

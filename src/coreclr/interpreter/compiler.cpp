@@ -7511,7 +7511,7 @@ bool InterpCompiler::IsLdftnDelegateCtorPeep(const uint8_t* ip, OpcodePeepElemen
 
     // The interpreter doesn't support the runtime lookup of the delegate's target, so it doesn't pass the target token.
     CORINFO_LOOKUP targetLookup;
-    peepInfo.alternateCtor = m_compHnd->GetDelegateCtor(peepInfo.newObjResolvedToken.hMethod, peepInfo.newObjResolvedToken.hClass, nullptr, nullptr, peepInfo.ldftnResolvedToken.hMethod, &peepInfo.ctorData, &targetLookup);
+    peepInfo.alternateCtor = m_compHnd->GetDelegateCtor(peepInfo.newObjResolvedToken.hMethod, peepInfo.newObjResolvedToken.hClass, nullptr, nullptr, nullptr, peepInfo.ldftnResolvedToken.hMethod, &peepInfo.ctorData, &targetLookup);
     assert(!targetLookup.lookupKind.needsRuntimeLookup);
     if (peepInfo.alternateCtor == peepInfo.newObjResolvedToken.hMethod)
     {

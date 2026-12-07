@@ -7452,7 +7452,8 @@ private:
 #endif
     GenTree* fgOptimizeDelegateConstructor(GenTreeCall*            call,
                                            CORINFO_CONTEXT_HANDLE* ExactContextHnd,
-                                           methodPointerInfo*      ldftnToken);
+                                           methodPointerInfo*      ldftnToken,
+                                           CORINFO_RESOLVED_TOKEN* ctorToken);
     GenTree* fgMorphLeaf(GenTree* tree);
 public:
     GenTree* fgMorphInitBlock(GenTree* tree);

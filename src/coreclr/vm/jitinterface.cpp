@@ -2689,6 +2689,7 @@ void CEEInfo::getLocationOfThisType(CORINFO_METHOD_HANDLE context, CORINFO_LOOKU
 CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
                                         CORINFO_METHOD_HANDLE methHnd,
                                         CORINFO_CLASS_HANDLE clsHnd,
+                                        CORINFO_RESOLVED_TOKEN* pCtorToken,
                                         CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
                                         CORINFO_RESOLVED_TOKEN* pConstrainedToken,
                                         CORINFO_METHOD_HANDLE targetMethodHnd,
@@ -2738,7 +2739,8 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
                                                       pConstrainedToken,
                                                       (MethodDesc*)pTargetMethodToken->hMethod,
                                                       pCallerMD,
-                                                      pTargetLookup);
+                                                      pTargetLookup,
+                                                      pCtorToken);
         }
 
         if (!pDelegateCtor)
@@ -3047,7 +3049,8 @@ void CEEInfo::ComputeRuntimeLookupForSharedGenericToken(DictionaryEntryKind entr
                                                         CORINFO_RESOLVED_TOKEN * pConstrainedResolvedToken,
                                                         MethodDesc * pTemplateMD /* for method-based slots */,
                                                         MethodDesc * pCallerMD,
-                                                        CORINFO_LOOKUP *pResultLookup)
+                                                        CORINFO_LOOKUP *pResultLookup,
+                                                        CORINFO_RESOLVED_TOKEN *pDelegateCtorToken)
 {
     CONTRACTL{
         STANDARD_VM_CHECK;
@@ -3251,8 +3254,20 @@ NoSpecialCase:
         break;
 
     case DelegateCtorSlot:
-        // Encode whether a constraint type follows
-        sigBuilder.AppendData(pConstrainedResolvedToken != NULL ? 1 : 0);
+        _ASSERTE(pDelegateCtorToken != NULL);
+        if (pDelegateCtorToken->pTypeSpec != NULL)
+        {
+            SigPointer sigptr(pDelegateCtorToken->pTypeSpec, pDelegateCtorToken->cbTypeSpec);
+            sigptr.ConvertToInternalExactlyOne(GetModule(pDelegateCtorToken->tokenScope), NULL, &sigBuilder);
+        }
+        else
+        {
+            sigBuilder.AppendElementType(ELEMENT_TYPE_INTERNAL);
+            sigBuilder.AppendPointer(pDelegateCtorToken->hClass);
+        }
+
+        sigBuilder.AppendData(((pConstrainedResolvedToken != NULL) ? DelegateCtorSlotFlags_Constrained : 0) |
+                              ((pResolvedToken->tokenType == CORINFO_TOKENKIND_Ldvirtftn) ? DelegateCtorSlotFlags_Virtual : 0));
         FALLTHROUGH;
 
     case ConstrainedMethodEntrySlot:

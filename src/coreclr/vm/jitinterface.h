@@ -459,7 +459,8 @@ public:
                                                    CORINFO_RESOLVED_TOKEN * pConstrainedResolvedToken /* for ConstrainedMethodEntrySlot */,
                                                    MethodDesc * pTemplateMD /* for method-based slots */,
                                                    MethodDesc * pCallerMD,
-                                                   CORINFO_LOOKUP *pResultLookup);
+                                                   CORINFO_LOOKUP *pResultLookup,
+                                                   CORINFO_RESOLVED_TOKEN * pDelegateCtorToken = NULL /* for DelegateCtorSlot */);
     void FinishComputeRuntimeLookup(
         SigBuilder& sig,
         MethodDesc* pCallerMD,

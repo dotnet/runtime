@@ -763,10 +763,36 @@ namespace System
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
+        private unsafe void CtorClosedIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
+        {
+            if (target == null)
+                ThrowNullThisInDelegateToInstance();
+            _target = target;
+            _methodPtr = methodPtr;
+            if (cell->LoaderAllocatorHandle != IntPtr.Zero)
+                _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
+            Debug.Assert(HasSingleTarget);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
         private unsafe void CtorClosedStaticIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
         {
             _target = target;
             _methodPtr = methodPtr;
+            if (cell->LoaderAllocatorHandle != IntPtr.Zero)
+                _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
+            Debug.Assert(HasSingleTarget);
+        }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorRTClosedIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
+        {
+            if (target == null)
+                ThrowNullThisInDelegateToInstance();
+            _target = target;
+            _methodPtr = AdjustTarget(target, methodPtr);
             if (cell->LoaderAllocatorHandle != IntPtr.Zero)
                 _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
             Debug.Assert(HasSingleTarget);
@@ -783,6 +809,18 @@ namespace System
                 _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
             Debug.Assert(HasSingleTarget);
         }
+
+        [DebuggerNonUserCode]
+        [DebuggerStepThrough]
+        private unsafe void CtorVirtualDispatchIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, DelegateConstructionCell* cell)
+        {
+            _target = this;
+            _methodPtr = shuffleThunk;
+            if (cell->LoaderAllocatorHandle != IntPtr.Zero)
+                _helperObject = GCHandle.InternalGet(cell->LoaderAllocatorHandle);
+            Debug.Assert(HasSingleTarget);
+            InitializeVirtualCallStub(methodPtr);
+        }
 #pragma warning restore IDE0060
     }
 
@@ -790,11 +828,16 @@ namespace System
     // DelegateConstructionCell in vm/comdelegate.h.
     internal struct DelegateConstructionCell
     {
+        // Exact MethodTable to allocate.
+        public IntPtr DelegateType;
         // Entry point of the target method, as ldftn would produce it. The JIT may load the target
         // method pointer argument from here instead of computing it with a separate lookup.
         public IntPtr MethodPtr;
         // Handle to the LoaderAllocator object that must be kept alive by the delegate, or zero.
         public IntPtr LoaderAllocatorHandle;
+        // Exact MethodDesc and declaring MethodTable for ldvirtftn targets.
+        public IntPtr TargetMethod;
+        public IntPtr TargetOwner;
     }
 
     // These flags effect the way BindToMethodInfo and BindToMethodName are allowed to bind a delegate to a target method. Their

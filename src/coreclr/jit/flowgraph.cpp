@@ -1037,6 +1037,7 @@ bool Compiler::fgAddrCouldBeHeap(GenTree* addr)
 //    exactContextHnd -- [out] context handle to update
 //    ldftnToken -- [in]  resolved token for the method the delegate will invoke,
 //      if known, or nullptr if not known
+//    ctorToken -- [in] resolved token for the delegate constructor
 //
 // Return Value:
 //    Original call tree if no optimization applies.
@@ -1044,7 +1045,8 @@ bool Compiler::fgAddrCouldBeHeap(GenTree* addr)
 
 GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
                                                  CORINFO_CONTEXT_HANDLE* ExactContextHnd,
-                                                 methodPointerInfo*      ldftnToken)
+                                                 methodPointerInfo*      ldftnToken,
+                                                 CORINFO_RESOLVED_TOKEN* ctorToken)
 {
     JITDUMP("\nfgOptimizeDelegateConstructor: ");
     noway_assert(call->gtCallType == CT_USER_FUNC);
@@ -1230,7 +1232,7 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
         }
 
         CORINFO_LOOKUP targetLookup;
-        alternateCtor = info.compCompHnd->GetDelegateCtor(methHnd, clsHnd, pTargetToken, pConstrainedToken,
+        alternateCtor = info.compCompHnd->GetDelegateCtor(methHnd, clsHnd, ctorToken, pTargetToken, pConstrainedToken,
                                                           targetMethodHnd, &ctorData, &targetLookup);
 
         GenTree* targetCell = nullptr;
@@ -1253,7 +1255,93 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
             // and in fact it will pass the wrong info to the inliner code
             *ExactContextHnd = nullptr;
 
-            call->gtCallMethHnd = alternateCtor;
+            call->gtCallMethHnd  = alternateCtor;
+            unsigned   cellTemp  = BAD_VAR_NUM;
+            Statement* allocStmt = nullptr;
+
+            if (targetCell != nullptr)
+            {
+                GenTree*             thisArg = call->gtArgs.GetThisArg()->GetNode();
+                GenTreeLclVarCommon* newObjThis;
+                if (thisArg->OperIs(GT_LCL_VAR))
+                {
+                    newObjThis = thisArg->AsLclVarCommon();
+                }
+                else
+                {
+                    assert(thisArg->OperIs(GT_COMMA));
+                    GenTree* value = thisArg->AsOp()->gtOp2;
+                    assert(value->OperIs(GT_LCL_VAR));
+                    newObjThis = value->AsLclVarCommon();
+                }
+
+                for (Statement* stmt = impLastStmt; stmt != nullptr; stmt = stmt->GetPrevStmt())
+                {
+                    GenTree* root = stmt->GetRootNode();
+                    if (root->OperIs(GT_STORE_LCL_VAR) &&
+                        (root->AsLclVarCommon()->GetLclNum() == newObjThis->GetLclNum()) &&
+                        root->AsLclVar()->Data()->OperIs(GT_ALLOCOBJ))
+                    {
+                        allocStmt = stmt;
+                        break;
+                    }
+
+                    if (stmt == impStmtList)
+                    {
+                        break;
+                    }
+                }
+
+                assert(allocStmt != nullptr);
+                Statement* cellDefStmt = nullptr;
+                if (targetCell->OperIs(GT_LCL_VAR))
+                {
+                    cellTemp = targetCell->AsLclVarCommon()->GetLclNum();
+                    for (Statement* stmt = impLastStmt; stmt != nullptr; stmt = stmt->GetPrevStmt())
+                    {
+                        GenTree* root = stmt->GetRootNode();
+                        if (root->OperIs(GT_STORE_LCL_VAR) && root->AsLclVarCommon()->GetLclNum() == cellTemp)
+                        {
+                            cellDefStmt = stmt;
+                            break;
+                        }
+
+                        if (stmt == impStmtList)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                if (cellDefStmt != nullptr)
+                {
+                    if (cellDefStmt == impStmtList)
+                    {
+                        impStmtList = cellDefStmt->GetNextStmt();
+                    }
+                    if (cellDefStmt == impLastStmt)
+                    {
+                        impLastStmt = cellDefStmt->GetPrevStmt();
+                    }
+                    if (cellDefStmt->GetPrevStmt() != nullptr)
+                    {
+                        cellDefStmt->GetPrevStmt()->SetNextStmt(cellDefStmt->GetNextStmt());
+                    }
+                    if (cellDefStmt->GetNextStmt() != nullptr)
+                    {
+                        cellDefStmt->GetNextStmt()->SetPrevStmt(cellDefStmt->GetPrevStmt());
+                    }
+                    impInsertStmtBefore(cellDefStmt, allocStmt);
+                }
+                else
+                {
+                    cellTemp             = lvaGrabTemp(true DEBUGARG("delegate construction cell"));
+                    Statement* cellStore = gtNewStmt(gtNewTempStore(cellTemp, targetCell), impCurStmtDI);
+                    impInsertStmtBefore(cellStore, allocStmt);
+                }
+
+                targetCell = gtNewLclvNode(cellTemp, TYP_I_IMPL);
+            }
 
 #ifdef FEATURE_READYTORUN
             if (IsAot())
@@ -1286,21 +1374,43 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
 
             if (targetCell != nullptr)
             {
-                // The cell starts with the target method pointer that a direct ldftn produces. In that case,
-                // load the target method pointer from the cell rather than computing it with another
-                // runtime lookup.
+                GenTree* delegateTypeAddr = gtNewLclvNode(cellTemp, TYP_I_IMPL);
+                GenTree* delegateType =
+                    gtNewIndir(TYP_I_IMPL, delegateTypeAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
+                assert(allocStmt != nullptr);
+                allocStmt->GetRootNode()->AsLclVar()->Data()->AsUnOp()->gtOp1 = delegateType;
+
+                // For direct ldftn targets, load the method pointer from the cell rather than computing
+                // it with another runtime lookup.
                 if (ldftnToken->m_token.tokenType != CORINFO_TOKENKIND_Ldvirtftn)
                 {
-                    GenTree* cellCopy;
-                    targetCell = impCloneExpr(targetCell, &cellCopy, CHECK_SPILL_ALL,
-                                              nullptr DEBUGARG("delegate construction cell"));
+                    GenTree* cellCopy = gtNewLclvNode(cellTemp, TYP_I_IMPL);
+                    GenTree* methodPtrAddr =
+                        gtNewOperNode(GT_ADD, TYP_I_IMPL, cellCopy,
+                                      gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__methodPtr, TYP_I_IMPL));
 
                     CallArg* targetArg = call->gtArgs.GetArgByIndex(2);
-                    GenTree* methodPtr =
-                        gtNewIndir(TYP_I_IMPL, cellCopy, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
-                    methodPtr = gtWrapWithSideEffects(methodPtr, targetArg->GetNode(), GTF_SIDE_EFFECT);
+                    GenTree* methodPtr = gtNewIndir(TYP_I_IMPL, methodPtrAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
                     targetArg->SetEarlyNode(methodPtr);
                     call->gtFlags |= methodPtr->gtFlags & GTF_ALL_EFFECT;
+                }
+                else if (targetMethod->OperIs(GT_CALL))
+                {
+                    GenTreeCall* virtualLookup = targetMethod->AsCall();
+                    assert(virtualLookup->IsHelperCall(CORINFO_HELP_VIRTUAL_FUNC_PTR));
+
+                    GenTree* targetMethodAddr =
+                        gtNewOperNode(GT_ADD, TYP_I_IMPL, gtNewLclvNode(cellTemp, TYP_I_IMPL),
+                                      gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__targetMethod,
+                                                    TYP_I_IMPL));
+                    GenTree* targetOwnerAddr =
+                        gtNewOperNode(GT_ADD, TYP_I_IMPL, gtNewLclvNode(cellTemp, TYP_I_IMPL),
+                                      gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__targetOwner,
+                                                    TYP_I_IMPL));
+                    virtualLookup->gtArgs.GetArgByIndex(1)->SetEarlyNode(
+                        gtNewIndir(TYP_I_IMPL, targetOwnerAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT));
+                    virtualLookup->gtArgs.GetArgByIndex(2)->SetEarlyNode(
+                        gtNewIndir(TYP_I_IMPL, targetMethodAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT));
                 }
 
                 NewCallArg arg = NewCallArg::Primitive(targetCell);

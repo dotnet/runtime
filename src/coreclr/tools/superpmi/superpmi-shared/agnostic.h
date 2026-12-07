@@ -491,6 +491,7 @@ struct Agnostic_GetDelegateCtorIn
 {
     DWORDLONG                       methHnd;
     DWORDLONG                       clsHnd;
+    Agnostic_CORINFO_RESOLVED_TOKEN CtorToken;
     Agnostic_CORINFO_RESOLVED_TOKEN TargetMethodToken;
     Agnostic_CORINFO_RESOLVED_TOKEN ConstrainedToken;
     DWORD                           hasTargetMethodToken;

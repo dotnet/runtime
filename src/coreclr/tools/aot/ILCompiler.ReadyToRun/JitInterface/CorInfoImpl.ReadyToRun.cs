@@ -1506,7 +1506,7 @@ namespace Internal.JitInterface
             pResult = CreateConstLookupToSymbol(entrypoint);
         }
 
-        private CORINFO_METHOD_STRUCT_* GetDelegateCtor(CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_RESOLVED_TOKEN* pTargetMethodToken, CORINFO_RESOLVED_TOKEN* pConstrainedToken, CORINFO_METHOD_STRUCT_* targetMethodHnd, ref DelegateCtorArgs pCtorData, ref CORINFO_LOOKUP pTargetLookup)
+        private CORINFO_METHOD_STRUCT_* GetDelegateCtor(CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, ref CORINFO_RESOLVED_TOKEN pCtorToken, CORINFO_RESOLVED_TOKEN* pTargetMethodToken, CORINFO_RESOLVED_TOKEN* pConstrainedToken, CORINFO_METHOD_STRUCT_* targetMethodHnd, ref DelegateCtorArgs pCtorData, ref CORINFO_LOOKUP pTargetLookup)
         {
             // Only Wasm calls this; other targets use the dynamically composed delegate constructor helpers.
             Debug.Assert(_compilation.NodeFactory.Target.IsWasm);

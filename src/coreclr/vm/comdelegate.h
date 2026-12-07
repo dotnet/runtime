@@ -39,11 +39,16 @@ struct BindToMethodDetails
 // (DelegateCtorSlot). Must match System.DelegateConstructionCell.
 struct DelegateConstructionCell
 {
+    // Exact type to allocate; the JIT also uses this as the allocation handle.
+    MethodTable* delegateType;
     // Entry point of the target method, as ldftn would produce it. The JIT may load the target method
     // pointer argument from here, so that it only needs one dictionary lookup.
     PCODE methodPtr;
     // Handle to the LoaderAllocator object that the delegate must keep alive, or NULL.
     OBJECTHANDLE loaderAllocatorHandle;
+    // Exact metadata used by ldvirtftn. These fields are NULL for direct targets.
+    MethodDesc* targetMethod;
+    MethodTable* targetOwner;
 };
 
 // This class represents the native methods for the Delegate class
@@ -103,7 +108,8 @@ public:
     // Allocates a DelegateConstructionCell for the exact target pTargetMethod with entry point methodPtr.
     // pTargetMethod is NULL if the target couldn't be resolved exactly; pFallbackLoaderAllocator then
     // stands for the loader allocator that the delegate must keep alive.
-    static DelegateConstructionCell* GetDelegateConstructionCell(PCODE methodPtr, MethodDesc* pTargetMethod,
+    static DelegateConstructionCell* GetDelegateConstructionCell(MethodTable* pDelegateType, PCODE methodPtr, MethodDesc* pTargetMethod,
+                                                                 MethodTable* pTargetOwner,
                                                                  LoaderAllocator* pFallbackLoaderAllocator,
                                                                  LoaderAllocator* pCellLoaderAllocator);
 

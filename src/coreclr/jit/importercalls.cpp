@@ -1203,7 +1203,7 @@ DEVIRT:
             {
                 // New inliner morph it in impImportCall.
                 // This will allow us to inline the call to the delegate constructor.
-                call = fgOptimizeDelegateConstructor(call->AsCall(), &exactContextHnd, ldftnInfo);
+                call = fgOptimizeDelegateConstructor(call->AsCall(), &exactContextHnd, ldftnInfo, pResolvedToken);
                 if (compDonotInline())
                 {
                     return TYP_UNDEF;
