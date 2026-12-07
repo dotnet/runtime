@@ -16,7 +16,7 @@ import { ENVIRONMENT_IS_WEB } from "./per-module";
 export type LateR2RGate = "instantiated" | "drained" | "received" | "lead";
 type Experiment = { gate?: LateR2RGate; leadK?: number; mainCompile?: "early" | "late" };
 type Body = { contentLength?: number; bytes?: number; progress: number; startedAt: number; received: boolean };
-type Prediction = { at: number; remainingBytes: number; bytesPerMs: number; remainingMs: number; rttMs: number };
+type Prediction = { at: number; remainingBytes: number; bytesPerMs: number; remainingMs: number; rttMs: number; ratio: number };
 
 export const lateR2RExperiment: Experiment = (globalThis as any).__dotnetLateR2RExperiment ?? {};
 const gate: LateR2RGate = lateR2RExperiment.gate ?? "drained";
@@ -27,7 +27,9 @@ const bodies = new Map<string, Body>();
 const fired = createPromiseCompletionSource<void>();
 let sealed = false;
 let rttMs = Infinity;
-// Cumulative received bytes over time, for the recent transfer rate.
+// Cumulative received (decoded) bytes over time, for the recent transfer rate. Content-Length counts encoded bytes,
+// so completed streamed bodies give the decoded/encoded ratio used to size the pending ones.
+let completedEncoded = 0, completedDecoded = 0;
 const samples: { at: number; bytes: number }[] = [];
 let receivedBytes = 0;
 const diagnostics = {
@@ -76,6 +78,10 @@ export function noteEagerHeaders(url: string | undefined, response: Response, st
                 addReceived(value.byteLength);
             }
             diagnostics.streamedReceived++;
+            if (body.contentLength) {
+                completedEncoded += body.contentLength;
+                completedDecoded += body.progress;
+            }
             markEagerBodyReceived(url);
         })().catch(() => { /* the original response reports the failure */ });
     }
@@ -97,7 +103,7 @@ export function markEagerBodyReceived(url: string | undefined): void {
     body.received = true;
     if (body.progress === 0) {
         diagnostics.fallbackReceived++;
-        addReceived(body.contentLength ?? 0);
+        addReceived((body.contentLength ?? 0) * decodedRatio());
     } else {
         update();
     }
@@ -120,6 +126,10 @@ function fire(by: string): void {
     fired.resolve();
 }
 
+function decodedRatio(): number {
+    return completedEncoded >= 256 * 1024 ? completedDecoded / completedEncoded : 1;
+}
+
 // Transfer rate over the last ~500 ms of received bytes.
 function recentBytesPerMs(now: number): number {
     const from = samples.find(sample => sample.at >= now - 500) ?? samples[0];
@@ -135,13 +145,15 @@ function update(): void {
         return;
     }
     if (gate !== "lead" || !Number.isFinite(rttMs) || pending.some(body => body.contentLength === undefined)) return;
-    // Buffered bodies report no progress until they finish, so the remaining bytes err on the high side.
-    const remainingBytes = pending.reduce((sum, body) => sum + Math.max(0, body.contentLength! - body.progress), 0);
+    if (completedEncoded < 256 * 1024) return;
+    // Decoded units. Buffered bodies report no progress until they finish, so the remaining bytes err on the high side.
+    const ratio = decodedRatio();
+    const remainingBytes = pending.reduce((sum, body) => sum + Math.max(0, body.contentLength! * ratio - body.progress), 0);
     const now = performance.now();
     const bytesPerMs = recentBytesPerMs(now);
     if (!(bytesPerMs > 0)) return;
     const remainingMs = remainingBytes / bytesPerMs;
-    diagnostics.lastPrediction = { at: now, remainingBytes, bytesPerMs, remainingMs, rttMs };
+    diagnostics.lastPrediction = { at: now, remainingBytes, bytesPerMs, remainingMs, rttMs, ratio };
     diagnostics.predictionCount++;
     if (remainingMs <= leadK * rttMs) fire("lead");
 }
