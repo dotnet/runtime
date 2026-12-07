@@ -4,6 +4,8 @@
 using Microsoft.DotNet.RemoteExecutor;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace System.IO.Tests
@@ -162,6 +164,60 @@ namespace System.IO.Tests
                 Assert.Equal('.', s[8]);
                 Assert.Equal(-1, s.IndexOfAny(invalidChars));
                 Assert.True(fileNames.Add(s));
+            }
+        }
+
+        [Fact]
+        public void GetRandomFileName_UsesBase32AlphabetWithoutDuplicates()
+        {
+            const string Base32Chars = "abcdefghijklmnopqrstuvwxyz012345";
+            var fileNames = new HashSet<string>();
+            var seenChars = new HashSet<char>();
+            for (int i = 0; i < 10_000; i++)
+            {
+                string s = Path.GetRandomFileName();
+                Assert.Equal(12, s.Length);
+                Assert.Equal('.', s[8]);
+                for (int j = 0; j < s.Length; j++)
+                {
+                    if (j != 8)
+                    {
+                        Assert.Contains(s[j], Base32Chars);
+                        seenChars.Add(s[j]);
+                    }
+                }
+                Assert.True(fileNames.Add(s));
+            }
+
+            Assert.Equal(Base32Chars.Length, seenChars.Count);
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public void GetRandomFileName_ConcurrentCallersProduceDistinctNames()
+        {
+            const int Threads = 8;
+            const int NamesPerThread = 2_000;
+            string[][] results = new string[Threads][];
+
+            using var barrier = new Barrier(Threads);
+            Parallel.For(0, Threads, new ParallelOptions { MaxDegreeOfParallelism = Threads }, t =>
+            {
+                barrier.SignalAndWait();
+                string[] names = new string[NamesPerThread];
+                for (int i = 0; i < names.Length; i++)
+                {
+                    names[i] = Path.GetRandomFileName();
+                }
+                results[t] = names;
+            });
+
+            var all = new HashSet<string>();
+            foreach (string[] names in results)
+            {
+                foreach (string name in names)
+                {
+                    Assert.True(all.Add(name), $"Duplicate name: {name}");
+                }
             }
         }
 

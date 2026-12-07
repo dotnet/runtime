@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -276,14 +277,41 @@ namespace System.IO
         /// Returns a cryptographically strong random 8.3 string that can be
         /// used as either a folder name or a file name.
         /// </summary>
-        public static unsafe string GetRandomFileName()
-        {
-            byte* pKey = stackalloc byte[KeyLength];
-            Interop.GetRandomBytes(pKey, KeyLength);
+        public static string GetRandomFileName() =>
+            string.Create(
+                12, NextRandomFileNameKey(), static (span, key) => // 12 == 8 + 1 (for period) + 3
+                    Populate83FileNameFromRandomBytes(MemoryMarshal.AsBytes(new ReadOnlySpan<ulong>(in key)), span));
 
-            return string.Create(
-                    12, (IntPtr)pKey, (span, key) => // 12 == 8 + 1 (for period) + 3
-                         Populate83FileNameFromRandomBytes((byte*)key, KeyLength, span));
+        // Per-thread buffer of OS random bytes, so the native call is amortized over many names
+        // without making the names any more predictable than calling the OS for each one.
+        [ThreadStatic] private static RandomFileNameKeys t_randomFileNameKeys;
+        [ThreadStatic] private static int t_randomFileNameKeysRemaining;
+
+        [InlineArray(32)]
+        private struct RandomFileNameKeys
+        {
+            private ulong _element0;
+        }
+
+        private static ulong NextRandomFileNameKey()
+        {
+            int remaining = t_randomFileNameKeysRemaining;
+            if (remaining == 0)
+            {
+                Span<ulong> keys = t_randomFileNameKeys;
+                unsafe
+                {
+                    fixed (ulong* pKeys = keys)
+                    {
+                        Interop.GetRandomBytes((byte*)pKeys, keys.Length * sizeof(ulong));
+                    }
+                }
+                remaining = 32;
+            }
+
+            remaining--;
+            t_randomFileNameKeysRemaining = remaining;
+            return t_randomFileNameKeys[remaining];
         }
 
         /// <summary>
@@ -791,21 +819,20 @@ namespace System.IO
 
         private static ReadOnlySpan<byte> Base32Char => "abcdefghijklmnopqrstuvwxyz012345"u8;
 
-        internal static unsafe void Populate83FileNameFromRandomBytes(byte* bytes, int byteCount, Span<char> chars)
+        internal static void Populate83FileNameFromRandomBytes(ReadOnlySpan<byte> bytes, Span<char> chars)
         {
             // This method requires bytes of length 8 and chars of length 12.
-            Debug.Assert(bytes != null);
-            Debug.Assert(byteCount == 8, $"Unexpected {nameof(byteCount)}");
+            Debug.Assert(bytes.Length == 8, $"Unexpected {nameof(bytes)}.Length");
             Debug.Assert(chars.Length == 12, $"Unexpected {nameof(chars)}.Length");
+
+            // access bytes[7] and chars[11] first in order to eliminate redundant bounds checks
+            chars[11] = (char)Base32Char[bytes[7] & 0x1F];
 
             byte b0 = bytes[0];
             byte b1 = bytes[1];
             byte b2 = bytes[2];
             byte b3 = bytes[3];
             byte b4 = bytes[4];
-
-            // write to chars[11] first in order to eliminate redundant bounds checks
-            chars[11] = (char)Base32Char[bytes[7] & 0x1F];
 
             // Consume the 5 Least significant bits of the first 5 bytes
             chars[0] = (char)Base32Char[b0 & 0x1F];
