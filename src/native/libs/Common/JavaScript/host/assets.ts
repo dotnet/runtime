@@ -274,23 +274,17 @@ export function installVfsFile(bytes: Uint8Array, asset: VfsAsset) {
     _ems_.FS.createDataFile(parentDirectory, fileName, bytes, true /* canRead */, true /* canWrite */, true /* canOwn */);
 }
 
-export async function instantiateWasm(wasmPromise: Promise<Response | WebAssembly.Module>, imports: WebAssembly.Imports): Promise<{ instance: WebAssembly.Instance; module: WebAssembly.Module; }> {
+export async function instantiateWasm(wasmPromise: Promise<Response>, imports: WebAssembly.Imports): Promise<{ instance: WebAssembly.Instance; module: WebAssembly.Module; }> {
     let instance: WebAssembly.Instance;
     let module: WebAssembly.Module;
     try {
-        const input = await wasmPromise;
-        if (input instanceof WebAssembly.Module) {
-            module = input;
-            instance = await WebAssembly.instantiate(module, imports);
-            return { instance, module };
-        }
-        const res = await checkResponseOk(Promise.resolve(input));
+        const res = await checkResponseOk(wasmPromise);
         if (!hasInstantiateStreaming || !res.isStreamingOk) {
             const data = await res.arrayBuffer();
             module = await WebAssembly.compile(data);
             instance = await WebAssembly.instantiate(module, imports);
         } else {
-            const instantiated = await WebAssembly.instantiateStreaming(res, imports);
+            const instantiated = await WebAssembly.instantiateStreaming(wasmPromise, imports);
             instance = instantiated.instance;
             module = instantiated.module;
         }

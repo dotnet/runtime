@@ -10,7 +10,6 @@ import { locateFile, makeURLAbsoluteWithApplicationBase } from "./bootstrap";
 import { fetchLike, responseLike } from "./polyfills";
 import { loaderConfig } from "./config";
 import { loaderCallbacks } from "./callbacks";
-import { lateR2RExperiment, markEagerBodyReceived, noteEagerHeaders, noteEagerRequestStart, trackEagerBody } from "./late-r2r-experiment";
 import type { AppSettings } from "./types";
 import { storeAppSettingsBytes } from "../appsettings";
 
@@ -32,7 +31,6 @@ export function setLoadBootResourceCallback(callback: LoadBootResourceCallback |
     loadBootResourceCallback = callback;
 }
 export let wasmBinaryPromise: Promise<Response> | undefined = undefined;
-let mainWasmModulePromise: Promise<Response | WebAssembly.Module> | undefined = undefined;
 export const wasmMemoryPromiseController = createPromiseCompletionSource<WebAssembly.Memory>();
 // Resolves with the virtual path of the composite ReadyToRun owner image once it is instantiated.
 export const compositeImageInstantiatedController = createPromiseCompletionSource<string>();
@@ -117,16 +115,6 @@ export function fetchMainWasm(asset: WasmAsset): Promise<Response> {
     if (!asset.resolvedUrl) throw new Error("Invalid config, resources is not set");
     mainWasmAsset = asset;
     wasmBinaryPromise = loadResource(assetInternal);
-    if (lateR2RExperiment.mainCompile === "early") {
-        // Compile while dotnet.native.js loads; instantiateMainWasm instantiates the compiled module.
-        mainWasmModulePromise = wasmBinaryPromise.then(async response => {
-            if (!response.ok) return response;
-            const module = await compileWebcilResponse(response);
-            releaseDownloadSlot(assetInternal);
-            return module;
-        });
-        mainWasmModulePromise.catch(() => { /* reported by instantiateMainWasm */ });
-    }
     return wasmBinaryPromise;
 }
 
@@ -136,7 +124,7 @@ export async function instantiateMainWasm(imports: WebAssembly.Imports, successC
     let instance: WebAssembly.Instance;
     let module: WebAssembly.Module;
     try {
-        const result = await dotnetBrowserHostExports.instantiateWasm(mainWasmModulePromise ?? wasmBinaryPromise!, imports);
+        const result = await dotnetBrowserHostExports.instantiateWasm(wasmBinaryPromise!, imports);
         instance = result.instance;
         module = result.module;
     } catch (err) {
@@ -504,18 +492,15 @@ async function loadResourceRetry(asset: AssetEntryInternal): Promise<Response> {
 // in order to prevent net::ERR_INSUFFICIENT_RESOURCES if we start downloading too many files at same time on a device with low resources
 // also when downloading in background
 async function loadResourceThrottle(asset: AssetEntryInternal): Promise<Response> {
-    trackEagerBody(asset.resolvedUrl);
     while (throttlingPCS && !asset.priority) {
         await throttlingPCS.promise;
     }
     try {
 
         startThrottling(asset);
-        noteEagerRequestStart(asset.resolvedUrl);
         const responsePromise = loadResourceFetch(asset);
         const response = await responsePromise;
         dotnetAssert.check(response, "Bad response in loadResourceThrottle");
-        noteEagerHeaders(asset.resolvedUrl, response, !!noBuffer[asset.behavior]);
 
         const checkEmpty = response.ok && (asset.cache === "force-cache" || asset.cache === "reload") &&
             asset.behavior !== "vfs" && asset.behavior !== "symbols";
@@ -553,7 +538,6 @@ function startThrottling(asset: AssetEntryInternal) {
 function finishThrottling(asset: AssetEntryInternal) {
     dotnetAssert.check(asset.inprogress, "Asset is not in progress in finishThrottling");
     asset.inprogress = false;
-    markEagerBodyReceived(asset.resolvedUrl);
     --currentParallelDownloads;
     if (throttlingPCS && currentParallelDownloads == loaderConfig.maxParallelDownloads! - 1) {
         dotnetLogger.debug("Resuming more parallel downloads");
