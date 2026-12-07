@@ -273,7 +273,7 @@ namespace System.Formats.Tar
                 buffer.Clear();
 
                 CollectExtendedAttributesFromStandardFieldsIfNeeded();
-                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, ExtendedAttributes, isGea: false, globalExtendedAttributesEntryNumber: -1);
+                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1);
                 buffer.Clear();
 
                 tempStream.CopyTo(archiveStream);
@@ -282,7 +282,7 @@ namespace System.Formats.Tar
             {
                 _size = GetTotalDataBytesToWrite();
                 CollectExtendedAttributesFromStandardFieldsIfNeeded();
-                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, ExtendedAttributes, isGea: false, globalExtendedAttributesEntryNumber: -1);
+                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1);
                 buffer.Clear();
 
                 WriteWithSeekableDataStream(TarEntryFormat.Pax, archiveStream, buffer);
