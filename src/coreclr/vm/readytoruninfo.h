@@ -150,6 +150,14 @@ public:
     {
         return AuxiliaryModuleCount;
     }
+
+    // The auxiliary entry point tables are ordinary ReadyToRun sections whose bytes are
+    // supplied by the first auxiliary module's ActivateModule; they are readable only after
+    // that module publishes its activation status.
+    uint32_t* GetAuxiliaryEntryPointsActivationFlag()
+    {
+        return &EntryPointsModuleActivationStatus;
+    }
 };
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
@@ -242,7 +250,18 @@ class ReadyToRunInfo
 
 #ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
     ReadyToRun_AuxiliaryModuleMetadata* m_pAuxiliaryModuleMetadata = nullptr;
+    NativeFormat::NativeReader      m_auxiliaryMethodDefReader;
+    NativeFormat::NativeReader      m_auxiliaryInstanceReader;
+    bool                            m_hasAuxiliaryMethodDefs = false;
+    bool                            m_hasAuxiliaryInstances = false;
+
+    void InitializeAuxiliaryEntryPoints();
+    bool AuxiliaryEntryPointsActive();
+    void ValidateAuxiliaryEntryPointFixups(NativeFormat::NativeReader* reader, uint offset);
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+
+    uint DecodeEntryPoint(NativeFormat::NativeReader* reader, uint* offset, bool* hasFixups);
+    bool IsRuntimeFunctionActive(uint id, MethodDesc* method = nullptr, PrepareCodeConfig* config = nullptr);
 
 public:
     ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocator, READYTORUN_HEADER * pHeader, NativeImage * pNativeImage, ReadyToRunLoadedImage * pLayout, AllocMemTracker *pamTracker);
@@ -409,6 +428,12 @@ public:
         uint m_genericCurrentOffset;
         RID m_genericCurrentRid;
         PCCOR_SIGNATURE m_genericCurrentSig;
+        NativeFormat::NativeReader* m_currentReader;
+        uint m_currentOffset;
+        uint m_tableIndex;
+        NativeFormat::NativeArray m_currentMethodDefs;
+        NativeFormat::NativeHashtable m_currentInstances;
+        bool m_tableInitialized;
 
         void ParseGenericMethodSignatureAndRid(uint *offset, RID *rid);
 
@@ -420,15 +445,12 @@ public:
             m_genericParser(),
             m_genericCurrentOffset(-1),
             m_genericCurrentRid(-1),
-            m_genericCurrentSig(NULL)
+            m_genericCurrentSig(NULL),
+            m_currentReader(&pInfo->m_nativeReader),
+            m_currentOffset(0),
+            m_tableIndex(0),
+            m_tableInitialized(false)
         {
-            NativeFormat::PTR_NativeHashtable pHash = NULL;
-            if (!pInfo->m_instMethodEntryPoints.IsNull())
-            {
-                pHash = NativeFormat::PTR_NativeHashtable(&pInfo->m_instMethodEntryPoints);
-            }
-
-            m_genericEnum = NativeFormat::NativeHashtable::AllEntriesEnumerator(pHash);
         }
 
         BOOL Next();

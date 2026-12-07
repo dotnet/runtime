@@ -1082,15 +1082,206 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     }
 
 #ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    InitializeAuxiliaryEntryPoints();
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+}
+
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+void ReadyToRunInfo::InitializeAuxiliaryEntryPoints()
+{
+    STANDARD_VM_CONTRACT;
+    BYTE* image = reinterpret_cast<BYTE*>(m_pComposite->GetLayout()->GetBase());
     if (m_isComponentAssembly)
         m_pAuxiliaryModuleMetadata = m_pCompositeInfo->GetAuxiliaryModuleMetadata();
 
-    IMAGE_DATA_DIRECTORY *auxiliaryModuleMetadata = m_component.FindSection(ReadyToRunSectionType::AuxiliaryModuleMetadata);
-    if (m_pAuxiliaryModuleMetadata == nullptr && auxiliaryModuleMetadata != NULL)
+    IMAGE_DATA_DIRECTORY* section = m_component.FindSection(ReadyToRunSectionType::AuxiliaryModuleMetadata);
+    if (m_pAuxiliaryModuleMetadata == nullptr && section != nullptr)
     {
-        m_pAuxiliaryModuleMetadata = (ReadyToRun_AuxiliaryModuleMetadata*)m_pComposite->GetImage()->GetDirectoryData(auxiliaryModuleMetadata);
+        m_pAuxiliaryModuleMetadata = reinterpret_cast<ReadyToRun_AuxiliaryModuleMetadata*>(image + section->VirtualAddress);
+    }
+
+    if (m_pAuxiliaryModuleMetadata == nullptr || m_pAuxiliaryModuleMetadata->AuxiliaryModuleCount == 0)
+        return;
+
+    // The section bytes are zero-filled until activation, so record readers here and defer parsing
+    // the tables until their activation flag is published.
+    IMAGE_DATA_DIRECTORY* instances = m_pComposite->FindSection(ReadyToRunSectionType::AuxiliaryInstanceMethodEntryPoints);
+    if (instances != nullptr)
+    {
+        m_auxiliaryInstanceReader = NativeReader(image + instances->VirtualAddress, instances->Size);
+        m_hasAuxiliaryInstances = true;
+    }
+
+    IMAGE_DATA_DIRECTORY* methodDefs = m_component.FindSection(ReadyToRunSectionType::AuxiliaryMethodDefEntryPoints);
+    if (methodDefs != nullptr)
+    {
+        m_auxiliaryMethodDefReader = NativeReader(image + methodDefs->VirtualAddress, methodDefs->Size);
+        m_hasAuxiliaryMethodDefs = true;
+    }
+
+    if (!m_hasAuxiliaryInstances && !m_hasAuxiliaryMethodDefs)
+        COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+}
+
+bool ReadyToRunInfo::AuxiliaryEntryPointsActive()
+{
+    LIMITED_METHOD_CONTRACT;
+    if (m_pAuxiliaryModuleMetadata == nullptr)
+        return false;
+    uint32_t* flag = m_pAuxiliaryModuleMetadata->GetAuxiliaryEntryPointsActivationFlag();
+    return flag != nullptr && VolatileLoad(flag) != 0;
+}
+
+void ReadyToRunInfo::ValidateAuxiliaryEntryPointFixups(NativeReader* reader, uint offset)
+{
+    CONTRACTL
+    {
+        GC_TRIGGERS;
+        THROWS;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    uint8_t packed = 0;
+    bool highNibble = false;
+    auto readValue = [&]() -> uint32_t
+    {
+        uint32_t value = 0;
+        uint8_t nibble;
+        do
+        {
+            if (!highNibble)
+                packed = reader->ReadUInt8(offset++);
+            nibble = highNibble ? packed >> 4 : packed & 15;
+            highNibble = !highNibble;
+            if (value > UINT32_MAX >> 3)
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            value = (value << 3) | (nibble & 7);
+        }
+        while ((nibble & 8) != 0);
+        return value;
+    };
+
+    uint32_t table = readValue();
+    while (true)
+    {
+        if (table >= m_nImportSections)
+            COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+        uint32_t cell = readValue();
+        while (true)
+        {
+            if (cell >= m_pImportSections[table].Section.Size / sizeof(TADDR))
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            uint32_t delta = readValue();
+            if (delta == 0)
+                break;
+            if (delta > UINT32_MAX - cell)
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            cell += delta;
+        }
+        uint32_t delta = readValue();
+        if (delta == 0)
+            break;
+        if (delta > UINT32_MAX - table)
+            COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+        table += delta;
+    }
+}
+
+static void RecordAuxiliaryActivationFlag(Module* module, MethodDesc* method, PrepareCodeConfig* config, uint32_t* flag)
+{
+    CONTRACTL
+    {
+        GC_TRIGGERS;
+        THROWS;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+    if (module == nullptr || method == nullptr || config == nullptr || config->GetAuxiliaryActivationFlag() != nullptr)
+        return;
+
+    // The flag is embedded in interpreter bytecode. A foreign collectible image
+    // must not unload while that bytecode can still read its activation status.
+    LoaderAllocator* imageAllocator = module->GetLoaderAllocator();
+    if (imageAllocator->IsCollectible() && imageAllocator != method->GetLoaderAllocator())
+        return;
+
+    // All candidate images share one pending slot. A later unsuccessful probe
+    // must not replace the retry selected by an earlier candidate.
+    config->SetAuxiliaryActivationFlag(flag);
+}
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+
+uint ReadyToRunInfo::DecodeEntryPoint(NativeReader* reader, uint* offset, bool* hasFixups)
+{
+    CONTRACTL
+    {
+        GC_TRIGGERS;
+        THROWS;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+    uint id;
+    *offset = reader->DecodeUnsigned(*offset, &id);
+    *hasFixups = (id & 1) != 0;
+    if (*hasFixups)
+    {
+        if (id & 2)
+        {
+            uint backwardOffset;
+            reader->DecodeUnsigned(*offset, &backwardOffset);
+            if (backwardOffset == 0 || backwardOffset > *offset)
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            *offset -= backwardOffset;
+        }
+        // The fixup list must contain at least one byte.
+        reader->ReadUInt8(*offset);
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+        if (reader == &m_auxiliaryMethodDefReader || reader == &m_auxiliaryInstanceReader)
+            ValidateAuxiliaryEntryPointFixups(reader, *offset);
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+        id >>= 2;
+    }
+    else
+    {
+        id >>= 1;
+    }
+    if (id >= m_nRuntimeFunctions)
+        COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+    return id;
+}
+
+bool ReadyToRunInfo::IsRuntimeFunctionActive(uint id, MethodDesc* method, PrepareCodeConfig* config)
+{
+    CONTRACTL
+    {
+        GC_TRIGGERS;
+        THROWS;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+    if (id >= m_nRuntimeFunctions)
+        COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    if (m_pAuxiliaryModuleMetadata != nullptr && id >= m_pAuxiliaryModuleMetadata->PrimaryModuleMethodCount)
+    {
+        uint32_t relativeId = id - m_pAuxiliaryModuleMetadata->PrimaryModuleMethodCount;
+        ReadyToRun_AuxiliaryModuleMetadataEntry* entries = m_pAuxiliaryModuleMetadata->GetAuxiliaryModuleMetadataEntries();
+        for (uint32_t i = 0; i < m_pAuxiliaryModuleMetadata->AuxiliaryModuleCount; i++)
+        {
+            if (relativeId < entries[i].MethodCount)
+            {
+                if (VolatileLoad(&entries[i].ActivationStatus) != 0)
+                    return true;
+                RecordAuxiliaryActivationFlag(m_pModule, method, config, entries[i].GetActivationFlag());
+                return false;
+            }
+            relativeId -= entries[i].MethodCount;
+        }
+        COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
     }
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+    return true;
 }
 
 static bool SigMatchesMethodDesc(MethodDesc* pMD, SigPointer &sig, ModuleBase * pModule)
@@ -1356,15 +1547,28 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
     ETW::MethodLog::GetR2RGetEntryPointStart(pMD);
 
     uint offset;
+    NativeReader* entryReader;
+    entryReader = &m_nativeReader;
     // Async variants and unboxing stubs are stored in the instance methods table.
     if (pMD->HasClassOrMethodInstantiation()
         || pMD->IsAsyncVariantMethod()
         || pMD->IsUnboxingStub())
     {
         offset = (uint)-1;
-        if (!m_instMethodEntryPoints.IsNull())
+        NativeHashtable instanceTables[2];
+        instanceTables[0] = m_instMethodEntryPoints;
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+        if (m_hasAuxiliaryInstances && AuxiliaryEntryPointsActive())
         {
-            NativeHashtable::Enumerator lookup = m_instMethodEntryPoints.Lookup(GetVersionResilientMethodHashCode(pMD));
+            NativeParser parser(&m_auxiliaryInstanceReader, 0);
+            instanceTables[1] = NativeHashtable(parser);
+        }
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+        for (uint tableIndex = 0; tableIndex < 2 && offset == (uint)-1; tableIndex++)
+        {
+            if (instanceTables[tableIndex].IsNull())
+                continue;
+            NativeHashtable::Enumerator lookup = instanceTables[tableIndex].Lookup(GetVersionResilientMethodHashCode(pMD));
             NativeParser entryParser;
             while (lookup.GetNext(entryParser))
             {
@@ -1375,6 +1579,8 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
                     // Get the updated SigPointer location, so we can calculate the size of the blob,
                     // in order to skip the blob and find the entry point data.
                     offset = entryParser.GetOffset() + (uint)(sig.GetPtr() - pBlob);
+                    entryReader = entryParser.GetNativeReader();
+                    entryReader->ReadUInt8(offset);
                     break;
                 }
             }
@@ -1384,19 +1590,29 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
     {
         if (!m_methodDefEntryPoints.TryGetAt(rid - 1, &offset))
             offset = (uint)-1;
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+        if (offset == (uint)-1 && m_hasAuxiliaryMethodDefs && AuxiliaryEntryPointsActive())
+        {
+            NativeArray auxiliaryMethods(&m_auxiliaryMethodDefReader, 0);
+            if (auxiliaryMethods.TryGetAt(rid - 1, &offset))
+                entryReader = &m_auxiliaryMethodDefReader;
+        }
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
     }
 
 #ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
     if (offset == (uint)-1 && m_pAuxiliaryModuleMetadata != nullptr &&
-        VolatileLoad(&m_pAuxiliaryModuleMetadata->EntryPointsModuleActivationStatus) == 0)
+        m_pAuxiliaryModuleMetadata->AuxiliaryModuleCount != 0 && !AuxiliaryEntryPointsActive())
     {
-        if (pMD->GetModule() == m_pModule)
+        if (pMD->GetModule() == m_pModule ||
+            (m_hasAuxiliaryInstances && (pMD->HasClassOrMethodInstantiation() ||
+                pMD->IsAsyncVariantMethod() || pMD->IsUnboxingStub())))
         {
-            pConfig->SetAuxiliaryActivationFlag(&m_pAuxiliaryModuleMetadata->EntryPointsModuleActivationStatus);
+            RecordAuxiliaryActivationFlag(m_pModule, pMD, pConfig,
+                m_pAuxiliaryModuleMetadata->GetAuxiliaryEntryPointsActivationFlag());
         }
         goto done;
     }
-    // TODO: Lookup in auxiliary EntryPoints module's MethodDefEntryPoints and InstanceMethodEntryPoints
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
     if (offset == (uint)-1)
@@ -1411,77 +1627,33 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
         }
         if (!fShouldSearchCache)
         {
-            pConfig->SetProfilerRejectedPrecompiledCode();
+            if (pConfig != nullptr)
+                pConfig->SetProfilerRejectedPrecompiledCode();
             goto done;
         }
         if (CORProfilerTrackTransitions() && pMD->HasUnmanagedCallersOnlyAttribute())
         {
-            pConfig->SetProfilerRejectedPrecompiledCode();
+            if (pConfig != nullptr)
+                pConfig->SetProfilerRejectedPrecompiledCode();
             goto done;
         }
 #endif // PROFILING_SUPPORTED
 
     uint id;
     bool hasFixups;
-    offset = m_nativeReader.DecodeUnsigned(offset, &id);
-    hasFixups = (id & 1) != 0;
-
-    if (hasFixups)
-    {
-        if (id & 2)
-        {
-            uint val;
-            m_nativeReader.DecodeUnsigned(offset, &val);
-            offset -= val;
-        }
-
-        id >>= 2;
-    }
-    else
-    {
-        id >>= 1;
-    }
-
-    _ASSERTE(id < m_nRuntimeFunctions);
-
-#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
-    // Ensure the auxiliary module is activated before attempting fixups
-    if (m_pAuxiliaryModuleMetadata != nullptr && id >= m_pAuxiliaryModuleMetadata->PrimaryModuleMethodCount)
-    {
-        uint32_t auxModuleCount = m_pAuxiliaryModuleMetadata->AuxiliaryModuleCount;
-        _ASSERTE(auxModuleCount == 1); // Only one auxiliary module is currently supported
-        ReadyToRun_AuxiliaryModuleMetadataEntry* entries = m_pAuxiliaryModuleMetadata->GetAuxiliaryModuleMetadataEntries();
-        uint32_t entryBase = m_pAuxiliaryModuleMetadata->PrimaryModuleMethodCount;
-        if (auxModuleCount == 1 && id - entryBase < entries[0].MethodCount)
-        {
-            if (VolatileLoad(&entries[0].ActivationStatus) == 0)
-            {
-                if (pMD->GetModule() == m_pModule)
-                {
-                    pConfig->SetAuxiliaryActivationFlag(entries[0].GetActivationFlag());
-                }
-                goto done;
-            }
-            // Module is activated, continue
-        }
-        else
-        {
-            // AuxModuleMetadata says it's nowhere to be found
-            // This maybe should be validated at image load time to ensure all method IDs are accounted for
-            pConfig->SetReadyToRunRejectedPrecompiledCode();
-            goto done;
-        }
-    }
-#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+    id = DecodeEntryPoint(entryReader, &offset, &hasFixups);
+    if (!IsRuntimeFunctionActive(id, pMD, pConfig))
+        goto done;
 
     if (hasFixups && fFixups)
     {
         BOOL mayUsePrecompiledPInvokeMethods = TRUE;
-        mayUsePrecompiledPInvokeMethods = !pConfig->IsForMulticoreJit();
+        mayUsePrecompiledPInvokeMethods = pConfig == nullptr || !pConfig->IsForMulticoreJit();
 
-        if (!m_pModule->FixupDelayList(dac_cast<TADDR>(GetImage()->GetBase()) + offset, mayUsePrecompiledPInvokeMethods))
+        if (!m_pModule->FixupDelayList(dac_cast<TADDR>(entryReader->GetBlob(offset)), mayUsePrecompiledPInvokeMethods))
         {
-            pConfig->SetReadyToRunRejectedPrecompiledCode();
+            if (pConfig != nullptr)
+                pConfig->SetReadyToRunRejectedPrecompiledCode();
             goto done;
         }
     }
@@ -1524,12 +1696,16 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
         }
 #endif // PROFILING_SUPPORTED
 
-    if (g_pDebugInterface != NULL)
+    if (g_pDebugInterface != NULL && pConfig != nullptr)
     {
         g_pDebugInterface->JITComplete(pConfig->GetCodeVersion(), pEntryPoint);
     }
 
 done:
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    if (pEntryPoint != (PCODE)NULL && pConfig != nullptr)
+        pConfig->SetAuxiliaryActivationFlag(nullptr);
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
     if (ETW_EVENT_ENABLED(MICROSOFT_WINDOWS_DOTNETRUNTIME_PROVIDER_DOTNET_Context, R2RGetEntryPoint))
     {
         ETW::MethodLog::GetR2RGetEntryPoint(pMD, pEntryPoint);
@@ -1623,22 +1799,95 @@ BOOL ReadyToRunInfo::MethodIterator::Next()
     if (m_pInfo->ReadyToRunCodeDisabled())
         return FALSE;
 
-    // Enumerate non-generic methods
-    while (++m_methodDefIndex < (int)m_pInfo->m_methodDefEntryPoints.GetCount())
+    // Each partition is enumerated once. Unloaded partitions are skipped without
+    // reading their reserved (and still zero-filled) bytes.
+    while (m_tableIndex < 4)
     {
-        uint offset;
-        if (m_pInfo->m_methodDefEntryPoints.TryGetAt(m_methodDefIndex, &offset))
+        if (!m_tableInitialized)
         {
-            return TRUE;
+            m_currentReader = &m_pInfo->m_nativeReader;
+            m_methodDefIndex = -1;
+            if (m_tableIndex == 0)
+                m_currentMethodDefs = m_pInfo->m_methodDefEntryPoints;
+            else if (m_tableIndex == 2)
+                m_currentInstances = m_pInfo->m_instMethodEntryPoints;
+            else
+            {
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+                if (!m_pInfo->AuxiliaryEntryPointsActive())
+                {
+                    m_tableIndex++;
+                    continue;
+                }
+                if (m_tableIndex == 1 && m_pInfo->m_hasAuxiliaryMethodDefs)
+                {
+                    m_currentReader = &m_pInfo->m_auxiliaryMethodDefReader;
+                    m_currentMethodDefs = NativeArray(m_currentReader, 0);
+                }
+                else if (m_tableIndex == 3 && m_pInfo->m_hasAuxiliaryInstances)
+                {
+                    m_currentReader = &m_pInfo->m_auxiliaryInstanceReader;
+                    NativeParser parser(m_currentReader, 0);
+                    m_currentInstances = NativeHashtable(parser);
+                }
+                else
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+                {
+                    m_tableIndex++;
+                    continue;
+                }
+            }
+            if (m_tableIndex >= 2)
+            {
+                m_genericEnum = NativeHashtable::AllEntriesEnumerator(m_currentInstances.IsNull() ?
+                    nullptr : &m_currentInstances);
+            }
+            m_tableInitialized = true;
         }
-    }
 
-    // Enumerate generic instantiations
-    m_genericParser = m_genericEnum.GetNext();
-    if (!m_genericParser.IsNull())
-    {
-        ParseGenericMethodSignatureAndRid(&m_genericCurrentOffset, &m_genericCurrentRid);
-        return TRUE;
+        bool found = false;
+        if (m_tableIndex < 2)
+        {
+            while (++m_methodDefIndex < static_cast<int>(m_currentMethodDefs.GetCount()))
+            {
+                if (m_currentMethodDefs.TryGetAt(m_methodDefIndex, &m_currentOffset))
+                {
+                    if (m_tableIndex == 1)
+                    {
+                        uint primaryOffset;
+                        if (m_pInfo->m_methodDefEntryPoints.TryGetAt(m_methodDefIndex, &primaryOffset))
+                            COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+                    }
+                    found = true;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            m_genericParser = m_genericEnum.GetNext();
+            if (!m_genericParser.IsNull())
+            {
+                ParseGenericMethodSignatureAndRid(&m_genericCurrentOffset, &m_genericCurrentRid);
+                if (m_genericCurrentOffset == static_cast<uint>(-1))
+                    COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+                m_currentOffset = m_genericCurrentOffset;
+                found = true;
+            }
+        }
+        if (found)
+        {
+            uint offset = m_currentOffset;
+            bool hasFixups;
+            uint id = m_pInfo->DecodeEntryPoint(m_currentReader, &offset, &hasFixups);
+            if (m_pInfo->IsRuntimeFunctionActive(id))
+                return TRUE;
+        }
+        else
+        {
+            m_tableIndex++;
+            m_tableInitialized = false;
+        }
     }
 
     return FALSE;
@@ -1649,7 +1898,7 @@ MethodDesc * ReadyToRunInfo::MethodIterator::GetMethodDesc()
     STANDARD_VM_CONTRACT;
 
     mdMethodDef methodToken = mdTokenNil;
-    if (m_methodDefIndex < (int)m_pInfo->m_methodDefEntryPoints.GetCount())
+    if (m_tableIndex < 2)
     {
         methodToken = mdtMethodDef | (m_methodDefIndex + 1);
         return MemberLoader::GetMethodDescFromMethodDef(m_pInfo->m_pModule, methodToken, FALSE);
@@ -1672,45 +1921,11 @@ MethodDesc * ReadyToRunInfo::MethodIterator::GetMethodDesc_NoRestore()
     }
     CONTRACTL_END;
 
-    uint offset;
-    if (m_methodDefIndex < (int)m_pInfo->m_methodDefEntryPoints.GetCount())
-    {
-        if (!m_pInfo->m_methodDefEntryPoints.TryGetAt(m_methodDefIndex, &offset))
-        {
-            return NULL;
-        }
-    }
-    else
-    {
-        if (m_genericCurrentOffset <= 0)
-        {
-            // Failed to parse generic info.
-            return NULL;
-        }
-
-        offset = m_genericCurrentOffset;
-    }
-
-    uint id;
-    offset = m_pInfo->m_nativeReader.DecodeUnsigned(offset, &id);
-
-    if (id & 1)
-    {
-        if (id & 2)
-        {
-            uint val;
-            m_pInfo->m_nativeReader.DecodeUnsigned(offset, &val);
-            offset -= val;
-        }
-
-        id >>= 2;
-    }
-    else
-    {
-        id >>= 1;
-    }
-
-    _ASSERTE(id < m_pInfo->m_nRuntimeFunctions);
+    uint offset = m_currentOffset;
+    bool hasFixups;
+    uint id = m_pInfo->DecodeEntryPoint(m_currentReader, &offset, &hasFixups);
+    if (!m_pInfo->IsRuntimeFunctionActive(id))
+        return nullptr;
 #ifdef TARGET_WASM
     PCODE pEntryPoint = m_pInfo->R2RRelativeFunctionIndexToVirtualIP(id);
 #else
@@ -1725,7 +1940,6 @@ PCODE ReadyToRunInfo::MethodIterator::GetMethodStartAddress()
     STANDARD_VM_CONTRACT;
 
     PCODE ret = m_pInfo->GetEntryPoint(GetMethodDesc(), NULL, FALSE);
-    _ASSERTE(ret != (PCODE)NULL);
     return ret;
 }
 

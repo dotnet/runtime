@@ -8,9 +8,16 @@
     <CrossGen2TestExtraArguments>$(CrossGen2TestExtraArguments) --auxiliary-modules --strip-il-bodies --wasm-debug-info:name --mibc:SplitModule.mibc</CrossGen2TestExtraArguments>
     <CrossGenTestSkipR2RDump>true</CrossGenTestSkipR2RDump>
     <CLRTestTargetUnsupported Condition="'$(TargetOS)' != 'browser' or '$(RuntimeFlavor)' != 'coreclr'">true</CLRTestTargetUnsupported>
+    <CLRTestBashPreCommands>$(CLRTestBashPreCommands)
+export NODE_OPTIONS="--import=./ActivateAuxiliaryModule.mjs"
+    </CLRTestBashPreCommands>
+    <CLRTestBatchPreCommands>$(CLRTestBatchPreCommands)
+set NODE_OPTIONS=--import=./ActivateAuxiliaryModule.mjs
+    </CLRTestBatchPreCommands>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="SplitModule.cs" />
+    <Content Include="ActivateAuxiliaryModule.mjs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="GenerateSplitModuleProfile"
           AfterTargets="Build"
