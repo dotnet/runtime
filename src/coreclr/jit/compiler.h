@@ -6056,6 +6056,10 @@ private:
 
     methodPointerInfo* impAllocateMethodPointerInfo(const CORINFO_RESOLVED_TOKEN& token,
                                                     const CORINFO_RESOLVED_TOKEN* constrainedToken);
+    bool impTryPrepareDelegateConstructor(methodPointerInfo*         ldftnToken,
+                                          CORINFO_RESOLVED_TOKEN*     ctorToken,
+                                          GenTree*                    receiver,
+                                          GenTree**                   targetMethod);
 
     /*
     XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
