@@ -250,7 +250,7 @@ class StubManagerIterator
     SMI_State               m_state;
     PTR_StubManager m_pCurMgr;
 #ifndef DACCESS_COMPILE
-    std::shared_lock<SimpleRWLock> m_lh;
+    SimpleReadLockHolder m_lh;
 #endif // DACCESS_COMPILE
 };
 
@@ -318,7 +318,7 @@ BOOL StubManagerIterator::Next()
                 VirtualCallStubManagerManager *pVCSMMgr = VirtualCallStubManagerManager::GlobalManager();
                 m_pCurMgr = PTR_StubManager(pVCSMMgr);
 #ifndef DACCESS_COMPILE
-                m_lh = std::shared_lock<SimpleRWLock>(pVCSMMgr->m_RWLock);
+                m_lh = SimpleReadLockHolder(pVCSMMgr->m_RWLock);
 #endif // DACCESS_COMPILE
             }
         }

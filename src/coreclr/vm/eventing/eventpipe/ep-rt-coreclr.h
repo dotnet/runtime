@@ -1479,10 +1479,8 @@ ep_rt_lock_acquire (ep_rt_lock_handle_t *lock)
 	bool result = true;
 	EX_TRY
 	{
-		if (lock && lock->lock) {
-			std::unique_lock<CrstBase> holder (*lock->lock);
-			holder.release ();
-		}
+		if (lock && lock->lock)
+			lock->lock->lock ();
 	}
 	EX_CATCH
 	{
@@ -1502,9 +1500,8 @@ ep_rt_lock_release (ep_rt_lock_handle_t *lock)
 	bool result = true;
 	EX_TRY
 	{
-		if (lock && lock->lock) {
-			std::unique_lock<CrstBase> holder (*lock->lock, std::adopt_lock);
-		}
+		if (lock && lock->lock)
+			lock->lock->unlock ();
 	}
 	EX_CATCH
 	{

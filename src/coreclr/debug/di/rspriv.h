@@ -908,9 +908,11 @@ public:
         RSLockHolder& operator=(const RSLockHolder&) = delete;
     };
 
+    using RSInverseLockHolder = std::lock_guard<InverseLock<RSLock>>;
 };
 
 typedef RSLock::RSLockHolder RSLockHolder;
+using RSInverseLockHolder = RSLock::RSInverseLockHolder;
 
 // In the RS, we should be using RSLocks instead of raw minipal_mutex.
 #define minipal_mutex USE_RSLOCK_INSTEAD_OF_MINIPAL_MUTEX

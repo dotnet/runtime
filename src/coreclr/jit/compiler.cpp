@@ -8331,7 +8331,7 @@ void CompTimeSummaryInfo::AddInfo(CompTimeInfo& info, bool includePhases)
         return; // Don't update if there was a failure.
     }
 
-    std::lock_guard<ClrCriticalSection> timeLock(s_compTimeSummaryLock);
+    CritSecHolder timeLock(s_compTimeSummaryLock);
 
     if (includePhases)
     {
@@ -8847,7 +8847,7 @@ void JitTimer::PrintCsvHeader()
         return;
     }
 
-    std::lock_guard<ClrCriticalSection> csvLock(s_csvLock);
+    CritSecHolder csvLock(s_csvLock);
 
     if (s_csvFile == nullptr)
     {
@@ -8922,7 +8922,7 @@ void JitTimer::PrintCsvMethodStats(Compiler* comp)
     // config cache, since value will change for each method.
     int index = g_jitHost->getIntConfigValue("SuperPMIMethodContextNumber", -1);
 
-    std::lock_guard<ClrCriticalSection> csvLock(s_csvLock);
+    CritSecHolder csvLock(s_csvLock);
 
     if (s_csvFile == nullptr)
     {
@@ -8981,7 +8981,7 @@ void JitTimer::PrintCsvMethodStats(Compiler* comp)
 // static
 void JitTimer::Shutdown()
 {
-    std::lock_guard<ClrCriticalSection> csvLock(s_csvLock);
+    CritSecHolder csvLock(s_csvLock);
     if (s_csvFile != nullptr)
     {
         fclose(s_csvFile);
@@ -9003,9 +9003,9 @@ void JitTimer::Terminate(Compiler* comp, CompTimeSummaryInfo& sum, bool includeP
 #if LOOP_HOIST_STATS
 // Static fields.
 ClrCriticalSection Compiler::s_loopHoistStatsLock(CrstLeafLock, CRST_DEFAULT);
-unsigned      Compiler::s_loopsConsidered             = 0;
-unsigned      Compiler::s_loopsWithHoistedExpressions = 0;
-unsigned      Compiler::s_totalHoistedExpressions     = 0;
+unsigned           Compiler::s_loopsConsidered             = 0;
+unsigned           Compiler::s_loopsWithHoistedExpressions = 0;
+unsigned           Compiler::s_totalHoistedExpressions     = 0;
 
 // static
 void Compiler::PrintAggregateLoopHoistStats(FILE* f)
@@ -9033,7 +9033,7 @@ void Compiler::PrintAggregateLoopHoistStats(FILE* f)
 
 void Compiler::AddLoopHoistStats()
 {
-    std::lock_guard<ClrCriticalSection> statsLock(s_loopHoistStatsLock);
+    CritSecHolder statsLock(s_loopHoistStatsLock);
 
     s_loopsConsidered += m_loopsConsidered;
     s_loopsWithHoistedExpressions += m_loopsWithHoistedExpressions;

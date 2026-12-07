@@ -94,6 +94,9 @@ public:
     void unlock() noexcept;
 };
 
+using CRITSEC_Holder = std::lock_guard<ClrCriticalSection>;
+using CRITSEC_HolderWithState = std::unique_lock<ClrCriticalSection>;
+
 #ifndef DACCESS_COMPILE
 // Suspend/resume APIs that fail-fast on errors
 #ifdef TARGET_WINDOWS

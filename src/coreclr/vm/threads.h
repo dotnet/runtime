@@ -1825,6 +1825,8 @@ private:
         }
     };
 
+    using AbortRequestLockHolder = std::lock_guard<AbortRequestLock>;
+
     static void AcquireAbortControl(Thread *pThread)
     {
         LIMITED_METHOD_CONTRACT;
@@ -3059,6 +3061,9 @@ public:
             LeaveHijackLock(m_thread);
         }
     };
+
+    using HijackLockHolder = std::unique_lock<HijackLock>;
+
     //-------------------------------------------------------------------------
 
     void PrepareForEERestart(BOOL SuspendSucceeded)

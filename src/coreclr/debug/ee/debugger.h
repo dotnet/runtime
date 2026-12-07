@@ -2634,6 +2634,8 @@ public:
         }
     };
 
+    using DebuggerDataLockHolder = std::lock_guard<DataLock>;
+
 #ifdef _DEBUG
     // Use for asserts
     bool HasDebuggerDataLock()

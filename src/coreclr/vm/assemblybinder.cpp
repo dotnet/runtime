@@ -32,7 +32,7 @@ NativeImage* AssemblyBinder::LoadNativeImage(Module* componentModule, LPCUTF8 na
 {
     STANDARD_VM_CONTRACT;
 
-    std::lock_guard<PEFileListLock> lock(AppDomain::GetCurrentDomain()->GetLoadLock());
+    AppDomain::LoadLockHolder lock(AppDomain::GetCurrentDomain()->GetLoadLock());
     PTR_LoaderAllocator moduleLoaderAllocator = componentModule->GetLoaderAllocator();
 
     NativeImage* nativeImage = NativeImage::Open(componentModule->GetPath(), nativeImageName, this, moduleLoaderAllocator, isPlatformNative);
@@ -153,7 +153,7 @@ void AssemblyBinder::DeclareLoadedAssembly(Assembly* loadedAssembly)
 
 void AssemblyBinder::AddLoadedAssembly(Assembly* loadedAssembly)
 {
-    std::lock_guard<PEFileListLock> lock(AppDomain::GetCurrentDomain()->GetLoadLock());
+    AppDomain::LoadLockHolder lock(AppDomain::GetCurrentDomain()->GetLoadLock());
     m_loadedAssemblies.Append(loadedAssembly);
 
 #ifdef FEATURE_READYTORUN

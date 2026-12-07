@@ -234,7 +234,12 @@ public:
     }
 #endif // DACCESS_COMPILE
 
+    using Holder = std::lock_guard<PEFileListLock>;
+    using HolderWithState = std::unique_lock<PEFileListLock>;
 };
+
+using PEFileListLockHolder = PEFileListLock::Holder;
+using PEFileListLockHolderWithState = PEFileListLock::HolderWithState;
 
 // Loading infrastructure:
 //
@@ -1355,6 +1360,9 @@ public:
             WRAPPER_NO_CONTRACT;
         }
     };
+
+    using LoadLockHolder = PEFileListLockHolder;
+    using LoadLockHolderWithState = PEFileListLockHolderWithState;
 
     PEFileListLock& GetLoadLock()
     {

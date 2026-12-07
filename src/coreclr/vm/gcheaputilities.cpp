@@ -119,7 +119,7 @@ void FinalizeLoad(IGCHeap* gcHeap, IGCHandleManager* handleMgr, PTR_VOID pGcModu
     g_pGCHeap = gcHeap;
 
     {
-        std::lock_guard<DangerousNonHostedSpinLock> lockHolder(g_eventStashLock);
+        DangerousNonHostedSpinLockHolder lockHolder(g_eventStashLock);
 
         // Ultimately, g_eventStashLock ensures that no two threads call ControlEvents at any
         // point in time.
@@ -139,7 +139,7 @@ void FinalizeLoad(IGCHeap* gcHeap, IGCHandleManager* handleMgr, PTR_VOID pGcModu
 
 void StashKeywordAndLevel(bool isPublicProvider, GCEventKeyword keywords, GCEventLevel level)
 {
-    std::lock_guard<DangerousNonHostedSpinLock> lockHolder(g_eventStashLock);
+    DangerousNonHostedSpinLockHolder lockHolder(g_eventStashLock);
     if (!g_gcEventTracingInitialized)
     {
         if (isPublicProvider)

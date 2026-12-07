@@ -705,16 +705,16 @@ private:
     ClrCriticalSection m_CriticalSection;
 
     // Acquires the heap lock, unless the heap was created unlocked.
-    std::unique_lock<ClrCriticalSection> AcquireLock()
+    CRITSEC_HolderWithState AcquireLock()
     {
         WRAPPER_NO_CONTRACT;
 
         if (!m_CriticalSection.IsInitialized())
         {
-            return std::unique_lock<ClrCriticalSection>();
+            return CRITSEC_HolderWithState();
         }
 
-        return std::unique_lock<ClrCriticalSection>(m_CriticalSection);
+        return CRITSEC_HolderWithState(m_CriticalSection);
     }
 
 #ifndef DACCESS_COMPILE
@@ -836,7 +836,7 @@ private:
         void *pResult;
         TaggedMemAllocPtr tmap;
 
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         pResult = UnlockedAllocMem(dwSize
 #ifdef _DEBUG
                                  , szFile
@@ -867,7 +867,7 @@ private:
         void *pResult;
         TaggedMemAllocPtr tmap;
 
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
 
         pResult = UnlockedAllocMem_NoThrow(dwSize
 #ifdef _DEBUG
@@ -909,7 +909,7 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
 
 
         TaggedMemAllocPtr tmap;
@@ -948,7 +948,7 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
 
 
         TaggedMemAllocPtr tmap;
@@ -994,7 +994,7 @@ public:
                         )
     {
         WRAPPER_NO_CONTRACT;
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         UnlockedBackoutMem(pMem
                            , dwSize
 #ifdef _DEBUG
@@ -1012,21 +1012,21 @@ public:
     void ClearEvents()
     {
         WRAPPER_NO_CONTRACT;
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         UnlockedClearEvents();
     }
 
     void CompactEvents()
     {
         WRAPPER_NO_CONTRACT;
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         UnlockedCompactEvents();
     }
 
     void PrintEvents()
     {
         WRAPPER_NO_CONTRACT;
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         UnlockedPrintEvents();
     }
 #endif
@@ -1050,16 +1050,16 @@ private:
     ClrCriticalSection m_CriticalSection;
 
     // Acquires the heap lock, unless the heap was created unlocked.
-    std::unique_lock<ClrCriticalSection> AcquireLock()
+    CRITSEC_HolderWithState AcquireLock()
     {
         WRAPPER_NO_CONTRACT;
 
         if (!m_CriticalSection.IsInitialized())
         {
-            return std::unique_lock<ClrCriticalSection>();
+            return CRITSEC_HolderWithState();
         }
 
-        return std::unique_lock<ClrCriticalSection>(m_CriticalSection);
+        return CRITSEC_HolderWithState(m_CriticalSection);
     }
 
 #ifndef DACCESS_COMPILE
@@ -1098,7 +1098,7 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
 
 
         TaggedMemAllocPtr tmap;
@@ -1139,7 +1139,7 @@ public:
                         )
     {
         WRAPPER_NO_CONTRACT;
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         UnlockedBackoutStub(pMem
 #ifdef _DEBUG
                            , szFile
@@ -1156,21 +1156,21 @@ public:
     void ClearEvents()
     {
         WRAPPER_NO_CONTRACT;
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         UnlockedClearEvents();
     }
 
     void CompactEvents()
     {
         WRAPPER_NO_CONTRACT;
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         UnlockedCompactEvents();
     }
 
     void PrintEvents()
     {
         WRAPPER_NO_CONTRACT;
-        std::unique_lock<ClrCriticalSection> csh = AcquireLock();
+        CRITSEC_HolderWithState csh = AcquireLock();
         UnlockedPrintEvents();
     }
 #endif

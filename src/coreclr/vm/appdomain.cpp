@@ -1897,7 +1897,7 @@ BOOL FileLoadLock::CompleteLoadLevel(FileLoadLevel level, BOOL success)
         {
             {
                 GCX_COOP();
-                std::lock_guard<PEFileListLock> lock(*static_cast<PEFileListLock*>(m_pList));
+                PEFileListLockHolder lock(*static_cast<PEFileListLock*>(m_pList));
 
 #if _DEBUG
                 BOOL fDbgOnly_SuccessfulUnlink =
@@ -2075,7 +2075,7 @@ BOOL AppDomain::IsLoading(Assembly *pAssembly, FileLoadLevel level)
     {
         FileLoadLock *pLock = NULL;
         {
-            std::lock_guard<PEFileListLock> lock(GetLoadLock());
+            LoadLockHolder lock(GetLoadLock());
 
             pLock = (FileLoadLock *)m_FileLoadLock.FindFileLock(pAssembly->GetPEAssembly());
 
@@ -2112,7 +2112,7 @@ CHECK AppDomain::CheckLoading(Assembly *pAssembly, FileLoadLevel level)
     {
         FileLoadLock *pLock = NULL;
 
-        std::lock_guard<PEFileListLock> lock(GetLoadLock());
+        LoadLockHolder lock(GetLoadLock());
 
         pLock = (FileLoadLock *)m_FileLoadLock.FindFileLock(pAssembly->GetPEAssembly());
 
@@ -2198,7 +2198,7 @@ void AppDomain::LoadAssembly(Assembly *pAssembly,
         // Load some more if appropriate
         FileLoadLock* pLockEntry;
         {
-            std::lock_guard<PEFileListLock> lock(GetLoadLock());
+            LoadLockHolder lock(GetLoadLock());
 
             pLockEntry = (FileLoadLock *)m_FileLoadLock.FindFileLock(pAssembly->GetPEAssembly());
             if (pLockEntry == NULL)
@@ -2315,7 +2315,7 @@ Assembly *AppDomain::LoadAssemblyInternal(AssemblySpec* pIdentity,
 
     if (result == NULL)
     {
-        std::unique_lock<PEFileListLock> lock(GetLoadLock());
+        LoadLockHolderWithState lock(GetLoadLock());
 
         // Find the list lock entry
         FileLoadLock * fileLock = (FileLoadLock *)m_FileLoadLock.FindFileLock(pPEAssembly);
@@ -2843,7 +2843,7 @@ BOOL AppDomain::RemoveFileFromCache(PEAssembly * pPEAssembly)
     }
     CONTRACTL_END;
 
-    std::lock_guard<PEFileListLock> lock(GetLoadLock());
+    LoadLockHolder lock(GetLoadLock());
     FileLoadLock *fileLock = (FileLoadLock *)m_FileLoadLock.FindFileLock(pPEAssembly);
 
     if (fileLock == NULL)

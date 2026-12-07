@@ -895,7 +895,7 @@ void DebuggerJitInfo::LazyInitBounds()
             this, (fSuccess ? "true" : "false")));
 
         Debugger::DataLock debuggerDataLockHolderMutex(g_pDebugger);
-        std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+        Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
 
         if (!m_fAttemptInit)
         {
@@ -1647,7 +1647,7 @@ DebuggerJitInfo *DebuggerMethodInfo::CreateInitAndAddJitInfo(NativeCodeVersion n
     //
     {
         Debugger::DataLock debuggerDataLockHolderMutex(g_pDebugger);
-        std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+        Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
 
         // We need to ensure that another thread didn't go in and add this exact same DJI?
         {
@@ -1719,7 +1719,7 @@ void DebuggerMethodInfo::DeleteJitInfo(DebuggerJitInfo *dji)
     CONTRACTL_END;
 
     Debugger::DataLock debuggerDataLockHolderMutex(g_pDebugger);
-    std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+    Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
 
     LOG((LF_CORDB,LL_INFO10000,"DMI:DJI: dji:0x%p\n", dji));
 
@@ -1774,7 +1774,7 @@ void DebuggerMethodInfo::DeleteJitInfoList(void)
     CONTRACTL_END;
 
     Debugger::DataLock debuggerDataLockHolderMutex(g_pDebugger);
-    std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+    Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
 
     while(m_latestJitInfo != NULL)
     {

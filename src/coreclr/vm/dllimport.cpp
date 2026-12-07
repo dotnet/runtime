@@ -5485,7 +5485,7 @@ namespace
 
             // take the domain level lock
             ListLock* pILStubGenLock = AppDomain::GetCurrentDomain()->GetILStubGenLock();
-            std::unique_lock<ListLock> pILStubLock(*pILStubGenLock);
+            ListLockHolderWithState pILStubLock(*pILStubGenLock);
 
             {
                 ilStubCreatorHelper.GetStubMethodDesc();

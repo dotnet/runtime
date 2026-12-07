@@ -265,8 +265,14 @@ public:
         return m_RWLock < 0;
     }
 
+    using SimpleReadLockHolder = std::shared_lock<SimpleRWLock>;
+    using SimpleWriteLockHolder = std::lock_guard<SimpleRWLock>;
+    using SimpleWriteLockHolderWithState = std::unique_lock<SimpleRWLock>;
 };
 
+using SimpleReadLockHolder = SimpleRWLock::SimpleReadLockHolder;
+using SimpleWriteLockHolder = SimpleRWLock::SimpleWriteLockHolder;
+using SimpleWriteLockHolderWithState = SimpleRWLock::SimpleWriteLockHolderWithState;
 typedef DPTR(SimpleRWLock) PTR_SimpleRWLock;
 
 #endif

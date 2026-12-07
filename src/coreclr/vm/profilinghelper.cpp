@@ -155,7 +155,7 @@ void CurrentProfilerStatus::Set(ProfilerStatus newProfStatus)
         // profiler in one thread could request a detach, while the CLR in another
         // thread is transitioning the profiler from kProfStatusInitializing* to
         // kProfStatusActive
-        std::lock_guard<ClrCriticalSection> csh(ProfilingAPIUtility::GetStatusCrst());
+        CRITSEC_Holder csh(ProfilingAPIUtility::GetStatusCrst());
 
         // Based on what the old status is, verify the new status is a legal transition.
         switch(m_profStatus)
@@ -1182,7 +1182,7 @@ HRESULT ProfilingAPIUtility::LoadProfiler(
     {
         // Now we register the profiler, from this point on we need to worry about
         // synchronization
-        std::lock_guard<ClrCriticalSection> csh(s_csStatus);
+        CRITSEC_Holder csh(s_csStatus);
 
         // Check if this profiler is notification only and load as appropriate
         BOOL notificationOnly = FALSE;
@@ -1555,7 +1555,7 @@ void ProfilingAPIUtility::TerminateProfiling(ProfilerInfo *pProfilerInfo)
     {
         // We're modifying status and possibly unloading the profiler DLL below, so
         // serialize this code with any other loading / unloading / detaching code.
-        std::lock_guard<ClrCriticalSection> csh(s_csStatus);
+        CRITSEC_Holder csh(s_csStatus);
 
 
 #ifdef FEATURE_PROFAPI_ATTACH_DETACH

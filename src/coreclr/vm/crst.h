@@ -434,6 +434,8 @@ public:
         CrstHolderWithState& operator=(const CrstHolderWithState&) = delete;
     };
 
+    using UnsafeCrstInverseHolder = std::lock_guard<InverseLock<CrstBase>>;
+
     class CrstAndForbidSuspendForDebuggerHolder
     {
     private:

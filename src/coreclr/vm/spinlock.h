@@ -98,8 +98,10 @@ public:
         return (BOOL)m_value;
     }
 
+    using LockHolder = std::lock_guard<DangerousNonHostedSpinLock>;
 };
 
+using DangerousNonHostedSpinLockHolder = DangerousNonHostedSpinLock::LockHolder;
 
 class SpinLock;
 

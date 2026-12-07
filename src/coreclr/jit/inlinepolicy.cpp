@@ -3601,8 +3601,8 @@ void SizePolicy::DetermineProfitability(CORINFO_METHOD_INFO* methodInfo)
 // Statics to track emission of the replay banner
 // and provide file access to the inline xml
 
-bool          ReplayPolicy::s_WroteReplayBanner = false;
-FILE*         ReplayPolicy::s_ReplayFile        = nullptr;
+bool               ReplayPolicy::s_WroteReplayBanner = false;
+FILE*              ReplayPolicy::s_ReplayFile        = nullptr;
 ClrCriticalSection ReplayPolicy::s_XmlReaderLock(CrstLeafLock, CRST_DEFAULT);
 
 //------------------------------------------------------------------------/
@@ -4049,7 +4049,7 @@ void ReplayPolicy::DetermineProfitability(CORINFO_METHOD_INFO* methodInfo)
     // Grab the reader lock, since we'll be manipulating
     // the file pointer as we look for the relevant inline xml.
     {
-        std::lock_guard<ClrCriticalSection> readerLock(s_XmlReaderLock);
+        CritSecHolder readerLock(s_XmlReaderLock);
 
         // First, locate the entries for the root method.
         bool foundMethod = FindMethod();

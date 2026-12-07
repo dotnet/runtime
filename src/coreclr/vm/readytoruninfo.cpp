@@ -881,7 +881,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
                 const GUID *componentMvids = (const GUID *)m_pComposite->GetLayout()->GetDirectoryData(pComponentAssemblyMvids);
                 // Take load lock so that DeclareDependencyOnMvid can be called
 
-                std::unique_lock<PEFileListLock> lock(AppDomain::GetCurrentDomain()->GetLoadLock(), std::defer_lock);
+                AppDomain::LoadLockHolderWithState lock(AppDomain::GetCurrentDomain()->GetLoadLock(), std::defer_lock);
                 if (pNativeImage == NULL) // LoadLock is already held for composite images
                     lock.lock();
                 AppDomain::GetCurrentDomain()->AssertLoadLockHeld();

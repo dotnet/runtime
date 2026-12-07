@@ -4536,7 +4536,7 @@ void CordbProcess::DispatchRCEvent()
                     {
                         // Release lock around the dispatch of the event
                         InverseLock<RSLock> inverseMutex(GetProcessLock());
-                        std::lock_guard<InverseLock<RSLock>> inverseLockHolder(inverseMutex);
+                        RSInverseLockHolder inverseLockHolder(inverseMutex);
 
                         EX_TRY
                         {
@@ -9582,7 +9582,7 @@ void CordbRCEventThread::FlushQueuedEvents(CordbProcess* process)
     // Release lock before we call out to shim to Queue fake events.
     {
         InverseLock<RSLock> inverseMutex(process->GetProcessLock());
-        std::lock_guard<InverseLock<RSLock>> inverseLockHolder(inverseMutex);
+        RSInverseLockHolder inverseLockHolder(inverseMutex);
         {
             PUBLIC_CALLBACK_IN_THIS_SCOPE0_NO_LOCK(pProcess);
 

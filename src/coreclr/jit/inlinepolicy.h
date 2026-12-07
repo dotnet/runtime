@@ -615,12 +615,12 @@ private:
     bool FindInline(CORINFO_METHOD_HANDLE callee);
     bool FindInline(unsigned token, unsigned hash, unsigned offset);
 
-    static bool          s_WroteReplayBanner;
-    static FILE*         s_ReplayFile;
+    static bool               s_WroteReplayBanner;
+    static FILE*              s_ReplayFile;
     static ClrCriticalSection s_XmlReaderLock;
-    InlineContext*       m_InlineContext;
-    IL_OFFSET            m_Offset;
-    bool                 m_WasForceInline;
+    InlineContext*            m_InlineContext;
+    IL_OFFSET                 m_Offset;
+    bool                      m_WasForceInline;
 };
 
 #endif // defined(DEBUG)

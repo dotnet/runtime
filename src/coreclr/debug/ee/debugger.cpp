@@ -2971,7 +2971,7 @@ DebuggerMethodInfo *Debugger::GetOrCreateMethodInfo(Module *pModule, mdMethodDef
     ALLOW_DATATARGET_MISSING_MEMORY(
         // In case we don't have already, take it now.
         Debugger::DataLock debuggerDataLockHolderMutex(this);
-        std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+        Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
     );
 
     if (m_pMethodInfos != NULL)
@@ -5343,7 +5343,7 @@ DebuggerModule* Debugger::LookupOrCreateModule(Module* pModule)
     // in that appdomain). Many of our callers already have this lock, many don't.
     // We can take the lock anyways because it's reentrant.
     Debugger::DataLock chMutex(g_pDebugger);
-    std::lock_guard<Debugger::DataLock> ch(chMutex); // need to traverse module list
+    Debugger::DebuggerDataLockHolder ch(chMutex); // need to traverse module list
 
     DebuggerModule* dmod = NULL;
 
@@ -5391,7 +5391,7 @@ DebuggerModule* Debugger::AddDebuggerModule(Assembly * pAssembly)
 
     LOG((LF_CORDB, LL_INFO1000, "D::ADM asm=0x%p\n", pAssembly));
     Debugger::DataLock chInfoMutex(this);
-    std::lock_guard<Debugger::DataLock> chInfo(chInfoMutex);
+    Debugger::DebuggerDataLockHolder chInfo(chInfoMutex);
 
     Module *     pRuntimeModule = pAssembly->GetModule();
 
@@ -5906,7 +5906,7 @@ void Debugger::SetModuleDefaultJMCStatus(Module * pRuntimeModule, bool fStatus)
     if (pTable != NULL)
     {
         Debugger::DataLock debuggerDataLockHolderMutex(g_pDebugger);
-        std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+        Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
         for (DebuggerMethodInfoTable::Iterator iterator = pTable->Begin(), end = pTable->End();
              iterator != end; iterator++)
         {
@@ -9718,7 +9718,7 @@ void Debugger::UnloadModule(Module* pRuntimeModule)
         // want to change the JMC behavior of the module in other domains.
         LOG((LF_CORDB, LL_EVERYTHING, "Setting all JMC methods to false:\n"));
         Debugger::DataLock debuggerDataLockHolderMutex(this);
-        std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+        Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
         DebuggerMethodInfoTable * pTable = GetMethodInfoTable();
         if (pTable != NULL)
         {
@@ -9738,7 +9738,7 @@ void Debugger::UnloadModule(Module* pRuntimeModule)
         if (m_pModules != NULL)
         {
             Debugger::DataLock chInfoMutex(this);
-            std::lock_guard<Debugger::DataLock> chInfo(chInfoMutex);
+            Debugger::DebuggerDataLockHolder chInfo(chInfoMutex);
             m_pModules->RemoveModule(pRuntimeModule);
         }
 
@@ -9813,7 +9813,7 @@ void Debugger::RemoveModuleReferences( Module* pModule )
         if (SUCCEEDED(hr))
         {
             Debugger::DataLock debuggerDataLockHolderMutex(this);
-            std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+            Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
 
             m_pMethodInfos->ClearMethodsOfModule(pModule);
 
@@ -10978,7 +10978,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             if (pMethodInfoTable != NULL)
             {
                 Debugger::DataLock debuggerDataLockHolderMutex(this);
-                std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+                Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
 
                 for (DebuggerMethodInfoTable::Iterator iterator = pMethodInfoTable->Begin(), end = pMethodInfoTable->End();
                      iterator != end; iterator++)
@@ -10998,7 +10998,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
 
             // Removes all DebuggerModules
             Debugger::DataLock chMutex(this);
-            std::lock_guard<Debugger::DataLock> ch(chMutex);
+            Debugger::DebuggerDataLockHolder ch(chMutex);
             m_pModules->Clear();
 
         }
@@ -11254,7 +11254,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             else
             {
                 Debugger::DataLock debuggerDataLockHolderMutex(this);
-                std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+                Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
                 // This may be called on an unjitted method, so we may
                 // have to create the MethodInfo.
                 DebuggerMethodInfo * pMethodInfo = GetOrCreateMethodInfo(pModule, token);
@@ -12999,7 +12999,7 @@ HRESULT Debugger::AddFunction(MethodDesc* pMD, SIZE_T encVersion)
     CONTRACTL_END;
 
     Debugger::DataLock debuggerDataLockHolderMutex(this);
-    std::lock_guard<Debugger::DataLock> debuggerDataLockHolder(debuggerDataLockHolderMutex);
+    Debugger::DebuggerDataLockHolder debuggerDataLockHolder(debuggerDataLockHolderMutex);
 
     LOG((LF_CORDB, LL_INFO10000, "D::AF: adding "
          "%s::%s to version %zu\n", pMD->m_pszDebugClassName, pMD->m_pszDebugMethodName, encVersion));

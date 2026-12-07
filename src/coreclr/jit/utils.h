@@ -1017,6 +1017,8 @@ public:
     static double UInt64BitsToDouble(uint64_t value);
 };
 
+using CritSecHolder = std::lock_guard<ClrCriticalSection>;
+
 namespace MagicDivide
 {
 uint32_t GetUnsigned32Magic(

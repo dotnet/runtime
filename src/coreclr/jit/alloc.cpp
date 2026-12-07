@@ -75,7 +75,7 @@ void JitMemStatsInfo::finishMemStats(ArenaAllocator* arena)
 {
     arena->finishMemStats();
 
-    std::lock_guard<ClrCriticalSection> statsLock(s_statsLock);
+    CritSecHolder statsLock(s_statsLock);
     JitMemStats&  stats = arena->getStats();
     s_aggStats.Add(stats);
     if (stats.allocSz > s_maxStats.allocSz)

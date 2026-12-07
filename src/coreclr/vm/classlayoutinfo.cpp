@@ -855,7 +855,7 @@ void EEClassNativeLayoutInfo::InitializeNativeLayoutFieldMetadataThrowing(Method
     if (pClass->GetNativeLayoutInfo() == nullptr)
     {
         GCX_PREEMP();
-        std::unique_lock<ListLock> nativeTypeLoadLock(*AppDomain::GetCurrentDomain()->GetNativeTypeLoadLock());
+        ListLockHolderWithState nativeTypeLoadLock(*AppDomain::GetCurrentDomain()->GetNativeTypeLoadLock());
         ListLockEntryHolder entry(ListLockEntry::Find(nativeTypeLoadLock.mutex(), pMT->GetClass()));
         nativeTypeLoadLock.unlock();
 

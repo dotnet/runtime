@@ -31,7 +31,7 @@ class ListLockEntryBase
     friend class ListLockBase<ELEMENT>;
     typedef ListLockEntryBase<ELEMENT> Entry_t;
     typedef ListLockBase<ELEMENT> List_t;
-
+    typedef typename List_t::LockHolder ListLockHolder;
 
 public:
 #ifdef _DEBUG
@@ -174,7 +174,7 @@ public:
         }
         CONTRACTL_END;
 
-        std::lock_guard<List_t> lock(*m_pList);
+        ListLockHolder lock(*m_pList);
 
         if (InterlockedDecrement((LONG*)&m_dwRefCount) == 0)
         {
@@ -250,6 +250,9 @@ class ListLockBase
     Entry_t *           m_pHead;
 
  public:
+
+    using LockHolder = std::lock_guard<List_t>;
+    using LockHolderWithState = std::unique_lock<List_t>;
 
     BOOL IsInitialized()
     {
@@ -435,6 +438,9 @@ public:
 
 typedef class ListLockBase<void*> ListLock;
 typedef class ListLockEntryBase<void*> ListLockEntry;
+
+using ListLockHolder = ListLock::LockHolder;
+using ListLockHolderWithState = ListLock::LockHolderWithState;
 
 struct ListLockEntryHolderTraits final
 {

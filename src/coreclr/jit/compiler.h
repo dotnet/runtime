@@ -12418,9 +12418,9 @@ public:
     void AddLoopHoistStats();
 
     static ClrCriticalSection s_loopHoistStatsLock; // This lock protects the data structures below.
-    static unsigned      s_loopsConsidered;
-    static unsigned      s_loopsWithHoistedExpressions;
-    static unsigned      s_totalHoistedExpressions;
+    static unsigned           s_loopsConsidered;
+    static unsigned           s_loopsWithHoistedExpressions;
+    static unsigned           s_totalHoistedExpressions;
 
     static void PrintAggregateLoopHoistStats(FILE* f);
 #endif // LOOP_HOIST_STATS
