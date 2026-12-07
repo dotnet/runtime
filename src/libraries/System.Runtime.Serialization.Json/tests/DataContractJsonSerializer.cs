@@ -11,6 +11,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
@@ -3082,6 +3084,56 @@ public static partial class DataContractJsonSerializerTests
         Assert.Throws<InvalidOperationException>(() => {
             (new DataContractSerializer(typeof(TypeWithKnownTypesOfCollectionsWithConflictingXmlName))).WriteObject(new MemoryStream(), new TypeWithKnownTypesOfCollectionsWithConflictingXmlName());
         });
+    }
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
+    // loaded in the default ALC, which causes problems for this test.
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+    public static void DCJS_TypesInCollectibleALC()
+    {
+        SerializeInCollectibleALCAndUnload(out WeakReference weakRef);
+
+        for (int i = 0; weakRef.IsAlive && i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.False(weakRef.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SerializeInCollectibleALCAndUnload(out WeakReference weakRef)
+    {
+        string fullPath = typeof(SimpleType).Assembly.Location;
+        var alc = new TestAssemblyLoadContext("DataContractJsonSerializerTests", true, fullPath);
+        weakRef = new WeakReference(alc);
+
+        Assembly asm = alc.LoadFromAssemblyPath(fullPath);
+        Type simpleType = asm.GetType(typeof(SimpleType).FullName);
+        Type structType = asm.GetType(typeof(DCStruct).FullName);
+        Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(simpleType.Assembly));
+
+        object simple = Activator.CreateInstance(simpleType);
+        Array array = Array.CreateInstance(simpleType, 2);
+        array.SetValue(Activator.CreateInstance(simpleType), 0);
+        array.SetValue(Activator.CreateInstance(simpleType), 1);
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(simpleType));
+        list.Add(Activator.CreateInstance(simpleType));
+        Type nullableStructType = typeof(Nullable<>).MakeGenericType(structType);
+
+        foreach ((Type type, object value) in new (Type, object)[] { (simpleType, simple), (array.GetType(), array), (list.GetType(), list), (structType, Activator.CreateInstance(structType)), (nullableStructType, null) })
+        {
+            var dcjs = new DataContractJsonSerializer(type);
+            using var ms = new MemoryStream();
+            dcjs.WriteObject(ms, value);
+            ms.Position = 0;
+            object roundTripped = dcjs.ReadObject(ms);
+            Assert.Equal(value == null, roundTripped == null);
+        }
+
+        alc.Unload();
     }
 
     private static T SerializeAndDeserialize<T>(T value, string baseline, DataContractJsonSerializerSettings settings = null, Func<DataContractJsonSerializer> serializerFactory = null, bool skipStringCompare = false)
