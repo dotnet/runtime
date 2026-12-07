@@ -14,6 +14,7 @@ import type { AppSettings } from "./types";
 import { storeAppSettingsBytes } from "../appsettings";
 
 let throttlingPCS: PromiseCompletionSource<void> | undefined;
+let downloadsDrainedPCS: PromiseCompletionSource<void> | undefined;
 let currentParallelDownloads = 0;
 let downloadedAssetsCount = 0;
 let totalAssetsToDownload = 0;
@@ -544,6 +545,19 @@ function finishThrottling(asset: AssetEntryInternal) {
         throttlingPCS = undefined;
         oldThrottlingPCS.resolve();
     }
+    if (currentParallelDownloads === 0 && downloadsDrainedPCS) {
+        const oldDrainedPCS = downloadsDrainedPCS;
+        downloadsDrainedPCS = undefined;
+        oldDrainedPCS.resolve();
+    }
+}
+
+// Resolves once every download started so far has had its response body consumed: buffered, or compiled for
+// WebCIL. Unlike the assembly promises, it doesn't wait for instantiation, which needs the runtime's memory.
+export function whenDownloadsDrained(): Promise<void> {
+    if (currentParallelDownloads === 0) return Promise.resolve();
+    downloadsDrainedPCS ??= createPromiseCompletionSource<void>();
+    return downloadsDrainedPCS.promise;
 }
 
 async function loadResourceFetch(asset: AssetEntryInternal): Promise<Response> {

@@ -8,7 +8,7 @@ import { exit, runtimeState } from "./exit";
 import { createPromiseCompletionSource } from "./promise-completion-source";
 import { getIcuResourceName } from "./icu";
 import { loaderConfig, validateLoaderConfig } from "./config";
-import { fetchAssembly, fetchIcu, fetchNativeSymbols, fetchPdb, fetchSatelliteAssemblies, fetchVfs, fetchMainWasm, loadDotnetModule, loadJSModule, nativeModulePromiseController, verifyAllAssetsDownloaded, callLibraryInitializerOnRuntimeReady, callLibraryInitializerOnRuntimeConfigLoaded, prefetchAllResources, prefetchJSModuleLinks, resolveAllDownloadsQueued } from "./assets";
+import { fetchAssembly, fetchIcu, fetchNativeSymbols, fetchPdb, fetchSatelliteAssemblies, fetchVfs, fetchMainWasm, loadDotnetModule, loadJSModule, nativeModulePromiseController, verifyAllAssetsDownloaded, callLibraryInitializerOnRuntimeReady, callLibraryInitializerOnRuntimeConfigLoaded, prefetchAllResources, prefetchJSModuleLinks, resolveAllDownloadsQueued, whenDownloadsDrained } from "./assets";
 import { initPolyfillsLoader } from "./polyfills";
 import { validateEngineFeatures } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
@@ -143,11 +143,12 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         const corePDBsPromise = forEachResource(resources.corePdb, fetchPdb, () => isDebuggingSupported);
         const pdbsPromise = forEachResource(resources.pdb, fetchPdb, () => isDebuggingSupported);
 
-        // The late ReadyToRun images download after the eager assets so they don't delay them.
+        // The late ReadyToRun images download once the eager responses have been received, so they don't share
+        // bandwidth with them. Every eager download has been started above, so the throttle can't drain early.
         if (!downloadOnly) {
-            const eagerAssetsSettled = Promise.allSettled([wasmNativePromise, coreAssembliesPromise, icuDataPromise, assembliesPromise, vfsPromise, appsettingsPromise]);
-            queueAuxiliaryR2R(eagerAssetsSettled);
-            deferredR2R.queueDeferredR2R(eagerAssetsSettled);
+            const eagerDownloadsReceived = whenDownloadsDrained();
+            queueAuxiliaryR2R(eagerDownloadsReceived);
+            deferredR2R.queueDeferredR2R(eagerDownloadsReceived);
         }
 
         // Signal that all first-attempt asset fetches queued above via forEachResource/fetch* have been queued.
