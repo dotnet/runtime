@@ -4368,11 +4368,9 @@ namespace System.Runtime.Intrinsics
         }
 
         // Enumerates element indices with all bits set in ascending order; each lane must be Zero or AllBitsSet.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static MatchEnumerator<T> EnumerateMatches<T>(this Vector128<T> vector) => new MatchEnumerator<T>(vector);
 
         // Enumerates element indices with all bits set in descending order; each lane must be Zero or AllBitsSet.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static ReverseMatchEnumerator<T> EnumerateMatchesReverse<T>(this Vector128<T> vector) => new ReverseMatchEnumerator<T>(vector);
 
         internal unsafe struct MatchEnumerator<T>
@@ -4390,13 +4388,8 @@ namespace System.Runtime.Intrinsics
                     : vector.AsByte().ExtractMostSignificantBits();
             }
 
-            public readonly int Current
-            {
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                get => _current;
-            }
+            public readonly int Current => _current;
 
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public readonly MatchEnumerator<T> GetEnumerator() => this;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -4455,13 +4448,8 @@ namespace System.Runtime.Intrinsics
                     : vector.AsByte().ExtractMostSignificantBits();
             }
 
-            public readonly int Current
-            {
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                get => _current;
-            }
+            public readonly int Current => _current;
 
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public readonly ReverseMatchEnumerator<T> GetEnumerator() => this;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
