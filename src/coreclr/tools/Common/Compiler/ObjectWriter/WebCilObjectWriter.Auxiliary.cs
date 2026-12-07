@@ -142,20 +142,16 @@ namespace ILCompiler.ObjectWriter
             int functionImports = _wasmSymbolManager.GetImportCount(WasmIndexSpace.Function);
             int functionCount = _wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Function);
             int primaryFunctionCount = _firstAuxiliaryFunctionIndex - functionImports;
-            int functionSectionIndex = _sections.GetSectionIndex(WasmObjectNodeSection.FunctionSection.Name);
-            Stream functionSection = _sections[functionSectionIndex].ContentReadStream;
-            functionSection.Position = 0;
-            for (int i = 0; i < primaryFunctionCount; i++)
-                DwarfHelper.ReadULEB128(functionSection, out _);
-            int functionBoundary = checked((int)functionSection.Position);
-            byte[] functionEntries = new byte[checked((int)functionSection.Length)];
-            functionSection.Position = 0;
-            functionSection.ReadExactly(functionEntries);
+            WasmFunctionSection functionSection = GetOrCreateSection<WasmFunctionSection>(
+                WasmObjectNodeSection.FunctionSection, out _);
+            (Stream primaryFunctionSectionData, Stream auxiliaryFunctionSectionData) = PartitionFunctionSection(primaryFunctionCount, functionSection);
 
             // Resolve the code section once: function index relocations resolve to the index in the owning module,
             // which is correct for both modules as long as no direct call crosses modules.
-            int codeSectionIndex = _sections.GetSectionIndex(ObjectNodeSection.WasmCodeSection.Name);
-            Stream originalCode = _sections[codeSectionIndex].ContentReadStream;
+            WasmExternallyCountedSection codeSection = GetOrCreateSection<WasmExternallyCountedSection>(
+                ObjectNodeSection.WasmCodeSection, out _);
+            int codeSectionIndex = codeSection.SectionIndex;
+            Stream originalCode = codeSection.ContentReadStream;
             List<SymbolicRelocation> codeRelocations = _resolvableRelocations.TryGetValue(codeSectionIndex, out List<SymbolicRelocation>? relocations)
                 ? relocations
                 : new List<SymbolicRelocation>();
@@ -169,48 +165,45 @@ namespace ILCompiler.ObjectWriter
             List<CodeBlob> codeBlobs = ParseCodeBlobs(resolvedCode);
             if (codeBlobs.Count != functionCount)
                 throw new InvalidDataException("The WebAssembly code section does not match the function index space.");
-            int codeBoundary = GetEntryStart(codeBlobs[primaryFunctionCount]);
+            codeSection.ContentReadStream = resolvedCode;
+            (Stream primaryCodeStream, Stream auxiliaryCodeStream) = PartitionCodeSection(
+                codeSection,
+                primaryFunctionCount,
+                out uint auxiliaryCodeSectionOffset);
 
             int metadataRva = checked((int)ResolveSymbolRVA(webcilSections,
                 _definedSymbols[GetMangledName(_nodeFactory.AuxiliaryModuleMetadata)]));
 
             // Create WASM section structures for the primary Function and Code sections
-            MemoryStream primaryFunctionSectionData = new(functionEntries, 0, functionBoundary, writable: false);
-            MemoryStream primaryCodeSectionData = new(resolvedCode.GetBuffer(), 0, codeBoundary, writable: false);
             WasmExternallyCountedSection primaryFunctionSection = new(
                 WasmSectionType.Function,
                 primaryFunctionSectionData,
-                _sections[functionSectionIndex].SectionName,
-                functionSectionIndex);
+                functionSection.SectionName,
+                functionSection.SectionIndex);
             primaryFunctionSection.SetEntryCount(primaryFunctionCount);
             WasmExternallyCountedSection primaryCodeSection = new(
                 WasmSectionType.Code,
-                primaryCodeSectionData,
-                _sections[codeSectionIndex].SectionName,
-                codeSectionIndex);
+                primaryCodeStream,
+                codeSection.SectionName,
+                codeSection.SectionIndex);
             primaryCodeSection.SetEntryCount(primaryFunctionCount);
 
             // Copy existing Function section entries, and add the signature for ActivateModule () -> ()
             int activationSignature = RegisterSignature(RtlRestoreContextTagSignature);
-            MemoryStream auxiliaryTypes = new();
-            auxiliaryTypes.Write(functionEntries.AsSpan(functionBoundary));
-            WriteUnsigned(auxiliaryTypes, activationSignature);
+            WriteUnsigned(auxiliaryFunctionSectionData, activationSignature);
 
             // Copy existing method bodies and append the ActivateModule() method body
-            MemoryStream auxiliaryCode = new();
-            int auxiliaryCodeLength = checked((int)(resolvedCode.Length - codeBoundary));
-            auxiliaryCode.Write(resolvedCode.GetBuffer().AsSpan(codeBoundary, auxiliaryCodeLength));
             // Write the ActivateModule method into the auxiliary code section
             int activationStatusRva = metadataRva
                 + AuxiliaryModuleMetadataNode.GetActivationStatusOffset(0);
-            WriteFunctionBody(auxiliaryCode, CreateActivateModuleBody(activationStatusRva));
+            WriteFunctionBody(auxiliaryCodeStream, CreateActivateModuleBody(activationStatusRva));
 
             // Create the sections
-            WasmExternallyCountedSection auxiliaryFunctionSection = new(WasmSectionType.Function, auxiliaryTypes,
-                _sections[functionSectionIndex].SectionName, functionSectionIndex);
+            WasmExternallyCountedSection auxiliaryFunctionSection = new(WasmSectionType.Function, auxiliaryFunctionSectionData,
+                functionSection.SectionName, functionSection.SectionIndex);
             auxiliaryFunctionSection.SetEntryCount(functionCount - primaryFunctionCount + 1 /* ActivateModule() */);
-            WasmExternallyCountedSection auxiliaryCodeSection = new(WasmSectionType.Code, auxiliaryCode,
-                _sections[codeSectionIndex].SectionName, codeSectionIndex);
+            WasmExternallyCountedSection auxiliaryCodeSection = new(WasmSectionType.Code, auxiliaryCodeStream,
+                codeSection.SectionName, codeSection.SectionIndex);
             auxiliaryCodeSection.SetEntryCount(functionCount - primaryFunctionCount + 1 /* ActivateModule() */);
 
             // Both modules use the same function imports, and ActivateModule is the last definition.
@@ -232,11 +225,48 @@ namespace ILCompiler.ObjectWriter
                 AuxiliaryCode = auxiliaryCodeSection,
                 AuxiliaryExportSection = auxiliaryExportSection,
                 AuxiliaryNameSection = auxiliaryNameSection,
-                CodeBoundary = (ulong)codeBoundary,
+                CodeBoundary = (ulong)auxiliaryCodeSectionOffset,
             };
+        }
 
-            static int GetEntryStart(CodeBlob blob) =>
-                checked((int)(blob.Start - DwarfHelper.SizeOfULEB128((ulong)blob.Size)));
+        private static (Stream PrimaryFunctionSection, Stream AuxiliaryFunctionSection) PartitionFunctionSection
+            (int primaryFunctionCount, WasmFunctionSection functionSection)
+        {
+            var functionSectionStream = functionSection.ContentReadStream;
+            functionSectionStream.Position = 0;
+            // Parse the Function section to find the boundary between primary and auxiliary functions
+            for (int i = 0; i < primaryFunctionCount; i++)
+                DwarfHelper.ReadULEB128(functionSectionStream, out _);
+            int functionBoundary = (int)functionSectionStream.Position;
+
+            // Create WASM section structures for the primary Function and Code sections
+            MemoryStream primaryFunctionSectionData = new(new byte[functionBoundary]);
+            CopyStream(functionSectionStream, primaryFunctionSectionData, sourceOffset: 0, functionBoundary);
+            // The auxiliary function section must be resizable to add the ActivateModule() signature later.
+            MemoryStream auxiliaryFunctionSectionData = new((int)(functionSectionStream.Length - functionBoundary));
+            CopyStream(functionSectionStream, auxiliaryFunctionSectionData, sourceOffset: functionBoundary, auxiliaryFunctionSectionData.Capacity);
+            return (primaryFunctionSectionData, auxiliaryFunctionSectionData);
+        }
+
+        private (Stream PrimaryCodeSection, Stream AuxiliaryCodeSection) PartitionCodeSection(
+                WasmExternallyCountedSection codeSection,
+                int primaryFunctionCount,
+                out uint auxiliaryCodeSectionOffset)
+        {
+            Stream resolvedCode = codeSection.ContentReadStream;
+            resolvedCode.Position = 0;
+
+            // Parse the code blobs to find the first
+            List<CodeBlob> codeBlobs = ParseCodeBlobs(resolvedCode);
+            auxiliaryCodeSectionOffset = codeBlobs[primaryFunctionCount].EntryStart;
+
+            MemoryStream primaryCodeSectionData = new(new byte[auxiliaryCodeSectionOffset]);
+            CopyStream(resolvedCode, primaryCodeSectionData, sourceOffset: 0, auxiliaryCodeSectionOffset);
+            // The auxiliary stream needs to be resizable to add the ActivateModule() method body later.
+            MemoryStream auxiliaryCodeSectionData = new(capacity: (int)(resolvedCode.Length - auxiliaryCodeSectionOffset));
+            CopyStream(resolvedCode, auxiliaryCodeSectionData, sourceOffset: auxiliaryCodeSectionOffset, resolvedCode.Length - auxiliaryCodeSectionOffset);
+
+            return (primaryCodeSectionData, auxiliaryCodeSectionData);
         }
 
         // Returns the byte offset in the auxiliary file of the first Code section entry's size prefix,

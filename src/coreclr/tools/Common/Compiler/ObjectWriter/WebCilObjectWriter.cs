@@ -387,7 +387,7 @@ namespace ILCompiler.ObjectWriter
                         $"Unexpected relocation type {relocation.Type} in the Wasm async resume info fixup section.");
                 }
 
-                CopyBytes(sourceStream, destinationStream, sourcePosition, relocation.Offset - sourcePosition);
+                CopyStream(sourceStream, destinationStream, sourcePosition, relocation.Offset - sourcePosition);
 
                 SymbolDefinition definedSymbol = _definedSymbols[relocation.SymbolName];
                 if (_sections[definedSymbol.SectionIndex] is not WebcilSection targetSection)
@@ -420,26 +420,13 @@ namespace ILCompiler.ObjectWriter
                 previousFixupEndRva = checked(fixupRva + (count - 1) * stride + sizeof(uint));
             }
 
-            CopyBytes(sourceStream, destinationStream, sourcePosition, sourceStream.Length - sourcePosition);
+            CopyStream(sourceStream, destinationStream, sourcePosition, sourceStream.Length - sourcePosition);
             while (destinationStream.Length < sourceStream.Length)
             {
                 destinationStream.WriteByte(0);
             }
 
             destinationStream.Position = sourceStream.Length;
-
-            static void CopyBytes(Stream source, Stream destination, long sourceOffset, long count)
-            {
-                source.Position = sourceOffset;
-                Span<byte> buffer = stackalloc byte[256];
-                while (count > 0)
-                {
-                    int bytesToRead = (int)Math.Min(count, buffer.Length);
-                    source.ReadExactly(buffer.Slice(0, bytesToRead));
-                    destination.Write(buffer.Slice(0, bytesToRead));
-                    count -= bytesToRead;
-                }
-            }
 
             static uint ReadULEB128(Stream stream)
             {
@@ -462,6 +449,20 @@ namespace ILCompiler.ObjectWriter
                 return value;
             }
 
+        }
+
+        private static void CopyStream(Stream source, Stream destination, long sourceOffset, long count)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(count);
+            source.Position = sourceOffset;
+            Span<byte> buffer = stackalloc byte[256];
+            while (count > 0)
+            {
+                int bytesToCopy = (int)Math.Min(count, buffer.Length);
+                source.ReadExactly(buffer.Slice(0, bytesToCopy));
+                destination.Write(buffer.Slice(0, bytesToCopy));
+                count -= bytesToCopy;
+            }
         }
 
         private protected override void EmitObjectFile(Stream outputFileStream)
@@ -737,7 +738,22 @@ namespace ILCompiler.ObjectWriter
             src.GetBuffer().AsSpan((int)srcPos, (int)count).CopyTo(dest.GetBuffer().AsSpan((int)destPos, (int)count));
         }
 
-        private readonly record struct CodeBlob(long Size, long Start, long End);
+        /// <summary>
+        /// An entry within the Wasm Code section.
+        /// </summary>
+        /// <param name="CodeStart">The starting offset of the code within section stream.</param>
+        /// <param name="Size">The size of the code blob.</param>
+        private readonly record struct CodeBlob(uint CodeStart, uint Size)
+        {
+            /// <summary>
+            /// The ending offset of the code blob within the section stream.
+            /// </summary>
+            public uint End => CodeStart + Size;
+            /// <summary>
+            /// The offset of the size prefix within the section stream.
+            /// </summary>
+            public uint EntryStart => CodeStart - DwarfHelper.SizeOfULEB128((ulong)Size);
+        }
 
         private List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
         {
@@ -748,7 +764,7 @@ namespace ILCompiler.ObjectWriter
                 if (decoded is null) break; // end of stream
 
                 Debug.Assert(sectionStream.Position + (long)decoded <= sectionStream.Length);
-                blobs.Add(new CodeBlob((long)decoded, sectionStream.Position, sectionStream.Position + (long)decoded));
+                blobs.Add(new CodeBlob((uint)sectionStream.Position, (uint)decoded));
                 sectionStream.Position += (long)decoded;
             }
 
@@ -769,14 +785,14 @@ namespace ILCompiler.ObjectWriter
                 throw new InvalidDataException();
             }
 
-            long maxBlobSize = blobs.Max(blob => blob.End - blob.Start);
+            long maxBlobSize = blobs.Max(blob => blob.End - blob.CodeStart);
             MemoryStream tempStream = new MemoryStream((int)maxBlobSize);
             byte[] relocScratchBuffer = new byte[Relocation.MaxSize];
             int[] blobShrink = new int[blobs.Count];
             // Post-shrink content offset of each blob's entry (size prefix), used to correct perfmap offsets.
             long[] postEntryStart = new long[blobs.Count];
 
-            blobs.Sort((a, b) => a.Start.CompareTo(b.Start));
+            blobs.Sort((a, b) => a.CodeStart.CompareTo(b.CodeStart));
             relocs.Sort((a, b) => a.Offset.CompareTo(b.Offset));
 
             long writeCursor = 0;
@@ -790,20 +806,20 @@ namespace ILCompiler.ObjectWriter
                 CodeBlob blob = blobs[b];
                 // writeCursor is the post-shrink offset where this entry's (new) size prefix will be written.
                 postEntryStart[b] = writeCursor;
-                Debug.Assert(writeCursor <= blobs[b].Start, $"Write cursor {writeCursor} is beyond the start of blob {blobs[b].Start}");
+                Debug.Assert(writeCursor <= blobs[b].CodeStart, $"Write cursor {writeCursor} is beyond the start of blob {blobs[b].CodeStart}");
 
-                bool hasRelocs = relocCursor < relocs.Count && relocs[relocCursor].Offset >= blob.Start && relocs[relocCursor].Offset < blob.End;
+                bool hasRelocs = relocCursor < relocs.Count && relocs[relocCursor].Offset >= blob.CodeStart && relocs[relocCursor].Offset < blob.End;
                 if (hasRelocs)
                 {
                     tempStream.Position = 0;
                     tempStream.SetLength(blob.Size);
-                    sectionStream.Position = blob.Start; // sectionStream.Position is now our read cursor
+                    sectionStream.Position = blob.CodeStart; // sectionStream.Position is now our read cursor
                     SymbolicRelocation firstReloc = relocs[relocCursor];
 
                     if (firstReloc.Offset > 0)
                     {
                         // Copy the initial data in the blob before the first relocation
-                        int initialSize = (int)firstReloc.Offset - (int)blob.Start;
+                        int initialSize = (int)firstReloc.Offset - (int)blob.CodeStart;
                         CopyOnly(sectionStream, sectionStream.Position, tempStream, tempStream.Position, initialSize);
                         sectionStream.Position += initialSize;
                         tempStream.Position += initialSize;
@@ -857,7 +873,7 @@ namespace ILCompiler.ObjectWriter
                     sectionStream.Write(countBuffer, 0, (int)DwarfHelper.SizeOfULEB128((ulong)blob.Size));
                     writeCursor = sectionStream.Position;
 
-                    CopyOnly(src: sectionStream, srcPos: blob.Start, dest: sectionStream, destPos: writeCursor, count: blob.Size);
+                    CopyOnly(src: sectionStream, srcPos: blob.CodeStart, dest: sectionStream, destPos: writeCursor, count: blob.Size);
                     writeCursor += blob.Size;
                 }
             }
