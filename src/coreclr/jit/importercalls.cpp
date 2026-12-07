@@ -10158,9 +10158,10 @@ void Compiler::impDevirtualizeCall(GenTreeCall*            call,
 
         info.compCompHnd->getMethodSig(derivedMethod, &derivedSig);
 
-        // Array interface devirt can return a nonvirtual generic method of the non-generic SZArrayHelper class.
+        // Array interface devirt can return a nonvirtual generic method of the non-generic SZArrayHelper class,
+        // or a method of the generic Array<T> class on NativeAOT.
         //
-        if (derivedSig.hasTypeArg())
+        if (derivedSig.hasTypeArg() || (isInterface && derivedSig.sigInst.classInstCount > 0))
         {
             // If we don't know the array type exactly we may have the wrong interface type here.
             // Bail out.
