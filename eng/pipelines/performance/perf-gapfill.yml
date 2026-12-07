@@ -20,11 +20,31 @@ parameters:
       - windows_x64
       - windows_x86
 
-  - name: run_viper_micro_nor2r
+  - name: run_viper_micro_runtime_async
     type: boolean
     default: true
 
-  - name: viper_micro_nor2r_platforms
+  - name: viper_micro_runtime_async_platforms
+    type: object
+    default:
+      - linux_x64
+      - windows_x64
+
+  - name: run_wombat_micro
+    type: boolean
+    default: true
+
+  - name: wombat_micro_platforms
+    type: object
+    default:
+      - linux_x64
+      - windows_x64
+
+  - name: run_wombat_micro_runtime_async
+    type: boolean
+    default: true
+
+  - name: wombat_micro_runtime_async_platforms
     type: object
     default:
       - linux_x64
@@ -81,7 +101,7 @@ extends:
 
       # Runtime perf jobs (non-WASM) — included when any non-WASM group is enabled.
       # Per-job-group toggles are forwarded to runtime-perf-jobs.yml as parameter overrides.
-      - ${{ if or(eq(parameters.run_viper_micro, true), eq(parameters.run_viper_micro_nor2r, true), eq(parameters.run_android_coreclr_jit, true), eq(parameters.run_android_coreclr_r2r, true)) }}:
+      - ${{ if or(eq(parameters.run_viper_micro, true), eq(parameters.run_viper_micro_runtime_async, true), eq(parameters.run_wombat_micro, true), eq(parameters.run_wombat_micro_runtime_async, true), eq(parameters.run_android_coreclr_jit, true), eq(parameters.run_android_coreclr_r2r, true)) }}:
         - template: /eng/pipelines/runtime-perf-jobs.yml@performance
           parameters:
             runtimeRepoAlias: self
@@ -98,12 +118,29 @@ extends:
               viperMicro:
                 enabled: false
                 configs: []
-            ${{ if eq(parameters.run_viper_micro_nor2r, true) }}:
-              viperMicroNoR2R:
+            ${{ if eq(parameters.run_viper_micro_runtime_async, true) }}:
+              viperMicroRuntimeAsync:
                 enabled: true
-                configs: ${{ parameters.viper_micro_nor2r_platforms }}
-            ${{ if eq(parameters.run_viper_micro_nor2r, false) }}:
-              viperMicroNoR2R:
+                configs: ${{ parameters.viper_micro_runtime_async_platforms }}
+            ${{ if eq(parameters.run_viper_micro_runtime_async, false) }}:
+              viperMicroRuntimeAsync:
+                enabled: false
+                configs: []
+            # Wombat toggles — forward platform configs when enabled, disable when not
+            ${{ if eq(parameters.run_wombat_micro, true) }}:
+              wombatMicro:
+                enabled: true
+                configs: ${{ parameters.wombat_micro_platforms }}
+            ${{ if eq(parameters.run_wombat_micro, false) }}:
+              wombatMicro:
+                enabled: false
+                configs: []
+            ${{ if eq(parameters.run_wombat_micro_runtime_async, true) }}:
+              wombatMicroRuntimeAsync:
+                enabled: true
+                configs: ${{ parameters.wombat_micro_runtime_async_platforms }}
+            ${{ if eq(parameters.run_wombat_micro_runtime_async, false) }}:
+              wombatMicroRuntimeAsync:
                 enabled: false
                 configs: []
             # Android toggles
