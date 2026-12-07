@@ -142,6 +142,37 @@ namespace DotNetPgo.Tests
         }
 
         [Fact]
+        public void ExcludeEventsAfterJittingMethodAlsoExcludesLaterReadyToRunEvents()
+        {
+            using var directory = new TemporaryDirectory();
+            string tracePath = Path.Combine(directory.Path, "help.nettrace");
+
+            // Tracing dotnet-pgo itself: its IL-only Main is jitted, after which the help output
+            // runs precompiled System.Console code that is only reported through R2R entry point events.
+            Run(
+                new Dictionary<string, string>
+                {
+                    ["DOTNET_EnableEventPipe"] = "1",
+                    ["DOTNET_EventPipeOutputPath"] = tracePath,
+                    ["DOTNET_EventPipeConfig"] = "Microsoft-Windows-DotNETRuntime:0x1F000080018:5",
+                },
+                "--help");
+            Assert.True(File.Exists(tracePath), $"Trace '{tracePath}' was not written.");
+
+            List<string> fullProfile = CreateMibcFromTraceAndListMethods(directory, tracePath, "full");
+            List<string> cutProfile = CreateMibcFromTraceAndListMethods(
+                directory,
+                tracePath,
+                "cut",
+                "--exclude-events-after-jitting-method",
+                @"Pgo\.Program\.Main\(");
+
+            Assert.Contains(fullProfile, method => method.StartsWith("[System.Console]", StringComparison.Ordinal));
+            Assert.Contains(cutProfile, method => method.Contains("Pgo.Program.Main(", StringComparison.Ordinal));
+            Assert.DoesNotContain(cutProfile, method => method.StartsWith("[System.Console]", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void RejectsNonMibcOutput()
         {
             using var directory = new TemporaryDirectory();
@@ -262,7 +293,30 @@ namespace DotNetPgo.Tests
             }
         }
 
-        private static CommandResult Run(params string[] arguments)
+        private static List<string> CreateMibcFromTraceAndListMethods(TemporaryDirectory directory, string tracePath, string name, params string[] extraArguments)
+        {
+            string mibcPath = Path.Combine(directory.Path, name + ".mibc");
+            string dumpPath = Path.Combine(directory.Path, name + ".txt");
+            AssertSuccess(Run(["create-mibc", "--trace", tracePath, "--output", mibcPath, .. extraArguments]));
+            AssertSuccess(Run("dump", "--input", mibcPath, "--output", dumpPath));
+
+            const string MethodPrefix = "\"Method\": \"";
+            var methods = new List<string>();
+            foreach (string line in File.ReadLines(dumpPath))
+            {
+                int index = line.IndexOf(MethodPrefix, StringComparison.Ordinal);
+                if (index >= 0)
+                {
+                    methods.Add(line.Substring(index + MethodPrefix.Length).TrimEnd(',', '"'));
+                }
+            }
+
+            return methods;
+        }
+
+        private static CommandResult Run(params string[] arguments) => Run(environment: null, arguments);
+
+        private static CommandResult Run(Dictionary<string, string> environment, params string[] arguments)
         {
             var startInfo = new ProcessStartInfo
             {
@@ -271,6 +325,14 @@ namespace DotNetPgo.Tests
                 RedirectStandardOutput = true,
                 UseShellExecute = false,
             };
+            if (environment is not null)
+            {
+                foreach (KeyValuePair<string, string> variable in environment)
+                {
+                    startInfo.Environment[variable.Key] = variable.Value;
+                }
+            }
+
             startInfo.ArgumentList.Add(s_dotnetPgoPath);
             foreach (string argument in arguments)
             {

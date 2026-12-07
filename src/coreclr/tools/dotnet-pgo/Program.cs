@@ -1367,6 +1367,66 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 Regex includeMethods = !string.IsNullOrEmpty(Get(_command.IncludeMethods)) ? new Regex(Get(_command.IncludeMethods)) : null;
                 Regex excludeMethods = !string.IsNullOrEmpty(Get(_command.ExcludeMethods)) ? new Regex(Get(_command.ExcludeMethods)) : null;
 
+                // In case requesting events before/after jitting a method, discover the
+                // corresponding excludeEventsBefore/excludeEventsAfter in event stream based
+                // on filter criterias. This must happen before any events are collected so the
+                // cutoffs also apply to R2R entry point events.
+                if (_command.ProcessJitEvents && (excludeEventsBeforeJittingMethod != null || excludeEventsAfterJittingMethod != null))
+                {
+                    double firstMatchEventsBeforeJittingMethod = double.PositiveInfinity;
+                    double lastMatchEventsAfterJittingMethod = double.NegativeInfinity;
+                    foreach (var e in p.EventsInProcess.ByEventType<MethodJittingStartedTraceData>())
+                    {
+                        if (e.ClrInstanceID != clrInstanceId)
+                        {
+                            continue;
+                        }
+
+                        MethodDesc method = null;
+                        bool failedDueToNonloadableModule = false;
+                        try
+                        {
+                            method = idParser.ResolveMethodID(e.MethodID, out failedDueToNonloadableModule, false);
+                        }
+                        catch { }
+
+                        if (method == null)
+                        {
+                            continue;
+                        }
+
+                        int parenIndex = e.MethodSignature.IndexOf('(');
+                        string paramsArgs = e.MethodSignature.Substring(parenIndex);
+                        string perfviewMethodName = e.MethodNamespace + "." + e.MethodName + paramsArgs;
+
+                        if (e.TimeStampRelativeMSec > excludeEventsBefore && e.TimeStampRelativeMSec < firstMatchEventsBeforeJittingMethod && excludeEventsBeforeJittingMethod != null && excludeEventsBeforeJittingMethod.IsMatch(perfviewMethodName))
+                        {
+                            firstMatchEventsBeforeJittingMethod = e.TimeStampRelativeMSec;
+                        }
+
+                        if (e.TimeStampRelativeMSec < excludeEventsAfter && e.TimeStampRelativeMSec > lastMatchEventsAfterJittingMethod && excludeEventsAfterJittingMethod != null && excludeEventsAfterJittingMethod.IsMatch(perfviewMethodName))
+                        {
+                            lastMatchEventsAfterJittingMethod = e.TimeStampRelativeMSec;
+                        }
+                    }
+
+                    if (firstMatchEventsBeforeJittingMethod < double.PositiveInfinity)
+                    {
+                        excludeEventsBefore = firstMatchEventsBeforeJittingMethod;
+                    }
+
+                    if (lastMatchEventsAfterJittingMethod > double.NegativeInfinity)
+                    {
+                        excludeEventsAfter = lastMatchEventsAfterJittingMethod;
+                    }
+
+                    if (excludeEventsBefore > excludeEventsAfter)
+                    {
+                        PrintError($"Exclude events before timestamp: \"{excludeEventsBefore}\" can't be later than exclude events after timestamp: \"{excludeEventsAfter}\"");
+                        return -1;
+                    }
+                }
+
                 // Find all the R2RLoad events.
                 if (_command.ProcessR2REvents)
                 {
@@ -1424,65 +1484,6 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         {
                             methodsToAttemptToPrepare.Add((int)e.EventIndex, new ProcessedMethodData(e.TimeStampRelativeMSec, method, "R2RLoad"));
                         }
-                    }
-                }
-
-                // In case requesting events before/after jitting a method, discover the
-                // corresponding excludeEventsBefore/excludeEventsAfter in event stream based
-                // on filter criterias.
-                if (_command.ProcessJitEvents && (excludeEventsBeforeJittingMethod != null || excludeEventsAfterJittingMethod != null))
-                {
-                    double firstMatchEventsBeforeJittingMethod = double.PositiveInfinity;
-                    double lastMatchEventsAfterJittingMethod = double.NegativeInfinity;
-                    foreach (var e in p.EventsInProcess.ByEventType<MethodJittingStartedTraceData>())
-                    {
-                        if (e.ClrInstanceID != clrInstanceId)
-                        {
-                            continue;
-                        }
-
-                        MethodDesc method = null;
-                        bool failedDueToNonloadableModule = false;
-                        try
-                        {
-                            method = idParser.ResolveMethodID(e.MethodID, out failedDueToNonloadableModule, false);
-                        }
-                        catch { }
-
-                        if (method == null)
-                        {
-                            continue;
-                        }
-
-                        int parenIndex = e.MethodSignature.IndexOf('(');
-                        string paramsArgs = e.MethodSignature.Substring(parenIndex);
-                        string perfviewMethodName = e.MethodNamespace + "." + e.MethodName + paramsArgs;
-
-                        if (e.TimeStampRelativeMSec > excludeEventsBefore && e.TimeStampRelativeMSec < firstMatchEventsBeforeJittingMethod && excludeEventsBeforeJittingMethod != null && excludeEventsBeforeJittingMethod.IsMatch(perfviewMethodName))
-                        {
-                            firstMatchEventsBeforeJittingMethod = e.TimeStampRelativeMSec;
-                        }
-
-                        if (e.TimeStampRelativeMSec < excludeEventsAfter && e.TimeStampRelativeMSec > lastMatchEventsAfterJittingMethod && excludeEventsAfterJittingMethod != null && excludeEventsAfterJittingMethod.IsMatch(perfviewMethodName))
-                        {
-                            lastMatchEventsAfterJittingMethod = e.TimeStampRelativeMSec;
-                        }
-                    }
-
-                    if (firstMatchEventsBeforeJittingMethod < double.PositiveInfinity)
-                    {
-                        excludeEventsBefore = firstMatchEventsBeforeJittingMethod;
-                    }
-
-                    if (lastMatchEventsAfterJittingMethod > double.NegativeInfinity)
-                    {
-                        excludeEventsAfter = lastMatchEventsAfterJittingMethod;
-                    }
-
-                    if (excludeEventsBefore > excludeEventsAfter)
-                    {
-                        PrintError($"Exclude events before timestamp: \"{excludeEventsBefore}\" can't be later than exclude events after timestamp: \"{excludeEventsAfter}\"");
-                        return -1;
                     }
                 }
 
