@@ -12296,8 +12296,8 @@ bool Compiler::impWrapTopOfStackInAwait()
             assert(info.compRetType == TYP_VOID);
             if (guardTaskLcl != BAD_VAR_NUM)
             {
-                impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskLcl, nullptr, awaitCall, awaitSig.retType,
-                                          awaitSig.retTypeClass);
+                impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskLcl, asyncInfo->ContinuationContextHandling,
+                                          awaitCall, awaitSig.retType, awaitSig.retTypeClass);
             }
             return true;
         }
@@ -12318,8 +12318,8 @@ bool Compiler::impWrapTopOfStackInAwait()
 
     if (guardTaskLcl != BAD_VAR_NUM)
     {
-        impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskLcl, nullptr, awaitCall, awaitSig.retType,
-                                  awaitSig.retTypeClass);
+        impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskLcl, asyncInfo->ContinuationContextHandling, awaitCall,
+                                  awaitSig.retType, awaitSig.retTypeClass);
     }
     return true;
 }

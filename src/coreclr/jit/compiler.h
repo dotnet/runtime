@@ -6460,12 +6460,12 @@ public:
                                          const BYTE**            pCodeAddr,
                                          const BYTE*             codeEndp,
                                          var_types*              pCallTyp);
-    void        impWrapAwaitInResultCheck(Statement*           beforeSlowStmt,
-                                          unsigned             taskLcl,
-                                          GenTree*             options,
-                                          GenTreeCall*         awaitCall,
-                                          CorInfoType          retCorType,
-                                          CORINFO_CLASS_HANDLE retClsHnd);
+    void        impWrapAwaitInResultCheck(Statement*                  beforeSlowStmt,
+                                          unsigned                    taskLcl,
+                                          ContinuationContextHandling contextHandling,
+                                          GenTreeCall*                awaitCall,
+                                          CorInfoType                 retCorType,
+                                          CORINFO_CLASS_HANDLE        retClsHnd);
     PhaseStatus fgAsyncPushAwaits();
     bool        compHasAsyncResultAvailable = false;
 
