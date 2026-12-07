@@ -401,6 +401,10 @@ namespace System.Formats.Tar
                 // LinkName is an absolute path, or path relative to the fileDestinationPath directory.
                 // We don't check if the LinkName is empty. In that case, creation of the link will fail because link targets can't be empty.
                 string linkName = ArchivingUtils.SanitizeEntryFilePath(LinkName, preserveDriveRoot: true);
+                if (OperatingSystem.IsWindows())
+                {
+                    linkName = linkName.Replace('/', '\\');
+                }
                 // On Windows, reject rooted-but-not-fully-qualified symlink targets (e.g., "\Windows\win.ini").
                 // Unlike files, symlink targets are resolved at access time, not extraction time,
                 // so Path.GetFullPath here cannot reliably predict what drive the OS will resolve them against.
@@ -662,7 +666,7 @@ namespace System.Formats.Tar
                 case TarEntryType.SymbolicLink:
                     Debug.Assert(!string.IsNullOrEmpty(linkTargetPath));
                     FileInfo link = new(filePath);
-                    link.CreateAsSymbolicLink(OperatingSystem.IsWindows() ? linkTargetPath.Replace('/', '\\') : linkTargetPath);
+                    link.CreateAsSymbolicLink(linkTargetPath);
                     break;
 
                 case TarEntryType.HardLink:
