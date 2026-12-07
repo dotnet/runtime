@@ -5714,6 +5714,10 @@ public:
 
     bool impMatchIsInstBooleanConversion(const BYTE* codeAddr, const BYTE* codeEndp, int* consumed);
 
+    const BYTE* impMatchAwaitCall(const BYTE*             codeAddr,
+                                  const BYTE*             codeEndp,
+                                  CORINFO_RESOLVED_TOKEN* outAwaitTok,
+                                  IL_OFFSET*              outAwaitOffset);
     const BYTE* impMatchTaskAwaitPattern(const BYTE* codeAddr, const BYTE* codeEndp, int* configVal, IL_OFFSET* awaitOffset);
     bool impMatchAsyncVersionTailCall(const BYTE* codeAddr, const BYTE* codeEndp, int*        prefixFlags, int*        numBytesMatched);
     bool impMatchStlocLdloca(const BYTE** codeAddr, const BYTE* codeEndp, unsigned* lclNum);
@@ -6447,10 +6451,22 @@ public:
     void        AddContextArgsToAsyncCalls(BasicBlock* block);
     BasicBlock* CreateReturnBB(unsigned* mergedReturnLcl);
     PhaseStatus TransformAsync();
-    PhaseStatus fgInsertAsyncResultChecks();
+    bool        impTryImportGuardedAwait(OPCODE                  opcode,
+                                         CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                         CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                         unsigned                prefixFlags,
+                                         CORINFO_CALL_INFO*      callInfo,
+                                         IL_OFFSET               opcodeOffs,
+                                         const BYTE**            pCodeAddr,
+                                         const BYTE*             codeEndp,
+                                         var_types*              pCallTyp);
+    void        impWrapAwaitInResultCheck(Statement*           beforeSlowStmt,
+                                          unsigned             taskLcl,
+                                          GenTree*             options,
+                                          GenTreeCall*         awaitCall,
+                                          CorInfoType          retCorType,
+                                          CORINFO_CLASS_HANDLE retClsHnd);
     PhaseStatus fgAsyncPushAwaits();
-    bool        fgIsAsyncAwaitOptCandidate(GenTreeCall* call);
-    bool        compHasAsyncAwaitCandidates = false;
     bool        compHasAsyncResultAvailable = false;
 
     // This field keep the R2R helper call that would be inserted to trigger the constructor

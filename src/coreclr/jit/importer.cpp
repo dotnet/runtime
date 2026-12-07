@@ -5854,6 +5854,44 @@ bool Compiler::impBlockIsInALoop(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
+// impMatchAwaitCall:
+//   Check if codeAddr points to a CEE_CALL to AsyncHelpers.Await.
+//
+// Arguments:
+//   codeAddr       - IL position to check (at the CEE_CALL opcode)
+//   codeEndp       - End of IL code stream
+//   outAwaitTok    - [out, optional] Resolved method token for the Await call
+//   outAwaitOffset - [out] IL offset of the Await call
+//
+// Returns:
+//   Position pointing at the unconsumed token of the Await call, or nullptr if not matched.
+//
+const BYTE* Compiler::impMatchAwaitCall(const BYTE*             codeAddr,
+                                        const BYTE*             codeEndp,
+                                        CORINFO_RESOLVED_TOKEN* outAwaitTok,
+                                        IL_OFFSET*              outAwaitOffset)
+{
+    if ((codeAddr + sizeof(mdToken) < codeEndp) && (getU1LittleEndian(codeAddr) == CEE_CALL))
+    {
+        CORINFO_RESOLVED_TOKEN nextCallTok;
+        impResolveToken(codeAddr + 1, &nextCallTok, CORINFO_TOKENKIND_Method);
+
+        if (eeIsIntrinsic(nextCallTok.hMethod) &&
+            (lookupNamedIntrinsic(nextCallTok.hMethod) == NI_System_Runtime_CompilerServices_AsyncHelpers_Await))
+        {
+            if (outAwaitTok != nullptr)
+            {
+                *outAwaitTok = nextCallTok;
+            }
+            *outAwaitOffset = (IL_OFFSET)(codeAddr - info.compCode);
+            return codeAddr + 1;
+        }
+    }
+
+    return nullptr;
+}
+
+//------------------------------------------------------------------------
 // impMatchTaskAwaitPattern:
 //   Check if a method call starts an a task await pattern that can be
 //   optimized for runtime async
@@ -5949,25 +5987,7 @@ const BYTE* Compiler::impMatchTaskAwaitPattern(const BYTE* codeAddr,
 
 checkForAwait:
 
-    if ((nextOpcode + sizeof(mdToken) < codeEndp) && (getU1LittleEndian(nextOpcode) == CEE_CALL))
-    {
-        // resolve the next token
-        CORINFO_RESOLVED_TOKEN nextCallTok;
-        impResolveToken(nextOpcode + 1, &nextCallTok, CORINFO_TOKENKIND_Method);
-
-        // check if it is an Await intrinsic
-        if (eeIsIntrinsic(nextCallTok.hMethod) &&
-            lookupNamedIntrinsic(nextCallTok.hMethod) == NI_System_Runtime_CompilerServices_AsyncHelpers_Await)
-        {
-            *awaitOffset = (IL_OFFSET)(nextOpcode - info.compCode);
-            // yes, this is an Await
-            // Consume the call opcode, but not the token.
-            // The call importer always consumes one token before moving to the next opcode.
-            return nextOpcode + 1;
-        }
-    }
-
-    return nullptr;
+    return impMatchAwaitCall(nextOpcode, codeEndp, nullptr, awaitOffset);
 }
 
 //------------------------------------------------------------------------
@@ -9509,14 +9529,39 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     impHandleAccessAllowed(callInfo.accessAllowed, &callInfo.callsiteCalloutHelper);
                 }
 
-                callTyp = impImportCall(opcode, &resolvedToken, constraintCall ? &constrainedResolvedToken : nullptr,
-                                        newObjThisPtr, prefixFlags, &callInfo, opcodeOffs);
-                if (compDonotInline())
                 {
-                    // We do not check fails after lvaGrabTemp. It is covered with CoreCLR_13272 issue.
-                    assert((callTyp == TYP_UNDEF) ||
-                           (compInlineResult->GetObservation() == InlineObservation::CALLSITE_TOO_MANY_LOCALS));
-                    return;
+                    bool importedGuardedAwait = false;
+                    if (compIsAsync() && opts.OptimizationEnabled() && !opts.IsOSR() && !IsAot() &&
+                        ((opcode == CEE_CALL) || (opcode == CEE_CALLVIRT)) &&
+                        ((callInfo.methodFlags & CORINFO_FLG_INTRINSIC) != 0)
+#ifdef DEBUG
+                        && (JitConfig.JitOptimizeAwait() != 0)
+#endif
+                    )
+                    {
+                        importedGuardedAwait =
+                            impTryImportGuardedAwait(opcode, &resolvedToken,
+                                                     constraintCall ? &constrainedResolvedToken : nullptr, prefixFlags,
+                                                     &callInfo, opcodeOffs, &codeAddr, codeEndp, &callTyp);
+                        if (compDonotInline())
+                        {
+                            return;
+                        }
+                    }
+
+                    if (!importedGuardedAwait)
+                    {
+                        callTyp =
+                            impImportCall(opcode, &resolvedToken, constraintCall ? &constrainedResolvedToken : nullptr,
+                                          newObjThisPtr, prefixFlags, &callInfo, opcodeOffs);
+                        if (compDonotInline())
+                        {
+                            // We do not check fails after lvaGrabTemp. It is covered with CoreCLR_13272 issue.
+                            assert((callTyp == TYP_UNDEF) ||
+                                   (compInlineResult->GetObservation() == InlineObservation::CALLSITE_TOO_MANY_LOCALS));
+                            return;
+                        }
+                    }
                 }
 
                 if (((prefixFlags & PREFIX_IS_TASK_AWAIT) != 0) &&
@@ -12101,18 +12146,51 @@ bool Compiler::impWrapTopOfStackInAwait()
     CORINFO_CLASS_HANDLE taskTypeHnd;
     CorInfoType          taskType = strip(info.compCompHnd->getArgType(&awaitSig, awaitSig.args, &taskTypeHnd));
 
-    GenTree*   awaitable   = impPopStack().val;
-    var_types  taskJitType = JITtype2varType(taskType);
-    NewCallArg taskArg;
+    GenTree*  awaitable   = impPopStack().val;
+    var_types taskJitType = JITtype2varType(taskType);
     if (taskJitType == TYP_STRUCT)
     {
         awaitable = impNormStructVal(awaitable, CHECK_SPILL_ALL);
-        taskArg   = NewCallArg::Struct(awaitable, TYP_STRUCT, typGetObjLayout(taskTypeHnd));
     }
-    else
+
+    unsigned   guardTaskLcl   = BAD_VAR_NUM;
+    Statement* beforeSlowStmt = nullptr;
+    if (compIsAsync() && opts.OptimizationEnabled() && !opts.IsOSR() && !IsAot()
+#ifdef DEBUG
+        && (JitConfig.JitOptimizeAwait() != 0)
+#endif
+        && impCheckOptimizeAwait(impCurStmtDI.GetLocation().GetOffset()))
     {
-        taskArg = NewCallArg::Primitive(awaitable, taskJitType);
+        bool canPush =
+            awaitable->OperIs(GT_LCL_VAR, GT_RET_EXPR) || (awaitable->IsCall() && !awaitable->AsCall()->IsAsync() &&
+                                                           (awaitable->AsCall()->gtCallType == CT_USER_FUNC));
+        if (canPush)
+        {
+            if (awaitable->OperIs(GT_LCL_VAR))
+            {
+                guardTaskLcl = awaitable->AsLclVarCommon()->GetLclNum();
+            }
+            else
+            {
+                guardTaskLcl = lvaGrabTemp(false DEBUGARG("Await operand"));
+                if (taskJitType == TYP_STRUCT)
+                {
+                    lvaSetStruct(guardTaskLcl, taskTypeHnd, false);
+                }
+                else
+                {
+                    lvaGetDesc(guardTaskLcl)->lvType = awaitable->TypeGet();
+                }
+                impStoreToTemp(guardTaskLcl, awaitable, CHECK_SPILL_ALL);
+                awaitable = gtNewLclvNode(guardTaskLcl, lvaGetActualType(guardTaskLcl));
+            }
+            beforeSlowStmt = impLastStmt;
+        }
     }
+
+    NewCallArg taskArg = (taskJitType == TYP_STRUCT)
+                             ? NewCallArg::Struct(awaitable, TYP_STRUCT, typGetObjLayout(taskTypeHnd))
+                             : NewCallArg::Primitive(awaitable, taskJitType);
 
     awaitCall->gtArgs.PushFront(this, taskArg);
     awaitCall->gtFlags |= taskArg.Node->gtFlags & GTF_ALL_EFFECT;
@@ -12203,8 +12281,6 @@ bool Compiler::impWrapTopOfStackInAwait()
         impInheritAsyncContextsFromInliner(awaitCall);
     }
 
-    compHasAsyncAwaitCandidates = true;
-
     if (awaitCall->IsInlineCandidate())
     {
         // The struct return fixup does not create a new node for inline
@@ -12218,6 +12294,11 @@ bool Compiler::impWrapTopOfStackInAwait()
         if (callRetType == TYP_VOID)
         {
             assert(info.compRetType == TYP_VOID);
+            if (guardTaskLcl != BAD_VAR_NUM)
+            {
+                impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskLcl, nullptr, awaitCall, awaitSig.retType,
+                                          awaitSig.retTypeClass);
+            }
             return true;
         }
 
@@ -12233,6 +12314,12 @@ bool Compiler::impWrapTopOfStackInAwait()
     else
     {
         impPushOnStack(toPush, makeTypeInfo(awaitSig.retType, awaitSig.retTypeClass));
+    }
+
+    if (guardTaskLcl != BAD_VAR_NUM)
+    {
+        impWrapAwaitInResultCheck(beforeSlowStmt, guardTaskLcl, nullptr, awaitCall, awaitSig.retType,
+                                  awaitSig.retTypeClass);
     }
     return true;
 }

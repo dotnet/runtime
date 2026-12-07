@@ -7877,10 +7877,6 @@ void Compiler::impSetupAsyncCall(GenTreeCall*          call,
         case NI_System_Runtime_CompilerServices_AsyncHelpers_TransparentSuspend:
             asyncInfo.AlwaysSuspends = true;
             break;
-        case NI_System_Runtime_CompilerServices_AsyncHelpers_Await:
-        case NI_System_Runtime_CompilerServices_AsyncHelpers_TransparentAwait:
-            compHasAsyncAwaitCandidates = true;
-            break;
         default:
             break;
     }
