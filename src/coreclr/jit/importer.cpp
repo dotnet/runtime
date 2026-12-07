@@ -5746,7 +5746,7 @@ GenTree* Compiler::impCastClassOrIsInstToTree(GenTree*                op1,
                 pInfo->ilOffset                             = ilOffset;
                 pInfo->probeIndex                           = info.compHandleHistogramProbeCount++;
                 call->gtHandleHistogramProfileCandidateInfo = pInfo;
-                compCurBB->SetFlags(BBF_HAS_HISTOGRAM_PROFILE);
+                compCurBB->SetFlags(BBF_MAY_HAVE_HISTOGRAM_PROFILE);
             }
         }
         else
