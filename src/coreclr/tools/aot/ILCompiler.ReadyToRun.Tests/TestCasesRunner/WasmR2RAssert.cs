@@ -37,8 +37,6 @@ internal static class WasmR2RAssert
         AuxiliaryModuleMetadataSection metadata =
             new AuxiliaryModuleMetadataSection(reader, metadataOffset, metadataOffset + metadataSection.Size);
         Assert.Equal(0, metadata.EntryPointsFilenameRva);
-        Assert.Equal(0, metadata.InstanceMethodEntryPointsRva);
-        Assert.Equal(0, metadata.MethodDefEntryPointsInfoRva);
         Assert.Equal(0u, metadata.EntryPointsModuleActivationStatus);
         Assert.Empty(metadata.Entries);
 

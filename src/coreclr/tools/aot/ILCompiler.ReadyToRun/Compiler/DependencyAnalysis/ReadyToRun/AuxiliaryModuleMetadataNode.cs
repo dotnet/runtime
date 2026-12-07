@@ -11,9 +11,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
     internal sealed class AuxiliaryModuleMetadataNode : HeaderTableNode
     {
-        public const int HeaderSize = 6 * sizeof(int);
-        public const int EntrySize = 4 * sizeof(int);
-        public const int EntryActivationStatusOffset = 3 * sizeof(int);
+        public const int HeaderSize = 4 * sizeof(uint);
+        public const int EntrySize = 4 * sizeof(uint);
+        public const int ModuleActivationStatusOffsetWithinElement = 3 * sizeof(uint);
+        public const int EntryPointsActivationStatusOffset = sizeof(uint);
 
         private readonly string _primaryModuleFileName;
 
@@ -31,7 +32,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             $"{Path.GetFileNameWithoutExtension(primaryModuleFileName)}.{auxiliaryModuleIndex + 1}.wasm";
 
         public static int GetActivationStatusOffset(int auxiliaryModuleIndex) =>
-            HeaderSize + (auxiliaryModuleIndex * EntrySize) + EntryActivationStatusOffset;
+            HeaderSize + (auxiliaryModuleIndex * EntrySize) + ModuleActivationStatusOffsetWithinElement;
+
+        public static int GetEntryPointsActivationStatusOffset() =>
+            EntryPointsActivationStatusOffset;
 
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder builder)
         {
@@ -51,10 +55,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             ObjectDataBuilder builder = new ObjectDataBuilder(factory, relocsOnly);
             builder.RequireInitialAlignment(sizeof(uint));
             builder.AddSymbol(this);
-            builder.EmitInt(0); // EntryPoints filename RVA
-            builder.EmitInt(0); // InstanceMethodEntryPointsRVA
-            builder.EmitInt(0); // MethodDefEntryPointsInfoRVA
-            builder.EmitInt(0); // EntryPointsModuleActivationStatus
+            builder.EmitUInt(0); // EntryPointsFileNameRVA
+            builder.EmitUInt(0); // EntryPointsModuleActivationStatus
             builder.EmitInt(primaryMethodCount); // PrimaryModuleMethodCount
             builder.EmitInt(auxiliaryMethodCounts.Length); // AuxiliaryModuleCount
 

@@ -751,6 +751,12 @@ namespace R2RDump
                     _writer.Write(auxiliaryModuleMetadata.ToString());
                     break;
                 }
+                case ReadyToRunSectionType.AuxiliaryInstanceMethodEntryPoints:
+                case ReadyToRunSectionType.AuxiliaryMethodDefEntryPoints:
+                    // The primary image reserves zero-filled bytes; the first auxiliary module's passive data
+                    // segment supplies them when ActivateModule runs.
+                    _writer.WriteLine("Contents are supplied by the first auxiliary module on activation.");
+                    break;
 
                 default:
                     _writer.WriteLine("Unsupported section type {0}", section.Type);

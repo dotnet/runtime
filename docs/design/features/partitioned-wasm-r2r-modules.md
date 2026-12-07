@@ -132,7 +132,7 @@ The entire table is allocated space in the primary module. Slots 0-2 are populat
 
 ### MethodDefEntryPoints and InstanceMethodEntryPoints
 
-Each `MethodDefEntryPoints` section (one for each assembly in the R2R image), as well as the image-wide `InstanceMethodEntryPoints` section (shared by all assemblies in the R2R image), will have a partial copy in each of the primary module and the Auxiliary EntryPoints Module. Fixup lists for the entries in the Auxiliary EntryPoints Module exist in the auxiliary modules. The runtime must check both sections when the Auxiliary EntryPoints Module is downloaded. The primary module will allocate space for each section at the RVA designated in the Auxiliary Module Metadata. The entries for each method and their RuntimeFunctions index are present in the Auxiliary EntryPoints Module, but the fixup lists are placed in the auxiliary modules and copied during activation.
+Each `MethodDefEntryPoints` section (one for each assembly in the R2R image), as well as the image-wide `InstanceMethodEntryPoints` section (shared by all assemblies in the R2R image), will have a partial copy in each of the primary module and the Auxiliary EntryPoints Module. Fixup lists for the entries in the Auxiliary EntryPoints Module exist in the auxiliary modules. The runtime must check both sections when the Auxiliary EntryPoints Module is downloaded. The primary module will allocate space in empty `AuxiliaryMethodDefEntryPoints` and `AuxiliaryInstanceMethodEntryPoints` sections (section IDs 129 and 130). The entries for each method and their RuntimeFunctions index are present in the Auxiliary EntryPoints Module, but the fixup lists are placed in the auxiliary modules and copied during activation.
 
 ### ImportSection
 
@@ -249,8 +249,6 @@ Header:
 | Field | Meaning |
 |---|---|
 | `EntryPointsFilenameRVA` | RVA of the auxiliary EntryPoints module's name. |
-| `InstanceMethodEntryPointsRVA` | RVA of the auxiliary modules' InstanceMethodEntryPoints section |
-| `MethodDefEntryPointsInfoRVA` | RVA of an array of `(IMAGE_DATA_DIRECTORY CorHeader, IMAGE_DATA_DIRECTORY MethodDefEntryPointsRVA)` tuples that allow the runtime to find the auxiliary MethodDefEntryPoints section for each assembly in the composite module. |
 | `EntryPointsModuleActivationStatus` | Flag indicating whether the Auxiliary EntryPoints Module has completed activation and the auxiliary `InstanceMethodEntryPoints` and `MethodDefEntryPoints` tables are valid for reading. This also could be a flag on the ModuleDesc. |
 | `PrimaryModuleMethodCount` | The count of functions (including funclets) that have code and a `RuntimeFunctions` entry in the primary module. This doesn't include the final `RuntimeFunctions` entry used for VirtualIP calculations. |
 | `AuxiliaryModuleCount` | Count of auxiliary modules |

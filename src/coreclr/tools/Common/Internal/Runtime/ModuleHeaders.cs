@@ -86,6 +86,8 @@ namespace Internal.Runtime
         TypeMapAssemblyTargets      = 126, // Added in V18.3
         WasmAsyncResumeInfo         = 127, // Added in V29
         AuxiliaryModuleMetadata     = 128, // Added in V34.1
+        AuxiliaryInstanceMethodEntryPoints = 129, // Added in V34.1
+        AuxiliaryMethodDefEntryPoints = 130, // Added in V34.1
 
         //
         // NativeAOT ReadyToRun sections

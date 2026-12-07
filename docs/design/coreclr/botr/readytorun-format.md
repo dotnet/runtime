@@ -199,6 +199,8 @@ The following section types are defined and described later in this document:
 | ProxyTypeMaps             |   125 | Assembly (added in V18.3, extended in V28)
 | TypeMapAssemblyTargets    |   126 | Assembly (added in V18.3)
 | AuxiliaryModuleMetadata   |   128 | Image (added in V34.1, browser-wasm only)
+| AuxiliaryInstanceMethodEntryPoints | 129 | Image (added in V34.1, browser-wasm only)
+| AuxiliaryMethodDefEntryPoints | 130 | Assembly (added in V34.1, browser-wasm only)
 
 ## ReadyToRunSectionType.CompilerIdentifier
 
@@ -927,13 +929,11 @@ Each type or module fixup is encoded as an import section index followed by a fi
 
 ## ReadyToRunSectionType.AuxiliaryModuleMetadata (v34.1+)
 
-This optional browser-wasm section describes the auxiliary modules that hold part of the image's compiled code. Crossgen2 emits it only when `--auxiliary-modules` is passed. This option requires the default method layout so primary methods precede auxiliary methods. The section starts with a header of six 32-bit fields:
+This optional browser-wasm section describes the auxiliary modules that hold part of the image's compiled code. Crossgen2 emits it only when `--auxiliary-modules` is passed. This option requires the default method layout so primary methods precede auxiliary methods. The section starts with a header of four 32-bit fields:
 
 | Field | Meaning |
 |---|---|
 | `EntryPointsFilenameRVA` | RVA of the auxiliary EntryPoints module's name. |
-| `InstanceMethodEntryPointsRVA` | RVA of the auxiliary `InstanceMethodEntryPoints` section. |
-| `MethodDefEntryPointsInfoRVA` | RVA of an array of `(IMAGE_DATA_DIRECTORY CorHeader, IMAGE_DATA_DIRECTORY MethodDefEntryPoints)` tuples, in `ComponentAssemblies` order. |
 | `EntryPointsModuleActivationStatus` | Nonzero when the auxiliary EntryPoints tables are valid to read. |
 | `PrimaryModuleMethodCount` | Number of `RuntimeFunctions` entries (including funclets) belonging to the primary module, excluding the trailing entry used for virtual IP calculations. |
 | `AuxiliaryModuleCount` | Number of entries that follow the header. |

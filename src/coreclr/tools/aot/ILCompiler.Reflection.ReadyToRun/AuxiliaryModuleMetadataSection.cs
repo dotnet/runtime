@@ -14,12 +14,10 @@ namespace ILCompiler.Reflection.ReadyToRun
     /// </summary>
     public sealed class AuxiliaryModuleMetadataSection
     {
-        public const int HeaderSize = 6 * sizeof(uint);
+        public const int HeaderSize = 4 * sizeof(uint);
         public const int EntrySize = 4 * sizeof(uint);
 
         public int EntryPointsFilenameRva { get; }
-        public int InstanceMethodEntryPointsRva { get; }
-        public int MethodDefEntryPointsInfoRva { get; }
         public uint EntryPointsModuleActivationStatus { get; }
         public int PrimaryModuleMethodCount { get; }
         public IReadOnlyList<AuxiliaryModuleEntry> Entries { get; }
@@ -34,8 +32,6 @@ namespace ILCompiler.Reflection.ReadyToRun
 
             NativeReader imageReader = reader.ImageReader;
             EntryPointsFilenameRva = imageReader.ReadInt32(ref offset);
-            InstanceMethodEntryPointsRva = imageReader.ReadInt32(ref offset);
-            MethodDefEntryPointsInfoRva = imageReader.ReadInt32(ref offset);
             EntryPointsModuleActivationStatus = imageReader.ReadUInt32(ref offset);
             PrimaryModuleMethodCount = imageReader.ReadInt32(ref offset);
             int auxiliaryModuleCount = imageReader.ReadInt32(ref offset);
@@ -60,8 +56,6 @@ namespace ILCompiler.Reflection.ReadyToRun
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine($"EntryPointsFilenameRVA:            0x{EntryPointsFilenameRva:X8}");
-            sb.AppendLine($"InstanceMethodEntryPointsRVA:      0x{InstanceMethodEntryPointsRva:X8}");
-            sb.AppendLine($"MethodDefEntryPointsInfoRVA:       0x{MethodDefEntryPointsInfoRva:X8}");
             sb.AppendLine($"EntryPointsModuleActivationStatus: {EntryPointsModuleActivationStatus}");
             sb.AppendLine($"PrimaryModuleMethodCount:          {PrimaryModuleMethodCount}");
             sb.AppendLine($"AuxiliaryModuleCount:              {Entries.Count}");
