@@ -80,15 +80,21 @@ namespace System.Text
 
             // Characters would be # of characters + 1 in case high surrogate is ? * max fallback
             long byteCount = (long)charCount + 1;
+            int maxCharCount = EncoderFallback.MaxCharCount;
 
-            if (EncoderFallback.MaxCharCount > 1)
-                byteCount *= EncoderFallback.MaxCharCount;
+            if (maxCharCount > 1)
+            {
+                if (byteCount > int.MaxValue / maxCharCount)
+                    throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
+
+                byteCount *= maxCharCount;
+            }
 
             // 4 Time input because 1st input could require code page change and also that char could require 2 code points
-            byteCount *= 4;
-
-            if (byteCount > 0x7fffffff)
+            if (byteCount > int.MaxValue / 4)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
+
+            byteCount *= 4;
 
             return (int)byteCount;
         }
