@@ -74,6 +74,12 @@
   <PropertyGroup Condition="'$(Platform)' == 'wasm'">
     <DefineConstants>$(DefineConstants);TARGET_WASMARCH</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Platform)' == 's390x'">
+    <DefineConstants>$(DefineConstants);TARGET_S390X</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Platform)' == 'ppc64le'">
+    <DefineConstants>$(DefineConstants);TARGET_POWERPC64</DefineConstants>
+  </PropertyGroup>
 
   <!-- Configuration specific properties -->
   <PropertyGroup Condition="'$(Configuration)' == 'Debug' or '$(Configuration)' == 'Checked'">
