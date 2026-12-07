@@ -16,6 +16,7 @@ import { getAppSettingsAssets } from "../appsettings";
 import { fetchAppSettings } from "./assets";
 import { beforeInitializeCoreCLR, markEagerAssetsReady, queueAuxiliaryR2R } from "./auxiliary-r2r";
 import * as deferredR2R from "./deferred-r2r";
+import { lateR2RGate, sealEagerBodies } from "./late-r2r-experiment";
 
 const runMainPromiseController = createPromiseCompletionSource<number>();
 
@@ -146,7 +147,10 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         // The late ReadyToRun images download once the eager responses have been received, so they don't share
         // bandwidth with them. Every eager download has been started above, so the throttle can't drain early.
         if (!downloadOnly) {
-            const eagerDownloadsReceived = whenDownloadsDrained();
+            const gate = lateR2RGate();
+            const eagerDownloadsReceived = gate === "instantiated"
+                ? Promise.allSettled([wasmNativePromise, coreAssembliesPromise, icuDataPromise, assembliesPromise, vfsPromise, appsettingsPromise])
+                : sealEagerBodies() ?? whenDownloadsDrained();
             queueAuxiliaryR2R(eagerDownloadsReceived);
             deferredR2R.queueDeferredR2R(eagerDownloadsReceived);
         }
