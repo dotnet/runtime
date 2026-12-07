@@ -125,8 +125,19 @@ namespace System.Text.Json.Serialization.Metadata
             {
                 // Older versions of the source generator do not populate polymorphism options,
                 // so attempt to populate it from attributes at runtime.
-                polymorphismOptions = JsonPolymorphismOptions.CreateFromAttributeDeclarations(typeInfo.Type, out _);
+                polymorphismOptions = JsonPolymorphismOptions.CreateFromAttributeDeclarations(typeInfo.Type, out JsonPolymorphicAttribute? polymorphicAttribute);
                 typeClassifierFactory = null;
+
+                if (polymorphismOptions is { DerivedTypes.Count: 0 } &&
+                    polymorphicAttribute?.InferClosedTypePolymorphismOrNull is true &&
+                    !typeInfo.Converter.CanHaveMetadata &&
+                    DefaultJsonTypeInfoResolver.HasInferredClosedDerivedTypes(typeInfo.Type))
+                {
+                    // Inferred closed-type registrations always carry string discriminators, which require
+                    // converter metadata support. Record this so PolymorphicTypeResolver surfaces the same
+                    // NotSupportedException as reflection while still letting modifiers clear PolymorphismOptions.
+                    polymorphismOptions.RequiresConverterMetadataSupport = true;
+                }
             }
             else if (polymorphismOptions.IsEmpty)
             {

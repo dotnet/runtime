@@ -2740,6 +2740,233 @@ namespace System.Text.Json.SourceGeneration.UnitTests
             Assert.Contains("Animal<int, int>", diagnostic.GetMessage());
         }
 
+        [Theory]
+        [InlineData("JsonSourceGenerationMode.Default")]
+        [InlineData("JsonSourceGenerationMode.Serialization")]
+        public void ClosedTypeInference_CustomConverterAttribute_SkipsInferenceAndDoesNotEmitDiagnostics(string generationMode)
+        {
+            string source = $$"""
+                using System;
+                using System.Text.Json;
+                using System.Text.Json.Serialization;
+
+                namespace HelloWorld
+                {
+                    [JsonSourceGenerationOptions(InferClosedTypePolymorphism = true, GenerationMode = {{generationMode}})]
+                    [JsonSerializable(typeof(ConvertedBase))]
+                    internal partial class JsonContext : JsonSerializerContext
+                    {
+                    }
+
+                    [JsonConverter(typeof(ConvertedBaseConverter))]
+                    public closed abstract class ConvertedBase { }
+                    public sealed class PublicDerived : ConvertedBase
+                    {
+                        public IntPtr Unsupported { get; set; }
+                    }
+                    internal sealed class InaccessibleDerived : ConvertedBase { }
+                    public static class HolderA { public sealed class Node : ConvertedBase { } }
+                    public static class HolderB { public sealed class Node : ConvertedBase { } }
+
+                    public sealed class ConvertedBaseConverter : JsonConverter<ConvertedBase>
+                    {
+                        public override ConvertedBase Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => null;
+                        public override void Write(Utf8JsonWriter writer, ConvertedBase value, JsonSerializerOptions options) => writer.WriteNullValue();
+                    }
+                }
+                """;
+
+            Compilation compilation = CreateCompilationWithClosedType(source, "ConvertedBase");
+            JsonSourceGeneratorResult result = CompilationHelper.RunJsonSourceGenerator(compilation, disableDiagnosticValidation: true);
+
+            Assert.Empty(result.Diagnostics);
+            TypeGenerationSpec spec = Assert.Single(result.AllGeneratedTypes);
+            Assert.Equal("global::HelloWorld.ConvertedBase", spec.TypeRef.FullyQualifiedName);
+            Assert.Null(spec.PolymorphismOptions);
+            Assert.False(spec.IsClosedTypeWithoutInferredPolymorphism);
+        }
+
+        [Fact]
+        public void ClosedTypeInference_CustomConverterAttribute_UnresolvableGenericDerivedType_DoesNotEmitDiagnostics()
+        {
+            string source = """
+                using System;
+                using System.Text.Json;
+                using System.Text.Json.Serialization;
+
+                namespace HelloWorld
+                {
+                    [JsonSourceGenerationOptions(InferClosedTypePolymorphism = true)]
+                    [JsonSerializable(typeof(ConvertedGenericBase<int, string>))]
+                    internal partial class JsonContext : JsonSerializerContext
+                    {
+                    }
+
+                    [JsonConverter(typeof(ConvertedGenericBaseConverterFactory))]
+                    public closed abstract class ConvertedGenericBase<T1, T2> { }
+                    public sealed class UnresolvableDerived<T> : ConvertedGenericBase<T, int> { }
+                    public sealed class IncompatibleDerived : ConvertedGenericBase<string, int> { }
+
+                    public sealed class ConvertedGenericBaseConverterFactory : JsonConverterFactory
+                    {
+                        public override bool CanConvert(Type typeToConvert) => true;
+                        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) => throw new NotSupportedException();
+                    }
+                }
+                """;
+
+            Compilation compilation = CreateCompilationWithClosedType(source, "ConvertedGenericBase");
+            JsonSourceGeneratorResult result = CompilationHelper.RunJsonSourceGenerator(compilation, disableDiagnosticValidation: true);
+
+            Assert.Empty(result.Diagnostics);
+            TypeGenerationSpec spec = Assert.Single(result.AllGeneratedTypes);
+            Assert.Equal("global::HelloWorld.ConvertedGenericBase<int, string>", spec.TypeRef.FullyQualifiedName);
+            Assert.Null(spec.PolymorphismOptions);
+        }
+
+        [Fact]
+        public void ClosedTypeInference_CustomConverterAttribute_WithoutCompileTimeOptIn_DoesNotSetRuntimeGuard()
+        {
+            string source = """
+                using System;
+                using System.Text.Json;
+                using System.Text.Json.Serialization;
+
+                namespace HelloWorld
+                {
+                    [JsonSerializable(typeof(ConvertedBase))]
+                    internal partial class JsonContext : JsonSerializerContext
+                    {
+                    }
+
+                    [JsonConverter(typeof(ConvertedBaseConverter))]
+                    public closed abstract class ConvertedBase { }
+                    public sealed class Derived : ConvertedBase { }
+
+                    public sealed class ConvertedBaseConverter : JsonConverter<ConvertedBase>
+                    {
+                        public override ConvertedBase Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => null;
+                        public override void Write(Utf8JsonWriter writer, ConvertedBase value, JsonSerializerOptions options) => writer.WriteNullValue();
+                    }
+                }
+                """;
+
+            Compilation compilation = CreateCompilationWithClosedType(source, "ConvertedBase");
+            JsonSourceGeneratorResult result = CompilationHelper.RunJsonSourceGenerator(compilation, disableDiagnosticValidation: true);
+
+            Assert.Empty(result.Diagnostics);
+            TypeGenerationSpec spec = Assert.Single(result.AllGeneratedTypes);
+            Assert.False(spec.IsClosedTypeWithoutInferredPolymorphism);
+        }
+
+        [Fact]
+        public void ClosedTypeInference_JsonPolymorphicAttribute_WithCustomConverterAttribute_StillDiagnosesNonClosedAndInaccessible()
+        {
+            string nonClosedSource = """
+                using System;
+                using System.Text.Json;
+                using System.Text.Json.Serialization;
+
+                namespace HelloWorld
+                {
+                    [JsonSerializable(typeof(NonClosedConvertedBase))]
+                    internal partial class JsonContext : JsonSerializerContext
+                    {
+                    }
+
+                    [JsonPolymorphic(InferClosedTypePolymorphism = true)]
+                    [JsonConverter(typeof(NonClosedConvertedBaseConverter))]
+                    public abstract class NonClosedConvertedBase { }
+
+                    public sealed class NonClosedConvertedBaseConverter : JsonConverter<NonClosedConvertedBase>
+                    {
+                        public override NonClosedConvertedBase Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => null;
+                        public override void Write(Utf8JsonWriter writer, NonClosedConvertedBase value, JsonSerializerOptions options) => writer.WriteNullValue();
+                    }
+                }
+                """;
+
+            Compilation nonClosedCompilation = CompilationHelper.CreateCompilation(nonClosedSource);
+            JsonSourceGeneratorResult nonClosedResult =
+                CompilationHelper.RunJsonSourceGenerator(nonClosedCompilation, disableDiagnosticValidation: true);
+
+            Diagnostic nonClosedDiagnostic = Assert.Single(nonClosedResult.Diagnostics);
+            Assert.Equal("SYSLIB1243", nonClosedDiagnostic.Id);
+
+            string inaccessibleSource = """
+                using System;
+                using System.Text.Json;
+                using System.Text.Json.Serialization;
+
+                namespace HelloWorld
+                {
+                    [JsonSerializable(typeof(InaccessibleConvertedBase))]
+                    internal partial class JsonContext : JsonSerializerContext
+                    {
+                    }
+
+                    [JsonPolymorphic(InferClosedTypePolymorphism = true)]
+                    [JsonConverter(typeof(InaccessibleConvertedBaseConverter))]
+                    public closed abstract class InaccessibleConvertedBase { }
+                    internal sealed class InaccessibleDerived : InaccessibleConvertedBase { }
+
+                    public sealed class InaccessibleConvertedBaseConverter : JsonConverter<InaccessibleConvertedBase>
+                    {
+                        public override InaccessibleConvertedBase Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => null;
+                        public override void Write(Utf8JsonWriter writer, InaccessibleConvertedBase value, JsonSerializerOptions options) => writer.WriteNullValue();
+                    }
+                }
+                """;
+
+            Compilation inaccessibleCompilation = CreateCompilationWithClosedType(inaccessibleSource, "InaccessibleConvertedBase");
+            JsonSourceGeneratorResult inaccessibleResult =
+                CompilationHelper.RunJsonSourceGenerator(inaccessibleCompilation, disableDiagnosticValidation: true);
+
+            Diagnostic inaccessibleDiagnostic = Assert.Single(inaccessibleResult.Diagnostics);
+            Assert.Equal("SYSLIB1241", inaccessibleDiagnostic.Id);
+        }
+
+        [Fact]
+        public void ClosedTypeInference_IAsyncEnumerableClosedBase_SkipsInferenceAndDoesNotEmitDiagnostics()
+        {
+            string source = """
+                using System.Collections.Generic;
+                using System.Threading;
+                using System.Text.Json.Serialization;
+
+                namespace HelloWorld
+                {
+                    [JsonSourceGenerationOptions(InferClosedTypePolymorphism = true)]
+                    [JsonSerializable(typeof(AsyncSeqBase))]
+                    internal partial class JsonContext : JsonSerializerContext
+                    {
+                    }
+
+                    public closed abstract class AsyncSeqBase : IAsyncEnumerable<int>
+                    {
+                        public abstract IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default);
+                    }
+                    internal sealed class InaccessibleAsyncSeqDerived : AsyncSeqBase
+                    {
+                        public override IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default) => null;
+                    }
+                }
+                """;
+
+            Compilation compilation = CreateCompilationWithClosedType(source, "AsyncSeqBase");
+            JsonSourceGeneratorResult result = CompilationHelper.RunJsonSourceGenerator(compilation, disableDiagnosticValidation: true);
+
+            Assert.Empty(result.Diagnostics);
+            TypeGenerationSpec baseSpec = Assert.Single(
+                result.AllGeneratedTypes,
+                spec => spec.TypeRef.FullyQualifiedName == "global::HelloWorld.AsyncSeqBase");
+            Assert.Null(baseSpec.PolymorphismOptions);
+            Assert.False(baseSpec.IsClosedTypeWithoutInferredPolymorphism);
+            Assert.DoesNotContain(
+                result.AllGeneratedTypes,
+                spec => spec.TypeRef.FullyQualifiedName.Contains("InaccessibleAsyncSeqDerived"));
+        }
+
         private static Compilation CreateCompilationWithClosedType(string source, string closedTypeName)
         {
             const string ClosedModifier = "closed";
