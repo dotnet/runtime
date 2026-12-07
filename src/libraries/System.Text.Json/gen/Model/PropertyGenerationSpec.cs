@@ -48,6 +48,8 @@ namespace System.Text.Json.SourceGeneration
 
         public required bool IsVirtual { get; init; }
 
+        public required string? VirtualPropertyBaseTypeFQN { get; init; }
+
         /// <summary>
         /// The property name specified via JsonPropertyNameAttribute, if available.
         /// </summary>

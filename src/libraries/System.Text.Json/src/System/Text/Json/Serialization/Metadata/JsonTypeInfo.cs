@@ -1501,6 +1501,7 @@ namespace System.Text.Json.Serialization.Metadata
         internal ref struct PropertyHierarchyResolutionState(JsonSerializerOptions options)
         {
             public Dictionary<string, (JsonPropertyInfo, int index)> AddedProperties = new(options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            public Dictionary<(string MemberName, Type BaseType), string>? AddedVirtualProperties;
             public Dictionary<string, JsonPropertyInfo>? IgnoredProperties;
             public bool IsPropertyOrderSpecified;
         }
@@ -1814,6 +1815,23 @@ namespace System.Text.Json.Serialization.Metadata
 
                 // Algorithm should be kept in sync with the Roslyn equivalent in JsonSourceGenerator.Parser.cs
                 string memberName = jsonPropertyInfo.MemberName;
+
+                if (!jsonPropertyInfo.IsIgnored && jsonPropertyInfo.VirtualPropertyBaseType is Type baseType)
+                {
+                    var virtualPropertyKey = (memberName, baseType);
+                    if ((state.AddedVirtualProperties ??= new()).TryGetValue(virtualPropertyKey, out string? existingName))
+                    {
+                        if (existingName != jsonPropertyInfo.Name)
+                        {
+                            // An overriding property was already added under its own JSON name.
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        state.AddedVirtualProperties[virtualPropertyKey] = jsonPropertyInfo.Name;
+                    }
+                }
 
                 if (state.AddedProperties.TryAdd(jsonPropertyInfo.Name, (jsonPropertyInfo, Count)))
                 {

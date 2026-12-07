@@ -71,6 +71,9 @@ namespace System.Text.Json.SourceGeneration.Tests
         [JsonSerializable(typeof(ClassWithNamingPolicyAndPropertyName))]
         [JsonSerializable(typeof(ClassWithCustomDerivedNamingPolicyAttribute))]
         [JsonSerializable(typeof(ClassWithCustomDerivedMemberNamingPolicyAttribute))]
+        [JsonSerializable(typeof(DerivedWithRenamedOverride))]
+        [JsonSerializable(typeof(DerivedWithInheritedName))]
+        [JsonSerializable(typeof(DerivedWithShadowedVirtualName))]
         internal sealed partial class PropertyNameTestsContext_Metadata : JsonSerializerContext
         {
         }
@@ -133,6 +136,9 @@ namespace System.Text.Json.SourceGeneration.Tests
         [JsonSerializable(typeof(ClassWithNamingPolicyAndPropertyName))]
         [JsonSerializable(typeof(ClassWithCustomDerivedNamingPolicyAttribute))]
         [JsonSerializable(typeof(ClassWithCustomDerivedMemberNamingPolicyAttribute))]
+        [JsonSerializable(typeof(DerivedWithRenamedOverride))]
+        [JsonSerializable(typeof(DerivedWithInheritedName))]
+        [JsonSerializable(typeof(DerivedWithShadowedVirtualName))]
         internal sealed partial class PropertyNameTestsContext_Default : JsonSerializerContext
         {
         }

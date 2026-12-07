@@ -15,6 +15,58 @@ namespace System.Text.Json.Serialization.Tests
         public PropertyNameTests(JsonSerializerWrapper serializerWrapper) : base(serializerWrapper) { }
 
         [Fact]
+        public async Task JsonPropertyNameOnVirtualOverrideDoesNotDuplicateProperty()
+        {
+            // Regression tests for https://github.com/dotnet/runtime/issues/51165 and /92780.
+            var derivedName = new DerivedWithRenamedOverride { Name = "Alice" };
+            string derivedJson = await Serializer.SerializeWrapper(derivedName);
+            Assert.Equal("""{"StudentName":"Alice"}""", derivedJson);
+            Assert.Equal("Alice", (await Serializer.DeserializeWrapper<DerivedWithRenamedOverride>(derivedJson)).Name);
+
+            var inheritedName = new DerivedWithInheritedName { Name = "Bob" };
+            string inheritedJson = await Serializer.SerializeWrapper(inheritedName);
+            Assert.Equal("""{"BaseName":"Bob"}""", inheritedJson);
+            Assert.Equal("Bob", (await Serializer.DeserializeWrapper<DerivedWithInheritedName>(inheritedJson)).Name);
+        }
+
+        public abstract class BaseWithRenamedOverride
+        {
+            public abstract string Name { get; set; }
+        }
+
+        public class DerivedWithRenamedOverride : BaseWithRenamedOverride
+        {
+            [JsonPropertyName("StudentName")]
+            public override string Name { get; set; } = "";
+        }
+
+        public class BaseWithInheritedName
+        {
+            [JsonPropertyName("BaseName")]
+            public virtual string Name { get; set; } = "";
+        }
+
+        public class DerivedWithInheritedName : BaseWithInheritedName
+        {
+            public override string Name { get; set; } = "";
+        }
+
+        [Fact]
+        public async Task NewVirtualPropertyKeepsDistinctBaseProperty()
+        {
+            var value = new DerivedWithShadowedVirtualName { Name = "derived" };
+            ((BaseWithInheritedName)value).Name = "base";
+
+            string json = await Serializer.SerializeWrapper(value);
+            Assert.Equal("""{"Name":"derived","BaseName":"base"}""", json);
+        }
+
+        public class DerivedWithShadowedVirtualName : BaseWithInheritedName
+        {
+            public new virtual string Name { get; set; } = "";
+        }
+
+        [Fact]
         public async Task BuiltInPolicyDeserializeNoMatch()
         {
             // This is 0 (default value) because the data does not match the property "MyInt16" using the specified policy.

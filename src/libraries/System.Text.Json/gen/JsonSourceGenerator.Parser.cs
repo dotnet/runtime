@@ -185,6 +185,9 @@ namespace System.Text.Json.SourceGeneration
                     ContextClassDeclarations = classDeclarationList.ToImmutableEquatableArray(),
                     GeneratedOptionsSpec = options,
                     UseUpdatedMemorySafetyRules = semanticModel.UsesUpdatedMemorySafetyRules(),
+                    SupportsVirtualPropertyBaseType = _knownSymbols.Compilation
+                        .GetTypeByMetadataName("System.Text.Json.Serialization.Metadata.JsonPropertyInfoValues`1")?
+                        .GetMembers("VirtualPropertyBaseType").Length > 0,
                 };
 
                 // Clear the caches of generated metadata between the processing of context classes.
@@ -2293,6 +2296,7 @@ namespace System.Text.Json.SourceGeneration
             {
                 public readonly List<int> Properties = new();
                 public Dictionary<string, (PropertyGenerationSpec, ISymbol, int index)> AddedProperties = new(options?.PropertyNameCaseInsensitive == true ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                public Dictionary<ISymbol, string>? AddedVirtualProperties;
                 public Dictionary<string, ISymbol>? IgnoredMembers;
                 public bool IsPropertyOrderSpecified;
                 public bool HasInvalidConfigurationForFastPath;
@@ -2312,6 +2316,23 @@ namespace System.Text.Json.SourceGeneration
             {
                 // Algorithm should be kept in sync with the runtime equivalent in JsonTypeInfo.cs
                 string memberName = propertySpec.MemberName;
+
+                if (propertySpec.DefaultIgnoreCondition != JsonIgnoreCondition.Always &&
+                    propertySpec.IsVirtual && memberInfo is IPropertySymbol property)
+                {
+                    ISymbol baseProperty = GetVirtualPropertyBaseDefinition(property);
+                    if ((state.AddedVirtualProperties ??= new(SymbolEqualityComparer.Default)).TryGetValue(baseProperty, out string? existingName))
+                    {
+                        if (existingName != propertySpec.EffectiveJsonPropertyName)
+                        {
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        state.AddedVirtualProperties[baseProperty] = propertySpec.EffectiveJsonPropertyName;
+                    }
+                }
 
                 if (state.AddedProperties.TryAdd(propertySpec.EffectiveJsonPropertyName, (propertySpec, memberInfo, state.Properties.Count)))
                 {
@@ -2355,6 +2376,16 @@ namespace System.Text.Json.SourceGeneration
                 {
                     (state.IgnoredMembers ??= new())[memberName] = memberInfo;
                 }
+            }
+
+            private static IPropertySymbol GetVirtualPropertyBaseDefinition(IPropertySymbol property)
+            {
+                while (property.OverriddenProperty is { } overriddenProperty)
+                {
+                    property = overriddenProperty;
+                }
+
+                return property;
             }
 
             private bool IsValidDataExtensionPropertyType(ITypeSymbol type)
@@ -2537,6 +2568,9 @@ namespace System.Text.Json.SourceGeneration
                     && !contextType.IsGenericType
                     && memberInfo.ContainingType.ContainingType is not { IsGenericType: true };
                 GenericTypeMetadata genericTypeDefinition = GetGenericTypeDefinition(memberInfo.ContainingType);
+                IPropertySymbol? virtualProperty = memberInfo is IPropertySymbol property && property.IsVirtual()
+                    ? GetVirtualPropertyBaseDefinition(property)
+                    : null;
 
                 return new PropertyGenerationSpec
                 {
@@ -2545,6 +2579,7 @@ namespace System.Text.Json.SourceGeneration
                     IsProperty = memberInfo is IPropertySymbol,
                     IsPublic = isAccessible,
                     IsVirtual = memberInfo.IsVirtual(),
+                    VirtualPropertyBaseTypeFQN = virtualProperty?.ContainingType.GetFullyQualifiedName(),
                     JsonPropertyName = metadataJsonPropertyName,
                     EffectiveJsonPropertyName = effectiveJsonPropertyName,
                     PropertyNameFieldName = propertyNameFieldName,

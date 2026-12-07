@@ -29,6 +29,11 @@ namespace System.Text.Json.Serialization.Metadata
         public bool IsVirtual { get; init; }
 
         /// <summary>
+        /// Gets the declaring type of the virtual property's base definition.
+        /// </summary>
+        public Type? VirtualPropertyBaseType { get; init; }
+
+        /// <summary>
         /// The declaring type of the property or field.
         /// </summary>
         public Type DeclaringType { get; init; } = null!;

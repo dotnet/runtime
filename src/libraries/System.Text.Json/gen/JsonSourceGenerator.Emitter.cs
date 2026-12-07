@@ -854,6 +854,12 @@ namespace System.Text.Json.SourceGeneration
                         !_typeIndex.ContainsKey(property.PropertyType);
 
                     string propertyTypeFQN = isIgnoredPropertyOfUnusedType ? "object" : property.PropertyType.FullyQualifiedName;
+                    string virtualPropertyBaseTypeExpr = property.VirtualPropertyBaseTypeFQN is { } baseTypeFQN
+                        ? $"typeof({baseTypeFQN})"
+                        : "null";
+                    string virtualPropertyBaseTypeNamedArg = contextSpec.SupportsVirtualPropertyBaseType
+                        ? $"VirtualPropertyBaseType = {virtualPropertyBaseTypeExpr},"
+                        : "";
 
                     string getterValue = GetPropertyGetterValue(contextSpec, property, typeGenerationSpec, propertyName, declaringTypeFQN, i, duplicateMemberNames.Contains(property.MemberName));
                     string setterValue = GetPropertySetterValue(contextSpec, property, typeGenerationSpec, propertyName, declaringTypeFQN, i, duplicateMemberNames.Contains(property.MemberName));
@@ -887,6 +893,7 @@ namespace System.Text.Json.SourceGeneration
                             IsProperty = {{FormatBoolLiteral(property.IsProperty)}},
                             IsPublic = {{FormatBoolLiteral(property.IsPublic)}},
                             IsVirtual = {{FormatBoolLiteral(property.IsVirtual)}},
+                            {{virtualPropertyBaseTypeNamedArg}}
                             DeclaringType = typeof({{property.DeclaringType.FullyQualifiedName}}),
                             Converter = {{converterInstantiationExpr ?? "null"}},
                             Getter = {{getterValue}},

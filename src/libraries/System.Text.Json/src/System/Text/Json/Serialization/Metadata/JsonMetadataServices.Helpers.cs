@@ -223,6 +223,7 @@ namespace System.Text.Json.Serialization.Metadata
             propertyInfo.MemberName = propertyInfoValues.PropertyName;
             propertyInfo.MemberType = propertyInfoValues.IsProperty ? MemberTypes.Property : MemberTypes.Field;
             propertyInfo.SrcGen_IsPublic = propertyInfoValues.IsPublic;
+            propertyInfo.VirtualPropertyBaseType = propertyInfoValues.VirtualPropertyBaseType;
             propertyInfo.SrcGen_HasJsonInclude = propertyInfoValues.HasJsonInclude;
             propertyInfo.IsExtensionData = propertyInfoValues.IsExtensionData;
             propertyInfo.CustomConverter = propertyInfoValues.Converter;

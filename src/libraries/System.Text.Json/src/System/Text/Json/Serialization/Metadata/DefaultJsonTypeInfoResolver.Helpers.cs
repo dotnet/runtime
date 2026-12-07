@@ -836,6 +836,11 @@ namespace System.Text.Json.Serialization.Metadata
                 case PropertyInfo propertyInfo:
                     jsonPropertyInfo.MemberName = propertyInfo.Name;
                     jsonPropertyInfo.IsVirtual = propertyInfo.IsVirtual();
+                    if (jsonPropertyInfo.IsVirtual)
+                    {
+                        jsonPropertyInfo.VirtualPropertyBaseType = (propertyInfo.GetMethod ?? propertyInfo.SetMethod)!
+                            .GetBaseDefinition().DeclaringType;
+                    }
                     jsonPropertyInfo.MemberType = MemberTypes.Property;
                     break;
                 case FieldInfo fieldInfo:

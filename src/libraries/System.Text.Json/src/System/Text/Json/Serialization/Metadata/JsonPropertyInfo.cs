@@ -219,6 +219,8 @@ namespace System.Text.Json.Serialization.Metadata
         internal JsonObjectCreationHandling EffectiveObjectCreationHandling { get; private set; }
 
         internal string? MemberName { get; set; } // Do not rename (legacy schema generation)
+
+        internal Type? VirtualPropertyBaseType { get; set; }
         internal MemberTypes MemberType { get; set; }
         internal bool IsVirtual { get; set; }
 

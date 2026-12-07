@@ -1518,6 +1518,7 @@ namespace System.Text.Json.Serialization.Metadata
         public bool IsProperty { get { throw null; } init { } }
         public bool IsPublic { get { throw null; } init { } }
         public bool IsVirtual { get { throw null; } init { } }
+        public System.Type? VirtualPropertyBaseType { get { throw null; } init { } }
         public string? JsonPropertyName { get { throw null; } init { } }
         public System.Text.Json.Serialization.JsonNumberHandling? NumberHandling { get { throw null; } init { } }
         public string PropertyName { get { throw null; } init { } }
