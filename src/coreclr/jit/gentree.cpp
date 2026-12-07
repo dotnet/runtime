@@ -8740,7 +8740,8 @@ bool GenTree::OperRequiresAsgFlag() const
             {
                 CallArg* readyDef =
                     const_cast<GenTreeCall*>(AsCall())->gtArgs.FindWellKnownArg(WellKnownArg::AsyncReadyDef);
-                return (readyDef != nullptr) && ((readyDef->GetNode()->gtFlags & GTF_VAR_DEF) != 0);
+                return (readyDef != nullptr) && readyDef->GetNode()->OperIs(GT_LCL_ADDR) &&
+                       ((readyDef->GetNode()->gtFlags & GTF_VAR_DEF) != 0);
             }
             return false;
 

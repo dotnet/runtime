@@ -531,6 +531,15 @@ private:
         call->gtReturnType   = newRetType;
         call->gtType         = (newRetType == TYP_VOID) ? TYP_VOID : genActualType(newRetType);
 
+#ifdef FEATURE_READYTORUN
+        if (m_compiler->IsAot() && !call->IsVirtual())
+        {
+            CORINFO_CONST_LOOKUP newEntryPoint;
+            m_compiler->info.compCompHnd->getFunctionEntryPoint(def.AsyncVariantHnd, &newEntryPoint);
+            call->setEntryPoint(newEntryPoint);
+        }
+#endif
+
 #if defined(DEBUG) || defined(TARGET_WASMARCH)
         call->callSig = new (m_compiler,
 #ifdef TARGET_WASMARCH

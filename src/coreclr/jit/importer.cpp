@@ -9531,7 +9531,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 {
                     bool importedGuardedAwait = false;
-                    if (compIsAsync() && opts.OptimizationEnabled() && !opts.IsOSR() && !IsAot() &&
+                    if (compIsAsync() && opts.OptimizationEnabled() &&
                         ((opcode == CEE_CALL) || (opcode == CEE_CALLVIRT)) &&
                         ((callInfo.methodFlags & CORINFO_FLG_INTRINSIC) != 0)
 #ifdef DEBUG
@@ -12155,7 +12155,7 @@ bool Compiler::impWrapTopOfStackInAwait()
 
     unsigned   guardTaskLcl   = BAD_VAR_NUM;
     Statement* beforeSlowStmt = nullptr;
-    if (compIsAsync() && opts.OptimizationEnabled() && !opts.IsOSR() && !IsAot()
+    if (compIsAsync() && opts.OptimizationEnabled()
 #ifdef DEBUG
         && (JitConfig.JitOptimizeAwait() != 0)
 #endif
