@@ -1270,16 +1270,16 @@ namespace System.Net
                 requestStream.Complete();
             }
 
+            if (_sendRequestTask is null && _requestStream is RequestBufferingStream requestBufferingStream)
+            {
+                ArraySegment<byte> buffer = requestBufferingStream.GetBuffer();
+                _sendRequestTask = SendRequest(async, new ByteArrayContent(buffer.Array!, buffer.Offset, buffer.Count));
+            }
+
+            _sendRequestTask ??= SendRequest(async);
+
             try
             {
-                if (_sendRequestTask is null && _requestStream is RequestBufferingStream requestBufferingStream)
-                {
-                    ArraySegment<byte> buffer = requestBufferingStream.GetBuffer();
-                    _sendRequestTask = SendRequest(async, new ByteArrayContent(buffer.Array!, buffer.Offset, buffer.Count));
-                }
-
-                _sendRequestTask ??= SendRequest(async);
-
                 HttpResponseMessage responseMessage = await _sendRequestTask.ConfigureAwait(false);
                 HttpWebResponse response = new(responseMessage, _requestUri, _cookieContainer);
 
