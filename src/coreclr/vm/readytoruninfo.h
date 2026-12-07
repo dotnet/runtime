@@ -183,6 +183,22 @@ public:
 
 using ExternalTypeNameHash = SHash<VersionResilientStringHash>;
 
+#ifdef TARGET_WASM
+// The RuntimeFunctions rows of one module: the primary module or one auxiliary module.
+struct ReadyToRunRuntimeFunctionRange
+{
+    DWORD FirstFunctionIndex;
+    DWORD FunctionCount;
+    uint32_t* ActivationFlag;
+
+    bool IsActive() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return ActivationFlag == nullptr || VolatileLoad(ActivationFlag) != 0;
+    }
+};
+#endif // TARGET_WASM
+
 class ReadyToRunInfo
 {
     friend class ReadyToRunJitManager;
@@ -206,6 +222,43 @@ class ReadyToRunInfo
 #ifdef TARGET_WASM
     DWORD                           m_minFunctionTableIndex;
     TADDR                           m_minVirtualIP = 0;
+
+    DWORD GetRuntimeFunctionRangeCount() const
+    {
+        LIMITED_METHOD_CONTRACT;
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+        if (m_pAuxiliaryModuleMetadata != nullptr)
+            return 1 + m_pAuxiliaryModuleMetadata->AuxiliaryModuleCount;
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+        return 1;
+    }
+
+    // Module ranges are contiguous and in RuntimeFunctions order, so the caller supplies the
+    // running sum of the preceding ranges' FunctionCounts as firstFunctionIndex.
+    ReadyToRunRuntimeFunctionRange GetRuntimeFunctionRange(DWORD rangeIndex, DWORD firstFunctionIndex) const
+    {
+        LIMITED_METHOD_CONTRACT;
+        ReadyToRunRuntimeFunctionRange range = { firstFunctionIndex, m_nRuntimeFunctions, nullptr };
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+        if (m_pAuxiliaryModuleMetadata != nullptr)
+        {
+            if (rangeIndex == 0)
+            {
+                range.FunctionCount = m_pAuxiliaryModuleMetadata->PrimaryModuleMethodCount;
+            }
+            else
+            {
+                ReadyToRun_AuxiliaryModuleMetadataEntry& entry =
+                    m_pAuxiliaryModuleMetadata->GetAuxiliaryModuleMetadataEntries()[rangeIndex - 1];
+                range.FunctionCount = entry.MethodCount;
+                range.ActivationFlag = entry.GetActivationFlag();
+            }
+        }
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+        _ASSERTE(firstFunctionIndex <= m_nRuntimeFunctions &&
+                 range.FunctionCount <= m_nRuntimeFunctions - firstFunctionIndex);
+        return range;
+    }
 #endif // TARGET_WASM
 
 #ifdef FEATURE_COLD_R2R_CODE
@@ -297,6 +350,42 @@ public:
 
 #ifdef TARGET_WASM
     DWORD GetMinFunctionTableIndex() const { return m_minFunctionTableIndex; }
+    bool IsRuntimeFunctionIndexActive(DWORD functionIndex) const
+    {
+        LIMITED_METHOD_CONTRACT;
+        DWORD firstFunctionIndex = 0;
+        DWORD rangeCount = GetRuntimeFunctionRangeCount();
+        for (DWORD rangeIndex = 0; rangeIndex < rangeCount; rangeIndex++)
+        {
+            ReadyToRunRuntimeFunctionRange range = GetRuntimeFunctionRange(rangeIndex, firstFunctionIndex);
+            if (functionIndex - firstFunctionIndex < range.FunctionCount)
+                return range.IsActive();
+            firstFunctionIndex += range.FunctionCount;
+        }
+        return false;
+    }
+    // Finds the module range containing relativeVirtualIP without checking whether it is active.
+    bool FindRuntimeFunctionRange(DWORD relativeVirtualIP, ReadyToRunRuntimeFunctionRange* pRange) const
+    {
+        LIMITED_METHOD_CONTRACT;
+        bool found = false;
+        DWORD firstFunctionIndex = 0;
+        DWORD rangeCount = GetRuntimeFunctionRangeCount();
+        for (DWORD rangeIndex = 0; rangeIndex < rangeCount; rangeIndex++)
+        {
+            ReadyToRunRuntimeFunctionRange range = GetRuntimeFunctionRange(rangeIndex, firstFunctionIndex);
+            if (range.FunctionCount != 0)
+            {
+                // Each module's first row stays in the primary image even while its interior rows are deferred.
+                if (relativeVirtualIP < RUNTIME_FUNCTION__BeginAddress(m_pRuntimeFunctions + firstFunctionIndex))
+                    break;
+                *pRange = range;
+                found = true;
+            }
+            firstFunctionIndex += range.FunctionCount;
+        }
+        return found;
+    }
     TADDR GetMinVirtualIP() const
     {
         _ASSERTE(m_minVirtualIP != 0);
@@ -306,6 +395,7 @@ public:
     {
         LIMITED_METHOD_CONTRACT;
         _ASSERTE(r2rFunctionIndex < m_nRuntimeFunctions);
+        _ASSERTE(IsRuntimeFunctionIndexActive(r2rFunctionIndex));
         return (PCODE)(GetMinVirtualIP() + RUNTIME_FUNCTION__BeginAddress(&m_pRuntimeFunctions[r2rFunctionIndex]));
     }
     void RegisterVirtualIPRange(Module* pModule);
