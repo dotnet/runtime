@@ -4375,7 +4375,7 @@ namespace System.Runtime.Intrinsics
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static ReverseMatchEnumerator<T> EnumerateMatchesReverse<T>(this Vector128<T> vector) => new ReverseMatchEnumerator<T>(vector);
 
-        internal unsafe ref struct MatchEnumerator<T>
+        internal unsafe struct MatchEnumerator<T>
         {
             private ulong _mask;
             private int _current;
@@ -4394,14 +4394,6 @@ namespace System.Runtime.Intrinsics
             {
                 [MethodImpl(MethodImplOptions.AggressiveInlining)]
                 get => _current;
-            }
-
-            public readonly int Count
-            {
-                [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                get => AdvSimd.IsSupported && BitConverter.IsLittleEndian
-                    ? AdvSimdFixupBitCount<T>(BitOperations.PopCount(_mask))
-                    : BitOperations.PopCount((uint)_mask) >>> int.Log2(sizeof(T));
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -4448,7 +4440,7 @@ namespace System.Runtime.Intrinsics
             }
         }
 
-        internal unsafe ref struct ReverseMatchEnumerator<T>
+        internal unsafe struct ReverseMatchEnumerator<T>
         {
             private ulong _mask;
             private int _current;

@@ -2342,20 +2342,18 @@ namespace System
                             Vector128<ushort> cmp1 = Vector128.Equals(vector1, v1) | Vector128.Equals(vector1, v2) | Vector128.Equals(vector1, v3);
                             Vector128<ushort> cmp2 = Vector128.Equals(vector2, v1) | Vector128.Equals(vector2, v2) | Vector128.Equals(vector2, v3);
 
-                            Vector128.MatchEnumerator<ushort> matches1 = cmp1.EnumerateMatches();
-                            Vector128.MatchEnumerator<ushort> matches2 = cmp2.EnumerateMatches();
-                            bool shouldBreak = matches1.Count + matches2.Count > 1;
-                            foreach (int pos in matches1)
+                            int startLength = sepListBuilder.Length;
+                            foreach (int pos in cmp1.EnumerateMatches())
                             {
                                 sepListBuilder.Append(baseIndex + pos);
                             }
-                            foreach (int pos in matches2)
+                            foreach (int pos in cmp2.EnumerateMatches())
                             {
                                 sepListBuilder.Append(baseIndex + pos + Vector128<ushort>.Count);
                             }
 
                             // Break out of the loop if we had > 1 match:
-                            if (shouldBreak)
+                            if (sepListBuilder.Length - startLength > 1)
                             {
                                 baseIndex += Vector128<ushort>.Count*2;
                                 remaining = remaining.Slice(Vector128<ushort>.Count*2);

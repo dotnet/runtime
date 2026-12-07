@@ -6996,6 +6996,124 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         [Fact]
         public void CountIndexOfLastIndexOfWhereAllBitsSetUInt64Test() => CountIndexOfLastIndexOfWhereAllBitsSetTest<ulong>(ulong.MaxValue, 2);
 
+        private static void EnumerateMatchesTest<T>(T allBitsSet, ReadOnlySpan<int> bitMasks)
+            where T : struct, INumber<T>
+        {
+            MethodInfo enumerateMethod = typeof(Vector128).GetMethod("EnumerateMatches", BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(typeof(T));
+            MethodInfo enumerateReverseMethod = typeof(Vector128).GetMethod("EnumerateMatchesReverse", BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(typeof(T));
+
+            Type enumeratorType = enumerateMethod.ReturnType;
+            MethodInfo moveNext = enumeratorType.GetMethod("MoveNext")!;
+            PropertyInfo current = enumeratorType.GetProperty("Current")!;
+
+            Type reverseEnumeratorType = enumerateReverseMethod.ReturnType;
+            MethodInfo reverseMoveNext = reverseEnumeratorType.GetMethod("MoveNext")!;
+            PropertyInfo reverseCurrent = reverseEnumeratorType.GetProperty("Current")!;
+
+            int laneCount = Vector128<T>.Count;
+            int[] expected = new int[laneCount];
+
+            foreach (int bitMask in bitMasks)
+            {
+                Vector128<T> vector = Vector128<T>.Zero;
+                int expectedCount = 0;
+
+                for (int i = 0; i < laneCount; i++)
+                {
+                    if ((bitMask & (1 << i)) != 0)
+                    {
+                        vector = vector.WithElement(i, allBitsSet);
+                        expected[expectedCount++] = i;
+                    }
+                }
+
+                object enumerator = enumerateMethod.Invoke(null, [vector])!;
+
+                for (int i = 0; i < expectedCount; i++)
+                {
+                    Assert.True((bool)moveNext.Invoke(enumerator, null)!);
+                    Assert.Equal(expected[i], (int)current.GetValue(enumerator)!);
+                }
+
+                Assert.False((bool)moveNext.Invoke(enumerator, null)!);
+                Assert.False((bool)moveNext.Invoke(enumerator, null)!);
+
+                object reverseEnumerator = enumerateReverseMethod.Invoke(null, [vector])!;
+
+                for (int i = expectedCount - 1; i >= 0; i--)
+                {
+                    Assert.True((bool)reverseMoveNext.Invoke(reverseEnumerator, null)!);
+                    Assert.Equal(expected[i], (int)reverseCurrent.GetValue(reverseEnumerator)!);
+                }
+
+                Assert.False((bool)reverseMoveNext.Invoke(reverseEnumerator, null)!);
+                Assert.False((bool)reverseMoveNext.Invoke(reverseEnumerator, null)!);
+            }
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public void EnumerateMatchesByteTest()
+        {
+            int[] masks = new int[54];
+            int idx = 0;
+            masks[idx++] = 0;
+            masks[idx++] = 0xFFFF;
+            masks[idx++] = 0x5555;
+            masks[idx++] = 0xAAAA;
+            masks[idx++] = 0x8001;
+            masks[idx++] = 0xC003;
+            masks[idx++] = 0x00FF;
+            masks[idx++] = 0xFF00;
+            masks[idx++] = 0x0FF0;
+            masks[idx++] = 0x8124;
+            masks[idx++] = 0x4218;
+            for (int i = 0; i < 16; i++)
+            {
+                masks[idx++] = 1 << i;
+            }
+            for (int i = 0; i < 15; i++)
+            {
+                masks[idx++] = 0b11 << i;
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                masks[idx++] = 0b1111 << i;
+            }
+            Debug.Assert(idx == masks.Length);
+
+            EnumerateMatchesTest<byte>(byte.MaxValue, masks);
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public void EnumerateMatchesUInt16Test()
+        {
+            int[] masks = new int[256];
+            for (int i = 0; i < masks.Length; i++)
+            {
+                masks[i] = i;
+            }
+
+            EnumerateMatchesTest<ushort>(ushort.MaxValue, masks);
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public void EnumerateMatchesUInt32Test()
+        {
+            int[] masks = new int[16];
+            for (int i = 0; i < masks.Length; i++)
+            {
+                masks[i] = i;
+            }
+
+            EnumerateMatchesTest<uint>(uint.MaxValue, masks);
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public void EnumerateMatchesUInt64Test()
+        {
+            EnumerateMatchesTest<ulong>(ulong.MaxValue, [0, 1, 2, 3]);
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void AddSaturateToMaxTest<T>(T start)
             where T : struct, INumber<T>, IMinMaxValue<T>
