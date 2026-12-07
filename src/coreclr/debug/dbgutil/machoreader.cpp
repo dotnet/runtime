@@ -65,6 +65,7 @@ MachOModule::MachOModule(MachOReader& reader, mach_vm_address_t baseAddress, std
     m_loadBias(0),
     m_commands(nullptr),
     m_symtabCommand(nullptr),
+    m_dysymtabCommand(nullptr),
     m_nlists(nullptr),
     m_strtabAddress(0)
 {
