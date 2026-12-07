@@ -460,6 +460,9 @@ EXTERN bool g_fEEInit;
 //
 EXTERN Volatile<BOOL> g_fEEStarted;
 
+// Published after default-domain initialization completes, allowing debugger function evaluations.
+EXTERN Volatile<BOOL> g_fDefaultDomainInitialized;
+
 #ifdef FEATURE_COMINTEROP
 //
 // Global state variable indicating if COM has been started up.
