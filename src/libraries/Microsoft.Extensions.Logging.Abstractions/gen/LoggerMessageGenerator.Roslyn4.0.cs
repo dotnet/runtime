@@ -45,7 +45,8 @@ namespace Microsoft.Extensions.Logging.Generators
                 return;
             }
 
-            ImmutableHashSet<ClassDeclarationSyntax> distinctClasses = classes.ToImmutableHashSet();
+            // Deduplicate with Distinct so the order stays deterministic.
+            IEnumerable<ClassDeclarationSyntax> distinctClasses = classes.Distinct();
 
             var p = new Parser(compilation, context.ReportDiagnostic, context.CancellationToken);
             IReadOnlyList<LoggerClass> logClasses = p.GetLogClasses(distinctClasses);
