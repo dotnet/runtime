@@ -11,7 +11,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
 using System.Text;
+using System.Text.Json;
 using ILCompiler.Reflection.ReadyToRun;
 using Internal.ReadyToRunConstants;
 using Internal.Runtime;
@@ -39,6 +41,8 @@ internal static class WasmR2RAssert
         Assert.Equal(0, metadata.EntryPointsFilenameRva);
         Assert.Equal(0u, metadata.EntryPointsModuleActivationStatus);
         Assert.Empty(metadata.Entries);
+        Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".entrypoints.wasm")));
+        Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".1.wasm")));
 
         Assert.True(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.RuntimeFunctions));
         ReadyToRunSection runtimeFunctionsSection =
@@ -55,8 +59,6 @@ internal static class WasmR2RAssert
     {
         const int RuntimeFunctionEntrySize = sizeof(uint) * 2;
         const byte GlobalGetOpcode = 0x23;
-        const byte I32ConstOpcode = 0x41;
-        const byte I32AddOpcode = 0x6A;
         const byte EndOpcode = 0x0B;
 
         ReadyToRunSection metadataSection =
@@ -65,6 +67,7 @@ internal static class WasmR2RAssert
         AuxiliaryModuleMetadataSection metadata =
             new AuxiliaryModuleMetadataSection(reader, metadataOffset, metadataOffset + metadataSection.Size);
         AuxiliaryModuleEntry entry = Assert.Single(metadata.Entries);
+        Assert.Equal(0u, metadata.EntryPointsModuleActivationStatus);
 
         ReadyToRunSection runtimeFunctionsSection =
             reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
@@ -102,9 +105,6 @@ internal static class WasmR2RAssert
         Assert.Equal(0u, ReadWasmUleb32(primary, ref offset, end));
         Assert.Equal(GlobalGetOpcode, ReadWasmByte(primary, ref offset, end));
         Assert.Equal((uint)WebCilObjectWriter.TableBaseGlobalIndex, ReadWasmUleb32(primary, ref offset, end));
-        Assert.Equal(I32ConstOpcode, ReadWasmByte(primary, ref offset, end));
-        Assert.Equal(0L, ReadWasmSleb33(primary, ref offset, end));
-        Assert.Equal(I32AddOpcode, ReadWasmByte(primary, ref offset, end));
         Assert.Equal(EndOpcode, ReadWasmByte(primary, ref offset, end));
         uint count = ReadWasmUleb32(primary, ref offset, end);
         Assert.Equal((uint)entry.RelativeTableBase, count);
@@ -166,7 +166,10 @@ internal static class WasmR2RAssert
 
         ImmutableArray<byte> instructions = ImmutableArray.Create(auxiliary[offset..bodyEnd]);
         var disassembler = new WasmDisassembler(instructions, 0, instructions.Length);
-        Assert.Contains("table.init", disassembler.Disassemble(), StringComparison.Ordinal);
+        string activation = disassembler.Disassemble();
+        Assert.Contains("table.init", activation, StringComparison.Ordinal);
+        // The auxiliary EntryPoints tables are copied into the primary image by the same activation.
+        Assert.Contains("memory.init", activation, StringComparison.Ordinal);
 
         static void AssertSymbolMapMatchesNameSection(ReadOnlySpan<byte> image, string[] map)
         {
@@ -226,6 +229,453 @@ internal static class WasmR2RAssert
             Assert.Equal(entryStart, mapOffset);
             Assert.Equal(offset - entryStart + (int)bodySize, mapLength);
         }
+    }
+
+    public static void AssertAuxiliaryEntryPoints(ReadyToRunReader reader, ReadyToRunReader unsplit, string assemblyPath,
+        string? nodePath = null)
+    {
+        ReadyToRunSection metadataSection = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.AuxiliaryModuleMetadata];
+        int metadataOffset = reader.GetOffset(metadataSection.RelativeVirtualAddress);
+        AuxiliaryModuleMetadataSection metadata = new(reader, metadataOffset, metadataOffset + metadataSection.Size);
+        AuxiliaryModuleEntry bodyModule = Assert.Single(metadata.Entries);
+        Assert.Equal(AuxiliaryModuleMetadataSection.HeaderSize + AuxiliaryModuleMetadataSection.EntrySize, metadata.Size);
+        Assert.Equal(0u, metadata.EntryPointsModuleActivationStatus);
+        Assert.Equal(0u, bodyModule.ActivationStatus);
+
+        // Both deferred tables travel in the auxiliary code module and are installed before activation.
+        string auxiliaryPath = Path.ChangeExtension(reader.Filename, ".1.wasm");
+        Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".entrypoints.wasm")));
+        byte[] primary = File.ReadAllBytes(reader.Filename);
+        (byte[] payload, byte[] runtimeFunctionsPayload) = ReadAuxiliaryData(auxiliaryPath);
+        Assert.Contains(payload, value => value != 0);
+
+        const int RuntimeFunctionEntrySize = 2 * sizeof(uint);
+        ReadyToRunSection runtimeFunctions = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
+
+        ReadyToRunMethod[] primaryMethods = reader.Methods.Where(method => method.EntryPointRuntimeFunctionId >= 0).ToArray();
+        Assert.NotEmpty(primaryMethods);
+        foreach (ReadyToRunMethod method in primaryMethods)
+        {
+            Assert.InRange(method.EntryPointRuntimeFunctionId + method.RuntimeFunctionCount, 1, metadata.PrimaryModuleMethodCount);
+            Assert.Equal(method.RuntimeFunctionCount, method.RuntimeFunctions.Count);
+        }
+
+        Assert.Single(reader.ReadyToRunAssemblyHeaders);
+        ReadyToRunSection primaryTable = reader.ReadyToRunAssemblyHeaders[0].Sections[ReadyToRunSectionType.MethodDefEntryPoints];
+        ReadyToRunSection auxiliaryTable = reader.ReadyToRunAssemblyHeaders[0].Sections[ReadyToRunSectionType.AuxiliaryMethodDefEntryPoints];
+        int primaryTableRva = primaryTable.RelativeVirtualAddress;
+        int auxiliaryTableRva = auxiliaryTable.RelativeVirtualAddress;
+        int auxiliaryTableSize = auxiliaryTable.Size;
+        Assert.True(auxiliaryTableSize > 0);
+
+        (int sectionRva, int sectionOffset, int sectionSize) = FindWebcilSection(primary, auxiliaryTableRva);
+        Assert.InRange(payload.Length, 1, sectionSize);
+        Assert.All(primary.AsSpan(sectionOffset, sectionSize).ToArray(), value => Assert.Equal((byte)0, value));
+
+        byte[] activatedImage = (byte[])primary.Clone();
+        payload.CopyTo(activatedImage, sectionOffset);
+        SimpleAssemblyResolver resolver = new([assemblyPath, .. Directory.GetFiles(TestPaths.LibrariesDir, "*.dll")]);
+        ReadyToRunReader activated = new(resolver, reader.Filename, activatedImage);
+        AssertRuntimeFunctionsAreOrderedAndResolved(activated, activatedImage);
+        foreach (int invalidCount in new[] { -1, runtimeFunctions.Size / RuntimeFunctionEntrySize + 1 })
+        {
+            byte[] invalidImage = (byte[])primary.Clone();
+            BinaryPrimitives.WriteInt32LittleEndian(
+                invalidImage.AsSpan(metadataOffset + 2 * sizeof(uint)), invalidCount);
+            ReadyToRunReader invalid = new(resolver, reader.Filename, invalidImage);
+            Assert.Throws<BadImageFormatException>(() => invalid.Methods.ToArray());
+        }
+
+        int auxiliaryTableOffset = activated.GetOffset(auxiliaryTableRva);
+        Assert.InRange(auxiliaryTableOffset, sectionOffset, sectionOffset + sectionSize - auxiliaryTableSize);
+
+        Dictionary<uint, uint> primaryDefinitions = ReadMethodDefEntries(reader, reader.GetOffset(primaryTableRva), primaryTable.Size,
+            metadata.PrimaryModuleMethodCount, bodyModule.MethodCount, auxiliary: false, out _);
+        Dictionary<uint, uint> auxiliaryDefinitions = ReadMethodDefEntries(activated, auxiliaryTableOffset, auxiliaryTableSize,
+            metadata.PrimaryModuleMethodCount, bodyModule.MethodCount, auxiliary: true, out int auxiliaryFixups);
+        Assert.NotEmpty(primaryDefinitions);
+        Assert.NotEmpty(auxiliaryDefinitions);
+        Assert.True(auxiliaryFixups > 0, "The auxiliary table must exercise independently serialized fixup blobs.");
+        Assert.DoesNotContain(primaryDefinitions.Keys, auxiliaryDefinitions.ContainsKey);
+        ReadyToRunSection controlRuntimeFunctions = unsplit.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
+        int controlMethodCount = controlRuntimeFunctions.Size / (2 * sizeof(uint));
+        ReadyToRunSection controlTable = unsplit.ReadyToRunAssemblyHeaders[0].Sections[ReadyToRunSectionType.MethodDefEntryPoints];
+        Dictionary<uint, uint> controlDefinitions = ReadMethodDefEntries(unsplit, unsplit.GetOffset(controlTable.RelativeVirtualAddress),
+            controlTable.Size, controlMethodCount, 0, auxiliary: false, out _);
+        Assert.Equal(controlDefinitions.Keys.Order(), primaryDefinitions.Keys.Concat(auxiliaryDefinitions.Keys).Order());
+
+        using (FileStream assembly = File.OpenRead(assemblyPath))
+        using (System.Reflection.PortableExecutable.PEReader assemblyReader = new(assembly))
+        {
+            System.Reflection.Metadata.MetadataReader definitions = assemblyReader.GetMetadataReader();
+            foreach (System.Reflection.Metadata.MethodDefinitionHandle handle in definitions.MethodDefinitions)
+            {
+                string name = definitions.GetString(definitions.GetMethodDefinition(handle).Name);
+                uint index = (uint)System.Reflection.Metadata.Ecma335.MetadataTokens.GetRowNumber(handle) - 1;
+                if (name == "FixupLeaf")
+                {
+                    Assert.True(primaryDefinitions.ContainsKey(index));
+                    Assert.False(auxiliaryDefinitions.ContainsKey(index));
+                }
+                else if (name is "AddIntegers" or "ReadGenericTypeToken")
+                {
+                    // Generic definitions are represented only by their instantiations in the hash table.
+                    Assert.False(primaryDefinitions.ContainsKey(index));
+                    Assert.Equal(name == "AddIntegers", auxiliaryDefinitions.ContainsKey(index));
+                }
+            }
+        }
+
+        ReadyToRunSection auxiliaryInstances = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.AuxiliaryInstanceMethodEntryPoints];
+        int auxiliaryInstancesRva = auxiliaryInstances.RelativeVirtualAddress;
+        int auxiliaryInstancesSize = auxiliaryInstances.Size;
+        int auxiliaryInstancesOffset = activated.GetOffset(auxiliaryInstancesRva);
+        Assert.InRange(auxiliaryInstancesOffset, sectionOffset, sectionOffset + sectionSize - auxiliaryInstancesSize);
+        ReadyToRunSection primaryInstances = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.InstanceMethodEntryPoints];
+        Dictionary<string, (uint Id, byte Hash)> primaryInstanceEntries = ReadInstanceEntries(reader, resolver,
+            reader.GetOffset(primaryInstances.RelativeVirtualAddress), primaryInstances.Size,
+            metadata.PrimaryModuleMethodCount, bodyModule.MethodCount, auxiliary: false);
+        Dictionary<string, (uint Id, byte Hash)> auxiliaryInstanceEntries = ReadInstanceEntries(activated, resolver,
+            auxiliaryInstancesOffset, auxiliaryInstancesSize,
+            metadata.PrimaryModuleMethodCount, bodyModule.MethodCount, auxiliary: true);
+        Assert.DoesNotContain(primaryInstanceEntries.Keys, auxiliaryInstanceEntries.ContainsKey);
+        Assert.Contains(primaryInstanceEntries.Keys, name => name.Contains("ReadGenericTypeToken", StringComparison.Ordinal));
+        Assert.Contains(auxiliaryInstanceEntries.Keys, name => name.Contains("ReadColdGenericTypeToken", StringComparison.Ordinal));
+        ReadyToRunSection controlInstances = unsplit.ReadyToRunHeader.Sections[ReadyToRunSectionType.InstanceMethodEntryPoints];
+        Dictionary<string, (uint Id, byte Hash)> controlInstanceEntries = ReadInstanceEntries(unsplit, resolver,
+            unsplit.GetOffset(controlInstances.RelativeVirtualAddress), controlInstances.Size, controlMethodCount, 0, auxiliary: false);
+        Assert.Equal(controlInstanceEntries.Count, primaryInstanceEntries.Count + auxiliaryInstanceEntries.Count);
+        foreach (KeyValuePair<string, (uint Id, byte Hash)> entry in primaryInstanceEntries.Concat(auxiliaryInstanceEntries))
+        {
+            Assert.True(controlInstanceEntries.TryGetValue(entry.Key, out (uint Id, byte Hash) control), entry.Key);
+            Assert.Equal(control.Hash, entry.Value.Hash);
+        }
+
+        if (nodePath is not null)
+        {
+            AssertAuxiliaryActivation(nodePath, reader, payload, sectionRva,
+                runtimeFunctionsPayload, 0,
+                metadataSection.RelativeVirtualAddress, bodyModule);
+        }
+    }
+
+    private static void AssertRuntimeFunctionsAreOrderedAndResolved(ReadyToRunReader reader, byte[] image)
+    {
+        ReadyToRunSection table = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
+        const int EntrySize = 2 * sizeof(uint);
+        int tableOffset = reader.GetOffset(table.RelativeVirtualAddress);
+        uint previousStart = 0;
+        for (int i = 0; i < table.Size / EntrySize; i++)
+        {
+            int entryOffset = tableOffset + i * EntrySize;
+            uint start = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(entryOffset)) & 0x7fffffffu;
+            uint unwindRva = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(entryOffset + sizeof(uint)));
+            if (i != 0)
+                Assert.True(start >= previousStart, "Runtime-function virtual IPs must remain ordered.");
+            Assert.NotEqual(0u, unwindRva);
+            Assert.InRange(reader.GetOffset(checked((int)unwindRva)), 0, image.Length - 1);
+            previousStart = start;
+        }
+    }
+
+    private static (byte[] EntryPoints, byte[] RuntimeFunctions) ReadAuxiliaryData(string path)
+    {
+        byte[] auxiliary = File.ReadAllBytes(path);
+        Assert.True(TryGetWasmSectionBounds(auxiliary, WasmSectionKind.DataCount, out int offset, out int end));
+        Assert.Equal(1u, ReadWasmUleb32(auxiliary, ref offset, end));
+        Assert.Equal(end, offset);
+        Assert.True(TryGetWasmSectionBounds(auxiliary, WasmSectionKind.Data, out offset, out end));
+        Assert.Equal(1u, ReadWasmUleb32(auxiliary, ref offset, end));
+        byte[] runtimeFunctions = [];
+        byte[] entryPoints = ReadSegment();
+        Assert.Equal(end, offset);
+        return (entryPoints, runtimeFunctions);
+
+        byte[] ReadSegment()
+        {
+            Assert.Equal(1u, ReadWasmUleb32(auxiliary, ref offset, end)); // Passive.
+            int length = checked((int)ReadWasmUleb32(auxiliary, ref offset, end));
+            Assert.InRange(length, 0, end - offset);
+            byte[] data = auxiliary.AsSpan(offset, length).ToArray();
+            offset += length;
+            return data;
+        }
+    }
+
+    private static Dictionary<uint, uint> ReadMethodDefEntries(ReadyToRunReader reader, int offset, int size,
+        int primaryCount, int auxiliaryCount, bool auxiliary, out int fixups)
+    {
+        NativeArray table = new(reader.ImageReader, (uint)offset);
+        Dictionary<uint, uint> entries = new();
+        fixups = 0;
+        for (uint index = 0; index < table.GetCount(); index++)
+        {
+            int entryOffset = 0;
+            if (table.TryGetAt(index, ref entryOffset))
+            {
+                entries.Add(index, ReadEntryPoint(reader, entryOffset, offset, size, primaryCount, auxiliaryCount, auxiliary, ref fixups));
+            }
+        }
+
+        return entries;
+    }
+
+    private static Dictionary<string, (uint Id, byte Hash)> ReadInstanceEntries(ReadyToRunReader reader, SimpleAssemblyResolver resolver,
+        int offset, int size, int primaryCount, int auxiliaryCount, bool auxiliary)
+    {
+        using FileStream coreLibrary = File.OpenRead(TestPaths.SystemPrivateCoreLibPath);
+        using System.Reflection.PortableExecutable.PEReader coreLibraryReader = new(coreLibrary);
+        NativeHashtable table = new(reader.ImageReader, new NativeParser(reader.ImageReader, (uint)offset), (uint)(offset + size));
+        NativeHashtable.AllEntriesEnumerator entries = table.EnumerateAllEntries();
+        Dictionary<string, (uint Id, byte Hash)> methods = new(StringComparer.Ordinal);
+        int fixups = 0;
+        for (NativeParser entry = entries.GetNext(); !entry.IsNull(); entry = entries.GetNext())
+        {
+            Assert.InRange((int)entry.Offset, offset, offset + size - 1);
+            MetadataReader metadata = reader.GetGlobalMetadata()?.MetadataReader ?? coreLibraryReader.GetMetadataReader();
+            SignatureDecoder decoder = new(resolver, new SignatureFormattingOptions(), metadata, reader, (int)entry.Offset);
+            uint flags = decoder.ReadUInt();
+            if ((flags & (uint)ReadyToRunMethodSigFlags.READYTORUN_METHOD_SIG_UpdateContext) == 0 &&
+                (flags & (uint)ReadyToRunMethodSigFlags.READYTORUN_METHOD_SIG_OwnerType) != 0)
+            {
+                metadata = decoder.GetMetadataReaderFromModuleOverride()?.MetadataReader ?? metadata;
+            }
+            decoder = new(resolver, new SignatureFormattingOptions(), metadata, reader, (int)entry.Offset);
+            string signature = decoder.ParseMethod();
+            Assert.DoesNotContain("$$INVALID", signature, StringComparison.Ordinal);
+            Assert.InRange(decoder.Offset, (int)entry.Offset + 1, offset + size - 1);
+            uint id = ReadEntryPoint(reader, decoder.Offset, offset, size, primaryCount, auxiliaryCount, auxiliary, ref fixups);
+            methods.Add(signature, (id, entry.LowHashcode));
+        }
+
+        return methods;
+    }
+
+    private static uint ReadEntryPoint(ReadyToRunReader reader, int offset, int tableOffset, int tableSize,
+        int primaryCount, int auxiliaryCount, bool auxiliary, ref int fixups)
+    {
+        Assert.InRange(offset, tableOffset, tableOffset + tableSize - 1);
+        uint encoded = 0;
+        offset = (int)reader.ImageReader.DecodeUnsigned((uint)offset, ref encoded);
+        uint id;
+        if ((encoded & 1) != 0)
+        {
+            if ((encoded & 2) != 0)
+            {
+                uint distance = 0;
+                reader.ImageReader.DecodeUnsigned((uint)offset, ref distance);
+                offset -= checked((int)distance);
+            }
+            Assert.InRange(offset, tableOffset, tableOffset + tableSize - 1);
+            int nextNibble = -1;
+            uint tableIndex = ReadFixupUInt();
+            while (true)
+            {
+                uint cell = ReadFixupUInt();
+                while (true)
+                {
+                    Assert.InRange((int)tableIndex, 0, reader.ImportSections.Count - 1);
+                    Assert.InRange((int)cell, 0, reader.ImportSections[(int)tableIndex].Entries.Count - 1);
+                    uint delta = ReadFixupUInt();
+                    if (delta == 0)
+                        break;
+
+                    cell += delta;
+                }
+                uint tableDelta = ReadFixupUInt();
+                if (tableDelta == 0)
+                    break;
+
+                tableIndex += tableDelta;
+            }
+            fixups++;
+            id = encoded >> 2;
+
+            uint ReadFixupUInt()
+            {
+                uint value = 0;
+                int nibble;
+                do
+                {
+                    if (nextNibble < 0)
+                    {
+                        Assert.InRange(offset, tableOffset, tableOffset + tableSize - 1);
+                        int packed = reader.Image[offset++];
+                        nibble = packed & 15;
+                        nextNibble = packed >> 4;
+                    }
+                    else
+                    {
+                        nibble = nextNibble;
+                        nextNibble = -1;
+                    }
+                    value = checked((value << 3) + (uint)(nibble & 7));
+                }
+                while ((nibble & 8) != 0);
+
+                return value;
+            }
+        }
+        else
+        {
+            id = encoded >> 1;
+        }
+        Assert.InRange(id, auxiliary ? (uint)primaryCount : 0u, (uint)(auxiliary ? primaryCount + auxiliaryCount : primaryCount) - 1);
+
+        return id;
+    }
+
+    private static (int Rva, int Offset, int Size) FindWebcilSection(byte[] primary, int rva)
+    {
+        Assert.True(TryGetWasmSectionBounds(primary, WasmSectionKind.Data, out int offset, out int end));
+        Assert.Equal(2u, ReadWasmUleb32(primary, ref offset, end));
+        Assert.Equal(1u, ReadWasmUleb32(primary, ref offset, end));
+        int sizeLength = checked((int)ReadWasmUleb32(primary, ref offset, end));
+        offset += sizeLength;
+        Assert.Equal(0u, ReadWasmUleb32(primary, ref offset, end));
+        AssertGlobalGetOffset(primary, ref offset, end, WebCilObjectWriter.ImageBaseGlobalIndex);
+        _ = ReadWasmUleb32(primary, ref offset, end);
+        int payloadOffset = offset;
+        Assert.Equal(WebcilConstants.WEBCIL_MAGIC, BinaryPrimitives.ReadUInt32LittleEndian(primary.AsSpan(offset)));
+        int sectionCount = BinaryPrimitives.ReadUInt16LittleEndian(primary.AsSpan(offset + 8));
+        offset += BinaryPrimitives.ReadUInt16LittleEndian(primary.AsSpan(offset + 4)) >= 1 ? 32 : 28;
+        for (int i = 0; i < sectionCount; i++, offset += 4 * sizeof(uint))
+        {
+            int sectionRva = BinaryPrimitives.ReadInt32LittleEndian(primary.AsSpan(offset + sizeof(uint)));
+            int sectionSize = BinaryPrimitives.ReadInt32LittleEndian(primary.AsSpan(offset + 2 * sizeof(uint)));
+            if (rva >= sectionRva && rva < sectionRva + sectionSize)
+            {
+                int rawOffset = BinaryPrimitives.ReadInt32LittleEndian(primary.AsSpan(offset + 3 * sizeof(uint)));
+                return (sectionRva, payloadOffset + rawOffset, sectionSize);
+            }
+        }
+
+        throw new BadImageFormatException($"No Webcil section contains RVA 0x{rva:X}.");
+    }
+
+    private static void AssertAuxiliaryActivation(string nodePath, ReadyToRunReader reader,
+        byte[] payload, int sectionRva, byte[] runtimeFunctionsPayload, int runtimeFunctionsRva,
+        int metadataRva, AuxiliaryModuleEntry bodyModule)
+    {
+        const string Script = """
+            const fs = require('node:fs');
+            const assert = require('node:assert/strict');
+            const c = JSON.parse(process.argv[2]);
+            const primaryBytes = fs.readFileSync(c.primary);
+            const bodyBytes = fs.readFileSync(c.bodies);
+            for (const bytes of [primaryBytes, bodyBytes])
+                assert.equal(WebAssembly.validate(bytes), true, 'emitted module must validate');
+            const payload = Buffer.from(c.payload, 'base64');
+            const runtimeFunctionsPayload = Buffer.from(c.runtimeFunctionsPayload, 'base64');
+            const modules = [primaryBytes, bodyBytes].map(b => new WebAssembly.Module(b));
+            for (const [imageBase, tableBase] of [[0, 0], [0, 37], [65536, 0], [65536, 37]]) {
+                    const memory = new WebAssembly.Memory({initial: Math.ceil((imageBase + primaryBytes.length) / 65536) + 2});
+                    const table = new WebAssembly.Table({initial: tableBase + c.tableBase + c.methodCount + 16, element: 'anyfunc'});
+                    const imports = {};
+                    for (const module of modules) {
+                        for (const i of WebAssembly.Module.imports(module)) {
+                            const target = imports[i.module] ??= {};
+                            if (i.name in target) continue;
+                            switch (i.kind) {
+                                case 'function': target[i.name] = () => { throw Error('unexpected imported call: ' + i.name); }; break;
+                                case 'memory': target[i.name] = memory; break;
+                                case 'table': target[i.name] = table; break;
+                                case 'tag': target[i.name] = new WebAssembly.Tag({parameters: []}); break;
+                                case 'global':
+                                    target[i.name] = new WebAssembly.Global({value: 'i32', mutable: ['__stack_pointer', '__async_continuation'].includes(i.name)},
+                                        i.name === '__memory_base' ? imageBase : i.name === '__table_base' ? tableBase : 0);
+                                    break;
+                                default: throw Error('unexpected import kind: ' + i.kind);
+                            }
+                        }
+                    }
+                    new WebAssembly.Instance(modules[0], imports);
+                    const auxiliary = new WebAssembly.Instance(modules[1], imports);
+                    const bytes = new Uint8Array(memory.buffer);
+                    const view = new DataView(memory.buffer);
+                    const status = imageBase + c.metadataRva + c.headerSize + c.statusOffset;
+                    const entryPointsStatus = imageBase + c.metadataRva + c.entryPointsStatusOffset;
+                    const destination = imageBase + c.sectionRva;
+                    const runtimeFunctionsDestination = imageBase + c.runtimeFunctionsRva;
+                    const entryPoints = () => Buffer.from(bytes.slice(destination, destination + payload.length));
+                    const runtimeFunctions = () => Buffer.from(bytes.slice(
+                        runtimeFunctionsDestination, runtimeFunctionsDestination + runtimeFunctionsPayload.length));
+                    const slots = () => Array.from({length: c.methodCount}, (_, i) => table.get(tableBase + c.tableBase + i));
+                    const primarySlots = Array.from({length: c.tableBase}, (_, i) => table.get(tableBase + i));
+                    assert.equal(view.getUint32(status, true), 0);
+                    assert.equal(view.getUint32(entryPointsStatus, true), 0);
+                    assert.ok(entryPoints().every(b => b === 0));
+                    assert.ok(runtimeFunctions().every(b => b === 0));
+                    assert.ok(slots().every(f => f === null));
+
+                    // Any nonzero status is already active, not just the value one.
+                    view.setUint32(status, 2, true);
+                    const before = Buffer.from(bytes);
+                    auxiliary.exports.ActivateModule();
+                    assert.deepEqual(Buffer.from(bytes), before);
+                    assert.equal(view.getUint32(entryPointsStatus, true), 0);
+                    assert.ok(slots().every(f => f === null));
+
+                    view.setUint32(status, 0, true);
+                    auxiliary.exports.ActivateModule();
+                    assert.equal(view.getUint32(status, true), 1);
+                    assert.equal(view.getUint32(entryPointsStatus, true), 1);
+                    assert.deepEqual(entryPoints(), payload);
+                    assert.deepEqual(runtimeFunctions(), runtimeFunctionsPayload);
+                    assert.ok(slots().every(f => typeof f === 'function'));
+                    assert.deepEqual(Array.from({length: c.tableBase}, (_, i) => table.get(tableBase + i)), primarySlots);
+
+                    // A second activation must not overwrite data modified by the host.
+                    bytes[destination] ^= 0xff;
+                    if (runtimeFunctionsPayload.length !== 0)
+                        bytes[runtimeFunctionsDestination] ^= 0xff;
+                    const activated = Buffer.from(bytes);
+                    const activatedSlots = slots();
+                    for (let repeat = 0; repeat < 2; repeat++)
+                        auxiliary.exports.ActivateModule();
+                    assert.deepEqual(Buffer.from(bytes), activated);
+                    assert.deepEqual(slots(), activatedSlots);
+            }
+            console.log('validated emitted modules; passed 4 activation base combinations');
+            """;
+        ProcessStartInfo start = new(nodePath)
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add("--experimental-wasm-exnref");
+        start.ArgumentList.Add("-");
+        start.ArgumentList.Add(JsonSerializer.Serialize(new
+        {
+            primary = reader.Filename,
+            bodies = Path.ChangeExtension(reader.Filename, ".1.wasm"),
+            payload = Convert.ToBase64String(payload),
+            sectionRva,
+            runtimeFunctionsPayload = Convert.ToBase64String(runtimeFunctionsPayload),
+            runtimeFunctionsRva,
+            metadataRva,
+            headerSize = AuxiliaryModuleMetadataSection.HeaderSize,
+            statusOffset = 3 * sizeof(uint),
+            entryPointsStatusOffset = sizeof(uint),
+            tableBase = bodyModule.RelativeTableBase,
+            methodCount = bodyModule.MethodCount,
+        }));
+        using Process process = Process.Start(start)!;
+        System.Threading.Tasks.Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
+        System.Threading.Tasks.Task<string> standardError = process.StandardError.ReadToEndAsync();
+        process.StandardInput.Write(Script);
+        process.StandardInput.Close();
+        bool exited = process.WaitForExit(60_000);
+        if (!exited)
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+        }
+        Assert.True(exited, "Node did not finish validating auxiliary module activation within 60 seconds.");
+        Assert.True(process.ExitCode == 0, $"Node validation failed:\n{standardOutput.Result}\n{standardError.Result}");
+        Assert.Contains("passed 4 activation base combinations", standardOutput.Result, StringComparison.Ordinal);
     }
 
     public static void AssertFrameIdentityPrologs(WebcilImageReader reader)
@@ -1247,6 +1697,7 @@ internal static class WasmR2RAssert
 
     private enum WasmSectionKind : byte
     {
+        Type = 1,
         Import = 2,
         Function = 3,
         Table = 4,
@@ -1256,6 +1707,7 @@ internal static class WasmR2RAssert
         Element = 9,
         Code = 10,
         Data = 11,
+        DataCount = 12,
         Tag = 13,
     }
 

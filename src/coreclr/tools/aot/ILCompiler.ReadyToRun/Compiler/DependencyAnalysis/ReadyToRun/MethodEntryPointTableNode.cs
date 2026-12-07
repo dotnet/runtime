@@ -17,7 +17,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
     public class MethodEntryPointTableNode : ModuleSpecificHeaderTableNode
     {
-        private struct EntryPoint
+        private readonly bool _auxiliary;
+        internal struct EntryPoint
         {
             public static EntryPoint Null = new EntryPoint(-1, null);
 
@@ -25,7 +26,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             public readonly MethodWithGCInfo Method;
 
             public bool IsNull => (MethodIndex < 0);
-            
+
             public EntryPoint(int methodIndex, MethodWithGCInfo method)
             {
                 MethodIndex = methodIndex;
@@ -33,9 +34,12 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
         }
 
-        public MethodEntryPointTableNode(EcmaModule module) : base(module)
+        public MethodEntryPointTableNode(EcmaModule module) : this(module, auxiliary: false)
         {
         }
+
+        private protected MethodEntryPointTableNode(EcmaModule module, bool auxiliary) : base(module) =>
+            _auxiliary = auxiliary;
 
         protected override string ModuleSpecificName => "__ReadyToRunMethodEntryPointTable__";
 
@@ -50,6 +54,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             foreach (MethodWithGCInfo method in factory.EnumerateCompiledMethods(_module, CompiledMethodCategory.NonInstantiated))
             {
+                if ((factory.UsesAuxiliaryModules && method.IsAuxiliary) != _auxiliary)
+                    continue;
+
                 Debug.Assert(method.Method is EcmaMethod);
                 EcmaMethod ecmaMethod = (EcmaMethod)method.Method;
                 Debug.Assert(ecmaMethod.Module == _module);

@@ -661,5 +661,6 @@ namespace ILCompiler.ObjectWriter
         public static readonly ObjectNodeSection TableSection = new("wasm.table", SectionType.ReadOnly, needsAlign: false);
         public static readonly ObjectNodeSection ImportSection = new("wasm.import", SectionType.ReadOnly, needsAlign: false);
         public static readonly ObjectNodeSection GlobalSection = new("wasm.global", SectionType.ReadOnly, needsAlign: false);
+        public static readonly ObjectNodeSection AuxiliaryWebCilSection = new ("wasm.auxiliarywebcil", SectionType.ReadOnly, needsAlign: false);
     }
 }

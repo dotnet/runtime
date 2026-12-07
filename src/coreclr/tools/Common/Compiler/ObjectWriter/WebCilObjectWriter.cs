@@ -57,7 +57,6 @@ namespace ILCompiler.ObjectWriter
             if (classCode is SortableDependencyNode.ObjectNodeOrder.CorHeaderNode
                 or SortableDependencyNode.ObjectNodeOrder.DebugDirectoryNode)
             {
-
                 bool added = _wellKnownSymbols.TryAdd(classCode, currentSymbolName);
                 Debug.Assert(added,
                     $"Well-known symbol for '{classCode}' was already recorded as '{_wellKnownSymbols[classCode]}', ");
@@ -69,6 +68,14 @@ namespace ILCompiler.ObjectWriter
             int sectionIndex,
             Stream sectionStream)
         {
+            if (section == WasmObjectNodeSection.AuxiliaryWebCilSection)
+            {
+                return new AuxiliaryWebcilSection(
+                    new Utf8String(section.Name + ".aux"),
+                    default(WebcilSectionHeader),
+                    sectionStream,
+                    sectionIndex);
+            }
             return new WebcilSection(
                 new Utf8String(section.Name),
                 default(WebcilSectionHeader),
@@ -88,15 +95,6 @@ namespace ILCompiler.ObjectWriter
             }
 
             section.UpdateAlignment(alignment);
-        }
-
-        WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
-        {
-            return new WasmInstructionGroup([
-                Global.Get(TableBaseGlobalIndex),
-                I32.Const(offset),
-                I32.Add,
-            ]);
         }
 
         static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
@@ -299,7 +297,11 @@ namespace ILCompiler.ObjectWriter
             if (_wasmStubNames.Count == 0)
                 InsertWebcilStubs();
 
+            if (_nodeFactory.AuxiliaryModuleMetadata is not null)
+                RegisterSignature(RtlRestoreContextTagSignature);
+
             WriteDataCountSection();
+            PrepareAuxiliaryPartition(GetTableSlotFunctionIndices());
         }
 
         private protected override void WriteGlobalSection()
@@ -348,6 +350,8 @@ namespace ILCompiler.ObjectWriter
                 {
                     continue;
                 }
+                Debug.Assert(section is not AuxiliaryWebcilSection,
+                    "Relocations for auxiliary WebCIL sections are not implemented.");
 
                 using Stream originalStream = section.ContentReadStream;
                 MemoryStream resolvedStream = new((int)originalStream.Length);
@@ -502,15 +506,7 @@ namespace ILCompiler.ObjectWriter
             WriteMemoryImport((ulong)webcilPayloadSegment.ContentSize);
             FinalizeSectionEntryCounts();
 
-            using AuxiliaryPartition partition = _firstAuxiliaryFunctionIndex >= 0
-                ? PreparePartitionedSections(webcilSections)
-                : null;
 
-           /*********************************************************************
-           * Write Wasm Sections, Excluding Data
-           *********************************************************************/
-
-            EmitWasmHeader(outputFileStream);
             int codeSectionIndex = _sections.Contains(ObjectNodeSection.WasmCodeSection.Name)
                 ? _sections.GetSectionIndex(ObjectNodeSection.WasmCodeSection.Name)
                 : -1;
@@ -518,15 +514,7 @@ namespace ILCompiler.ObjectWriter
             foreach (int index in SectionEmitOrder)
             {
                 SectionDataEmitter section = _sections[index];
-                if (partition is not null && index == partition.PrimaryFunctionSection.SectionIndex)
-                {
-                    section = partition.PrimaryFunctionSection;
-                }
-                else if (partition is not null && index == codeSectionIndex)
-                {
-                    section = partition.PrimaryCodeSection;
-                }
-                else if (_resolvableRelocations.TryGetValue(index, out List<SymbolicRelocation> relocations) &&
+                if (_resolvableRelocations.TryGetValue(index, out List<SymbolicRelocation> relocations) &&
                     section is WasmSection)
                 {
                     using (Stream originalStream = section.ContentReadStream)
@@ -537,6 +525,28 @@ namespace ILCompiler.ObjectWriter
                         section.ContentReadStream = destStream;
                         // originalStream may be disposed, section.Stream now points to resolved stream
                     }
+                }
+            }
+
+            bool isPartitioned = _auxiliarySlotCount > 0;
+            using AuxiliaryPartition partition = isPartitioned
+                ? PreparePartitionedSections(webcilSections)
+                : null;
+
+            /*********************************************************************
+            * Write Wasm Sections, Excluding Data
+            *********************************************************************/
+            EmitWasmHeader(outputFileStream);
+            foreach (int index in SectionEmitOrder)
+            {
+                SectionDataEmitter section = _sections[index];
+                if (isPartitioned && index == partition.PrimaryFunctionSection.SectionIndex)
+                {
+                    section = partition.PrimaryFunctionSection;
+                }
+                else if (isPartitioned && index == codeSectionIndex)
+                {
+                    section = partition.PrimaryCodeSection;
                 }
 
                 if (index == codeSectionIndex)
@@ -562,7 +572,9 @@ namespace ILCompiler.ObjectWriter
 
             ulong auxiliaryCodeContentFileOffset = 0;
             if (partition is not null)
+            {
                 auxiliaryCodeContentFileOffset = EmitAuxiliaryModule(outputFileStream, partition);
+            }
 
             Span<byte> webcilBuildId = stackalloc byte[SHA256.HashSizeInBytes];
             ComputeModuleHash(outputFileStream, webcilBuildId);
@@ -619,7 +631,7 @@ namespace ILCompiler.ObjectWriter
         public void EmitSymbolMap(string primaryModulePath)
         {
             WriteSymbolMap(Path.ChangeExtension(primaryModulePath, ".symbols"), GetPartitionedFunctionNames(auxiliary: false));
-            if (_firstAuxiliaryFunctionIndex >= 0)
+            if (_auxiliarySlotCount > 0)
             {
                 WriteSymbolMap(GetAuxiliarySymbolMapPath(primaryModulePath), GetPartitionedFunctionNames(auxiliary: true, includeSharedImports: true));
             }
@@ -672,6 +684,9 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void EmitRelocations(int sectionIndex, List<SymbolicRelocation> relocationList)
         {
+            SectionDataEmitter section = _sections[sectionIndex];
+            WebcilSection source = section as WebcilSection;
+
             foreach (var reloc in relocationList)
             {
                 if (!_resolvableRelocations.TryGetValue(sectionIndex, out List<SymbolicRelocation> resolvable))
@@ -689,10 +704,20 @@ namespace ILCompiler.ObjectWriter
                 RelocType fileRelocType = Relocation.GetFileRelocationType(reloc.Type);
                 if (fileRelocType is not RelocType.IMAGE_REL_BASED_ABSOLUTE)
                 {
-                    Debug.Assert(_sections[sectionIndex] is WebcilSection);
+                    Debug.Assert(section is WebcilSection);
                     _pendingBaseRelocs.Add(new PendingBaseReloc(sectionIndex, reloc.Offset, fileRelocType));
                 }
             }
+#if DEBUG
+            if (_nodeFactory.UsesAuxiliaryModules &&
+                section is IWasmSection { Type: WasmSectionType.Code })
+            {
+                ValidateAuxiliaryReferences(
+                    ParseCodeBlobs(section.ContentReadStream),
+                    relocationList,
+                    _wasmSymbolManager.GetImportCount(WasmIndexSpace.Function));
+            }
+#endif
         }
 
         /// <summary>
@@ -907,7 +932,7 @@ namespace ILCompiler.ObjectWriter
 #endif
         }
 
-        private unsafe int ResolveReloc(int sectionIndex, MemoryStream sourceStream, long srcPos, MemoryStream destStream, long destPos, SymbolicRelocation reloc,  byte[] relocScratchBuffer, bool shrink = false)
+        private unsafe int ResolveReloc(int sectionIndex, MemoryStream sourceStream, long srcPos, MemoryStream destStream, long destPos, SymbolicRelocation reloc, byte[] relocScratchBuffer, bool shrink = false)
         {
             WebcilSection? curSectionAsWebcil = null;
             uint webcilVirtualStart = 0;
@@ -1236,13 +1261,7 @@ namespace ILCompiler.ObjectWriter
             // Table slots preserve R2R runtime-function order even when multiple slots refer to one function body.
             // The table slice is installed by an active segment at the host-supplied table base.
             int[] functions = GetTableSlotFunctionIndices();
-            if (!PrepareAuxiliaryPartition(functions))
-            {
-                WriteElementSegment(functions, TableBaseOffsetExpr);
-                return;
-            }
-
-            WriteElementSegment(functions.AsMemory(0, _auxiliarySlotStart), GetImageFunctionPointerBaseOffset(0));
+            WriteElementSegment(functions.AsMemory(0, _auxiliarySlotStart), TableBaseOffsetExpr);
         }
     }
 }

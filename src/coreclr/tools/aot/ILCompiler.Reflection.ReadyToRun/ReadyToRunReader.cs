@@ -602,6 +602,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 bool[] isEntryPoint = new bool[nRuntimeFunctions];
                 IDictionary<int, int[]> dHotColdMap = new Dictionary<int, int[]>();
                 int firstColdRuntimeFunction = nRuntimeFunctions;
+                int primaryRuntimeFunctionCount = nRuntimeFunctions;
 
                 if (ReadyToRunHeader.Sections.TryGetValue(ReadyToRunSectionType.HotColdMap, out ReadyToRunSection hotColdMapSection))
                 {
@@ -622,10 +623,27 @@ namespace ILCompiler.Reflection.ReadyToRun
 
                     firstColdRuntimeFunction = mHotColdMap[0][0];
                 }
+
+                if (Machine == WasmMachine.Wasm32 &&
+                    ReadyToRunHeader.Sections.TryGetValue(ReadyToRunSectionType.AuxiliaryModuleMetadata, out ReadyToRunSection auxiliaryMetadataSection))
+                {
+                    int metadataOffset = GetOffset(auxiliaryMetadataSection.RelativeVirtualAddress);
+                    AuxiliaryModuleMetadataSection metadata = new(this, metadataOffset, checked(metadataOffset + auxiliaryMetadataSection.Size));
+                    if (metadata.Entries.Count != 0)
+                    {
+                        if ((uint)metadata.PrimaryModuleMethodCount > (uint)nRuntimeFunctions)
+                            throw new BadImageFormatException("The primary RuntimeFunctions count exceeds the table size.");
+
+                        // Auxiliary entrypoints are absent from this file, so they cannot delimit primary methods.
+                        primaryRuntimeFunctionCount = metadata.PrimaryModuleMethodCount;
+                        firstColdRuntimeFunction = Math.Min(firstColdRuntimeFunction, primaryRuntimeFunctionCount);
+                    }
+                }
+
                 //initialize R2RMethods
                 ParseMethodDefEntrypoints((section, reader) => ParseMethodDefEntrypointsSection(section, reader, isEntryPoint));
                 ParseInstanceMethodEntrypoints(isEntryPoint);
-                MarkResumptionStubEntryPoints(isEntryPoint, runtimeFunctionSection, nRuntimeFunctions);
+                MarkResumptionStubEntryPoints(isEntryPoint, runtimeFunctionSection, primaryRuntimeFunctionCount);
                 CountRuntimeFunctions(isEntryPoint, dHotColdMap, firstColdRuntimeFunction);
             }
         }
