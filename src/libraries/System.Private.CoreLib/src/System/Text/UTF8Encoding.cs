@@ -812,12 +812,11 @@ namespace System.Text
 
             if (EncoderFallback.MaxCharCount > 1)
                 byteCount *= EncoderFallback.MaxCharCount;
-
+                
             if (byteCount > int.MaxValue / MaxUtf8BytesPerChar)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
-            byteCount *= MaxUtf8BytesPerChar;
-            return (int)byteCount;
+            return MaxUtf8BytesPerChar * (int)byteCount;
         }
 
         public override int GetMaxCharCount(int byteCount)
