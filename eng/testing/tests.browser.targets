@@ -53,7 +53,7 @@
 
     <UseSystemResourceKeys Condition="'$(UseSystemResourceKeys)' == ''">false</UseSystemResourceKeys>
     <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">true</EventSourceSupport>
-    <EnableDiagnostics Condition="'$(EnableDiagnostics)' == ''">$(EventSourceSupport)</EnableDiagnostics>
+    <EnableDiagnostics Condition="'$(EnableDiagnostics)' == '' and '$(WasmNativeFlavor)' == ''">$(EventSourceSupport)</EnableDiagnostics>
     <NullabilityInfoContextSupport Condition="'$(NullabilityInfoContextSupport)' == ''">true</NullabilityInfoContextSupport>
 
     <!-- Library tests run directly from bin/ without the static web assets middleware,

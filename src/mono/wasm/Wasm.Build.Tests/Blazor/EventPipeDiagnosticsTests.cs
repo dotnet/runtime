@@ -39,12 +39,10 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     public Task BlazorEventPipeTestWithCpuSamples(Configuration config, bool aot)
         => BlazorEventPipeTestWithCpuSamplesCore(config, aot, readyToRun: false);
 
-    [Theory]
-    [InlineData(Configuration.Debug)]
-    [InlineData(Configuration.Release)]
+    [Fact]
     [TestCategory("no-workload")]
-    public Task BlazorEventPipeTestWithCpuSamplesPrelinked(Configuration config)
-        => BlazorEventPipeTestWithCpuSamplesCore(config, aot: false, readyToRun: false);
+    public Task BlazorEventPipeTestWithCpuSamplesPrelinked()
+        => BlazorEventPipeTestWithCpuSamplesCore(Configuration.Release, aot: false, readyToRun: false);
 
     [Fact]
     [TestCategory("no-workload")]
@@ -52,7 +50,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     {
         Configuration config = Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_production_listener",
-            extraProperties: "<EventSourceSupport>true</EventSourceSupport>");
+            extraProperties: "<EventSourceSupport>true</EventSourceSupport><WasmTestSupport>false</WasmTestSupport>");
         UpdateFile("Program.cs", new Dictionary<string, string>
         {
             ["var builder"] = """

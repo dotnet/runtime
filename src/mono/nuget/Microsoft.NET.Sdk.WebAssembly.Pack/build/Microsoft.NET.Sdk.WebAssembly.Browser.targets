@@ -1119,7 +1119,24 @@ Copyright (c) .NET Foundation. All rights reserved.
       <Output TaskParameter="NewCandidates" ItemName="_NewWasmPublishStaticWebAssets" />
       <Output TaskParameter="PromotedAssets" ItemName="_PromotedWasmPublishStaticWebAssets" />
       <Output TaskParameter="FilesToRemove" ItemName="_PublishResolvedFilesToRemove" />
+      <Output TaskParameter="PublishOnlyNativeAssets" ItemName="_WasmPublishOnlyNativeAsset" />
     </ComputeWasmPublishAssets>
+
+    <!-- Use per-project identities so multiple clients can publish assets from the same runtime pack. -->
+    <Copy SourceFiles="@(_WasmPublishOnlyNativeAsset)"
+          DestinationFiles="@(_WasmPublishOnlyNativeAsset->'$(IntermediateOutputPath)wasm/publish-native/%(FileName)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(_WasmPublishOnlyNativeAsset)' != ''">
+      <Output TaskParameter="DestinationFiles" ItemName="_WasmStagedPublishOnlyNativeAsset" />
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+    <ItemGroup>
+      <_NewWasmPublishStaticWebAssets Include="@(_WasmStagedPublishOnlyNativeAsset->'%(FullPath)')"
+                                     SourceId="$(PackageId)" SourceType="Computed" BasePath="$(StaticWebAssetBasePath)"
+                                     AssetKind="Publish" AssetMode="All" AssetRole="Primary"
+                                     AssetTraitName="WasmResource" AssetTraitValue="native"
+                                     CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
 
     <ItemGroup Condition="'$(UseMonoRuntime)' == 'false' and '$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunComposite)' == 'true'">
       <_WasmCompositeCompilation Include="@(_ReadyToRunCompileList)"

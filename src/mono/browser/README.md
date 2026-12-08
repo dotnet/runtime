@@ -293,6 +293,10 @@ application environment. An explicit `EnableDiagnostics` takes precedence.
 Neither property by itself requires a native relink when the matching prelinked
 runtime is available.
 
+`Development` selects the pack's diagnostics assets. Instrumented publishes
+(`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
+`WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
+
 ## Upgrading Emscripten
 
 Bumping Emscripten version involves these steps:

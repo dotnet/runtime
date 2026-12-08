@@ -9,6 +9,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.NET.Sdk.WebAssembly;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -81,6 +82,28 @@ namespace Wasm.Build.Tests
                 extraProperties: "<EnableDiagnostics>false</EnableDiagnostics>");
 
             BuildProject(info, config, new BuildOptions(EnableDiagnostics: false));
+        }
+
+        [Fact]
+        public void PublishRelinkWithDevelopmentIncludesDiagnosticsModule()
+        {
+            const Configuration config = Configuration.Debug;
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "coreclr_native_development_relink",
+                extraProperties: """
+                    <WasmBuildNative>true</WasmBuildNative>
+                    <WasmNativeFlavor>Development</WasmNativeFlavor>
+                    <WasmTestSupport>false</WasmTestSupport>
+                    <PublishTrimmed>false</PublishTrimmed>
+                    <PublishReadyToRun>false</PublishReadyToRun>
+                    """);
+
+            (_, string output) = PublishProject(info, config, new PublishOptions(AssertAppBundle: false), isNativeBuild: true);
+            Assert.Contains("Linking CoreCLR WASM", output);
+            string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
+            var provider = GetProvider<WasmSdkBasedProjectProvider>();
+            var bootConfig = provider.GetBootJson(provider.GetBootConfigPath(frameworkDir));
+            var diagnosticsModule = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).jsModuleDiagnostics);
+            Assert.True(File.Exists(Path.Combine(frameworkDir, diagnosticsModule.name)));
         }
 
         [Theory]

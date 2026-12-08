@@ -37,6 +37,7 @@
     <NestedBuildProperty Include="WasmEmitSymbolMap" />
     <NestedBuildProperty Include="WasmEnableThreads" />
     <NestedBuildProperty Include="EnableDiagnostics" />
+    <NestedBuildProperty Include="WasmNativeFlavor" />
     <NestedBuildProperty Include="DiagnosticPorts" />
     <NestedBuildProperty Include="WasmPerformanceInstrumentation" />
     <NestedBuildProperty Include="RuntimeFlavor" />
