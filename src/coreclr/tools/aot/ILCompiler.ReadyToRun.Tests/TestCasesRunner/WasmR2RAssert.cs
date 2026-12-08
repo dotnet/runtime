@@ -401,8 +401,8 @@ internal static class WasmR2RAssert
     public static bool WasmImageHasBranchHintSection(WebcilImageReader reader) =>
         TryGetWasmCustomSectionBounds(reader.GetEntireImage().AsSpan(), BranchHintSectionName, out _, out _);
 
-    // Validate the branch-hint section against the code section and return the number of hints.
-    public static int AssertBranchHintsTargetConditionalBranches(WebcilImageReader reader)
+    // Validate the branch-hint section against the code section and count likely and unlikely hints.
+    public static (int Likely, int Unlikely) AssertBranchHintsTargetConditionalBranches(WebcilImageReader reader)
     {
         const byte IfOpcode = 0x04;
         const byte BrIfOpcode = 0x0D;
@@ -423,7 +423,8 @@ internal static class WasmR2RAssert
         }
 
         uint hintedFunctionCount = ReadWasmUleb32(image, ref hintOffset, hintEnd);
-        int hintCount = 0;
+        int likely = 0;
+        int unlikely = 0;
         long previousFunction = -1;
         for (uint i = 0; i < hintedFunctionCount; i++)
         {
@@ -442,17 +443,21 @@ internal static class WasmR2RAssert
                 Assert.True(offset > previousOffset, $"Branch hint at function {functionIndex}, offset {offset} is out of order.");
                 previousOffset = offset;
                 Assert.Equal(1u, ReadWasmUleb32(image, ref hintOffset, hintEnd));
-                Assert.InRange(ReadWasmByte(image, ref hintOffset, hintEnd), (byte)0, (byte)1);
+                byte hint = ReadWasmByte(image, ref hintOffset, hintEnd);
+                Assert.InRange(hint, (byte)0, (byte)1);
                 Assert.InRange(offset, 0u, (uint)size - 1);
                 byte opcode = image[start + (int)offset];
                 Assert.True(opcode is BrIfOpcode or IfOpcode,
                     $"Branch hint at function {functionIndex}, offset {offset} targets opcode 0x{opcode:X2}.");
-                hintCount++;
+                if (hint == 1)
+                    likely++;
+                else
+                    unlikely++;
             }
         }
 
         Assert.Equal(hintEnd, hintOffset);
-        return hintCount;
+        return (likely, unlikely);
     }
 
     private static bool TryGetWasmCustomSectionBounds(

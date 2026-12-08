@@ -1317,6 +1317,14 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
 }
 
 //------------------------------------------------------------------------
+// CanEmitWasmBranchHints: check whether ReadyToRun output may carry branch hints
+//
+static bool CanEmitWasmBranchHints(Compiler* compiler)
+{
+    return !compiler->IsNativeAot() && compiler->opts.compSupportsISA.HasInstructionSet(InstructionSet_WasmBranchHints);
+}
+
+//------------------------------------------------------------------------
 // genCodeForJTrue: emit Wasm br_if
 //
 // Arguments:
@@ -1346,9 +1354,8 @@ void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
     // Synthesized likelihoods are heuristic, including when measured counts were discarded,
     // so only hint branches whose likelihoods come from a profile.
     WasmBranchHint branchHint = WasmBranchHint::None;
-    if (!m_compiler->IsNativeAot() &&
-        m_compiler->opts.compSupportsISA.HasInstructionSet(InstructionSet_WasmBranchHints) &&
-        m_compiler->fgHaveProfileWeights() && (m_compiler->fgPgoSource != ICorJitInfo::PgoSource::Synthesis))
+    if (CanEmitWasmBranchHints(m_compiler) && m_compiler->fgHaveProfileWeights() &&
+        (m_compiler->fgPgoSource != ICorJitInfo::PgoSource::Synthesis))
     {
         weight_t const trueLikelihood = block->GetTrueEdge()->getLikelihood();
         if (trueLikelihood >= LikelyTrueThreshold)
@@ -2583,7 +2590,10 @@ void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind)
         Compiler::AddCodeDsc* const add = m_compiler->fgGetExcptnTarget(codeKind, m_compiler->compCurBB);
         assert(add != nullptr);
         assert(add->acdUsed);
-        inst_JMP(EJ_jmpif, add->acdDstBlk);
+        // Throw helper blocks are cold by construction, so the branch to them is unlikely without a profile.
+        WasmBranchHint const branchHint =
+            CanEmitWasmBranchHints(m_compiler) ? WasmBranchHint::LikelyFalse : WasmBranchHint::None;
+        inst_JMP(EJ_jmpif, add->acdDstBlk, branchHint);
     }
     else
     {

@@ -56,25 +56,36 @@ public class R2RTestSuites
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
     [InlineData(false)]
     [InlineData(true)]
-    public void WasmBranchHintsRequireProfileWeights(bool enableBranchHints)
+    public void WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers(bool enableBranchHints)
     {
         CompiledAssembly input = new()
         {
-            AssemblyName = nameof(WasmBranchHintsRequireProfileWeights),
+            AssemblyName = nameof(WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers),
             SourceResourceNames = ["ManagedHelpers/HelperCalls.cs"],
         };
 
         new R2RTestRunner(_output).Run(new R2RTestCase(
-            nameof(WasmBranchHintsRequireProfileWeights),
+            nameof(WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers),
             [
-                new(nameof(WasmBranchHintsRequireProfileWeights), [new CrossgenAssembly(input)])
+                new(nameof(WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers), [new CrossgenAssembly(input)])
                 {
+                    Options = [Crossgen2Option.Optimize],
                     AdditionalArgs = enableBranchHints ? ["--instruction-set:+branch-hints"] : [],
                     OutputFileExtension = ".wasm",
                     Validate = reader =>
                     {
                         WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-                        Assert.False(WasmR2RAssert.WasmImageHasBranchHintSection(webcilReader));
+                        if (enableBranchHints)
+                        {
+                            // HelperCalls.Sum's checked add branches to an overflow throw helper.
+                            (int likely, int unlikely) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
+                            Assert.Equal(0, likely);
+                            Assert.NotEqual(0, unlikely);
+                        }
+                        else
+                        {
+                            Assert.False(WasmR2RAssert.WasmImageHasBranchHintSection(webcilReader));
+                        }
                     },
                 },
             ]));
@@ -85,7 +96,7 @@ public class R2RTestSuites
     // Both knobs are available only in non-release JITs.
     [InlineData("JitStressBBProf=1", true)]
     [InlineData("JitSynthesizeCounts=1", false)]
-    public void WasmBranchHintsTargetConditionalBranches(string profileOption, bool expectHints)
+    public void WasmBranchHintsTargetConditionalBranches(string profileOption, bool expectProfileHints)
     {
         CompiledAssembly input = new()
         {
@@ -104,14 +115,10 @@ public class R2RTestSuites
                     Validate = reader =>
                     {
                         WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-                        if (expectHints)
-                        {
-                            Assert.True(WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader) > 0);
-                        }
-                        else
-                        {
-                            Assert.False(WasmR2RAssert.WasmImageHasBranchHintSection(webcilReader));
-                        }
+                        (int likely, int unlikely) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
+                        Assert.NotEqual(0, unlikely);
+                        // Without profile hints, only throw-helper branches are hinted, and those are unlikely.
+                        Assert.Equal(expectProfileHints, likely != 0);
                     },
                 },
             ]));
