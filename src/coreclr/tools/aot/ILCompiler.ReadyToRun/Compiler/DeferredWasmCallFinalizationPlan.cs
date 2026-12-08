@@ -36,7 +36,7 @@ namespace ILCompiler
             return _methodsByLevel[level];
         }
 
-        internal DeferredWasmCallFinalizationPlan CreateEagerPlan(HashSet<MethodDesc> roots)
+        internal DeferredWasmCallFinalizationPlan CreateEagerPlan(HashSet<MethodDesc> roots, HashSet<MethodDesc> excluded)
         {
             bool[] included = new bool[_methods.Length];
             var pending = new Stack<int>();
@@ -50,7 +50,7 @@ namespace ILCompiler
 
             while (pending.TryPop(out int method))
             {
-                if (included[method])
+                if (included[method] || excluded.Contains(_methods[method]))
                 {
                     continue;
                 }

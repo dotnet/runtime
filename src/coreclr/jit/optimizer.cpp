@@ -3992,6 +3992,8 @@ bool Compiler::optIsProfitableToHoistTree(GenTree*              tree,
 {
     bool loopContainsCall = m_loopSideEffects[loop->GetIndex()].ContainsCall;
 
+    // Use the register counts the target gives to CSE heuristics. They match the actual counts
+    // except on targets without allocatable registers, such as Wasm, which define representative values.
     int availRegCount;
     int hoistedExprCount;
     int loopVarCount;
@@ -4003,10 +4005,10 @@ bool Compiler::optIsProfitableToHoistTree(GenTree*              tree,
         loopVarCount     = hoistCtxt->m_loopVarCount;
         varInOutCount    = hoistCtxt->m_loopVarInOutCount;
 
-        availRegCount = CNT_CALLEE_SAVED - 1;
+        availRegCount = CNT_CALLEE_SAVED_FOR_CSE - 1;
         if (!loopContainsCall)
         {
-            availRegCount += CNT_CALLEE_TRASH - 1;
+            availRegCount += CNT_CALLEE_TRASH_FOR_CSE - 1;
         }
 #ifndef TARGET_64BIT
         // For our 32-bit targets Long types take two registers.
@@ -4023,10 +4025,10 @@ bool Compiler::optIsProfitableToHoistTree(GenTree*              tree,
         loopVarCount     = hoistCtxt->m_loopVarMskCount;
         varInOutCount    = hoistCtxt->m_loopVarInOutMskCount;
 
-        availRegCount = CNT_CALLEE_SAVED_MASK;
+        availRegCount = CNT_CALLEE_SAVED_MASK_FOR_CSE;
         if (!loopContainsCall)
         {
-            availRegCount += CNT_CALLEE_TRASH_MASK - 1;
+            availRegCount += CNT_CALLEE_TRASH_MASK_FOR_CSE - 1;
         }
     }
 #endif // FEATURE_MASKED_HW_INTRINSICS
@@ -4038,7 +4040,7 @@ bool Compiler::optIsProfitableToHoistTree(GenTree*              tree,
         loopVarCount     = hoistCtxt->m_loopVarFPCount;
         varInOutCount    = hoistCtxt->m_loopVarInOutFPCount;
 
-        availRegCount = CNT_CALLEE_SAVED_FLOAT;
+        availRegCount = CNT_CALLEE_SAVED_FLOAT_FOR_CSE;
 #if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
         if (loopContainsCall && varTypeNeedsPartialCalleeSave(tree->TypeGet()))
         {
@@ -4047,7 +4049,7 @@ bool Compiler::optIsProfitableToHoistTree(GenTree*              tree,
 #endif
         if (!loopContainsCall)
         {
-            availRegCount += CNT_CALLEE_TRASH_FLOAT - 1;
+            availRegCount += CNT_CALLEE_TRASH_FLOAT_FOR_CSE - 1;
         }
 #ifdef TARGET_ARM
         // For ARM each double takes two FP registers

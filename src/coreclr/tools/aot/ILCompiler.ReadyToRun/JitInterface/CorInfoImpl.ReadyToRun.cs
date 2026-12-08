@@ -1922,6 +1922,40 @@ namespace Internal.JitInterface
             return IsGenericTooDeeplyNested(instantiation, 0);
         }
 
+        private bool TryGetInitializedStaticBase(FieldDesc field, out InitializedStaticBaseImport import)
+        {
+            import = null;
+
+            if (_compilation.InitializedStatics is not ReadyToRunInitializedStaticsAnalysis analysis
+                || field.HasRva
+                || IsThreadStaticForTarget(field))
+            {
+                return false;
+            }
+
+            if (field.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any))
+            {
+                analysis.RecordAccess("Helper: shared generic owner");
+                return false;
+            }
+
+            // Startup-eager methods and managed JIT helpers are activated during module startup, which must not
+            // run class constructors. See #InitializedStaticBases.
+            if (_isCompilationProbe
+                || _methodCodeNode.IsJitHelper
+                || (_compilation.DeferredWasmCalls?.IsStartupEagerMethod(MethodBeingCompiled) ?? false))
+            {
+                analysis.RecordAccess("Helper: startup-eager method or JIT helper");
+                return false;
+            }
+
+            if (!analysis.CanUseInitializedStaticBase(MethodBeingCompiled, field.OwningType))
+                return false;
+
+            import = _compilation.SymbolNodeFactory.InitializedStaticBase(field.OwningType, field.HasGCStaticBase);
+            return true;
+        }
+
         private void getFieldInfo(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, CORINFO_ACCESS_FLAGS flags, CORINFO_FIELD_INFO* pResult)
         {
 #if DEBUG
@@ -1978,6 +2012,20 @@ namespace Internal.JitInterface
                 {
                     fieldAccessor = intrinsicAccessor;
                     pResult->helper = CorInfoHelpFunc.CORINFO_HELP_UNDEF;
+                }
+                else if (TryGetInitializedStaticBase(field, out InitializedStaticBaseImport initializedStaticBase))
+                {
+                    // The class constructor has run before the method executes, so the static base is read from
+                    // a precode cell without a helper call. See #InitializedStaticBases.
+                    fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_STATIC_RELOCATABLE;
+                    pResult->helper = CorInfoHelpFunc.CORINFO_HELP_UNDEF;
+                    pResult->fieldLookup = CreateConstLookupToSymbol(initializedStaticBase);
+
+                    if (_compilation.SymbolNodeFactory.VerifyTypeAndFieldLayout && (fieldOffset <= FieldFixupSignature.MaxCheckableOffset))
+                    {
+                        // ENCODE_CHECK_FIELD_OFFSET
+                        AddPrecodeFixup(_compilation.SymbolNodeFactory.CheckFieldOffset(ComputeFieldWithToken(field, ref pResolvedToken)));
+                    }
                 }
                 else if (field.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any) || _compilation.NodeFactory.Target.IsWasm)
                 {

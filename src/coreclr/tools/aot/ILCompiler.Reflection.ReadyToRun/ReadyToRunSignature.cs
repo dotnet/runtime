@@ -1323,6 +1323,16 @@ namespace ILCompiler.Reflection.ReadyToRun
                     builder.Append(" (STATIC_BASE_GC)");
                     break;
 
+                case ReadyToRunFixupKind.StaticBaseNonGCCctored:
+                    ParseType(builder);
+                    builder.Append(" (STATIC_BASE_NON_GC_CCTORED)");
+                    break;
+
+                case ReadyToRunFixupKind.StaticBaseGCCctored:
+                    ParseType(builder);
+                    builder.Append(" (STATIC_BASE_GC_CCTORED)");
+                    break;
+
                 case ReadyToRunFixupKind.ThreadStaticBaseNonGC:
                     ParseType(builder);
                     builder.Append(" (THREAD_STATIC_BASE_NON_GC)");

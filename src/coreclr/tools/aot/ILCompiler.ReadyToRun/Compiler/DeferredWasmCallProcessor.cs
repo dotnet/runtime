@@ -88,6 +88,8 @@ internal sealed class DeferredWasmCallProcessor
         }
     }
 
+    internal bool IsStartupEagerMethod(MethodDesc method) => _startupEagerMethods.Contains(method);
+
     // Register methods before their JIT workers publish the data needed for
     // deferred finalization. New methods after policy selection indicate a
     // missed dependency, but can still be rewritten using the frozen policy.
@@ -208,7 +210,23 @@ internal sealed class DeferredWasmCallProcessor
 
         _compilation.EnsureDirectManagedHelpersInitialized(managedHelpers);
 
-        DeferredWasmCallFinalizationPlan eagerPlan = plan.CreateEagerPlan(eagerRoots);
+        // Eager methods are activated during module startup, which must not run class constructors. Keep
+        // methods using initialized static bases out of the eager closure; their callers use indirect calls
+        // and activate them lazily. See #InitializedStaticBases.
+        var nonEagerMethods = new HashSet<MethodDesc>();
+        foreach (MethodWithGCInfo methodNode in methodNodes)
+        {
+            if (methodNode.Fixups.Exists(static fixup => fixup is InitializedStaticBaseImport))
+            {
+                if (eagerRoots.Contains(methodNode.Method))
+                {
+                    throw new InternalCompilerErrorException($"Eager method {methodNode.Method} requires class initialization");
+                }
+                nonEagerMethods.Add(methodNode.Method);
+            }
+        }
+
+        DeferredWasmCallFinalizationPlan eagerPlan = plan.CreateEagerPlan(eagerRoots, nonEagerMethods);
         _finalizingEagerMethods = true;
         FinalizeMethods(eagerPlan, isEager: true);
         _finalizingEagerMethods = false;
@@ -381,6 +399,11 @@ internal sealed class DeferredWasmCallProcessor
 
         foreach (Import fixup in eagerFixups)
         {
+            if (fixup is InitializedStaticBaseImport)
+            {
+                throw new InternalCompilerErrorException($"Module-eager fixup {fixup.Signature} would run a class constructor during module startup");
+            }
+
             if (!fixup.Table.IsEager)
             {
                 // Eagerness changes initialization timing, not the cell's value

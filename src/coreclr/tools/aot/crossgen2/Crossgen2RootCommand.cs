@@ -138,6 +138,10 @@ namespace ILCompiler
             new("--wasm-debug-info") { CustomParser = MakeWasmDebugInfo, DefaultValueFactory = MakeWasmDebugInfo, Description = SR.WasmDebugInfoOption, HelpName = "formats" };
         public Option<bool> DisableDeferredWasmCalls { get; } =
             new("--disable-deferred-wasm-calls") { Description = SR.DisableDeferredWasmCallsOption };
+        public Option<bool> DisableInitializedStatics { get; } =
+            new("--disable-initialized-statics") { Description = SR.DisableInitializedStaticsOption };
+        public Option<string> InitializedStaticsReport { get; } =
+            new("--initialized-statics-report") { Description = SR.InitializedStaticsReportOption };
         public Option<string[]> CrossModuleInlining { get; } =
             new("--opt-cross-module") { Description = SR.CrossModuleInlining };
         public Option<bool> AsyncMethodOptimization { get; } =
@@ -192,6 +196,8 @@ namespace ILCompiler
             Options.Add(OptimizeSpace);
             Options.Add(OptimizeTime);
             Options.Add(DisableDeferredWasmCalls);
+            Options.Add(DisableInitializedStatics);
+            Options.Add(InitializedStaticsReport);
             Options.Add(EnableCachedInterfaceDispatchSupport);
             Options.Add(GenerateUnboxingStubs);
             Options.Add(TypeValidation);

@@ -113,6 +113,9 @@ namespace ILCompiler.DependencyAnalysis
                     new ResumptionStubEntryPointSignature(key));
             });
 
+            _initializedStaticBases = new NodeCache<(TypeDesc Type, bool IsGCStatic), InitializedStaticBaseImport>(key =>
+                new InitializedStaticBaseImport(_codegenNodeFactory, key.Type, key.IsGCStatic));
+
             _fieldAddressCache = new NodeCache<FieldWithToken, Import>(key =>
             {
                 return new DelayLoadHelperImport(
@@ -286,6 +289,14 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private NodeCache<ReadyToRunHelperKey, Import> _r2rHelpers;
+
+        private NodeCache<(TypeDesc Type, bool IsGCStatic), InitializedStaticBaseImport> _initializedStaticBases;
+
+        /// <summary>
+        /// Method precode cell holding the static base of <paramref name="type"/> after running its class constructor.
+        /// See #InitializedStaticBases.
+        /// </summary>
+        public InitializedStaticBaseImport InitializedStaticBase(TypeDesc type, bool isGCStatic) => _initializedStaticBases.GetOrAdd((type, isGCStatic));
 
         private Import CreateReadyToRunHelper(ReadyToRunHelperKey key)
         {

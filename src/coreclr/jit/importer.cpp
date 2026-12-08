@@ -4386,7 +4386,7 @@ GenTree* Compiler::impImportStaticFieldAddress(CORINFO_RESOLVED_TOKEN* pResolved
         {
 #ifdef FEATURE_READYTORUN
             assert(fieldKind == FieldSeq::FieldKind::SimpleStatic);
-            assert(innerFldSeq != nullptr);
+            assert(isBoxedStatic || (innerFldSeq != nullptr));
 
             size_t fldAddr = (size_t)pFieldInfo->fieldLookup.addr;
             if (pFieldInfo->fieldLookup.accessType == IAT_VALUE)

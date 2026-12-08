@@ -318,6 +318,7 @@
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\NewObjectFixupSignature.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\NibbleWriter.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\PrecodeHelperImport.cs" />
+    <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\InitializedStaticBaseImport.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\ReadyToRunHelperSignature.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\ReadyToRunInstructionSetSupportSignature.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\ResumptionStubEntryPointSignature.cs" />
@@ -380,6 +381,11 @@
     <Compile Include="Compiler\ReadyToRunCodegenCompilationBuilder.cs" />
     <Compile Include="Compiler\FileLayoutOptimizer.cs" />
     <Compile Include="Compiler\ReadyToRunMetadataFieldLayoutAlgorithm.cs" />
+    <Compile Include="Compiler\ReadyToRunTypePreinitSupport.cs" />
+    <Compile Include="Compiler\ReadyToRunInitializedStaticsAnalysis.cs" />
+    <Compile Include="..\ILCompiler.Compiler\Compiler\ReadOnlyFieldPolicy.cs" Link="Compiler\ReadOnlyFieldPolicy.cs" />
+    <Compile Include="..\ILCompiler.Compiler\Compiler\TypePreinit.cs" Link="Compiler\TypePreinit.cs" />
+    <Compile Include="..\..\Common\TypeSystem\IL\StackValueKind.cs" Link="IL\StackValueKind.cs" />
     <Compile Include="Compiler\ReadyToRunSingleAssemblyCompilationModuleGroup.cs" />
     <Compile Include="Compiler\ReadyToRunStandaloneMethodMetadata.cs" />
     <Compile Include="Compiler\ReadyToRunTableManager.cs" />

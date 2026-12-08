@@ -20,7 +20,7 @@
 // If you update this, ensure you run `git grep MINIMUM_READYTORUN_MAJOR_VERSION`
 // and handle pending work.
 #define READYTORUN_MAJOR_VERSION 34
-#define READYTORUN_MINOR_VERSION 0x0001
+#define READYTORUN_MINOR_VERSION 0x0002
 
 #define MINIMUM_READYTORUN_MAJOR_VERSION 34
 
@@ -90,6 +90,7 @@
 //                only the return address, and the runtime preserves the callee-saved registers around the
 //                funclets that it calls
 // R2R Version 34.1 adds AuxiliaryModuleMetadata sections
+// R2R Version 34.2 adds READYTORUN_FIXUP_StaticBaseNonGCCctored and READYTORUN_FIXUP_StaticBaseGCCctored
 
 struct READYTORUN_CORE_HEADER
 {
@@ -354,6 +355,9 @@ enum ReadyToRunFixupKind
     READYTORUN_FIXUP_StoreMultiCallableAddrOfCode = 0x3A, /* Store a method's MultiCallableAddrOfCode into a location in the R2R image (processed at method load time; used on WebAssembly) */
 
     READYTORUN_FIXUP_MethodEntry_ReadyToRun       = 0x3B, /* Ensure that a method's ReadyToRun entry point and fixups are initialized */
+
+    READYTORUN_FIXUP_StaticBaseNonGCCctored     = 0x3C, /* Run the class constructor of a type and store its non-GC static base (resolved when a method is prepared) */
+    READYTORUN_FIXUP_StaticBaseGCCctored        = 0x3D, /* Run the class constructor of a type and store its GC static base (resolved when a method is prepared) */
 
     READYTORUN_FIXUP_ModuleOverride             = 0x80, /* followed by sig-encoded UInt with assemblyref index into either the assemblyref table of the MSIL metadata of the master context module for the signature or */
                                                         /* into the extra assemblyref table in the manifest metadata R2R header table (used in cases inlining brings in references to assemblies not seen in the MSIL). */

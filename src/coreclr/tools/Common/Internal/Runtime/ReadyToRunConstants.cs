@@ -205,6 +205,9 @@ namespace Internal.ReadyToRunConstants
 
         MethodEntry_ReadyToRun = 0x3B, /* Ensure that a method's ReadyToRun entry point and fixups are initialized */
 
+        StaticBaseNonGCCctored = 0x3C, /* Run the class constructor of a type and store its non-GC static base (resolved when a method is prepared) */
+        StaticBaseGCCctored = 0x3D, /* Run the class constructor of a type and store its GC static base (resolved when a method is prepared) */
+
         ModuleOverride = 0x80,
         // followed by sig-encoded UInt with assemblyref index into either the assemblyref
         // table of the MSIL metadata of the master context module for the signature or

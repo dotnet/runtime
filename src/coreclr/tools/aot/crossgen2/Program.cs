@@ -705,6 +705,7 @@ namespace ILCompiler
                         .UsePerfMapFile(Get(_command.PerfMap), Get(_command.PerfMapPath), Get(_command.PerfMapFormatVersion))
                         .UseWasmDebugInfo(Get(_command.WasmDebugInfoOption))
                         .UseDeferredWasmCalls(!Get(_command.DisableDeferredWasmCalls))
+                        .UseInitializedStatics(!Get(_command.DisableInitializedStatics), Get(_command.InitializedStaticsReport))
                         .UseProfileFile(jsonProfile != null)
                         .UseProfileData(profileDataManager)
                         .UseNodeFactoryOptimizationFlags(nodeFactoryFlags)

@@ -522,7 +522,7 @@ public class ReadyToRunLibraryRootProviderTests
                     CreateMethodNode(cycleRight, cycleLeft, eagerRoot),
                 ], factory);
 
-            DeferredWasmCallFinalizationPlan eagerPlan = plan.CreateEagerPlan([eagerRoot]);
+            DeferredWasmCallFinalizationPlan eagerPlan = plan.CreateEagerPlan([eagerRoot], []);
             Assert.Equal(4, eagerPlan.LevelCount);
             Assert.Same(eagerLeaf, Assert.Single(eagerPlan.GetMethodsAtLevel(0)));
             Assert.Same(eagerCold, Assert.Single(eagerPlan.GetMethodsAtLevel(1)));

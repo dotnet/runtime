@@ -14236,6 +14236,42 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
         }
         break;
 
+    case READYTORUN_FIXUP_StaticBaseNonGCCctored:
+    case READYTORUN_FIXUP_StaticBaseGCCctored:
+        {
+            // The method reads statics through this cell without triggering class initialization, so the
+            // class must be fully initialized before the method runs.
+            TypeHandle th = ZapSig::DecodeType(currentModule, pInfoModule, pBlob);
+            MethodTable *pMT = th.AsMethodTable();
+            _ASSERTE(!pMT->IsSharedByGenericInstantiations());
+
+            // Statics of collectible types are not pinned, so their address cannot be cached.
+            if (pMT->Collectible())
+            {
+                return FALSE;
+            }
+
+            if (g_fEEStarted)
+            {
+                pMT->EnsureInstanceActive();
+            }
+
+            pMT->CheckRunClassInitThrowing();
+
+            // Initialization returns without completing if it is already in progress on this thread, or
+            // if waiting for another thread would deadlock. Reject the precompiled code in that case.
+            if (!pMT->IsClassInited())
+            {
+                return FALSE;
+            }
+
+            GCX_COOP();
+            result = (kind == READYTORUN_FIXUP_StaticBaseGCCctored)
+                ? (size_t)pMT->GetGCStaticsBasePointer()
+                : (size_t)pMT->GetNonGCStaticsBasePointer();
+        }
+        break;
+
     case READYTORUN_FIXUP_FieldAddress:
         {
             FieldDesc *pField = ZapSig::DecodeField(currentModule, pInfoModule, pBlob);

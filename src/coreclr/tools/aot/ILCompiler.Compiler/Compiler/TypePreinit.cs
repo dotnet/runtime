@@ -14,7 +14,11 @@ using Internal.TypeSystem.Ecma;
 
 using CombinedDependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.CombinedDependencyList;
 using DependencySink = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.DependencySink;
+#if READYTORUN
+using FlowAnnotations = ILCompiler.ReadyToRunPreinitFlowAnnotations;
+#else
 using FlowAnnotations = ILLink.Shared.TrimAnalysis.FlowAnnotations;
+#endif
 using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler
@@ -48,6 +52,54 @@ namespace ILCompiler
         private readonly Dictionary<MetadataType, NestedPreinitResult> _nestedPreinitResults = new Dictionary<MetadataType, NestedPreinitResult>();
         private readonly Dictionary<EcmaField, byte[]> _rvaFieldDatas = new Dictionary<EcmaField, byte[]>();
 
+#if READYTORUN
+        // Additional restrictions applied when crossgen2 uses the interpreter to prove that running a static
+        // constructor early has no observable effect.
+        private ReadyToRunPreinitConstraints _constraints;
+#endif
+
+        // Allows object graphs (non-null references in instance data and arrays) and ignores 8-byte alignment
+        // requirements. Only valid when the interpreted values are discarded rather than serialized as frozen
+        // objects, which is how crossgen2 uses the interpreter.
+#if READYTORUN
+        private static bool AllowObjectGraphs => true;
+#else
+        private static bool AllowObjectGraphs => false;
+#endif
+        // With AllowObjectGraphs, references stored into instance data are encoded as opaque handles into this table.
+        private static readonly List<ReferenceTypeValue> s_referenceHandles = new List<ReferenceTypeValue>();
+        private static readonly Dictionary<ReferenceTypeValue, int> s_referenceHandleIds = new Dictionary<ReferenceTypeValue, int>(ReferenceEqualityComparer.Instance);
+
+        private static void WriteReference(byte[] bytes, int offset, ReferenceTypeValue value, int pointerSize)
+        {
+            Debug.Assert(AllowObjectGraphs);
+            int handle = 0;
+            if (value != null)
+            {
+                lock (s_referenceHandles)
+                {
+                    if (!s_referenceHandleIds.TryGetValue(value, out handle))
+                    {
+                        s_referenceHandles.Add(value);
+                        handle = s_referenceHandles.Count;
+                        s_referenceHandleIds.Add(value, handle);
+                    }
+                }
+            }
+            Span<byte> slot = bytes.AsSpan(offset, pointerSize);
+            slot.Clear();
+            BitConverter.TryWriteBytes(slot, handle);
+        }
+
+        private static ReferenceTypeValue ReadReference(byte[] bytes, int offset)
+        {
+            int handle = BitConverter.ToInt32(bytes, offset);
+            if (handle == 0)
+                return null;
+            lock (s_referenceHandles)
+                return s_referenceHandles[handle - 1];
+        }
+
         private TypePreinit(MetadataType owningType, CompilationModuleGroup compilationGroup, ILProvider ilProvider, TypePreinitializationPolicy policy, ReadOnlyFieldPolicy readOnlyPolicy, FlowAnnotations flowAnnotations)
         {
             _type = owningType;
@@ -68,6 +120,11 @@ namespace ILCompiler
         }
 
         public static PreinitializationInfo ScanType(CompilationModuleGroup compilationGroup, ILProvider ilProvider, TypePreinitializationPolicy policy, ReadOnlyFieldPolicy readOnlyPolicy, FlowAnnotations flowAnnotations, MetadataType type)
+#if READYTORUN
+            => ScanType(compilationGroup, ilProvider, policy, readOnlyPolicy, flowAnnotations, type, constraints: null);
+
+        internal static PreinitializationInfo ScanType(CompilationModuleGroup compilationGroup, ILProvider ilProvider, TypePreinitializationPolicy policy, ReadOnlyFieldPolicy readOnlyPolicy, FlowAnnotations flowAnnotations, MetadataType type, ReadyToRunPreinitConstraints constraints)
+#endif
         {
             Debug.Assert(type.HasStaticConstructor);
             Debug.Assert(!type.IsGenericDefinition);
@@ -95,6 +152,9 @@ namespace ILCompiler
             try
             {
                 preinit = new TypePreinit(type, compilationGroup, ilProvider, policy, readOnlyPolicy, flowAnnotations);
+#if READYTORUN
+                preinit._constraints = constraints;
+#endif
                 int instructions = 0;
                 status = preinit.TryScanMethod(type.GetStaticConstructor(), null, null, ref instructions, out _);
             }
@@ -119,7 +179,18 @@ namespace ILCompiler
         {
             if (!_nestedPreinitResults.TryGetValue(type, out result))
             {
+#if READYTORUN
+                if (_constraints is { AllowNestedStaticConstructors: false })
+                {
+                    _constraints.RecordNestedStaticConstructor(type);
+                    result = default;
+                    return false;
+                }
+#endif
                 TypePreinit nestedPreinit = new TypePreinit(type, _compilationGroup, _ilProvider, _policy, _readOnlyPolicy, _flowAnnotations);
+#if READYTORUN
+                nestedPreinit._constraints = _constraints;
+#endif
                 recursionProtect ??= new Stack<MethodDesc>();
                 recursionProtect.Push(callingMethod);
 
@@ -184,6 +255,11 @@ namespace ILCompiler
 
             if (recursionProtect != null && recursionProtect.Contains(methodIL.OwningMethod))
                 return Status.Fail(methodIL.OwningMethod, "Recursion");
+
+#if READYTORUN
+            if (_constraints?.CheckMethod(methodIL) is string constraintFailure)
+                return Status.Fail(methodIL.OwningMethod, constraintFailure);
+#endif
 
             ILExceptionRegion[] ehRegions = methodIL.GetExceptionRegions();
             if (ehRegions != null && ehRegions.Length > 0)
@@ -292,6 +368,7 @@ namespace ILCompiler
 
                         TypeDesc elementType = (TypeDesc)methodIL.GetObject(reader.ReadILToken());
                         if (elementCount > 0
+                            && !AllowObjectGraphs
                             && (elementType.IsGCPointer
                             || (elementType.IsValueType && ((DefType)elementType).ContainsGCPointers)))
                         {
@@ -304,7 +381,7 @@ namespace ILCompiler
                             return Status.Fail(methodIL.OwningMethod, opcode, "Array out of bounds");
                         }
 
-                        if (elementType.RequiresAlign8())
+                        if (elementType.RequiresAlign8() && !AllowObjectGraphs)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Align8");
                         }
@@ -455,6 +532,21 @@ namespace ILCompiler
                             if (!nestedPreinitResult.TryGetFieldValue(this, field, out fieldValue))
                                 return Status.Fail(methodIL.OwningMethod, opcode);
                         }
+#if READYTORUN
+                        else if (field.OwningType.IsString && field.Name == "Empty"u8)
+                        {
+                            // CoreCLR's String.Empty has no initializer; the runtime sets it to the "" literal at startup.
+                            if (opcode != ILOpcode.ldsfld)
+                                return Status.Fail(methodIL.OwningMethod, opcode, "Unsupported byref");
+
+                            if (!_internedStrings.TryGetValue(string.Empty, out StringInstance emptyString))
+                            {
+                                emptyString = new StringInstance(context.GetWellKnownType(WellKnownType.String), string.Empty);
+                                _internedStrings.Add(string.Empty, emptyString);
+                            }
+                            fieldValue = emptyString;
+                        }
+#endif
                         else if (_readOnlyPolicy.IsReadOnly(field)
                             && opcode != ILOpcode.ldsflda // We need to intern these for correctness in ldsfda scenarios
                             && !field.OwningType.HasStaticConstructor)
@@ -551,6 +643,12 @@ namespace ILCompiler
                             }
                             recursionProtect.Pop();
                         }
+#if READYTORUN
+                        else
+                        {
+                            _constraints?.RecordExecutedMethod(method);
+                        }
+#endif
 
                         if (!methodSig.ReturnType.IsVoid)
                             stack.PushFromLocation(methodSig.ReturnType, retVal);
@@ -601,7 +699,7 @@ namespace ILCompiler
                             return Status.Fail(methodIL.OwningMethod, opcode, "Needs dataflow analysis");
                         }
 
-                        if (owningType.RequiresAlign8())
+                        if (owningType.RequiresAlign8() && !AllowObjectGraphs)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Align8");
                         }
@@ -661,7 +759,7 @@ namespace ILCompiler
                                 ctorParameters[0] = instance;
                             }
 
-                            if (((DefType)owningType).ContainsGCPointers)
+                            if (((DefType)owningType).ContainsGCPointers && !AllowObjectGraphs)
                             {
                                 // We don't want to end up with GC pointers in the frozen region
                                 // because write barriers can't handle that.
@@ -744,7 +842,7 @@ namespace ILCompiler
                         Value value = stack.PopIntoLocation(field.FieldType);
                         StackEntry instance = stack.Pop();
 
-                        if (field.FieldType.IsGCPointer && value != null)
+                        if (field.FieldType.IsGCPointer && value != null && !AllowObjectGraphs)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Reference field");
                         }
@@ -766,7 +864,7 @@ namespace ILCompiler
                     {
                         FieldDesc field = (FieldDesc)methodIL.GetObject(reader.ReadILToken());
 
-                        if (field.FieldType.IsGCPointer
+                        if ((field.FieldType.IsGCPointer && !AllowObjectGraphs)
                             || field.IsStatic)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode);
@@ -1590,6 +1688,7 @@ namespace ILCompiler
                     case ILOpcode.stelem_i8:
                     case ILOpcode.stelem_r4:
                     case ILOpcode.stelem_r8:
+                    case ILOpcode.stelem_ref:
                     {
                         TypeDesc elementType = opcode switch
                         {
@@ -1600,10 +1699,11 @@ namespace ILCompiler
                             ILOpcode.stelem_i8 => context.GetWellKnownType(WellKnownType.Int64),
                             ILOpcode.stelem_r4 => context.GetWellKnownType(WellKnownType.Single),
                             ILOpcode.stelem_r8 => context.GetWellKnownType(WellKnownType.Double),
+                            ILOpcode.stelem_ref => context.GetWellKnownType(WellKnownType.Object),
                             _ => (TypeDesc)methodIL.GetObject(reader.ReadILToken()),
                         };
 
-                        if (elementType.IsGCPointer)
+                        if (elementType.IsGCPointer && !AllowObjectGraphs)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode);
                         }
@@ -1617,7 +1717,7 @@ namespace ILCompiler
                         if (array.Value is ArrayInstance arrayInstance)
                         {
                             if (!arrayInstance.TryStoreElement(index, value))
-                                return Status.Fail(methodIL.OwningMethod, opcode, "Out of range access");
+                                return Status.Fail(methodIL.OwningMethod, opcode, "Out of range access or array type mismatch");
                         }
                         else if (array.Value == null)
                         {
@@ -1641,6 +1741,7 @@ namespace ILCompiler
                     case ILOpcode.ldelem_i8:
                     case ILOpcode.ldelem_r4:
                     case ILOpcode.ldelem_r8:
+                    case ILOpcode.ldelem_ref:
                     {
                         TypeDesc elementType = opcode switch
                         {
@@ -1654,10 +1755,11 @@ namespace ILCompiler
                             ILOpcode.ldelem_i8 => context.GetWellKnownType(WellKnownType.Int64),
                             ILOpcode.ldelem_r4 => context.GetWellKnownType(WellKnownType.Single),
                             ILOpcode.ldelem_r8 => context.GetWellKnownType(WellKnownType.Double),
+                            ILOpcode.ldelem_ref => context.GetWellKnownType(WellKnownType.Object),
                             _ => (TypeDesc)methodIL.GetObject(reader.ReadILToken()),
                         };
 
-                        if (elementType.IsGCPointer)
+                        if (elementType.IsGCPointer && !AllowObjectGraphs)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode);
                         }
@@ -1699,10 +1801,10 @@ namespace ILCompiler
                             if (type.IsNullable)
                                 return Status.Fail(methodIL.OwningMethod, opcode);
 
-                            if (((DefType)type).ContainsGCPointers)
+                            if (((DefType)type).ContainsGCPointers && !AllowObjectGraphs)
                                 return Status.Fail(methodIL.OwningMethod, opcode, "GC pointers");
 
-                            if (type.RequiresAlign8())
+                            if (type.RequiresAlign8() && !AllowObjectGraphs)
                                 return Status.Fail(methodIL.OwningMethod, opcode, "Align8");
 
                             Value value = stack.PopIntoLocation(type);
@@ -3269,6 +3371,7 @@ namespace ILCompiler
                 _target = firstParameter;
             }
 
+#if !READYTORUN
             private DelegateCreationInfo GetDelegateCreationInfo(NodeFactory factory)
                 => DelegateCreationInfo.Create(
                     Type.ConvertToCanonForm(CanonicalFormKind.Specific),
@@ -3335,6 +3438,11 @@ namespace ILCompiler
                     builder.EmitZeroPointer();
                 }
             }
+#else
+            // Crossgen2 does not serialize preinitialized data yet; only the interpreter results are used.
+            public void WriteContent(ref ObjectDataBuilder builder, ISymbolNode thisNode, NodeFactory factory)
+                => throw new NotSupportedException();
+#endif
 
             public override void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory)
             {
@@ -3379,10 +3487,24 @@ namespace ILCompiler
 
             public bool TryStoreElement(int index, Value value)
             {
-                if (!(value is ValueTypeValue valueToStore))
+                if ((uint)index >= (uint)Length)
                     return false;
 
-                if ((uint)index >= (uint)Length)
+                TypeDesc elementType = ((ArrayType)Type).ElementType;
+                if (elementType.IsGCPointer)
+                {
+                    if (!AllowObjectGraphs || (value != null && value is not ReferenceTypeValue))
+                        return false;
+
+                    // Array covariance: the runtime throws ArrayTypeMismatchException for incompatible stores.
+                    if (value is ReferenceTypeValue referenceValue && !referenceValue.Type.CanCastTo(elementType))
+                        return false;
+
+                    WriteReference(_data, index * _elementSize, (ReferenceTypeValue)value, _elementSize);
+                    return true;
+                }
+
+                if (!(value is ValueTypeValue valueToStore))
                     return false;
 
                 Debug.Assert(valueToStore.InstanceBytes.Length == _elementSize);
@@ -3396,6 +3518,13 @@ namespace ILCompiler
                 {
                     value = null;
                     return false;
+                }
+
+                if (((ArrayType)Type).ElementType.IsGCPointer)
+                {
+                    Debug.Assert(AllowObjectGraphs);
+                    value = ReadReference(_data, index * _elementSize);
+                    return true;
                 }
 
                 ValueTypeValue result = new ValueTypeValue(((ArrayType)Type).ElementType);
@@ -3641,10 +3770,14 @@ namespace ILCompiler
                 _offset = offset;
             }
 
-            public ValueTypeValue GetField(FieldDesc field)
+            public Value GetField(FieldDesc field)
             {
                 Debug.Assert(!field.IsStatic);
-                Debug.Assert(!field.FieldType.IsGCPointer);
+                if (field.FieldType.IsGCPointer)
+                {
+                    Debug.Assert(AllowObjectGraphs);
+                    return ReadReference(_instanceBytes, _offset + field.Offset.AsInt);
+                }
                 int fieldOffset = field.Offset.AsInt;
                 int fieldSize = field.FieldType.GetElementSize().AsInt;
                 if (fieldOffset + fieldSize > _instanceBytes.Length - _offset)
@@ -3661,6 +3794,14 @@ namespace ILCompiler
 
                 if (field.FieldType.IsGCPointer)
                 {
+                    if (AllowObjectGraphs)
+                    {
+                        if (value != null && value is not ReferenceTypeValue)
+                            return false;
+                        WriteReference(_instanceBytes, _offset + field.Offset.AsInt, (ReferenceTypeValue)value, field.Context.Target.PointerSize);
+                        return true;
+                    }
+
                     // Allow setting reference type fields to null. Since this is the only value we can
                     // write, this is a no-op since reference type fields are always null
                     Debug.Assert(value == null);

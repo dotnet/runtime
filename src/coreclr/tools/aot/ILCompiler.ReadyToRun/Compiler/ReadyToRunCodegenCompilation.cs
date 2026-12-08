@@ -318,6 +318,12 @@ namespace ILCompiler
         private bool _directManagedHelpersInitialized;
         internal DeferredWasmCallProcessor DeferredWasmCalls { get; }
 
+        /// <summary>
+        /// Determines which types may use initialized static base fixups. See #InitializedStaticBases.
+        /// Null when the optimization is disabled.
+        /// </summary>
+        internal ReadyToRunInitializedStaticsAnalysis InitializedStatics { get; }
+
         public ProfileDataManager ProfileData => _profileData;
 
         public bool DeterminismCheckFailed { get; set; }
@@ -374,7 +380,9 @@ namespace ILCompiler
             bool verifyTypeAndFieldLayout,
             ReadyToRunContainerFormat format,
             WasmDebugInfo wasmDebugInfo,
-            bool deferredWasmCalls)
+            bool deferredWasmCalls,
+            bool initializedStatics,
+            string initializedStaticsReportPath)
             : base(
                   dependencyGraph,
                   nodeFactory,
@@ -415,6 +423,10 @@ namespace ILCompiler
             {
                 DeferredWasmCalls = new DeferredWasmCallProcessor(this, _dependencyGraph);
             }
+            if (initializedStatics)
+            {
+                InitializedStatics = new ReadyToRunInitializedStaticsAnalysis(CompilationModuleGroup, _methodILCache.ILProvider, initializedStaticsReportPath);
+            }
 
             // Generate baseline support specification for InstructionSetSupport. This will prevent usage of the generated
             // code if the runtime environment doesn't support the specified instruction set. Targets that cannot generate
@@ -440,6 +452,8 @@ namespace ILCompiler
             _singleThreadedWorkerState = default;
 
             var nodes = _dependencyGraph.MarkedNodeList;
+
+            InitializedStatics?.WriteReport(nodes);
 
             nodes = _fileLayoutOptimizer.ApplyProfilerGuidedMethodSort(nodes);
 

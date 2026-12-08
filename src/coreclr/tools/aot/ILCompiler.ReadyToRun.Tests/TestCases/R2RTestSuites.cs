@@ -821,6 +821,66 @@ public class R2RTestSuites
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InitializedStaticBasesRequireUnobservableInitialization(bool inputBubble)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(InitializedStaticBasesRequireUnobservableInitialization),
+            SourceResourceNames = ["InitializedStatics/InitializedStatics.cs"],
+        };
+
+        // With --inputbubble and no explicit bubble references, the framework is in the version bubble.
+        List<Crossgen2Option> options = inputBubble ? [Crossgen2Option.InputBubble, Crossgen2Option.Optimize] : [Crossgen2Option.Optimize];
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(InitializedStaticBasesRequireUnobservableInitialization),
+            [
+                new(nameof(InitializedStaticBasesRequireUnobservableInitialization), [new CrossgenAssembly(input)])
+                {
+                    Options = options,
+                    OutputFileExtension = TestPaths.IsWasmTarget ? ".wasm" : ".dll",
+                    Validate = Validate,
+                },
+            ]));
+
+        void Validate(ReadyToRunReader reader)
+        {
+            List<ReadyToRunMethod> methods = R2RAssert.GetAllMethods(reader);
+            foreach ((string name, ReadyToRunFixupKind? expected) in new (string, ReadyToRunFixupKind?)[]
+            {
+                ("Readers.ReadNoCctor", ReadyToRunFixupKind.StaticBaseNonGCCctored),
+                ("Readers.ReadNoCctorReference", ReadyToRunFixupKind.StaticBaseGCCctored),
+                ("Readers.ReadFieldInitializerCctor", ReadyToRunFixupKind.StaticBaseNonGCCctored),
+                ("Readers.ReadPreciseCctor", null),
+                ("Readers.ReadNestedCctor", null),
+                ("Readers.ReadFrameworkCallCctor", inputBubble ? ReadyToRunFixupKind.StaticBaseNonGCCctored : null),
+                ("Readers.ReadSelfReadingCctor", ReadyToRunFixupKind.StaticBaseNonGCCctored),
+                ("SelfReadingCctor.Compute", null),
+                ("Readers.ReadCovariantStoreCctor", ReadyToRunFixupKind.StaticBaseNonGCCctored),
+                ("Readers.ReadCovariantStoreMismatchCctor", null),
+            })
+            {
+                ReadyToRunMethod method = Assert.Single(methods,
+                    method => method.SignatureString.Contains($"{name}(", StringComparison.Ordinal));
+                ReadyToRunFixupKind[] initializedFixups = (method.Fixups ?? Array.Empty<FixupCell>())
+                    .Select(fixup => fixup.Signature.FixupKind)
+                    .Where(kind => kind is ReadyToRunFixupKind.StaticBaseNonGCCctored or ReadyToRunFixupKind.StaticBaseGCCctored)
+                    .ToArray();
+                if (expected is ReadyToRunFixupKind kind)
+                {
+                    Assert.Equal([kind], initializedFixups);
+                }
+                else
+                {
+                    Assert.Empty(initializedFixups);
+                }
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(32, new byte[] { 0x57 }, 7)]
     [InlineData(33, new byte[] { 0x57 }, 5)]
     [InlineData(33, new byte[] { 0x5f }, 6)]

@@ -312,6 +312,8 @@ fixup kind, the rest of the signature varies based on the fixup kind.
 | READYTORUN_FIXUP_ResumptionStubEntryPoint       |  0x38 | Entry point of an async method resumption stub
 | READYTORUN_FIXUP_InjectStringThunks             |  0x39 | Inject pregenerated string-to-code thunk mappings. See [InjectStringThunks signatures](#injectstringthunks-signatures) for details.
 | READYTORUN_FIXUP_StoreMultiCallableAddrOfCode   |  0x3A | Store the runtime multi-callable code address of a method into a location embedded in the R2R image. See [StoreMultiCallableAddrOfCode signatures](#storemulticallableaddrofcode-signatures) for details.
+| READYTORUN_FIXUP_StaticBaseNonGCCctored         |  0x3C | Non-GC static base of a type, followed by typespec signature. Resolved when a method is prepared, after running the class constructor of the type. If the class cannot be fully initialized at that point, for example because its initialization is already in progress, the method's code is not used. Code reading statics through the cell does not trigger class initialization, so the compiler must only use it when initializing the class early is not observable.
+| READYTORUN_FIXUP_StaticBaseGCCctored            |  0x3D | GC static base of a type, followed by typespec signature. Resolved the same way as READYTORUN_FIXUP_StaticBaseNonGCCctored.
 | READYTORUN_FIXUP_ModuleOverride                 |  0x80 | When or-ed to the fixup ID, the fixup byte in the signature is followed by an encoded uint with assemblyref index, either within the MSIL metadata of the master context module for the signature or within the manifest metadata R2R header table (used in cases inlining brings in references to assemblies not seen in the input MSIL).
 
 #### Method Signatures

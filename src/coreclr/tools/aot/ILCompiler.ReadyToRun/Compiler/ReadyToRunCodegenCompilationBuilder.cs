@@ -60,6 +60,8 @@ namespace ILCompiler
         private bool _verifyGCModeTransitions;
         private WasmDebugInfo _wasmDebugInfo = WasmDebugInfo.NameSection;
         private bool _enableDeferredWasmCalls = true;
+        private bool _enableInitializedStatics = true;
+        private string _initializedStaticsReportPath;
         private CompositeImageSettings _compositeImageSettings;
         private ulong _imageBase;
         private NodeFactoryOptimizationFlags _nodeFactoryOptimizationFlags = new NodeFactoryOptimizationFlags();
@@ -232,6 +234,13 @@ namespace ILCompiler
         public ReadyToRunCodegenCompilationBuilder UseDeferredWasmCalls(bool enable)
         {
             _enableDeferredWasmCalls = enable;
+            return this;
+        }
+
+        public ReadyToRunCodegenCompilationBuilder UseInitializedStatics(bool enable, string reportPath)
+        {
+            _enableInitializedStatics = enable;
+            _initializedStaticsReportPath = reportPath;
             return this;
         }
 
@@ -432,7 +441,9 @@ namespace ILCompiler
                 _verifyTypeAndFieldLayout,
                 _format,
                 _wasmDebugInfo,
-                deferredWasmCalls);
+                deferredWasmCalls,
+                _enableInitializedStatics,
+                _initializedStaticsReportPath);
         }
     }
 }
