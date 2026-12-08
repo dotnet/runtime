@@ -366,6 +366,19 @@ namespace System.Formats.Asn1.Tests.Reader
         [InlineData("NonEmpty Null", AsnEncodingRules.CER, "2380000100")]
         [InlineData("LongLength Null", AsnEncodingRules.BER, "2380008100")]
         [InlineData("Constructed Payload-TooShort", AsnEncodingRules.CER, "23800301000000")]
+        [InlineData("Nested missing EoC", AsnEncodingRules.BER, "2380" + "2380" + "03020780" + "0000")]
+        [InlineData("Nested missing EoC", AsnEncodingRules.CER, "2380" + "2380" + "03020780" + "0000")]
+        [InlineData("Twice nested missing EoC",
+            AsnEncodingRules.BER,
+            "2380" + "2380" + "2380" + "03020780" + "0000" + "0000")]
+        [InlineData(
+            "Nested missing EoC after a definite segment",
+            AsnEncodingRules.BER,
+            "2380" + "03020001" + "2380" + "03020780" + "0000")]
+        [InlineData(
+            "Nested missing EoC in definite outer",
+            AsnEncodingRules.BER,
+            "230A" + "2380" + "2380" + "03020780" + "0000")]
         public void TryCopyBitStringBytes_Throws(
             string description,
             AsnEncodingRules ruleSet,

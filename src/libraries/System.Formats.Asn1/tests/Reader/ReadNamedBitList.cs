@@ -300,6 +300,41 @@ namespace System.Formats.Asn1.Tests.Reader
         }
 
         [Theory]
+        [InlineData(AsnEncodingRules.BER)]
+        [InlineData(AsnEncodingRules.CER)]
+        public void ReadNamedBitList_TruncatedConstructed_Throws(AsnEncodingRules ruleSet)
+        {
+            // CONSTRUCTED BIT STRING (indefinite) whose only EndOfContents closes the
+            // nested CONSTRUCTED BIT STRING (indefinite), leaving the outer value
+            // truncated.  T-REC-X.690-201508 sec 8.1.3.6 requires an EndOfContents for
+            // every indefinite-length value, so this must not be read as a named bit list.
+            string inputHex = "2380" + "2380" + "03020780" + "0000";
+
+            AsnReaderWrapper reader = CreateWrapper(inputHex.HexToByteArray(), ruleSet);
+
+            Assert.Throws<AsnContentException>(
+                ref reader, static (ref reader) => reader.ReadNamedBitListValue<X509KeyUsageCSharpStyle>());
+
+            Assert.True(reader.HasData, "HasData after truncated constructed bit string");
+        }
+
+        [Fact]
+        public void ReadNamedBitList_TruncatedConstructedDefiniteOuter_Throws()
+        {
+            // Same truncation, but the outer CONSTRUCTED BIT STRING has a definite length,
+            // so no EndOfContents search runs up front and the copy loop is the only thing
+            // that can notice the missing terminator.
+            string inputHex = "230A" + "2380" + "2380" + "03020780" + "0000";
+
+            AsnReaderWrapper reader = CreateWrapper(inputHex.HexToByteArray(), AsnEncodingRules.BER);
+
+            Assert.Throws<AsnContentException>(
+                ref reader, static (ref reader) => reader.ReadNamedBitListValue<X509KeyUsageCSharpStyle>());
+
+            Assert.True(reader.HasData, "HasData after truncated constructed bit string");
+        }
+
+        [Theory]
         [InlineData(AsnEncodingRules.CER)]
         [InlineData(AsnEncodingRules.DER)]
         public void ReadNamedBitList_ExcessiveBytes(AsnEncodingRules ruleSet)

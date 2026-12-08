@@ -143,6 +143,16 @@ namespace System.Formats.Asn1.Tests.Reader
                       "0000",
                     "Dr. & Mrs. Smith\u2010Jones \uFE60 children",
                 },
+                new object[]
+                {
+                    AsnEncodingRules.BER,
+                    "2C07" +
+                      "2480" +
+                        // "A"
+                        "040141" +
+                        "0000",
+                    "A",
+                },
             };
 
         [Theory]
@@ -341,6 +351,10 @@ namespace System.Formats.Asn1.Tests.Reader
         [InlineData("NonEmpty Null", AsnEncodingRules.BER, "2C80000100")]
         [InlineData("NonEmpty Null", AsnEncodingRules.CER, "2C80000100")]
         [InlineData("LongLength Null", AsnEncodingRules.BER, "2C80008100")]
+        [InlineData("Nested missing EoC", AsnEncodingRules.BER, "2C80" + "2480" + "040141" + "0000")]
+        [InlineData("Nested missing EoC", AsnEncodingRules.CER, "2C80" + "2480" + "040141" + "0000")]
+        [InlineData("Twice nested missing EoC", AsnEncodingRules.BER, "2C80" + "2480" + "2480" + "040141" + "0000" + "0000")]
+        [InlineData("Nested missing EoC in definite outer", AsnEncodingRules.BER, "2C09" + "2480" + "2480" + "040141" + "0000")]
         public void TryCopyUTF8StringBytes_Throws(
             string description,
             AsnEncodingRules ruleSet,
@@ -386,6 +400,7 @@ namespace System.Formats.Asn1.Tests.Reader
         [InlineData("Bad UTF8 value", AsnEncodingRules.CER, "0C02E280")]
         [InlineData("Bad UTF8 value", AsnEncodingRules.DER, "0C02E280")]
         [InlineData("Wrong Tag", AsnEncodingRules.BER, "04024869")]
+        [InlineData("Nested missing EoC in definite outer", AsnEncodingRules.BER, "2C09" + "2480" + "2480" + "040141" + "0000")]
         public void GetUTF8String_Throws(
             string description,
             AsnEncodingRules ruleSet,
@@ -444,6 +459,10 @@ namespace System.Formats.Asn1.Tests.Reader
         [InlineData("NonEmpty Null", AsnEncodingRules.CER, "2C80000100")]
         [InlineData("LongLength Null", AsnEncodingRules.BER, "2C80008100")]
         [InlineData("Bad UTF8 value", AsnEncodingRules.BER, "0C02E280")]
+        [InlineData("Nested missing EoC", AsnEncodingRules.BER, "2C80" + "2480" + "040141" + "0000")]
+        [InlineData("Nested missing EoC", AsnEncodingRules.CER, "2C80" + "2480" + "040141" + "0000")]
+        [InlineData("Twice nested missing EoC", AsnEncodingRules.BER, "2C80" + "2480" + "2480" + "040141" + "0000" + "0000")]
+        [InlineData("Nested missing EoC in definite outer", AsnEncodingRules.BER, "2C09" + "2480" + "2480" + "040141" + "0000")]
         public void TryCopyUTF8String_Throws(
             string description,
             AsnEncodingRules ruleSet,
