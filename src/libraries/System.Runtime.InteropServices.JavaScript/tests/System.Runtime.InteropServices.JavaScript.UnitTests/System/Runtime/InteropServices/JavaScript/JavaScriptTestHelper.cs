@@ -329,6 +329,22 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<float> echo1_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfByte([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfInt32([JSMarshalAs<JSType.MemoryView>] ArraySegment<int> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfDouble([JSMarshalAs<JSType.MemoryView>] ArraySegment<double> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value);
+
         [JSImport("invoke1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<float> invoke1_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value, [JSMarshalAs<JSType.String>] string name);
