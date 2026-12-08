@@ -700,6 +700,76 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #endregion
 
+        #region Default ArraySegment
+
+        const string LiveEmptyViewDescription = "false:0:0:true:true";
+
+        [Theory]
+        [InlineData("Byte")]
+        [InlineData("Int32")]
+        [InlineData("Double")]
+        [InlineData("Single")]
+        public void JsImportDefaultArraySegmentIsLiveEmptyView(string elementType)
+        {
+            string actual = elementType switch
+            {
+                "Byte" => JavaScriptTestHelper.describeSegment_ArraySegmentOfByte(default),
+                "Int32" => JavaScriptTestHelper.describeSegment_ArraySegmentOfInt32(default),
+                "Double" => JavaScriptTestHelper.describeSegment_ArraySegmentOfDouble(default),
+                "Single" => JavaScriptTestHelper.describeSegment_ArraySegmentOfSingle(default),
+                _ => throw new ArgumentException(elementType),
+            };
+            Assert.Equal(LiveEmptyViewDescription, actual);
+        }
+
+        [Theory]
+        [InlineData("Byte")]
+        [InlineData("Int32")]
+        [InlineData("Double")]
+        [InlineData("Single")]
+        public void JsImportDefaultArraySegmentRoundTripsAsDefault(string elementType)
+        {
+            static (Array? Array, int Count) Unpack<T>(ArraySegment<T> segment) => (segment.Array, segment.Count);
+
+            (Array? array, int count) = elementType switch
+            {
+                "Byte" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfByte(default, false)),
+                "Int32" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfInt32(default, false)),
+                "Double" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfDouble(default, false)),
+                "Single" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfSingle(default, false)),
+                _ => throw new ArgumentException(elementType),
+            };
+            Assert.Null(array);
+            Assert.Equal(0, count);
+        }
+
+        [Fact]
+        public void JsImportDefaultArraySegmentIgnoresUnsetSlotFields()
+        {
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("describeSegment", "JavaScriptTestHelper",
+                [JSMarshalerType.String, JSMarshalerType.ArraySegment(JSMarshalerType.Byte)]);
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            MemoryMarshal.AsBytes(arguments).Fill(0xAB);
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(default(ArraySegment<byte>));
+            JSFunctionBinding.InvokeJS(binding, arguments);
+            arguments[1].ToManaged(out string? actual);
+            Assert.Equal(LiveEmptyViewDescription, actual);
+        }
+
+        [Fact]
+        public void JsImportEmptyArraySegmentOverArrayKeepsItsArray()
+        {
+            ArraySegment<byte> expected = new ArraySegment<byte>(new byte[] { 1, 2, 3 }, 1, 0);
+            ArraySegment<byte> actual = JavaScriptTestHelper.echo1_ArraySegmentOfByte(expected, false);
+            Assert.Same(expected.Array, actual.Array);
+            Assert.Equal(0, actual.Count);
+            Assert.Equal(LiveEmptyViewDescription, JavaScriptTestHelper.describeSegment_ArraySegmentOfByte(expected));
+        }
+
+        #endregion
+
         #region Boolean
 
         [Theory]
