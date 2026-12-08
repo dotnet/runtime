@@ -1,7 +1,7 @@
-v2.2.5
-425439062b114a0f6cf625022c41d929c7e879f9
+v2.3.3
+12731092979c6d07f42da27da673a9f6c7b13586
 
-https://github.com/zlib-ng/zlib-ng/releases/tag/2.2.5
+https://github.com/zlib-ng/zlib-ng/releases/tag/2.3.3
 
 We have removed the following folders from our local copy as these files are not needed for our compilation:
 
