@@ -12679,7 +12679,7 @@ void LinearScan::RegisterSelection::try_FREE_OR_CHEAPER_SPILL()
     // When no free register covers the range, consider evicting a cheaper
     // callee-saved occupant. Let the normal spill-selection heuristics choose
     // the register.
-    if (preferCalleeSave && refPosition->IsActualRef() && !currentInterval->isWriteThru
+    if (preferCalleeSave && refPosition->IsActualRef()
 #ifdef TARGET_ARM64
         && !refPosition->needsConsecutive
 #endif
