@@ -39,13 +39,14 @@ class BasicThreading
 
     private static void TestFullGCNotificationWait(Func<int, GCNotificationStatus> waitForNotification)
     {
+        int generation = GC.MaxGeneration;
         bool finished = false;
         Thread collector = new(() =>
         {
             // Keep scanning the waiting thread's stack throughout the notification wait.
             while (!Volatile.Read(ref finished))
             {
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.Collect(generation, GCCollectionMode.Forced, blocking: true, compacting: true);
                 Thread.Sleep(10);
             }
         })
@@ -55,11 +56,17 @@ class BasicThreading
 
         WeakReference tracker = new(null);
         object root = AllocateTrackedRoot(tracker);
+        int collectionCountBeforeStart = GC.CollectionCount(generation);
         collector.Start();
         try
         {
+            ThreadTestHelpers.WaitForCondition(() => GC.CollectionCount(generation) != collectionCountBeforeStart);
             GC.RegisterForFullGCNotification(1, 1);
-            Assert.Equal(GCNotificationStatus.Timeout, waitForNotification(ThreadTestHelpers.ExpectedMeasurableTimeoutMilliseconds));
+
+            int collectionCountBeforeWait = GC.CollectionCount(generation);
+            GCNotificationStatus status = waitForNotification(ThreadTestHelpers.ExpectedMeasurableTimeoutMilliseconds);
+            Assert.NotEqual(collectionCountBeforeWait, GC.CollectionCount(generation));
+            Assert.Equal(GCNotificationStatus.Timeout, status);
             Assert.True(tracker.IsAlive);
             GC.KeepAlive(root);
         }
