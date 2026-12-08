@@ -102,7 +102,43 @@ namespace System.Tests
         }
 
         [Fact]
-        public static void ZeroLength()
+        public static void InvalidHexPair_CharsConsumed()
+    {
+        byte[] buffer = new byte[2];
+
+        OperationStatus status = Convert.FromHexString("zz", buffer, out int charsConsumed, out int bytesWritten);
+        Assert.Equal(OperationStatus.InvalidData, status);
+        Assert.Equal(0, charsConsumed);
+        Assert.Equal(0, bytesWritten);
+
+        status = Convert.FromHexString("zz".AsSpan(), buffer, out charsConsumed, out bytesWritten);
+        Assert.Equal(OperationStatus.InvalidData, status);
+        Assert.Equal(0, charsConsumed);
+        Assert.Equal(0, bytesWritten);
+
+        status = Convert.FromHexString(Encoding.UTF8.GetBytes("zz"), buffer, out int bytesConsumed, out bytesWritten);
+        Assert.Equal(OperationStatus.InvalidData, status);
+        Assert.Equal(0, bytesConsumed);
+        Assert.Equal(0, bytesWritten);
+
+        status = Convert.FromHexString("00zz", buffer, out charsConsumed, out bytesWritten);
+        Assert.Equal(OperationStatus.InvalidData, status);
+        Assert.Equal(2, charsConsumed);
+        Assert.Equal(1, bytesWritten);
+
+        status = Convert.FromHexString("00zz".AsSpan(), buffer, out charsConsumed, out bytesWritten);
+        Assert.Equal(OperationStatus.InvalidData, status);
+        Assert.Equal(2, charsConsumed);
+        Assert.Equal(1, bytesWritten);
+
+        status = Convert.FromHexString(Encoding.UTF8.GetBytes("00zz"), buffer, out bytesConsumed, out bytesWritten);
+        Assert.Equal(OperationStatus.InvalidData, status);
+        Assert.Equal(2, bytesConsumed);
+        Assert.Equal(1, bytesWritten);
+    }
+
+    [Fact]
+    public static void ZeroLength()
         {
             Assert.Same(Array.Empty<byte>(), Convert.FromHexString(string.Empty));
             Assert.Same(Array.Empty<byte>(), Convert.FromHexString(ReadOnlySpan<char>.Empty));
