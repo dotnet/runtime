@@ -595,6 +595,7 @@ namespace Wasm.Build.Tests
 
         private static void AssertPrebuiltFrameworkReadyToRun(string webcilDir, string buildOutput)
         {
+            bool runInWorker = ProjectProviderBase.ParseBootData(Path.Combine(Path.GetDirectoryName(webcilDir)!, "dotnet.js")).runInWorker == true;
             string runtimePackDir = Assert.IsType<string>(ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(buildOutput));
             var runtimePack = new RuntimePackAssets(runtimePackDir);
             AssertCoreLibReadyToRun(webcilDir, expectReadyToRun: true);
@@ -604,7 +605,7 @@ namespace Wasm.Build.Tests
             {
                 string prebuiltPath = RuntimePackAssets.GetNativePath("r2r/" + Path.GetFileName(webcilPath));
                 if (runtimePack.TryReadBytes(prebuiltPath) is byte[] prebuilt)
-                    Assert.Equal(prebuilt, File.ReadAllBytes(webcilPath));
+                    Assert.Equal(runInWorker ? WasmMemory.MakeShared(prebuilt) : prebuilt, File.ReadAllBytes(webcilPath));
                 else
                     Assert.True(GetReadyToRunTableSize(webcilPath) == 0,
                         $"'{webcilPath}' contains ReadyToRun code, but '{prebuiltPath}' was not found in runtime pack '{runtimePackDir}'.");
