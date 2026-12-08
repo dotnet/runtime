@@ -1064,24 +1064,20 @@ VARSET_TP WasmRegAlloc::GetCandidateSet(Compiler* comp, PerFuncletData* funcletD
     return candidateSet;
 }
 
-void dumpEdges(Compiler* comp, LclVarDsc* fromDsc, VARSET_TP curLive, unsigned count)
+void dumpEdges(Compiler* comp, LclVarDsc* fromDsc, VARSET_TP curLive)
 {
     JITDUMP(" edges: ");
-    if (count == 0)
+    if (VarSetOps::IsEmpty(comp, curLive))
     {
         JITDUMP("(none)");
         return;
     }
 
+    unsigned count = VarSetOps::Count(comp, curLive);
     VarSetOps::Iter iter(comp, curLive);
     unsigned        elem;
     while (iter.NextElem(&elem))
     {
-        if (count == 0)
-        {
-            break;
-        }
-
         if (elem != fromDsc->lvVarIndex)
         {
             JITDUMP("V%04u-V%04u%s", comp->lvaTrackedIndexToLclNum(fromDsc->lvVarIndex),
@@ -1155,20 +1151,14 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
                         // then remove it from the current block live set.
                         DUMPUPDATE(m_compiler, pos, tree, "Def", lcl->GetLclNum(), curLive);
 
-                        VarSetOps::Iter iter(m_compiler, curLive);
-                        unsigned        elem;
-                        unsigned        count = 0;
-                        while (iter.NextElem(&elem))
-                        {
-                            if (elem != dsc->lvVarIndex)
-                            {
-                                funcletData->m_interferenceGraph->SetInterferes(dsc->lvVarIndex, elem);
-                                count++;
-                            }
-                        }
-                        JITDUMPEXEC(dumpEdges(m_compiler, dsc, curLive, count))
-                        JITDUMP("\n");
                         VarSetOps::RemoveElemD(m_compiler, curLive, dsc->lvVarIndex);
+
+                        // Do a fast bit-level update of the interference graph for this local;
+                        BitVec& row = funcletData->m_interferenceGraph->Row(dsc->lvVarIndex);
+                        BitVecOps::UnionD(funcletData->m_interferenceGraph->Traits(), row, curLive);
+
+                        JITDUMPEXEC(dumpEdges(m_compiler, dsc, curLive))
+                        JITDUMP("\n");
                     }
                 }
             }
@@ -1204,6 +1194,19 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
         JITDUMPEXEC(
             dumpConvertedVarSet(m_compiler, VarSetOps::Intersection(m_compiler, block->bbLiveIn, candidateSet)));
         JITDUMP("\n");
+    }
+
+    BitVecTraits* traits = funcletData->m_interferenceGraph->Traits();
+
+    // Mirror for symmetry; if the (i, j) row is set, ensure the (j, i) row is also set.
+    for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
+    {
+        BitVecOps::Iter iter(traits, funcletData->m_interferenceGraph->Row(i));
+        unsigned j;
+        while (iter.NextElem(&j))
+        {
+            BitVecOps::AddElemD(traits, funcletData->m_interferenceGraph->Row(j), i);
+        }
     }
 }
 

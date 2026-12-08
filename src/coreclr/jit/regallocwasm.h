@@ -100,25 +100,19 @@ struct InterferenceGraph
         : m_comp(comp)
         , m_trackedCount(trackedCount)
     {
-        unsigned slotCount = trackedCount * (trackedCount + 1) / 2;
-        m_traits           = new (comp->getAllocator(CMK_LSRA_Interval)) BitVecTraits(slotCount, comp);
-        m_interference     = BitVecOps::MakeEmpty(m_traits);
+        m_interference     = new (comp->getAllocator(CMK_LSRA_Interval)) BitVec[comp->lvaTrackedCount];
+        m_traits           = new (comp->getAllocator(CMK_LSRA_Interval)) BitVecTraits(comp->lvaTrackedCount, comp);
+        for (unsigned i = 0; i < comp->lvaTrackedCount; i++)
+        {
+            m_interference[i] = BitVecOps::MakeEmpty(m_traits);
+        }
     }
 
 private:
     Compiler*     m_comp;
     unsigned      m_trackedCount;
-    BitVec        m_interference;
+    BitVec*        m_interference;
     BitVecTraits* m_traits;
-
-    int slotIndex(unsigned trackedI, unsigned trackedJ)
-    {
-        if (trackedI > trackedJ)
-        {
-            std::swap(trackedI, trackedJ);
-        }
-        return trackedJ * (trackedJ - 1) / 2 + trackedI;
-    }
 
 public:
     void SetInterferes(unsigned trackedI, unsigned trackedJ)
@@ -128,21 +122,23 @@ public:
             return;
         }
 
-        unsigned slot = slotIndex(trackedI, trackedJ);
-        assert(slot < BitVecTraits::GetSize(m_traits));
-        BitVecOps::AddElemD(m_traits, m_interference, slot);
+        BitVecOps::AddElemD(m_traits, m_interference[trackedI], trackedJ);
+        BitVecOps::AddElemD(m_traits, m_interference[trackedJ], trackedI);
     }
 
     bool Interferes(unsigned trackedI, unsigned trackedJ)
     {
-        if (trackedI == trackedJ)
-        {
-            return true;
-        }
+        return (trackedI == trackedJ) || BitVecOps::IsMember(m_traits, m_interference[trackedI], trackedJ);
+    }
 
-        unsigned slot = slotIndex(trackedI, trackedJ);
-        assert(slot < BitVecTraits::GetSize(m_traits));
-        return BitVecOps::IsMember(m_traits, m_interference, slot);
+    BitVecTraits* Traits()
+    {
+        return m_traits;
+    }
+
+    BitVec& Row(unsigned trackedI)
+    {
+        return m_interference[trackedI];
     }
 };
 
