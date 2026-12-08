@@ -325,9 +325,18 @@ void TLSIndexToMethodTableMap::MarkReusable(TLSIndex index)
     VolatileStore(&pMap[index.GetIndexOffset()], ClearedEntryTag);
 }
 
+#ifdef _DEBUG
+// Written once during EE startup, but threads created earlier in startup can read it concurrently.
+static Volatile<DWORD> s_threadStaticsInitDelayMs;
+#endif // _DEBUG
+
 void InitializeThreadStaticData()
 {
     STANDARD_VM_CONTRACT;
+
+#ifdef _DEBUG
+    s_threadStaticsInitDelayMs = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_ThreadStaticsInitDelayMs);
+#endif // _DEBUG
 
     g_pThreadStaticCollectibleTypeIndices = new TLSIndexToMethodTableMap(TLSIndexType::Collectible);
     g_pThreadStaticNonCollectibleTypeIndices = new TLSIndexToMethodTableMap(TLSIndexType::NonCollectible);
@@ -342,6 +351,15 @@ void InitializeCurrentThreadsStaticData(Thread* pThread)
 
     t_ThreadStatics.pThread = pThread;
     t_ThreadStatics.pThread->m_ThreadLocalDataPtr = &t_ThreadStatics;
+#ifdef _DEBUG
+    // Widen the window in which other threads can observe published thread-static data
+    // before its TLS spin lock is initialized.
+    DWORD delayMs = s_threadStaticsInitDelayMs.Load();
+    if (delayMs != 0)
+    {
+        minipal_sleep(delayMs);
+    }
+#endif // _DEBUG
     t_ThreadStatics.pThread->m_TlsSpinLock.Init(LOCK_TLSDATA, FALSE);
     t_ThreadStatics.managedThreadId = pThread->GetThreadId();
 }
@@ -677,7 +695,7 @@ void* GetThreadLocalStaticBase(TLSIndex index)
 #endif
             }
 
-            NewHolder<InFlightTLSData> pNewInFlightData = NULL;
+            NewHolder<InFlightTLSData> pNewInFlightData;
             if (!pMT->IsClassInited())
             {
                 pNewInFlightData = new InFlightTLSData(index);
@@ -707,8 +725,7 @@ void* GetThreadLocalStaticBase(TLSIndex index)
                     SpinLockHolder spinLock(&t_ThreadStatics.pThread->m_TlsSpinLock);
                     pNewInFlightData->pNext = t_ThreadStatics.pInFlightData;
                     StoreObjectInHandle(pNewInFlightData->hTLSData, gc.tlsEntry);
-                    t_ThreadStatics.pInFlightData = pNewInFlightData;
-                    pNewInFlightData.SuppressRelease();
+                    t_ThreadStatics.pInFlightData = pNewInFlightData.Detach();
                 }
             }
             GCPROTECT_END();
