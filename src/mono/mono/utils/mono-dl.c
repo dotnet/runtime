@@ -440,6 +440,6 @@ mono_dl_fallback_unregister (MonoDlFallbackHandler *handler)
 	if (found == NULL)
 		return;
 
-	g_slist_remove (fallback_handlers, handler);
+	fallback_handlers = g_slist_remove (fallback_handlers, handler);
 	g_free (handler);
 }
