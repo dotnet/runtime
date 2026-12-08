@@ -711,6 +711,8 @@ protected:
         PgoSource m_pgoSource = PgoSource::Unknown;
     };
     ComputedPgoData*        m_foundPgoData = nullptr;
+
+    const COR_ILMETHOD_DECODER* getILHeaderForPgo(MethodDesc* pMD, COR_ILMETHOD_DECODER* pDecoder);
 #endif
 
 #if defined(_DEBUG)
