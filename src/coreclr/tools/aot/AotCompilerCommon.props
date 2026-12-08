@@ -20,9 +20,6 @@
     <_TargetOSForJitLibraryName Condition="'$(_TargetOSForJitLibraryName)' == '' and '$(TargetOS)' == 'windows'">win</_TargetOSForJitLibraryName>
     <_TargetOSForJitLibraryName Condition="'$(_TargetOSForJitLibraryName)' == ''">unix</_TargetOSForJitLibraryName>
     <SingleJitLibraryName>$(_LibPrefix)clrjit_$(_TargetOSForJitLibraryName)_$(_TargetArchitectureForJitLibraryName)_$(TargetArchitectureForSharedLibraries)$(_LibSuffix)</SingleJitLibraryName>
-    <SingleJitLibrarySourceName>$(SingleJitLibraryName)</SingleJitLibrarySourceName>
-    <!-- Keep in sync with AOT_COMPILER_JIT in src/coreclr/jit/CMakeLists.txt: RISC-V uses the default clrjit. -->
-    <SingleJitLibrarySourceName Condition="'$(TargetArchitecture)' == 'riscv64'">$(_LibPrefix)clrjit$(_LibSuffix)</SingleJitLibrarySourceName>
     <CopyAllJitLibrariesToAotCompilerOutput Condition="'$(CopyAllJitLibrariesToAotCompilerOutput)' == '' and '$(CrossHostArch)' == ''">true</CopyAllJitLibrariesToAotCompilerOutput>
   </PropertyGroup>
 
@@ -35,11 +32,11 @@
       Condition="'$(TargetsWasmArch)' != 'true' or '$(CrossHostArch)' != ''"
       />
 
-    <Content Include="$(CoreCLRArtifactsPath)/$(CrossHostArch)/$(SingleJitLibrarySourceName)"
+    <Content Include="$(CoreCLRArtifactsPath)/$(CrossHostArch)/$(SingleJitLibraryName)"
       CopyToOutputDirectory="PreserveNewest"
       CopyToPublishDirectory="PreserveNewest"
       ExcludeFromSingleFile="$(PublishSingleFile)"
-      Link="$(SingleJitLibraryName)"
+      Link="%(FileName)%(Extension)"
       Condition="'$(CrossHostArch)' != '' and '$(CopyAllJitLibrariesToAotCompilerOutput)' != 'true'"
       />
   </ItemGroup>

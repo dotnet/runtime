@@ -758,7 +758,7 @@ else()
 endif (CLR_CMAKE_TARGET_ARCH_RISCV64)
 
 if (CLR_CMAKE_TARGET_UNIX)
-    if (NOT ARCH_TARGET_NAME STREQUAL s390x AND NOT ARCH_TARGET_NAME STREQUAL armv6 AND NOT ARCH_TARGET_NAME STREQUAL ppc64le AND NOT ARCH_TARGET_NAME STREQUAL riscv64 AND NOT ARCH_TARGET_NAME STREQUAL wasm)
+    if (NOT ARCH_TARGET_NAME STREQUAL s390x AND NOT ARCH_TARGET_NAME STREQUAL armv6 AND NOT ARCH_TARGET_NAME STREQUAL ppc64le AND NOT ARCH_TARGET_NAME STREQUAL wasm)
       if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARM64)
         set(AOT_COMPILER_JIT clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME})
       else()
@@ -783,8 +783,8 @@ if (DEFINED AOT_COMPILER_JIT)
 endif()
 
 # In a cross-components build, the JIT component is only used to run crossgen2 and ILC on the build
-# machine. RISC-V still uses the default clrjit for these tools.
-if (NOT CLR_CROSS_COMPONENTS_BUILD OR CLR_CMAKE_TARGET_ARCH_RISCV64)
+# machine, so it only needs the target-specific JIT.
+if (NOT CLR_CROSS_COMPONENTS_BUILD)
     install_clr(TARGETS clrjit DESTINATIONS . COMPONENT jit)
 endif()
 
