@@ -946,7 +946,7 @@ GenTree* Lowering::LowerSwitch(GenTree* node)
     {
         GenTree* indexAsDouble = m_compiler->gtNewCastNode(TYP_DOUBLE, index, /* fromUnsigned */ true, TYP_DOUBLE);
         GenTree* indexAsUInt   = m_compiler->gtNewCastNode(TYP_INT, indexAsDouble, /* fromUnsigned */ false, TYP_UINT);
-        node->AsOp()->gtOp1 = indexAsUInt;
+        node->AsOp()->gtOp1    = indexAsUInt;
         switchBBRange.InsertBefore(node, indexAsDouble, indexAsUInt);
         LowerNode(indexAsDouble);
         LowerNode(indexAsUInt);
