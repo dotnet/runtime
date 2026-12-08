@@ -1845,7 +1845,7 @@ struct UnwindInfoV3
     unsigned        ipOffsetSlot;
     UnwindEpilogV3* epilogs;
     UnwindEpilogV3* lastEpilog; // the epilog being generated, or the last one generated
-    unsigned        numEpilogs;
+    unsigned        numEpilogs; // header.NumberOfEpilogs is set from this when the unwind info is reserved
 };
 #endif // TARGET_AMD64
 
@@ -10253,21 +10253,26 @@ private:
     UNATIVE_OFFSET unwindGetLastInsOffsetV3(FuncInfoDsc* func);
     void           unwindBegPrologV3();
     BYTE*          unwindAllocWodV3(FuncInfoDsc* func, unsigned size);
-    void  unwindPushV3(regNumber reg);
-    void  unwindPush2V3(regNumber reg1, regNumber reg2);
-    void  unwindAllocStackV3(unsigned size);
-    void  unwindSetFrameRegV3(regNumber reg, unsigned offset);
-    void  unwindSaveRegV3(regNumber reg, unsigned offset);
+    void           unwindPushV3(regNumber reg);
+    void           unwindPush2V3(regNumber reg1, regNumber reg2);
+    void           unwindAllocStackV3(unsigned size);
+    void           unwindSetFrameRegV3(regNumber reg, unsigned offset);
+    void           unwindSaveRegV3(regNumber reg, unsigned offset);
 
-    void  unwindBegEpilogV3();
-    BYTE* unwindAllocEpilogWodV3(FuncInfoDsc* func, unsigned size);
-    void  unwindPopV3(regNumber reg);
-    void  unwindPop2V3(regNumber reg1, regNumber reg2);
-    void  unwindDeallocStackV3(unsigned size);
-    void  unwindSetSPFromFrameRegV3(regNumber reg, unsigned offset, unsigned frameSize);
-    void          unwindRestoreRegV3(regNumber reg, unsigned offset);
-    void          unwindEndEpilogV3();
-    emitLocation* unwindGetLastInsLocationV3(UnwindEpilogV3* epi);
+    void           unwindBegEpilogV3();
+    BYTE*          unwindAllocEpilogWodV3(FuncInfoDsc* func, unsigned size);
+    void           unwindPopV3(regNumber reg);
+    void           unwindPop2V3(regNumber reg1, regNumber reg2);
+    void           unwindDeallocStackV3(unsigned size);
+    void           unwindSetSPFromFrameRegV3(regNumber reg, unsigned offset, unsigned frameSize);
+    void           unwindRestoreRegV3(regNumber reg, unsigned offset);
+    void           unwindEndEpilogV3();
+    emitLocation*  unwindGetLastInsLocationV3(UnwindEpilogV3* epi);
+    UNATIVE_OFFSET unwindGetEpilogOffsetV3(UnwindEpilogV3* epi, emitLocation* loc);
+
+#ifdef DEBUG
+    void unwindDumpV3(FuncInfoDsc* func, UNATIVE_OFFSET startOffset, UNATIVE_OFFSET endOffset);
+#endif // DEBUG
 
 #ifdef UNIX_AMD64_ABI
     void unwindSaveRegCFI(regNumber reg, unsigned offset);

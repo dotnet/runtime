@@ -562,8 +562,9 @@ protected:
 #if defined(TARGET_XARCH)
 
     // Save/Restore callee saved float regs to stack
-    void genPreserveCalleeSavedFltRegs();
-    void genRestoreCalleeSavedFltRegs();
+    unsigned genFirstCalleeSavedFltRegOffset();
+    void     genPreserveCalleeSavedFltRegs();
+    void     genRestoreCalleeSavedFltRegs();
 
     // Generate vzeroupper instruction to clear AVX state if necessary
     void genClearAvxStateInProlog();

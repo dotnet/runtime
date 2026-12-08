@@ -10701,6 +10701,10 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 
                 // This undoes both the frame pointer establishment, reported with the same delta in
                 // genFnProlog, and the local frame allocation.
+                //
+                // TODO-Cleanup: This path is shared with x86, where unwindSetSPFromFrameReg is a no-op
+                // but genSPtoFPdelta() is still evaluated, with its asserts, for the argument. Only
+                // AMD64 needs the call; it could be made AMD64-only, as unwindPop2 is.
                 m_compiler->unwindSetSPFromFrameReg(REG_FPBASE, genSPtoFPdelta(), m_compiler->compLclFrameSize);
             }
         }
@@ -11401,9 +11405,40 @@ void CodeGen::genZeroInitFrameUsingBlockInit(int untrLclHi, int untrLclLo, regNu
     }
 }
 
+//------------------------------------------------------------------------
+// genFirstCalleeSavedFltRegOffset: Get the offset from the stack pointer, as the prolog leaves it,
+// of the slot of the first (lowest numbered) callee-saved float register.
+//
+// Return Value:
+//    The offset. The following registers are saved at successively lower offsets, in steps of
+//    XMM_REGSIZE_BYTES.
+//
+// Notes:
+//    genPreserveCalleeSavedFltRegs saves the registers at these offsets, and reports them in the
+//    unwind information. genRestoreCalleeSavedFltRegs reloads them from the same slots, and must
+//    report each reload with the offset of the save it undoes, so both use this.
+//
+unsigned CodeGen::genFirstCalleeSavedFltRegOffset()
+{
+#ifdef TARGET_AMD64
+    unsigned firstFPRegPadding = m_compiler->lvaIsCalleeSavedIntRegCountEven() ? REGSIZE_BYTES : 0;
+#else  // !TARGET_AMD64
+    unsigned firstFPRegPadding = 0;
+#endif // !TARGET_AMD64
+
+    unsigned offset = m_compiler->compLclFrameSize - firstFPRegPadding - XMM_REGSIZE_BYTES;
+
+#ifdef TARGET_AMD64
+    // Offset is 16-byte aligned since we use movaps for preserving and restoring xmm regs.
+    assert((offset % 16) == 0);
+#endif // TARGET_AMD64
+
+    return offset;
+}
+
 // Save compCalleeFPRegsPushed with the smallest register number saved at [RSP+offset], working
 // down the stack to the largest register number stored at [RSP+offset-(genCountBits(regMask)-1)*XMM_REG_SIZE]
-// Here offset = 16-byte aligned offset after pushing integer registers.
+// Here offset = genFirstCalleeSavedFltRegOffset(), 16-byte aligned on AMD64.
 void CodeGen::genPreserveCalleeSavedFltRegs()
 {
     regMaskTP regMask = m_compiler->compCalleeFPRegsSavedMask;
@@ -11417,17 +11452,11 @@ void CodeGen::genPreserveCalleeSavedFltRegs()
         return;
     }
 
-    unsigned lclFrameSize = m_compiler->compLclFrameSize;
+    unsigned offset = genFirstCalleeSavedFltRegOffset();
 
 #ifdef TARGET_AMD64
-    unsigned firstFPRegPadding = m_compiler->lvaIsCalleeSavedIntRegCountEven() ? REGSIZE_BYTES : 0;
-    unsigned offset            = lclFrameSize - firstFPRegPadding - XMM_REGSIZE_BYTES;
-
-    // Offset is 16-byte aligned since we use movaps for preserving xmm regs.
-    assert((offset % 16) == 0);
     instruction copyIns = ins_Copy(TYP_FLOAT);
 #else  // !TARGET_AMD64
-    unsigned    offset  = lclFrameSize - XMM_REGSIZE_BYTES;
     instruction copyIns = INS_movupd;
 #endif // !TARGET_AMD64
 
@@ -11461,15 +11490,16 @@ void CodeGen::genRestoreCalleeSavedFltRegs()
         return;
     }
 
-    unsigned lclFrameSize = m_compiler->compLclFrameSize;
-
 #ifdef TARGET_AMD64
-    unsigned    firstFPRegPadding = m_compiler->lvaIsCalleeSavedIntRegCountEven() ? REGSIZE_BYTES : 0;
-    instruction copyIns           = ins_Copy(TYP_FLOAT);
+    instruction copyIns = ins_Copy(TYP_FLOAT);
 #else  // !TARGET_AMD64
-    unsigned    firstFPRegPadding = 0;
-    instruction copyIns           = INS_movupd;
+    instruction copyIns = INS_movupd;
 #endif // !TARGET_AMD64
+
+    // The unwind information describes each restore by the save it undoes, so it uses the offset
+    // genPreserveCalleeSavedFltRegs saved the register at, even where the restore uses the frame
+    // pointer.
+    unsigned unwindOffset = genFirstCalleeSavedFltRegOffset();
 
     unsigned  offset;
     regNumber regBase;
@@ -11478,23 +11508,18 @@ void CodeGen::genRestoreCalleeSavedFltRegs()
         // localloc frame: use frame pointer relative offset
         assert(isFramePointerUsed());
         regBase = REG_FPBASE;
-        offset  = lclFrameSize - genSPtoFPdelta() - firstFPRegPadding - XMM_REGSIZE_BYTES;
+        offset  = unwindOffset - genSPtoFPdelta();
     }
     else
     {
         regBase = REG_SPBASE;
-        offset  = lclFrameSize - firstFPRegPadding - XMM_REGSIZE_BYTES;
+        offset  = unwindOffset;
     }
 
 #ifdef TARGET_AMD64
     // Offset is 16-byte aligned since we use movaps for restoring xmm regs
     assert((offset % 16) == 0);
 #endif // TARGET_AMD64
-
-    // The unwind information describes each restore by the save it undoes, so it uses the offset
-    // genPreserveCalleeSavedFltRegs saved the register at, even where the restore uses the frame
-    // pointer.
-    unsigned unwindOffset = lclFrameSize - firstFPRegPadding - XMM_REGSIZE_BYTES;
 
     for (regNumber reg = REG_FLT_CALLEE_SAVED_FIRST; regMask != RBM_NONE; reg = REG_NEXT(reg))
     {

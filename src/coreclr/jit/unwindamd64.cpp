@@ -1030,6 +1030,12 @@ void Compiler::unwindBegEpilogV3()
     // The previous epilog must have been ended.
     assert((uwi->lastEpilog == nullptr) || (uwi->lastEpilog->lastInsLoc != nullptr));
 
+    // Can't call this after unwindReserve. The epilogs are counted in numEpilogs; as with
+    // NumberOfOps (see unwindAllocWodV3), the header field is only filled in from it when the
+    // unwind information is reserved.
+    // TODO-Unwind-V3: The V3 reserve path, which will set NumberOfEpilogs, does not exist yet.
+    assert(uwi->header.NumberOfEpilogs == 0);
+
     // If this fires, the function or funclet has more than UNWIND_INFO_V3_MAX_EPILOGS (7) epilogs,
     // the most that NumberOfEpilogs can hold. Returns are merged, but every fast tail call has an
     // epilog of its own, so this can be reached, and with JitUnwindV3 enabled it is: for example by
@@ -1220,6 +1226,33 @@ emitLocation* Compiler::unwindGetLastInsLocationV3(UnwindEpilogV3* epi)
     return loc;
 }
 
+//------------------------------------------------------------------------
+// unwindGetEpilogOffsetV3: Get the offset of an epilog instruction from the start of its epilog,
+// as V3 encodes the epilog IP offsets and IpOffsetOfLastInstruction.
+//
+// Arguments:
+//    epi - the epilog
+//    loc - the location of one of its instructions: an entry of ipOffsetLocs, or lastInsLoc
+//
+// Return Value:
+//    The offset of the instruction from the start of the epilog.
+//
+// Notes:
+//    Only valid once the code has been emitted, when the emitter locations are final. Without
+//    EPILOG_INFO_LARGE the result must fit in 8 bits; the code that encodes it checks that (see
+//    the TODOs in unwindAllocEpilogWodV3 and unwindEndEpilogV3).
+//
+UNATIVE_OFFSET Compiler::unwindGetEpilogOffsetV3(UnwindEpilogV3* epi, emitLocation* loc)
+{
+    assert((epi != nullptr) && (loc != nullptr));
+
+    UNATIVE_OFFSET epilogStart = epi->startLoc->CodeOffset(GetEmitter());
+    UNATIVE_OFFSET insOffset   = loc->CodeOffset(GetEmitter());
+    assert(insOffset >= epilogStart);
+
+    return insOffset - epilogStart;
+}
+
 #ifdef UNIX_AMD64_ABI
 void Compiler::unwindSaveRegCFI(regNumber reg, unsigned offset)
 {
@@ -1399,6 +1432,307 @@ void DumpUnwindInfo(bool                     isHotCode,
                 break;
         }
     }
+}
+
+//------------------------------------------------------------------------
+// DumpWodV3: Dump one Unwind Information V3 winding operation descriptor (WOD), on one line:
+// its bytes, its name and opcode, and its decoded operands.
+//
+// Arguments:
+//    pWod - the WOD, which need not be aligned.
+//
+// Return Value:
+//    The size of the WOD in bytes, or 0 if its opcode is not recognized. WODs are variable
+//    length, so a caller dumping a sequence of them cannot continue past an unrecognized one.
+//
+// Notes:
+//    The opcode is decoded in the order of the specification's opcode dispatch table: the 3-bit
+//    opcodes, then the 4-bit ones, the 6-bit one and finally the 8-bit ones.
+//
+static unsigned DumpWodV3(const BYTE* pWod)
+{
+    const BYTE b0 = pWod[0];
+    unsigned   opCode;
+
+    if ((b0 & 0x07) >= WOD_OP_PUSH)
+    {
+        opCode = b0 & 0x07;
+    }
+    else if (((b0 & 0x0F) >= WOD_OP_ALLOC_SMALL) && ((b0 & 0x0F) <= WOD_OP_SAVE_XMM128))
+    {
+        opCode = b0 & 0x0F;
+    }
+    else if ((b0 & 0x3F) == WOD_OP_PUSH2)
+    {
+        opCode = WOD_OP_PUSH2;
+    }
+    else if (b0 <= WOD_OP_PUSH_CANONICAL_FRAME)
+    {
+        opCode = b0;
+    }
+    else
+    {
+        printf("%-15s Unrecognized WOD: 0x%02X\n", "", b0);
+        return 0;
+    }
+
+    const char* name;
+    unsigned    size;
+
+    switch (opCode)
+    {
+        case WOD_OP_SET_FPREG:
+            name = "WOD_SET_FPREG";
+            size = sizeof(WOD_SET_FPREG);
+            break;
+        case WOD_OP_ALLOC_HUGE:
+            name = "WOD_ALLOC_HUGE";
+            size = sizeof(WOD_ALLOC_HUGE);
+            break;
+        case WOD_OP_ALLOC_LARGE:
+            name = "WOD_ALLOC_LARGE";
+            size = sizeof(WOD_ALLOC_LARGE);
+            break;
+        case WOD_OP_PUSH_CANONICAL_FRAME:
+            name = "WOD_PUSH_CANONICAL_FRAME";
+            size = sizeof(WOD_PUSH_CANONICAL_FRAME);
+            break;
+        case WOD_OP_PUSH:
+            name = "WOD_PUSH";
+            size = sizeof(WOD_PUSH);
+            break;
+        case WOD_OP_SAVE_NONVOL_FAR:
+            name = "WOD_SAVE_NONVOL_FAR";
+            size = sizeof(WOD_SAVE_NONVOL_FAR);
+            break;
+        case WOD_OP_SAVE_NONVOL:
+            name = "WOD_SAVE_NONVOL";
+            size = sizeof(WOD_SAVE_NONVOL);
+            break;
+        case WOD_OP_PUSH_CONSECUTIVE_2:
+            name = "WOD_PUSH_CONSECUTIVE_2";
+            size = sizeof(WOD_PUSH_CONSECUTIVE_2);
+            break;
+        case WOD_OP_ALLOC_SMALL:
+            name = "WOD_ALLOC_SMALL";
+            size = sizeof(WOD_ALLOC_SMALL);
+            break;
+        case WOD_OP_SAVE_XMM128_FAR:
+            name = "WOD_SAVE_XMM128_FAR";
+            size = sizeof(WOD_SAVE_XMM128_FAR);
+            break;
+        case WOD_OP_SAVE_XMM128:
+            name = "WOD_SAVE_XMM128";
+            size = sizeof(WOD_SAVE_XMM128);
+            break;
+        case WOD_OP_PUSH2:
+            name = "WOD_PUSH2";
+            size = sizeof(WOD_PUSH2);
+            break;
+        default:
+            unreached();
+    }
+
+    // The bytes, padded to the largest WOD (5 bytes).
+    for (unsigned i = 0; i < sizeof(WOD_ALLOC_HUGE); i++)
+    {
+        if (i < size)
+        {
+            printf("%02X ", pWod[i]);
+        }
+        else
+        {
+            printf("   ");
+        }
+    }
+
+    printf("%-24s (%2u)  ", name, opCode);
+
+    switch (opCode)
+    {
+        case WOD_OP_SET_FPREG:
+        {
+            const WOD_SET_FPREG* wod = (const WOD_SET_FPREG*)pWod;
+            printf("Register: %s (%u)  Offset: %u * 16 = 0x%X\n", getRegName((unsigned)wod->Register),
+                   wod->Register, wod->Offset, wod->Offset * 16);
+            break;
+        }
+        case WOD_OP_ALLOC_HUGE:
+        {
+            const WOD_ALLOC_HUGE* wod = (const WOD_ALLOC_HUGE*)pWod;
+            printf("Size: 0x%X\n", wod->Size);
+            break;
+        }
+        case WOD_OP_ALLOC_LARGE:
+        {
+            const WOD_ALLOC_LARGE* wod = (const WOD_ALLOC_LARGE*)pWod;
+            printf("Size: %u * 8 = 0x%X\n", wod->Size, wod->Size * 8);
+            break;
+        }
+        case WOD_OP_PUSH_CANONICAL_FRAME:
+        {
+            const WOD_PUSH_CANONICAL_FRAME* wod = (const WOD_PUSH_CANONICAL_FRAME*)pWod;
+            printf("Type: %u\n", wod->Type);
+            break;
+        }
+        case WOD_OP_PUSH:
+        {
+            const WOD_PUSH* wod = (const WOD_PUSH*)pWod;
+            printf("Register: %s (%u)\n", getRegName((unsigned)wod->Register), wod->Register);
+            break;
+        }
+        case WOD_OP_SAVE_NONVOL_FAR:
+        {
+            const WOD_SAVE_NONVOL_FAR* wod = (const WOD_SAVE_NONVOL_FAR*)pWod;
+            printf("Register: %s (%u)  Displacement: 0x%X\n", getRegName((unsigned)wod->Register), wod->Register,
+                   wod->Displacement);
+            break;
+        }
+        case WOD_OP_SAVE_NONVOL:
+        {
+            const WOD_SAVE_NONVOL* wod = (const WOD_SAVE_NONVOL*)pWod;
+            printf("Register: %s (%u)  Displacement: %u * 8 = 0x%X\n", getRegName((unsigned)wod->Register),
+                   wod->Register, wod->Displacement, wod->Displacement * 8);
+            break;
+        }
+        case WOD_OP_PUSH_CONSECUTIVE_2:
+        {
+            // Pushes Register and then Register + 1, so Register 31 is invalid.
+            const WOD_PUSH_CONSECUTIVE_2* wod = (const WOD_PUSH_CONSECUTIVE_2*)pWod;
+            if (wod->Register < 31)
+            {
+                printf("Registers: %s (%u), %s (%u)\n", getRegName((unsigned)wod->Register), wod->Register,
+                       getRegName((unsigned)wod->Register + 1), wod->Register + 1);
+            }
+            else
+            {
+                printf("Registers: invalid (%u)\n", wod->Register);
+            }
+            break;
+        }
+        case WOD_OP_ALLOC_SMALL:
+        {
+            const WOD_ALLOC_SMALL* wod = (const WOD_ALLOC_SMALL*)pWod;
+            printf("Size: %u * 8 + 8 = 0x%X\n", wod->Size, wod->Size * 8 + 8);
+            break;
+        }
+        case WOD_OP_SAVE_XMM128_FAR:
+        {
+            const WOD_SAVE_XMM128_FAR* wod = (const WOD_SAVE_XMM128_FAR*)pWod;
+            printf("Register: xmm%u  Displacement: 0x%X\n", wod->Register, wod->Displacement);
+            break;
+        }
+        case WOD_OP_SAVE_XMM128:
+        {
+            const WOD_SAVE_XMM128* wod = (const WOD_SAVE_XMM128*)pWod;
+            printf("Register: xmm%u  Displacement: %u * 16 = 0x%X\n", wod->Register, wod->Displacement,
+                   wod->Displacement * 16);
+            break;
+        }
+        case WOD_OP_PUSH2:
+        {
+            // PUSH2 pushes Register1 first, so it ends up at [rsp + 8] and Register2 at [rsp].
+            const WOD_PUSH2* wod = (const WOD_PUSH2*)pWod;
+            printf("Register1: %s (%u)  Register2: %s (%u)\n", getRegName((unsigned)wod->Register1), wod->Register1,
+                   getRegName((unsigned)wod->Register2), wod->Register2);
+            break;
+        }
+        default:
+            unreached();
+    }
+
+    return size;
+}
+
+//------------------------------------------------------------------------
+// Compiler::unwindDumpV3: Dump the Unwind Information V3 recorded for a function or funclet.
+//
+// Arguments:
+//    func        - the function or funclet
+//    startOffset - the offset of the start of its code
+//    endOffset   - the offset of the end of its code
+//
+// Notes:
+//    Called after the V1 unwind information is dumped, under JitUnwindDump and JitUnwindV3.
+//
+//    TODO-Unwind-V3: The V3 information is not encoded yet, so this dumps it as recorded during
+//    codegen, with the epilog IP offsets resolved from their emitter locations. Once it is
+//    encoded, DumpUnwindInfo should dispatch on the version and decode the encoded information,
+//    as it does for V1, and this should be replaced; DumpWodV3 and unwindGetEpilogOffsetV3 carry
+//    over.
+//
+void Compiler::unwindDumpV3(FuncInfoDsc* func, UNATIVE_OFFSET startOffset, UNATIVE_OFFSET endOffset)
+{
+    UnwindInfoV3* uwi = func->unwindV3;
+    assert(uwi != nullptr); // unwindBegPrologV3 runs for every prolog when JitUnwindV3 is enabled
+
+    printf("Unwind Info V3 (recorded, not encoded):\n");
+    printf("  >> Start offset   : 0x%06x (not in unwind data)\n", dspOffset(startOffset));
+    printf("  >>   End offset   : 0x%06x (not in unwind data)\n", dspOffset(endOffset));
+
+    // The prolog WODs and IP offsets fill their arrays from the end, in reverse execution order.
+    const unsigned numPrologOps = sizeof(uwi->ipOffsets) - uwi->ipOffsetSlot;
+    const BYTE*    pWod         = &uwi->wods[uwi->wodSlot];
+
+    printf("  Prolog WODs (%u, reverse execution order):\n", numPrologOps);
+    for (unsigned i = 0; i < numPrologOps; i++)
+    {
+        printf("    IpOffset: 0x%02X  ", uwi->ipOffsets[uwi->ipOffsetSlot + i]);
+        const unsigned size = DumpWodV3(pWod);
+        if (size == 0)
+        {
+            assert(!"Unrecognized prolog WOD");
+            return;
+        }
+        pWod += size;
+    }
+    assert(pWod == &uwi->wods[sizeof(uwi->wods)]);
+
+    printf("  Epilogs (%u):\n", uwi->numEpilogs);
+
+    unsigned index = 0;
+    for (UnwindEpilogV3* epi = uwi->epilogs; epi != nullptr; epi = epi->next, index++)
+    {
+        assert(epi->lastInsLoc != nullptr); // every epilog has been ended
+
+        const UNATIVE_OFFSET epilogStart = epi->startLoc->CodeOffset(GetEmitter());
+
+        // An epilog of a split main function can be in the cold section, outside the code this
+        // unwind information covers. (A funclet is not split: a cold funclet is dumped as its own
+        // section, with all its epilogs.)
+        // TODO-Unwind-V3: Such epilogs belong to the cold section's unwind information; divide
+        // them out when the unwind information is encoded. Mark them for now.
+        const bool isInSection = (epilogStart >= startOffset) && (epilogStart < endOffset);
+
+        printf("    ---- Epilog %u%s\n", index, isInSection ? "" : " (outside this section)");
+        if (isInSection)
+        {
+            printf("    Start offset              : 0x%04x (from main function begin: 0x%06x)\n",
+                   dspOffset(epilogStart - startOffset), dspOffset(epilogStart));
+        }
+        else
+        {
+            printf("    Start offset              : N/A (from main function begin: 0x%06x)\n", dspOffset(epilogStart));
+        }
+        printf("    IpOffsetOfLastInstruction : 0x%02X\n", unwindGetEpilogOffsetV3(epi, epi->lastInsLoc));
+        printf("    WODs (%u, forward execution order):\n", epi->numOps);
+
+        const BYTE* pEpiWod = epi->wods;
+        for (unsigned i = 0; i < epi->numOps; i++)
+        {
+            printf("      IpOffset: 0x%02X  ", unwindGetEpilogOffsetV3(epi, epi->ipOffsetLocs[i]));
+            const unsigned size = DumpWodV3(pEpiWod);
+            if (size == 0)
+            {
+                assert(!"Unrecognized epilog WOD");
+                return;
+            }
+            pEpiWod += size;
+        }
+        assert(pEpiWod == &epi->wods[epi->wodSize]);
+    }
+
+    assert(index == uwi->numEpilogs);
 }
 
 #endif // DEBUG
@@ -1634,6 +1968,13 @@ void Compiler::unwindEmitFuncHelper(FuncInfoDsc* func, void* pHotCode, void* pCo
 #endif // UNIX_AMD64_ABI
         {
             DumpUnwindInfo(isHotCode, startOffset, endOffset, (const UNWIND_INFO* const)pUnwindBlock);
+
+            // Dump V3 once per function or funclet, alongside the V1 information that has a body:
+            // the cold section of a split main function has none.
+            if (unwindV3Enabled() && (pUnwindBlock != nullptr))
+            {
+                unwindDumpV3(func, startOffset, endOffset);
+            }
         }
     }
 #endif // DEBUG
