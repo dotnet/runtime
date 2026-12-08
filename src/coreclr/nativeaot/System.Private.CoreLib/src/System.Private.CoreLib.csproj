@@ -530,9 +530,6 @@
     <Compile Include="$(RuntimeBasePath)System\Runtime\TypeCast.cs">
       <Link>Runtime.Base\src\System\Runtime\TypeCast.cs</Link>
     </Compile>
-    <Compile Include="$(AotCommonPath)\Internal\Runtime\TransitionBlock.cs">
-      <Link>Common\TransitionBlock.cs</Link>
-    </Compile>
   </ItemGroup>
   <ItemGroup Condition="'$(InPlaceRuntime)' == 'true'">
     <Compile Include="$(IntermediatesDir)\nativeaot\Runtime\AsmOffsets.cs" />
