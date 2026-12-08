@@ -1022,7 +1022,62 @@ void WasmRegAlloc::BuildInterference()
         PerFuncletData* const funcletData = m_perFuncletData[m_currentFunclet];
         BuildFuncInterference(funcInfo, funcletData);
     }
+
+#ifdef DEBUG
+    if (m_compiler->verbose)
+    {
+        DumpInterferenceGraph();
+    }
+#endif // DEBUG
 }
+
+#ifdef DEBUG
+//------------------------------------------------------------------------
+// DumpInterferenceGraph: Print each funclet's interference graph as
+//   per-local adjacency lists.
+//
+// Notes:
+//   Only locals with at least one edge are listed. The edge count is the
+//   number of unique (undirected) edges, assuming the graph is symmetric.
+//
+void WasmRegAlloc::DumpInterferenceGraph()
+{
+    printf("Interference graph:\n");
+    printf("-------------------\n");
+    for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
+    {
+        unsigned const           funcIdx = funcInfo->GetFuncletIdx(m_compiler);
+        InterferenceGraph* const graph   = m_perFuncletData[funcIdx]->m_interferenceGraph;
+        BitVecTraits* const      traits  = graph->Traits();
+
+        printf("Funclet %u:\n", funcIdx);
+
+        unsigned degreeSum = 0;
+        for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
+        {
+            BitVec& row = graph->Row(i);
+            if (BitVecOps::IsEmpty(traits, row))
+            {
+                continue;
+            }
+
+            unsigned const degree = BitVecOps::Count(traits, row);
+            degreeSum += degree;
+            printf("  V%02u (deg %u):", m_compiler->lvaTrackedIndexToLclNum(i), degree);
+
+            BitVecOps::Iter iter(traits, row);
+            unsigned        j;
+            while (iter.NextElem(&j))
+            {
+                printf(" V%02u", m_compiler->lvaTrackedIndexToLclNum(j));
+            }
+            printf("\n");
+        }
+
+        printf("  %u edges\n", degreeSum / 2);
+    }
+}
+#endif // DEBUG
 
 void WasmRegAlloc::BuildIntervals()
 {
@@ -1073,17 +1128,14 @@ void dumpEdges(Compiler* comp, LclVarDsc* fromDsc, VARSET_TP curLive)
         return;
     }
 
-    unsigned count = VarSetOps::Count(comp, curLive);
+    unsigned        count = VarSetOps::Count(comp, curLive);
     VarSetOps::Iter iter(comp, curLive);
     unsigned        elem;
     while (iter.NextElem(&elem))
     {
-        if (elem != fromDsc->lvVarIndex)
-        {
-            JITDUMP("V%04u-V%04u%s", comp->lvaTrackedIndexToLclNum(fromDsc->lvVarIndex),
-                    comp->lvaTrackedIndexToLclNum(elem), count > 0 ? ", " : "")
-            count--;
-        }
+        count--;
+        JITDUMP("V%02u-V%02u%s", comp->lvaTrackedIndexToLclNum(fromDsc->lvVarIndex),
+                comp->lvaTrackedIndexToLclNum(elem), count > 0 ? ", " : "")
     }
 }
 
@@ -1202,7 +1254,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
     for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
     {
         BitVecOps::Iter iter(traits, funcletData->m_interferenceGraph->Row(i));
-        unsigned j;
+        unsigned        j;
         while (iter.NextElem(&j))
         {
             BitVecOps::AddElemD(traits, funcletData->m_interferenceGraph->Row(j), i);
