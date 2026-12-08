@@ -3492,18 +3492,37 @@ static bool canSkipCseCostCheck(LclVarDsc* varDsc)
         return true;
     }
 
-    unsigned storeDefs = 0;
+    LclSsaVarDsc* singleDef = nullptr;
     for (unsigned i = 0; i < varDsc->lvPerSsaData.GetCount(); i++)
     {
-        if (varDsc->lvPerSsaData.GetSsaDefByIndex(i)->GetDefNode() != nullptr)
+        LclSsaVarDsc* def = varDsc->lvPerSsaData.GetSsaDefByIndex(i);
+        if (def->GetDefNode() != nullptr)
         {
-            if (++storeDefs == 2)
+            if (singleDef != nullptr)
             {
                 return false;
             }
+            singleDef = def;
         }
     }
-    return storeDefs == 1;
+    if (singleDef == nullptr)
+    {
+        return false;
+    }
+
+    // Even a single store can save multiple materializations of a floating-point literal.
+    GenTree* value = singleDef->GetDefNode()->Data();
+    if (value->IsCnsFltOrDbl())
+    {
+        if (TargetArchitecture::IsWasm)
+        {
+            // f32.const/f64.const rematerialize in one instruction, no costlier than reading
+            // a local, so the store and its local are pure overhead.
+            return true;
+        }
+        return singleDef->GetNumUses() < 2;
+    }
+    return true;
 }
 
 //------------------------------------------------------------------------------
@@ -3677,15 +3696,16 @@ GenTree* Compiler::optConstantAssertionProp(const AssertionDsc&  curAssertion,
 
     if (lclNumIsCSE(lclNum))
     {
-        LclVarDsc* const varDsc = lvaGetDesc(lclNum);
-        const bool cheapConst = (curAssertion.GetOp2().GetKind() == O2K_CONST_INT) &&
+        LclVarDsc* const varDsc     = lvaGetDesc(lclNum);
+        const bool       cheapConst = (curAssertion.GetOp2().GetKind() == O2K_CONST_INT) &&
                                 !curAssertion.GetOp2().HasIconFlag() &&
                                 isCheapIntegralConstant((ssize_t)curAssertion.GetOp2().GetIntConstant());
-        const bool reuseAllows = varDsc->lvIsCSEReuse && (cheapConst || canSkipCseCostCheck(varDsc));
+        const bool canPropagateFromReusedLocal = varDsc->lvIsCSEReuse && (cheapConst || canSkipCseCostCheck(varDsc));
 
         // Ignore the CSE flag in Global Assertion Prop for checked bound as those usually
         // unlock more opportunities for BCE.
-        if (!reuseAllows && (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree))))
+        if (!canPropagateFromReusedLocal &&
+            (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree))))
         {
             return nullptr;
         }
