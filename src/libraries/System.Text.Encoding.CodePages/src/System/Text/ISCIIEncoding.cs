@@ -85,13 +85,13 @@ namespace System.Text
                 byteCount *= EncoderFallback.MaxCharCount;
 
             // 4 Time input because 1st input could require code page change and also that char could require 2 code points
-            byteCount *= 4;
-
-            if (byteCount > 0x7fffffff)
+            if (byteCount > int.MaxValue / 4)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
+            byteCount *= 4;
             return (int)byteCount;
         }
+
 
         // Our MaxCharCount is the same as the byteCount.  There are a few sequences
         // where 2 (or more) bytes could become 2 chars, but that's still 1 to 1.
