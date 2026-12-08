@@ -343,21 +343,21 @@ namespace System.Globalization
                 return -1;
             }
 
-            if (GlobalizationMode.Invariant)
-            {
-                return InvariantModeCasing.IndexOfIgnoreCase(source, value);
-            }
-
-            if (GlobalizationMode.UseNls)
-            {
-                return CompareInfo.NlsIndexOfOrdinalCore(source, value, ignoreCase: true, fromBeginning: true);
-            }
-
             // If value doesn't start with ASCII, fall back to a non-vectorized non-ASCII friendly version.
             ref char valueRef = ref MemoryMarshal.GetReference(value);
             char valueChar = valueRef;
             if (!char.IsAscii(valueChar))
             {
+                if (GlobalizationMode.Invariant)
+                {
+                    return InvariantModeCasing.IndexOfIgnoreCase(source, value);
+                }
+
+                if (GlobalizationMode.UseNls)
+                {
+                    return CompareInfo.NlsIndexOfOrdinalCore(source, value, ignoreCase: true, fromBeginning: true);
+                }
+
                 return OrdinalCasing.IndexOf(source, value);
             }
 

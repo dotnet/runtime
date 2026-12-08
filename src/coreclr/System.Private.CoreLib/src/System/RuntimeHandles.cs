@@ -272,46 +272,46 @@ namespace System
             int cTypeHandles,
             ObjectHandleOnStack instantiatedObject);
 
-        internal static unsafe object InternalAlloc(MethodTable* pMT)
+        internal static unsafe object Alloc(MethodTable* pMT)
         {
             object? result = null;
-            InternalAlloc(pMT, ObjectHandleOnStack.Create(ref result));
+            Alloc(pMT, ObjectHandleOnStack.Create(ref result));
             return result!;
         }
 
-        internal static object InternalAlloc(RuntimeType type)
+        internal static object Alloc(RuntimeType type)
         {
             Debug.Assert(!type.GetNativeTypeHandle().IsTypeDesc);
-            object result = InternalAlloc(type.GetNativeTypeHandle().AsMethodTable());
+            object result = Alloc(type.GetNativeTypeHandle().AsMethodTable());
             GC.KeepAlive(type);
             return result;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_InternalAlloc")]
-        private static unsafe partial void InternalAlloc(MethodTable* pMT, ObjectHandleOnStack result);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_Alloc")]
+        private static unsafe partial void Alloc(MethodTable* pMT, ObjectHandleOnStack result);
 
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static object InternalAllocNoChecks(MethodTable* pMT)
+        internal static object AllocNoChecks(MethodTable* pMT)
         {
-            return InternalAllocNoChecks_FastPath(pMT) ?? InternalAllocNoChecksWorker(pMT);
+            return AllocNoChecks_FastPath(pMT) ?? AllocNoChecksWorker(pMT);
 
             [MethodImpl(MethodImplOptions.NoInlining)]
-            static object InternalAllocNoChecksWorker(MethodTable* pMT)
+            static object AllocNoChecksWorker(MethodTable* pMT)
             {
                 object? result = null;
-                InternalAllocNoChecks(pMT, ObjectHandleOnStack.Create(ref result));
+                AllocNoChecks(pMT, ObjectHandleOnStack.Create(ref result));
                 return result!;
             }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_InternalAllocNoChecks")]
-        private static unsafe partial void InternalAllocNoChecks(MethodTable* pMT, ObjectHandleOnStack result);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_AllocNoChecks")]
+        private static unsafe partial void AllocNoChecks(MethodTable* pMT, ObjectHandleOnStack result);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? InternalAllocNoChecks_FastPath(MethodTable* pMT);
+        private static extern object? AllocNoChecks_FastPath(MethodTable* pMT);
 
         /// <summary>
         /// Given a RuntimeType, returns information about how to activate it via calli
@@ -648,11 +648,11 @@ namespace System
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_IsVisible")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool _IsVisible(QCallTypeHandle typeHandle);
+        private static partial bool IsVisible(QCallTypeHandle typeHandle);
 
         internal static bool IsVisible(RuntimeType type)
         {
-            return _IsVisible(new QCallTypeHandle(ref type));
+            return IsVisible(new QCallTypeHandle(ref type));
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
@@ -1237,7 +1237,7 @@ namespace System
         {
             Debug.Assert(destNullableType.IsNullableOfT);
             MethodTable* pMT = destNullableType.GetNativeTypeHandle().AsMethodTable();
-            object obj = RuntimeTypeHandle.InternalAlloc(pMT);
+            object obj = RuntimeTypeHandle.Alloc(pMT);
             GC.KeepAlive(destNullableType); // The obj instance will keep the type alive.
 
             CastHelpers.Unbox_Nullable(
@@ -1254,7 +1254,7 @@ namespace System
         {
             Debug.Assert(destNullableType.IsNullableOfT);
             MethodTable* pMT = destNullableType.GetNativeTypeHandle().AsMethodTable();
-            object obj = RuntimeTypeHandle.InternalAlloc(pMT);
+            object obj = RuntimeTypeHandle.Alloc(pMT);
             GC.KeepAlive(destNullableType); // The obj instance will keep the type alive.
 
             uint size = pMT->GetNullableNumInstanceFieldBytes();
