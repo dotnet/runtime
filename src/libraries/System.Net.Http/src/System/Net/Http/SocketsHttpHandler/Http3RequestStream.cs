@@ -451,34 +451,18 @@ namespace System.Net.Http
                 // until we get a response back, our timeout elapses, or cancellation is requested.
                 if (_expect100ContinueCompletionSource != null)
                 {
-                    Timer? timer = null;
-
-                    try
+                    // We await the Timer's disposal so that any work associated with it has quiesced before we continue.
+                    using (cancellationToken.UnsafeRegister(static s => ((TaskCompletionSource<bool>)s!).TrySetResult(false), _expect100ContinueCompletionSource))
+                    await using (new Timer(static o => ((Http3RequestStream)o!)._expect100ContinueCompletionSource!.TrySetResult(true),
+                        this, _connection.Pool.Settings._expect100ContinueTimeout, Timeout.InfiniteTimeSpan).ConfigureAwait(false))
                     {
-                        using (cancellationToken.UnsafeRegister(static s => ((TaskCompletionSource<bool>)s!).TrySetResult(false), _expect100ContinueCompletionSource))
+                        bool shouldSendContent = await _expect100ContinueCompletionSource.Task.ConfigureAwait(false);
+                        // By now, either we got a response from the server, the timer expired, or cancellation was requested.
+                        CancellationHelper.ThrowIfCancellationRequested(cancellationToken);
+                        if (!shouldSendContent)
                         {
-                            if (_connection.Pool.Settings._expect100ContinueTimeout != Timeout.InfiniteTimeSpan &&
-                                !_expect100ContinueCompletionSource.Task.IsCompleted)
-                            {
-                                timer = new Timer(static o => ((Http3RequestStream)o!)._expect100ContinueCompletionSource!.TrySetResult(true),
-                                    this, _connection.Pool.Settings._expect100ContinueTimeout, Timeout.InfiniteTimeSpan);
-                            }
-
-                            bool shouldSendContent = await _expect100ContinueCompletionSource.Task.ConfigureAwait(false);
-                            // By now, either we got a response from the server, the timer expired, or cancellation was requested.
-                            CancellationHelper.ThrowIfCancellationRequested(cancellationToken);
-                            if (!shouldSendContent)
-                            {
-                                // We received an error response code, so the body should not be sent.
-                                return;
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        if (timer != null)
-                        {
-                            await timer.DisposeAsync().ConfigureAwait(false);
+                            // We received an error response code, so the body should not be sent.
+                            return;
                         }
                     }
                 }
