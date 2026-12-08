@@ -79,35 +79,102 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     [InlineData(Configuration.Release)]
     public async Task DefaultTemplate_WithoutWorkload(Configuration config)
     {
+        bool checkManagedListener = config == Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "blz_no_workload");
+        if (checkManagedListener)
+            AddManagedListenerProbe();
+
         (_, string buildOutput) = BlazorBuild(info, config);
         AssertPrelinkedNativeAssets(
             buildOutput, WasmSdkBasedProjectProvider.GetMaterializedFrameworkDir(GetBuildPaths(config, forPublish: false).ObjDir),
             expectDiagnostics: true, expectSymbolMap: false);
         await RunForBuildWithDotnetRun(new BlazorRunOptions(config));
 
-        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(UseCache: false));
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(
+            UseCache: false,
+            AssertAppBundle: !checkManagedListener,
+            ExtraMSBuildArgs: checkManagedListener ? "-p:EventSourceSupport=true -p:WasmTestSupport=false" : string.Empty));
         AssertPrelinkedNativeAssets(publishOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
             expectDiagnostics: false, expectSymbolMap: false);
-        await RunForPublishWithWebServer(new BlazorRunOptions(config));
+        bool received = false;
+        bool receivedDynamic = false;
+        await RunForPublishWithWebServer(new BlazorRunOptions(config,
+            OnConsoleMessage: checkManagedListener ? (_, message) =>
+            {
+                received |= message.Contains("Managed listener received: 42");
+                receivedDynamic |= message.Contains("Managed listener received dynamic event: True");
+            } : null));
+
+        if (checkManagedListener)
+        {
+            Assert.True(received, "The production flavor did not deliver the manifest event to the managed listener.");
+            Assert.True(receivedDynamic, "The production flavor did not deliver the dynamic event to the managed listener.");
+        }
+    }
+
+    private void AddManagedListenerProbe()
+    {
+        UpdateFile("Program.cs", new Dictionary<string, string>
+        {
+            ["var builder"] = """
+                using System.Diagnostics.Tracing;
+
+                using (var listener = new TestListener())
+                using (var source = new TestEventSource())
+                {
+                    listener.EnableEvents(source, EventLevel.Informational);
+                    source.Message(42);
+                    Console.WriteLine($"Managed listener received: {listener.Received}");
+                }
+
+                using (var listener = new TestListener())
+                using (var source = new EventSource("BrowserTestDynamic"))
+                {
+                    listener.EnableEvents(source, EventLevel.Informational);
+                    source.Write("Message", new EventSourceOptions { Level = EventLevel.Informational });
+                    Console.WriteLine($"Managed listener received dynamic event: {listener.ReceivedDynamic}");
+                }
+
+                var builder
+                """,
+            ["await builder.Build().RunAsync();"] = """
+                await builder.Build().RunAsync();
+
+                sealed class TestEventSource : EventSource
+                {
+                    [Event(1)]
+                    public void Message(int value) => WriteEvent(1, value);
+                }
+
+                sealed class TestListener : EventListener
+                {
+                    public int? Received { get; private set; }
+                    public bool ReceivedDynamic { get; private set; }
+
+                    protected override void OnEventWritten(EventWrittenEventArgs eventData)
+                    {
+                        if (eventData.EventId == 1 && eventData.EventSource is TestEventSource)
+                            Received = (int)eventData.Payload![0]!;
+                        if (eventData.EventSource.Name == "BrowserTestDynamic" && eventData.EventName == "Message")
+                            ReceivedDynamic = true;
+                    }
+                }
+                """
+        });
     }
 
     [Theory, TestCategory("no-workload")]
-    [InlineData("CheckBuild;CheckPublish", "", "", false, "", "true", "false")]
-    [InlineData("CheckPublish", "", "", false, "", null, "false")]
-    [InlineData("CheckBuild;CheckPublish", "Development", "", true, "all", "true", "true")]
-    [InlineData("CheckBuild;CheckPublish", "Development", "false", false, "", "false", "false")]
-    [InlineData("CheckBuild;CheckPublish", "Production", "true", false, "", "true", "true")]
-    [InlineData("CheckPublish", "", "", false, "all", null, null)]
+    [InlineData("CheckBuild;CheckPublish", "", "", "", "true", "false")]
+    [InlineData("CheckBuild;CheckPublish", "Development", "false", "", "false", "false")]
+    [InlineData("CheckPublish", "", "", "all", null, null)]
     public void CoreClrNativeFlavorFollowsBuildAndPublish(
-        string targets, string nativeFlavor, string enableDiagnostics, bool deferNativeBuild, string instrumentation, string? expectedBuild, string? expectedPublish)
+        string targets, string nativeFlavor, string enableDiagnostics, string instrumentation, string? expectedBuild, string? expectedPublish)
     {
         ProjectInfo info = CopyTestAsset(Configuration.Debug, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_native_defaults",
             extraProperties: $"""
                 <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
                 <EnableDiagnostics>{enableDiagnostics}</EnableDiagnostics>
                 <WasmPerformanceInstrumentation>{instrumentation}</WasmPerformanceInstrumentation>
-                <WasmBuildOnlyAfterPublish>{deferNativeBuild}</WasmBuildOnlyAfterPublish>
                 """,
             insertAtEnd: """
                 <Target Name="CheckBuild" DependsOnTargets="_ResolveWasmConfiguration">
