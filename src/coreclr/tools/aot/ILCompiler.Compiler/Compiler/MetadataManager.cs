@@ -385,8 +385,7 @@ namespace ILCompiler
         }
 
         /// <summary>
-        /// Is a method that is reflectable one that can get reflection invoke dependencies and an invoke map entry?
-        /// <see cref="ShouldMethodBeInInvokeMap"/> decides whether it gets the entry.
+        /// Is a method that is reflectable a method which should be placed into the invoke map as invokable?
         /// </summary>
         public virtual bool IsReflectionInvokable(MethodDesc method)
         {
@@ -499,8 +498,7 @@ namespace ILCompiler
             {
                 if (IsReflectionInvokable(method))
                 {
-                    // Collect the reflection invoke dependencies, also for a method that ShouldMethodBeInInvokeMap
-                    // leaves out of the mapping table.
+                    // We're going to generate a mapping table entry for this. Collect dependencies.
                     ReflectionInvokeMapNode.AddDependenciesDueToReflectability(dependencies, factory, method);
 
                     ReflectionInvokeSupportDependencyAlgorithm.GetDependenciesFromParamsArray(dependencies, factory, method);
