@@ -11710,6 +11710,7 @@ void CEECodeGenInfo::CompressDebugInfo(PCODE nativeEntry, NativeCodeVersion nati
     EE_TO_JIT_TRANSITION();
 }
 
+#ifdef FEATURE_JIT_UNWIND_INFO
 void reservePersonalityRoutineSpace(uint32_t &unwindSize)
 {
 #ifdef TARGET_AMD64
@@ -11930,6 +11931,8 @@ void CEEJitInfo::allocUnwindInfo (
 
     EE_TO_JIT_TRANSITION();
 }
+
+#endif // FEATURE_JIT_UNWIND_INFO
 
 void CEEJitInfo::recordCallSite(uint32_t              instrOffset,
                                 CORINFO_SIG_INFO *    callSig,
@@ -12670,6 +12673,36 @@ static bool InterpreterPgoInstrumentationEnabled()
     static ConfigDWORD s_interpPgo;
     return s_interpPgo.val(CLRConfig::INTERNAL_InterpPGO) != 0;
 }
+
+// PGO data is keyed by the IL of the method it describes. The method being compiled
+// uses m_ILHeader, which may have been generated. Inlinees use their own IL, preferring
+// transient IL (e.g. UnsafeAccessor or IL intrinsics) like getMethodInfoWorker does.
+const COR_ILMETHOD_DECODER* CEECodeGenInfo::getILHeaderForPgo(MethodDesc* pMD, COR_ILMETHOD_DECODER* pDecoder)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (pMD == m_pMethodBeingCompiled)
+    {
+        return m_ILHeader;
+    }
+
+    MethodDesc* pILMD = pMD->GetOrdinaryVariantIfAsyncVersion();
+
+    TransientMethodDetails* details;
+    if (FindTransientMethodDetails(pILMD, &details))
+    {
+        return details->Header;
+    }
+
+    COR_ILMETHOD* pILHeader;
+    if (pILMD->MayHaveILHeader() && (pILHeader = pILMD->GetILHeader()) != NULL)
+    {
+        *pDecoder = COR_ILMETHOD_DECODER(pILHeader, pILMD->GetMDImport(), NULL);
+        return pDecoder;
+    }
+
+    return NULL;
+}
 #endif // FEATURE_PGO
 
 HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
@@ -12692,7 +12725,8 @@ HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
     MethodDesc* pMD = (MethodDesc*)ftnHnd;
     if (pMD->IsEligibleForTieredCompilation() || InterpreterPgoInstrumentationEnabled())
     {
-        hr = PgoManager::allocPgoInstrumentationBySchema(pMD, m_ILHeader, pSchema, countSchemaItems, pInstrumentationData);
+        COR_ILMETHOD_DECODER decoder;
+        hr = PgoManager::allocPgoInstrumentationBySchema(pMD, getILHeaderForPgo(pMD, &decoder), pSchema, countSchemaItems, pInstrumentationData);
     }
     else
     {
@@ -12756,7 +12790,8 @@ HRESULT CEECodeGenInfo::getPgoInstrumentationResults(
         pDataCur = newPgoData.Detach();
         m_foundPgoData = pDataCur;
 
-        pDataCur->m_hr = PgoManager::getPgoInstrumentationResults(pMD, m_ILHeader, &pDataCur->m_allocatedData, &pDataCur->m_schema,
+        COR_ILMETHOD_DECODER decoder;
+        pDataCur->m_hr = PgoManager::getPgoInstrumentationResults(pMD, getILHeaderForPgo(pMD, &decoder), &pDataCur->m_allocatedData, &pDataCur->m_schema,
             &pDataCur->m_cSchemaElems, &pDataCur->m_pInstrumentationData, &pDataCur->m_pgoSource);
     }
 
@@ -15755,6 +15790,21 @@ PTR_RUNTIME_FUNCTION EECodeInfo::GetFunctionEntry()
         m_pFunctionEntry = m_pJM->LazyGetFunctionEntry(this);
     return m_pFunctionEntry;
 }
+
+#ifdef TARGET_WASMARCH
+TADDR EECodeInfo::GetUnwindInfoBase()
+{
+    WRAPPER_NO_CONTRACT;
+
+    const METHODTOKEN& methodToken = GetMethodToken();
+    if ((methodToken.m_pRangeSection->_flags & RangeSection::RANGE_SECTION_VIRTUALIP) != 0)
+    {
+        return methodToken.m_pRangeSection->_pR2RModule->GetReadyToRunInfo()->GetGCInfoBase();
+    }
+
+    return GetModuleBase();
+}
+#endif // TARGET_WASMARCH
 
 BOOL EECodeInfo::IsFunclet()
 {
