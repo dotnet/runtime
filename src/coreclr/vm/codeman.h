@@ -3274,6 +3274,16 @@ public:
         return GetJitManager()->JitTokenToModuleFunctionsBase(GetMethodToken());
     }
 
+#ifdef TARGET_WASMARCH
+    TADDR       GetUnwindInfoBase();
+#else // TARGET_WASMARCH
+    TADDR       GetUnwindInfoBase()
+    {
+        WRAPPER_NO_CONTRACT;
+        return GetModuleBase();
+    }
+#endif // TARGET_WASMARCH
+
     PTR_RUNTIME_FUNCTION GetFunctionEntry();
     BOOL        IsFunclet();
     EECodeInfo  GetMainFunctionInfo();
