@@ -5,7 +5,7 @@
 
 namespace wasi_r2r {
 extern "C" {
-alignas(16) uint8_t g_wasi_r2r_image[16 * 1024 * 1024] = {};
+alignas(128) uint8_t g_wasi_r2r_image[16 * 1024 * 1024] = {};
 }
 }
 

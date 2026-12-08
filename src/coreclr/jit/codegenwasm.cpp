@@ -2543,11 +2543,14 @@ void CodeGen::genCodeForNegNot(GenTreeOp* tree)
 // genJumpToThrowHlpBlk - generate code to invoke a throw helper call
 //
 // Arguments:
-//    codeKind -- kind of throw helper call needed
+//    codeKind      -- kind of throw helper call needed
+//    unconditional -- if true, the exception is always thrown and there is no
+//                     predicate on the stack
 //
 // Notes:
 //    On entry the predicate (an i32) for the throw helper must be on top of the
-//    Wasm stack. An exception is thrown if the predicate is non-zero.
+//    Wasm stack, unless "unconditional" is true. An exception is thrown if the
+//    predicate is non-zero.
 //
 //    Additional values may be present on the stack underneath the predicate; only
 //    the predicate is consumed on the fall-through path, so those values remain
@@ -2555,22 +2558,28 @@ void CodeGen::genCodeForNegNot(GenTreeOp* tree)
 //    target helper block (or discarded by 'unreachable' inside the inline 'if'),
 //    so anything underneath is irrelevant in that case.
 //
-void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind)
+void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind, bool unconditional)
 {
     if (m_compiler->fgUseThrowHelperBlocks())
     {
         Compiler::AddCodeDsc* const add = m_compiler->fgGetExcptnTarget(codeKind, m_compiler->compCurBB);
         assert(add != nullptr);
         assert(add->acdUsed);
-        inst_JMP(EJ_jmpif, add->acdDstBlk);
+        inst_JMP(unconditional ? EJ_jmp : EJ_jmpif, add->acdDstBlk);
     }
     else
     {
-        genEmitIf();
+        if (!unconditional)
+        {
+            genEmitIf();
+        }
         // Throw helpers are managed so we need to push the stack pointer before genEmitHelperCall.
         GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetStackPointerRegIndex());
         genEmitHelperCall(m_compiler->acdHelper(codeKind), 0, EA_UNKNOWN);
-        genEmitEndIf();
+        if (!unconditional)
+        {
+            genEmitEndIf();
+        }
     }
 }
 
@@ -2582,7 +2591,18 @@ void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind)
 //
 void CodeGen::genCodeForNullCheck(GenTreeIndir* tree)
 {
-    genConsumeAddress(tree->Addr());
+    GenTree* const addr = tree->Addr();
+
+    if (addr->isContained() && addr->IsIntegralConst(0))
+    {
+        // Lowering contains a constant null address, so the null check always throws.
+        //
+        assert((tree->gtFlags & GTF_IND_NONFAULTING) == 0);
+        genJumpToThrowHlpBlk(SCK_NULL_CHECK, /* unconditional */ true);
+        return;
+    }
+
+    genConsumeAddress(addr);
 
     // In some cases the indir may not fault.
     // Tolerate these.

@@ -60,9 +60,6 @@ namespace System.Threading
 #endif
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if NATIVEAOT
-        [RuntimeImport(RuntimeImports.RuntimeLibrary, "RhpCurrentThreadIsFinalizerThread")]
-#endif
         internal static extern bool CurrentThreadIsFinalizerThread();
 
         // State associated with starting new thread
