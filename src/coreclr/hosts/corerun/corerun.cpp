@@ -18,6 +18,7 @@
 extern "C" char* BrowserHost_GetWebcilBundleAssemblyPaths(const char* directory);
 #endif // TARGET_BROWSER
 
+#include <cerrno>
 #include <fstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -892,6 +893,36 @@ static void display_usage()
         );
 }
 
+#ifdef TARGET_BROWSER
+static bool try_get_entry_assembly_path(const string_t& input, string_t& path)
+{
+    char_t resolved[PATH_MAX];
+    if (::realpath(input.c_str(), resolved) != nullptr)
+    {
+        path.assign(resolved);
+        return true;
+    }
+
+    // A bundle-only entry assembly has no file to resolve, but its parent directory exists.
+    if (errno == ENOENT && !input.empty() && input.back() != pal::dir_delim)
+    {
+        size_t separator = input.find_last_of(pal::dir_delim);
+        size_t filename_start = separator == string_t::npos ? 0 : separator + 1;
+        string_t parent = filename_start == 0 ? W(".") : input.substr(0, filename_start);
+        if (::realpath(parent.c_str(), resolved) != nullptr)
+        {
+            path.assign(resolved);
+            pal::ensure_trailing_delimiter(path);
+            path.append(input, filename_start, string_t::npos);
+            return true;
+        }
+    }
+
+    pal::fprintf(stderr, W("Could not resolve entry assembly path '%s': %s\n"), input.c_str(), ::strerror(errno));
+    return false;
+}
+#endif // TARGET_BROWSER
+
 // Parse the command line arguments
 static bool parse_args(
     const int argc,
@@ -912,7 +943,12 @@ static bool parse_args(
         // First argument that is not an option is the managed assembly to execute.
         if (!is_option)
         {
+#ifdef TARGET_BROWSER
+            if (!try_get_entry_assembly_path(argv[i], config.entry_assembly_fullpath))
+                return false;
+#else
             config.entry_assembly_fullpath = pal::get_absolute_path(argv[i]);
+#endif // TARGET_BROWSER
             i++; // Move to next argument.
 
             config.entry_assembly_argc = argc - i;
@@ -1097,6 +1133,24 @@ static int self_test()
             THROW_IF_FALSE(!config.entry_assembly_fullpath.empty());
             THROW_IF_FALSE(config.entry_assembly_argc == 1);
         }
+#ifdef TARGET_BROWSER
+        {
+            char_t working_directory[PATH_MAX];
+            THROW_IF_FALSE(::realpath(W("."), working_directory) != nullptr);
+            string_t expected(working_directory);
+            pal::ensure_trailing_delimiter(expected);
+            expected.append(W("corerun-self-test-bundle-only.dll"));
+            THROW_IF_FALSE(::access(expected.c_str(), F_OK) == -1 && errno == ENOENT);
+
+            for (const char_t* entry : { W("corerun-self-test-bundle-only.dll"), W("./corerun-self-test-bundle-only.dll") })
+            {
+                configuration config{};
+                const char_t* args[] = { W(""), entry };
+                THROW_IF_FALSE(parse_args(2, args, config));
+                THROW_IF_FALSE(config.entry_assembly_fullpath == expected);
+            }
+        }
+#endif // TARGET_BROWSER
         {
             configuration config{};
             const char_t* args[] = { W(""), W("-p"), W("invalid"), W("foo") };
