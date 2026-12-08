@@ -91,6 +91,34 @@ public class R2RTestSuites
             ]));
     }
 
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    public void WasmBranchHintsWithoutProfileMarkColdThrowPaths()
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmBranchHintsWithoutProfileMarkColdThrowPaths),
+            SourceResourceNames = ["BranchHints/ThrowGuard.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmBranchHintsWithoutProfileMarkColdThrowPaths),
+            [
+                new(nameof(WasmBranchHintsWithoutProfileMarkColdThrowPaths), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--instruction-set:+branch-hints"],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        // ThrowGuard.Double needs no throw helper, so its hint comes from the cold throw block.
+                        WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+                        (int likely, int unlikely) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
+                        Assert.Equal(1, likely + unlikely);
+                    },
+                },
+            ]));
+    }
+
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget), nameof(TestPaths.IsNotReleaseCoreCLR))]
     // Stressed block weights stand in for .mibc profile data; synthesized likelihoods are heuristic.
     // Both knobs are available only in non-release JITs.
