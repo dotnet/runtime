@@ -770,7 +770,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: checked
-          runtimeFlavor: coreclr
           platforms:
           - tizen_armel
           jobParameters:
@@ -791,7 +790,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: ${{ variables.debugOnPrReleaseOnRolling }}
-          runtimeFlavor: coreclr
           platforms:
           - freebsd_x64
           - linux_riscv64
@@ -1265,7 +1263,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
           - android_arm
           - android_x64
@@ -1316,7 +1313,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
             - ios_arm64
           variables:
@@ -1360,7 +1356,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
             - ios_arm64
           variables:
@@ -1406,7 +1401,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
           - maccatalyst_arm64
           variables:
@@ -1450,7 +1444,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
           - maccatalyst_arm64
           variables:
