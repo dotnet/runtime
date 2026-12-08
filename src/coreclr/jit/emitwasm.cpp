@@ -71,13 +71,17 @@ void emitter::emitIns(instruction ins)
 // emitIns_BlockTy: Emit a block instruction with simple type signature
 //
 // Arguments:
-//   ins      - instruction to emit
-//   valType  - type of object left on the stack at block end (for the block sig),
-//              with WasmValueType::Invalid representing no object left on the stack.
+//   ins        - instruction to emit
+//   valType    - type of object left on the stack at block end (for the block sig),
+//                with WasmValueType::Invalid representing no object left on the stack.
+//   branchHint - for `if`, whether its condition is likely to be true
 //
-void emitter::emitIns_BlockTy(instruction ins, WasmValueType valType)
+void emitter::emitIns_BlockTy(instruction ins, WasmValueType valType, WasmBranchHint branchHint)
 {
+    assert((branchHint == WasmBranchHint::None) || (ins == INS_if));
     emitIns_I(ins, EA_4BYTE, (cnsval_ssize_t)valType);
+    assert(emitLastIns->idIns() == ins);
+    emitLastIns->idSetWasmBranchHint(branchHint);
 }
 
 //------------------------------------------------------------------------
@@ -142,7 +146,8 @@ void emitter::emitIns_I(instruction ins, emitAttr attr, cnsval_ssize_t imm, bool
 //   imm         - immediate value (depth in control flow stack)
 //   targetBlock - block at that depth (may be null, in the case of jump table which doesn't target a real block)
 //
-void emitter::emitIns_J(instruction ins, emitAttr attr, cnsval_ssize_t imm, BasicBlock* targetBlock)
+void emitter::emitIns_J(
+    instruction ins, emitAttr attr, cnsval_ssize_t imm, BasicBlock* targetBlock, WasmBranchHint branchHint)
 {
     // Double eqz normalizes an i32 to 0/1, which br_if does not need.
     if ((ins == INS_br_if) && m_compiler->opts.OptimizationEnabled() && emitCanPeepholeLastIns() &&
@@ -178,8 +183,10 @@ void emitter::emitIns_J(instruction ins, emitAttr attr, cnsval_ssize_t imm, Basi
     instrDesc* id  = emitNewInstrSC(attr, imm);
     insFormat  fmt = emitInsFormat(ins);
 
+    assert((branchHint == WasmBranchHint::None) || (ins == INS_br_if));
     id->idIns(ins);
     id->idInsFmt(fmt);
+    id->idSetWasmBranchHint(branchHint);
 
     if (m_debugInfoSize > 0 && targetBlock != nullptr)
     {
@@ -1322,6 +1329,22 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         emitDispIns(id, false, 0, true, emitCurCodeOffs(*dp), *dp, (dst - *dp), ig);
     }
 #endif
+
+    // Branch hints attach to `br_if` and `if` and say whether the condition is likely to be true.
+    if ((id->idIns() == INS_br_if) || (id->idIns() == INS_if))
+    {
+        WasmBranchHint const branchHint = id->idWasmBranchHint();
+        if (branchHint != WasmBranchHint::None)
+        {
+            FuncInfoDsc* const func                = m_compiler->funGetFunc(ig->igFuncIdx);
+            unsigned const     functionStartOffset = func->startLoc->CodeOffset(this);
+            unsigned const     instructionOffset   = emitCurCodeOffs(*dp);
+            assert(instructionOffset >= functionStartOffset + PADDED_RELOC_SIZE);
+
+            uint32_t const codeOffset = instructionOffset - functionStartOffset - PADDED_RELOC_SIZE;
+            m_compiler->recordWasmBranchHint(ig->igFuncIdx, codeOffset, branchHint == WasmBranchHint::LikelyTrue);
+        }
+    }
 
     *dp = dst;
     return sz;

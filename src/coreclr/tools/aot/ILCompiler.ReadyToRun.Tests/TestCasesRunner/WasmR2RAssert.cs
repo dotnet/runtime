@@ -22,6 +22,8 @@ namespace ILCompiler.ReadyToRun.Tests.TestCasesRunner;
 
 internal static class WasmR2RAssert
 {
+    private const string BranchHintSectionName = "metadata.code.branch_hint";
+
     public static void AssertFrameIdentityPrologs(WebcilImageReader reader)
     {
         ReadOnlySpan<byte> image = reader.GetEntireImage().AsSpan();
@@ -395,6 +397,105 @@ internal static class WasmR2RAssert
 
     public static bool WasmImageHasFunctionNameSection(WebcilImageReader reader) =>
         TryGetWasmFunctionNameSubsection(reader.GetEntireImage().AsSpan(), out _, out _);
+
+    public static bool WasmImageHasBranchHintSection(WebcilImageReader reader) =>
+        TryGetWasmCustomSectionBounds(reader.GetEntireImage().AsSpan(), BranchHintSectionName, out _, out _);
+
+    // Validate the branch-hint section against the code section and count likely and unlikely hints.
+    public static (int Likely, int Unlikely) AssertBranchHintsTargetConditionalBranches(WebcilImageReader reader)
+    {
+        const byte IfOpcode = 0x04;
+        const byte BrIfOpcode = 0x0D;
+        ReadOnlySpan<byte> image = reader.GetEntireImage().AsSpan();
+        Assert.True(TryGetWasmCustomSectionBounds(image, BranchHintSectionName, out int hintOffset, out int hintEnd));
+        Assert.True(TryGetWasmSectionBounds(image, WasmSectionKind.Code, out int codeOffset, out int codeEnd));
+        Assert.True(hintEnd < codeOffset, "The branch-hint section must precede the code section.");
+
+        uint importedFunctions = CountWasmImports(ReadWasmImports(reader), WasmImportKind.Function);
+        uint functionCount = ReadWasmUleb32(image, ref codeOffset, codeEnd);
+        var bodies = new (int Start, int Size)[functionCount];
+        for (uint i = 0; i < functionCount; i++)
+        {
+            uint size = ReadWasmUleb32(image, ref codeOffset, codeEnd);
+            bodies[i] = (codeOffset, checked((int)size));
+            codeOffset = checked(codeOffset + (int)size);
+            Assert.InRange(codeOffset, 0, codeEnd);
+        }
+
+        uint hintedFunctionCount = ReadWasmUleb32(image, ref hintOffset, hintEnd);
+        int likely = 0;
+        int unlikely = 0;
+        long previousFunction = -1;
+        for (uint i = 0; i < hintedFunctionCount; i++)
+        {
+            uint functionIndex = ReadWasmUleb32(image, ref hintOffset, hintEnd);
+            Assert.True(functionIndex > previousFunction, $"Branch-hint function {functionIndex} is out of order.");
+            previousFunction = functionIndex;
+            Assert.InRange(functionIndex, importedFunctions, importedFunctions + functionCount - 1);
+            (int start, int size) = bodies[functionIndex - importedFunctions];
+
+            uint count = ReadWasmUleb32(image, ref hintOffset, hintEnd);
+            Assert.NotEqual(0u, count);
+            long previousOffset = -1;
+            for (uint j = 0; j < count; j++)
+            {
+                uint offset = ReadWasmUleb32(image, ref hintOffset, hintEnd);
+                Assert.True(offset > previousOffset, $"Branch hint at function {functionIndex}, offset {offset} is out of order.");
+                previousOffset = offset;
+                Assert.Equal(1u, ReadWasmUleb32(image, ref hintOffset, hintEnd));
+                byte hint = ReadWasmByte(image, ref hintOffset, hintEnd);
+                Assert.InRange(hint, (byte)0, (byte)1);
+                Assert.InRange(offset, 0u, (uint)size - 1);
+                byte opcode = image[start + (int)offset];
+                Assert.True(opcode is BrIfOpcode or IfOpcode,
+                    $"Branch hint at function {functionIndex}, offset {offset} targets opcode 0x{opcode:X2}.");
+                if (hint == 1)
+                    likely++;
+                else
+                    unlikely++;
+            }
+        }
+
+        Assert.Equal(hintEnd, hintOffset);
+        return (likely, unlikely);
+    }
+
+    private static bool TryGetWasmCustomSectionBounds(
+        ReadOnlySpan<byte> image,
+        string name,
+        out int payloadOffset,
+        out int sectionEnd)
+    {
+        if (image.Length < 8)
+            throw new BadImageFormatException("WASM image is shorter than its magic and version header.");
+
+        int offset = 8;
+        while (offset < image.Length)
+        {
+            byte sectionId = ReadWasmByte(image, ref offset, image.Length);
+            uint sectionSize = ReadWasmUleb32(image, ref offset, image.Length);
+            if (sectionSize > int.MaxValue || sectionSize > image.Length - offset)
+                throw new BadImageFormatException($"WASM section {sectionId} extends beyond the image boundary.");
+
+            int currentSectionEnd = offset + (int)sectionSize;
+            if (sectionId == 0)
+            {
+                int nameOffset = offset;
+                if (ReadWasmName(image, ref nameOffset, currentSectionEnd) == name)
+                {
+                    payloadOffset = nameOffset;
+                    sectionEnd = currentSectionEnd;
+                    return true;
+                }
+            }
+
+            offset = currentSectionEnd;
+        }
+
+        payloadOffset = 0;
+        sectionEnd = 0;
+        return false;
+    }
 
     public static bool WasmSymbolMapHasExpectedFunctionNames(ReadyToRunReader reader, out string diagnostic)
     {
