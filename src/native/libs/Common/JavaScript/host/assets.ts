@@ -6,7 +6,6 @@ import { _ems_ } from "../ems-ambient";
 
 import { browserVirtualAppBase, sizeOfPtr } from "../per-module";
 
-const hasInstantiateStreaming = typeof WebAssembly !== "undefined" && typeof WebAssembly.instantiateStreaming === "function";
 const loadedAssemblies: Map<string, { ptr: number, length: number }> = new Map();
 // Self-installing wrapper version; keep in sync with WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING.
 const webcilWrapperVersion = 2;
@@ -49,28 +48,19 @@ export function registerDllBytes(bytes: Uint8Array, virtualPath: string, shortNa
     }
 }
 
-export async function instantiateWebcilModule(webcilPromise: Promise<Response>, memory: WebAssembly.Memory, virtualPath: string, tableSize?: number, payloadSize?: number): Promise<void> {
-    // Boot-config sizes let us reserve the payload and table ranges before streaming instantiation.
+export async function instantiateWebcilModule(module: WebAssembly.Module, memory: WebAssembly.Memory, virtualPath: string, tableSize?: number, payloadSize?: number): Promise<void> {
+    // Boot-config sizes let us reserve the payload and table ranges before instantiation.
     // Assets without a tableSize are IL-only images.
     if (typeof payloadSize !== "number" || payloadSize === 0) {
         throw new Error(`Webcil asset '${virtualPath}' is missing payloadSize in the boot config.`);
     }
     const tableEntries = typeof tableSize === "number" ? tableSize : 0;
 
-    const res = await checkWebcilResponse(webcilPromise, virtualPath);
     let payloadPtr = 0;
     try {
         payloadPtr = allocWebcilPayload(payloadSize);
         const imports: WebAssembly.Imports = { webcil: buildWebcilImports(memory, payloadPtr, tableEntries) };
-        let instance: WebAssembly.Instance;
-        const contentType = res.headers && res.headers.get ? res.headers.get("Content-Type") : undefined;
-        const streamingOk = hasInstantiateStreaming && typeof globalThis.Response === "function" && res instanceof globalThis.Response && contentType === "application/wasm";
-        if (streamingOk) {
-            instance = (await WebAssembly.instantiateStreaming(res, imports)).instance;
-        } else {
-            const data = await res.arrayBuffer();
-            instance = (await WebAssembly.instantiate(data, imports)).instance;
-        }
+        const instance = await WebAssembly.instantiate(module, imports);
         finishWebcilInstance(instance, payloadPtr, payloadSize, tableEntries, virtualPath);
     } catch (err) {
         // Instantiation failed after the payload buffer was allocated; free it to avoid leaking
@@ -80,14 +70,6 @@ export async function instantiateWebcilModule(webcilPromise: Promise<Response>, 
         }
         throw err;
     }
-}
-
-async function checkWebcilResponse(webcilPromise: Promise<Response>, virtualPath: string): Promise<Response> {
-    const res = await webcilPromise;
-    if (!res || res.ok === false) {
-        throw new Error(`Failed to load Webcil module '${virtualPath}'. HTTP status: ${(res as Response)?.status} ${(res as Response)?.statusText}`);
-    }
-    return res;
 }
 
 // Allocates a 16-byte-aligned buffer for the Webcil payload. The pointer is heap memory that
@@ -233,40 +215,4 @@ export function installVfsFile(bytes: Uint8Array, asset: VfsAsset) {
     _ems_.dotnetLogger.debug(`Creating file '${fileName}' in directory '${parentDirectory}'`);
     _ems_.FS.createPath("/", parentDirectory, true, true);
     _ems_.FS.createDataFile(parentDirectory, fileName, bytes, true /* canRead */, true /* canWrite */, true /* canOwn */);
-}
-
-export async function instantiateWasm(wasmPromise: Promise<Response>, imports: WebAssembly.Imports): Promise<{ instance: WebAssembly.Instance; module: WebAssembly.Module; }> {
-    let instance: WebAssembly.Instance;
-    let module: WebAssembly.Module;
-    try {
-        const res = await checkResponseOk(wasmPromise);
-        if (!hasInstantiateStreaming || !res.isStreamingOk) {
-            const data = await res.arrayBuffer();
-            module = await WebAssembly.compile(data);
-            instance = await WebAssembly.instantiate(module, imports);
-        } else {
-            const instantiated = await WebAssembly.instantiateStreaming(wasmPromise, imports);
-            instance = instantiated.instance;
-            module = instantiated.module;
-        }
-        return { instance, module };
-    } catch (err) {
-        _ems_.dotnetApi.exit(1, err);
-        throw err;
-    }
-
-    async function checkResponseOk(wasmPromise: Promise<Response> | undefined): Promise<Response & { isStreamingOk?: boolean }> {
-        _ems_.dotnetAssert.check(wasmPromise, "WASM binary promise was not initialized");
-        const res = (await wasmPromise) as Response & { isStreamingOk?: boolean };
-        if (!res || res.ok === false) {
-            throw new Error(`Failed to load WebAssembly module. HTTP status: ${res?.status} ${res?.statusText}`);
-        }
-        res.isStreamingOk = typeof globalThis.Response === "function" && res instanceof globalThis.Response;
-        const contentType = res.headers && res.headers.get ? res.headers.get("Content-Type") : undefined;
-        if (_ems_.ENVIRONMENT_IS_WEB && contentType !== "application/wasm") {
-            _ems_.dotnetLogger.warn("WebAssembly resource does not have the expected content type \"application/wasm\", so falling back to slower ArrayBuffer instantiation.");
-            res.isStreamingOk = false;
-        }
-        return res;
-    }
 }

@@ -26,7 +26,8 @@ public class MaxParallelDownloadsTests : WasmTemplateTestsBase
     [InlineData(Configuration.Release, "4")]
     public async Task NeverFetchMoreThanMaxAllowed(Configuration config, string maxParallelDownloads)
     {
-        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "MaxParallelDownloadsTests");
+        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "MaxParallelDownloadsTests",
+            extraProperties: "<WasmEnableWebcil>true</WasmEnableWebcil>");
         BuildProject(info, config);
         RunResult result = await RunForBuildWithDotnetRun(new BrowserRunOptions(
             config,
@@ -34,6 +35,7 @@ public class MaxParallelDownloadsTests : WasmTemplateTestsBase
             BrowserQueryString: new NameValueCollection { {"maxParallelDownloads", maxParallelDownloads } }
         ));
 
+        int downloadLimit = int.Parse(maxParallelDownloads);
         var resultTestOutput = result.TestOutput.ToList();
         var regex = new Regex(@"Active downloads: (\d+)");
         foreach (var line in resultTestOutput)
@@ -42,8 +44,13 @@ public class MaxParallelDownloadsTests : WasmTemplateTestsBase
             if (match.Success)
             {
                 int activeDownloads = int.Parse(match.Groups[1].Value);
-                Assert.True(activeDownloads <= int.Parse(maxParallelDownloads), $"Active downloads exceeded the limit: {activeDownloads} > {maxParallelDownloads}");
+                Assert.True(activeDownloads <= downloadLimit, $"Active downloads exceeded the limit: {activeDownloads} > {downloadLimit}");
             }
+        }
+
+        if (downloadLimit > 1)
+        {
+            Assert.Contains($"Requested {maxParallelDownloads} WebCIL assets before releasing native Wasm", resultTestOutput);
         }
     }
 }

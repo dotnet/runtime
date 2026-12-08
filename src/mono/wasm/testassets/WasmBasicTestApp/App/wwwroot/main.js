@@ -315,6 +315,37 @@ switch (testCase) {
             }
         };
         dotnet.withConfig({ maxParallelDownloads: maxParallelDownloads });
+        if (maxParallelDownloads > 1) {
+            let releaseNativeWasm;
+            const webcilRequestsReachedLimit = new Promise(resolve => { releaseNativeWasm = resolve; });
+            const requestedWebcil = new Set();
+            let nativeWasmHeld = false;
+            dotnet.withResourceLoader((type, name, defaultUri, integrity, behavior) => {
+                if (behavior === "dotnetwasm") {
+                    nativeWasmHeld = true;
+                    return (async () => {
+                        let timer;
+                        try {
+                            // Let the app finish on a regression so the test can report the missing event.
+                            const timeout = new Promise(resolve => { timer = setTimeout(resolve, 20000); });
+                            await Promise.race([webcilRequestsReachedLimit, timeout]);
+                        } finally {
+                            clearTimeout(timer);
+                            nativeWasmHeld = false;
+                        }
+                        return fetch(defaultUri, { integrity });
+                    })();
+                }
+                if (behavior === "webcil" && nativeWasmHeld && !requestedWebcil.has(name)) {
+                    requestedWebcil.add(name);
+                    if (requestedWebcil.size === maxParallelDownloads) {
+                        testOutput(`Requested ${requestedWebcil.size} WebCIL assets before releasing native Wasm`);
+                        releaseNativeWasm();
+                    }
+                }
+                return defaultUri;
+            });
+        }
         break;
     case "AllocateLargeHeapThenInterop":
         dotnet.withEnvironmentVariable("MONO_LOG_LEVEL", "debug")
