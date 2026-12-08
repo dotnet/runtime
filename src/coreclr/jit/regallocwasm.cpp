@@ -34,6 +34,7 @@ PhaseStatus WasmRegAlloc::doRegisterAllocation()
 
     IdentifyCandidates();
     CollectReferences();
+    BuildInterference();
     BuildIntervals();
     ResolveReferences();
     PublishAllocationResults();
@@ -1013,6 +1014,16 @@ regNumber WasmRegAlloc::RequestInternalRegister(GenTree* node, var_types type)
     return reg;
 }
 
+void WasmRegAlloc::BuildInterference()
+{
+    for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
+    {
+        m_currentFunclet                  = funcInfo->GetFuncletIdx(m_compiler);
+        PerFuncletData* const funcletData = m_perFuncletData[m_currentFunclet];
+        BuildFuncInterference(funcInfo, funcletData);
+    }
+}
+
 void WasmRegAlloc::BuildIntervals()
 {
     for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
@@ -1026,7 +1037,7 @@ void WasmRegAlloc::BuildIntervals()
     DumpIntervals();
 }
 
-bool WasmRegAlloc::isIntervalCandidate(LclVarDsc* varDsc, PerFuncletData* funcletData)
+bool WasmRegAlloc::isReuseCandidate(LclVarDsc* varDsc, PerFuncletData* funcletData)
 {
     if (varDsc->lvIsRegCandidate())
     {
@@ -1037,6 +1048,163 @@ bool WasmRegAlloc::isIntervalCandidate(LclVarDsc* varDsc, PerFuncletData* funcle
                reg != funcletData->m_spReg;
     }
     return false;
+}
+
+VARSET_TP WasmRegAlloc::GetCandidateSet(Compiler* comp, PerFuncletData* funcletData)
+{
+    VARSET_TP candidateSet = VarSetOps::MakeEmpty(comp);
+    for (unsigned i = 0; i < comp->lvaTrackedCount; i++)
+    {
+        LclVarDsc* varDsc = comp->lvaGetDescByTrackedIndex(i);
+        if (isReuseCandidate(varDsc, funcletData))
+        {
+            VarSetOps::AddElemD(comp, candidateSet, i);
+        }
+    }
+    return candidateSet;
+}
+
+void dumpEdges(Compiler* comp, LclVarDsc* fromDsc, VARSET_TP curLive, unsigned count)
+{
+    JITDUMP(" edges: ");
+    if (count == 0)
+    {
+        JITDUMP("(none)");
+        return;
+    }
+
+    VarSetOps::Iter iter(comp, curLive);
+    unsigned        elem;
+    while (iter.NextElem(&elem))
+    {
+        if (count == 0)
+        {
+            break;
+        }
+
+        if (elem != fromDsc->lvVarIndex)
+        {
+            JITDUMP("V%04u-V%04u%s", comp->lvaTrackedIndexToLclNum(fromDsc->lvVarIndex),
+                    comp->lvaTrackedIndexToLclNum(elem), count > 0 ? ", " : "")
+            count--;
+        }
+    }
+}
+
+void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData)
+{
+#define DUMPUPDATE(comp, pos, node, tag, varnum, curLive)                                                              \
+    JITDUMP("%10u: [%06u] ", (pos), (node)->gtTreeID);                                                                 \
+    JITDUMP("%s %s V%04u", GenTree::OpName((node)->gtOper), tag, varnum);                                              \
+    JITDUMP(" live=");                                                                                                 \
+    JITDUMPEXEC(dumpConvertedVarSet((comp), (curLive)));
+
+    auto visitOperandAndContainedNodes = [](GenTree* operand, auto&& visitOperandAndContainedNodes,
+                                            auto&& visit) -> void {
+        if (operand->isContained())
+        {
+            for (GenTree* child : operand->Operands())
+            {
+                visitOperandAndContainedNodes(child, visitOperandAndContainedNodes, visit);
+            }
+        }
+        else
+        {
+            visit(operand);
+        }
+    };
+
+    VARSET_TP candidateSet = GetCandidateSet(m_compiler, funcletData);
+    for (BasicBlock* const block : funcInfo->Blocks(m_compiler))
+    {
+        VARSET_TP curLive = VarSetOps::Intersection(m_compiler, block->bbLiveOut, candidateSet);
+
+        JITDUMP("BB%02u ", block->bbNum);
+        JITDUMP("liveOut=");
+        JITDUMPEXEC(dumpConvertedVarSet(m_compiler, curLive));
+        JITDUMP("\n");
+
+        unsigned length = 0;
+        for (const auto block : LIR::AsRange(block))
+        {
+            length++;
+        }
+
+        unsigned pos = length;
+        // Iterate block's trees in reverse LIR order; This is using Chaitin's criteria
+        // to determine interference
+        for (GenTree* tree = block->lastNode(); tree != nullptr; tree = tree->gtPrev)
+        {
+            if (tree->OperIsLocal())
+            {
+                GenTreeLclVarCommon* lcl = tree->AsLclVarCommon();
+                LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
+                if (isReuseCandidate(dsc, funcletData))
+                {
+                    assert(tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR));
+                    if (tree->OperIs(GT_LCL_VAR))
+                    {
+                        // Add a use of this local to the current live set if it is a reuse candidate
+                        VarSetOps::AddElemD(m_compiler, curLive, dsc->lvVarIndex);
+                        DUMPUPDATE(m_compiler, pos, tree, "Use", lcl->GetLclNum(), curLive);
+                        JITDUMP("\n");
+                    }
+                    else if (tree->OperIs(GT_STORE_LCL_VAR))
+                    {
+                        // We have a def; Record that this local interferes with all other currently live locals,
+                        // then remove it from the current block live set.
+                        DUMPUPDATE(m_compiler, pos, tree, "Def", lcl->GetLclNum(), curLive);
+
+                        VarSetOps::Iter iter(m_compiler, curLive);
+                        unsigned        elem;
+                        unsigned        count = 0;
+                        while (iter.NextElem(&elem))
+                        {
+                            if (elem != dsc->lvVarIndex)
+                            {
+                                funcletData->m_interferenceGraph->SetInterferes(dsc->lvVarIndex, elem);
+                                count++;
+                            }
+                        }
+                        JITDUMPEXEC(dumpEdges(m_compiler, dsc, curLive, count))
+                        JITDUMP("\n");
+                        VarSetOps::RemoveElemD(m_compiler, curLive, dsc->lvVarIndex);
+                    }
+                }
+            }
+
+            if ((tree->gtLIRFlags & LIR::Flags::HasMultiplyUsedLclVar) != LIR::Flags::None)
+            {
+                // MultiplyUsed GT_LCL_VAR's must extend the range of the underlying local to the consumer.
+                // Find which operand(s) of this tree are multiply used locals and add them to the current live set;
+                for (GenTree* op : tree->Operands())
+                {
+                    visitOperandAndContainedNodes(op, visitOperandAndContainedNodes, [&](GenTree* operand) {
+                        if (operand->OperIs(GT_LCL_VAR) &&
+                            ((operand->gtLIRFlags & LIR::Flags::MultiplyUsed) != LIR::Flags::None))
+                        {
+                            GenTreeLclVarCommon* lcl = operand->AsLclVarCommon();
+                            LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
+
+                            if (isReuseCandidate(dsc, funcletData))
+                            {
+                                VarSetOps::AddElemD(m_compiler, curLive, dsc->lvVarIndex);
+                                DUMPUPDATE(m_compiler, pos, tree, "MultiplyUsed", lcl->GetLclNum(), curLive);
+                                JITDUMP("\n");
+                            }
+                        }
+                    });
+                }
+            }
+            pos--;
+        }
+
+        JITDUMP("End BB%02u ", block->bbNum);
+        JITDUMP("liveIn=");
+        JITDUMPEXEC(
+            dumpConvertedVarSet(m_compiler, VarSetOps::Intersection(m_compiler, block->bbLiveIn, candidateSet)));
+        JITDUMP("\n");
+    }
 }
 
 void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* funcletData)
@@ -1052,7 +1220,7 @@ void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* fun
     {
         LclVarDsc* varDsc   = m_compiler->lvaGetDescByTrackedIndex(i);
         Interval*  interval = nullptr;
-        if (isIntervalCandidate(varDsc, funcletData))
+        if (isReuseCandidate(varDsc, funcletData))
         {
             regNumber virtReg     = varDsc->GetRegNum();
             interval              = new (m_compiler->getAllocator(CMK_LSRA_Interval)) Interval(virtReg, i);
@@ -1160,7 +1328,7 @@ void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* fun
                 GenTreeLclVarCommon* lcl = tree->AsLclVarCommon();
                 LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
 
-                if (isIntervalCandidate(dsc, funcletData))
+                if (isReuseCandidate(dsc, funcletData))
                 {
                     assert(dsc->lvIsInReg());
                     assert(tree->OperIs(GT_STORE_LCL_VAR, GT_LCL_VAR));
@@ -1193,7 +1361,7 @@ void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* fun
                             GenTreeLclVarCommon* lcl = operand->AsLclVarCommon();
                             LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
 
-                            if (isIntervalCandidate(dsc, funcletData))
+                            if (isReuseCandidate(dsc, funcletData))
                             {
                                 updateIntervalEnd(dsc->lvVarIndex, pos);
                             }
