@@ -130,7 +130,7 @@ namespace System.Data.Tests.Common
         {
             public bool IsRolledBack { get; private set; }
 
-            protected override DbConnection DbConnection => null;
+            protected override DbConnection? DbConnection => null;
 
             public override IsolationLevel IsolationLevel => IsolationLevel.ReadCommitted;
 
@@ -151,7 +151,7 @@ namespace System.Data.Tests.Common
         {
             public List<string> Calls { get; } = new List<string>();
 
-            public Exception Failure { get; set; }
+            public Exception? Failure { get; set; }
 
             public override bool SupportsSavepoints => true;
 
