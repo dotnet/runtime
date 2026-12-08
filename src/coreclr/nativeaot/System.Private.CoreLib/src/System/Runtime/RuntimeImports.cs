@@ -160,13 +160,11 @@ namespace System.Runtime
         [RuntimeImport(RuntimeLibrary, "RhRegisterForFullGCNotification")]
         internal static extern bool RhRegisterForFullGCNotification(int maxGenerationThreshold, int largeObjectHeapThreshold);
 
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhWaitForFullGCApproach")]
-        internal static extern int RhWaitForFullGCApproach(int millisecondsTimeout);
+        [LibraryImport(RuntimeLibrary)]
+        internal static partial int RhWaitForFullGCApproach(int millisecondsTimeout);
 
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhWaitForFullGCComplete")]
-        internal static extern int RhWaitForFullGCComplete(int millisecondsTimeout);
+        [LibraryImport(RuntimeLibrary)]
+        internal static partial int RhWaitForFullGCComplete(int millisecondsTimeout);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport(RuntimeLibrary, "RhCancelFullGCNotification")]

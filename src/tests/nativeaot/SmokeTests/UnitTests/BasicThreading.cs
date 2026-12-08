@@ -31,7 +31,53 @@ class BasicThreading
         if (FinalizeTest.Run() != Pass)
             return Fail;
 
+        TestFullGCNotificationWait(GC.WaitForFullGCApproach);
+        TestFullGCNotificationWait(GC.WaitForFullGCComplete);
+
         return Pass;
+    }
+
+    private static void TestFullGCNotificationWait(Func<int, GCNotificationStatus> waitForNotification)
+    {
+        bool finished = false;
+        Thread collector = new(() =>
+        {
+            // Keep scanning the waiting thread's stack throughout the notification wait.
+            while (!Volatile.Read(ref finished))
+            {
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+                Thread.Sleep(10);
+            }
+        })
+        {
+            IsBackground = true
+        };
+
+        WeakReference tracker = new(null);
+        object root = AllocateTrackedRoot(tracker);
+        collector.Start();
+        try
+        {
+            GC.RegisterForFullGCNotification(1, 1);
+            Assert.Equal(GCNotificationStatus.Timeout, waitForNotification(ThreadTestHelpers.ExpectedMeasurableTimeoutMilliseconds));
+            Assert.True(tracker.IsAlive);
+            GC.KeepAlive(root);
+        }
+        finally
+        {
+            Volatile.Write(ref finished, true);
+            GC.CancelFullGCNotification();
+            Assert.True(collector.Join(ThreadTestHelpers.UnexpectedTimeoutMilliseconds));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object AllocateTrackedRoot(WeakReference tracker)
+    {
+        // A large allocation leaves a deferred transition frame on the stack that is stale on return.
+        object root = new byte[100_000];
+        tracker.Target = root;
+        return root;
     }
 }
 
