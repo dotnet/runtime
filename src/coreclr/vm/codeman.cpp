@@ -4,6 +4,7 @@
 // codeman.cpp - a managment class for handling multiple code managers
 
 #include "common.h"
+#include <minipal/instructioncache.h>
 #include "jitinterface.h"
 #include "corjit.h"
 #include "jithost.h"
@@ -27,9 +28,9 @@
 #include "strsafe.h"
 
 #include "configuration.h"
-#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASM)
+#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASMARCH)
 #include "../debug/ee/executioncontrol.h"
-#endif // !DACCESS_COMPILE && !TARGET_WASM
+#endif // !DACCESS_COMPILE && !TARGET_WASMARCH
 
 #include <minipal/cpufeatures.h>
 #include <minipal/cpuid.h>
@@ -60,11 +61,11 @@ SVAL_IMPL(RangeSectionMapData, ExecutionManager, g_codeRangeMap);
 VOLATILE_SVAL_IMPL_INIT(LONG, ExecutionManager, m_dwReaderCount, 0);
 VOLATILE_SVAL_IMPL_INIT(LONG, ExecutionManager, m_dwWriterLock, 0);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 VirtualIPRangeSection* ExecutionManager::s_pVirtualIPRangeList = nullptr;
 FunctionTableIndexRangeSection* ExecutionManager::s_pFunctionTableIndexRangeList = nullptr;
 static TADDR s_nextVirtualIP = ExecutionManager::WasmInitialVirtualIP;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifndef DACCESS_COMPILE
 
@@ -1201,12 +1202,12 @@ void IJitManager::EnumMemoryRegions(CLRDataEnumMemoryFlags flags)
 
 #endif // #ifdef DACCESS_COMPILE
 
-PTR_VOID GetUnwindDataBlob(TADDR moduleBase, PTR_RUNTIME_FUNCTION pRuntimeFunction, /* out */ SIZE_T * pSize)
+PTR_VOID GetUnwindDataBlob(TADDR unwindInfoBase, PTR_RUNTIME_FUNCTION pRuntimeFunction, /* out */ SIZE_T * pSize)
 {
     LIMITED_METHOD_CONTRACT;
 
 #if defined(TARGET_AMD64)
-    PTR_UNWIND_INFO pUnwindInfo(dac_cast<PTR_UNWIND_INFO>(moduleBase + RUNTIME_FUNCTION__GetUnwindInfoAddress(pRuntimeFunction)));
+    PTR_UNWIND_INFO pUnwindInfo(dac_cast<PTR_UNWIND_INFO>(unwindInfoBase + RUNTIME_FUNCTION__GetUnwindInfoAddress(pRuntimeFunction)));
 
     *pSize = ALIGN_UP(offsetof(UNWIND_INFO, UnwindCode) +
         sizeof(UNWIND_CODE) * pUnwindInfo->CountOfUnwindCodes +
@@ -1216,7 +1217,7 @@ PTR_VOID GetUnwindDataBlob(TADDR moduleBase, PTR_RUNTIME_FUNCTION pRuntimeFuncti
     return pUnwindInfo;
 
 #elif defined(TARGET_X86)
-    PTR_UNWIND_INFO pUnwindInfo(dac_cast<PTR_UNWIND_INFO>(moduleBase + RUNTIME_FUNCTION__GetUnwindInfoAddress(pRuntimeFunction)));
+    PTR_UNWIND_INFO pUnwindInfo(dac_cast<PTR_UNWIND_INFO>(unwindInfoBase + RUNTIME_FUNCTION__GetUnwindInfoAddress(pRuntimeFunction)));
 
     *pSize = sizeof(UNWIND_INFO);
 
@@ -1229,7 +1230,7 @@ PTR_VOID GetUnwindDataBlob(TADDR moduleBase, PTR_RUNTIME_FUNCTION pRuntimeFuncti
     _ASSERTE((pRuntimeFunction->UnwindData & 0x3) == 0);
 
     // compute the size of the unwind info
-    PTR_DWORD xdata = dac_cast<PTR_DWORD>(pRuntimeFunction->UnwindData + moduleBase);
+    PTR_DWORD xdata = dac_cast<PTR_DWORD>(pRuntimeFunction->UnwindData + unwindInfoBase);
     int size = 4;
 
 #if defined(TARGET_ARM)
@@ -1268,7 +1269,7 @@ PTR_VOID GetUnwindDataBlob(TADDR moduleBase, PTR_RUNTIME_FUNCTION pRuntimeFuncti
     _ASSERTE((pRuntimeFunction->UnwindData & 0x3) == 0);
 
     // compute the size of the unwind info
-    PTR_ULONG xdata    = dac_cast<PTR_ULONG>(pRuntimeFunction->UnwindData + moduleBase);
+    PTR_ULONG xdata    = dac_cast<PTR_ULONG>(pRuntimeFunction->UnwindData + unwindInfoBase);
     ULONG epilogScopes = 0;
     ULONG unwindWords  = 0;
     ULONG size = 0;
@@ -1300,8 +1301,8 @@ PTR_VOID GetUnwindDataBlob(TADDR moduleBase, PTR_RUNTIME_FUNCTION pRuntimeFuncti
     *pSize = size;
     return xdata;
 
-#elif defined(TARGET_WASM)
-    PTR_BYTE pUnwindInfo(dac_cast<PTR_BYTE>(moduleBase + pRuntimeFunction->UnwindData));
+#elif defined(TARGET_WASMARCH)
+    PTR_BYTE pUnwindInfo(dac_cast<PTR_BYTE>(unwindInfoBase + RUNTIME_FUNCTION__GetUnwindDataOffset(pRuntimeFunction)));
     PTR_BYTE pUnwindData = pUnwindInfo;
     DecodeULEB128AsU32(&pUnwindData); // Skip the count of bytes to unwind
     DecodeULEB128AsU32(&pUnwindData); // Read the function length in virtual IP units
@@ -1457,15 +1458,6 @@ extern "C" DWORD64 __stdcall GetDataCacheZeroIDReg();
 extern "C" uint64_t GetSveLengthFromOS();
 #endif
 
-#ifdef TARGET_WASM
-static bool s_wasmRelaxedSimdSupported;
-
-extern "C" void coreclr_wasm_set_relaxed_simd_supported()
-{
-    s_wasmRelaxedSimdSupported = true;
-}
-#endif
-
 void EEJitManager::SetCpuInfo()
 {
     LIMITED_METHOD_CONTRACT;
@@ -1507,13 +1499,9 @@ void EEJitManager::SetCpuInfo()
     }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     CPUCompileFlags.Set(InstructionSet_WasmBase);
     CPUCompileFlags.Set(InstructionSet_PackedSimd);
-    if (s_wasmRelaxedSimdSupported)
-    {
-        CPUCompileFlags.Set(InstructionSet_RelaxedSimd);
-    }
 #endif
 
 #if defined(TARGET_X86) || defined(TARGET_AMD64)
@@ -4830,13 +4818,13 @@ void InterpreterJitManager::JitTokenToMethodRegionInfo(const METHODTOKEN& Method
     methodRegionInfo->coldSize         = 0;
 }
 
-#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASM)
+#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASMARCH)
 IExecutionControl* InterpreterJitManager::GetExecutionControl()
 {
     LIMITED_METHOD_CONTRACT;
     return InterpreterExecutionControl::GetInstance();
 }
-#endif // !DACCESS_COMPILE && !TARGET_WASM
+#endif // !DACCESS_COMPILE && !TARGET_WASMARCH
 
 #endif // FEATURE_INTERPRETER
 
@@ -5096,6 +5084,10 @@ PTR_RUNTIME_FUNCTION EEJitManager::LazyGetFunctionEntry(EECodeInfo * pCodeInfo)
         SUPPORTS_DAC;
     } CONTRACTL_END;
 
+#ifdef TARGET_WASMARCH
+    _ASSERTE(!"Native JIT function lookup is not supported on Wasm");
+    return PTR_NULL;
+#else // TARGET_WASMARCH
     if (!pCodeInfo->IsValid())
     {
         return NULL;
@@ -5121,6 +5113,7 @@ PTR_RUNTIME_FUNCTION EEJitManager::LazyGetFunctionEntry(EECodeInfo * pCodeInfo)
     }
 
     return NULL;
+#endif // TARGET_WASMARCH
 }
 
 DWORD EEJitManager::GetFuncletStartOffsets(const METHODTOKEN& MethodToken, DWORD* pStartFuncletOffsets, DWORD dwLength)
@@ -5385,7 +5378,7 @@ ExecutionManager::FindCodeRange(PCODE currentPC, ScanFlag scanFlag)
     if (currentPC == (PCODE)NULL)
         return NULL;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     if (IsVirtualIP(currentPC))
     {
         VirtualIPRangeSection* pVIPRange = FindVirtualIPRangeSection(currentPC);
@@ -5393,7 +5386,7 @@ ExecutionManager::FindCodeRange(PCODE currentPC, ScanFlag scanFlag)
             return &pVIPRange->rangeSection;
         return NULL;
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     if (scanFlag == ScanReaderLock)
         return FindCodeRangeWithLock(currentPC);
@@ -5560,13 +5553,13 @@ BOOL ExecutionManager::IsManagedCodeWorker(PCODE currentPC, RangeSectionLockStat
     // the range section from underneath us.
 
     RangeSection* pRS;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     if (IsVirtualIP(currentPC))
     {
         pRS = FindCodeRange(currentPC, ScanNoReaderLock);
     }
     else
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
     {
         pRS = GetRangeSection(currentPC, pLockState);
     }
@@ -5847,7 +5840,7 @@ void ExecutionManager::AddCodeRange(TADDR          pStartRange,
         ThrowOutOfMemory();
 }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 TADDR ExecutionManager::AddVirtualIPRange(UINT32 numVirtualIPs,
                                           IJitManager* pJit,
                                           PTR_Module pModule)
@@ -5964,9 +5957,26 @@ FunctionTableIndexRangeSection* ExecutionManager::FindFunctionTableIndexRangeSec
     return nullptr;
 }
 
-TADDR ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(DWORD functionIndex)
+static TADDR GetWasmVirtualIPFromRuntimeFunction(ReadyToRunInfo* pR2RInfo, PTR_RUNTIME_FUNCTION pRuntimeFunction, bool* pHasSingleVirtualIP)
 {
     LIMITED_METHOD_CONTRACT;
+
+    if (pHasSingleVirtualIP != nullptr)
+    {
+        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(pR2RInfo->GetGCInfoBase() + RUNTIME_FUNCTION__GetUnwindDataOffset(pRuntimeFunction));
+        DecodeULEB128AsU32(&pUnwindData); // Skip the count of bytes to unwind
+        // Two virtual IP units cover the prolog and the sole observable IP (1).
+        *pHasSingleVirtualIP = DecodeULEB128AsU32(&pUnwindData) == 2;
+    }
+    return pR2RInfo->GetMinVirtualIP() + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunction);
+}
+
+TADDR ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(DWORD functionIndex, bool* pHasSingleVirtualIP)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    if (pHasSingleVirtualIP != nullptr)
+        *pHasSingleVirtualIP = false;
 
     FunctionTableIndexRangeSection* pSection = FindFunctionTableIndexRangeSection(functionIndex);
     if (pSection == nullptr)
@@ -5978,10 +5988,14 @@ TADDR ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(DWORD functionInd
     ReadyToRunInfo* pR2RInfo = pModule->GetReadyToRunInfo();
 
     DWORD localIndex = functionIndex - pSection->minFunctionTableIndex;
+    if (RUNTIME_FUNCTION__Skip(pR2RInfo->GetRuntimeFunctions() + localIndex))
+    {
+        return 0;
+    }
     do
     {
         PTR_RUNTIME_FUNCTION pRuntimeFunction = pR2RInfo->GetRuntimeFunctions() + localIndex;
-        if (RUNTIME_FUNCTION__IsFunclet(pRuntimeFunction))
+        if (RUNTIME_FUNCTION__Skip(pRuntimeFunction) || RUNTIME_FUNCTION__IsFunclet(pRuntimeFunction))
         {
             // Funclets are handled specially. Their RUNTIME_FUNCTION BeginAddress field describes the virtual IP of the funclet, but
             // function local virtual ips are relative to the virtual IP of the controlling function, and so the logical VirtualIPFromFunctionTableIndex
@@ -5996,11 +6010,11 @@ TADDR ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(DWORD functionInd
             localIndex--;
             continue;
         }
-        return pR2RInfo->GetMinVirtualIP() + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunction);
+        return GetWasmVirtualIPFromRuntimeFunction(pR2RInfo, pRuntimeFunction, pHasSingleVirtualIP);
     } while (true);
 }
 
-TADDR ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(DWORD functionIndex)
+TADDR ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(DWORD functionIndex, bool* pHasSingleVirtualIP)
 {
     LIMITED_METHOD_CONTRACT;
 
@@ -6010,8 +6024,9 @@ TADDR ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(DWORD fu
     _ASSERTE(pR2RInfo->GetMinVirtualIP() == WasmInitialVirtualIP);
     _ASSERTE(functionIndex < pR2RInfo->GetRuntimeFunctionCount());
     PTR_RUNTIME_FUNCTION pRuntimeFunction = pR2RInfo->GetRuntimeFunctions() + functionIndex;
+    _ASSERTE(!RUNTIME_FUNCTION__Skip(pRuntimeFunction));
     _ASSERTE(!RUNTIME_FUNCTION__IsFunclet(pRuntimeFunction));
-    return WasmInitialVirtualIP + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunction);
+    return GetWasmVirtualIPFromRuntimeFunction(pR2RInfo, pRuntimeFunction, pHasSingleVirtualIP);
 }
 
 TADDR ExecutionManager::GetWasmFunctionTableIndexFromVirtualIP(TADDR virtualIP)
@@ -6052,31 +6067,16 @@ TADDR ExecutionManager::GetWasmFunctionTableIndexFromVirtualIP(TADDR virtualIP)
     DWORD localVirtualIP32 = (DWORD)localVirtualIP;
     PTR_RUNTIME_FUNCTION pRuntimeFunctions = pR2RInfo->GetRuntimeFunctions();
 
-    // Find the function entry with the greatest BeginAddress <= localVirtualIP.
-    DWORD low = 0;
-    DWORD high = runtimeFunctionCount;
-    while (low + 1 < high)
-    {
-        DWORD mid = low + ((high - low) / 2);
-        DWORD beginAddress = RUNTIME_FUNCTION__BeginAddress(pRuntimeFunctions + mid);
-        if (beginAddress <= localVirtualIP32)
-        {
-            low = mid;
-        }
-        else
-        {
-            high = mid;
-        }
-    }
-
-    if (RUNTIME_FUNCTION__BeginAddress(pRuntimeFunctions + low) > localVirtualIP32)
+    int index = NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(
+        localVirtualIP32, pRuntimeFunctions, 0, runtimeFunctionCount - 1);
+    if (index < 0)
     {
         return 0;
     }
 
-    return pR2RInfo->GetMinFunctionTableIndex() + low;
+    return pR2RInfo->GetMinFunctionTableIndex() + index;
 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 // Deletes a single range starting at pStartRange
 void ExecutionManager::DeleteRange(TADDR pStartRange)
@@ -6176,7 +6176,7 @@ void ExecutionManager::Unload(LoaderAllocator *pLoaderAllocator)
     } CONTRACTL_END;
 
     // a size of 0 is a signal to Nirvana to flush the entire cache
-    FlushInstructionCache(GetCurrentProcess(),0,0);
+    minipal_flush_instruction_cache(0,0);
 
     JumpStubCache * pJumpStubCache = (JumpStubCache *) pLoaderAllocator->m_pJumpStubCache;
     if (pJumpStubCache != NULL)
@@ -6550,6 +6550,11 @@ static void GetFuncletStartOffsetsHelper(PCODE pCodeStart, SIZE_T size, SIZE_T o
 //
 static void EnumRuntimeFunctionEntriesToFindEntry(PTR_RUNTIME_FUNCTION pRtf, PTR_RUNTIME_FUNCTION pFirstFunctionEntry, UINT32 numFunctionEntries)
 {
+#ifdef TARGET_WASMARCH
+    // Group decoding and backward skip scans need more than the logical entry's four bytes.
+    DacEnumMemoryRegion(dac_cast<TADDR>(pFirstFunctionEntry), numFunctionEntries * sizeof(T_RUNTIME_FUNCTION));
+    return;
+#else // TARGET_WASMARCH
     pRtf.EnumMem();
 
     if (pFirstFunctionEntry == NULL || numFunctionEntries == 0)
@@ -6590,6 +6595,7 @@ static void EnumRuntimeFunctionEntriesToFindEntry(PTR_RUNTIME_FUNCTION pRtf, PTR
         mid = (low + high) / 2;
         _ASSERTE(low <= mid && mid <= high);
     }
+#endif // TARGET_WASMARCH
 }
 #endif // DACCESS_COMPILE
 
@@ -6666,6 +6672,36 @@ int NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(DWORD RelativePc,
         SUPPORTS_DAC;
     } CONTRACTL_END;
 
+#ifdef TARGET_WASMARCH
+    int first = Low;
+    int end = High + 1;
+    while (Low < end)
+    {
+        int middle = Low + (end - Low) / 2;
+        int candidate = middle;
+        while (candidate >= first && RUNTIME_FUNCTION__Skip(pRuntimeFunctionTable + candidate))
+        {
+            candidate--;
+        }
+
+        if (candidate >= first && RUNTIME_FUNCTION__BeginAddress(pRuntimeFunctionTable + candidate) <= RelativePc)
+        {
+            Low = middle + 1;
+        }
+        else
+        {
+            end = middle;
+        }
+    }
+
+    int result = Low - 1;
+    while (result >= first && RUNTIME_FUNCTION__Skip(pRuntimeFunctionTable + result))
+    {
+        result--;
+    }
+
+    return result;
+#else // TARGET_WASMARCH
 
 #ifdef TARGET_ARM
     RelativePc |= THUMB_CODE;
@@ -6711,6 +6747,7 @@ int NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(DWORD RelativePc,
     }
 
     return -1;
+#endif // TARGET_WASMARCH
 }
 
 #ifdef FEATURE_COLD_R2R_CODE
@@ -6863,7 +6900,11 @@ GCInfoToken ReadyToRunJitManager::GetGCInfoToken(const METHODTOKEN& MethodToken)
     } CONTRACTL_END;
 
     PTR_RUNTIME_FUNCTION pRuntimeFunction = JitTokenToRuntimeFunction(MethodToken);
+#ifdef TARGET_WASMARCH
+    TADDR baseAddress = JitTokenToReadyToRunInfo(MethodToken)->GetGCInfoBase();
+#else // TARGET_WASMARCH
     TADDR baseAddress = JitTokenToModuleRVABase(MethodToken);
+#endif // TARGET_WASMARCH
 
     SIZE_T nUnwindDataSize;
     PTR_VOID pUnwindData = GetUnwindDataBlob(baseAddress, pRuntimeFunction, &nUnwindDataSize);
@@ -6934,7 +6975,7 @@ PTR_EXCEPTION_CLAUSE_TOKEN ReadyToRunJitManager::GetNextEHClause(EH_CLAUSE_ENUME
     pEHClauseOut->Flags = pClause->Flags;
     pEHClauseOut->FilterOffset = pClause->FilterOffset;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Wasm Virtual IPs are encoded with half their virtual IP value
     pEHClauseOut->TryStartPC *= 2;
     pEHClauseOut->TryEndPC *= 2;
@@ -6949,7 +6990,7 @@ PTR_EXCEPTION_CLAUSE_TOKEN ReadyToRunJitManager::GetNextEHClause(EH_CLAUSE_ENUME
 
 StubCodeBlockKind ReadyToRunJitManager::GetStubCodeBlockKind(RangeSection * pRangeSection, PCODE currentPC)
 {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     return STUB_CODE_BLOCK_UNKNOWN;
 #else
     CONTRACTL
@@ -6974,7 +7015,7 @@ StubCodeBlockKind ReadyToRunJitManager::GetStubCodeBlockKind(RangeSection * pRan
     }
 
     return STUB_CODE_BLOCK_UNKNOWN;
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 #ifndef DACCESS_COMPILE
@@ -7251,7 +7292,11 @@ BOOL ReadyToRunJitManager::JitCodeToMethodInfo(RangeSection * pRangeSection,
 #endif // FEATURE_COLD_R2R_CODE
 
     MethodDesc *pMethodDesc;
-    while ((pMethodDesc = pInfo->GetMethodDescForEntryPoint(ImageBase + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunctions + MethodIndex))) == NULL)
+    while (
+#ifdef TARGET_WASMARCH
+        RUNTIME_FUNCTION__Skip(pRuntimeFunctions + MethodIndex) ||
+#endif // TARGET_WASMARCH
+        (pMethodDesc = pInfo->GetMethodDescForEntryPoint(ImageBase + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunctions + MethodIndex))) == NULL)
     {
         // No preceding entry has been registered yet (for example, GC stress is inspecting
         // a call to a method whose entry point has not been published).
@@ -7331,6 +7376,31 @@ TADDR ReadyToRunJitManager::GetFuncletStartAddress(EECodeInfo * pCodeInfo)
 
 DWORD ReadyToRunJitManager::GetFuncletStartOffsets(const METHODTOKEN& MethodToken, DWORD* pStartFuncletOffsets, DWORD dwLength)
 {
+#ifdef TARGET_WASMARCH
+    LIMITED_METHOD_DAC_CONTRACT;
+    ReadyToRunInfo* info = JitTokenToReadyToRunInfo(MethodToken);
+    PTR_RUNTIME_FUNCTION main = JitTokenToRuntimeFunction(MethodToken);
+    PTR_RUNTIME_FUNCTION end = info->GetRuntimeFunctions() + info->GetRuntimeFunctionCount();
+    DWORD count = 0;
+    for (PTR_RUNTIME_FUNCTION entry = main + 1; entry < end; entry++)
+    {
+        if (RUNTIME_FUNCTION__Skip(entry))
+        {
+            continue;
+        }
+        if (!RUNTIME_FUNCTION__IsFunclet(entry))
+        {
+            break;
+        }
+        if (count < dwLength)
+        {
+            pStartFuncletOffsets[count] = RUNTIME_FUNCTION__BeginAddress(entry) - RUNTIME_FUNCTION__BeginAddress(main);
+        }
+        count++;
+    }
+
+    return count;
+#else // TARGET_WASMARCH
     PTR_RUNTIME_FUNCTION pFirstFuncletFunctionEntry = dac_cast<PTR_RUNTIME_FUNCTION>(MethodToken.m_pCodeHeader) + 1;
 
     TADDR moduleBase = JitTokenToModuleFunctionsBase(MethodToken);
@@ -7369,6 +7439,7 @@ DWORD ReadyToRunJitManager::GetFuncletStartOffsets(const METHODTOKEN& MethodToke
     }
 
     return nFunclets;
+#endif // TARGET_WASMARCH
 }
 
 BOOL ReadyToRunJitManager::LazyIsFunclet(EECodeInfo* pCodeInfo)
@@ -7393,7 +7464,7 @@ BOOL ReadyToRunJitManager::LazyIsFunclet(EECodeInfo* pCodeInfo)
     {
         // This maps to a hot entry in the lookup table, so check its unwind info
         SIZE_T unwindSize;
-        PTR_VOID pUnwindData = GetUnwindDataBlob(pCodeInfo->GetModuleBase(), pCodeInfo->GetFunctionEntry(), &unwindSize);
+        PTR_VOID pUnwindData = GetUnwindDataBlob(pCodeInfo->GetUnwindInfoBase(), pCodeInfo->GetFunctionEntry(), &unwindSize);
         _ASSERTE(pUnwindData != NULL);
 
 #ifdef TARGET_AMD64
@@ -7427,14 +7498,14 @@ BOOL ReadyToRunJitManager::IsFilterFunclet(EECodeInfo * pCodeInfo)
     if (!pCodeInfo->IsFunclet())
         return FALSE;
 
-#if defined(TARGET_X86) || defined(TARGET_WASM)
+#if defined(TARGET_X86) || defined(TARGET_WASMARCH)
     // x86 and wasm don't use personality routines in unwind data, so we have to fallback to
     // the slow implementation
     return IJitManager::IsFilterFunclet(pCodeInfo);
 #else
     // Get address of the personality routine for the function being queried.
     SIZE_T size;
-    PTR_VOID pUnwindData = GetUnwindDataBlob(pCodeInfo->GetModuleBase(), pCodeInfo->GetFunctionEntry(), &size);
+    PTR_VOID pUnwindData = GetUnwindDataBlob(pCodeInfo->GetUnwindInfoBase(), pCodeInfo->GetFunctionEntry(), &size);
     _ASSERTE(pUnwindData != NULL);
 
     // Personality routine is always the last element of the unwind data
@@ -7445,7 +7516,7 @@ BOOL ReadyToRunJitManager::IsFilterFunclet(EECodeInfo * pCodeInfo)
     if (pInfo->m_nRuntimeFunctions == 0)
         return FALSE;
 
-    PTR_VOID pFirstUnwindData = GetUnwindDataBlob(pCodeInfo->GetModuleBase(), pInfo->m_pRuntimeFunctions, &size);
+    PTR_VOID pFirstUnwindData = GetUnwindDataBlob(pCodeInfo->GetUnwindInfoBase(), pInfo->m_pRuntimeFunctions, &size);
     _ASSERTE(pFirstUnwindData != NULL);
     DWORD rvaFirstPersonalityRoutine = *(dac_cast<PTR_DWORD>(dac_cast<TADDR>(pFirstUnwindData) + size) - 1);
 
@@ -7554,7 +7625,7 @@ void ReadyToRunJitManager::EnumMemoryRegionsForMethodUnwindInfo(CLRDataEnumMemor
     EnumRuntimeFunctionEntriesToFindEntry(pRtf, pReadyToRunInfo->m_pRuntimeFunctions, pReadyToRunInfo->m_nRuntimeFunctions);
 
     SIZE_T size;
-    PTR_VOID pUnwindData = GetUnwindDataBlob(pCodeInfo->GetModuleBase(), pRtf, &size);
+    PTR_VOID pUnwindData = GetUnwindDataBlob(pCodeInfo->GetUnwindInfoBase(), pRtf, &size);
     if (pUnwindData != NULL)
         DacEnumMemoryRegion(PTR_TO_TADDR(pUnwindData), size);
 }

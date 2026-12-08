@@ -714,7 +714,7 @@ bool EECodeManager::IsGcSafe( EECodeInfo     *pCodeInfo,
     return false;
 }
 
-// FIXME-WASM: Add TARGET_WASM once we implement tail calls on Wasm.
+// FIXME-WASM: Add TARGET_WASMARCH once we implement tail calls on Wasm.
 #if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
 bool EECodeManager::HasTailCalls( EECodeInfo     *pCodeInfo)
 {
@@ -1048,7 +1048,7 @@ void promoteVarArgs(PTR_BYTE argsStart, PTR_VASigCookie varArgSig, GCCONTEXT* ct
 #endif // FEATURE_VARARGS
 
 #ifndef DACCESS_COMPILE
-FCIMPL1(void, GCReporting::Register, GCFrame* frame)
+FCIMPL1(void, GCFrameRegistration_RegisterForGCReporting, GCFrame* frame)
 {
     FCALL_CONTRACT;
 
@@ -1073,7 +1073,7 @@ FCIMPL1(void, GCReporting::Register, GCFrame* frame)
 }
 FCIMPLEND
 
-FCIMPL1(void, GCReporting::Unregister, GCFrame* frame)
+FCIMPL1(void, GCFrameRegistration_UnregisterForGCReporting, GCFrame* frame)
 {
     FCALL_CONTRACT;
 
@@ -1232,9 +1232,9 @@ bool EECodeManager::EnumGcRefs( PREGDISPLAY     pRD,
         // Wasm R2R does not have fully interruptible reporting, so the aborted
         // parent frame cannot report its roots. Report the always-live untracked
         // slots from the filter instead.
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         if (!ExecutionManager::IsVirtualIP(pCodeInfo->GetCodeAddress()))
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
         {
             flags |= NoReportUntracked;
         }
@@ -1817,23 +1817,23 @@ unsigned int EECodeManager::GetFrameSize(GCInfoToken gcInfoToken)
 
 /*****************************************************************************/
 
-// This is an assembly helper that enables us to call into EH funclets.
+// Calls a catch or finally funclet.
 EXTERN_C UINT_PTR F_CALL_CONV CallEHFunclet(Object *pThrowable, UINT_PTR pFuncletToInvoke, CONTEXT *pContext, UINT_PTR *pFuncletCallerSP);
 
-// This is an assembly helper that enables us to call into EH filter funclets.
+// Calls a filter funclet.
 EXTERN_C int F_CALL_CONV CallEHFilterFunclet(Object *pThrowable, CONTEXT *pContext, UINT_PTR pFuncletToInvoke, UINT_PTR *pFuncletCallerSP);
 
-#ifndef TARGET_WASM
-typedef DWORD_PTR (HandlerFn)(UINT_PTR uStackFrame, Object* pExceptionObj);
+#ifndef TARGET_WASMARCH
+typedef UINT_PTR (HandlerFn)(UINT_PTR uStackFrame, Object* pExceptionObj);
 #else
 typedef TADDR HandlerFn;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 static inline UINT_PTR CastHandlerFn(HandlerFn *pfnHandler)
 {
 #ifdef TARGET_ARM
     return DataPointerToThumbCode<UINT_PTR, HandlerFn *>(pfnHandler);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     return (TADDR)ExecutionManager::GetWasmFunctionTableIndexFromVirtualIP((TADDR)pfnHandler);
 #else
     return (UINT_PTR)pfnHandler;
@@ -1846,9 +1846,9 @@ static inline UINT_PTR CastHandlerFn(HandlerFn *pfnHandler)
 // * Catch funclet: address to resume at after the catch returns
 // * Finally funclet: unused
 // * Filter funclet: result of the filter funclet (EXCEPTION_CONTINUE_SEARCH (0) or EXCEPTION_EXECUTE_HANDLER (1))
-DWORD_PTR EECodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilterFunclet)
+UINT_PTR EECodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilterFunclet)
 {
-    DWORD_PTR dwResult = 0;
+    UINT_PTR dwResult = 0;
     HandlerFn* pfnHandler = (HandlerFn*)pHandler;
 
     // Since the actual caller of the funclet is the assembly helper, pass the reference
@@ -1942,10 +1942,10 @@ void EECodeManager::UpdateSSP(PREGDISPLAY pRD)
 
 #ifdef FEATURE_INTERPRETER
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
 // ASM helper that creates a TransitionBlock and calls CallInterpreterFuncletWorker
 extern "C" DWORD_PTR STDCALL CallInterpreterFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter);
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 // Worker function that executes an interpreter funclet with a TransitionBlock
 // On non-WASM platforms, this is called from the ASM helper CallInterpreterFunclet
@@ -2007,9 +2007,9 @@ extern "C" DWORD_PTR STDCALL CallInterpreterFuncletWorker(OBJECTREF throwable, v
     }
 }
 
-DWORD_PTR InterpreterCodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter)
+UINT_PTR InterpreterCodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter)
 {
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
     // Call the ASM helper which creates a real TransitionBlock
     return CallInterpreterFunclet(throwable, pHandler, pRD, pExInfo, isFilter);
 #else
