@@ -5,6 +5,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using Microsoft.Extensions.Primitives;
 
@@ -388,6 +390,21 @@ namespace Microsoft.Extensions
         public class Element
         {
             public string Type { get; set; }
+        }
+
+        [TypeConverter(typeof(ThrowingElementTypeConverter))]
+        public struct CollectionElementStruct
+        {
+            public double Value { get; set; }
+        }
+
+        private sealed class ThrowingElementTypeConverter : TypeConverter
+        {
+            public override bool CanConvertFrom(ITypeDescriptorContext? context, Type sourceType) =>
+                throw new NotImplementedException();
+
+            public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value) =>
+                throw new NotImplementedException();
         }
 
         public class OptionsWithStructs

@@ -2694,17 +2694,161 @@ namespace Microsoft.Extensions
             Assert.Equal("Provider read failed.", exception.Message);
         }
 
+        [Fact]
+        public void GetArray_NullableComplexElementWithChildren_BindsFromChildren()
+        {
+            // Nullable<T> is unwrapped to its underlying type when classifying element types.
+            // A Nullable<complex> element with child keys must bind from those children instead
+            // of being misclassified as a scalar and skipped.
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Locations:0:Value"] = "47.6",
+                })
+                .Build();
+
+            CollectionElementStruct?[] result = config.GetSection("Locations").Get<CollectionElementStruct?[]>()!;
+
+            Assert.Single(result);
+            Assert.NotNull(result[0]);
+            Assert.Equal(47.6, result[0]!.Value.Value);
+        }
+
+        [Fact]
+        public void GetArray_ObjectElementWithOnlyChildren_IsSkipped()
+        {
+            // object is a scalar collection element in the source-generated binder.
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Values:0:Ignored"] = "x",
+                    ["Values:1"] = "good",
+                })
+                .Build();
+
+            object?[] result = config.GetSection("Values").Get<object[]>()!;
+
+            Assert.Single(result);
+            Assert.Equal("good", result[0]);
+        }
+
+        [Fact]
+        public void GetArray_ByteArrayElementWithOnlyChildren_IsSkipped()
+        {
+            // byte[] is a scalar collection element in the source-generated binder.
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Values:0:Ignored"] = "x",
+                    ["Values:1"] = "AQID",
+                })
+                .Build();
+
+            byte[]?[] result = config.GetSection("Values").Get<byte[][]>()!;
+
+            Assert.Single(result);
+            Assert.Equal(new byte[] { 1, 2, 3 }, result[0]);
+        }
+
+        [Fact]
+        public void ProviderThrowsWhileReadingNestedPropertyOfCollectionElement_PropagatesException()
+        {
+            // A provider failure while reading a property of a complex collection element
+            // (Items:0:Value) must propagate, matching the source-generated binder.
+            IConfiguration config = new ConfigurationRoot(new List<IConfigurationProvider>
+            {
+                new ThrowingProvider("Items:0:Value"),
+            });
+
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+                () => config.GetSection("Items").Get<CollectionElementStruct[]>());
+            Assert.Equal("Provider read failed.", exception.Message);
+        }
+
+        [Fact]
+        public void ProviderThrowsInNestedCollection_PropagatesException()
+        {
+            // A provider failure deep inside a nested collection (Names:0:0) must propagate
+            // through all enclosing collection bindings, matching the source-generated binder.
+            IConfiguration config = new ConfigurationRoot(new List<IConfigurationProvider>
+            {
+                new ThrowingProvider("Names:0:0"),
+            });
+
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+                () => config.GetSection("Names").Get<string[][]>());
+            Assert.Equal("Provider read failed.", exception.Message);
+        }
+
+        [Fact]
+        public void ProviderThrowsWhileReadingNestedProperty_StrictMode_PropagatesException()
+        {
+            // Same as above but with ErrorOnUnknownConfiguration enabled.
+            IConfiguration config = new ConfigurationRoot(new List<IConfigurationProvider>
+            {
+                new ThrowingProvider("Items:0:Value"),
+            });
+
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+                () => config.GetSection("Items").Get<CollectionElementStruct[]>(o => o.ErrorOnUnknownConfiguration = true));
+            Assert.Equal("Provider read failed.", exception.Message);
+        }
+
+        [Fact]
+        public void ProviderThrowsWhileEnumeratingChildrenOfNestedCollection_PropagatesException()
+        {
+            // A provider failure while enumerating child keys inside a nested collection
+            // element must propagate, matching the source-generated binder. Without marking
+            // GetChildren enumeration failures, the outer collection would swallow it.
+            IConfiguration config = new ConfigurationRoot(new List<IConfigurationProvider>
+            {
+                new ThrowingChildEnumerationProvider("Names:0"),
+            });
+
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+                () => config.GetSection("Names").Get<string[][]>());
+            Assert.Equal("Provider child enumeration failed.", exception.Message);
+        }
+
+        private sealed class ThrowingChildEnumerationProvider : ConfigurationProvider
+        {
+            private readonly string _throwingParentPath;
+
+            public ThrowingChildEnumerationProvider(string throwingParentPath)
+            {
+                _throwingParentPath = throwingParentPath;
+                Set("Names:0:0", "unused");
+            }
+
+            public override IEnumerable<string> GetChildKeys(IEnumerable<string> earlierKeys, string? parentPath)
+            {
+                if (string.Equals(parentPath, _throwingParentPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException("Provider child enumeration failed.");
+                }
+
+                return base.GetChildKeys(earlierKeys, parentPath);
+            }
+        }
+
         private sealed class ThrowingProvider : ConfigurationProvider
         {
-            public ThrowingProvider()
+            private readonly string _throwingKey;
+
+            public ThrowingProvider() : this("Names:0")
             {
-                Set("Names:0", "unused");
+            }
+
+            public ThrowingProvider(string throwingKey)
+            {
+                _throwingKey = throwingKey;
+                Set(throwingKey, "unused");
                 Set("Names:1", "good");
             }
 
             public override bool TryGet(string key, out string? value)
             {
-                if (string.Equals(key, "Names:0", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(key, _throwingKey, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidOperationException("Provider read failed.");
                 }

@@ -166,7 +166,14 @@ namespace Microsoft.Extensions.Configuration
             var options = new BinderOptions();
             configureOptions?.Invoke(options);
             var bindingPoint = new BindingPoint();
-            BindInstance(type, bindingPoint, config: configuration, options: options, isParentCollection: false);
+            try
+            {
+                BindInstance(type, bindingPoint, config: configuration, options: options, isParentCollection: false);
+            }
+            catch (ProviderReadException ex)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException!).Throw();
+            }
             return bindingPoint.Value;
         }
 
@@ -211,7 +218,14 @@ namespace Microsoft.Extensions.Configuration
                 var options = new BinderOptions();
                 configureOptions?.Invoke(options);
                 var bindingPoint = new BindingPoint(instance, isReadOnly: true);
-                BindInstance(instance.GetType(), bindingPoint, configuration, options, false);
+                try
+                {
+                    BindInstance(instance.GetType(), bindingPoint, configuration, options, false);
+                }
+                catch (ProviderReadException ex)
+                {
+                    ExceptionDispatchInfo.Capture(ex.InnerException!).Throw();
+                }
             }
         }
 
@@ -301,7 +315,7 @@ namespace Microsoft.Extensions.Configuration
                 }
 
                 List<string>? missingPropertyNames = null;
-                foreach (IConfigurationSection cs in configuration.GetChildren())
+                foreach (IConfigurationSection cs in GetChildrenMarkingProviderFailures(configuration))
                 {
                     if (!propertyNames.Contains(cs.Key))
                     {
@@ -429,27 +443,27 @@ namespace Microsoft.Extensions.Configuration
             string? configValue;
             bool isConfigurationExist;
 
-            if (config is ConfigurationSection configSection)
+            try
             {
-                section = configSection;
-                try
+                if (config is ConfigurationSection configSection)
                 {
+                    section = configSection;
                     isConfigurationExist = configSection.TryGetValue(key: null, out configValue);
                 }
-                catch (Exception ex) when (isParentCollection)
+                else
                 {
-                    // Mark failures coming from the configuration provider while binding a
-                    // collection element, so the collection catch can propagate them instead
-                    // of treating them as value-conversion failures. Outside collections the
-                    // original exception must bubble up unchanged.
-                    throw new ProviderReadException(ex);
+                    section = config as IConfigurationSection;
+                    configValue = section?.Value;
+                    isConfigurationExist = configValue != null;
                 }
             }
-            else
+            catch (Exception ex)
             {
-                section = config as IConfigurationSection;
-                configValue = section?.Value;
-                isConfigurationExist = configValue != null;
+                // Mark failures coming from the configuration provider so that collection
+                // binding can distinguish them from value-conversion failures. The marker is
+                // unwrapped at the public API boundary, so nested collections and property
+                // paths propagate the original exception unchanged.
+                throw new ProviderReadException(ex);
             }
 
             if (isConfigurationExist && TryConvertValue(type, configValue, section?.Path, out object? convertedValue, out Exception? error))
@@ -481,13 +495,12 @@ namespace Microsoft.Extensions.Configuration
             // source-generated binder (https://github.com/dotnet/runtime/issues/136974).
             if (isParentCollection &&
                 !isConfigurationExist &&
-                !type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Any(p => p.SetMethod is not null) &&
-                TypeDescriptor.GetConverter(type).CanConvertFrom(typeof(string)))
+                IsScalarElementType(type))
             {
                 return;
             }
 
-            if (config.GetChildren().Any())
+            if (GetChildrenMarkingProviderFailures(config).Any())
             {
                 // for arrays and read-only list-like interfaces, we concatenate on to what is already there, if we can
                 if (type.IsArray || IsImmutableArrayCompatibleInterface(type))
@@ -878,7 +891,7 @@ namespace Microsoft.Extensions.Configuration
             MethodInfo tryGetValue = dictionaryType.GetMethod("TryGetValue", DeclaredOnlyLookup)!;
             PropertyInfo indexerProperty = dictionaryType.GetProperty("Item", DeclaredOnlyLookup)!;
 
-            foreach (IConfigurationSection child in config.GetChildren())
+            foreach (IConfigurationSection child in GetChildrenMarkingProviderFailures(config))
             {
                 try
                 {
@@ -906,11 +919,11 @@ namespace Microsoft.Extensions.Configuration
                 }
                 catch (Exception ex)
                 {
-                    if (ex is ProviderReadException providerReadException)
+                    if (ex is ProviderReadException)
                     {
-                        // Provider failures are not conversion failures; propagate the original
-                        // exception with its original stack trace (https://github.com/dotnet/runtime/issues/136974).
-                        ExceptionDispatchInfo.Capture(providerReadException.InnerException!).Throw();
+                        // Provider failures are not conversion failures. Keep the marker intact
+                        // so it propagates through nested collections to the public API boundary,
+                        // where it is unwrapped with the original stack trace (issue #136974).
                         throw;
                     }
 
@@ -935,7 +948,7 @@ namespace Microsoft.Extensions.Configuration
             Type itemType = collectionType.GenericTypeArguments[0];
             MethodInfo? addMethod = collectionType.GetMethod("Add", DeclaredOnlyLookup);
 
-            foreach (IConfigurationSection section in config.GetChildren())
+            foreach (IConfigurationSection section in GetChildrenMarkingProviderFailures(config))
             {
                 try
                 {
@@ -953,11 +966,11 @@ namespace Microsoft.Extensions.Configuration
                 }
                 catch (Exception ex)
                 {
-                    if (ex is ProviderReadException providerReadException)
+                    if (ex is ProviderReadException)
                     {
-                        // Provider failures are not conversion failures; propagate the original
-                        // exception with its original stack trace (https://github.com/dotnet/runtime/issues/136974).
-                        ExceptionDispatchInfo.Capture(providerReadException.InnerException!).Throw();
+                        // Provider failures are not conversion failures. Keep the marker intact
+                        // so it propagates through nested collections to the public API boundary,
+                        // where it is unwrapped with the original stack trace (issue #136974).
                         throw;
                     }
 
@@ -999,7 +1012,7 @@ namespace Microsoft.Extensions.Configuration
                 }
             }
 
-            foreach (IConfigurationSection section in config.GetChildren())
+            foreach (IConfigurationSection section in GetChildrenMarkingProviderFailures(config))
             {
                 var itemBindingPoint = new BindingPoint();
                 try
@@ -1017,11 +1030,11 @@ namespace Microsoft.Extensions.Configuration
                 }
                 catch (Exception ex)
                 {
-                    if (ex is ProviderReadException providerReadException)
+                    if (ex is ProviderReadException)
                     {
-                        // Provider failures are not conversion failures; propagate the original
-                        // exception with its original stack trace (https://github.com/dotnet/runtime/issues/136974).
-                        ExceptionDispatchInfo.Capture(providerReadException.InnerException!).Throw();
+                        // Provider failures are not conversion failures. Keep the marker intact
+                        // so it propagates through nested collections to the public API boundary,
+                        // where it is unwrapped with the original stack trace (issue #136974).
                         throw;
                     }
 
@@ -1076,7 +1089,7 @@ namespace Microsoft.Extensions.Configuration
             Debug.Assert(source is not null);
             Debug.Assert(addMethod is not null);
 
-            foreach (IConfigurationSection section in config.GetChildren())
+            foreach (IConfigurationSection section in GetChildrenMarkingProviderFailures(config))
             {
                 var itemBindingPoint = new BindingPoint();
                 try
@@ -1096,11 +1109,11 @@ namespace Microsoft.Extensions.Configuration
                 }
                 catch (Exception ex)
                 {
-                    if (ex is ProviderReadException providerReadException)
+                    if (ex is ProviderReadException)
                     {
-                        // Provider failures are not conversion failures; propagate the original
-                        // exception with its original stack trace (https://github.com/dotnet/runtime/issues/136974).
-                        ExceptionDispatchInfo.Capture(providerReadException.InnerException!).Throw();
+                        // Provider failures are not conversion failures. Keep the marker intact
+                        // so it propagates through nested collections to the public API boundary,
+                        // where it is unwrapped with the original stack trace (issue #136974).
                         throw;
                     }
 
@@ -1171,6 +1184,85 @@ namespace Microsoft.Extensions.Configuration
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Determines whether a collection element type is scalar, meaning it can only be
+        /// bound from the section value and not from child keys. This mirrors the
+        /// source-generated binder's StringParsableTypeKind classification.
+        /// </summary>
+        private static bool IsScalarElementType(Type type)
+        {
+            // The source-generated binder unwraps Nullable<T> to its underlying type when
+            // classifying element types. Do the same so that Nullable<ComplexType> is
+            // treated as a complex type rather than a scalar element.
+            Type effectiveType = Nullable.GetUnderlyingType(type) ?? type;
+
+            // These are ParsableFromStringSpec in the source-generated binder even though
+            // their TypeConverter cannot convert from string.
+            if (effectiveType == typeof(object) || effectiveType == typeof(byte[]))
+            {
+                return true;
+            }
+
+            // Types with writable instance properties are bound from child keys.
+            if (effectiveType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Any(p => p.SetMethod is not null))
+            {
+                return false;
+            }
+
+            // Primitives, string, Guid, Version, etc. are convertible from a string value.
+            // Some types use a TypeConverter that throws from CanConvertFrom; those are
+            // complex types that must be bound from child keys.
+            try
+            {
+                return TypeDescriptor.GetConverter(effectiveType).CanConvertFrom(typeof(string));
+            }
+            catch (NotImplementedException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Enumerates configuration children, marking failures from the provider while
+        /// enumerating so they are not mistaken for value-conversion failures.
+        /// </summary>
+        private static IEnumerable<IConfigurationSection> GetChildrenMarkingProviderFailures(IConfiguration config)
+        {
+            IEnumerator<IConfigurationSection> enumerator;
+            try
+            {
+                enumerator = config.GetChildren().GetEnumerator();
+            }
+            catch (Exception ex)
+            {
+                throw new ProviderReadException(ex);
+            }
+
+            using (enumerator)
+            {
+                while (true)
+                {
+                    bool moved;
+                    try
+                    {
+                        moved = enumerator.MoveNext();
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new ProviderReadException(ex);
+                    }
+
+                    if (!moved)
+                    {
+                        yield break;
+                    }
+
+                    yield return enumerator.Current;
+                }
+            }
         }
 
         [RequiresUnreferencedCode(TrimmingWarningMessage)]
