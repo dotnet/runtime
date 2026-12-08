@@ -1028,6 +1028,8 @@ private:
     bool m_isVoidAwait = false;
 
     // Code emit
+    int32_t GetILArgVar(uint32_t argIndex);
+    int32_t GetILLocalVar(uint32_t localIndex);
     void    EmitConv(StackInfo *sp, StackType type, InterpOpcode convOp);
     void    EmitLoadVar(int var);
     void    EmitStoreVar(int var);
