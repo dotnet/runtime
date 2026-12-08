@@ -129,6 +129,89 @@ namespace System.ConfigurationTests
             }
         }
 
+#if NET
+        [Theory]
+        [InlineData("lockAttributes='value'", true)]
+        [InlineData("lockAllAttributesExcept='value'", true)]
+        [InlineData("lockItem='true'", true)]
+        [InlineData("", false)]
+        public void InheritedAppSettings_OverrideLockedEntry(string locks, bool throws)
+        {
+            using (var machine = new TempConfig($"""
+                <configuration>
+                  <configSections>
+                    <section name="appSettings" type="{typeof(AppSettingsSection).AssemblyQualifiedName}" />
+                  </configSections>
+                  <appSettings>
+                    <add key="Mode" value="Locked" {locks} />
+                  </appSettings>
+                </configuration>
+                """))
+            using (var exe = new TempConfig("""
+                <configuration>
+                  <appSettings>
+                    <add key="Mode" value="Overridden" />
+                  </appSettings>
+                </configuration>
+                """))
+            {
+                System.Configuration.Configuration parent = ConfigurationManager.OpenMappedMachineConfiguration(
+                    new ConfigurationFileMap { MachineConfigFilename = machine.ConfigPath });
+                Assert.Equal("Locked", parent.AppSettings.Settings["Mode"].Value);
+
+                var map = new ExeConfigurationFileMap
+                {
+                    MachineConfigFilename = machine.ConfigPath,
+                    ExeConfigFilename = exe.ConfigPath
+                };
+                System.Configuration.Configuration config = ConfigurationManager.OpenMappedExeConfiguration(map, ConfigurationUserLevel.None);
+
+                if (throws)
+                {
+                    Assert.Throws<ConfigurationErrorsException>(() => config.AppSettings);
+                }
+                else
+                {
+                    Assert.Equal("Overridden", config.AppSettings.Settings["Mode"].Value);
+                }
+            }
+        }
+
+        [Fact]
+        public void InheritedAppSettings_OmittedLockedValueIsPreserved()
+        {
+            using (var machine = new TempConfig($"""
+                <configuration>
+                  <configSections>
+                    <section name="appSettings" type="{typeof(AppSettingsSection).AssemblyQualifiedName}" />
+                  </configSections>
+                  <appSettings>
+                    <add key="Mode" value="Locked" lockAttributes="value" />
+                  </appSettings>
+                </configuration>
+                """))
+            using (var exe = new TempConfig("""
+                <configuration>
+                  <appSettings>
+                    <add key="Mode" />
+                  </appSettings>
+                </configuration>
+                """))
+            {
+                var map = new ExeConfigurationFileMap
+                {
+                    MachineConfigFilename = machine.ConfigPath,
+                    ExeConfigFilename = exe.ConfigPath
+                };
+                System.Configuration.Configuration config = ConfigurationManager.OpenMappedExeConfiguration(map, ConfigurationUserLevel.None);
+                KeyValueConfigurationElement setting = config.AppSettings.Settings["Mode"];
+
+                Assert.Equal("Locked", setting.Value);
+                Assert.True(setting.LockAttributes.Contains("value"));
+            }
+        }
+#endif
+
         public static string AppSettingsConfig =
 @"<?xml version='1.0' encoding='utf-8' ?>
 <appSettings>

@@ -540,6 +540,14 @@ namespace System.Configuration
                     flagAsReplaced = true;
                 }
 
+                // check to see if the element is trying to set a locked property.
+                if (!ignoreLocks)
+                {
+                    element.HandleLockedAttributes(entry.Value);
+                    // copy the lock from the removed element before setting the new element
+                    element.MergeLocks(entry.Value);
+                }
+
                 if (localAddToEnd ||
                     (CollectionType == ConfigurationElementCollectionType.AddRemoveClearMapAlternate))
                 {
@@ -550,14 +558,6 @@ namespace System.Configuration
                         localAddToEnd = true;
                     }
                     break;
-                }
-
-                // check to see if the element is trying to set a locked property.
-                if (!ignoreLocks)
-                {
-                    element.HandleLockedAttributes(entry.Value);
-                    // copy the lock from the removed element before setting the new element
-                    element.MergeLocks(entry.Value);
                 }
 
                 entry.Value = element;
