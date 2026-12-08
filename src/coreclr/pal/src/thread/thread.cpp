@@ -27,7 +27,6 @@ SET_DEFAULT_DEBUG_CHANNEL(THREAD); // some headers have code with asserts, so do
 #include "pal/utils.h"
 
 #include <minipal/thread.h>
-#include <minipal/cpucount.h>
 #include <minipal/ospagesize.h>
 
 #if defined(TARGET_BROWSER)
@@ -53,17 +52,12 @@ SET_DEFAULT_DEBUG_CHANNEL(THREAD); // some headers have code with asserts, so do
 #include "pal/fakepoll.h"
 #endif  // HAVE_POLL
 #include <limits.h>
-#include <algorithm>
 
 #if HAVE_SYS_LWP_H
 #include <sys/lwp.h>
 #endif
 #if HAVE_LWP_H
 #include <lwp.h>
-#endif
-
-#if HAVE_CPUSET_T
-typedef cpuset_t cpu_set_t;
 #endif
 
 using namespace CorUnix;
@@ -192,63 +186,6 @@ static void FreeTHREAD(CPalThread *pThread)
 
 /*++
 Function:
-  GetCurrentThreadId
-
-See MSDN doc.
---*/
-DWORD
-PALAPI
-GetCurrentThreadId(
-            VOID)
-{
-    DWORD dwThreadId;
-
-    PERF_ENTRY(GetCurrentThreadId);
-    ENTRY("GetCurrentThreadId()\n");
-
-    //
-    // TODO: should do perf test to see how this compares
-    // with calling InternalGetCurrentThread (i.e., is our lookaside
-    // cache faster on average than pthread_self?)
-    //
-
-    dwThreadId = (DWORD)THREADSilentGetCurrentThreadId();
-
-    LOGEXIT("GetCurrentThreadId returns DWORD %#x\n", dwThreadId);
-    PERF_EXIT(GetCurrentThreadId);
-
-    return dwThreadId;
-}
-
-/*++
-Function:
-  PAL_GetCurrentOSThreadId
-
-Returns the current thread's OS thread ID.
-This API is functionally equivalent to GetCurrentThreadId, but does not truncate the return value to 32-bits.
-This is needed to ensure that we can provide the correct OS thread ID on platforms such as OSX that have a 64-bit thread ID.
---*/
-size_t
-PALAPI
-PAL_GetCurrentOSThreadId(
-            VOID)
-{
-    size_t threadId;
-
-    PERF_ENTRY(PAL_GetCurrentOSThreadId);
-    ENTRY("PAL_GetCurrentOSThreadId()\n");
-
-    threadId = THREADSilentGetCurrentThreadId();
-
-    LOGEXIT("PAL_GetCurrentOSThreadId returns %p\n", threadId);
-    PERF_EXIT(GetCurrentThreadId);
-
-    return threadId;
-}
-
-
-/*++
-Function:
   GetCurrentThread
 
 See MSDN doc.
@@ -266,32 +203,6 @@ PAL_GetCurrentThread(
 
     /* return a pseudo handle */
     return (HANDLE) hPseudoCurrentThread;
-}
-
-/*++
-Function:
-  SwitchToThread
-
-See MSDN doc.
---*/
-BOOL
-PALAPI
-SwitchToThread(
-    VOID)
-{
-    BOOL ret;
-
-    PERF_ENTRY(SwitchToThread);
-    ENTRY("SwitchToThread(VOID)\n");
-
-    /* sched_yield yields to another thread in the current process. This implementation
-       won't work well for cross-process synchronization. */
-    ret = (sched_yield() == 0);
-
-    LOGEXIT("SwitchToThread returns BOOL %d\n", ret);
-    PERF_EXIT(SwitchToThread);
-
-    return ret;
 }
 
 /*++
@@ -1026,7 +937,7 @@ SetThreadDescription(
     {
         // Ignore requests to set the main thread name because
         // it causes the value returned by Process.ProcessName to change.
-        if ((pid_t)pTargetThread->GetThreadId() != getpid())
+        if (pTargetThread->GetThreadId() != minipal_get_current_process_id())
         {
             nameSize = lpThreadDescription != NULL ? minipal_get_length_utf16_to_utf8((const CHAR16_T*)lpThreadDescription, minipal_u16_strlen((const CHAR16_T*)lpThreadDescription) + 1, 0) : 0;
             if (nameSize > 0)
@@ -1072,9 +983,6 @@ CPalThread::ThreadEntry(
     PTHREAD_START_ROUTINE pfnStartRoutine;
     LPVOID pvPar;
     DWORD retValue;
-#if HAVE_SCHED_GETAFFINITY && HAVE_SCHED_SETAFFINITY
-    int st;
-#endif
 
     pThread = reinterpret_cast<CPalThread*>(pvParam);
 
@@ -1083,74 +991,6 @@ CPalThread::ThreadEntry(
         ASSERT("THREAD pointer is NULL!\n");
         goto fail;
     }
-
-#if HAVE_SCHED_GETAFFINITY && HAVE_SCHED_SETAFFINITY
-    // Threads inherit their parent's affinity mask on Linux. This is not desired, so we reset
-    // the current thread's affinity mask to the mask of the current process.
-    //
-    // Typically, we would use pthread_attr_setaffinity_np() and have pthread_create() create the thread with the specified
-    // affinity. At least one implementation of pthread_create() following a pthread_attr_setaffinity_np() calls
-    // sched_setaffinity(<newThreadPid>, ...), which is not allowed under Snap's default strict confinement without manually
-    // connecting the process-control plug. To work around that, have the thread set the affinity after it starts.
-    // sched_setaffinity(<currentThreadPid>, ...) is also currently not allowed, only sched_setaffinity(0, ...).
-    // pthread_setaffinity_np(pthread_self(), ...) seems to call sched_setaffinity(<currentThreadPid>, ...) in at least one
-    // implementation, and does not work. Use sched_setaffinity(0, ...) instead. See the following for more information:
-    // - https://github.com/dotnet/runtime/pull/38795
-    // - https://github.com/dotnet/runtime/issues/1634
-    // - https://forum.snapcraft.io/t/requesting-autoconnect-for-interfaces-in-pigmeat-process-control-home/17987/13
-
-    {
-        int configuredCpuCount = minipal_get_cpu_max_possible_count();
-        if (configuredCpuCount == -1)
-        {
-            // In the unlikely event that minipal_get_cpu_max_possible_count() fails, just assume a reasonable default maximum number of CPUs to avoid failing thread creation.
-            configuredCpuCount = CPU_SETSIZE;
-        }
-
-        int cpusToAllocate = std::max(configuredCpuCount, CPU_SETSIZE);
-        cpu_set_t* pCpuSet = CPU_ALLOC(cpusToAllocate);
-        if (pCpuSet == nullptr)
-        {
-            ASSERT("CPU_ALLOC failed!\n");
-            palError = ERROR_OUTOFMEMORY;
-            goto fail;
-        }
-
-        size_t cpuSetSize = CPU_ALLOC_SIZE(cpusToAllocate);
-        CPU_ZERO_S(cpuSetSize, pCpuSet);
-
-        st = sched_getaffinity(gPID, cpuSetSize, pCpuSet);
-        if (st == 0)
-        {
-            st = sched_setaffinity(0, cpuSetSize, pCpuSet);
-            if (st != 0)
-            {
-                if (errno == EPERM || errno == EACCES)
-                {
-                    // Some sandboxed or restricted environments (snap strict confinement,
-                    // vendor-modified Android kernels with strict SELinux policy) block
-                    // sched_setaffinity even when passed a mask extracted via sched_getaffinity.
-                    // Treat this as non-fatal — the thread will continue running on any
-                    // available CPU rather than the originally affinitized one.
-                    WARN("sched_setaffinity failed with EPERM/EACCES, ignoring\n");
-                }
-                else
-                {
-                    ASSERT("sched_setaffinity failed!\n");
-                    CPU_FREE(pCpuSet);
-                    palError = ERROR_INTERNAL_ERROR;
-                    goto fail;
-                }
-            }
-        }
-        else
-        {
-            // Treat failure to get the affinity mask in release build as non-fatal.
-            ASSERT("sched_getaffinity failed!\n");
-        }
-        CPU_FREE(pCpuSet);
-    }
-#endif // HAVE_SCHED_GETAFFINITY && HAVE_SCHED_SETAFFINITY
 
 #if !HAVE_MACH_EXCEPTIONS && HAVE_SIGALTSTACK
     if (!pThread->EnsureSignalAlternateStack())
@@ -1746,10 +1586,10 @@ Return :
 BOOL
 CPalThread::EnsureSignalAlternateStack()
 {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // WebAssembly does not support alternate signal stacks.
     return TRUE;
-#else // !TARGET_WASM
+#else // !TARGET_WASMARCH
     int st = 0;
 
     if (g_registered_signal_handlers)
@@ -1804,7 +1644,7 @@ CPalThread::EnsureSignalAlternateStack()
     }
 
     return (st == 0);
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 /*++
@@ -1822,7 +1662,7 @@ Return :
 void
 CPalThread::FreeSignalAlternateStack()
 {
-#ifndef TARGET_WASM // WebAssembly does not support alternate signal stacks.
+#ifndef TARGET_WASMARCH // WebAssembly does not support alternate signal stacks.
     void *altstack = m_alternateStack;
     size_t altStackSize = m_alternateStackSize;
     m_alternateStack = nullptr;
@@ -1844,7 +1684,7 @@ CPalThread::FreeSignalAlternateStack()
         int st = munmap(altstack, altStackSize);
         _ASSERTE(st == 0);
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 #endif // !HAVE_MACH_EXCEPTIONS
