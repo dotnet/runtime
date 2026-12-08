@@ -62,9 +62,9 @@ namespace Internal.Reflection.Execution
         //==============================================================================================
         // Miscellaneous
         //==============================================================================================
-        public sealed override FieldAccessor CreateLiteralFieldAccessor(object value, RuntimeTypeHandle fieldTypeHandle)
+        public sealed override FieldAccessor CreateLiteralFieldAccessor(object value)
         {
-            return new LiteralFieldAccessor(value, fieldTypeHandle);
+            return new LiteralFieldAccessor(value);
         }
 
         public override IntPtr GetDynamicInvokeThunk(MethodBaseInvoker invoker)
