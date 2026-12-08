@@ -508,8 +508,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// It's used by JSImport code generator and should not be used by developers in source code.
         /// </summary>
         /// <param name="value">The value to be marshaled.</param>
-        public unsafe void ToJS(Action value)
+        public unsafe void ToJS(Action? value)
         {
+            if (value == null)
+            {
+                slot.Kind = MarshalerKind.None;
+                return;
+            }
             Action cpy = value;
             // TODO: we could try to cache value -> existing GCHandle
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
@@ -529,8 +534,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <typeparam name="T">The type of the marshaled argument of the Action.</typeparam>
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Action.</param>
-        public unsafe void ToJS<T>(Action<T> value, ArgumentToManagedCallback<T> arg1Marshaler)
+        public unsafe void ToJS<T>(Action<T>? value, ArgumentToManagedCallback<T> arg1Marshaler)
         {
+            if (value == null)
+            {
+                slot.Kind = MarshalerKind.None;
+                return;
+            }
             Action<T> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
@@ -553,8 +563,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Action.</param>
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Action.</param>
-        public unsafe void ToJS<T1, T2>(Action<T1, T2> value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler)
+        public unsafe void ToJS<T1, T2>(Action<T1, T2>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler)
         {
+            if (value == null)
+            {
+                slot.Kind = MarshalerKind.None;
+                return;
+            }
             Action<T1, T2> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
@@ -581,8 +596,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Action.</param>
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Action.</param>
         /// <param name="arg3Marshaler">The generated callback which marshals the argument of the Action.</param>
-        public unsafe void ToJS<T1, T2, T3>(Action<T1, T2, T3> value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToManagedCallback<T3> arg3Marshaler)
+        public unsafe void ToJS<T1, T2, T3>(Action<T1, T2, T3>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToManagedCallback<T3> arg3Marshaler)
         {
+            if (value == null)
+            {
+                slot.Kind = MarshalerKind.None;
+                return;
+            }
             Action<T1, T2, T3> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
@@ -607,8 +627,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <typeparam name="TResult">Type of marshaled result of the Func.</typeparam>
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
-        public unsafe void ToJS<TResult>(Func<TResult> value, ArgumentToJSCallback<TResult> resMarshaler)
+        public unsafe void ToJS<TResult>(Func<TResult>? value, ArgumentToJSCallback<TResult> resMarshaler)
         {
+            if (value == null)
+            {
+                slot.Kind = MarshalerKind.None;
+                return;
+            }
             Func<TResult> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
@@ -631,8 +656,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Func.</param>
-        public unsafe void ToJS<T, TResult>(Func<T, TResult> value, ArgumentToManagedCallback<T> arg1Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
+        public unsafe void ToJS<T, TResult>(Func<T, TResult>? value, ArgumentToManagedCallback<T> arg1Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
         {
+            if (value == null)
+            {
+                slot.Kind = MarshalerKind.None;
+                return;
+            }
             Func<T, TResult> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
@@ -659,8 +689,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Func.</param>
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Func.</param>
-        public unsafe void ToJS<T1, T2, TResult>(Func<T1, T2, TResult> value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
+        public unsafe void ToJS<T1, T2, TResult>(Func<T1, T2, TResult>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
         {
+            if (value == null)
+            {
+                slot.Kind = MarshalerKind.None;
+                return;
+            }
             Func<T1, T2, TResult> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
@@ -691,8 +726,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Func.</param>
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Func.</param>
         /// <param name="arg3Marshaler">The generated callback which marshals the argument of the Func.</param>
-        public unsafe void ToJS<T1, T2, T3, TResult>(Func<T1, T2, T3, TResult> value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToManagedCallback<T3> arg3Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
+        public unsafe void ToJS<T1, T2, T3, TResult>(Func<T1, T2, T3, TResult>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToManagedCallback<T3> arg3Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
         {
+            if (value == null)
+            {
+                slot.Kind = MarshalerKind.None;
+                return;
+            }
             Func<T1, T2, T3, TResult> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
