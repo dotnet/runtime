@@ -307,6 +307,8 @@ enum class MethodReturnKind
 };
 
 bool IsTypeDefOrRefImplementedInSystemModule(Module* pModule, mdToken tk);
+// Name check only; callers must also verify that the type is defined in the system module.
+bool IsTaskTypeName(LPCSTR name, LPCSTR nameSpace, bool isValueTask, bool isGeneric);
 MethodReturnKind ClassifyMethodReturnKind(SigPointer sig, Module* pModule, ULONG* offsetOfAsyncDetails, ULONG* elementTypeLength, bool *isValueTask);
 
 inline bool IsTaskReturning(MethodReturnKind input)

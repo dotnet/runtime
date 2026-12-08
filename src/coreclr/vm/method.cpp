@@ -2662,6 +2662,12 @@ bool IsTypeDefOrRefImplementedInSystemModule(Module* pModule, mdToken tk)
     return false;
 }
 
+bool IsTaskTypeName(LPCSTR name, LPCSTR nameSpace, bool isValueTask, bool isGeneric)
+{
+    LPCSTR expectedName = isValueTask ? (isGeneric ? "ValueTask`1" : "ValueTask") : (isGeneric ? "Task`1" : "Task");
+    return (strcmp(name, expectedName) == 0) && (strcmp(nameSpace, "System.Threading.Tasks") == 0);
+}
+
 MethodReturnKind ClassifyMethodReturnKind(SigPointer sig, Module* pModule, ULONG* offsetOfAsyncDetails, ULONG* elementTypeLength, bool *isValueTask)
 {
     PCCOR_SIGNATURE initialSig = sig.GetPtr();
@@ -2702,7 +2708,7 @@ MethodReturnKind ClassifyMethodReturnKind(SigPointer sig, Module* pModule, ULONG
         {
             // This might be System.Threading.Tasks.Task`1
             GetNameOfTypeDefOrRef(pModule, tk, &name, &_namespace);
-            if ((strcmp(name, *isValueTask ? "ValueTask`1" : "Task`1") == 0) && strcmp(_namespace, "System.Threading.Tasks") == 0)
+            if (IsTaskTypeName(name, _namespace, *isValueTask, /* isGeneric */ true))
             {
                 if (IsTypeDefOrRefImplementedInSystemModule(pModule, tk))
                 {
@@ -2720,7 +2726,7 @@ MethodReturnKind ClassifyMethodReturnKind(SigPointer sig, Module* pModule, ULONG
         *isValueTask = (elemType == ELEMENT_TYPE_VALUETYPE);
         // This might be System.Threading.Tasks.Task or ValueTask
         GetNameOfTypeDefOrRef(pModule, tk, &name, &_namespace);
-        if ((strcmp(name, *isValueTask ? "ValueTask" : "Task") == 0) && strcmp(_namespace, "System.Threading.Tasks") == 0)
+        if (IsTaskTypeName(name, _namespace, *isValueTask, /* isGeneric */ false))
         {
             if (IsTypeDefOrRefImplementedInSystemModule(pModule, tk))
                 return MethodReturnKind::NonGenericTaskReturningMethod;

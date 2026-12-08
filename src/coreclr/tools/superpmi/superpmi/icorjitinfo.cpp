@@ -1520,13 +1520,18 @@ uint32_t MyICJI::getFieldThreadLocalStoreID(CORINFO_FIELD_HANDLE field, void** p
     return jitInstance->mc->repGetFieldThreadLocalStoreID(field, ppIndirection);
 }
 
-CORINFO_METHOD_HANDLE MyICJI::GetDelegateCtor(CORINFO_METHOD_HANDLE methHnd,
-                                              CORINFO_CLASS_HANDLE  clsHnd,
-                                              CORINFO_METHOD_HANDLE targetMethodHnd,
-                                              DelegateCtorArgs*     pCtorData)
+CORINFO_METHOD_HANDLE MyICJI::GetDelegateCtor(CORINFO_METHOD_HANDLE   methHnd,
+                                              CORINFO_CLASS_HANDLE    clsHnd,
+                                              CORINFO_RESOLVED_TOKEN* pCtorToken,
+                                              CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+                                              CORINFO_RESOLVED_TOKEN* pConstrainedToken,
+                                              CORINFO_METHOD_HANDLE   targetMethodHnd,
+                                              DelegateCtorArgs*       pCtorData,
+                                              CORINFO_LOOKUP*         pTargetLookup)
 {
     jitInstance->mc->cr->AddCall("GetDelegateCtor");
-    return jitInstance->mc->repGetDelegateCtor(methHnd, clsHnd, targetMethodHnd, pCtorData);
+    return jitInstance->mc->repGetDelegateCtor(methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken,
+                                               targetMethodHnd, pCtorData, pTargetLookup);
 }
 
 void MyICJI::MethodCompileComplete(CORINFO_METHOD_HANDLE methHnd)

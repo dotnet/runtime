@@ -1169,7 +1169,7 @@ DEVIRT:
                 }
             }
         }
-        else if (call->AsCall()->IsDelegateInvoke())
+        else if (call->AsCall()->IsDelegateInvoke() && !call->AsCall()->IsAsync())
         {
             considerGuardedDevirtualization(call->AsCall(), rawILOffset, false, call->AsCall()->gtCallMethHnd,
                                             NO_CLASS_HANDLE, nullptr);
@@ -1203,7 +1203,7 @@ DEVIRT:
             {
                 // New inliner morph it in impImportCall.
                 // This will allow us to inline the call to the delegate constructor.
-                call = fgOptimizeDelegateConstructor(call->AsCall(), &exactContextHnd, ldftnInfo);
+                call = fgOptimizeDelegateConstructor(call->AsCall(), pResolvedToken, &exactContextHnd, ldftnInfo);
                 if (compDonotInline())
                 {
                     return TYP_UNDEF;

@@ -877,6 +877,7 @@ namespace System.Runtime.CompilerServices
 #endif // FEATURE_OBJCMARSHAL
         private const uint enum_flag_HasFinalizer = 0x00100000;
         private const uint enum_flag_Collectible = 0x00200000;
+        private const uint enum_flag_HasAsyncDelegateFields = 0x00400000;
         private const uint enum_flag_Category_Mask = 0x000F0000;
         private const uint enum_flag_Category_ValueType = 0x00040000;
         private const uint enum_flag_Category_Nullable = 0x00050000;
@@ -942,6 +943,8 @@ namespace System.Runtime.CompilerServices
         public bool HasFinalizer => (Flags & enum_flag_HasFinalizer) != 0;
 
         public bool IsCollectible => (Flags & enum_flag_Collectible) != 0;
+
+        public bool HasAsyncDelegateFields => (Flags & enum_flag_HasAsyncDelegateFields) != 0;
 
         internal static bool AreSameType(MethodTable* mt1, MethodTable* mt2) => mt1 == mt2;
 

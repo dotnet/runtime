@@ -22,6 +22,7 @@
 #include "typekey.h"
 #include "dumpcommon.h"
 #include "array.h"
+#include "comdelegate.h"
 
 /* static */
 TypeHandle ClassLoader::CanonicalizeGenericArg(TypeHandle thGenericArg)
@@ -460,6 +461,24 @@ ClassLoader::CreateTypeHandleForNonCanonicalGenericInstantiation(
     // performance degradation to justify the extra complexity.
 
     pMT->SetCl(pOldMT->GetCl());
+
+    // pOldMT's flags (including HasAsyncDelegateFields) were copied above; grow only if the exact
+    // instantiation needs the async slots and the canonical layout does not already have them.
+    if (pMT->IsDelegate() && !pOldMT->HasAsyncDelegateFields() && COMDelegate::HasAsyncFields(pMT))
+    {
+        DWORD extraSize = 2 * TARGET_POINTER_SIZE;
+        pMT->SetBaseSize(pMT->GetBaseSize() + extraSize);
+        pMT->SetHasAsyncDelegateFields();
+        if (pMT->ContainsGCPointers())
+        {
+            CGCDesc* pGCDesc = CGCDesc::GetCGCDescFromMT(pMT);
+            CGCDescSeries* pSeries = pGCDesc->GetHighestSeries();
+            for (SIZE_T i = 0; i < pGCDesc->GetNumSeries(); i++, pSeries--)
+            {
+                pSeries->SetSeriesSize(pSeries->GetSeriesSize() - extraSize);
+            }
+        }
+    }
 
     // Check we've set up the flags correctly on the new method table
     _ASSERTE(!fContainsGenericVariables == !pMT->ContainsGenericVariables());

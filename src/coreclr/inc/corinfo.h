@@ -767,7 +767,14 @@ enum CorInfoFlag
     // These are internal flags that can only be on methods
     CORINFO_FLG_FORCEINLINE           = 0x00010000, // The method should be inlined if possible.
     CORINFO_FLG_SHAREDINST            = 0x00020000, // the code for this method is shared between different generic instantiations (also set on classes/types)
-    CORINFO_FLG_DELEGATE_INVOKE       = 0x00040000, // "Delegate
+    // The JIT may lower this non-static, final delegate invoke directly through delegate fields.
+    // This flag must be accompanied by CORINFO_FLG_FINAL. For async invokes, every valid receiver
+    // must have a compatible async entrypoint field; a stub that must check the receiver type is
+    // not marked with this flag. The async entrypoint is the first of two trailing non-GC pointer
+    // fields, at roundUp(getHeapClassSize(delegateClass), TARGET_POINTER_SIZE) - 2 * TARGET_POINTER_SIZE;
+    // the second field is the auxiliary entrypoint read by async shuffle stubs. The delegate is
+    // passed as the async entrypoint's receiver.
+    CORINFO_FLG_DELEGATE_INVOKE       = 0x00040000,
     CORINFO_FLG_PINVOKE               = 0x00080000, // Is a P/Invoke call
 //  CORINFO_FLG_UNUSED                = 0x00100000,
     CORINFO_FLG_NOGCCHECK             = 0x00200000, // This method is FCALL that has no GC check.  Don't put alone in loops
@@ -1496,7 +1503,9 @@ enum CorInfoTokenKind
     // token comes from devirtualizing a method
     CORINFO_TOKENKIND_DevirtualizedMethod = 0x800 | CORINFO_TOKENKIND_Method,
 
-    // token comes from runtime async awaiting pattern
+    // Token comes from the runtime async awaiting pattern. The EE may resolve a delegate Invoke
+    // token to a synthesized async Invoke method; the returned method uses the async calling
+    // convention and may be lowered directly through the delegate's async entrypoint fields.
     CORINFO_TOKENKIND_Await = 0x2000 | CORINFO_TOKENKIND_Method,
 };
 
@@ -2110,7 +2119,10 @@ struct CORINFO_FPSTRUCT_LOWERING
 #define OFFSETOF__CORINFO_Continuation__data              (SIZEOF__CORINFO_Object + TARGET_POINTER_SIZE /* Next */ + TARGET_POINTER_SIZE /* Resume */ + 8 /* Flags + State */)
 
 
-/* data to optimize delegate construction */
+/* Data to optimize delegate construction. pArg3-pArg5 are optional additional constructor
+   arguments, appended in order when GetDelegateCtor returns a constructor different from methHnd.
+   Async delegate constructors use these for entrypoint pointers and, for open delegates, the
+   shuffle thunk. */
 struct DelegateCtorArgs
 {
     void * pMethod;
@@ -3507,11 +3519,40 @@ public:
             void                  **ppIndirection = NULL
             ) CORINFO_PURE;
 
+    // Returns a constructor to use instead of methHnd, the constructor of delegate class clsHnd, to
+    // bind a delegate to targetMethodHnd, or methHnd if there is none. If it returns a different
+    // constructor, it populates pCtorData->pArg3-pArg5 with the additional arguments of that
+    // constructor, which follow the target object and target method pointer arguments. If it returns
+    // methHnd, a delegate whose type has async fields gets them initialized at run time.
+    //
+    // clsHnd is the delegate class from the resolved constructor token; in shared generic code it may
+    // be canonical. pCtorToken is that resolved constructor token; the EE may inspect its TypeSpec to
+    // learn the shape of type arguments that canonicalized to __Canon. The EE only returns an
+    // alternate constructor when the delegate's layout is known precisely enough.
+    //
+    // pTargetMethodToken, if non-null, is the resolved ldftn/ldvirtftn token for the target, with
+    // hMethod being the method named by the token (which may differ from targetMethodHnd, for example
+    // when a constrained static virtual method was resolved at compile time). Its tokenType is
+    // CORINFO_TOKENKIND_Ldvirtftn if the target method pointer is computed by a virtual lookup.
+    // pConstrainedToken, if non-null, is the resolved constraint type token of a constrained ldftn.
+    //
+    // The EE always initializes *pTargetLookup. If it sets pTargetLookup->lookupKind.needsRuntimeLookup,
+    // the returned constructor takes one more argument, after any pArg3-pArg5 arguments: the result of
+    // that runtime lookup, which is the address of a cell with which the constructor binds the delegate
+    // to its exact delegate type and target. Unless pTargetMethodToken is a Ldvirtftn token, the first
+    // pointer-sized field of the cell holds the target method pointer that ldftn of pTargetMethodToken
+    // (with pConstrainedToken) produces in the same generic context, so the JIT may load the target
+    // method pointer argument from the cell instead of computing it. The EE only requests the lookup in
+    // shared generic code, and only when given pTargetMethodToken.
     CORINFO_VIRTUAL CORINFO_METHOD_HANDLE GetDelegateCtor(
-            CORINFO_METHOD_HANDLE  methHnd,
-            CORINFO_CLASS_HANDLE   clsHnd,
-            CORINFO_METHOD_HANDLE  targetMethodHnd,
-            DelegateCtorArgs *     pCtorData
+            CORINFO_METHOD_HANDLE   methHnd,
+            CORINFO_CLASS_HANDLE    clsHnd,
+            CORINFO_RESOLVED_TOKEN* pCtorToken,
+            CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+            CORINFO_RESOLVED_TOKEN* pConstrainedToken,
+            CORINFO_METHOD_HANDLE   targetMethodHnd,
+            DelegateCtorArgs *      pCtorData,
+            CORINFO_LOOKUP*         pTargetLookup
             ) CORINFO_PURE;
 
     CORINFO_VIRTUAL void MethodCompileComplete(

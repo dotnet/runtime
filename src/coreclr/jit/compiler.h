@@ -6054,7 +6054,8 @@ private:
     bool impIsImplicitTailCallCandidate(
         OPCODE curOpcode, const BYTE* codeAddrOfNextOpcode, const BYTE* codeEnd, int prefixFlags, bool isRecursive);
 
-    methodPointerInfo* impAllocateMethodPointerInfo(const CORINFO_RESOLVED_TOKEN& token, mdToken tokenConstrained);
+    methodPointerInfo* impAllocateMethodPointerInfo(const CORINFO_RESOLVED_TOKEN& token,
+                                                    const CORINFO_RESOLVED_TOKEN* constrainedToken);
 
     /*
     XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
@@ -7450,6 +7451,7 @@ private:
     void fgNoteNonInlineCandidate(Statement* stmt, GenTreeCall* call);
 #endif
     GenTree* fgOptimizeDelegateConstructor(GenTreeCall*            call,
+                                           CORINFO_RESOLVED_TOKEN* ctorToken,
                                            CORINFO_CONTEXT_HANDLE* ExactContextHnd,
                                            methodPointerInfo*      ldftnToken);
     GenTree* fgMorphLeaf(GenTree* tree);
