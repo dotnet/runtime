@@ -95,6 +95,14 @@ void Compiler::fgResetForSsa(bool deepClean)
                     {
                         tree->AsLclVarCommon()->SetSsaNum(SsaConfig::RESERVED_SSA_NUM);
                     }
+                    else if (tree->OperIs(GT_STORE_LCL_VARS))
+                    {
+                        GenTreeStoreLclVars* store = tree->AsStoreLclVars();
+                        for (unsigned i = 0; i < store->gtCount; i++)
+                        {
+                            store->GetDestination(i).SsaNum = SsaConfig::RESERVED_SSA_NUM;
+                        }
+                    }
 
                     tree->ClearVN();
                 }
