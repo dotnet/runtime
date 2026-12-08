@@ -1430,6 +1430,69 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("Test", task.Result.Message);
         }
 
+        // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error
+        [Theory]
+        [InlineData("Task", true)]
+        [InlineData("TaskOfInt", true)]
+        [InlineData("TaskAsObject", true)]
+        [InlineData("Task", false)]
+        [InlineData("TaskOfInt", false)]
+        [InlineData("TaskAsObject", false)]
+        public async Task JsImportTaskFaultedWithJSExceptionRejectsWithOriginalError(string shape, bool completed)
+        {
+            JSException jsException = JavaScriptTestHelper.CatchRemembered();
+            TaskCompletionSource<int>? tcs = null;
+            Task<int> task;
+            if (completed)
+            {
+                task = Task.FromException<int>(jsException);
+            }
+            else
+            {
+                tcs = new TaskCompletionSource<int>();
+                task = tcs.Task;
+            }
+
+            Task<string> described = shape switch
+            {
+                "Task" => JavaScriptTestHelper.describeRejection(task),
+                "TaskOfInt" => JavaScriptTestHelper.describeRejection_TaskOfInt(task),
+                "TaskAsObject" => JavaScriptTestHelper.describeRejection_Object(task),
+                _ => throw new ArgumentException(shape, nameof(shape))
+            };
+
+            // the control, this Task faults after JS got it
+            tcs?.SetException(jsException);
+
+            Assert.Equal("same", await described);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportTaskFaultedWithJSExceptionRoundTripsToJSException(bool completed)
+        {
+            JSException jsException = JavaScriptTestHelper.CatchRemembered();
+            TaskCompletionSource<object>? tcs = null;
+            Task<object> task;
+            if (completed)
+            {
+                task = Task.FromException<object>(jsException);
+            }
+            else
+            {
+                tcs = new TaskCompletionSource<object>();
+                task = tcs.Task;
+            }
+
+            // JS awaits the Task and throws what it was rejected with
+            Task<object> rethrown = JavaScriptTestHelper.await1(task);
+            tcs?.SetException(jsException);
+
+            JSException actual = await Assert.ThrowsAsync<JSException>(async () => await rethrown);
+            Assert.Equal(jsException.Message, actual.Message);
+        }
+
 
         [Fact]
         public async Task JsImportTaskAwait()
