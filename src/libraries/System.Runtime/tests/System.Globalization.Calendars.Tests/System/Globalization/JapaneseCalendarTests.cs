@@ -22,14 +22,14 @@ namespace System.Globalization.Tests
         public override bool SkipErasTest => true;
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetLatestJapaneseEra")]
-        private static extern int GetLatestJapaneseEra([UnsafeAccessorType(GlobalizationInteropTypeName)] object? _);
+        private static safe extern int GetLatestJapaneseEra([UnsafeAccessorType(GlobalizationInteropTypeName)] object? _);
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetJapaneseEraStartDate")]
-        private static extern bool GetJapaneseEraStartDate(JapaneseCalendar? _, int era, out DateTime dateTime);
+        private static safe extern bool GetJapaneseEraStartDate(JapaneseCalendar? _, int era, out DateTime dateTime);
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "IcuGetJapaneseEras")]
         [return: UnsafeAccessorType(EraInfoArrayTypeName)]
-        private static extern object? IcuGetJapaneseEras(JapaneseCalendar? _);
+        private static safe extern object? IcuGetJapaneseEras(JapaneseCalendar? _);
 
         [Fact]
         public void Eras_Get_ReturnsAtLeastFour()
