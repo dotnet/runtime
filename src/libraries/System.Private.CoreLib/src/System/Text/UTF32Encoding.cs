@@ -1076,11 +1076,10 @@ namespace System.Text
                 byteCount *= EncoderFallback.MaxCharCount;
 
             // 4 bytes per char
-            byteCount *= 4;
-
-            if (byteCount > 0x7fffffff)
+            if (byteCount > int.MaxValue / 4)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
+            byteCount *= 4;
             return (int)byteCount;
         }
 
