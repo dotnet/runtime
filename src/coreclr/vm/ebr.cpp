@@ -248,39 +248,19 @@ EbrCollector::ThreadDetach()
 
     CrstHolder lock(&m_threadListLock);
 
-    // New nodes are published by CAS-pushing at the head without taking
-    // m_threadListLock. Remove the head conditionally so a concurrent push
-    // cannot be overwritten. If the head changed, restart and unlink pData
-    // as an interior node; concurrent inserts do not modify interior links.
-    EbrThreadData** pp = &m_pThreadListHead;
-    while (true)
+    // Registration CAS-pushes at the head without taking m_threadListLock, so
+    // the head must be removed with a CAS. If that fails, a concurrent push
+    // made pData an interior node, and interior links are only modified under
+    // m_threadListLock.
+    EbrThreadData* pNext = pData->m_pNext;
+    if (InterlockedCompareExchangeT(&m_pThreadListHead, pNext, pData) != pData)
     {
-        EbrThreadData* pCurrent = (pp == &m_pThreadListHead)
-            ? VolatileLoad(&m_pThreadListHead)
-            : *pp;
-        if (pCurrent == nullptr)
-            break;
+        EbrThreadData* pPrev = VolatileLoad(&m_pThreadListHead);
+        while (pPrev != nullptr && pPrev->m_pNext != pData)
+            pPrev = pPrev->m_pNext;
 
-        if (pCurrent == pData)
-        {
-            EbrThreadData* pNext = pCurrent->m_pNext;
-            if (pp == &m_pThreadListHead)
-            {
-                if (InterlockedCompareExchangeT(&m_pThreadListHead, pNext, pCurrent) != pCurrent)
-                {
-                    pp = &m_pThreadListHead;
-                    continue;
-                }
-            }
-            else
-            {
-                *pp = pNext;
-            }
-
-            break;
-        }
-
-        pp = &pCurrent->m_pNext;
+        _ASSERTE(pPrev != nullptr && "Detaching thread is not on the EBR thread list.");
+        pPrev->m_pNext = pNext;
     }
 
     // Reset and then poison the thread's EBR data.
