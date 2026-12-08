@@ -493,6 +493,11 @@ function _marshalSpanToCs(arg: JSMarshalerArgument, value: Span, elementType?: M
 function _marshalArraySegmentToCs(arg: JSMarshalerArgument, value: ArraySegment, elementType?: MarshalerType): void {
     dotnetAssert.check(!!elementType, "Expected valid elementType parameter");
     const gcHandle = assertNotDisposed(value);
+    if (gcHandle === undefined) {
+        checkViewType(elementType, value._viewType);
+        setArgType(arg, MarshalerType.None);
+        return;
+    }
     dotnetAssert.check(gcHandle, "Only roundtrip of ArraySegment instance created by C#");
     checkViewType(elementType, value._viewType);
     setArgType(arg, MarshalerType.ArraySegment);

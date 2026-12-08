@@ -235,11 +235,6 @@ export function getSignatureModuleName(signature: JSFunctionSignature): string |
     return dotnetBrowserUtilsExports.utf16ToString(<any>signature + moduleNameOffset, <any>signature + moduleNameOffset + moduleNameLength);
 }
 
-export function getSigType(sig: JSMarshalerType): MarshalerType {
-    dotnetAssert.check(sig, "Null signatures");
-    return <any>dotnetApi.getHeapU8(<any>sig);
-}
-
 export function getArgType(arg: JSMarshalerArgument): MarshalerType {
     dotnetAssert.check(arg, "Null arg");
     const type = dotnetApi.getHeapU8(<any>arg + JSMarshalerArgumentOffsets.Type);
@@ -421,12 +416,6 @@ export function getArgLength(arg: JSMarshalerArgument): number {
 export function setArgLength(arg: JSMarshalerArgument, size: number): void {
     dotnetAssert.check(arg, "Null arg");
     dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.Length, size);
-}
-
-export function getSignatureMarshaler(signature: JSFunctionSignature, index: number): JSHandle {
-    dotnetAssert.check(signature, "Null signatures");
-    const sig = getSig(signature, index);
-    return <any>dotnetApi.getHeapU32(<any>sig + JSBindingHeaderOffsets.ImportHandle);
 }
 
 export function arrayElementSize(elementType: MarshalerType): number {
