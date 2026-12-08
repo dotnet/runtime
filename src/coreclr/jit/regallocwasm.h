@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma once
+#include "jitstd.h"
 
 class VirtualRegStack
 {
@@ -93,6 +94,58 @@ struct Interval
     }
 };
 
+struct InterferenceGraph
+{
+    InterferenceGraph(Compiler* comp, unsigned trackedCount)
+        : m_comp(comp)
+        , m_trackedCount(trackedCount)
+    {
+        unsigned slotCount = trackedCount * (trackedCount + 1) / 2;
+        m_traits           = new (comp->getAllocator(CMK_LSRA_Interval)) BitVecTraits(slotCount, comp);
+        m_interference     = BitVecOps::MakeEmpty(m_traits);
+    }
+
+private:
+    Compiler*     m_comp;
+    unsigned      m_trackedCount;
+    BitVec        m_interference;
+    BitVecTraits* m_traits;
+
+    int slotIndex(unsigned trackedI, unsigned trackedJ)
+    {
+        if (trackedI > trackedJ)
+        {
+            std::swap(trackedI, trackedJ);
+        }
+        return trackedJ * (trackedJ - 1) / 2 + trackedI;
+    }
+
+public:
+    void SetInterferes(unsigned trackedI, unsigned trackedJ)
+    {
+        if (trackedI == trackedJ)
+        {
+            return;
+        }
+
+        unsigned slot = slotIndex(trackedI, trackedJ);
+        assert(slot < BitVecTraits::GetSize(m_traits));
+        BitVecOps::AddElemD(m_traits, m_interference, slot);
+    }
+
+    bool Interferes(unsigned trackedI, unsigned trackedJ)
+    {
+        if (trackedI == trackedJ)
+        {
+            return true;
+        }
+
+        unsigned slot = slotIndex(trackedI, trackedJ);
+        assert(slot < BitVecTraits::GetSize(m_traits));
+        return BitVecOps::IsMember(m_traits, m_interference, slot);
+    }
+};
+
 class WasmRegAlloc : public RegAllocInterface
 {
     Compiler*         m_compiler;
@@ -114,6 +167,8 @@ class WasmRegAlloc : public RegAllocInterface
             , m_virtualRegRefs(nullptr)
             , m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
             , m_intervals(comp->lvaTrackedCount, nullptr, comp->getAllocator(CMK_LSRA))
+            , m_interferenceGraph(new(comp->getAllocator(CMK_LSRA_Interval))
+                                      InterferenceGraph(comp, comp->lvaTrackedCount))
         {
         }
 
@@ -138,6 +193,7 @@ class WasmRegAlloc : public RegAllocInterface
 
         // Map from local tracked index to live interval for this local, in this funclet
         jitstd::vector<Interval*> m_intervals;
+        InterferenceGraph*        m_interferenceGraph;
     };
 
     jitstd::vector<PerFuncletData*> m_perFuncletData;
@@ -154,7 +210,7 @@ public:
 #endif // TRACK_LSRA_STATS
 
     bool isRegCandidate(LclVarDsc* varDsc);
-    bool isIntervalCandidate(LclVarDsc* varDsc, PerFuncletData* funcletData);
+    bool isReuseCandidate(LclVarDsc* varDsc, PerFuncletData* funcletData);
     bool isContainableMemoryOp(GenTree* node);
     void checkForDNER(unsigned lclNum, LclVarDsc* varDsc);
 
@@ -212,6 +268,9 @@ private:
     void         BuildIntervals();
     unsigned int ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spVirtReg, regNumber fpVirtReg);
     void         BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
+    VARSET_TP    GetCandidateSet(Compiler* comp, PerFuncletData* funcletData);
+    void         BuildInterference();
+    void         BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
     void         DumpIntervals();
 
     void ResolveReferences();
