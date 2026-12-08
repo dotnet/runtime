@@ -3,27 +3,26 @@
 
 #nullable enable
 
-using System;
+using System.Collections.Generic;
 
 namespace Microsoft.NET.Build.Tasks;
 
 internal sealed class InvocationDescription
 {
+    private readonly SourceRootPathMap? _pathMap;
+
     internal InvocationInputs Inputs { get; }
-    internal string[] Context { get; }
     internal InvocationOutputs Outputs { get; }
+    internal IReadOnlyList<string?> Context { get; }
 
-    /// <summary>
-    /// The directory the tool runs in, which resolves any relative paths in <see cref="Context"/>.
-    /// </summary>
-    internal string WorkingDirectory { get; }
-
-    internal InvocationDescription(InvocationInputs inputs, string[] context, InvocationOutputs outputs,
-        string? workingDirectory = null)
+    internal InvocationDescription(InvocationInputs inputs, IReadOnlyList<string?> context, InvocationOutputs outputs,
+        SourceRootPathMap? pathMap = null)
     {
-        Inputs = inputs;
+        _pathMap = pathMap;
         Context = context;
+        Inputs = inputs;
         Outputs = outputs;
-        WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory;
     }
+
+    internal string MapPath(string path) => _pathMap is null ? path : _pathMap.Map(path);
 }
