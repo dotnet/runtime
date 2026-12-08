@@ -2,10 +2,10 @@
   <assembly fullname="System.Private.CoreLib">
     <!-- Preserve configuration-independent metadata for the prebuilt WebAssembly entrypoint tables. -->
     <type fullname="System.Runtime.DependentHandle">
-      <method name="InternalGetTargetWithDebugValidation" />
+      <method name="GetTargetWithDebugValidation" />
     </type>
     <type fullname="System.Runtime.InteropServices.GCHandle">
-      <method name="InternalGetWithDebugValidation" />
+      <method name="GetTargetWithDebugValidation" />
     </type>
     <type fullname="System.Runtime.InteropServices.Marshal">
       <!-- Used for testing suppress GC transition -->

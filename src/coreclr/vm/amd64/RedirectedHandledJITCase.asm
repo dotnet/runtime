@@ -98,7 +98,7 @@ endif
 
 
 ; scratch area
-OFFSET_OF_FRAME = SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES
+OFFSET_OF_FRAME = SIZEOF_ARGUMENT_SHADOW_SPACE
 
 ; force evaluation to avoid "expression is too complex errors"
 SIZEOF__FaultingExceptionFrame = SIZEOF__FaultingExceptionFrame
@@ -173,7 +173,7 @@ LEAF_END STUB&_FixRsp, _TEXT
         endm
 
 
-REDIRECT_FOR_THROW_CONTROL_FRAME_SIZE = SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES + 8
+REDIRECT_FOR_THROW_CONTROL_FRAME_SIZE = SIZEOF_ARGUMENT_SHADOW_SPACE + 8
 
 NESTED_ENTRY RedirectForThrowControl2, _TEXT
 

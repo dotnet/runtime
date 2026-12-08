@@ -86,6 +86,57 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             javaScriptTestHelper.Dispose();
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void JSObjectReacquiredBeforeFinalization(bool disposeExplicitly)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            int handlesBefore = JavaScriptTestHelper.GetProxyCounts()[0];
+
+            WeakReference<JSObject> reference = GetUnrootedProxy();
+            for (int i = 0; i < 3; i++)
+            {
+                GC.Collect();
+                ReacquireProxy(reference, disposeExplicitly && i == 2);
+            }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.False(reference.TryGetTarget(out _));
+            Assert.True(JavaScriptTestHelper.GetProxyCounts()[0] <= handlesBefore);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference<JSObject> GetUnrootedProxy()
+            {
+                return new WeakReference<JSObject>(JSHost.GlobalThis, trackResurrection: true);
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static void ReacquireProxy(WeakReference<JSObject> reference, bool dispose)
+            {
+                JSObject proxy = JSHost.GlobalThis;
+                Assert.True(reference.TryGetTarget(out JSObject original));
+                Assert.Same(original, proxy);
+
+                GC.WaitForPendingFinalizers();
+
+                Assert.False(proxy.IsDisposed);
+                Assert.True(proxy.HasProperty("Array"));
+                if (dispose)
+                {
+                    proxy.Dispose();
+                    Assert.True(proxy.IsDisposed);
+                    Assert.Throws<ObjectDisposedException>(() => proxy.HasProperty("Array"));
+                    proxy.Dispose();
+                }
+                GC.KeepAlive(proxy);
+            }
+        }
+
         [Fact]
         public unsafe void DotnetInstance()
         {
@@ -645,6 +696,76 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             actual = JavaScriptTestHelper.echo1_ArraySegmentOfSingle(expected, true);
             Assert.Equal(expected[0], expected[1]);
             Assert.Equal(actual[0], actual[1]);
+        }
+
+        #endregion
+
+        #region Default ArraySegment
+
+        const string LiveEmptyViewDescription = "false:0:0:true:true";
+
+        [Theory]
+        [InlineData("Byte")]
+        [InlineData("Int32")]
+        [InlineData("Double")]
+        [InlineData("Single")]
+        public void JsImportDefaultArraySegmentIsLiveEmptyView(string elementType)
+        {
+            string actual = elementType switch
+            {
+                "Byte" => JavaScriptTestHelper.describeSegment_ArraySegmentOfByte(default),
+                "Int32" => JavaScriptTestHelper.describeSegment_ArraySegmentOfInt32(default),
+                "Double" => JavaScriptTestHelper.describeSegment_ArraySegmentOfDouble(default),
+                "Single" => JavaScriptTestHelper.describeSegment_ArraySegmentOfSingle(default),
+                _ => throw new ArgumentException(elementType),
+            };
+            Assert.Equal(LiveEmptyViewDescription, actual);
+        }
+
+        [Theory]
+        [InlineData("Byte")]
+        [InlineData("Int32")]
+        [InlineData("Double")]
+        [InlineData("Single")]
+        public void JsImportDefaultArraySegmentRoundTripsAsDefault(string elementType)
+        {
+            static (Array? Array, int Count) Unpack<T>(ArraySegment<T> segment) => (segment.Array, segment.Count);
+
+            (Array? array, int count) = elementType switch
+            {
+                "Byte" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfByte(default, false)),
+                "Int32" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfInt32(default, false)),
+                "Double" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfDouble(default, false)),
+                "Single" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfSingle(default, false)),
+                _ => throw new ArgumentException(elementType),
+            };
+            Assert.Null(array);
+            Assert.Equal(0, count);
+        }
+
+        [Fact]
+        public void JsImportDefaultArraySegmentIgnoresUnsetSlotFields()
+        {
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("describeSegment", "JavaScriptTestHelper",
+                [JSMarshalerType.String, JSMarshalerType.ArraySegment(JSMarshalerType.Byte)]);
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            MemoryMarshal.AsBytes(arguments).Fill(0xAB);
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(default(ArraySegment<byte>));
+            JSFunctionBinding.InvokeJS(binding, arguments);
+            arguments[1].ToManaged(out string? actual);
+            Assert.Equal(LiveEmptyViewDescription, actual);
+        }
+
+        [Fact]
+        public void JsImportEmptyArraySegmentOverArrayKeepsItsArray()
+        {
+            ArraySegment<byte> expected = new ArraySegment<byte>(new byte[] { 1, 2, 3 }, 1, 0);
+            ArraySegment<byte> actual = JavaScriptTestHelper.echo1_ArraySegmentOfByte(expected, false);
+            Assert.Same(expected.Array, actual.Array);
+            Assert.Equal(0, actual.Count);
+            Assert.Equal(LiveEmptyViewDescription, JavaScriptTestHelper.describeSegment_ArraySegmentOfByte(expected));
         }
 
         #endregion
@@ -1307,6 +1428,69 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             await Task.Delay(100);
             Assert.True(task.IsCompletedSuccessfully);
             Assert.Equal("Test", task.Result.Message);
+        }
+
+        // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error
+        [Theory]
+        [InlineData("Task", true)]
+        [InlineData("TaskOfInt", true)]
+        [InlineData("TaskAsObject", true)]
+        [InlineData("Task", false)]
+        [InlineData("TaskOfInt", false)]
+        [InlineData("TaskAsObject", false)]
+        public async Task JsImportTaskFaultedWithJSExceptionRejectsWithOriginalError(string shape, bool completed)
+        {
+            JSException jsException = JavaScriptTestHelper.CatchRemembered();
+            TaskCompletionSource<int>? tcs = null;
+            Task<int> task;
+            if (completed)
+            {
+                task = Task.FromException<int>(jsException);
+            }
+            else
+            {
+                tcs = new TaskCompletionSource<int>();
+                task = tcs.Task;
+            }
+
+            Task<string> described = shape switch
+            {
+                "Task" => JavaScriptTestHelper.describeRejection(task),
+                "TaskOfInt" => JavaScriptTestHelper.describeRejection_TaskOfInt(task),
+                "TaskAsObject" => JavaScriptTestHelper.describeRejection_Object(task),
+                _ => throw new ArgumentException(shape, nameof(shape))
+            };
+
+            // the control, this Task faults after JS got it
+            tcs?.SetException(jsException);
+
+            Assert.Equal("same", await described);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportTaskFaultedWithJSExceptionRoundTripsToJSException(bool completed)
+        {
+            JSException jsException = JavaScriptTestHelper.CatchRemembered();
+            TaskCompletionSource<object>? tcs = null;
+            Task<object> task;
+            if (completed)
+            {
+                task = Task.FromException<object>(jsException);
+            }
+            else
+            {
+                tcs = new TaskCompletionSource<object>();
+                task = tcs.Task;
+            }
+
+            // JS awaits the Task and throws what it was rejected with
+            Task<object> rethrown = JavaScriptTestHelper.await1(task);
+            tcs?.SetException(jsException);
+
+            JSException actual = await Assert.ThrowsAsync<JSException>(async () => await rethrown);
+            Assert.Equal(jsException.Message, actual.Message);
         }
 
 
