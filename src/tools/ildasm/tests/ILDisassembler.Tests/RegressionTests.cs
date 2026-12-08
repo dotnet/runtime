@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -138,6 +139,45 @@ public class RegressionTests
             """);
         Assert.Contains("// Exception count 2", il);
         Assert.Contains("catch [System.Runtime]System.Object handler", il);
+    }
+
+    // Unmanaged exports without a name (NONAME): the name and name-ordinal arrays have NumberOfNames entries,
+    // fewer than NumberOfFunctions, and an unnamed export prints without "as".
+    [Fact]
+    public void UnnamedExportHasNoName()
+    {
+        byte[] image = RoundTripTests.Assemble(Prolog + """
+            .data VT = int32(0) int32(0)
+            .vtfixup [2] int32 fromunmanaged at VT
+            .class public C extends [System.Runtime]System.Object
+            {
+              .method public static void A() cil managed
+              {
+                .vtentry 1 : 1
+                .export [1] as A
+                ret
+              }
+              .method public static void B() cil managed
+              {
+                .vtentry 1 : 2
+                .export [2] as B
+                ret
+              }
+            }
+            """);
+
+        // Keep only the first name ("A", the names are sorted), which makes export 2 unnamed.
+        using (PEReader pe = new(new MemoryStream(image)))
+        {
+            Assert.True(pe.PEHeaders.TryGetDirectoryOffset(pe.PEHeaders.PEHeader!.ExportTableDirectory, out int exportDirectory));
+            const int NumberOfNamesOffset = 24;
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(exportDirectory + NumberOfNamesOffset), 1);
+        }
+
+        string[] lines = RoundTripTests.Disassemble(image).Split('\n').Select(l => l.Trim()).ToArray();
+        Assert.Contains(".export [1] as A", lines);
+        Assert.Contains(".export [2]", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith(".export [2] as", StringComparison.Ordinal));
     }
 
     [Fact]
