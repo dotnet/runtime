@@ -1,5 +1,7 @@
-1.1.1
-https://github.com/google/brotli/releases/tag/v1.1.1
+1.2.1
+db24a98aed38a16de78cc05ca15cdd8dc2a0d92d
+https://github.com/google/brotli/releases/tag/v1.2.1
 
-Deleted tests, python, docs folders
-Apply https://github.com/google/brotli/commit/85d88cbfc2b742e0742286ec277b73bdbf7be433.patch
+Omitted tests, documentation, and non-C language bindings.
+Skip man page installation in bundled mode in CMakeLists.txt.
+Removed trailing whitespace from setup.py.
