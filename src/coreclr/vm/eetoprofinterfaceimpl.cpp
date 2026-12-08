@@ -402,7 +402,6 @@ EEToProfInterfaceImpl::EEToProfInterfaceImpl() :
     m_pProfilersFuncIDMapper2(NULL),
     m_pProfilersFuncIDMapper2ClientData(NULL),
     m_pGCRefDataFreeList(NULL),
-    m_csGCRefDataFreeList(NULL),
     m_pEnter(NULL),
     m_pLeave(NULL),
     m_pTailcall(NULL),
@@ -485,18 +484,7 @@ HRESULT EEToProfInterfaceImpl::Init(
     // (see AllocateMovedReferencesData(), called by MovedReference(), called by the GC),
     // and we don't want to be switching modes in the middle of a GC!  Indeed, on server there
     // may not even be a mode in the first place.
-    CRITSEC_AllocationHolder csGCRefDataFreeList(ClrCreateCriticalSection(CrstProfilerGCRefDataFreeList, CRST_UNSAFE_ANYMODE));
-    if (csGCRefDataFreeList == NULL)
-    {
-        LOG((LF_CORPROF,
-            LL_ERROR,
-            "**PROF: Failed to create Crst during initialization.\n"));
-
-        // A specialized event log entry for this failure would be confusing and
-        // unhelpful.  So just log a generic internal failure event
-        ProfilingAPIUtility::LogProfError(IDS_E_PROF_INTERNAL_INIT, szClsid, E_FAIL);
-        return E_FAIL;
-    }
+    m_csGCRefDataFreeList.Initialize(CrstProfilerGCRefDataFreeList, CRST_UNSAFE_ANYMODE);
 
     // CEEInfo::GetProfilingHandle will be PREEMPTIVE mode when trying to update
     // m_pFunctionIDHashTable while ProfileEnter, ProfileLeave and ProfileTailcall
@@ -552,8 +540,6 @@ HRESULT EEToProfInterfaceImpl::Init(
     }
 
     m_pProfToEE = pProfToEE;
-
-    m_csGCRefDataFreeList = csGCRefDataFreeList.Detach();
 
     m_pFunctionIDHashTable = pFunctionIDHashTable.Detach();
 
@@ -958,12 +944,6 @@ EEToProfInterfaceImpl::~EEToProfInterfaceImpl()
         m_pSavedAllocDataBlock = NULL;
     }
 
-    if (m_csGCRefDataFreeList != NULL)
-    {
-        ClrDeleteCriticalSection(m_csGCRefDataFreeList);
-        m_csGCRefDataFreeList = NULL;
-    }
-
     if (m_pFunctionIDHashTable != NULL)
     {
         delete m_pFunctionIDHashTable;
@@ -1067,7 +1047,7 @@ UINT_PTR EEToProfInterfaceImpl::EEFunctionIDMapper(FunctionID funcId, BOOL * pbH
         // ClientID Hash table may throw OUTOFMEMORY exception, which is not expected by the caller.
         EX_TRY
         {
-            SimpleWriteLockHolder writeLockHolder = SimpleRWLock::TakeWriteLock(m_pFunctionIDHashTableRWLock);
+            SimpleWriteLockHolder writeLockHolder(*m_pFunctionIDHashTableRWLock);
             m_pFunctionIDHashTable->AddOrReplace(functionIDAndClientID);
         }
         EX_CATCH
@@ -1131,7 +1111,7 @@ EEToProfInterfaceImpl::GCReferencesData * EEToProfInterfaceImpl::AllocateMovedRe
 
     // SCOPE: Lock m_csGCRefDataFreeList for access to the free list
     {
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_csGCRefDataFreeList);
+        CRITSEC_Holder csh(m_csGCRefDataFreeList);
 
         // Anything on the free list for us to grab?
         if (m_pGCRefDataFreeList != NULL)
@@ -1190,7 +1170,7 @@ void EEToProfInterfaceImpl::FreeMovedReferencesData(GCReferencesData * pData)
 
     // SCOPE: Lock m_csGCRefDataFreeList for access to the free list
     {
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_csGCRefDataFreeList);
+        CRITSEC_Holder csh(m_csGCRefDataFreeList);
         pData->pNext = m_pGCRefDataFreeList;
         m_pGCRefDataFreeList = pData;
     }
@@ -1342,7 +1322,7 @@ HRESULT EEToProfInterfaceImpl::EndMovedReferences(void * pHeapId)
     // Now we're done with the data block, we can shove it onto the free list
     // SCOPE: Lock m_csGCRefDataFreeList for access to the free list
     {
-        CRITSEC_Holder csh = ClrTakeCriticalSection(m_csGCRefDataFreeList);
+        CRITSEC_Holder csh(m_csGCRefDataFreeList);
         pData->pNext = m_pGCRefDataFreeList;
         m_pGCRefDataFreeList = pData;
     }

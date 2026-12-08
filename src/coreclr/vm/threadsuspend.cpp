@@ -1084,7 +1084,8 @@ void Thread::SetAbortEndTime(ULONGLONG endTime, BOOL fRudeAbort)
     LIMITED_METHOD_CONTRACT;
 
     {
-        AbortRequestLockHolder lh = TakeAbortRequestLock();
+        AbortRequestLock abortRequestLock(this);
+        AbortRequestLockHolder lh(abortRequestLock);
         if (fRudeAbort)
         {
             if (endTime < m_RudeAbortEndTime)
@@ -1638,7 +1639,8 @@ void Thread::MarkThreadForAbort(EEPolicy::ThreadAbortTypes abortType)
     }
     CONTRACTL_END;
 
-    AbortRequestLockHolder lh = TakeAbortRequestLock();
+    AbortRequestLock abortRequestLock(this);
+    AbortRequestLockHolder lh(abortRequestLock);
 
 #ifdef _DEBUG
     if (abortType == EEPolicy::TA_Rude)
@@ -1725,7 +1727,8 @@ void Thread::UnmarkThreadForAbort(EEPolicy::ThreadAbortTypes abortType /* = EEPo
     }
     CONTRACTL_END;
 
-    AbortRequestLockHolder lh = TakeAbortRequestLock();
+    AbortRequestLock abortRequestLock(this);
+    AbortRequestLockHolder lh(abortRequestLock);
 
     if (m_AbortType > (DWORD)abortType)
     {
@@ -4516,8 +4519,9 @@ void Thread::HijackThread(ExecutionState *esb X86_ARG(ReturnKind returnKind) X86
     }
 
     // Don't hijack if a profiler stackwalk is in progress
-    HijackLockHolder hijackLockHolder;
-    if (!TryAcquireHijackLock(hijackLockHolder))
+    HijackLock hijackLock(this);
+    HijackLockHolder hijackLockHolder(hijackLock, std::try_to_lock);
+    if (!hijackLockHolder.owns_lock())
     {
         STRESS_LOG3(LF_SYNC, LL_INFO100, "Thread::HijackThread(%p to %p): Early out - hijack lock unavailable. State=%x.\n", this, pvHijackAddr, (ThreadState)m_State);
         return;

@@ -234,33 +234,12 @@ public:
     }
 #endif // DACCESS_COMPILE
 
-    struct HolderTraits final
-    {
-        using Type = PEFileListLock*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type value) noexcept
-        {
-            WRAPPER_NO_CONTRACT;
-            if (value != NULL)
-                value->Leave();
-        }
-    };
-
-    using Holder = LifetimeHolder<HolderTraits>;
-
-    Holder TakeLock(BOOL take = TRUE)
-    {
-        WRAPPER_NO_CONTRACT;
-
-        if (!take)
-            return Holder();
-
-        Enter();
-        return Holder(this);
-    }
+    using Holder = std::lock_guard<PEFileListLock>;
+    using HolderWithState = std::unique_lock<PEFileListLock>;
 };
 
-typedef PEFileListLock::Holder PEFileListLockHolder;
+using PEFileListLockHolder = PEFileListLock::Holder;
+using PEFileListLockHolderWithState = PEFileListLock::HolderWithState;
 
 // Loading infrastructure:
 //
@@ -330,24 +309,9 @@ private:
 
     FileLoadLock(PEFileListLock* pLock, PEAssembly* pPEAssembly);
 
-public:
-    struct HolderTraits final
-    {
-        using Type = FileLoadLock*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type pThis)
-        {
-            LIMITED_METHOD_CONTRACT;
-            if (pThis != NULL)
-                pThis->Leave();
-        }
-    };
-
-    using Holder = LifetimeHolder<HolderTraits>;
-
 };
 
-typedef FileLoadLock::Holder FileLoadLockHolder;
+using FileLoadLockHolder = std::unique_lock<FileLoadLock>;
 
 #ifndef DACCESS_COMPILE
     typedef ReleaseHolder<FileLoadLock> FileLoadLockRefHolder;
@@ -1398,12 +1362,13 @@ public:
     };
 
     using LoadLockHolder = PEFileListLockHolder;
+    using LoadLockHolderWithState = PEFileListLockHolderWithState;
 
-    LoadLockHolder TakeLoadLock(BOOL take = TRUE)
+    PEFileListLock& GetLoadLock()
     {
         WRAPPER_NO_CONTRACT;
 
-        return m_FileLoadLock.TakeLock(take);
+        return m_FileLoadLock;
     }
 
     //---------------------------------------------------------

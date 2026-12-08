@@ -13,30 +13,56 @@
 
 thread_local size_t t_ThreadType;
 
-CRITSEC_COOKIE ClrCreateCriticalSection(CrstType crstType, CrstFlags flags)
+ClrCriticalSection::ClrCriticalSection() noexcept
+    : m_lock(nullptr)
 {
+}
+
+ClrCriticalSection::ClrCriticalSection(CrstType crstType, CrstFlags flags)
+    : ClrCriticalSection()
+{
+    Initialize(crstType, flags);
+}
+
+ClrCriticalSection::ClrCriticalSection(ClrCriticalSection&& other) noexcept
+    : m_lock(other.m_lock)
+{
+    other.m_lock = nullptr;
+}
+
+void ClrCriticalSection::Initialize(CrstType crstType, CrstFlags flags)
+{
+    _ASSERTE(m_lock == nullptr);
+
     minipal_mutex* mt = (minipal_mutex*)malloc(sizeof(minipal_mutex));
+    if (mt == nullptr)
+    {
+        ThrowOutOfMemory();
+    }
+
     minipal_mutex_init(mt);
-    return (CRITSEC_COOKIE)mt;
+    m_lock = mt;
 }
 
-void ClrDeleteCriticalSection(CRITSEC_COOKIE cookie)
+ClrCriticalSection::~ClrCriticalSection()
 {
-    _ASSERTE(cookie);
-    minipal_mutex_destroy((minipal_mutex*)cookie);
-    free(cookie);
+    if (m_lock != nullptr)
+    {
+        minipal_mutex_destroy((minipal_mutex*)m_lock);
+        free(m_lock);
+    }
 }
 
-void ClrEnterCriticalSection(CRITSEC_COOKIE cookie)
+void ClrCriticalSection::lock()
 {
-    _ASSERTE(cookie);
-    minipal_mutex_enter((minipal_mutex*)cookie);
+    _ASSERTE(IsInitialized());
+    minipal_mutex_enter((minipal_mutex*)m_lock);
 }
 
-void ClrLeaveCriticalSection(CRITSEC_COOKIE cookie) noexcept
+void ClrCriticalSection::unlock() noexcept
 {
-    _ASSERTE(cookie);
-    minipal_mutex_leave((minipal_mutex*)cookie);
+    _ASSERTE(IsInitialized());
+    minipal_mutex_leave((minipal_mutex*)m_lock);
 }
 
 //------------------------------------------------------------------------------

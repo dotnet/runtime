@@ -59,7 +59,7 @@ StringArrayList * ApplicationContext::GetPlatformResourceRoots()
     return &m_platformResourceRoots;
 }
 
-CRITSEC_COOKIE ApplicationContext::GetCriticalSectionCookie()
+ClrCriticalSection& ApplicationContext::GetCriticalSection()
 {
     return m_contextCS;
 }

@@ -87,6 +87,7 @@
 #include "util.hpp"
 #include "debugmacros.h"
 #include "log.h"
+#include "lock.h"
 #include <minipal/mutex.h>
 
 #define ShutDown_Start                          0x00000001
@@ -109,8 +110,7 @@ class CrstBase
     template <typename ELEMENT>
     friend class ListLockEntryBase;
     friend struct SavedExceptionInfo;
-    friend void ClrEnterCriticalSection(CRITSEC_COOKIE cookie);
-    friend void ClrLeaveCriticalSection(CRITSEC_COOKIE cookie) noexcept;
+    friend class ClrCriticalSection;
     friend class CodeVersionManager;
 
     friend class Debugger;
@@ -129,6 +129,23 @@ class CrstBase
     friend class PendingTypeLoadTable;
 
 public:
+    void lock()
+#ifndef DACCESS_COMPILE
+        noexcept
+#endif
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+        AcquireLock(this);
+    }
+
+    void unlock() noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+        ReleaseLock(this);
+    }
+
 #ifdef _DEBUG
     enum NoLevelCheckFlag
     {
@@ -340,7 +357,7 @@ public:
     //
     class CrstHolder
     {
-        CrstBase * m_pCrst;
+        std::lock_guard<CrstBase> m_lock;
 
     public:
 #ifdef DACCESS_COMPILE
@@ -348,16 +365,14 @@ public:
 #else
         CrstHolder(CrstBase* pCrst) noexcept
 #endif
-            : m_pCrst{ pCrst }
+            : m_lock(*pCrst)
         {
             WRAPPER_NO_CONTRACT;
-            AcquireLock(pCrst);
         }
 
         ~CrstHolder()
         {
             WRAPPER_NO_CONTRACT;
-            ReleaseLock(m_pCrst);
         }
 
         CrstHolder(CrstHolder const&) = delete;
@@ -366,42 +381,12 @@ public:
         CrstHolder& operator=(CrstHolder&& other) = delete;
     };
 
-private:
-    struct CrstLockHolderTraits final
-    {
-        using Type = CrstBase*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type crst) noexcept
-        {
-            STATIC_CONTRACT_WRAPPER;
-#ifndef DACCESS_COMPILE
-            if (crst != NULL)
-                ReleaseLock(crst);
-#endif // !DACCESS_COMPILE
-        }
-    };
-
-    struct CrstInverseLockHolderTraits final
-    {
-        using Type = CrstBase*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type crst) noexcept
-        {
-            STATIC_CONTRACT_WRAPPER;
-#ifndef DACCESS_COMPILE
-            if (crst != NULL)
-                AcquireLock(crst);
-#endif // !DACCESS_COMPILE
-        }
-    };
-
-public:
     // Note that the holders for CRSTs are used in extremely low stack conditions. Because of this, they
     // aren't allowed to use more than HOLDER_CODE_MINIMUM_STACK_LIMIT pages of stack.
     class CrstHolderWithState
     {
         CrstBase* const m_crst;
-        LifetimeHolder<CrstLockHolderTraits> m_lock;
+        std::unique_lock<CrstBase> m_lock;
 
     public:
         CrstHolderWithState(CrstBase* crst, BOOL acquire = TRUE)
@@ -417,24 +402,26 @@ public:
         {
             WRAPPER_NO_CONTRACT;
             SUPPORTS_DAC;
-            _ASSERTE(static_cast<CrstBase*>(m_lock) == NULL);
+            _ASSERTE(!m_lock.owns_lock());
             if (m_crst != NULL)
             {
-                AcquireLock(m_crst);
-                m_lock = m_crst;
+                m_lock = std::unique_lock<CrstBase>(*m_crst);
             }
         }
 
         void Release()
         {
             WRAPPER_NO_CONTRACT;
-            m_lock.Free();
+            if (m_lock.owns_lock())
+                m_lock.unlock();
         }
 
         CrstBase* Detach()
         {
             LIMITED_METHOD_CONTRACT;
-            return m_lock.Detach();
+            bool owned = m_lock.owns_lock();
+            CrstBase* crst = m_lock.release();
+            return owned ? crst : nullptr;
         }
 
         CrstBase* GetValue() const
@@ -447,39 +434,7 @@ public:
         CrstHolderWithState& operator=(const CrstHolderWithState&) = delete;
     };
 
-    // Temporarily releasing a lock is dangerous because reacquiring it during backout can block.
-    class UnsafeCrstInverseHolder final
-    {
-        LifetimeHolder<CrstInverseLockHolderTraits> m_reacquire;
-
-    public:
-        explicit UnsafeCrstInverseHolder(CrstBase* crst)
-            : m_reacquire(crst)
-        {
-            WRAPPER_NO_CONTRACT;
-            SUPPORTS_DAC;
-#ifndef DACCESS_COMPILE
-            if (crst != NULL)
-                ReleaseLock(crst);
-#endif // !DACCESS_COMPILE
-        }
-
-        void SuppressAcquire()
-        {
-            LIMITED_METHOD_CONTRACT;
-            m_reacquire.Detach();
-        }
-
-        UnsafeCrstInverseHolder(const UnsafeCrstInverseHolder&) = delete;
-        UnsafeCrstInverseHolder& operator=(const UnsafeCrstInverseHolder&) = delete;
-    };
-
-    static UnsafeCrstInverseHolder ReleaseForScope(CrstBase* crst)
-    {
-        WRAPPER_NO_CONTRACT;
-        SUPPORTS_DAC;
-        return UnsafeCrstInverseHolder(crst);
-    }
+    using UnsafeCrstInverseHolder = std::lock_guard<InverseLock<CrstBase>>;
 
     class CrstAndForbidSuspendForDebuggerHolder
     {

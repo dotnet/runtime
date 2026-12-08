@@ -67,7 +67,7 @@ void JitMemKindTraits::freeHostMemory(void* block, size_t size)
 }
 
 #if MEASURE_MEM_ALLOC
-CritSecObject        JitMemStatsInfo::s_statsLock;
+ClrCriticalSection   JitMemStatsInfo::s_statsLock(CrstLeafLock, CRST_DEFAULT);
 JitAggregateMemStats JitMemStatsInfo::s_aggStats;
 JitMemStats          JitMemStatsInfo::s_maxStats;
 

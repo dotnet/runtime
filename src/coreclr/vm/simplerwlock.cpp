@@ -7,6 +7,26 @@
 #include "common.h"
 #include "simplerwlock.hpp"
 
+bool SimpleRWLock::try_lock_shared()
+{
+    WRAPPER_NO_CONTRACT;
+#ifdef ENABLE_CONTRACTS_IMPL
+    CheckGCNoTrigger();
+#endif // ENABLE_CONTRACTS_IMPL
+    GCX_MAYBE_PREEMP(m_gcMode == PREEMPTIVE);
+    return TryEnterRead() != FALSE;
+}
+
+bool SimpleRWLock::try_lock()
+{
+    WRAPPER_NO_CONTRACT;
+#ifdef ENABLE_CONTRACTS_IMPL
+    CheckGCNoTrigger();
+#endif // ENABLE_CONTRACTS_IMPL
+    GCX_MAYBE_PREEMP(m_gcMode == PREEMPTIVE);
+    return TryEnterWrite() != FALSE;
+}
+
 BOOL SimpleRWLock::TryEnterRead()
 {
     STATIC_CONTRACT_NOTHROW;

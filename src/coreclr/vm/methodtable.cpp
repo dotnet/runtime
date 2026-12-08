@@ -195,7 +195,7 @@ MethodTable::MethodData *MethodDataCache::Find(MethodTable *pMTDecl, MethodTable
     g_sdStats.m_cCacheLookups++;
 #endif
 
-    SimpleReadLockHolder lh = SimpleRWLock::TakeReadLock(&m_lock);
+    SimpleReadLockHolder lh(m_lock);
 
     // Check the last touched entry.
     MethodData *pEntry = FindHelper(pMTDecl, pMTImpl, GetLastTouchedEntryIndex());
@@ -241,7 +241,7 @@ void MethodDataCache::Insert(MethodData *pMData)
         INSTANCE_CHECK;
     } CONTRACTL_END;
 
-    SimpleWriteLockHolder hLock = SimpleRWLock::TakeWriteLock(&m_lock);
+    SimpleWriteLockHolder hLock(m_lock);
 
     UINT32 iMin = UINT32_MAX;
     UINT32 idxMin = UINT32_MAX;
@@ -273,7 +273,7 @@ void MethodDataCache::Clear()
     // should be suspended because this is called while unloading an
     // AppDomain at the SysSuspendEE stage. But, if someone calls it
     // outside of that context, we should be extra cautious.
-    SimpleWriteLockHolder lh = SimpleRWLock::TakeWriteLock(&m_lock);
+    SimpleWriteLockHolder lh(m_lock);
 
     for (UINT32 i = 0; i < NumEntries(); i++) {
         Entry *pEntry = GetEntry(i);
@@ -3637,7 +3637,7 @@ void MethodTable::DoRunClassInitThrowing()
 
     ListLock *_pLock = pDomain->GetClassInitLock();
 
-    ListLockHolder pInitLock = _pLock->TakeLock();
+    ListLockHolderWithState pInitLock(*_pLock);
 
     // Check again
     if (IsClassInited())
@@ -3679,7 +3679,7 @@ void MethodTable::DoRunClassInitThrowing()
 
         // We need to release this lock because CreateTypeInitializationExceptionObject and fetching the TypeLoad exception can cause
         // managed code to re-enter into this codepath, causing a locking order violation.
-        pInitLock.Free();
+        pInitLock.unlock();
 
         if (CoreLibBinder::GetException(kTypeInitializationException) != gc.pInitException->GetMethodTable())
         {
@@ -3741,10 +3741,10 @@ void MethodTable::DoRunClassInitThrowing()
     // Take the lock
     {
         //nontrivial holder, might take a lock in destructor
-        ListLockEntryHolder pEntry(ListLockEntry::Find(pInitLock, this, description));
+        ListLockEntryHolder pEntry(ListLockEntry::Find(pInitLock.mutex(), this, description));
 
         // We have a list entry, we can release the global lock now
-        pInitLock.Free();
+        pInitLock.unlock();
 
         ListLockEntryLockHolder pLock;
         if (pLock.DeadlockAwareAcquire(pEntry))

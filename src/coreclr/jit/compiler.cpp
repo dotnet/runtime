@@ -8242,7 +8242,7 @@ void Compiler::compDispCallArgStats(FILE* fout)
 
 #ifdef FEATURE_JIT_METHOD_PERF
 // Static variables
-CritSecObject       CompTimeSummaryInfo::s_compTimeSummaryLock;
+ClrCriticalSection  CompTimeSummaryInfo::s_compTimeSummaryLock(CrstLeafLock, CRST_DEFAULT);
 CompTimeSummaryInfo CompTimeSummaryInfo::s_compTimeSummary;
 #if MEASURE_CLRAPI_CALLS
 double JitTimer::s_cyclesPerSec = CachedCyclesPerSecond();
@@ -8831,7 +8831,7 @@ void JitTimer::CLRApiCallLeave(unsigned apix)
 
 #endif // MEASURE_CLRAPI_CALLS
 
-CritSecObject JitTimer::s_csvLock;
+ClrCriticalSection JitTimer::s_csvLock(CrstLeafLock, CRST_DEFAULT);
 
 // It's expensive to constantly open and close the file, so open it once and close it
 // when the process exits. This should be accessed under the s_csvLock.
@@ -9006,10 +9006,10 @@ void JitTimer::Terminate(Compiler* comp, CompTimeSummaryInfo& sum, bool includeP
 
 #if LOOP_HOIST_STATS
 // Static fields.
-CritSecObject Compiler::s_loopHoistStatsLock; // Default constructor.
-unsigned      Compiler::s_loopsConsidered             = 0;
-unsigned      Compiler::s_loopsWithHoistedExpressions = 0;
-unsigned      Compiler::s_totalHoistedExpressions     = 0;
+ClrCriticalSection Compiler::s_loopHoistStatsLock(CrstLeafLock, CRST_DEFAULT);
+unsigned           Compiler::s_loopsConsidered             = 0;
+unsigned           Compiler::s_loopsWithHoistedExpressions = 0;
+unsigned           Compiler::s_totalHoistedExpressions     = 0;
 
 // static
 void Compiler::PrintAggregateLoopHoistStats(FILE* f)

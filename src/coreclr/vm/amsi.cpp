@@ -47,22 +47,6 @@ namespace
 
     PAMSI_AMSISCANBUFFER_API AmsiScanBuffer;
     HAMSICONTEXT s_amsiContext;
-    CRITSEC_COOKIE s_csAmsi;
-
-    bool InitializeLock()
-    {
-        if (s_csAmsi != nullptr)
-            return true;
-
-        CRITSEC_COOKIE lock = ClrCreateCriticalSection(CrstLeafLock, CRST_REENTRANCY);
-        if (lock == nullptr)
-            return false;
-
-        if (InterlockedCompareExchangeT<CRITSEC_COOKIE>(&s_csAmsi, lock, nullptr) != nullptr)
-            ClrDeleteCriticalSection(lock);
-
-        return true;
-    }
 }
 
 // Here we will invoke into AmsiScanBuffer, a centralized area for non-OS
@@ -74,12 +58,11 @@ bool Amsi::IsBlockedByAmsiScan(PVOID flatImageBytes, COUNT_T size)
 {
     STANDARD_VM_CONTRACT;
 
-    if (!InitializeLock())
-        return false;
+    static ClrCriticalSection s_csAmsi(CrstLeafLock, CRST_REENTRANCY);
 
     // Lazily initialize AMSI because it is very expensive
     {
-        CRITSEC_Holder csh = ClrTakeCriticalSection(s_csAmsi);
+        CRITSEC_Holder csh(s_csAmsi);
 
         // Cache that we failed if this didn't work so we don't keep trying to reinitialize
         static bool amsiInitializationAttempted = false;

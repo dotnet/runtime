@@ -93,7 +93,7 @@ namespace BINDER_SPACE
 
         // Using a host-configured Trusted Platform Assembly list
         bool IsTpaListProvided();
-        inline CRITSEC_COOKIE GetCriticalSectionCookie();
+        inline ClrCriticalSection& GetCriticalSection();
         inline LONG GetVersion();
         inline void IncrementVersion();
 
@@ -101,7 +101,7 @@ namespace BINDER_SPACE
         Volatile<LONG>     m_cVersion;
         ExecutionContext  *m_pExecutionContext;
         FailureCache      *m_pFailureCache;
-        CRITSEC_COOKIE     m_contextCS;
+        ClrCriticalSection m_contextCS;
 
         StringArrayList    m_platformResourceRoots;
         StringArrayList    m_appPaths;

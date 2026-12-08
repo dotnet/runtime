@@ -1221,7 +1221,22 @@ Except for APIs listed in the following section, code that calls C++ standard AP
 
 #### <a name="2.11.4.1"></a>2.11.4.1 C++ Standard Library APIs that are legal to call in `MODE_COOPERATIVE`
 
-There are no C++ Standard Library APIs currently legal to call in `MODE_COOPERATIVE`.
+The following standard lock-ownership APIs are legal in `MODE_COOPERATIVE`:
+
+- `std::lock_guard<Mutex>::lock_guard(Mutex&)`
+- `std::lock_guard<Mutex>::~lock_guard()`
+- `std::shared_lock<Mutex>::shared_lock(Mutex&)`
+- `std::shared_lock<Mutex>::shared_lock(Mutex&, std::defer_lock_t)`
+- `std::shared_lock<Mutex>::lock()`
+- `std::shared_lock<Mutex>::unlock()`
+- `std::shared_lock<Mutex>::~shared_lock()`
+- `std::unique_lock<Mutex>::unique_lock()`
+- `std::unique_lock<Mutex>::unique_lock(Mutex&)`
+- `std::unique_lock<Mutex>::unlock()`
+- `std::unique_lock<Mutex>::mutex() const`
+- `std::unique_lock<Mutex>::~unique_lock()`
+
+These operations are thin wrappers around the supplied lock type. This does not make an arbitrary lock safe to acquire in cooperative mode: the underlying lock operation must itself be permitted by the runtime's GC and locking rules. The general `THROWS` requirement above also still applies.
 
 ## <a name="2.12"></a>2.12 Is your code DAC compliant?
 

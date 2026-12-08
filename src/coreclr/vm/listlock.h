@@ -33,7 +33,6 @@ class ListLockEntryBase
     typedef ListLockBase<ELEMENT> List_t;
     typedef typename List_t::LockHolder ListLockHolder;
 
-
 public:
 #ifdef _DEBUG
     bool Check()
@@ -113,6 +112,18 @@ public:
         m_Crst.Leave();
     }
 
+    void lock()
+    {
+        WRAPPER_NO_CONTRACT;
+        Enter();
+    }
+
+    void unlock() noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        Leave();
+    }
+
     static Entry_t *Find(List_t* pLock, ELEMENT data, const char *description = NULL)
     {
         CONTRACTL
@@ -163,7 +174,7 @@ public:
         }
         CONTRACTL_END;
 
-        ListLockHolder lock = m_pList->TakeLock();
+        ListLockHolder lock(*m_pList);
 
         if (InterlockedDecrement((LONG*)&m_dwRefCount) == 0)
         {
@@ -193,19 +204,7 @@ public:
     // LockHolder releases an acquired entry lock but does not own the entry.
     class LockHolder final
     {
-        struct LockHolderTraits final
-        {
-            using Type = Entry_t*;
-            static constexpr Type Default() { return NULL; }
-            static void Free(Type value) noexcept
-            {
-                WRAPPER_NO_CONTRACT;
-                if (value != NULL)
-                    value->Leave();
-            }
-        };
-
-        LifetimeHolder<LockHolderTraits> m_lock;
+        std::unique_lock<Entry_t> m_lock;
 
     public:
         LockHolder() = default;
@@ -217,21 +216,22 @@ public:
         {
             WRAPPER_NO_CONTRACT;
 
-            m_lock.Free();
+            if (m_lock.owns_lock())
+                m_lock.unlock();
         }
 
         bool DeadlockAwareAcquire(Entry_t* value)
         {
             WRAPPER_NO_CONTRACT;
 
-            _ASSERTE(m_lock == NULL || m_lock == value);
+            _ASSERTE(!m_lock.owns_lock() || m_lock.mutex() == value);
 
-            if (m_lock == NULL && value != NULL)
+            if (!m_lock.owns_lock() && value != NULL)
             {
                 if (!value->m_deadlock.TryBeginEnterLock())
                     return false;
                 value->FinishDeadlockAwareEnter();
-                m_lock = value;
+                m_lock = std::unique_lock<Entry_t>(*value, std::adopt_lock);
             }
             return true;
         }
@@ -250,6 +250,9 @@ class ListLockBase
     Entry_t *           m_pHead;
 
  public:
+
+    using LockHolder = std::lock_guard<List_t>;
+    using LockHolderWithState = std::unique_lock<List_t>;
 
     BOOL IsInitialized()
     {
@@ -317,6 +320,18 @@ class ListLockBase
     {
         WRAPPER_NO_CONTRACT;
         m_Crst.Leave();
+    }
+
+    void lock()
+    {
+        WRAPPER_NO_CONTRACT;
+        Enter();
+    }
+
+    void unlock() noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        Leave();
     }
 
     // Must own the lock before calling this or is ok if the debugger has
@@ -412,27 +427,6 @@ class ListLockBase
     }
 #endif
 
-    struct LockHolderTraits final
-    {
-        using Type = List_t*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type value) noexcept
-        {
-            WRAPPER_NO_CONTRACT;
-            if (value != NULL)
-                value->Leave();
-        }
-    };
-
-    using LockHolder = LifetimeHolder<LockHolderTraits>;
-
-    LockHolder TakeLock()
-    {
-        WRAPPER_NO_CONTRACT;
-
-        Enter();
-        return LockHolder(this);
-    }
 };
 
 class WaitingThreadListElement
@@ -445,8 +439,8 @@ public:
 typedef class ListLockBase<void*> ListLock;
 typedef class ListLockEntryBase<void*> ListLockEntry;
 
-// Holds the lock of the ListLock
-typedef ListLock::LockHolder ListLockHolder;
+using ListLockHolder = ListLock::LockHolder;
+using ListLockHolderWithState = ListLock::LockHolderWithState;
 
 struct ListLockEntryHolderTraits final
 {

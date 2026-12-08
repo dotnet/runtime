@@ -132,7 +132,7 @@ private:
 #endif
 
     // Synchronization of the public allocator methods
-    CRITSEC_COOKIE m_CriticalSection;
+    ClrCriticalSection m_CriticalSection;
 
     // Update currently cached mapping. If the passed in block is the same as the one
     // in the cache, it keeps it cached. Otherwise it destroys the currently cached one
@@ -189,7 +189,7 @@ private:
     bool Initialize();
 
 #ifdef LOG_EXECUTABLE_ALLOCATOR_STATISTICS
-    static CRITSEC_COOKIE s_LoggerCriticalSection;
+    static ClrCriticalSection s_LoggerCriticalSection;
 
     struct LogEntry
     {

@@ -190,7 +190,7 @@ inline HRESULT ProfilingAPIUtility::LoadProfilerForAttach(
         dwConcurrentGCWaitTimeoutInMs);
 }
 
-inline /* static */ CRITSEC_COOKIE ProfilingAPIUtility::GetStatusCrst()
+inline /* static */ ClrCriticalSection& ProfilingAPIUtility::GetStatusCrst()
 {
     LIMITED_METHOD_CONTRACT;
     return s_csStatus;

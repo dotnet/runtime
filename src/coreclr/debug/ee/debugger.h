@@ -2314,25 +2314,25 @@ private:
 #endif // DACCESS_COMPILE
 
 
-    struct DebuggerLockHolderTraits final
-    {
-        using Type = Debugger*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type debugger) noexcept
-        {
-            STATIC_CONTRACT_WRAPPER;
-#ifndef DACCESS_COMPILE
-            if (debugger != NULL)
-                ReleaseDebuggerLock(debugger);
-#endif // !DACCESS_COMPILE
-        }
-    };
-
 public:
+    void lock()
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+        AcquireDebuggerLock(this);
+    }
+
+    void unlock() noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+        ReleaseDebuggerLock(this);
+    }
+
     class DebuggerLockHolder final
     {
         Debugger* const m_debugger;
-        LifetimeHolder<DebuggerLockHolderTraits> m_lock;
+        std::unique_lock<Debugger> m_lock;
 
     public:
         DebuggerLockHolder(Debugger* debugger, BOOL acquire = TRUE)
@@ -2348,18 +2348,18 @@ public:
         {
             WRAPPER_NO_CONTRACT;
             SUPPORTS_DAC;
-            _ASSERTE(static_cast<Debugger*>(m_lock) == NULL);
+            _ASSERTE(!m_lock.owns_lock());
             if (m_debugger != NULL)
             {
-                AcquireDebuggerLock(m_debugger);
-                m_lock = m_debugger;
+                m_lock = std::unique_lock<Debugger>(*m_debugger);
             }
         }
 
         void Release()
         {
             WRAPPER_NO_CONTRACT;
-            m_lock.Free();
+            if (m_lock.owns_lock())
+                m_lock.unlock();
         }
 
         DebuggerLockHolder(const DebuggerLockHolder&) = delete;
@@ -2608,32 +2608,33 @@ public:
 
 #endif // DACCESS_COMPILE
 
-private:
-    struct DebuggerDataLockHolderTraits final
+    class DataLock final
     {
-        using Type = Debugger*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type debugger) noexcept
+        Debugger* m_debugger;
+
+    public:
+        explicit DataLock(Debugger* debugger) : m_debugger(debugger) { }
+
+        void lock()
         {
-            STATIC_CONTRACT_WRAPPER;
+            WRAPPER_NO_CONTRACT;
+            SUPPORTS_DAC;
+            if (m_debugger != nullptr)
+                AcquireDebuggerDataLock(m_debugger);
+        }
+
+        void unlock() noexcept
+        {
+            WRAPPER_NO_CONTRACT;
+            SUPPORTS_DAC;
 #ifndef DACCESS_COMPILE
-            if (debugger != NULL)
-                ReleaseDebuggerDataLock(debugger);
+            if (m_debugger != nullptr)
+                ReleaseDebuggerDataLock(m_debugger);
 #endif // !DACCESS_COMPILE
         }
     };
 
-public:
-    using DebuggerDataLockHolder = LifetimeHolder<DebuggerDataLockHolderTraits>;
-
-    static DebuggerDataLockHolder TakeDebuggerDataLock(Debugger* debugger)
-    {
-        WRAPPER_NO_CONTRACT;
-        SUPPORTS_DAC;
-        if (debugger != NULL)
-            AcquireDebuggerDataLock(debugger);
-        return DebuggerDataLockHolder(debugger);
-    }
+    using DebuggerDataLockHolder = std::lock_guard<DataLock>;
 
 #ifdef _DEBUG
     // Use for asserts

@@ -20,6 +20,7 @@
 #include "debugwait.h"
 
 #include <functional>
+#include "lock.h"
 
 #ifdef _DEBUG
 #define LOGGING
@@ -833,18 +834,10 @@ public:
     void Lock();
     void Unlock();
 
+    void lock() { WRAPPER_NO_CONTRACT; Lock(); }
+    void unlock() noexcept { WRAPPER_NO_CONTRACT; Unlock(); }
+
 protected:
-    // Accessors for holders.
-    static void HolderEnter(RSLock * pLock)
-    {
-        pLock->Lock();
-    }
-    static void HolderLeave(RSLock * pLock)
-    {
-        pLock->Unlock();
-    }
-
-
     minipal_mutex m_lock;
 
 #ifdef _DEBUG
@@ -877,34 +870,11 @@ protected:
 
 #endif // #if debug
 
-private:
-    struct LockHolderTraits final
-    {
-        using Type = RSLock*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type lock) noexcept
-        {
-            if (lock != NULL)
-                HolderLeave(lock);
-        }
-    };
-
-    struct InverseLockHolderTraits final
-    {
-        using Type = RSLock*;
-        static constexpr Type Default() { return NULL; }
-        static void Free(Type lock) noexcept
-        {
-            if (lock != NULL)
-                HolderEnter(lock);
-        }
-    };
-
 public:
     class RSLockHolder final
     {
         RSLock* const m_rsLock;
-        LifetimeHolder<LockHolderTraits> m_lock;
+        std::unique_lock<RSLock> m_lock;
 
     public:
         RSLockHolder(RSLock* lock, BOOL acquire = TRUE)
@@ -916,17 +886,17 @@ public:
 
         void Acquire()
         {
-            _ASSERTE(static_cast<RSLock*>(m_lock) == NULL);
+            _ASSERTE(!m_lock.owns_lock());
             if (m_rsLock != NULL)
             {
-                HolderEnter(m_rsLock);
-                m_lock = m_rsLock;
+                m_lock = std::unique_lock<RSLock>(*m_rsLock);
             }
         }
 
         void Release()
         {
-            m_lock.Free();
+            if (m_lock.owns_lock())
+                m_lock.unlock();
         }
 
         BOOL IsNull() const
@@ -938,19 +908,11 @@ public:
         RSLockHolder& operator=(const RSLockHolder&) = delete;
     };
 
-    using RSInverseLockHolder = LifetimeHolder<InverseLockHolderTraits>;
-
-    static RSInverseLockHolder ReleaseForScope(RSLock* lock)
-    {
-        if (lock != NULL)
-            HolderLeave(lock);
-        return RSInverseLockHolder(lock);
-    }
-
+    using RSInverseLockHolder = std::lock_guard<InverseLock<RSLock>>;
 };
 
 typedef RSLock::RSLockHolder RSLockHolder;
-typedef RSLock::RSInverseLockHolder RSInverseLockHolder;
+using RSInverseLockHolder = RSLock::RSInverseLockHolder;
 
 // In the RS, we should be using RSLocks instead of raw minipal_mutex.
 #define minipal_mutex USE_RSLOCK_INSTEAD_OF_MINIPAL_MUTEX
