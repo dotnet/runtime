@@ -10,7 +10,7 @@ namespace System.Reflection.Runtime.TypeInfos
     {
         public ConstructorInfo[] GetConstructors(BindingFlags bindingAttr) => Query<ConstructorInfo>(ConstructorPolicies.Instance, bindingAttr).ToArray();
 
-        public ConstructorInfo GetConstructorImpl(BindingFlags bindingAttr, Binder binder, CallingConventions callConvention, Type[] types, ParameterModifier[] modifiers)
+        public ConstructorInfo GetConstructorImpl(BindingFlags bindingAttr, Binder binder, Type[] types, ParameterModifier[] modifiers)
         {
             Debug.Assert(types != null);
 
@@ -18,7 +18,7 @@ namespace System.Reflection.Runtime.TypeInfos
             ListBuilder<ConstructorInfo> candidates = default;
             foreach (ConstructorInfo candidate in queryResult)
             {
-                if (candidate.QualifiesBasedOnParameterCount(bindingAttr, callConvention, types))
+                if (candidate.QualifiesBasedOnParameterCount(bindingAttr, types))
                     candidates.Add(candidate);
             }
 
@@ -51,7 +51,7 @@ namespace System.Reflection.Runtime.TypeInfos
 
         public MethodInfo[] GetMethods(BindingFlags bindingAttr) => Query<MethodInfo>(MethodPolicies.Instance, bindingAttr).ToArray();
 
-        public MethodInfo GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder binder, CallingConventions callConvention, Type[] types, ParameterModifier[] modifiers)
+        public MethodInfo GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder binder, Type[] types, ParameterModifier[] modifiers)
         {
             Debug.Assert(name != null);
 
@@ -61,7 +61,6 @@ namespace System.Reflection.Runtime.TypeInfos
                 // Group #1: This group of api accept only a name and BindingFlags. The other parameters are hard-wired by the non-virtual api entrypoints.
                 Debug.Assert(genericParameterCount == GenericParameterCountAny);
                 Debug.Assert(binder == null);
-                Debug.Assert(callConvention == CallingConventions.Any);
                 Debug.Assert(modifiers == null);
                 return Query<MethodInfo>(MethodPolicies.Instance, name, bindingAttr).Disambiguate();
             }
@@ -74,7 +73,7 @@ namespace System.Reflection.Runtime.TypeInfos
                 {
                     if (genericParameterCount != GenericParameterCountAny && genericParameterCount != candidate.GenericParameterCount)
                         continue;
-                    if (candidate.QualifiesBasedOnParameterCount(bindingAttr, callConvention, types))
+                    if (candidate.QualifiesBasedOnParameterCount(bindingAttr, types))
                         candidates.Add(candidate);
                 }
 

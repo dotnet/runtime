@@ -203,11 +203,11 @@ namespace System.Reflection.Context.Projection
             return UnderlyingType.IsSubclassOf(otherType.UnderlyingType);
         }
 
-        protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
+        protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder, Type[] types, ParameterModifier[]? modifiers)
         {
             types = Projector.Unproject(types);
 
-            return _projector.ProjectConstructor(base.GetConstructorImpl(bindingAttr, binder, callConvention, types, modifiers));
+            return _projector.ProjectConstructor(base.GetConstructorImpl(bindingAttr, binder, types, modifiers));
         }
 
         public override ConstructorInfo[] GetConstructors(BindingFlags bindingAttr)
@@ -281,18 +281,18 @@ namespace System.Reflection.Context.Projection
             return members;
         }
 
-        protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
             types = Projector.Unproject(types);
 
-            return _projector.ProjectMethod(base.GetMethodImpl(name, bindingAttr, binder, callConvention, types, modifiers));
+            return _projector.ProjectMethod(base.GetMethodImpl(name, bindingAttr, binder, types, modifiers));
         }
 
-        protected override MethodInfo? GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        protected override MethodInfo? GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
             types = Projector.Unproject(types);
 
-            return _projector.ProjectMethod(base.GetMethodImpl(name, genericParameterCount, bindingAttr, binder, callConvention, types, modifiers));
+            return _projector.ProjectMethod(base.GetMethodImpl(name, genericParameterCount, bindingAttr, binder, types, modifiers));
         }
 
         public override MethodInfo[] GetMethods(BindingFlags bindingAttr)

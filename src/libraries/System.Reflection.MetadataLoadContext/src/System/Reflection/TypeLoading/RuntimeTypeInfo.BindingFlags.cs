@@ -11,7 +11,7 @@ namespace System.Reflection.TypeLoading
     {
         public sealed override ConstructorInfo[] GetConstructors(BindingFlags bindingAttr) => Query<ConstructorInfo>(bindingAttr).ToArray();
 
-        protected sealed override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        protected sealed override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
             Debug.Assert(types != null);
 
@@ -19,7 +19,7 @@ namespace System.Reflection.TypeLoading
             ListBuilder<ConstructorInfo> candidates = default;
             foreach (ConstructorInfo candidate in queryResult)
             {
-                if (candidate.QualifiesBasedOnParameterCount(bindingAttr, callConvention, types))
+                if (candidate.QualifiesBasedOnParameterCount(bindingAttr, types))
                     candidates.Add(candidate);
             }
 
@@ -51,17 +51,17 @@ namespace System.Reflection.TypeLoading
 
         public sealed override MethodInfo[] GetMethods(BindingFlags bindingAttr) => Query<MethodInfo>(bindingAttr).ToArray();
 
-        protected sealed override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        protected sealed override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
-            return GetMethodImplCommon(name, GenericParameterCountAny, bindingAttr, binder, callConvention, types, modifiers);
+            return GetMethodImplCommon(name, GenericParameterCountAny, bindingAttr, binder, types, modifiers);
         }
 
-        protected sealed override MethodInfo? GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        protected sealed override MethodInfo? GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
-            return GetMethodImplCommon(name, genericParameterCount, bindingAttr, binder, callConvention, types, modifiers);
+            return GetMethodImplCommon(name, genericParameterCount, bindingAttr, binder, types, modifiers);
         }
 
-        private MethodInfo? GetMethodImplCommon(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        private MethodInfo? GetMethodImplCommon(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
             Debug.Assert(name != null);
 
@@ -84,7 +84,7 @@ namespace System.Reflection.TypeLoading
                 {
                     if (genericParameterCount != GenericParameterCountAny && genericParameterCount != candidate.GetGenericParameterCount())
                         continue;
-                    if (candidate.QualifiesBasedOnParameterCount(bindingAttr, callConvention, types))
+                    if (candidate.QualifiesBasedOnParameterCount(bindingAttr, types))
                         candidates.Add(candidate);
                 }
 

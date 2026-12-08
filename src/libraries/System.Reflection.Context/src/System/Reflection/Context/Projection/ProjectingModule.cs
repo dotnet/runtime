@@ -55,10 +55,10 @@ namespace System.Reflection.Context.Projection
             return Projector.Project(base.GetFields(bindingFlags), Projector.ProjectField);
         }
 
-        protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
             types = Projector.Unproject(types);
-            return Projector.ProjectMethod(base.GetMethodImpl(name, bindingAttr, binder, callConvention, types, modifiers));
+            return Projector.ProjectMethod(base.GetMethodImpl(name, bindingAttr, binder, types, modifiers));
         }
 
         public override MethodInfo[] GetMethods(BindingFlags bindingFlags)
