@@ -135,6 +135,7 @@
       <_WasiR2ROutputDir>$([MSBuild]::NormalizeDirectory('$(_ReadyToRunOutputPath)'))</_WasiR2ROutputDir>
       <_WasiR2RCompositePath>@(_WasiR2RCompositeCompilation->'%(OutputR2RImage)')</_WasiR2RCompositePath>
       <_WasiR2RImageBufferSource>$([MSBuild]::NormalizePath('$(_WasmIntermediateOutputPath)', 'corerun-relink', 'r2r-image-buffer.cpp'))</_WasiR2RImageBufferSource>
+      <_WasiR2RImageBufferTemplate>$(MSBuildThisFileDirectory)wasi-r2r-image-buffer.cpp.in</_WasiR2RImageBufferTemplate>
     </PropertyGroup>
     <Error Condition="!Exists('$(_WasiR2RCompositePath)')"
            Text="The ReadyToRun composite was not found at '$(_WasiR2RCompositePath)'." />
@@ -148,10 +149,13 @@
       <!-- The composite starts at table slot 1, so the host's functions begin immediately after it. -->
       <WasiCompositeR2RTableBase>$([MSBuild]::Add($(_WasiR2RTableSlotCount), 1))</WasiCompositeR2RTableBase>
     </PropertyGroup>
+    <ReadLinesFromFile File="$(_WasiR2RImageBufferTemplate)">
+      <Output TaskParameter="Lines" ItemName="_WasiR2RImageBufferTemplateLine" />
+    </ReadLinesFromFile>
     <WriteLinesToFile File="$(_WasiR2RImageBufferSource)"
+                      Lines="@(_WasiR2RImageBufferTemplateLine->Replace('${WasiR2RImageSize}', '$(_WasiR2RPayloadSize)'))"
                       Overwrite="true"
-                      WriteOnlyWhenDifferent="true"
-                      Lines="#include &lt;cstdint&gt;&#xD;&#xA;namespace wasi_r2r {&#xD;&#xA;extern &quot;C&quot; {&#xD;&#xA;alignas(16) uint8_t g_wasi_r2r_image[$(_WasiR2RPayloadSize)] = {}%3B&#xD;&#xA;uint32_t g_wasi_r2r_image_cap = sizeof(g_wasi_r2r_image)%3B&#xD;&#xA;}&#xD;&#xA;}&#xD;&#xA;extern &quot;C&quot; __attribute__((export_name(&quot;wasi_r2r_image_cap&quot;))) uint32_t wasi_r2r_image_cap() { return sizeof(wasi_r2r::g_wasi_r2r_image)%3B }" />
+                      WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <FileWrites Include="$(_WasiR2RImageBufferSource)" />
     </ItemGroup>
@@ -423,7 +427,7 @@
       <_WasiRelinkUserCompileFlags Include="--target=wasm32-unknown-wasip2" />
       <_WasiRelinkUserCompileFlags Include="--sysroot=&quot;$(_WasiSysroot.Replace('\','/'))&quot;" />
       <_WasiRelinkUserCompileFlags Include="$(_WasiRelinkOptFlag)" />
-      <_WasiRelinkUserCompileFlags Include="-DNDEBUG" Condition="'$(Configuration)' != 'Debug'" />
+      <_WasiRelinkUserCompileFlags Include="-DNDEBUG" Condition="'$(Configuration)' == 'Release'" />
       <_WasiRelinkUserCompileFlags Include="-fwasm-exceptions" />
       <_WasiRelinkUserCompileFlags Include="-mllvm" />
       <_WasiRelinkUserCompileFlags Include="-wasm-use-legacy-eh=false" />

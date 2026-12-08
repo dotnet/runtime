@@ -143,6 +143,8 @@ tables and its native code, and corerun.proj performs the same relink as the pro
          output directory, and the corerun there belongs to the wrapper. -->
     <Delete Condition="'$(_WasmCorerunSkip)' == 'true' and '$(_WasmCorerunRunsFromOutDir)' == 'true'"
             Files="@(_WasmCorerunOutput)" />
+    <Delete Condition="'$(TargetOS)' == 'browser' and '$(_WasmCorerunRunsFromOutDir)' == 'true'"
+            Files="$(OutDir)corerun.js.symbols" />
 
     <!-- Anything else that produced a static library but does not run from its own output directory
          would have its corerun dropped and silently fall back to CORE_ROOT. -->
@@ -177,6 +179,11 @@ tables and its native code, and corerun.proj performs the same relink as the pro
       <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\mono\browser\build\coreclr_compat.h" />
       <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\native\minipal\entrypoints.h" />
       <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\native\minipal\utils.h" />
+      <_WasmCorerunBuildInput Include="$(CoreClrProjectRoot)hosts\corerun\wasm\corerun.proj" />
+      <_WasmCorerunBuildInput Include="$(BrowserProjectRoot)build\BrowserWasmApp.CoreCLR.targets;$(BrowserProjectRoot)build\WasmApp.InTree.targets;$(RepositoryEngineeringDir)native.wasm.targets"
+                              Condition="'$(TargetOS)' == 'browser'" />
+      <_WasmCorerunBuildInput Include="$(WasiProjectRoot)build\WasiApp.CoreCLR.targets;$(WasiProjectRoot)build\WasiApp.targets;$(WasiProjectRoot)build\WasiApp.InTree.targets;$(WasmCommonTargetsPath)WasmApp.Common.props"
+                              Condition="'$(TargetOS)' == 'wasi'" />
 
       <!-- Track the staged runtime archives so a runtime rebuild relinks every test corerun. -->
       <_WasmCorerunStagedInput Include="$(_WasmCorerunStagedNativeDir)*$(StaticLibSuffix)" />
@@ -235,7 +242,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
     <MakeDir Directories="$(_WasmCorerunDir)" />
 
     <WriteLinesToFile File="$(_WasmCorerunInputManifest)"
-                      Lines="@(_WasmCorerunAssembly);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);@(_WasmCorerunGeneratorInput);@(_WasmCorerunRuntimeHeader)"
+                      Lines="@(_WasmCorerunAssembly);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);@(_WasmCorerunGeneratorInput);@(_WasmCorerunRuntimeHeader);@(_WasmCorerunBuildInput)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
 
@@ -316,7 +323,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
   <Target Name="_WasmLinkTestCorerun"
           DependsOnTargets="_WasmResolveTestCorerunInputs;_WasmWriteTestCorerunInputManifest"
           Condition="'$(_WasmCorerunSkip)' != 'true'"
-          Inputs="@(_WasmCorerunGeneratedSource);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);@(_WasmCorerunRuntimeHeader);$(_WasmCorerunInputManifest)"
+          Inputs="@(_WasmCorerunGeneratedSource);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);@(_WasmCorerunRuntimeHeader);@(_WasmCorerunBuildInput);$(_WasmCorerunInputManifest)"
           Outputs="@(_WasmCorerunOutput)">
     <Error Condition="'@(_WasmCorerunStagedInput)' == ''"
            Text="The corerun link inputs were not found in '$(_WasmCorerunStagedNativeDir)'. Build the libs.pretest subset for $(TargetOS)-wasm before building tests that need a test-specific corerun." />
@@ -334,7 +341,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
     </PropertyGroup>
 
     <MSBuild Projects="$(CoreClrProjectRoot)hosts\corerun\wasm\corerun.proj"
-             Targets="Build"
+             Targets="BuildCoreRun"
              Properties="TargetOS=$(TargetOS);
                          TargetArchitecture=$(TargetArchitecture);
                          Configuration=$(CoreCLRConfiguration);

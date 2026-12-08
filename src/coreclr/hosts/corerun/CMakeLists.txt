@@ -2,9 +2,6 @@ project(corerun)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-# Reserve the composite's function-table slots in the standalone WASI test host.
-option(CORERUN_WASI_COMPOSITE_R2R "Reserve table slots for a spliced WASI R2R composite" ON)
-
 if(CLR_CMAKE_HOST_WIN32)
     add_definitions(-DFX_VER_INTERNALNAME_STR=corerun.exe)
 else()
@@ -28,6 +25,10 @@ set(CORERUN_SOURCES
 )
 
 if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
+    if (CLR_CMAKE_TARGET_WASI)
+        list(APPEND CORERUN_SOURCES ./wasm/wasi-r2r-image-buffer.cpp)
+    endif()
+
     # On WebAssembly corerun is a static library. corerun.proj links it with the runtime and
     # libraries static archives into the corerun executable once the libraries are built.
     add_library(corerun STATIC
@@ -39,10 +40,6 @@ if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
 
     if (TARGET coreclr_gen_static)
         add_dependencies(corerun coreclr_gen_static)
-    endif()
-
-    if (CLR_CMAKE_TARGET_WASI AND NOT CORERUN_WASI_COMPOSITE_R2R)
-        target_compile_definitions(corerun PRIVATE WASI_R2R_IMAGE_CAP=64u)
     endif()
 
     # Not installed as 'corerun/': the relinked WASI host is the file 'corerun' in the same directory.

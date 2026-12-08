@@ -40,9 +40,9 @@ This command will:
 
 ### Browser Testing (Recommended)
 
-To enable the browser workflow, pass `/p:CoreRunInBrowser=true` when building the `clr+libs` subsets.
+To enable the browser workflow, pass `/p:CoreRunInBrowser=true` when building the `libs.pretest` subset.
 
-To create the virtual file system, copy the libraries (see Console Testing details below) and `HelloWorld.dll` into `./artifacts/bin/coreclr/browser.wasm.Debug/IL` before building the `libs` subset, which links `corerun`. If you add files later, rebuild with `-subset libs.pretest /p:CoreRunInBrowser=true`.
+To create the virtual file system, first build `clr+libs` as described above, then copy the libraries (see Console Testing details below) and `HelloWorld.dll` into `./artifacts/bin/coreclr/browser.wasm.Debug/IL`. Link the browser `corerun` with `-subset libs.pretest /p:CoreRunInBrowser=true`. Re-run `libs.pretest` with that property whenever you add or update files under `IL`.
 
 If you don't have `dotnet-serve` installed, you can install it as a global .NET tool with:
 

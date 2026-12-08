@@ -14,8 +14,6 @@
 
     Browser options:
       CoreRunInBrowser=true  - link for the browser (corerun.html) instead of Node.js.
-    WASI options:
-      CoreRunWasiCompositeR2R=false - do not reserve function-table slots for a spliced R2R composite.
   -->
   <PropertyGroup>
     <IsBrowserWasmProject>false</IsBrowserWasmProject>
@@ -49,7 +47,8 @@
     <!-- pinvoke_override.cpp provides the JavaScript interop entry points corerun needs. -->
     <_CoreCLRLinkJavaScriptInterop>false</_CoreCLRLinkJavaScriptInterop>
     <_WasmEmccEnvironment>node,shell,web</_WasmEmccEnvironment>
-    <!-- Node supports WASM_BIGINT, but the VS Code Node debugger's DWARF plugin silently fails when it encounters BigInt. -->
+    <!-- Node supports WASM_BIGINT, but the VS Code Node debugger's DWARF plugin
+         silently fails when it encounters WebAssembly BigInt values. -->
     <_WasmEnableBigInt>$(CoreRunInBrowser)</_WasmEnableBigInt>
     <_WasmEnableBigInt Condition="'$(_WasmEnableBigInt)' != 'true'">false</_WasmEnableBigInt>
     <WasmInitialHeapSize>134217728</WasmInitialHeapSize>
@@ -78,10 +77,9 @@
     <MicrosoftNetCoreAppRuntimePackRidLibTfmDir>$(CoreRunStagingDir)</MicrosoftNetCoreAppRuntimePackRidLibTfmDir>
     <WasiCoreCLRHostNativeDir>$(MicrosoftNetCoreAppRuntimePackRidNativeDir)</WasiCoreCLRHostNativeDir>
     <WasiCoreCLRNativeRuntimeDir>$(MicrosoftNetCoreAppRuntimePackRidNativeDir)</WasiCoreCLRNativeRuntimeDir>
-    <CoreRunWasiCompositeR2R Condition="'$(CoreRunWasiCompositeR2R)' == ''">true</CoreRunWasiCompositeR2R>
     <_WasiRelinkObjDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'relink'))</_WasiRelinkObjDir>
     <_WasiRelinkHostArchive>$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcorerun.a</_WasiRelinkHostArchive>
-    <_WasiRelinkEnableCompositeR2RImports>$(CoreRunWasiCompositeR2R)</_WasiRelinkEnableCompositeR2RImports>
+    <_WasiRelinkEnableCompositeR2RImports>true</_WasiRelinkEnableCompositeR2RImports>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetOS)' == 'wasi'">
@@ -89,12 +87,11 @@
   </ItemGroup>
 
   <Target Name="PrepareCoreRun"
-          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesNativeRuntimeFilesFromLocalBuild">
+          DependsOnTargets="_CoreRunStageInputs">
     <!-- $(CoreCLRArtifactsPath) is defined by liveBuilds.targets, which is imported after this project's body. -->
     <PropertyGroup>
       <CoreRunOutputDir Condition="'$(CoreRunOutputDir)' == ''">$(CoreCLRArtifactsPath)</CoreRunOutputDir>
       <CoreRunOutputDir>$([MSBuild]::NormalizeDirectory('$(CoreRunOutputDir)'))</CoreRunOutputDir>
-      <CoreRunStaticDir>$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)', 'corerun-static'))</CoreRunStaticDir>
       <!-- Include the virtual file system data for the browser scenario. -->
       <EmccExtraLDFlags Condition="'$(TargetOS)' == 'browser' and '$(CoreRunInBrowser)' == 'true' and Exists('$(CoreCLRArtifactsPath)IL')">$(EmccExtraLDFlags) --preload-file &quot;$(CoreCLRArtifactsPath.Replace('\','/'))IL@/&quot;</EmccExtraLDFlags>
       <!-- The run scripts invoke $CORE_ROOT/corerun; a test's private corerun lives next to its other outputs. -->
@@ -103,18 +100,26 @@
     </PropertyGroup>
     <Error Condition="('$(TargetOS)' != 'browser' and '$(TargetOS)' != 'wasi') or '$(TargetArchitecture)' != 'wasm' or '$(RuntimeFlavor)' != 'CoreCLR'"
            Text="corerun.proj links corerun for CoreCLR on browser-wasm or wasi-wasm." />
-    <Error Condition="'$(CoreRunSkipStaging)' != 'true' and !Exists('$(CoreRunStaticDir)libcorerun.a')"
-           Text="The corerun static library was not found in '$(CoreRunStaticDir)'. Build the clr.hosts subset first." />
     <Error Condition="'$(CoreRunSkipStaging)' == 'true' and !Exists('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcorerun.a')"
            Text="The staged corerun link inputs were not found in '$(MicrosoftNetCoreAppRuntimePackRidNativeDir)'. Build the libs.pretest subset for $(TargetOS)-wasm first." />
+  </Target>
+
+  <Target Name="_CoreRunStageInputs"
+          Condition="'$(CoreRunSkipStaging)' != 'true'"
+          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesNativeRuntimeFilesFromLocalBuild">
+    <PropertyGroup>
+      <CoreRunStaticDir>$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)', 'corerun-static'))</CoreRunStaticDir>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(CoreRunStaticDir)libcorerun.a')"
+           Text="The corerun static library was not found in '$(CoreRunStaticDir)'. Build the clr.hosts subset first." />
     <ItemGroup Condition="'$(CoreRunSkipStaging)' != 'true'">
       <_CoreRunNativeFile Include="@(RuntimeFiles->WithMetadataValue('IsNative', 'true'));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', 'true'))"
-                          Exclude="$(LibrariesSharedFrameworkDir)dotnet.native.js"
+                          Exclude="$(LibrariesSharedFrameworkDir)dotnet.native.js;$(HostSharedFrameworkDir)libBrowserHost.a;$(HostSharedFrameworkDir)libWasiHost.a"
                           Condition="'%(Extension)' == '.a' or '%(Extension)' == '.js' or '%(Extension)' == '.wit'" />
       <_CoreRunNativeFile Include="$(CoreRunStaticDir)*" />
     </ItemGroup>
+    <Delete Files="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libBrowserHost.a;$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libWasiHost.a" />
     <Copy SourceFiles="@(_CoreRunNativeFile->Distinct())"
-          Condition="'$(CoreRunSkipStaging)' != 'true'"
           DestinationFolder="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)"
           SkipUnchangedFiles="true">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
@@ -150,6 +155,8 @@
 
     <Delete Files="$(_CoreRunBrowserDataPath);$(CoreRunOutputDir)corerun.data"
             Condition="'$(CoreRunInBrowser)' != 'true' or !Exists('$(_CoreRunBrowserILDir)')" />
+    <Delete Files="$(CoreRunOutputDir)corerun.html"
+            Condition="'$(CoreRunInBrowser)' != 'true'" />
   </Target>
 
   <!-- Browser: compile the test's generated callhelpers with the runtime ABI flags. -->
@@ -181,10 +188,13 @@
                             _CoreCLRLinkNative;
                             _CoreCLRCompleteNativeBuild">
     <ItemGroup>
-      <_CoreRunOutputFile Include="@(WasmNativeAsset)" />
+      <_CoreRunOutputFile Include="@(WasmNativeAsset)"
+                          Condition="'$(_CoreRunHasGeneratedSources)' != 'true' or '%(Extension)' != '.symbols'" />
       <_CoreRunOutputFile Include="$(MSBuildThisFileDirectory)corerun.html" Condition="'$(CoreRunInBrowser)' == 'true'" />
       <_CoreRunOutputFile Include="$(_WasmIntermediateOutputPath)corerun.data" Condition="'$(CoreRunInBrowser)' == 'true' and Exists('$(_WasmIntermediateOutputPath)corerun.data')" />
     </ItemGroup>
+    <Delete Files="$(CoreRunOutputDir)corerun.js.symbols"
+            Condition="'$(_CoreRunHasGeneratedSources)' == 'true'" />
     <Copy SourceFiles="@(_CoreRunOutputFile)"
           DestinationFolder="$(CoreRunOutputDir)"
           SkipUnchangedFiles="true">
@@ -222,7 +232,6 @@
       <_CoreRunWasiRelinkSignature Include="Configuration=$(Configuration)" />
       <_CoreRunWasiRelinkSignature Include="InvariantGlobalization=$(InvariantGlobalization)" />
       <_CoreRunWasiRelinkSignature Include="InvariantTimezone=$(InvariantTimezone)" />
-      <_CoreRunWasiRelinkSignature Include="CoreRunWasiCompositeR2R=$(CoreRunWasiCompositeR2R)" />
       <_CoreRunWasiRelinkSignature Include="CompositeR2RImports=$(_WasiRelinkEnableCompositeR2RImports)" />
       <_CoreRunWasiRelinkSignature Include="CompositeR2RTableBase=$(WasiCompositeR2RTableBase)" />
       <_CoreRunWasiRelinkSignature Include="Output=$(_WasiRelinkOutput)" />
