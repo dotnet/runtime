@@ -3,6 +3,10 @@
 
 using System;
 
+#if READYTORUN
+using System.Runtime.InteropServices;
+#endif
+
 namespace Internal.Runtime
 {
     //
@@ -19,8 +23,7 @@ namespace Internal.Runtime
         public const ushort CurrentMinorVersion = 1;
     }
 #if READYTORUN
-// Fields are unused but define the layout, which must match the native ReadyToRun header.
-#pragma warning disable 0169, CA1823
+    [StructLayout(LayoutKind.Sequential)]
     internal struct ReadyToRunHeader
     {
         private uint Signature;      // ReadyToRunHeaderConstants.Signature
@@ -35,7 +38,6 @@ namespace Internal.Runtime
 
         // Array of sections follows.
     };
-#pragma warning restore 0169, CA1823
 #endif
 
     //
