@@ -21,6 +21,7 @@ set(NATIVE_SOURCES
 
 if (NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI)
     list (APPEND NATIVE_SOURCES
+        pal_commandline.c
         pal_dynamicload.c
         pal_interfaceaddresses.c
         pal_mount.c
@@ -33,6 +34,7 @@ if (NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI)
     )
 elseif (CLR_CMAKE_TARGET_BROWSER)
     list (APPEND NATIVE_SOURCES
+        pal_commandline.c
         pal_dynamicload_wasm.c
         pal_interfaceaddresses_browser.c
         pal_mount.c
@@ -166,7 +168,7 @@ if(CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CM
     endif()
 endif()
 
-if (CLR_CMAKE_TARGET_ARCH_WASM AND DEFINED CMAKE_TZD_DIR)
+if (CLR_CMAKE_TARGET_ARCH_WASMARCH AND DEFINED CMAKE_TZD_DIR)
     cmake_path(CONVERT "${CMAKE_TZD_DIR}/" TO_CMAKE_PATH_LIST TZ_FILES_DIR NORMALIZE)
     file(GLOB_RECURSE TZ_FILES RELATIVE "${TZ_FILES_DIR}" "${TZ_FILES_DIR}*")
     string(REPLACE ";" "\",\"" TZ_FILES "${TZ_FILES}")

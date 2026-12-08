@@ -277,6 +277,26 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Views
 
+        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<byte> value);
+
+        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<int> value);
+
+        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<float> value);
+
+        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<double> value);
+
+        [JSImport("getArraySegmentByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value);
+
         [JSImport("echo1view", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial Span<byte> echo1_SpanOfByte([JSMarshalAs<JSType.MemoryView>] Span<byte> value, [JSMarshalAs<JSType.Boolean>] bool edit);
@@ -308,6 +328,22 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("echo1view", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<float> echo1_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value, [JSMarshalAs<JSType.Boolean>] bool edit);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfByte([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfInt32([JSMarshalAs<JSType.MemoryView>] ArraySegment<int> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfDouble([JSMarshalAs<JSType.MemoryView>] ArraySegment<double> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value);
 
         [JSImport("invoke1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.MemoryView>]

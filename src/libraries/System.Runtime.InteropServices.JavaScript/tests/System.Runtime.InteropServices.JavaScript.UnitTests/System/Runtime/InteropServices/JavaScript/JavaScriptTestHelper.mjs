@@ -39,6 +39,36 @@ export function echo1(arg1) {
     return arg1;
 }
 
+export function getMemoryViewByteLength(view) {
+    return view.byteLength;
+}
+
+export function getArraySegmentByteLength(view) {
+    try {
+        return view.byteLength;
+    } finally {
+        view.dispose();
+    }
+}
+
+export function describeSegment(view) {
+    if (view === null || view === undefined) {
+        return "null";
+    }
+    const wasDisposed = view.isDisposed;
+    const length = view.length;
+    const copyLength = view.slice().length;
+    view.dispose();
+    view.dispose();
+    let throwsAfterDispose = false;
+    try {
+        void view.length;
+    } catch (ex) {
+        throwsAfterDispose = true;
+    }
+    return `${wasDisposed}:${length}:${copyLength}:${view.isDisposed}:${throwsAfterDispose}`;
+}
+
 export function echo1view(arg1, edit) {
     if (globalThis.gc) {
         // console.log('globalThis.gc');
