@@ -450,7 +450,7 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
                 ZQMEASoEEEcXyZlQq/UyeR6qHGlc3UqAEHcofbY5qy0dTNpv0AM2K+8=
                 """;
 
-            AssertInvalidDocument(Document, MLKemAlgorithm.MLKem768);
+            AssertInvalidDocument(Document, MLKemAlgorithm.MLKem768, expectedUnknownOid: "1.2.3.4");
         }
 
         [Fact]
@@ -476,7 +476,7 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
                 SAFlAwQBKgQQRxfJmVCr9TJ5HqocaVzdSoAQdyh9tjmrLR1M2m/QAzYr7w==
                 """;
 
-            AssertInvalidDocument(Document, MLKemAlgorithm.MLKem768);
+            AssertInvalidDocument(Document, MLKemAlgorithm.MLKem768, expectedUnknownOid: "1.2.3.5");
         }
 
         [Fact]
@@ -583,7 +583,7 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
                 SAFlAwQBKgQQRxfJmVCr9TJ5HqocaVzdSoAQdyh9tjmrLR1M2m/QAzYr7w==
                 """;
 
-            AssertInvalidDocument(Document, MLKemAlgorithm.MLKem768);
+            AssertInvalidDocument(Document, MLKemAlgorithm.MLKem768, expectedUnknownOid: "1.2.3.6");
         }
 
         [Fact]
@@ -592,10 +592,10 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
             AssertInvalidDocument(KemTestDocuments.MlKem768, MLKemAlgorithm.MLKem512);
         }
 
-        private static KemRecipientInfo AssertInvalidDocument(string document, MLKemAlgorithm algorithm) =>
-            AssertInvalidDocument(Convert.FromBase64String(document), algorithm);
+        private static KemRecipientInfo AssertInvalidDocument(string document, MLKemAlgorithm algorithm, string? expectedUnknownOid = null) =>
+            AssertInvalidDocument(Convert.FromBase64String(document), algorithm, expectedUnknownOid);
 
-        private static KemRecipientInfo AssertInvalidDocument(byte[] document, MLKemAlgorithm algorithm)
+        private static KemRecipientInfo AssertInvalidDocument(byte[] document, MLKemAlgorithm algorithm, string? expectedUnknownOid = null)
         {
             EnvelopedCms cms = new EnvelopedCms();
             cms.Decode(document);
@@ -604,7 +604,14 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
 
             using (ValidationMLKem privateKey = new ValidationMLKem(algorithm))
             {
-                Assert.Throws<CryptographicException>(() => cms.Decrypt(recipientInfo, privateKey));
+                CryptographicException ex = Assert.Throws<CryptographicException>(() => cms.Decrypt(recipientInfo, privateKey));
+
+                if (expectedUnknownOid is not null)
+                {
+                    // The message must name the unrecognized algorithm rather than show an unfilled '{0}'.
+                    Assert.Contains(expectedUnknownOid, ex.Message);
+                    Assert.DoesNotContain("{0}", ex.Message);
+                }
             }
 
             return recipientInfo;
