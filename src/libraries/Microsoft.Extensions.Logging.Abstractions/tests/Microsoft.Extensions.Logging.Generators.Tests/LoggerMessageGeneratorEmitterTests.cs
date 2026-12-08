@@ -175,6 +175,69 @@ namespace Microsoft.Extensions.Logging.Generators.Tests.TestClasses
 
 #if ROSLYN4_0_OR_GREATER
         [Fact]
+        public async Task TestBaseline_TestWithNestedClassesOfSameName_Success()
+        {
+            // Several nested logger classes that share the same name ("Log") but live under
+            // different outer classes. They are identical under the generator's
+            // (Namespace, Name) ordering, so the emit order is decided only by the order the
+            // class declarations are deduplicated in. The generator must preserve source order
+            // here; otherwise the generated output is non-deterministic across builds (the old
+            // ImmutableHashSet dedup ordered them by the runtime identity hash codes of the
+            // syntax nodes, which vary from build to build). See
+            // https://github.com/dotnet/source-build/issues/5531.
+            //
+            // We use several same-named classes on purpose: a regression reorders them only
+            // when the (randomly assigned) identity hash codes don't happen to already match
+            // source order, which for k classes occurs with probability 1 - 1/k!. With k = 5
+            // that is ~99%, so this test reliably catches a reintroduction of the bug.
+            string testSourceCode = @"
+namespace Microsoft.Extensions.Logging.Generators.Tests.TestClasses
+{
+    internal partial class AlphaExecutor
+    {
+        internal static partial class Log
+        {
+            [LoggerMessage(EventId = 0, Level = LogLevel.Error, Message = ""M0"")]
+            public static partial void M0(ILogger logger);
+        }
+    }
+    internal partial class BetaExecutor
+    {
+        internal static partial class Log
+        {
+            [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = ""M1"")]
+            public static partial void M1(ILogger logger);
+        }
+    }
+    internal partial class GammaExecutor
+    {
+        internal static partial class Log
+        {
+            [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = ""M2"")]
+            public static partial void M2(ILogger logger);
+        }
+    }
+    internal partial class DeltaExecutor
+    {
+        internal static partial class Log
+        {
+            [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = ""M3"")]
+            public static partial void M3(ILogger logger);
+        }
+    }
+    internal partial class EpsilonExecutor
+    {
+        internal static partial class Log
+        {
+            [LoggerMessage(EventId = 4, Level = LogLevel.Error, Message = ""M4"")]
+            public static partial void M4(ILogger logger);
+        }
+    }
+}";
+            await VerifyAgainstBaselineUsingFile("TestWithNestedClassesOfSameName.generated.txt", testSourceCode);
+        }
+
+        [Fact]
         public async Task TestBaseline_TestWithFileScopedNamespace_Success()
         {
             string testSourceCode = @"
