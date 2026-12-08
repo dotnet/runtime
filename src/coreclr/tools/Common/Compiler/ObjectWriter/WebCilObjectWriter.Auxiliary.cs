@@ -72,9 +72,10 @@ namespace ILCompiler.ObjectWriter
                     continue;
 
                 int slot = GetTableSlot(new Utf8String(method.GetMangledName(_nodeFactory.NameMangler)));
+                int methodSlotCount = _nodeFactory.RuntimeFunctionsTable.GetWasmTableSlotCount(method);
                 slotStart = Math.Min(slotStart, slot);
-                slotEnd = Math.Max(slotEnd, slot + method.FrameInfos.Length);
-                slotCount += method.FrameInfos.Length;
+                slotEnd = Math.Max(slotEnd, slot + methodSlotCount);
+                slotCount += methodSlotCount;
             }
 
             if (slotCount == 0)

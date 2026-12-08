@@ -935,7 +935,7 @@ This optional browser-wasm section describes the auxiliary modules that hold par
 | `InstanceMethodEntryPointsRVA` | RVA of the auxiliary `InstanceMethodEntryPoints` section. |
 | `MethodDefEntryPointsInfoRVA` | RVA of an array of `(IMAGE_DATA_DIRECTORY CorHeader, IMAGE_DATA_DIRECTORY MethodDefEntryPoints)` tuples, in `ComponentAssemblies` order. |
 | `EntryPointsModuleActivationStatus` | Nonzero when the auxiliary EntryPoints tables are valid to read. |
-| `PrimaryModuleMethodCount` | Number of `RuntimeFunctions` entries (including funclets) belonging to the primary module, excluding the trailing entry used for virtual IP calculations. |
+| `PrimaryModuleMethodCount` | Number of `RuntimeFunctions` slots (including funclets and group padding) belonging to the primary module, excluding the trailing entry used for virtual IP calculations. |
 | `AuxiliaryModuleCount` | Number of entries that follow the header. |
 
 Each of the `AuxiliaryModuleCount` entries that follow has four 32-bit fields:
@@ -944,7 +944,7 @@ Each of the `AuxiliaryModuleCount` entries that follow has four 32-bit fields:
 |---|---|
 | `FilenameRVA` | RVA of the auxiliary module's name. |
 | `RelativeTableBase` | Index of the auxiliary module's first function-table slot, relative to the primary module's WebCIL table base. This includes any primary thunk slots before the compiled method range. |
-| `MethodCount` | Number of function-table slots (including funclets) assigned to the auxiliary module. |
+| `MethodCount` | Number of function-table slots (including funclets and group padding) assigned to the auxiliary module. |
 | `ActivationStatus` | Nonzero once the auxiliary module has been activated and its code can execute. |
 
 The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a contiguous range after them. If Crossgen2 places every method in the primary module, it emits only the header, with `AuxiliaryModuleCount` set to zero, zero RVAs, and `EntryPointsModuleActivationStatus` set to 1.

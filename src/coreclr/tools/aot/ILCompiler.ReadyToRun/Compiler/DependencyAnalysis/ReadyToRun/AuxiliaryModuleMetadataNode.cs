@@ -81,7 +81,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         }
 
         /// <summary>
-        /// Counts RuntimeFunctions entries (including funclets) for the primary module and each auxiliary module.
+        /// Counts RuntimeFunctions slots (including funclets and padding) for the primary module and each auxiliary module.
         /// Each module must occupy a contiguous range of the RuntimeFunctions table, with the primary module first.
         /// </summary>
         private static (int PrimaryMethodCount, int[] AuxiliaryMethodCounts, MethodWithGCInfo FirstAuxiliaryMethod) CountMethods(NodeFactory factory)
@@ -92,16 +92,17 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             MethodWithGCInfo firstAuxiliaryMethod = null;
             foreach (MethodWithGCInfo method in factory.EnumerateCompiledMethods())
             {
+                int methodSlotCount = factory.RuntimeFunctionsTable.GetWasmTableSlotCount(method);
                 if (method.IsAuxiliary)
                 {
                     Debug.Assert(method.ColdCodeNode is null);
                     firstAuxiliaryMethod ??= method;
-                    auxiliaryMethodCount = checked(auxiliaryMethodCount + method.FrameInfos.Length);
+                    auxiliaryMethodCount = checked(auxiliaryMethodCount + methodSlotCount);
                 }
                 else
                 {
                     Debug.Assert(auxiliaryMethodCount == 0, "Primary methods must precede auxiliary methods in the RuntimeFunctions table.");
-                    primaryMethodCount = checked(primaryMethodCount + method.FrameInfos.Length);
+                    primaryMethodCount = checked(primaryMethodCount + methodSlotCount);
                     if (method.ColdCodeNode is not null)
                         primaryColdMethodCount = checked(primaryColdMethodCount + method.ColdFrameInfos.Length);
                 }
