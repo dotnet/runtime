@@ -419,9 +419,8 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
         }
 
         /// <summary>
-        /// Appends the text and prints the line buffer up to the first newline, keeping the rest for later: only one line
-        /// goes out per call, so text with several newlines lags behind, and what is left at the end is lost. The text
-        /// ends at its first NUL.
+        /// Appends the text and prints every complete line in the buffer, keeping any partial last line for the next call.
+        /// The text ends at its first NUL.
         /// </summary>
         private void Write(string s)
         {
