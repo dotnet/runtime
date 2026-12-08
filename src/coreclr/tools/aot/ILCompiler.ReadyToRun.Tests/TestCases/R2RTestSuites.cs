@@ -92,39 +92,38 @@ public class R2RTestSuites
     }
 
     [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
-    public void WasmBranchHintsWithoutProfileMarkColdThrowPaths()
+    public void WasmBranchHintsWithoutProfileSkipThrowGuards()
     {
         CompiledAssembly input = new()
         {
-            AssemblyName = nameof(WasmBranchHintsWithoutProfileMarkColdThrowPaths),
+            AssemblyName = nameof(WasmBranchHintsWithoutProfileSkipThrowGuards),
             SourceResourceNames = ["BranchHints/ThrowGuard.cs"],
         };
 
         new R2RTestRunner(_output).Run(new R2RTestCase(
-            nameof(WasmBranchHintsWithoutProfileMarkColdThrowPaths),
+            nameof(WasmBranchHintsWithoutProfileSkipThrowGuards),
             [
-                new(nameof(WasmBranchHintsWithoutProfileMarkColdThrowPaths), [new CrossgenAssembly(input)])
+                new(nameof(WasmBranchHintsWithoutProfileSkipThrowGuards), [new CrossgenAssembly(input)])
                 {
                     Options = [Crossgen2Option.Optimize],
                     AdditionalArgs = ["--instruction-set:+branch-hints"],
                     OutputFileExtension = ".wasm",
                     Validate = reader =>
                     {
-                        // ThrowGuard.Double needs no throw helper, so its hint comes from the cold throw block.
+                        // ThrowGuard.Double needs no throw helper, and its likelihoods come from
+                        // heuristic block weights rather than a profile.
                         WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-                        (int likely, int unlikely) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
-                        Assert.Equal(1, likely + unlikely);
+                        Assert.False(WasmR2RAssert.WasmImageHasBranchHintSection(webcilReader));
                     },
                 },
             ]));
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget), nameof(TestPaths.IsNotReleaseCoreCLR))]
-    // Stressed block weights stand in for .mibc profile data; synthesized likelihoods are heuristic.
-    // Both knobs are available only in non-release JITs.
-    [InlineData("JitStressBBProf=1", true)]
-    [InlineData("JitSynthesizeCounts=1", false)]
-    public void WasmBranchHintsTargetConditionalBranches(string profileOption, bool expectProfileHints)
+    // Stressed block weights stand in for .mibc profile data. Both knobs are available only in non-release JITs.
+    [InlineData("JitStressBBProf=1")]
+    [InlineData("JitSynthesizeCounts=1")]
+    public void WasmBranchHintsTargetConditionalBranches(string profileOption)
     {
         CompiledAssembly input = new()
         {
@@ -145,8 +144,8 @@ public class R2RTestSuites
                         WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
                         (int likely, int unlikely) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
                         Assert.NotEqual(0, unlikely);
-                        // Without profile hints, only throw-helper branches are hinted, and those are unlikely.
-                        Assert.Equal(expectProfileHints, likely != 0);
+                        // Throw-helper hints are unlikely, so a likely hint must come from profile weights.
+                        Assert.NotEqual(0, likely);
                     },
                 },
             ]));

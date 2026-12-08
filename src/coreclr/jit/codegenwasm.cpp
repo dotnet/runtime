@@ -1325,40 +1325,6 @@ static bool CanEmitWasmBranchHints(Compiler* compiler)
 }
 
 //------------------------------------------------------------------------
-// HasMeasuredBranchProfile: check whether edge likelihoods come from measured branch counts
-//
-// Notes:
-//    A schema with a single block count records only method entry, so its likelihoods come from
-//    the same heuristics used without a profile. Synthesized likelihoods are heuristic too,
-//    including when measured counts were discarded.
-//
-static bool HasMeasuredBranchProfile(Compiler* compiler)
-{
-    if (!compiler->fgPgoHaveWeights || (compiler->fgPgoSource == ICorJitInfo::PgoSource::Synthesis))
-    {
-        return false;
-    }
-
-#ifdef DEBUG
-    // Stressed block weights stand in for measured counts in tests.
-    if (JitConfig.JitStressBBProf() != 0)
-    {
-        return true;
-    }
-#endif
-
-    return (compiler->fgPgoEdgeCounts > 0) || (compiler->fgPgoBlockCounts > 1);
-}
-
-//------------------------------------------------------------------------
-// IsColdBranchTarget: check whether a branch target is cold by construction or measurement
-//
-static bool IsColdBranchTarget(BasicBlock* target)
-{
-    return target->KindIs(BBJ_THROW) || target->isRunRarely();
-}
-
-//------------------------------------------------------------------------
 // genCodeForJTrue: emit Wasm br_if
 //
 // Arguments:
@@ -1385,31 +1351,19 @@ void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
     //
     assert(trueTarget != block->Next());
 
-    // Hint from measured likelihoods when the profile has branch data. Otherwise, hint only
-    // branches with exactly one cold target, as for throw helper blocks.
+    // Hint from profile likelihoods, whether measured or synthesized. Without profile weights
+    // the likelihoods are not worth hinting.
     WasmBranchHint branchHint = WasmBranchHint::None;
-    if (CanEmitWasmBranchHints(m_compiler))
+    if (CanEmitWasmBranchHints(m_compiler) && m_compiler->fgPgoHaveWeights)
     {
-        if (HasMeasuredBranchProfile(m_compiler))
+        weight_t const trueLikelihood = block->GetTrueEdge()->getLikelihood();
+        if (trueLikelihood >= LikelyTrueThreshold)
         {
-            weight_t const trueLikelihood = block->GetTrueEdge()->getLikelihood();
-            if (trueLikelihood >= LikelyTrueThreshold)
-            {
-                branchHint = WasmBranchHint::LikelyTrue;
-            }
-            else if (trueLikelihood <= LikelyFalseThreshold)
-            {
-                branchHint = WasmBranchHint::LikelyFalse;
-            }
+            branchHint = WasmBranchHint::LikelyTrue;
         }
-        else
+        else if (trueLikelihood <= LikelyFalseThreshold)
         {
-            bool const trueTargetIsCold  = IsColdBranchTarget(trueTarget);
-            bool const falseTargetIsCold = IsColdBranchTarget(falseTarget);
-            if (trueTargetIsCold != falseTargetIsCold)
-            {
-                branchHint = trueTargetIsCold ? WasmBranchHint::LikelyFalse : WasmBranchHint::LikelyTrue;
-            }
+            branchHint = WasmBranchHint::LikelyFalse;
         }
     }
 
