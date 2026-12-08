@@ -37,6 +37,7 @@ using JitFaultGuard::OutsideJit;
 #else
 struct OutsideJit
 {
+    OutsideJit() {}
 };
 #endif
 
