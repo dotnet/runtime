@@ -530,6 +530,435 @@ public class RegressionTests
         Assert.Contains("end of method C::Good", il);
     }
 
+    // The R2R manifest metadata size comes from the image and is checked against the data before it is read.
+    [Fact]
+    public void R2RManifestMetadataWithAnInvalidSizeIsAnError()
+    {
+        byte[] image = RoundTripTests.Assemble(Prolog + """
+            .class public C extends [System.Runtime]System.Object
+            {
+              .field public static int64 F at D_1
+            }
+            .data D_1 = bytearray(00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00)
+            """);
+
+        using (PEReader pe = new(new MemoryStream(image)))
+        {
+            MetadataReader md = pe.GetMetadataReader();
+            int headerRva = md.GetFieldDefinition(md.FieldDefinitions.Single()).GetRelativeVirtualAddress();
+            int header = FileOffset(pe, headerRva);
+
+            // A READYTORUN_HEADER with one section, the manifest metadata (pointing at the metadata of the image) with a
+            // size past the end of the image.
+            Span<byte> h = image.AsSpan(header);
+            BinaryPrimitives.WriteUInt32LittleEndian(h, 0x00525452); // 'RTR'
+            BinaryPrimitives.WriteUInt16LittleEndian(h.Slice(4), 9);
+            BinaryPrimitives.WriteUInt32LittleEndian(h.Slice(12), 1);
+            BinaryPrimitives.WriteInt32LittleEndian(h.Slice(16), 112); // ReadyToRunSectionType.ManifestMetadata
+            BinaryPrimitives.WriteInt32LittleEndian(h.Slice(20), pe.PEHeaders.CorHeader!.MetadataDirectory.RelativeVirtualAddress);
+            BinaryPrimitives.WriteInt32LittleEndian(h.Slice(24), 0x10000000);
+
+            const int ManagedNativeHeaderOffset = 64;
+            Span<byte> directory = image.AsSpan(pe.PEHeaders.CorHeaderStartOffset + ManagedNativeHeaderOffset);
+            BinaryPrimitives.WriteInt32LittleEndian(directory, headerRva);
+            BinaryPrimitives.WriteInt32LittleEndian(directory.Slice(4), 28);
+        }
+
+        using Disassembler disassembler = new(new MemoryStream(image), new Options { R2RNativeMetadata = true });
+        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => disassembler.Disassemble(new StringWriter(), new StringWriter()));
+        Assert.Contains("invalid R2R manifest metadata size", e.Message);
+    }
+
+    // Manifest resources in a duplicate assembly reference use the alias of that reference.
+    [Fact]
+    public void ManifestResourceUsesTheAssemblyReferenceAlias()
+    {
+        byte[] original = RoundTripTests.Assemble(Prolog + """
+            .assembly extern Lib { .ver 1:0:0:0 }
+            .assembly extern Lib as Lib2 { .ver 2:0:0:0 }
+            .mresource public R { .assembly extern Lib2 }
+            """);
+        string il = RoundTripTests.Disassemble(original);
+        Assert.Contains(".assembly extern Lib_2", il);
+        Assert.Equal(ManifestResourceTargets(original), ManifestResourceTargets(RoundTripTests.Assemble(il)));
+    }
+
+    // The header size of a Win32 resource with a string type includes the padding after the name, so the extracted
+    // .res file is accepted by ilasm.
+    [Fact]
+    public void Win32ResourceHeaderSizeIncludesThePadding()
+    {
+        // A .res file: the empty leading resource, then type "AB", name 1 and 3 bytes of data.
+        MemoryStream res = new();
+        BinaryWriter w = new(res);
+        w.Write(0u);
+        w.Write(32u);
+        w.Write(0xFFFFu);
+        w.Write(0xFFFFu);
+        w.Write(new byte[16]);
+        w.Write(3u);
+        w.Write(36u);
+        w.Write(System.Text.Encoding.Unicode.GetBytes("AB\0"));
+        w.Write(0x0001FFFFu);
+        w.Write((ushort)0);
+        w.Write(new byte[16]);
+        w.Write(new byte[] { 1, 2, 3, 0 });
+
+        byte[] extracted = ExtractWin32Resources(AssembleWithWin32Resources(Prolog, res.ToArray()));
+        const int SecondHeaderSizeOffset = 32 + 4;
+        Assert.Equal(36u, BinaryPrimitives.ReadUInt32LittleEndian(extracted.AsSpan(SecondHeaderSizeOffset)));
+        Assert.Equal(extracted, ExtractWin32Resources(AssembleWithWin32Resources(Prolog, extracted)));
+    }
+
+    // The PDB opened for /LINENUM is closed when the disassembly ends.
+    [Fact]
+    public void PdbIsClosedAfterDisassembly()
+    {
+        string path = typeof(RegressionTests).Assembly.Location;
+        List<DisposeTrackingStream> pdbs = new();
+        Options options = new()
+        {
+            ShowLineNumbers = true,
+            InputFileName = path,
+            PdbFileStreamProvider = pdbPath =>
+            {
+                if (!File.Exists(pdbPath))
+                {
+                    return null;
+                }
+
+                DisposeTrackingStream s = new(File.ReadAllBytes(pdbPath));
+                pdbs.Add(s);
+                return s;
+            },
+        };
+        using Disassembler disassembler = new(File.OpenRead(path), options);
+        StringWriter writer = new();
+        Assert.True(disassembler.Disassemble(writer, TextWriter.Null));
+        Assert.Contains(".line ", writer.ToString());
+        Assert.NotEmpty(pdbs);
+        Assert.All(pdbs, s => Assert.True(s.Disposed));
+    }
+
+    private sealed class DisposeTrackingStream(byte[] data) : MemoryStream(data, writable: false)
+    {
+        public bool Disposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    private const string VerbalAttributeClass = """
+        .class public A extends [System.Runtime]System.Attribute
+        {
+          .method public specialname rtspecialname instance void .ctor() cil managed { ret }
+          .method public specialname rtspecialname instance void .ctor(bool a) cil managed { ret }
+          .method public specialname rtspecialname instance void .ctor(int32 a) cil managed { ret }
+          .method public specialname rtspecialname instance void .ctor(string a) cil managed { ret }
+          .method public specialname rtspecialname instance void .ctor(int32 a, int32[] b) cil managed { ret }
+          .method public specialname rtspecialname instance void .ctor(valuetype [System.Runtime]System.AttributeTargets a) cil managed { ret }
+          .method public specialname rtspecialname instance void .ctor(valuetype [System.Runtime]System.AttributeTargets[] a) cil managed { ret }
+        }
+        """;
+
+    // Blobs that verbal syntax cannot reproduce are shown as bytes.
+    public static TheoryData<string, string> VerbalCustomAttributeFallbacks { get; } = new()
+    {
+        { "bool other than 0 or 1", "void A::.ctor(bool) = ( 01 00 02 00 00 )" },
+        { "prolog other than 0x0001", "void A::.ctor(int32) = ( 02 00 05 00 00 00 00 00 )" },
+        { "trailing data after the named arguments", "void A::.ctor() = ( 01 00 00 00 FF )" },
+        { "invalid UTF-8 string", "void A::.ctor(string) = ( 01 00 01 FF 00 00 )" },
+        { "array of an enum from another assembly", "void A::.ctor(valuetype [System.Runtime]System.AttributeTargets[]) = ( 01 00 01 00 00 00 04 00 00 00 00 00 )" },
+        { "enum from another assembly of 3 bytes", "void A::.ctor(valuetype [System.Runtime]System.AttributeTargets) = ( 01 00 01 02 03 00 00 )" },
+    };
+
+    [Theory]
+    [MemberData(nameof(VerbalCustomAttributeFallbacks))]
+    public void VerbalCustomAttributeFallsBackToBytes(string name, string attribute)
+    {
+        _ = name;
+        byte[] original = RoundTripTests.Assemble(Prolog + VerbalAttributeClass + $$"""
+            .class public C extends [System.Runtime]System.Object
+            {
+              .custom instance {{attribute}}
+            }
+            """);
+        string il = RoundTripTests.Disassemble(original, new Options { CustomAttributeDisassembler = VerbalCustomAttributeDisassembler.Instance });
+        Assert.Contains(il.Split('\n'), l => l.Contains("A::.ctor") && l.Contains("= ( "));
+        Assert.Equal(CustomAttributeValues(original), CustomAttributeValues(RoundTripTests.Assemble(il)));
+    }
+
+    // The size of an enum value of another assembly is inferred from the rest of the blob; a trailing empty array is
+    // shown verbally.
+    public static TheoryData<string, string, string> VerbalCustomAttributesFromBytes { get; } = new()
+    {
+        { "enum from another assembly of 2 bytes", "void A::.ctor(valuetype [System.Runtime]System.AttributeTargets) = ( 01 00 03 00 00 00 )", "int16(3)" },
+        { "enum from another assembly of 8 bytes", "void A::.ctor(valuetype [System.Runtime]System.AttributeTargets) = ( 01 00 03 00 00 00 00 00 00 00 00 00 )", "int64(3)" },
+        { "trailing empty array", "void A::.ctor(int32, int32[]) = ( 01 00 01 00 00 00 00 00 00 00 00 00 )", "int32[0]()" },
+    };
+
+    [Theory]
+    [MemberData(nameof(VerbalCustomAttributesFromBytes))]
+    public void VerbalCustomAttributeFromBytesRoundTrips(string name, string attribute, string expected)
+    {
+        _ = name;
+        byte[] original = RoundTripTests.Assemble(Prolog + VerbalAttributeClass + $$"""
+            .class public C extends [System.Runtime]System.Object
+            {
+              .custom instance {{attribute}}
+            }
+            """);
+        string il = RoundTripTests.Disassemble(original, new Options { CustomAttributeDisassembler = VerbalCustomAttributeDisassembler.Instance });
+        Assert.Contains(expected, il);
+        Assert.DoesNotContain(il.Split('\n'), l => l.Contains("A::.ctor") && l.Contains("= ( "));
+        Assert.Equal(CustomAttributeValues(original), CustomAttributeValues(RoundTripTests.Assemble(il)));
+    }
+
+    // /BYTES shows the EH clauses as stored in the image, in the small or the fat format, including the class token
+    // field of a finally clause, which has no meaning.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShowBytesPrintsEHClausesAsStored(bool fat)
+    {
+        string handler = fat ? string.Concat(Enumerable.Repeat("nop\n", 300)) : "";
+        byte[] image = RoundTripTests.Assemble(Prolog + $$"""
+            .class public C extends [System.Runtime]System.Object
+            {
+              .method public static void M() cil managed
+              {
+                .maxstack 1
+                .try
+                {
+                  leave L
+                }
+                finally
+                {
+                  {{handler}}
+                  endfinally
+                }
+              L:
+                ret
+              }
+            }
+            """);
+
+        byte[] clause;
+        using (PEReader pe = new(new MemoryStream(image)))
+        {
+            MetadataReader md = pe.GetMetadataReader();
+            int body = FileOffset(pe, md.GetMethodDefinition(md.MethodDefinitions.Single()).RelativeVirtualAddress);
+            Assert.Equal(3, image[body] & 3); // a fat header, which has the EH section
+            int ehSection = (body + (image[body + 1] >> 4) * 4 + BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(body + 4)) + 3) & ~3;
+            const byte FatFormat = 0x40;
+            Assert.Equal(fat, (image[ehSection] & FatFormat) != 0);
+            int clauseSize = fat ? 24 : 12;
+            Span<byte> c = image.AsSpan(ehSection + 4, clauseSize);
+            BinaryPrimitives.WriteUInt32LittleEndian(c.Slice(clauseSize - 4), 0x12345678);
+            clause = c.ToArray();
+        }
+
+        string il = RoundTripTests.Disassemble(image, new Options { ShowBytes = true });
+        Assert.Contains("// HEX: " + string.Join(" ", clause.Select(b => b.ToString("X2"))), il);
+    }
+
+    // The size of RVA field data: the size of a primitive type, the ClassLayout size of a value type, or else up to the
+    // next label.
+    [Theory]
+    [InlineData("int64", " 01 02 03 04 05 06 07 08)")]
+    [InlineData("valuetype S6", " 01 02 03 04 05 06)")]
+    [InlineData("valuetype SNoSize", " 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F 10)")]
+    public void FieldDataSizeFollowsTheFieldType(string type, string expected)
+    {
+        byte[] original = RoundTripTests.Assemble(Prolog + $$"""
+            .class public explicit ansi sealed S6 extends [System.Runtime]System.ValueType
+            {
+              .size 6
+              .field [0] public uint8 a
+            }
+            .class public sequential ansi sealed SNoSize extends [System.Runtime]System.ValueType
+            {
+              .field public int32 a
+              .field public uint8 b
+            }
+            .class public auto ansi C extends [System.Runtime]System.Object
+            {
+              .field public static {{type}} F at D_1
+              .field public static int32 G at D_2
+            }
+            .data D_1 = bytearray(01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F 10)
+            .data D_2 = int32(0x11223344)
+            """);
+        string il = RoundTripTests.Disassemble(original);
+        Assert.Contains(expected, il);
+        RoundTripTests.Assemble(il);
+    }
+
+    // /HEADERS does not show the reserved loader flags.
+    [Fact]
+    public void HeadersDoNotShowLoaderFlags()
+    {
+        byte[] image = RoundTripTests.Assemble(Prolog);
+        string il = RoundTripTests.Disassemble(image, new Options { MetadataDisassemblers = [new HeadersDisassembler()] });
+        Assert.Contains("// Directories:", il);
+        Assert.DoesNotContain("Loader flags", il, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private const string MetadataAttributes = """
+        .class public A extends [System.Runtime]System.Attribute
+        {
+          .method public specialname rtspecialname instance void .ctor(int32 a, string b) cil managed { ret }
+          .method public specialname rtspecialname instance void .ctor(valuetype [System.Runtime]System.AttributeTargets a) cil managed { ret }
+        }
+        """;
+
+    // /METADATA shows the custom attribute arguments decoded by CustomAttribute.DecodeValue.
+    [Fact]
+    public void MetadataDumpDecodesCustomAttributeArguments()
+    {
+        byte[] image = RoundTripTests.Assemble(Prolog + MetadataAttributes + """
+            .class public C extends [System.Runtime]System.Object
+            {
+              .custom instance void A::.ctor(int32, string) = { int32(5) string('a') property int32 'P' = int32(7) }
+            }
+            """);
+        string il = RoundTripTests.Disassemble(image, new Options { MetadataDisassemblers = [new MetaInfoDisassembler([])] });
+        Assert.Contains("ctor args: (5, \"a\")", il);
+        Assert.Contains("named args: (P = 7)", il);
+    }
+
+    // A custom attribute blob that CustomAttribute.DecodeValue cannot decode (the underlying type of an enum of another
+    // assembly is not known) is reported, and the dump goes on.
+    [Fact]
+    public void MetadataDumpReportsAnUndecodableCustomAttribute()
+    {
+        byte[] image = RoundTripTests.Assemble(Prolog + MetadataAttributes + """
+            .class public C extends [System.Runtime]System.Object
+            {
+              .custom instance void A::.ctor(valuetype [System.Runtime]System.AttributeTargets) = ( 01 00 04 00 00 00 00 00 )
+            }
+            .class public D extends [System.Runtime]System.Object
+            {
+            }
+            """);
+        string il = RoundTripTests.Disassemble(image, new Options { MetadataDisassemblers = [new MetaInfoDisassembler([])] });
+        Assert.Contains("ctor args: <can not decode: ", il);
+        Assert.Contains("TypDefName: D ", il);
+    }
+
+    // Text with several newlines is printed as several lines at once: a name with newlines in the string heap dump does
+    // not delay the following lines, so the last lines of the /METADATA dump are not lost.
+    [Fact]
+    public void MetadataDumpKeepsItsLastLines()
+    {
+        string name = string.Concat(Enumerable.Repeat("x\\n", 40));
+        byte[] image = RoundTripTests.Assemble(Prolog + $$"""
+            .class public '{{name}}' extends [System.Runtime]System.Object
+            {
+            }
+            """);
+        string il = RoundTripTests.Disassemble(image, new Options { MetadataDisassemblers = [new MetaInfoDisassembler(["HEAPS"])] });
+        Assert.Contains("String Heap:", il);
+        const string Separator = "// ===========================================================";
+        Assert.Contains(Separator + "\n" + Separator + "\n", il);
+    }
+
+    // An array shape that cannot be read makes the signature an error; the rest of the class is still disassembled.
+    [Fact]
+    public void InvalidArrayShapeYieldsASignatureError()
+    {
+        byte[] image = RoundTripTests.Assemble(Prolog + """
+            .class public C extends [System.Runtime]System.Object
+            {
+              .field public static int32[0...2] F
+              .field public static int32 G
+            }
+            """);
+
+        using (PEReader pe = new(new MemoryStream(image)))
+        {
+            MetadataReader md = pe.GetMetadataReader();
+            FieldDefinition f = md.FieldDefinitions.Select(md.GetFieldDefinition).Single(f => md.GetString(f.Name) == "F");
+            byte[] sig = md.GetBlobBytes(f.Signature);
+            Assert.Equal("0614080101030100", Convert.ToHexString(sig)); // FIELD ARRAY I4, rank 1, size 3, lower bound 0
+            // The number of sizes, past the end of the blob.
+            int numSizes = pe.PEHeaders.MetadataStartOffset + md.GetHeapMetadataOffset(HeapIndex.Blob) + MetadataTokens.GetHeapOffset(f.Signature) + 1 + 4;
+            image[numSizes] = 0x7F;
+        }
+
+        string il = RoundTripTests.Disassemble(image);
+        Assert.Contains("ERROR PARSING THE SIGNATURE", il);
+        Assert.Contains(".field public static int32 G", il);
+    }
+
+    // An invalid token in the code is printed with its value.
+    [Fact]
+    public void InvalidTokensPrintTheirValue()
+    {
+        byte[] image = RoundTripTests.Assemble(Prolog + """
+            .class public C extends [System.Runtime]System.Object
+            {
+              .method public static void Callee() cil managed { ret }
+              .method public static void M() cil managed
+              {
+                ldnull
+                calli void()
+                call void C::Callee()
+                ret
+              }
+            }
+            """);
+
+        using (PEReader pe = new(new MemoryStream(image)))
+        {
+            MetadataReader md = pe.GetMetadataReader();
+            MethodDefinition m = md.MethodDefinitions.Select(md.GetMethodDefinition).Single(m => md.GetString(m.Name) == "M");
+            int body = FileOffset(pe, m.RelativeVirtualAddress);
+            int code = body + ((image[body] & 3) == 2 ? 1 : (image[body + 1] >> 4) * 4);
+            Assert.Equal("14", Convert.ToHexString(image, code, 1));
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(code + 2), 0x11000099); // calli: no such StandAloneSig
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(code + 7), 0x06000099); // call: no such MethodDef
+        }
+
+        string il = RoundTripTests.Disassemble(image);
+        Assert.Contains("0x11000099 // ERROR: invalid token", il);
+        Assert.Contains("[ERROR: INVALID TOKEN 0x06000099]", il);
+    }
+
+    private static int FileOffset(PEReader pe, int rva)
+    {
+        SectionHeader section = pe.PEHeaders.SectionHeaders.Single(s => rva >= s.VirtualAddress && rva < s.VirtualAddress + s.VirtualSize);
+        return rva - section.VirtualAddress + section.PointerToRawData;
+    }
+
+    private static byte[] AssembleWithWin32Resources(string source, byte[] res)
+    {
+        Microsoft.DotNet.ILAssembler.DocumentCompiler compiler = new();
+        (System.Collections.Immutable.ImmutableArray<Microsoft.DotNet.ILAssembler.Diagnostic> diagnostics, Microsoft.DotNet.ILAssembler.CompilationResult? result) = compiler.Compile(
+            new Microsoft.DotNet.ILAssembler.SourceText(source, "test.il"),
+            _ => throw new InvalidOperationException("no includes"),
+            path => path == "test.res" ? res : null,
+            new Microsoft.DotNet.ILAssembler.Options { Dll = true, Deterministic = true, Win32ResourceFile = "test.res" });
+        Assert.True(result is not null && diagnostics.All(d => d.Severity != Microsoft.DotNet.ILAssembler.DiagnosticSeverity.Error),
+            "Assembly failed:\n" + string.Join("\n", diagnostics.Select(d => d.ToString())));
+        BlobBuilder builder = new();
+        result!.Serialize(builder);
+        return builder.ToArray();
+    }
+
+    // The .res file that the resource extractor saves next to the output.
+    private static byte[] ExtractWin32Resources(byte[] image)
+    {
+        Dictionary<string, MemoryStream> files = new();
+        string output = Path.Combine("out", "test.il");
+        Options options = new() { MetadataDisassemblers = [new ResourceExtractor(output, path => files[path] = new MemoryStream())] };
+        RoundTripTests.Disassemble(image, options);
+        return files[Path.Combine("out", "test.res")].ToArray();
+    }
+
     private sealed class NoMetadataPEBuilder() : PEBuilder(PEHeaderBuilder.CreateLibraryHeader(), deterministicIdProvider: null)
     {
         protected override System.Collections.Immutable.ImmutableArray<Section> CreateSections()
@@ -558,6 +987,21 @@ public class RegressionTests
         using PEReader pe = new(new MemoryStream(image));
         MetadataReader md = pe.GetMetadataReader();
         return md.CustomAttributes.Select(h => Convert.ToHexString(md.GetBlobBytes(md.GetCustomAttribute(h).Value))).ToArray();
+    }
+
+    private static string[] ManifestResourceTargets(byte[] image)
+    {
+        using PEReader pe = new(new MemoryStream(image));
+        MetadataReader md = pe.GetMetadataReader();
+        List<string> targets = new();
+        foreach (ManifestResourceHandle h in md.ManifestResources)
+        {
+            ManifestResource r = md.GetManifestResource(h);
+            AssemblyReference a = md.GetAssemblyReference((AssemblyReferenceHandle)r.Implementation);
+            targets.Add($"{md.GetString(r.Name)} -> {md.GetString(a.Name)} {a.Version}");
+        }
+
+        return targets.ToArray();
     }
 
     private static string[] ExportedTypeTargets(byte[] image)
