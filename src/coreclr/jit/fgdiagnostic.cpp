@@ -3651,9 +3651,8 @@ void Compiler::fgDebugCheckFlagsHelper(GenTree* tree, GenTreeFlags actualFlags, 
     }
     else if (actualFlags & ~expectedFlags)
     {
-        // We can't/don't consider GTF_GLOB_REF as being "extra" flags
-        //
-        GenTreeFlags flagsToCheck = ~GTF_GLOB_REF;
+        // Only check for extra GTF_GLOB_REF after global morph, when expectedFlags includes OperRequiresGlobRefFlag.
+        GenTreeFlags flagsToCheck = fgGlobalMorphDone ? ~GTF_EMPTY : ~GTF_GLOB_REF;
 
         // GTF_ORDER_SIDEEFF is stale if set on a node whose oper does not support it,
         // and whose children do not have it set

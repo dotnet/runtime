@@ -2185,6 +2185,7 @@ inline GenTreeLclVar* GenTree::BashToLclVar(Compiler* comp, unsigned lclNum)
     ChangeOper(GT_LCL_VAR);
     ChangeType(varDsc->lvNormalizeOnLoad() ? varDsc->TypeGet() : genActualType(varDsc));
     AsLclVar()->SetLclNum(lclNum);
+    gtFlags = (gtFlags & GTF_NODE_MASK) | (varDsc->RequiresGlobRefFlag() ? GTF_GLOB_REF : GTF_EMPTY);
 
     return AsLclVar();
 }

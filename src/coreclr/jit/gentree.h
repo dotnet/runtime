@@ -7737,7 +7737,7 @@ struct GenTreeIndexAddr : public GenTreeOp
             gtFlags |= GTF_INX_RNGCHK;
         }
 
-        gtFlags |= GTF_EXCEPT | GTF_GLOB_REF;
+        gtFlags |= GTF_EXCEPT;
     }
 
 #if DEBUGGABLE_GENTREE

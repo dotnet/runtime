@@ -456,6 +456,7 @@ void MorphInitBlockHelper::TryPrimitiveInit()
         m_store->ChangeOper(GT_STORE_LCL_VAR);
         m_store->AsLclVar()->SetLclNum(m_dstLclNum);
         m_store->gtFlags |= GTF_VAR_DEF;
+        m_compiler->gtUpdateNodeSideEffects(m_store);
 
         m_result                 = m_store;
         m_transformationDecision = BlockTransformation::OneStoreBlock;

@@ -2088,7 +2088,8 @@ private:
                 GenTree* value = node->Data();
                 node->ChangeOper(GT_STORE_LCL_VAR);
                 node->AsLclVar()->Data() = value;
-                node->gtFlags |= GTF_VAR_DEF;
+                node->gtFlags =
+                    (node->gtFlags & GTF_NODE_MASK) | (value->gtFlags & GTF_ALL_EFFECT) | GTF_ASG | GTF_VAR_DEF;
             }
             else
             {
@@ -2097,6 +2098,11 @@ private:
             }
             node->AsLclVar()->SetLclNum(fieldLclNum);
             node->gtType = fieldType;
+            if (fieldVarDsc->RequiresGlobRefFlag())
+            {
+                node->gtFlags |= GTF_GLOB_REF;
+            }
+            m_stmtSideEffectsModified = true;
 
             return true;
         }

@@ -2137,6 +2137,11 @@ GenTreeCall* Compiler::fgMorphArgs(GenTreeCall* call)
         call->gtFlags &= ~GTF_EXCEPT;
     }
 
+    if (((call->gtFlags & GTF_GLOB_REF) != 0) && !call->OperRequiresGlobRefFlag(this))
+    {
+        call->gtFlags &= ~GTF_GLOB_REF;
+    }
+
     // Calls themselves don't originate an ordering side effect.
     // Instead, derive it from the call args via flagsSummary
     call->gtFlags &= ~GTF_ORDER_SIDEEFF;
@@ -8467,7 +8472,6 @@ GenTree* Compiler::fgMorphFinalizeIndir(GenTreeIndir* indir)
             }
             addr->AsLclFld()->SetLclOffs(offset);
             addr->SetVNsFromNode(indir);
-            addr->AddAllEffectsFlags(indir->gtFlags & GTF_GLOB_REF);
             if (lvaGetDesc(lclNum)->RequiresGlobRefFlag())
             {
                 addr->AddAllEffectsFlags(GTF_GLOB_REF);

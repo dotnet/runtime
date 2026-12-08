@@ -12106,9 +12106,14 @@ void Compiler::gtUpdateStmtSideEffects(Statement* stmt)
             GenTree* tree = *use;
             tree->gtFlags &= ~(GTF_ASG | GTF_CALL | GTF_EXCEPT);
 
-            // Attempt to clear stale GTF_ORDER_SIDEEFF bits
-            // If this node does indeed need GTF_ORDER_SIDEEFF, then the bit will later be propagated up and re-set
-            // during the child's post-order visit
+            // Attempt to clear stale GTF_GLOB_REF and GTF_ORDER_SIDEEFF bits.
+            // If this node does indeed need either bit, it will later be propagated up and re-set
+            // during the child's post-order visit.
+            if (((tree->gtFlags & GTF_GLOB_REF) != 0) && !tree->OperRequiresGlobRefFlag(m_compiler))
+            {
+                tree->gtFlags &= ~GTF_GLOB_REF;
+            }
+
             if (((tree->gtFlags & GTF_ORDER_SIDEEFF) != 0) && !tree->OperSupportsOrderingSideEffect())
             {
                 tree->gtFlags &= ~GTF_ORDER_SIDEEFF;
@@ -12165,8 +12170,7 @@ void Compiler::gtUpdateStmtSideEffects(Statement* stmt)
 //    tree            - Tree to update the side effects on
 //
 // Notes:
-//    This method currently only updates GTF_EXCEPT, GTF_ASG, GTF_CALL, and GTF_ORDER_SIDEEFF flags.
-//    The other side effect flags may remain unnecessarily (conservatively) set.
+//    This method updates GTF_EXCEPT, GTF_ASG, GTF_CALL, GTF_GLOB_REF, and GTF_ORDER_SIDEEFF flags.
 //    The caller of this method is expected to update the flags based on the children's flags.
 //
 void Compiler::gtUpdateNodeOperSideEffects(GenTree* tree)
@@ -12203,7 +12207,12 @@ void Compiler::gtUpdateNodeOperSideEffects(GenTree* tree)
     }
 
     // Clear stale side effect flags here.  This is safe as
-    // callers are expected to recalculate this flag based on tree's children
+    // callers are expected to recalculate these flags based on tree's children
+    if (((tree->gtFlags & GTF_GLOB_REF) != 0) && !tree->OperRequiresGlobRefFlag(this))
+    {
+        tree->gtFlags &= ~GTF_GLOB_REF;
+    }
+
     if (((tree->gtFlags & GTF_ORDER_SIDEEFF) != 0) && !tree->OperSupportsOrderingSideEffect())
     {
         tree->gtFlags &= ~GTF_ORDER_SIDEEFF;
@@ -12218,8 +12227,7 @@ void Compiler::gtUpdateNodeOperSideEffects(GenTree* tree)
 //    tree            - Tree to update the side effects on
 //
 // Notes:
-//    This method currently only updates GTF_EXCEPT, GTF_ASG, GTF_CALL, and GTF_ORDER_SIDEEFF flags.
-//    The other side effect flags may remain unnecessarily (conservatively) set.
+//    This method updates GTF_EXCEPT, GTF_ASG, GTF_CALL, GTF_GLOB_REF, and GTF_ORDER_SIDEEFF flags.
 //
 void Compiler::gtUpdateNodeSideEffects(GenTree* tree)
 {
