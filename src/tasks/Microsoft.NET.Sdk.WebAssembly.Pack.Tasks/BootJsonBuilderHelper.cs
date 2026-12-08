@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
@@ -134,6 +134,8 @@ namespace Microsoft.NET.Sdk.WebAssembly
             AddDictionary(sb, resources.icu);
             AddDictionary(sb, resources.runtime);
             AddDictionary(sb, resources.lazyAssembly);
+            AddDictionary(sb, resources.r2rAuxiliary);
+            AddDictionary(sb, resources.r2rAssembly);
 
             if (resources.satelliteResources != null)
             {
@@ -257,6 +259,8 @@ namespace Microsoft.NET.Sdk.WebAssembly
             assets.corePdb = MapGeneralAssets(resources.corePdb);
             assets.pdb = MapGeneralAssets(resources.pdb);
             assets.lazyAssembly = MapWebcilAssets(resources.lazyAssembly);
+            assets.r2rAuxiliary = MapGeneralAssets(resources.r2rAuxiliary);
+            assets.r2rAssembly = MapWebcilAssets(resources.r2rAssembly);
 
             if (resources.satelliteResources != null)
             {

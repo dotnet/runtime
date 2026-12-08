@@ -63,6 +63,7 @@ public class GenerateWasmBootJson : Task
     public string[]? Profilers { get; set; }
 
     public string? RuntimeConfigJsonPath { get; set; }
+    public ITaskItem[] HostConfigurationOptions { get; set; } = Array.Empty<ITaskItem>();
 
     public string? RuntimeConfigDevJsonPath { get; set; }
 
@@ -83,6 +84,8 @@ public class GenerateWasmBootJson : Task
     public ITaskItem[] LazyLoadedAssemblies { get; set; }
 
     public bool IsPublish { get; set; }
+
+    public bool EnableDeferredR2R { get; set; }
 
     public bool IsAot { get; set; }  // legacy, only used when targeting net11.0 and earlier
 
@@ -136,6 +139,8 @@ public class GenerateWasmBootJson : Task
 
     private void WriteBootConfig(string entryAssemblyName, bool isMonoRuntime)
     {
+        if (EnableDeferredR2R && (!IsPublish || isMonoRuntime || IsMultiThreaded || !IsTargeting110OrLater()))
+            throw new InvalidOperationException("Deferred ReadyToRun requires publishing a single-threaded CoreCLR browser application targeting .NET 11 or later.");
         var helper = new BootJsonBuilderHelper(Log, DebugLevel, IsMultiThreaded, IsPublish, ParsedTargetFrameworkVersion, isMonoRuntime);
 
         // ReadyToRun webcil-in-wasm images carry payload/table sizes that the loader needs before
@@ -322,7 +327,23 @@ public class GenerateWasmBootJson : Task
                     MapFingerprintedAsset(resourceData, resourceRoute, resourceName);
                     Log.LogMessage(MessageImportance.Low, "Candidate '{0}' is defined as a composite ReadyToRun image.", resource.ItemSpec);
                     compositeImages.Add(resourceRoute);
-                    resourceList = resourceData.coreAssembly;
+                    if (EnableDeferredR2R)
+                    {
+                        resourceData.r2rAssembly ??= new ResourceHashesByNameDictionary();
+                        resourceList = resourceData.r2rAssembly;
+                    }
+                    else
+                    {
+                        resourceList = resourceData.coreAssembly;
+                    }
+                }
+                else if (string.Equals("WasmResource", assetTraitName, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals("readyToRunAuxiliary", assetTraitValue, StringComparison.OrdinalIgnoreCase))
+                {
+                    MapFingerprintedAsset(resourceData, resourceRoute, resourceName);
+                    Log.LogMessage(MessageImportance.Low, "Candidate '{0}' is defined as an auxiliary ReadyToRun module.", resource.ItemSpec);
+                    resourceData.r2rAuxiliary ??= new ResourceHashesByNameDictionary();
+                    resourceList = resourceData.r2rAuxiliary;
                 }
                 else if (string.Equals("runtime", assetTraitValue, StringComparison.OrdinalIgnoreCase))
                 {
@@ -439,12 +460,14 @@ public class GenerateWasmBootJson : Task
                     // so the runtime loader can instantiate without parsing the wasm. payloadSize is
                     // emitted for every webcil; tableSize only for R2R. Identify them by the produced
                     // ".wasm" extension, excluding native wasm (dotnet.native.wasm) which is handled
-                    // separately and is not a webcil module. The AttachWebcilSizes task has already
+                    // separately and is not a webcil module, and auxiliary ReadyToRun modules, which hold only
+                    // code. The AttachWebcilSizes task has already
                     // read the sizes off disk and attached them as PayloadSize/TableSize metadata.
                     bool isWebcilInWasmAssembly = IsTargeting110OrLater()
                         && string.Equals(fileExtension, ".wasm", StringComparison.OrdinalIgnoreCase)
                         && !(string.Equals(assetTraitName, "WasmResource", StringComparison.OrdinalIgnoreCase)
-                             && string.Equals(assetTraitValue, "native", StringComparison.OrdinalIgnoreCase));
+                             && (string.Equals(assetTraitValue, "native", StringComparison.OrdinalIgnoreCase)
+                                 || string.Equals(assetTraitValue, "readyToRunAuxiliary", StringComparison.OrdinalIgnoreCase)));
 
                     if (isWebcilInWasmAssembly)
                     {
@@ -534,6 +557,17 @@ public class GenerateWasmBootJson : Task
         }
 
         result.runtimeConfig = ReadRuntimeConfigFiles(RuntimeConfigJsonPath, IsPublish ? null : RuntimeConfigDevJsonPath);
+        // Publish can change host options after the build runtimeconfig was written.
+        if (HostConfigurationOptions.Length > 0 && result.runtimeConfig is not null)
+        {
+            result.runtimeConfig.runtimeOptions ??= new RuntimeOptionsData();
+            var properties = result.runtimeConfig.runtimeOptions.configProperties ??= new Dictionary<string, object>();
+            foreach (var option in HostConfigurationOptions)
+            {
+                string value = option.GetMetadata("Value");
+                properties[option.ItemSpec] = bool.TryParse(value, out bool boolValue) ? boolValue : int.TryParse(value, out int intValue) ? (object)intValue : value;
+            }
+        }
 
         Profilers ??= Array.Empty<string>();
         var browserProfiler = Profilers.FirstOrDefault(p => p.StartsWith("browser:"));
@@ -548,6 +582,9 @@ public class GenerateWasmBootJson : Task
         string? imports = null;
         if (IsTargeting100OrLater())
             imports = helper.TransformResourcesToAssets(result, BundlerFriendly, webcilSizes, compositeImages, !isMonoRuntime && IsTargeting120OrLater(), FilesystemUsageDetected);
+
+        if (EnableDeferredR2R && compositeImages.Count != 1)
+            throw new InvalidOperationException("Deferred ReadyToRun requires exactly one composite image.");
 
         helper.WriteConfigToFile(result, OutputPath, mergeWith: MergeWith, imports: imports);
 

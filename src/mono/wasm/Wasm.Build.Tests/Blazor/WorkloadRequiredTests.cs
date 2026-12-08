@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using Xunit;
@@ -82,6 +84,106 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
 
         BlazorPublish(info, config, new PublishOptions(UseCache: false));
         await RunForPublishWithWebServer(new BlazorRunOptions(config));
+    }
+
+    [ConditionalTheory(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+    [InlineData(false, "", "diagnostics")]
+    [InlineData(true, "", "production")]
+    [InlineData(false, "<EnableDiagnostics>false</EnableDiagnostics>", "production")]
+    [InlineData(true, "<EnableDiagnostics>true</EnableDiagnostics>", "diagnostics")]
+    [InlineData(false, "<EventSourceSupport>false</EventSourceSupport>", "production")]
+    [InlineData(true, "<EventSourceSupport>true</EventSourceSupport>", "diagnostics")]
+    [TestCategory("no-workload")]
+    public async Task CoreClrPrelinkedNativeFlavorIsSelectedWithoutWorkload(bool publish, string extraProperties, string expectedFlavor)
+    {
+        Configuration config = Configuration.Debug;
+        ProjectInfo info = CopyTestAsset(
+            config,
+            aot: false,
+            TestAsset.BlazorBasicTestApp,
+            $"coreclr_native_flavor_{(publish ? "publish" : "build")}_{expectedFlavor}",
+            extraProperties: extraProperties,
+            insertAtEnd: """
+                <Target Name="ReportCoreClrManagedFlavorSelection"
+                        AfterTargets="_WasmCoreClrSelectManagedFlavor">
+                    <ItemGroup>
+                        <_SelectedCoreLib Include="@(ReferenceCopyLocalPaths)"
+                                          Condition="'%(FileName)%(Extension)' == 'System.Private.CoreLib.dll'" />
+                    </ItemGroup>
+                    <Message Importance="High" Text="** Selected managed CoreLib: %(_SelectedCoreLib.FullPath)" />
+                </Target>
+                <Target Name="ReportCoreClrR2RFlavorSelection"
+                        AfterTargets="_WasmCoreClrSelectR2RDirectories">
+                    <Message Importance="High" Text="** Selected pack R2R: '$(_WasmBuildPrebuiltR2RDirectory)'" />
+                </Target>
+                """);
+
+        (string _, string output) = publish
+            ? PublishProject(info, config, new PublishOptions(UseCache: false))
+            : BuildProject(info, config, new BuildOptions());
+
+        Assert.DoesNotContain("Linking CoreCLR WASM", output);
+
+        BuildPaths paths = GetBuildPaths(config, forPublish: publish);
+        string frameworkDir = publish
+            ? paths.BinFrameworkDir
+            : WasmSdkBasedProjectProvider.GetMaterializedFrameworkDir(paths.ObjDir);
+        string actualNativeWasm = Assert.Single(Directory.GetFiles(frameworkDir, "dotnet.native*.wasm", SearchOption.TopDirectoryOnly));
+        string runtimePackDir = ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(output)
+            ?? throw new InvalidOperationException($"Could not resolve runtime pack from build output:{Environment.NewLine}{output}");
+        string expectedNativeWasm = expectedFlavor == "production"
+            ? Path.Combine(runtimePackDir, "runtimes", BuildEnvironment.DefaultRuntimeIdentifier, "native", "dotnet.native.wasm")
+            : Path.Combine(runtimePackDir, "data", "native-flavors", expectedFlavor, "dotnet.native.wasm");
+
+        Assert.True(File.Exists(expectedNativeWasm), $"Expected prelinked native flavor does not exist: {expectedNativeWasm}");
+        Assert.Equal(
+            SHA256.HashData(File.ReadAllBytes(expectedNativeWasm)),
+            SHA256.HashData(File.ReadAllBytes(actualNativeWasm)));
+
+        if (!publish)
+        {
+            string normalizedOutput = output.Replace('\\', '/');
+            string expectedManagedCoreLib = Path.Combine(
+                runtimePackDir,
+                "data",
+                "native-flavors",
+                expectedFlavor,
+                "managed",
+                "System.Private.CoreLib.dll").Replace('\\', '/');
+            Assert.Contains($"** Selected managed CoreLib: {expectedManagedCoreLib}", normalizedOutput, StringComparison.OrdinalIgnoreCase);
+
+            if (expectedFlavor == "diagnostics")
+                Assert.Matches(@"\*\* Selected pack R2R: '.+[/\\]r2r[/\\]?'", output);
+            else
+                Assert.Contains("** Selected pack R2R: ''", output);
+        }
+
+        BlazorRunOptions runOptions = new(config);
+        _ = publish
+            ? await RunForPublishWithWebServer(runOptions)
+            : await RunForBuildWithDotnetRun(runOptions);
+    }
+
+    [ConditionalFact(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+    [TestCategory("no-workload")]
+    public void CoreClrPrelinkedPublishWithoutBuildUsesMatchingNativeAssets()
+    {
+        Configuration config = Configuration.Debug;
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_publish_without_build",
+            extraProperties: "<WasmEmitSymbolMap>true</WasmEmitSymbolMap>");
+        (string _, string output) = BuildProject(info, config, new BuildOptions(AssertAppBundle: false));
+        PublishProject(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false, ExtraMSBuildArgs: "--no-build"));
+
+        string runtimePackDir = ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(output)
+            ?? throw new InvalidOperationException($"Could not resolve runtime pack from build output:{Environment.NewLine}{output}");
+        string productionDir = Path.Combine(runtimePackDir, "runtimes", BuildEnvironment.DefaultRuntimeIdentifier, "native");
+        string frameworkDir = GetBuildPaths(config, forPublish: true).BinFrameworkDir;
+        foreach (string extension in new[] { ".wasm", ".js", ".js.symbols" })
+        {
+            string actual = Assert.Single(Directory.GetFiles(frameworkDir, $"dotnet.native*{extension}"));
+            string expected = Path.Combine(productionDir, $"dotnet.native{extension}");
+            TestUtils.AssertSameFile(expected, actual, "publish --no-build");
+        }
     }
 
     [Theory, TestCategory("no-workload")]

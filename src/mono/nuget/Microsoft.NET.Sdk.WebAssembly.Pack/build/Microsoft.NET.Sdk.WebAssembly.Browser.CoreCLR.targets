@@ -42,7 +42,126 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(PublishReadyToRunStripDebugInfo)' == 'true' and !$([System.String]::Copy('$(PublishReadyToRunCrossgen2ExtraArgs)').Contains('--strip-debug-info'))">$(PublishReadyToRunCrossgen2ExtraArgs);--strip-debug-info</PublishReadyToRunCrossgen2ExtraArgs>
     <!-- Compile every assembly into one shared (large) version bubble. -->
     <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs);--opt-cross-module:*</PublishReadyToRunCrossgen2ExtraArgs>
+    <!-- Experimental: profile-cold method bodies of the composite image go to an auxiliary module
+         (<composite>.1.wasm) that the loader activates after startup. On by default for single-threaded
+         composite publishes; without a profile crossgen2 emits no auxiliary module.
+         HACK (macrobench experiment): the R2RPgo preset (BenchmarkReadyToRunPgo) requires partial R2R, which
+         auxiliary modules disable, so it keeps the unsplit composite. -->
+    <WasmEnableAuxiliaryR2RModules Condition="'$(WasmEnableAuxiliaryR2RModules)' == '' and '$(PublishReadyToRunComposite)' == 'true' and '$(WasmEnableThreads)' != 'true' and '$(BenchmarkReadyToRunPgo)' != 'true'">true</WasmEnableAuxiliaryR2RModules>
+    <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(WasmEnableAuxiliaryR2RModules)' == 'true'">$(PublishReadyToRunCrossgen2ExtraArgs);--auxiliary-modules</PublishReadyToRunCrossgen2ExtraArgs>
   </PropertyGroup>
+
+  <Target Name="_WasmCoreClrValidateAuxiliaryR2RModules"
+          Condition="'$(WasmEnableAuxiliaryR2RModules)' == 'true'"
+          DependsOnTargets="_WasmCoreClrSelectR2RDirectories"
+          BeforeTargets="CreateReadyToRunImages;GeneratePublishWasmBootJson">
+    <Error Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and ('$(PublishReadyToRun)' != 'true' or '$(PublishReadyToRunComposite)' != 'true')"
+           Text="WasmEnableAuxiliaryR2RModules requires PublishReadyToRun=true and PublishReadyToRunComposite=true." />
+    <!-- crossgen2 strip-il-bodies is compatible: it keeps the IL of auxiliary-module methods, which run interpreted until activation. -->
+    <Error Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and '$(WasmEnableThreads)' == 'true'"
+           Text="WasmEnableAuxiliaryR2RModules requires single-threaded execution." />
+  </Target>
+
+  <Target Name="_WasmCoreClrSetDiagnosticsDefault"
+          BeforeTargets="_CoreCLRSetWasmBuildNativeDefaults">
+    <PropertyGroup>
+      <_WasmCoreClrNativeFlavorUnderPublish Condition="'$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true' or
+                                                       '$(WasmBuildOnlyAfterPublish)' == 'true' or '$(DeployOnBuild)' == 'true'">true</_WasmCoreClrNativeFlavorUnderPublish>
+      <_WasmCoreClrEffectiveEnableDiagnostics Condition="('$(_WasmCoreClrEnableDiagnosticsSpecified)' == 'true' and '$(EnableDiagnostics)' == 'true') or
+                                                         ('$(_WasmCoreClrEventSourceSupportSpecified)' == 'true' and '$(EventSourceSupport)' == 'true')">true</_WasmCoreClrEffectiveEnableDiagnostics>
+      <_WasmCoreClrEffectiveEnableDiagnostics Condition="'$(_WasmCoreClrEffectiveEnableDiagnostics)' == '' and
+                                                         ('$(_WasmCoreClrEnableDiagnosticsSpecified)' == 'true' or '$(_WasmCoreClrEventSourceSupportSpecified)' == 'true')">false</_WasmCoreClrEffectiveEnableDiagnostics>
+      <_WasmCoreClrEffectiveEnableDiagnostics Condition="'$(_WasmCoreClrEffectiveEnableDiagnostics)' == '' and '$(_WasmCoreClrNativeFlavorUnderPublish)' == 'true'">false</_WasmCoreClrEffectiveEnableDiagnostics>
+      <_WasmCoreClrEffectiveEnableDiagnostics Condition="'$(_WasmCoreClrEffectiveEnableDiagnostics)' == ''">true</_WasmCoreClrEffectiveEnableDiagnostics>
+      <EnableDiagnostics>$(_WasmCoreClrEffectiveEnableDiagnostics)</EnableDiagnostics>
+      <EventSourceSupport>$(_WasmCoreClrEffectiveEnableDiagnostics)</EventSourceSupport>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_WasmCoreClrResolveNativeFlavor"
+          DependsOnTargets="_WasmCoreClrSetDiagnosticsDefault;_ResolveWasmConfiguration">
+    <PropertyGroup>
+      <_WasmCoreClrNativeFlavor Condition="'$(_WasmCoreClrEffectiveEnableDiagnostics)' == 'true'">diagnostics</_WasmCoreClrNativeFlavor>
+      <_WasmCoreClrNativeFlavor Condition="'$(_WasmCoreClrNativeFlavor)' == ''">production</_WasmCoreClrNativeFlavor>
+      <_WasmCoreClrNativeFlavorRoot>$([MSBuild]::NormalizeDirectory('$(_RuntimePackDir)', 'data', 'native-flavors'))</_WasmCoreClrNativeFlavorRoot>
+      <_WasmCoreClrSelectedNativeFlavorDir Condition="'$(_WasmCoreClrNativeFlavor)' == 'diagnostics'">$([MSBuild]::NormalizeDirectory('$(_WasmCoreClrNativeFlavorRoot)', 'diagnostics'))</_WasmCoreClrSelectedNativeFlavorDir>
+      <_WasmCoreClrSelectedNativeFlavorDir Condition="'$(_WasmCoreClrNativeFlavor)' == 'production'">$([MSBuild]::NormalizeDirectory('$(_RuntimePackDir)', 'runtimes', '$(RuntimeIdentifier)', 'native'))</_WasmCoreClrSelectedNativeFlavorDir>
+      <_WasmCoreClrSelectedManagedFlavorDir>$([MSBuild]::NormalizeDirectory('$(_WasmCoreClrNativeFlavorRoot)', '$(_WasmCoreClrNativeFlavor)', 'managed'))</_WasmCoreClrSelectedManagedFlavorDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WasmCoreClrPrelinkedAsset Include="$(_WasmCoreClrSelectedNativeFlavorDir)dotnet.native.wasm;
+                                           $(_WasmCoreClrSelectedNativeFlavorDir)dotnet.native.js;
+                                           $(_WasmCoreClrSelectedNativeFlavorDir)dotnet.native.js.symbols"
+                                  PrelinkedNativeAsset="true" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmCoreClrConfigureManagedFlavor"
+          DependsOnTargets="_WasmCoreClrResolveNativeFlavor"
+          BeforeTargets="_WasmCoreClrSelectR2RDirectories">
+    <PropertyGroup Condition="'$(_WasmCoreClrNativeFlavorUnderPublish)' != 'true' and '$(_WasmCoreClrNativeFlavor)' == 'production'">
+      <_WasmUsePrebuiltReadyToRun>false</_WasmUsePrebuiltReadyToRun>
+      <_WasmBuildPrebuiltR2RDirectory></_WasmBuildPrebuiltR2RDirectory>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_WasmCoreClrSelectManagedFlavor"
+          DependsOnTargets="_WasmCoreClrConfigureManagedFlavor"
+          BeforeTargets="_ComputeWasmBuildCandidates">
+    <Error Condition="'$(_WasmCoreClrNativeFlavorUnderPublish)' != 'true' and !Exists('$(_WasmCoreClrSelectedManagedFlavorDir)System.Private.CoreLib.dll')"
+           Text="The CoreCLR browser managed flavor '$(_WasmCoreClrNativeFlavor)' was requested, but the runtime pack does not contain its managed framework closure." />
+    <ItemGroup Condition="'$(_WasmCoreClrNativeFlavorUnderPublish)' != 'true'">
+      <_WasmCoreClrManagedFlavorAssembly Include="$(_WasmCoreClrSelectedManagedFlavorDir)*.dll" />
+      <_WasmCoreClrManagedFlavorAssemblyName Include="@(_WasmCoreClrManagedFlavorAssembly->';%(FileName)%(Extension);')" />
+    </ItemGroup>
+    <PropertyGroup Condition="'$(_WasmCoreClrNativeFlavorUnderPublish)' != 'true'">
+      <_WasmCoreClrManagedFlavorAssemblyNames>@(_WasmCoreClrManagedFlavorAssemblyName)</_WasmCoreClrManagedFlavorAssemblyNames>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_WasmCoreClrNativeFlavorUnderPublish)' != 'true'">
+      <_WasmCoreClrManagedFrameworkOriginal Include="@(ReferenceCopyLocalPaths)"
+                                             Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and
+                                                        $([System.String]::Copy('$(_WasmCoreClrManagedFlavorAssemblyNames)').Contains(';%(ReferenceCopyLocalPaths.FileName)%(ReferenceCopyLocalPaths.Extension);'))" />
+      <ReferenceCopyLocalPaths Remove="@(_WasmCoreClrManagedFrameworkOriginal)" />
+      <ReferenceCopyLocalPaths Include="@(_WasmCoreClrManagedFrameworkOriginal->'$(_WasmCoreClrSelectedManagedFlavorDir)%(FileName)%(Extension)')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmCoreClrValidatePrelinkedAssets"
+          DependsOnTargets="_WasmCoreClrResolveNativeFlavor">
+    <Error Condition="!Exists('%(_WasmCoreClrPrelinkedAsset.Identity)')"
+           Text="The CoreCLR browser native flavor '$(_WasmCoreClrNativeFlavor)' is missing '%(_WasmCoreClrPrelinkedAsset.Identity)'. Install wasm-tools and set WasmBuildNative=true, or use a runtime pack that contains this flavor." />
+  </Target>
+
+  <Target Name="_WasmCoreClrSelectBuildNativeFlavor"
+          DependsOnTargets="_WasmCoreClrValidatePrelinkedAssets"
+          BeforeTargets="_ComputeWasmBuildCandidates"
+          Condition="'$(WasmBuildNative)' != 'true'">
+    <ItemGroup>
+      <WasmNativeAsset Include="@(_WasmCoreClrPrelinkedAsset)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Publish replacements must have per-project identities, just like relink outputs. -->
+  <Target Name="_WasmCoreClrSelectPublishNativeFlavor"
+          DependsOnTargets="_WasmCoreClrResolveNativeFlavor"
+          BeforeTargets="ProcessPublishFilesForWasm"
+          Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
+    <ItemGroup>
+      <WasmNativeAsset Remove="@(WasmNativeAsset->WithMetadataValue('PrelinkedNativeAsset', 'true'))" />
+      <_WasmCoreClrRelinkedWasm Include="@(WasmNativeAsset)" Condition="'%(WasmNativeAsset.Filename)%(WasmNativeAsset.Extension)' == 'dotnet.native.wasm'" />
+    </ItemGroup>
+    <CallTarget Targets="_WasmCoreClrValidatePrelinkedAssets" Condition="'@(_WasmCoreClrRelinkedWasm)' == ''" />
+    <PropertyGroup>
+      <_WasmCoreClrPrelinkedPublishDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'prelinked', '$(_WasmCoreClrNativeFlavor)'))</_WasmCoreClrPrelinkedPublishDir>
+    </PropertyGroup>
+    <Copy SourceFiles="@(_WasmCoreClrPrelinkedAsset)"
+          DestinationFiles="@(_WasmCoreClrPrelinkedAsset->'$(_WasmCoreClrPrelinkedPublishDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(_WasmCoreClrRelinkedWasm)' == ''">
+      <Output TaskParameter="DestinationFiles" ItemName="WasmNativeAsset" />
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
 
   <!-- Prebuilt R2R probe directory for ConvertDllsToWebcil. PublishTrimmed is deliberately not consulted:
        publish always crossgens the whole closure, so framework and app R2R both come from obj/R2R. Only the
@@ -71,11 +190,32 @@ Copyright (c) .NET Foundation. All rights reserved.
              Text="WasmPerformanceInstrumentation during build provides incomplete sampling coverage because prebuilt framework ReadyToRun images are not instrumented. Publish the application for complete instrumentation coverage." />
   </Target>
 
+  <Target Name="_WasmCoreClrValidateDeferredR2R"
+          Condition="'$(WasmEnableDeferredR2R)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true'"
+          DependsOnTargets="_WasmCoreClrSelectR2RDirectories"
+          BeforeTargets="CreateReadyToRunImages;GeneratePublishWasmBootJson">
+    <Error Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and ('$(PublishReadyToRun)' != 'true' or '$(PublishReadyToRunComposite)' != 'true')"
+           Text="WasmEnableDeferredR2R requires PublishReadyToRun=true and PublishReadyToRunComposite=true." />
+    <Error Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and ('$(WasmEnableThreads)' == 'true' or '$(PublishReadyToRunStripILBodies)' == 'true')"
+           Text="WasmEnableDeferredR2R requires single-threaded execution and retained IL bodies." />
+  </Target>
+
   <!-- Fail comprehensibly instead of emitting PE images the runtime cannot load. The config checks
        run on both build and publish; the crossgen2 requirement is publish-only, since a dev-loop build stages
        the pack R2R and never invokes crossgen2. -->
+  <!-- HACK (macrobench experiment): auxiliary modules need a profile to split hot/cold methods, so default
+       composite aux publishes to the Havit bootstrap profile shipped in this pack. -->
+  <Target Name="_WasmCoreClrDefaultReadyToRunPgo"
+          Condition="'$(PublishReadyToRun)' == 'true' and '$(WasmEnableAuxiliaryR2RModules)' == 'true' and '$(WasmDefaultReadyToRunPgo)' != 'false'"
+          BeforeTargets="_WasmCoreClrValidateReadyToRun;PrepareReadyToRunFiles;_PrepareForReadyToRunCompilation">
+    <ItemGroup Condition="'@(PublishReadyToRunPgoFiles)' == ''">
+      <PublishReadyToRunPgoFiles Include="$(MSBuildThisFileDirectory)DotNet_Havit_Bootstrap.mibc" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="_WasmCoreClrValidateReadyToRun"
           Condition="'$(PublishReadyToRun)' == 'true'"
+          DependsOnTargets="_WasmCoreClrDefaultReadyToRunPgo"
           BeforeTargets="_WasmCoreClrSelectR2RDirectories;_ResolveWasmOutputs">
     <ItemGroup>
       <_WasmMissingReadyToRunPgoFile Include="@(PublishReadyToRunPgoFiles)"
@@ -274,8 +414,10 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_WasmCoreClrConfigureReadyToRunPgo"
           Condition="'$(PublishReadyToRun)' == 'true'">
     <PropertyGroup>
-      <!-- Item-dependent configuration must run at target execution time. -->
-      <PublishReadyToRunCrossgen2ExtraArgs Condition="'@(PublishReadyToRunPgoFiles)' != ''">$(PublishReadyToRunCrossgen2ExtraArgs);--partial</PublishReadyToRunCrossgen2ExtraArgs>
+      <!-- Item-dependent configuration must run at target execution time. A profile normally limits compilation
+           to the profiled methods (partial compilation). PublishReadyToRunPartial=false compiles everything and uses the
+           profile only for optimization; with auxiliary modules the profile selects what stays in the primary module. -->
+      <PublishReadyToRunCrossgen2ExtraArgs Condition="'@(PublishReadyToRunPgoFiles)' != '' and '$(PublishReadyToRunPartial)' != 'false' and '$(WasmEnableAuxiliaryR2RModules)' != 'true'">$(PublishReadyToRunCrossgen2ExtraArgs);--partial</PublishReadyToRunCrossgen2ExtraArgs>
     </PropertyGroup>
   </Target>
 
@@ -340,6 +482,9 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmEmittedPerAppR2R Include="@(_ReadyToRunCompileList->'%(OutputR2RImage)')" />
       <_WasmEmittedPerAppR2R Include="@(_ReadyToRunCompositeBuildInput->'$(_WasmPublishR2RDir)%(FileName).wasm');@(_ReadyToRunCompositeUnrootedBuildInput->'$(_WasmPublishR2RDir)%(FileName).wasm')"
                              Condition="'$(PublishReadyToRunComposite)' == 'true'" />
+      <_WasmCompositeOutputR2RImage Include="@(_ReadyToRunCompileList->WithMetadataValue('CreateCompositeImage', 'true')->'%(OutputR2RImage)')"
+                                    Condition="'$(PublishReadyToRunComposite)' == 'true' and '$(WasmEnableAuxiliaryR2RModules)' == 'true'" />
+      <_WasmEmittedPerAppR2R Include="@(_WasmCompositeOutputR2RImage->'%(RootDir)%(Directory)%(FileName).1.wasm')" />
       <!-- Both extensions: ConvertDll probes PrebuiltR2RDirectory for .dll before .wasm (a stock SDK names the
            R2R output <name>.dll), so a surviving .dll would win the probe over the current .wasm. -->
       <!-- Exclude by full path: OutputR2RImage keeps any '..' segments from IntermediateOutputPath (e.g. an

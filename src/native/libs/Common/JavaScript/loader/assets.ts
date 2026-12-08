@@ -14,6 +14,7 @@ import type { AppSettings } from "./types";
 import { storeAppSettingsBytes } from "../appsettings";
 
 let throttlingPCS: PromiseCompletionSource<void> | undefined;
+let downloadsDrainedPCS: PromiseCompletionSource<void> | undefined;
 let currentParallelDownloads = 0;
 let downloadedAssetsCount = 0;
 let totalAssetsToDownload = 0;
@@ -31,6 +32,9 @@ export function setLoadBootResourceCallback(callback: LoadBootResourceCallback |
 }
 export let wasmBinaryPromise: Promise<Response> | undefined = undefined;
 export const wasmMemoryPromiseController = createPromiseCompletionSource<WebAssembly.Memory>();
+// Resolves with the virtual path of the composite ReadyToRun owner image once it is instantiated.
+export const compositeImageInstantiatedController = createPromiseCompletionSource<string>();
+export let nativeWasmReadyTime = 0;
 export const nativeModulePromiseController = createPromiseCompletionSource<EmscriptenModuleInternal>(() => {
     dotnetUpdateInternals(dotnetInternals);
 });
@@ -106,7 +110,7 @@ export function fetchMainWasm(asset: WasmAsset): Promise<Response> {
         asset.resolvedUrl = locateFile(assetInternal.name);
     }
     assetInternal.behavior = "dotnetwasm";
-    // Assembly instantiation holds download slots until the main Wasm module supplies memory.
+    // Assemblies can't be instantiated before the main Wasm module supplies memory; don't queue it behind them.
     assetInternal.priority = true;
     if (!asset.resolvedUrl) throw new Error("Invalid config, resources is not set");
     mainWasmAsset = asset;
@@ -131,6 +135,7 @@ export async function instantiateMainWasm(imports: WebAssembly.Imports, successC
     }
     successCallback(instance, module);
     const memory = dotnetNativeBrowserExports.getWasmMemory();
+    nativeWasmReadyTime = performance.now();
     wasmMemoryPromiseController.resolve(memory);
 }
 
@@ -178,11 +183,17 @@ async function fetchWebcil(assetInternal: AssetEntryInternal): Promise<void> {
     try {
         assetInternal.behavior = "webcil";
 
-        const webcilPromise = loadResource(assetInternal);
+        // Compile while the main Wasm module may still be loading, and free the download slot before
+        // waiting for its memory, so other downloads don't queue behind the instantiation.
+        const response = await loadResource(assetInternal);
+        const input = response.ok ? await compileWebcilResponse(response) : response;
+        releaseDownloadSlot(assetInternal);
 
         const memory = await wasmMemoryPromiseController.promise;
-        const instancePromise = dotnetBrowserHostExports.instantiateWebcilModule(webcilPromise, memory, assetInternal.virtualPath!, assetInternal.tableSize, assetInternal.payloadSize);
-        await instancePromise;
+        await dotnetBrowserHostExports.instantiateWebcilModule(Promise.resolve(input), memory, assetInternal.virtualPath!, assetInternal.tableSize, assetInternal.payloadSize);
+        if (assetInternal.isCompositeImage) {
+            compositeImageInstantiatedController.resolve(assetInternal.virtualPath!);
+        }
     } finally {
         onDownloadedAsset(assetInternal);
     }
@@ -505,7 +516,7 @@ async function loadResourceThrottle(asset: AssetEntryInternal): Promise<Response
                 asset.buffer = buffer;
             }
         }
-        if (!response.ok || !leaveAfterInstantiation[asset.behavior]) {
+        if (!response.ok || !releasedByCaller[asset.behavior]) {
             finishThrottling(asset);
         }
         return response;
@@ -534,6 +545,19 @@ function finishThrottling(asset: AssetEntryInternal) {
         throttlingPCS = undefined;
         oldThrottlingPCS.resolve();
     }
+    if (currentParallelDownloads === 0 && downloadsDrainedPCS) {
+        const oldDrainedPCS = downloadsDrainedPCS;
+        downloadsDrainedPCS = undefined;
+        oldDrainedPCS.resolve();
+    }
+}
+
+// Resolves once every download started so far has had its response body consumed: buffered, or compiled for
+// WebCIL. Unlike the assembly promises, it doesn't wait for instantiation, which needs the runtime's memory.
+export function whenDownloadsDrained(): Promise<void> {
+    if (currentParallelDownloads === 0) return Promise.resolve();
+    downloadsDrainedPCS ??= createPromiseCompletionSource<void>();
+    return downloadsDrainedPCS.promise;
 }
 
 async function loadResourceFetch(asset: AssetEntryInternal): Promise<Response> {
@@ -587,18 +611,68 @@ async function loadResourceFetch(asset: AssetEntryInternal): Promise<Response> {
     }
 
     dotnetLogger.debug(`Attempting to download '${sanitizeUrl(asset.resolvedUrl!)}'`);
+    if (asset.cacheOnly) {
+        // Probe the HTTP cache without going to the network; only valid for same-origin requests.
+        fetchOptions.cache = "only-if-cached";
+        fetchOptions.mode = "same-origin";
+        return globalThis.fetch(asset.resolvedUrl!, fetchOptions);
+    }
     return fetchLike(asset.resolvedUrl!, fetchOptions, expectedContentType);
 }
 
-function onDownloadedAsset(asset: AssetEntryInternal): void {
-    if (asset.inprogress) {
-        finishThrottling(asset);
+function onDownloadedAsset(asset: AssetEntryInternal, reportProgress = true): void {
+    releaseDownloadSlot(asset);
+    if (reportProgress) {
+        ++downloadedAssetsCount;
+        loaderCallbacks.downloadResourceProgress?.(downloadedAssetsCount, totalAssetsToDownload);
     }
-    ++downloadedAssetsCount;
-    loaderCallbacks.downloadResourceProgress?.(downloadedAssetsCount, totalAssetsToDownload);
     // release memory
     asset.buffer = null!;
     asset.pendingDownload = undefined;
+}
+
+// Prepares a background asset that is not part of the startup download progress.
+export function prepareBackgroundWebcilAsset(asset: AssemblyAsset, registersImage = false): AssetEntryInternal {
+    const assetInternal = asset as AssetEntryInternal;
+    if (assetInternal.name && !asset.resolvedUrl) {
+        asset.resolvedUrl = locateFile(assetInternal.name);
+    }
+    if (registersImage) {
+        normalizeVirtualPath(assetInternal);
+    }
+    assetInternal.behavior = "webcil";
+    return assetInternal;
+}
+
+export function loadBackgroundResource(asset: AssetEntryInternal, cacheOnly: boolean): Promise<Response> {
+    if (!cacheOnly) {
+        return loadResource(asset);
+    }
+    asset.cacheOnly = true;
+    return loadResourceThrottle(asset).finally(() => {
+        asset.cacheOnly = false;
+    });
+}
+
+export function releaseBackgroundResource(asset: AssetEntryInternal): void {
+    onDownloadedAsset(asset, false);
+}
+
+// Frees the download slot of a "webcil" or "dotnetwasm" asset once its response body has been consumed.
+export function releaseDownloadSlot(asset: AssetEntryInternal): void {
+    if (asset.inprogress) {
+        finishThrottling(asset);
+    }
+}
+
+// Consumes the response body by compiling it; the module is instantiated later, once its imports exist.
+export async function compileWebcilResponse(response: Response): Promise<WebAssembly.Module> {
+    const contentType = response.headers?.get?.("Content-Type");
+    if (typeof WebAssembly.compileStreaming === "function" && typeof globalThis.Response === "function" &&
+        response instanceof globalThis.Response && contentType === "application/wasm") {
+        return WebAssembly.compileStreaming(response);
+    }
+    return WebAssembly.compile(await response.arrayBuffer());
 }
 
 export function verifyAllAssetsDownloaded(): void {
@@ -662,7 +736,8 @@ const noBuffer: { [key: string]: number | undefined } = {
     "webcil": 1,
 };
 
-const leaveAfterInstantiation: { [key: string]: number | undefined } = {
+// The response body of these is streamed into the compiler, so the slot stays taken until the caller calls releaseDownloadSlot.
+const releasedByCaller: { [key: string]: number | undefined } = {
     "dotnetwasm": 1,
     "webcil": 1,
 };
@@ -696,6 +771,8 @@ export async function prefetchAllResources(appsettings?: AppSettings[]): Promise
     if (resources.corePdb) resources.corePdb.forEach(a => enqueueAsset(a, "pdb"));
     if (resources.pdb) resources.pdb.forEach(a => enqueueAsset(a, "pdb"));
     if (resources.wasmSymbols) resources.wasmSymbols.forEach(a => enqueueAsset(a, "symbols"));
+    if (resources.r2rAuxiliary) resources.r2rAuxiliary.forEach(a => enqueueAsset(a, "webcil"));
+    if (resources.r2rAssembly) resources.r2rAssembly.forEach(a => enqueueAsset(a, "webcil"));
     // Satellite resources
     if (loaderConfig.loadAllSatelliteResources && resources.satelliteResources) {
         for (const culture of Object.keys(resources.satelliteResources)) {

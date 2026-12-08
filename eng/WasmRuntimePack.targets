@@ -8,8 +8,14 @@
   <!-- Run after validation, before the package file list is returned. -->
   <Target Name="_PrecompressBrowserRuntimePackAssets"
           BeforeTargets="_GetAllSharedFrameworkFiles">
+    <!-- HACK (macrobench experiment): the prelinked native-flavor selection (#137440) expects raw
+         dotnet.native.js/.wasm in runtimes/<rid>/native, so keep them out of precompression. -->
+    <ItemGroup>
+      <_WasmPrecompressionInput Include="@(FilesToPackage)"
+                                Condition="'%(Filename)%(Extension)' != 'dotnet.native.js' and '%(Filename)%(Extension)' != 'dotnet.native.wasm'" />
+    </ItemGroup>
     <PrecompressWasmRuntimeAssets
-        Files="@(FilesToPackage)"
+        Files="@(_WasmPrecompressionInput)"
         OutputPath="$(IntermediateOutputPath)precompressed/"
         PackageId="$(PackageId)"
         PackageVersion="$(PackageVersion)">
