@@ -1927,18 +1927,14 @@ static PCODE PreStubWorker_Preemptive(
     UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
     UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
 
-    {
-        HardwareExceptionHolder;
-
-        // Give debugger opportunity to stop here
+    // Give debugger opportunity to stop here
 #ifdef DEBUGGING_SUPPORTED
-        if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
-        {
-            DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PRE_STUB, pbRetVal);
-            g_pDebugInterface->DispatchTracepoint(&args);
-        }
-#endif // DEBUGGING_SUPPORTED
+    if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
+    {
+        DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PRE_STUB, pbRetVal);
+        g_pDebugInterface->DispatchTracepoint(&args);
     }
+#endif // DEBUGGING_SUPPORTED
 
     return pbRetVal;
 }
@@ -2054,18 +2050,14 @@ extern "C" PCODE STDCALL PreStubWorker(TransitionBlock* pTransitionBlock, Method
         }
         EX_END_CATCH
 
-        {
-            HardwareExceptionHolder;
-
-            // Give debugger opportunity to stop here
+        // Give debugger opportunity to stop here
 #ifdef DEBUGGING_SUPPORTED
-            if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
-            {
-                DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PRE_STUB, pbRetVal);
-                g_pDebugInterface->DispatchTracepoint(&args);
-            }
-#endif // DEBUGGING_SUPPORTED
+        if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
+        {
+            DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PRE_STUB, pbRetVal);
+            g_pDebugInterface->DispatchTracepoint(&args);
         }
+#endif // DEBUGGING_SUPPORTED
 
         pPFrame->Pop(CURRENT_THREAD);
     }

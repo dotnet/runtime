@@ -67,15 +67,17 @@ enum DebuggerTracepointType
 
 struct DebuggerTracepointArgs
 {
-    DebuggerTracepointArgs(DebuggerTracepointType type) : type(type) {}
+    DebuggerTracepointArgs(DebuggerTracepointType type, UINT_PTR key = 0) : type(type), key(key) {}
     DebuggerTracepointType type;
+    // Optional key that subscriptions with a non-zero key must match.
+    UINT_PTR key;
 };
 
 template<typename T1>
 struct DebuggerTracepointArgsT1 : public DebuggerTracepointArgs
 {
-    DebuggerTracepointArgsT1(DebuggerTracepointType type, T1 arg1)
-        : DebuggerTracepointArgs(type), arg1(arg1) {}
+    DebuggerTracepointArgsT1(DebuggerTracepointType type, T1 arg1, UINT_PTR key = 0)
+        : DebuggerTracepointArgs(type, key), arg1(arg1) {}
     T1 arg1;
 };
 

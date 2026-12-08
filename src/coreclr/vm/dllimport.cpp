@@ -6205,7 +6205,7 @@ EXTERN_C void* PInvokeImportWorker(PInvokeMethodDesc* pMD)
 #ifdef DEBUGGING_SUPPORTED
     if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PINVOKE_IMPORT))
     {
-        DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PINVOKE_IMPORT, (PCODE)pMD->GetPInvokeTarget());
+        DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PINVOKE_IMPORT, (PCODE)pMD->GetPInvokeTarget(), dac_cast<TADDR>(pMD));
         g_pDebugInterface->DispatchTracepoint(&args);
     }
 #endif // DEBUGGING_SUPPORTED

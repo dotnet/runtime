@@ -2076,19 +2076,6 @@ extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegat
         pCode->EmitLDFLD(pCode->GetToken(CoreLibBinder::GetField(FIELD__DELEGATE__EXTRA_DATA)));
         pCode->EmitBLT(nextDelegate);
 
-#ifdef DEBUGGING_SUPPORTED
-        ILCodeLabel *afterLoopTraceEnd = pCode->NewCodeLabel();
-
-        // Also notify after the last delegate, so stepping can leave the multicast stub.
-        pCode->EmitLDC_I(traceCounterAddress);
-        pCode->EmitLDIND_I4();
-        pCode->EmitBRFALSE(afterLoopTraceEnd);
-        pCode->EmitLoadThis();
-        pCode->EmitLDLOC(dwLoopCounterNum);
-        pCode->EmitCALL(METHOD__STUBHELPERS__MULTICAST_DEBUGGER_TRACE_HELPER, 2, 0);
-        pCode->EmitLabel(afterLoopTraceEnd);
-#endif // DEBUGGING_SUPPORTED
-
         // load the return value. return value from the last delegate call is returned
         if (fReturnVal)
             pCode->EmitLDLOC(dwReturnValNum);

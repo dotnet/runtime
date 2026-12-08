@@ -18,6 +18,7 @@
 
 #include "../../vm/methoditer.h"
 #include "../../vm/tailcallhelp.h"
+#include "../../vm/virtualcallstub.h"
 #include <minipal.h>
 
 #include <type_traits>
@@ -66,8 +67,6 @@ bool DebuggerControllerPatch::IsSafeForStackTrace()
     }
 
     // Consider everything else legal.
-    // This is a little shady for TRACE_FRAME_PUSH. But TraceFrame() needs a stackInfo
-    // to get a RegDisplay (though almost nobody uses it, so perhaps it could be removed).
     return true;
 
 }
@@ -1134,7 +1133,8 @@ DebuggerController::DebuggerController(Thread * pThread, AppDomain * pAppDomain)
     m_deleted(false),
     m_fEnableMethodEnter(false),
     m_tracepoints{},
-    m_tracepointFPs{}
+    m_tracepointFPs{},
+    m_tracepointKeys{}
 {
     CONTRACTL
     {
@@ -2704,6 +2704,14 @@ bool DebuggerController::PatchTrace(TraceDestination *trace,
         fd = g_pEEInterface->GetNativeCodeMethodDesc(trace->GetAddress());
         _ASSERTE(fd);
 
+#ifdef FEATURE_INTERPRETER
+        // Interpreted methods are entered through an InterpreterPrecode, so there is no native offset to map.
+        if (!g_pEEInterface->IsManagedNativeCode((const BYTE *)trace->GetAddress()))
+        {
+            return AddPatchToStartOfLatestMethod(fd);
+        }
+#endif // FEATURE_INTERPRETER
+
         DebuggerJitInfo *dji;
         dji = g_pDebugger->GetJitInfoFromAddr(trace->GetAddress());
         //_ASSERTE(dji); //we'd like to assert this, but attach won't work
@@ -2734,19 +2742,14 @@ bool DebuggerController::PatchTrace(TraceDestination *trace,
         // DebuggerJITInfo and thereby cause a JITComplete callback.
         return AddPatchToStartOfLatestMethod(trace->GetMethodDesc());
 
-    case TRACE_FRAME_PUSH:
-        LOG((LF_CORDB, LL_INFO10000,
-             "Setting frame patch at %p(%p)\n", (void*)trace->GetAddress(), fp.GetSPValue()));
-
-        return AddAndActivateNativePatchForAddress((CORDB_ADDRESS_TYPE *)trace->GetAddress(),
-                     fp,
-                     TRUE,
-                     TRACE_FRAME_PUSH) != NULL;
-
     case TRACE_MGR_PUSH:
         LOG((LF_CORDB, LL_INFO10000,
             "Setting frame patch (TRACE_MGR_PUSH) at %p(%p)\n",
             (void*)trace->GetAddress(), fp.GetSPValue()));
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+        // Cached interface dispatch helpers are runtime image code; TrapStepInto single-steps into them instead.
+        _ASSERTE(!VirtualCallStubManager::isCachedInterfaceDispatchStub(trace->GetAddress()));
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH
         dcp = AddAndActivateNativePatchForAddress((CORDB_ADDRESS_TYPE *)trace->GetAddress(),
                     LEAF_MOST_FRAME, // But Mgr_push can't have fp affinity!
                     TRUE,
@@ -2774,7 +2777,7 @@ bool DebuggerController::PatchTrace(TraceDestination *trace,
             return false;
         }
 
-        return ActivateTracepoint(trace->GetTracepointType(), fp);
+        return ActivateTracepoint(trace->GetTracepointType(), fp, trace->GetTracepointKey());
 
     case TRACE_OTHER:
         LOG((LF_CORDB, LL_INFO10000,
@@ -4315,7 +4318,7 @@ void DebuggerController::DispatchMethodEnter(void * pIP, FramePointer fp)
 
 }
 
-bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type, FramePointer fp)
+bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type, FramePointer fp, UINT_PTR key)
 {
     CONTRACTL
     {
@@ -4332,14 +4335,25 @@ bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type, FramePo
         VolatileStoreWithoutBarrier(counter, *counter + 1);
         m_tracepoints[type] = true;
         m_tracepointFPs[type] = fp;
-        LOG((LF_CORDB, LL_INFO10000, "DC::ActivateTracepoint: %p enabled %s fp=%p\n",
+        m_tracepointKeys[type] = key;
+        LOG((LF_CORDB, LL_INFO10000, "DC::ActivateTracepoint: %p enabled %s fp=%p key=%p\n",
             this,
             DebuggerTracepointHelpers::ToString(type),
-            fp.GetSPValue()));
+            fp.GetSPValue(),
+            (void*)key));
     }
-    else if (IsCloserToLeaf(fp, m_tracepointFPs[type]))
+    else
     {
-        m_tracepointFPs[type] = fp;
+        if (IsCloserToLeaf(fp, m_tracepointFPs[type]))
+        {
+            m_tracepointFPs[type] = fp;
+        }
+
+        // Subscriptions for different keys widen to match any notification.
+        if (m_tracepointKeys[type] != key)
+        {
+            m_tracepointKeys[type] = 0;
+        }
     }
 
     return true;
@@ -4363,6 +4377,7 @@ void DebuggerController::DeactivateTracepoint(DebuggerTracepointType type)
         VolatileStoreWithoutBarrier(counter, *counter - 1);
         m_tracepoints[type] = false;
         m_tracepointFPs[type] = LEAF_MOST_FRAME;
+        m_tracepointKeys[type] = 0;
         LOG((LF_CORDB, LL_INFO10000, "DC::DeactivateTracepoint: %p disabled %s\n",
             this,
             DebuggerTracepointHelpers::ToString(type)));
@@ -4450,11 +4465,10 @@ void DebuggerController::DispatchTracepoint(DebuggerTracepointArgs *args)
     DebuggerController *p = g_controllers;
     while (p != NULL)
     {
-        if (p->IsTracepointEnabled(args->type))
+        if (p->IsTracepointEnabled(args->type) && p->MatchTracepointKey(args))
         {
             if ((p->GetThread() == NULL) || (p->GetThread() == pThread))
             {
-                bool failed = false;
                 EX_TRY
                 {
                     if (p->MatchTracepointFrame(args->type, pThread))
@@ -4477,16 +4491,10 @@ void DebuggerController::DispatchTracepoint(DebuggerTracepointArgs *args)
                         hr));
 
                     // A failed callback may have consumed its subscription or armed only some patches.
+                    // Like TraceCall, only this controller misses the notification.
                     p->DisableAll();
-                    CORDBDebuggerSetUnrecoverableError(g_pDebugger, hr, false);
-                    failed = true;
                 }
                 EX_END_CATCH
-
-                if (failed)
-                {
-                    return;
-                }
             }
         }
         p = p->m_next;
@@ -5685,6 +5693,7 @@ DebuggerStepper::DebuggerStepper(Thread *thread,
     m_stepIn(false),
     m_reason(STEP_NORMAL),
     m_fpStepInto(LEAF_MOST_FRAME),
+    m_stepInStubAddr((PCODE)NULL),
     m_rgfInterceptStop(interceptStop),
     m_rgfMappingStop(rgfMappingStop),
     m_range(NULL),
@@ -6209,8 +6218,34 @@ bool DebuggerStepper::TrapStepInto(ControllerStackInfo *info,
     // If we're calling from managed code, this should either succeed
     // or become an ecall into coreclr.
     // @todo - if this fails, we want to provide as much info as possible.
-    if (!g_pEEInterface->TraceStub(ip, &trace)
-        || !g_pEEInterface->FollowTrace(&trace))
+    if (!g_pEEInterface->TraceStub(ip, &trace))
+    {
+        LOG((LF_CORDB, LL_INFO1000, "DS::TSI Failed to step into\n"));
+        return false;
+    }
+
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+    // Cached interface dispatch helpers live in the runtime image, which may be immutable,
+    // so single-step to the helper entry and resolve the target there instead of patching it.
+    if (trace.GetTraceType() == TRACE_MGR_PUSH &&
+        trace.GetAddress() == (PCODE)ip &&
+        VirtualCallStubManager::isCachedInterfaceDispatchStub((PCODE)ip))
+    {
+        if (info->m_activeFrame.fp != info->m_bottomFP || GetManagedStoppedCtx(this->GetThread()) == NULL)
+        {
+            LOG((LF_CORDB, LL_INFO1000, "DS::TSI cached interface dispatch %p not at live frame, not stepping in\n", ip));
+            return false;
+        }
+
+        LOG((LF_CORDB, LL_INFO1000, "DS::TSI single-stepping into cached interface dispatch %p\n", ip));
+        m_stepInStubAddr = (PCODE)ip;
+        EnableSingleStep();
+        (*pTD) = trace;
+        return true;
+    }
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH
+
+    if (!g_pEEInterface->FollowTrace(&trace))
     {
         LOG((LF_CORDB, LL_INFO1000, "DS::TSI Failed to step into\n"));
         return false;
@@ -6229,6 +6264,106 @@ bool DebuggerStepper::TrapStepInto(ControllerStackInfo *info,
                       LEAF_MOST_FRAME, // step-in is always leaf-most frame.
                       (m_rgfMappingStop&STOP_UNMANAGED)?(true):(false));
 }
+
+// Patch the managed return address of a TRACE_MGR_PUSH call that could not be traced.
+// Returns false if the return address is not in managed code.
+bool DebuggerStepper::TrapManagerPushReturn(PTR_BYTE retAddr)
+{
+    // We'd better have a valid return address.
+    _ASSERTE(retAddr != NULL);
+
+    if (retAddr == NULL || !g_pEEInterface->IsManagedNativeCode(retAddr))
+    {
+        return false;
+    }
+
+    // Grab the jit info for the method.
+    DebuggerJitInfo *dji = g_pDebugger->GetJitInfoFromAddr((TADDR) retAddr);
+
+    MethodDesc* mdNative = NULL;
+    PCODE pcodeNative = (PCODE)NULL;
+    if (dji != NULL)
+    {
+        mdNative = dji->m_nativeCodeVersion.GetMethodDesc();
+        pcodeNative = dji->m_nativeCodeVersion.GetNativeCode();
+    }
+    else
+    {
+        // Find the method that the return is to.
+        mdNative = g_pEEInterface->GetNativeCodeMethodDesc(dac_cast<PCODE>(retAddr));
+        _ASSERTE(g_pEEInterface->GetFunctionAddress(mdNative) != (PCODE)NULL);
+        pcodeNative = g_pEEInterface->GetFunctionAddress(mdNative);
+    }
+
+    _ASSERTE(mdNative != NULL && pcodeNative != (PCODE)NULL);
+    SIZE_T offsetRet = dac_cast<TADDR>(retAddr - pcodeNative);
+    LOG((LF_CORDB, LL_INFO10000, "DS::TMPR: Before normally managed code AddPatch in %s::%s \n\tmd=0x%p, offset 0x%zx, pcode=0x%p, dji=0x%p\n", mdNative->m_pszDebugClassName, mdNative->m_pszDebugMethodName, mdNative, offsetRet, (void*)pcodeNative, dji));
+
+    // Place the patch.
+    AddBindAndActivateNativeManagedPatch(mdNative,
+             dji,
+             offsetRet,
+             LEAF_MOST_FRAME,
+             NULL);
+    return true;
+}
+
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+// Resolves a step-in through a cached interface dispatch helper once the single-step
+// started in TrapStepInto lands on the helper entry. Returns true if handled.
+bool DebuggerStepper::TriggerStepInStub(Thread *thread, const BYTE *ip)
+{
+    PCODE stubAddr = m_stepInStubAddr;
+    m_stepInStubAddr = (PCODE)NULL;
+
+    // Another thread can update the indirection cell to a different helper before the call executes.
+    if (stubAddr == (PCODE)NULL ||
+        (stubAddr != (PCODE)ip && !VirtualCallStubManager::isCachedInterfaceDispatchStub((PCODE)ip)))
+    {
+        return false;
+    }
+
+    LOG((LF_CORDB, LL_INFO10000, "DS::TSIS: at cached interface dispatch %p\n", ip));
+
+    DisableAll();
+
+    CONTEXT *context = g_pEEInterface->GetThreadFilterContext(thread);
+    _ASSERTE(context != NULL);
+
+    TraceDestination trace;
+    PTR_BYTE traceManagerRetAddr = NULL;
+    bool traceOk = g_pEEInterface->TraceStub(ip, &trace) && trace.GetTraceType() == TRACE_MGR_PUSH;
+    if (traceOk)
+    {
+        CONTRACT_VIOLATION(GCViolation);
+        traceOk = g_pEEInterface->TraceManager(thread, trace.GetStubManager(), &trace, context, &traceManagerRetAddr);
+    }
+
+    // Enable the JMC backstop in case we didn't predict the call target properly.
+    EnableJMCBackStop(NULL);
+
+    if (traceOk &&
+        g_pEEInterface->FollowTrace(&trace) &&
+        PatchTrace(&trace, LEAF_MOST_FRAME, (m_rgfMappingStop & STOP_UNMANAGED) ? true : false))
+    {
+        m_reason = STEP_CALL;
+    }
+    else
+    {
+        LOG((LF_CORDB, LL_INFO10000, "DS::TSIS: failed to trace cached interface dispatch, RetAddr: 0x%p\n", traceManagerRetAddr));
+        if (traceManagerRetAddr == NULL)
+        {
+            traceManagerRetAddr = (PTR_BYTE)StubManagerHelpers::GetReturnAddress(context);
+        }
+        TrapManagerPushReturn(traceManagerRetAddr);
+        m_reason = STEP_NORMAL;
+    }
+
+    EnableTraceCall(LEAF_MOST_FRAME);
+    EnableUnwind(m_fp);
+    return true;
+}
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH
 
 // Enable the JMC backstop for stepping on Step-In.
 // This activate the JMC probes, which will provide a safety net
@@ -6409,7 +6544,8 @@ bool DebuggerStepper::TrapInterpreterCodeStep(ControllerStackInfo *info, bool in
             LOG((LF_CORDB,LL_INFO10000,"DS::TICS: Step-in call, enabling MethodEnter backstop\n"));
             if (result == InterpreterStepHelper::SSR_NeedStepIn && GetDCType() == DEBUGGER_CONTROLLER_STEPPER)
             {
-                EnableTraceCall(LEAF_MOST_FRAME);
+                // Only trace calls made directly from the stepping frame, not from deeper callees.
+                EnableTraceCall(info->m_activeFrame.fp);
                 if (IsCloserToRoot(info->m_activeFrame.fp, m_fpStepInto))
                     m_fpStepInto = info->m_activeFrame.fp;
             }
@@ -7094,18 +7230,18 @@ void DebuggerStepper::TrapStepOut(ControllerStackInfo *info, bool fForceTraditio
             // User break should always be called from managed code, so it should never actually hit this codepath.
             _ASSERTE(GetDCType() != DEBUGGER_CONTROLLER_USER_BREAKPOINT);
 
-            if (IsCloserToRoot(info->m_activeFrame.fp, m_fp))
-            {
-                // Sibling targets can reuse the returned target's frame pointer.
-                LOG((LF_CORDB, LL_INFO10000, "DS::TSO: multicast target returned; resetting step range\n"));
-                ResetRange();
-            }
-
             // JMC steppers shouldn't be patching stubs.
             if (DEBUGGER_CONTROLLER_JMC_STEPPER == this->GetDCType())
             {
                 LOG((LF_CORDB, LL_INFO10000, "DS::TSO: JMC stepper skipping frame.\n"));
                 continue;
+            }
+
+            if (IsCloserToRoot(info->m_activeFrame.fp, m_fp))
+            {
+                // Sibling targets can reuse the returned target's frame pointer.
+                LOG((LF_CORDB, LL_INFO10000, "DS::TSO: multicast target returned; resetting step range\n"));
+                ResetRange();
             }
 
             TraceDestination trace;
@@ -7837,12 +7973,10 @@ TP_RESULT DebuggerStepper::TriggerPatch(DebuggerControllerPatch *patch,
             LOG((LF_CORDB, LL_INFO10000,
                  "Frame (stub) patch hit at offset 0x%zx\n", offset));
 
-            // This is a stub patch. If it was a TRACE_FRAME_PUSH that
-            // got us here, then the stub's frame is pushed now, so we
-            // tell the frame to apply the real patch. If we got here
-            // via a TRACE_MGR_PUSH, however, then there is no frame
-            // and we tell the stub manager that generated the
-            // TRACE_MGR_PUSH to apply the real patch.
+            // This is a stub patch. If we got here via a TRACE_MGR_PUSH,
+            // there is no frame and we tell the stub manager that generated
+            // the TRACE_MGR_PUSH to apply the real patch. Otherwise we ask
+            // the frame on the stack.
             TraceDestination trace;
             bool traceOk;
             FramePointer     frameFP;
@@ -7909,55 +8043,11 @@ TP_RESULT DebuggerStepper::TriggerPatch(DebuggerControllerPatch *patch,
                     LOG((LF_CORDB, LL_INFO10000,
                          "TSO for TRACE_MGR_PUSH case. RetAddr: 0x%p\n", traceManagerRetAddr));
 
-                    // We'd better have a valid return address.
-                    _ASSERTE(traceManagerRetAddr != NULL);
-
-                    if (g_pEEInterface->IsManagedNativeCode(traceManagerRetAddr))
-                    {
-                        // Grab the jit info for the method.
-                        DebuggerJitInfo *dji;
-                        dji = g_pDebugger->GetJitInfoFromAddr((TADDR) traceManagerRetAddr);
-
-                        MethodDesc* mdNative = NULL;
-                        PCODE pcodeNative = (PCODE)NULL;
-                        if (dji != NULL)
-                        {
-                            mdNative = dji->m_nativeCodeVersion.GetMethodDesc();
-                            pcodeNative = dji->m_nativeCodeVersion.GetNativeCode();
-                        }
-                        else
-                        {
-                            // Find the method that the return is to.
-                            mdNative = g_pEEInterface->GetNativeCodeMethodDesc(dac_cast<PCODE>(traceManagerRetAddr));
-                            _ASSERTE(g_pEEInterface->GetFunctionAddress(mdNative) != (PCODE)NULL);
-                            pcodeNative = g_pEEInterface->GetFunctionAddress(mdNative);
-                        }
-
-                        _ASSERTE(mdNative != NULL && pcodeNative != (PCODE)NULL);
-                        SIZE_T offsetRet = dac_cast<TADDR>(traceManagerRetAddr - pcodeNative);
-                        LOG((LF_CORDB, LL_INFO10000,
-                             "DS::TP: Before normally managed code AddPatch"
-                             " in %s::%s \n\tmd=0x%p, offset 0x%zx, pcode=0x%p, dji=0x%p\n",
-                             mdNative->m_pszDebugClassName,
-                             mdNative->m_pszDebugMethodName,
-                             mdNative,
-                             offsetRet,
-                             (void*)pcodeNative,
-                             dji));
-
-                        // Place the patch.
-                        AddBindAndActivateNativeManagedPatch(mdNative,
-                                 dji,
-                                 offsetRet,
-                                 LEAF_MOST_FRAME,
-                                 NULL);
-                    }
-                    else
+                    if (!TrapManagerPushReturn(traceManagerRetAddr))
                     {
                         // An interop stub can return to unmanaged code.
                         _ASSERTE(g_pEEInterface->GetNativeCodeMethodDesc(dac_cast<PCODE>(patch->address))->IsInteropStub());
                     }
-
                 }
 
                 m_reason = STEP_NORMAL; //we tried to do a STEP_CALL, but since it didn't
@@ -8226,6 +8316,13 @@ bool DebuggerStepper::TriggerSingleStep(Thread *thread, const BYTE *ip)
     // User break should only do a step-out and never actually need a singlestep flag.
     _ASSERTE(GetDCType() != DEBUGGER_CONTROLLER_USER_BREAKPOINT);
 
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+    if (TriggerStepInStub(thread, ip))
+    {
+        return false;
+    }
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH
+
     //
     // there's one weird case here - if the last instruction generated
     // a hardware exception, we may be in lala land.  If so, rely on the unwind
@@ -8268,34 +8365,16 @@ bool DebuggerStepper::TriggerSingleStep(Thread *thread, const BYTE *ip)
     info.GetStackInfo(ticket, GetThread(), LEAF_MOST_FRAME, NULL);
 
     // This is a special case where we return from a managed method back to the helper that invokes
-    // the main program entrypoint (Environment.CallEntryPoint) or an interop/multicast stub. These are not
+    // the main program entrypoint (Environment.CallEntryPoint) or an interop stub.  These are not
     // interesting frames for the debugger - single-stepping into them should be treated like stepping
     // into native code. Disable the single step and enable trace call / method enter so the stepper can
     // catch the next interesting transition or, if stepping out through Environment.CallEntryPoint,
     // let the process exit naturally.
-    bool isMulticastStub = fd->IsILStub() && fd->AsDynamicMethodDesc()->IsMulticastStub();
-    if (fd == g_pEnvironmentCallEntryPointMethodDesc || fd->IsInteropStub() || isMulticastStub)
+    if (fd == g_pEnvironmentCallEntryPointMethodDesc || fd->IsInteropStub())
     {
-        LOG((LF_CORDB,LL_INFO10000, "DS::TSS: in CallEntryPoint, interop or multicast stub, Returning false (case 0)!\n"));
-        if (isMulticastStub && IsCloserToRoot(info.m_activeFrame.fp, m_fp))
-        {
-            // Sibling targets share a caller frame, but not the returned target's ranges.
-            LOG((LF_CORDB, LL_INFO10000, "DS::TSS: multicast target returned; resetting step range\n"));
-            ResetRange();
-        }
+        LOG((LF_CORDB,LL_INFO10000, "DS::TSS: in CallEntryPoint or interop stub, Returning false (case 0)!\n"));
         if (this->GetDCType() == DEBUGGER_CONTROLLER_STEPPER)
         {
-            if (isMulticastStub)
-            {
-                TraceDestination trace;
-                if (!g_pEEInterface->TraceStub(ip, &trace) || !g_pEEInterface->FollowTrace(&trace) ||
-                    !PatchTrace(&trace, info.m_activeFrame.fp, (m_rgfMappingStop & STOP_UNMANAGED) != 0))
-                {
-                    LOG((LF_CORDB, LL_INFO10000, "DS::TSS: multicast stub could not be traced; trapping step out\n"));
-                    TrapStepOut(&info);
-                    EnableUnwind(m_fp);
-                }
-            }
             EnableTraceCall(info.m_activeFrame.fp);
         }
         else if (this->GetDCType() == DEBUGGER_CONTROLLER_JMC_STEPPER)
@@ -8511,38 +8590,13 @@ void DebuggerStepper::TriggerTracepoint(DebuggerTracepointArgs *args)
     ControllerStackInfo info;
     info.GetStackInfo(ticket, GetThread(), LEAF_MOST_FRAME, NULL);
 
-    bool terminalMulticastTracepoint = false;
-    if (args->type == DEBUGGER_TRACEPOINT_MULTICAST_DELEGATE)
-    {
-        GCX_ASSERT_COOP();
-        DebuggerTracepointArgsT2<DELEGATEREF, INT32> *multicastArgs =
-            static_cast<DebuggerTracepointArgsT2<DELEGATEREF, INT32> *>(args);
-        terminalMulticastTracepoint = multicastArgs->arg2 == multicastArgs->arg1->GetExtraData();
-    }
-
-    bool skippedCompletedMulticastStub = false;
     while (info.HasReturnFrame(true))
     {
         FrameInfo &returnFrame = info.GetReturnFrame(true);
 
-        if (returnFrame.HasMethodFrame() && returnFrame.managed && returnFrame.md->IsILStub() &&
-            returnFrame.md->AsDynamicMethodDesc()->IsMulticastStub())
-        {
-            if (!terminalMulticastTracepoint)
-            {
-                break;
-            }
-
-            if (skippedCompletedMulticastStub)
-            {
-                break;
-            }
-
-            // This multicast stub has finished; leave enclosing multicast stubs for TrapStepOut.
-            skippedCompletedMulticastStub = true;
-        }
-        else if (returnFrame.HasMethodFrame() && returnFrame.managed && !returnFrame.md->IsILStub() &&
-                 returnFrame.md->GetMethodTable() != CoreLibBinder::GetClassIfExist(CLASS__STUBHELPERS))
+        if (returnFrame.HasMethodFrame() && returnFrame.managed &&
+            ((returnFrame.md->IsILStub() && returnFrame.md->AsDynamicMethodDesc()->IsMulticastStub()) ||
+             (!returnFrame.md->IsILStub() && returnFrame.md->GetMethodTable() != CoreLibBinder::GetClassIfExist(CLASS__STUBHELPERS))))
         {
             break;
         }
@@ -8557,11 +8611,7 @@ void DebuggerStepper::TriggerTracepoint(DebuggerTracepointArgs *args)
     EnableTraceCall(fp);
     EnableUnwind(fp);
 
-    // A terminal multicast tracepoint leaves the finished stub, so keep TrapStepOut's reason.
-    if (!terminalMulticastTracepoint)
-    {
-        m_reason = STEP_NORMAL;
-    }
+    m_reason = STEP_NORMAL;
 }
 
 // Prepare for sending an event.
@@ -9175,9 +9225,8 @@ TP_RESULT DebuggerThreadStarter::TriggerPatch(DebuggerControllerPatch *patch,
 
     if (module == NULL && managed)
     {
-        // This is a stub patch. If it was a TRACE_FRAME_PUSH that got us here, then the stub's frame is pushed now, so
-        // we tell the frame to apply the real patch. If we got here via a TRACE_MGR_PUSH, however, then there is no
-        // frame and we go back to the stub manager that generated the stub for where to patch next.
+        // This is a stub patch. If we got here via a TRACE_MGR_PUSH, there is no frame and we go back to the stub
+        // manager that generated the stub for where to patch next. Otherwise we ask the frame on the stack.
         TraceDestination trace;
         bool traceOk;
         if (patch->trace.GetTraceType() == TRACE_MGR_PUSH)
@@ -9187,18 +9236,8 @@ TP_RESULT DebuggerThreadStarter::TriggerPatch(DebuggerControllerPatch *patch,
             CONTRACT_VIOLATION(GCViolation);
             traceOk = g_pEEInterface->TraceManager(thread, patch->trace.GetStubManager(), &trace, context, &dummy);
         }
-        else if ((patch->trace.GetTraceType() == TRACE_FRAME_PUSH) && (thread->GetFrame()->IsTransitionToNativeFrame()))
-        {
-            // If we've got a frame that is transitioning to native, there's no reason to try to keep tracing. So we
-            // bail early and save ourselves some effort.
-            //
-            // Note: trace call is still enabled, so we can just ignore this patch and wait for trace call to fire
-            // again...
-            return TPR_IGNORE;
-        }
         else
         {
-            // It's questionable whether Trace_Frame_Push is actually safe or not.
             ControllerStackInfo csi;
             StackTraceTicket ticket(patch);
             csi.GetStackInfo(ticket, thread, LEAF_MOST_FRAME, NULL);
@@ -9252,6 +9291,14 @@ void DebuggerThreadStarter::TriggerTraceCall(Thread *thread, const BYTE *ip)
 
 void DebuggerThreadStarter::TriggerTracepoint(DebuggerTracepointArgs *args)
 {
+    CONTRACTL
+    {
+        THROWS;
+        GC_NOTRIGGER;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
     DeactivateTracepoint(args->type);
 
     TraceDestination trace;

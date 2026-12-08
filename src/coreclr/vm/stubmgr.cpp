@@ -24,7 +24,6 @@ const char *GetTType( TraceType tt)
         case TRACE_STUB:                      return "TRACE_STUB";
         case TRACE_UNMANAGED:                 return "TRACE_UNMANAGED";
         case TRACE_MANAGED:                   return "TRACE_MANAGED";
-        case TRACE_FRAME_PUSH:                return "TRACE_FRAME_PUSH";
         case TRACE_MGR_PUSH:                  return "TRACE_MGR_PUSH";
         case TRACE_OTHER:                     return "TRACE_OTHER";
         case TRACE_UNJITTED_METHOD:           return "TRACE_UNJITTED_METHOD";
@@ -107,11 +106,6 @@ const CHAR * TraceDestination::DbgToString(SString & buffer)
                 buffer.Printf("TRACE_UNJITTED_METHOD(md=%p, %s::%s)", md, md->m_pszDebugClassName, md->m_pszDebugMethodName);
                 pValue = buffer.GetUTF8();
             }
-                break;
-
-            case TRACE_FRAME_PUSH:
-                buffer.Printf("TRACE_FRAME_PUSH(addr=%p)", (void*)GetAddress());
-                pValue = buffer.GetUTF8();
                 break;
 
             case TRACE_MGR_PUSH:
@@ -1134,7 +1128,8 @@ BOOL PrecodeStubManager::DoTraceStub(PCODE stubStartAddress,
 #ifdef HAS_PINVOKE_IMPORT_PRECODE
         case PRECODE_PINVOKE_IMPORT:
 #ifndef DACCESS_COMPILE
-            trace->InitForTracepoint(DEBUGGER_TRACEPOINT_PINVOKE_IMPORT);
+            // Match on the MethodDesc so a nested first-time P/Invoke during resolution can't consume this subscription.
+            trace->InitForTracepoint(DEBUGGER_TRACEPOINT_PINVOKE_IMPORT, dac_cast<TADDR>(pPrecode->GetMethodDesc()));
 #else
             trace->InitForOther((PCODE)NULL);
 #endif
@@ -1748,19 +1743,9 @@ BOOL ILStubManager::DoTraceTracepoint(DebuggerTracepointArgs *args, TraceDestina
     INT32 index = invocation->arg2;
     INT_PTR count = delegate->GetExtraData();
 
-    _ASSERTE(index >= 0 && index <= count);
+    _ASSERTE(index >= 0 && index < count);
 
-    LOG((LF_CORDB, LL_INFO10000,
-         "ILStubManager::DoTraceTracepoint: multicast index=%d count=%zu terminal=%d\n",
-         index,
-         static_cast<size_t>(count),
-         index == count));
-
-    // The stub notifies once more after the last delegate returns, nothing left to trace.
-    if (index == count)
-    {
-        return FALSE;
-    }
+    LOG((LF_CORDB, LL_INFO10000, "ILStubManager::DoTraceTracepoint: multicast index=%d count=%zu\n", index, static_cast<size_t>(count)));
 
     ArrayBase *invocationList = static_cast<ArrayBase*>(OBJECTREFToObject(delegate->GetHelperObject()));
     _ASSERTE(invocationList->GetComponentSize() == sizeof(OBJECTREF));
@@ -1996,21 +1981,17 @@ BOOL PInvokeStubManager::DoTraceStub(PCODE stubStartAddress,
     PInvokeMethodDesc* pNMD = reinterpret_cast<PInvokeMethodDesc*>(pMD);
     PCODE target = (PCODE)pNMD->GetPInvokeTarget();
     LOG((LF_CORDB, LL_INFO10000, "PISM::DoTraceStub: PInvoke target %p\n", reinterpret_cast<void*>(target)));
-#if defined(TARGET_UNIX) && defined(HAS_PINVOKE_IMPORT_PRECODE)
+#ifdef HAS_PINVOKE_IMPORT_PRECODE
     // An unresolved target is runtime precode, not the final native destination.
-    // Follow it so image-mapped import precode uses the shared tracepoint.
+    // Follow it so import precode uses the shared tracepoint. If another thread binds
+    // the target before the call, the subscription is missed and step-in steps over.
     if (target == (PCODE)pNMD->GetPInvokeImportThunkGlue()->GetEntryPoint())
     {
         trace->InitForStub(target);
     }
     else
-#endif // TARGET_UNIX && HAS_PINVOKE_IMPORT_PRECODE
+#endif // HAS_PINVOKE_IMPORT_PRECODE
     {
-        // Note: The PInvoke target may not yet be resolved if it uses lazy binding
-        // (PRECODE_PINVOKE_IMPORT). In that case, GetPInvokeTarget() returns the
-        // precode address. There is a narrow race where the target gets resolved
-        // between this read and the debugger setting a breakpoint, but this is
-        // low priority to address.
         trace->InitForUnmanaged(target);
     }
 

@@ -59,7 +59,6 @@ enum TraceType
     TRACE_MANAGED,                   // Stub goes to Jitted code
     TRACE_UNJITTED_METHOD,           // Is the prestub, since there is no code, the address will actually be a MethodDesc*
 
-    TRACE_FRAME_PUSH,                // Don't know where stub goes, stop at address, and then ask the frame that is on the stack
     TRACE_MGR_PUSH,                  // Don't know where stub goes, stop at address then call TraceManager() below to find out
     TRACE_TRACEPOINT,                // Resume execution until a runtime callback can resolve the target
 
@@ -138,21 +137,11 @@ public:
         this->stubManager = pStubManager;
     }
 
-    // Place a patch at the given addr, and then when it's hit
-    // call GetThread()->GetFrame()->TraceFrame() to get the next TraceDestination.
-    // This address must be safe to run a callstack at.
-    void InitForFramePush(PCODE addr)
-    {
-        this->type = TRACE_FRAME_PUSH;
-        this->address = addr;
-        this->stubManager = NULL;
-    }
-
-
-    void InitForTracepoint(DebuggerTracepointType tracepointType)
+    // A non-zero key limits the subscription to notifications raised with the same key.
+    void InitForTracepoint(DebuggerTracepointType tracepointType, TADDR key = 0)
     {
         this->type = TRACE_TRACEPOINT;
-        this->address = (PCODE)NULL;
+        this->address = (PCODE)key;
         this->tracepointType = tracepointType;
         this->stubManager = NULL;
     }
@@ -162,6 +151,13 @@ public:
         LIMITED_METHOD_CONTRACT;
         _ASSERTE(type == TRACE_TRACEPOINT);
         return tracepointType;
+    }
+
+    TADDR GetTracepointKey()
+    {
+        LIMITED_METHOD_CONTRACT;
+        _ASSERTE(type == TRACE_TRACEPOINT);
+        return (TADDR)address;
     }
 
     // Nobody recognized the target address. We will not be able to step-in to it.

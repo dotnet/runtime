@@ -1339,13 +1339,18 @@ public:
     void EnableMethodEnter();
     void DisableMethodEnter();
 
-    bool ActivateTracepoint(DebuggerTracepointType type, FramePointer fp);
+    bool ActivateTracepoint(DebuggerTracepointType type, FramePointer fp, UINT_PTR key);
     void DeactivateTracepoint(DebuggerTracepointType type);
     bool MatchTracepointFrame(DebuggerTracepointType type, Thread *thread);
     bool IsTracepointEnabled(DebuggerTracepointType type)
     {
         LIMITED_METHOD_CONTRACT;
         return !m_deleted && m_tracepoints[type];
+    }
+    bool MatchTracepointKey(DebuggerTracepointArgs *args)
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_tracepointKeys[args->type] == 0 || m_tracepointKeys[args->type] == args->key;
     }
 
     void DisableAll();
@@ -1486,6 +1491,7 @@ private:
     bool                m_fEnableMethodEnter;
     bool                m_tracepoints[DEBUGGER_TRACEPOINT_MAX];
     FramePointer        m_tracepointFPs[DEBUGGER_TRACEPOINT_MAX];
+    UINT_PTR            m_tracepointKeys[DEBUGGER_TRACEPOINT_MAX];
 
 #endif // !DACCESS_COMPILE
 };
@@ -1661,6 +1667,10 @@ protected:
     bool TrapStepInto(ControllerStackInfo *info,
                       const BYTE *ip,
                       TraceDestination *pTD);
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+    bool TriggerStepInStub(Thread *thread, const BYTE *ip);
+#endif
+    bool TrapManagerPushReturn(PTR_BYTE retAddr);
 
     bool TrapStep(ControllerStackInfo *info, bool in);
 #ifdef FEATURE_INTERPRETER
@@ -1755,6 +1765,7 @@ protected:
                                 // a step into.  If fp is less than th is
                                 // when we stop,
                                 // then we're actually in a STEP_CALL
+    PCODE                   m_stepInStubAddr; // stub entry we single-step into instead of patching
 
     CorDebugIntercept       m_rgfInterceptStop; // If we hit a
     // frame that's an interceptor (internal or otherwise), should we stop?
