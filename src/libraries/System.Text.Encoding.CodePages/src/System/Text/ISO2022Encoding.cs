@@ -1732,12 +1732,10 @@ namespace System.Text
             }
 
             // Return our surrogate and End plus perChar for each char.
-            byteCount *= perChar;
-            byteCount += extraStart + extraEnd;
-
-            if (byteCount > 0x7fffffff)
+            if (byteCount > (int.MaxValue - extraStart - extraEnd) / perChar)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
+            byteCount = byteCount * perChar + extraStart + extraEnd;
             return (int)byteCount;
         }
 
