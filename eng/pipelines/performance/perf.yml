@@ -75,6 +75,7 @@ extends:
             runProfile: 'v8'
           runtimeRepoAlias: self
           performanceRepoAlias: performance
+          runMono: true
           jobParameters:
             ${{ if parameters.onlySanityCheck }}:
               onlySanityCheck: true
