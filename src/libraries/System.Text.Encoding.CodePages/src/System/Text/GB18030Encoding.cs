@@ -754,8 +754,7 @@ namespace System.Text
             if (byteCount > int.MaxValue / 4)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
-            byteCount *= 4;
-            return (int)byteCount;
+            return 4 * (int)byteCount;
         }
 
         public override int GetMaxCharCount(int byteCount)
