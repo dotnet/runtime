@@ -1735,8 +1735,7 @@ namespace System.Text
             if (byteCount > (int.MaxValue - extraStart - extraEnd) / perChar)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
-            byteCount = byteCount * perChar + extraStart + extraEnd;
-            return (int)byteCount;
+            return (int)byteCount * perChar + extraStart + extraEnd;
         }
 
         public override int GetMaxCharCount(int byteCount)
