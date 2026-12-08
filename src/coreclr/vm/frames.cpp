@@ -585,7 +585,7 @@ void Frame::PopIfChained() noexcept
 }
 #endif // TARGET_UNIX && !DACCESS_COMPILE
 
-#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASM)
+#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASMARCH)
 
 void Frame::UpdateFloatingPointRegisters_Impl(const PREGDISPLAY pRD, TADDR targetSP)
 {
@@ -644,12 +644,24 @@ void InlinedCallFrame::UpdateFloatingPointRegisters_Impl(const PREGDISPLAY pRD, 
         }
     }
 }
-#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASM
+#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASMARCH
 
 //-----------------------------------------------------------------------
 #endif // #ifndef DACCESS_COMPILE
 
 #ifdef FEATURE_INTERPRETER
+BOOL FaultingExceptionFrame::IsInInterpreter()
+{
+    if ((m_Next != FRAME_TOP) && (m_Next->GetFrameIdentifier() == FrameIdentifier::InterpreterFrame))
+    {
+        PTR_InterpreterFrame pInterpreterFrame = (PTR_InterpreterFrame)m_Next;
+        // The context is in the interpreter when its SP matches the top method context frame
+        return dac_cast<TADDR>(pInterpreterFrame->GetTopInterpMethodContextFrame()) == ::GetSP(&m_ctx);
+    }
+
+    return FALSE;
+}
+
 BOOL InlinedCallFrame::IsInInterpreter()
 {
     PTR_InterpreterFrame pInterpreterFrame = NULL;
@@ -1144,7 +1156,7 @@ GCFrame::~GCFrame()
 
     // Normally the destructor performs the pop for a GCPROTECT_BEGIN/END scope, so the frame is
     // still linked when we get here. If it was already popped explicitly - by PopExplicitFrames
-    // during EH unwind, or by the interpreter's GCReporting::Unregister - then m_pCurThread is
+    // during EH unwind, or by the interpreter's GCFrameRegistration_UnregisterForGCReporting - then m_pCurThread is
     // NULL and there is nothing left to do.
     if (m_pCurThread != NULL)
     {
