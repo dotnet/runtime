@@ -2108,9 +2108,9 @@ bool MethodSet::IsActiveMethod(const char* methodName, int methodHash)
 //
 double CachedCyclesPerSecond()
 {
-    static volatile LONG      s_CachedCyclesPerSecondInitialized = 0;
-    static double             s_CachedCyclesPerSecond            = 0.0;
-    static ClrCriticalSection s_CachedCyclesPerSecondLock(CrstLeafLock, CRST_DEFAULT);
+    static volatile LONG s_CachedCyclesPerSecondInitialized = 0;
+    static double        s_CachedCyclesPerSecond            = 0.0;
+    static CritSecObject s_CachedCyclesPerSecondLock;
 
     if (s_CachedCyclesPerSecondInitialized == 1)
     {

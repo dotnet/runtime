@@ -34,8 +34,10 @@
 
 #ifdef DACCESS_COMPILE
 #define     DAC_ARG(x)  , x
+#define     DAC_NOEXCEPT
 #else
 #define     DAC_ARG(x)
+#define     DAC_NOEXCEPT noexcept
 #endif
 
 

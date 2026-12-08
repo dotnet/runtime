@@ -1174,9 +1174,9 @@ private:
     int EstimateSize(InlineContext* context);
 
 #if defined(DEBUG)
-    static bool               s_HasDumpedDataHeader;
-    static bool               s_HasDumpedXmlHeader;
-    static ClrCriticalSection s_XmlWriterLock;
+    static bool          s_HasDumpedDataHeader;
+    static bool          s_HasDumpedXmlHeader;
+    static CritSecObject s_XmlWriterLock;
 #endif // defined(DEBUG)
 
     Compiler*         m_compiler;

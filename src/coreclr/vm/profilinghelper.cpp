@@ -220,7 +220,7 @@ void CurrentProfilerStatus::Set(ProfilerStatus newProfStatus)
 // ProfilingAPIUtility members
 
 // See code:#LoadUnloadCallbackSynchronization.
-ClrCriticalSection ProfilingAPIUtility::s_csStatus;
+ClrCriticalSectionStatic ProfilingAPIUtility::s_csStatus;
 
 // ----------------------------------------------------------------------------
 // ProfilingAPIUtility::AppendSupplementaryInformation

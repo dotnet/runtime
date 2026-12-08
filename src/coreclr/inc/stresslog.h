@@ -228,8 +228,8 @@ public:
 #ifdef STRESS_LOG_READONLY
     void* lock;                             // lock
 #else
-    ClrCriticalSection lock;                // lock
-    static_assert(sizeof(ClrCriticalSection) == sizeof(void*), "StressLog lock must remain pointer-sized.");
+    ClrCriticalSectionStatic lock;          // lock
+    static_assert(sizeof(ClrCriticalSectionStatic) == sizeof(void*), "StressLog lock must remain pointer-sized.");
 #endif // STRESS_LOG_READONLY
     uint64_t tickFrequency;         // number of ticks per second
     uint64_t startTimeStamp;        // start time from when tick counter started

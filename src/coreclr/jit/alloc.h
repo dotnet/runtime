@@ -90,7 +90,7 @@ using JitAggregateMemStats = AggregateMemStats<JitMemKindTraits>;
 // JitMemStatsInfo provides static aggregate statistics management for JIT compilations.
 struct JitMemStatsInfo
 {
-    static ClrCriticalSection   s_statsLock;
+    static CritSecObject        s_statsLock;
     static JitAggregateMemStats s_aggStats;
     static JitMemStats          s_maxStats;
 

@@ -17,6 +17,7 @@
 #include "switches.h"
 #include "holder.h"
 #include "lock.h"
+#include "volatile.h"
 
 using std::nothrow;
 
@@ -70,13 +71,30 @@ HANDLE ClrGetProcessExecutableHeap();
 // auto-generated from a tool that takes a high-level description of each Crst type and its dependencies.
 #include "crsttypes_generated.h"
 
-// A critical section that satisfies the BasicLockable named requirement after initialization.
-// A default-constructed instance has no lock and must be initialized before use.
-// Initialize and the initialized constructor throw an out-of-memory exception if allocation fails.
-class ClrCriticalSection final
+// For static storage: relies on zero initialization and does not destroy the lock at process exit.
+// Satisfies BasicLockable after Initialize, which may be called concurrently with the same type and flags.
+class ClrCriticalSectionStatic
 {
+    friend class ClrCriticalSection;
+
     void* m_lock;
 
+public:
+    ClrCriticalSectionStatic() = default;
+    ClrCriticalSectionStatic(const ClrCriticalSectionStatic&) = delete;
+    ClrCriticalSectionStatic& operator=(const ClrCriticalSectionStatic&) = delete;
+
+    void Initialize(CrstType type, CrstFlags flags);
+    bool IsInitialized() const noexcept { return VolatileLoad(&m_lock) != nullptr; }
+
+    void lock();
+    void unlock() noexcept;
+};
+
+// An owning critical section. Default-constructed instances must be initialized before use.
+// Initialize and the initialized constructor throw an out-of-memory exception if allocation fails.
+class ClrCriticalSection final : public ClrCriticalSectionStatic
+{
 public:
     ClrCriticalSection() noexcept;
     ClrCriticalSection(CrstType type, CrstFlags flags);
@@ -86,16 +104,10 @@ public:
     ClrCriticalSection& operator=(const ClrCriticalSection&) = delete;
     ClrCriticalSection(ClrCriticalSection&& other) noexcept;
     ClrCriticalSection& operator=(ClrCriticalSection&&) = delete;
-
-    void Initialize(CrstType type, CrstFlags flags);
-    bool IsInitialized() const noexcept { return m_lock != nullptr; }
-
-    void lock();
-    void unlock() noexcept;
 };
 
-using CRITSEC_Holder = std::lock_guard<ClrCriticalSection>;
-using CRITSEC_HolderWithState = std::unique_lock<ClrCriticalSection>;
+using CRITSEC_Holder = std::lock_guard<ClrCriticalSectionStatic>;
+using CRITSEC_HolderWithState = std::unique_lock<ClrCriticalSectionStatic>;
 
 #ifndef DACCESS_COMPILE
 // Suspend/resume APIs that fail-fast on errors

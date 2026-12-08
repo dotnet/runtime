@@ -1017,7 +1017,20 @@ public:
     static double UInt64BitsToDouble(uint64_t value);
 };
 
-using CritSecHolder = std::lock_guard<ClrCriticalSection>;
+class CritSecObject : public ClrCriticalSectionStatic
+{
+public:
+    void lock()
+    {
+        if (!IsInitialized())
+        {
+            Initialize(CrstLeafLock, CRST_DEFAULT);
+        }
+        ClrCriticalSectionStatic::lock();
+    }
+};
+
+using CritSecHolder = std::lock_guard<CritSecObject>;
 
 namespace MagicDivide
 {

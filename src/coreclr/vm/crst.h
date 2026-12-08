@@ -110,7 +110,7 @@ class CrstBase
     template <typename ELEMENT>
     friend class ListLockEntryBase;
     friend struct SavedExceptionInfo;
-    friend class ClrCriticalSection;
+    friend class ClrCriticalSectionStatic;
     friend class CodeVersionManager;
 
     friend class Debugger;
@@ -129,10 +129,7 @@ class CrstBase
     friend class PendingTypeLoadTable;
 
 public:
-    void lock()
-#ifndef DACCESS_COMPILE
-        noexcept
-#endif
+    void lock() DAC_NOEXCEPT
     {
         WRAPPER_NO_CONTRACT;
         SUPPORTS_DAC;
@@ -171,11 +168,7 @@ private:
     void Enter() noexcept { LIMITED_METHOD_CONTRACT; }
     void Leave() noexcept { LIMITED_METHOD_CONTRACT; }
 #else
-#ifdef DACCESS_COMPILE
-    void Enter(INDEBUG(NoLevelCheckFlag noLevelCheckFlag = CRST_LEVEL_CHECK));
-#else
-    void Enter(INDEBUG(NoLevelCheckFlag noLevelCheckFlag = CRST_LEVEL_CHECK)) noexcept;
-#endif
+    void Enter(INDEBUG(NoLevelCheckFlag noLevelCheckFlag = CRST_LEVEL_CHECK)) DAC_NOEXCEPT;
     void Leave() noexcept;
 #endif
 
@@ -360,17 +353,8 @@ public:
         std::lock_guard<CrstBase> m_lock;
 
     public:
-#ifdef DACCESS_COMPILE
-        CrstHolder(CrstBase* pCrst)
-#else
-        CrstHolder(CrstBase* pCrst) noexcept
-#endif
+        CrstHolder(CrstBase* pCrst) DAC_NOEXCEPT
             : m_lock(*pCrst)
-        {
-            WRAPPER_NO_CONTRACT;
-        }
-
-        ~CrstHolder()
         {
             WRAPPER_NO_CONTRACT;
         }

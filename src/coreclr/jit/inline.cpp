@@ -1607,8 +1607,8 @@ void InlineStrategy::DumpDataContents(FILE* file)
 // Static to track emission of the xml data header
 // and lock to prevent interleaved file writes
 
-bool               InlineStrategy::s_HasDumpedXmlHeader = false;
-ClrCriticalSection InlineStrategy::s_XmlWriterLock(CrstLeafLock, CRST_DEFAULT);
+bool          InlineStrategy::s_HasDumpedXmlHeader = false;
+CritSecObject InlineStrategy::s_XmlWriterLock;
 
 //------------------------------------------------------------------------
 // DumpXml: dump xml-formatted version of the inline tree.

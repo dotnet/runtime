@@ -14,7 +14,7 @@
 thread_local size_t t_ThreadType;
 
 ClrCriticalSection::ClrCriticalSection() noexcept
-    : m_lock(nullptr)
+    : ClrCriticalSectionStatic()
 {
 }
 
@@ -25,14 +25,15 @@ ClrCriticalSection::ClrCriticalSection(CrstType crstType, CrstFlags flags)
 }
 
 ClrCriticalSection::ClrCriticalSection(ClrCriticalSection&& other) noexcept
-    : m_lock(other.m_lock)
 {
+    m_lock = other.m_lock;
     other.m_lock = nullptr;
 }
 
-void ClrCriticalSection::Initialize(CrstType crstType, CrstFlags flags)
+void ClrCriticalSectionStatic::Initialize(CrstType crstType, CrstFlags flags)
 {
-    _ASSERTE(m_lock == nullptr);
+    if (IsInitialized())
+        return;
 
     minipal_mutex* mt = (minipal_mutex*)malloc(sizeof(minipal_mutex));
     if (mt == nullptr)
@@ -41,7 +42,11 @@ void ClrCriticalSection::Initialize(CrstType crstType, CrstFlags flags)
     }
 
     minipal_mutex_init(mt);
-    m_lock = mt;
+    if (InterlockedCompareExchangeT(&m_lock, static_cast<void*>(mt), nullptr) != nullptr)
+    {
+        minipal_mutex_destroy(mt);
+        free(mt);
+    }
 }
 
 ClrCriticalSection::~ClrCriticalSection()
@@ -53,13 +58,13 @@ ClrCriticalSection::~ClrCriticalSection()
     }
 }
 
-void ClrCriticalSection::lock()
+void ClrCriticalSectionStatic::lock()
 {
     _ASSERTE(IsInitialized());
     minipal_mutex_enter((minipal_mutex*)m_lock);
 }
 
-void ClrCriticalSection::unlock() noexcept
+void ClrCriticalSectionStatic::unlock() noexcept
 {
     _ASSERTE(IsInitialized());
     minipal_mutex_leave((minipal_mutex*)m_lock);

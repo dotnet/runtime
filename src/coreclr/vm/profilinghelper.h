@@ -72,7 +72,7 @@ public:
     INDEBUG(static BOOL ShouldInjectProfAPIFault(ProfAPIFaultFlags faultFlag);)
 
     // See code:ProfilingAPIUtility::InitializeProfiling#LoadUnloadCallbackSynchronization
-    static ClrCriticalSection& GetStatusCrst();
+    static ClrCriticalSectionStatic& GetStatusCrst();
 
 private:
     // ---------------------------------------------------------------------------------------
@@ -85,7 +85,7 @@ private:
     };
 
     // See code:ProfilingAPIUtility::InitializeProfiling#LoadUnloadCallbackSynchronization
-    static ClrCriticalSection s_csStatus;
+    static ClrCriticalSectionStatic s_csStatus;
 
     // Static-only class.  Private constructor enforces you don't try to make an instance
     ProfilingAPIUtility() {}

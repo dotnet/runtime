@@ -3601,9 +3601,9 @@ void SizePolicy::DetermineProfitability(CORINFO_METHOD_INFO* methodInfo)
 // Statics to track emission of the replay banner
 // and provide file access to the inline xml
 
-bool               ReplayPolicy::s_WroteReplayBanner = false;
-FILE*              ReplayPolicy::s_ReplayFile        = nullptr;
-ClrCriticalSection ReplayPolicy::s_XmlReaderLock(CrstLeafLock, CRST_DEFAULT);
+bool          ReplayPolicy::s_WroteReplayBanner = false;
+FILE*         ReplayPolicy::s_ReplayFile        = nullptr;
+CritSecObject ReplayPolicy::s_XmlReaderLock;
 
 //------------------------------------------------------------------------/
 // ReplayPolicy: construct a new ReplayPolicy

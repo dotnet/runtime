@@ -189,7 +189,7 @@ private:
     bool Initialize();
 
 #ifdef LOG_EXECUTABLE_ALLOCATOR_STATISTICS
-    static ClrCriticalSection s_LoggerCriticalSection;
+    static ClrCriticalSectionStatic s_LoggerCriticalSection;
 
     struct LogEntry
     {

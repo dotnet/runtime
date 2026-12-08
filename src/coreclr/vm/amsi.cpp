@@ -47,6 +47,14 @@ namespace
 
     PAMSI_AMSISCANBUFFER_API AmsiScanBuffer;
     HAMSICONTEXT s_amsiContext;
+    ClrCriticalSectionStatic s_csAmsi;
+}
+
+void Amsi::Initialize()
+{
+    STANDARD_VM_CONTRACT;
+
+    s_csAmsi.Initialize(CrstLeafLock, CRST_REENTRANCY);
 }
 
 // Here we will invoke into AmsiScanBuffer, a centralized area for non-OS
@@ -57,8 +65,6 @@ namespace
 bool Amsi::IsBlockedByAmsiScan(PVOID flatImageBytes, COUNT_T size)
 {
     STANDARD_VM_CONTRACT;
-
-    static ClrCriticalSection s_csAmsi(CrstLeafLock, CRST_REENTRANCY);
 
     // Lazily initialize AMSI because it is very expensive
     {

@@ -17,20 +17,18 @@ ClrCriticalSection::ClrCriticalSection(CrstType crstType, CrstFlags flags)
 }
 
 ClrCriticalSection::ClrCriticalSection() noexcept
-    : m_lock(nullptr)
+    : ClrCriticalSectionStatic()
 {
 }
 
 ClrCriticalSection::ClrCriticalSection(ClrCriticalSection&& other) noexcept
-    : m_lock(other.m_lock)
 {
+    m_lock = other.m_lock;
     other.m_lock = nullptr;
 }
 
-void ClrCriticalSection::Initialize(CrstType crstType, CrstFlags flags)
+void ClrCriticalSectionStatic::Initialize(CrstType crstType, CrstFlags flags)
 {
-    _ASSERTE(m_lock == nullptr);
-
     CONTRACTL
     {
         THROWS;
@@ -38,7 +36,12 @@ void ClrCriticalSection::Initialize(CrstType crstType, CrstFlags flags)
     }
     CONTRACTL_END;
 
-    m_lock = new Crst(crstType, flags);
+    if (IsInitialized())
+        return;
+
+    Crst* lock = new Crst(crstType, flags);
+    if (InterlockedCompareExchangeT(&m_lock, static_cast<void*>(lock), nullptr) != nullptr)
+        delete lock;
 }
 
 ClrCriticalSection::~ClrCriticalSection()
@@ -53,7 +56,7 @@ ClrCriticalSection::~ClrCriticalSection()
     delete static_cast<Crst*>(m_lock);
 }
 
-DEBUG_NOINLINE void ClrCriticalSection::lock()
+DEBUG_NOINLINE void ClrCriticalSectionStatic::lock()
 {
     _ASSERTE(IsInitialized());
     // Entering a critical section has many different contracts
@@ -71,7 +74,7 @@ DEBUG_NOINLINE void ClrCriticalSection::lock()
     static_cast<Crst*>(m_lock)->Enter();
 }
 
-DEBUG_NOINLINE void ClrCriticalSection::unlock() noexcept
+DEBUG_NOINLINE void ClrCriticalSectionStatic::unlock() noexcept
 {
     _ASSERTE(IsInitialized());
     CONTRACTL

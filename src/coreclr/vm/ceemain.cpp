@@ -170,6 +170,10 @@
 #include "minipal/random.h"
 #include <minipal.h>
 
+#ifdef TARGET_WINDOWS
+#include "amsi.h"
+#endif
+
 #ifdef FEATURE_INTERPRETER
 #include "callstubgenerator.h"
 #endif
@@ -694,6 +698,10 @@ void EEStartupHelper()
         }
 
         Thread::StaticInitialize();
+
+#ifdef TARGET_WINDOWS
+        Amsi::Initialize();
+#endif
 
 #if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASM)
         InitCallStubGenerator();

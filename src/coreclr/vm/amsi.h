@@ -9,6 +9,7 @@
 
 namespace Amsi
 {
+    void Initialize();
     bool IsBlockedByAmsiScan(void *flatImageBytes, COUNT_T size);
 };
 

@@ -147,7 +147,7 @@ int64_t ExecutableAllocator::g_LinkedListTotalDepth = 0;
 
 ExecutableAllocator::LogEntry ExecutableAllocator::s_usageLog[256];
 int ExecutableAllocator::s_logMaxIndex = 0;
-ClrCriticalSection ExecutableAllocator::s_LoggerCriticalSection;
+ClrCriticalSectionStatic ExecutableAllocator::s_LoggerCriticalSection;
 
 class StopWatch
 {
