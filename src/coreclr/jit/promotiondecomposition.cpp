@@ -367,7 +367,7 @@ private:
                     case 4:
                         primitiveType = TYP_INT;
                         break;
-#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
+#if !LOWER_DECOMPOSE_LONGS
                     case 8:
                         primitiveType = TYP_LONG;
                         break;
