@@ -1,5 +1,7 @@
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
+if (NOT CLR_CMAKE_HOST_ARCH_ARMV6 AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
+
 include_directories("./jitstd")
 include_directories("../inc")
 include_directories("../jitshared")
@@ -157,6 +159,7 @@ set( JIT_SOURCES
   jiteh.cpp
   jithashtable.cpp
   jitmetadata.cpp
+  knownbitsanalysis.cpp
   layout.cpp
   lclmorph.cpp
   lclvars.cpp
@@ -387,6 +390,8 @@ set( JIT_HEADERS
   jitmetadatalist.h
   jitpch.h
   jitstd.h
+  knownbits.h
+  knownbitsanalysis.h
   lir.h
   loopcloning.h
   loopcloningopts.h
@@ -571,7 +576,7 @@ elseif(CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
 elseif(CLR_CMAKE_TARGET_ARCH_RISCV64)
   set(JIT_ARCH_SOURCES ${JIT_RISCV64_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_RISCV64_HEADERS})
-elseif(CLR_CMAKE_TARGET_ARCH_WASM)
+elseif(CLR_CMAKE_TARGET_ARCH_WASMARCH)
   set(JIT_ARCH_SOURCES ${JIT_WASM_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_WASM_HEADERS})
 else()
@@ -693,8 +698,6 @@ function(add_jit jitName)
         link_natvis_sources_for_target(${jitName} PRIVATE clrjit.natvis)
     endif()
 
-    target_compile_definitions(${jitName} PRIVATE JIT_STANDALONE_BUILD)
-
     # add the install targets
     if (${jitName} MATCHES "clrjit_universal_wasm")
         install_clr(TARGETS ${jitName} DESTINATIONS . COMPONENT alljits)
@@ -730,6 +733,8 @@ endif()
 # Enable profile guided optimization
 add_pgo(clrjit)
 
+if (CLR_CMAKE_HOST_WITH_DOTNET_SDK)
+
 if (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
   create_standalone_jit(TARGET clrjit_universal_arm64_${ARCH_HOST_NAME} OS universal ARCH arm64)
   create_standalone_jit(TARGET clrjit_universal_wasm_${ARCH_HOST_NAME} OS universal ARCH wasm)
@@ -741,9 +746,9 @@ if (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
   endif(CLR_CMAKE_BUILD_COMMUNITY_ALTJITS EQUAL 1)
 endif (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
 
-if (CLR_CMAKE_TARGET_ARCH_WASM)
+if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
   create_standalone_jit(TARGET clrjit_universal_wasm_${ARCH_HOST_NAME} OS universal ARCH wasm)
-endif (CLR_CMAKE_TARGET_ARCH_WASM)
+endif (CLR_CMAKE_TARGET_ARCH_WASMARCH)
 
 if (CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
   create_standalone_jit(TARGET clrjit_unix_loongarch64_${ARCH_HOST_NAME} OS unix ARCH loongarch64)
@@ -756,10 +761,6 @@ else()
   target_compile_definitions(clrjit_universal_arm_${ARCH_HOST_NAME} PRIVATE CONFIGURABLE_ARM_ABI)
   create_standalone_jit(TARGET clrjit_win_x86_${ARCH_HOST_NAME} OS win ARCH x86)
 endif (CLR_CMAKE_TARGET_ARCH_RISCV64)
-
-if (CLR_CMAKE_TARGET_ARCH_I386 AND CLR_CMAKE_TARGET_UNIX)
-  create_standalone_jit(TARGET clrjit_unix_x86_${ARCH_HOST_NAME} OS unix ARCH x86)
-endif (CLR_CMAKE_TARGET_ARCH_I386 AND CLR_CMAKE_TARGET_UNIX)
 
 if (CLR_CMAKE_TARGET_UNIX)
     if (NOT ARCH_TARGET_NAME STREQUAL s390x AND NOT ARCH_TARGET_NAME STREQUAL armv6 AND NOT ARCH_TARGET_NAME STREQUAL ppc64le AND NOT ARCH_TARGET_NAME STREQUAL riscv64 AND NOT ARCH_TARGET_NAME STREQUAL wasm)
@@ -782,6 +783,8 @@ if (CLR_CMAKE_TARGET_WIN32)
     endif()
 endif()
 
+endif()
+
 if (CLR_CMAKE_TARGET_WIN32 AND CLR_CMAKE_PGO_INSTRUMENT)
   # Copy PGO dependency to target dir
   set(PGORT_DLL "pgort140.dll")
@@ -795,3 +798,5 @@ if (CLR_CMAKE_TARGET_WIN32 AND CLR_CMAKE_PGO_INSTRUMENT)
   install(FILES "${PGORT_DIR}/${PGORT_DLL}" DESTINATION ${CMAKE_INSTALL_PREFIX})
   install(FILES "${PGORT_DIR}/${PGORT_DLL}" DESTINATION ${CMAKE_INSTALL_PREFIX}/sharedFramework)
 endif ()
+
+endif()

@@ -29,6 +29,7 @@
 #include "GcEnum.h"
 #include "NativeContext.h"
 #include "minipal/time.h"
+#include "minipal/thread.h"
 
 #ifndef DACCESS_COMPILE
 
@@ -231,7 +232,7 @@ void Thread::Construct()
     m_pTransitionFrame = TOP_OF_STACK_MARKER;
     m_pDeferredTransitionFrame = TOP_OF_STACK_MARKER;
 
-    m_threadId = PalGetCurrentOSThreadId();
+    m_threadId = minipal_get_current_thread_id();
 
 #if TARGET_WINDOWS
     m_hOSThread = INVALID_HANDLE_VALUE;
@@ -601,11 +602,21 @@ void Thread::HijackCallback(NATIVE_CONTEXT* pThreadContext, Thread* pThreadToHij
         return;
     }
 
+    ICodeManager* codeManager = runtime->GetCodeManagerForAddress(pvAddress);
+
+    // The address can be in the managed code range without being in a method, for example in a
+    // range extension thunk the linker placed between two sections of managed code. Such code
+    // can be neither walked nor hijacked; let the thread run and try again.
+    MethodInfo methodInfo;
+    if (!codeManager->FindMethodInfo(pvAddress, &methodInfo))
+    {
+        return;
+    }
+
     // we may be able to do GC stack walk right where the threads is now,
     // as long as the location is a GC safe point.
-    ICodeManager* codeManager = runtime->GetCodeManagerForAddress(pvAddress);
     if (runtime->IsConservativeStackReportingEnabled() ||
-        codeManager->IsSafePoint(pvAddress))
+        codeManager->IsSafePoint(&methodInfo, pvAddress))
     {
         // IsUnwindable is precise on arm64, but can give false negatives on other architectures.
         // (when IP is on the first instruction of an epilog, we still can unwind,
@@ -679,11 +690,7 @@ void Thread::HijackReturnAddressWorker(StackFrameIterator* frameIterator, Hijack
 
         ASSERT(pvRetAddr != NULL);
 
-#if defined(TARGET_ARM64)
-        ASSERT(StackFrameIterator::IsValidReturnAddress(PacStripPtr(pvRetAddr)));
-#else
-        ASSERT(StackFrameIterator::IsValidReturnAddress(pvRetAddr));
-#endif // TARGET_ARM64
+        ASSERT(StackFrameIterator::IsValidReturnAddress(pvRetAddr, false));
 
         m_ppvHijackedReturnAddressLocation = ppvRetAddrLocation;
         m_pvHijackedReturnAddress = pvRetAddr;
@@ -905,7 +912,6 @@ void Thread::PushExInfo(ExInfo * pExInfo)
     m_pExInfoStackHead = pExInfo;
 }
 
-#ifdef FEATURE_PORTABLE_HELPERS
 void Thread::PopExInfo(ExInfo* pExInfo, uintptr_t resumeSP)
 {
     ValidateExInfoPop(pExInfo, reinterpret_cast<void*>(resumeSP));
@@ -916,7 +922,12 @@ void Thread::PopExInfo(ExInfo* pExInfo, uintptr_t resumeSP)
     while (pExInfo != nullptr && reinterpret_cast<uintptr_t>(pExInfo) < resumeSP);
     m_pExInfoStackHead = pExInfo;
 }
-#endif // FEATURE_PORTABLE_HELPERS
+
+FCIMPL2(void, RhpPopExInfo, ExInfo* pExInfo, uintptr_t resumeSP)
+{
+    ThreadStore::GetCurrentThread()->PopExInfo(pExInfo, resumeSP);
+}
+FCIMPLEND
 
 void Thread::ValidateExInfoPop(ExInfo * pExInfo, void * limitSP)
 {
@@ -1062,7 +1073,7 @@ void Thread::ValidateExInfoStack()
 #ifndef DACCESS_COMPILE
 
 #ifndef TARGET_UNIX
-EXTERN_C uint32_t QCALLTYPE RhCompatibleReentrantWaitAny(UInt32_BOOL alertable, uint32_t timeout, uint32_t count, HANDLE* pHandles)
+EXTERN_C uint32_t QCALLTYPE Thread_CompatibleReentrantWaitAny(UInt32_BOOL alertable, uint32_t timeout, uint32_t count, HANDLE* pHandles)
 {
     return PalCompatibleWaitAny(alertable, timeout, count, pHandles, /*allowReentrantWait:*/ TRUE);
 }
@@ -1147,7 +1158,7 @@ Object** Thread::GetThreadStaticStorage()
     return &m_pThreadLocalStatics;
 }
 
-FCIMPL0(Object**, RhGetThreadStaticStorage)
+FCIMPL0(Object**, ThreadStatics_GetThreadStaticStorage)
 {
     Thread* pCurrentThread = ThreadStore::RawGetCurrentThread();
     return pCurrentThread->GetThreadStaticStorage();
@@ -1191,7 +1202,7 @@ static NEWTHREAD_RETURN_TYPE RhThreadEntryPoint(void* pContext)
     return pFn(pContext);
 }
 
-FCIMPL0(void*, RhGetThreadEntryPointAddress)
+FCIMPL0(void*, Thread_GetThreadEntryPointAddress)
 {
     return (void*)&RhThreadEntryPoint;
 }
@@ -1211,14 +1222,14 @@ void Thread::RegisterInlinedThreadStaticRoot(InlinedThreadStaticRoot* newRoot, T
     newRoot->m_typeManager = typeManager;
 }
 
-FCIMPL2(void, RhRegisterInlinedThreadStaticRoot, Object** root, TypeManager* typeManager)
+FCIMPL2(void, ThreadStatics_RegisterInlinedThreadStaticRoot, Object** root, TypeManager* typeManager)
 {
     Thread* pCurrentThread = ThreadStore::RawGetCurrentThread();
     pCurrentThread->RegisterInlinedThreadStaticRoot((InlinedThreadStaticRoot*)root, typeManager);
 }
 FCIMPLEND
 
-FCIMPL0(size_t, RhGetDefaultStackSize)
+FCIMPL0(size_t, Thread_GetDefaultStackSize)
 {
     return GetDefaultStackSizeSetting();
 }
@@ -1242,13 +1253,13 @@ static VOID CALLBACK InterruptApcCallback(ULONG_PTR /* parameter */)
 }
 
 // Function to get the address of the interrupt APC callback
-FCIMPL0(void*, RhGetInterruptApcCallback)
+FCIMPL0(void*, Thread_GetInterruptApcCallback)
 {
     return (void*)InterruptApcCallback;
 }
 FCIMPLEND
 
-FCIMPL0(FC_BOOL_RET, RhCheckAndClearPendingInterrupt)
+FCIMPL0(FC_BOOL_RET, Thread_CheckAndClearPendingInterrupt)
 {
     Thread* pCurrentThread = ThreadStore::RawGetCurrentThread();
     if (pCurrentThread->CheckInterrupted())
@@ -1289,7 +1300,7 @@ FCIMPL1(void, RhpReversePInvokeReturn, ReversePInvokeFrame * pFrame)
 }
 FCIMPLEND
 
-#if defined(FEATURE_PORTABLE_HELPERS) && !defined(HOST_WASM)
+#if defined(FEATURE_PORTABLE_HELPERS) && !defined(HOST_WASMARCH)
 
 FCIMPL1(void, RhpPInvoke, PInvokeTransitionFrame* pFrame)
 {
@@ -1305,12 +1316,12 @@ FCIMPL1(void, RhpPInvokeReturn, PInvokeTransitionFrame* pFrame)
 }
 FCIMPLEND
 
-#endif // FEATURE_PORTABLE_HELPERS && !HOST_WASM
+#endif // FEATURE_PORTABLE_HELPERS && !HOST_WASMARCH
 
 #endif // !DACCESS_COMPILE
 
 
-EXTERN_C void QCALLTYPE RhSetCurrentThreadName(const TCHAR* name)
+EXTERN_C void QCALLTYPE Thread_SetCurrentThreadName(const TCHAR* name)
 {
 #ifdef TARGET_WINDOWS
     PalSetCurrentThreadNameW(name);
