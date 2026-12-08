@@ -254,6 +254,18 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
+        public void JsExportDefaultArraySegment()
+        {
+            ArraySegment<double> doubles = JavaScriptTestHelper.invoke1_ArraySegmentOfDouble(default, nameof(JavaScriptTestHelper.EchoArraySegmentOfDouble));
+            Assert.Null(doubles.Array);
+            Assert.Equal(0, doubles.Count);
+
+            ArraySegment<float> floats = JavaScriptTestHelper.invoke1_ArraySegmentOfSingle(default, nameof(JavaScriptTestHelper.EchoArraySegmentOfSingle));
+            Assert.Null(floats.Array);
+            Assert.Equal(0, floats.Count);
+        }
+
+        [Fact]
         public void JsExportArraySegmentOfDouble()
         {
             ArraySegment<double> segment = new ArraySegment<double>([1, 2, 3, double.MaxValue, double.MinValue, double.Pi, double.NegativeInfinity, double.PositiveInfinity, double.NaN]);

@@ -122,6 +122,11 @@ namespace System.Runtime.InteropServices.JavaScript
         // this only supports array round-trip, there is no way how to create ArraySegment in JS
         public unsafe void ToManaged(out ArraySegment<byte> value)
         {
+            if (slot.Type == MarshalerType.None)
+            {
+                value = default;
+                return;
+            }
             var array = (byte[])((GCHandle)slot.GCHandle).Target!;
             var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(array));
             int byteOffset = (int)(slot.IntPtrValue - (nint)refPtr);
