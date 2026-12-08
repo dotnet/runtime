@@ -7892,8 +7892,18 @@ void CodeGen::genStoreLclVars(GenTreeStoreLclVars* store)
             GetEmitter()->emitIns_S_R(ins_StoreFromSrc(storeReg, storeType), emitTypeSize(storeType), storeReg,
                                       def.LclNum, 0);
         }
-        dsc->SetRegNum(targetReg == REG_NA ? REG_STK : targetReg);
         treeLifeUpdater->UpdateLifeScalar(store, def.LclNum, def.Flags, targetReg);
+        if (targetReg != REG_NA)
+        {
+            if ((def.Flags & GTF_VAR_DEATH) == 0)
+            {
+                gcInfo.gcMarkRegPtrVal(targetReg, type);
+            }
+        }
+        else
+        {
+            dsc->SetRegNum(REG_STK);
+        }
     }
 }
 

@@ -1074,7 +1074,9 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 // genSpillVar: Spill a local variable
 //
 // Arguments:
-//    tree      - the lclVar node for the variable being spilled
+//    tree   - the node referencing the variable being spilled
+//    varNum - the local variable number
+//    flags  - the liveness/spill flags for this reference
 //
 // Return Value:
 //    None.
@@ -1082,15 +1084,14 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 // Assumptions:
 //    The lclVar must be a register candidate (lvIsRegCandidate())
 //
-void CodeGen::genSpillVar(GenTree* tree)
+void CodeGen::genSpillVar(GenTree* tree, unsigned varNum, GenTreeFlags& flags)
 {
-    unsigned   varNum = tree->AsLclVarCommon()->GetLclNum();
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(varNum);
 
     assert(varDsc->lvIsRegCandidate());
 
     // We don't actually need to spill if it is already living in memory
-    const bool needsSpill = ((tree->gtFlags & GTF_VAR_DEF) == 0) && varDsc->lvIsInReg();
+    const bool needsSpill = ((flags & GTF_VAR_DEF) == 0) && varDsc->lvIsInReg();
     if (needsSpill)
     {
         // In order for a lclVar to have been allocated to a register, it must not have been aliasable, and can
@@ -1122,7 +1123,7 @@ void CodeGen::genSpillVar(GenTree* tree)
 
         // We should only have both GTF_SPILL (i.e. the flag causing this method to be called) and
         // GTF_SPILLED on a write-thru/single-def def, for which we should not be calling this method.
-        assert((tree->gtFlags & GTF_SPILLED) == 0);
+        assert((flags & GTF_SPILLED) == 0);
 
         // Remove the live var from the register.
         genUpdateRegLife(varDsc, /*isBorn*/ false, /*isDying*/ true DEBUGARG(tree));
@@ -1144,9 +1145,9 @@ void CodeGen::genSpillVar(GenTree* tree)
         }
     }
 
-    tree->gtFlags &= ~GTF_SPILL;
+    flags &= ~GTF_SPILL;
     // If this is NOT a write-thru, reset the var location.
-    if ((tree->gtFlags & GTF_SPILLED) == 0)
+    if ((flags & GTF_SPILLED) == 0)
     {
         varDsc->SetRegNum(REG_STK);
         if (varTypeIsMultiReg(tree))
@@ -1158,7 +1159,7 @@ void CodeGen::genSpillVar(GenTree* tree)
     {
         // We only have 'GTF_SPILL' and 'GTF_SPILLED' on a def of a write-thru lclVar
         // or a single-def var that is to be spilled at its definition.
-        assert(varDsc->IsAlwaysAliveInMemory() && ((tree->gtFlags & GTF_VAR_DEF) != 0));
+        assert(varDsc->IsAlwaysAliveInMemory() && ((flags & GTF_VAR_DEF) != 0));
     }
 
     if (needsSpill)

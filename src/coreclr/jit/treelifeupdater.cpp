@@ -113,7 +113,7 @@ bool TreeLifeUpdater<ForCodeGen>::UpdateLifeFieldVar(GenTreeLclVar* lclNode, uns
 // representation of its defining node.
 //
 template <bool ForCodeGen>
-void TreeLifeUpdater<ForCodeGen>::UpdateLifeScalar(GenTree* tree, unsigned lclNum, GenTreeFlags flags, regNumber reg)
+void TreeLifeUpdater<ForCodeGen>::UpdateLifeScalar(GenTree* tree, unsigned lclNum, GenTreeFlags& flags, regNumber reg)
 {
     LclVarDsc* varDsc           = m_compiler->lvaGetDesc(lclNum);
     m_compiler->compCurLifeTree = tree;
@@ -157,10 +157,7 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeScalar(GenTree* tree, unsigned lclNu
 #if HAS_FIXED_REGISTER_SET
     if (ForCodeGen && ((flags & GTF_SPILL) != 0))
     {
-        if (!tree->OperIs(GT_STORE_LCL_VARS))
-        {
-            m_compiler->codeGen->genSpillVar(tree);
-        }
+        m_compiler->codeGen->genSpillVar(tree, lclNum, flags);
         if (VarSetOps::IsMember(m_compiler, m_compiler->codeGen->gcInfo.gcTrkStkPtrLcls, varDsc->lvVarIndex))
         {
             VarSetOps::AddElemD(m_compiler, m_compiler->codeGen->gcInfo.gcVarPtrSetCur, varDsc->lvVarIndex);

@@ -241,7 +241,7 @@ protected:
 
 public:
 #if HAS_FIXED_REGISTER_SET
-    void genSpillVar(GenTree* tree);
+    void genSpillVar(GenTree* tree, unsigned varNum, GenTreeFlags& flags);
 #endif // HAS_FIXED_REGISTER_SET
 
     void genEmitCallWithCurrentGC(EmitCallParams& callParams);
