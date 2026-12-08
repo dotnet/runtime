@@ -2833,6 +2833,16 @@ void ObjectAllocator::RewriteUses()
             else
             {
                 tree->ChangeType(newType);
+
+                // Retype a stored null to match the retyped local, as for compares.
+                if (tree->OperIsLocalStore())
+                {
+                    GenTree* const data = tree->AsLclVarCommon()->Data();
+                    if (data->IsIntegralConst(0) && varTypeIsGC(data))
+                    {
+                        data->ChangeType(newType);
+                    }
+                }
             }
 
             m_allocator->UpdateAncestorTypes(tree, &m_ancestors, newType, newLayout, retypeFields);
