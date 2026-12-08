@@ -21,6 +21,7 @@ namespace System.Reflection.Runtime.BindingFlagSupport
         //
         // Candidates must pass this screen before we involve the binder.
         //
+        // The "callConv" parameter is unused.
         public static bool QualifiesBasedOnParameterCount(this MethodBase methodBase, BindingFlags bindingFlags, CallingConventions callConv, Type?[] argumentTypes)
         {
             Debug.Assert(methodBase is not null);
@@ -50,12 +51,6 @@ namespace System.Reflection.Runtime.BindingFlagSupport
                     if ((methodBase.CallingConvention & CallingConventions.VarArgs) == 0)
                     {
                         testForParamArray = true;
-                    }
-                    else
-                    {
-                        // If Binding flags did not include varargs we would have filtered this vararg method.
-                        // This Invariant established during callConv check.
-                        Debug.Assert((callConv & CallingConventions.VarArgs) != 0);
                     }
                     #endregion
                 }

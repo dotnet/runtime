@@ -2231,12 +2231,6 @@ namespace System
                         {
                             testForParamArray = true;
                         }
-                        else
-                        {
-                            // If Binding flags did not include varargs we would have filtered this vararg method.
-                            // This Invariant established during callConv check.
-                            Debug.Assert((callConv & CallingConventions.VarArgs) != 0);
-                        }
                     }
                     else
                     {
