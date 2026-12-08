@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
@@ -23,9 +24,12 @@ namespace System.Threading
         private StartHelper? _startHelper;
         private Exception? _startException;
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern unsafe void SetThreadExitCallback(delegate* unmanaged<void> pCallback);
+
         static unsafe partial void RegisterThreadExitCallback()
         {
-            RuntimeImports.RhSetThreadExitCallback(&OnThreadExit);
+            SetThreadExitCallback(&OnThreadExit);
         }
 
         partial void StartCore()
