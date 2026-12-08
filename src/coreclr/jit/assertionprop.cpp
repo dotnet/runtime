@@ -102,6 +102,13 @@ static Range GetRange(Compiler*        comp,
 //   (e.g. on a loop backedge). That is only sound when the bound cannot change between
 //   iterations.
 //
+//   For this to be sound, the VN walk here must reach every loop header phi that the
+//   RangeCheck SSA walk from X can cross where X's value may differ between iterations.
+//   The VN walk follows phi defs and function arguments. A phi whose arguments all have
+//   the same VN is not a PhiDef VN and is not seen here, but crossing it cannot relate X
+//   to a stale bound: the value is the same on every edge, and the loop entry edge cannot
+//   carry facts about a bound that varies within the loop.
+//
 //   Uses the loop structure computed for the most recent value numbering, whose loop
 //   indices also tag memory and opaque VNs. Flow changes since then (RBO without jump
 //   threading, branch folding in assertion prop) only remove edges, so these loops may
@@ -246,7 +253,7 @@ static Range GetBoundMinusXRange(
 
     // First try facts that hold at this point.
     ValueNum xVN    = comp->vnStore->VNConservativeNormalValue(tree->gtGetOp2()->gtVNPair);
-    Range    xRange = RangeCheck::GetRangeFromAssertions(comp, xVN, bndVN, assertions);
+    Range    xRange = RangeCheck::GetRangeFromAssertions(comp, xVN, assertions, bndVN);
 
     // Otherwise walk X's SSA definitions, but only if the bound can't change across the
     // iterations that walk spans (it may vary even when its VN is not itself a phi, e.g.
@@ -4949,9 +4956,18 @@ GenTree* Compiler::optAssertionPropGlobal_RelOp(ASSERT_VALARG_TP assertions,
                 {
                     // "(uint)X > (uint)Bnd", e.g. "(uint)start > (uint)_length" in Span.Slice.
                     // LT/GE forms are mostly loop conditions that aren't worth the TP.
-                    Range op1Rng = GetRange(this, op1, block, assertions, /*fast*/ false, op2VN);
-                    relopRange   = RangeOps::EvalRelop(tree->OperGet(), /*isUnsigned*/ true, op1Rng,
-                                                       Range(Limit(Limit::keBinOpArray, op2VN, 0)));
+                    //
+                    // As in GetBoundMinusXRange, first try facts that hold here, and only walk X's
+                    // SSA definitions if the bound can't change across the iterations that walk spans.
+                    const Range bndRng = Range(Limit(Limit::keBinOpArray, op2VN, 0));
+                    Range       op1Rng = RangeCheck::GetRangeFromAssertions(this, op1VN, assertions, op2VN);
+                    relopRange         = RangeOps::EvalRelop(tree->OperGet(), /*isUnsigned*/ true, op1Rng, bndRng);
+
+                    if (!relopRange.IsSingleValueConstant(&relopResult) && optIsBoundInvariantInLoopsOf(op1VN, op2VN))
+                    {
+                        op1Rng     = GetRange(this, op1, block, assertions, /*fast*/ false, op2VN);
+                        relopRange = RangeOps::EvalRelop(tree->OperGet(), /*isUnsigned*/ true, op1Rng, bndRng);
+                    }
                 }
             }
 

@@ -139,6 +139,56 @@ public class Runtime_137674
         goto A;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static int TestUnsigned(ReadOnlySpan<int> span, ReadOnlySpan<int> repl)
+    {
+        int i = 0;
+        int sum = 0;
+        while (true)
+        {
+            if ((uint)i > (uint)span.Length)
+            {
+                sum += 100;
+            }
+
+            if (i >= span.Length)
+            {
+                return sum;
+            }
+
+            sum += span[i];
+            i++;
+            span = repl;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static int TestSlice(ReadOnlySpan<int> span, ReadOnlySpan<int> repl)
+    {
+        int i = 0;
+        int sum = 0;
+        while (true)
+        {
+            try
+            {
+                sum += span.Slice(i).Length;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                sum += 100;
+            }
+
+            if (i >= span.Length)
+            {
+                return sum;
+            }
+
+            sum += span[i];
+            i++;
+            span = repl;
+        }
+    }
+
     [Fact]
     public static void TestEntryPoint()
     {
@@ -155,5 +205,8 @@ public class Runtime_137674
         Assert.Equal(106, TestIrreducible(new int[] { 5 }, new int[0], true));
         Assert.Equal(107, TestIrreducibleArray(new int[] { 5 }, new int[0], false));
         Assert.Equal(106, TestIrreducibleArray(new int[] { 5 }, new int[0], true));
+
+        Assert.Equal(105, TestUnsigned(new int[] { 5 }, new int[0]));
+        Assert.Equal(106, TestSlice(new int[] { 5 }, new int[0]));
     }
 }
