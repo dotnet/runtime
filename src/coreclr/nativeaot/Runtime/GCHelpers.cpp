@@ -311,7 +311,6 @@ FCIMPLEND
 EXTERN_C int32_t QCALLTYPE RhWaitForFullGCApproach(int32_t millisecondsTimeout)
 {
     ASSERT(millisecondsTimeout >= -1);
-    ASSERT(!ThreadStore::GetCurrentThread()->IsCurrentThreadInCooperativeMode());
 
     return GCHeapUtilities::GetGCHeap()->WaitForFullGCApproach(millisecondsTimeout);
 }
