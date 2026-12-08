@@ -87,7 +87,7 @@ namespace System
                 return TimeZoneInfoResult.TimeZoneNotFoundException;
             }
 
-            byte[]? rawData = null;
+            byte[]? rawData;
             string timeZoneDirectory = GetTimeZoneDirectory();
             string timeZoneFilePath = Path.Combine(timeZoneDirectory, id);
 
