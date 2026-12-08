@@ -305,7 +305,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
             {
                 int port = RandomNumberGenerator.GetInt32(41000, 42000);
                 // trustd keys failed OCSP fetch backoff by host, not port.
-                string host = PlatformDetection.IsOSX ? $"{Guid.NewGuid():N}.localhost" : "127.0.0.1";
+                string host = PlatformDetection.IsApplePlatform ? $"{Guid.NewGuid():N}.localhost" : "127.0.0.1";
                 uriPrefix = $"http://{host}:{port}/";
 
                 HttpListener listener = new HttpListener();
