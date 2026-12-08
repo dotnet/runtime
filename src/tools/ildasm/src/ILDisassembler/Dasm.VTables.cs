@@ -311,9 +311,11 @@ internal sealed partial class Dasm
 
             if (numNames != 0 && namePtr != 0 && ordTable != 0)
             {
-                TryGetBytesAtRva(namePtr, (int)numAT * sizeof(uint), out ReadOnlySpan<byte> names);
-                TryGetBytesAtRva(ordTable, (int)numAT * sizeof(ushort), out ReadOnlySpan<byte> ords);
-                for (int j = 0; j < numAT; j++)
+                // The name and name-ordinal arrays have one entry per named export; exports without a name
+                // (NONAME) only have an address.
+                TryGetBytesAtRva(namePtr, (int)numNames * sizeof(uint), out ReadOnlySpan<byte> names);
+                TryGetBytesAtRva(ordTable, (int)numNames * sizeof(ushort), out ReadOnlySpan<byte> ords);
+                for (int j = 0; j < numNames; j++)
                 {
                     uint nameRva = ReadUInt32(names, j * sizeof(uint));
                     int ord = ReadUInt16(ords, j * sizeof(ushort));

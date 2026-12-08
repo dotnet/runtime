@@ -487,7 +487,10 @@ internal sealed partial class Dasm
         {
             if (_eatRefs[j].Method == method)
             {
-                PrintLine($"{Indent}{KEYWORD(".export")} [{j + _eatBase}] {KEYWORD("as")} {ProperName(_eatRefs[j].Name ?? "")}");
+                string? name = _eatRefs[j].Name;
+                PrintLine(name is null
+                    ? $"{Indent}{KEYWORD(".export")} [{j + _eatBase}]"
+                    : $"{Indent}{KEYWORD(".export")} [{j + _eatBase}] {KEYWORD("as")} {ProperName(name)}");
                 break;
             }
         }

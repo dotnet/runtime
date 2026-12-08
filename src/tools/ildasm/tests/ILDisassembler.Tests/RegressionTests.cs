@@ -99,6 +99,47 @@ public class RegressionTests
         Assert.Contains("catch [System.Runtime]System.DivideByZeroException handler", il);
     }
 
+    // dotnet/runtime#4873 with a catch and a filter (JIT/Directed/leave/filter3.il, f26): the catch clause comes first in
+    // the EH table but its handler follows the filter's in the code. Nesting them in the code would emit the filter
+    // first on reassembly, so the clauses are listed after the code to keep their order.
+    [Fact]
+    public void CatchBeforeFilterKeepsItsOrder()
+    {
+        string il = RoundTrip("""
+            .class public C extends [System.Runtime]System.Object
+            {
+              .method public static int32 M() cil managed
+              {
+                .maxstack 2
+              try_start:
+                ldc.i4.0
+                pop
+                leave.s done
+              try_end:
+              filter_start:
+                pop
+                ldc.i4.1
+                endfilter
+              filter_handler:
+                pop
+                leave.s done
+              filter_handler_end:
+              catch_handler:
+                pop
+                leave.s done
+              catch_handler_end:
+              done:
+                ldc.i4.0
+                ret
+                .try try_start to try_end catch [System.Runtime]System.Object handler catch_handler to catch_handler_end
+                .try try_start to try_end filter filter_start handler filter_handler to filter_handler_end
+              }
+            }
+            """);
+        Assert.Contains("// Exception count 2", il);
+        Assert.Contains("catch [System.Runtime]System.Object handler", il);
+    }
+
     [Fact]
     public void NestedStructuredHandlersStayStructured()
     {
