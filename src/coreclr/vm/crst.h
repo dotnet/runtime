@@ -129,7 +129,7 @@ class CrstBase
     friend class PendingTypeLoadTable;
 
 public:
-    void lock() DAC_NOEXCEPT
+    void lock() VM_NOEXCEPT
     {
         WRAPPER_NO_CONTRACT;
         SUPPORTS_DAC;
@@ -168,7 +168,7 @@ private:
     void Enter() noexcept { LIMITED_METHOD_CONTRACT; }
     void Leave() noexcept { LIMITED_METHOD_CONTRACT; }
 #else
-    void Enter(INDEBUG(NoLevelCheckFlag noLevelCheckFlag = CRST_LEVEL_CHECK)) DAC_NOEXCEPT;
+    void Enter(INDEBUG(NoLevelCheckFlag noLevelCheckFlag = CRST_LEVEL_CHECK)) VM_NOEXCEPT;
     void Leave() noexcept;
 #endif
 
@@ -353,7 +353,7 @@ public:
         std::lock_guard<CrstBase> m_lock;
 
     public:
-        CrstHolder(CrstBase* pCrst) DAC_NOEXCEPT
+        CrstHolder(CrstBase* pCrst) VM_NOEXCEPT
             : m_lock(*pCrst)
         {
             WRAPPER_NO_CONTRACT;
