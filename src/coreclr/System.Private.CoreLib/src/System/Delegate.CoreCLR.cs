@@ -763,6 +763,7 @@ namespace System
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private unsafe void CtorClosedIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
         {
             if (target == null)
@@ -776,6 +777,7 @@ namespace System
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private unsafe void CtorClosedStaticIndirect(object target, IntPtr methodPtr, DelegateConstructionCell* cell)
         {
             _target = target;
@@ -800,6 +802,7 @@ namespace System
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private unsafe void CtorOpenIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, DelegateConstructionCell* cell)
         {
             _target = this;
@@ -812,6 +815,7 @@ namespace System
 
         [DebuggerNonUserCode]
         [DebuggerStepThrough]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private unsafe void CtorVirtualDispatchIndirect(object target, IntPtr methodPtr, IntPtr shuffleThunk, DelegateConstructionCell* cell)
         {
             _target = this;

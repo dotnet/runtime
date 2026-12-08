@@ -1532,14 +1532,28 @@ bool Compiler::impTryPrepareDelegateConstructor(methodPointerInfo*      ldftnTok
     GenTree* cellPtr = gtNewLclvNode(cellLcl, TYP_I_IMPL);
     if (targetToken.tokenType == CORINFO_TOKENKIND_Ldvirtftn)
     {
-        GenTree* targetOwnerAddr =
-            gtNewOperNode(GT_ADD, TYP_I_IMPL, gtNewLclvNode(cellLcl, TYP_I_IMPL),
-                          gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__targetOwner, TYP_I_IMPL));
         GenTree* targetMethodAddr =
             gtNewOperNode(GT_ADD, TYP_I_IMPL, gtNewLclvNode(cellLcl, TYP_I_IMPL),
                           gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__targetMethod, TYP_I_IMPL));
-        GenTree* targetOwner      = gtNewIndir(TYP_I_IMPL, targetOwnerAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
         GenTree* targetMethodDesc = gtNewIndir(TYP_I_IMPL, targetMethodAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
+        GenTree* targetOwner      = nullptr;
+        if ((info.compCompHnd->getClassAttribs(targetToken.hClass) & CORINFO_FLG_SHAREDINST) != 0)
+        {
+            GenTree* targetOwnerAddr =
+                gtNewOperNode(GT_ADD, TYP_I_IMPL, gtNewLclvNode(cellLcl, TYP_I_IMPL),
+                              gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__targetOwner, TYP_I_IMPL));
+            targetOwner = gtNewIndir(TYP_I_IMPL, targetOwnerAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
+        }
+        else
+        {
+            targetOwner = impParentClassTokenToHandle(&targetToken);
+            if (targetOwner == nullptr)
+            {
+                assert(compDonotInline());
+                return false;
+            }
+        }
+
         *targetMethod = gtNewVirtualFunctionLookupHelperCallNode(CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, receiver,
                                                                  targetMethodDesc, targetOwner);
     }
@@ -9321,7 +9335,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                             impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("finalizable newobj spill"));
                         }
 
-                        if (newObjDelegateCtor != nullptr)
+                        if (newObjDelegateCtor != nullptr && (callInfo.classFlags & CORINFO_FLG_SHAREDINST) != 0)
                         {
                             CorInfoHelpFunc helper =
                                 info.compCompHnd->getNewHelper(resolvedToken.hClass, &hasSideEffects);
