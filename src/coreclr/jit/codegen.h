@@ -213,7 +213,7 @@ protected:
     void genCodeForFunclet(FuncInfoDsc* funcInfo);
     void genCodeForBlock(BasicBlock* block);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     ArrayStack<WasmInterval*>* wasmControlFlowStack      = nullptr;
     unsigned                   wasmCursor                = 0;
     unsigned                   wasmExtraControlFlowDepth = 0;
@@ -321,7 +321,7 @@ protected:
     }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     void genJumpToThrowHlpBlk(SpecialCodeKind codeKind);
     void genCodeForBinaryOverflow(GenTreeOp* node);
 #else
@@ -503,61 +503,21 @@ protected:
     bool genUsedPopToReturn; // True if we use the pop into PC to return,
                              // False if we didn't and must branch to LR to return.
 
-    // A set of information that is used by funclet prolog and epilog generation. It is collected once, before
-    // funclet prologs and epilogs are generated, and used by all funclet prologs and epilogs, which must all be the
-    // same.
-    struct FuncletFrameInfoDsc
-    {
-        regMaskTP fiSaveRegs; // Set of registers saved in the funclet prolog (includes LR)
-        unsigned  fiSpDelta;  // Stack pointer delta
-    };
+#endif // TARGET_ARM
 
-    FuncletFrameInfoDsc genFuncletInfo;
-
-#elif defined(TARGET_ARM64)
+#if !defined(TARGET_X86) && !defined(TARGET_WASMARCH)
 
     // A set of information that is used by funclet prolog and epilog generation. It is collected once, before
     // funclet prologs and epilogs are generated, and used by all funclet prologs and epilogs, which must all be the
     // same.
     struct FuncletFrameInfoDsc
     {
-        regMaskTP fiSaveRegs;               // Set of callee-saved registers saved in the funclet prolog (includes LR)
-        int       fiSP_to_FPLR_save_delta;  // FP/LR register save offset from SP (positive)
-        int       fiSP_to_CalleeSave_delta; // First callee-saved register slot offset from SP (positive)
-        int       fiFrameType;              // Funclet frame types are numbered. See genFuncletProlog() for details.
-        int       fiSpDelta1;               // Stack pointer delta 1 (negative)
-        int       fiSpDelta2;               // Stack pointer delta 2 (negative)
+        unsigned fiSpDelta; // Stack allocated for the outgoing argument space below the saved return address
     };
 
     FuncletFrameInfoDsc genFuncletInfo;
 
-#elif defined(TARGET_AMD64)
-
-    // A set of information that is used by funclet prolog and epilog generation. It is collected once, before
-    // funclet prologs and epilogs are generated, and used by all funclet prologs and epilogs, which must all be the
-    // same.
-    struct FuncletFrameInfoDsc
-    {
-        unsigned fiSpDelta; // Stack pointer delta
-    };
-
-    FuncletFrameInfoDsc genFuncletInfo;
-
-#elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-
-    // A set of information that is used by funclet prolog and epilog generation.
-    // It is collected once, before funclet prologs and epilogs are generated,
-    // and used by all funclet prologs and epilogs, which must all be the same.
-    struct FuncletFrameInfoDsc
-    {
-        regMaskTP fiSaveRegs;                // Set of callee-saved registers saved in the funclet prolog (includes RA)
-        int       fiSP_to_CalleeSaved_delta; // CalleeSaved register save offset from SP (positive)
-        int       fiSpDelta;                 // Stack pointer delta (negative)
-    };
-
-    FuncletFrameInfoDsc genFuncletInfo;
-
-#endif // TARGET_ARM, TARGET_ARM64, TARGET_AMD64, TARGET_LOONGARCH64, TARGET_RISCV64
+#endif // !TARGET_X86, !TARGET_WASMARCH
 
 #if defined(TARGET_XARCH)
 
@@ -656,7 +616,7 @@ protected:
     void genAmd64EmitterUnitTestsCTEST();
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     void genWasmEmitterUnitTestsSimd();
 #endif
 
@@ -666,7 +626,6 @@ protected:
     virtual void SetSaveFpLrWithAllCalleeSavedRegisters(bool value);
     virtual bool IsSaveFpLrWithAllCalleeSavedRegisters() const;
     bool         genSaveFpLrWithAllCalleeSavedRegisters;
-    bool         genForceFuncletFrameType5;
     bool         genReverseAndPairCalleeSavedRegisters;
 #endif // TARGET_ARM64
 
@@ -742,6 +701,12 @@ protected:
 
     IL_OFFSET siLastEndOffs; // IL offset of the (exclusive) end of the last block processed
 
+#if defined(TARGET_WASMARCH)
+    // Wasm opens its method-wide scopes in the first emitted block rather than relying on the
+    // monotonic enter/exit cursors used by other targets.
+    bool siWasmScopesOpened;
+#endif // defined(TARGET_WASMARCH)
+
     /*
     XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
     XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
@@ -802,7 +767,7 @@ protected:
     void genCodeForBinary(GenTreeOp* treeNode);
     bool genIsSameLocalVar(GenTree* tree1, GenTree* tree2);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     void genCodeForConstant(GenTree* treeNode);
 #if defined(FEATURE_SIMD)
     void genCodeForVectorConstant(GenTree* treeNode);
@@ -860,7 +825,7 @@ public:
             CHECK_NONE,
             CHECK_SMALL_INT_RANGE,
             CHECK_POSITIVE,
-#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
             CHECK_UINT_RANGE,
             CHECK_POSITIVE_INT_RANGE,
             CHECK_INT_RANGE,
@@ -872,13 +837,13 @@ public:
             COPY,
             ZERO_EXTEND_SMALL_INT,
             SIGN_EXTEND_SMALL_INT,
-#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
             ZERO_EXTEND_INT,
             SIGN_EXTEND_INT,
 #endif
             LOAD_ZERO_EXTEND_SMALL_INT,
             LOAD_SIGN_EXTEND_SMALL_INT,
-#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
             LOAD_ZERO_EXTEND_INT,
             LOAD_SIGN_EXTEND_INT,
 #endif
@@ -1098,7 +1063,7 @@ protected:
 
 #endif // TARGET_ARM64
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     void genHWIntrinsicJumpTableFallback(GenTreeHWIntrinsic* node, HWIntrinsic info);
 #endif
 
@@ -1133,6 +1098,20 @@ protected:
         {
             genUpdateLife(tree);
             varDsc->SetRegNum(REG_STK);
+        }
+    }
+
+    //-------------------------------------------------------------------------
+    // genReportSameRegGCStore: In fully interruptible code the emitter learns register GC liveness only
+    // from instructions, so when a non-GC value becomes a GC local in the same register (elided move),
+    // start a new IG with codegen's current GC info. Must be called after the store's liveness update.
+    //
+    void genReportSameRegGCStore(var_types targetType, GenTree* data, regNumber dataReg, regNumber targetReg)
+    {
+        if (GetInterruptible() && (targetReg != REG_NA) && (dataReg == targetReg) && varTypeIsGC(targetType) &&
+            !varTypeIsGC(data))
+        {
+            GetEmitter()->emitAddLabel(gcInfo.gcVarPtrSetCur, gcInfo.gcRegGCrefSetCur, gcInfo.gcRegByrefSetCur);
         }
     }
 
@@ -1203,10 +1182,11 @@ protected:
     void genCodeForSwap(GenTreeOp* tree);
     void genCodeForCpBlkUnroll(GenTreeBlk* cpBlkNode);
     void genCodeForPhysReg(GenTreePhysReg* tree);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     void           genCodeForFrameSize(GenTree* tree);
     cnsval_ssize_t genWasmMemargOffset(GenTree* addr);
-#endif // TARGET_WASM
+    void           genWasmZeroInit(size_t size);
+#endif // TARGET_WASMARCH
 #ifdef SWIFT_SUPPORT
     void genCodeForSwiftErrorReg(GenTree* tree);
 #endif // SWIFT_SUPPORT
@@ -1218,40 +1198,6 @@ protected:
     void genAlignStackBeforeCall(GenTreePutArgStk* putArgStk);
     void genAlignStackBeforeCall(GenTreeCall* call);
     void genRemoveAlignmentAfterCall(GenTreeCall* call, unsigned bias = 0);
-
-#if defined(UNIX_X86_ABI)
-
-    unsigned curNestedAlignment; // Keep track of alignment adjustment required during codegen.
-    unsigned maxNestedAlignment; // The maximum amount of alignment adjustment required.
-
-    void SubtractNestedAlignment(unsigned adjustment)
-    {
-        assert(curNestedAlignment >= adjustment);
-        unsigned newNestedAlignment = curNestedAlignment - adjustment;
-        if (curNestedAlignment != newNestedAlignment)
-        {
-            JITDUMP("Adjusting stack nested alignment from %d to %d\n", curNestedAlignment, newNestedAlignment);
-        }
-        curNestedAlignment = newNestedAlignment;
-    }
-
-    void AddNestedAlignment(unsigned adjustment)
-    {
-        unsigned newNestedAlignment = curNestedAlignment + adjustment;
-        if (curNestedAlignment != newNestedAlignment)
-        {
-            JITDUMP("Adjusting stack nested alignment from %d to %d\n", curNestedAlignment, newNestedAlignment);
-        }
-        curNestedAlignment = newNestedAlignment;
-
-        if (curNestedAlignment > maxNestedAlignment)
-        {
-            JITDUMP("Max stack nested alignment changed from %d to %d\n", maxNestedAlignment, curNestedAlignment);
-            maxNestedAlignment = curNestedAlignment;
-        }
-    }
-
-#endif
 
 #ifndef TARGET_X86
     void genPutArgStkFieldList(GenTreePutArgStk* putArgStk, unsigned outArgVarNum);
@@ -1385,10 +1331,7 @@ protected:
 #endif // !TARGET_X86
 
 #if defined(DEBUG) && defined(TARGET_XARCH)
-    void genStackPointerCheck(bool      doStackPointerCheck,
-                              unsigned  lvaStackPointerVar,
-                              ssize_t   offset = 0,
-                              regNumber regTmp = REG_NA);
+    void genStackPointerCheck(bool doStackPointerCheck, unsigned lvaStackPointerVar, ssize_t offset = 0);
 #endif // defined(DEBUG) && defined(TARGET_XARCH)
 
 #ifdef DEBUG
