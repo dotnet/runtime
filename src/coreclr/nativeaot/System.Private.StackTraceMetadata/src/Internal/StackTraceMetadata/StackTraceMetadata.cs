@@ -15,6 +15,7 @@ using Internal.Runtime.Augments;
 using Internal.Runtime.TypeLoader;
 using Internal.TypeSystem;
 
+using CorElementType = System.Reflection.CorElementType;
 using Debug = System.Diagnostics.Debug;
 using ReflectionExecution = Internal.Reflection.Execution.ReflectionExecution;
 
@@ -213,7 +214,7 @@ namespace Internal.StackTraceMetadata
 
         private static DiagnosticMethodInfo GetDiagnosticMethodInfoFromFunctionPointerIfAvailable(IntPtr functionPointer)
         {
-#if TARGET_WASM
+#if TARGET_WASMARCH
             foreach (NativeFormatModuleInfo module in ModuleList.EnumerateModules())
             {
                 PerModuleMethodNameResolver resolver = _perModuleMethodNameResolverHashtable.GetOrCreateValue(module.Handle.GetIntPtrUNSAFE());
@@ -258,10 +259,13 @@ namespace Internal.StackTraceMetadata
                     return FormatAssemblyName(reader, typeRef.NamespaceOrEnclosingType);
                 case HandleType.TypeSpecification:
                     TypeSpecification typeSpec = reader.GetTypeSpecification(handle.ToTypeSpecificationHandle(reader));
-                    return FormatAssemblyName(reader, typeSpec.Signature);
-                case HandleType.TypeInstantiationSignature:
-                    TypeInstantiationSignature typeInst = reader.GetTypeInstantiationSignature(handle.ToTypeInstantiationSignatureHandle(reader));
-                    return FormatAssemblyName(reader, typeInst.GenericType);
+                    SigParser signature = new SigParser(typeSpec.Signature);
+                    if (signature.GetElemType() == CorElementType.ELEMENT_TYPE_GENERICINST
+                        && signature.GetElemType() is CorElementType.ELEMENT_TYPE_CLASS or CorElementType.ELEMENT_TYPE_VALUETYPE)
+                    {
+                        return FormatAssemblyName(reader, signature.GetToken());
+                    }
+                    return "<unknown>";
                 case HandleType.NamespaceDefinition:
                     NamespaceDefinition nsDef = reader.GetNamespaceDefinition(handle.ToNamespaceDefinitionHandle(reader));
                     return FormatAssemblyName(reader, nsDef.Scope);
@@ -388,7 +392,7 @@ namespace Internal.StackTraceMetadata
             /// </summary>
             private readonly StackTraceData[] _stacktraceDatas;
 
-#if TARGET_WASM
+#if TARGET_WASMARCH
             private readonly Dictionary<IntPtr, int> _functionPointerToRva = new Dictionary<IntPtr, int>();
 #endif
 
@@ -492,7 +496,7 @@ namespace Internal.StackTraceMetadata
                         currentMethodInst = new Handle(HandleType.ConstantStringArray, (int)NativePrimitiveDecoder.DecodeUnsigned(ref pCurrent)).ToConstantStringArrayHandle(Reader);
                     }
 
-#if TARGET_WASM
+#if TARGET_WASMARCH
                     void* pMethod = (void*)(nuint)NativePrimitiveDecoder.ReadUInt32(ref pCurrent);
 #else
                     void* pMethod = ReadRelPtr32(pCurrent);
@@ -502,7 +506,7 @@ namespace Internal.StackTraceMetadata
                     Debug.Assert((nint)pMethod > handle.OsModuleBase);
                     int methodRva = (int)((nint)pMethod - handle.OsModuleBase);
 
-#if TARGET_WASM
+#if TARGET_WASMARCH
                     if ((command & StackTraceDataCommand.HasFunctionPointer) != 0)
                     {
                         IntPtr functionPointer = (IntPtr)(nuint)NativePrimitiveDecoder.ReadUInt32(ref pCurrent);
@@ -520,7 +524,7 @@ namespace Internal.StackTraceMetadata
                         GenericArguments = currentMethodInst,
                     };
 
-#if !TARGET_WASM
+#if !TARGET_WASMARCH
                     static void* ReadRelPtr32(byte* address)
                         => address + *(int*)address;
 #endif
@@ -531,7 +535,7 @@ namespace Internal.StackTraceMetadata
                 Array.Sort(_stacktraceDatas);
             }
 
-#if TARGET_WASM
+#if TARGET_WASMARCH
             public bool TryGetStackTraceDataFromFunctionPointer(IntPtr functionPointer, out StackTraceData data)
             {
                 if (_functionPointerToRva.TryGetValue(functionPointer, out int rva))
@@ -568,7 +572,7 @@ namespace Internal.StackTraceMetadata
 
             public struct StackTraceData : IComparable<StackTraceData>
             {
-#if TARGET_WASM
+#if TARGET_WASMARCH
                 private const int IsHiddenFlag = unchecked((int)0x80000000);
 #else
                 private const int IsHiddenFlag = 0x2;

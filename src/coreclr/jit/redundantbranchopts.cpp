@@ -23,10 +23,12 @@ PhaseStatus Compiler::optRedundantBranches()
     {
     public:
         bool madeChanges;
+        int  reachabilityBudget;
 
         OptRedundantBranchesDomTreeVisitor(Compiler* compiler)
             : DomTreeVisitor(compiler)
             , madeChanges(false)
+            , reachabilityBudget(20000)
         {
         }
 
@@ -56,7 +58,7 @@ PhaseStatus Compiler::optRedundantBranches()
 
                 if (block->KindIs(BBJ_COND))
                 {
-                    madeChangesThisBlock |= m_compiler->optRedundantDominatingBranch(block);
+                    madeChangesThisBlock |= m_compiler->optRedundantDominatingBranch(block, &reachabilityBudget);
                 }
 
                 // If we modified some flow out of block but it's still referenced and
@@ -123,8 +125,12 @@ PhaseStatus Compiler::optRedundantBranches()
     }
 #endif // DEBUG
 
-    // DFS tree is always considered invalid after RBO.
-    fgInvalidateDfsTree();
+    // Flow graph annotations remain valid if RBO made no changes.
+    //
+    if (visitor.madeChanges)
+    {
+        fgInvalidateDfsTree();
+    }
 
     // If we jump threaded, SSA and value numbers are stale and will be rebuilt
     // by the phases that follow. Recompute the flow graph annotations they need.
@@ -738,7 +744,8 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 //    dominating block.
 //
 // Arguments:
-//   block - conditional block whose dominators will be probed for redundancy.
+//   block               - conditional block whose dominators will be probed for redundancy.
+//   pReachabilityBudget - remaining reachability budget for this phase.
 //
 // Notes:
 //   This handles optimizing cases like
@@ -776,8 +783,10 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 //  We may also want to make this be heuristic driven. If pA is
 //  likely false and B is expensive, this may not improve performance.
 //
-bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
+bool Compiler::optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget)
 {
+    assert(pReachabilityBudget != nullptr);
+
     if (!block->KindIs(BBJ_COND))
     {
         return false;
@@ -1084,6 +1093,35 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
 
                 if (newRelop != GT_NONE)
                 {
+                    if (*pReachabilityBudget <= 0)
+                    {
+                        JITDUMP("; cannot simplify: reachability budget exhausted\n");
+                        break;
+                    }
+
+                    // newRelop is (blockPathVN AND domPathVN), so it is only valid if
+                    // domPathVN holds whenever block is reached. Verify flow from
+                    // domBlockProbe cannot reach block via the shared successor.
+                    //
+                    // Start from the actual (unskipped) target so that flow out of any
+                    // side-effect-free blocks skipped above (including EH flow) is considered.
+                    //
+                    BasicBlock* const domSharedSucc =
+                        currentIsDomTrueSucc ? domBlockProbe->GetFalseTarget() : domBlockProbe->GetTrueTarget();
+                    const ReachabilityResult reachability =
+                        optReachableWithBudget(domSharedSucc, block, domBlockProbe, pReachabilityBudget);
+
+                    if (reachability == ReachabilityResult::Reachable)
+                    {
+                        JITDUMP("; cannot simplify: shared successor can reach the block\n");
+                        break;
+                    }
+                    if (reachability == ReachabilityResult::BudgetExceeded)
+                    {
+                        JITDUMP("; cannot simplify: reachability budget exhausted\n");
+                        break;
+                    }
+
                     JITDUMP("; simplified to %s%s\n", GenTree::OpName(newRelop), isUnsigned ? " (unsigned)" : "");
                     canOptimize = true;
                 }
