@@ -21,8 +21,8 @@
     <_TargetOSForJitLibraryName Condition="'$(_TargetOSForJitLibraryName)' == ''">unix</_TargetOSForJitLibraryName>
     <SingleJitLibraryName>$(_LibPrefix)clrjit_$(_TargetOSForJitLibraryName)_$(_TargetArchitectureForJitLibraryName)_$(TargetArchitectureForSharedLibraries)$(_LibSuffix)</SingleJitLibraryName>
     <SingleJitLibrarySourceName>$(SingleJitLibraryName)</SingleJitLibrarySourceName>
-    <!-- Keep in sync with AOT_COMPILER_JIT in src/coreclr/jit/CMakeLists.txt: these targets only have the default clrjit. -->
-    <SingleJitLibrarySourceName Condition="'$(TargetArchitecture)' == 'riscv64' or '$(TargetArchitecture)' == 's390x' or '$(TargetArchitecture)' == 'ppc64le' or '$(TargetArchitecture)' == 'armv6'">$(_LibPrefix)clrjit$(_LibSuffix)</SingleJitLibrarySourceName>
+    <!-- Keep in sync with AOT_COMPILER_JIT in src/coreclr/jit/CMakeLists.txt: RISC-V uses the default clrjit. -->
+    <SingleJitLibrarySourceName Condition="'$(TargetArchitecture)' == 'riscv64'">$(_LibPrefix)clrjit$(_LibSuffix)</SingleJitLibrarySourceName>
     <CopyAllJitLibrariesToAotCompilerOutput Condition="'$(CopyAllJitLibrariesToAotCompilerOutput)' == '' and '$(CrossHostArch)' == ''">true</CopyAllJitLibrariesToAotCompilerOutput>
   </PropertyGroup>
 

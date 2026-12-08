@@ -771,7 +771,7 @@ endif()
 # so it has to be part of the jit component for a build that only requests that component to be
 # able to run them.
 if (CLR_CMAKE_TARGET_WIN32)
-    if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARM64)
+    if(CLR_CMAKE_TARGET_ARCH_ARM64)
       set(AOT_COMPILER_JIT clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME})
     else()
       set(AOT_COMPILER_JIT clrjit_win_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME})
@@ -783,8 +783,8 @@ if (DEFINED AOT_COMPILER_JIT)
 endif()
 
 # In a cross-components build, the JIT component is only used to run crossgen2 and ILC on the build
-# machine, so it doesn't need clrjit unless there's no target-specific JIT for them to load.
-if (NOT CLR_CROSS_COMPONENTS_BUILD OR NOT DEFINED AOT_COMPILER_JIT)
+# machine. RISC-V still uses the default clrjit for these tools.
+if (NOT CLR_CROSS_COMPONENTS_BUILD OR CLR_CMAKE_TARGET_ARCH_RISCV64)
     install_clr(TARGETS clrjit DESTINATIONS . COMPONENT jit)
 endif()
 
