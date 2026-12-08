@@ -48,8 +48,6 @@ namespace Internal.IL
             Debug.Assert(method.IsIntrinsic);
 
             EcmaType owningType = method.OwningType;
-            if (owningType is null)
-                return null;
 
             if (owningType.Name == "Unsafe"u8)
             {
