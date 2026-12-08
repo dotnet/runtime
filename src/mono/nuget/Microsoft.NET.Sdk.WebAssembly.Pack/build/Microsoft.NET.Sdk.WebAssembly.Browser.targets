@@ -12,7 +12,7 @@ Copyright (c) .NET Foundation. All rights reserved.
 <Project ToolsVersion="14.0" TreatAsLocalProperty="_WasmFilesystemUsageDetected">
 
   <PropertyGroup>
-    <_UseBlazorDevServer>$(RunArguments.Contains('blazor-devserver.dll').ToString().ToLower())</_UseBlazorDevServer>    
+    <_UseBlazorDevServer>$(RunArguments.Contains('blazor-devserver.dll').ToString().ToLower())</_UseBlazorDevServer>
 
     <_TargetingNET80OrLater>false</_TargetingNET80OrLater>
     <_TargetingNET90OrLater>false</_TargetingNET90OrLater>
@@ -234,7 +234,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmFingerprintBootConfig Condition="'$(_WasmFingerprintBootConfig)' == ''">false</_WasmFingerprintBootConfig>
       <_WasmPreloadAssets>$(WasmPreloadAssets)</_WasmPreloadAssets>
       <_WasmPreloadAssets Condition="'$(_WasmPreloadAssets)' == ''">true</_WasmPreloadAssets>
-      
+
       <_WasmBundlerFriendlyBootConfig>$(WasmBundlerFriendlyBootConfig)</_WasmBundlerFriendlyBootConfig>
       <_WasmBundlerFriendlyBootConfig Condition="'$(_WasmBundlerFriendlyBootConfig)' == ''">false</_WasmBundlerFriendlyBootConfig>
 
@@ -278,7 +278,7 @@ Copyright (c) .NET Foundation. All rights reserved.
         <TargetPath>%(WasmFilesToIncludeInFileSystem.Identity)</TargetPath>
       </WasmFilesToIncludeInFileSystem>
     </ItemGroup>
-    
+
     <DefineStaticWebAssets
       CandidateAssets="@(StaticWebAsset)"
       AssetTraitName="WasmResource"
@@ -303,7 +303,7 @@ Copyright (c) .NET Foundation. All rights reserved.
 
     <ItemGroup>
       <!-- Update the boot config static web asset since we've given it a trait -->
-      <_WasmFilesToIncludeInFileSystemOriginalAssetsWithChangedIdentity Include="%(_WasmFilesToIncludeInFileSystemStaticWebAsset.OriginalItemSpec)" Condition="'%(_WasmFilesToIncludeInFileSystemStaticWebAsset.OriginalItemSpec)' != '%(_WasmFilesToIncludeInFileSystemStaticWebAsset.Identity)'" /> 
+      <_WasmFilesToIncludeInFileSystemOriginalAssetsWithChangedIdentity Include="%(_WasmFilesToIncludeInFileSystemStaticWebAsset.OriginalItemSpec)" Condition="'%(_WasmFilesToIncludeInFileSystemStaticWebAsset.OriginalItemSpec)' != '%(_WasmFilesToIncludeInFileSystemStaticWebAsset.Identity)'" />
 
       <StaticWebAsset Remove="@(_WasmFilesToIncludeInFileSystemStaticWebAsset)" />
       <StaticWebAsset Remove="@(_WasmFilesToIncludeInFileSystemOriginalAssetsWithChangedIdentity)" />
@@ -648,7 +648,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     >
       <Output TaskParameter="Endpoints" ItemName="_WasmJsConfigStaticWebAssetEndpoint" />
     </DefineStaticWebAssetEndpoints>
-    
+
     <ItemGroup>
       <StaticWebAsset Remove="@(_WasmJsConfigStaticWebAsset)" />
       <StaticWebAsset Include="@(_WasmJsConfigStaticWebAsset)" />
@@ -950,7 +950,7 @@ Copyright (c) .NET Foundation. All rights reserved.
         <Name>PreloadGroup</Name>
         <Value>webassembly</Value>
       </AppendGroupWebAssemblyProperty>
-      
+
       <!-- Label=Include matches endpoints with fingerprint; Label=Exclude matches endpoints without fingerprint -->
       <_WasmPreloadEndpointFilter Include="Property" Name="Label" Mode="Include" Condition="'$(_WasmFingerprintAssets)' == 'true' and ('$(StaticWebAssetProjectMode)' == 'Default' or '$(_WasmFingerprintDotnetJs)' == 'true')" />
       <_WasmPreloadEndpointFilter Include="Property" Name="Label" Mode="Exclude" Condition="'@(_WasmPreloadEndpointFilter)' == ''" />
@@ -1118,7 +1118,9 @@ Copyright (c) .NET Foundation. All rights reserved.
     <ItemGroup Condition="'$(UseMonoRuntime)' == 'false' and '$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunComposite)' == 'true'">
       <_WasmCompositeCompilation Include="@(_ReadyToRunCompileList)"
                                  Condition="'%(CreateCompositeImage)' == 'true'" />
-      <_WasmCompositePublishCandidate Include="@(_WasmCompositeCompilation->'%(OutputR2RImage)')" KeepMetadata="OutputR2RImage" />
+      <_WasmCompositePublishCandidate Include="@(_WasmCompositeCompilation->'%(OutputR2RImage)')" KeepMetadata="OutputR2RImage"
+                                      AssetTraitName="WasmResource" AssetTraitValue="readyToRunComposite" />
+      <_WasmCompositePublishCandidate Include="@(_WasmCompositeCompilation->'%(OutputAuxiliaryR2RImage)')" KeepMetadata="OutputAuxiliaryR2RImage" />
       <_WasmCompositePublishCandidate Update="@(_WasmCompositePublishCandidate)"
                                       ContentRoot="%(RootDir)%(Directory)"
                                       RelativePath="_framework/%(FileName)%(Extension)" />
@@ -1126,8 +1128,8 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
     <Error Condition="'$(UseMonoRuntime)' == 'false' and '$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunComposite)' == 'true' and '@(_WasmCompositePublishCandidate)' == ''"
            Text="Composite ReadyToRun compilation did not produce a composite WebAssembly image." />
-    <!-- The composite owner is not a managed assembly, so it bypasses ComputeWasmPublishAssets/ConvertDllsToWebcil.
-         The readyToRunComposite trait routes it to coreAssembly with isCompositeImage set in the boot config. -->
+    <!-- The composite owner and auxiliary modules bypass ComputeWasmPublishAssets/ConvertDllsToWebcil.
+         Only the owner has the readyToRunComposite trait that routes it to coreAssembly in the boot config. -->
     <DefineStaticWebAssets Condition="'@(_WasmCompositePublishCandidate)' != ''"
       CandidateAssets="@(_WasmCompositePublishCandidate)"
       SourceId="$(PackageId)"
@@ -1136,8 +1138,6 @@ Copyright (c) .NET Foundation. All rights reserved.
       AssetKind="Publish"
       AssetMode="All"
       AssetRole="Primary"
-      AssetTraitName="WasmResource"
-      AssetTraitValue="readyToRunComposite"
       CopyToOutputDirectory="Never"
       CopyToPublishDirectory="PreserveNewest"
       FingerprintCandidates="$(_WasmFingerprintAssets)"
