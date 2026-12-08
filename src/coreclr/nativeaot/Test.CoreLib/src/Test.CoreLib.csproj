@@ -66,9 +66,7 @@
     <ProjectReference Include="$(CoreClrProjectRoot)runtime.proj"
                       Condition="'$(ClrRuntimeBuildSubsets)' != ''"
                       ReferenceOutputAssembly="false"
-                      Private="false"
                       SkipGetTargetFrameworkProperties="true"
-                      Targets="Build"
                       AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties);Configuration=$(CoreCLRConfiguration)" />
   </ItemGroup>
 
