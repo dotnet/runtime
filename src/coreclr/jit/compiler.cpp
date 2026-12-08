@@ -4806,7 +4806,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 // Replace remaining copies of CSE values with the CSE temps. This shortens
                 // code on Wasm; elsewhere the longer temp lifetimes can add register pressure.
                 //
-                if (doCopyProp)
+                if (doCopyProp && (optCSEcount > 0))
                 {
                     optCopyPropOnlyCSECopies = true;
                     DoPhase(this, PHASE_VN_COPY_PROP, &Compiler::optVnCopyProp);
