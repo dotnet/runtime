@@ -23,11 +23,13 @@ import { rejectRunMainPromise, resolveRunMainPromise, getRunMainPromise, abortSt
 import { createPromiseCompletionSource, getPromiseCompletionSource, isControllablePromise } from "./promise-completion-source";
 import { fetchLazyAssembly, fetchSatelliteAssemblies, instantiateMainWasm } from "./assets";
 import { getAppSettingsFiles, getAppSettingsBytes } from "../appsettings";
+import { getAuxiliaryR2RState, waitForAuxiliaryR2R } from "./auxiliary-r2r";
+import { getDeferredR2RState, waitForDeferredR2R } from "./deferred-r2r";
 
 export function dotnetInitializeModule(): RuntimeAPI {
 
     const dotnetApi: Partial<RuntimeAPI> = {
-        INTERNAL: { getAppSettingsFiles, getAppSettingsBytes },
+        INTERNAL: { getAppSettingsFiles, getAppSettingsBytes, getAuxiliaryR2RState, waitForAuxiliaryR2R, getDeferredR2RState, waitForDeferredR2R },
         Module: {} as any,
         runtimeId: undefined,
         runtimeBuildInfo: {

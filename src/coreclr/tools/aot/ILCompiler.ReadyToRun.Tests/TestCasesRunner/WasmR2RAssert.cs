@@ -11,7 +11,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Metadata;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ILCompiler.Reflection.ReadyToRun;
@@ -117,6 +119,7 @@ internal static class WasmR2RAssert
         Assert.Equal(end, offset);
 
         ReadOnlySpan<byte> auxiliary = File.ReadAllBytes(auxiliaryPath);
+        AssertProducersAndBuildId(auxiliary);
         Dictionary<string, WasmExportIndex> exports = ReadWasmExports(auxiliary);
         WasmExportIndex activateModule = Assert.Single(exports, export => export.Key == "ActivateModule").Value;
         Assert.Single(exports);
@@ -1440,6 +1443,102 @@ internal static class WasmR2RAssert
         }
 
         return false;
+    }
+
+    private static void AssertProducersAndBuildId(ReadOnlySpan<byte> image)
+    {
+        Assert.True(TryGetWasmCustomSection(
+            image,
+            "producers",
+            out int producersStart,
+            out int producersEnd,
+            out int producersPayload,
+            out int producersPayloadEnd));
+        string expectedVersion = typeof(WebCilObjectWriter).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+            .InformationalVersion;
+
+        int offset = producersPayload;
+        Assert.Equal(2u, ReadWasmUleb32(image, ref offset, producersPayloadEnd));
+        (string Field, string Name)[] expectedProducers =
+        [
+            ("processed-by", "WebCIL"),
+            ("sdk", ".NET"),
+        ];
+        foreach ((string field, string name) in expectedProducers)
+        {
+            Assert.Equal(field, ReadWasmName(image, ref offset, producersPayloadEnd));
+            Assert.Equal(1u, ReadWasmUleb32(image, ref offset, producersPayloadEnd));
+            Assert.Equal(name, ReadWasmName(image, ref offset, producersPayloadEnd));
+            Assert.Equal(expectedVersion, ReadWasmName(image, ref offset, producersPayloadEnd));
+        }
+        Assert.Equal(producersPayloadEnd, offset);
+
+        Assert.True(TryGetWasmCustomSection(
+            image,
+            "build_id",
+            out int buildIdStart,
+            out int buildIdEnd,
+            out int buildIdPayload,
+            out int buildIdPayloadEnd));
+        Assert.Equal(producersEnd, buildIdStart);
+        Assert.Equal(image.Length, buildIdEnd);
+
+        offset = buildIdPayload;
+        Assert.Equal((uint)SHA256.HashSizeInBytes, ReadWasmUleb32(image, ref offset, buildIdPayloadEnd));
+        ReadOnlySpan<byte> buildId = image[offset..buildIdPayloadEnd];
+        Span<byte> expectedBuildId = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(image[..producersStart], expectedBuildId);
+        Assert.True(buildId.SequenceEqual(expectedBuildId));
+    }
+
+    private static bool TryGetWasmCustomSection(
+        ReadOnlySpan<byte> image,
+        string expectedName,
+        out int sectionStart,
+        out int sectionEnd,
+        out int payloadStart,
+        out int payloadEnd)
+    {
+        sectionStart = 0;
+        sectionEnd = 0;
+        payloadStart = 0;
+        payloadEnd = 0;
+
+        if (image.Length < 8)
+            throw new BadImageFormatException("WASM image is shorter than its magic and version header.");
+
+        int offset = 8;
+        bool found = false;
+        while (offset < image.Length)
+        {
+            int currentSectionStart = offset;
+            byte sectionId = ReadWasmByte(image, ref offset, image.Length);
+            uint sectionSize = ReadWasmUleb32(image, ref offset, image.Length);
+            if (sectionSize > int.MaxValue || sectionSize > image.Length - offset)
+                throw new BadImageFormatException($"WASM section {sectionId} extends beyond the image boundary.");
+
+            int currentSectionEnd = offset + (int)sectionSize;
+            if (sectionId == 0) // custom
+            {
+                int cursor = offset;
+                if (ReadWasmName(image, ref cursor, currentSectionEnd) == expectedName)
+                {
+                    if (found)
+                        throw new BadImageFormatException($"WASM image contains multiple '{expectedName}' custom sections.");
+
+                    found = true;
+                    sectionStart = currentSectionStart;
+                    sectionEnd = currentSectionEnd;
+                    payloadStart = cursor;
+                    payloadEnd = currentSectionEnd;
+                }
+            }
+
+            offset = currentSectionEnd;
+        }
+
+        return found;
     }
 
     private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(WebcilImageReader reader)

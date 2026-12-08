@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using ILCompiler.DependencyAnalysis;
 using ILCompiler.DependencyAnalysis.ReadyToRun;
@@ -367,6 +368,11 @@ namespace ILCompiler.ObjectWriter
             partition.AuxiliaryCode.EmitToStream(auxiliaryOutput);
             partition.AuxiliaryDataSection.EmitToStream(auxiliaryOutput);
             partition.AuxiliaryNameSection?.EmitToStream(auxiliaryOutput);
+
+            Span<byte> auxiliaryBuildId = stackalloc byte[SHA256.HashSizeInBytes];
+            ComputeModuleHash(auxiliaryOutput, auxiliaryBuildId);
+            EmitProducersSection(auxiliaryOutput);
+            EmitBuildIdSection(auxiliaryOutput, auxiliaryBuildId);
             return codeContentFileOffset;
         }
 
