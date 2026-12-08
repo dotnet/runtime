@@ -1817,14 +1817,9 @@ namespace Internal.JitInterface
                 return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
             }
 
-            pHasSideEffects = type.HasFinalizer;
-
-            // A type or any of its base types outside the version bubble could gain a finalizer.
-            // System.Object cannot gain a finalizer.
-            for (TypeDesc currentType = type; !pHasSideEffects && !currentType.IsObject; currentType = currentType.BaseType)
-            {
-                pHasSideEffects = !_compilation.NodeFactory.CompilationModuleGroup.VersionsWithType(currentType);
-            }
+            // Any base except System.Object could gain a finalizer outside the version bubble.
+            pHasSideEffects = type.HasFinalizer || !_compilation.CompilationModuleGroup.VersionsWithTypeHierarchy(
+                type, type.Context.GetWellKnownType(WellKnownType.Object));
 
             return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
         }
@@ -2114,6 +2109,8 @@ namespace Internal.JitInterface
             // properly.
             NativeMemory.Fill(pResult, (nuint)sizeof(CORINFO_CALL_INFO), 0xcc);
 #endif
+            pResult->canForwardTypeArguments = false;
+            pResult->canForwardMethodContext = false;
             pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = false;
 
             originalMethod = HandleToObject(pResolvedToken.hMethod);
@@ -2176,6 +2173,7 @@ namespace Internal.JitInterface
 
             bool resolvedConstraint = false;
             bool forceUseRuntimeLookup = false;
+            bool resolvedOnConstrainedValueType = false;
 
             MethodDesc methodAfterConstraintResolution = originalMethod;
             if (constrainedType == null)
@@ -2248,6 +2246,9 @@ namespace Internal.JitInterface
                     exactType = (isStaticVirtual && dimResolution == DefaultInterfaceMethodResolution.DefaultImplementation)
                         ? directMethod.OwningType
                         : constrainedType;
+
+                    resolvedOnConstrainedValueType = !forceUseRuntimeLookup && directMethod.CanUseConstrainedTypeAsContext(constrainedType);
+
                     if (isStaticVirtual)
                     {
                         pResolvedToken.tokenType = CorInfoTokenKind.CORINFO_TOKENKIND_ResolvedStaticVirtualMethod;
@@ -2400,12 +2401,8 @@ namespace Internal.JitInterface
 
                 bool allowInstParam = (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_ALLOWINSTPARAM) != 0;
 
-                // If the target method is resolved via constrained static virtual dispatch
-                // And it requires an instParam, we do not have the generic dictionary infrastructure
-                // to load the correct generic context arg via EmbedGenericHandle.
-                // Instead, force the call to go down the CORINFO_CALL_CODE_POINTER code path
-                // which should have somewhat inferior performance. This should only actually happen in the case
-                // of shared generic code calling a shared generic implementation method, which should be rare.
+                // A shared static virtual target can take an explicit argument when the constrained
+                // struct supplies its context. Other targets need an entry that supplies the context.
                 //
                 // An alternative design would be to add a new generic dictionary entry kind to hold the MethodDesc
                 // of the constrained target instead, and use that in some circumstances; however, implementation of
@@ -2418,7 +2415,7 @@ namespace Internal.JitInterface
                 // which is generic numerics which will always resolve to exact valuetypes, it is not expected that
                 // the complexity involved would be worth the risk. Other scenarios are not expected to be as performance
                 // sensitive.
-                if (isStaticVirtual && pResult->exactContextNeedsRuntimeLookup)
+                if (isStaticVirtual && pResult->exactContextNeedsRuntimeLookup && !resolvedOnConstrainedValueType)
                 {
                     allowInstParam = false;
                 }
@@ -2428,21 +2425,10 @@ namespace Internal.JitInterface
                     useInstantiatingStub = true;
                 }
 
-                // We don't allow a JIT to call the code directly if a runtime lookup is
-                // needed. This is the case if
-                //     1. the scan of the call token indicated that it involves code sharing
-                // AND 2. the method is an instantiating stub
-                //
-                // In these cases the correct instantiating stub is only found via a runtime lookup.
-                //
-                // Note that most JITs don't call instantiating stubs directly if they can help it -
-                // they call the underlying shared code and provide the type context parameter
-                // explicitly. However
-                //    (a) some JITs may call instantiating stubs (it makes the JIT simpler) and
-                //    (b) if the method is a remote stub then the EE will force the
-                //        call through an instantiating stub and
-                //    (c) constraint calls that require runtime context lookup are never resolved
-                //        to underlying shared generic code
+                // The caller may require a stub, or the implementation may need a different dictionary
+                // from the declaration. Shared code then needs a lookup for the exact stub.
+                bool canPassInstParam = allowInstParam && (!resolvedConstraint || resolvedOnConstrainedValueType);
+                bool needsStubLookup = useInstantiatingStub && pResult->exactContextNeedsRuntimeLookup && !canPassInstParam;
 
                 const CORINFO_CALLINFO_FLAGS LdVirtFtnMask = CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN | CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_CALLVIRT;
                 bool unresolvedLdVirtFtn = ((flags & LdVirtFtnMask) == LdVirtFtnMask) && !resolvedCallVirt;
@@ -2457,7 +2443,7 @@ namespace Internal.JitInterface
                     // to have an unlimited number of constructors to cover stuff like "int[][][][][][]..."
                     pResult->kind = CORINFO_CALL_KIND.CORINFO_CALL;
                 }
-                else if ((pResult->exactContextNeedsRuntimeLookup && useInstantiatingStub && (!allowInstParam || resolvedConstraint)) || forceUseRuntimeLookup)
+                else if (forceUseRuntimeLookup || needsStubLookup)
                 {
                     if (unresolvedLdVirtFtn)
                     {
@@ -2469,17 +2455,22 @@ namespace Internal.JitInterface
                     {
                         pResult->kind = CORINFO_CALL_KIND.CORINFO_CALL_CODE_POINTER;
 
-                        // For reference types, the constrained type does not affect instance virtual method resolution
-                        DictionaryEntryKind entryKind = (constrainedType != null && (constrainedType.IsValueType || !isCallVirt)
-                            ? DictionaryEntryKind.ConstrainedMethodEntrySlot
-                            : DictionaryEntryKind.MethodEntrySlot);
-
                         if (isStaticVirtual && exactType.HasInstantiation)
                         {
                             useInstantiatingStub = true;
                         }
 
-                        ComputeRuntimeLookupForSharedGenericToken(entryKind, ref pResolvedToken, pConstrainedResolvedToken, originalMethod, HandleToObject(callerHandle), ref pResult->codePointerOrStubLookup);
+                        if (resolvedConstraint && !forceUseRuntimeLookup)
+                        {
+                            DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.MethodEntry, ObjectToHandle(targetMethod));
+                        }
+                        else
+                        {
+                            // A reference-type constraint does not affect instance virtual dispatch.
+                            DeferredCallLookupKind kind = constrainedType != null && (constrainedType.IsValueType || !isCallVirt)
+                                ? DeferredCallLookupKind.ConstrainedMethodEntry : DeferredCallLookupKind.MethodEntry;
+                            DeferCallLookup(ref pResult->codePointerOrStubLookup, kind, null);
+                        }
                     }
                 }
                 else
@@ -2515,7 +2506,7 @@ namespace Internal.JitInterface
                     if (pResult->exactContextNeedsRuntimeLookup)
                     {
                         pResult->kind = CORINFO_CALL_KIND.CORINFO_CALL_CODE_POINTER;
-                        ComputeRuntimeLookupForSharedGenericToken(DictionaryEntryKind.ConstrainedMethodEntrySlot, ref pResolvedToken, pConstrainedResolvedToken, originalMethod, HandleToObject(callerHandle), ref pResult->codePointerOrStubLookup);
+                        DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.ConstrainedMethodEntry, null);
                         useInstantiatingStub = true;
                     }
                     else
@@ -2562,7 +2553,7 @@ namespace Internal.JitInterface
 
                 if (pResult->exactContextNeedsRuntimeLookup)
                 {
-                    ComputeRuntimeLookupForSharedGenericToken(DictionaryEntryKind.DispatchStubAddrSlot, ref pResolvedToken, null, originalMethod, HandleToObject(callerHandle), ref pResult->codePointerOrStubLookup);
+                    DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.DispatchCell, null);
                 }
                 else
                 {
@@ -2883,41 +2874,36 @@ namespace Internal.JitInterface
                     throw new NotImplementedException(pResult->kind.ToString());
             }
 
-            if (pResult->sig.hasTypeArg())
+            pResult->instParamLookup = default;
+            if (pResult->sig.hasTypeArg() && pResult->exactContextNeedsRuntimeLookup)
             {
-                if (pResult->exactContextNeedsRuntimeLookup)
+                DeferCallLookup(ref pResult->instParamLookup, DeferredCallLookupKind.InstantiationArgument, pResult->contextHandle);
+            }
+            else if (pResult->sig.hasTypeArg())
+            {
+                MethodDesc canonMethod = targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
+                if (canonMethod.RequiresInstMethodDescArg())
                 {
-                    // Nothing to do... The generic handle lookup gets embedded in to the codegen
-                    // during the jitting of the call.
-                    // (Note: The generic lookup in R2R is performed by a call to a helper at runtime, not by
-                    // codegen emitted at crossgen time)
+                    pResult->instParamLookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(
+                        ReadyToRunHelperId.MethodDictionary,
+                        ComputeMethodWithToken(targetMethod, ref resolvedToken, constrainedType: constrainedType, unboxing: false)));
                 }
                 else
                 {
-                    MethodDesc canonMethod = targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
-                    if (canonMethod.RequiresInstMethodDescArg())
+                    ISymbolNode instParamLookup;
+                    if (targetMethod.OwningType == exactType && !CanEncodeTypeInSignature(exactType))
                     {
-                        pResult->instParamLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(
-                            ReadyToRunHelperId.MethodDictionary,
-                            ComputeMethodWithToken(targetMethod, ref resolvedToken, constrainedType: constrainedType, unboxing: false)));
+                        instParamLookup = _compilation.SymbolNodeFactory.CreateReadyToRunHelper(
+                            ReadyToRunHelperId.DeclaringTypeHandle,
+                            ComputeMethodWithToken(targetMethod, ref resolvedToken, constrainedType, unboxing: false));
                     }
                     else
                     {
-                        ISymbolNode instParamLookup;
-                        if (targetMethod.OwningType == exactType && !CanEncodeTypeInSignature(exactType))
-                        {
-                            instParamLookup = _compilation.SymbolNodeFactory.CreateReadyToRunHelper(
-                                ReadyToRunHelperId.DeclaringTypeHandle,
-                                ComputeMethodWithToken(targetMethod, ref resolvedToken, constrainedType, unboxing: false));
-                        }
-                        else
-                        {
-                            instParamLookup = _compilation.SymbolNodeFactory.CreateReadyToRunHelper(
-                                ReadyToRunHelperId.TypeDictionary,
-                                exactType);
-                        }
-                        pResult->instParamLookup = CreateConstLookupToSymbol(instParamLookup);
+                        instParamLookup = _compilation.SymbolNodeFactory.CreateReadyToRunHelper(
+                            ReadyToRunHelperId.TypeDictionary,
+                            exactType);
                     }
+                    pResult->instParamLookup.constLookup = CreateConstLookupToSymbol(instParamLookup);
                 }
             }
         }
@@ -2977,11 +2963,12 @@ namespace Internal.JitInterface
             DictionaryEntryKind entryKind,
             ref CORINFO_RESOLVED_TOKEN pResolvedToken,
             CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
-            MethodDesc templateMethod,
             MethodDesc callerHandle,
-            ref CORINFO_LOOKUP pResultLookup)
+            ref CORINFO_LOOKUP pResultLookup,
+            MethodDesc resolvedTarget = null)
         {
             Debug.Assert(callerHandle != null);
+            Debug.Assert(resolvedTarget == null || (entryKind == DictionaryEntryKind.MethodEntrySlot && pConstrainedResolvedToken != null));
 
             pResultLookup.lookupKind.needsRuntimeLookup = true;
 
@@ -3021,7 +3008,7 @@ namespace Internal.JitInterface
             switch (entryKind)
             {
                 case DictionaryEntryKind.DeclaringTypeHandleSlot:
-                    Debug.Assert(templateMethod != null);
+                    Debug.Assert(pResolvedToken.hMethod != null);
                     helperId = ReadyToRunHelperId.DeclaringTypeHandle;
                     break;
 
@@ -3070,7 +3057,18 @@ namespace Internal.JitInterface
                 // We shouldn't be needing shared generics in resumption stubs - generics info should all be stored in the continuation
                 Debug.Assert(MethodBeingCompiled is not AsyncResumptionStub);
                 _compilation.NodeFactory.DetectGenericCycles(MethodBeingCompiled, sharedMethod);
-                helperArg = new MethodWithToken(methodDesc, HandleToModuleToken(ref pResolvedToken, out bool strippedInstantiation), constrainedType, unboxing: false, genericContextObject: sharedMethod, forceOwningTypeFromMethodDesc: strippedInstantiation);
+
+                if (resolvedTarget != null &&
+                    TryGetResolvedConstraintMethodEntry(resolvedTarget, constrainedType, methodDesc) is MethodWithToken entry)
+                {
+                    helperArg = entry;
+                }
+                else
+                {
+                    ModuleToken token = HandleToModuleToken(ref pResolvedToken, out bool strippedInstantiation);
+                    helperArg = new MethodWithToken(methodDesc, token, constrainedType, unboxing: false,
+                        genericContextObject: sharedMethod, forceOwningTypeFromMethodDesc: strippedInstantiation);
+                }
 
                 if (helperId == ReadyToRunHelperId.TypeHandle && !CanEncodeTypeInSignature(methodDesc.OwningType))
                 {
@@ -3117,6 +3115,34 @@ namespace Internal.JitInterface
             // different way that is more version resilient... plus we can't have pointers to existing MTs/MDs in the sigs)
         }
 
+        private MethodWithToken TryGetResolvedConstraintMethodEntry(MethodDesc target, TypeDesc constrainedType, MethodDesc interfaceMethod)
+        {
+            // Only encode the implementation when its body is in the version bubble.
+            // Static DIM resolution has already emitted its override validation fixup.
+            ModuleToken token = _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(target, false, false);
+            if (token.IsNull)
+                return null;
+
+            MethodDesc method = constrainedType.TryGetRuntimeDeterminedConstrainedMethod(target, interfaceMethod.Instantiation);
+            if (method == null || !CanEncodeTypeInSignature(method.OwningType))
+                return null;
+
+            var group = _compilation.NodeFactory.CompilationModuleGroup;
+            if (constrainedType is RuntimeDeterminedType variable)
+            {
+                if (!group.VersionsWithType(variable.CanonicalType))
+                    return null;
+            }
+            else if (!method.OwningType.IsInterface &&
+                !group.VersionsWithTypeHierarchy(constrainedType, method.OwningType.BaseType, useCanonicalForm: true))
+            {
+                return null;
+            }
+
+            return new MethodWithToken(method, token, constrainedType: null, unboxing: false,
+                genericContextObject: null, forceOwningTypeFromMethodDesc: true);
+        }
+
         private void ceeInfoEmbedGenericHandle(ref CORINFO_RESOLVED_TOKEN pResolvedToken, bool fEmbedParent, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_GENERICHANDLE_RESULT pResult)
         {
 #if DEBUG
@@ -3127,7 +3153,7 @@ namespace Internal.JitInterface
 #endif
 
             bool runtimeLookup = false;
-            MethodDesc templateMethod = null;
+            bool lookupDeclaringType = false;
 
             if (!fEmbedParent && pResolvedToken.hMethod != null)
             {
@@ -3139,7 +3165,6 @@ namespace Internal.JitInterface
                 Debug.Assert(md.OwningType == td);
 
                 pResult.compileTimeHandle = (CORINFO_GENERIC_STRUCT_*)ObjectToHandle(md);
-                templateMethod = md;
 
                 // Runtime lookup is only required for stubs. Regular entrypoints are always the same shared MethodDescs.
                 runtimeLookup = md.IsSharedByGenericInstantiations;
@@ -3171,7 +3196,7 @@ namespace Internal.JitInterface
                         // It is important to embed the declaring type in this case.
                         //
 
-                        templateMethod = declaringMethod;
+                        lookupDeclaringType = true;
                         pResult.compileTimeHandle = (CORINFO_GENERIC_STRUCT_*)ObjectToHandle(declaringMethod.OwningType);
                     }
                 }
@@ -3189,7 +3214,7 @@ namespace Internal.JitInterface
                 switch (pResult.handleType)
                 {
                     case CorInfoGenericHandleType.CORINFO_HANDLETYPE_CLASS:
-                        entryKind = (templateMethod != null ? DictionaryEntryKind.DeclaringTypeHandleSlot : DictionaryEntryKind.TypeHandleSlot);
+                        entryKind = lookupDeclaringType ? DictionaryEntryKind.DeclaringTypeHandleSlot : DictionaryEntryKind.TypeHandleSlot;
                         break;
                     case CorInfoGenericHandleType.CORINFO_HANDLETYPE_METHOD:
                         entryKind = DictionaryEntryKind.MethodDescSlot;
@@ -3201,7 +3226,7 @@ namespace Internal.JitInterface
                         throw new NotImplementedException(pResult.handleType.ToString());
                 }
 
-                ComputeRuntimeLookupForSharedGenericToken(entryKind, ref pResolvedToken, pConstrainedResolvedToken: null, templateMethod, HandleToObject(callerHandle), ref pResult.lookup);
+                ComputeRuntimeLookupForSharedGenericToken(entryKind, ref pResolvedToken, pConstrainedResolvedToken: null, HandleToObject(callerHandle), ref pResult.lookup);
             }
             else
             {
@@ -3237,6 +3262,22 @@ namespace Internal.JitInterface
             Debug.Assert(typeHandleImport.RepresentsIndirectionCell);
             ppIndirection = (void*)ObjectToHandle(typeHandleImport);
             return null;
+        }
+
+        private void PrepareCodePointerOrStubLookup(DeferredCallLookupKind kind, ref CORINFO_RESOLVED_TOKEN token,
+            CORINFO_RESOLVED_TOKEN* constrainedToken, MethodDesc caller, ref CORINFO_LOOKUP lookup)
+        {
+            DictionaryEntryKind entryKind = kind switch
+            {
+                DeferredCallLookupKind.MethodEntry => DictionaryEntryKind.MethodEntrySlot,
+                DeferredCallLookupKind.ConstrainedMethodEntry => DictionaryEntryKind.ConstrainedMethodEntrySlot,
+                DeferredCallLookupKind.DispatchCell => DictionaryEntryKind.DispatchStubAddrSlot,
+                _ => throw new UnreachableException(),
+            };
+            CORINFO_DEFERRED_LOOKUP request = lookup.deferredLookup;
+            lookup = default;
+            MethodDesc target = request.data == null ? null : HandleToObject((CORINFO_METHOD_STRUCT_*)request.data);
+            ComputeRuntimeLookupForSharedGenericToken(entryKind, ref token, constrainedToken, caller, ref lookup, target);
         }
 
         private void embedGenericHandle(ref CORINFO_RESOLVED_TOKEN pResolvedToken, bool fEmbedParent, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_GENERICHANDLE_RESULT pResult)

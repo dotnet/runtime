@@ -581,7 +581,8 @@ enum CorInfoHelpFunc
 
     CORINFO_HELP_GVMLOOKUP_FOR_SLOT,        // Resolve a generic virtual method target from this pointer and dispatch cell
     CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT,  // Dispatch a non-generic interface method from this pointer and dispatch cell
-    CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT,  // Resolve a non-generic interface method from this pointer and dispatch cell
+    CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT_FAST, // Resolve the target while preserving argument registers for the subsequent call
+    CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT,  // Resolve a non-generic interface method using the ordinary helper ABI
 
     CORINFO_HELP_STACK_PROBE,               // Probes each page of the allocated stack frame
 
@@ -1244,6 +1245,13 @@ struct CORINFO_RUNTIME_LOOKUP
     CORINFO_CONST_LOOKUP helperEntryPoint;
 };
 
+// EE-private request for a deferred lookup. The JIT passes both fields back unchanged.
+struct CORINFO_DEFERRED_LOOKUP
+{
+    int32_t kind;
+    void*   data;
+};
+
 // Result of calling embedGenericHandle
 struct CORINFO_LOOKUP
 {
@@ -1251,7 +1259,10 @@ struct CORINFO_LOOKUP
 
     union
     {
-        // If kind.needsRuntimeLookup then this indicates how to do the lookup
+        // EE-private request for a getCallInfo field whose runtime form is deferred.
+        CORINFO_DEFERRED_LOOKUP deferredLookup;
+
+        // Valid for a prepared runtime lookup.
         CORINFO_RUNTIME_LOOKUP  runtimeLookup;
 
         // If the handle is obtained at compile-time, then this handle is the "exact" handle (class, method, or field)
@@ -1496,6 +1507,18 @@ enum CorInfoTokenKind
     // token comes from devirtualizing a method
     CORINFO_TOKENKIND_DevirtualizedMethod = 0x800 | CORINFO_TOKENKIND_Method,
 
+    // A resolved method template with its owner and MethodSpec expressed in the root context.
+    CORINFO_TOKENKIND_MethodExpression = 0x10000 | CORINFO_TOKENKIND_Method,
+    CORINFO_TOKENKIND_MethodEntryExpression = 0x20000 | CORINFO_TOKENKIND_Method,
+    CORINFO_TOKENKIND_DispatchStubExpression = 0x40000 | CORINFO_TOKENKIND_Method,
+
+    // Signature-only query to embedGenericHandle in the root method context.
+    CORINFO_TOKENKIND_TypeExpression = 0x4000 | CORINFO_TOKENKIND_Class,
+
+    // Resolve a TypeDef/TypeRef for use as a named type in a root TypeExpression.
+    // A null hClass means the root dictionary cannot safely retain this definition.
+    CORINFO_TOKENKIND_TypeExpressionDefinition = 0x8000 | CORINFO_TOKENKIND_Class,
+
     // token comes from runtime async awaiting pattern
     CORINFO_TOKENKIND_Await = 0x2000 | CORINFO_TOKENKIND_Method,
 };
@@ -1557,9 +1580,19 @@ struct CORINFO_CALL_INFO
     // Context for inlining and hidden arg
     CORINFO_CONTEXT_HANDLE  contextHandle;
     bool                    exactContextNeedsRuntimeLookup; // Set if contextHandle is approx handle. Runtime lookup is required to get the exact handle.
+    // The token can supply argument bindings for inlining. An override supplies its
+    // own declaring type. For a forwardable direct call that takes a hidden argument,
+    // the context handle's tag tells the JIT which argument the callee consumes, a
+    // method dictionary or its declaring type. A direct instance call can also
+    // qualify through its receiver alone.
+    bool canForwardTypeArguments;
+    // The root dictionary can retain the method template for a composed context, callable entry or dispatch stub.
+    bool canForwardMethodContext;
 
     // If kind.CORINFO_VIRTUALCALL_STUB then stubLookup will be set.
-    // If kind.CORINFO_CALL_CODE_POINTER then entryPointLookup will be set.
+    // For CORINFO_CALL_CODE_POINTER or a CORINFO_VIRTUALCALL_LDVIRTFTN using a dispatch cell,
+    // codePointerLookup describes the target lookup.
+    // Pass runtime entry-point and dispatch-cell lookups to prepareCallLookup before materialization.
     union
     {
         CORINFO_LOOKUP      stubLookup;
@@ -1567,7 +1600,10 @@ struct CORINFO_CALL_INFO
         CORINFO_LOOKUP      codePointerLookup;
     };
 
-    CORINFO_CONST_LOOKUP    instParamLookup;
+    // Lookup for the hidden instantiation argument when sig.hasTypeArg().
+    // If needsRuntimeLookup is set, this contains an EE-private deferredLookup.
+    // Pass it to prepareCallLookup before using it. Otherwise constLookup is ready to use.
+    CORINFO_LOOKUP          instParamLookup;
 };
 
 enum CORINFO_DEVIRTUALIZATION_DETAIL
@@ -1593,6 +1629,14 @@ enum CORINFO_DEVIRTUALIZATION_DETAIL
     CORINFO_DEVIRTUALIZATION_COUNT,                                // sentinel for maximum value
 };
 
+// A devirtualized entry either supplies its lookup directly or supplies the token
+// to embed if the JIT accepts the entry and needs its method dictionary.
+struct CORINFO_DEVIRTUALIZATION_LOOKUP
+{
+    CORINFO_LOOKUP lookup;
+    bool           fromEntryToken;
+};
+
 struct CORINFO_DEVIRTUALIZATION_INFO
 {
     //
@@ -1616,13 +1660,19 @@ struct CORINFO_DEVIRTUALIZATION_INFO
     //   an R2R image.
     // - instParamLookup contains all the information necessary to pass the instantiation parameter for
     //   the devirtualized method or its unboxed entry point.
+    //   A runtime lookup belongs to the entry whose resolved token is published, the unboxed body
+    //   when resolvedTokenDevirtualizedUnboxedMethod is set and the devirtualized method otherwise.
+    //   Offering a deferred lookup commits the EE to completing it through embedGenericHandle on
+    //   that token for any caller sharing the queried context. The JIT accepts or declines the
+    //   entry without further queries and may request the lookup only if the argument survives
+    //   inlining. Declining the entry abandons the lookup.
     //
     CORINFO_METHOD_HANDLE           devirtualizedMethod;
     CORINFO_CONTEXT_HANDLE          tokenLookupContext;
     CORINFO_DEVIRTUALIZATION_DETAIL detail;
     CORINFO_RESOLVED_TOKEN          resolvedTokenDevirtualizedMethod;
     CORINFO_RESOLVED_TOKEN          resolvedTokenDevirtualizedUnboxedMethod;
-    CORINFO_LOOKUP                  instParamLookup;
+    CORINFO_DEVIRTUALIZATION_LOOKUP instParamLookup;
 };
 
 //----------------------------------------------------------------------------
@@ -3373,6 +3423,15 @@ public:
     // code is shared and the token contains generic parameters)
     // then indicate how the handle should be looked up at run-time.
     //
+    // A TypeExpression supplies pTypeSpec/cbTypeSpec in the caller's scope
+    // without a metadata token. Metadata tokens are relative to tokenScope. A named type from
+    // another scope may instead be encoded using INTERNAL and the opaque class handle
+    // returned by resolveToken(TypeExpressionDefinition).
+    // A MethodExpression additionally supplies pMethodSpec in that same context and the
+    // resolved hMethod/hClass of a call for which getCallInfo set canForwardMethodContext.
+    // MethodEntryExpression uses the same inputs to obtain the callable entry for ldftn.
+    // DispatchStubExpression requests the dispatch cell for a non-generic interface method
+    // using its resolved template and the composed interface TypeSpec.
     CORINFO_VIRTUAL void embedGenericHandle(
             CORINFO_RESOLVED_TOKEN *        pResolvedToken,
             bool                            fEmbedParent, // `true` - embeds parent type handle of the field/method handle
@@ -3420,6 +3479,8 @@ public:
             ) CORINFO_PURE;
 
     // Returns instructions on how to make the call. See code:CORINFO_CALL_INFO for possible return values.
+    // Resolves the target and its signature. Call prepareCallLookup if a deferred
+    // lookup survives optimization and needs to be materialized.
     CORINFO_VIRTUAL void getCallInfo(
             // Token info (in)
             CORINFO_RESOLVED_TOKEN * pResolvedToken,
@@ -3435,6 +3496,15 @@ public:
 
             // out params
             CORINFO_CALL_INFO       *pResult
+            ) CORINFO_PURE;
+
+    // Complete a deferred lookup in place using the tokens and caller from getCallInfo.
+    // On return the lookup is ready to materialize.
+    CORINFO_VIRTUAL void prepareCallLookup(
+            CORINFO_RESOLVED_TOKEN*       pResolvedToken,
+            CORINFO_RESOLVED_TOKEN*       pConstrainedResolvedToken,
+            CORINFO_METHOD_HANDLE         callerHandle,
+            CORINFO_LOOKUP*               pLookup
             ) CORINFO_PURE;
 
     //------------------------------------------------------------------------------

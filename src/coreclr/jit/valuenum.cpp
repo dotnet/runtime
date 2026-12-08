@@ -15617,6 +15617,7 @@ VNFunc Compiler::fgValueNumberJitHelperMethodVNFunc(CorInfoHelpFunc helpFunc)
             break;
 
         case CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT:
+        case CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT_FAST:
             vnf = VNF_InterfaceLookupForSlot;
             break;
 
@@ -15802,6 +15803,7 @@ bool Compiler::fgValueNumberHelperCall(GenTreeCall* call)
             case CORINFO_HELP_VIRTUAL_FUNC_PTR:
             case CORINFO_HELP_GVMLOOKUP_FOR_SLOT:
             case CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT:
+            case CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT_FAST:
                 vnpExc = fgValueNumberIndirNullCheckExceptions(call->gtArgs.GetThisArg()->GetNode());
                 break;
 

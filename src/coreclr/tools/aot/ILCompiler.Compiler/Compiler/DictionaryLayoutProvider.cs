@@ -12,6 +12,7 @@ namespace ILCompiler
     public abstract class DictionaryLayoutProvider
     {
         public abstract DictionaryLayoutNode GetLayout(TypeSystemEntity methodOrType);
+        public virtual bool HasPrecomputedLayout(TypeSystemEntity methodOrType) => false;
     }
 
     /// <summary>

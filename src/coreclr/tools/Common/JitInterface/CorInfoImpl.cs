@@ -1099,6 +1099,63 @@ namespace Internal.JitInterface
             return corInfoType;
         }
 
+        private enum DeferredCallLookupKind
+        {
+            InstantiationArgument = 1,
+            MethodEntry,
+            ConstrainedMethodEntry,
+            DispatchCell,
+        }
+
+        private static void DeferCallLookup(ref CORINFO_LOOKUP lookup, DeferredCallLookupKind kind, void* data)
+        {
+            lookup = default;
+            lookup.lookupKind.needsRuntimeLookup = true;
+            lookup.deferredLookup.kind = (int)kind;
+            lookup.deferredLookup.data = data;
+        }
+
+        private void prepareCallLookup(ref CORINFO_RESOLVED_TOKEN resolvedToken,
+            CORINFO_RESOLVED_TOKEN* constrainedToken, CORINFO_METHOD_STRUCT_* caller, ref CORINFO_LOOKUP lookup)
+        {
+            Debug.Assert(lookup.lookupKind.needsRuntimeLookup);
+            var kind = (DeferredCallLookupKind)lookup.deferredLookup.kind;
+            switch (kind)
+            {
+                case DeferredCallLookupKind.InstantiationArgument:
+                    PrepareInstantiationArgumentLookup(ref resolvedToken, constrainedToken, caller, ref lookup);
+                    return;
+
+                case DeferredCallLookupKind.MethodEntry:
+                case DeferredCallLookupKind.ConstrainedMethodEntry:
+                case DeferredCallLookupKind.DispatchCell:
+                    PrepareCodePointerOrStubLookup(kind, ref resolvedToken, constrainedToken, HandleToObject(caller), ref lookup);
+                    return;
+
+                default:
+                    throw new InvalidOperationException($"Unexpected deferred call lookup kind {lookup.deferredLookup.kind}.");
+            }
+        }
+
+        private void PrepareInstantiationArgumentLookup(ref CORINFO_RESOLVED_TOKEN resolvedToken,
+            CORINFO_RESOLVED_TOKEN* constrainedToken, CORINFO_METHOD_STRUCT_* caller, ref CORINFO_LOOKUP lookup)
+        {
+            Debug.Assert((DeferredCallLookupKind)lookup.deferredLookup.kind == DeferredCallLookupKind.InstantiationArgument);
+            CORINFO_CONTEXT_STRUCT* context = (CORINFO_CONTEXT_STRUCT*)lookup.deferredLookup.data;
+            bool embedParent = ((nuint)context & (nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_MASK) == (nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_CLASS;
+            CORINFO_GENERICHANDLE_RESULT result = default;
+            if (embedParent && constrainedToken != null &&
+                (CORINFO_CLASS_STRUCT_*)((nuint)context & ~(nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_MASK) == constrainedToken->hClass)
+            {
+                embedGenericHandle(ref *constrainedToken, false, caller, ref result);
+            }
+            else
+            {
+                embedGenericHandle(ref resolvedToken, embedParent, caller, ref result);
+            }
+            lookup = result.lookup;
+        }
+
         private CORINFO_CONTEXT_STRUCT* contextFromMethod(MethodDesc method)
         {
             return (CORINFO_CONTEXT_STRUCT*)(((nuint)ObjectToHandle(method)) | (nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_METHOD);
@@ -1525,7 +1582,7 @@ namespace Internal.JitInterface
             info->devirtualizedMethod = null;
             info->tokenLookupContext = null;
             info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_UNKNOWN;
-            info->instParamLookup = default(CORINFO_LOOKUP);
+            info->instParamLookup = default;
 
             TypeDesc objType = HandleToObject(info->objClass);
 
@@ -1573,16 +1630,9 @@ namespace Internal.JitInterface
 
             TypeDesc owningType = originalImpl.OwningType;
 
-            // RyuJIT expects to get the canonical form back
-            MethodDesc impl = originalImpl.GetCanonMethodTarget(CanonicalFormKind.Specific);
-
-            bool unboxingStub = impl.OwningType.IsValueType;
-
-            MethodDesc nonUnboxingImpl = impl;
-            if (unboxingStub)
-            {
-                impl = getUnboxingThunk(impl);
-            }
+            MethodDesc body = originalImpl.GetCanonMethodTarget(CanonicalFormKind.Specific);
+            bool needsUnboxingThunk = body.OwningType.IsValueType;
+            MethodDesc callableEntry = needsUnboxingThunk ? getUnboxingThunk(body) : body;
 
 #if READYTORUN
             // As there are a variety of situations where the resolved virtual method may be different at compile and runtime (primarily due to subtle differences
@@ -1635,21 +1685,21 @@ namespace Internal.JitInterface
             else
             {
 #if READYTORUN
-                methodWithTokenImpl = new MethodWithToken(nonUnboxingImpl, resolver.GetModuleTokenForMethod(nonUnboxingImpl.GetTypicalMethodDefinition(), allowDynamicallyCreatedReference: false, throwIfNotFound: true), null, unboxingStub, null, devirtualizedMethodOwner: impl.OwningType);
+                methodWithTokenImpl = new MethodWithToken(body, resolver.GetModuleTokenForMethod(body.GetTypicalMethodDefinition(), allowDynamicallyCreatedReference: false, throwIfNotFound: true), null, needsUnboxingThunk, null, devirtualizedMethodOwner: callableEntry.OwningType);
 #endif
 
-                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl
+                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, callableEntry
 #if READYTORUN
                     , methodWithTokenImpl
 #endif
                     );
             }
 
-            if (unboxingStub)
+            if (needsUnboxingThunk)
             {
                 info->resolvedTokenDevirtualizedUnboxedMethod = info->resolvedTokenDevirtualizedMethod;
-                info->resolvedTokenDevirtualizedUnboxedMethod.tokenContext = contextFromMethod(nonUnboxingImpl);
-                info->resolvedTokenDevirtualizedUnboxedMethod.hMethod = ObjectToHandle(nonUnboxingImpl);
+                info->resolvedTokenDevirtualizedUnboxedMethod.tokenContext = contextFromMethod(body);
+                info->resolvedTokenDevirtualizedUnboxedMethod.hMethod = ObjectToHandle(body);
             }
             else
             {
@@ -1662,30 +1712,6 @@ namespace Internal.JitInterface
 #else
             bool contextIsMethod = decl.HasInstantiation;
 #endif
-            MethodDesc instArgTarget = unboxingStub ? nonUnboxingImpl : impl;
-            bool requiresInstMethodDescArg = instArgTarget.RequiresInstMethodDescArg();
-            bool requiresInstMethodTableArg = instArgTarget.RequiresInstMethodTableArg();
-
-            // For unboxing stubs whose unboxed entry needs a MethodTable inst arg, the boxed object supplies the exact MT.
-            // For MethodDesc cases we always need to supply the exact MD.
-            if (requiresInstMethodDescArg || (requiresInstMethodTableArg && !unboxingStub))
-            {
-                if (originalImpl.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any))
-                {
-                    // If we end up with a shared MethodTable that is not exact,
-                    // we can't devirtualize since it's not possible to compute the instantiation argument even as a runtime lookup.
-                    info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
-                    return false;
-                }
-
-                if (originalImpl.IsRuntimeDeterminedExactMethod || originalImpl.IsSharedByGenericInstantiations)
-                {
-                    // TODO: Support for runtime lookup
-                    info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
-                    return false;
-                }
-            }
-
 #if READYTORUN
             if (isArray)
             {
@@ -1695,35 +1721,38 @@ namespace Internal.JitInterface
             }
 #endif
 
-            if (requiresInstMethodDescArg)
+            if (body.RequiresInstMethodDescArg())
             {
 #if READYTORUN
-                if (unboxingStub)
+                if (needsUnboxingThunk || !CanEmbedContext(originalImpl))
                 {
-                    // We need an unboxing stub that points to an instantiated method but this is not happening in R2R.
+                    // R2R needs an exact method dictionary and cannot supply it to an unboxing stub.
                     info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
                     return false;
                 }
 
                 MethodWithToken originalImplWithToken = new MethodWithToken(originalImpl, methodWithTokenImpl.Token, null, false, null, null);
-                info->instParamLookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.MethodDictionary, originalImplWithToken));
+                info->instParamLookup.lookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.MethodDictionary, originalImplWithToken));
 #else
-                // We could produce a method generic dictionary constant lookup for originalImpl,
-                // but due to IL scanner limitations, we cannot devirtualize shared generic virtual methods right now.
-                info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
-                return false;
+                if (!TryGetDevirtualizedMethodDictionary(info, originalImpl))
+                {
+                    info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
+                    return false;
+                }
 #endif
             }
-            else if (requiresInstMethodTableArg)
+            else if (body.RequiresInstMethodTableArg() && !needsUnboxingThunk)
             {
-                if (!unboxingStub)
+                if (!CanEmbedContext(originalImpl))
                 {
-#if READYTORUN
-                    info->instParamLookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.TypeDictionary, originalImpl.OwningType));
-#else
-                    info->instParamLookup.constLookup = CreateConstLookupToSymbol(_compilation.NodeFactory.ConstructedTypeSymbol(originalImpl.OwningType));
-#endif
+                    info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
+                    return false;
                 }
+#if READYTORUN
+                info->instParamLookup.lookup.constLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.CreateReadyToRunHelper(ReadyToRunHelperId.TypeDictionary, originalImpl.OwningType));
+#else
+                info->instParamLookup.lookup.constLookup = CreateConstLookupToSymbol(_compilation.NodeFactory.ConstructedTypeSymbol(originalImpl.OwningType));
+#endif
             }
 
 #if READYTORUN
@@ -1739,10 +1768,14 @@ namespace Internal.JitInterface
             }
 #endif
             info->detail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_SUCCESS;
-            info->devirtualizedMethod = ObjectToHandle(impl);
+            info->devirtualizedMethod = ObjectToHandle(callableEntry);
             info->tokenLookupContext = contextIsMethod ? contextFromMethod(originalImpl) : contextFromType(owningType);
 
             return true;
+
+            static bool CanEmbedContext(MethodDesc method) =>
+                !method.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any) &&
+                !method.IsRuntimeDeterminedExactMethod && !method.IsSharedByGenericInstantiations;
 
             static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method
 #if READYTORUN
@@ -3079,15 +3112,17 @@ namespace Internal.JitInterface
 
             if (typeToInit.IsCanonicalSubtype(CanonicalFormKind.Any))
             {
-                if (fd == null && method != null && context == contextFromMethodBeingCompiled())
+                if (fd == null && method != null)
                 {
-                    // If we're inling a call to a method in our own type, then we should already
-                    // have triggered the .cctor when caller was itself called.
-                    return CorInfoInitClassResult.CORINFO_INITCLASS_NOT_REQUIRED;
+                    if (context == contextFromMethodBeingCompiled())
+                        return CorInfoInitClassResult.CORINFO_INITCLASS_NOT_REQUIRED;
+
+#if !READYTORUN
+                    if (CanInlineClassInit(md, typeToInit))
+                        return CorInfoInitClassResult.CORINFO_INITCLASS_USE_HELPER;
+#endif
                 }
 
-                // Shared generic code has to use helper. Moreover, tell JIT not to inline since
-                // inlining of generic dictionary lookups is not supported.
                 return CorInfoInitClassResult.CORINFO_INITCLASS_USE_HELPER | CorInfoInitClassResult.CORINFO_INITCLASS_DONT_INLINE;
             }
 

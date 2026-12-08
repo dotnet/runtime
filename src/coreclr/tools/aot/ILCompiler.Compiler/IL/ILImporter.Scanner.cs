@@ -725,6 +725,7 @@ namespace Internal.IL
             TypeDesc exactType = method.OwningType;
 
             bool resolvedConstraint = false;
+            bool resolvedOnConstrainedValueType = false;
             bool forceUseRuntimeLookup = false;
             DefaultInterfaceMethodResolution staticResolution = default;
             MethodDesc runtimeDeterminedTarget = null;
@@ -775,6 +776,7 @@ namespace Internal.IL
                     resolvedConstraint = true;
 
                     exactType = directMethod.OwningType;
+                    resolvedOnConstrainedValueType = !forceUseRuntimeLookup && directMethod.CanUseConstrainedTypeAsContext(constrained);
 
                     _factory.MetadataManager.NoteOverridingMethod(method, directMethod);
                 }
@@ -838,17 +840,18 @@ namespace Internal.IL
                 ThrowHelper.ThrowBadImageFormatException();
             }
 
+            MethodDesc standaloneMethodEntry = null;
             MethodDesc targetForDelegate = !resolvedConstraint || forceUseRuntimeLookup ? runtimeDeterminedMethod : targetMethod;
             TypeDesc constraintForDelegate = !resolvedConstraint || forceUseRuntimeLookup ? _constrained : null;
-            int numDependenciesBeforeTargetDetermination = _dependencies.Count;
 
             bool allowInstParam = opcode != ILOpcode.ldvirtftn && opcode != ILOpcode.ldftn;
 
-            if (directCall && resolvedConstraint && (exactContextNeedsRuntimeLookup || forceUseRuntimeLookup))
+            bool canPassConstrainedTypeArg = allowInstParam && resolvedOnConstrainedValueType;
+            bool needsEntryLookup = forceUseRuntimeLookup || (exactContextNeedsRuntimeLookup && !canPassConstrainedTypeArg);
+
+            if (directCall && resolvedConstraint && needsEntryLookup)
             {
-                // We want to do a direct call to a shared method on a valuetype. We need to provide
-                // a generic context, but the JitInterface doesn't provide a way for us to do it from here.
-                // So we do the next best thing and ask RyuJIT to look up a fat pointer.
+                // Resolve the constraint at runtime, or look up the known target with its instantiation argument.
 
                 if (forceUseRuntimeLookup)
                 {
@@ -870,7 +873,7 @@ namespace Internal.IL
 
                 if (exactContextNeedsRuntimeLookup)
                 {
-                    _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.MethodEntry, runtimeDeterminedMethod), reason);
+                    standaloneMethodEntry = runtimeDeterminedMethod;
                 }
                 else
                 {
@@ -901,7 +904,17 @@ namespace Internal.IL
                 }
                 else if (exactContextNeedsRuntimeLookup)
                 {
-                    if (targetMethod.IsSharedByGenericInstantiations && !resolvedConstraint && !referencingArrayAddressMethod)
+                    if (canPassConstrainedTypeArg)
+                    {
+                        // Lookup preparation requests the type handle from the constrained token.
+                        if (_canonMethod.IsSharedByGenericInstantiations && targetMethod.RequiresInstArg())
+                        {
+                            _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.TypeHandle, _constrained), reason);
+                        }
+
+                        _dependencies.Add(_factory.CanonicalEntrypoint(targetMethod), reason);
+                    }
+                    else if (targetMethod.IsSharedByGenericInstantiations && !resolvedConstraint && !referencingArrayAddressMethod)
                     {
                         ISymbolNode instParam = null;
 
@@ -1027,6 +1040,9 @@ namespace Internal.IL
                 {
                     _dependencies.Add(_factory.DispatchCell(method), reason);
                 }
+
+                if (opcode == ILOpcode.ldvirtftn || _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32)
+                    _dependencies.Add(GetHelperEntrypoint(ReadyToRunHelper.ResolveInterfaceMethod), reason);
             }
             else if (_compilation.NeedsSlotUseTracking(method.OwningType))
             {
@@ -1046,11 +1062,15 @@ namespace Internal.IL
                 var ctorMethod = (MethodDesc)_methodIL.GetObject(ctorToken);
                 if (ctorMethod.OwningType.IsDelegate)
                 {
-                    // Yep, verifiable delegate creation
-
-                    // Drop any dependencies we inserted so far - the delegate construction helper is the only dependency
-                    while (_dependencies.Count > numDependenciesBeforeTargetDetermination)
-                        _dependencies.RemoveAt(_dependencies.Count - 1);
+                    // With box and ldftn in the same block, the importer has a reference receiver.
+                    // It consumes the following delegate constructor before materializing the pointer.
+                    // The JIT also splits blocks at EH region ends, which the scanner does not track here.
+                    if (opcode == ILOpcode.ldftn && ctorMethod.IsConstructor && _exceptionRegions.Length == 0 &&
+                        _previousInstructionOffset >= 0 && _currentInstructionOffset == _previousInstructionOffset + ILOpcode.box.GetSize() &&
+                        _ilBytes[_previousInstructionOffset] == (byte)ILOpcode.box)
+                    {
+                        standaloneMethodEntry = null;
+                    }
 
                     TypeDesc canonDelegateType = ctorMethod.OwningType.ConvertToCanonForm(CanonicalFormKind.Specific);
                     DelegateCreationInfo info = _compilation.GetDelegateCtor(canonDelegateType, targetForDelegate, constraintForDelegate, opcode == ILOpcode.ldvirtftn);
@@ -1061,6 +1081,8 @@ namespace Internal.IL
                         _dependencies.Add(_factory.ReadyToRunHelper(ReadyToRunHelperId.DelegateCtor, info), reason);
                 }
             }
+            if (standaloneMethodEntry != null)
+                _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.MethodEntry, standaloneMethodEntry), reason);
         }
 
         private void RegisterDependenciesOnAsyncCall()

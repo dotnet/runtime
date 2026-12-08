@@ -423,6 +423,9 @@ namespace ILCompiler
                 return new PrecomputedDictionaryLayoutNode(methodOrType, layout.Slots, layout.DiscardedSlots);
             }
 
+            public override bool HasPrecomputedLayout(TypeSystemEntity methodOrType) =>
+                _layouts.ContainsKey(methodOrType) && !_entitiesWithForcedLazyLookups.Contains(methodOrType);
+
             public override DictionaryLayoutNode GetLayout(TypeSystemEntity methodOrType)
             {
                 if (_entitiesWithForcedLazyLookups.Contains(methodOrType))

@@ -340,6 +340,23 @@ class CEEInfo : public ICorJitInfo
     TypeHandle GetTypeFromContext(CORINFO_CONTEXT_HANDLE context);
     void GetTypeContext(CORINFO_CONTEXT_HANDLE context, SigTypeContext* pTypeContext);
 
+    void SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
+                               CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                               CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                               CORINFO_METHOD_HANDLE   callerHandle,
+                               MethodDesc*             pDeclaredMethod,
+                               MethodDesc*             pTargetMethod,
+                               CORINFO_CALL_INFO*      pResult);
+    bool RootCanRetain(LoaderAllocator* pAllocator);
+    bool RootCanRetainMethodSlot(CORINFO_RESOLVED_TOKEN* pResolvedToken, MethodDesc* pDeclaredMethod);
+    bool CallSiteBindsInILCaller(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                 MethodDesc*             pILCaller,
+                                 MethodDesc*             pDeclaredMethod,
+                                 bool                    fromReceiver);
+#ifdef _DEBUG
+    bool IsRootExpressionToken(CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_HANDLE callerHandle);
+#endif
+
     void HandleException(struct _EXCEPTION_POINTERS* pExceptionPointers);
 
 public:
@@ -363,6 +380,11 @@ public:
                             _Out_writes_ (FQNameCapacity) char * szFQName, size_t FQNameCapacity);
 
     DWORD getMethodAttribsInternal (CORINFO_METHOD_HANDLE ftnHnd);
+
+    void embedGenericHandleInternal(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                    bool fEmbedParent,
+                                    CORINFO_METHOD_HANDLE callerHandle,
+                                    CORINFO_GENERICHANDLE_RESULT* pResult);
 
     bool resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info);
 

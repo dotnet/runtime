@@ -186,6 +186,7 @@
     <Compile Include="lifetime\PartialDefLiveness.cs" />
     <Compile Include="localloc\localloc3.cs" />
     <Compile Include="Misc\Concat\ConcatTest.cs" />
+    <Compile Include="Misc\function_pointer\DeferredMethodEntryLookup.cs" />
     <Compile Include="Misc\gettype\gettypetypeofmatrix.cs" />
     <Compile Include="newarr\newarr.cs" />
     <Compile Include="nullabletypes\boxunboxenum.cs" />

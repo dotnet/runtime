@@ -597,12 +597,22 @@ struct HandleHistogramProfileCandidateInfo
 //
 struct InlineCandidateInfo : public HandleHistogramProfileCandidateInfo
 {
-    CORINFO_CLASS_HANDLE   guardedClassHandle;
-    CORINFO_METHOD_HANDLE  guardedMethodHandle;
-    CORINFO_LOOKUP         guardedMethodInstParamLookup;
-    CORINFO_RESOLVED_TOKEN guardedMethodResolvedToken;        // Only used by R2R
+    CORINFO_CLASS_HANDLE            guardedClassHandle;
+    CORINFO_METHOD_HANDLE           guardedMethodHandle;
+    CORINFO_DEVIRTUALIZATION_LOOKUP guardedMethodInstParamLookup;
+    CORINFO_RESOLVED_TOKEN          guardedMethodResolvedToken; // Only used by R2R
     CORINFO_RESOLVED_TOKEN guardedMethodUnboxedResolvedToken; // hMethod is the unboxed entry; token data is used by R2R
+    CORINFO_METHOD_HANDLE  guardedAssessedMethodHandle;       // the method evaluated for inlining
     unsigned               likelihood;
+
+    // Each inlinee method and declaring-type argument expressed in the root method context.
+    MethodTypeArgument* rootClassArgs  = nullptr;
+    MethodTypeArgument* rootMethodArgs = nullptr;
+
+    bool HasRootTypeArguments() const
+    {
+        return (rootClassArgs != nullptr) || (rootMethodArgs != nullptr);
+    }
 
     CORINFO_METHOD_INFO methInfo;
 
@@ -711,6 +721,8 @@ struct InlineInfo
     InlArgInfo*   inlInstParamArgInfo;                         // Arg info for inst param
     int           lclTmpNum[MAX_INL_LCLS];                     // map local# -> temp# (-1 if unused)
     InlLclVarInfo lclVarInfo[MAX_INL_LCLS + MAX_INL_ARGS + 1]; // type information from local sig
+
+    GenTree* genericClassInit; // Entry check that needs the inlinee's generic context.
 
     unsigned numberOfGcRefLocals; // Number of TYP_REF and TYP_BYREF locals
 

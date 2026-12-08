@@ -4400,6 +4400,7 @@ enum GenTreeCallFlags : unsigned int
                                                      // know when these flags are set.
 
     GTF_CALL_M_DOES_NOT_RETURN         = 0x00002000, // call does not return
+    GTF_CALL_M_PENDING_LDVIRTFTN       = 0x00004000, // importer has yet to build the indirect call target from ldvirtftn
     GTF_CALL_M_FAT_POINTER_CHECK       = 0x00008000, // NativeAOT managed calli needs transformation, that checks
                                                      // special bit in calli address. If it is set, then it is necessary
                                                      // to restore real function address and load hidden argument
@@ -5408,11 +5409,17 @@ struct GenTreeCall final : public GenTree
     {
         return (gtFlags & GTF_CALL_VIRT_KIND_MASK) == GTF_CALL_VIRT_VTABLE;
     }
+    bool IsPendingLdvirtftn() const
+    {
+        return (gtCallMoreFlags & GTF_CALL_M_PENDING_LDVIRTFTN) != 0;
+    }
     bool IsGenericVirtual(Compiler* compiler) const
     {
-        return (gtCallType == CT_INDIRECT && (gtControlExpr->IsHelperCall(CORINFO_HELP_VIRTUAL_FUNC_PTR) ||
+        return IsPendingLdvirtftn() ||
+               (gtCallType == CT_INDIRECT && (gtControlExpr->IsHelperCall(CORINFO_HELP_VIRTUAL_FUNC_PTR) ||
                                               gtControlExpr->IsHelperCall(CORINFO_HELP_GVMLOOKUP_FOR_SLOT) ||
-                                              gtControlExpr->IsHelperCall(CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT)
+                                              gtControlExpr->IsHelperCall(CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT) ||
+                                              gtControlExpr->IsHelperCall(CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT_FAST)
 #ifdef FEATURE_READYTORUN
                                               || gtControlExpr->IsHelperCall(CORINFO_HELP_READYTORUN_VIRTUAL_FUNC_PTR)
 #endif
@@ -9202,12 +9209,89 @@ struct GenTreeAllocObj final : public GenTreeUnOp
 #endif
 };
 
+// A type signature expressed in the root caller's generic context.
+struct MethodTypeArgument
+{
+    unsigned short  signatureSize;
+    unsigned short  depth;
+    PCCOR_SIGNATURE signature;
+
+    bool SameExpression(const MethodTypeArgument& other) const
+    {
+        return (signature != nullptr) && (signatureSize == other.signatureSize) &&
+               (memcmp(signature, other.signature, signatureSize) == 0);
+    }
+
+    static constexpr unsigned MaxDepth         = 32;
+    static constexpr unsigned MaxSignatureSize = 256;
+
+    static bool TryRead(Compiler*                     comp,
+                        const CORINFO_RESOLVED_TOKEN& source,
+                        PCCOR_SIGNATURE&              sig,
+                        unsigned&                     size,
+                        MethodTypeArgument*           result);
+};
+
+// An ordinary call can be re-resolved from its metadata identity. A
+// devirtualized MethodSpec names the declaration in IL and the override in its
+// resolved handles, so retain the token supplied by the EE for that case.
+struct DeferredHandleLookup
+{
+    enum class Kind : uint8_t
+    {
+        TypeExpression,
+        MethodExpression,
+        CallContext,
+        DevirtualizedMethodContext,
+    };
+
+    struct MethodExpression
+    {
+        CORINFO_METHOD_HANDLE method;
+        CORINFO_CLASS_HANDLE  owner;
+        MethodTypeArgument    ownerType;
+        PCCOR_SIGNATURE       methodSpec;
+        unsigned              methodSpecSize;
+        CorInfoTokenKind      tokenType;
+    };
+
+    union
+    {
+        struct
+        {
+            MethodTypeArgument     expression;
+            CORINFO_GENERIC_HANDLE compileTimeHandle;
+        } type;
+        MethodExpression* methodExpression;
+        struct
+        {
+            CORINFO_CONTEXT_HANDLE context;
+            CORINFO_MODULE_HANDLE  scope;
+            bool                   callVirt;
+        } il;
+        struct
+        {
+            // For a reference type GVM the published token can name the
+            // instantiated MethodDesc while the call targets the shared
+            // body, so the selected body travels separately.
+            CORINFO_RESOLVED_TOKEN* token;
+            CORINFO_METHOD_HANDLE   selectedBody;
+        } target;
+    };
+    CORINFO_METHOD_HANDLE caller;
+    mdToken               token;
+    Kind                  kind;
+    CORINFO_LOOKUP*       preparedLookup = nullptr;
+};
+
 // Represents GT_RUNTIMELOOKUP node
 
 struct GenTreeRuntimeLookup final : public GenTreeUnOp
 {
     CORINFO_GENERIC_HANDLE   gtHnd;
     CorInfoGenericHandleType gtHndType;
+    // While pending, gtOp1 supplies the input dictionary to the lookup.
+    DeferredHandleLookup* gtDeferredLookup = nullptr;
 
     GenTreeRuntimeLookup(CORINFO_GENERIC_HANDLE hnd, CorInfoGenericHandleType hndTyp, GenTree* tree)
         : GenTreeUnOp(GT_RUNTIMELOOKUP, tree->gtType, tree DEBUGARG(/*largeNode*/ FALSE))
@@ -9226,6 +9310,7 @@ struct GenTreeRuntimeLookup final : public GenTreeUnOp
     // Return reference to the actual tree that does the lookup
     GenTree*& Lookup()
     {
+        assert(gtDeferredLookup == nullptr);
         return gtOp1;
     }
 

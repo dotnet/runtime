@@ -252,6 +252,13 @@ namespace Internal.JitInterface
         public CORINFO_CONST_LOOKUP helperEntryPoint;
     }
 
+    // EE-private request passed back to prepareCallLookup.
+    public unsafe struct CORINFO_DEFERRED_LOOKUP
+    {
+        public int kind;
+        public void* data;
+    }
+
     // Result of calling embedGenericHandle
     public unsafe struct CORINFO_LOOKUP
     {
@@ -259,6 +266,16 @@ namespace Internal.JitInterface
 
         // If kind.needsRuntimeLookup then this indicates how to do the lookup
         public CORINFO_RUNTIME_LOOKUP runtimeLookup;
+
+        public ref CORINFO_DEFERRED_LOOKUP deferredLookup
+        {
+            get
+            {
+                Debug.Assert(sizeof(CORINFO_RUNTIME_LOOKUP) >= sizeof(CORINFO_DEFERRED_LOOKUP));
+                fixed (CORINFO_RUNTIME_LOOKUP* p = &runtimeLookup)
+                    return ref *(CORINFO_DEFERRED_LOOKUP*)p;
+            }
+        }
 
         // If the handle is obtained at compile-time, then this handle is the "exact" handle (class, method, or field)
         // Otherwise, it's a representative...  If accessType is
@@ -1156,13 +1173,18 @@ namespace Internal.JitInterface
 
         public byte _exactContextNeedsRuntimeLookup; // Set if contextHandle is approx handle. Runtime lookup is required to get the exact handle.
         public bool exactContextNeedsRuntimeLookup { get { return _exactContextNeedsRuntimeLookup != 0; } set { _exactContextNeedsRuntimeLookup = value ? (byte)1 : (byte)0; } }
+        private byte _canForwardTypeArguments;
+        public bool canForwardTypeArguments { get { return _canForwardTypeArguments != 0; } set { _canForwardTypeArguments = value ? (byte)1 : (byte)0; } }
+        private byte _canForwardMethodContext;
+        public bool canForwardMethodContext { get { return _canForwardMethodContext != 0; } set { _canForwardMethodContext = value ? (byte)1 : (byte)0; } }
 
         // If kind.CORINFO_VIRTUALCALL_STUB then stubLookup will be set.
-        // If kind.CORINFO_CALL_CODE_POINTER then entryPointLookup will be set.
+        // Runtime entry-point and dispatch-cell lookups must go through prepareCallLookup.
         public CORINFO_LOOKUP codePointerOrStubLookup;
 
-        // Used by Ready-to-Run
-        public CORINFO_CONST_LOOKUP instParamLookup;
+        // getCallInfo returns an EE-private deferredLookup for runtime instantiation arguments.
+        // Otherwise constLookup is ready to use.
+        public CORINFO_LOOKUP instParamLookup;
     }
 
     public enum CORINFO_DEVIRTUALIZATION_DETAIL
@@ -1188,6 +1210,12 @@ namespace Internal.JitInterface
         CORINFO_DEVIRTUALIZATION_COUNT,                                // sentinel for maximum value
     }
 
+    public unsafe struct CORINFO_DEVIRTUALIZATION_LOOKUP
+    {
+        public CORINFO_LOOKUP lookup;
+        public byte fromEntryToken; // Native bool
+    }
+
     public unsafe struct CORINFO_DEVIRTUALIZATION_INFO
     {
         //
@@ -1211,13 +1239,19 @@ namespace Internal.JitInterface
         //   an R2R image.
         // - instParamLookup contains all the information necessary to pass the instantiation parameter for
         //   the devirtualized method or its unboxed entry point.
+        //   A runtime lookup belongs to the entry whose resolved token is published, the unboxed body
+        //   when resolvedTokenDevirtualizedUnboxedMethod is set and the devirtualized method otherwise.
+        //   Offering a deferred lookup commits the EE to completing it through embedGenericHandle on
+        //   that token for any caller sharing the queried context. The JIT accepts or declines the
+        //   entry without further queries and may request the lookup only if the argument survives
+        //   inlining. Declining the entry abandons the lookup.
         //
         public CORINFO_METHOD_STRUCT_* devirtualizedMethod;
         public CORINFO_CONTEXT_STRUCT* tokenLookupContext;
         public CORINFO_DEVIRTUALIZATION_DETAIL detail;
         public CORINFO_RESOLVED_TOKEN resolvedTokenDevirtualizedMethod;
         public CORINFO_RESOLVED_TOKEN resolvedTokenDevirtualizedUnboxedMethod;
-        public CORINFO_LOOKUP instParamLookup;
+        public CORINFO_DEVIRTUALIZATION_LOOKUP instParamLookup;
     }
 
     //----------------------------------------------------------------------------
@@ -1497,6 +1531,15 @@ namespace Internal.JitInterface
 
         // token comes from resolved static virtual method
         CORINFO_TOKENKIND_ResolvedStaticVirtualMethod = 0x1000 | CORINFO_TOKENKIND_Method,
+
+        CORINFO_TOKENKIND_MethodExpression = 0x10000 | CORINFO_TOKENKIND_Method,
+        CORINFO_TOKENKIND_MethodEntryExpression = 0x20000 | CORINFO_TOKENKIND_Method,
+        CORINFO_TOKENKIND_DispatchStubExpression = 0x40000 | CORINFO_TOKENKIND_Method,
+        CORINFO_TOKENKIND_TypeExpression = 0x4000 | CORINFO_TOKENKIND_Class,
+
+        // Resolve a TypeDef/TypeRef for use as a named type in a root TypeExpression.
+        // A null hClass means the root dictionary cannot safely retain this definition.
+        CORINFO_TOKENKIND_TypeExpressionDefinition = 0x8000 | CORINFO_TOKENKIND_Class,
 
         // token comes from runtime async awaiting pattern
         CORINFO_TOKENKIND_Await = 0x2000 | CORINFO_TOKENKIND_Method,

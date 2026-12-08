@@ -26,6 +26,18 @@ namespace ILCompiler
         /// <returns>True if the given type versions with the current compilation module group</returns>
         public virtual bool VersionsWithType(TypeDesc typeDesc) => ContainsType(typeDesc);
 
+        // Check the base chain up to, but excluding, stopBefore. A runtime-determined method entry
+        // depends on the canonical instantiation of each type in the chain.
+        public bool VersionsWithTypeHierarchy(TypeDesc type, TypeDesc stopBefore, bool useCanonicalForm = false)
+        {
+            for (; type != stopBefore; type = type.BaseType)
+            {
+                if (type == null || !VersionsWithType(useCanonicalForm ? type.ConvertToCanonForm(CanonicalFormKind.Specific) : type))
+                    return false;
+            }
+            return true;
+        }
+
         /// <summary>
         /// Returns true when all of the tokens necessary to refer to a given type belong to the same version
         /// bubble as the compilation module group. By default return the same outcome as VersionsWithType.

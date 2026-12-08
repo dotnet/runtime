@@ -310,25 +310,7 @@ namespace Internal.JitInterface
                 }
                 else
                 {
-                    if (genericLookup.ContextSource == GenericContextSource.MethodParameter)
-                    {
-                        lookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_RUNTIMEHANDLE_METHOD;
-                    }
-                    else
-                    {
-                        lookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_RUNTIMEHANDLE_CLASS;
-                    }
-
-                    lookup.runtimeLookup.indirections = (ushort)genericLookup.NumberOfIndirections;
-                    lookup.runtimeLookup.offset0 = genericLookup[0];
-                    if (genericLookup.NumberOfIndirections > 1)
-                    {
-                        lookup.runtimeLookup.offset1 = genericLookup[1];
-                    }
-                    lookup.runtimeLookup.sizeOffset = CORINFO.CORINFO_NO_SIZE_CHECK;
-                    lookup.runtimeLookup.testForNull = false;
-                    lookup.runtimeLookup.indirectFirstOffset = false;
-                    lookup.runtimeLookup.indirectSecondOffset = false;
+                    SetFixedLookup(genericLookup, ref lookup.runtimeLookup);
                 }
             }
             else
@@ -337,6 +319,60 @@ namespace Internal.JitInterface
                 ISymbolNode constLookup = _compilation.ComputeConstantLookup(helperId, entity);
                 lookup.constLookup = CreateConstLookupToSymbol(constLookup);
             }
+        }
+
+        private static void SetFixedLookup(GenericDictionaryLookup genericLookup, ref CORINFO_RUNTIME_LOOKUP lookup)
+        {
+            if (genericLookup.ContextSource == GenericContextSource.MethodParameter)
+            {
+                lookup.helper = CorInfoHelpFunc.CORINFO_HELP_RUNTIMEHANDLE_METHOD;
+            }
+            else
+            {
+                lookup.helper = CorInfoHelpFunc.CORINFO_HELP_RUNTIMEHANDLE_CLASS;
+            }
+
+            lookup.indirections = (ushort)genericLookup.NumberOfIndirections;
+            lookup.offset0 = genericLookup[0];
+            if (genericLookup.NumberOfIndirections > 1)
+            {
+                lookup.offset1 = genericLookup[1];
+            }
+            lookup.sizeOffset = CORINFO.CORINFO_NO_SIZE_CHECK;
+            lookup.testForNull = false;
+            lookup.indirectFirstOffset = false;
+            lookup.indirectSecondOffset = false;
+        }
+
+        private bool TryGetDevirtualizedMethodDictionary(CORINFO_DEVIRTUALIZATION_INFO* info, MethodDesc impl)
+        {
+            CORINFO_RESOLVED_TOKEN* token = info->pResolvedTokenVirtualMethod;
+            if (token == null || token->tokenType != CorInfoTokenKind.CORINFO_TOKENKIND_Method ||
+                impl.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any))
+                return false;
+
+            // Use the dictionary of the method containing the call, including calls inside inlinees.
+            MethodDesc caller = HandleToObject(token->tokenScope).OwningMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
+            if (!caller.IsSharedByGenericInstantiations)
+                return false;
+
+            // The declaration token supplies the method arguments in the caller's dictionary context.
+            // The implementation's declaring type must already be exact.
+            var declaration = (MethodDesc)GetRuntimeDeterminedObjectForToken(ref *token);
+            if (!declaration.HasInstantiation || declaration.Instantiation.Length != impl.Instantiation.Length ||
+                !declaration.IsRuntimeDeterminedExactMethod)
+                return false;
+
+            MethodDesc target = impl.GetMethodDefinition().MakeInstantiatedMethod(declaration.Instantiation);
+            if (!target.IsRuntimeDeterminedExactMethod ||
+                target.GetCanonMethodTarget(CanonicalFormKind.Specific) != impl.GetCanonMethodTarget(CanonicalFormKind.Specific) ||
+                !_compilation.TryGetPrecomputedMethodDictionary(caller, target, out GenericDictionaryLookup slot))
+                return false;
+
+            info->instParamLookup.lookup.lookupKind.needsRuntimeLookup = true;
+            info->instParamLookup.lookup.lookupKind.runtimeLookupKind = GetLookupKindFromContextSource(slot.ContextSource);
+            SetFixedLookup(slot, ref info->instParamLookup.lookup.runtimeLookup);
+            return true;
         }
 
         private bool getReadyToRunHelper(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CorInfoHelpFunc id, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_CONST_LOOKUP pLookup)
@@ -364,14 +400,7 @@ namespace Internal.JitInterface
                     {
                         // Token == 0 means "initialize this class". We only expect RyuJIT to call it for this case.
                         Debug.Assert(pResolvedToken.token == 0 && pResolvedToken.tokenScope == null);
-                        Debug.Assert(MethodBeingCompiled.IsSharedByGenericInstantiations);
-
-                        DefType typeToInitialize = (DefType)HandleToObject(callerHandle).OwningType;
-                        Debug.Assert(typeToInitialize.IsCanonicalSubtype(CanonicalFormKind.Any));
-
-                        DefType helperArg = typeToInitialize.ConvertToSharedRuntimeDeterminedForm();
-                        ISymbolNode helper = GetGenericLookupHelper(GetGenericRuntimeLookupKind(MethodBeingCompiled), ReadyToRunHelperId.GetNonGCStaticBase, HandleToObject(callerHandle), helperArg);
-                        pLookup = CreateConstLookupToSymbol(helper);
+                        pLookup = CreateConstLookupToSymbol(GetGenericClassInitHelper(HandleToObject(callerHandle)));
                     }
                     break;
                 default:
@@ -447,19 +476,19 @@ namespace Internal.JitInterface
             {
                 pLookup.lookupKind.needsRuntimeLookup = true;
 
-                if (pTargetMethod.tokenContext != contextFromMethodBeingCompiled())
+                MethodDesc contextMethod = HandleToObject(callerHandle);
+                pLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(contextMethod);
+                ISymbolNode helper = GetGenericLookupHelper(pLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.DelegateCtor, contextMethod, delegateInfo);
+                if (pTargetMethod.tokenContext != contextFromMethodBeingCompiled() &&
+                    (helper is not ReadyToRunGenericHelperNode node || !node.HasFixedDictionarySlot(_compilation.NodeFactory)))
                 {
                     pLookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
+                    return;
                 }
-                else
-                {
-                    MethodDesc contextMethod = HandleToObject(callerHandle);
-                    pLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(contextMethod);
-                    pLookup.runtimeLookup.indirections = CORINFO.USEHELPER;
-                    pLookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_DELEGATE_CTOR;
-                    ISymbolNode helper = GetGenericLookupHelper(pLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.DelegateCtor, contextMethod, delegateInfo);
-                    pLookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(helper);
-                }
+
+                pLookup.runtimeLookup.indirections = CORINFO.USEHELPER;
+                pLookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_DELEGATE_CTOR;
+                pLookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(helper);
             }
             else
             {
@@ -792,9 +821,7 @@ namespace Internal.JitInterface
                         return _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelper.InterfaceDispatchGuarded);
                     return _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelper.InterfaceDispatch);
                 case CorInfoHelpFunc.CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT:
-                    if (_compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32)
-                        return _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelper.ResolveInterfaceMethod);
-                    return _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelper.ResolveInterfaceMethodFast);
+                    return _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelper.ResolveInterfaceMethod);
 
                 case CorInfoHelpFunc.CORINFO_HELP_GETREFANY:
                     id = ReadyToRunHelper.GetRefAny;
@@ -1045,6 +1072,22 @@ namespace Internal.JitInterface
             _debugInfo = _compilation.GetDebugInfo(methodIL);
         }
 
+        private bool CanInlineClassInit(MethodDesc method, MetadataType typeToInit)
+        {
+            if (typeToInit.ConvertToCanonForm(CanonicalFormKind.Specific) != method.OwningType)
+                return false;
+
+            return GetGenericClassInitHelper(method) is ReadyToRunGenericHelperNode helper &&
+                helper.HasFixedDictionarySlot(_compilation.NodeFactory);
+        }
+
+        private ISymbolNode GetGenericClassInitHelper(MethodDesc method)
+        {
+            Debug.Assert(method.IsSharedByGenericInstantiations && method.OwningType.IsCanonicalSubtype(CanonicalFormKind.Any));
+            DefType type = ((DefType)method.OwningType).ConvertToSharedRuntimeDeterminedForm();
+            return GetGenericLookupHelper(GetGenericRuntimeLookupKind(method), ReadyToRunHelperId.GetNonGCStaticBase, method, type);
+        }
+
         private ISymbolNode GetGenericLookupHelper(CORINFO_RUNTIME_LOOKUP_KIND runtimeLookupKind, ReadyToRunHelperId helperId, MethodDesc callerHandle, object helperArgument)
         {
             if (runtimeLookupKind == CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_THISOBJ
@@ -1193,6 +1236,9 @@ namespace Internal.JitInterface
             // properly.
             NativeMemory.Fill(pResult, (nuint)sizeof(CORINFO_CALL_INFO), 0xcc);
 #endif
+            pResult->canForwardTypeArguments = false;
+            pResult->canForwardMethodContext = false;
+            pResult->instParamLookup = default;
             MethodDesc method = HandleToObject(pResolvedToken.hMethod);
 
             // Spec says that a callvirt lookup ignores static methods. Since static methods
@@ -1212,6 +1258,7 @@ namespace Internal.JitInterface
             }
 
             bool resolvedConstraint = false;
+            bool resolvedOnConstrainedValueType = false;
             bool forceUseRuntimeLookup = false;
             bool targetIsFatFunctionPointer = false;
             bool useFatCallTransform = false;
@@ -1267,6 +1314,7 @@ namespace Internal.JitInterface
                     pResult->thisTransform = CORINFO_THIS_TRANSFORM.CORINFO_NO_THIS_TRANSFORM;
 
                     exactType = directMethod.OwningType;
+                    resolvedOnConstrainedValueType = !forceUseRuntimeLookup && directMethod.CanUseConstrainedTypeAsContext(constrainedType);
 
                     _compilation.NodeFactory.MetadataManager.NoteOverridingMethod(method, directMethod);
                 }
@@ -1375,11 +1423,12 @@ namespace Internal.JitInterface
                 ThrowHelper.ThrowBadImageFormatException();
             }
 
-            if (directCall && resolvedConstraint && (pResult->exactContextNeedsRuntimeLookup || forceUseRuntimeLookup))
+            bool canPassConstrainedTypeArg = allowInstParam && resolvedOnConstrainedValueType;
+            bool needsEntryLookup = forceUseRuntimeLookup || (pResult->exactContextNeedsRuntimeLookup && !canPassConstrainedTypeArg);
+
+            if (directCall && resolvedConstraint && needsEntryLookup)
             {
-                // We want to do a direct call to a shared method on a type. We need to provide
-                // a generic context, but the JitInterface doesn't provide a way for us to do it from here.
-                // So we do the next best thing and ask RyuJIT to look up a fat pointer.
+                // Resolve the constraint at runtime, or look up the known target with its instantiation argument.
 
                 pResult->kind = CORINFO_CALL_KIND.CORINFO_CALL_CODE_POINTER;
                 pResult->codePointerOrStubLookup.constLookup.accessType = InfoAccessType.IAT_VALUE;
@@ -1401,11 +1450,17 @@ namespace Internal.JitInterface
                     lookupHelper = ReadyToRunHelperId.MethodEntry;
                 }
 
-                ComputeLookup(ref pResolvedToken,
-                    targetOfLookup,
-                    lookupHelper,
-                    HandleToObject(callerHandle),
-                    ref pResult->codePointerOrStubLookup);
+                if (_compilation.NeedsRuntimeLookup(lookupHelper, targetOfLookup))
+                {
+                    if (forceUseRuntimeLookup)
+                        DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.ConstrainedMethodEntry, null);
+                    else
+                        DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.MethodEntry, ObjectToHandle(runtimeDeterminedTarget));
+                }
+                else
+                {
+                    ComputeLookup(ref pResolvedToken, targetOfLookup, lookupHelper, HandleToObject(callerHandle), ref pResult->codePointerOrStubLookup);
+                }
 
                 targetIsFatFunctionPointer = true;
                 useFatCallTransform = true;
@@ -1423,26 +1478,8 @@ namespace Internal.JitInterface
 
                 if (pResult->exactContextNeedsRuntimeLookup)
                 {
-                    pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = true;
-
-                    // If this is from a different context, abort. The ReadyToRun helper needs to declare
-                    // its dependencies in terms of the dictionary it will be placed in, but the runtime
-                    // determined method we computed is expressed in terms of the inlinee's generic context.
-                    if (pResolvedToken.tokenContext != contextFromMethodBeingCompiled())
-                    {
-                        pResult->codePointerOrStubLookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
-                    }
-                    else
-                    {
-                        MethodDesc caller = HandleToObject(callerHandle);
-
-                        pResult->codePointerOrStubLookup.runtimeLookup.indirections = CORINFO.USEHELPER;
-                        pResult->codePointerOrStubLookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_GENERIC_HANDLE;
-                        pResult->codePointerOrStubLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(caller);
-                        object helperArg = GetRuntimeDeterminedObjectForToken(ref pResolvedToken);
-                        ISymbolNode helper = GetGenericLookupHelper(pResult->codePointerOrStubLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.MethodEntry, caller, helperArg);
-                        pResult->codePointerOrStubLookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(helper);
-                    }
+                    // A delegate construction may consume the token without needing the function pointer.
+                    DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.MethodEntry, null);
                 }
                 else
                 {
@@ -1521,7 +1558,7 @@ namespace Internal.JitInterface
 
                     if (instParam != null)
                     {
-                        pResult->instParamLookup = CreateConstLookupToSymbol(instParam);
+                        pResult->instParamLookup.constLookup = CreateConstLookupToSymbol(instParam);
                     }
 
                     pResult->codePointerOrStubLookup.constLookup = CreateConstLookupToSymbol(
@@ -1556,11 +1593,7 @@ namespace Internal.JitInterface
                 if (!_compilation.NeedsRuntimeLookup(constrainedHelperId, constrainedCallInfo))
                     ThrowHelper.ThrowTypeLoadException(constrainedType);
 
-                ComputeLookup(ref pResolvedToken,
-                    constrainedCallInfo,
-                    constrainedHelperId,
-                    HandleToObject(callerHandle),
-                    ref pResult->codePointerOrStubLookup);
+                DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.ConstrainedMethodEntry, null);
 
                 targetIsFatFunctionPointer = true;
                 useFatCallTransform = true;
@@ -1582,12 +1615,7 @@ namespace Internal.JitInterface
 
                 if (_compilation.NeedsRuntimeLookup(ReadyToRunHelperId.DispatchCell, targetOfLookup))
                 {
-                    ComputeLookup(ref pResolvedToken,
-                        targetOfLookup,
-                        ReadyToRunHelperId.DispatchCell,
-                        HandleToObject(callerHandle),
-                        ref pResult->codePointerOrStubLookup);
-                    Debug.Assert(pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup);
+                    DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.DispatchCell, ObjectToHandle(targetOfLookup));
                 }
                 else
                 {
@@ -1608,29 +1636,24 @@ namespace Internal.JitInterface
                 // move that assert to some place later though.
                 targetIsFatFunctionPointer = true;
             }
-            else if (targetMethod.OwningType.IsInterface
-                && ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0
-                    || _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32))
+            else if (targetMethod.OwningType.IsInterface)
             {
-                bool isWasm = _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32;
-                pResult->kind = isWasm
+                bool resolveTarget = (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) != 0 ||
+                    _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32;
+                pResult->kind = resolveTarget
                     ? CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_LDVIRTFTN
                     : CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_STUB;
 
                 if (pResult->exactContextNeedsRuntimeLookup)
                 {
-                    ComputeLookup(ref pResolvedToken,
-                        GetRuntimeDeterminedObjectForToken(ref pResolvedToken),
-                        ReadyToRunHelperId.DispatchCell,
-                        HandleToObject(callerHandle),
-                        ref pResult->codePointerOrStubLookup);
-                    Debug.Assert(pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup);
+                    object dispatchTarget = GetRuntimeDeterminedObjectForToken(ref pResolvedToken);
+                    DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.DispatchCell, (void*)ObjectToHandle(dispatchTarget));
                 }
                 else
                 {
                     pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = false;
                     pResult->codePointerOrStubLookup.constLookup.accessType =
-                        isWasm ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
+                        resolveTarget ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     pResult->codePointerOrStubLookup.constLookup.addr = (void*)ObjectToHandle(
                         _compilation.NodeFactory.DispatchCell(targetMethod
@@ -1641,7 +1664,7 @@ namespace Internal.JitInterface
 #pragma warning restore SA1001, SA1113, SA1115 // Commas should be spaced correctly
                 }
 
-                pResult->nullInstanceCheck = isWasm;
+                pResult->nullInstanceCheck = resolveTarget;
             }
             else if ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0)
             {
@@ -1652,33 +1675,18 @@ namespace Internal.JitInterface
             {
                 pResult->kind = CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_LDVIRTFTN;
 
-                // If this is a non-interface call, we actually don't need a runtime lookup to find the target.
-                // We don't even need to keep track of the runtime-determined method being called because the system ensures
-                // that if e.g. Foo<__Canon>.GetHashCode is needed and we're generating a dictionary for Foo<string>,
-                // Foo<string>.GetHashCode is needed too.
-                if (pResult->exactContextNeedsRuntimeLookup && targetMethod.OwningType.IsInterface)
-                {
-                    // We need JitInterface changes to fully support this.
-                    // If this is LDVIRTFTN of an interface method that is part of a verifiable delegate creation sequence,
-                    // RyuJIT is not going to use this value.
-                    pResult->exactContextNeedsRuntimeLookup = false;
-                    pResult->codePointerOrStubLookup.constLookup.addr = InvalidHandle;
-                    pResult->codePointerOrStubLookup.constLookup.accessType = InfoAccessType.IAT_VALUE;
-                }
-                else
-                {
-                    pResult->exactContextNeedsRuntimeLookup = false;
-                    targetMethod = targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
+                // For class virtuals the canonical slot identifies the target.
+                pResult->exactContextNeedsRuntimeLookup = false;
+                targetMethod = targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
 
-                    // Get the slot defining method to make sure our virtual method use tracking gets this right.
-                    // For normal C# code the targetMethod will always be newslot.
-                    MethodDesc slotDefiningMethod = targetMethod.IsNewSlot ?
-                        targetMethod : MetadataVirtualMethodAlgorithm.FindSlotDefiningMethodForVirtualMethod(targetMethod);
+                // Get the slot defining method to make sure our virtual method use tracking gets this right.
+                // For normal C# code the targetMethod will always be newslot.
+                MethodDesc slotDefiningMethod = targetMethod.IsNewSlot ?
+                    targetMethod : MetadataVirtualMethodAlgorithm.FindSlotDefiningMethodForVirtualMethod(targetMethod);
 
-                    pResult->codePointerOrStubLookup.constLookup =
-                        CreateConstLookupToSymbol(
-                            _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelperId.ResolveVirtualFunction, slotDefiningMethod));
-                }
+                pResult->codePointerOrStubLookup.constLookup =
+                    CreateConstLookupToSymbol(
+                        _compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelperId.ResolveVirtualFunction, slotDefiningMethod));
 
                 // The current NativeAOT ReadyToRun helpers do not handle null thisptr - ask the JIT to emit explicit null checks
                 // TODO: Optimize this
@@ -1698,6 +1706,10 @@ namespace Internal.JitInterface
             targetIsFatFunctionPointer |= (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_CALLVIRT) != 0 && !(pResult->kind == CORINFO_CALL_KIND.CORINFO_CALL);
 
             Get_CORINFO_SIG_INFO(targetMethod, &pResult->sig, scope: null, targetIsFatFunctionPointer);
+            if ((pResult->sig.callConv & CorInfoCallConv.CORINFO_CALLCONV_PARAMTYPE) != 0 && pResult->exactContextNeedsRuntimeLookup)
+            {
+                DeferCallLookup(ref pResult->instParamLookup, DeferredCallLookupKind.InstantiationArgument, pResult->contextHandle);
+            }
             if (useFatCallTransform)
             {
                 pResult->sig.flags |= CorInfoSigInfoFlags.CORINFO_SIGFLAG_FAT_CALL;
@@ -1719,6 +1731,39 @@ namespace Internal.JitInterface
             {
                 ppIndirection = null;
                 return result;
+            }
+        }
+
+        private void PrepareCodePointerOrStubLookup(DeferredCallLookupKind kind, ref CORINFO_RESOLVED_TOKEN token,
+            CORINFO_RESOLVED_TOKEN* constrainedToken, MethodDesc caller, ref CORINFO_LOOKUP lookup)
+        {
+            void* target = lookup.deferredLookup.data;
+            lookup = default;
+
+            switch (kind)
+            {
+                case DeferredCallLookupKind.MethodEntry:
+                    {
+                        object method = target == null ? GetRuntimeDeterminedObjectForToken(ref token) : HandleToObject(target);
+                        ComputeLookup(ref token, method, ReadyToRunHelperId.MethodEntry, caller, ref lookup);
+                        return;
+                    }
+
+                case DeferredCallLookupKind.ConstrainedMethodEntry:
+                    {
+                        var constrainedType = (TypeDesc)GetRuntimeDeterminedObjectForToken(ref *constrainedToken);
+                        var method = (MethodDesc)GetRuntimeDeterminedObjectForToken(ref token);
+                        ComputeLookup(ref token, new ConstrainedCallInfo(constrainedType, method),
+                            ReadyToRunHelperId.ConstrainedDirectCall, caller, ref lookup);
+                        return;
+                    }
+
+                case DeferredCallLookupKind.DispatchCell:
+                    ComputeLookup(ref token, HandleToObject(target), ReadyToRunHelperId.DispatchCell, caller, ref lookup);
+                    return;
+
+                default:
+                    throw new UnreachableException();
             }
         }
 

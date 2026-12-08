@@ -839,6 +839,10 @@ void CEEInfo::resolveToken(/* IN, OUT */ CORINFO_RESOLVED_TOKEN * pResolvedToken
 
     CorInfoTokenKind tokenType = pResolvedToken->tokenType;
 
+    bool expressionDefinition = tokenType == CORINFO_TOKENKIND_TypeExpressionDefinition;
+    _ASSERTE(!expressionDefinition || TypeFromToken(pResolvedToken->token) == mdtTypeDef ||
+             TypeFromToken(pResolvedToken->token) == mdtTypeRef);
+
     if (IsDynamicScope(pResolvedToken->tokenScope))
     {
         ResolvedToken resolved{};
@@ -920,7 +924,7 @@ void CEEInfo::resolveToken(/* IN, OUT */ CORINFO_RESOLVED_TOKEN * pResolvedToken
         _ASSERTE(!th.IsNull());
 
         // "PermitUninstDefOrRef" check
-        if ((tokenType != CORINFO_TOKENKIND_Ldtoken) && th.ContainsGenericVariables())
+        if (!expressionDefinition && (tokenType != CORINFO_TOKENKIND_Ldtoken) && th.ContainsGenericVariables())
         {
             COMPlusThrow(kInvalidProgramException);
         }
@@ -953,7 +957,7 @@ void CEEInfo::resolveToken(/* IN, OUT */ CORINFO_RESOLVED_TOKEN * pResolvedToken
 
             th = ClassLoader::LoadTypeDefOrRefThrowing(pModule, metaTOK,
                                          ClassLoader::ThrowIfNotFound,
-                                         (tokenType == CORINFO_TOKENKIND_Ldtoken) ?
+                                         (expressionDefinition || tokenType == CORINFO_TOKENKIND_Ldtoken) ?
                                             ClassLoader::PermitUninstDefOrRef : ClassLoader::FailIfUninstDefOrRef);
             break;
 
@@ -1102,6 +1106,18 @@ void CEEInfo::resolveToken(/* IN, OUT */ CORINFO_RESOLVED_TOKEN * pResolvedToken
     pResolvedToken->hClass = CORINFO_CLASS_HANDLE(th.AsPtr());
     pResolvedToken->hMethod = CORINFO_METHOD_HANDLE(pMD);
     pResolvedToken->hField = CORINFO_FIELD_HANDLE(pFD);
+
+    if (expressionDefinition)
+    {
+        // This definition can become part of the root method's dictionary layout. A
+        // definition from a dynamic scope, an instantiated form, or an allocator the
+        // root cannot retain leaves the lookup in its original context instead.
+        if (IsDynamicScope(pResolvedToken->tokenScope) || (th.HasInstantiation() && !th.IsGenericTypeDefinition()) ||
+            !RootCanRetain(th.GetLoaderAllocator()))
+        {
+            pResolvedToken->hClass = nullptr;
+        }
+    }
 
     EE_TO_JIT_TRANSITION();
 }
@@ -2750,9 +2766,92 @@ void CEEInfo::embedGenericHandle(
 {
     STANDARD_VM_CONTRACT;
 
-    INDEBUG(memset(pResult, 0xCC, sizeof(*pResult)));
-
     JIT_TO_EE_TRANSITION();
+
+    switch (pResolvedToken->tokenType)
+    {
+        case CORINFO_TOKENKIND_TypeExpression:
+        {
+            // A TypeSpec the JIT composed, interpreted in the root method's context.
+            // Resolve the type here, keep activation for types from other modules,
+            // then embed it like an ordinary resolved type token.
+            _ASSERTE(IsRootExpressionToken(pResolvedToken, callerHandle) && !fEmbedParent &&
+                     (pResolvedToken->pTypeSpec != nullptr) && (pResolvedToken->cbTypeSpec > 0));
+            CORINFO_RESOLVED_TOKEN expression = *pResolvedToken;
+            Module* module = GetModule(expression.tokenScope);
+            SigTypeContext context;
+            GetTypeContext(expression.tokenContext, &context);
+            SigPointer sig(expression.pTypeSpec, expression.cbTypeSpec);
+            TypeHandle type = sig.GetTypeHandleThrowing(module, &context);
+            if (!module->IsSystem())
+            {
+                EnsureActive(type);
+            }
+            expression.hClass = CORINFO_CLASS_HANDLE(type.AsPtr());
+            embedGenericHandleInternal(&expression, fEmbedParent, callerHandle, pResult);
+            break;
+        }
+
+        case CORINFO_TOKENKIND_MethodEntryExpression:
+        case CORINFO_TOKENKIND_DispatchStubExpression:
+        {
+            // A method-based slot request: the callable entry of a generic method from
+            // its composed MethodSpec, or the dispatch cell of an interface method from
+            // its owner's TypeSpec. Both reuse the slot kind and method template of the
+            // lookup the IL caller would have used.
+            bool dispatchCell = pResolvedToken->tokenType == CORINFO_TOKENKIND_DispatchStubExpression;
+            _ASSERTE(IsRootExpressionToken(pResolvedToken, callerHandle) && !fEmbedParent);
+            _ASSERTE(dispatchCell ? (pResolvedToken->pTypeSpec != nullptr && pResolvedToken->pMethodSpec == nullptr &&
+                                     GetMethod(pResolvedToken->hMethod)->IsInterface())
+                                  : (pResolvedToken->pMethodSpec != nullptr));
+            *pResult = {};
+            pResult->handleType = CORINFO_HANDLETYPE_UNKNOWN;
+            pResult->compileTimeHandle = (CORINFO_GENERIC_HANDLE)pResolvedToken->hMethod;
+            ComputeRuntimeLookupForSharedGenericToken(dispatchCell ? DispatchStubAddrSlot : MethodEntrySlot,
+                                                      pResolvedToken, nullptr, GetMethod(pResolvedToken->hMethod),
+                                                      m_pMethodBeingCompiled, &pResult->lookup);
+            break;
+        }
+
+        case CORINFO_TOKENKIND_MethodExpression:
+            // A MethodSpec the JIT composed, interpreted in the root method's context.
+            // It shares the ordinary method embedding, which encodes the slot from the
+            // composed spec with the original method as its template.
+            _ASSERTE(IsRootExpressionToken(pResolvedToken, callerHandle) && !fEmbedParent &&
+                     (pResolvedToken->pMethodSpec != nullptr));
+            FALLTHROUGH;
+
+        default:
+            embedGenericHandleInternal(pResolvedToken, fEmbedParent, callerHandle, pResult);
+            break;
+    }
+
+    EE_TO_JIT_TRANSITION();
+}
+
+#ifdef _DEBUG
+//---------------------------------------------------------------------------------------
+// IsRootExpressionToken:
+//    Every expression token is composed by the JIT in the root method's own scope and
+//    context, with its content carried in signature blobs rather than a metadata token.
+//
+bool CEEInfo::IsRootExpressionToken(CORINFO_RESOLVED_TOKEN* pResolvedToken, CORINFO_METHOD_HANDLE callerHandle)
+{
+    return (pResolvedToken->token == mdTokenNil) &&
+           (pResolvedToken->tokenContext == METHOD_BEING_COMPILED_CONTEXT()) &&
+           (GetMethod(callerHandle) == m_pMethodBeingCompiled) &&
+           (pResolvedToken->tokenScope == GetScopeHandle(m_pMethodBeingCompiled));
+}
+#endif // _DEBUG
+
+void CEEInfo::embedGenericHandleInternal(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                         bool fEmbedParent,
+                                         CORINFO_METHOD_HANDLE callerHandle,
+                                         CORINFO_GENERICHANDLE_RESULT* pResult)
+{
+    STANDARD_VM_CONTRACT;
+
+    INDEBUG(memset(pResult, 0xCC, sizeof(*pResult)));
 
     BOOL fRuntimeLookup;
     MethodDesc * pTemplateMD = NULL;
@@ -2776,8 +2875,10 @@ void CEEInfo::embedGenericHandle(
         pTemplateMD = pMD;
 
         // Runtime lookup is only required for stubs. Regular entrypoints are always the same shared MethodDescs.
-        fRuntimeLookup = pMD->IsWrapperStub() &&
-            (th.IsSharedByGenericInstantiations() || TypeHandle::IsCanonicalSubtypeInstantiation(methodInst));
+        // A composed MethodSpec always needs the lookup, its exact instantiation only exists in the root.
+        fRuntimeLookup = (pResolvedToken->tokenType == CORINFO_TOKENKIND_MethodExpression) ||
+            (pMD->IsWrapperStub() &&
+             (th.IsSharedByGenericInstantiations() || TypeHandle::IsCanonicalSubtypeInstantiation(methodInst)));
     }
     else
     if (!fEmbedParent && pResolvedToken->hField != NULL)
@@ -2856,8 +2957,6 @@ void CEEInfo::embedGenericHandle(
         pResult->lookup.constLookup.handle = pResult->compileTimeHandle;
         pResult->lookup.constLookup.accessType = IAT_VALUE;
     }
-
-    EE_TO_JIT_TRANSITION();
 }
 
 //
@@ -3932,9 +4031,13 @@ CorInfoInitClassResult CEEInfo::initClass(
             goto exit;
         }
 
-        // Shared generic code has to use helper. Moreover, tell JIT not to inline since
-        // inlining of generic dictionary lookups is not supported.
-        result = CORINFO_INITCLASS_USE_HELPER | CORINFO_INITCLASS_DONT_INLINE;
+        // A shared inlinee can initialize its declaring type using its own generic context.
+        result = CORINFO_INITCLASS_USE_HELPER;
+        if ((pFD != NULL) || (method == NULL) || pMD->IsWrapperStub() ||
+            (pTypeToInitMT->GetCanonicalMethodTable() != pMD->GetMethodTable()))
+        {
+            result |= CORINFO_INITCLASS_DONT_INLINE;
+        }
         goto exit;
     }
 
@@ -4907,6 +5010,62 @@ static void getMethodSigInternal(
     _ASSERTE( (IsMdStatic(ftn->GetAttrs()) == 0) == ((sigRet->callConv & CORINFO_CALLCONV_HASTHIS) != 0) );
 }
 
+enum class DeferredCallLookupKind : int32_t
+{
+    InstantiationArgument = 1, // The context handle to embed.
+    MethodEntry, // The method from the call token.
+    ConstrainedMethodEntry,
+    DispatchCell,
+    ResolvedConstrainedEntry, // The implementation selected by constrained resolution.
+};
+
+static CORINFO_LOOKUP DeferredCallLookup(DeferredCallLookupKind kind, void* data)
+{
+    LIMITED_METHOD_CONTRACT;
+    CORINFO_LOOKUP lookup = {};
+    lookup.lookupKind.needsRuntimeLookup = true;
+    lookup.deferredLookup = {static_cast<int32_t>(kind), data};
+    return lookup;
+}
+
+#ifdef FEATURE_DEFAULT_INTERFACES
+// The constrained resolver returns the DIM definition without the call site's method arguments.
+// A direct call can use it when the declaring interface and method arguments give us the exact context.
+static MethodDesc* TryBindBoxedInterfaceMethod(MethodDesc* target, MethodDesc* declaration, TypeHandle declaredType,
+                                               bool allowInstParam, bool& canUseCallTokenForInstParam)
+{
+    STANDARD_VM_CONTRACT;
+    _ASSERTE(target->IsInterface() && !target->IsStatic());
+
+    canUseCallTokenForInstParam = false;
+
+    MethodTable* owner = target->GetMethodTable();
+    Instantiation args = declaration->GetMethodInstantiation();
+    if (target->IsAbstract() || TypeHandle(owner).IsCanonicalSubtype())
+    {
+        return nullptr;
+    }
+
+    // A shared MethodSpec can supply the dictionary for its own DIM body.
+    if (TypeHandle::IsCanonicalSubtypeInstantiation(args))
+    {
+        if (allowInstParam && (TypeHandle(owner) == declaredType) && target->HasSameMethodDefAs(declaration))
+        {
+            canUseCallTokenForInstParam = true;
+            return declaration;
+        }
+
+        return nullptr;
+    }
+
+    if (!declaration->HasMethodInstantiation())
+        return target;
+
+    return MethodDesc::FindOrCreateAssociatedMethodDesc(target, owner, FALSE /* forceBoxedEntryPoint */,
+                                                        args, FALSE /* allowInstParam */);
+}
+#endif
+
 /***********************************************************************/
 // return the address of a pointer to a callable stub that will do the
 // virtual or interface call
@@ -4952,6 +5111,7 @@ void CEEInfo::getCallInfo(
     BOOL fIsStaticVirtualMethod = (pConstrainedResolvedToken != NULL && pMD->IsInterface() && pMD->IsStatic());
 
     BOOL fResolvedConstraint = FALSE;
+    bool canUseCallTokenForInstParam = false;
     BOOL fForceUseRuntimeLookup = FALSE;
     BOOL fAbstractSVM = FALSE;
 
@@ -5058,9 +5218,22 @@ void CEEInfo::getCallInfo(
             }
         }
 #endif
-        else  if (constrainedType.IsValueType() && !fIsStaticVirtualMethod)
+        else if (constrainedType.IsValueType() && !fIsStaticVirtualMethod)
         {
             pResult->thisTransform = CORINFO_BOX_THIS;
+#ifdef FEATURE_DEFAULT_INTERFACES
+            if (directMethod != nullptr && !fForceUseRuntimeLookup && (flags & CORINFO_CALLINFO_CALLVIRT))
+            {
+                MethodDesc* boxedMethod = TryBindBoxedInterfaceMethod(directMethod, pMD, th,
+                    (flags & CORINFO_CALLINFO_ALLOWINSTPARAM) != 0, canUseCallTokenForInstParam);
+                if (boxedMethod != nullptr)
+                {
+                    pMDAfterConstraintResolution = boxedMethod;
+                    fResolvedConstraint = TRUE;
+                    exactType = boxedMethod->GetMethodTable();
+                }
+            }
+#endif
         }
         else if (!fIsStaticVirtualMethod)
         {
@@ -5181,25 +5354,14 @@ void CEEInfo::getCallInfo(
 
         bool allowInstParam = (flags & CORINFO_CALLINFO_ALLOWINSTPARAM);
 
-        // If the target method is resolved via constrained static virtual dispatch
-        // And it requires an instParam, we do not have the generic dictionary infrastructure
-        // to load the correct generic context arg via EmbedGenericHandle.
-        // Instead, force the call to go down the CORINFO_CALL_CODE_POINTER code path
-        // which should have somewhat inferior performance. This should only actually happen in the case
-        // of shared generic code calling a shared generic implementation method, which should be rare.
-        //
-        // An alternative design would be to add a new generic dictionary entry kind to hold the MethodDesc
-        // of the constrained target instead, and use that in some circumstances; however, implementation of
-        // that design requires refactoring variuos parts of the JIT interface as well as
-        // TryResolveConstraintMethodApprox. In particular we would need to be abled to embed a constrained lookup
-        // via EmbedGenericHandle, as well as decide in TryResolveConstraintMethodApprox if the call can be made
-        // via a single use of CORINFO_CALL_CODE_POINTER, or would be better done with a CORINFO_CALL + embedded
-        // constrained generic handle, or if there is a case where we would want to use both a CORINFO_CALL and
-        // embedded constrained generic handle. Given the current expected high performance use case of this feature
-        // which is generic numerics which will always resolve to exact valuetypes, it is not expected that
-        // the complexity involved would be worth the risk. Other scenarios are not expected to be as performance
-        // sensitive.
-        if (IsMdStatic(dwTargetMethodAttrs) && constrainedType != NULL && pResult->exactContextNeedsRuntimeLookup)
+        // A non-generic method on the constrained struct can take its type context from the constrained token.
+        bool canPassConstrainedTypeArg = allowInstParam && fResolvedConstraint && !fForceUseRuntimeLookup &&
+                                         !pTargetMD->HasMethodInstantiation() && exactType.IsValueType() &&
+                                         exactType == constrainedType;
+
+        // Other shared static virtual targets still need a callable entry that supplies their context.
+        if (IsMdStatic(dwTargetMethodAttrs) && constrainedType != NULL && pResult->exactContextNeedsRuntimeLookup &&
+            !canPassConstrainedTypeArg)
         {
             allowInstParam = FALSE;
         }
@@ -5214,46 +5376,36 @@ void CEEInfo::getCallInfo(
                 FALSE /* allowInstParam */);
         }
 
-        // We don't allow a JIT to call the code directly if a runtime lookup is
-        // needed. This is the case if
-        //     1. the scan of the call token indicated that it involves code sharing
-        // AND 2. the method is an instantiating stub
+        // The JIT can call the shared body directly if it can pass the body's instantiation argument.
+        // A constrained call can select an implementation that needs a different dictionary from the
+        // declaration. For a boxed call to the declared DIM itself, the original MethodSpec identifies
+        // the right dictionary.
         //
-        // In these cases the correct instantiating stub is only found via a runtime lookup.
-        //
-        // Note that most JITs don't call instantiating stubs directly if they can help it -
-        // they call the underlying shared code and provide the type context parameter
-        // explicitly. However
-        //    (a) some JITs may call instantiating stubs (it makes the JIT simpler) and
-        //    (b) if the method is a remote stub then the EE will force the
-        //        call through an instantiating stub and
-        //    (c) constraint calls that require runtime context lookup are never resolved
-        //        to underlying shared generic code
-
-        if (((pResult->exactContextNeedsRuntimeLookup && pTargetMD->IsInstantiatingStub() && (!allowInstParam || fResolvedConstraint)) || fForceUseRuntimeLookup))
+        // If the caller or the EE requires an instantiating stub, its exact entry may need a runtime
+        // lookup. Constraint resolution can also force a runtime lookup. In either case, getCallInfo
+        // records which entry to use. prepareCallLookup builds the lookup if import needs the code pointer.
+        const bool canPassInstParam =
+            allowInstParam && (!fResolvedConstraint || canPassConstrainedTypeArg || canUseCallTokenForInstParam);
+        const bool needsStubLookup =
+            !canPassInstParam && pResult->exactContextNeedsRuntimeLookup && pTargetMD->IsInstantiatingStub();
+        if (fForceUseRuntimeLookup || needsStubLookup)
         {
             pResult->kind = CORINFO_CALL_CODE_POINTER;
 
-            DictionaryEntryKind entryKind;
             if (constrainedType.IsNull() || ((flags & CORINFO_CALLINFO_CALLVIRT) && !constrainedType.IsValueType()))
             {
-                // For reference types, the constrained type does not affect method resolution on a callvirt, and if there is no
-                // constraint, it doesn't effect it either
-                entryKind = MethodEntrySlot;
+                // Forwarding recognizes a plain ldftn by this deferred method entry.
+                pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::MethodEntry, pMD);
+            }
+            else if (fResolvedConstraint && !fForceUseRuntimeLookup && !pTargetMD->IsInterface() &&
+                     pResolvedToken->tokenScope == pConstrainedResolvedToken->tokenScope)
+            {
+                pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::ResolvedConstrainedEntry, pTargetMD);
             }
             else
             {
-                // constrained. callvirt case where the constraint type is a valuetype
-                // OR
-                // constrained. call or constrained. ldftn case
-                entryKind = ConstrainedMethodEntrySlot;
+                pResult->codePointerLookup = DeferredCallLookup(DeferredCallLookupKind::ConstrainedMethodEntry, pMD);
             }
-            ComputeRuntimeLookupForSharedGenericToken(entryKind,
-                                                        pResolvedToken,
-                                                        pConstrainedResolvedToken,
-                                                        pMD,
-                                                        GetMethod(callerHandle),
-                                                        &pResult->codePointerLookup);
         }
         else
         {
@@ -5303,12 +5455,12 @@ void CEEInfo::getCallInfo(
 
         if (pResult->exactContextNeedsRuntimeLookup)
         {
-            ComputeRuntimeLookupForSharedGenericToken(fIsStaticVirtualMethod ? ConstrainedMethodEntrySlot : DispatchStubAddrSlot,
-                                                        pResolvedToken,
-                                                        pConstrainedResolvedToken,
-                                                        pMD,
-                                                        GetMethod(callerHandle),
-                                                        &pResult->stubLookup);
+            // This record also tells SetCallForwardingInfo that the dispatch cell of a
+            // surviving shared interface call could live in an inlining root's
+            // dictionary. Preparing the cell eagerly here would opt those sites out
+            // of forwarding, since forwarding reads the deferred record.
+            pResult->stubLookup = DeferredCallLookup(
+                fIsStaticVirtualMethod ? DeferredCallLookupKind::ConstrainedMethodEntry : DeferredCallLookupKind::DispatchCell, pMD);
         }
         else
         {
@@ -5540,6 +5692,294 @@ void CEEInfo::getCallInfo(
             pResult->callsiteCalloutHelper.args[2].classHandle = (CORINFO_CLASS_HANDLE)constrainedType.AsMethodTable();
             pResult->callsiteCalloutHelper.args[2].argType = CORINFO_HELPER_ARG_TYPE_Class;
         }
+    }
+
+    pResult->canForwardTypeArguments = false;
+    pResult->canForwardMethodContext = false;
+    pResult->instParamLookup = {};
+    if (pResult->sig.hasTypeArg() && pResult->exactContextNeedsRuntimeLookup)
+    {
+        pResult->instParamLookup = DeferredCallLookup(DeferredCallLookupKind::InstantiationArgument, pResult->contextHandle);
+    }
+    else if (pResult->sig.hasTypeArg())
+    {
+        pResult->instParamLookup.constLookup.accessType = IAT_VALUE;
+        pResult->instParamLookup.constLookup.handle =
+            (CORINFO_GENERIC_HANDLE)((SIZE_T)pResult->contextHandle & ~CORINFO_CONTEXTFLAGS_MASK);
+    }
+
+    SetCallForwardingInfo(flags, pResolvedToken, pConstrainedResolvedToken, callerHandle, pMD, pTargetMD, pResult);
+
+    EE_TO_JIT_TRANSITION();
+}
+
+//---------------------------------------------------------------------------------------
+// SetCallForwardingInfo:
+//    Record whether an inlining JIT may reinterpret this call site's generic bindings
+//    in a shared root method. Runs once the call's kind, signature and context are
+//    settled, and changes nothing about how the call is made.
+//
+// Arguments:
+//    flags                     - the getCallInfo request flags
+//    pResolvedToken            - the call site's resolved token
+//    pConstrainedResolvedToken - the constrained prefix token, if any
+//    callerHandle              - the IL caller
+//    pDeclaredMethod           - the method the token resolves to
+//    pTargetMethod             - the resolved implementation
+//    pResult                   - call info whose forwarding fields are set
+//
+void CEEInfo::SetCallForwardingInfo(CORINFO_CALLINFO_FLAGS  flags,
+                                    CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                    CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                    CORINFO_METHOD_HANDLE   callerHandle,
+                                    MethodDesc*             pDeclaredMethod,
+                                    MethodDesc*             pTargetMethod,
+                                    CORINFO_CALL_INFO*      pResult)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (pConstrainedResolvedToken != nullptr)
+    {
+        return;
+    }
+
+    // The shapes read the lookups getCallInfo already recorded while selecting the
+    // target and context: the deferred hidden argument, the deferred entry an ldftn
+    // will request, and the deferred interface dispatch cell. The call kind only
+    // discriminates the lookup union. The receiver shape is this function's own,
+    // and it overlaps the others: a direct instance call can qualify through both
+    // its receiver and its hidden argument.
+    bool hiddenContextArg = (pResult->kind == CORINFO_CALL) &&
+        pResult->instParamLookup.lookupKind.needsRuntimeLookup;
+    bool methodEntry = (flags & CORINFO_CALLINFO_LDFTN) && !(flags & CORINFO_CALLINFO_CALLVIRT) &&
+        (pResult->kind == CORINFO_CALL_CODE_POINTER) &&
+        pResult->codePointerLookup.lookupKind.needsRuntimeLookup &&
+        (static_cast<DeferredCallLookupKind>(pResult->codePointerLookup.deferredLookup.kind) == DeferredCallLookupKind::MethodEntry) &&
+        pDeclaredMethod->HasMethodInstantiation();
+    MethodTable* declaringType = pDeclaredMethod->GetMethodTable();
+    bool         interfaceGvm  = (pResult->kind == CORINFO_VIRTUALCALL_LDVIRTFTN) &&
+        pDeclaredMethod->HasMethodInstantiation() && !declaringType->HasVariance();
+    bool receiverContext = !(flags & CORINFO_CALLINFO_LDFTN) && !pDeclaredMethod->IsStatic() &&
+        ((pResult->kind == CORINFO_CALL) || (pResult->kind == CORINFO_VIRTUALCALL_LDVIRTFTN)) &&
+        !declaringType->IsValueType() && (!declaringType->IsInterface() || interfaceGvm) &&
+        !declaringType->IsDelegate() && !declaringType->IsArray();
+    bool dispatchCell = (pResult->kind == CORINFO_VIRTUALCALL_STUB) &&
+        pResult->stubLookup.lookupKind.needsRuntimeLookup &&
+        !declaringType->HasVariance();
+    if (!hiddenContextArg && !methodEntry && !receiverContext && !dispatchCell)
+    {
+        return;
+    }
+
+    // Stub dispatch is selected only for instance calls on non-variant-checked
+    // interface methods without their own instantiation, and the same definition
+    // gate above carries those facts over to the declared method.
+    _ASSERTE(!dispatchCell ||
+             ((static_cast<DeferredCallLookupKind>(pResult->stubLookup.deferredLookup.kind) == DeferredCallLookupKind::DispatchCell) &&
+              !pDeclaredMethod->IsStatic() && declaringType->IsInterface() &&
+              !pDeclaredMethod->HasMethodInstantiation()));
+
+    // The callee must read its generic context from the forwarded argument, the cell or
+    // a qualifying receiver, never from a class instance the root cannot substitute.
+    if (!receiverContext && !dispatchCell && !pDeclaredMethod->IsStatic() &&
+        !(declaringType->IsValueType() && !pDeclaredMethod->IsUnboxingStub()))
+    {
+        return;
+    }
+
+    // The token must still resolve to the method the call will run.
+    if (!pDeclaredMethod->HasSameMethodDefAs(pTargetMethod))
+    {
+        return;
+    }
+
+    MethodDesc* pILCaller = GetMethod(callerHandle);
+    if (!CallSiteBindsInILCaller(pResolvedToken, pILCaller, pDeclaredMethod, receiverContext))
+    {
+        return;
+    }
+
+    pResult->canForwardTypeArguments = true;
+    if (pDeclaredMethod->HasMethodInstantiation() || dispatchCell)
+    {
+        pResult->canForwardMethodContext = RootCanRetainMethodSlot(pResolvedToken, pDeclaredMethod);
+    }
+}
+
+//---------------------------------------------------------------------------------------
+// RootCanRetainMethodSlot:
+//    Check whether a method-based slot for the declared method could be encoded in the
+//    root method's own dictionary. The slot embeds the declaring owner and the method,
+//    so every handle must outlive the root method's loader allocator.
+//
+// Arguments:
+//    pResolvedToken  - the call site's resolved token
+//    pDeclaredMethod - the method the token resolves to
+//
+bool CEEInfo::RootCanRetainMethodSlot(CORINFO_RESOLVED_TOKEN* pResolvedToken, MethodDesc* pDeclaredMethod)
+{
+    STANDARD_VM_CONTRACT;
+
+    TypeHandle owner(pResolvedToken->hClass);
+    if (owner.IsTypeDesc() || !owner.AsMethodTable()->HasSameTypeDefAs(pDeclaredMethod->GetMethodTable()))
+    {
+        return false;
+    }
+
+    // An instantiated owner is re-encoded from the member's TypeSpec.
+    if (owner.HasInstantiation() && (pResolvedToken->pTypeSpec == nullptr))
+    {
+        return false;
+    }
+
+    return RootCanRetain(pDeclaredMethod->GetLoaderAllocator()) &&
+           RootCanRetain(pDeclaredMethod->GetMethodTable()->GetLoaderAllocator()) &&
+           RootCanRetain(owner.GetLoaderAllocator());
+}
+
+//---------------------------------------------------------------------------------------
+// RootCanRetain:
+//    Check whether a handle from the given loader allocator may be stored in the root
+//    method's dictionary. A foreign collectible allocator can unload independently of
+//    the root, so only the root's own allocator or a permanent one qualifies.
+//
+bool CEEInfo::RootCanRetain(LoaderAllocator* pAllocator)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    return !pAllocator->IsCollectible() ||
+           (pAllocator == m_pMethodBeingCompiled->GetModule()->GetLoaderAllocator());
+}
+
+//---------------------------------------------------------------------------------------
+// CallSiteBindsInILCaller:
+//    Check whether a call site's token still describes the call in the IL caller's own
+//    scope and context. When it does, a shared root method that inlines the caller can
+//    reinterpret the token's generic bindings under the root's runtime context.
+//
+// Arguments:
+//    pResolvedToken  - the call site's resolved token
+//    pILCaller       - the method whose IL contains the call site
+//    pDeclaredMethod - the method the token resolves to
+//    fromReceiver    - the call can derive the callee's context from its receiver,
+//                      which also admits constructor tokens
+//
+bool CEEInfo::CallSiteBindsInILCaller(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                      MethodDesc*             pILCaller,
+                                      MethodDesc*             pDeclaredMethod,
+                                      bool                    fromReceiver)
+{
+    STANDARD_VM_CONTRACT;
+
+    // Only shared IL from a real module has bindings worth reinterpreting.
+    if (!pILCaller->IsSharedByGenericInstantiations() || pILCaller->IsILStub() || pILCaller->IsDynamicMethod() ||
+        (pResolvedToken->tokenScope != GetScopeHandle(pILCaller)))
+    {
+        return false;
+    }
+
+    if ((pResolvedToken->tokenType != CORINFO_TOKENKIND_Method) &&
+        !(fromReceiver && (pResolvedToken->tokenType == CORINFO_TOKENKIND_NewObj)))
+    {
+        return false;
+    }
+
+    // The root reinterprets the member's MethodSpec, or for a method without its own
+    // instantiation the TypeSpec of the owner named by a MemberRef.
+    if (pDeclaredMethod->HasMethodInstantiation()
+            ? (pResolvedToken->pMethodSpec == nullptr)
+            : ((TypeFromToken(pResolvedToken->token) != mdtMemberRef) || (pResolvedToken->pTypeSpec == nullptr)))
+    {
+        return false;
+    }
+
+    // The token must have been resolved in the caller's own context, or for a caller
+    // without method parameters in its declaring type's.
+    MethodDesc* pContextMethod = GetMethodFromContext(pResolvedToken->tokenContext);
+    if (pContextMethod != nullptr)
+    {
+        return pContextMethod->HasSameMethodDefAs(pILCaller);
+    }
+    if (pILCaller->HasMethodInstantiation())
+    {
+        return false;
+    }
+    TypeHandle contextType = GetTypeFromContext(pResolvedToken->tokenContext);
+    return !contextType.IsNull() && !contextType.IsTypeDesc() &&
+           contextType.AsMethodTable()->HasSameTypeDefAs(pILCaller->GetMethodTable());
+}
+
+void CEEInfo::prepareCallLookup(CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                CORINFO_METHOD_HANDLE callerHandle,
+                                CORINFO_LOOKUP* pLookup)
+{
+    STANDARD_VM_CONTRACT;
+
+    JIT_TO_EE_TRANSITION();
+
+    _ASSERTE(pLookup->lookupKind.needsRuntimeLookup);
+    CORINFO_DEFERRED_LOOKUP request = pLookup->deferredLookup;
+    auto prepareMethodLookup = [&](DictionaryEntryKind entryKind)
+    {
+        MethodDesc* method = (MethodDesc*)request.data;
+        _ASSERTE(method == GetMethod(pResolvedToken->hMethod));
+        *pLookup = {};
+        ComputeRuntimeLookupForSharedGenericToken(entryKind, pResolvedToken, pConstrainedResolvedToken, method,
+                                                  GetMethod(callerHandle), pLookup);
+    };
+
+    switch (static_cast<DeferredCallLookupKind>(request.kind))
+    {
+    case DeferredCallLookupKind::InstantiationArgument:
+    {
+        SIZE_T context = (SIZE_T)request.data;
+        bool embedParent = (context & CORINFO_CONTEXTFLAGS_MASK) == CORINFO_CONTEXTFLAGS_CLASS;
+        CORINFO_RESOLVED_TOKEN* lookupToken = pResolvedToken;
+        if (embedParent && pConstrainedResolvedToken != nullptr &&
+            (CORINFO_CLASS_HANDLE)(context & ~CORINFO_CONTEXTFLAGS_MASK) == pConstrainedResolvedToken->hClass)
+        {
+            lookupToken = pConstrainedResolvedToken;
+            embedParent = false;
+        }
+        CORINFO_GENERICHANDLE_RESULT embedInfo;
+        embedGenericHandleInternal(lookupToken, embedParent, callerHandle, &embedInfo);
+        *pLookup = embedInfo.lookup;
+        break;
+    }
+
+    case DeferredCallLookupKind::ResolvedConstrainedEntry:
+    {
+        _ASSERTE(pConstrainedResolvedToken != nullptr && pResolvedToken->tokenScope == pConstrainedResolvedToken->tokenScope);
+        MethodDesc* target = (MethodDesc*)request.data;
+        _ASSERTE(!target->IsInterface());
+
+        // Bind the implementation to the constrained owner with the call site's method arguments.
+        CORINFO_RESOLVED_TOKEN token = *pResolvedToken;
+        token.hMethod = (CORINFO_METHOD_HANDLE)target;
+        token.hClass = pConstrainedResolvedToken->hClass;
+        token.pTypeSpec = pConstrainedResolvedToken->pTypeSpec;
+        token.cbTypeSpec = pConstrainedResolvedToken->cbTypeSpec;
+        *pLookup = {};
+        ComputeRuntimeLookupForSharedGenericToken(MethodEntrySlot, &token, pConstrainedResolvedToken, target,
+                                                  GetMethod(callerHandle), pLookup);
+        break;
+    }
+
+    case DeferredCallLookupKind::MethodEntry:
+        prepareMethodLookup(MethodEntrySlot);
+        break;
+
+    case DeferredCallLookupKind::ConstrainedMethodEntry:
+        prepareMethodLookup(ConstrainedMethodEntrySlot);
+        break;
+
+    case DeferredCallLookupKind::DispatchCell:
+        prepareMethodLookup(DispatchStubAddrSlot);
+        break;
+
+    default:
+        COMPlusThrowHR(E_UNEXPECTED);
     }
 
     EE_TO_JIT_TRANSITION();
@@ -8500,6 +8940,32 @@ void CEEInfo::getMethodVTableOffset (CORINFO_METHOD_HANDLE methodHnd,
     EE_TO_JIT_TRANSITION();
 }
 
+// The call site's MethodSpec supplies the override's method arguments in the IL caller's scope.
+static CORINFO_RESOLVED_TOKEN* GetMethodSpecForDevirtualizedLookup(CORINFO_DEVIRTUALIZATION_INFO* info,
+                                                                  MethodDesc* declaration, MethodTable* owner)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (TypeHandle(owner).IsCanonicalSubtype())
+        return nullptr;
+
+    CORINFO_RESOLVED_TOKEN* token = info->pResolvedTokenVirtualMethod;
+    if (token == nullptr || token->tokenType != CORINFO_TOKENKIND_Method)
+        return nullptr;
+
+    if (TypeFromToken(token->token) != mdtMethodSpec || token->pMethodSpec == nullptr || IsDynamicScope(token->tokenScope))
+        return nullptr;
+
+    if (!declaration->HasSameMethodDefAs(GetMethod(token->hMethod)))
+        return nullptr;
+
+    // The lookup embeds the exact owner. A foreign collectible allocator can unload independently.
+    if (owner->Collectible() && owner->GetLoaderAllocator() != GetModule(token->tokenScope)->GetLoaderAllocator())
+        return nullptr;
+
+    return token;
+}
+
 /*********************************************************************/
 bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
 {
@@ -8512,9 +8978,9 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
     memset(&info->resolvedTokenDevirtualizedMethod, 0, sizeof(info->resolvedTokenDevirtualizedMethod));
     memset(&info->resolvedTokenDevirtualizedUnboxedMethod, 0, sizeof(info->resolvedTokenDevirtualizedUnboxedMethod));
     memset(&info->instParamLookup, 0, sizeof(info->instParamLookup));
-    info->instParamLookup.lookupKind.needsRuntimeLookup = false;
-    info->instParamLookup.constLookup.accessType = IAT_VALUE;
-    info->instParamLookup.constLookup.handle = NULL;
+    info->instParamLookup.lookup.lookupKind.needsRuntimeLookup = false;
+    info->instParamLookup.lookup.constLookup.accessType = IAT_VALUE;
+    info->instParamLookup.lookup.constLookup.handle = NULL;
 
     MethodDesc* pBaseMD = GetMethod(info->virtualMethod);
     MethodTable* pBaseMT = pBaseMD->GetMethodTable();
@@ -8747,26 +9213,36 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
         isGenericVirtual = true;
     }
 
-    MethodDesc* pInstArgMD = pDevirtMD;
+    // The JIT can bypass an unboxing stub and call the body with an unboxed receiver.
+    // Use the body's signature to determine which instantiation argument to pass.
+    MethodDesc* pResolvedBody = pDevirtMD;
+    MethodDesc* pUnboxedBody = nullptr;
     bool isUnboxingStubOfInstantiatingStub = false;
-
     if (pDevirtMD->IsUnboxingStub())
     {
-        // RequiresInstMethodDescArg and RequiresInstMethodTableArg are only valid for canonical instantiatins,
-        // use pDevirtMD instead of pInstantiatedMD for pInstArgMD.
-        //
-        pInstArgMD = pDevirtMD->GetWrappedMethodDesc();
-        if (pInstArgMD->IsInstantiatingStub())
+        pResolvedBody = pDevirtMD->GetWrappedMethodDesc();
+        isUnboxingStubOfInstantiatingStub = pResolvedBody->IsInstantiatingStub();
+        if (isUnboxingStubOfInstantiatingStub && isGenericVirtual &&
+            TypeHandle::IsCanonicalSubtypeInstantiation(pResolvedBody->GetMethodInstantiation()))
         {
-            isUnboxingStubOfInstantiatingStub = true;
+            // The instantiating stub identifies the method dictionary. Its body takes the unboxed receiver.
+            pInstantiatedMD = pResolvedBody;
+            pResolvedBody = pInstantiatedMD->GetWrappedMethodDesc();
+            pUnboxedBody = pResolvedBody;
+            _ASSERTE(pResolvedBody->RequiresInstMethodDescArg());
+        }
+        else
+        {
+            pUnboxedBody = pDevirtMD->GetMethodTable()->GetUnboxedEntryPointMD(pDevirtMD);
         }
     }
     else if (pDevirtMD->IsInstantiatingStub())
     {
-        pInstArgMD = pDevirtMD->GetWrappedMethodDesc();
+        pResolvedBody = pDevirtMD->GetWrappedMethodDesc();
     }
 
-    if (pInstArgMD->RequiresInstMethodDescArg())
+    CORINFO_RESOLVED_TOKEN* lookupSource = nullptr;
+    if (pResolvedBody->RequiresInstMethodDescArg())
     {
         if (TypeHandle::IsCanonicalSubtypeInstantiation(pInstantiatedMD->GetClassInstantiation()))
         {
@@ -8778,17 +9254,27 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
 
         if (TypeHandle::IsCanonicalSubtypeInstantiation(pInstantiatedMD->GetMethodInstantiation()))
         {
-            // TODO: Support for runtime lookup
-            info->detail = CORINFO_DEVIRTUALIZATION_FAILED_CANON;
-            return false;
-        }
+            if (isGenericVirtual && (!pObjMT->IsValueType() || pUnboxedBody != nullptr))
+            {
+                lookupSource = GetMethodSpecForDevirtualizedLookup(info, pBaseMD, pExactMT);
+            }
+            if (lookupSource == nullptr)
+            {
+                info->detail = CORINFO_DEVIRTUALIZATION_FAILED_CANON;
+                return false;
+            }
 
-        info->instParamLookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pInstantiatedMD;
-        info->instParamLookup.constLookup.accessType = IAT_VALUE;
+            info->instParamLookup.fromEntryToken = true;
+        }
+        else
+        {
+            info->instParamLookup.lookup.constLookup.handle = (CORINFO_GENERIC_HANDLE)pInstantiatedMD;
+            info->instParamLookup.lookup.constLookup.accessType = IAT_VALUE;
+        }
     }
-    else if (pInstArgMD->RequiresInstMethodTableArg())
+    else if (pResolvedBody->RequiresInstMethodTableArg())
     {
-        if (!pDevirtMD->IsUnboxingStub() && TypeHandle::IsCanonicalSubtypeInstantiation(pExactMT->GetInstantiation()))
+        if ((pUnboxedBody == nullptr) && TypeHandle::IsCanonicalSubtypeInstantiation(pExactMT->GetInstantiation()))
         {
             // If we end up with a shared MethodTable that is not exact,
             // we can't devirtualize since it's not possible to compute the instantiation argument even as a runtime lookup.
@@ -8796,8 +9282,8 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
             return false;
         }
 
-        info->instParamLookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pExactMT;
-        info->instParamLookup.constLookup.accessType = IAT_VALUE;
+        info->instParamLookup.lookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pExactMT;
+        info->instParamLookup.lookup.constLookup.accessType = IAT_VALUE;
     }
     else if (isUnboxingStubOfInstantiatingStub)
     {
@@ -8810,10 +9296,9 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
             return false;
         }
 
-        // pInstArgMD is the wrapped instantiating stub in the unboxing stub.
-        //
-        info->instParamLookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pInstArgMD;
-        info->instParamLookup.constLookup.accessType = IAT_VALUE;
+        // Pass the wrapped instantiating stub's MethodDesc as the method context.
+        info->instParamLookup.lookup.constLookup.handle = (CORINFO_GENERIC_HANDLE) pResolvedBody;
+        info->instParamLookup.lookup.constLookup.accessType = IAT_VALUE;
     }
 
     pDevirtMD = pDevirtMD->IsInstantiatingStub() ? pDevirtMD->GetWrappedMethodDesc() : pDevirtMD;
@@ -8821,13 +9306,20 @@ bool CEEInfo::resolveVirtualMethodHelper(CORINFO_DEVIRTUALIZATION_INFO * info)
         ? MAKE_METHODCONTEXT((CORINFO_METHOD_HANDLE) pInstantiatedMD)
         : MAKE_CLASSCONTEXT((CORINFO_CLASS_HANDLE) pExactMT);
 
-    // If we devirtualized into an unboxing stub, also hand back the unboxed entry
-    // so the jit can perform the unboxing transformation.
-    //
-    if (pDevirtMD->IsUnboxingStub())
+    if (pUnboxedBody != nullptr || lookupSource != nullptr)
     {
-        MethodDesc* pUnboxedMD = pDevirtMD->GetMethodTable()->GetUnboxedEntryPointMD(pDevirtMD);
-        info->resolvedTokenDevirtualizedUnboxedMethod.hMethod = (CORINFO_METHOD_HANDLE) pUnboxedMD;
+        CORINFO_RESOLVED_TOKEN& token = pUnboxedBody != nullptr ? info->resolvedTokenDevirtualizedUnboxedMethod
+                                                                : info->resolvedTokenDevirtualizedMethod;
+        if (lookupSource != nullptr)
+        {
+            // Keep the call site's MethodSpec and scope, and use the override's exact declaring type.
+            token = *lookupSource;
+            token.tokenType = CORINFO_TOKENKIND_DevirtualizedMethod;
+            token.hClass = (CORINFO_CLASS_HANDLE)pExactMT;
+            token.pTypeSpec = nullptr;
+            token.cbTypeSpec = 0;
+        }
+        token.hMethod = (CORINFO_METHOD_HANDLE)(pUnboxedBody != nullptr ? pUnboxedBody : pInstantiatedMD);
     }
 
     // Success! Pass back the results.
