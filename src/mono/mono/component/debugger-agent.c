@@ -3055,6 +3055,7 @@ compute_frame_info_from (MonoInternalThread *thread, DebuggerTlsData *tls, MonoT
 		res [i] = (StackFrame *)l->data;
 		l = l->next;
 	}
+	g_slist_free (user_data.frames);
 	*out_nframes = nframes;
 
 	return res;
