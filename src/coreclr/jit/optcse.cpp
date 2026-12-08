@@ -5187,9 +5187,15 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
                 continue;
             }
 
-            // A STORE_LCL_VAR immediately follows its only operand in execution order.
-            GenTree* parent = defExp->gtNext;
-            if ((parent != nullptr) && parent->OperIs(GT_STORE_LCL_VAR) && (parent->AsLclVar()->Data() == defExp))
+            // Follow the value through enclosing commas to find its destination store.
+            GenTree* value  = defExp;
+            GenTree* parent = value->gtNext;
+            while ((parent != nullptr) && parent->OperIs(GT_COMMA) && (parent->gtGetOp2() == value))
+            {
+                value  = parent;
+                parent = value->gtNext;
+            }
+            if ((parent != nullptr) && parent->OperIs(GT_STORE_LCL_VAR) && (parent->AsLclVar()->Data() == value))
             {
                 GenTreeLclVar* store  = parent->AsLclVar();
                 LclVarDsc*     varDsc = m_compiler->lvaGetDesc(store);
