@@ -11,9 +11,12 @@ namespace Internal.Reflection.Execution.FieldAccessors
     internal abstract class WritableStaticFieldAccessor : StaticFieldAccessor
     {
         protected WritableStaticFieldAccessor(IntPtr cctorContext, RuntimeTypeHandle fieldTypeHandle)
-            : base(cctorContext, fieldTypeHandle)
+            : base(cctorContext)
         {
+            FieldTypeHandle = fieldTypeHandle;
         }
+
+        protected RuntimeTypeHandle FieldTypeHandle { get; }
 
         protected abstract override object GetFieldBypassCctor();
 
