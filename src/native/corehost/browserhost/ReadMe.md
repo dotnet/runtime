@@ -48,9 +48,10 @@ output. The diagnostics flavor links the enabled
 EventPipe component and is placed under `sharedFramework/native-flavors/diagnostics`. The runtime
 pack ships that alternative asset set under `data/native-flavors/diagnostics`, outside the runtime
 asset group, so the SDK can select it without colliding with the production filenames.
-Selecting diagnostics does not require a native relink. Builds default to diagnostics, and
-publishes default to production, even when both targets run in the same MSBuild invocation.
-Set `EnableDiagnostics` explicitly to override either default. When publishing a prelink,
+Selecting diagnostics does not require a native relink. Set `WasmNativeFlavor` to `Development`
+(diagnostics) or `Production`, independently of `Configuration` and the application environment.
+An explicit `EnableDiagnostics` takes precedence. With neither property set, builds select
+`Development` and publishes select `Production`, even in the same MSBuild invocation. When publishing a prelink,
 the SDK stages it per project so multiple Blazor clients can share a runtime pack without
 sharing static web asset identities.
 `libs.pretest` copies the production layout into the testhost, and runtime-pack generation packages

@@ -166,8 +166,6 @@ public class ComputeWasmPublishAssets : Task
         List<ITaskItem> newAssets,
         List<ITaskItem> promotedAssets)
     {
-        var nativeStaticWebAssets = new List<ITaskItem>();
-
         // Keep track of the updated assets to determine what compressed assets we can reuse
         var updateMap = new Dictionary<string, ITaskItem>();
 
@@ -180,40 +178,17 @@ public class ComputeWasmPublishAssets : Task
             var asset = kvp.Value;
             var isDotNetJs = IsAnyDotNetJs(key);
             var isDotNetWasm = IsDotNetWasm(key);
-            var isNativeSymbolMap = EmitSymbolMap && Path.GetFileName(asset.GetMetadata("OriginalItemSpec")) == "dotnet.native.js.symbols";
+            var fileName = Path.GetFileName(asset.GetMetadata("OriginalItemSpec"));
+            var isNativeSymbolMap = EmitSymbolMap && fileName == "dotnet.native.js.symbols";
 
             if (!isDotNetJs && !isDotNetWasm && !isNativeSymbolMap)
             {
-                var fileName = Path.GetFileName(asset.GetMetadata("OriginalItemSpec"));
                 if (resolvedNativeAssetToPublish.TryGetValue(fileName, out var existing))
                 {
                     if (!resolvedPublishFilesToRemove.TryGetValue(existing.ItemSpec, out var removed))
                     {
-                        var symbolMap = fileName == "dotnet.native.js.symbols"
-                            ? WasmAotAssets.SingleOrDefault(a => a.GetMetadata("Filename") + a.GetMetadata("Extension") == fileName)
-                            : null;
-                        ITaskItem newAsset;
-                        if (symbolMap != null)
-                        {
-                            newAsset = new TaskItem(Path.GetFullPath(symbolMap.ItemSpec), asset.CloneCustomMetadata());
-                            newAsset.SetMetadata("OriginalItemSpec", symbolMap.ItemSpec);
-                            ApplyPublishProperties(newAsset);
-                            newAssets.Add(newAsset);
-                            Log.LogMessage(MessageImportance.Low, "Replacing symbol map '{0}' with publish map '{1}'.", asset.ItemSpec, newAsset.ItemSpec);
-                        }
-                        else
-                        {
-                            newAsset = CreatePromotedAsset(asset);
-                            if (newAsset.ItemSpec != asset.ItemSpec)
-                                mappedFingerprintedAssets[asset.ItemSpec] = newAsset.ItemSpec;
-
-                            promotedAssets.Add(newAsset);
-                            Log.LogMessage(MessageImportance.Low, "Promoting asset '{0}' to Publish asset.", asset.ItemSpec);
-                        }
-
-                        nativeStaticWebAssets.Add(newAsset);
+                        PublishNativeAsset(asset, fileName == "dotnet.native.js.symbols" ? FindNativeReplacement(fileName) : null);
                         filesToRemove.Add(existing);
-                        updateMap.Add(asset.ItemSpec, newAsset);
                     }
                     else
                     {
@@ -245,31 +220,9 @@ public class ComputeWasmPublishAssets : Task
                 else if (baseName.StartsWith("dotnet"))
                     baseName = "dotnet";
 
-                var aotAsset = WasmAotAssets.SingleOrDefault(a => $"{a.GetMetadata("FileName")}{a.GetMetadata("Extension")}" == $"{baseName}{extension}");
-                ITaskItem publishedAsset;
-                if (aotAsset is not null)
-                {
-                    publishedAsset = new TaskItem(Path.GetFullPath(aotAsset.ItemSpec), asset.CloneCustomMetadata());
-                    publishedAsset.SetMetadata("OriginalItemSpec", aotAsset.ItemSpec);
-
-                    ApplyPublishProperties(publishedAsset);
-
-                    updateMap.Add(asset.ItemSpec, publishedAsset);
-                    newAssets.Add(publishedAsset);
-                    Log.LogMessage(MessageImportance.Low, "Replacing asset '{0}' with AoT version '{1}'", asset.ItemSpec, publishedAsset.ItemSpec);
-                }
-                else
-                {
-                    publishedAsset = CreatePromotedAsset(asset);
-                    if (publishedAsset.ItemSpec != asset.ItemSpec)
-                        mappedFingerprintedAssets[asset.ItemSpec] = publishedAsset.ItemSpec;
-
-                    promotedAssets.Add(publishedAsset);
-                    Log.LogMessage(MessageImportance.Low, "Promoting asset '{0}' to Publish asset.", asset.ItemSpec);
-                }
-
-                nativeStaticWebAssets.Add(publishedAsset);
-                if (resolvedNativeAssetToPublish.TryGetValue($"{baseName}{extension}", out var resolved))
+                var publishName = baseName + extension;
+                PublishNativeAsset(asset, FindNativeReplacement(publishName), mayReuseCompressedOnPromotion: true);
+                if (resolvedNativeAssetToPublish.TryGetValue(publishName, out var resolved))
                 {
                     filesToRemove.Add(resolved);
                 }
@@ -278,33 +231,7 @@ public class ComputeWasmPublishAssets : Task
 
             if (isDotNetWasm)
             {
-                var aotDotNetWasm = WasmAotAssets.SingleOrDefault(a =>
-                {
-                    var name = $"{a.GetMetadata("FileName")}{a.GetMetadata("Extension")}";
-                    return name == "dotnet.native.wasm" || name == "dotnet.wasm";
-                });
-                ITaskItem newDotNetWasm = null;
-                if (aotDotNetWasm != null)
-                {
-                    newDotNetWasm = new TaskItem(Path.GetFullPath(aotDotNetWasm.ItemSpec), asset.CloneCustomMetadata());
-                    newDotNetWasm.SetMetadata("OriginalItemSpec", aotDotNetWasm.ItemSpec);
-                    ApplyPublishProperties(newDotNetWasm);
-
-                    updateMap.Add(asset.ItemSpec, newDotNetWasm);
-                    newAssets.Add(newDotNetWasm);
-                    Log.LogMessage(MessageImportance.Low, "Replacing asset '{0}' with AoT version '{1}'", asset.ItemSpec, newDotNetWasm.ItemSpec);
-                }
-                else
-                {
-                    newDotNetWasm = CreatePromotedAsset(asset);
-                    if (newDotNetWasm.ItemSpec != asset.ItemSpec)
-                        mappedFingerprintedAssets[asset.ItemSpec] = newDotNetWasm.ItemSpec;
-
-                    promotedAssets.Add(newDotNetWasm);
-                    Log.LogMessage(MessageImportance.Low, "Promoting asset '{0}' to Publish asset.", asset.ItemSpec);
-                }
-
-                nativeStaticWebAssets.Add(newDotNetWasm);
+                PublishNativeAsset(asset, FindNativeReplacement("dotnet.native.wasm", "dotnet.wasm"), mayReuseCompressedOnPromotion: true);
 
                 if (resolvedNativeAssetToPublish.TryGetValue("dotnet.native.wasm", out var resolved))
                 {
@@ -331,7 +258,38 @@ public class ComputeWasmPublishAssets : Task
             }
 
             promotedAssets.Add(compressed);
-            nativeStaticWebAssets.Add(compressed);
+        }
+
+        ITaskItem FindNativeReplacement(string name, string alternateName = null)
+            => WasmAotAssets.SingleOrDefault(a =>
+            {
+                var candidateName = a.GetMetadata("Filename") + a.GetMetadata("Extension");
+                return candidateName == name || candidateName == alternateName;
+            });
+
+        void PublishNativeAsset(ITaskItem asset, ITaskItem replacement, bool mayReuseCompressedOnPromotion = false)
+        {
+            if (replacement is not null)
+            {
+                var publishedAsset = new TaskItem(Path.GetFullPath(replacement.ItemSpec), asset.CloneCustomMetadata());
+                publishedAsset.SetMetadata("OriginalItemSpec", replacement.ItemSpec);
+                ApplyPublishProperties(publishedAsset);
+                newAssets.Add(publishedAsset);
+                updateMap.Add(asset.ItemSpec, publishedAsset);
+                Log.LogMessage(MessageImportance.Low, "Replacing asset '{0}' with publish asset '{1}'.", asset.ItemSpec, publishedAsset.ItemSpec);
+            }
+            else
+            {
+                var publishedAsset = CreatePromotedAsset(asset);
+                if (publishedAsset.ItemSpec != asset.ItemSpec)
+                    mappedFingerprintedAssets[asset.ItemSpec] = publishedAsset.ItemSpec;
+
+                if (!mayReuseCompressedOnPromotion)
+                    updateMap.Add(asset.ItemSpec, publishedAsset);
+
+                promotedAssets.Add(publishedAsset);
+                Log.LogMessage(MessageImportance.Low, "Promoting asset '{0}' to Publish asset.", asset.ItemSpec);
+            }
         }
 
         static bool IsAnyDotNetJs(string key)
