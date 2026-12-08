@@ -3478,22 +3478,29 @@ GenTree* Compiler::optVNBasedFoldConstExpr(BasicBlock* block, GenTree* parent, G
 }
 
 //------------------------------------------------------------------------------
-// lclHasSingleSsaStoreDef: Checks if a local in SSA has exactly one store definition
+// canSkipCseCostCheck: Can propagating a constant avoid a stack read or
+//    eliminate the local's only store?
 //
 // Arguments:
-//    varDsc - the local's descriptor
+//    varDsc - descriptor of the CSE local being read
 //
-// Returns:
-//    True if exactly one SSA definition has a defining store node
-//
-static bool lclHasSingleSsaStoreDef(LclVarDsc* varDsc)
+static bool canSkipCseCostCheck(LclVarDsc* varDsc)
 {
+    assert(varDsc->lvIsCSE);
+    if (varDsc->lvDoNotEnregister || varDsc->lvHasLdAddrOp)
+    {
+        return true;
+    }
+
     unsigned storeDefs = 0;
     for (unsigned i = 0; i < varDsc->lvPerSsaData.GetCount(); i++)
     {
         if (varDsc->lvPerSsaData.GetSsaDefByIndex(i)->GetDefNode() != nullptr)
         {
-            storeDefs++;
+            if (++storeDefs == 2)
+            {
+                return false;
+            }
         }
     }
     return storeDefs == 1;
@@ -3556,7 +3563,7 @@ bool Compiler::optIsProfitableToSubstitute(GenTree* dest, BasicBlock* destBlock,
     // A reused local with multiple stores may stay in a register after this use is folded.
     // Keep the register read if substituting the constant would materialize it again at greater cost.
     LclVarDsc* const lclDsc = lvaGetDesc(lcl);
-    if (lclDsc->lvIsCSE && !lclDsc->lvDoNotEnregister && !lclDsc->lvHasLdAddrOp && !lclHasSingleSsaStoreDef(lclDsc))
+    if (lclDsc->lvIsCSE && !canSkipCseCostCheck(lclDsc))
     {
         gtPrepareCost(value);
         if (value->IsIconHandle() || (value->GetCostEx() > 1) || (value->GetCostSz() > 4))
@@ -3670,16 +3677,11 @@ GenTree* Compiler::optConstantAssertionProp(const AssertionDsc&  curAssertion,
 
     if (lclNumIsCSE(lclNum))
     {
-        // Propagation can eliminate a single-store local or save a load from a stack local.
-        // For other reused locals, compare the cost of the immediate with a register read.
-        LclVarDsc* const varDsc     = lvaGetDesc(lclNum);
-        bool             cheapConst = false;
-        if ((curAssertion.GetOp2().GetKind() == O2K_CONST_INT) && !curAssertion.GetOp2().HasIconFlag())
-        {
-            cheapConst = isCheapIntegralConstant((ssize_t)curAssertion.GetOp2().GetIntConstant());
-        }
-        const bool reuseAllows = varDsc->lvIsCSEReuse && (cheapConst || varDsc->lvDoNotEnregister ||
-                                                          varDsc->lvHasLdAddrOp || lclHasSingleSsaStoreDef(varDsc));
+        LclVarDsc* const varDsc = lvaGetDesc(lclNum);
+        const bool cheapConst = (curAssertion.GetOp2().GetKind() == O2K_CONST_INT) &&
+                                !curAssertion.GetOp2().HasIconFlag() &&
+                                isCheapIntegralConstant((ssize_t)curAssertion.GetOp2().GetIntConstant());
+        const bool reuseAllows = varDsc->lvIsCSEReuse && (cheapConst || canSkipCseCostCheck(varDsc));
 
         // Ignore the CSE flag in Global Assertion Prop for checked bound as those usually
         // unlock more opportunities for BCE.
