@@ -4,6 +4,7 @@
 // codeman.cpp - a managment class for handling multiple code managers
 
 #include "common.h"
+#include <minipal/instructioncache.h>
 #include "jitinterface.h"
 #include "corjit.h"
 #include "jithost.h"
@@ -27,9 +28,9 @@
 #include "strsafe.h"
 
 #include "configuration.h"
-#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASM)
+#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASMARCH)
 #include "../debug/ee/executioncontrol.h"
-#endif // !DACCESS_COMPILE && !TARGET_WASM
+#endif // !DACCESS_COMPILE && !TARGET_WASMARCH
 
 #include <minipal/cpufeatures.h>
 #include <minipal/cpuid.h>
@@ -60,11 +61,11 @@ SVAL_IMPL(RangeSectionMapData, ExecutionManager, g_codeRangeMap);
 VOLATILE_SVAL_IMPL_INIT(LONG, ExecutionManager, m_dwReaderCount, 0);
 VOLATILE_SVAL_IMPL_INIT(LONG, ExecutionManager, m_dwWriterLock, 0);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 VirtualIPRangeSection* ExecutionManager::s_pVirtualIPRangeList = nullptr;
 FunctionTableIndexRangeSection* ExecutionManager::s_pFunctionTableIndexRangeList = nullptr;
 static TADDR s_nextVirtualIP = ExecutionManager::WasmInitialVirtualIP;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifndef DACCESS_COMPILE
 
@@ -1300,7 +1301,7 @@ PTR_VOID GetUnwindDataBlob(TADDR moduleBase, PTR_RUNTIME_FUNCTION pRuntimeFuncti
     *pSize = size;
     return xdata;
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     PTR_BYTE pUnwindInfo(dac_cast<PTR_BYTE>(moduleBase + pRuntimeFunction->UnwindData));
     PTR_BYTE pUnwindData = pUnwindInfo;
     DecodeULEB128AsU32(&pUnwindData); // Skip the count of bytes to unwind
@@ -1457,15 +1458,6 @@ extern "C" DWORD64 __stdcall GetDataCacheZeroIDReg();
 extern "C" uint64_t GetSveLengthFromOS();
 #endif
 
-#ifdef TARGET_WASM
-static bool s_wasmRelaxedSimdSupported;
-
-extern "C" void coreclr_wasm_set_relaxed_simd_supported()
-{
-    s_wasmRelaxedSimdSupported = true;
-}
-#endif
-
 void EEJitManager::SetCpuInfo()
 {
     LIMITED_METHOD_CONTRACT;
@@ -1507,13 +1499,9 @@ void EEJitManager::SetCpuInfo()
     }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     CPUCompileFlags.Set(InstructionSet_WasmBase);
     CPUCompileFlags.Set(InstructionSet_PackedSimd);
-    if (s_wasmRelaxedSimdSupported)
-    {
-        CPUCompileFlags.Set(InstructionSet_RelaxedSimd);
-    }
 #endif
 
 #if defined(TARGET_X86) || defined(TARGET_AMD64)
@@ -3625,44 +3613,43 @@ TypeHandle InterpreterJitManager::ResolveEHClause(EE_ILEXCEPTION_CLAUSE* pEHClau
     {
         _ASSERTE(!HasCachedTypeHandle(pEHClause));
 
-        GenericParamContextType paramContextType = pCf->GetCodeManager()->GetParamContextType(pCf->GetRegisterSet(), pCf->GetCodeInfo());
-        _ASSERTE(SafeToReportGenericParamContext(pCf));
-        if (SafeToReportGenericParamContext(pCf))
+        PTR_VOID genericsToken = NULL;
+        GenericParamContextType paramContextType = pCf->GetCodeManager()->GetParamContextType(
+            pCf->GetRegisterSet(),
+            pCf->GetCodeInfo(),
+            &genericsToken);
+        MethodDesc *pMD = pCf->GetFunction();
+        TypeHandle declaringType = (TypeHandle)pMD->GetMethodTable();
+
+        // Shared generic code needs the frame's exact generic context to resolve the exception type.
+        if (paramContextType == GENERIC_PARAM_CONTEXT_METHODDESC)
         {
-            MethodDesc *pMD = pCf->GetFunction();
-            TypeHandle declaringType = (TypeHandle)pMD->GetMethodTable();
-
-            // Handle the case where the method is a static shared generic method and we need to keep the type
-            // of the generic parameters alive
-            if (paramContextType == GENERIC_PARAM_CONTEXT_METHODDESC)
-            {
-                pMD = dac_cast<PTR_MethodDesc>(pCf->GetParamTypeArg());
-                declaringType = (TypeHandle)pMD->GetMethodTable();
-            }
-            else if (paramContextType == GENERIC_PARAM_CONTEXT_METHODTABLE)
-            {
-                declaringType = (TypeHandle)dac_cast<PTR_MethodTable>(pCf->GetParamTypeArg());
-            }
-            else
-            {
-                _ASSERTE(paramContextType == GENERIC_PARAM_CONTEXT_THIS);
-                GCX_COOP();
-                declaringType = (TypeHandle)dac_cast<PTR_MethodTable>(pCf->GetExactGenericArgsToken());
-                if (declaringType.IsNull())
-                {
-                    COMPlusThrow(kNullReferenceException, W("NullReference_This"));
-                }
-            }
-
-            _ASSERTE(!declaringType.IsNull());
-
-            SigTypeContext typeContext(pMD, declaringType);
-
-            Module* pModule = pMD->GetModule();
-
-            thResolved = ClassLoader::LoadTypeDefOrRefOrSpecThrowing(pModule, pEHClause->ClassToken, &typeContext,
-                                                       ClassLoader::ReturnNullIfNotFound);
+            pMD = dac_cast<PTR_MethodDesc>(genericsToken);
+            declaringType = (TypeHandle)pMD->GetMethodTable();
         }
+        else if (paramContextType == GENERIC_PARAM_CONTEXT_METHODTABLE)
+        {
+            declaringType = (TypeHandle)dac_cast<PTR_MethodTable>(genericsToken);
+        }
+        else
+        {
+            _ASSERTE(paramContextType == GENERIC_PARAM_CONTEXT_THIS);
+            GCX_COOP();
+            declaringType = (TypeHandle)dac_cast<PTR_MethodTable>(pCf->GetExactGenericArgsToken());
+            if (declaringType.IsNull())
+            {
+                COMPlusThrow(kNullReferenceException, W("NullReference_This"));
+            }
+        }
+
+        _ASSERTE(!declaringType.IsNull());
+
+        SigTypeContext typeContext(pMD, declaringType);
+
+        Module* pModule = pMD->GetModule();
+
+        thResolved = ClassLoader::LoadTypeDefOrRefOrSpecThrowing(pModule, pEHClause->ClassToken, &typeContext,
+                                                   ClassLoader::ReturnNullIfNotFound);
     }
 
     return thResolved;
@@ -4688,6 +4675,7 @@ BOOL EECodeGenManager::JitCodeToMethodInfoWorker(
     if (pCodeInfo)
     {
         pCodeInfo->m_methodToken = METHODTOKEN(pRangeSection, dac_cast<TADDR>(pCHdr));
+        pCodeInfo->m_gcInfoToken = { NULL, 0 };
 
         // This can be counted on for Jitted code. For NGEN code in the case
         // where we have hot/cold splitting this isn't valid and we need to
@@ -4830,13 +4818,13 @@ void InterpreterJitManager::JitTokenToMethodRegionInfo(const METHODTOKEN& Method
     methodRegionInfo->coldSize         = 0;
 }
 
-#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASM)
+#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASMARCH)
 IExecutionControl* InterpreterJitManager::GetExecutionControl()
 {
     LIMITED_METHOD_CONTRACT;
     return InterpreterExecutionControl::GetInstance();
 }
-#endif // !DACCESS_COMPILE && !TARGET_WASM
+#endif // !DACCESS_COMPILE && !TARGET_WASMARCH
 
 #endif // FEATURE_INTERPRETER
 
@@ -5385,7 +5373,7 @@ ExecutionManager::FindCodeRange(PCODE currentPC, ScanFlag scanFlag)
     if (currentPC == (PCODE)NULL)
         return NULL;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     if (IsVirtualIP(currentPC))
     {
         VirtualIPRangeSection* pVIPRange = FindVirtualIPRangeSection(currentPC);
@@ -5393,7 +5381,7 @@ ExecutionManager::FindCodeRange(PCODE currentPC, ScanFlag scanFlag)
             return &pVIPRange->rangeSection;
         return NULL;
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     if (scanFlag == ScanReaderLock)
         return FindCodeRangeWithLock(currentPC);
@@ -5560,13 +5548,13 @@ BOOL ExecutionManager::IsManagedCodeWorker(PCODE currentPC, RangeSectionLockStat
     // the range section from underneath us.
 
     RangeSection* pRS;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     if (IsVirtualIP(currentPC))
     {
         pRS = FindCodeRange(currentPC, ScanNoReaderLock);
     }
     else
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
     {
         pRS = GetRangeSection(currentPC, pLockState);
     }
@@ -5847,7 +5835,7 @@ void ExecutionManager::AddCodeRange(TADDR          pStartRange,
         ThrowOutOfMemory();
 }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 TADDR ExecutionManager::AddVirtualIPRange(UINT32 numVirtualIPs,
                                           IJitManager* pJit,
                                           PTR_Module pModule)
@@ -5964,9 +5952,26 @@ FunctionTableIndexRangeSection* ExecutionManager::FindFunctionTableIndexRangeSec
     return nullptr;
 }
 
-TADDR ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(DWORD functionIndex)
+static TADDR GetWasmVirtualIPFromRuntimeFunction(ReadyToRunInfo* pR2RInfo, PTR_RUNTIME_FUNCTION pRuntimeFunction, bool* pHasSingleVirtualIP)
 {
     LIMITED_METHOD_CONTRACT;
+
+    if (pHasSingleVirtualIP != nullptr)
+    {
+        TADDR imageBase = dac_cast<TADDR>(pR2RInfo->GetImage()->GetBase());
+        // Two logical IP units cover the prolog and the sole observable IP (1).
+        *pHasSingleVirtualIP = RUNTIME_FUNCTION__EndAddress(pRuntimeFunction, imageBase) -
+                              RUNTIME_FUNCTION__BeginAddress(pRuntimeFunction) == 4;
+    }
+    return pR2RInfo->GetMinVirtualIP() + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunction);
+}
+
+TADDR ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(DWORD functionIndex, bool* pHasSingleVirtualIP)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    if (pHasSingleVirtualIP != nullptr)
+        *pHasSingleVirtualIP = false;
 
     FunctionTableIndexRangeSection* pSection = FindFunctionTableIndexRangeSection(functionIndex);
     if (pSection == nullptr)
@@ -5996,11 +6001,11 @@ TADDR ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(DWORD functionInd
             localIndex--;
             continue;
         }
-        return pR2RInfo->GetMinVirtualIP() + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunction);
+        return GetWasmVirtualIPFromRuntimeFunction(pR2RInfo, pRuntimeFunction, pHasSingleVirtualIP);
     } while (true);
 }
 
-TADDR ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(DWORD functionIndex)
+TADDR ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(DWORD functionIndex, bool* pHasSingleVirtualIP)
 {
     LIMITED_METHOD_CONTRACT;
 
@@ -6011,7 +6016,7 @@ TADDR ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(DWORD fu
     _ASSERTE(functionIndex < pR2RInfo->GetRuntimeFunctionCount());
     PTR_RUNTIME_FUNCTION pRuntimeFunction = pR2RInfo->GetRuntimeFunctions() + functionIndex;
     _ASSERTE(!RUNTIME_FUNCTION__IsFunclet(pRuntimeFunction));
-    return WasmInitialVirtualIP + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunction);
+    return GetWasmVirtualIPFromRuntimeFunction(pR2RInfo, pRuntimeFunction, pHasSingleVirtualIP);
 }
 
 TADDR ExecutionManager::GetWasmFunctionTableIndexFromVirtualIP(TADDR virtualIP)
@@ -6076,7 +6081,7 @@ TADDR ExecutionManager::GetWasmFunctionTableIndexFromVirtualIP(TADDR virtualIP)
 
     return pR2RInfo->GetMinFunctionTableIndex() + low;
 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 // Deletes a single range starting at pStartRange
 void ExecutionManager::DeleteRange(TADDR pStartRange)
@@ -6176,7 +6181,7 @@ void ExecutionManager::Unload(LoaderAllocator *pLoaderAllocator)
     } CONTRACTL_END;
 
     // a size of 0 is a signal to Nirvana to flush the entire cache
-    FlushInstructionCache(GetCurrentProcess(),0,0);
+    minipal_flush_instruction_cache(0,0);
 
     JumpStubCache * pJumpStubCache = (JumpStubCache *) pLoaderAllocator->m_pJumpStubCache;
     if (pJumpStubCache != NULL)
@@ -6934,7 +6939,7 @@ PTR_EXCEPTION_CLAUSE_TOKEN ReadyToRunJitManager::GetNextEHClause(EH_CLAUSE_ENUME
     pEHClauseOut->Flags = pClause->Flags;
     pEHClauseOut->FilterOffset = pClause->FilterOffset;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Wasm Virtual IPs are encoded with half their virtual IP value
     pEHClauseOut->TryStartPC *= 2;
     pEHClauseOut->TryEndPC *= 2;
@@ -6949,7 +6954,7 @@ PTR_EXCEPTION_CLAUSE_TOKEN ReadyToRunJitManager::GetNextEHClause(EH_CLAUSE_ENUME
 
 StubCodeBlockKind ReadyToRunJitManager::GetStubCodeBlockKind(RangeSection * pRangeSection, PCODE currentPC)
 {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     return STUB_CODE_BLOCK_UNKNOWN;
 #else
     CONTRACTL
@@ -6974,7 +6979,7 @@ StubCodeBlockKind ReadyToRunJitManager::GetStubCodeBlockKind(RangeSection * pRan
     }
 
     return STUB_CODE_BLOCK_UNKNOWN;
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 #ifndef DACCESS_COMPILE
@@ -7242,7 +7247,8 @@ BOOL ReadyToRunJitManager::JitCodeToMethodInfo(RangeSection * pRangeSection,
 
 #ifdef FEATURE_COLD_R2R_CODE
     const int lookupIndex = HotColdMappingLookupTable::LookupMappingForMethod(pInfo, (ULONG)MethodIndex);
-    if ((lookupIndex != -1) && ((lookupIndex & 1) == 1))
+    const bool isColdCode = (lookupIndex != -1) && ((lookupIndex & 1) == 1);
+    if (isColdCode)
     {
         // If the MethodIndex happens to be the cold code block, turn it into the associated hot code block
         MethodIndex = pInfo->m_pHotColdMap[lookupIndex];
@@ -7251,7 +7257,12 @@ BOOL ReadyToRunJitManager::JitCodeToMethodInfo(RangeSection * pRangeSection,
 
     MethodDesc *pMethodDesc;
     while ((pMethodDesc = pInfo->GetMethodDescForEntryPoint(ImageBase + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunctions + MethodIndex))) == NULL)
-        MethodIndex--;
+    {
+        // No preceding entry has been registered yet (for example, GC stress is inspecting
+        // a call to a method whose entry point has not been published).
+        if (--MethodIndex < 0)
+            return FALSE;
+    }
 
     PTR_RUNTIME_FUNCTION FunctionEntry = pRuntimeFunctions + MethodIndex;
 
@@ -7265,20 +7276,33 @@ BOOL ReadyToRunJitManager::JitCodeToMethodInfo(RangeSection * pRangeSection,
     {
         // We are using RUNTIME_FUNCTION as METHODTOKEN
         pCodeInfo->m_methodToken = METHODTOKEN(pRangeSection, dac_cast<TADDR>(FunctionEntry));
+        pCodeInfo->m_gcInfoToken = { NULL, 0 };
 
         AMD64_ONLY(_ASSERTE((RawFunctionEntry->UnwindData & RUNTIME_FUNCTION_INDIRECT) == 0));
         pCodeInfo->m_pFunctionEntry = RawFunctionEntry;
-        MethodRegionInfo methodRegionInfo;
-        JitTokenToMethodRegionInfo(pCodeInfo->m_methodToken, &methodRegionInfo);
-        if ((methodRegionInfo.coldSize > 0) && (currentInstr >= methodRegionInfo.coldStartAddress))
+#ifdef FEATURE_COLD_R2R_CODE
+        if (isColdCode)
         {
+            MethodRegionInfo methodRegionInfo;
+            JitTokenToMethodRegionInfo(pCodeInfo->m_methodToken, &methodRegionInfo);
+            _ASSERTE((methodRegionInfo.coldSize > 0) && (currentInstr >= methodRegionInfo.coldStartAddress));
             pCodeInfo->m_relOffset = (DWORD)
                 (methodRegionInfo.hotSize + (currentInstr - methodRegionInfo.coldStartAddress));
         }
         else
+#endif // FEATURE_COLD_R2R_CODE
         {
-            pCodeInfo->m_relOffset = (DWORD)(currentInstr - methodRegionInfo.hotStartAddress);
+            pCodeInfo->m_relOffset = (DWORD)(currentInstr - JitTokenToStartAddress(pCodeInfo->m_methodToken));
         }
+
+#ifdef _DEBUG
+        MethodRegionInfo debugMethodRegionInfo;
+        JitTokenToMethodRegionInfo(pCodeInfo->m_methodToken, &debugMethodRegionInfo);
+        DWORD expectedRelOffset = ((debugMethodRegionInfo.coldSize > 0) && (currentInstr >= debugMethodRegionInfo.coldStartAddress))
+            ? (DWORD)(debugMethodRegionInfo.hotSize + (currentInstr - debugMethodRegionInfo.coldStartAddress))
+            : (DWORD)(currentInstr - debugMethodRegionInfo.hotStartAddress);
+        _ASSERTE(pCodeInfo->m_relOffset == expectedRelOffset);
+#endif // _DEBUG
     }
 
     return TRUE;
@@ -7408,7 +7432,7 @@ BOOL ReadyToRunJitManager::IsFilterFunclet(EECodeInfo * pCodeInfo)
     if (!pCodeInfo->IsFunclet())
         return FALSE;
 
-#if defined(TARGET_X86) || defined(TARGET_WASM)
+#if defined(TARGET_X86) || defined(TARGET_WASMARCH)
     // x86 and wasm don't use personality routines in unwind data, so we have to fallback to
     // the slow implementation
     return IJitManager::IsFilterFunclet(pCodeInfo);
