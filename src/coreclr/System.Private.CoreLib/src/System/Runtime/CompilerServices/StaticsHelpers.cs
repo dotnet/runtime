@@ -227,7 +227,7 @@ namespace System.Runtime.CompilerServices
                     IntPtr objHandle = *pCollectibleTlsArrayData;
                     if (objHandle != IntPtr.Zero)
                     {
-                        object? threadStaticObject = GCHandle.InternalGet(objHandle);
+                        object? threadStaticObject = GCHandle.GetTarget(objHandle);
                         if (threadStaticObject != null)
                         {
                             return ref GetObjectAsRefByte(threadStaticObject);
