@@ -1099,6 +1099,54 @@ namespace Internal.JitInterface
             return corInfoType;
         }
 
+        private enum DeferredCallLookupKind
+        {
+            InstantiationArgument = 1,
+        }
+
+        private static void DeferCallLookup(ref CORINFO_LOOKUP lookup, DeferredCallLookupKind kind, void* data)
+        {
+            lookup = default;
+            lookup.lookupKind.needsRuntimeLookup = true;
+            lookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_DEFERRED;
+            lookup.deferredLookup.kind = (int)kind;
+            lookup.deferredLookup.data = data;
+        }
+
+        private void prepareCallLookup(ref CORINFO_RESOLVED_TOKEN resolvedToken,
+            CORINFO_RESOLVED_TOKEN* constrainedToken, CORINFO_METHOD_STRUCT_* caller, ref CORINFO_LOOKUP lookup)
+        {
+            Debug.Assert(lookup.lookupKind.needsRuntimeLookup && lookup.lookupKind.runtimeLookupKind == CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_DEFERRED);
+            switch ((DeferredCallLookupKind)lookup.deferredLookup.kind)
+            {
+                case DeferredCallLookupKind.InstantiationArgument:
+                    PrepareInstantiationArgumentLookup(ref resolvedToken, constrainedToken, caller, ref lookup);
+                    return;
+
+                default:
+                    throw new InvalidOperationException($"Unexpected deferred call lookup kind {lookup.deferredLookup.kind}.");
+            }
+        }
+
+        private void PrepareInstantiationArgumentLookup(ref CORINFO_RESOLVED_TOKEN resolvedToken,
+            CORINFO_RESOLVED_TOKEN* constrainedToken, CORINFO_METHOD_STRUCT_* caller, ref CORINFO_LOOKUP lookup)
+        {
+            Debug.Assert((DeferredCallLookupKind)lookup.deferredLookup.kind == DeferredCallLookupKind.InstantiationArgument);
+            CORINFO_CONTEXT_STRUCT* context = (CORINFO_CONTEXT_STRUCT*)lookup.deferredLookup.data;
+            bool embedParent = ((nuint)context & (nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_MASK) == (nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_CLASS;
+            CORINFO_GENERICHANDLE_RESULT result = default;
+            if (embedParent && constrainedToken != null &&
+                (CORINFO_CLASS_STRUCT_*)((nuint)context & ~(nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_MASK) == constrainedToken->hClass)
+            {
+                embedGenericHandle(ref *constrainedToken, false, caller, ref result);
+            }
+            else
+            {
+                embedGenericHandle(ref resolvedToken, embedParent, caller, ref result);
+            }
+            lookup = result.lookup;
+        }
+
         private CORINFO_CONTEXT_STRUCT* contextFromMethod(MethodDesc method)
         {
             return (CORINFO_CONTEXT_STRUCT*)(((nuint)ObjectToHandle(method)) | (nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_METHOD);

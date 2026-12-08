@@ -1450,8 +1450,7 @@ void MethodContext::recGetCallInfo(CORINFO_RESOLVED_TOKEN* pResolvedToken,
 
         value.stubLookup = SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(&pResult->stubLookup);
 
-        value.instParamLookup.accessType = (DWORD)pResult->instParamLookup.accessType;
-        value.instParamLookup.handle     = CastHandle(pResult->instParamLookup.handle);
+        value.instParamLookup = SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(&pResult->instParamLookup);
     }
 
     value.exceptionCode = (DWORD)exceptionCode;
@@ -1473,7 +1472,7 @@ void MethodContext::dmpGetCallInfo(const Agnostic_GetCallInfo& key, const Agnost
         " ch-%016" PRIX64 ""
         " ecnrl-%u (%s)"
         " stubLookup{%s}"
-        " ipl{at-%08X (%s) hnd-%016" PRIX64 "}"
+        " ipl{%s}"
         " excp-%08X",
         // input
         SpmiDumpHelper::DumpAgnostic_CORINFO_RESOLVED_TOKEN(key.ResolvedToken).c_str(),
@@ -1499,9 +1498,7 @@ void MethodContext::dmpGetCallInfo(const Agnostic_GetCallInfo& key, const Agnost
         value.exactContextNeedsRuntimeLookup,
         (bool)value.exactContextNeedsRuntimeLookup ? "true" : "false",
         SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(value.stubLookup).c_str(),
-        value.instParamLookup.accessType,
-        toString((InfoAccessType)value.instParamLookup.accessType),
-        value.instParamLookup.handle,
+        SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(value.instParamLookup).c_str(),
         value.exceptionCode);
 }
 void MethodContext::repGetCallInfo(CORINFO_RESOLVED_TOKEN* pResolvedToken,
@@ -1572,8 +1569,7 @@ void MethodContext::repGetCallInfo(CORINFO_RESOLVED_TOKEN* pResolvedToken,
             cr->CallTargetTypes->Add(CastPointer(pResult->stubLookup.constLookup.addr),
                 (DWORD)CORINFO_VIRTUALCALL_STUB);
         }
-        pResult->instParamLookup.accessType = (InfoAccessType)value.instParamLookup.accessType;
-        pResult->instParamLookup.handle = (CORINFO_GENERIC_HANDLE)value.instParamLookup.handle;
+        pResult->instParamLookup = SpmiRecordsHelper::RestoreCORINFO_LOOKUP(value.instParamLookup);
     }
 
     *exceptionCode = (DWORD)value.exceptionCode;
@@ -3191,6 +3187,49 @@ void MethodContext::repEmbedGenericHandle(CORINFO_RESOLVED_TOKEN*       pResolve
     pResult->lookup            = SpmiRecordsHelper::RestoreCORINFO_LOOKUP(value.lookup);
     pResult->compileTimeHandle = (CORINFO_GENERIC_HANDLE)value.compileTimeHandle;
     pResult->handleType        = (CorInfoGenericHandleType)value.handleType;
+}
+
+void MethodContext::recPrepareCallLookup(CORINFO_RESOLVED_TOKEN* token, CORINFO_RESOLVED_TOKEN* constrainedToken,
+                                   CORINFO_METHOD_HANDLE caller, const CORINFO_DEFERRED_LOOKUP& request, CORINFO_LOOKUP* lookup)
+{
+    if (PrepareCallLookup == nullptr)
+        PrepareCallLookup = new LightWeightMap<Agnostic_PrepareCallLookup, Agnostic_CORINFO_LOOKUP>();
+
+    Agnostic_PrepareCallLookup key;
+    ZeroMemory(&key, sizeof(key));
+    key.ResolvedToken = SpmiRecordsHelper::StoreAgnostic_CORINFO_RESOLVED_TOKEN(token, PrepareCallLookup);
+    if (constrainedToken != nullptr)
+        key.ConstrainedResolvedToken = SpmiRecordsHelper::StoreAgnostic_CORINFO_RESOLVED_TOKEN(constrainedToken, PrepareCallLookup);
+    key.callerHandle = CastHandle(caller);
+    key.request.kind = (DWORD)request.kind;
+    key.request.data = CastPointer(request.data);
+    Agnostic_CORINFO_LOOKUP value = SpmiRecordsHelper::StoreAgnostic_CORINFO_LOOKUP(lookup);
+    PrepareCallLookup->Add(key, value);
+}
+
+void MethodContext::repPrepareCallLookup(CORINFO_RESOLVED_TOKEN* token, CORINFO_RESOLVED_TOKEN* constrainedToken,
+                                   CORINFO_METHOD_HANDLE caller, CORINFO_LOOKUP* lookup)
+{
+    AssertMapExistsNoMessage(PrepareCallLookup);
+    Agnostic_PrepareCallLookup key;
+    ZeroMemory(&key, sizeof(key));
+    key.ResolvedToken = SpmiRecordsHelper::RestoreAgnostic_CORINFO_RESOLVED_TOKEN(token, PrepareCallLookup);
+    if (constrainedToken != nullptr)
+        key.ConstrainedResolvedToken = SpmiRecordsHelper::RestoreAgnostic_CORINFO_RESOLVED_TOKEN(constrainedToken, PrepareCallLookup);
+    key.callerHandle = CastHandle(caller);
+    key.request.kind = (DWORD)lookup->deferredLookup.kind;
+    key.request.data = CastPointer(lookup->deferredLookup.data);
+    Agnostic_CORINFO_LOOKUP value = LookupByKeyOrMissNoMessage(PrepareCallLookup, key);
+    *lookup = SpmiRecordsHelper::RestoreCORINFO_LOOKUP(value);
+}
+
+void MethodContext::dmpPrepareCallLookup(const Agnostic_PrepareCallLookup& key, const Agnostic_CORINFO_LOOKUP& value)
+{
+    printf("PrepareCallLookup rt{%s} constraint{%s} caller-%016" PRIX64 ", kind-%u data-%016" PRIX64 " lookup{%s}",
+        SpmiDumpHelper::DumpAgnostic_CORINFO_RESOLVED_TOKEN(key.ResolvedToken).c_str(),
+        SpmiDumpHelper::DumpAgnostic_CORINFO_RESOLVED_TOKEN(key.ConstrainedResolvedToken).c_str(),
+        key.callerHandle, key.request.kind, key.request.data,
+        SpmiDumpHelper::DumpAgnostic_CORINFO_LOOKUP(value).c_str());
 }
 
 void MethodContext::recGetEHinfo(CORINFO_METHOD_HANDLE ftn, unsigned EHnumber, CORINFO_EH_CLAUSE* clause)
