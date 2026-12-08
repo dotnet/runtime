@@ -91,6 +91,15 @@ namespace Microsoft.DotNet.ILAssembler.Tests
         }
 
         [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void NoPrefix_EmitsOpcodeAndOperand(bool optimize)
+        {
+            Assert.Equal(new byte[] { 0xFE, 0x19, 0x01, 0x2A },
+                DocumentCompilerTestHelpers.CompileMethodIL("no. 1\nret", new Options { Optimize = optimize }));
+        }
+
+        [Theory]
         [MemberData(nameof(IntegerConstants))]
         public void IntegerConstantEncodings(int value, byte[] optimized)
         {
@@ -1631,6 +1640,23 @@ namespace Microsoft.DotNet.ILAssembler.Tests
                 $"Expected explicit-this={expectedExplicitThis}, header=0x{decoded.Header.RawValue:X2}");
             Assert.Equal("void", decoded.ReturnType);
             Assert.Empty(decoded.ParameterTypes);
+        }
+
+        [Theory]
+        [InlineData("", "")]
+        [InlineData("A", "A")]
+        [InlineData("AB", "\u4241")]
+        [InlineData("ABC", "\u4241C")]
+        [InlineData("\u00E9", "\uA9C3")]
+        [InlineData("\U0001F600", "\u9FF0\u8098")]
+        public void LdstrInstruction_AnsiForm_ReinterpretsUtf8AsLittleEndianUtf16(string value, string expected)
+        {
+            string source = DocumentCompilerTestHelpers.MethodSource($"ldstr ansi(\"{value}\")\npop\nret");
+
+            using var pe = DocumentCompilerTestHelpers.CompileAndGetReader(source, new Options());
+            var reader = pe.GetMetadataReader();
+
+            Assert.Equal(expected, ReadLdstrValue(pe, reader, "M"));
         }
 
         [Fact]

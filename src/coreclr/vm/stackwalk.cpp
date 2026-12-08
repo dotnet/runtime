@@ -491,13 +491,13 @@ PCODE Thread::VirtualUnwindCallFrame(T_CONTEXT* pContext,
 
         codeInfo.Init(uControlPc);
         pFunctionEntry = codeInfo.GetFunctionEntry();
-        uImageBase = (UINT_PTR)codeInfo.GetModuleBase();
+        uImageBase = (UINT_PTR)codeInfo.GetUnwindInfoBase();
 #endif // !TARGET_UNIX
     }
     else
     {
         pFunctionEntry      = pCodeInfo->GetFunctionEntry();
-        uImageBase          = (UINT_PTR)pCodeInfo->GetModuleBase();
+        uImageBase          = (UINT_PTR)pCodeInfo->GetUnwindInfoBase();
 
         // RUNTIME_FUNCTION of cold code just points to the RUNTIME_FUNCTION of hot code. The unwinder
         // expects this indirection to be resolved, so we use RUNTIME_FUNCTION of the hot code even
@@ -997,7 +997,7 @@ void StackFrameIterator::CommonCtor(Thread * pThread, PTR_Frame pFrame, ULONG32 
 #endif // _DEBUG
 
     m_flags        = flags;
-    m_codeManFlags = (ICodeManagerFlags)0;
+    m_crawl.codeManFlags = 0;
 
     m_pCachedGSCookie = NULL;
 
@@ -1084,8 +1084,12 @@ BOOL StackFrameIterator::Init(Thread *    pThread,
 
     m_crawl.pRD = pRegDisp;
 
-    m_codeManFlags = (ICodeManagerFlags)
-        (((flags & (QUICKUNWIND | LIGHTUNWIND)) ? 0 : UpdateAllRegs) | ((flags & LIGHTUNWIND) ? LightUnwind : 0));
+    _ASSERTE(!(flags & GC_ROOT_SCAN) || !(flags & (UNWIND_FLOATS | PROFILER_DO_STACK_SNAPSHOT | NOTIFY_ON_U2M_TRANSITIONS | NOTIFY_ON_NO_FRAME_TRANSITIONS | NOTIFY_ON_INITIAL_NATIVE_CONTEXT)));
+
+    m_crawl.codeManFlags = static_cast<uint16_t>(
+        (((flags & (QUICKUNWIND | LIGHTUNWIND)) ? 0 : UpdateAllRegs) |
+         ((flags & LIGHTUNWIND) ? LightUnwind : 0) |
+         ((flags & GC_ROOT_SCAN) ? GcRootScan : 0)));
     m_scanFlag = ExecutionManager::GetScanFlags();
 
     m_pNextExInfo = (PTR_ExInfo)pThread->GetExceptionState()->GetCurrentExceptionTracker();
@@ -1189,8 +1193,12 @@ BOOL StackFrameIterator::ResetRegDisp(PREGDISPLAY pRegDisp,
 
     m_crawl.pRD = pRegDisp;
 
-    m_codeManFlags = (ICodeManagerFlags)
-        (((m_flags & (QUICKUNWIND | LIGHTUNWIND)) ? 0 : UpdateAllRegs) | ((m_flags & LIGHTUNWIND) ? LightUnwind : 0));
+    _ASSERTE(!(m_flags & GC_ROOT_SCAN) || !(m_flags & (UNWIND_FLOATS | PROFILER_DO_STACK_SNAPSHOT | NOTIFY_ON_U2M_TRANSITIONS | NOTIFY_ON_NO_FRAME_TRANSITIONS | NOTIFY_ON_INITIAL_NATIVE_CONTEXT)));
+
+    m_crawl.codeManFlags = static_cast<uint16_t>(
+        (((m_flags & (QUICKUNWIND | LIGHTUNWIND)) ? 0 : UpdateAllRegs) |
+         ((m_flags & LIGHTUNWIND) ? LightUnwind : 0) |
+         ((m_flags & GC_ROOT_SCAN) ? GcRootScan : 0)));
 
     // make sure the REGDISPLAY is synchronized with the CONTEXT
     UpdateRegDisp();
@@ -1221,8 +1229,7 @@ BOOL StackFrameIterator::ResetRegDisp(PREGDISPLAY pRegDisp,
         {
             // On 64-bit and ARM, we stop at the explicit frames contained in a managed stack frame
             // before the managed stack frame itself.
-            m_crawl.GetCodeManager()->EnsureCallerContextIsValid(m_crawl.pRD, NULL, m_codeManFlags);
-            curSP = GetSP(m_crawl.pRD->pCallerContext);
+            curSP = m_crawl.GetCallerSp();
         }
 
 #if defined(TARGET_X86)
@@ -1356,6 +1363,7 @@ void StackFrameIterator::ResetCrawlFrame()
     m_crawl.isFilterFuncletCached = false;
     m_crawl.fShouldParentToFuncletSkipReportingGCReferences = false;
     m_crawl.fShouldParentFrameUseUnwindTargetPCforGCReporting = false;
+    m_crawl.codeManFlags = 0;
 
     m_crawl.pThread = this->m_pThread;
 
@@ -1468,7 +1476,7 @@ void StackFrameIterator::SkipTo(StackFrameIterator *pOtherStackFrameIterator)
     pRD->SSP = pOtherRD->SSP;
 #endif
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCurrentContext->regname = (pRD->pCurrentContextPointers->regname == NULL) ? pOtherRD->pCurrentContext->regname : *pRD->pCurrentContextPointers->regname;
     ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
@@ -1476,11 +1484,11 @@ void StackFrameIterator::SkipTo(StackFrameIterator *pOtherStackFrameIterator)
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCurrentContext->regname = pOtherRD->pCurrentContext->regname;
     ENUM_FP_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-#else // TARGET_WASM
+#else // TARGET_WASMARCH
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCurrentContext->regname = pOtherRD->pCurrentContext->regname;
     ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     pRD->IsCallerContextValid = pOtherRD->IsCallerContextValid;
     if (pRD->IsCallerContextValid)
@@ -1493,7 +1501,7 @@ void StackFrameIterator::SkipTo(StackFrameIterator *pOtherStackFrameIterator)
         SetFirstArgReg(pRD->pCallerContext, GetFirstArgReg(pOtherRD->pCallerContext));
 #endif
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCallerContext->regname = (pRD->pCallerContextPointers->regname == NULL) ? pOtherRD->pCallerContext->regname : *pRD->pCallerContextPointers->regname;
         ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
@@ -1501,11 +1509,11 @@ void StackFrameIterator::SkipTo(StackFrameIterator *pOtherStackFrameIterator)
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCallerContext->regname = pOtherRD->pCallerContext->regname;
         ENUM_FP_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-#else // TARGET_WASM
+#else // TARGET_WASMARCH
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCallerContext->regname = pOtherRD->pCallerContext->regname;
         ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
     }
     SyncRegDisplayToCurrentContext(pRD);
 }
@@ -2217,7 +2225,7 @@ StackWalkAction StackFrameIterator::NextRaw(void)
         if (!m_crawl.GetCodeManager()->UnwindStackFrame(
                             m_crawl.pRD,
                             &m_cachedCodeInfo,
-                            m_codeManFlags
+                            m_crawl.codeManFlags
                                 | m_crawl.GetCodeManagerFlags()
                                 | ((m_flags & PROFILER_DO_STACK_SNAPSHOT) ?  SpeculativeStackwalk : 0)))
         {
@@ -2234,6 +2242,10 @@ StackWalkAction StackFrameIterator::NextRaw(void)
             LOG((LF_GCROOTS, LL_INFO10000, "STACKWALK: Transitioning from last interpreted frame under InterpreterFrame %p to native frame (IP=%p, SP=%p)\n", pInterpreterFrame, (void*)GetControlPC(m_crawl.pRD), (void*)GetRegdisplaySP(m_crawl.pRD)));
         }
 #endif // FEATURE_INTERPRETER
+
+        _ASSERTE((m_crawl.pFrame == FRAME_TOP) ||
+                 (dac_cast<TADDR>(m_crawl.pFrame) >= (TADDR)GetRegdisplaySP(m_crawl.pRD)) ||
+                 (m_crawl.pFrame->GetFrameIdentifier() == FrameIdentifier::FaultingExceptionFrame));
 
 #define FAIL_IF_SPECULATIVE_WALK(condition)             \
         if (m_flags & PROFILER_DO_STACK_SNAPSHOT)       \
@@ -2300,6 +2312,18 @@ StackWalkAction StackFrameIterator::NextRaw(void)
 #endif // FEATURE_INTERPRETER
         }
 
+#ifdef FEATURE_INTERPRETER
+        if ((m_crawl.pFrame->GetFrameIdentifier() == FrameIdentifier::FaultingExceptionFrame) &&
+            ((PTR_FaultingExceptionFrame)m_crawl.pFrame)->IsInInterpreter())
+        {
+            PTR_Frame pNextFrame = m_crawl.pFrame->PtrNextFrame();
+            _ASSERTE((pNextFrame != FRAME_TOP) && (pNextFrame->GetFrameIdentifier() == FrameIdentifier::InterpreterFrame));
+            LOG((LF_GCROOTS, LL_INFO10000, "STACKWALK: Transitioning from FaultingExceptionFrame to InterpreterFrame %p\n", pNextFrame));
+            m_crawl.GotoNextFrame();
+            goto Cleanup;
+        }
+#endif // FEATURE_INTERPRETER
+
         unsigned uFrameAttribs = m_crawl.pFrame->GetFrameAttribs();
 
         // Special resumable frames make believe they are on top of the stack.
@@ -2338,7 +2362,7 @@ StackWalkAction StackFrameIterator::NextRaw(void)
 
             _ASSERTE(!pInlinedFrame || adr);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             if ((pInlinedFrame != NULL) && (adr == (PCODE)INLINED_PINVOKE_FROM_R2R))
             {
                 adr = GetWasmVirtualIPFromStackPointer(dac_cast<TADDR>(((InlinedCallFrame*)pInlinedFrame)->GetCallSiteSP()));
@@ -2348,7 +2372,7 @@ StackWalkAction StackFrameIterator::NextRaw(void)
                     goto Cleanup;
                 }
             }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
             if (adr)
             {
@@ -2377,8 +2401,7 @@ StackWalkAction StackFrameIterator::NextRaw(void)
                         // better not be suspended.
                         CONSISTENCY_CHECK(!(m_flags & THREAD_IS_SUSPENDED));
 
-                        m_crawl.GetCodeManager()->EnsureCallerContextIsValid(m_crawl.pRD, NULL, m_codeManFlags);
-                        m_pvResumableFrameTargetSP = (LPVOID)GetSP(m_crawl.pRD->pCallerContext);
+                        m_pvResumableFrameTargetSP = (LPVOID)m_crawl.GetCallerSp();
                     }
                 }
             }
@@ -2582,6 +2605,11 @@ BOOL StackFrameIterator::CheckForSkippedFrames(void)
     WRAPPER_NO_CONTRACT;
     SUPPORTS_DAC;
 
+    if ((m_flags & GC_ROOT_SCAN) && m_crawl.pFrame == FRAME_TOP)
+    {
+        return FALSE;
+    }
+
     BOOL   fHandleSkippedFrames = FALSE;
     TADDR pvReferenceSP;
 
@@ -2592,10 +2620,7 @@ BOOL StackFrameIterator::CheckForSkippedFrames(void)
     // this makes it so that any Frame that is in a managed call
     // frame will be reported before its containing method.
 
-    // This should always succeed!  If it doesn't, it's a bug somewhere else!
-    ICodeManager *pCodeManager = (m_crawl.isFrameless) ? m_crawl.GetCodeManager() : ExecutionManager::GetDefaultCodeManager();
-    pCodeManager->EnsureCallerContextIsValid(m_crawl.pRD, &m_cachedCodeInfo, m_codeManFlags);
-    pvReferenceSP = GetSP(m_crawl.pRD->pCallerContext);
+    pvReferenceSP = EECodeManager::GetCallerSp(m_crawl.pRD, m_crawl.isFrameless ? &m_cachedCodeInfo : NULL, m_crawl.codeManFlags);
 
     if ( !( (m_crawl.pFrame != FRAME_TOP) &&
             (dac_cast<TADDR>(m_crawl.pFrame) < pvReferenceSP) )
@@ -2669,8 +2694,7 @@ void StackFrameIterator::PreProcessingForManagedFrames(void)
         // However, because we might visit intervening explicit Frames
         // that will clear the .isFirst flag, we need to set it back here.
 
-        CONSISTENCY_CHECK(m_crawl.pRD->IsCallerContextValid);
-        CONSISTENCY_CHECK((LPVOID)GetSP(m_crawl.pRD->pCallerContext) == m_pvResumableFrameTargetSP);
+        CONSISTENCY_CHECK((LPVOID)m_crawl.GetCallerSp() == m_pvResumableFrameTargetSP);
         m_pvResumableFrameTargetSP = NULL;
         m_crawl.isFirst = true;
     }
@@ -2679,7 +2703,7 @@ void StackFrameIterator::PreProcessingForManagedFrames(void)
     m_pCachedGSCookie = (GSCookie*)m_crawl.GetCodeManager()->GetGSCookieAddr(
                                                         m_crawl.pRD,
                                                         &m_crawl.codeInfo,
-                                                        m_codeManFlags);
+                                                        m_crawl.codeManFlags);
 #endif // !DACCESS_COMPILE
 
     if (!(m_flags & SKIP_GSCOOKIE_CHECK) && m_pCachedGSCookie)
