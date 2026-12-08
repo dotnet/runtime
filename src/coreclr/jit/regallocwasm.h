@@ -100,8 +100,8 @@ struct InterferenceGraph
         : m_comp(comp)
         , m_trackedCount(trackedCount)
     {
-        m_interference     = new (comp->getAllocator(CMK_LSRA_Interval)) BitVec[comp->lvaTrackedCount];
-        m_traits           = new (comp->getAllocator(CMK_LSRA_Interval)) BitVecTraits(comp->lvaTrackedCount, comp);
+        m_interference = new (comp->getAllocator(CMK_LSRA_Interval)) BitVec[comp->lvaTrackedCount];
+        m_traits       = new (comp->getAllocator(CMK_LSRA_Interval)) BitVecTraits(comp->lvaTrackedCount, comp);
         for (unsigned i = 0; i < comp->lvaTrackedCount; i++)
         {
             m_interference[i] = BitVecOps::MakeEmpty(m_traits);
@@ -111,7 +111,7 @@ struct InterferenceGraph
 private:
     Compiler*     m_comp;
     unsigned      m_trackedCount;
-    BitVec*        m_interference;
+    BitVec*       m_interference;
     BitVecTraits* m_traits;
 
 public:
@@ -267,7 +267,10 @@ private:
     VARSET_TP    GetCandidateSet(Compiler* comp, PerFuncletData* funcletData);
     void         BuildInterference();
     void         BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
-    void         DumpIntervals();
+#ifdef DEBUG
+    void DumpInterferenceGraph();
+#endif // DEBUG
+    void DumpIntervals();
 
     void ResolveReferences();
     void AssignIntervals(jitstd::vector<Interval*>& intervals, PhysicalRegBank* regBankByType);
