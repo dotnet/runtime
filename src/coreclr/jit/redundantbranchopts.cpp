@@ -23,10 +23,12 @@ PhaseStatus Compiler::optRedundantBranches()
     {
     public:
         bool madeChanges;
+        int  reachabilityBudget;
 
         OptRedundantBranchesDomTreeVisitor(Compiler* compiler)
             : DomTreeVisitor(compiler)
             , madeChanges(false)
+            , reachabilityBudget(20000)
         {
         }
 
@@ -56,7 +58,7 @@ PhaseStatus Compiler::optRedundantBranches()
 
                 if (block->KindIs(BBJ_COND))
                 {
-                    madeChangesThisBlock |= m_compiler->optRedundantDominatingBranch(block);
+                    madeChangesThisBlock |= m_compiler->optRedundantDominatingBranch(block, &reachabilityBudget);
                 }
 
                 // If we modified some flow out of block but it's still referenced and
@@ -101,6 +103,7 @@ PhaseStatus Compiler::optRedundantBranches()
     };
 
     optReachableBitVecTraits = nullptr;
+    optRboNeedsSsaRebuild    = false;
     OptRedundantBranchesDomTreeVisitor visitor(this);
     visitor.WalkTree(m_domTree);
 
@@ -122,8 +125,28 @@ PhaseStatus Compiler::optRedundantBranches()
     }
 #endif // DEBUG
 
-    // DFS tree is always considered invalid after RBO.
-    fgInvalidateDfsTree();
+    // Flow graph annotations remain valid if RBO made no changes.
+    //
+    if (visitor.madeChanges)
+    {
+        fgInvalidateDfsTree();
+    }
+
+    // If we jump threaded, SSA and value numbers are stale and will be rebuilt
+    // by the phases that follow. Recompute the flow graph annotations they need.
+    //
+    if (optRboNeedsSsaRebuild)
+    {
+        JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
+
+        fgDfsBlocksAndRemove();
+        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
+        m_loops   = FlowGraphNaturalLoops::Find(m_dfsTree);
+
+        // Jump threading can leave loops non-canonical.
+        //
+        optLoopsCanonical = false;
+    }
 
     return visitor.madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }
@@ -721,7 +744,8 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 //    dominating block.
 //
 // Arguments:
-//   block - conditional block whose dominators will be probed for redundancy.
+//   block               - conditional block whose dominators will be probed for redundancy.
+//   pReachabilityBudget - remaining reachability budget for this phase.
 //
 // Notes:
 //   This handles optimizing cases like
@@ -759,14 +783,21 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 //  We may also want to make this be heuristic driven. If pA is
 //  likely false and B is expensive, this may not improve performance.
 //
-bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
+bool Compiler::optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget)
 {
+    assert(pReachabilityBudget != nullptr);
+
     if (!block->KindIs(BBJ_COND))
     {
         return false;
     }
 
-    if (block->hasSideEffects())
+    // Block and the blocks along the paths to and from it may now execute
+    // where the dominating branch previously bypassed them. Besides having no
+    // side effects, these blocks must not depend on the dominating branch
+    // (ordering side effects), e.g. a load made non-faulting by a null check.
+    //
+    if (!block->isSafeToSpeculate())
     {
         return false;
     }
@@ -819,7 +850,7 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
     auto skipSideEffectFreeBlocks = [=](BasicBlock* b) {
         BitVecTraits traits(fgBBNumMax + 1, this);
         BitVec       visitedBlocks = BitVecOps::MakeEmpty(&traits);
-        while (!b->hasSideEffects() && b->KindIs(BBJ_ALWAYS))
+        while (b->isSafeToSpeculate() && b->KindIs(BBJ_ALWAYS))
         {
             b = b->GetUniqueSucc();
 
@@ -876,7 +907,7 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
                 break;
             }
 
-            if (domBlockProbe->hasSideEffects())
+            if (!domBlockProbe->isSafeToSpeculate())
             {
                 domBlockProbe = nullptr;
                 break;
@@ -1062,6 +1093,35 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
 
                 if (newRelop != GT_NONE)
                 {
+                    if (*pReachabilityBudget <= 0)
+                    {
+                        JITDUMP("; cannot simplify: reachability budget exhausted\n");
+                        break;
+                    }
+
+                    // newRelop is (blockPathVN AND domPathVN), so it is only valid if
+                    // domPathVN holds whenever block is reached. Verify flow from
+                    // domBlockProbe cannot reach block via the shared successor.
+                    //
+                    // Start from the actual (unskipped) target so that flow out of any
+                    // side-effect-free blocks skipped above (including EH flow) is considered.
+                    //
+                    BasicBlock* const domSharedSucc =
+                        currentIsDomTrueSucc ? domBlockProbe->GetFalseTarget() : domBlockProbe->GetTrueTarget();
+                    const ReachabilityResult reachability =
+                        optReachableWithBudget(domSharedSucc, block, domBlockProbe, pReachabilityBudget);
+
+                    if (reachability == ReachabilityResult::Reachable)
+                    {
+                        JITDUMP("; cannot simplify: shared successor can reach the block\n");
+                        break;
+                    }
+                    if (reachability == ReachabilityResult::BudgetExceeded)
+                    {
+                        JITDUMP("; cannot simplify: reachability budget exhausted\n");
+                        break;
+                    }
+
                     JITDUMP("; simplified to %s%s\n", GenTree::OpName(newRelop), isUnsigned ? " (unsigned)" : "");
                     canOptimize = true;
                 }
@@ -1137,7 +1197,7 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
         //
         if (!domMayHaveSideEffects)
         {
-            domMayHaveSideEffects = domBlockProbe->hasSideEffects();
+            domMayHaveSideEffects = !domBlockProbe->isSafeToSpeculate();
         }
 
         if (domMayHaveSideEffects)
@@ -1200,6 +1260,17 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
     unsigned       matchCount  = 0;
     const unsigned matchLimit  = 4;
 
+    // Compares with no relation to this one don't count against matchLimit, so also bound the
+    // total number of dominating compares inspected. Otherwise a long chain of unrelated
+    // compares makes each relop walk to the method entry, which is quadratic in the chain length.
+    //
+    unsigned domCompareCount = 0;
+#ifdef DEBUG
+    const unsigned domCompareLimit = (unsigned)JitConfig.JitRboDominatorLimit();
+#else
+    const unsigned domCompareLimit = 128;
+#endif
+
     // Unpack the tree's VN
     //
     ValueNum treeNormVN;
@@ -1261,6 +1332,12 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
 
             if (domCmpTree->OperIsCompare())
             {
+                if (++domCompareCount > domCompareLimit)
+                {
+                    JITDUMP("Bailing out; inspected %u dominating compares\n", domCompareLimit);
+                    break;
+                }
+
                 // We can use liberal VNs here, as bounds checks are not yet
                 // manifest explicitly as relops.
                 //
@@ -1953,8 +2030,8 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     // Since flow is going to bypass block, make sure there
     // is nothing in block that can cause a side effect.
     //
-    // For non-PHI RBO, we neglect PHI stores. This can leave SSA in
-    // an incorrect state but so far it has not yet caused problems.
+    // For non-PHI RBO, we neglect PHI stores; SSA and VNs are rebuilt after
+    // the phase if we thread.
     //
     // For PHI-based RBO we need to be more cautious. We can now tolerate
     // some non-local PHI uses, but only when all uses are found in the
@@ -2594,19 +2671,10 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
             JITDUMPEXEC(vnpPrint(newVNPair, 1));
             JITDUMP("\n");
 
+            // Ancestors of the use may now have stale VNs; they are fixed when SSA and VNs
+            // are rebuilt after the phase.
+            //
             use->SetVNs(newVNPair);
-
-            GenTree* node   = use;
-            GenTree* parent = node->gtGetParent(nullptr);
-
-            while ((parent != nullptr) && parent->OperIs(GT_COMMA) && (parent->AsOp()->gtOp2 == node))
-            {
-                JITDUMP(" Updating COMMA parent VN [%06u]\n", dspTreeID(parent));
-                ValueNumPair op1Xvnp = vnStore->VNPExceptionSet(parent->AsOp()->gtOp1->gtVNPair);
-                parent->SetVNs(vnStore->VNPWithExc(parent->AsOp()->gtOp2->gtVNPair, op1Xvnp));
-                node   = parent;
-                parent = node->gtGetParent(nullptr);
-            }
         }
 
         replacementSsaDef->AddUse(phiUse.m_block);
@@ -2749,8 +2817,11 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         JITDUMP("Updating [%06u] liberal VN from " FMT_VN " to " FMT_VN "\n", dspTreeID(tree), treeOldVN, treeNewVN);
     }
 
-    // We optimized.
+    // We optimized. Threading invalidates SSA and value numbers (stale phis, phi args,
+    // and VNs of trees using rewritten locals), so they must be rebuilt before later
+    // phases rely on them.
     //
+    optRboNeedsSsaRebuild = true;
     Metrics.JumpThreadingsPerformed++;
     fgModified = true;
     return true;

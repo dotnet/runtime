@@ -73,12 +73,10 @@
 //    |   |
 //    |   +-ExternalMethodFrame  - represents a call from an ExternalMethodThunk
 //    |
-#if defined(TARGET_X86) && !defined(UNIX_X86_ABI)
+#ifdef TARGET_X86
 //    +-TailCallFrame           - padding for tailcalls
 //    |
 #endif
-//    +-ProtectValueClassFrame
-//    |
 //    +-DebuggerClassInitMarkFrame - marker frame to indicate that "class init" code is running
 //    |
 //    +-DebuggerExitFrame - marker frame to indicate control flow has left the runtime
@@ -591,14 +589,14 @@ protected:
 #endif // DACCESS_COMPILE
 
 #ifndef DACCESS_COMPILE
-#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASM)
+#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASMARCH)
     // Pseudo-virtual method for updating floating point registers during stack walk
     void UpdateFloatingPointRegisters_Impl(const PREGDISPLAY pRD, TADDR targetSP);
 public:
     // Public dispatch method for UpdateFloatingPointRegisters
     void UpdateFloatingPointRegisters(const PREGDISPLAY pRD, TADDR targetSP);
 protected:
-#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASM
+#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASMARCH
 #endif // DACCESS_COMPILE
 
 #if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
@@ -707,7 +705,7 @@ public:
 #elif defined(TARGET_RISCV64)
             Object** firstIntReg = (Object**)&this->GetContext()->Gp;
             Object** lastIntReg  = (Object**)&this->GetContext()->T6;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             Object** firstIntReg = nullptr;
             Object** lastIntReg  = nullptr;
 #else
@@ -787,7 +785,7 @@ inline CONTEXT * GETREDIRECTEDCONTEXT(Thread * thread) { LIMITED_METHOD_CONTRACT
 
 typedef DPTR(class TransitionFrame) PTR_TransitionFrame;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 // Wasm has no native return address for an R2R inline P/Invoke. This sentinel marks the frame as
 // active; stack walkers recover the caller virtual IP from m_pCallSiteSP.
 static constexpr TADDR INLINED_PINVOKE_FROM_R2R = 1;
@@ -878,7 +876,7 @@ public:
     TADDR GetSP()
     {
         LIMITED_METHOD_DAC_CONTRACT;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         TransitionBlock* pTransitionBlock = (TransitionBlock*)GetTransitionBlock();
         if (pTransitionBlock != NULL)
         {
@@ -1038,6 +1036,10 @@ public:
     }
 
     void UpdateRegDisplay_Impl(const PREGDISPLAY, bool updateFloats = false);
+
+#ifdef FEATURE_INTERPRETER
+    BOOL IsInInterpreter();
+#endif // FEATURE_INTERPRETER
 
     friend struct ::cdac_data<FaultingExceptionFrame>;
 };
@@ -1244,7 +1246,7 @@ public:
     TADDR GetTransitionBlock_Impl()
     {
         LIMITED_METHOD_DAC_CONTRACT;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         TransitionBlock* pTransitionBlock = (TransitionBlock*)m_pTransitionBlock;
         if (pTransitionBlock != NULL)
         {
@@ -1800,60 +1802,6 @@ struct cdac_data<GCFrame>
 
 //-----------------------------------------------------------------------------
 
-struct ValueClassInfo;
-typedef DPTR(struct ValueClassInfo) PTR_ValueClassInfo;
-
-struct ValueClassInfo
-{
-    PTR_ValueClassInfo  pNext;
-    PTR_MethodTable     pMT;
-    PTR_VOID            pData;
-
-    ValueClassInfo(PTR_VOID aData, PTR_MethodTable aMT, PTR_ValueClassInfo aNext)
-        : pNext(aNext), pMT(aMT), pData(aData)
-    {
-    }
-};
-
-//-----------------------------------------------------------------------------
-// ProtectValueClassFrame
-//-----------------------------------------------------------------------------
-
-typedef DPTR(class ProtectValueClassFrame) PTR_ProtectValueClassFrame;
-
-class ProtectValueClassFrame : public Frame
-{
-public:
-#ifndef DACCESS_COMPILE
-    ProtectValueClassFrame()
-        : Frame(FrameIdentifier::ProtectValueClassFrame), m_pVCInfo(NULL)
-    {
-        WRAPPER_NO_CONTRACT;
-        Frame::Push();
-    }
-
-    ProtectValueClassFrame(Thread *pThread, ValueClassInfo *vcInfo)
-        : Frame(FrameIdentifier::ProtectValueClassFrame), m_pVCInfo(vcInfo)
-    {
-        WRAPPER_NO_CONTRACT;
-        Frame::Push(pThread);
-    }
-#endif
-
-    void GcScanRoots_Impl(promote_func *fn, ScanContext *sc);
-
-    ValueClassInfo ** GetValueClassInfoList()
-    {
-        LIMITED_METHOD_CONTRACT;
-        return &m_pVCInfo;
-    }
-
-private:
-
-    ValueClassInfo *m_pVCInfo;
-};
-
-
 #ifdef _DEBUG
 BOOL IsProtectedByGCFrame(OBJECTREF *ppObjectRef);
 #endif
@@ -2096,9 +2044,9 @@ public:
     }
 
 #ifndef DACCESS_COMPILE
-#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASM)
+#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASMARCH)
     void UpdateFloatingPointRegisters_Impl(const PREGDISPLAY pRD, TADDR targetSP);
-#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASM
+#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASMARCH
 #endif // DACCESS_COMPILE
 
 #ifdef FEATURE_INTERPRETER
@@ -2204,13 +2152,11 @@ public:
     VOID Init();
 };
 
-// TODO [DAVBR]: For the full fix for VsWhidbey 450273, this
-// may be uncommented once isLegalManagedCodeCaller works properly
-// with non-return address inputs, and with non-DEBUG builds
-//bool isLegalManagedCodeCaller(TADDR retAddr);
+#if defined(TARGET_X86) && defined(TARGET_WINDOWS)
 bool isRetAddr(TADDR retAddr, TADDR* whereCalled);
+#endif // TARGET_X86 && TARGET_WINDOWS
 
-#if defined(TARGET_X86) && !defined(UNIX_X86_ABI)
+#ifdef TARGET_X86
 //------------------------------------------------------------------------
 // This frame is used as padding for virtual stub dispatch tailcalls.
 // When A calls B via virtual stub dispatch, the stub dispatch stub resolves
@@ -2278,7 +2224,7 @@ struct cdac_data<TailCallFrame>
     static constexpr size_t ReturnAddress = offsetof(TailCallFrame, m_ReturnAddress);
 };
 
-#endif // TARGET_X86 && !UNIX_X86_ABI
+#endif // TARGET_X86
 
 //------------------------------------------------------------------------
 // ExceptionFilterFrame is a small frame whose only purpose in
@@ -2380,9 +2326,9 @@ public:
 #endif
 
 #ifndef DACCESS_COMPILE
-#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASM)
+#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASMARCH)
     void UpdateFloatingPointRegisters_Impl(const PREGDISPLAY pRD, TADDR targetSP);
-#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASM
+#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASMARCH
 #endif // DACCESS_COMPILE
 
     PTR_InterpMethodContextFrame GetTopInterpMethodContextFrame();
@@ -2457,6 +2403,7 @@ struct cdac_data<InterpreterFrame>
 {
     static constexpr size_t TopInterpMethodContextFrame = offsetof(InterpreterFrame, m_pTopInterpMethodContextFrame);
     static constexpr size_t IsFaulting = offsetof(InterpreterFrame, m_isFaulting);
+    static constexpr size_t Continuation = offsetof(InterpreterFrame, m_continuation);
 };
 
 #endif // FEATURE_INTERPRETER
