@@ -13,4 +13,4 @@ echo DotnetFuzzing.exe not found under "%searchRoot%"
 exit /b 1
 
 :found
-"%exePath%" prepare-onefuzz deployment
+"%exePath%" prepare deployment
