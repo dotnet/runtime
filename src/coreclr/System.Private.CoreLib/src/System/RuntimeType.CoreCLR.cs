@@ -2817,7 +2817,7 @@ namespace System
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
         protected override ConstructorInfo? GetConstructorImpl(
-            BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention,
+            BindingFlags bindingAttr, Binder? binder,
             Type[] types, ParameterModifier[]? modifiers)
         {
             ListBuilder<ConstructorInfo> candidates = GetConstructorCandidates(null, bindingAttr, types, false);
