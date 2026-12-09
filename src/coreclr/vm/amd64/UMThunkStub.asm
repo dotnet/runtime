@@ -12,7 +12,7 @@ extern UMEntryPrestubUnwindFrameChainHandler:proc
 ;
 NESTED_ENTRY TheUMEntryPrestub, _TEXT, UMEntryPrestubUnwindFrameChainHandler
 
-TheUMEntryPrestub_STACK_FRAME_SIZE = SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES
+TheUMEntryPrestub_STACK_FRAME_SIZE = SIZEOF_ARGUMENT_SHADOW_SPACE
 
 ; XMM save area
 TheUMEntryPrestub_XMM_SAVE_OFFSET = TheUMEntryPrestub_STACK_FRAME_SIZE

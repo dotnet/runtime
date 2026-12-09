@@ -122,6 +122,11 @@ namespace System.Runtime.InteropServices.JavaScript
         // this only supports array round-trip
         public unsafe void ToManaged(out ArraySegment<int> value)
         {
+            if (slot.Type == MarshalerType.None)
+            {
+                value = default;
+                return;
+            }
             var array = (int[])((GCHandle)slot.GCHandle).Target!;
             var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(array));
             int byteOffset = (int)(slot.IntPtrValue - (nint)refPtr);
