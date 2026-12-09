@@ -4876,11 +4876,8 @@ GenTree* Compiler::optAssertionPropGlobal_RelOp(ASSERT_VALARG_TP assertions,
         }
 
         // "(b != 0)" and "(b == 1)" -> "b", "(b == 0)" and "(b != 1)" -> "b ^ 1" when "b" is 0 or 1.
-        // A "normalize on load" local may have garbage in its upper bits.
-        GenTree* const op1Val = op1->gtEffectiveVal();
         if (((tree->gtFlags & GTF_RELOP_JMP_USED) == 0) && tree->OperIs(GT_EQ, GT_NE) && op1->TypeIs(TYP_INT) &&
             (op2->IsIntegralConst(0) || op2->IsIntegralConst(1)) &&
-            !(op1Val->OperIs(GT_LCL_VAR) && lvaGetDesc(op1Val->AsLclVar())->lvNormalizeOnLoad()) &&
             KnownBitsAnalysis(this).IsInRange(op1, 0, 1, assertions))
         {
             if (tree->OperIs(GT_NE) == op2->IsIntegralConst(0))
