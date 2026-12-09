@@ -45,6 +45,10 @@
     ldc.i4.s 100
     bne.un.s Failure
 
+    call int32 InlineeILBounds::RunBadStlocLdloc()
+    ldc.i4.s 100
+    bne.un.s Failure
+
     ldc.i4.s 100
     ret
 
@@ -276,6 +280,40 @@
     .locals init (int32 V_0)
     ldc.i4.0
     stloc 65535
+    ret
+  }
+
+  .method private hidebysig static int32 RunBadStlocLdloc() cil managed noinlining
+  {
+    .maxstack 1
+    .try
+    {
+      call void InlineeILBounds::BadStlocLdloc()
+      leave.s Failed
+    }
+    catch [System.Runtime]System.InvalidProgramException
+    {
+      pop
+      leave.s Passed
+    }
+
+  Passed:
+    ldc.i4.s 100
+    ret
+
+  Failed:
+    ldc.i4.0
+    ret
+  }
+
+  .method private hidebysig static void BadStlocLdloc() cil managed aggressiveinlining
+  {
+    .maxstack 1
+    .locals init (int32 V_0)
+    ldc.i4.0
+    stloc 65535
+    ldloc 65535
+    pop
     ret
   }
 }
