@@ -87,7 +87,12 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
         {
             foreach (TypeDefinitionHandle nestedTypeHandle in _typeDefinition.NestedTypes)
             {
-                if (optionalNameFilter == null || optionalNameFilter.Matches(nestedTypeHandle.GetTypeDefinition(_reader).Name, _reader))
+                TypeDefinition nestedType = nestedTypeHandle.GetTypeDefinition(_reader);
+
+                if (nestedType.IsHiddenFromReflection())
+                    continue;
+
+                if (optionalNameFilter == null || optionalNameFilter.Matches(nestedType.Name, _reader))
                     yield return nestedTypeHandle.GetNamedType(_reader).ToType();
             }
         }

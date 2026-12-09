@@ -20,11 +20,11 @@ namespace ILCompiler
     /// <remarks>
     /// Types blocked this way are "stripped": they are blocked, but they don't make the types that merely mention them blocked
     /// (see <see cref="MetadataBlockingPolicy.IsStripped(MetadataType)"/>).
-    /// Some types can't be stripped and silently keep their metadata: enums and delegates (the runtime needs their metadata),
-    /// top-level attribute classes (attributes are meant to be read, and the compiler embeds some in every assembly),
-    /// types that declare generic virtual methods (the runtime type loader identifies them by metadata), generic types
-    /// (unless nested in a stripped type, as the closures and iterators that the compiler generates are), and the types that contain
-    /// one of those as a nested type (the metadata of a nested type requires the metadata of the type that contains it).
+    /// Some hidden types can't be stripped and keep their metadata, which the runtime marks as not available to reflection:
+    /// enums and delegates (the runtime needs their metadata), types that declare generic virtual methods (the runtime type loader
+    /// identifies them by metadata), generic types (unless nested in a stripped type, as the closures and iterators that the compiler
+    /// generates are), and the types that contain one of those as a nested type (the metadata of a nested type requires the metadata
+    /// of the type that contains it). The members of these types have no metadata, except what the runtime needs.
     /// </remarks>
     public sealed class DisablePrivateReflectionMetadataBlockingPolicy : MetadataBlockingPolicy
     {
@@ -33,6 +33,7 @@ namespace ILCompiler
 
         private readonly MetadataBlockingPolicy _inner;
         private readonly ConcurrentDictionary<EcmaAssembly, bool> _assemblies = new();
+        private readonly ConcurrentDictionary<MetadataType, bool> _hiddenTypes = new();
         private readonly ConcurrentDictionary<MetadataType, bool> _strippedTypes = new();
         private readonly ConcurrentDictionary<MetadataType, bool> _typesThatNeedMetadata = new();
         private readonly ConcurrentDictionary<EcmaType, MemberVisibility> _memberVisibilities = new();
@@ -42,24 +43,41 @@ namespace ILCompiler
             _inner = inner;
         }
 
-        public override bool IsStripped(MetadataType type)
+        // The global <Module> type is what the runtime uses to identify the assembly (for example for the lazy binding of P/Invokes
+        // and Assembly.GetExecutingAssembly()). The types that the compiler embeds in every assembly that uses them (for example
+        // NullableAttribute) describe the public surface. This must match the rules of the CoreCLR runtime (IsTypeDefReflectionBlocked).
+        public override bool IsHidden(MetadataType type)
         {
             type = (MetadataType)type.GetTypeDefinition();
 
             if (type is not EcmaType ecmaType || ecmaType.Module.Assembly is not EcmaAssembly assembly || !HasAttribute(assembly))
                 return false;
 
+            if (!_hiddenTypes.TryGetValue(type, out bool isHidden))
+            {
+                isHidden = _hiddenTypes.GetOrAdd(type,
+                    !ecmaType.IsModuleType && !IsExternallyVisible(ecmaType) && !ecmaType.HasCustomAttribute("Microsoft.CodeAnalysis", "EmbeddedAttribute"));
+            }
+
+            return isHidden;
+        }
+
+        public override bool IsStripped(MetadataType type)
+        {
+            type = (MetadataType)type.GetTypeDefinition();
+
+            if (!IsHidden(type))
+                return false;
+
             if (!_strippedTypes.TryGetValue(type, out bool isStripped))
-                isStripped = _strippedTypes.GetOrAdd(type, ComputeIsStripped(ecmaType));
+                isStripped = _strippedTypes.GetOrAdd(type, ComputeIsStripped(type));
 
             return isStripped;
         }
 
-        private bool ComputeIsStripped(EcmaType type)
+        private bool ComputeIsStripped(MetadataType type)
         {
-            // The global <Module> type is what the runtime uses to identify the assembly (for example for the lazy binding
-            // of P/Invokes and Assembly.GetExecutingAssembly()), so it needs its metadata.
-            if (type.IsModuleType || IsExternallyVisible(type) || IsTopLevelAttribute(type) || NeedsMetadata(type))
+            if (NeedsMetadata(type))
                 return false;
 
             // Generic types need their metadata at runtime, unless they are nested in a stripped type
@@ -92,22 +110,6 @@ namespace ILCompiler
 
                 type = containingType;
             }
-        }
-
-        // Attributes are meant to be read, and the compiler embeds some in every assembly (for example NullableAttribute) to describe
-        // the public types.
-        private static bool IsTopLevelAttribute(EcmaType type)
-            => type.ContainingType is null && IsAttributeClass(type);
-
-        private static bool IsAttributeClass(EcmaType type)
-        {
-            for (DefType baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType)
-            {
-                if (baseType.IsTypeOf("System", "Attribute"))
-                    return true;
-            }
-
-            return false;
         }
 
         // Types that need to keep their metadata, and the types that contain them
@@ -152,15 +154,13 @@ namespace ILCompiler
             if (method.GetTypicalMethodDefinition() is not EcmaMethod ecmaMethod || ecmaMethod.OwningType is not EcmaType owningType)
                 return false;
 
-            MethodAttributes attributes = ecmaMethod.Attributes;
-
             return GetMemberVisibility(owningType) switch
             {
                 MemberVisibility.All => false,
-                MemberVisibility.PublicOnly => (attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public,
-                MemberVisibility.AttributeMembers => (attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public
-                    && (attributes & (MethodAttributes.SpecialName | MethodAttributes.RTSpecialName)) == 0,
-                _ => true,
+                MemberVisibility.PublicOnly => (ecmaMethod.Attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public,
+
+                // The runtime invokes a delegate through its Invoke method
+                _ => !(owningType.IsDelegate && ecmaMethod.Name == "Invoke"u8),
             };
         }
 
@@ -171,9 +171,11 @@ namespace ILCompiler
 
             return GetMemberVisibility(owningType) switch
             {
-                MemberVisibility.All or MemberVisibility.AttributeMembers => false,
+                MemberVisibility.All => false,
                 MemberVisibility.PublicOnly => (ecmaField.Attributes & FieldAttributes.FieldAccessMask) != FieldAttributes.Public,
-                _ => true,
+
+                // The runtime gets the names and the values of an enum from its fields
+                _ => !owningType.IsEnum,
             };
         }
 
@@ -188,25 +190,14 @@ namespace ILCompiler
             return visibility;
         }
 
-        // The members of a type are hidden if they are not public, and all of them are if the type is not externally visible
-        // (also if the type keeps its metadata). Not subject to this are the global <Module> type and the enums and delegates (the runtime
-        // needs the members that they have). The attribute classes keep the members that attributes are instantiated through (constructors,
-        // fields and property setters, whatever their accessibility). This must match the rules of the CoreCLR runtime (RuntimeTypeHandle_GetReflectionVisibility).
+        // A hidden type has no members available to reflection, and a type that is not hidden only has its public members.
+        // The global <Module> type is not subject to this. This must match the rules of the CoreCLR runtime (GetTypeReflectionVisibility).
         private MemberVisibility ComputeMemberVisibility(EcmaType type)
         {
             if (type.IsModuleType)
                 return MemberVisibility.All;
 
-            if (IsStripped(type))
-                return MemberVisibility.None;
-
-            if (type.IsEnum || type.IsDelegate)
-                return MemberVisibility.All;
-
-            if (IsAttributeClass(type))
-                return MemberVisibility.AttributeMembers;
-
-            return IsExternallyVisible(type) ? MemberVisibility.PublicOnly : MemberVisibility.None;
+            return IsHidden(type) ? MemberVisibility.None : MemberVisibility.PublicOnly;
         }
 
         private enum MemberVisibility : byte
@@ -219,9 +210,6 @@ namespace ILCompiler
 
             // No member is available
             None,
-
-            // The constructors, fields and properties and the public members are available
-            AttributeMembers,
         }
     }
 }

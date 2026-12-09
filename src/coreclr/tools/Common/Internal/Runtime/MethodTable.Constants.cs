@@ -101,16 +101,21 @@ namespace Internal.Runtime
         RequiresAlign8Flag = 0x1000,
 
         /// <summary>
-        /// The type is abstract. Only set for the types that have no reflection metadata because the assembly is annotated with
+        /// The type is abstract. Only set for the types that are not available to reflection because the assembly is annotated with
         /// DisablePrivateReflectionAttribute, which have no other way to tell reflection.
         /// </summary>
-        StrippedIsAbstractFlag = 0x2000,
+        HiddenIsAbstractFlag = 0x2000,
 
         /// <summary>
-        /// The type is sealed. Only set for the types that have no reflection metadata because the assembly is annotated with
+        /// The type is sealed. Only set for the types that are not available to reflection because the assembly is annotated with
         /// DisablePrivateReflectionAttribute, which have no other way to tell reflection.
         /// </summary>
-        StrippedIsSealedFlag = 0x4000,
+        HiddenIsSealedFlag = 0x4000,
+
+        /// <summary>
+        /// The type is not available to reflection because the assembly is annotated with DisablePrivateReflectionAttribute.
+        /// </summary>
+        IsHiddenFlag = 0x8000,
     }
 
     internal static class ValueTypeFieldPaddingConsts

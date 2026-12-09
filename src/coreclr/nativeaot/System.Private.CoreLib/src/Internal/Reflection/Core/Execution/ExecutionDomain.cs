@@ -17,6 +17,7 @@ using System.Runtime.CompilerServices;
 
 using Internal.Metadata.NativeFormat;
 using Internal.Runtime;
+using Internal.Runtime.Augments;
 
 namespace Internal.Reflection.Core.Execution
 {
@@ -30,9 +31,17 @@ namespace Internal.Reflection.Core.Execution
         // Retrieves the MethodBase for a given method handle. Helper to implement Delegate.GetMethodInfo()
         //
         public static MethodBase GetMethod(RuntimeTypeHandle declaringTypeHandle, QMethodDefinition methodHandle, RuntimeTypeHandle[] genericMethodTypeArgumentHandles)
+            => GetMethod(declaringTypeHandle, methodHandle, genericMethodTypeArgumentHandles, forRuntimeUse: false);
+
+        // The runtime also needs the methods of the types that are not available to reflection that the compiler keeps the metadata of (see DisablePrivateReflectionAttribute),
+        // for example the Invoke method of a delegate.
+        public static MethodBase GetMethod(RuntimeTypeHandle declaringTypeHandle, QMethodDefinition methodHandle, RuntimeTypeHandle[] genericMethodTypeArgumentHandles, bool forRuntimeUse)
         {
             RuntimeTypeInfo contextTypeInfo = declaringTypeHandle.GetRuntimeTypeInfoForRuntimeTypeHandle();
             RuntimeNamedMethodInfo? runtimeNamedMethodInfo = null;
+
+            if (forRuntimeUse && contextTypeInfo is RuntimeBlockedTypeInfo blockedTypeInfo)
+                contextTypeInfo = blockedTypeInfo.CreateTypeWithMetadata() ?? contextTypeInfo;
 
             RuntimeNamedTypeInfo anchoringTypeInfo = contextTypeInfo.AnchoringTypeDefinitionForDeclaredMembers;
 
@@ -106,7 +115,10 @@ namespace Internal.Reflection.Core.Execution
         {
             if (!ReflectionCoreExecution.ExecutionEnvironment.TryGetMetadataForNamedType(typeHandle, out QTypeDefinition qTypeDefinition))
             {
-                // The type has no reflection metadata (it is not public, in an assembly annotated with DisablePrivateReflectionAttribute).
+                // The type has no metadata because it is not available to reflection (see DisablePrivateReflectionAttribute). Otherwise this is a compiler bug.
+                if (!RuntimeAugments.IsHidden(typeHandle))
+                    throw new InvalidOperationException();
+
                 return RuntimeBlockedTypeInfo.GetRuntimeBlockedTypeInfo(typeHandle);
             }
 #if ECMA_METADATA_SUPPORT

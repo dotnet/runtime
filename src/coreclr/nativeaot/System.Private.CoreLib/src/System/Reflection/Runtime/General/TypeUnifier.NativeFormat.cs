@@ -54,6 +54,10 @@ namespace System.Reflection.Runtime.General
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static RuntimeTypeDefinitionTypeInfo GetNamedType(this TypeDefinitionHandle typeDefinitionHandle, MetadataReader reader, RuntimeTypeHandle precomputedTypeHandle)
         {
+            // The metadata of a type that is not available to reflection (see DisablePrivateReflectionAttribute) is only for the use of the runtime
+            if (typeDefinitionHandle.GetTypeDefinition(reader).IsHiddenFromReflection())
+                return RuntimeBlockedTypeInfo.GetRuntimeBlockedTypeInfo(reader, typeDefinitionHandle, precomputedTypeHandle);
+
             return NativeFormatRuntimeNamedTypeInfo.GetRuntimeNamedTypeInfo(reader, typeDefinitionHandle, precomputedTypeHandle: precomputedTypeHandle);
         }
     }

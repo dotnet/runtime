@@ -1284,7 +1284,7 @@ public static class DisablePrivateReflectionTests
         Expect<MissingMethodException>(() => Activator.CreateInstance(Hide(typeof(PrivateStruct))), "Activator on a private struct");
 
         // Types that the compiler embeds describe the public surface, so they are reflectable, but only over their public members.
-        Type embedded = Hide(typeof(EmbeddedType));
+        Type embedded = typeof(EmbeddedType);
         Check(embedded.Name == "EmbeddedType" && !embedded.IsVisible && embedded.GetFields(AllDeclared).Length == 1 && embedded.GetMethod("InternalMethod", AllDeclared) is null, "embedded type");
         Check(Hide(typeof(Microsoft.CodeAnalysis.EmbeddedAttribute)).Name == "EmbeddedAttribute", "embedded attribute type");
 

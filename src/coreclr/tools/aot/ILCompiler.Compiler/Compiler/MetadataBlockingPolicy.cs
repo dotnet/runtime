@@ -29,6 +29,13 @@ namespace ILCompiler
         public abstract bool IsBlocked(FieldDesc field);
 
         /// <summary>
+        /// Returns true if type definition '<paramref name="type"/>' is not available to reflection because it is not externally visible
+        /// in an assembly that disables private reflection. The type has no metadata if it is also stripped (<see cref="IsStripped(MetadataType)"/>),
+        /// otherwise its metadata is marked as not available to reflection.
+        /// </summary>
+        public virtual bool IsHidden(MetadataType type) => false;
+
+        /// <summary>
         /// Returns true if type definition '<paramref name="type"/>' was blocked because it is not public in an assembly that disables private reflection.
         /// Such a type is blocked (<see cref="IsBlocked(MetadataType)"/> returns true), but unlike types that are blocked for other reasons,
         /// generic instantiations and arrays that merely mention it are not blocked.

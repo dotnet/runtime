@@ -73,5 +73,11 @@ namespace ILCompiler.Metadata
         /// are emitted without their name.
         /// </summary>
         bool IsStripped(Cts.MetadataType typeDef);
+
+        /// <summary>
+        /// Returns true if the type is not available to reflection because it is not externally visible in an assembly that disables private reflection.
+        /// The metadata of such a type that is not stripped is marked with <see cref="MetadataTransform.HiddenTypeMarker"/>.
+        /// </summary>
+        bool IsHidden(Cts.MetadataType typeDef);
     }
 }

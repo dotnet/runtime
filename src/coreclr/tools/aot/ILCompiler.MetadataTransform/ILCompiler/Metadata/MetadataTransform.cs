@@ -104,5 +104,11 @@ namespace ILCompiler.Metadata
         /// The flag (a bit above the 16 bits of the <see cref="System.Reflection.MethodAttributes"/> of the metadata of an assembly) that marks the record of a detached method.
         /// </summary>
         public const System.Reflection.MethodAttributes DetachedMethodMarker = (System.Reflection.MethodAttributes)0x10000;
+
+        /// <summary>
+        /// The flag (a bit that the <see cref="System.Reflection.TypeAttributes"/> of the metadata of an assembly don't use) that marks the definition
+        /// of a type that is not available to reflection (see <see cref="IMetadataPolicy.IsHidden(Cts.MetadataType)"/>) but has metadata the runtime needs.
+        /// </summary>
+        public const System.Reflection.TypeAttributes HiddenTypeMarker = (System.Reflection.TypeAttributes)0x40000000;
     }
 }

@@ -1070,6 +1070,11 @@ namespace ILCompiler
             {
                 return _blockingPolicy.IsStripped(typeDef);
             }
+
+            public bool IsHidden(MetadataType typeDef)
+            {
+                return _blockingPolicy.IsHidden(typeDef);
+            }
         }
 
         private sealed class LinkAttributesHashTable : LockFreeReaderHashtable<EcmaModule, AssemblyFeatureInfo>

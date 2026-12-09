@@ -491,9 +491,11 @@ namespace Internal.Runtime.Augments
 
         public static bool IsByRefLike(RuntimeTypeHandle typeHandle) => typeHandle.ToMethodTable()->IsByRefLike;
 
-        public static bool IsStrippedAbstract(RuntimeTypeHandle typeHandle) => typeHandle.ToMethodTable()->IsStrippedAbstract;
+        public static bool IsHidden(RuntimeTypeHandle typeHandle) => typeHandle.ToMethodTable()->IsHidden;
 
-        public static bool IsStrippedSealed(RuntimeTypeHandle typeHandle) => typeHandle.ToMethodTable()->IsStrippedSealed;
+        public static bool IsHiddenAbstract(RuntimeTypeHandle typeHandle) => typeHandle.ToMethodTable()->IsHiddenAbstract;
+
+        public static bool IsHiddenSealed(RuntimeTypeHandle typeHandle) => typeHandle.ToMethodTable()->IsHiddenSealed;
 
         public static bool IsDynamicType(RuntimeTypeHandle typeHandle)
         {

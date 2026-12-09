@@ -818,26 +818,28 @@ namespace ILCompiler.DependencyAnalysis
             else
             {
                 ushort flagsEx = EETypeBuilderHelpers.ComputeFlagsEx(_type);
-                flagsEx |= ComputeStrippedTypeFlags(factory, _type);
+                flagsEx |= ComputeHiddenTypeFlags(factory, _type);
                 flags |= flagsEx;
             }
 
             objData.EmitUInt(flags);
         }
 
-        // Types that have no reflection metadata because they are stripped (see DisablePrivateReflectionAttribute) can't tell reflection
-        // if they are abstract or sealed, so the MethodTable does. Only these types have the flags, so that other types don't change.
-        protected static ushort ComputeStrippedTypeFlags(NodeFactory factory, TypeDesc type)
+        // Types that are not available to reflection (see DisablePrivateReflectionAttribute) can't tell reflection if they are abstract
+        // or sealed, so the MethodTable does. Only these types have the flags, so that other types don't change.
+        protected static ushort ComputeHiddenTypeFlags(NodeFactory factory, TypeDesc type)
         {
             ushort flags = 0;
 
-            if (type.GetTypeDefinition() is MetadataType definition && factory.MetadataManager.IsStripped(definition))
+            if (type.GetTypeDefinition() is MetadataType definition && factory.MetadataManager.IsHidden(definition))
             {
+                flags |= (ushort)EETypeFlagsEx.IsHiddenFlag;
+
                 if (definition.IsAbstract)
-                    flags |= (ushort)EETypeFlagsEx.StrippedIsAbstractFlag;
+                    flags |= (ushort)EETypeFlagsEx.HiddenIsAbstractFlag;
 
                 if (definition.IsSealed)
-                    flags |= (ushort)EETypeFlagsEx.StrippedIsSealedFlag;
+                    flags |= (ushort)EETypeFlagsEx.HiddenIsSealedFlag;
             }
 
             return flags;

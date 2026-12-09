@@ -775,6 +775,7 @@ namespace ILCompiler
 
             // Generate entries in the blob for methods that will be necessary for stack trace purposes.
             var stackTraceRecords = new List<StackTraceRecordData>();
+            var methodsWithStackTraceRecords = new HashSet<MethodDesc>();
             var methodBodies = new HashSet<MethodDesc>();
             foreach (var methodBody in GetCompiledMethodBodies())
             {
@@ -806,6 +807,7 @@ namespace ILCompiler
                     StackTraceRecordData record = CreateStackTraceRecord(transform, method, flags);
 
                     stackTraceRecords.Add(record);
+                    methodsWithStackTraceRecords.Add(method);
 
                     writer.AdditionalRootRecords.Add(record.OwningType);
                     writer.AdditionalRootRecords.Add(record.MethodName);
@@ -815,6 +817,7 @@ namespace ILCompiler
                 else if ((stackVisibility & MethodStackTraceVisibilityFlags.IsHidden) != 0)
                 {
                     stackTraceRecords.Add(new StackTraceRecordData(method, null, null, null, null, flags));
+                    methodsWithStackTraceRecords.Add(method);
                 }
             }
 
@@ -901,6 +904,7 @@ namespace ILCompiler
                 Debug.Assert(!IsReflectionBlocked(method));
 
                 if (methodBodies.Contains(method)
+                    && !methodsWithStackTraceRecords.Contains(method)
                     && (_stackTraceEmissionPolicy.GetMethodVisibility(method) & (MethodStackTraceVisibilityFlags.HasMetadata | MethodStackTraceVisibilityFlags.HasLineNumbers))
                     == (MethodStackTraceVisibilityFlags.HasMetadata | MethodStackTraceVisibilityFlags.HasLineNumbers))
                 {
@@ -1283,6 +1287,11 @@ namespace ILCompiler
         /// Returns true if the type is stripped, that is if it is not public in an assembly that disables private reflection.
         /// </summary>
         public bool IsStripped(MetadataType type) => _blockingPolicy.IsStripped(type);
+
+        /// <summary>
+        /// Returns true if the type is not available to reflection because it is not externally visible in an assembly that disables private reflection.
+        /// </summary>
+        public bool IsHidden(MetadataType type) => _blockingPolicy.IsHidden(type);
 
         /// <summary>
         /// Returns true if the method is not available to reflection because it is not public in an assembly that disables private reflection.

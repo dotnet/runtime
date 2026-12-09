@@ -235,6 +235,11 @@ namespace ILCompiler.Metadata
             record.PackingSize = checked((ushort)layoutMetadata.PackingSize);
             record.Flags = GetTypeAttributes(entity);
 
+            if (_policy.IsHidden(entity))
+            {
+                record.Flags |= HiddenTypeMarker;
+            }
+
             try
             {
                 if (entity.HasBaseType)
