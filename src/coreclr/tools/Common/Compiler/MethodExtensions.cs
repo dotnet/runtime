@@ -13,30 +13,31 @@ namespace ILCompiler
 {
     public static class MethodExtensions
     {
-        public static string GetRuntimeImportName(this EcmaMethod This)
+        /// <summary>
+        /// Gets the name of the native runtime function implementing the given InternalCall method,
+        /// or null if the method is not implemented by a native runtime function.
+        /// </summary>
+        public static Utf8String? GetRuntimeImportName(this MethodDesc method)
         {
-            var decoded = This.GetDecodedCustomAttribute("System.Runtime", "RuntimeImportAttribute");
-            if (decoded == null)
+            if (!method.IsInternalCall || method is not EcmaMethod ecmaMethod)
                 return null;
 
-            var decodedValue = decoded.Value;
+            var decoded = ecmaMethod.GetDecodedCustomAttribute("System.Runtime", "RuntimeImportAttribute");
+            if (decoded != null)
+            {
+                foreach (var argument in decoded.Value.NamedArguments)
+                {
+                    if (argument.Name == "EntryPoint")
+                        return new Utf8String((string)argument.Value);
+                }
 
-            if (decodedValue.FixedArguments.Length != 0)
-                return (string)decodedValue.FixedArguments[decodedValue.FixedArguments.Length - 1].Value;
+                ThrowHelper.ThrowBadImageFormatException();
+            }
 
-            return null;
-        }
-
-        public static string GetRuntimeImportDllName(this EcmaMethod This)
-        {
-            var decoded = This.GetDecodedCustomAttribute("System.Runtime", "RuntimeImportAttribute");
-            if (decoded == null)
-                return null;
-
-            var decodedValue = decoded.Value;
-
-            if (decodedValue.FixedArguments.Length == 2)
-                return (string)decodedValue.FixedArguments[0].Value;
+            // InternalCall methods in the core library without explicit RuntimeImportAttribute are implemented
+            // by native runtime functions named <type name>_<method name>. This matches CoreCLR FCall naming convention.
+            if (ecmaMethod.Module == ecmaMethod.Context.SystemModule && !ecmaMethod.IsIntrinsic && !ecmaMethod.IsConstructor)
+                return Utf8String.Concat(ecmaMethod.OwningType.Name.AsSpan(), "_"u8, ecmaMethod.Name.AsSpan());
 
             return null;
         }

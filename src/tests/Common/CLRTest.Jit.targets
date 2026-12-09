@@ -336,11 +336,7 @@ def is_managed_exe_assembly(file):
 print("")
 print("ILASM RoundTrips")
 
-use_managed_ilasm = os.environ.get("IlasmRoundTripUseManagedIlasm") == "1"
-if use_managed_ilasm:
-  ilasm_path = os.path.join(os.environ["CORE_ROOT"], "managed-ilasm", "ilasm")
-else:
-  ilasm_path = os.path.join(os.environ["CORE_ROOT"], "ilasm")
+ilasm_path = os.path.join(os.environ["CORE_ROOT"], "ilasm")
 
 use_managed_ildasm = os.environ.get("IlasmRoundTripUseManagedIldasm") == "1"
 if use_managed_ildasm:

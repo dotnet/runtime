@@ -49,7 +49,8 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(MinimalCoreRoot)' == 'true'">
-      <RunTimeArtifactsExcludeFiles Include="PDB/ilasm.pdb" />
+      <RunTimeArtifactsExcludeFiles Include="ilasm.pdb" />
+      <RunTimeArtifactsExcludeFiles Include="ILAssembler.pdb" />
       <RunTimeArtifactsExcludeFiles Include="PDB/ildasm.pdb" />
     </ItemGroup>
 
@@ -105,11 +106,6 @@
 
       <!-- XUnit runner harness assemblies that we don't want to mix in with the framework in Core_Root -->
       <RunTimeArtifactsIncludeFolders Include="xunit/" TargetDir="xunit/" />
-
-      <!-- Managed ilasm for testing -->
-      <RunTimeArtifactsIncludeFolders Include="managed-ilasm/" TargetDir="managed-ilasm/">
-        <IncludeSubFolders>True</IncludeSubFolders>
-      </RunTimeArtifactsIncludeFolders>
 
       <!-- Managed ildasm for testing (built by the tools.ildasm subset) -->
       <RunTimeArtifactsIncludeFolders Include="managed-ildasm/" TargetDir="managed-ildasm/">
