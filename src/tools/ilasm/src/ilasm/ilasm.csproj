@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <RuntimeIdentifier>$(PortableTargetRid)</RuntimeIdentifier>
-    <PublishDir>$(CoreclrRuntimeBinDir)managed-ilasm</PublishDir>
+    <PublishDir>$(CoreCLRToolPath)</PublishDir>
     <SelfContained>true</SelfContained>
     <PublishTrimmed>true</PublishTrimmed>
     <AotOrSingleFile>true</AotOrSingleFile>
@@ -13,5 +13,9 @@
 
   <Import Project="ilasm.props" />
   <Import Project="$(CoreClrProjectRoot)tools\aot\NativeAotToolRuntimeSettings.props" />
+
+  <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
+    <ProjectReferenceTargets Include="PublishItemsOutputGroup" Targets="GetCopyToOutputDirectoryItems" />
+  </ItemGroup>
 
 </Project>

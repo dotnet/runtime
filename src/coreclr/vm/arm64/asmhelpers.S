@@ -150,7 +150,11 @@ NESTED_ENTRY OnHijackTripThread, _TEXT, NoHandler
     ldr x16, [sp, #192]
     EPILOG_RESTORE_REG_PAIR_INDEXED   fp, lr,   208
     cbz x16, LOCAL_LABEL(HijackReturn)
-    autia lr, x16
+    // Code compiled with return address signing can run on hardware without pointer authentication,
+    // where autia is undefined. autia1716 is in the hint space, so it is a NOP there.
+    mov x17, lr
+    autia1716
+    mov lr, x17
 LOCAL_LABEL(HijackReturn):
     EPILOG_RETURN
 NESTED_END OnHijackTripThread, _TEXT
@@ -187,7 +191,7 @@ GenerateRedirectedHandledJITCaseStub GCStress
         //
 
         PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -16
-        PROLOG_STACK_ALLOC  FaultingExceptionFrame_StackAlloc
+        sub sp, sp, FaultingExceptionFrame_StackAlloc
 
         // At this point, the stack maybe misaligned if the thread abort was asynchronously
         // triggered in the prolog or epilog of the managed method. For such a case, we must
@@ -376,7 +380,10 @@ C_FUNC(DelayLoad_Helper\suffix):
     bl C_FUNC(DynamicHelperWorker)
     cbnz x0, LOCAL_LABEL(FakeProlog\suffix\()_0)
     ldr x0, [sp, #__PWTB_ArgumentRegister_FirstArg]
+    .cfi_remember_state
     EPILOG_WITH_TRANSITION_BLOCK_RETURN
+    .cfi_restore_state
+    .cfi_def_cfa_offset __PWTB_TransitionBlockSize // workaround cfi_restore_state bug
 LOCAL_LABEL(FakeProlog\suffix\()_0):
     mov x12, x0
     EPILOG_WITH_TRANSITION_BLOCK_TAILCALL

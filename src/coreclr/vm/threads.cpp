@@ -59,7 +59,7 @@
 #ifndef DACCESS_COMPILE
 Thread* GetThreadAsyncSafe()
 {
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
     return (Thread*)FindThreadInSignalSafeMap(minipal_get_current_thread_id_no_cache());
 #else
     return GetThreadNULLOk();
@@ -386,7 +386,7 @@ void SetThread(Thread* t)
     if (t != NULL)
     {
         t_CurrentThreadInfo.m_pAppDomain = AppDomain::GetCurrentDomain();
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
         if (!InsertThreadIntoSignalSafeMap(t->GetOSThreadId64(), t))
         {
             EEPOLICY_HANDLE_FATAL_ERROR_WITH_MESSAGE(COR_E_EXECUTIONENGINE, W("Failed to insert thread into signal-safe map due to out of memory."));
@@ -395,17 +395,17 @@ void SetThread(Thread* t)
         // Native threads may enter with the GC activation signal blocked.
         // Unmask it on CLR attachment so GC can interrupt managed execution.
         PAL_UnmaskActivationSignal();
-#endif // TARGET_UNIX && !TARGET_WASM
+#endif // TARGET_UNIX && !TARGET_WASMARCH
     }
     else
     {
         t_CurrentThreadInfo.m_pAppDomain = NULL;
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
         if (origThread != NULL)
         {
             RemoveThreadFromSignalSafeMap(origThread->GetOSThreadId64(), origThread);
         }
-#endif // TARGET_UNIX && !TARGET_WASM
+#endif // TARGET_UNIX && !TARGET_WASMARCH
     }
 }
 
@@ -656,13 +656,13 @@ Thread* SetupThread()
 
     if (ThreadStore::s_pThreadStore->GetPendingThreadCount() != 0)
     {
-        DWORD  ourOSThreadId = ::GetCurrentThreadId();
+        size_t ourOSThreadId = minipal_get_current_thread_id();
         {
             ThreadStoreLockHolder TSLockHolder;
             _ASSERTE(pThread == NULL);
             while ((pThread = ThreadStore::s_pThreadStore->GetAllThreadList(pThread, Thread::TS_Unstarted | Thread::TS_FailStarted, Thread::TS_Unstarted)) != NULL)
             {
-                if (pThread->GetOSThreadId() == ourOSThreadId)
+                if (pThread->GetOSThreadId64() == ourOSThreadId)
                 {
                     break;
                 }
@@ -743,7 +743,7 @@ Thread* SetupThread()
                 (ThreadID)pThread);
         }
 
-        DWORD osThreadId = ::GetCurrentThreadId();
+        DWORD osThreadId = (DWORD)minipal_get_current_thread_id();
         (&g_profControlBlock)->ThreadAssignedToOSThread(
             (ThreadID)pThread, osThreadId);
         END_PROFILER_CALLBACK();
@@ -1844,7 +1844,7 @@ BOOL Thread::HasStarted()
 
         GC_ON_TRANSITIONS(gcOnTransition);
 
-        DWORD osThreadId = ::GetCurrentThreadId();
+        DWORD osThreadId = (DWORD)minipal_get_current_thread_id();
         (&g_profControlBlock)->ThreadAssignedToOSThread(
             (ThreadID) this, osThreadId);
         END_PROFILER_CALLBACK();
@@ -3612,11 +3612,7 @@ void Thread::PrepareApartmentAndContext()
 {
     STANDARD_VM_CONTRACT;
 
-#ifdef TARGET_UNIX
-    m_OSThreadId = ::PAL_GetCurrentOSThreadId();
-#else
-    m_OSThreadId = ::GetCurrentThreadId();
-#endif
+    m_OSThreadId = minipal_get_current_thread_id();
 
 #ifdef FEATURE_COMINTEROP_APARTMENT_SUPPORT
     // Be very careful in here because we haven't set up e.g. TLS yet.
@@ -3785,7 +3781,7 @@ Thread::ApartmentState Thread::SetApartment(ApartmentState state)
     CONTRACTL_END;
 
     // This method can be called on current thread only
-    _ASSERTE(m_OSThreadId == ::GetCurrentThreadId());
+    _ASSERTE(m_OSThreadId == minipal_get_current_thread_id());
 
     // Setting the state to AS_Unknown indicates we should CoUninitialize
     // the thread.
@@ -5782,7 +5778,7 @@ void CheckRegDisplaySP (REGDISPLAY *pRD)
 {
 // on wasm the SP is address to interpreter stack, which is located on heap and not on C runtime stack
 // WASM-TODO: update this when we will have codegen
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     if (pRD->SP && pRD->_pThread)
     {
 #ifndef NO_FIXED_STACK_LIMIT
@@ -5790,7 +5786,7 @@ void CheckRegDisplaySP (REGDISPLAY *pRD)
 #endif // NO_FIXED_STACK_LIMIT
         _ASSERTE(pRD->_pThread->IsExecutingOnAltStack() || PTR_VOID(pRD->SP) <  pRD->_pThread->GetCachedStackBase());
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 #endif // DEBUG_REGDISPLAY
@@ -6565,7 +6561,7 @@ void DeadlockAwareLock::LeaveLock()
 // DLL_THREAD_ATTACH notification of an (IJW?) module calls into managed code.  This
 // is incredibly dangerous.  If a GC is provoked, the system may have trouble performing
 // the GC because its threads aren't available yet.
-static DWORD SpecialEEThreads[10];
+static size_t SpecialEEThreads[10];
 static LONG  cnt_SpecialEEThreads = 0;
 
 void dbgOnly_IdentifySpecialEEThread()
@@ -6575,14 +6571,14 @@ void dbgOnly_IdentifySpecialEEThread()
     LONG  ourCount = InterlockedIncrement(&cnt_SpecialEEThreads);
 
     _ASSERTE(ourCount < (LONG) ARRAY_SIZE(SpecialEEThreads));
-    SpecialEEThreads[ourCount-1] = ::GetCurrentThreadId();
+    SpecialEEThreads[ourCount-1] = minipal_get_current_thread_id();
 }
 
 BOOL dbgOnly_IsSpecialEEThread()
 {
     WRAPPER_NO_CONTRACT;
 
-    DWORD   ourId = ::GetCurrentThreadId();
+    size_t  ourId = minipal_get_current_thread_id();
 
     for (LONG i=0; i<cnt_SpecialEEThreads; i++)
         if (ourId == SpecialEEThreads[i])
@@ -6595,7 +6591,7 @@ BOOL dbgOnly_IsSpecialEEThread()
     {
         //<TODO>We probably should use Thread::GetThreadId</TODO>
         DWORD helperID = g_pDebugInterface->GetHelperThreadID();
-        if (helperID == ourId)
+        if (helperID == (DWORD)ourId)
             return TRUE;
     }
     #endif
