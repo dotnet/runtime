@@ -182,6 +182,22 @@ jobs:
     - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_collect_setup.py -payload_directory $(PayloadLocation) -source_directory $(Build.SourcesDirectory) -core_root_directory $(Core_Root_Dir) -release_core_root_directory $(Release_Core_Root_Dir) -arch $(archType) -platform $(osGroup) -target_os $(TargetOSForCollection) -target_arch $(TargetArchForCollection) -mch_file_tag $(MchFileTag) -input_directory $(InputDirectory) -collection_name $(CollectionName) -collection_type $(CollectionType) $(PublicQueuesCLIArg) $(TargetRuntimePackCLIArg) -max_size ${{ parameters.maxPartitionSizeMB }} # size in MB
       displayName: ${{ format('SuperPMI setup ({0})', parameters.osGroup) }}
 
+    - ${{ if and(eq(parameters.targetOS, 'browser'), eq(parameters.targetArch, 'wasm'), eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.collectionType, 'crossgen2')) }}:
+      - script: >-
+          $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_wasm_native_diffs_ci.py
+          stage-corpus --partitions "$(InputArtifacts)"
+          --references "$(CorrelationPayloadDirectory)\superpmi\$(Crossgen2ReferenceDirName)"
+          --compiler "$(CorrelationPayloadDirectory)\superpmi\crossgen2"
+          --output "$(Build.ArtifactStagingDirectory)\wasm-corpus"
+        displayName: Stage Browser/Wasm corpus reproduction inputs
+        continueOnError: true
+      - task: PublishPipelineArtifact@1
+        displayName: Publish Browser/Wasm corpus reproduction inputs
+        continueOnError: true
+        inputs:
+          targetPath: '$(Build.ArtifactStagingDirectory)\wasm-corpus'
+          artifactName: 'SuperPMI_WasmCorpus_$(CollectionName)_Attempt$(System.JobAttempt)'
+
     # Create required directories for merged mch collection and superpmi logs
     - ${{ if ne(parameters.osGroup, 'windows') }}:
       - script: |

@@ -8,6 +8,9 @@ parameters:
   osSubgroup: ''
   container: ''
   crossBuild: false
+  cxxStandardLibrary: ''
+  cxxStandardLibraryStatic: false
+  cxxAbiLibrary: ''
   variables: []
   targetRid: ''
   timeoutInMinutes: ''
@@ -28,6 +31,7 @@ parameters:
   runtimeFlavor: 'coreclr'
   runtimeVariant: ''
   helixQueues: ''
+  helixQueueGroup: ''
   enablePublishTestResults: false
   testResultsFormat: ''
   postBuildSteps: []

@@ -29,6 +29,7 @@ NATIVE_ROW = re.compile(r"^0x([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)\s+(.+)$", r
 ABSOLUTE_BRANCH = re.compile(r"^((?:j[a-z]+|call)\s+)([0-9a-f]{12,16})(\s|$)", re.I)
 MOVABS = re.compile(r"^(REX\.W movq (r\w+),)([0-9a-f]{16})$", re.I)
 DISASSEMBLER_OFFSET = re.compile(r"\s+<[+-]0x[0-9a-f]+>$", re.I)
+NATIVE_EXAMPLE_LINES = 40
 WASM_TABLE_COMMENT = re.compile(r"^\s*\[\s+- .*\bMacroAssembler::CallWasmCodePointer\(")
 
 
@@ -37,8 +38,8 @@ class ComparisonError(Exception):
 
 
 def add_arguments(parser):
-    parser.add_argument("-v8_path", type=Path, required=True, help="Path to a pinned Windows x64 d8 executable with disassembly enabled")
-    parser.add_argument("-wasm_dis_path", type=Path, required=True, help="Path to Binaryen wasm-dis")
+    parser.add_argument("-v8_path", type=Path, help="Path to a pinned Windows x64 d8 executable with disassembly enabled")
+    parser.add_argument("-wasm_dis_path", type=Path, help="Path to Binaryen wasm-dis")
     parser.add_argument("-spmi_location", type=Path, help="Output root (defaults to SUPERPMI_CACHE_DIRECTORY or artifacts/spmi)")
     parser.add_argument("-base_jit_path", type=Path, help="Baseline Crossgen2 Wasm JIT")
     parser.add_argument("-diff_jit_path", type=Path, help="Candidate Crossgen2 Wasm JIT")
@@ -49,6 +50,7 @@ def add_arguments(parser):
     parser.add_argument("-dotnet_path", type=Path, default=REPO / ".dotnet" / "dotnet.exe", help="Path to dotnet with a compatible .NET 12 SDK")
     parser.add_argument("-base_publish", type=Path, help="Base snapshot directory from a previous run")
     parser.add_argument("-diff_publish", type=Path, help="Diff snapshot directory from a previous run")
+    parser.add_argument("--publish_only", action="store_true", help="Prepare the two snapshots without running V8")
 
 
 def sha256(path):
@@ -284,30 +286,32 @@ def compare(args):
         reuse = args.base_publish is not None or args.diff_publish is not None
         jit_options = args.jitoption or args.base_jit_option or args.diff_jit_option
         if reuse:
-            if not (args.base_publish and args.diff_publish) or args.base_jit_path or args.diff_jit_path or args.runtime_pack_version or jit_options:
+            if not (args.base_publish and args.diff_publish) or args.base_jit_path or args.diff_jit_path or args.runtime_pack_version or jit_options or args.publish_only:
                 raise ComparisonError("Specify both publish snapshots, without JIT or pack inputs")
         elif not (args.base_jit_path and args.diff_jit_path and args.runtime_pack_version):
             raise ComparisonError("Publishing requires both JIT paths and -runtime_pack_version")
         elif any(not path.is_file() for path in (args.base_jit_path, args.diff_jit_path, args.dotnet_path)):
             raise ComparisonError("Both JIT paths and -dotnet_path must point to existing files")
         args.dotnet_path = args.dotnet_path.resolve()
-        if args.v8_path.suffix.lower() != ".exe" or not args.v8_path.is_file():
-            raise ComparisonError("-v8_path must point to a native d8 executable, not a launcher script")
-        if not args.wasm_dis_path.is_file():
-            raise ComparisonError("-wasm_dis_path must point to an existing wasm-dis executable")
-        args.v8_path = args.v8_path.resolve()
-        args.wasm_dis_path = args.wasm_dis_path.resolve()
+        if not args.publish_only:
+            if not args.v8_path or args.v8_path.suffix.lower() != ".exe" or not args.v8_path.is_file():
+                raise ComparisonError("-v8_path must point to a native d8 executable, not a launcher script")
+            if not args.wasm_dis_path or not args.wasm_dis_path.is_file():
+                raise ComparisonError("-wasm_dis_path must point to an existing wasm-dis executable")
+            args.v8_path = args.v8_path.resolve()
+            args.wasm_dis_path = args.wasm_dis_path.resolve()
 
         root = (args.spmi_location or Path(os.environ.get("SUPERPMI_CACHE_DIRECTORY", REPO / "artifacts" / "spmi"))).resolve()
         root.mkdir(parents=True, exist_ok=True)
         output = Path(tempfile.mkdtemp(prefix="wasm-native-diffs.", dir=root))
         print(f"Browser Wasm native diff output: {output}", flush=True)
-        version = invoke([args.v8_path, "--version"], output, output / "v8-version.log", commands).strip()
-        help_text = invoke([args.v8_path, "--help"], output, output / "v8-help.log", commands)
-        required_flags = ("print-wasm-code-function-index", "wasm-lazy-compilation", "liftoff-only", "liftoff",
-                          "wasm-tier-up", "log-code", "prof-cpp", "logfile", "logfile-per-isolate")
-        if any(not re.search(rf"(?m)^\s+--{flag}(?=\s|$)", help_text) for flag in required_flags):
-            raise ComparisonError("d8 does not advertise the required Wasm disassembly and tier flags")
+        if not args.publish_only:
+            version = invoke([args.v8_path, "--version"], output, output / "v8-version.log", commands).strip()
+            help_text = invoke([args.v8_path, "--help"], output, output / "v8-help.log", commands)
+            required_flags = ("print-wasm-code-function-index", "wasm-lazy-compilation", "liftoff-only", "liftoff",
+                              "wasm-tier-up", "log-code", "prof-cpp", "logfile", "logfile-per-isolate")
+            if any(not re.search(rf"(?m)^\s+--{flag}(?=\s|$)", help_text) for flag in required_flags):
+                raise ComparisonError("d8 does not advertise the required Wasm disassembly and tier flags")
 
         labels = ("base", "diff")
         for label in labels:
@@ -328,6 +332,9 @@ def compare(args):
         for key in ("app_il_sha256", "crossgen2_sha256", "browser_host_sha256", "browser_pack_version", "sdk_version"):
             if base[2][key] != diff[2][key]:
                 raise ComparisonError(f"Publish snapshots disagree on {key}")
+        if args.publish_only:
+            return 0
+
         sides = []
         for label, (module, index, _) in zip(labels, (base, diff)):
             side = output / label
