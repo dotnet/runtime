@@ -9470,6 +9470,8 @@ public:
                                       GenTreeLclVarCommon* tree,
                                       Statement* stmt      DEBUGARG(AssertionIndex index));
     bool     optIsProfitableToSubstitute(GenTree* dest, BasicBlock* destBlock, GenTree* destParent, GenTree* value);
+    bool     optCseRematIsCheaper(GenTree* value, unsigned numUses);
+    bool     optCseLocalRematIsCheaper(LclVarDsc* varDsc, GenTree* substValue);
     bool     optZeroObjAssertionProp(GenTree* tree, ASSERT_VALARG_TP assertions);
 
     // Assertion propagation functions.

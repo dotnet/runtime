@@ -3478,54 +3478,6 @@ GenTree* Compiler::optVNBasedFoldConstExpr(BasicBlock* block, GenTree* parent, G
 }
 
 //------------------------------------------------------------------------------
-// canSkipCseCostCheck: Can propagating a constant avoid a stack read or
-//    eliminate the local's only store?
-//
-// Arguments:
-//    varDsc - descriptor of the CSE local being read
-//
-static bool canSkipCseCostCheck(LclVarDsc* varDsc)
-{
-    assert(varDsc->lvIsCSE);
-    if (varDsc->lvDoNotEnregister || varDsc->lvHasLdAddrOp)
-    {
-        return true;
-    }
-
-    LclSsaVarDsc* singleDef = nullptr;
-    for (unsigned i = 0; i < varDsc->lvPerSsaData.GetCount(); i++)
-    {
-        LclSsaVarDsc* def = varDsc->lvPerSsaData.GetSsaDefByIndex(i);
-        if (def->GetDefNode() != nullptr)
-        {
-            if (singleDef != nullptr)
-            {
-                return false;
-            }
-            singleDef = def;
-        }
-    }
-    if (singleDef == nullptr)
-    {
-        return false;
-    }
-
-    // Even a single store can save multiple materializations of a floating-point literal.
-    GenTree* value = singleDef->GetDefNode()->Data();
-    if (value->IsCnsFltOrDbl())
-    {
-        if (TargetArchitecture::IsWasm)
-        {
-            // f32.const/f64.const rematerialize in one instruction, no costlier than reading
-            // a local, so the store and its local are pure overhead.
-            return true;
-        }
-        return singleDef->GetNumUses() < 2;
-    }
-    return true;
-}
-
-//------------------------------------------------------------------------------
 // isCheapIntegralConstant: Estimate the cost of substituting an integer constant
 //
 // Arguments:
@@ -3537,7 +3489,19 @@ static bool canSkipCseCostCheck(LclVarDsc* varDsc)
 static bool isCheapIntegralConstant(ssize_t value)
 {
 #if defined(TARGET_ARM64)
-    return emitter::emitIns_valid_imm_for_add(value, EA_8BYTE) || emitter::emitIns_valid_imm_for_mov(value, EA_8BYTE);
+    // Matches isMultiInstructionConstant: movz/movn decided by halfword tests, add immediate
+    // by the emitter, and no bitmask-immediate search. A bitmask-only-encodable value is not
+    // cheap here either, or propagation would substitute what candidacy shares.
+    const uint64_t bits = (uint64_t)value;
+    for (unsigned shift = 0; shift < 64; shift += 16)
+    {
+        const uint64_t outside = ~(0xFFFFull << shift);
+        if (((bits & outside) == 0) || ((~bits & outside) == 0))
+        {
+            return true;
+        }
+    }
+    return emitter::emitIns_valid_imm_for_add(value, EA_8BYTE);
 #elif defined(TARGET_AMD64)
     return GenTreeIntConCommon::FitsInI32(value);
 #elif defined(TARGET_X86)
@@ -3545,6 +3509,78 @@ static bool isCheapIntegralConstant(ssize_t value)
 #else
     return (value >= -0x10000) && (value <= 0xFFFF);
 #endif
+}
+
+//------------------------------------------------------------------------------
+// optCseRematIsCheaper: Price a CSE local's value against rematerializing it at each use.
+//    Constant CSE consults the same verdict before promoting, so the pair cannot undo
+//    each other under OptRepeat: ties keep the shared local.
+//
+// Arguments:
+//    value   - the value the local holds
+//    numUses - number of reads of the local
+//
+// Returns:
+//    True when substituting the value at every use beats keeping the local.
+//
+bool Compiler::optCseRematIsCheaper(GenTree* value, unsigned numUses)
+{
+    if (value->IsIntegralConst() && !value->IsIconHandle() &&
+        isCheapIntegralConstant((ssize_t)value->AsIntConCommon()->IntegralValue()))
+    {
+        return true;
+    }
+
+    if (value->IsCnsFltOrDbl())
+    {
+        if (TargetArchitecture::IsWasm)
+        {
+            // f32.const/f64.const rematerialize in one instruction, no costlier than reading
+            // a local, so the store and its local are pure overhead.
+            return true;
+        }
+        return numUses < 2;
+    }
+
+    // Deleting the only store pays once, while a costly value is rematerialized at every use.
+    return numUses < 2;
+}
+
+//------------------------------------------------------------------------------
+// optCseLocalRematIsCheaper: Apply optCseRematIsCheaper to a CSE local read by assertion prop.
+//
+// Arguments:
+//    varDsc     - descriptor of the CSE local being read
+//    substValue - the value being substituted, for a local without a single tracked store
+//
+// Returns:
+//    True when rematerializing beats keeping the local.
+//
+bool Compiler::optCseLocalRematIsCheaper(LclVarDsc* varDsc, GenTree* substValue)
+{
+    assert(varDsc->lvIsCSE);
+
+    LclSsaVarDsc* singleDef = nullptr;
+    for (unsigned i = 0; i < varDsc->lvPerSsaData.GetCount(); i++)
+    {
+        LclSsaVarDsc* def = varDsc->lvPerSsaData.GetSsaDefByIndex(i);
+        if (def->GetDefNode() != nullptr)
+        {
+            if (singleDef != nullptr)
+            {
+                singleDef = nullptr;
+                break;
+            }
+            singleDef = def;
+        }
+    }
+
+    if (singleDef == nullptr)
+    {
+        // Multiple or untracked stores keep the local; only a cheap constant substitutes.
+        return (substValue != nullptr) && optCseRematIsCheaper(substValue, UINT_MAX);
+    }
+    return optCseRematIsCheaper(singleDef->GetDefNode()->Data(), singleDef->GetNumUses());
 }
 
 //------------------------------------------------------------------------------
@@ -3579,16 +3615,11 @@ bool Compiler::optIsProfitableToSubstitute(GenTree* dest, BasicBlock* destBlock,
 
     const GenTreeLclVar* lcl = dest->AsLclVar();
 
-    // A reused local with multiple stores may stay in a register after this use is folded.
-    // Keep the register read if substituting the constant would materialize it again at greater cost.
+    // Keep a CSE local's register read unless rematerializing its value at every use is cheaper.
     LclVarDsc* const lclDsc = lvaGetDesc(lcl);
-    if (lclDsc->lvIsCSE && !canSkipCseCostCheck(lclDsc))
+    if (lclDsc->lvIsCSE && !optCseLocalRematIsCheaper(lclDsc, value))
     {
-        gtPrepareCost(value);
-        if (value->IsIconHandle() || (value->GetCostEx() > 1) || (value->GetCostSz() > 4))
-        {
-            return false;
-        }
+        return false;
     }
 
     if (value->IsCnsVec())
@@ -3700,12 +3731,12 @@ GenTree* Compiler::optConstantAssertionProp(const AssertionDsc&  curAssertion,
         const bool       cheapConst = (curAssertion.GetOp2().GetKind() == O2K_CONST_INT) &&
                                 !curAssertion.GetOp2().HasIconFlag() &&
                                 isCheapIntegralConstant((ssize_t)curAssertion.GetOp2().GetIntConstant());
-        const bool canPropagateFromReusedLocal = varDsc->lvIsCSEReuse && (cheapConst || canSkipCseCostCheck(varDsc));
+        const bool canPropagateFromReusedLocal =
+            varDsc->lvIsCSEReuse && (cheapConst || optCseLocalRematIsCheaper(varDsc, nullptr));
 
         // Ignore the CSE flag in Global Assertion Prop for checked bound as those usually
         // unlock more opportunities for BCE.
-        if (!canPropagateFromReusedLocal &&
-            (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree))))
+        if (!canPropagateFromReusedLocal && (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree))))
         {
             return nullptr;
         }
