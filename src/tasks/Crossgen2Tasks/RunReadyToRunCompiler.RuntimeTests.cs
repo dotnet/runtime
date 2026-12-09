@@ -6,7 +6,7 @@ using Microsoft.Build.Utilities;
 
 namespace Microsoft.NET.Build.Tasks;
 
-partial class RunReadyToRunCompiler
+public partial class RunReadyToRunCompiler
 {
     private static readonly InvocationCacheConfiguration s_runtimeTestCacheConfiguration =
         new("Crossgen2Test", "DOTNET_CROSSGEN2_CACHE", "DOTNET_CROSSGEN2_CACHE_PATH");
