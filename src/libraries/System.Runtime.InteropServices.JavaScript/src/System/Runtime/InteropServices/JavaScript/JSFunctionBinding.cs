@@ -133,16 +133,6 @@ namespace System.Runtime.InteropServices.JavaScript
             }
         }
 
-        // one based position of args, not exception, not result
-        internal unsafe JSBindingType this[int position]
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get
-            {
-                return Sigs[position - 1];
-            }
-        }
-
         #endregion
 
         /// <summary>
