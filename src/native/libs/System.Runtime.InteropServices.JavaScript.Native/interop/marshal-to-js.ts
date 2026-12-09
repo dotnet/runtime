@@ -285,6 +285,8 @@ function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, type: MarshalerType, r
         return null;
     }
     if (type === MarshalerType.TaskRejected) {
+        // the completed-Task shortcut moved the exception type into ElementType
+        setArgType(arg, getArgElementType(arg));
         return Promise.reject(marshalExceptionToJs(arg));
     }
     if (type === MarshalerType.TaskResolved) {

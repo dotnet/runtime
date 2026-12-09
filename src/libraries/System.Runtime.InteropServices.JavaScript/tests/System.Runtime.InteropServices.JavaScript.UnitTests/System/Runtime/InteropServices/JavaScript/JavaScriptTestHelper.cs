@@ -135,6 +135,35 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [return: JSMarshalAs<JSType.Discard>]
         internal static partial void throw0();
 
+        [JSImport("throwRemembered", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Discard>]
+        internal static partial void throwRemembered();
+
+        // the JSException C# gets when JS throws, which wraps the JS Error that throwRemembered threw
+        // don't read its StackTrace, that disposes the wrapped JS object
+        internal static JSException CatchRemembered()
+        {
+            try
+            {
+                throwRemembered();
+            }
+            catch (JSException ex)
+            {
+                return ex;
+            }
+            throw new InvalidOperationException("throwRemembered did not throw");
+        }
+
+        // reports how the promise settled, "same" when it rejected with the Error that throwRemembered threw
+        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        internal static partial Task<string> describeRejection([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
+
+        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        internal static partial Task<string> describeRejection_TaskOfInt([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int> arg1);
+
+        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        internal static partial Task<string> describeRejection_Object([JSMarshalAs<JSType.Any>] object arg1);
+
         [JSImport("returnError", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Any>]
         internal static partial object returnError();
@@ -624,6 +653,31 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         internal static Task ReturnFaultedTask()
         {
             return Task.FromException(new ArgumentException("ReturnFaultedTask"));
+        }
+
+        // a Task that is already faulted with a JSException when JS gets it
+        [JSExport]
+        internal static Task<int> ReturnCompletedTaskFaultedWithJSException()
+        {
+            return Task.FromException<int>(CatchRemembered());
+        }
+
+        // an async method which throws before its first await returns such a Task as well
+        [JSExport]
+        internal static async Task<int> ReturnAsyncTaskThrowingJSExceptionSynchronously()
+        {
+            throwRemembered();
+            await Task.Yield();
+            return 42;
+        }
+
+        // a Task which faults with a JSException later, so it arrives pending
+        [JSExport]
+        internal static async Task<int> ReturnPendingTaskFaultedWithJSException()
+        {
+            await Task.Delay(1);
+            throwRemembered();
+            return 42;
         }
 
         // throws during the invocation itself, so JS never gets the Task it eagerly created for it
@@ -1351,6 +1405,10 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         // mode is "await", "catch" or "drop"
         [JSImport("invokeExportAsyncNTimes", "JavaScriptTestHelper")]
         internal static partial Task InvokeExportAsyncNTimes(string exportName, int count, string mode);
+
+        // reports how the promise returned by the export settled, "same" when it rejected with the Error that throwRemembered threw
+        [JSImport("invokeExportDescribeRejection", "JavaScriptTestHelper")]
+        internal static partial Task<string> InvokeExportDescribeRejection(string exportName);
 
         [JSImport("invokeExportWithPromiseNTimes", "JavaScriptTestHelper")]
         internal static partial Task InvokeExportWithPromiseNTimes(string exportName, int count, bool settled);

@@ -197,7 +197,7 @@ Run a library suite with trimmed ReadyToRun images:
 ```bash
 XHARNESS_COMMAND=test-browser ./dotnet.sh build /t:Test \
   src/libraries/System.Runtime/tests/System.IO.UnmanagedMemoryStream.Tests/System.IO.UnmanagedMemoryStream.Tests.csproj \
-  /p:TargetOS=browser /p:TargetArchitecture=wasm /p:RuntimeFlavor=CoreCLR /p:Configuration=Release \
+  /p:TargetOS=browser /p:TargetArchitecture=wasm /p:Configuration=Release \
   /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
@@ -218,7 +218,7 @@ For the existing CoreCLR library smoke set, use:
 
 ```bash
 XHARNESS_COMMAND=test-browser ./build.sh libs.tests -test -os browser -c Release \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
+  /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:RunSmokeTestsOnly=true /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
 
@@ -241,7 +241,7 @@ To run a library suite with per-assembly ReadyToRun images instead, add
 ```bash
 XHARNESS_COMMAND=test-browser ./build.sh libs.tests -test -os browser -c Release \
   --projects $PWD/src/libraries/System.Memory/tests/System.Memory.Tests.csproj \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:PublishReadyToRunComposite=false \
+  /p:TestWasmReadyToRun=true /p:PublishReadyToRunComposite=false \
   /p:EnableAggressiveTrimming=true /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
 
@@ -269,7 +269,7 @@ Then run the focused WASI smoke suite with trimmed composite ReadyToRun images:
 
 ```bash
 XHARNESS_COMMAND=test ./build.sh libs.tests -test -os wasi -c Release \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
+  /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:RunSmokeTestsOnly=true /p:Scenario=WasmTestOnWasmtime
 ```
 
