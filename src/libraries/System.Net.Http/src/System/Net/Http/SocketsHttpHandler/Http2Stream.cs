@@ -708,6 +708,11 @@ namespace System.Net.Http
                     if (_responseProtocolState == ResponseProtocolState.ExpectingTrailingHeaders)
                     {
                         Debug.Assert(_trailers != null);
+                        if ((descriptor.HeaderType & HttpHeaderType.NonTrailing) != 0)
+                        {
+                            return;
+                        }
+
                         string headerValue = descriptor.GetHeaderValue(value, valueEncoding);
                         _trailers.TryAddWithoutValidation((descriptor.HeaderType & HttpHeaderType.Request) == HttpHeaderType.Request ? descriptor.AsCustomHeader() : descriptor, headerValue);
                     }
@@ -961,6 +966,13 @@ namespace System.Net.Http
                     // It's possible we could be called twice, e.g. we receive a RST_STREAM and then the whole connection dies
                     // before we have a chance to process cancellation and tear everything down. Just ignore this.
                     if (_resetException != null)
+                    {
+                        return;
+                    }
+
+                    // The server completed the response and stopped the upload with NO_ERROR.
+                    // Further resets must not discard the response while the upload observes cancellation.
+                    if (_requestBodyAbandoned)
                     {
                         return;
                     }

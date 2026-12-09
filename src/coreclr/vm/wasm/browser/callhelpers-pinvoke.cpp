@@ -11,295 +11,299 @@
 #include <minipal/entrypoints.h>
 
 extern "C" {
-    uint32_t CompressionNative_Crc32 (uint32_t, void *, int32_t);
-    int32_t CompressionNative_Deflate (void *, int32_t);
-    int32_t CompressionNative_DeflateEnd (void *);
-    int32_t CompressionNative_DeflateInit2_ (void *, int32_t, int32_t, int32_t, int32_t, int32_t);
-    int32_t CompressionNative_DeflateReset (void *);
-    int32_t CompressionNative_Inflate (void *, int32_t);
-    int32_t CompressionNative_InflateEnd (void *);
-    int32_t CompressionNative_InflateInit2_ (void *, int32_t);
-    int32_t CompressionNative_InflateReset2_ (void *, int32_t);
-    void GlobalizationNative_ChangeCase (void *, int32_t, void *, int32_t, int32_t);
-    void GlobalizationNative_ChangeCaseInvariant (void *, int32_t, void *, int32_t, int32_t);
-    void GlobalizationNative_ChangeCaseTurkish (void *, int32_t, void *, int32_t, int32_t);
-    void GlobalizationNative_CloseSortHandle (void *);
-    int32_t GlobalizationNative_CompareString (void *, void *, int32_t, void *, int32_t, int32_t);
-    int32_t GlobalizationNative_EndsWith (void *, void *, int32_t, void *, int32_t, int32_t, void *);
-    int32_t GlobalizationNative_EnumCalendarInfo (void *, void *, uint32_t, int32_t, void *);
-    int32_t GlobalizationNative_GetCalendarInfo (void *, uint32_t, int32_t, void *, int32_t);
-    int32_t GlobalizationNative_GetCalendars (void *, void *, int32_t);
-    int32_t GlobalizationNative_GetDefaultLocaleName (void *, int32_t);
-    int32_t GlobalizationNative_GetICUVersion ();
-    int32_t GlobalizationNative_GetJapaneseEraStartDate (int32_t, void *, void *, void *);
-    int32_t GlobalizationNative_GetLatestJapaneseEra ();
-    int32_t GlobalizationNative_GetLocaleInfoGroupingSizes (void *, uint32_t, void *, void *);
-    int32_t GlobalizationNative_GetLocaleInfoInt (void *, uint32_t, void *);
-    int32_t GlobalizationNative_GetLocaleInfoString (void *, uint32_t, void *, int32_t, void *);
-    int32_t GlobalizationNative_GetLocaleName (void *, void *, int32_t);
-    int32_t GlobalizationNative_GetLocaleTimeFormat (void *, int32_t, void *, int32_t);
-    int32_t GlobalizationNative_GetLocales (void *, int32_t);
-    int32_t GlobalizationNative_GetSortHandle (void *, void *);
-    int32_t GlobalizationNative_GetSortKey (void *, void *, int32_t, void *, int32_t, int32_t);
-    int32_t GlobalizationNative_GetSortVersion (void *);
-    int32_t GlobalizationNative_IndexOf (void *, void *, int32_t, void *, int32_t, int32_t, void *);
-    void GlobalizationNative_InitICUFunctions (void *, void *, void *, void *);
-    void GlobalizationNative_InitOrdinalCasingPage (int32_t, void *);
-    void GlobalizationNative_InitOrdinalLowerCasingPage (int32_t, void *);
-    int32_t GlobalizationNative_IsNormalized (int32_t, void *, int32_t);
-    int32_t GlobalizationNative_IsPredefinedLocale (void *);
-    int32_t GlobalizationNative_LastIndexOf (void *, void *, int32_t, void *, int32_t, int32_t, void *);
-    int32_t GlobalizationNative_LoadICU ();
-    int32_t GlobalizationNative_NormalizeString (int32_t, void *, int32_t, void *, int32_t);
-    int32_t GlobalizationNative_StartsWith (void *, void *, int32_t, void *, int32_t, int32_t, void *);
-    int32_t GlobalizationNative_ToAscii (uint32_t, void *, int32_t, void *, int32_t);
-    int32_t GlobalizationNative_ToUnicode (uint32_t, void *, int32_t, void *, int32_t);
-    void * SystemInteropJS_BindJSImportST (void *);
-    void SystemInteropJS_CancelPromise (void *);
-    void SystemInteropJS_InvokeJSFunction (void *, void *);
-    void SystemInteropJS_InvokeJSImportST (int32_t, void *);
-    void SystemInteropJS_ReleaseCSOwnedObject (void *);
-    void SystemInteropJS_ResolveOrRejectPromise (void *);
-    void * SystemJS_GetLocaleInfo (void *, int32_t, void *, int32_t, void *, int32_t, void *);
-    int32_t SystemNative_Access (void *, int32_t);
-    void * SystemNative_AlignedAlloc (void *, void *);
-    void SystemNative_AlignedFree (void *);
-    void * SystemNative_AlignedRealloc (void *, void *, void *);
-    void * SystemNative_Calloc (void *, void *);
-    int32_t SystemNative_CanGetHiddenFlag ();
-    int32_t SystemNative_ChDir (void *);
-    int32_t SystemNative_ChMod (void *, int32_t);
-    int32_t SystemNative_Close (void *);
-    int32_t SystemNative_CloseDir (void *);
-    int32_t SystemNative_ConvertErrorPalToPlatform (int32_t);
-    int32_t SystemNative_ConvertErrorPlatformToPal (int32_t);
-    int32_t SystemNative_CopyFile (void *, void *, int64_t);
-    int32_t SystemNative_FAllocate (void *, int64_t, int64_t);
-    int32_t SystemNative_FChMod (void *, int32_t);
-    int32_t SystemNative_FChflags (void *, uint32_t);
-    int32_t SystemNative_FLock (void *, int32_t);
-    int32_t SystemNative_FStat (void *, void *);
-    int32_t SystemNative_FSync (void *);
-    int32_t SystemNative_FTruncate (void *, int64_t);
-    int32_t SystemNative_FUTimens (void *, void *);
-    int32_t SystemNative_FcntlGetIsNonBlocking (void *, void *);
-    int32_t SystemNative_FcntlSetFD (void *, int32_t);
-    int32_t SystemNative_FileSystemSupportsLocking (void *, int32_t, int32_t);
-    void SystemNative_Free (void *);
-    void SystemNative_FreeLibrary (void *);
-    double SystemNative_GetCpuUtilization (void *);
-    int32_t SystemNative_GetCryptographicallySecureRandomBytes (void *, int32_t);
-    void * SystemNative_GetCwd (void *, int32_t);
-    void * SystemNative_GetDefaultSearchOrderPseudoHandle ();
-    int32_t SystemNative_GetErrNo ();
-    void * SystemNative_GetLoadLibraryError ();
-    int64_t SystemNative_GetLowResolutionTimestamp ();
-    void SystemNative_GetNonCryptographicallySecureRandomBytes (void *, int32_t);
-    void * SystemNative_GetProcAddress (void *, void *);
-    int64_t SystemNative_GetSystemTimeAsTicks ();
-    void * SystemNative_GetTimeZoneData (void *, void *);
-    int64_t SystemNative_GetTimestamp ();
-    int32_t SystemNative_IsMemfdSupported ();
-    int32_t SystemNative_LChflags (void *, uint32_t);
-    int32_t SystemNative_LChflagsCanSetHiddenFlag ();
-    int64_t SystemNative_LSeek (void *, int64_t, int32_t);
-    int32_t SystemNative_LStat (void *, void *);
-    int32_t SystemNative_Link (void *, void *);
-    void * SystemNative_LoadLibrary (void *);
-    int32_t SystemNative_LockFileRegion (void *, int64_t, int64_t, int32_t);
-    void SystemNative_Log (void *, int32_t);
-    void SystemNative_LogError (void *, int32_t);
-    int32_t SystemNative_MAdvise (void *, uint64_t, int32_t);
-    void * SystemNative_MMap (void *, uint64_t, int32_t, int32_t, void *, int64_t);
-    int32_t SystemNative_MSync (void *, uint64_t, int32_t);
-    int32_t SystemNative_MUnmap (void *, uint64_t);
-    void * SystemNative_Malloc (void *);
-    void * SystemNative_MemfdCreate (void *, int32_t);
-    int32_t SystemNative_MkDir (void *, int32_t);
-    void * SystemNative_MkdTemp (void *);
-    void * SystemNative_MksTemps (void *, int32_t);
-    void * SystemNative_Open (void *, int32_t, int32_t);
-    void * SystemNative_OpenDir (void *);
-    int32_t SystemNative_PRead (void *, void *, int32_t, int64_t);
-    int64_t SystemNative_PReadV (void *, void *, int32_t, int64_t);
-    int32_t SystemNative_PWrite (void *, void *, int32_t, int64_t);
-    int64_t SystemNative_PWriteV (void *, void *, int32_t, int64_t);
-    int32_t SystemNative_Pipe (void *, int32_t);
-    int32_t SystemNative_PosixFAdvise (void *, int64_t, int64_t, int32_t);
-    int32_t SystemNative_Read (void *, void *, int32_t);
-    int32_t SystemNative_ReadDir (void *, void *);
-    int32_t SystemNative_ReadFromNonblocking (void *, void *, int32_t);
-    int32_t SystemNative_ReadLink (void *, void *, int32_t);
-    int64_t SystemNative_ReadV (void *, void *, int32_t);
-    void * SystemNative_Realloc (void *, void *);
-    int32_t SystemNative_Rename (void *, void *);
-    int32_t SystemNative_RmDir (void *);
-    void SystemNative_SetErrNo (int32_t);
-    void * SystemNative_ShmOpen (void *, int32_t, int32_t);
-    int32_t SystemNative_ShmUnlink (void *);
-    int32_t SystemNative_Stat (void *, void *);
-    void * SystemNative_StrErrorR (int32_t, void *, int32_t);
-    int32_t SystemNative_SymLink (void *, void *);
-    int64_t SystemNative_SysConf (int32_t);
-    void SystemNative_SysLog (int32_t, void *, void *);
-    int32_t SystemNative_ThreadSleep (int32_t);
-    int32_t SystemNative_UTimensat (void *, void *);
-    int32_t SystemNative_Unlink (void *);
-    int32_t SystemNative_Write (void *, void *, int32_t);
-    int32_t SystemNative_WriteToNonblocking (void *, void *, int32_t);
-    int64_t SystemNative_WriteV (void *, void *, int32_t);
 } // extern "C"
+namespace direct_pinvoke {
+    uint32_t CompressionNative_Crc32 (uint32_t, void *, int32_t) __asm__("CompressionNative_Crc32");
+    int32_t CompressionNative_Deflate (void *, int32_t) __asm__("CompressionNative_Deflate");
+    int32_t CompressionNative_DeflateEnd (void *) __asm__("CompressionNative_DeflateEnd");
+    int32_t CompressionNative_DeflateInit2_ (void *, int32_t, int32_t, int32_t, int32_t, int32_t) __asm__("CompressionNative_DeflateInit2_");
+    int32_t CompressionNative_DeflateReset (void *) __asm__("CompressionNative_DeflateReset");
+    int32_t CompressionNative_Inflate (void *, int32_t) __asm__("CompressionNative_Inflate");
+    int32_t CompressionNative_InflateEnd (void *) __asm__("CompressionNative_InflateEnd");
+    int32_t CompressionNative_InflateInit2_ (void *, int32_t) __asm__("CompressionNative_InflateInit2_");
+    int32_t CompressionNative_InflateReset2_ (void *, int32_t) __asm__("CompressionNative_InflateReset2_");
+    void GlobalizationNative_ChangeCase (void *, int32_t, void *, int32_t, int32_t) __asm__("GlobalizationNative_ChangeCase");
+    void GlobalizationNative_ChangeCaseInvariant (void *, int32_t, void *, int32_t, int32_t) __asm__("GlobalizationNative_ChangeCaseInvariant");
+    void GlobalizationNative_ChangeCaseTurkish (void *, int32_t, void *, int32_t, int32_t) __asm__("GlobalizationNative_ChangeCaseTurkish");
+    void GlobalizationNative_CloseSortHandle (void *) __asm__("GlobalizationNative_CloseSortHandle");
+    int32_t GlobalizationNative_CompareString (void *, void *, int32_t, void *, int32_t, int32_t) __asm__("GlobalizationNative_CompareString");
+    int32_t GlobalizationNative_EndsWith (void *, void *, int32_t, void *, int32_t, int32_t, void *) __asm__("GlobalizationNative_EndsWith");
+    int32_t GlobalizationNative_EnumCalendarInfo (void *, void *, uint32_t, int32_t, void *) __asm__("GlobalizationNative_EnumCalendarInfo");
+    int32_t GlobalizationNative_GetCalendarInfo (void *, uint32_t, int32_t, void *, int32_t) __asm__("GlobalizationNative_GetCalendarInfo");
+    int32_t GlobalizationNative_GetCalendars (void *, void *, int32_t) __asm__("GlobalizationNative_GetCalendars");
+    int32_t GlobalizationNative_GetDefaultLocaleName (void *, int32_t) __asm__("GlobalizationNative_GetDefaultLocaleName");
+    int32_t GlobalizationNative_GetICUVersion () __asm__("GlobalizationNative_GetICUVersion");
+    int32_t GlobalizationNative_GetJapaneseEraStartDate (int32_t, void *, void *, void *) __asm__("GlobalizationNative_GetJapaneseEraStartDate");
+    int32_t GlobalizationNative_GetLatestJapaneseEra () __asm__("GlobalizationNative_GetLatestJapaneseEra");
+    int32_t GlobalizationNative_GetLocaleInfoGroupingSizes (void *, uint32_t, void *, void *) __asm__("GlobalizationNative_GetLocaleInfoGroupingSizes");
+    int32_t GlobalizationNative_GetLocaleInfoInt (void *, uint32_t, void *) __asm__("GlobalizationNative_GetLocaleInfoInt");
+    int32_t GlobalizationNative_GetLocaleInfoString (void *, uint32_t, void *, int32_t, void *) __asm__("GlobalizationNative_GetLocaleInfoString");
+    int32_t GlobalizationNative_GetLocaleName (void *, void *, int32_t) __asm__("GlobalizationNative_GetLocaleName");
+    int32_t GlobalizationNative_GetLocaleTimeFormat (void *, int32_t, void *, int32_t) __asm__("GlobalizationNative_GetLocaleTimeFormat");
+    int32_t GlobalizationNative_GetLocales (void *, int32_t) __asm__("GlobalizationNative_GetLocales");
+    int32_t GlobalizationNative_GetSortHandle (void *, void *) __asm__("GlobalizationNative_GetSortHandle");
+    int32_t GlobalizationNative_GetSortKey (void *, void *, int32_t, void *, int32_t, int32_t) __asm__("GlobalizationNative_GetSortKey");
+    int32_t GlobalizationNative_GetSortVersion (void *) __asm__("GlobalizationNative_GetSortVersion");
+    int32_t GlobalizationNative_IndexOf (void *, void *, int32_t, void *, int32_t, int32_t, void *) __asm__("GlobalizationNative_IndexOf");
+    void GlobalizationNative_InitICUFunctions (void *, void *, void *, void *) __asm__("GlobalizationNative_InitICUFunctions");
+    void GlobalizationNative_InitOrdinalCasingPage (int32_t, void *) __asm__("GlobalizationNative_InitOrdinalCasingPage");
+    void GlobalizationNative_InitOrdinalLowerCasingPage (int32_t, void *) __asm__("GlobalizationNative_InitOrdinalLowerCasingPage");
+    int32_t GlobalizationNative_IsNormalized (int32_t, void *, int32_t) __asm__("GlobalizationNative_IsNormalized");
+    int32_t GlobalizationNative_IsPredefinedLocale (void *) __asm__("GlobalizationNative_IsPredefinedLocale");
+    int32_t GlobalizationNative_LastIndexOf (void *, void *, int32_t, void *, int32_t, int32_t, void *) __asm__("GlobalizationNative_LastIndexOf");
+    int32_t GlobalizationNative_LoadICU () __asm__("GlobalizationNative_LoadICU");
+    int32_t GlobalizationNative_NormalizeString (int32_t, void *, int32_t, void *, int32_t) __asm__("GlobalizationNative_NormalizeString");
+    int32_t GlobalizationNative_StartsWith (void *, void *, int32_t, void *, int32_t, int32_t, void *) __asm__("GlobalizationNative_StartsWith");
+    int32_t GlobalizationNative_ToAscii (uint32_t, void *, int32_t, void *, int32_t) __asm__("GlobalizationNative_ToAscii");
+    int32_t GlobalizationNative_ToUnicode (uint32_t, void *, int32_t, void *, int32_t) __asm__("GlobalizationNative_ToUnicode");
+    void * SystemInteropJS_BindJSImportST (void *) __asm__("SystemInteropJS_BindJSImportST");
+    void SystemInteropJS_CancelPromise (void *) __asm__("SystemInteropJS_CancelPromise");
+    void SystemInteropJS_InvokeJSFunction (void *, void *) __asm__("SystemInteropJS_InvokeJSFunction");
+    void SystemInteropJS_InvokeJSImportST (int32_t, void *) __asm__("SystemInteropJS_InvokeJSImportST");
+    void SystemInteropJS_ReleaseCSOwnedObject (void *) __asm__("SystemInteropJS_ReleaseCSOwnedObject");
+    void SystemInteropJS_ResolveOrRejectPromise (void *) __asm__("SystemInteropJS_ResolveOrRejectPromise");
+    void * SystemJS_GetLocaleInfo (void *, int32_t, void *, int32_t, void *, int32_t, void *) __asm__("SystemJS_GetLocaleInfo");
+    int32_t SystemNative_Access (void *, int32_t) __asm__("SystemNative_Access");
+    void * SystemNative_AlignedAlloc (void *, void *) __asm__("SystemNative_AlignedAlloc");
+    void SystemNative_AlignedFree (void *) __asm__("SystemNative_AlignedFree");
+    void * SystemNative_AlignedRealloc (void *, void *, void *) __asm__("SystemNative_AlignedRealloc");
+    void * SystemNative_Calloc (void *, void *) __asm__("SystemNative_Calloc");
+    int32_t SystemNative_CanGetHiddenFlag () __asm__("SystemNative_CanGetHiddenFlag");
+    int32_t SystemNative_ChDir (void *) __asm__("SystemNative_ChDir");
+    int32_t SystemNative_ChMod (void *, int32_t) __asm__("SystemNative_ChMod");
+    int32_t SystemNative_Close (void *) __asm__("SystemNative_Close");
+    int32_t SystemNative_CloseDir (void *) __asm__("SystemNative_CloseDir");
+    int32_t SystemNative_ConvertErrorPalToPlatform (int32_t) __asm__("SystemNative_ConvertErrorPalToPlatform");
+    int32_t SystemNative_ConvertErrorPlatformToPal (int32_t) __asm__("SystemNative_ConvertErrorPlatformToPal");
+    int32_t SystemNative_CopyFile (void *, void *, int64_t) __asm__("SystemNative_CopyFile");
+    int32_t SystemNative_FAllocate (void *, int64_t, int64_t) __asm__("SystemNative_FAllocate");
+    int32_t SystemNative_FChMod (void *, int32_t) __asm__("SystemNative_FChMod");
+    int32_t SystemNative_FChflags (void *, uint32_t) __asm__("SystemNative_FChflags");
+    int32_t SystemNative_FLock (void *, int32_t) __asm__("SystemNative_FLock");
+    int32_t SystemNative_FStat (void *, void *) __asm__("SystemNative_FStat");
+    int32_t SystemNative_FSync (void *) __asm__("SystemNative_FSync");
+    int32_t SystemNative_FTruncate (void *, int64_t) __asm__("SystemNative_FTruncate");
+    int32_t SystemNative_FUTimens (void *, void *) __asm__("SystemNative_FUTimens");
+    int32_t SystemNative_FcntlGetIsNonBlocking (void *, void *) __asm__("SystemNative_FcntlGetIsNonBlocking");
+    int32_t SystemNative_FcntlSetFD (void *, int32_t) __asm__("SystemNative_FcntlSetFD");
+    int32_t SystemNative_FileSystemSupportsLocking (void *, int32_t, int32_t) __asm__("SystemNative_FileSystemSupportsLocking");
+    void SystemNative_Free (void *) __asm__("SystemNative_Free");
+    void SystemNative_FreeLibrary (void *) __asm__("SystemNative_FreeLibrary");
+    void * SystemNative_GetCommandLine (void *) __asm__("SystemNative_GetCommandLine");
+    double SystemNative_GetCpuUtilization (void *) __asm__("SystemNative_GetCpuUtilization");
+    int32_t SystemNative_GetCryptographicallySecureRandomBytes (void *, int32_t) __asm__("SystemNative_GetCryptographicallySecureRandomBytes");
+    void * SystemNative_GetCwd (void *, int32_t) __asm__("SystemNative_GetCwd");
+    void * SystemNative_GetDefaultSearchOrderPseudoHandle () __asm__("SystemNative_GetDefaultSearchOrderPseudoHandle");
+    int32_t SystemNative_GetErrNo () __asm__("SystemNative_GetErrNo");
+    void * SystemNative_GetLoadLibraryError () __asm__("SystemNative_GetLoadLibraryError");
+    int64_t SystemNative_GetLowResolutionTimestamp () __asm__("SystemNative_GetLowResolutionTimestamp");
+    void SystemNative_GetNonCryptographicallySecureRandomBytes (void *, int32_t) __asm__("SystemNative_GetNonCryptographicallySecureRandomBytes");
+    void * SystemNative_GetProcAddress (void *, void *) __asm__("SystemNative_GetProcAddress");
+    int64_t SystemNative_GetSystemTimeAsTicks () __asm__("SystemNative_GetSystemTimeAsTicks");
+    void * SystemNative_GetTimeZoneData (void *, void *) __asm__("SystemNative_GetTimeZoneData");
+    int64_t SystemNative_GetTimestamp () __asm__("SystemNative_GetTimestamp");
+    int32_t SystemNative_IsMemfdSupported () __asm__("SystemNative_IsMemfdSupported");
+    int32_t SystemNative_LChflags (void *, uint32_t) __asm__("SystemNative_LChflags");
+    int32_t SystemNative_LChflagsCanSetHiddenFlag () __asm__("SystemNative_LChflagsCanSetHiddenFlag");
+    int64_t SystemNative_LSeek (void *, int64_t, int32_t) __asm__("SystemNative_LSeek");
+    int32_t SystemNative_LStat (void *, void *) __asm__("SystemNative_LStat");
+    int32_t SystemNative_Link (void *, void *) __asm__("SystemNative_Link");
+    void * SystemNative_LoadLibrary (void *) __asm__("SystemNative_LoadLibrary");
+    int32_t SystemNative_LockFileRegion (void *, int64_t, int64_t, int32_t) __asm__("SystemNative_LockFileRegion");
+    void SystemNative_Log (void *, int32_t) __asm__("SystemNative_Log");
+    void SystemNative_LogError (void *, int32_t) __asm__("SystemNative_LogError");
+    int32_t SystemNative_MAdvise (void *, uint64_t, int32_t) __asm__("SystemNative_MAdvise");
+    void * SystemNative_MMap (void *, uint64_t, int32_t, int32_t, void *, int64_t) __asm__("SystemNative_MMap");
+    int32_t SystemNative_MSync (void *, uint64_t, int32_t) __asm__("SystemNative_MSync");
+    int32_t SystemNative_MUnmap (void *, uint64_t) __asm__("SystemNative_MUnmap");
+    void * SystemNative_Malloc (void *) __asm__("SystemNative_Malloc");
+    void * SystemNative_MemfdCreate (void *, int32_t) __asm__("SystemNative_MemfdCreate");
+    int32_t SystemNative_MkDir (void *, int32_t) __asm__("SystemNative_MkDir");
+    void * SystemNative_MkdTemp (void *) __asm__("SystemNative_MkdTemp");
+    void * SystemNative_MksTemps (void *, int32_t) __asm__("SystemNative_MksTemps");
+    void * SystemNative_Open (void *, int32_t, int32_t) __asm__("SystemNative_Open");
+    void * SystemNative_OpenDir (void *) __asm__("SystemNative_OpenDir");
+    int32_t SystemNative_PRead (void *, void *, int32_t, int64_t) __asm__("SystemNative_PRead");
+    int64_t SystemNative_PReadV (void *, void *, int32_t, int64_t) __asm__("SystemNative_PReadV");
+    int32_t SystemNative_PWrite (void *, void *, int32_t, int64_t) __asm__("SystemNative_PWrite");
+    int64_t SystemNative_PWriteV (void *, void *, int32_t, int64_t) __asm__("SystemNative_PWriteV");
+    int32_t SystemNative_Pipe (void *, int32_t) __asm__("SystemNative_Pipe");
+    int32_t SystemNative_PosixFAdvise (void *, int64_t, int64_t, int32_t) __asm__("SystemNative_PosixFAdvise");
+    int32_t SystemNative_Read (void *, void *, int32_t) __asm__("SystemNative_Read");
+    int32_t SystemNative_ReadDir (void *, void *) __asm__("SystemNative_ReadDir");
+    int32_t SystemNative_ReadFromNonblocking (void *, void *, int32_t) __asm__("SystemNative_ReadFromNonblocking");
+    int32_t SystemNative_ReadLink (void *, void *, int32_t) __asm__("SystemNative_ReadLink");
+    int64_t SystemNative_ReadV (void *, void *, int32_t) __asm__("SystemNative_ReadV");
+    void * SystemNative_Realloc (void *, void *) __asm__("SystemNative_Realloc");
+    int32_t SystemNative_Rename (void *, void *) __asm__("SystemNative_Rename");
+    int32_t SystemNative_RmDir (void *) __asm__("SystemNative_RmDir");
+    void SystemNative_SetErrNo (int32_t) __asm__("SystemNative_SetErrNo");
+    void * SystemNative_ShmOpen (void *, int32_t, int32_t) __asm__("SystemNative_ShmOpen");
+    int32_t SystemNative_ShmUnlink (void *) __asm__("SystemNative_ShmUnlink");
+    int32_t SystemNative_Stat (void *, void *) __asm__("SystemNative_Stat");
+    void * SystemNative_StrErrorR (int32_t, void *, int32_t) __asm__("SystemNative_StrErrorR");
+    int32_t SystemNative_SymLink (void *, void *) __asm__("SystemNative_SymLink");
+    int64_t SystemNative_SysConf (int32_t) __asm__("SystemNative_SysConf");
+    void SystemNative_SysLog (int32_t, void *, void *) __asm__("SystemNative_SysLog");
+    int32_t SystemNative_ThreadSleep (int32_t) __asm__("SystemNative_ThreadSleep");
+    int32_t SystemNative_UTimensat (void *, void *) __asm__("SystemNative_UTimensat");
+    int32_t SystemNative_Unlink (void *) __asm__("SystemNative_Unlink");
+    int32_t SystemNative_Write (void *, void *, int32_t) __asm__("SystemNative_Write");
+    int32_t SystemNative_WriteToNonblocking (void *, void *, int32_t) __asm__("SystemNative_WriteToNonblocking");
+    int64_t SystemNative_WriteV (void *, void *, int32_t) __asm__("SystemNative_WriteV");
+} // namespace direct_pinvoke
 
 static const Entry s_libSystem_Globalization_Native [] = {
-    DllImportEntry(GlobalizationNative_ChangeCase) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_ChangeCaseInvariant) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_ChangeCaseTurkish) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_CloseSortHandle) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_CompareString) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_EndsWith) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_EnumCalendarInfo) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetCalendarInfo) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetCalendars) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetDefaultLocaleName) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetICUVersion) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetJapaneseEraStartDate) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetLatestJapaneseEra) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetLocaleInfoGroupingSizes) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetLocaleInfoInt) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetLocaleInfoString) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetLocaleName) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetLocaleTimeFormat) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetLocales) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetSortHandle) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetSortKey) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_GetSortVersion) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_IndexOf) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_InitICUFunctions) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_InitOrdinalCasingPage) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_InitOrdinalLowerCasingPage) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_IsNormalized) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_IsPredefinedLocale) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_LastIndexOf) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_LoadICU) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_NormalizeString) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_StartsWith) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_ToAscii) // System.Private.CoreLib
-    DllImportEntry(GlobalizationNative_ToUnicode) // System.Private.CoreLib
+    { "GlobalizationNative_ChangeCase", (void*)&direct_pinvoke::GlobalizationNative_ChangeCase }, // System.Private.CoreLib
+    { "GlobalizationNative_ChangeCaseInvariant", (void*)&direct_pinvoke::GlobalizationNative_ChangeCaseInvariant }, // System.Private.CoreLib
+    { "GlobalizationNative_ChangeCaseTurkish", (void*)&direct_pinvoke::GlobalizationNative_ChangeCaseTurkish }, // System.Private.CoreLib
+    { "GlobalizationNative_CloseSortHandle", (void*)&direct_pinvoke::GlobalizationNative_CloseSortHandle }, // System.Private.CoreLib
+    { "GlobalizationNative_CompareString", (void*)&direct_pinvoke::GlobalizationNative_CompareString }, // System.Private.CoreLib
+    { "GlobalizationNative_EndsWith", (void*)&direct_pinvoke::GlobalizationNative_EndsWith }, // System.Private.CoreLib
+    { "GlobalizationNative_EnumCalendarInfo", (void*)&direct_pinvoke::GlobalizationNative_EnumCalendarInfo }, // System.Private.CoreLib
+    { "GlobalizationNative_GetCalendarInfo", (void*)&direct_pinvoke::GlobalizationNative_GetCalendarInfo }, // System.Private.CoreLib
+    { "GlobalizationNative_GetCalendars", (void*)&direct_pinvoke::GlobalizationNative_GetCalendars }, // System.Private.CoreLib
+    { "GlobalizationNative_GetDefaultLocaleName", (void*)&direct_pinvoke::GlobalizationNative_GetDefaultLocaleName }, // System.Private.CoreLib
+    { "GlobalizationNative_GetICUVersion", (void*)&direct_pinvoke::GlobalizationNative_GetICUVersion }, // System.Private.CoreLib
+    { "GlobalizationNative_GetJapaneseEraStartDate", (void*)&direct_pinvoke::GlobalizationNative_GetJapaneseEraStartDate }, // System.Private.CoreLib
+    { "GlobalizationNative_GetLatestJapaneseEra", (void*)&direct_pinvoke::GlobalizationNative_GetLatestJapaneseEra }, // System.Private.CoreLib
+    { "GlobalizationNative_GetLocaleInfoGroupingSizes", (void*)&direct_pinvoke::GlobalizationNative_GetLocaleInfoGroupingSizes }, // System.Private.CoreLib
+    { "GlobalizationNative_GetLocaleInfoInt", (void*)&direct_pinvoke::GlobalizationNative_GetLocaleInfoInt }, // System.Private.CoreLib
+    { "GlobalizationNative_GetLocaleInfoString", (void*)&direct_pinvoke::GlobalizationNative_GetLocaleInfoString }, // System.Private.CoreLib
+    { "GlobalizationNative_GetLocaleName", (void*)&direct_pinvoke::GlobalizationNative_GetLocaleName }, // System.Private.CoreLib
+    { "GlobalizationNative_GetLocaleTimeFormat", (void*)&direct_pinvoke::GlobalizationNative_GetLocaleTimeFormat }, // System.Private.CoreLib
+    { "GlobalizationNative_GetLocales", (void*)&direct_pinvoke::GlobalizationNative_GetLocales }, // System.Private.CoreLib
+    { "GlobalizationNative_GetSortHandle", (void*)&direct_pinvoke::GlobalizationNative_GetSortHandle }, // System.Private.CoreLib
+    { "GlobalizationNative_GetSortKey", (void*)&direct_pinvoke::GlobalizationNative_GetSortKey }, // System.Private.CoreLib
+    { "GlobalizationNative_GetSortVersion", (void*)&direct_pinvoke::GlobalizationNative_GetSortVersion }, // System.Private.CoreLib
+    { "GlobalizationNative_IndexOf", (void*)&direct_pinvoke::GlobalizationNative_IndexOf }, // System.Private.CoreLib
+    { "GlobalizationNative_InitICUFunctions", (void*)&direct_pinvoke::GlobalizationNative_InitICUFunctions }, // System.Private.CoreLib
+    { "GlobalizationNative_InitOrdinalCasingPage", (void*)&direct_pinvoke::GlobalizationNative_InitOrdinalCasingPage }, // System.Private.CoreLib
+    { "GlobalizationNative_InitOrdinalLowerCasingPage", (void*)&direct_pinvoke::GlobalizationNative_InitOrdinalLowerCasingPage }, // System.Private.CoreLib
+    { "GlobalizationNative_IsNormalized", (void*)&direct_pinvoke::GlobalizationNative_IsNormalized }, // System.Private.CoreLib
+    { "GlobalizationNative_IsPredefinedLocale", (void*)&direct_pinvoke::GlobalizationNative_IsPredefinedLocale }, // System.Private.CoreLib
+    { "GlobalizationNative_LastIndexOf", (void*)&direct_pinvoke::GlobalizationNative_LastIndexOf }, // System.Private.CoreLib
+    { "GlobalizationNative_LoadICU", (void*)&direct_pinvoke::GlobalizationNative_LoadICU }, // System.Private.CoreLib
+    { "GlobalizationNative_NormalizeString", (void*)&direct_pinvoke::GlobalizationNative_NormalizeString }, // System.Private.CoreLib
+    { "GlobalizationNative_StartsWith", (void*)&direct_pinvoke::GlobalizationNative_StartsWith }, // System.Private.CoreLib
+    { "GlobalizationNative_ToAscii", (void*)&direct_pinvoke::GlobalizationNative_ToAscii }, // System.Private.CoreLib
+    { "GlobalizationNative_ToUnicode", (void*)&direct_pinvoke::GlobalizationNative_ToUnicode }, // System.Private.CoreLib
 };
 
 static const Entry s_libSystem_IO_Compression_Native [] = {
-    DllImportEntry(CompressionNative_Crc32) // System.IO.Compression
-    DllImportEntry(CompressionNative_Deflate) // System.IO.Compression, System.Net.WebSockets
-    DllImportEntry(CompressionNative_DeflateEnd) // System.IO.Compression, System.Net.WebSockets
-    DllImportEntry(CompressionNative_DeflateInit2_) // System.IO.Compression, System.Net.WebSockets
-    DllImportEntry(CompressionNative_DeflateReset) // System.IO.Compression
-    DllImportEntry(CompressionNative_Inflate) // System.IO.Compression, System.Net.WebSockets
-    DllImportEntry(CompressionNative_InflateEnd) // System.IO.Compression, System.Net.WebSockets
-    DllImportEntry(CompressionNative_InflateInit2_) // System.IO.Compression, System.Net.WebSockets
-    DllImportEntry(CompressionNative_InflateReset2_) // System.IO.Compression
+    { "CompressionNative_Crc32", (void*)&direct_pinvoke::CompressionNative_Crc32 }, // System.IO.Compression
+    { "CompressionNative_Deflate", (void*)&direct_pinvoke::CompressionNative_Deflate }, // System.IO.Compression, System.Net.WebSockets
+    { "CompressionNative_DeflateEnd", (void*)&direct_pinvoke::CompressionNative_DeflateEnd }, // System.IO.Compression, System.Net.WebSockets
+    { "CompressionNative_DeflateInit2_", (void*)&direct_pinvoke::CompressionNative_DeflateInit2_ }, // System.IO.Compression, System.Net.WebSockets
+    { "CompressionNative_DeflateReset", (void*)&direct_pinvoke::CompressionNative_DeflateReset }, // System.IO.Compression
+    { "CompressionNative_Inflate", (void*)&direct_pinvoke::CompressionNative_Inflate }, // System.IO.Compression, System.Net.WebSockets
+    { "CompressionNative_InflateEnd", (void*)&direct_pinvoke::CompressionNative_InflateEnd }, // System.IO.Compression, System.Net.WebSockets
+    { "CompressionNative_InflateInit2_", (void*)&direct_pinvoke::CompressionNative_InflateInit2_ }, // System.IO.Compression, System.Net.WebSockets
+    { "CompressionNative_InflateReset2_", (void*)&direct_pinvoke::CompressionNative_InflateReset2_ }, // System.IO.Compression
 };
 
 static const Entry s_libSystem_Native [] = {
-    DllImportEntry(SystemNative_Access) // System.Private.CoreLib
-    DllImportEntry(SystemNative_AlignedAlloc) // System.Private.CoreLib
-    DllImportEntry(SystemNative_AlignedFree) // System.Private.CoreLib
-    DllImportEntry(SystemNative_AlignedRealloc) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Calloc) // System.Private.CoreLib
-    DllImportEntry(SystemNative_CanGetHiddenFlag) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ChDir) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ChMod) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Close) // System.Private.CoreLib
-    DllImportEntry(SystemNative_CloseDir) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ConvertErrorPalToPlatform) // System.Console, System.IO.Compression.ZipFile, System.IO.MemoryMappedFiles, System.Net.Primitives, System.Private.CoreLib
-    DllImportEntry(SystemNative_ConvertErrorPlatformToPal) // System.Console, System.IO.Compression.ZipFile, System.IO.MemoryMappedFiles, System.Net.Primitives, System.Private.CoreLib
-    DllImportEntry(SystemNative_CopyFile) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FAllocate) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FChMod) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FChflags) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FLock) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FStat) // System.IO.Compression.ZipFile, System.Private.CoreLib
-    DllImportEntry(SystemNative_FSync) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FTruncate) // System.IO.MemoryMappedFiles, System.Private.CoreLib
-    DllImportEntry(SystemNative_FUTimens) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FcntlGetIsNonBlocking) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FcntlSetFD) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_FileSystemSupportsLocking) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Free) // System.Private.CoreLib
-    DllImportEntry(SystemNative_FreeLibrary) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetCpuUtilization) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetCryptographicallySecureRandomBytes) // System.IO.Compression, System.Private.CoreLib, System.Security.Cryptography
-    DllImportEntry(SystemNative_GetCwd) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetDefaultSearchOrderPseudoHandle) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetErrNo) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetLoadLibraryError) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetLowResolutionTimestamp) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetNonCryptographicallySecureRandomBytes) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetProcAddress) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetSystemTimeAsTicks) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetTimeZoneData) // System.Private.CoreLib
-    DllImportEntry(SystemNative_GetTimestamp) // System.Private.CoreLib
-    DllImportEntry(SystemNative_IsMemfdSupported) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_LChflags) // System.Private.CoreLib
-    DllImportEntry(SystemNative_LChflagsCanSetHiddenFlag) // System.Private.CoreLib
-    DllImportEntry(SystemNative_LSeek) // System.Private.CoreLib
-    DllImportEntry(SystemNative_LStat) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Link) // System.Private.CoreLib
-    DllImportEntry(SystemNative_LoadLibrary) // System.Private.CoreLib
-    DllImportEntry(SystemNative_LockFileRegion) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Log) // System.Private.CoreLib
-    DllImportEntry(SystemNative_LogError) // System.Private.CoreLib
-    DllImportEntry(SystemNative_MAdvise) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_MMap) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_MSync) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_MUnmap) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_Malloc) // System.Private.CoreLib
-    DllImportEntry(SystemNative_MemfdCreate) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_MkDir) // System.Private.CoreLib
-    DllImportEntry(SystemNative_MkdTemp) // System.Private.CoreLib
-    DllImportEntry(SystemNative_MksTemps) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Open) // System.Private.CoreLib
-    DllImportEntry(SystemNative_OpenDir) // System.Private.CoreLib
-    DllImportEntry(SystemNative_PRead) // System.Private.CoreLib
-    DllImportEntry(SystemNative_PReadV) // System.Private.CoreLib
-    DllImportEntry(SystemNative_PWrite) // System.Private.CoreLib
-    DllImportEntry(SystemNative_PWriteV) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Pipe) // System.Private.CoreLib
-    DllImportEntry(SystemNative_PosixFAdvise) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Read) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ReadDir) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ReadFromNonblocking) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ReadLink) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ReadV) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Realloc) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Rename) // System.Private.CoreLib
-    DllImportEntry(SystemNative_RmDir) // System.Private.CoreLib
-    DllImportEntry(SystemNative_SetErrNo) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ShmOpen) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_ShmUnlink) // System.IO.MemoryMappedFiles
-    DllImportEntry(SystemNative_Stat) // System.IO.Compression.ZipFile, System.Private.CoreLib
-    DllImportEntry(SystemNative_StrErrorR) // System.Console, System.IO.Compression.ZipFile, System.IO.MemoryMappedFiles, System.Net.Primitives, System.Private.CoreLib
-    DllImportEntry(SystemNative_SymLink) // System.Private.CoreLib
-    DllImportEntry(SystemNative_SysConf) // System.IO.MemoryMappedFiles, System.Private.CoreLib
-    DllImportEntry(SystemNative_SysLog) // System.Private.CoreLib
-    DllImportEntry(SystemNative_ThreadSleep) // System.Private.CoreLib
-    DllImportEntry(SystemNative_UTimensat) // System.Private.CoreLib
-    DllImportEntry(SystemNative_Unlink) // System.IO.MemoryMappedFiles, System.Private.CoreLib
-    DllImportEntry(SystemNative_Write) // System.Console, System.Private.CoreLib
-    DllImportEntry(SystemNative_WriteToNonblocking) // System.Private.CoreLib
-    DllImportEntry(SystemNative_WriteV) // System.Private.CoreLib
+    { "SystemNative_Access", (void*)&direct_pinvoke::SystemNative_Access }, // System.Private.CoreLib
+    { "SystemNative_AlignedAlloc", (void*)&direct_pinvoke::SystemNative_AlignedAlloc }, // System.Private.CoreLib
+    { "SystemNative_AlignedFree", (void*)&direct_pinvoke::SystemNative_AlignedFree }, // System.Private.CoreLib
+    { "SystemNative_AlignedRealloc", (void*)&direct_pinvoke::SystemNative_AlignedRealloc }, // System.Private.CoreLib
+    { "SystemNative_Calloc", (void*)&direct_pinvoke::SystemNative_Calloc }, // System.Private.CoreLib
+    { "SystemNative_CanGetHiddenFlag", (void*)&direct_pinvoke::SystemNative_CanGetHiddenFlag }, // System.Private.CoreLib
+    { "SystemNative_ChDir", (void*)&direct_pinvoke::SystemNative_ChDir }, // System.Private.CoreLib
+    { "SystemNative_ChMod", (void*)&direct_pinvoke::SystemNative_ChMod }, // System.Private.CoreLib
+    { "SystemNative_Close", (void*)&direct_pinvoke::SystemNative_Close }, // System.Private.CoreLib
+    { "SystemNative_CloseDir", (void*)&direct_pinvoke::SystemNative_CloseDir }, // System.Private.CoreLib
+    { "SystemNative_ConvertErrorPalToPlatform", (void*)&direct_pinvoke::SystemNative_ConvertErrorPalToPlatform }, // System.Console, System.IO.Compression.ZipFile, System.IO.MemoryMappedFiles, System.Net.Primitives, System.Private.CoreLib
+    { "SystemNative_ConvertErrorPlatformToPal", (void*)&direct_pinvoke::SystemNative_ConvertErrorPlatformToPal }, // System.Console, System.IO.Compression.ZipFile, System.IO.MemoryMappedFiles, System.Net.Primitives, System.Private.CoreLib
+    { "SystemNative_CopyFile", (void*)&direct_pinvoke::SystemNative_CopyFile }, // System.Private.CoreLib
+    { "SystemNative_FAllocate", (void*)&direct_pinvoke::SystemNative_FAllocate }, // System.Private.CoreLib
+    { "SystemNative_FChMod", (void*)&direct_pinvoke::SystemNative_FChMod }, // System.Private.CoreLib
+    { "SystemNative_FChflags", (void*)&direct_pinvoke::SystemNative_FChflags }, // System.Private.CoreLib
+    { "SystemNative_FLock", (void*)&direct_pinvoke::SystemNative_FLock }, // System.Private.CoreLib
+    { "SystemNative_FStat", (void*)&direct_pinvoke::SystemNative_FStat }, // System.IO.Compression.ZipFile, System.Private.CoreLib
+    { "SystemNative_FSync", (void*)&direct_pinvoke::SystemNative_FSync }, // System.Private.CoreLib
+    { "SystemNative_FTruncate", (void*)&direct_pinvoke::SystemNative_FTruncate }, // System.IO.MemoryMappedFiles, System.Private.CoreLib
+    { "SystemNative_FUTimens", (void*)&direct_pinvoke::SystemNative_FUTimens }, // System.Private.CoreLib
+    { "SystemNative_FcntlGetIsNonBlocking", (void*)&direct_pinvoke::SystemNative_FcntlGetIsNonBlocking }, // System.Private.CoreLib
+    { "SystemNative_FcntlSetFD", (void*)&direct_pinvoke::SystemNative_FcntlSetFD }, // System.IO.MemoryMappedFiles
+    { "SystemNative_FileSystemSupportsLocking", (void*)&direct_pinvoke::SystemNative_FileSystemSupportsLocking }, // System.Private.CoreLib
+    { "SystemNative_Free", (void*)&direct_pinvoke::SystemNative_Free }, // System.Private.CoreLib
+    { "SystemNative_FreeLibrary", (void*)&direct_pinvoke::SystemNative_FreeLibrary }, // System.Private.CoreLib
+    { "SystemNative_GetCommandLine", (void*)&direct_pinvoke::SystemNative_GetCommandLine }, // System.Private.CoreLib
+    { "SystemNative_GetCpuUtilization", (void*)&direct_pinvoke::SystemNative_GetCpuUtilization }, // System.Private.CoreLib
+    { "SystemNative_GetCryptographicallySecureRandomBytes", (void*)&direct_pinvoke::SystemNative_GetCryptographicallySecureRandomBytes }, // System.IO.Compression, System.Private.CoreLib, System.Security.Cryptography
+    { "SystemNative_GetCwd", (void*)&direct_pinvoke::SystemNative_GetCwd }, // System.Private.CoreLib
+    { "SystemNative_GetDefaultSearchOrderPseudoHandle", (void*)&direct_pinvoke::SystemNative_GetDefaultSearchOrderPseudoHandle }, // System.Private.CoreLib
+    { "SystemNative_GetErrNo", (void*)&direct_pinvoke::SystemNative_GetErrNo }, // System.Private.CoreLib
+    { "SystemNative_GetLoadLibraryError", (void*)&direct_pinvoke::SystemNative_GetLoadLibraryError }, // System.Private.CoreLib
+    { "SystemNative_GetLowResolutionTimestamp", (void*)&direct_pinvoke::SystemNative_GetLowResolutionTimestamp }, // System.Private.CoreLib
+    { "SystemNative_GetNonCryptographicallySecureRandomBytes", (void*)&direct_pinvoke::SystemNative_GetNonCryptographicallySecureRandomBytes }, // System.Private.CoreLib
+    { "SystemNative_GetProcAddress", (void*)&direct_pinvoke::SystemNative_GetProcAddress }, // System.Private.CoreLib
+    { "SystemNative_GetSystemTimeAsTicks", (void*)&direct_pinvoke::SystemNative_GetSystemTimeAsTicks }, // System.Private.CoreLib
+    { "SystemNative_GetTimeZoneData", (void*)&direct_pinvoke::SystemNative_GetTimeZoneData }, // System.Private.CoreLib
+    { "SystemNative_GetTimestamp", (void*)&direct_pinvoke::SystemNative_GetTimestamp }, // System.Private.CoreLib
+    { "SystemNative_IsMemfdSupported", (void*)&direct_pinvoke::SystemNative_IsMemfdSupported }, // System.IO.MemoryMappedFiles
+    { "SystemNative_LChflags", (void*)&direct_pinvoke::SystemNative_LChflags }, // System.Private.CoreLib
+    { "SystemNative_LChflagsCanSetHiddenFlag", (void*)&direct_pinvoke::SystemNative_LChflagsCanSetHiddenFlag }, // System.Private.CoreLib
+    { "SystemNative_LSeek", (void*)&direct_pinvoke::SystemNative_LSeek }, // System.Private.CoreLib
+    { "SystemNative_LStat", (void*)&direct_pinvoke::SystemNative_LStat }, // System.Private.CoreLib
+    { "SystemNative_Link", (void*)&direct_pinvoke::SystemNative_Link }, // System.Private.CoreLib
+    { "SystemNative_LoadLibrary", (void*)&direct_pinvoke::SystemNative_LoadLibrary }, // System.Private.CoreLib
+    { "SystemNative_LockFileRegion", (void*)&direct_pinvoke::SystemNative_LockFileRegion }, // System.Private.CoreLib
+    { "SystemNative_Log", (void*)&direct_pinvoke::SystemNative_Log }, // System.Private.CoreLib
+    { "SystemNative_LogError", (void*)&direct_pinvoke::SystemNative_LogError }, // System.Private.CoreLib
+    { "SystemNative_MAdvise", (void*)&direct_pinvoke::SystemNative_MAdvise }, // System.IO.MemoryMappedFiles
+    { "SystemNative_MMap", (void*)&direct_pinvoke::SystemNative_MMap }, // System.IO.MemoryMappedFiles
+    { "SystemNative_MSync", (void*)&direct_pinvoke::SystemNative_MSync }, // System.IO.MemoryMappedFiles
+    { "SystemNative_MUnmap", (void*)&direct_pinvoke::SystemNative_MUnmap }, // System.IO.MemoryMappedFiles
+    { "SystemNative_Malloc", (void*)&direct_pinvoke::SystemNative_Malloc }, // System.Private.CoreLib
+    { "SystemNative_MemfdCreate", (void*)&direct_pinvoke::SystemNative_MemfdCreate }, // System.IO.MemoryMappedFiles
+    { "SystemNative_MkDir", (void*)&direct_pinvoke::SystemNative_MkDir }, // System.Private.CoreLib
+    { "SystemNative_MkdTemp", (void*)&direct_pinvoke::SystemNative_MkdTemp }, // System.Private.CoreLib
+    { "SystemNative_MksTemps", (void*)&direct_pinvoke::SystemNative_MksTemps }, // System.Private.CoreLib
+    { "SystemNative_Open", (void*)&direct_pinvoke::SystemNative_Open }, // System.Private.CoreLib
+    { "SystemNative_OpenDir", (void*)&direct_pinvoke::SystemNative_OpenDir }, // System.Private.CoreLib
+    { "SystemNative_PRead", (void*)&direct_pinvoke::SystemNative_PRead }, // System.Private.CoreLib
+    { "SystemNative_PReadV", (void*)&direct_pinvoke::SystemNative_PReadV }, // System.Private.CoreLib
+    { "SystemNative_PWrite", (void*)&direct_pinvoke::SystemNative_PWrite }, // System.Private.CoreLib
+    { "SystemNative_PWriteV", (void*)&direct_pinvoke::SystemNative_PWriteV }, // System.Private.CoreLib
+    { "SystemNative_Pipe", (void*)&direct_pinvoke::SystemNative_Pipe }, // System.Private.CoreLib
+    { "SystemNative_PosixFAdvise", (void*)&direct_pinvoke::SystemNative_PosixFAdvise }, // System.Private.CoreLib
+    { "SystemNative_Read", (void*)&direct_pinvoke::SystemNative_Read }, // System.Private.CoreLib
+    { "SystemNative_ReadDir", (void*)&direct_pinvoke::SystemNative_ReadDir }, // System.Private.CoreLib
+    { "SystemNative_ReadFromNonblocking", (void*)&direct_pinvoke::SystemNative_ReadFromNonblocking }, // System.Private.CoreLib
+    { "SystemNative_ReadLink", (void*)&direct_pinvoke::SystemNative_ReadLink }, // System.Private.CoreLib
+    { "SystemNative_ReadV", (void*)&direct_pinvoke::SystemNative_ReadV }, // System.Private.CoreLib
+    { "SystemNative_Realloc", (void*)&direct_pinvoke::SystemNative_Realloc }, // System.Private.CoreLib
+    { "SystemNative_Rename", (void*)&direct_pinvoke::SystemNative_Rename }, // System.Private.CoreLib
+    { "SystemNative_RmDir", (void*)&direct_pinvoke::SystemNative_RmDir }, // System.Private.CoreLib
+    { "SystemNative_SetErrNo", (void*)&direct_pinvoke::SystemNative_SetErrNo }, // System.Private.CoreLib
+    { "SystemNative_ShmOpen", (void*)&direct_pinvoke::SystemNative_ShmOpen }, // System.IO.MemoryMappedFiles
+    { "SystemNative_ShmUnlink", (void*)&direct_pinvoke::SystemNative_ShmUnlink }, // System.IO.MemoryMappedFiles
+    { "SystemNative_Stat", (void*)&direct_pinvoke::SystemNative_Stat }, // System.IO.Compression.ZipFile, System.Private.CoreLib
+    { "SystemNative_StrErrorR", (void*)&direct_pinvoke::SystemNative_StrErrorR }, // System.Console, System.IO.Compression.ZipFile, System.IO.MemoryMappedFiles, System.Net.Primitives, System.Private.CoreLib
+    { "SystemNative_SymLink", (void*)&direct_pinvoke::SystemNative_SymLink }, // System.Private.CoreLib
+    { "SystemNative_SysConf", (void*)&direct_pinvoke::SystemNative_SysConf }, // System.IO.MemoryMappedFiles, System.Private.CoreLib
+    { "SystemNative_SysLog", (void*)&direct_pinvoke::SystemNative_SysLog }, // System.Private.CoreLib
+    { "SystemNative_ThreadSleep", (void*)&direct_pinvoke::SystemNative_ThreadSleep }, // System.Private.CoreLib
+    { "SystemNative_UTimensat", (void*)&direct_pinvoke::SystemNative_UTimensat }, // System.Private.CoreLib
+    { "SystemNative_Unlink", (void*)&direct_pinvoke::SystemNative_Unlink }, // System.IO.MemoryMappedFiles, System.Private.CoreLib
+    { "SystemNative_Write", (void*)&direct_pinvoke::SystemNative_Write }, // System.Console, System.Private.CoreLib
+    { "SystemNative_WriteToNonblocking", (void*)&direct_pinvoke::SystemNative_WriteToNonblocking }, // System.Private.CoreLib
+    { "SystemNative_WriteV", (void*)&direct_pinvoke::SystemNative_WriteV }, // System.Private.CoreLib
 };
 
 static const Entry s_libSystem_Native_Browser [] = {
-    DllImportEntry(SystemJS_GetLocaleInfo) // System.Private.CoreLib
+    { "SystemJS_GetLocaleInfo", (void*)&direct_pinvoke::SystemJS_GetLocaleInfo }, // System.Private.CoreLib
 };
 
 static const Entry s_libSystem_Runtime_InteropServices_JavaScript_Native [] = {
-    DllImportEntry(SystemInteropJS_BindJSImportST) // System.Runtime.InteropServices.JavaScript
-    DllImportEntry(SystemInteropJS_CancelPromise) // System.Runtime.InteropServices.JavaScript
-    DllImportEntry(SystemInteropJS_InvokeJSFunction) // System.Runtime.InteropServices.JavaScript
-    DllImportEntry(SystemInteropJS_InvokeJSImportST) // System.Runtime.InteropServices.JavaScript
-    DllImportEntry(SystemInteropJS_ReleaseCSOwnedObject) // System.Runtime.InteropServices.JavaScript
-    DllImportEntry(SystemInteropJS_ResolveOrRejectPromise) // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_BindJSImportST", (void*)&direct_pinvoke::SystemInteropJS_BindJSImportST }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_CancelPromise", (void*)&direct_pinvoke::SystemInteropJS_CancelPromise }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_InvokeJSFunction", (void*)&direct_pinvoke::SystemInteropJS_InvokeJSFunction }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_InvokeJSImportST", (void*)&direct_pinvoke::SystemInteropJS_InvokeJSImportST }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_ReleaseCSOwnedObject", (void*)&direct_pinvoke::SystemInteropJS_ReleaseCSOwnedObject }, // System.Runtime.InteropServices.JavaScript
+    { "SystemInteropJS_ResolveOrRejectPromise", (void*)&direct_pinvoke::SystemInteropJS_ResolveOrRejectPromise }, // System.Runtime.InteropServices.JavaScript
 };
 
 typedef struct PInvokeTable {
@@ -311,7 +315,7 @@ typedef struct PInvokeTable {
 static PInvokeTable s_PInvokeTables[] = {
     {"libSystem.Globalization.Native", s_libSystem_Globalization_Native, 34},
     {"libSystem.IO.Compression.Native", s_libSystem_IO_Compression_Native, 9},
-    {"libSystem.Native", s_libSystem_Native, 87},
+    {"libSystem.Native", s_libSystem_Native, 88},
     {"libSystem.Native.Browser", s_libSystem_Native_Browser, 1},
     {"libSystem.Runtime.InteropServices.JavaScript.Native", s_libSystem_Runtime_InteropServices_JavaScript_Native, 6}
 };
@@ -343,6 +347,7 @@ extern "C" {
     int32_t RuntimeHelper_AssemblyLoadContext_IsTracingEnabled (uintptr_t, uintptr_t) __asm__("AssemblyLoadContext_IsTracingEnabled");
     void RuntimeHelper_AssemblyName_InitializeAssemblySpec (void *, void *, void *) __asm__("AssemblyName_InitializeAssemblySpec");
     void RuntimeHelper_AssemblyNative_ApplyUpdate (void *, void *, int32_t, void *, int32_t, void *, int32_t, void *) __asm__("AssemblyNative_ApplyUpdate");
+    void RuntimeHelper_AssemblyNative_GetAssemblyFromHandle (void *, void *, void *) __asm__("AssemblyNative_GetAssemblyFromHandle");
     int32_t RuntimeHelper_AssemblyNative_GetCodeBase (void *, void *, void *) __asm__("AssemblyNative_GetCodeBase");
     void RuntimeHelper_AssemblyNative_GetEntryAssembly (void *, void *) __asm__("AssemblyNative_GetEntryAssembly");
     void RuntimeHelper_AssemblyNative_GetEntryPoint (void *, void *, void *) __asm__("AssemblyNative_GetEntryPoint");
@@ -369,24 +374,22 @@ extern "C" {
     void RuntimeHelper_AssemblyNative_GetTypeCoreIgnoreCase (void *, void *, void *, int32_t, void *, void *) __asm__("AssemblyNative_GetTypeCoreIgnoreCase");
     void RuntimeHelper_AssemblyNative_GetVersion (void *, void *, void *, void *, void *, void *) __asm__("AssemblyNative_GetVersion");
     void * RuntimeHelper_AssemblyNative_InitializeAssemblyLoadContext (void *, int32_t, int32_t, void *) __asm__("AssemblyNative_InitializeAssemblyLoadContext");
-    void RuntimeHelper_AssemblyNative_InternalLoad (void *, void *, void *, int32_t, void *, void *, void *) __asm__("AssemblyNative_InternalLoad");
-    int32_t RuntimeHelper_AssemblyNative_InternalTryGetRawMetadata (void *, void *, void *, void *) __asm__("AssemblyNative_InternalTryGetRawMetadata");
     int32_t RuntimeHelper_AssemblyNative_IsApplyUpdateSupported (void *) __asm__("AssemblyNative_IsApplyUpdateSupported");
+    void RuntimeHelper_AssemblyNative_Load (void *, void *, void *, int32_t, void *, void *, void *) __asm__("AssemblyNative_Load");
     void RuntimeHelper_AssemblyNative_LoadFromPath (void *, void *, void *, void *) __asm__("AssemblyNative_LoadFromPath");
     void RuntimeHelper_AssemblyNative_LoadFromStream (void *, void *, int32_t, void *, int32_t, void *, void *) __asm__("AssemblyNative_LoadFromStream");
     void RuntimeHelper_AssemblyNative_PrepareForAssemblyLoadContextRelease (void *, void *, void *) __asm__("AssemblyNative_PrepareForAssemblyLoadContextRelease");
     void RuntimeHelper_AssemblyNative_TraceAssemblyLoadFromResolveHandlerInvoked (void *, int32_t, void *, void *, void *) __asm__("AssemblyNative_TraceAssemblyLoadFromResolveHandlerInvoked");
     void RuntimeHelper_AssemblyNative_TraceAssemblyResolveHandlerInvoked (void *, void *, void *, void *, void *) __asm__("AssemblyNative_TraceAssemblyResolveHandlerInvoked");
     void RuntimeHelper_AssemblyNative_TraceResolvingHandlerInvoked (void *, void *, void *, void *, void *, void *) __asm__("AssemblyNative_TraceResolvingHandlerInvoked");
-    void RuntimeHelper_AsyncHelpers_AddContinuationToExInternal (void *, void *, void *) __asm__("AsyncHelpers_AddContinuationToExInternal");
+    int32_t RuntimeHelper_AssemblyNative_TryGetRawMetadata (void *, void *, void *, void *) __asm__("AssemblyNative_TryGetRawMetadata");
+    void RuntimeHelper_AsyncHelpers_AddContinuationToEx (void *, void *, void *) __asm__("AsyncHelpers_AddContinuationToEx");
     void * RuntimeHelper_AsyncHelpers_ResumeInterpreterContinuation (uintptr_t, void *, void *, uintptr_t) __asm__("AsyncHelpers_ResumeInterpreterContinuation");
     void RuntimeHelper_Buffer_BulkMoveWithWriteBarrierInternal (uintptr_t, void *, void *, void *, uintptr_t) __asm__("Buffer_BulkMoveWithWriteBarrierInternal");
     uint32_t RuntimeHelper_CallFilterFunclet (void *, void *, void *, void *) __asm__("CallFilterFunclet");
     int32_t RuntimeHelper_CustomAttribute_ParseAttributeUsageAttribute (void *, int32_t, void *, void *, void *) __asm__("CustomAttribute_ParseAttributeUsageAttribute");
     void RuntimeHelper_DebugDebugger_Break (void *) __asm__("DebugDebugger_Break");
     void RuntimeHelper_DebugDebugger_CustomNotification (void *, void *) __asm__("DebugDebugger_CustomNotification");
-    void RuntimeHelper_DebugDebugger_GetFuncEvalArgumentType (void *, uint32_t, void *, void *) __asm__("DebugDebugger_GetFuncEvalArgumentType");
-    void RuntimeHelper_DebugDebugger_GetFuncEvalMethod (void *, void *, void *, void *) __asm__("DebugDebugger_GetFuncEvalMethod");
     int32_t RuntimeHelper_DebugDebugger_IsLoggingHelper () __asm__("DebugDebugger_IsLoggingHelper");
     int32_t RuntimeHelper_DebugDebugger_IsManagedDebuggerAttached () __asm__("DebugDebugger_IsManagedDebuggerAttached");
     int32_t RuntimeHelper_DebugDebugger_Launch () __asm__("DebugDebugger_Launch");
@@ -405,20 +408,23 @@ extern "C" {
     void * RuntimeHelper_Delegate_GetMulticastInvoke (uintptr_t, void *, uintptr_t) __asm__("Delegate_GetMulticastInvoke");
     void * RuntimeHelper_Delegate_GetMulticastInvokeSlow (void *, void *) __asm__("Delegate_GetMulticastInvokeSlow");
     void RuntimeHelper_Delegate_InitializeVirtualCallStub (void *, void *, void *) __asm__("Delegate_InitializeVirtualCallStub");
-    void * RuntimeHelper_DependentHandle_InternalAlloc (uintptr_t, void *, void *, uintptr_t) __asm__("DependentHandle_InternalAlloc");
-    void * RuntimeHelper_DependentHandle_InternalAllocWithGCTransition (void *, void *, void *) __asm__("DependentHandle_InternalAllocWithGCTransition");
-    int32_t RuntimeHelper_DependentHandle_InternalFree (uintptr_t, void *, uintptr_t) __asm__("DependentHandle_InternalFree");
-    void RuntimeHelper_DependentHandle_InternalFreeWithGCTransition (void *, void *) __asm__("DependentHandle_InternalFreeWithGCTransition");
-    void * RuntimeHelper_DependentHandle_InternalGetDependent (uintptr_t, void *, uintptr_t) __asm__("DependentHandle_InternalGetDependent");
-    void * RuntimeHelper_DependentHandle_InternalGetTargetAndDependent (uintptr_t, void *, void *, uintptr_t) __asm__("DependentHandle_InternalGetTargetAndDependent");
-    void * RuntimeHelper_DependentHandle_InternalGetTargetWithDebugValidation (uintptr_t, void *, uintptr_t) __asm__("DependentHandle_InternalGetTargetWithDebugValidation");
-    void RuntimeHelper_DependentHandle_InternalSetDependent (uintptr_t, void *, void *, uintptr_t) __asm__("DependentHandle_InternalSetDependent");
-    void RuntimeHelper_DependentHandle_InternalSetTargetToNull (uintptr_t, void *, uintptr_t) __asm__("DependentHandle_InternalSetTargetToNull");
+    void * RuntimeHelper_DependentHandle_AllocWithGCTransition (void *, void *, void *) __asm__("DependentHandle_AllocWithGCTransition");
+    void RuntimeHelper_DependentHandle_FreeWithGCTransition (void *, void *) __asm__("DependentHandle_FreeWithGCTransition");
+    void * RuntimeHelper_DependentHandle_GetDependent (uintptr_t, void *, uintptr_t) __asm__("DependentHandle_GetDependent");
+    void * RuntimeHelper_DependentHandle_GetTargetAndDependent (uintptr_t, void *, void *, uintptr_t) __asm__("DependentHandle_GetTargetAndDependent");
+    void * RuntimeHelper_DependentHandle_GetTargetWithDebugValidation (uintptr_t, void *, uintptr_t) __asm__("DependentHandle_GetTargetWithDebugValidation");
+    void RuntimeHelper_DependentHandle_SetDependent (uintptr_t, void *, void *, uintptr_t) __asm__("DependentHandle_SetDependent");
+    void RuntimeHelper_DependentHandle_SetTargetToNull (uintptr_t, void *, uintptr_t) __asm__("DependentHandle_SetTargetToNull");
+    void * RuntimeHelper_DependentHandle_TryAlloc (uintptr_t, void *, void *, uintptr_t) __asm__("DependentHandle_TryAlloc");
+    int32_t RuntimeHelper_DependentHandle_TryFree (uintptr_t, void *, uintptr_t) __asm__("DependentHandle_TryFree");
     uint32_t RuntimeHelper_EHEnumInitFromStackFrameIterator (void *, void *, void *) __asm__("EHEnumInitFromStackFrameIterator");
     uint32_t RuntimeHelper_EHEnumNext (void *, void *, void *) __asm__("EHEnumNext");
     void RuntimeHelper_Enum_GetValuesAndNames (void *, void *, void *, int32_t, void *) __asm__("Enum_GetValuesAndNames");
     void RuntimeHelper_Environment_Exit (int32_t, void *) __asm__("Environment_Exit");
     void RuntimeHelper_Environment_FailFast (void *, void *, void *, void *, void *) __asm__("Environment_FailFast");
+    void * RuntimeHelper_Environment_GetEnviron (void *) __asm__("Environment_GetEnviron");
+    void * RuntimeHelper_Environment_GetEnvironmentVariable (void *, void *) __asm__("Environment_GetEnvironmentVariable");
+    int32_t RuntimeHelper_Environment_SetEnvironmentVariable (void *, void *) __asm__("Environment_SetEnvironmentVariable");
     int32_t RuntimeHelper_Environment_get_ExitCode (uintptr_t, uintptr_t) __asm__("Environment_get_ExitCode");
     void RuntimeHelper_Environment_set_ExitCode (uintptr_t, int32_t, uintptr_t) __asm__("Environment_set_ExitCode");
     void * RuntimeHelper_EventPipeInternal_CreateProvider (void *, void *, void *, void *) __asm__("EventPipeInternal_CreateProvider");
@@ -443,56 +449,53 @@ extern "C" {
     int32_t RuntimeHelper_Exception_IsImmutableException (uintptr_t, void *, uintptr_t) __asm__("Exception_IsImmutableException");
     void RuntimeHelper_Exception_PrepareForForeignExceptionRaise (uintptr_t, uintptr_t) __asm__("Exception_PrepareForForeignExceptionRaise");
     void RuntimeHelper_FileLoadException_GetMessageForHR (int32_t, void *, void *) __asm__("FileLoadException_GetMessageForHR");
-    int32_t RuntimeHelper_FreeEnvironmentStringsW (void *) __asm__("FreeEnvironmentStringsW");
     void RuntimeHelper_GCFrameRegistration_RegisterForGCReporting (uintptr_t, void *, uintptr_t) __asm__("GCFrameRegistration_RegisterForGCReporting");
     void RuntimeHelper_GCFrameRegistration_UnregisterForGCReporting (uintptr_t, void *, uintptr_t) __asm__("GCFrameRegistration_UnregisterForGCReporting");
-    void * RuntimeHelper_GCHandle_InternalAllocWithGCTransition (void *, int32_t, void *) __asm__("GCHandle_InternalAllocWithGCTransition");
-    void * RuntimeHelper_GCHandle_InternalCompareExchange (uintptr_t, void *, void *, void *, uintptr_t) __asm__("GCHandle_InternalCompareExchange");
-    void RuntimeHelper_GCHandle_InternalFreeWithGCTransition (void *, void *) __asm__("GCHandle_InternalFreeWithGCTransition");
-    void * RuntimeHelper_GCHandle_InternalGetWithDebugValidation (uintptr_t, void *, uintptr_t) __asm__("GCHandle_InternalGetWithDebugValidation");
-    void RuntimeHelper_GCHandle_InternalSet (uintptr_t, void *, void *, uintptr_t) __asm__("GCHandle_InternalSet");
-    void * RuntimeHelper_GCHandle__InternalAlloc (uintptr_t, void *, int32_t, uintptr_t) __asm__("GCHandle__InternalAlloc");
-    int32_t RuntimeHelper_GCHandle__InternalFree (uintptr_t, void *, uintptr_t) __asm__("GCHandle__InternalFree");
-    void RuntimeHelper_GCInterface_AllocateNewArray (void *, int32_t, int32_t, void *, void *) __asm__("GCInterface_AllocateNewArray");
-    void RuntimeHelper_GCInterface_Collect (int32_t, int32_t, uint32_t, void *) __asm__("GCInterface_Collect");
-    int32_t RuntimeHelper_GCInterface_EnableNoGCRegionCallback (void *, int64_t, void *) __asm__("GCInterface_EnableNoGCRegionCallback");
-    int32_t RuntimeHelper_GCInterface_EndNoGCRegion (void *) __asm__("GCInterface_EndNoGCRegion");
-    void RuntimeHelper_GCInterface_EnumerateConfigurationValues (void *, void *, void *) __asm__("GCInterface_EnumerateConfigurationValues");
-    void * RuntimeHelper_GCInterface_GetNextFinalizableObject (void *, void *) __asm__("GCInterface_GetNextFinalizableObject");
-    int64_t RuntimeHelper_GCInterface_GetTotalAllocatedBytesPrecise (void *) __asm__("GCInterface_GetTotalAllocatedBytesPrecise");
-    int64_t RuntimeHelper_GCInterface_GetTotalMemory (void *) __asm__("GCInterface_GetTotalMemory");
-    void RuntimeHelper_GCInterface_ReRegisterForFinalize (void *, void *) __asm__("GCInterface_ReRegisterForFinalize");
-    int32_t RuntimeHelper_GCInterface_RefreshMemoryLimit (void *, void *) __asm__("GCInterface_RefreshMemoryLimit");
-    void * RuntimeHelper_GCInterface_RegisterFrozenSegment (void *, void *, void *) __asm__("GCInterface_RegisterFrozenSegment");
-    int32_t RuntimeHelper_GCInterface_StartNoGCRegion (int64_t, int32_t, int64_t, int32_t, void *) __asm__("GCInterface_StartNoGCRegion");
-    void RuntimeHelper_GCInterface_UnregisterFrozenSegment (void *, void *) __asm__("GCInterface_UnregisterFrozenSegment");
-    int32_t RuntimeHelper_GCInterface_WaitForFullGCApproach (int32_t, void *) __asm__("GCInterface_WaitForFullGCApproach");
-    int32_t RuntimeHelper_GCInterface_WaitForFullGCComplete (int32_t, void *) __asm__("GCInterface_WaitForFullGCComplete");
-    void RuntimeHelper_GCInterface_WaitForPendingFinalizers (void *) __asm__("GCInterface_WaitForPendingFinalizers");
+    void * RuntimeHelper_GCHandle_AllocWithGCTransition (void *, int32_t, void *) __asm__("GCHandle_AllocWithGCTransition");
+    void * RuntimeHelper_GCHandle_CompareExchangeTarget (uintptr_t, void *, void *, void *, uintptr_t) __asm__("GCHandle_CompareExchangeTarget");
+    void RuntimeHelper_GCHandle_FreeWithGCTransition (void *, void *) __asm__("GCHandle_FreeWithGCTransition");
+    void * RuntimeHelper_GCHandle_GetTargetWithDebugValidation (uintptr_t, void *, uintptr_t) __asm__("GCHandle_GetTargetWithDebugValidation");
+    void RuntimeHelper_GCHandle_SetTarget (uintptr_t, void *, void *, uintptr_t) __asm__("GCHandle_SetTarget");
+    void * RuntimeHelper_GCHandle_TryAlloc (uintptr_t, void *, int32_t, uintptr_t) __asm__("GCHandle_TryAlloc");
+    int32_t RuntimeHelper_GCHandle_TryFree (uintptr_t, void *, uintptr_t) __asm__("GCHandle_TryFree");
     int32_t RuntimeHelper_GCSettings_GetGCLatencyMode (uintptr_t, uintptr_t) __asm__("GCSettings_GetGCLatencyMode");
     int32_t RuntimeHelper_GCSettings_GetLOHCompactionMode (uintptr_t, uintptr_t) __asm__("GCSettings_GetLOHCompactionMode");
     int32_t RuntimeHelper_GCSettings_SetGCLatencyMode (uintptr_t, int32_t, uintptr_t) __asm__("GCSettings_SetGCLatencyMode");
     void RuntimeHelper_GCSettings_SetLOHCompactionMode (uintptr_t, int32_t, uintptr_t) __asm__("GCSettings_SetLOHCompactionMode");
     int32_t RuntimeHelper_GCSettings_get_IsServerGC (uintptr_t, uintptr_t) __asm__("GCSettings_get_IsServerGC");
+    void RuntimeHelper_GC_AllocateNewArray (void *, int32_t, int32_t, void *, void *) __asm__("GC_AllocateNewArray");
+    void RuntimeHelper_GC_Collect (int32_t, int32_t, uint32_t, void *) __asm__("GC_Collect");
+    int32_t RuntimeHelper_GC_EnableNoGCRegionCallback (void *, int64_t, void *) __asm__("GC_EnableNoGCRegionCallback");
+    int32_t RuntimeHelper_GC_EndNoGCRegion (void *) __asm__("GC_EndNoGCRegion");
+    void RuntimeHelper_GC_EnumerateConfigurationValues (void *, void *, void *) __asm__("GC_EnumerateConfigurationValues");
     int64_t RuntimeHelper_GC_GetAllocatedBytesForCurrentThread (uintptr_t, uintptr_t) __asm__("GC_GetAllocatedBytesForCurrentThread");
     int64_t RuntimeHelper_GC_GetCurrentObjSize (uintptr_t, uintptr_t) __asm__("GC_GetCurrentObjSize");
     int64_t RuntimeHelper_GC_GetGCNow (uintptr_t, uintptr_t) __asm__("GC_GetGCNow");
-    int32_t RuntimeHelper_GC_GetGenerationInternal (uintptr_t, void *, uintptr_t) __asm__("GC_GetGenerationInternal");
     int64_t RuntimeHelper_GC_GetLastGCDuration (uintptr_t, uintptr_t) __asm__("GC_GetLastGCDuration");
     int64_t RuntimeHelper_GC_GetLastGCStartTime (uintptr_t, uintptr_t) __asm__("GC_GetLastGCStartTime");
     int32_t RuntimeHelper_GC_GetMaxGeneration (uintptr_t, uintptr_t) __asm__("GC_GetMaxGeneration");
     void RuntimeHelper_GC_GetMemoryInfo (uintptr_t, void *, int32_t, uintptr_t) __asm__("GC_GetMemoryInfo");
+    void * RuntimeHelper_GC_GetNextFinalizableObject (void *, void *) __asm__("GC_GetNextFinalizableObject");
+    int32_t RuntimeHelper_GC_GetObjectGeneration (uintptr_t, void *, uintptr_t) __asm__("GC_GetObjectGeneration");
     uint64_t RuntimeHelper_GC_GetSegmentSize (uintptr_t, uintptr_t) __asm__("GC_GetSegmentSize");
     int64_t RuntimeHelper_GC_GetTotalAllocatedBytesApproximate (uintptr_t, uintptr_t) __asm__("GC_GetTotalAllocatedBytesApproximate");
+    int64_t RuntimeHelper_GC_GetTotalAllocatedBytesPrecise (void *) __asm__("GC_GetTotalAllocatedBytesPrecise");
+    int64_t RuntimeHelper_GC_GetTotalMemory (void *) __asm__("GC_GetTotalMemory");
+    int64_t RuntimeHelper_GC_GetTotalPauseDurationTicks (uintptr_t, uintptr_t) __asm__("GC_GetTotalPauseDurationTicks");
+    void RuntimeHelper_GC_ReRegisterForFinalize (void *, void *) __asm__("GC_ReRegisterForFinalize");
+    int32_t RuntimeHelper_GC_RefreshMemoryLimit (void *, void *) __asm__("GC_RefreshMemoryLimit");
+    void * RuntimeHelper_GC_RegisterFrozenSegment (void *, void *, void *) __asm__("GC_RegisterFrozenSegment");
+    int32_t RuntimeHelper_GC_StartNoGCRegion (int64_t, int32_t, int64_t, int32_t, void *) __asm__("GC_StartNoGCRegion");
     void RuntimeHelper_GC_SuppressFinalizeInternal (uintptr_t, void *, uintptr_t) __asm__("GC_SuppressFinalizeInternal");
-    int32_t RuntimeHelper_GC__CancelFullGCNotification (uintptr_t, uintptr_t) __asm__("GC__CancelFullGCNotification");
+    int32_t RuntimeHelper_GC_TryCancelFullGCNotification (uintptr_t, uintptr_t) __asm__("GC_TryCancelFullGCNotification");
+    int32_t RuntimeHelper_GC_TryRegisterForFullGCNotification (uintptr_t, int32_t, int32_t, uintptr_t) __asm__("GC_TryRegisterForFullGCNotification");
+    void RuntimeHelper_GC_UnregisterFrozenSegment (void *, void *) __asm__("GC_UnregisterFrozenSegment");
+    int32_t RuntimeHelper_GC_WaitForFullGCApproach (int32_t, void *) __asm__("GC_WaitForFullGCApproach");
+    int32_t RuntimeHelper_GC_WaitForFullGCComplete (int32_t, void *) __asm__("GC_WaitForFullGCComplete");
+    void RuntimeHelper_GC_WaitForPendingFinalizers (void *) __asm__("GC_WaitForPendingFinalizers");
     int32_t RuntimeHelper_GC__CollectionCount (uintptr_t, int32_t, int32_t, uintptr_t) __asm__("GC__CollectionCount");
-    int64_t RuntimeHelper_GC__GetTotalPauseDuration (uintptr_t, uintptr_t) __asm__("GC__GetTotalPauseDuration");
-    int32_t RuntimeHelper_GC__RegisterForFullGCNotification (uintptr_t, int32_t, int32_t, uintptr_t) __asm__("GC__RegisterForFullGCNotification");
     void * RuntimeHelper_GenericHandleWorker (void *, void *, void *, uint32_t, void *, void *) __asm__("GenericHandleWorker");
     void * RuntimeHelper_GetCurrentExInfo () __asm__("GetCurrentExInfo");
-    void * RuntimeHelper_GetEnvironmentStringsW () __asm__("GetEnvironmentStringsW");
-    uint32_t RuntimeHelper_GetEnvironmentVariableW (void *, void *, uint32_t) __asm__("GetEnvironmentVariableW");
     void RuntimeHelper_GetFileLoadExceptionMessage (int32_t, void *, void *) __asm__("GetFileLoadExceptionMessage");
     void RuntimeHelper_GetTypeLoadExceptionMessage (int32_t, void *, void *) __asm__("GetTypeLoadExceptionMessage");
     void RuntimeHelper_InitClassHelper (void *, void *) __asm__("InitClassHelper");
@@ -511,9 +514,9 @@ extern "C" {
     int64_t RuntimeHelper_JitInfo_GetCompiledILBytes (uintptr_t, int32_t, uintptr_t) __asm__("JitInfo_GetCompiledILBytes");
     int64_t RuntimeHelper_JitInfo_GetCompiledMethodCount (uintptr_t, int32_t, uintptr_t) __asm__("JitInfo_GetCompiledMethodCount");
     int32_t RuntimeHelper_LoaderAllocator_Destroy (void *, void *) __asm__("LoaderAllocator_Destroy");
-    void RuntimeHelper_MarshalNative_GetDelegateForFunctionPointerInternal (void *, void *, void *, void *) __asm__("MarshalNative_GetDelegateForFunctionPointerInternal");
+    void RuntimeHelper_MarshalNative_GetDelegateForFunctionPointer (void *, void *, void *, void *) __asm__("MarshalNative_GetDelegateForFunctionPointer");
     void RuntimeHelper_MarshalNative_GetExceptionForHR (int32_t, void *, void *, void *) __asm__("MarshalNative_GetExceptionForHR");
-    void * RuntimeHelper_MarshalNative_GetFunctionPointerForDelegateInternal (void *, void *) __asm__("MarshalNative_GetFunctionPointerForDelegateInternal");
+    void * RuntimeHelper_MarshalNative_GetFunctionPointerForDelegate (void *, void *) __asm__("MarshalNative_GetFunctionPointerForDelegate");
     void * RuntimeHelper_MarshalNative_GetIsInCooperativeGCModeFunctionPointer () __asm__("MarshalNative_GetIsInCooperativeGCModeFunctionPointer");
     int32_t RuntimeHelper_MarshalNative_HasLayout (void *, void *, void *, void *) __asm__("MarshalNative_HasLayout");
     void * RuntimeHelper_MarshalNative_OffsetOf (void *, void *) __asm__("MarshalNative_OffsetOf");
@@ -722,6 +725,9 @@ extern "C" {
     void RuntimeHelper_RuntimeModule_GetFullyQualifiedName (void *, void *, void *) __asm__("RuntimeModule_GetFullyQualifiedName");
     void RuntimeHelper_RuntimeModule_GetScopeName (void *, void *, void *) __asm__("RuntimeModule_GetScopeName");
     void RuntimeHelper_RuntimeModule_GetTypes (void *, void *, void *, void *) __asm__("RuntimeModule_GetTypes");
+    void RuntimeHelper_RuntimeTypeHandle_Alloc (void *, void *, void *) __asm__("RuntimeTypeHandle_Alloc");
+    void RuntimeHelper_RuntimeTypeHandle_AllocNoChecks (void *, void *, void *) __asm__("RuntimeTypeHandle_AllocNoChecks");
+    void * RuntimeHelper_RuntimeTypeHandle_AllocNoChecks_FastPath (uintptr_t, void *, uintptr_t) __asm__("RuntimeTypeHandle_AllocNoChecks_FastPath");
     void * RuntimeHelper_RuntimeTypeHandle_AllocateTypeAssociatedMemory (void *, uint32_t, void *) __asm__("RuntimeTypeHandle_AllocateTypeAssociatedMemory");
     void * RuntimeHelper_RuntimeTypeHandle_AllocateTypeAssociatedMemoryAligned (void *, uint32_t, uint32_t, void *) __asm__("RuntimeTypeHandle_AllocateTypeAssociatedMemoryAligned");
     int32_t RuntimeHelper_RuntimeTypeHandle_CompareCanonicalHandles (uintptr_t, void *, void *, uintptr_t) __asm__("RuntimeTypeHandle_CompareCanonicalHandles");
@@ -756,9 +762,6 @@ extern "C" {
     int32_t RuntimeHelper_RuntimeTypeHandle_GetToken (uintptr_t, void *, uintptr_t) __asm__("RuntimeTypeHandle_GetToken");
     void * RuntimeHelper_RuntimeTypeHandle_GetUtf8NameInternal (uintptr_t, void *, uintptr_t) __asm__("RuntimeTypeHandle_GetUtf8NameInternal");
     void RuntimeHelper_RuntimeTypeHandle_Instantiate (void *, void *, int32_t, void *, void *) __asm__("RuntimeTypeHandle_Instantiate");
-    void RuntimeHelper_RuntimeTypeHandle_InternalAlloc (void *, void *, void *) __asm__("RuntimeTypeHandle_InternalAlloc");
-    void RuntimeHelper_RuntimeTypeHandle_InternalAllocNoChecks (void *, void *, void *) __asm__("RuntimeTypeHandle_InternalAllocNoChecks");
-    void * RuntimeHelper_RuntimeTypeHandle_InternalAllocNoChecks_FastPath (uintptr_t, void *, uintptr_t) __asm__("RuntimeTypeHandle_InternalAllocNoChecks_FastPath");
     int32_t RuntimeHelper_RuntimeTypeHandle_IsGenericVariable (uintptr_t, void *, uintptr_t) __asm__("RuntimeTypeHandle_IsGenericVariable");
     int32_t RuntimeHelper_RuntimeTypeHandle_IsUnmanagedFunctionPointer (uintptr_t, void *, uintptr_t) __asm__("RuntimeTypeHandle_IsUnmanagedFunctionPointer");
     int32_t RuntimeHelper_RuntimeTypeHandle_IsVisible (void *, void *) __asm__("RuntimeTypeHandle_IsVisible");
@@ -770,7 +773,6 @@ extern "C" {
     void RuntimeHelper_RuntimeTypeHandle_RegisterCollectibleTypeDependency (void *, void *, void *) __asm__("RuntimeTypeHandle_RegisterCollectibleTypeDependency");
     int32_t RuntimeHelper_RuntimeTypeHandle_SatisfiesConstraints (void *, void *, void *, void *, void *) __asm__("RuntimeTypeHandle_SatisfiesConstraints");
     void RuntimeHelper_RuntimeTypeHandle_VerifyInterfaceIsImplemented (void *, void *, void *) __asm__("RuntimeTypeHandle_VerifyInterfaceIsImplemented");
-    int32_t RuntimeHelper_SetEnvironmentVariableW (void *, void *) __asm__("SetEnvironmentVariableW");
     uint32_t RuntimeHelper_SfiInit (void *, void *, uint32_t, void *, void *) __asm__("SfiInit");
     uint32_t RuntimeHelper_SfiNext (void *, void *, void *, void *, void *) __asm__("SfiNext");
     int32_t RuntimeHelper_Signature_AreEqual (void *, int32_t, void *, void *, int32_t, void *, void *) __asm__("Signature_AreEqual");
@@ -780,7 +782,7 @@ extern "C" {
     int32_t RuntimeHelper_Signature_GetTypeParameterOffsetInternal (uintptr_t, void *, int32_t, int32_t, int32_t, uintptr_t) __asm__("Signature_GetTypeParameterOffsetInternal");
     void RuntimeHelper_Signature_Init (void *, void *, int32_t, void *, void *, void *) __asm__("Signature_Init");
     void * RuntimeHelper_StackFrame_GetMethodDescFromNativeIP (void *, void *) __asm__("StackFrame_GetMethodDescFromNativeIP");
-    void RuntimeHelper_StackTrace_GetStackFramesInternal (void *, int32_t, void *, void *) __asm__("StackTrace_GetStackFramesInternal");
+    void RuntimeHelper_StackTrace_GetStackFrames (void *, int32_t, void *, void *) __asm__("StackTrace_GetStackFrames");
     int32_t RuntimeHelper_Stream_HasOverriddenSlow (void *, int32_t, void *) __asm__("Stream_HasOverriddenSlow");
     void RuntimeHelper_String_Intern (void *, void *) __asm__("String_Intern");
     void RuntimeHelper_String_IsInterned (void *, void *) __asm__("String_IsInterned");
@@ -799,7 +801,7 @@ extern "C" {
     void RuntimeHelper_SystemJS_ResolveMainPromise (int32_t) __asm__("SystemJS_ResolveMainPromise");
     void RuntimeHelper_SystemJS_ScheduleBackgroundJob () __asm__("SystemJS_ScheduleBackgroundJob");
     void RuntimeHelper_SystemJS_ScheduleTimer (int32_t) __asm__("SystemJS_ScheduleTimer");
-    void * RuntimeHelper_TailCallHelp_AllocTailCallArgBufferInternal (int32_t, void *) __asm__("TailCallHelp_AllocTailCallArgBufferInternal");
+    void * RuntimeHelper_TailCallHelp_AllocTailCallArgBuffer (int32_t, void *) __asm__("TailCallHelp_AllocTailCallArgBuffer");
     void RuntimeHelper_ThreadNative_Abort (void *, void *) __asm__("ThreadNative_Abort");
     void RuntimeHelper_ThreadNative_GetQCallSpecialException (void *, void *, void *) __asm__("ThreadNative_GetQCallSpecialException");
     int32_t RuntimeHelper_ThreadNative_GetThreadState (void *) __asm__("ThreadNative_GetThreadState");
@@ -851,6 +853,7 @@ static const Entry s_RuntimeHelpers[] = {
     { "AssemblyLoadContext_IsTracingEnabled", (void*)&RuntimeHelper_AssemblyLoadContext_IsTracingEnabled },
     { "AssemblyName_InitializeAssemblySpec", (void*)&RuntimeHelper_AssemblyName_InitializeAssemblySpec },
     { "AssemblyNative_ApplyUpdate", (void*)&RuntimeHelper_AssemblyNative_ApplyUpdate },
+    { "AssemblyNative_GetAssemblyFromHandle", (void*)&RuntimeHelper_AssemblyNative_GetAssemblyFromHandle },
     { "AssemblyNative_GetCodeBase", (void*)&RuntimeHelper_AssemblyNative_GetCodeBase },
     { "AssemblyNative_GetEntryAssembly", (void*)&RuntimeHelper_AssemblyNative_GetEntryAssembly },
     { "AssemblyNative_GetEntryPoint", (void*)&RuntimeHelper_AssemblyNative_GetEntryPoint },
@@ -877,24 +880,22 @@ static const Entry s_RuntimeHelpers[] = {
     { "AssemblyNative_GetTypeCoreIgnoreCase", (void*)&RuntimeHelper_AssemblyNative_GetTypeCoreIgnoreCase },
     { "AssemblyNative_GetVersion", (void*)&RuntimeHelper_AssemblyNative_GetVersion },
     { "AssemblyNative_InitializeAssemblyLoadContext", (void*)&RuntimeHelper_AssemblyNative_InitializeAssemblyLoadContext },
-    { "AssemblyNative_InternalLoad", (void*)&RuntimeHelper_AssemblyNative_InternalLoad },
-    { "AssemblyNative_InternalTryGetRawMetadata", (void*)&RuntimeHelper_AssemblyNative_InternalTryGetRawMetadata },
     { "AssemblyNative_IsApplyUpdateSupported", (void*)&RuntimeHelper_AssemblyNative_IsApplyUpdateSupported },
+    { "AssemblyNative_Load", (void*)&RuntimeHelper_AssemblyNative_Load },
     { "AssemblyNative_LoadFromPath", (void*)&RuntimeHelper_AssemblyNative_LoadFromPath },
     { "AssemblyNative_LoadFromStream", (void*)&RuntimeHelper_AssemblyNative_LoadFromStream },
     { "AssemblyNative_PrepareForAssemblyLoadContextRelease", (void*)&RuntimeHelper_AssemblyNative_PrepareForAssemblyLoadContextRelease },
     { "AssemblyNative_TraceAssemblyLoadFromResolveHandlerInvoked", (void*)&RuntimeHelper_AssemblyNative_TraceAssemblyLoadFromResolveHandlerInvoked },
     { "AssemblyNative_TraceAssemblyResolveHandlerInvoked", (void*)&RuntimeHelper_AssemblyNative_TraceAssemblyResolveHandlerInvoked },
     { "AssemblyNative_TraceResolvingHandlerInvoked", (void*)&RuntimeHelper_AssemblyNative_TraceResolvingHandlerInvoked },
-    { "AsyncHelpers_AddContinuationToExInternal", (void*)&RuntimeHelper_AsyncHelpers_AddContinuationToExInternal },
+    { "AssemblyNative_TryGetRawMetadata", (void*)&RuntimeHelper_AssemblyNative_TryGetRawMetadata },
+    { "AsyncHelpers_AddContinuationToEx", (void*)&RuntimeHelper_AsyncHelpers_AddContinuationToEx },
     { "AsyncHelpers_ResumeInterpreterContinuation", (void*)&RuntimeHelper_AsyncHelpers_ResumeInterpreterContinuation },
     { "Buffer_BulkMoveWithWriteBarrierInternal", (void*)&RuntimeHelper_Buffer_BulkMoveWithWriteBarrierInternal },
     { "CallFilterFunclet", (void*)&RuntimeHelper_CallFilterFunclet },
     { "CustomAttribute_ParseAttributeUsageAttribute", (void*)&RuntimeHelper_CustomAttribute_ParseAttributeUsageAttribute },
     { "DebugDebugger_Break", (void*)&RuntimeHelper_DebugDebugger_Break },
     { "DebugDebugger_CustomNotification", (void*)&RuntimeHelper_DebugDebugger_CustomNotification },
-    { "DebugDebugger_GetFuncEvalArgumentType", (void*)&RuntimeHelper_DebugDebugger_GetFuncEvalArgumentType },
-    { "DebugDebugger_GetFuncEvalMethod", (void*)&RuntimeHelper_DebugDebugger_GetFuncEvalMethod },
     { "DebugDebugger_IsLoggingHelper", (void*)&RuntimeHelper_DebugDebugger_IsLoggingHelper },
     { "DebugDebugger_IsManagedDebuggerAttached", (void*)&RuntimeHelper_DebugDebugger_IsManagedDebuggerAttached },
     { "DebugDebugger_Launch", (void*)&RuntimeHelper_DebugDebugger_Launch },
@@ -913,20 +914,23 @@ static const Entry s_RuntimeHelpers[] = {
     { "Delegate_GetMulticastInvoke", (void*)&RuntimeHelper_Delegate_GetMulticastInvoke },
     { "Delegate_GetMulticastInvokeSlow", (void*)&RuntimeHelper_Delegate_GetMulticastInvokeSlow },
     { "Delegate_InitializeVirtualCallStub", (void*)&RuntimeHelper_Delegate_InitializeVirtualCallStub },
-    { "DependentHandle_InternalAlloc", (void*)&RuntimeHelper_DependentHandle_InternalAlloc },
-    { "DependentHandle_InternalAllocWithGCTransition", (void*)&RuntimeHelper_DependentHandle_InternalAllocWithGCTransition },
-    { "DependentHandle_InternalFree", (void*)&RuntimeHelper_DependentHandle_InternalFree },
-    { "DependentHandle_InternalFreeWithGCTransition", (void*)&RuntimeHelper_DependentHandle_InternalFreeWithGCTransition },
-    { "DependentHandle_InternalGetDependent", (void*)&RuntimeHelper_DependentHandle_InternalGetDependent },
-    { "DependentHandle_InternalGetTargetAndDependent", (void*)&RuntimeHelper_DependentHandle_InternalGetTargetAndDependent },
-    { "DependentHandle_InternalGetTargetWithDebugValidation", (void*)&RuntimeHelper_DependentHandle_InternalGetTargetWithDebugValidation },
-    { "DependentHandle_InternalSetDependent", (void*)&RuntimeHelper_DependentHandle_InternalSetDependent },
-    { "DependentHandle_InternalSetTargetToNull", (void*)&RuntimeHelper_DependentHandle_InternalSetTargetToNull },
+    { "DependentHandle_AllocWithGCTransition", (void*)&RuntimeHelper_DependentHandle_AllocWithGCTransition },
+    { "DependentHandle_FreeWithGCTransition", (void*)&RuntimeHelper_DependentHandle_FreeWithGCTransition },
+    { "DependentHandle_GetDependent", (void*)&RuntimeHelper_DependentHandle_GetDependent },
+    { "DependentHandle_GetTargetAndDependent", (void*)&RuntimeHelper_DependentHandle_GetTargetAndDependent },
+    { "DependentHandle_GetTargetWithDebugValidation", (void*)&RuntimeHelper_DependentHandle_GetTargetWithDebugValidation },
+    { "DependentHandle_SetDependent", (void*)&RuntimeHelper_DependentHandle_SetDependent },
+    { "DependentHandle_SetTargetToNull", (void*)&RuntimeHelper_DependentHandle_SetTargetToNull },
+    { "DependentHandle_TryAlloc", (void*)&RuntimeHelper_DependentHandle_TryAlloc },
+    { "DependentHandle_TryFree", (void*)&RuntimeHelper_DependentHandle_TryFree },
     { "EHEnumInitFromStackFrameIterator", (void*)&RuntimeHelper_EHEnumInitFromStackFrameIterator },
     { "EHEnumNext", (void*)&RuntimeHelper_EHEnumNext },
     { "Enum_GetValuesAndNames", (void*)&RuntimeHelper_Enum_GetValuesAndNames },
     { "Environment_Exit", (void*)&RuntimeHelper_Environment_Exit },
     { "Environment_FailFast", (void*)&RuntimeHelper_Environment_FailFast },
+    { "Environment_GetEnviron", (void*)&RuntimeHelper_Environment_GetEnviron },
+    { "Environment_GetEnvironmentVariable", (void*)&RuntimeHelper_Environment_GetEnvironmentVariable },
+    { "Environment_SetEnvironmentVariable", (void*)&RuntimeHelper_Environment_SetEnvironmentVariable },
     { "Environment_get_ExitCode", (void*)&RuntimeHelper_Environment_get_ExitCode },
     { "Environment_set_ExitCode", (void*)&RuntimeHelper_Environment_set_ExitCode },
     { "EventPipeInternal_CreateProvider", (void*)&RuntimeHelper_EventPipeInternal_CreateProvider },
@@ -951,56 +955,53 @@ static const Entry s_RuntimeHelpers[] = {
     { "Exception_IsImmutableException", (void*)&RuntimeHelper_Exception_IsImmutableException },
     { "Exception_PrepareForForeignExceptionRaise", (void*)&RuntimeHelper_Exception_PrepareForForeignExceptionRaise },
     { "FileLoadException_GetMessageForHR", (void*)&RuntimeHelper_FileLoadException_GetMessageForHR },
-    { "FreeEnvironmentStringsW", (void*)&RuntimeHelper_FreeEnvironmentStringsW },
     { "GCFrameRegistration_RegisterForGCReporting", (void*)&RuntimeHelper_GCFrameRegistration_RegisterForGCReporting },
     { "GCFrameRegistration_UnregisterForGCReporting", (void*)&RuntimeHelper_GCFrameRegistration_UnregisterForGCReporting },
-    { "GCHandle_InternalAllocWithGCTransition", (void*)&RuntimeHelper_GCHandle_InternalAllocWithGCTransition },
-    { "GCHandle_InternalCompareExchange", (void*)&RuntimeHelper_GCHandle_InternalCompareExchange },
-    { "GCHandle_InternalFreeWithGCTransition", (void*)&RuntimeHelper_GCHandle_InternalFreeWithGCTransition },
-    { "GCHandle_InternalGetWithDebugValidation", (void*)&RuntimeHelper_GCHandle_InternalGetWithDebugValidation },
-    { "GCHandle_InternalSet", (void*)&RuntimeHelper_GCHandle_InternalSet },
-    { "GCHandle__InternalAlloc", (void*)&RuntimeHelper_GCHandle__InternalAlloc },
-    { "GCHandle__InternalFree", (void*)&RuntimeHelper_GCHandle__InternalFree },
-    { "GCInterface_AllocateNewArray", (void*)&RuntimeHelper_GCInterface_AllocateNewArray },
-    { "GCInterface_Collect", (void*)&RuntimeHelper_GCInterface_Collect },
-    { "GCInterface_EnableNoGCRegionCallback", (void*)&RuntimeHelper_GCInterface_EnableNoGCRegionCallback },
-    { "GCInterface_EndNoGCRegion", (void*)&RuntimeHelper_GCInterface_EndNoGCRegion },
-    { "GCInterface_EnumerateConfigurationValues", (void*)&RuntimeHelper_GCInterface_EnumerateConfigurationValues },
-    { "GCInterface_GetNextFinalizableObject", (void*)&RuntimeHelper_GCInterface_GetNextFinalizableObject },
-    { "GCInterface_GetTotalAllocatedBytesPrecise", (void*)&RuntimeHelper_GCInterface_GetTotalAllocatedBytesPrecise },
-    { "GCInterface_GetTotalMemory", (void*)&RuntimeHelper_GCInterface_GetTotalMemory },
-    { "GCInterface_ReRegisterForFinalize", (void*)&RuntimeHelper_GCInterface_ReRegisterForFinalize },
-    { "GCInterface_RefreshMemoryLimit", (void*)&RuntimeHelper_GCInterface_RefreshMemoryLimit },
-    { "GCInterface_RegisterFrozenSegment", (void*)&RuntimeHelper_GCInterface_RegisterFrozenSegment },
-    { "GCInterface_StartNoGCRegion", (void*)&RuntimeHelper_GCInterface_StartNoGCRegion },
-    { "GCInterface_UnregisterFrozenSegment", (void*)&RuntimeHelper_GCInterface_UnregisterFrozenSegment },
-    { "GCInterface_WaitForFullGCApproach", (void*)&RuntimeHelper_GCInterface_WaitForFullGCApproach },
-    { "GCInterface_WaitForFullGCComplete", (void*)&RuntimeHelper_GCInterface_WaitForFullGCComplete },
-    { "GCInterface_WaitForPendingFinalizers", (void*)&RuntimeHelper_GCInterface_WaitForPendingFinalizers },
+    { "GCHandle_AllocWithGCTransition", (void*)&RuntimeHelper_GCHandle_AllocWithGCTransition },
+    { "GCHandle_CompareExchangeTarget", (void*)&RuntimeHelper_GCHandle_CompareExchangeTarget },
+    { "GCHandle_FreeWithGCTransition", (void*)&RuntimeHelper_GCHandle_FreeWithGCTransition },
+    { "GCHandle_GetTargetWithDebugValidation", (void*)&RuntimeHelper_GCHandle_GetTargetWithDebugValidation },
+    { "GCHandle_SetTarget", (void*)&RuntimeHelper_GCHandle_SetTarget },
+    { "GCHandle_TryAlloc", (void*)&RuntimeHelper_GCHandle_TryAlloc },
+    { "GCHandle_TryFree", (void*)&RuntimeHelper_GCHandle_TryFree },
     { "GCSettings_GetGCLatencyMode", (void*)&RuntimeHelper_GCSettings_GetGCLatencyMode },
     { "GCSettings_GetLOHCompactionMode", (void*)&RuntimeHelper_GCSettings_GetLOHCompactionMode },
     { "GCSettings_SetGCLatencyMode", (void*)&RuntimeHelper_GCSettings_SetGCLatencyMode },
     { "GCSettings_SetLOHCompactionMode", (void*)&RuntimeHelper_GCSettings_SetLOHCompactionMode },
     { "GCSettings_get_IsServerGC", (void*)&RuntimeHelper_GCSettings_get_IsServerGC },
+    { "GC_AllocateNewArray", (void*)&RuntimeHelper_GC_AllocateNewArray },
+    { "GC_Collect", (void*)&RuntimeHelper_GC_Collect },
+    { "GC_EnableNoGCRegionCallback", (void*)&RuntimeHelper_GC_EnableNoGCRegionCallback },
+    { "GC_EndNoGCRegion", (void*)&RuntimeHelper_GC_EndNoGCRegion },
+    { "GC_EnumerateConfigurationValues", (void*)&RuntimeHelper_GC_EnumerateConfigurationValues },
     { "GC_GetAllocatedBytesForCurrentThread", (void*)&RuntimeHelper_GC_GetAllocatedBytesForCurrentThread },
     { "GC_GetCurrentObjSize", (void*)&RuntimeHelper_GC_GetCurrentObjSize },
     { "GC_GetGCNow", (void*)&RuntimeHelper_GC_GetGCNow },
-    { "GC_GetGenerationInternal", (void*)&RuntimeHelper_GC_GetGenerationInternal },
     { "GC_GetLastGCDuration", (void*)&RuntimeHelper_GC_GetLastGCDuration },
     { "GC_GetLastGCStartTime", (void*)&RuntimeHelper_GC_GetLastGCStartTime },
     { "GC_GetMaxGeneration", (void*)&RuntimeHelper_GC_GetMaxGeneration },
     { "GC_GetMemoryInfo", (void*)&RuntimeHelper_GC_GetMemoryInfo },
+    { "GC_GetNextFinalizableObject", (void*)&RuntimeHelper_GC_GetNextFinalizableObject },
+    { "GC_GetObjectGeneration", (void*)&RuntimeHelper_GC_GetObjectGeneration },
     { "GC_GetSegmentSize", (void*)&RuntimeHelper_GC_GetSegmentSize },
     { "GC_GetTotalAllocatedBytesApproximate", (void*)&RuntimeHelper_GC_GetTotalAllocatedBytesApproximate },
+    { "GC_GetTotalAllocatedBytesPrecise", (void*)&RuntimeHelper_GC_GetTotalAllocatedBytesPrecise },
+    { "GC_GetTotalMemory", (void*)&RuntimeHelper_GC_GetTotalMemory },
+    { "GC_GetTotalPauseDurationTicks", (void*)&RuntimeHelper_GC_GetTotalPauseDurationTicks },
+    { "GC_ReRegisterForFinalize", (void*)&RuntimeHelper_GC_ReRegisterForFinalize },
+    { "GC_RefreshMemoryLimit", (void*)&RuntimeHelper_GC_RefreshMemoryLimit },
+    { "GC_RegisterFrozenSegment", (void*)&RuntimeHelper_GC_RegisterFrozenSegment },
+    { "GC_StartNoGCRegion", (void*)&RuntimeHelper_GC_StartNoGCRegion },
     { "GC_SuppressFinalizeInternal", (void*)&RuntimeHelper_GC_SuppressFinalizeInternal },
-    { "GC__CancelFullGCNotification", (void*)&RuntimeHelper_GC__CancelFullGCNotification },
+    { "GC_TryCancelFullGCNotification", (void*)&RuntimeHelper_GC_TryCancelFullGCNotification },
+    { "GC_TryRegisterForFullGCNotification", (void*)&RuntimeHelper_GC_TryRegisterForFullGCNotification },
+    { "GC_UnregisterFrozenSegment", (void*)&RuntimeHelper_GC_UnregisterFrozenSegment },
+    { "GC_WaitForFullGCApproach", (void*)&RuntimeHelper_GC_WaitForFullGCApproach },
+    { "GC_WaitForFullGCComplete", (void*)&RuntimeHelper_GC_WaitForFullGCComplete },
+    { "GC_WaitForPendingFinalizers", (void*)&RuntimeHelper_GC_WaitForPendingFinalizers },
     { "GC__CollectionCount", (void*)&RuntimeHelper_GC__CollectionCount },
-    { "GC__GetTotalPauseDuration", (void*)&RuntimeHelper_GC__GetTotalPauseDuration },
-    { "GC__RegisterForFullGCNotification", (void*)&RuntimeHelper_GC__RegisterForFullGCNotification },
     { "GenericHandleWorker", (void*)&RuntimeHelper_GenericHandleWorker },
     { "GetCurrentExInfo", (void*)&RuntimeHelper_GetCurrentExInfo },
-    { "GetEnvironmentStringsW", (void*)&RuntimeHelper_GetEnvironmentStringsW },
-    { "GetEnvironmentVariableW", (void*)&RuntimeHelper_GetEnvironmentVariableW },
     { "GetFileLoadExceptionMessage", (void*)&RuntimeHelper_GetFileLoadExceptionMessage },
     { "GetTypeLoadExceptionMessage", (void*)&RuntimeHelper_GetTypeLoadExceptionMessage },
     { "InitClassHelper", (void*)&RuntimeHelper_InitClassHelper },
@@ -1019,9 +1020,9 @@ static const Entry s_RuntimeHelpers[] = {
     { "JitInfo_GetCompiledILBytes", (void*)&RuntimeHelper_JitInfo_GetCompiledILBytes },
     { "JitInfo_GetCompiledMethodCount", (void*)&RuntimeHelper_JitInfo_GetCompiledMethodCount },
     { "LoaderAllocator_Destroy", (void*)&RuntimeHelper_LoaderAllocator_Destroy },
-    { "MarshalNative_GetDelegateForFunctionPointerInternal", (void*)&RuntimeHelper_MarshalNative_GetDelegateForFunctionPointerInternal },
+    { "MarshalNative_GetDelegateForFunctionPointer", (void*)&RuntimeHelper_MarshalNative_GetDelegateForFunctionPointer },
     { "MarshalNative_GetExceptionForHR", (void*)&RuntimeHelper_MarshalNative_GetExceptionForHR },
-    { "MarshalNative_GetFunctionPointerForDelegateInternal", (void*)&RuntimeHelper_MarshalNative_GetFunctionPointerForDelegateInternal },
+    { "MarshalNative_GetFunctionPointerForDelegate", (void*)&RuntimeHelper_MarshalNative_GetFunctionPointerForDelegate },
     { "MarshalNative_GetIsInCooperativeGCModeFunctionPointer", (void*)&RuntimeHelper_MarshalNative_GetIsInCooperativeGCModeFunctionPointer },
     { "MarshalNative_HasLayout", (void*)&RuntimeHelper_MarshalNative_HasLayout },
     { "MarshalNative_OffsetOf", (void*)&RuntimeHelper_MarshalNative_OffsetOf },
@@ -1230,6 +1231,9 @@ static const Entry s_RuntimeHelpers[] = {
     { "RuntimeModule_GetFullyQualifiedName", (void*)&RuntimeHelper_RuntimeModule_GetFullyQualifiedName },
     { "RuntimeModule_GetScopeName", (void*)&RuntimeHelper_RuntimeModule_GetScopeName },
     { "RuntimeModule_GetTypes", (void*)&RuntimeHelper_RuntimeModule_GetTypes },
+    { "RuntimeTypeHandle_Alloc", (void*)&RuntimeHelper_RuntimeTypeHandle_Alloc },
+    { "RuntimeTypeHandle_AllocNoChecks", (void*)&RuntimeHelper_RuntimeTypeHandle_AllocNoChecks },
+    { "RuntimeTypeHandle_AllocNoChecks_FastPath", (void*)&RuntimeHelper_RuntimeTypeHandle_AllocNoChecks_FastPath },
     { "RuntimeTypeHandle_AllocateTypeAssociatedMemory", (void*)&RuntimeHelper_RuntimeTypeHandle_AllocateTypeAssociatedMemory },
     { "RuntimeTypeHandle_AllocateTypeAssociatedMemoryAligned", (void*)&RuntimeHelper_RuntimeTypeHandle_AllocateTypeAssociatedMemoryAligned },
     { "RuntimeTypeHandle_CompareCanonicalHandles", (void*)&RuntimeHelper_RuntimeTypeHandle_CompareCanonicalHandles },
@@ -1264,9 +1268,6 @@ static const Entry s_RuntimeHelpers[] = {
     { "RuntimeTypeHandle_GetToken", (void*)&RuntimeHelper_RuntimeTypeHandle_GetToken },
     { "RuntimeTypeHandle_GetUtf8NameInternal", (void*)&RuntimeHelper_RuntimeTypeHandle_GetUtf8NameInternal },
     { "RuntimeTypeHandle_Instantiate", (void*)&RuntimeHelper_RuntimeTypeHandle_Instantiate },
-    { "RuntimeTypeHandle_InternalAlloc", (void*)&RuntimeHelper_RuntimeTypeHandle_InternalAlloc },
-    { "RuntimeTypeHandle_InternalAllocNoChecks", (void*)&RuntimeHelper_RuntimeTypeHandle_InternalAllocNoChecks },
-    { "RuntimeTypeHandle_InternalAllocNoChecks_FastPath", (void*)&RuntimeHelper_RuntimeTypeHandle_InternalAllocNoChecks_FastPath },
     { "RuntimeTypeHandle_IsGenericVariable", (void*)&RuntimeHelper_RuntimeTypeHandle_IsGenericVariable },
     { "RuntimeTypeHandle_IsUnmanagedFunctionPointer", (void*)&RuntimeHelper_RuntimeTypeHandle_IsUnmanagedFunctionPointer },
     { "RuntimeTypeHandle_IsVisible", (void*)&RuntimeHelper_RuntimeTypeHandle_IsVisible },
@@ -1278,7 +1279,6 @@ static const Entry s_RuntimeHelpers[] = {
     { "RuntimeTypeHandle_RegisterCollectibleTypeDependency", (void*)&RuntimeHelper_RuntimeTypeHandle_RegisterCollectibleTypeDependency },
     { "RuntimeTypeHandle_SatisfiesConstraints", (void*)&RuntimeHelper_RuntimeTypeHandle_SatisfiesConstraints },
     { "RuntimeTypeHandle_VerifyInterfaceIsImplemented", (void*)&RuntimeHelper_RuntimeTypeHandle_VerifyInterfaceIsImplemented },
-    { "SetEnvironmentVariableW", (void*)&RuntimeHelper_SetEnvironmentVariableW },
     { "SfiInit", (void*)&RuntimeHelper_SfiInit },
     { "SfiNext", (void*)&RuntimeHelper_SfiNext },
     { "Signature_AreEqual", (void*)&RuntimeHelper_Signature_AreEqual },
@@ -1288,7 +1288,7 @@ static const Entry s_RuntimeHelpers[] = {
     { "Signature_GetTypeParameterOffsetInternal", (void*)&RuntimeHelper_Signature_GetTypeParameterOffsetInternal },
     { "Signature_Init", (void*)&RuntimeHelper_Signature_Init },
     { "StackFrame_GetMethodDescFromNativeIP", (void*)&RuntimeHelper_StackFrame_GetMethodDescFromNativeIP },
-    { "StackTrace_GetStackFramesInternal", (void*)&RuntimeHelper_StackTrace_GetStackFramesInternal },
+    { "StackTrace_GetStackFrames", (void*)&RuntimeHelper_StackTrace_GetStackFrames },
     { "Stream_HasOverriddenSlow", (void*)&RuntimeHelper_Stream_HasOverriddenSlow },
     { "String_Intern", (void*)&RuntimeHelper_String_Intern },
     { "String_IsInterned", (void*)&RuntimeHelper_String_IsInterned },
@@ -1307,7 +1307,7 @@ static const Entry s_RuntimeHelpers[] = {
     { "SystemJS_ResolveMainPromise", (void*)&RuntimeHelper_SystemJS_ResolveMainPromise },
     { "SystemJS_ScheduleBackgroundJob", (void*)&RuntimeHelper_SystemJS_ScheduleBackgroundJob },
     { "SystemJS_ScheduleTimer", (void*)&RuntimeHelper_SystemJS_ScheduleTimer },
-    { "TailCallHelp_AllocTailCallArgBufferInternal", (void*)&RuntimeHelper_TailCallHelp_AllocTailCallArgBufferInternal },
+    { "TailCallHelp_AllocTailCallArgBuffer", (void*)&RuntimeHelper_TailCallHelp_AllocTailCallArgBuffer },
     { "ThreadNative_Abort", (void*)&RuntimeHelper_ThreadNative_Abort },
     { "ThreadNative_GetQCallSpecialException", (void*)&RuntimeHelper_ThreadNative_GetQCallSpecialException },
     { "ThreadNative_GetThreadState", (void*)&RuntimeHelper_ThreadNative_GetThreadState },
