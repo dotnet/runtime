@@ -63,17 +63,21 @@ namespace System.Reflection
             {
                 IRuntimeMethodInfo ctorHandle = new ModuleHandle(module).ResolveMethodHandle(records[i].tkCtor).GetMethodInfo();
 
-                // An attribute whose type is not available to reflection (the attribute type is not externally visible in an assembly annotated with
-                // DisablePrivateReflectionAttribute, which is not necessarily the assembly of the attributed member) is not available either.
-                // The constructors of an attribute class that is available are available as well.
-                if (RuntimeModule.AnyModuleDisablesPrivateReflection &&
-                    RuntimeMethodHandle.GetDeclaringType(IRuntimeMethodInfo.GetValue(ctorHandle)).IsReflectionBlocked)
+                // An attribute whose constructor is not available to reflection is not available either (see DisablePrivateReflectionAttribute),
+                // which includes the attributes of a type that is not externally visible. It can be in an assembly other than the one of the
+                // attributed member.
+                if (RuntimeType.IsMethodHiddenFromReflection(IRuntimeMethodInfo.GetValue(ctorHandle)))
                 {
                     GC.KeepAlive(ctorHandle);
                     continue;
                 }
 
-                customAttributes[count++] = new RuntimeCustomAttributeData(module, records[i].tkCtor, in records[i].blob, (RuntimeConstructorInfo)RuntimeType.GetMethodBase(ctorHandle)!);
+                RuntimeCustomAttributeData customAttribute = new(module, records[i].tkCtor, in records[i].blob, (RuntimeConstructorInfo)RuntimeType.GetMethodBase(ctorHandle)!);
+
+                if (!customAttribute.HasUnavailableNamedArguments)
+                {
+                    customAttributes[count++] = customAttribute;
+                }
             }
 
             if (count == 0)
@@ -246,14 +250,17 @@ namespace System.Reflection
             isVarArg = false;
 
             // Resolve attribute type from ctor parent token found in decorated decoratedModule scope
-            attributeType = (decoratedModule.ResolveType(scope.GetParentToken(caCtorToken), null, null) as RuntimeType)!;
+            attributeType = (decoratedModule.ResolveTypeIgnoringReflectionBlocking(scope.GetParentToken(caCtorToken), null, null) as RuntimeType)!;
 
             // Test attribute type against user provided attribute type filter
             if (!MatchesTypeFilter(attributeType, attributeFilterType))
                 return false;
 
-            // Attributes whose type is not reflectable are not available (see DisablePrivateReflectionAttribute)
-            if (attributeType.IsReflectionBlocked)
+            // Attributes whose constructor is not available are not available (see DisablePrivateReflectionAttribute), which includes
+            // the ones whose type is not reflectable
+            if (attributeType.IsReflectionBlocked ||
+                (RuntimeModule.AnyModuleDisablesPrivateReflection &&
+                 RuntimeType.IsMethodHiddenFromReflection(ModuleHandle.ResolveMethodHandleInternal(decoratedModule, caCtorToken, default, default))))
                 return false;
 
             // Ensure if attribute type must be inheritable that it is inheritable

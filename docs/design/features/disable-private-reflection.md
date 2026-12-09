@@ -18,7 +18,7 @@ This feature gives the attribute a new meaning: the types and members are not vi
 
 In an assembly that has the attribute:
 
-* A **hidden type** is a type that is not public, or is nested in a type that is not public.
+* A **hidden type** is a type that is not public, or is nested in a type that is not public. The global `<Module>` type and the types marked with `Microsoft.CodeAnalysis.EmbeddedAttribute` (the compiler embeds some attributes in every assembly to describe the public surface, like `NullableAttribute`) are not hidden.
 * A **hidden member** is a member that is not public, in every type, including public types. A property or event is visible if one of its accessors is public.
 
 Reflection over a hidden type:
@@ -35,7 +35,7 @@ Reflection over a hidden member:
 
 Custom attributes:
 
-* An attribute whose class is hidden is not returned.
+* An attribute whose class or constructor is hidden, or that sets a hidden member, is not returned.
 * The attributes of a visible type or member are returned even if they mention a hidden type (for example as a `typeof` argument or a generic argument). The hidden type is surfaced as a hidden type.
 
 What does not change:
@@ -53,7 +53,7 @@ Assemblies that already carry the attribute (it was ignored since .NET Core 2.1)
 
 The implementation does not fully match the rule above yet. These are gaps to close, not part of the design.
 
-* **Some non public types stay visible**, because the runtime still needs their metadata: enums, delegates, top-level attribute classes, generic types (except those nested in a hidden type), types that declare generic virtual methods, and types that contain one of these. Their non public members are still hidden, except all the members of enums and delegates and the constructors, fields and properties of attribute classes.
+* **Some non public types stay visible on Native AOT**, because the compiler still needs their metadata: enums, delegates, top-level attribute classes, generic types (except those nested in a hidden type), types that declare generic virtual methods, and types that contain one of these. CoreCLR hides them like any other type, and the runtime does not need their reflection metadata: `Enum.ToString()`, `Enum.Parse`, `Enum.GetNames` and `Delegate.DynamicInvoke` work as always.
 * **Native AOT and CoreCLR differ.** `Type.Assembly`, `Module` and `MetadataToken` of a hidden type throw on Native AOT and work on CoreCLR. Messages that the Native AOT runtime formats itself, `Exception.ToString()` and `object.ToString()` of an instance of a hidden type use the placeholder name on Native AOT.
 * **Diagnostics are not fully preserved.** `StackFrame.GetMethod()` and `Exception.TargetSite` are `null` for a hidden method. On Native AOT the debugger display of `Timer` and `Task` throws for a hidden callback, and stack traces keep the real names only if `StackTraceSupport` is on.
 * **Cost on CoreCLR.** Assemblies without the attribute pay a module flag read on some reflection paths: `MakeGenericType` about +4%, `CustomAttributeData` about +5%, `Type.GetType(string)` about +5%, `GetBaseDefinition` about +5%, `IsDefined` and `Assembly.GetType` about +2.5% (x64 Release, median of 4 interleaved runs).

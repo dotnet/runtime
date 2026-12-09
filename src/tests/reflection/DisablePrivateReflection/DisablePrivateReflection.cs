@@ -13,6 +13,7 @@ public class Program
     {
         DisablePrivateReflectionTests.Run();
         DisablePrivateReflectionConsumer.Run();
+        DisablePrivateReflectionTests.RunCustomMarshaler();
         return DisablePrivateReflectionTests.RunTypeMap();
     }
 }

@@ -178,8 +178,8 @@ namespace System
                         }
                     }
 
-                    if (declaringType.MemberVisibility == ReflectionMemberVisibility.None)
-                        throw new NotSupportedException(declaringType.IsReflectionBlocked ? SR.Reflection_TypeBlocked : SR.Reflection_MemberBlocked);
+                    if (declaringType.IsReflectionBlocked)
+                        throw new NotSupportedException(SR.Reflection_TypeBlocked);
 
                     T[] list = null!;
                     MethodAttributes methodAttributes = RuntimeMethodHandle.GetAttributes(method);
@@ -1449,9 +1449,8 @@ namespace System
             private string? m_toString;
             private string? m_namespace;
             private readonly bool m_isGlobal;
-            // The type is not externally visible and its assembly is annotated with DisablePrivateReflectionAttribute.
-            private readonly bool m_isReflectionBlocked;
-            // Which members of the type are available to reflection (see DisablePrivateReflectionAttribute).
+            // Which members of the type are available to reflection (see DisablePrivateReflectionAttribute). None means that the type
+            // itself is not available either (it is not externally visible and its assembly is annotated with the attribute).
             private readonly ReflectionMemberVisibility m_memberVisibility;
             // The instance fields of a type of an assembly annotated with DisablePrivateReflectionAttribute, also the ones that reflection does not provide (for ValueType.Equals).
             internal FieldInfo[]? m_instanceFieldsIgnoringHiding;
@@ -1481,11 +1480,7 @@ namespace System
                 m_isGlobal = module.RuntimeType == runtimeType;
 
                 if (module.IsPrivateReflectionDisabled)
-                {
-                    int visibility = RuntimeTypeHandle.GetReflectionVisibility(runtimeType);
-                    m_isReflectionBlocked = (visibility & 1) != 0;
-                    m_memberVisibility = (ReflectionMemberVisibility)(visibility >> 1);
-                }
+                    m_memberVisibility = RuntimeTypeHandle.GetReflectionVisibility(runtimeType);
             }
             #endregion
 
@@ -1493,7 +1488,7 @@ namespace System
             // This is the slow path for construction. Mark it to avoid inlining it into the caller.
             [MethodImpl(MethodImplOptions.NoInlining)]
             private string ConstructName(ref string? name, TypeNameFormatFlags formatFlags) =>
-                name = m_isReflectionBlocked
+                name = IsReflectionBlocked
                     ? $"<PrivateType 0x{RuntimeHelpers.GetHashCode(m_runtimeType):X8}>"
                     : new RuntimeTypeHandle(m_runtimeType).ConstructName(formatFlags);
 
@@ -1565,13 +1560,13 @@ namespace System
 
             // The names for the diagnostics APIs, which are not affected by DisablePrivateReflectionAttribute (they are not cached).
             internal string GetNameForDiagnostics()
-                => m_isReflectionBlocked ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatBasic) : GetName();
+                => IsReflectionBlocked ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatBasic) : GetName();
 
             internal string GetToStringForDiagnostics()
-                => m_isReflectionBlocked ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatNamespace) : GetToString();
+                => IsReflectionBlocked ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatNamespace) : GetToString();
 
             internal string? GetFullNameForDiagnostics()
-                => !m_isReflectionBlocked ? GetFullName() :
+                => !IsReflectionBlocked ? GetFullName() :
                     IsFullNameRoundtripCompatible(m_runtimeType)
                         ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatNamespace | TypeNameFormatFlags.FormatFullInst)
                         : null;
@@ -1583,7 +1578,7 @@ namespace System
 
             private string ConstructAssemblyQualifiedName()
             {
-                if (m_isReflectionBlocked)
+                if (IsReflectionBlocked)
                     throw new NotSupportedException(SR.Reflection_TypeBlocked);
 
                 return ConstructName(ref m_assemblyQualifiedName, TypeNameFormatFlags.FormatNamespace | TypeNameFormatFlags.FormatFullInst | TypeNameFormatFlags.FormatAssembly);
@@ -1594,7 +1589,7 @@ namespace System
                 // @Optimization - Use ConstructName to populate m_namespace
                 if (m_namespace == null)
                 {
-                    if (m_isReflectionBlocked)
+                    if (IsReflectionBlocked)
                         return null;
 
                     Type type = m_runtimeType.GetRootElementType();
@@ -1623,7 +1618,7 @@ namespace System
                 if (m_enclosingType == null)
                 {
                     // Use void as a marker of null enclosing type
-                    RuntimeType? enclosingType = m_isReflectionBlocked ? null : RuntimeTypeHandle.GetDeclaringType(GetRuntimeType());
+                    RuntimeType? enclosingType = IsReflectionBlocked ? null : RuntimeTypeHandle.GetDeclaringType(GetRuntimeType());
                     Debug.Assert(enclosingType != typeof(void));
                     m_enclosingType = enclosingType ?? (RuntimeType)typeof(void);
                 }
@@ -1635,7 +1630,7 @@ namespace System
 
             internal bool IsGlobal => m_isGlobal;
 
-            internal bool IsReflectionBlocked => m_isReflectionBlocked;
+            internal bool IsReflectionBlocked => m_memberVisibility == ReflectionMemberVisibility.None;
 
             internal ReflectionMemberVisibility MemberVisibility => m_memberVisibility;
 
@@ -4725,9 +4720,6 @@ namespace System
 
         // No member is available
         None = 2,
-
-        // The constructors, fields and properties (attributes are instantiated through them) and the public members are available
-        AttributeMembers = 3,
     }
 
     internal static class ReflectionMember
@@ -4737,15 +4729,13 @@ namespace System
             {
                 ReflectionMemberVisibility.All => false,
                 ReflectionMemberVisibility.None => true,
-                ReflectionMemberVisibility.AttributeMembers => (attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public &&
-                    (attributes & (MethodAttributes.SpecialName | MethodAttributes.RTSpecialName)) == 0,
                 _ => (attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public,
             };
 
         internal static bool IsHidden(ReflectionMemberVisibility visibility, FieldAttributes attributes)
             => visibility switch
             {
-                ReflectionMemberVisibility.All or ReflectionMemberVisibility.AttributeMembers => false,
+                ReflectionMemberVisibility.All => false,
                 ReflectionMemberVisibility.None => true,
                 _ => (attributes & FieldAttributes.FieldAccessMask) != FieldAttributes.Public,
             };

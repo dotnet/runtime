@@ -164,7 +164,7 @@ namespace System.Reflection
                     if (tk.IsMethodSpec)
                         tkDeclaringType = new MetadataToken(MetadataImport.GetParentToken(tkDeclaringType));
 
-                    declaringType = ResolveType(tkDeclaringType, genericTypeArguments, genericMethodArguments);
+                    declaringType = ResolveTypeIgnoringReflectionBlocking(tkDeclaringType, genericTypeArguments, genericMethodArguments);
                 }
 
                 return forDiagnostics
@@ -190,7 +190,7 @@ namespace System.Reflection
             string fieldName = MetadataImport.GetName(tk).ToString();
             tkDeclaringType = MetadataImport.GetParentToken(tk);
 
-            Type declaringType = ResolveType(tkDeclaringType, genericTypeArguments, genericMethodArguments);
+            Type declaringType = ResolveTypeIgnoringReflectionBlocking(tkDeclaringType, genericTypeArguments, genericMethodArguments);
 
             try
             {
@@ -251,7 +251,7 @@ namespace System.Reflection
                 if (declaringType.IsGenericType || declaringType.IsArray)
                 {
                     int tkDeclaringType = MetadataImport.GetParentToken(metadataToken);
-                    declaringType = (RuntimeType)ResolveType(tkDeclaringType, genericTypeArguments, genericMethodArguments);
+                    declaringType = (RuntimeType)ResolveTypeIgnoringReflectionBlocking(tkDeclaringType, genericTypeArguments, genericMethodArguments);
                 }
 
                 return RuntimeType.GetFieldInfo(declaringType, fieldHandle);
@@ -268,6 +268,18 @@ namespace System.Reflection
 
         [RequiresUnreferencedCode("Trimming changes metadata tokens")]
         public override Type ResolveType(int metadataToken, Type[]? genericTypeArguments, Type[]? genericMethodArguments)
+        {
+            Type type = ResolveTypeIgnoringReflectionBlocking(metadataToken, genericTypeArguments, genericMethodArguments);
+
+            if (type is RuntimeType { IsReflectionBlocked: true })
+                throw new NotSupportedException(SR.Reflection_TypeBlocked);
+
+            return type;
+        }
+
+        // For the runtime itself, which needs to resolve the types that are not available to reflection (see DisablePrivateReflectionAttribute).
+        [RequiresUnreferencedCode("Trimming changes metadata tokens")]
+        internal Type ResolveTypeIgnoringReflectionBlocking(int metadataToken, Type[]? genericTypeArguments, Type[]? genericMethodArguments)
         {
             try
             {
@@ -478,27 +490,10 @@ namespace System.Reflection
             RuntimeModule thisAsLocal = this;
             GetTypes(new QCallModule(ref thisAsLocal), ObjectHandleOnStack.Create(ref types), ObjectHandleOnStack.Create(ref exceptions));
 
-            if (IsPrivateReflectionDisabled && types is not null)
-                types = HideReflectionBlockedTypes(types);
-
             if (exceptions is not null)
                 throw new ReflectionTypeLoadException(types, exceptions, SR.ReflectionTypeLoad_LoadFailed);
 
             return types!;
-        }
-
-        // Types that are not reflectable (see DisablePrivateReflectionAttribute) are not listed. The types that failed to load are null.
-        private static RuntimeType[] HideReflectionBlockedTypes(RuntimeType[] types)
-        {
-            int count = 0;
-
-            foreach (RuntimeType type in types)
-            {
-                if (type is null || type.IsPublic || !RuntimeTypeHandle.IsReflectionBlocked(type))
-                    types[count++] = type!;
-            }
-
-            return count == types.Length ? types : types.AsSpan(0, count).ToArray();
         }
 
         [RequiresUnreferencedCode("Types might be removed")]

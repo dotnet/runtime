@@ -731,197 +731,45 @@ extern "C" BOOL QCALLTYPE RuntimeTypeHandle_IsVisible(QCall::TypeHandle pTypeHan
     return fIsExternallyVisible;
 }
 
-namespace
+// A type is hidden from reflection if it is not externally visible, unless it is the global <Module> type (the runtime itself
+// refers to it, for example for the lazy binding of P/Invokes) or it is marked with the Roslyn EmbeddedAttribute (the compiler
+// embeds attributes like NullableAttribute in every assembly to describe the public surface).
+// Must match DisablePrivateReflectionMetadataBlockingPolicy in ILC.
+bool IsTypeDefReflectionBlocked(Module* pModule, mdTypeDef typeDef)
 {
-    bool HasGenericParameters(IMDInternalImport* pImport, mdToken token)
-    {
-        STANDARD_VM_CONTRACT;
+    STANDARD_VM_CONTRACT;
 
-        HENUMInternalHolder hEnum(pImport);
-        if (FAILED(hEnum.EnumInitNoThrow(mdtGenericParam, token)))
-            return false;
-
-        return hEnum.EnumGetCount() != 0;
-    }
-
-    bool IsEnumOrDelegate(IMDInternalImport* pImport, mdTypeDef typeDef)
-    {
-        STANDARD_VM_CONTRACT;
-
-        DWORD dwAttrs;
-        mdToken tkExtends;
-        if (FAILED(pImport->GetTypeDefProps(typeDef, &dwAttrs, &tkExtends)))
-            return false;
-
-        LPCSTR szNamespace = nullptr;
-        LPCSTR szName = nullptr;
-        if (IsNilToken(tkExtends))
-        {
-            return false;
-        }
-        else if (TypeFromToken(tkExtends) == mdtTypeRef)
-        {
-            if (FAILED(pImport->GetNameOfTypeRef(tkExtends, &szNamespace, &szName)))
-                return false;
-        }
-        else if (TypeFromToken(tkExtends) == mdtTypeDef)
-        {
-            if (FAILED(pImport->GetNameOfTypeDef(tkExtends, &szName, &szNamespace)))
-                return false;
-        }
-        else
-        {
-            return false;
-        }
-
-        return strcmp(szNamespace, "System") == 0 && (strcmp(szName, "Enum") == 0 || strcmp(szName, "MulticastDelegate") == 0);
-    }
-
-    bool HasGenericVirtualMethod(IMDInternalImport* pImport, mdTypeDef typeDef)
-    {
-        STANDARD_VM_CONTRACT;
-
-        HENUMInternalHolder hEnum(pImport);
-        if (FAILED(hEnum.EnumInitNoThrow(mdtMethodDef, typeDef)))
-            return false;
-
-        mdMethodDef methodDef;
-        while (hEnum.EnumNext(&methodDef))
-        {
-            DWORD dwAttrs;
-            if (SUCCEEDED(pImport->GetMethodDefProps(methodDef, &dwAttrs)) && IsMdVirtual(dwAttrs) && HasGenericParameters(pImport, methodDef))
-                return true;
-        }
-
+    if (!pModule->IsPrivateReflectionDisabled() || typeDef == COR_GLOBAL_PARENT_TOKEN)
         return false;
-    }
 
-    // Enums, delegates and types with generic virtual methods need their metadata at runtime in NativeAOT, so they are not hidden from
-    // reflection. This also applies to the types that contain them: the metadata of a nested type requires the metadata of its containing type.
-    bool NeedsMetadataInNativeAot(IMDInternalImport* pImport, mdTypeDef typeDef)
-    {
-        STANDARD_VM_CONTRACT;
+    IMDInternalImport* pImport = pModule->GetMDImport();
 
-        if (IsEnumOrDelegate(pImport, typeDef) || HasGenericVirtualMethod(pImport, typeDef))
-            return true;
+    DWORD dwAttrs;
+    mdToken tkExtends;
+    IfFailThrow(pImport->GetTypeDefProps(typeDef, &dwAttrs, &tkExtends));
 
-        ULONG nestedCount;
-        if (FAILED(pImport->GetCountNestedClasses(typeDef, &nestedCount)) || nestedCount == 0)
-            return false;
-
-        NewArrayHolder<mdTypeDef> nestedTypes(new mdTypeDef[nestedCount]);
-        ULONG enumeratedCount;
-        if (FAILED(pImport->GetNestedClasses(typeDef, nestedTypes, nestedCount, &enumeratedCount)))
-            return false;
-
-        ULONG count = min(enumeratedCount, nestedCount);
-        for (ULONG i = 0; i < count; i++)
-        {
-            if (NeedsMetadataInNativeAot(pImport, nestedTypes[i]))
-                return true;
-        }
-
+    if (IsTypeDefExternallyVisible(typeDef, pModule, dwAttrs))
         return false;
-    }
 
-    // Attributes are meant to be read, and the compiler embeds some in every assembly (for example NullableAttribute) to describe
-    // the public types, so the top-level ones are not hidden (nested types are checked by the caller).
-    bool IsAttributeClass(MethodTable* pMT)
-    {
-        STANDARD_VM_CONTRACT;
+    return pImport->GetCustomAttributeByName(typeDef, g_EmbeddedAttribute, nullptr, nullptr) != S_OK;
+}
 
-        MethodTable* pAttributeMT = CoreLibBinder::GetClass(CLASS__ATTRIBUTE);
-        for (MethodTable* pParentMT = pMT->GetParentMethodTable(); pParentMT != nullptr; pParentMT = pParentMT->GetParentMethodTable())
-        {
-            if (pParentMT == pAttributeMT)
-                return true;
-        }
-
-        return false;
-    }
-
-    // Must match DisablePrivateReflectionMetadataBlockingPolicy in ILC. The MethodTable of the type is optional.
-    bool IsTypeDefReflectionBlocked(Module* pModule, mdTypeDef typeDef, MethodTable* pMT = nullptr)
-    {
-        STANDARD_VM_CONTRACT;
-
-        if (!pModule->IsPrivateReflectionDisabled())
-            return false;
-
-        // The global <Module> type is not subject to this: the runtime itself refers to it (for example for the lazy binding of P/Invokes
-        // and Assembly.GetExecutingAssembly()).
-        if (typeDef == COR_GLOBAL_PARENT_TOKEN)
-            return false;
-
-        IMDInternalImport* pImport = pModule->GetMDImport();
-
-        DWORD dwAttrs;
-        mdToken tkExtends;
-        IfFailThrow(pImport->GetTypeDefProps(typeDef, &dwAttrs, &tkExtends));
-
-        if (IsTypeDefExternallyVisible(typeDef, pModule, dwAttrs))
-            return false;
-
-        mdTypeDef tkEnclosing = mdTypeDefNil;
-        bool isNested = IsTdNested(dwAttrs) && SUCCEEDED(pImport->GetNestedClassProps(typeDef, &tkEnclosing));
-        bool hasGenericParameters = HasGenericParameters(pImport, typeDef);
-
-        // Generic types are only hidden when they are nested in a hidden type (like the closures of the generic methods of that type).
-        if (hasGenericParameters && !isNested)
-            return false;
-
-        if (NeedsMetadataInNativeAot(pImport, typeDef))
-            return false;
-
-        if (hasGenericParameters)
-            return IsTypeDefReflectionBlocked(pModule, tkEnclosing);
-
-        if (isNested)
-            return true;
-
-        if (pMT == nullptr)
-            pMT = ClassLoader::LoadTypeDefThrowing(pModule, typeDef, ClassLoader::ThrowIfNotFound, ClassLoader::PermitUninstDefOrRef).AsMethodTable();
-
-        return !IsAttributeClass(pMT);
-    }
-
-    // What DisablePrivateReflectionAttribute hides of a type: bit 0 is set if the type itself is not available, and the other bits are the
-    // ReflectionMemberVisibility of the members of the type (0: all of them are available, 1: only the public ones, 2: none, 3: the constructors,
-    // fields and properties and the public ones). The members of a type are available if they are public, and none is if the type is not
-    // externally visible. Not subject to this are the enums and the delegates (the runtime needs their members), and the attribute classes
-    // keep the members that attributes are instantiated through (constructors, fields and property setters, whatever their accessibility).
-    // Must match DisablePrivateReflectionMetadataBlockingPolicy in ILC.
+namespace
+{    // What DisablePrivateReflectionAttribute hides of a type: the ReflectionMemberVisibility of its members (0: all of them are available,
+    // 1: only the public ones, 2: none, which is also the visibility of the types that are hidden).
     INT32 GetTypeReflectionVisibility(MethodTable* pMT)
     {
         STANDARD_VM_CONTRACT;
 
-        const INT32 blockedBit = 1;
-        const INT32 publicOnly = 1 << 1;
-        const INT32 none = 2 << 1;
-        const INT32 attributeMembers = 3 << 1;
+        const INT32 publicOnly = 1;
+        const INT32 none = 2;
 
         Module* pModule = pMT->GetModule();
-        mdTypeDef typeDef = pMT->GetCl();
 
-        if (!pModule->IsPrivateReflectionDisabled() || typeDef == COR_GLOBAL_PARENT_TOKEN)
+        if (!pModule->IsPrivateReflectionDisabled())
             return 0;
 
-        if (IsTypeDefReflectionBlocked(pModule, typeDef, pMT))
-            return blockedBit | none;
-
-        IMDInternalImport* pImport = pModule->GetMDImport();
-
-        if (IsEnumOrDelegate(pImport, typeDef))
-            return 0;
-
-        if (IsAttributeClass(pMT))
-            return attributeMembers;
-
-        DWORD dwAttrs;
-        mdToken tkExtends;
-        IfFailThrow(pImport->GetTypeDefProps(typeDef, &dwAttrs, &tkExtends));
-
-        return IsTypeDefExternallyVisible(typeDef, pModule, dwAttrs) ? publicOnly : none;
+        return IsTypeDefReflectionBlocked(pModule, pMT->GetCl()) ? none : publicOnly;
     }
 }
 
@@ -953,17 +801,12 @@ bool IsMethodHiddenFromReflection(MethodDesc* pMD)
     if (!g_fAnyModuleDisablesPrivateReflection || pMD->GetMethodTable()->IsArray() || !pMD->GetModule()->IsPrivateReflectionDisabled())
         return false;
 
-    INT32 memberVisibility = GetTypeReflectionVisibility(pMD->GetMethodTable()) >> 1;
+    INT32 memberVisibility = GetTypeReflectionVisibility(pMD->GetMethodTable());
 
     if (memberVisibility == 0)
         return false;
 
-    DWORD dwAttrs = pMD->GetAttrs();
-
-    if (memberVisibility == 3)
-        return !IsMdPublic(dwAttrs) && !IsMdSpecialName(dwAttrs) && !IsMdRTSpecialName(dwAttrs);
-
-    return memberVisibility == 2 || !IsMdPublic(dwAttrs);
+    return memberVisibility == 2 || !IsMdPublic(pMD->GetAttrs());
 }
 
 FCIMPL1(LPCUTF8, RuntimeTypeHandle_GetUtf8NameInternal, MethodTable* pMT)

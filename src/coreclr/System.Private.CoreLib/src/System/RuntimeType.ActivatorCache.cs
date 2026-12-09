@@ -51,7 +51,7 @@ namespace System
 
                 // The default constructor of a class that is not available to reflection (see DisablePrivateReflectionAttribute) can't be found
                 // by reflection, but it can be called directly (Activator.CreateInstance<T>() works).
-                ReflectionMemberVisibility memberVisibility = rt.IsValueType ? ReflectionMemberVisibility.All : rt.MemberVisibility;
+                ReflectionMemberVisibility memberVisibility = rt.MemberVisibility;
 
                 try
                 {

@@ -116,8 +116,8 @@ namespace System.Reflection
             }
 
 #if CORECLR
-            // The generic types that are not reflectable (see DisablePrivateReflectionAttribute) can be instantiated here, but not by users.
-            if (type is RuntimeType runtimeType)
+            // The generic types that are not reflectable (see DisablePrivateReflectionAttribute) can be instantiated by the runtime, but not by users.
+            if (!_hideReflectionBlockedTypes && type is RuntimeType runtimeType)
                 return runtimeType.MakeGenericTypeIgnoringReflectionBlocking(genericTypes);
 #endif
 

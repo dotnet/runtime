@@ -48,7 +48,16 @@ namespace System
             return RuntimeTypeHandle.GetArrayRank(this);
         }
 
-        protected override TypeAttributes GetAttributeFlagsImpl() => RuntimeTypeHandle.GetAttributes(this);
+        protected override TypeAttributes GetAttributeFlagsImpl()
+        {
+            TypeAttributes attributes = RuntimeTypeHandle.GetAttributes(this);
+
+            // A type that is not available to reflection (see DisablePrivateReflectionAttribute) only keeps what the runtime knows of the type
+            // without its metadata, and it is not nested as far as reflection is concerned (its DeclaringType is null)
+            return IsReflectionBlocked
+                ? attributes & (TypeAttributes.ClassSemanticsMask | TypeAttributes.Abstract | TypeAttributes.Sealed) | TypeAttributes.NotPublic
+                : attributes;
+        }
 
         public override object[] GetCustomAttributes(bool inherit)
         {

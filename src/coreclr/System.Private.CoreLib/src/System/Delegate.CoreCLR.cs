@@ -128,10 +128,14 @@ namespace System
 
         protected virtual object? DynamicInvokeImpl(object?[]? args)
         {
-            RuntimeMethodHandleInternal method = new RuntimeMethodHandleInternal(GetInvokeMethod());
-            RuntimeMethodInfo invoke = (RuntimeMethodInfo)RuntimeType.GetMethodBase((RuntimeType)GetType(), method)!;
+            return GetInvokeMethodInfo().Invoke(this, BindingFlags.Default, null, args, null);
+        }
 
-            return invoke.Invoke(this, BindingFlags.Default, null, args, null);
+        // The Invoke method of the delegate type, which is available also if the delegate type is not available to reflection (see DisablePrivateReflectionAttribute).
+        private RuntimeMethodInfo GetInvokeMethodInfo()
+        {
+            RuntimeMethodHandleInternal method = new RuntimeMethodHandleInternal(GetInvokeMethod());
+            return (RuntimeMethodInfo)RuntimeType.GetMethodBaseForDiagnostics(method, (RuntimeType)GetType())!;
         }
 
         private unsafe bool EqualsCore(Delegate other)
@@ -240,7 +244,7 @@ namespace System
                     else
                     {
                         // it's an open one, need to fetch the first arg of the instantiation
-                        MethodInfo invoke = GetInvokeMethod(GetType());
+                        MethodInfo invoke = GetInvokeMethodInfo();
                         targetType = invoke.GetParametersAsSpan()[0].ParameterType;
                         if (targetType.IsByRef)
                         {

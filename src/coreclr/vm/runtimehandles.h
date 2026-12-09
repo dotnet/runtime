@@ -160,6 +160,10 @@ extern "C" void QCALLTYPE RuntimeTypeHandle_GetInterfaces(MethodTable* pMT, QCal
 extern "C" BOOL QCALLTYPE RuntimeTypeHandle_IsVisible(QCall::TypeHandle pTypeHandle, QCallExceptionStatus* qcallError);
 extern "C" INT32 QCALLTYPE RuntimeTypeHandle_GetReflectionVisibility(QCall::TypeHandle pTypeHandle, QCallExceptionStatus* qcallError);
 
+// True if the type is not available to reflection because its assembly is annotated with DisablePrivateReflectionAttribute and
+// the type is not externally visible. Must match the reflection APIs in managed code.
+bool IsTypeDefReflectionBlocked(Module* pModule, mdTypeDef typeDef);
+
 // True if the method is not available to reflection because its assembly is annotated with DisablePrivateReflectionAttribute and
 // the method is not public (see GetTypeReflectionVisibility). Must match the reflection APIs in managed code.
 bool IsMethodHiddenFromReflection(MethodDesc* pMD);

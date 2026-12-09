@@ -40,6 +40,41 @@ public sealed class TypeMarkerAttribute(Type type) : Attribute
 [AttributeUsage(AttributeTargets.All)]
 internal sealed class PrivateMarkerAttribute : Attribute;
 
+[AttributeUsage(AttributeTargets.All, AllowMultiple = true)]
+internal sealed class PrivateValueAttribute(int value) : Attribute
+{
+    public int Value = value;
+}
+
+[AttributeUsage(AttributeTargets.All)]
+public sealed class InternalConstructorAttribute : Attribute
+{
+    internal InternalConstructorAttribute() { }
+}
+
+// Its fields are not available to reflection, but they define when two attributes are equal
+[AttributeUsage(AttributeTargets.All)]
+public sealed class StateAttribute(int state, string text) : Attribute
+{
+    private readonly int _state = state;
+    private readonly string _text = text;
+}
+
+// The compiler embeds attributes like this one in the assemblies that use them, to describe their public surface, so they are not hidden
+namespace Microsoft.CodeAnalysis
+{
+    [Embedded]
+    internal sealed class EmbeddedAttribute : Attribute;
+}
+
+[Microsoft.CodeAnalysis.Embedded]
+internal sealed class EmbeddedType
+{
+    public int PublicField;
+    private int _privateField;
+    internal int InternalMethod() => _privateField;
+}
+
 internal static class PrivateContainer
 {
     [AttributeUsage(AttributeTargets.All)]
@@ -58,13 +93,16 @@ public class PublicClass : IPublicInterface
     [Marker]
     public static int PublicMethod() => PrivateMethod();
 
-    // The attributes of a top-level attribute class are available, even if the class is not public (the compiler embeds some in
-    // every assembly), the ones of a nested type that is not reflectable are not.
+    // The attributes of an attribute class that is not reflectable are not available, wherever it is declared. Neither are the ones whose
+    // constructor is not public.
     [PrivateMarker]
     public void PrivateMarked() { }
 
     [PrivateContainer.NestedMarker]
     public void NestedMarked() { }
+
+    [InternalConstructor]
+    public void InternalConstructorMarked() { }
 
     public class PublicNested { }
     internal class InternalNested { }
@@ -472,12 +510,6 @@ internal class PrivateVirtualMiddle : PublicVirtualBase
     public override int Property => 2;
 }
 
-// A generic type is reflectable, and it can derive from a type that is not
-internal class PrivateGenericLeaf<T> : PrivateVirtualMiddle
-{
-    public override int Method() => 3;
-}
-
 internal class PrivateWithNested
 {
     public class PublicNestedInPrivate { public int Value = 7; }
@@ -487,10 +519,15 @@ internal class PrivateBase;
 
 internal class PrivateDerived : PrivateBase;
 
-// Types that can't have their metadata removed
+// Types that NativeAOT needs the metadata of, which are hidden all the same
 internal enum PrivateEnum { A, B }
 
+[Flags]
+internal enum PrivateFlags { None = 0, X = 1, Y = 2, Z = 4 }
+
 internal delegate int PrivateCallback(int value);
+
+internal delegate T PrivateGenericCallback<T>(T value);
 
 internal class PrivateGeneric<T> { public T Value; }
 
@@ -519,6 +556,19 @@ internal class PrivateWithClosure
 }
 
 internal interface IDynamicTarget { int Get(); }
+
+internal sealed class PrivateMarshaler : ICustomMarshaler
+{
+    private static ICustomMarshaler GetInstance(string cookie) => new PrivateMarshaler();
+
+    public IntPtr MarshalManagedToNative(object managedObj) => (IntPtr)(int)managedObj;
+    public object MarshalNativeToManaged(IntPtr pNativeData) => (int)pNativeData;
+    public void CleanUpNativeData(IntPtr pNativeData) { }
+    public void CleanUpManagedData(object managedObj) { }
+    public int GetNativeDataSize() => -1;
+}
+
+public delegate int MarshaledDelegate([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(PrivateMarshaler))] object value);
 
 // Attributes that mention private types as arguments (a generic argument, typeof, a nested generic argument, an array)
 [GenericMarker<PrivateClass>]
@@ -789,6 +839,8 @@ public static class DisablePrivateReflectionTests
             Check(Describe(type) == expected, message + ": described as " + Describe(type));
             CheckPlaceholder(type, message);
             Check(!type.IsPublic && !type.IsVisible && !type.IsNested && !type.IsGenericType && !type.IsGenericTypeDefinition && !type.ContainsGenericParameters && !type.IsGenericParameter, message + ": public and generic flags");
+            Check(type.IsNotPublic && !type.IsNestedPublic && !type.IsNestedPrivate && !type.IsNestedFamily && !type.IsNestedAssembly && !type.IsNestedFamANDAssem && !type.IsNestedFamORAssem &&
+                type.MemberType == MemberTypes.TypeInfo, message + ": visibility flags");
             Check(!type.IsEnum && !type.IsPrimitive && !type.IsArray && !type.IsSZArray && !type.IsPointer && !type.IsByRef && !type.IsFunctionPointer && !type.IsCOMObject && !type.IsSpecialName && !type.IsImport, message + ": kind flags");
             Check(!type.HasElementType && type.GetElementType() is null && Type.GetTypeCode(type) == TypeCode.Object, message + ": element type and type code");
             Check(type.IsClass == !(type.IsInterface || type.IsValueType) && type.IsAnsiClass && !type.IsUnicodeClass && !type.IsAutoClass, message + ": class and string format flags");
@@ -1046,10 +1098,17 @@ public static class DisablePrivateReflectionTests
         Check(publicType.GetFields(AllDeclared).Length == 1, "fields of a public type");
         Check(publicType.GetMethod("PrivateMethod", BindingFlags.NonPublic | BindingFlags.Static) is null, "private method of a public type");
         Check(publicType.GetMethod("PublicMethod").GetCustomAttributes(typeof(MarkerAttribute), inherit: false).Length == 1, "custom attribute on a method of a public type");
-        Check(publicType.GetMethod("PrivateMarked").GetCustomAttributes(inherit: false).Length == 1, "custom attribute of an internal attribute class on a method of a public type");
-        Check(publicType.GetMethod("PrivateMarked").CustomAttributes.Count() == 1, "custom attribute data of an internal attribute class on a method of a public type");
+        Check(publicType.GetMethod("PrivateMarked").GetCustomAttributes(inherit: false).Length == 0, "custom attribute of an internal attribute class on a method of a public type");
+        Check(!publicType.GetMethod("PrivateMarked").CustomAttributes.Any(), "custom attribute data of an internal attribute class on a method of a public type");
         Check(publicType.GetMethod("NestedMarked").GetCustomAttributes(inherit: false).Length == 0, "custom attribute of a private type on a method of a public type");
         Check(!publicType.GetMethod("NestedMarked").CustomAttributes.Any(), "custom attribute data of a private type on a method of a public type");
+        MethodInfo internalConstructorMarked = publicType.GetMethod("InternalConstructorMarked");
+        Check(internalConstructorMarked.GetCustomAttributes(inherit: false).Length == 0 && !internalConstructorMarked.CustomAttributes.Any() && !internalConstructorMarked.IsDefined(typeof(Attribute), inherit: false),
+            "custom attribute with a constructor that is not available");
+        Check(new StateAttribute(1, "a").Equals(new StateAttribute(1, "a")) && !new StateAttribute(1, "a").Equals(new StateAttribute(2, "a")) && !new StateAttribute(1, "a").Equals(new StateAttribute(1, "b")) &&
+            new StateAttribute(1, "a").GetHashCode() == new StateAttribute(1, "a").GetHashCode() && new StateAttribute(1, "a").GetHashCode() != new StateAttribute(2, "a").GetHashCode(),
+            "Equals and GetHashCode of an attribute with fields that are not available");
+        Check(Make(new PrivateValueAttribute(1)).Equals(new PrivateValueAttribute(1)) && !Make(new PrivateValueAttribute(1)).Equals(new PrivateValueAttribute(2)), "Equals of an attribute of a type that is not available");
         Check(Activator.CreateInstance(publicType) is PublicClass, "Activator on a public type");
 
         // The attributes of a public type that mention private types are available, and the private types are surfaced as private types.
@@ -1163,12 +1222,12 @@ public static class DisablePrivateReflectionTests
         Check(Make(new System.Collections.Generic.List<PrivateClass>()).GetType().GetGenericArguments()[0] == typeof(PrivateClass), "List of a private type");
         Check(Hide(typeof(PublicGeneric<>)).MakeGenericType(Hide(typeof(PrivateWithGenericNested.Box<int>))) == typeof(PublicGeneric<PrivateWithGenericNested.Box<int>>), "MakeGenericType over an instance of a private generic type");
 
-        // The members that a type inherits through a type that is not reflectable are the ones of its base type that is.
-        MethodInfo leafMethod = typeof(PrivateGenericLeaf<int>).GetMethod("Method");
-        Check(leafMethod.GetBaseDefinition().DeclaringType == typeof(PublicVirtualBase) && leafMethod.IsDefined(typeof(MarkerAttribute), inherit: true) &&
-            leafMethod.GetCustomAttributes(typeof(MarkerAttribute), inherit: true).Length == 1, "base definition and inherited attributes of a method that overrides a method of a private type");
-        PropertyInfo[] leafProperties = typeof(PrivateGenericLeaf<int>).GetProperties();
-        Check(leafProperties.Length == 1 && leafProperties[0].DeclaringType == typeof(PublicVirtualBase), "inherited property that a private type overrides");
+        // A method that a type that is not reflectable overrides is reached through the base type that is.
+        PublicVirtualBase middle = (PublicVirtualBase)Make(new PrivateVirtualMiddle());
+        MethodInfo virtualMethod = typeof(PublicVirtualBase).GetMethod("Method");
+        Check(middle.Method() == 2 && (int)virtualMethod.Invoke(middle, null) == 2 && virtualMethod.GetBaseDefinition() == virtualMethod &&
+            virtualMethod.GetCustomAttributes(typeof(MarkerAttribute), inherit: true).Length == 1 && typeof(PublicVirtualBase).GetProperties().Single().GetValue(middle) is 2,
+            "base definition and call of a method that a private type overrides");
 
         // The closure of a generic method of a private type is a generic type nested in it.
         Type closureType = PrivateWithClosure.GetClosureType(3);
@@ -1185,15 +1244,64 @@ public static class DisablePrivateReflectionTests
         Check(typeof(PrivateDerivedFromMarked).GetCustomAttributes(typeof(MarkerAttribute), inherit: true).Length == 1 &&
             typeof(PrivateDerivedFromMarked).IsDefined(typeof(MarkerAttribute), inherit: true), "inherited custom attribute of a private type");
 
-        // Types that can't have their metadata removed stay reflectable: enums, delegates, generic types, types with generic virtual
-        // methods, and the types that contain them.
-        Check(typeof(PrivateEnum).Name == "PrivateEnum" && PrivateEnum.B.ToString() == "B" && Enum.GetNames(typeof(PrivateEnum)).Length == 2, "private enum");
-        Check(typeof(PrivateCallback).Name == "PrivateCallback" && typeof(PrivateCallback).GetMethod("Invoke") is not null, "private delegate");
-        Check(typeof(PrivateGeneric<>).Name == "PrivateGeneric`1" && typeof(PrivateGeneric<int>).GetField("Value") is null && typeof(PrivateGeneric<int>).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Length == 0, "private generic type");
-        Check(typeof(PrivateAttributeWithNestedGeneric).Name == "PrivateAttributeWithNestedGeneric" && typeof(PrivateAttributeWithNestedGeneric.Nested<int>).Name == "Nested`1", "generic type nested in a private attribute class");
+        // Types that NativeAOT needs the metadata of (enums, delegates, attribute classes, generic types, types with generic virtual
+        // methods and the types that contain them) are hidden like any other, and the program works with them as always.
+        Type[] hiddenKinds =
+        [
+            typeof(PrivateEnum), typeof(PrivateFlags), typeof(PrivateCallback), typeof(PrivateGenericCallback<int>), Hide(typeof(PrivateGenericCallback<>)),
+            typeof(PrivateGeneric<int>), Hide(typeof(PrivateGeneric<>)), typeof(PrivateMarkerAttribute), typeof(PrivateAttributeWithNestedGeneric),
+            typeof(PrivateAttributeWithNestedGeneric.Nested<int>), typeof(PrivateWithNestedEnum), typeof(PrivateWithNestedEnum.Mode), typeof(PrivateWithGenericVirtualMethod),
+            typeof(PrivateContainer), typeof(PrivateContainer.NestedMarkerAttribute),
+        ];
+        for (int i = 0; i < hiddenKinds.Length; i++)
+        {
+            string message = "hidden type " + i;
+            CheckPlaceholder(hiddenKinds[i], message);
+            CheckNoMembers(hiddenKinds[i], message);
+            Check(!hiddenKinds[i].IsVisible, message + ": visibility");
+        }
+
+        Check(typeof(PrivateEnum).IsEnum && typeof(PrivateEnum).GetEnumUnderlyingType() == typeof(int) && typeof(PrivateEnum).GetEnumNames().SequenceEqual(new[] { "A", "B" }) && typeof(PrivateEnum).IsEnumDefined(PrivateEnum.B),
+            "Type enum APIs over a private enum");
+        Check(PrivateEnum.B.ToString() == "B" && Enum.Parse<PrivateEnum>("A") == PrivateEnum.A && Enum.GetNames<PrivateEnum>().Length == 2 && Enum.GetValues<PrivateEnum>().Length == 2 &&
+            Enum.GetName(PrivateEnum.A) == "A" && Enum.IsDefined(PrivateEnum.B) && !Enum.IsDefined((PrivateEnum)7) && ((PrivateEnum)7).ToString() == "7", "Enum APIs over a private enum");
+        Check(Enum.GetNames(Hide(typeof(PrivateEnum))).Length == 2 && Enum.GetValues(Hide(typeof(PrivateEnum))).Length == 2 && Enum.Parse(Hide(typeof(PrivateEnum)), "B").Equals(PrivateEnum.B), "Enum APIs by type over a private enum");
+        Check((PrivateFlags.X | PrivateFlags.Z).ToString() == "X, Z" && ((PrivateFlags)8).ToString() == "8" && ((PrivateFlags)9).ToString() == "9" && PrivateFlags.None.ToString() == "None" &&
+            Enum.Parse<PrivateFlags>("Y, Z") == (PrivateFlags.Y | PrivateFlags.Z) && (PrivateFlags.Y | PrivateFlags.Z).HasFlag(PrivateFlags.Z), "[Flags] of a private enum");
+        Check(new Dictionary<PrivateEnum, int> { [PrivateEnum.A] = 1 }[PrivateEnum.A] == 1 && EqualityComparer<PrivateFlags>.Default.Equals(PrivateFlags.X, PrivateFlags.X) &&
+            Comparer<PrivateEnum>.Default.Compare(PrivateEnum.A, PrivateEnum.B) < 0, "comparers of a private enum");
+        Check(Activator.CreateInstance<PrivateEnum>() == PrivateEnum.A && Array.CreateInstance(Hide(typeof(PrivateEnum)), 2).Length == 2, "instances of a private enum");
+
+        PrivateCallback callback = static value => value + 1;
+        PrivateGenericCallback<string> genericCallback = static value => value + "!";
+        Check((int)callback.DynamicInvoke(1) == 2 && (string)genericCallback.DynamicInvoke("a") == "a!" && ((Delegate)Make(callback)).DynamicInvoke(3) is 4, "DynamicInvoke of a private delegate");
+        Delegate combined = Delegate.Combine(callback, callback);
+        Check((int)combined.DynamicInvoke(1) == 2 && combined.GetInvocationList().Length == 2 && Delegate.Remove(combined, callback) == callback && combined.Equals(Delegate.Combine(callback, callback)), "multicast private delegate");
+
         Check(typeof(TypeMarkerAttribute).GetMethod("Helper", BindingFlags.NonPublic | BindingFlags.Static) is null && typeof(TypeMarkerAttribute).GetProperty(nameof(TypeMarkerAttribute.Other)).GetSetMethod() is not null, "members of an attribute class");
-        Check(typeof(PrivateWithNestedEnum).Name == "PrivateWithNestedEnum" && typeof(PrivateWithNestedEnum.Mode).Name == "Mode", "private type that contains an enum");
-        Check(typeof(PrivateWithGenericVirtualMethod).Name == "PrivateWithGenericVirtualMethod" && new PrivateWithGenericVirtualMethod().Get(5) == 5, "private type with a generic virtual method");
+        Check(new PrivateWithGenericVirtualMethod().Get(5) == 5 && new PrivateGeneric<int> { Value = 3 }.Value == 3, "private types that NativeAOT needs the metadata of");
+        Check(Activator.CreateInstance<PrivateClass>().Value == 42 && Activator.CreateInstance<PrivateStruct>().Value == 0, "Activator.CreateInstance<T> of private types");
+        Expect<MissingMethodException>(() => Activator.CreateInstance(Hide(typeof(PrivateStruct))), "Activator on a private struct");
+
+        // Types that the compiler embeds describe the public surface, so they are reflectable, but only over their public members.
+        Type embedded = Hide(typeof(EmbeddedType));
+        Check(embedded.Name == "EmbeddedType" && !embedded.IsVisible && embedded.GetFields(AllDeclared).Length == 1 && embedded.GetMethod("InternalMethod", AllDeclared) is null, "embedded type");
+        Check(Hide(typeof(Microsoft.CodeAnalysis.EmbeddedAttribute)).Name == "EmbeddedAttribute", "embedded attribute type");
+
+        // The types and members that are not available are not found by name, also not through the runtime type loader.
+        foreach (string name in new[]
+        {
+            "PrivateEnum", "PrivateFlags", "PrivateCallback", "PrivateGeneric`1", "PrivateGeneric`1[System.Int32]", "PrivateEnum[]", "PrivateMarkerAttribute",
+            "PrivateWithNestedEnum+Mode", "PrivateWithGenericNested+Box`1", "PrivateContainer+NestedMarkerAttribute", "PublicGeneric`1[[PrivateClass]]",
+        })
+        {
+            Check(assembly.GetType(name) is null, "GetType by name of " + name);
+        }
+
+        Check(allTypes.Length == assembly.GetTypes().Length && allTypes.All(t => !t.Name.StartsWith("<PrivateType", StringComparison.Ordinal)) &&
+            assembly.DefinedTypes.All(t => !t.Name.StartsWith("<PrivateType", StringComparison.Ordinal)), "listed types do not include private types");
+        Expect<Exception>(() => assembly.ManifestModule.ResolveType(typeof(PrivateClass).MetadataToken), "Module.ResolveType of a private type");
+        Expect<Exception>(() => assembly.ManifestModule.ResolveType(typeof(PrivateEnum).MetadataToken), "Module.ResolveType of a private enum");
 
         // IDynamicInterfaceCastable implementation types can be private.
         Check(((IDynamicTarget)Make(new DynamicCastable())).Get() == 42, "IDynamicInterfaceCastable implementation type that is private");
@@ -1209,6 +1317,16 @@ public static class DisablePrivateReflectionTests
     {
         // A private type can be the key and the value of a type map entry.
         Check(TypeMapping.GetOrCreateExternalTypeMapping<PrivateReflectionUniverse>()["Private"] == typeof(PrivateClass), "private type as a type map value");
+
+        return 100;
+    }
+
+    // The runtime finds the GetInstance method of a custom marshaler by reflection, also if the marshaler is a private type.
+    public static int RunCustomMarshaler()
+    {
+        MarshaledDelegate marshaled = static value => (int)value + 1;
+        MarshaledDelegate roundTrip = Marshal.GetDelegateForFunctionPointer<MarshaledDelegate>(Marshal.GetFunctionPointerForDelegate(marshaled));
+        Check(roundTrip(5) == 6, "custom marshaler that is a private type");
 
         return 100;
     }

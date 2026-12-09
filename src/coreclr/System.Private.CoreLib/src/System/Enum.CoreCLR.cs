@@ -116,7 +116,7 @@ namespace System
 
                 Debug.Assert(values!.GetType() == typeof(TStorage[]));
 
-                bool hasFlagsAttribute = type.IsDefined(typeof(FlagsAttribute), inherit: false);
+                bool hasFlagsAttribute = RuntimeCustomAttribute.IsDefinedIgnoringReflectionBlocking(type, (RuntimeType)typeof(FlagsAttribute));
 
                 return new EnumInfo<TStorage>(hasFlagsAttribute, values, names!);
             }
