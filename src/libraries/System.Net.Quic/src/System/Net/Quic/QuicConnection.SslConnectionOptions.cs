@@ -193,6 +193,11 @@ public partial class QuicConnection
                         chain.ChainPolicy.RevocationMode = _revocationMode;
                         chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
 
+                        if (!_isClient && !LocalAppContextSwitches.EnableServerAiaDownloads)
+                        {
+                            chain.ChainPolicy.DisableCertificateDownloads = true;
+                        }
+
                         // TODO: configure chain.ChainPolicy.CustomTrustStore to mirror behavior of SslStream.VerifyRemoteCertificate (https://github.com/dotnet/runtime/issues/73053)
                     }
 

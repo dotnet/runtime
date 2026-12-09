@@ -1645,11 +1645,6 @@ extern "C" void QCALLTYPE Delegate_Construct(MethodTable* pDelegateMT, MethodTab
 
     _ASSERTE(pDelegateMT != NULL);
 
-    // Programmers could feed garbage data to DelegateConstruct().
-    // It's difficult to validate a method code pointer, but at least we'll
-    // try to catch the easy garbage.
-    _ASSERTE(isMemoryReadable(method, 1));
-
     MethodTable* pMTTarg = pTargetMT;
     MethodTable* pDelMT = pDelegateMT;
     MethodDesc* pMethOrig = NonVirtualEntry2MethodDesc(method);
@@ -2030,7 +2025,7 @@ extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegat
         ILCodeLabel *nextDelegate = pCode->NewCodeLabel();
 
         // initialize counter
-        pCode->EmitLDC(0);
+        pCode->EmitLDC_I4(0);
         pCode->EmitSTLOC(dwLoopCounterNum);
 
         //Label_nextDelegate:
@@ -2041,11 +2036,10 @@ extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegat
         ILCodeLabel *debuggerCheckEnd = pCode->NewCodeLabel();
 
         // Call MulticastDebuggerTraceHelper only if we have a controller subscribing to the event
-        pCode->EmitLDC((DWORD_PTR)&g_multicastDelegateTraceActiveCount);
-        pCode->EmitCONV_I();
+        pCode->EmitLDC_I((DWORD_PTR)&g_multicastDelegateTraceActiveCount);
         pCode->EmitLDIND_I4();
         // g_multicastDelegateTraceActiveCount != 0
-        pCode->EmitLDC(0);
+        pCode->EmitLDC_I4(0);
         pCode->EmitCEQ();
         pCode->EmitBRFALSE(invokeTraceHelper);
 
@@ -2072,7 +2066,7 @@ extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegat
 
         // increment counter
         pCode->EmitLDLOC(dwLoopCounterNum);
-        pCode->EmitLDC(1);
+        pCode->EmitLDC_I4(1);
         pCode->EmitADD();
         pCode->EmitSTLOC(dwLoopCounterNum);
 
@@ -2559,6 +2553,13 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         {
             fMaybeCollectibleAndStatic = TRUE;
         }
+        else if (pTargetMethod->IsVirtual())
+        {
+            // A static virtual method that wasn't resolved to its implementation at compile time
+            // (constrained ldftn in shared generic code) stands for an implementation that depends
+            // on the exact instantiation, and may be on a collectible type.
+            fMaybeCollectibleAndStatic = TRUE;
+        }
         else if (pTargetMethod->IsSharedByGenericMethodInstantiations())
         {
             fMaybeCollectibleAndStatic = TRUE;
@@ -2581,6 +2582,15 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     // yet another fast path would require a methoddesc parameter, but hopefully isn't necessary.
     if (fMaybeCollectibleAndStatic)
         return NULL;
+
+    // An instance delegate's target object keeps the target method's type alive, but not the
+    // instantiation of a generic method, which may be over collectible types. Use the slow path,
+    // which keeps the LoaderAllocator of the exact instantiation alive, for such targets.
+    if (!isStatic && pTargetMethod->HasMethodInstantiation() &&
+        (isCollectible || TypeHandle::IsCanonicalSubtypeInstantiation(pTargetMethod->GetMethodInstantiation())))
+    {
+        return NULL;
+    }
 
     if (!isStatic)
         methodArgCount++; // count 'this'

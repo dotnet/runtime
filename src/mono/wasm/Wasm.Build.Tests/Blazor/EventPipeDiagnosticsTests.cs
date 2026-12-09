@@ -5,12 +5,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Etlx;
+using Microsoft.NET.Sdk.WebAssembly;
 using Microsoft.Playwright;
 using Xunit;
 using Xunit.Abstractions;
@@ -33,110 +35,13 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         _enablePerTestCleanup = true;
     }
 
-
-    [Fact]
-    [TestCategory("native"), TestCategory("mono")]
-    public Task BlazorEventPipeTestWithCpuSamplesAOT() => BlazorEventPipeTestWithCpuSamplesCore(Configuration.Release, aot: true, readyToRun: false);
-
     [Theory]
     [InlineData(Configuration.Debug, false)]
     [InlineData(Configuration.Release, false)]
     public Task BlazorEventPipeTestWithCpuSamples(Configuration config, bool aot)
         => BlazorEventPipeTestWithCpuSamplesCore(config, aot, readyToRun: false);
 
-    [ConditionalTheory(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
-    [InlineData(Configuration.Debug)]
-    [InlineData(Configuration.Release)]
-    [TestCategory("no-workload")]
-    public Task BlazorEventPipeTestWithCpuSamplesPrelinked(Configuration config)
-        => BlazorEventPipeTestWithCpuSamplesCore(config, aot: false, readyToRun: false);
-
-    [ConditionalFact(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
-    [TestCategory("no-workload")]
-    public async Task CoreClrPrelinkedProductionSupportsManagedEventListener()
-    {
-        Configuration config = Configuration.Debug;
-        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_production_listener",
-            extraProperties: "<PublishTrimmed>false</PublishTrimmed><EnableDiagnostics>false</EnableDiagnostics>",
-            insertAtEnd: """
-                <Target Name="EnableManagedEventSource" BeforeTargets="GenerateBuildRuntimeConfigurationFiles">
-                    <ItemGroup>
-                        <RuntimeHostConfigurationOption Remove="System.Diagnostics.Tracing.EventSource.IsSupported" />
-                        <RuntimeHostConfigurationOption Include="System.Diagnostics.Tracing.EventSource.IsSupported" Value="true" />
-                    </ItemGroup>
-                </Target>
-                """);
-        UpdateFile("Program.cs", new Dictionary<string, string>
-        {
-            ["var builder"] = """
-                using System.Diagnostics.Tracing;
-
-                using (var listener = new TestListener())
-                using (var source = new TestEventSource())
-                {
-                    if (source.ConstructionException is Exception error)
-                        Console.WriteLine($"EventSource construction failed: {error}");
-
-                    listener.EnableEvents(source, EventLevel.Informational);
-                    source.Message(42);
-                    Console.WriteLine($"Managed listener received: {listener.Received}");
-                }
-
-                using (var listener = new TestListener())
-                using (var source = new EventSource("BrowserTestDynamic"))
-                {
-                    listener.EnableEvents(source, EventLevel.Informational);
-                    source.Write("Message", new EventSourceOptions { Level = EventLevel.Informational });
-                    Console.WriteLine($"Managed listener received dynamic event: {listener.ReceivedDynamic}");
-                }
-
-                var builder
-                """,
-            ["await builder.Build().RunAsync();"] = """
-                await builder.Build().RunAsync();
-
-                sealed class TestEventSource : EventSource
-                {
-                    [Event(1)]
-                    public void Message(int value) => WriteEvent(1, value);
-                }
-
-                sealed class TestListener : EventListener
-                {
-                    public int? Received { get; private set; }
-                    public bool ReceivedDynamic { get; private set; }
-
-                    protected override void OnEventWritten(EventWrittenEventArgs eventData)
-                    {
-                        if (eventData.EventId == 1 && eventData.EventSource is TestEventSource)
-                            Received = (int)eventData.Payload![0]!;
-                        if (eventData.EventSource.Name == "BrowserTestDynamic" && eventData.EventName == "Message")
-                            ReceivedDynamic = true;
-                    }
-                }
-                """
-        });
-
-        (string _, string output) = PublishProject(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false));
-        string runtimePackDir = Assert.IsType<string>(ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(output));
-        string expectedWasm = Path.Combine(runtimePackDir, "runtimes", BuildEnvironment.DefaultRuntimeIdentifier, "native", "dotnet.native.wasm");
-        string actualWasm = Assert.Single(Directory.GetFiles(GetBuildPaths(config, forPublish: true).BinFrameworkDir, "dotnet.native*.wasm"));
-        TestUtils.AssertSameFile(expectedWasm, actualWasm);
-
-        bool received = false;
-        bool receivedDynamic = false;
-        await RunForPublishWithWebServer(new BlazorRunOptions(config,
-            OnConsoleMessage: (_, message) =>
-            {
-                received |= message.Contains("Managed listener received: 42");
-                receivedDynamic |= message.Contains("Managed listener received dynamic event: True");
-            }));
-
-        Assert.True(received, "The production flavor did not deliver the manifest event to the managed listener.");
-        Assert.True(receivedDynamic, "The production flavor did not deliver the dynamic event to the managed listener.");
-    }
-
-    [ConditionalTheory(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+    [Theory]
     [InlineData(Configuration.Debug)]
     [InlineData(Configuration.Release)]
     [TestCategory("no-workload")]
@@ -168,10 +73,22 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         string extraBuildArgs = readyToRun
             ? $"{GetR2RBuildArgs(config)} -p:UsingBrowserRuntimeWorkload=false"
             : string.Empty;
-        BlazorPublish(info, config, new PublishOptions(
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(
             UseCache: false,
             AssertAppBundle: false,
             ExtraMSBuildArgs: extraBuildArgs));
+
+        if (readyToRun && config == Configuration.Release)
+        {
+            Assert.DoesNotContain("Linking CoreCLR WASM", publishOutput);
+            string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
+            var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
+            var wasm = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).wasmNative);
+            var runtimePack = new RuntimePackAssets(Assert.IsType<string>(ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(publishOutput)));
+            string expected = RuntimePackAssets.GetPrelinkedNativePath("dotnet.native.wasm", diagnostics: true);
+            using FileStream actual = File.OpenRead(Path.Combine(frameworkDir, wasm.name));
+            Assert.Equal(SHA256.HashData(runtimePack.ReadBytes(expected)), SHA256.HashData(actual));
+        }
 
         async Task CollectCpuSamplesTest(IPage page)
         {
@@ -217,13 +134,13 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
             : "The cpuprofile.nettrace should contain stack frames for the 'Counter.CpuSamplingTarget' method");
         if (readyToRun)
             Assert.True(reversePInvokeMethodFound, "The cpuprofile.nettrace should contain a Wasm virtual-IP stack frame for the R2R reverse P/Invoke entry samplepoint");
-        if (BuildTestBase.IsCoreClrRuntime && !readyToRun)
+        if (!readyToRun)
         {
             Assert.True(readyToRunMethodFound, "The cpuprofile.nettrace should contain rundown information for the ReadyToRun 'System.Buffer.Memmove' method");
         }
     }
 
-    [ConditionalTheory(typeof(BuildTestBase), nameof(IsCoreClrRuntime))]
+    [Theory]
     [InlineData(Configuration.Debug, false)]
     [InlineData(Configuration.Release, false)]
     public async Task BlazorEventPipeTestWithInterpPgo(Configuration config, bool aot)

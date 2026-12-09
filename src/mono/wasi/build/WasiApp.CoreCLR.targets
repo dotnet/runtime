@@ -1,7 +1,6 @@
 <Project>
   <PropertyGroup>
     <WasmPInvokeModulesPropsPath Condition="'$(WasmPInvokeModulesPropsPath)' == ''">$(MSBuildThisFileDirectory)WasmPInvokeModules.props</WasmPInvokeModulesPropsPath>
-    <WasmAppRuntimeFlavor>CoreCLR</WasmAppRuntimeFlavor>
   </PropertyGroup>
   <Import Project="$(WasmPInvokeModulesPropsPath)" />
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.ComputeWasmPInvokeModules"
@@ -20,24 +19,26 @@
                                FrameworkModules="@(WasmCoreClrFrameworkPInvokeModule)">
       <Output TaskParameter="Modules" ItemName="_WasiReadyToRunPInvokeModule" />
     </ComputeWasmPInvokeModules>
+    <ItemGroup>
+      <_WasiReadyToRunPInvokeModule Include="@(DirectPInvoke)" />
+    </ItemGroup>
     <PropertyGroup>
       <_WasiReadyToRunPInvokeManifest>$([MSBuild]::NormalizePath('$(IntermediateOutputPath)', 'R2R', 'pinvoke-modules.txt'))</_WasiReadyToRunPInvokeManifest>
-      <_PublishReadyToRunCrossgen2ExtraArgs>$(_PublishReadyToRunCrossgen2ExtraArgs);@(_WasiReadyToRunPInvokeModule->'--directpinvoke:%(Identity)', ';')</_PublishReadyToRunCrossgen2ExtraArgs>
+      <_PublishReadyToRunCrossgen2ExtraArgs>$(_PublishReadyToRunCrossgen2ExtraArgs);@(_WasiReadyToRunPInvokeModule->'--directpinvoke:%(Identity)', ';');@(DirectPInvokeList->'--directpinvokelist:%(FullPath)', ';')</_PublishReadyToRunCrossgen2ExtraArgs>
     </PropertyGroup>
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_WasiReadyToRunPInvokeManifest)'))" />
     <WriteLinesToFile File="$(_WasiReadyToRunPInvokeManifest)"
-                      Lines="@(_WasiReadyToRunPInvokeModule)"
+                      Lines="@(_WasiReadyToRunPInvokeModule);@(DirectPInvokeList->'%(FullPath)')"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
-      <_ReadyToRunCompilerInputs Include="$(_WasiReadyToRunPInvokeManifest)" />
+      <_ReadyToRunCompilerInputs Include="$(_WasiReadyToRunPInvokeManifest);@(DirectPInvokeList)" />
       <FileWrites Include="$(_WasiReadyToRunPInvokeManifest)" />
     </ItemGroup>
   </Target>
 
   <!--
-    CoreCLR-WASI app-builder targets. Sibling of Mono's WasiApp.targets, mirroring the
-    browser split (BrowserWasmApp.targets vs BrowserWasmApp.CoreCLR.targets).
+    CoreCLR-WASI app-builder targets.
 
     Performs a per-app native link of the shipping wasihost corehost (libWasiHost.a, from
     src/native/corehost/wasihost) so reverse P/Invoke thunks for the app/test
@@ -69,7 +70,6 @@
              TaskFactory="TaskHostFactory" />
 
   <PropertyGroup>
-    <WasmAppRuntimeFlavor>CoreCLR</WasmAppRuntimeFlavor>
     <UseMonoRuntime Condition="'$(UseMonoRuntime)' == ''">false</UseMonoRuntime>
     <RequiresCrossgen2Pack Condition="'$(RequiresCrossgen2Pack)' == ''">true</RequiresCrossgen2Pack>
     <!-- The Mono per-app clang relink (WasmBuildNative) is not used; CoreCLR links the
@@ -149,7 +149,7 @@
     <WriteLinesToFile File="$(_WasiR2RImageBufferSource)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true"
-                      Lines="#include &lt;cstdint&gt;&#xD;&#xA;namespace wasi_r2r {&#xD;&#xA;extern &quot;C&quot; {&#xD;&#xA;alignas(16) uint8_t g_wasi_r2r_image[$(_WasiR2RPayloadSize)] = {}%3B&#xD;&#xA;uint32_t g_wasi_r2r_image_cap = sizeof(g_wasi_r2r_image)%3B&#xD;&#xA;}&#xD;&#xA;}&#xD;&#xA;extern &quot;C&quot; __attribute__((export_name(&quot;wasi_r2r_image_cap&quot;))) uint32_t wasi_r2r_image_cap() { return sizeof(wasi_r2r::g_wasi_r2r_image)%3B }" />
+                      Lines="#include &lt;cstdint&gt;&#xD;&#xA;namespace wasi_r2r {&#xD;&#xA;extern &quot;C&quot; {&#xD;&#xA;alignas(128) uint8_t g_wasi_r2r_image[$(_WasiR2RPayloadSize)] = {}%3B&#xD;&#xA;uint32_t g_wasi_r2r_image_cap = sizeof(g_wasi_r2r_image)%3B&#xD;&#xA;}&#xD;&#xA;}&#xD;&#xA;extern &quot;C&quot; __attribute__((export_name(&quot;wasi_r2r_image_cap&quot;))) uint32_t wasi_r2r_image_cap() { return sizeof(wasi_r2r::g_wasi_r2r_image)%3B }" />
     <ItemGroup>
       <FileWrites Include="$(_WasiR2RImageBufferSource)" />
     </ItemGroup>
@@ -170,10 +170,6 @@
       <WasmNativeAsset Include="@(WasmIcuDataFileNames)" />
     </ItemGroup>
   </Target>
-
-  <!-- CoreCLR-WASI doesn't relink with emcc, so the Mono emcc prop blob (wasm-props.json)
-       isn't in the pack; no-op _ReadWasmProps so the build doesn't fail looking for it. -->
-  <Target Name="_ReadWasmProps" />
 
   <!-- The framework, including System.Private.CoreLib.dll, comes from the resolved runtime pack
        through the publish list, so trimming and ReadyToRun see the whole closure. Place
@@ -272,6 +268,9 @@
                                FrameworkModules="@(WasmCoreClrFrameworkPInvokeModule)">
       <Output TaskParameter="Modules" ItemName="_WasiPInvokeModules" />
     </ComputeWasmPInvokeModules>
+    <ItemGroup>
+      <_WasiPInvokeModules Include="@(DirectPInvoke)" />
+    </ItemGroup>
 
     <FilterManagedAssemblies Assemblies="@(_WasiBundledFile)">
       <Output TaskParameter="ManagedAssemblies" ItemName="_WasiManagedAssemblies" />
@@ -301,6 +300,7 @@
       <_Crossgen2GeneratorArg Include="--targetarch:wasm" />
       <_Crossgen2GeneratorArg Include="--generate-portable-callhelpers:$(_WasiRelinkObjDir)" />
       <_Crossgen2GeneratorArg Include="@(_WasiPInvokeModules->'--directpinvoke:%(Identity)')" />
+      <_Crossgen2GeneratorArg Include="@(DirectPInvokeList->'--directpinvokelist:%(FullPath)')" />
       <_Crossgen2GeneratorArg Include="@(_WasiManagedAssemblies->'%(FullPath)')" />
     </ItemGroup>
 
@@ -354,11 +354,12 @@
       <_WasiRelinkCompileFlags Include="-DHOST_32BIT=1" />
       <_WasiRelinkCompileFlags Include="-DHOST_UNIX" />
       <_WasiRelinkCompileFlags Include="-DHOST_WASM" />
+      <_WasiRelinkCompileFlags Include="-DHOST_WASMARCH" />
       <_WasiRelinkCompileFlags Include="-DTARGET_32BIT" />
       <_WasiRelinkCompileFlags Include="-DTARGET_UNIX" />
       <_WasiRelinkCompileFlags Include="-DTARGET_WASI" />
       <_WasiRelinkCompileFlags Include="-DTARGET_WASM" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_WASM32" />
+      <_WasiRelinkCompileFlags Include="-DTARGET_WASMARCH" />
       <_WasiRelinkCompileFlags Include="-DUNICODE" />
       <_WasiRelinkCompileFlags Include="-D_UNICODE" />
       <_WasiRelinkCompileFlags Include="-DURTBLDENV_FRIENDLY=Retail" />

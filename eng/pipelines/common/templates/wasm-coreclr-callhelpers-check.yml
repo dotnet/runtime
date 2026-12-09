@@ -1,6 +1,6 @@
 # Regenerates the checked-in CoreCLR WebAssembly call helpers for this leg's target OS
-# (src/coreclr/vm/wasm/<os>/callhelpers-*.cpp and browser flavor subdirectories) from the managed
-# closures and crossgen2 the leg just built,
+# (src/coreclr/vm/wasm/<os>/callhelpers-*.cpp) from the testhost and crossgen2 the leg just built,
+# verifies that the trimmed Browser framework uses the same helpers,
 # and fails if they differ from what is committed. A stale table builds fine but crashes the
 # corerun that links it, for example with "GetUnmanagedCallersOnlyThunk: unknown thunk" when a
 # new [UnmanagedCallersOnly] method is missing. See src/coreclr/vm/wasm/generate-coreclr-helpers.md.
@@ -11,7 +11,6 @@ parameters:
   osSubgroup: ''
   archType: ''
   buildConfig: ''
-  runtimeFlavor: ''
   runtimeVariant: ''
   helixQueues: ''
   targetRid: ''
