@@ -1433,7 +1433,7 @@ namespace System.Diagnostics
             if (startInfo.RedirectStandardInput)
             {
                 _standardInput = new StreamWriter(
-                    new FileStream(parentInputPipeHandle!, FileAccess.Write, StreamBufferSize, parentInputPipeHandle.IsAsync),
+                    new FileStream(parentInputPipeHandle!, FileAccess.Write, StreamBufferSize, parentInputPipeHandle!.IsAsync),
                     startInfo.StandardInputEncoding ?? GetStandardInputEncoding(), StreamBufferSize)
                 {
                     AutoFlush = true
@@ -1442,13 +1442,13 @@ namespace System.Diagnostics
             if (startInfo.RedirectStandardOutput)
             {
                 _standardOutput = new StreamReader(
-                    new FileStream(parentOutputPipeHandle!, FileAccess.Read, StreamBufferSize, parentOutputPipeHandle.IsAsync),
+                    new FileStream(parentOutputPipeHandle!, FileAccess.Read, StreamBufferSize, parentOutputPipeHandle!.IsAsync),
                     startInfo.StandardOutputEncoding ?? GetStandardOutputEncoding(), true, StreamBufferSize);
             }
             if (startInfo.RedirectStandardError)
             {
                 _standardError = new StreamReader(
-                    new FileStream(parentErrorPipeHandle!, FileAccess.Read, StreamBufferSize, parentErrorPipeHandle.IsAsync),
+                    new FileStream(parentErrorPipeHandle!, FileAccess.Read, StreamBufferSize, parentErrorPipeHandle!.IsAsync),
                     startInfo.StandardErrorEncoding ?? GetStandardOutputEncoding(), true, StreamBufferSize);
             }
         }
