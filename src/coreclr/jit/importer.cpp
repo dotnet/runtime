@@ -7444,6 +7444,23 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     BADCODE("Incompatible target for CEE_JMPs");
                 }
 
+#ifdef TARGET_WASMARCH
+                // Wasm emits the jump through its tail-call path. Load the IL arguments so
+                // call import can supply any hidden arguments required by the callee.
+                for (unsigned argNum = 0; argNum < info.compILargsCount; argNum++)
+                {
+                    impLoadArg(argNum, opcodeOffs);
+                }
+
+                eeGetCallInfo(&resolvedToken, nullptr,
+                              CORINFO_CALLINFO_ALLOWINSTPARAM | CORINFO_CALLINFO_SECURITYCHECKS, &callInfo);
+                impHandleAccessAllowed(callInfo.accessAllowed, &callInfo.callsiteCalloutHelper);
+
+                opcode      = CEE_CALL;
+                prefixFlags = compIsAsyncVersion() ? PREFIX_IS_ASYNC_VERSION_TAIL_AWAIT : PREFIX_TAILCALL_EXPLICIT;
+                impImportCall(opcode, &resolvedToken, nullptr, nullptr, prefixFlags, &callInfo, opcodeOffs);
+                goto RET;
+#else  // !TARGET_WASMARCH
                 op1 = new (this, GT_JMP) GenTreeVal(GT_JMP, TYP_VOID, (size_t)resolvedToken.hMethod);
 
                 /* Mark the basic block as being a JUMP instead of RETURN */
@@ -7458,6 +7475,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 fgNoStructPromotion = true;
 
                 goto APPEND;
+#endif // TARGET_WASMARCH
 
             case CEE_LDELEMA:
             {
