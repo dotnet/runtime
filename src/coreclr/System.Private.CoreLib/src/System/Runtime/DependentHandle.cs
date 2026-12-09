@@ -63,9 +63,9 @@ namespace System.Runtime
         /// <param name="dependent">The dependent object instance to associate with <paramref name="target"/>.</param>
         public DependentHandle(object? target, object? dependent)
         {
-            IntPtr handle = InternalAlloc(target, dependent);
+            IntPtr handle = TryAlloc(target, dependent);
             if (handle == 0)
-                handle = InternalAllocWithGCTransition(target, dependent);
+                handle = AllocWithGCTransition(target, dependent);
             _handle = handle;
         }
 
@@ -95,7 +95,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                return InternalGetTarget(handle);
+                return GetTarget(handle);
             }
             set
             {
@@ -106,7 +106,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                InternalSetTargetToNull(handle);
+                SetTargetToNull(handle);
             }
         }
 
@@ -132,7 +132,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                return InternalGetDependent(handle);
+                return GetDependent(handle);
             }
             set
             {
@@ -143,7 +143,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                InternalSetDependent(handle, value);
+                SetDependent(handle, value);
             }
         }
 
@@ -168,7 +168,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                object? target = InternalGetTargetAndDependent(handle, out object? dependent);
+                object? target = GetTargetAndDependent(handle, out object? dependent);
 
                 return (target, dependent);
             }
@@ -181,7 +181,7 @@ namespace System.Runtime
         /// <remarks>This method mirrors <see cref="Target"/>, but without the allocation check.</remarks>
         internal readonly object? UnsafeGetTarget()
         {
-            return InternalGetTarget(_handle);
+            return GetTarget(_handle);
         }
 
         /// <summary>
@@ -196,7 +196,7 @@ namespace System.Runtime
         /// </remarks>
         internal readonly object? UnsafeGetTargetAndDependent(out object? dependent)
         {
-            return InternalGetTargetAndDependent(_handle, out dependent);
+            return GetTargetAndDependent(_handle, out dependent);
         }
 
         /// <summary>
@@ -205,7 +205,7 @@ namespace System.Runtime
         /// <remarks>This method mirrors the <see cref="Target"/> setter, but without allocation and input checks.</remarks>
         internal readonly void UnsafeSetTargetToNull()
         {
-            InternalSetTargetToNull(_handle);
+            SetTargetToNull(_handle);
         }
 
         /// <summary>
@@ -214,7 +214,7 @@ namespace System.Runtime
         /// <remarks>This method mirrors <see cref="Dependent"/>, but without the allocation check.</remarks>
         internal readonly void UnsafeSetDependent(object? dependent)
         {
-            InternalSetDependent(_handle, dependent);
+            SetDependent(_handle, dependent);
         }
 
         /// <inheritdoc cref="IDisposable.Dispose"/>
@@ -229,55 +229,57 @@ namespace System.Runtime
             {
                 _handle = 0;
 
-                if (!InternalFree(handle))
+                if (!TryFree(handle))
                 {
-                    InternalFreeWithGCTransition(handle);
+                    FreeWithGCTransition(handle);
                 }
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr InternalAlloc(object? target, object? dependent);
+        private static extern IntPtr TryAlloc(object? target, object? dependent);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IntPtr InternalAllocWithGCTransition(object? target, object? dependent)
-            => _InternalAllocWithGCTransition(ObjectHandleOnStack.Create(ref target), ObjectHandleOnStack.Create(ref dependent));
+        private static IntPtr AllocWithGCTransition(object? target, object? dependent)
+            => AllocWithGCTransition(ObjectHandleOnStack.Create(ref target), ObjectHandleOnStack.Create(ref dependent));
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DependentHandle_InternalAllocWithGCTransition")]
-        private static partial IntPtr _InternalAllocWithGCTransition(ObjectHandleOnStack target, ObjectHandleOnStack dependent);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DependentHandle_AllocWithGCTransition")]
+        private static partial IntPtr AllocWithGCTransition(ObjectHandleOnStack target, ObjectHandleOnStack dependent);
 
 #if DEBUG
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? InternalGetTarget(IntPtr dependentHandle);
+        private static object? GetTarget(IntPtr dependentHandle) => GetTargetWithDebugValidation(dependentHandle);
 #else
         // This optimization is the same that is used in GCHandle in RELEASE mode.
         // This is not used in DEBUG builds as the runtime performs additional checks.
         // The logic below is the inlined copy of ObjectFromHandle in the unmanaged runtime.
-        private static unsafe object? InternalGetTarget(IntPtr dependentHandle) => *(object*)dependentHandle;
+        private static unsafe object? GetTarget(IntPtr dependentHandle) => *(object*)dependentHandle;
 #endif
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? InternalGetDependent(IntPtr dependentHandle);
+        private static extern object? GetTargetWithDebugValidation(IntPtr dependentHandle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? InternalGetTargetAndDependent(IntPtr dependentHandle, out object? dependent);
+        private static extern object? GetDependent(IntPtr dependentHandle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void InternalSetDependent(IntPtr dependentHandle, object? dependent);
+        private static extern object? GetTargetAndDependent(IntPtr dependentHandle, out object? dependent);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void InternalSetTargetToNull(IntPtr dependentHandle);
+        private static extern void SetDependent(IntPtr dependentHandle, object? dependent);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool InternalFree(IntPtr dependentHandle);
+        private static extern void SetTargetToNull(IntPtr dependentHandle);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool TryFree(IntPtr dependentHandle);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void InternalFreeWithGCTransition(IntPtr dependentHandle)
-            => _InternalFreeWithGCTransition(dependentHandle);
+        private static void FreeWithGCTransition(IntPtr dependentHandle)
+            => FreeWithGCTransitionInternal(dependentHandle);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DependentHandle_InternalFreeWithGCTransition")]
-        private static partial void _InternalFreeWithGCTransition(IntPtr dependentHandle);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DependentHandle_FreeWithGCTransition")]
+        private static partial void FreeWithGCTransitionInternal(IntPtr dependentHandle);
     }
 }

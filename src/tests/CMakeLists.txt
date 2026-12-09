@@ -7,7 +7,7 @@ include(${CLR_ENG_NATIVE_DIR}/configurecompiler.cmake)
 
 include_directories("${CLR_SRC_NATIVE_DIR}")
 
-add_subdirectory(${CLR_SRC_NATIVE_DIR}/minipal minipal)
+add_subdirectory(${CLR_SRC_NATIVE_DIR}/minipal shared_minipal)
 list(APPEND LINK_LIBRARIES_ADDITIONAL PRIVATE minipal)
 
 # Add this subdir. We install the headers for the jit.
@@ -41,16 +41,18 @@ if (CLR_CMAKE_HOST_WIN32)
     set_property(DIRECTORY PROPERTY CLR_EH_OPTION /EHa) # enable C++ EH (w/ SEH exceptions)
 endif()
 
-if(CLR_CMAKE_TARGET_ARCH_WASM)
+if(CLR_CMAKE_TARGET_ARCH_WASMARCH)
     # WebAssembly has no dynamic loading, so a test's native code is linked into a test-specific
     # corerun instead (see src/tests/Common/CLRTest.WasmCorerun.targets).
     set(TEST_LIB_TYPE STATIC)
 
-    # That corerun is only produced for browser CoreCLR. CLR_CMAKE_TARGET_ARCH_WASM is also true
-    # for wasi, and the same tree is configured for the mono browser leg, so gate on both.
-    string(TOLOWER "${CMAKE_BUILD_RUNTIME_FLAVOR}" _TESTS_RUNTIME_FLAVOR)
-    if(CLR_CMAKE_TARGET_BROWSER AND _TESTS_RUNTIME_FLAVOR STREQUAL "coreclr")
+    if(CLR_CMAKE_TARGET_BROWSER OR CLR_CMAKE_TARGET_WASI)
         set(_TESTS_WASM_BUILDS_CORERUN 1)
+    endif()
+
+    if(CLR_CMAKE_TARGET_WASI)
+        # The wasi-libc emulations the CoreCLR PAL also uses; the test corerun links their libraries.
+        add_compile_definitions(_WASI_EMULATED_MMAN _WASI_EMULATED_SIGNAL _WASI_EMULATED_PROCESS_CLOCKS _WASI_EMULATED_GETPID)
     endif()
 else()
     set(TEST_LIB_TYPE SHARED)
@@ -78,7 +80,7 @@ MACRO(ADDSUBDIR_REC  curdir)
     ENDFOREACH()
 ENDMACRO()
 
-if(CLR_CMAKE_TARGET_ARCH_WASM AND NOT _TESTS_WASM_BUILDS_CORERUN)
+if(CLR_CMAKE_TARGET_ARCH_WASMARCH AND NOT _TESTS_WASM_BUILDS_CORERUN)
     # Nothing links the native test libraries here, so walking the whole tree would cost a full
     # compile of every one of them for nothing.
     add_subdirectory(JIT/interpreter)

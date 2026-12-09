@@ -27,12 +27,10 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 
 #include <errno.h>
 #include <signal.h>
-#include <dlfcn.h>
-
 #if !HAVE_MACH_EXCEPTIONS
 #include "pal/init.h"
 #include "pal/debug.h"
-#include "pal/virtual.h"
+#include <minipal/ospagesize.h>
 #include "pal/utils.h"
 
 #include <string.h>
@@ -46,12 +44,7 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 
 #endif // !HAVE_MACH_EXCEPTIONS
 #include "pal/context.h"
-
-#ifdef SIGRTMIN
-#define INJECT_ACTIVATION_SIGNAL SIGRTMIN
-#else
-#define INJECT_ACTIVATION_SIGNAL SIGUSR1
-#endif
+#include <unix/ActivationSignal.h>
 
 #if !defined(INJECT_ACTIVATION_SIGNAL) && defined(FEATURE_HIJACK)
 #error FEATURE_HIJACK requires INJECT_ACTIVATION_SIGNAL to be defined
@@ -218,7 +211,7 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
         // Allocate the minimal stack necessary for handling stack overflow
         int stackOverflowStackSize = ALIGN_UP(sizeof(SignalHandlerWorkerReturnPoint), 16) + 9 * 4096;
         // Align the size to virtual page size and add one virtual page as a stack guard
-        stackOverflowStackSize = ALIGN_UP(stackOverflowStackSize, GetVirtualPageSize()) + GetVirtualPageSize();
+        stackOverflowStackSize = ALIGN_UP(stackOverflowStackSize, minipal_getpagesize()) + minipal_getpagesize();
         int flags = MAP_ANONYMOUS | MAP_PRIVATE;
 #ifdef MAP_STACK
         flags |= MAP_STACK;
@@ -229,15 +222,15 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
             return FALSE;
         }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         // create a guard page for the alternate stack
-        int st = mprotect((void*)g_stackOverflowHandlerStack, GetVirtualPageSize(), PROT_NONE);
+        int st = mprotect((void*)g_stackOverflowHandlerStack, minipal_getpagesize(), PROT_NONE);
         if (st != 0)
         {
             munmap((void*)g_stackOverflowHandlerStack, stackOverflowStackSize);
             return FALSE;
         }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
         g_stackOverflowHandlerStack = (void*)((size_t)g_stackOverflowHandlerStack + stackOverflowStackSize);
 #endif // HAVE_MACH_EXCEPTIONS
@@ -263,24 +256,7 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
     if (flags & PAL_INITIALIZE_REGISTER_ACTIVATION_SIGNAL)
     {
 #ifdef __APPLE__
-        void *libSystem = dlopen("/usr/lib/libSystem.dylib", RTLD_LAZY);
-        if (libSystem != NULL)
-        {
-            int (*dispatch_allow_send_signals_ptr)(int) = (int (*)(int))dlsym(libSystem, "dispatch_allow_send_signals");
-            if (dispatch_allow_send_signals_ptr != NULL)
-            {
-                int st = dispatch_allow_send_signals_ptr(INJECT_ACTIVATION_SIGNAL);
-                g_canSendSignalToDispatchQueueThreads = (st == 0);
-            }
-        }
-
-        // TODO: Once our CI tools can get upgraded to xcode >= 15.4, replace the code above by this:
-        // if (__builtin_available(macOS 14.4, *))
-        // {
-        //    // Allow sending the activation signal to dispatch queue threads
-        //    int st = dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL);
-        //    g_canSendSignalToDispatchQueueThreads = (st == 0);
-        // }
+        g_canSendSignalToDispatchQueueThreads = AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
         handle_signal(INJECT_ACTIVATION_SIGNAL, inject_activation_handler, &g_previous_activation);
@@ -316,9 +292,6 @@ void SEHCleanupSignals(bool isChildProcess)
         if (g_registered_signal_handlers)
         {
             restore_signal(SIGILL, &g_previous_sigill);
-#if !HAVE_MACH_EXCEPTIONS
-            restore_signal(SIGTRAP, &g_previous_sigtrap);
-#endif
             restore_signal(SIGFPE, &g_previous_sigfpe);
             restore_signal(SIGBUS, &g_previous_sigbus);
             restore_signal(SIGSEGV, &g_previous_sigsegv);
@@ -339,10 +312,21 @@ void SEHCleanupSignals(bool isChildProcess)
         }
     }
 
-    // Restore only the SIGABRT so that abort that ends up the process can actually end it
+    // Restore only the signals that abort() may use to end the process. The other
+    // hardware exception handlers stay installed so that threads that crash
+    // concurrently still go through them.
     if (g_registered_signal_handlers)
     {
         restore_signal(SIGABRT, &g_previous_sigabrt);
+#if !HAVE_MACH_EXCEPTIONS
+        // If SIGABRT doesn't end the process, glibc abort() falls back to a trap
+        // instruction. That happens when the process is PID 1, because the kernel
+        // drops SIGABRT for init when it has the default disposition. On architectures
+        // where that instruction raises SIGTRAP (arm64, loongarch64, riscv64), our
+        // handler would return to it and loop forever. With the original handler
+        // restored, the kernel ends the process.
+        restore_signal(SIGTRAP, &g_previous_sigtrap);
+#endif
     }
 }
 
@@ -684,7 +668,7 @@ static void sigsegv_handler(int code, siginfo_t *siginfo, void *context)
 
         // If the failure address is at most one page above or below the stack pointer,
         // we have a stack overflow.
-        if ((failureAddress - (sp - GetVirtualPageSize())) < 2 * GetVirtualPageSize())
+        if ((failureAddress - (sp - minipal_getpagesize())) < 2 * minipal_getpagesize())
         {
             if (GetCurrentPalThread())
             {
@@ -952,7 +936,7 @@ static void inject_activation_handler(int code, siginfo_t *siginfo, void *contex
 
         ULONG contextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_FLOATING_POINT;
 
-#if defined(HOST_AMD64) || defined(HOST_ARM64)
+#if defined(HOST_AMD64)
         contextFlags |= CONTEXT_XSTATE;
 #endif
 
@@ -1031,9 +1015,13 @@ PAL_ERROR InjectActivationInternal(CorUnix::CPalThread* pThread)
 
     if (status != 0)
     {
-        // Failure to send the signal is fatal. There are only two cases when sending
-        // the signal can fail. First, if the signal ID is invalid and second,
-        // if the thread doesn't exist anymore.
+        // Failure to send the signal is fatal. Sending the signal can fail if the signal ID
+        // is invalid, if the thread doesn't exist anymore, or if the environment denies
+        // sending signals to threads of this process (e.g. a restrictive AppArmor/seccomp
+        // policy returning EACCES or EPERM). Report the reason, since the resulting abort
+        // is otherwise very hard to diagnose.
+        fprintf(stderr, "Failed to inject activation signal %d into thread: %s (%d)\n",
+            INJECT_ACTIVATION_SIGNAL, strerror(status), status);
         PROCLogManagedCallstackForSignal(SIGABRT);
         PROCAbort();
     }
@@ -1142,7 +1130,7 @@ static bool common_signal_handler(int code, siginfo_t *siginfo, void *sigcontext
 
     ULONG contextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_FLOATING_POINT;
 
-#if defined(HOST_AMD64) || defined(HOST_ARM64)
+#if defined(HOST_AMD64)
     contextFlags |= CONTEXT_XSTATE;
 #endif
 

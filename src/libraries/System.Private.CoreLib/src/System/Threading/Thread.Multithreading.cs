@@ -60,9 +60,6 @@ namespace System.Threading
 #endif
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if NATIVEAOT
-        [RuntimeImport(RuntimeImports.RuntimeLibrary, "RhpCurrentThreadIsFinalizerThread")]
-#endif
         internal static extern bool CurrentThreadIsFinalizerThread();
 
         // State associated with starting new thread
@@ -179,7 +176,8 @@ namespace System.Threading
 
         private void Start(object? parameter, bool captureContext)
         {
-            RuntimeFeature.ThrowIfMultithreadingIsNotSupported();
+            // Native startup waits for the new thread to initialize, so starting a thread can block the caller.
+            RuntimeFeature.ThrowIfBlockingIsNotSupported();
 
             StartHelper? startHelper = _startHelper;
 
@@ -202,7 +200,8 @@ namespace System.Threading
 
         private void Start(bool captureContext)
         {
-            RuntimeFeature.ThrowIfMultithreadingIsNotSupported();
+            // Native startup waits for the new thread to initialize, so starting a thread can block the caller.
+            RuntimeFeature.ThrowIfBlockingIsNotSupported();
             StartHelper? startHelper = _startHelper;
 
             // In the case of a null startHelper (second call to start on same thread)

@@ -16,7 +16,7 @@ Methods may be either 'sync' or 'async'. Async method definitions are methods at
 Applicability of `MethodImplOptions.Async`:
 * The `[MethodImpl(MethodImplOptions.Async)]` only has effect when applied to method definitions that return generic or nongeneric variants of Task or ValueTask.
 * The `[MethodImpl(MethodImplOptions.Async)]` only has effect when applied to method definitions with CIL implementation.
-* Async method definitions are only valid inside async-capable assemblies. An async-capable assembly is one which references a corlib containing an `abstract sealed class RuntimeFeature` with a `public const string` field member named `Async`.
+* Async method definitions are only valid inside async-capable assemblies. An async-capable assembly is one which references a corlib containing the `System.Runtime.CompilerServices.AsyncHelpers` class.
 * Combining `MethodImplOptions.Async` with `MethodImplOptions.Synchronized` is invalid.
 * Applying `MethodImplOptions.Async` to methods with a `byref` or `ref-like` return value is invalid.
 * Applying `MethodImplOptions.Async` to vararg methods is invalid.
@@ -66,6 +66,7 @@ These methods are only legal to call inside async methods. The `...AwaitAwaiter`
 
 Local variables used across suspension points are considered "hoisted." That is, only "hoisted" local variables will have their state preserved after returning from a suspension. By-ref variables may not be hoisted across suspension points, and any read of a by-ref variable after a suspension point will produce null. Byref-like structs will also not be hoisted across suspension points and will have their default value after a suspension point.
 In the same way, pinning locals may not be "hoisted" across suspension points and will have `null` value after a suspension point.
+A suspension point is any call that may suspend, regardless of whether it actually suspends at runtime. The behavior described above applies at every suspension point even when no suspension occurs (for example because the awaited task has already completed). In particular, by-ref variables, byref-like structs and pinning locals are cleared after such a call returns even if the method continued executing synchronously.
 
 Async methods have some temporary restrictions with may be lifted later:
 * The `tail` prefix is forbidden

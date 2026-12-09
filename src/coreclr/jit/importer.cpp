@@ -815,8 +815,8 @@ GenTree* Compiler::impStoreStruct(GenTree*         store,
             }
 
 #if !defined(TARGET_ARM)
-            // Unmanaged instance methods on Windows or Unix X86 need the retbuf arg after the first (this) parameter
-            if ((TargetOS::IsWindows || compUnixX86Abi()) && srcCall->IsUnmanaged())
+            // Unmanaged instance methods on Windows need the retbuf arg after the first (this) parameter
+            if (TargetOS::IsWindows && srcCall->IsUnmanaged())
             {
                 if (callConvIsInstanceMethodCallConv(srcCall->GetUnmanagedCallConv()))
                 {
@@ -1049,7 +1049,7 @@ bool Compiler::impIsLegalRetBuf(GenTree* retBuf, GenTreeCall* call)
     }
 
     // The ABI requires the retbuffer to point to stack.
-    return !fgAddrCouldBeHeap(retBuf) || eeIsByrefLike(call->gtRetClsHnd);
+    return !fgAddrCouldBeHeap(retBuf) || eeIsByRefLike(call->gtRetClsHnd);
 }
 
 //------------------------------------------------------------------------
@@ -1277,7 +1277,6 @@ GenTree* Compiler::impNormStructVal(GenTree* structVal, unsigned curLevel)
 //
 GenTree* Compiler::impTokenToHandle(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                     bool*                   pRuntimeLookup /* = NULL */,
-                                    bool                    mustRestoreHandle /* = false */,
                                     bool                    importParent /* = false */)
 {
     assert(!fgGlobalMorph);
@@ -1288,28 +1287,6 @@ GenTree* Compiler::impTokenToHandle(CORINFO_RESOLVED_TOKEN* pResolvedToken,
     if (pRuntimeLookup)
     {
         *pRuntimeLookup = embedInfo.lookup.lookupKind.needsRuntimeLookup;
-    }
-
-    if (mustRestoreHandle && !embedInfo.lookup.lookupKind.needsRuntimeLookup)
-    {
-        switch (embedInfo.handleType)
-        {
-            case CORINFO_HANDLETYPE_CLASS:
-                info.compCompHnd->classMustBeLoadedBeforeCodeIsRun((CORINFO_CLASS_HANDLE)embedInfo.compileTimeHandle);
-                break;
-
-            case CORINFO_HANDLETYPE_METHOD:
-                info.compCompHnd->methodMustBeLoadedBeforeCodeIsRun((CORINFO_METHOD_HANDLE)embedInfo.compileTimeHandle);
-                break;
-
-            case CORINFO_HANDLETYPE_FIELD:
-                info.compCompHnd->classMustBeLoadedBeforeCodeIsRun(
-                    info.compCompHnd->getFieldClass((CORINFO_FIELD_HANDLE)embedInfo.compileTimeHandle));
-                break;
-
-            default:
-                break;
-        }
     }
 
     // Generate the full lookup tree. May be null if we're abandoning an inline attempt.
@@ -1433,7 +1410,7 @@ bool Compiler::impIsCastHelperEligibleForClassProbe(GenTree* tree)
 //
 bool Compiler::impIsCastHelperMayHaveProfileData(CorInfoHelpFunc helper)
 {
-    if ((JitConfig.JitConsumeProfileForCasts() != 1) || !opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBOPT))
+    if ((JitConfig.JitConsumeProfileForCasts() != 1) || !opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT))
     {
         return false;
     }
@@ -2627,7 +2604,7 @@ bool Compiler::checkTailCallConstraint(OPCODE                  opcode,
         }
 
         // Check that the argument is not a byref-like for tailcalls.
-        if ((ciType == CORINFO_TYPE_VALUECLASS) && eeIsByrefLike(classHandle))
+        if ((ciType == CORINFO_TYPE_VALUECLASS) && eeIsByRefLike(classHandle))
         {
             return false;
         }
@@ -2727,7 +2704,7 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
         call = gtNewVirtualFunctionLookupHelperCallNode(CORINFO_HELP_GVMLOOKUP_FOR_SLOT, TYP_I_IMPL, thisPtr,
                                                         dispatchCell);
     }
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     else if (IsNativeAot() && isInterface)
     {
         GenTree* dispatchCell = impLookupToTree(&pCallInfo->codePointerLookup, GTF_ICON_GLOBAL_PTR, nullptr);
@@ -2747,7 +2724,7 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
     // relies on DelayLoad_Helper_Obj dynamic-helper thunks, which are not implemented on wasm.
     // Fall through to the runtime CORINFO_HELP_VIRTUAL_FUNC_PTR helper instead.
 #ifdef FEATURE_READYTORUN
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     else if (IsNativeAot())
 #else
     else if (IsAot())
@@ -2755,7 +2732,7 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
     {
         if (!pCallInfo->exactContextNeedsRuntimeLookup)
         {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             call = gtNewHelperCallNode(CORINFO_HELP_READYTORUN_VIRTUAL_FUNC_PTR, TYP_I_IMPL);
             call->gtArgs.PushFront(this, NewCallArg::Primitive(thisPtr).WellKnown(WellKnownArg::ThisPointer));
             call->gtFlags |= GTF_CALL_NULLCHECK | (thisPtr->gtFlags & GTF_ALL_EFFECT);
@@ -3098,6 +3075,15 @@ int Compiler::impBoxPatternMatch(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         return -1;
     }
 
+    // Pops the Nullable<T> from the stack and returns "hasValue != 0" (i.e. "box(nullable) != null"),
+    // or "hasValue == 0" for GT_EQ.
+    auto popNullableHasValue = [this](genTreeOps oper = GT_NE) -> GenTree* {
+        GenTreeFlags indirFlags = GTF_EMPTY;
+        GenTree* addr = impGetNodeAddr(impPopStack().val, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, &indirFlags);
+        static_assert(OFFSETOF__CORINFO_NullableOfT__hasValue == 0);
+        return gtNewOperNode(oper, TYP_INT, gtNewIndir(TYP_UBYTE, addr, indirFlags), gtNewIconNode(0));
+    };
+
     switch (codeAddr[0])
     {
         case CEE_UNBOX_ANY:
@@ -3204,6 +3190,49 @@ int Compiler::impBoxPatternMatch(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                     impPopStack();
                     impPushOnStack(gtNewTrue(), typeInfo(TYP_INT));
                     return 0;
+                }
+
+                if (info.compCompHnd->getBoxHelper(pResolvedToken->hClass) == CORINFO_HELP_BOX_NULLABLE)
+                {
+                    JITDUMP("\n Importing BOX; BR_TRUE/FALSE as nullableVT.hasValue\n")
+                    impPushOnStack(popNullableHasValue(), typeInfo(TYP_INT));
+                    return 0;
+                }
+            }
+            break;
+
+        case CEE_LDNULL:
+            // box + ldnull + ceq/cgt.un
+            if ((opts != BoxPatterns::IsByRefLike) && (codeAddr + 3 <= codeEndp))
+            {
+                const OPCODE cmpOpcode = impGetNonPrefixOpcode(codeAddr + 1, codeEndp);
+                if ((cmpOpcode != CEE_CEQ) && (cmpOpcode != CEE_CGT_UN))
+                {
+                    break;
+                }
+
+                if (opts == BoxPatterns::MakeInlineObservation)
+                {
+                    // Don't skip the IL: the scan doesn't know block boundaries here.
+                    compInlineResult->Note(InlineObservation::CALLEE_FOLDABLE_BOX);
+                    return 0;
+                }
+
+                const CorInfoHelpFunc boxHelper = info.compCompHnd->getBoxHelper(pResolvedToken->hClass);
+                if (boxHelper == CORINFO_HELP_BOX)
+                {
+                    JITDUMP("\n Importing BOX; LDNULL; CEQ/CGT_UN as constant\n")
+                    impSpillSideEffects(false, CHECK_SPILL_ALL DEBUGARG("spilling side-effects"));
+                    impPopStack();
+                    impPushOnStack(gtNewIconNode((cmpOpcode == CEE_CEQ) ? 0 : 1), typeInfo(TYP_INT));
+                    return 3;
+                }
+
+                if (boxHelper == CORINFO_HELP_BOX_NULLABLE)
+                {
+                    JITDUMP("\n Importing BOX; LDNULL; CEQ/CGT_UN as nullableVT.hasValue\n")
+                    impPushOnStack(popNullableHasValue((cmpOpcode == CEE_CEQ) ? GT_EQ : GT_NE), typeInfo(TYP_INT));
+                    return 3;
                 }
             }
             break;
@@ -3319,16 +3348,7 @@ int Compiler::impBoxPatternMatch(CORINFO_RESOLVED_TOKEN* pResolvedToken,
 
                             if (castResult == TypeCompareState::Must)
                             {
-                                GenTree* objToBox = impPopStack().val;
-
-                                // Spill struct to get its address (to access hasValue field)
-                                // Transfer any volatile/unaligned flags to the indirection
-                                GenTreeFlags indirFlags = GTF_EMPTY;
-                                objToBox =
-                                    impGetNodeAddr(objToBox, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, &indirFlags);
-
-                                static_assert(OFFSETOF__CORINFO_NullableOfT__hasValue == 0);
-                                impPushOnStack(gtNewIndir(TYP_UBYTE, objToBox, indirFlags), typeInfo(TYP_INT));
+                                impPushOnStack(popNullableHasValue(), typeInfo(TYP_INT));
 
                                 JITDUMP("\n Importing BOX; ISINST; BR_TRUE/FALSE as nullableVT.hasValue\n");
                                 return returnToken;
@@ -3816,8 +3836,7 @@ void Compiler::impImportAndPushBox(CORINFO_RESOLVED_TOKEN* pResolvedToken)
         // Don't optimize, just call the helper and be done with it.
         JITDUMP(" helper call because: %s\n", canExpandInline ? "optimizing for size" : "nullable");
 
-        // Ensure that the value class is restored
-        op2 = impTokenToHandle(pResolvedToken, nullptr, true /* mustRestoreHandle */);
+        op2 = impTokenToHandle(pResolvedToken);
         if (op2 == nullptr)
         {
             // We must be backing out of an inline.
@@ -4057,6 +4076,17 @@ GenTree* Compiler::impImportStaticReadOnlyField(CORINFO_FIELD_HANDLE field, CORI
                 if (simdWidth > 0)
                 {
                     assert((totalSize <= 64) && (totalSize <= MaxStructSize));
+
+#if defined(TARGET_ARM64)
+                    // The VM returns the concrete runtime contents of the field, but a scalable GT_CNS_VEC
+                    // represents a pattern rather than an arbitrary byte sequence. Leave the field as a load
+                    // since the runtime contents cannot, in general, be represented as a scalable constant.
+                    if (simdWidth == SIZE_UNKNOWN)
+                    {
+                        return nullptr;
+                    }
+#endif // TARGET_ARM64
+
                     var_types simdType = getSIMDTypeForSize(simdWidth);
 
                     bool hwAccelerated = true;
@@ -4259,6 +4289,10 @@ GenTree* Compiler::impImportStaticFieldAddress(CORINFO_RESOLVED_TOKEN* pResolved
             isHoistable = !s_helperCallProperties.MayRunCctor(pFieldInfo->helper) ||
                           (info.compCompHnd->getClassAttribs(pResolvedToken->hClass) & CORINFO_FLG_BEFOREFIELDINIT);
             op1 = gtNewHelperCallNode(pFieldInfo->helper, type, op1);
+            if (isHoistable)
+            {
+                op1->gtFlags |= GTF_CALL_HOISTABLE;
+            }
             if (IsStaticHelperEligibleForExpansion(op1))
             {
                 // Mark the helper call with the initClsHnd so that rewriting it for expansion can reliably fail
@@ -4275,6 +4309,7 @@ GenTree* Compiler::impImportStaticFieldAddress(CORINFO_RESOLVED_TOKEN* pResolved
 #endif // FEATURE_READYTORUN
             {
                 if ((pFieldInfo->helper == CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED) ||
+                    (pFieldInfo->helper == CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_OPTIMIZED) ||
                     (pFieldInfo->helper == CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED2) ||
                     (pFieldInfo->helper == CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED2_NOJITOPT))
                 {
@@ -4282,7 +4317,8 @@ GenTree* Compiler::impImportStaticFieldAddress(CORINFO_RESOLVED_TOKEN* pResolved
                 }
                 else
                 {
-                    assert(pFieldInfo->helper == CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED);
+                    assert((pFieldInfo->helper == CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED) ||
+                           (pFieldInfo->helper == CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_OPTIMIZED));
                     typeIndex = info.compCompHnd->getThreadLocalFieldInfo(pResolvedToken->hField, true);
                 }
             }
@@ -4485,7 +4521,7 @@ void Compiler::impAnnotateFieldIndir(GenTreeIndir* indir)
     {
         GenTreeFieldAddr* addr = indir->Addr()->AsFieldAddr();
 
-        if (addr->IsInstance() && addr->GetFldObj()->OperIs(GT_LCL_ADDR))
+        if (!indir->IsVolatile() && addr->IsInstance() && addr->GetFldObj()->OperIs(GT_LCL_ADDR))
         {
             indir->gtFlags &= ~GTF_GLOB_REF;
             if (indir->OperIsStore())
@@ -4542,16 +4578,12 @@ void Compiler::impInsertHelperCall(CORINFO_HELPER_DESC* helperInfo)
         switch (helperArg.argType)
         {
             case CORINFO_HELPER_ARG_TYPE_Field:
-                info.compCompHnd->classMustBeLoadedBeforeCodeIsRun(
-                    info.compCompHnd->getFieldClass(helperArg.fieldHandle));
                 currentArg = gtNewIconEmbFldHndNode(helperArg.fieldHandle);
                 break;
             case CORINFO_HELPER_ARG_TYPE_Method:
-                info.compCompHnd->methodMustBeLoadedBeforeCodeIsRun(helperArg.methodHandle);
                 currentArg = gtNewIconEmbMethHndNode(helperArg.methodHandle);
                 break;
             case CORINFO_HELPER_ARG_TYPE_Class:
-                info.compCompHnd->classMustBeLoadedBeforeCodeIsRun(helperArg.classHandle);
                 currentArg = gtNewIconEmbClsHndNode(helperArg.classHandle);
                 break;
             case CORINFO_HELPER_ARG_TYPE_Module:
@@ -6937,11 +6969,22 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (compIsForInlining())
                 {
+                    if (lclNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     op1 = impInlineFetchArg(impInlineInfo->inlArgInfo[lclNum], impInlineInfo->lclVarInfo[lclNum]);
                     noway_assert(op1->OperIs(GT_LCL_VAR));
                     lclNum = op1->AsLclVar()->GetLclNum();
 
                     goto VAR_ST_VALID;
+                }
+
+                if (lclNum >= info.compILargsCount)
+                {
+                    BADCODE("Bad IL");
                 }
 
                 lclNum = compMapILargNum(lclNum); // account for possible hidden param
@@ -6980,6 +7023,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             LOC_ST:
                 if (compIsForInlining())
                 {
+                    if (lclNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     lclTyp = impInlineInfo->lclVarInfo[lclNum + impInlineInfo->argCnt].lclTypeInfo;
 
                     /* Have we allocated a temp for this local? */
@@ -7151,6 +7200,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (compIsForInlining())
                 {
+                    if (lclNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     // Get the local type
                     lclTyp = impInlineInfo->lclVarInfo[lclNum + impInlineInfo->argCnt].lclTypeInfo;
 
@@ -7176,13 +7231,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             LDARGA:
                 JITDUMP(" %u", lclNum);
 
-                if (lclNum >= info.compILargsCount)
-                {
-                    BADCODE("Bad IL");
-                }
-
                 if (compIsForInlining())
                 {
+                    if (lclNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     // In IL, LDARGA(_S) is used to load the byref managed pointer of struct argument,
                     // followed by a ldfld to load the field.
 
@@ -7195,6 +7251,11 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                     op1 = gtNewLclAddrNode(op1->AsLclVar()->GetLclNum(), 0, TYP_BYREF);
                     goto _PUSH_ADRVAR;
+                }
+
+                if (lclNum >= info.compILargsCount)
+                {
+                    BADCODE("Bad IL");
                 }
 
                 lclNum = compMapILargNum(lclNum); // account for possible hidden param
@@ -9530,6 +9591,13 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     return;
                 }
 
+                if (((prefixFlags & PREFIX_IS_TASK_AWAIT) != 0) &&
+                    impIsCovariantAwait(callInfo.sig.retType, opcodeOffs))
+                {
+                    JITDUMP("\nDiscarding unused result after folded task await\n");
+                    impDiscardTopOfStack();
+                }
+
                 // For tail awaits we also import the ret right after.
                 // Also, we may have covariant cases like Task<int> return from a Task method,
                 // and in those cases we end up with an extra IL stack entry here.
@@ -9538,16 +9606,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     if ((info.compRetType == TYP_VOID) && (stackState.esStackDepth > 0))
                     {
                         JITDUMP("\nHave extra IL stack entry after tail await\n");
-                        GenTree* val = impPopStack().val;
-                        if ((val->gtFlags & GTF_SIDE_EFFECT) != 0)
-                        {
-                            if (varTypeIsStruct(val))
-                            {
-                                val = impNormStructVal(val, CHECK_SPILL_ALL);
-                            }
-
-                            impAppendTree(gtUnusedValNode(val), CHECK_SPILL_ALL, impCurStmtDI);
-                        }
+                        impDiscardTopOfStack();
                     }
 
                     prefixFlags &= ~PREFIX_TAILCALL;
@@ -10141,7 +10200,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     indirFlags |= GTF_IND_TGT_HEAP;
                 }
                 else if ((lclTyp == TYP_STRUCT) && (fieldInfo.structType != NO_CLASS_HANDLE) &&
-                         eeIsByrefLike(fieldInfo.structType))
+                         eeIsByRefLike(fieldInfo.structType))
                 {
                     // Field's type is a byref-like struct -> address is not on the heap.
                     indirFlags |= GTF_IND_TGT_NOT_HEAP;
@@ -10150,7 +10209,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 {
                     // Field's owner is a byref-like struct and the field is not static -> address is not on the heap.
                     CORINFO_CLASS_HANDLE fldOwner = info.compCompHnd->getFieldClass(resolvedToken.hField);
-                    if ((fldOwner != NO_CLASS_HANDLE) && eeIsByrefLike(fldOwner))
+                    if ((fldOwner != NO_CLASS_HANDLE) && eeIsByRefLike(fldOwner))
                     {
                         indirFlags |= GTF_IND_TGT_NOT_HEAP;
                     }
@@ -10179,8 +10238,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (!IsAot())
                 {
-                    // Need to restore array classes before creating array objects on the heap
-                    op1 = impTokenToHandle(&resolvedToken, nullptr, true /*mustRestoreHandle*/);
+                    op1 = impTokenToHandle(&resolvedToken);
                     if (op1 == nullptr)
                     { // compDonotInline()
                         return;
@@ -10236,8 +10294,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 #ifdef FEATURE_READYTORUN
                                 if (IsAot())
                                 {
-                                    // Need to restore array classes before creating array objects on the heap
-                                    op1 = impTokenToHandle(&resolvedToken, nullptr, true /*mustRestoreHandle*/);
+                                    op1 = impTokenToHandle(&resolvedToken);
                                 }
 #endif
                                 op1 = gtNewHelperCallNode(CORINFO_HELP_NEWARR_1_MAYBEFROZEN, TYP_REF, op1, op2);
@@ -10263,7 +10320,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         //      3) Allocate the new array
                         // Reason: performance (today, we'll always use the slow helper for the R2R generics case)
 
-                        op1 = impTokenToHandle(&resolvedToken, nullptr, true /*mustRestoreHandle*/);
+                        op1 = impTokenToHandle(&resolvedToken);
                         if (op1 == nullptr)
                         { // compDonotInline()
                             return;
@@ -10494,7 +10551,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (!IsAot())
                 {
-                    op2 = impTokenToHandle(&resolvedToken, nullptr, false);
+                    op2 = impTokenToHandle(&resolvedToken);
                     if (op2 == nullptr)
                     { // compDonotInline()
                         return;
@@ -10535,7 +10592,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                             //      3) Perform the 'is instance' check on the input object
                             // Reason: performance (today, we'll always use the slow helper for the R2R generics case)
 
-                            op2 = impTokenToHandle(&resolvedToken, nullptr, false);
+                            op2 = impTokenToHandle(&resolvedToken);
                             if (op2 == nullptr)
                             { // compDonotInline()
                                 return;
@@ -10661,7 +10718,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 tokenType = info.compCompHnd->getTokenTypeAsHandle(&resolvedToken);
 
-                op1 = impTokenToHandle(&resolvedToken, nullptr, true);
+                op1 = impTokenToHandle(&resolvedToken);
                 if (op1 == nullptr)
                 { // compDonotInline()
                     return;
@@ -10952,7 +11009,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     break;
                 }
 
-                bool isByRefLike = eeIsByrefLike(resolvedToken.hClass);
+                bool isByRefLike = eeIsByRefLike(resolvedToken.hClass);
                 if (isByRefLike)
                 {
                     // For ByRefLike types we are required to either fold the
@@ -11014,7 +11071,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (!IsAot())
                 {
-                    op2 = impTokenToHandle(&resolvedToken, nullptr, false);
+                    op2 = impTokenToHandle(&resolvedToken);
                     if (op2 == nullptr)
                     { // compDonotInline()
                         return;
@@ -11060,7 +11117,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                             //      3) Check the object on the stack for the type-cast
                             // Reason: performance (today, we'll always use the slow helper for the R2R generics case)
 
-                            op2 = impTokenToHandle(&resolvedToken, nullptr, false);
+                            op2 = impTokenToHandle(&resolvedToken);
                             if (op2 == nullptr)
                             { // compDonotInline()
                                 return;
@@ -11285,7 +11342,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 assertImp(varTypeIsStruct(op2));
 
                 GenTreeFlags indirFlags = impPrefixFlagsToIndirFlags(prefixFlags);
-                if (eeIsByrefLike(resolvedToken.hClass))
+                if (eeIsByRefLike(resolvedToken.hClass))
                 {
                     indirFlags |= GTF_IND_TGT_NOT_HEAP;
                 }
@@ -11306,7 +11363,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 JITDUMP(" %08X", resolvedToken.token);
 
-                op2 = impTokenToHandle(&resolvedToken, nullptr, true);
+                op2 = impTokenToHandle(&resolvedToken);
                 if (op2 == nullptr)
                 { // compDonotInline()
                     return;
@@ -11415,7 +11472,9 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 /******************************** NYI *******************************/
 
             case 0xCC:
+#ifdef HOST_WINDOWS
                 OutputDebugStringA("CLR: Invalid x86 breakpoint in IL stream\n");
+#endif // HOST_WINDOWS
                 FALLTHROUGH;
 
             case CEE_ILLEGAL:
@@ -11439,6 +11498,37 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
     return;
 #undef _impResolveToken
+}
+
+//------------------------------------------------------------------------
+// impIsCovariantAwait:
+//   Check for a Task<T>-returning call followed by AsyncHelpers.Await(Task),
+//   whose folded async call result must be discarded.
+//
+// Arguments:
+//   asyncVariantRetType - Return type of the async variant of the awaited call
+//   awaitOffset         - IL offset of the call to the AsyncHelpers.Await method
+//
+// Returns:
+//   True if the async variant returns a value but Await returns void.
+//
+bool Compiler::impIsCovariantAwait(CorInfoType asyncVariantRetType, IL_OFFSET awaitOffset)
+{
+    if (asyncVariantRetType == CORINFO_TYPE_VOID)
+    {
+        return false;
+    }
+
+    const BYTE* awaitTokenAddr = info.compCode + awaitOffset + 1;
+    // In normal cases a Task<T>-returning function is followed by 'T AsyncHelpers.Await(Task<T>)'.
+    // However, it is also legal IL to follow it up with 'void AsyncHelpers.Await(Task)'. Such IL may occur
+    // in C# code like `await (Task)Foo()`.
+    // In the latter case, the IL does not expect a pushed IL entry, but we are going to push one as part
+    // of handling the call.
+    // To differentiate the cases we can look for a MethodSpec token since that unequivocally means
+    // 'T AsyncHelpers.Await(Task<T>)'; if not seen then this is the void overload and we know to discard
+    // the additional IL entry.
+    return TypeFromToken(getU4LittleEndian(awaitTokenAddr)) != mdtMethodSpec;
 }
 
 //------------------------------------------------------------------------
@@ -11513,7 +11603,7 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
 {
     if (compIsForInlining())
     {
-        if (ilArgNum >= info.compArgsCount)
+        if (ilArgNum >= impInlineInfo->argCnt)
         {
             compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
             return;
@@ -11535,7 +11625,7 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
     }
     else
     {
-        if (ilArgNum >= info.compArgsCount)
+        if (ilArgNum >= info.compILargsCount)
         {
             BADCODE("Bad IL");
         }
@@ -12004,6 +12094,24 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
 }
 
 //------------------------------------------------------------------------
+// impDiscardTopOfStack:
+//   Discard the top IL stack value while preserving its side effects.
+//
+void Compiler::impDiscardTopOfStack()
+{
+    GenTree* val = impPopStack().val;
+    if ((val->gtFlags & GTF_SIDE_EFFECT) != 0)
+    {
+        if (varTypeIsStruct(val))
+        {
+            val = impNormStructVal(val, CHECK_SPILL_ALL);
+        }
+
+        impAppendTree(gtUnusedValNode(val), CHECK_SPILL_ALL, impCurStmtDI);
+    }
+}
+
+//------------------------------------------------------------------------
 // impWrapTopOfStackInAwait:
 //   Wrap the value on the top of the stack in
 //   AsyncHelpers.TransparentAwait.
@@ -12250,7 +12358,7 @@ bool Compiler::impFoldAwaitedTopOfStack()
             return false;
         }
 
-        if (!storeLcl->Data()->IsIntegralConst(0))
+        if (!storeLcl->Data()->IsIntegralConst(0) || !storeLcl->Data()->TypeIs(TYP_INT))
         {
             return false;
         }
@@ -13776,38 +13884,21 @@ void Compiler::impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, I
     }
 
     // Inspect callee's arguments (and the actual values at the callsite for them)
-    CORINFO_SIG_INFO        sig    = info.compMethodInfo->args;
-    CORINFO_ARG_LIST_HANDLE sigArg = sig.args;
-
-    CallArg* argUse = pInlineInfo == nullptr ? nullptr : pInlineInfo->iciCall->AsCall()->gtArgs.Args().begin().GetArg();
-
-    for (unsigned i = 0; i < info.compMethodInfo->args.numArgs; i++)
+    if (pInlineInfo != nullptr)
     {
-        if ((argUse != nullptr) && (argUse->GetWellKnownArg() == WellKnownArg::ThisPointer))
+        // impInlineInitVars has already matched the IL arguments with the
+        // call arguments and recorded their signature types.
+        const unsigned firstArg = pInlineInfo->iciCall->gtArgs.HasThisPointer() ? 1 : 0;
+        for (unsigned argNum = firstArg; argNum < pInlineInfo->argCnt; argNum++)
         {
-            argUse = argUse->GetNext();
-        }
+            const InlLclVarInfo& lclInfo = pInlineInfo->lclVarInfo[argNum];
+            GenTree*             argNode = pInlineInfo->inlArgInfo[argNum].arg->GetEarlyNode();
 
-        CORINFO_CLASS_HANDLE sigClass;
-        CorInfoType          corType = strip(info.compCompHnd->getArgType(&sig, sigArg, &sigClass));
-        GenTree*             argNode = argUse == nullptr ? nullptr : argUse->GetEarlyNode();
+            if (varTypeIsStruct(lclInfo.lclTypeInfo))
+            {
+                inlineResult->Note(InlineObservation::CALLEE_ARG_STRUCT);
+            }
 
-        if (corType == CORINFO_TYPE_CLASS)
-        {
-            sigClass = info.compCompHnd->getArgClass(&sig, sigArg);
-        }
-        else if (corType == CORINFO_TYPE_VALUECLASS)
-        {
-            inlineResult->Note(InlineObservation::CALLEE_ARG_STRUCT);
-        }
-        else if (corType == CORINFO_TYPE_BYREF)
-        {
-            sigClass = info.compCompHnd->getArgClass(&sig, sigArg);
-            corType  = info.compCompHnd->getChildType(sigClass, &sigClass);
-        }
-
-        if (argNode != nullptr)
-        {
             bool                 isExact   = false;
             bool                 isNonNull = false;
             CORINFO_CLASS_HANDLE argCls    = gtGetClassHandle(argNode, &isExact, &isNonNull);
@@ -13818,14 +13909,14 @@ void Compiler::impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, I
                 if (isExact && !isArgValueType)
                 {
                     inlineResult->Note(InlineObservation::CALLSITE_ARG_EXACT_CLS);
-                    if ((argCls != sigClass) && (sigClass != nullptr))
+                    if ((argCls != lclInfo.lclTypeHandle) && (lclInfo.lclTypeHandle != NO_CLASS_HANDLE))
                     {
                         // .. but the signature accepts a less concrete type.
                         inlineResult->Note(InlineObservation::CALLSITE_ARG_EXACT_CLS_SIG_IS_NOT);
                     }
                 }
                 // Arg is a reference type in the signature and a boxed value type was passed.
-                else if (isArgValueType && (corType == CORINFO_TYPE_CLASS))
+                else if (isArgValueType && (lclInfo.lclTypeInfo == TYP_REF))
                 {
                     inlineResult->Note(InlineObservation::CALLSITE_ARG_BOXED);
                 }
@@ -13835,9 +13926,20 @@ void Compiler::impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, I
             {
                 inlineResult->Note(InlineObservation::CALLSITE_ARG_CONST);
             }
-            argUse = argUse->GetNext();
         }
-        sigArg = info.compCompHnd->getArgNext(sigArg);
+    }
+    else
+    {
+        CORINFO_SIG_INFO*       sig    = &info.compMethodInfo->args;
+        CORINFO_ARG_LIST_HANDLE sigArg = sig->args;
+        for (unsigned i = 0; i < sig->numArgs; i++, sigArg = info.compCompHnd->getArgNext(sigArg))
+        {
+            CORINFO_CLASS_HANDLE sigClass;
+            if (strip(info.compCompHnd->getArgType(sig, sigArg, &sigClass)) == CORINFO_TYPE_VALUECLASS)
+            {
+                inlineResult->Note(InlineObservation::CALLEE_ARG_STRUCT);
+            }
+        }
     }
 
     // Note if the callee's return type is a value type
@@ -14541,6 +14643,8 @@ void Compiler::impInlineInitVars(InlineInfo* pInlineInfo)
 unsigned Compiler::impInlineFetchLocal(unsigned lclNum DEBUGARG(const char* reason))
 {
     assert(compIsForInlining());
+    assert(lclNum < info.compMethodInfo->locals.numArgs);
+    assert(lclNum < MAX_INL_LCLS);
 
     unsigned tmpNum = impInlineInfo->lclTmpNum[lclNum];
 

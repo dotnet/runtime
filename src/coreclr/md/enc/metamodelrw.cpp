@@ -140,22 +140,6 @@ g_TblSizeInfo[MDSizeIndex_Count][TBL_COUNT] =
        0,           // GenericParam
        0,           // MethodSpec
        0,           // GenericParamConstraint
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-       /* Dummy tables to fill the gap to 0x30 */
-       0,           // Dummy1
-       0,           // Dummy2
-       0,           // Dummy3
-       /* Actual portable PDB tables */
-       0,           // Document
-       0,           // MethodDebugInformation
-       0,           // LocalScope
-       0,           // LocalVariable
-       0,           // LocalConstant
-       0,           // ImportScope
-       // TODO:
-       // 0,           // StateMachineMethod
-       // 0,           // CustomDebugInformation
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
     },
     // Minimal table sizes (code:MDSizeIndex_Minimal).
     {
@@ -204,22 +188,6 @@ g_TblSizeInfo[MDSizeIndex_Count][TBL_COUNT] =
        0,       // GenericParam
        0,       // MethodSpec
        0,       // GenericParamConstraint
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-       /* Dummy tables to fill the gap to 0x30 */
-       0,       // Dummy1
-       0,       // Dummy2
-       0,       // Dummy3
-       /* Actual portable PDB tables */
-       0,       // Document
-       0,       // MethodDebugInformation
-       0,       // LocalScope
-       0,       // LocalVariable
-       0,       // LocalConstant
-       0,       // ImportScope
-       // TODO:
-       // 0,       // StateMachineMethod
-       // 0,       // CustomDebugInformation
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
     }
 };  // g_TblSizeInfo
 
@@ -278,22 +246,6 @@ const TblIndex g_TblIndex[TBL_COUNT] =
     {(ULONG) -1,        (ULONG) -1,     mdtGenericParam},   // GenericParam
     {(ULONG) -1,        (ULONG) -1,     mdtMethodSpec},     // MethodSpec
     {(ULONG) -1,        (ULONG) -1,     mdtGenericParamConstraint},// GenericParamConstraint
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    /* Dummy tables to fill the gap to 0x30 */
-    {(ULONG)-1,        (ULONG)-1,     (ULONG)-1},           // Dummy1
-    {(ULONG)-1,        (ULONG)-1,     (ULONG)-1},           // Dummy2
-    {(ULONG)-1,        (ULONG)-1,     (ULONG)-1},           // Dummy3
-    /* Actual portable PDB tables */
-    {(ULONG)-1,        (ULONG)-1,     mdtDocument},         // Document
-    {(ULONG)-1,        (ULONG)-1,     mdtMethodDebugInformation},// MethodDebugInformation
-    {(ULONG)-1,        (ULONG)-1,     mdtLocalScope},       // LocalScope
-    {(ULONG)-1,        (ULONG)-1,     mdtLocalVariable},    // LocalVariable
-    {(ULONG)-1,        (ULONG)-1,     mdtLocalConstant},    // LocalConstant
-    {(ULONG) -1,       (ULONG) -1,    mdtImportScope},      // ImportScope
-    // TODO:
-    // {(ULONG) -1,        (ULONG) -1,     mdtStateMachineMethod},// StateMachineMethod
-    // {(ULONG) -1,        (ULONG) -1,     mdtCustomDebugInformation},// CustomDebugInformation
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
 };
 
 ULONG CMiniMdRW::m_TruncatedEncTables[] =
@@ -1125,19 +1077,6 @@ CMiniMdRW::SetOption(
         m_OptionValue.m_UpdateMode |= MDUpdateDelta;
 #endif
 
-    // if a scope is previously updated as incremental, then it should not be open again
-    // with full update for read/write.
-    //
-    if ((m_Schema.m_heaps & CMiniMdSchema::HAS_DELETE) &&
-        (m_OptionValue.m_UpdateMode & MDUpdateMask) == MDUpdateFull &&
-        !m_fIsReadOnly)
-    {
-        IfFailGo( CLDB_E_BADUPDATEMODE );
-    }
-
-    if ((m_OptionValue.m_UpdateMode & MDUpdateMask) == MDUpdateIncremental)
-        m_Schema.m_heaps |= CMiniMdSchema::HAS_DELETE;
-
     // Set the value of sortable based on the options.
     switch (m_OptionValue.m_UpdateMode & MDUpdateMask)
     {
@@ -1387,7 +1326,8 @@ HRESULT
 CMiniMdRW::InitOnMem(
     const void *pvBuf,          // The data from which to init.
     ULONG       ulBufLen,       // The data size
-    int         fIsReadOnly)    // Is the memory read-only?
+    int         fIsReadOnly,    // Is the memory read-only?
+    bool        fIsDelta)       // Is this metadata being loaded to apply an EnC delta?
 {
     HRESULT  hr = S_OK;
     UINT32   cbSchemaSize;      // Size of the schema structure.
@@ -1411,7 +1351,7 @@ CMiniMdRW::InitOnMem(
     }
 
     // Uncompress the schema from the buffer into our structures.
-    IfFailGo(SchemaPopulate(pvBuf, ulBufLen, (ULONG *)&cbSchemaSize));
+    IfFailGo(SchemaPopulate(pvBuf, ulBufLen, (ULONG *)&cbSchemaSize, fIsDelta));
 
     if (m_fMinimalDelta)
         IfFailGo(InitWithLargeTables());
@@ -3819,7 +3759,8 @@ CMiniMdRW::Impl_GetStringW(
                              ULONG *pcchBuffer)
 {
     LPCSTR  szString;       // Single byte version.
-    int     iSize;          // Size of resulting string, in wide chars.
+    size_t  cchString;      // Length of the single byte version, including the terminator.
+    size_t  iSize;          // Size of resulting string, in wide chars.
     HRESULT hr = NOERROR;
 
     IfFailGo(getString(ix, &szString));
@@ -3833,18 +3774,19 @@ CMiniMdRW::Impl_GetStringW(
             *pcchBuffer = 0;
         goto ErrExit;
     }
-    if (!(iSize=::MultiByteToWideChar(CP_UTF8, 0, szString, -1, szOut, cchBuffer)))
+    cchString = strlen(szString) + 1;
+    if (cchBuffer == 0)
+        iSize = minipal_get_length_utf8_to_utf16(szString, cchString, 0);
+    else
+        iSize = szOut != NULL ? minipal_convert_utf8_to_utf16(szString, cchString, (CHAR16_T*)szOut, cchBuffer, 0) : 0;
+    if (iSize == 0)
     {
-        // What was the problem?
-        DWORD dwNT = GetLastError();
-
-        // Not truncation?
-        if (dwNT != ERROR_INSUFFICIENT_BUFFER)
-            IfFailGo(HRESULT_FROM_NT(dwNT));
-
         // Truncation error; get the size required.
         if (pcchBuffer)
-            *pcchBuffer = ::MultiByteToWideChar(CP_UTF8, 0, szString, -1, NULL, 0);
+        {
+            size_t cchNeeded = minipal_get_length_utf8_to_utf16(szString, cchString, 0);
+            *pcchBuffer = (ULONG)cchNeeded;
+        }
 
         if ((szOut != NULL) && (cchBuffer > 0))
         {   // null-terminate the truncated output string
@@ -3855,7 +3797,7 @@ CMiniMdRW::Impl_GetStringW(
         goto ErrExit;
     }
     if (pcchBuffer)
-        *pcchBuffer = iSize;
+        *pcchBuffer = (ULONG)iSize;
 
 ErrExit:
     return hr;
@@ -4157,34 +4099,6 @@ CMiniMdRW::PutGuid(     // S_OK or E_UNEXPECTED.
 ErrExit:
     return hr;
 } // CMiniMdRW::PutGuid
-
-//*****************************************************************************
-// Normally, an MVID is randomly generated for every metadata.
-// ChangeMvid() can be used to explicitly set it.
-//*****************************************************************************
-__checkReturn
-HRESULT
-CMiniMdRW::ChangeMvid(  // S_OK or E_UNEXPECTED.
-    REFGUID newMvid)
-{
-    HRESULT hr = S_OK;
-
-    ModuleRec *pModuleRec;
-    IfFailRet(GetModuleRecord(1, &pModuleRec));
-    UINT32 nGuidIndex = GetCol(TBL_Module, ModuleRec::COL_Mvid, pModuleRec);
-
-    GUID UNALIGNED *pMvid;
-    IfFailRet(m_GuidHeap.GetGuid(
-        nGuidIndex,
-        &pMvid));
-
-    // Replace the GUID with new MVID.
-    *pMvid = newMvid;
-    // This was missing (probably because we don't test on platform with different bitness):
-    //SwapGuid(pMvid);
-
-    return hr;
-} // CMiniMdRW::ChangeMvid
 
 //*****************************************************************************
 // Put a token into a cell.  If the column is a coded token, perform the
@@ -5291,7 +5205,7 @@ CMiniMdRW::GenericBuildHashTable(
         if (ridEnd > INDEX_ROW_COUNT_THRESHOLD - 1)
         {
             // Create a new hash.
-            NewHolder<CLookUpHash> pHashTable = new (nothrow) CLookUpHash;
+            NewHolder<CLookUpHash> pHashTable(new (nothrow) CLookUpHash);
             IfNullGo(pHashTable);
             IfFailGo(pHashTable->NewInit(
                 g_HashSize[GetMetaDataSizeIndex(&m_OptionValue)]));
@@ -5318,7 +5232,7 @@ CMiniMdRW::GenericBuildHashTable(
                 pHashTable,
                 NULL) == NULL)
             {   // We won the initializaion race
-                pHashTable.SuppressRelease();
+                pHashTable.Detach();
             }
         }
     }
@@ -5723,7 +5637,7 @@ CMiniMdRW::CreateMemberRefHash()
         if (ridEnd + 1 > INDEX_ROW_COUNT_THRESHOLD)
         {
             // Create a new hash.
-            NewHolder<CMemberRefHash> pMemberRefHash = new (nothrow) CMemberRefHash();
+            NewHolder<CMemberRefHash> pMemberRefHash(new (nothrow) CMemberRefHash());
             IfNullGo(pMemberRefHash);
             IfFailGo(pMemberRefHash->NewInit(
                 g_HashSize[GetMetaDataSizeIndex(&m_OptionValue)]));
@@ -5747,7 +5661,7 @@ CMiniMdRW::CreateMemberRefHash()
 
             if (InterlockedCompareExchangeT<CMemberRefHash *>(&m_pMemberRefHash, pMemberRefHash, NULL) == NULL)
             {   // We won the initialization race
-                pMemberRefHash.SuppressRelease();
+                pMemberRefHash.Detach();
             }
         }
     }
@@ -5967,7 +5881,7 @@ CMiniMdRW::CreateMemberDefHash()
         if ((ridMethod + ridField + 1) > INDEX_ROW_COUNT_THRESHOLD)
         {
             // Create a new hash.
-            NewHolder<CMemberDefHash> pMemberDefHash = new (nothrow) CMemberDefHash();
+            NewHolder<CMemberDefHash> pMemberDefHash(new (nothrow) CMemberDefHash());
             IfNullGo(pMemberDefHash);
             IfFailGo(pMemberDefHash->NewInit(
                 g_HashSize[GetMetaDataSizeIndex(&m_OptionValue)]));
@@ -6018,7 +5932,7 @@ CMiniMdRW::CreateMemberDefHash()
 
             if (InterlockedCompareExchangeT<CMemberDefHash *>(&m_pMemberDefHash, pMemberDefHash, NULL) == NULL)
             {   // We won the initialization race
-                pMemberDefHash.SuppressRelease();
+                pMemberDefHash.Detach();
             }
         }
     }
@@ -6379,7 +6293,7 @@ CMiniMdRW::FindParentOfMethodHelper(
             MethodPtrRec * pMethodPtrRec;
 
             // build the MethodMap table
-            NewHolder<TOKENMAP> pMethodMap = new (nothrow) TOKENMAP;
+            NewHolder<TOKENMAP> pMethodMap(new (nothrow) TOKENMAP);
             IfNullGo(pMethodMap);
             ULONG nAllocateSize;
             if (!ClrSafeInt<ULONG>::addition(m_Schema.m_cRecs[TBL_Method], 1, nAllocateSize))
@@ -6406,7 +6320,7 @@ CMiniMdRW::FindParentOfMethodHelper(
                 pMethodMap,
                 NULL) == NULL)
             {   // We won the initializaion race
-                pMethodMap.SuppressRelease();
+                pMethodMap.Detach();
             }
         }
         *ptd = *(m_pMethodMap->Get(RidFromToken(md)));
@@ -6442,7 +6356,7 @@ CMiniMdRW::FindParentOfFieldHelper(
             FieldPtrRec *pFieldPtrRec;
 
             // build the FieldMap table
-            NewHolder<TOKENMAP> pFieldMap = new (nothrow) TOKENMAP;
+            NewHolder<TOKENMAP> pFieldMap(new (nothrow) TOKENMAP);
             IfNullGo(pFieldMap);
             ULONG nAllocateSize;
             if (!ClrSafeInt<ULONG>::addition(m_Schema.m_cRecs[TBL_Field], 1, nAllocateSize))
@@ -6469,7 +6383,7 @@ CMiniMdRW::FindParentOfFieldHelper(
                 pFieldMap,
                 NULL) == NULL)
             {   // We won the initializaion race
-                pFieldMap.SuppressRelease();
+                pFieldMap.Detach();
             }
         }
         *ptd = *(m_pFieldMap->Get(RidFromToken(fd)));
@@ -6505,7 +6419,7 @@ CMiniMdRW::FindParentOfPropertyHelper(
             PropertyPtrRec  *pPropertyPtrRec;
 
             // build the PropertyMap table
-            NewHolder<TOKENMAP> pPropertyMap = new (nothrow) TOKENMAP;
+            NewHolder<TOKENMAP> pPropertyMap(new (nothrow) TOKENMAP);
             IfNullGo(pPropertyMap);
             ULONG nAllocateSize;
             if (!ClrSafeInt<ULONG>::addition(m_Schema.m_cRecs[TBL_Property], 1, nAllocateSize))
@@ -6533,7 +6447,7 @@ CMiniMdRW::FindParentOfPropertyHelper(
                 pPropertyMap,
                 NULL) == NULL)
             {   // We won the initializaion race
-                pPropertyMap.SuppressRelease();
+                pPropertyMap.Detach();
             }
         }
         *ptd = *(m_pPropertyMap->Get(RidFromToken(pr)));
@@ -6574,7 +6488,7 @@ CMiniMdRW::FindParentOfEventHelper(
             EventPtrRec  *pEventPtrRec;
 
             // build the EventMap table
-            NewHolder<TOKENMAP> pEventMap = new (nothrow) TOKENMAP;
+            NewHolder<TOKENMAP> pEventMap(new (nothrow) TOKENMAP);
             IfNullGo(pEventMap);
             ULONG nAllocateSize;
             if (!ClrSafeInt<ULONG>::addition(m_Schema.m_cRecs[TBL_Event], 1, nAllocateSize))
@@ -6602,7 +6516,7 @@ CMiniMdRW::FindParentOfEventHelper(
                 pEventMap,
                 NULL) == NULL)
             {   // We won the initializaion race
-                pEventMap.SuppressRelease();
+                pEventMap.Detach();
             }
         }
         *ptd = *(m_pEventMap->Get(RidFromToken(ev)));
@@ -6643,7 +6557,7 @@ CMiniMdRW::FindParentOfParamHelper(
             ParamPtrRec *pParamPtrRec;
 
             // build the ParamMap table
-            NewHolder<TOKENMAP> pParamMap = new (nothrow) TOKENMAP;
+            NewHolder<TOKENMAP> pParamMap(new (nothrow) TOKENMAP);
             IfNullGo(pParamMap);
             uint32_t nAllocateSize;
             if (!ClrSafeInt<uint32_t>::addition(m_Schema.m_cRecs[TBL_Param], 1, nAllocateSize))
@@ -6670,7 +6584,7 @@ CMiniMdRW::FindParentOfParamHelper(
                 pParamMap,
                 NULL) == NULL)
             {   // We won the initializaion race
-                pParamMap.SuppressRelease();
+                pParamMap.Detach();
             }
         }
         *pmd = *(m_pParamMap->Get(RidFromToken(pd)));

@@ -35,8 +35,6 @@
 
 #ifdef HOST_WINDOWS
 LONG WINAPI RhpVectoredExceptionHandler(PEXCEPTION_POINTERS pExPtrs);
-#else
-int32_t RhpHardwareExceptionHandler(uintptr_t faultCode, uintptr_t faultAddress, PAL_LIMITED_CONTEXT* palContext, uintptr_t* arg0Reg, uintptr_t* arg1Reg);
 #endif
 
 static bool DetectCPUFeatures();
@@ -53,8 +51,6 @@ EXTERN_C int g_requiredCpuFeatures;
 #endif
 
 #ifdef TARGET_UNIX
-static bool InitGSCookie();
-
 //-----------------------------------------------------------------------------
 // GSCookies (guard-stack cookies) for detecting buffer overruns
 //-----------------------------------------------------------------------------
@@ -109,13 +105,9 @@ static bool InitDLL(HANDLE hPalInstance)
         return false;
 
     // Note: The global exception handler uses RuntimeInstance
-#if !defined(FEATURE_PORTABLE_HELPERS)
-#ifdef HOST_WINDOWS
+#if !defined(FEATURE_PORTABLE_HELPERS) && defined(HOST_WINDOWS)
     AddVectoredExceptionHandler(1, RhpVectoredExceptionHandler);
-#else
-    PalSetHardwareExceptionHandler(RhpHardwareExceptionHandler);
 #endif
-#endif // !FEATURE_PORTABLE_HELPERS
 
 #ifdef STRESS_LOG
     uint32_t dwTotalStressLogSize = (uint32_t)g_pRhConfig->GetTotalStressLogSize();
@@ -143,11 +135,6 @@ static bool InitDLL(HANDLE hPalInstance)
 
 #ifndef FEATURE_PORTABLE_HELPERS
     if (!DetectCPUFeatures())
-        return false;
-#endif
-
-#ifdef TARGET_UNIX
-    if (!InitGSCookie())
         return false;
 #endif
 
@@ -299,7 +286,7 @@ void RuntimeThreadShutdown(void* thread)
 #endif
 }
 
-extern "C" bool RhInitialize(bool isDll)
+extern "C" bool RhInitialize(bool isLibrary)
 {
     if (!PalInit())
         return false;
@@ -317,11 +304,17 @@ extern "C" bool RhInitialize(bool isDll)
 #endif
 
 #if defined(HOST_WINDOWS) && defined(FEATURE_PERFTRACING)
-    g_safeToShutdownTracing = !isDll;
+    g_safeToShutdownTracing = !isLibrary;
 #endif
 
-    if (!InitDLL(PalGetModuleHandleFromPointer((void*)&RhInitialize, isDll)))
+    if (!InitDLL(PalGetModuleHandleFromPointer((void*)&RhInitialize, isLibrary)))
         return false;
+
+#ifdef TARGET_UNIX
+    // Libraries initialize the cookie before publishing the runtime initialization callback.
+    if (!isLibrary && !InitGSCookie())
+        return false;
+#endif
 
     return true;
 }

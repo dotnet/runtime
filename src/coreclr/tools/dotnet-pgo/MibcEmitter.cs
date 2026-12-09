@@ -36,14 +36,18 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
         class MIbcGroup : IPgoEncodedValueEmitter<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>
         {
+            // Zero represents an empty sample, not a sample whose target is unknown.
+            private const int FilteredHandle = 1;
             private static int s_emitCount = 0;
+            private readonly HashSet<string> _includedAssemblies;
 
-            public MIbcGroup(string name, TypeSystemMetadataEmitter emitter)
+            public MIbcGroup(string name, TypeSystemMetadataEmitter emitter, HashSet<string> includedAssemblies)
             {
                 _buffer = new BlobBuilder();
                 _il = new InstructionEncoder(_buffer);
                 _name = name;
                 _emitter = emitter;
+                _includedAssemblies = includedAssemblies;
             }
 
             private BlobBuilder _buffer;
@@ -89,14 +93,29 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     }
                     if ((processedMethodData.CallWeights != null) && processedMethodData.CallWeights.Count > 0)
                     {
-                        _il.LoadString(_emitter.GetUserStringHandle("WeightedCallData"));
-                        _il.LoadConstantI4(processedMethodData.CallWeights.Count);
-                        foreach (var entry in processedMethodData.CallWeights)
+                        IReadOnlyCollection<KeyValuePair<MethodDesc, int>> callWeights = processedMethodData.CallWeights;
+                        if (_includedAssemblies is not null)
                         {
-                            EntityHandle calledMethod = _emitter.GetMethodRef(entry.Key);
-                            _il.OpCode(ILOpCode.Ldtoken);
-                            _il.Token(calledMethod);
-                            _il.LoadConstantI4(entry.Value);
+                            var includedCallWeights = new List<KeyValuePair<MethodDesc, int>>();
+                            foreach (var entry in callWeights)
+                            {
+                                if (IsMethodAllowed(entry.Key, _includedAssemblies))
+                                    includedCallWeights.Add(entry);
+                            }
+                            callWeights = includedCallWeights;
+                        }
+
+                        if (callWeights.Count != 0)
+                        {
+                            _il.LoadString(_emitter.GetUserStringHandle("WeightedCallData"));
+                            _il.LoadConstantI4(callWeights.Count);
+                            foreach (var entry in callWeights)
+                            {
+                                EntityHandle calledMethod = _emitter.GetMethodRef(entry.Key);
+                                _il.OpCode(ILOpCode.Ldtoken);
+                                _il.Token(calledMethod);
+                                _il.LoadConstantI4(entry.Value);
+                            }
                         }
                     }
                     if (processedMethodData.SchemaData != null)
@@ -143,29 +162,35 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
             void IPgoEncodedValueEmitter<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>.EmitType(TypeSystemEntityOrUnknown type, TypeSystemEntityOrUnknown previousValue)
             {
-                if (type.AsType != null)
+                if (type.AsType is not TypeDesc target)
                 {
-                    _il.OpCode(ILOpCode.Ldtoken);
-                    _il.Token(_emitter.GetTypeRef(type.AsType));
+                    _il.LoadConstantI4(type.AsUnknown & 0x00FFFFFF);
+                }
+                else if (_includedAssemblies is not null && !IsTypeAllowed(target, _includedAssemblies))
+                {
+                    _il.LoadConstantI4(FilteredHandle);
                 }
                 else
                 {
-
-                    _il.LoadConstantI4(type.AsUnknown & 0x00FFFFFF);
+                    _il.OpCode(ILOpCode.Ldtoken);
+                    _il.Token(_emitter.GetTypeRef(target));
                 }
             }
 
             void IPgoEncodedValueEmitter<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>.EmitMethod(TypeSystemEntityOrUnknown method, TypeSystemEntityOrUnknown previousValue)
             {
-                if (method.AsMethod != null)
+                if (method.AsMethod is not MethodDesc target)
                 {
-                    _il.OpCode(ILOpCode.Ldtoken);
-                    _il.Token(_emitter.GetMethodRef(method.AsMethod));
+                    _il.LoadConstantI4(method.AsUnknown & 0x00FFFFFF);
+                }
+                else if (_includedAssemblies is not null && !IsMethodAllowed(target, _includedAssemblies))
+                {
+                    _il.LoadConstantI4(FilteredHandle);
                 }
                 else
                 {
-
-                    _il.LoadConstantI4(method.AsUnknown & 0x00FFFFFF);
+                    _il.OpCode(ILOpCode.Ldtoken);
+                    _il.Token(_emitter.GetMethodRef(target));
                 }
             }
 
@@ -174,6 +199,76 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         private static string GetTypeDefiningAssembly(TypeDesc type)
         {
             return ((MetadataType)type).Module.Assembly.GetName().Name;
+        }
+
+        private static bool IsMethodAllowed(MethodDesc method, HashSet<string> includedAssemblies)
+        {
+            if (!IsTypeAllowed(method.OwningType, includedAssemblies))
+                return false;
+
+            if (method.HasInstantiation && method != method.GetMethodDefinition())
+            {
+                foreach (TypeDesc argument in method.Instantiation)
+                {
+                    if (!IsTypeAllowed(argument, includedAssemblies, inSignature: true))
+                        return false;
+                }
+            }
+
+            return IsSignatureAllowed(method.GetTypicalMethodDefinition().Signature, includedAssemblies);
+        }
+
+        private static bool IsSignatureAllowed(MethodSignature signature, HashSet<string> includedAssemblies)
+        {
+            if (!IsTypeAllowed(signature.ReturnType, includedAssemblies, inSignature: true))
+                return false;
+
+            foreach (TypeDesc parameter in signature)
+            {
+                if (!IsTypeAllowed(parameter, includedAssemblies, inSignature: true))
+                    return false;
+            }
+
+            if (signature.GetEmbeddedSignatureData() is EmbeddedSignatureData[] embeddedData)
+            {
+                foreach (EmbeddedSignatureData entry in embeddedData)
+                {
+                    if (entry.type is not null && !IsTypeAllowed(entry.type, includedAssemblies))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsTypeAllowed(TypeDesc type, HashSet<string> includedAssemblies, bool inSignature = false)
+        {
+            if (type is SignatureVariable || type.Context.IsCanonicalDefinitionType(type, CanonicalFormKind.Any))
+                return true;
+
+            // These are encoded directly in signatures without a metadata reference.
+            if (inSignature && (type.IsPrimitive || type.IsObject || type.IsString || type.IsWellKnownType(WellKnownType.TypedReference)))
+                return true;
+
+            if (type.IsParameterizedType)
+                return IsTypeAllowed(type.GetParameterType(), includedAssemblies, inSignature: true);
+
+            if (type is FunctionPointerType functionPointer)
+                return IsSignatureAllowed(functionPointer.Signature, includedAssemblies);
+
+            if (type is not MetadataType || !includedAssemblies.Contains(GetTypeDefiningAssembly(type)))
+                return false;
+
+            if (type is InstantiatedType)
+            {
+                foreach (TypeDesc argument in type.Instantiation)
+                {
+                    if (!IsTypeAllowed(argument, includedAssemblies, inSignature: true))
+                        return false;
+                }
+            }
+
+            return true;
         }
 
         private static void AddAssembliesAssociatedWithType(TypeDesc type, HashSet<string> assemblies, out string definingAssembly)
@@ -244,7 +339,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             emitter.AddGlobalMethod(nameof(MibcConfig), il, 8);
         }
 
-        public static int GenerateMibcFile(MibcConfig config, TypeSystemContext tsc, FileInfo outputFileName, IEnumerable<MethodProfileData> methodsToAttemptToPlaceIntoProfileData, bool validate, bool uncompressed)
+        public static int GenerateMibcFile(MibcConfig config, TypeSystemContext tsc, FileInfo outputFileName, IEnumerable<MethodProfileData> methodsToAttemptToPlaceIntoProfileData, bool validate, bool uncompressed, HashSet<string> includedAssemblies = null)
         {
             TypeSystemMetadataEmitter emitter = new TypeSystemMetadataEmitter(new AssemblyNameInfo(outputFileName.Name), tsc);
             emitter.InjectSystemPrivateCanon();
@@ -256,10 +351,15 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             SortedDictionary<string, MIbcGroup> groups = new SortedDictionary<string, MIbcGroup>();
             StringBuilder mibcGroupNameBuilder = new StringBuilder();
             HashSet<string> assembliesAssociatedWithMethod = new HashSet<string>();
+            var filteredMethods = validate && includedAssemblies is not null ? new List<MethodProfileData>() : null;
 
             foreach (var entry in methodsToAttemptToPlaceIntoProfileData)
             {
                 MethodDesc method = entry.Method;
+                if (includedAssemblies is not null && !IsMethodAllowed(method, includedAssemblies))
+                    continue;
+
+                filteredMethods?.Add(entry);
                 assembliesAssociatedWithMethod.Clear();
                 AddAssembliesAssociatedWithMethod(method, assembliesAssociatedWithMethod, out string definingAssembly);
 
@@ -286,7 +386,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 string mibcGroupName = mibcGroupNameBuilder.ToString();
                 if (!groups.TryGetValue(mibcGroupName, out MIbcGroup mibcGroup))
                 {
-                    mibcGroup = new MIbcGroup(mibcGroupName, emitter);
+                    mibcGroup = new MIbcGroup(mibcGroupName, emitter, includedAssemblies);
                     groups.Add(mibcGroupName, mibcGroup);
                 }
                 mibcGroup.AddProcessedMethodData(entry);
@@ -336,7 +436,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             Program.PrintMessage($"Generated {outputFileName.FullName}");
 
             if (validate)
-                return ValidateMIbcData(tsc, outputFileName, peFile.ToArray(), methodsToAttemptToPlaceIntoProfileData);
+                return ValidateMIbcData(tsc, outputFileName, peFile.ToArray(), filteredMethods ?? methodsToAttemptToPlaceIntoProfileData);
             else
                 return 0;
         }
