@@ -60,16 +60,16 @@ build_native()
     cmakeArgs="$6"
     message="$7"
 
-    # When sccache is enabled, use it as the compiler launcher.
-    # On macOS, CMake wraps PCH includes with -Xarch_<arch> which sccache
-    # cannot parse.  Use a thin wrapper that strips -Xarch_<arch> flags
-    # (safe in single-architecture builds) before forwarding to sccache.
+    # On macOS, the wrapper rewrites CMake's -Xarch_<arch> PCH flags.
     if [[ "${USE_SCCACHE:-}" == "true" ]]; then
-        local __sccacheLauncher="sccache"
+        local __sccacheLauncher="${SCCACHE_EXECUTABLE:-sccache}"
         if [[ "$targetOS" == osx || "$targetOS" == maccatalyst ]]; then
             __sccacheLauncher="$__RepoRootDir/eng/native/sccache-xarch-wrapper.sh"
         fi
-        cmakeArgs="-DCMAKE_C_COMPILER_LAUNCHER=$__sccacheLauncher -DCMAKE_CXX_COMPILER_LAUNCHER=$__sccacheLauncher $cmakeArgs"
+        printf -v __sccacheLauncher '%q' "$__sccacheLauncher"
+        cmakeArgs="-DCLR_CMAKE_USE_SCCACHE:BOOL=ON -DCMAKE_C_COMPILER_LAUNCHER=$__sccacheLauncher -DCMAKE_CXX_COMPILER_LAUNCHER=$__sccacheLauncher $cmakeArgs"
+    elif [[ -f "$intermediatesDir/CMakeCache.txt" ]] && grep -qx 'CLR_CMAKE_USE_SCCACHE:BOOL=ON' "$intermediatesDir/CMakeCache.txt"; then
+        cmakeArgs="-DCLR_CMAKE_USE_SCCACHE:BOOL=OFF -DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER= $cmakeArgs"
     fi
 
     # All set to commence the build
