@@ -6,7 +6,7 @@
 // On Android the reporter emits each console line via __android_log_write under
 // CRASHREPORT_LOG_TAG ("DOTNET_CRASH"), routed to logcat rather than a file
 // descriptor -- so it cannot be captured by redirecting stdout/stderr. This
-// translation unit is linked into the same shared library (libmonodroid.so) as
+// translation unit is linked into the same shared library (libdotnetandroid.so) as
 // the PAL-linked reporter, with --wrap=__android_log_write redirecting its calls
 // to this wrapper. Lines tagged DOTNET_CRASH are accumulated for later
 // validation; every call is also forwarded to the real liblog implementation so
