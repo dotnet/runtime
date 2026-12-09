@@ -1326,7 +1326,7 @@ internal static class R2RAssert
     /// Reads the raw IL byte stream of a method definition from a component MSIL file
     /// (a PE image, or a Webcil image for Wasm targets).
     /// </summary>
-    private static unsafe bool TryGetMethodIL(string msilFilePath, string declaringType, string methodName, out byte[] il, out string diagnostic)
+    private static bool TryGetMethodIL(string msilFilePath, string declaringType, string methodName, out byte[] il, out string diagnostic)
     {
         il = Array.Empty<byte>();
 
@@ -1344,9 +1344,12 @@ internal static class R2RAssert
             return TryGetMethodIL(webcilMetadata, msilFilePath, declaringType, methodName, rva =>
             {
                 int offset = webcilReader.GetOffset(rva);
-                fixed (byte* body = &image[offset])
+                unsafe
                 {
-                    return MethodBodyBlock.Create(new BlobReader(body, image.Length - offset)).GetILBytes();
+                    fixed (byte* body = &image[offset])
+                    {
+                        return MethodBodyBlock.Create(new BlobReader(body, image.Length - offset)).GetILBytes();
+                    }
                 }
             }, out il, out diagnostic);
         }
