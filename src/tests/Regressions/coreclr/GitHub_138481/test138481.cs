@@ -103,4 +103,14 @@ public class Runtime_138481
             Assert.Equal(3 + 21, Caller());
         }
     }
+
+    [Fact]
+    public static void InterfaceMethodDelegate()
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            Func<int, int, int, int, int, int, int> sum = Get().Sum;
+            Assert.Equal(21, sum(1, 2, 3, 4, 5, 6));
+        }
+    }
 }
