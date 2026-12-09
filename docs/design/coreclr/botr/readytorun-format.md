@@ -199,6 +199,8 @@ The following section types are defined and described later in this document:
 | ProxyTypeMaps             |   125 | Assembly (added in V18.3, extended in V28)
 | TypeMapAssemblyTargets    |   126 | Assembly (added in V18.3)
 | AuxiliaryModuleMetadata   |   128 | Image (added in V34.1, browser-wasm only)
+| AuxiliaryInstanceMethodEntryPoints | 130 | Image (added in V34.1, browser-wasm only)
+| AuxiliaryMethodDefEntryPoints | 131 | Assembly (added in V34.1, browser-wasm only)
 
 ## ReadyToRunSectionType.CompilerIdentifier
 
@@ -945,7 +947,16 @@ Each of the `AuxiliaryModuleCount` entries that follow has four 32-bit fields:
 | `MethodCount` | Number of function-table slots (including funclets and group padding) assigned to the auxiliary module. |
 | `ActivationStatus` | Nonzero once the auxiliary module has been activated and its code can execute. |
 
-The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a contiguous range after them. If Crossgen2 places every method in the primary module, it emits only the header, with `AuxiliaryModuleCount` set to zero. `EntryPointsFilenameRVA` and `EntryPointsModuleActivationStatus` remain zero because entry-point tables are still emitted entirely in the primary module.
+The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a
+contiguous range after them. If Crossgen2 places every method in the primary module, it emits only
+the header, with `AuxiliaryModuleCount` set to zero. The `MethodDefEntryPoints` and
+`InstanceMethodEntryPoints` tables map MethodDef row or method signature to RuntimeFunctions indices
+only for primary methods.
+
+When one or more methods are placed into an auxiliary module, the mappings from MethodDef row or
+signature to RuntimeFunctions index are the `AuxiliaryMethodDefEntryPoints` and
+`AuxiliaryInstanceMethodEntryPoints` sections, which have the same formats as the primary tables.
+The RuntimeFunctions indices point to the same single table.
 
 The host-facing exports `getWebcilSize` and `patchWebcilHeader` do not occupy shared function-table slots. When auxiliary module metadata is enabled, they are the first defined WebAssembly functions. In a split image, primary thunks precede compiled methods; auxiliary functions form a contiguous suffix of the function definitions and of the shared table slots. The `RuntimeFunctions` sentinel separately identifies the first compiled method's slot. A ReadyToRun image with no table entries, such as a composite forwarding image, advertises one reserved but uninitialized slot so the browser loader can distinguish it from an IL-only image.
 

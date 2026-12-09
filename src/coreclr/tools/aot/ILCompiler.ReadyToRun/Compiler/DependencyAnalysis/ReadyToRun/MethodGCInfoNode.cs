@@ -24,6 +24,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 892356612;
 
+        internal MethodWithGCInfo Method => _methodNode;
+
         public int GetWasmDataSize()
         {
             Debug.Assert(_methodNode.ColdCodeNode is null);

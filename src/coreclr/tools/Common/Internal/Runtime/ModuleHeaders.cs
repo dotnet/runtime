@@ -90,6 +90,8 @@ namespace Internal.Runtime
         WasmAsyncResumeInfo         = 127, // Added in V29
         AuxiliaryModuleMetadata     = 128, // Added in V34.1
         WasmGCInfo                  = 129,
+        AuxiliaryInstanceMethodEntryPoints = 130, // Added in V34.1
+        AuxiliaryMethodDefEntryPoints = 131, // Added in V34.1
 
         //
         // NativeAOT ReadyToRun sections
