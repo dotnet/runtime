@@ -57,19 +57,7 @@ namespace ILCompiler
 
                 foreach (EcmaGenericParameter formal in formalsNeedingLazyGenerics)
                 {
-                    // The graph can contain generic parameters from other modules (e.g. a method type parameter
-                    // of a base method that an override in this module is bound to), so resolve each parameter
-                    // in its own module.
-                    EcmaModule formalModule = formal.Module;
-                    var formalDefinition = formalModule.MetadataReader.GetGenericParameter(formal.Handle);
-                    if (formal.Kind == GenericParameterKind.Type)
-                    {
-                        entitiesNeedingLazyGenerics.Add(formalModule.GetType(formalDefinition.Parent));
-                    }
-                    else
-                    {
-                        entitiesNeedingLazyGenerics.Add(formalModule.GetMethod(formalDefinition.Parent));
-                    }
+                    entitiesNeedingLazyGenerics.Add(formal.AssociatedTypeOrMethod);
                 }
 
                 return new ModuleCycleInfo(key, entitiesNeedingLazyGenerics);
