@@ -339,7 +339,7 @@ extern "C" {
     int32_t RuntimeHelper_AppContext_TryGetHostPropertyValue (void *, void *, void *) __asm__("AppContext_TryGetHostPropertyValue");
     void RuntimeHelper_AppDomain_CreateDynamicAssembly (void *, void *, int32_t, int32_t, void *, void *) __asm__("AppDomain_CreateDynamicAssembly");
     void RuntimeHelper_AppendExceptionStackFrame (void *, void *, void *, int32_t, void *, void *) __asm__("AppendExceptionStackFrame");
-    void RuntimeHelper_Array_CreateInstance (void *, int32_t, void *, void *, int32_t, void *, void *) __asm__("Array_CreateInstance");
+    void RuntimeHelper_Array_CreateInstance (void *, int32_t, void *, void *, void *, void *) __asm__("Array_CreateInstance");
     void RuntimeHelper_Array_Ctor (void *, uint32_t, void *, void *, void *) __asm__("Array_Ctor");
     uint32_t RuntimeHelper_Array_GetCorElementTypeOfElementType (uintptr_t, void *, uintptr_t) __asm__("Array_GetCorElementTypeOfElementType");
     void * RuntimeHelper_Array_GetElementConstructorEntrypoint (void *, void *) __asm__("Array_GetElementConstructorEntrypoint");
