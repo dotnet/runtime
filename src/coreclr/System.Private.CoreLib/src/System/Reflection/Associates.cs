@@ -111,7 +111,7 @@ namespace System.Reflection
                 RuntimeType.GetMethodBase(reflectedType, associateMethodHandle) as RuntimeMethodInfo;
 
             // suppose a property was mapped to a method not in the derivation hierarchy of the reflectedTypeHandle
-            return associateMethod ?? reflectedType.Module.ResolveMethod(tkMethod, null, null) as RuntimeMethodInfo;
+            return associateMethod ?? reflectedType.GetRuntimeModule().ResolveMethod(tkMethod, null, null) as RuntimeMethodInfo;
         }
 
         internal static void AssignAssociates(

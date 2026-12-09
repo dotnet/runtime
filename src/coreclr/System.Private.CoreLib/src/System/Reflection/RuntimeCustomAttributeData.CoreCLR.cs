@@ -16,7 +16,7 @@ namespace System.Reflection
         public int MetadataToken { get; } = metadataToken;
 
         public QCustomAttributeList(RuntimeType target)
-            : this(target.GetRuntimeModule(), target.MetadataToken) { }
+            : this(target.GetRuntimeModule(), RuntimeTypeHandle.GetToken(target)) { }
 
         public QCustomAttributeList(RuntimeFieldInfo target)
             : this(target.GetRuntimeModule(), target.MetadataToken) { }
@@ -491,7 +491,7 @@ namespace System.Reflection
                 default: Debug.Fail("Unreachable code"); break;
             }
             RuntimeModule module = type.GetRuntimeModule();
-            module.MetadataImport.GetClassLayout(type.MetadataToken, out int pack, out int size);
+            module.MetadataImport.GetClassLayout(RuntimeTypeHandle.GetToken(type), out int pack, out int size);
             GC.KeepAlive(module);
 
             StructLayoutAttribute attribute = new StructLayoutAttribute(layoutKind);

@@ -62,12 +62,7 @@ namespace System
 
         public virtual IDictionary Data => _data ??= CreateDataContainer();
 
-#if CORECLR
-        // The exception types that are not available to reflection (see DisablePrivateReflectionAttribute) are named in the diagnostics.
-        private string GetClassName() => ((RuntimeType)GetType()).GetToStringForDiagnostics();
-#else
         private string GetClassName() => GetType().ToString();
-#endif
 
         // Retrieves the lowest exception (inner most) for the given Exception.
         // This will traverse exceptions using the innerException property.

@@ -157,7 +157,7 @@ namespace System.Reflection.Runtime.TypeInfos
 
         public sealed override bool IsByRefLike => RuntimeAugments.IsByRefLike(_typeHandle);
 
-        public sealed override StructLayoutAttribute StructLayoutAttribute => throw CreateBlockedException();
+        public sealed override StructLayoutAttribute StructLayoutAttribute => null!;
 
         // The MethodTable knows what kind of type it is, and (as flags that only the types that are not available to reflection have) if it is abstract or sealed.
         // The rest of the attributes (visibility of a nested type, layout, ...) are not known.
@@ -182,7 +182,7 @@ namespace System.Reflection.Runtime.TypeInfos
 
         internal sealed override RuntimeTypeInfo InternalDeclaringType => null;
 
-        internal sealed override string InternalFullNameOfAssembly => throw CreateBlockedException();
+        internal sealed override string InternalFullNameOfAssembly => null!;
 
         internal sealed override RuntimeTypeHandle InternalTypeHandleIfAvailable => _typeHandle;
     }

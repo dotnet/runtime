@@ -34,6 +34,7 @@ namespace System
         FormatAngleBrackets = 0x00000040, // Whether generic types are C<T> or C[T]
         FormatStubInfo = 0x00000080, // Include stub info like {unbox-stub}
         FormatGenericParam = 0x00000100, // Use !name and !!name for generic type and method parameters
+        FormatHideReflectionBlocked = 0x00000200, // Use a placeholder name for the types that DisablePrivateReflectionAttribute hides from reflection
     }
 
     internal sealed partial class RuntimeType : TypeInfo, ICloneable
@@ -1488,9 +1489,7 @@ namespace System
             // This is the slow path for construction. Mark it to avoid inlining it into the caller.
             [MethodImpl(MethodImplOptions.NoInlining)]
             private string ConstructName(ref string? name, TypeNameFormatFlags formatFlags) =>
-                name = IsReflectionBlocked
-                    ? $"<PrivateType 0x{RuntimeHelpers.GetHashCode(m_runtimeType):X8}>"
-                    : new RuntimeTypeHandle(m_runtimeType).ConstructName(formatFlags);
+                name = new RuntimeTypeHandle(m_runtimeType).ConstructName(formatFlags | TypeNameFormatFlags.FormatHideReflectionBlocked);
 
             private T[] GetMemberList<T>(ref MemberInfoCache<T>? m_cache, MemberListType listType, string? name, CacheType cacheType)
                 where T : MemberInfo
@@ -1560,40 +1559,26 @@ namespace System
 
             // The names for the diagnostics APIs, which are not affected by DisablePrivateReflectionAttribute (they are not cached).
             internal string GetNameForDiagnostics()
-                => IsReflectionBlocked ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatBasic) : GetName();
-
-            internal string GetToStringForDiagnostics()
-                => IsReflectionBlocked ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatNamespace) : GetToString();
+                => RuntimeModule.AnyModuleDisablesPrivateReflection ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatBasic) : GetName();
 
             internal string? GetFullNameForDiagnostics()
-                => !IsReflectionBlocked ? GetFullName() :
+                => !RuntimeModule.AnyModuleDisablesPrivateReflection ? GetFullName() :
                     IsFullNameRoundtripCompatible(m_runtimeType)
                         ? new RuntimeTypeHandle(m_runtimeType).ConstructName(TypeNameFormatFlags.FormatNamespace | TypeNameFormatFlags.FormatFullInst)
                         : null;
 
             internal string? GetAssemblyQualifiedName() => m_assemblyQualifiedName ??
                 (IsFullNameRoundtripCompatible(m_runtimeType)
-                    ? ConstructAssemblyQualifiedName()
+                    ? ConstructName(ref m_assemblyQualifiedName, TypeNameFormatFlags.FormatNamespace | TypeNameFormatFlags.FormatFullInst | TypeNameFormatFlags.FormatAssembly)
                     : null);
-
-            private string ConstructAssemblyQualifiedName()
-            {
-                if (IsReflectionBlocked)
-                    throw new NotSupportedException(SR.Reflection_TypeBlocked);
-
-                return ConstructName(ref m_assemblyQualifiedName, TypeNameFormatFlags.FormatNamespace | TypeNameFormatFlags.FormatFullInst | TypeNameFormatFlags.FormatAssembly);
-            }
 
             internal string? GetNamespace()
             {
                 // @Optimization - Use ConstructName to populate m_namespace
                 if (m_namespace == null)
                 {
-                    if (IsReflectionBlocked)
-                        return null;
-
                     Type type = m_runtimeType.GetRootElementType();
-                    if (type.IsFunctionPointer)
+                    if (type.IsFunctionPointer || ((RuntimeType)type).IsReflectionBlocked)
                         return null;
 
                     while (type.IsNested)
@@ -2568,6 +2553,11 @@ namespace System
         private bool IsReflectionBlockedSlow
             => CacheIfExists?.IsReflectionBlocked ?? (GetRuntimeModule().IsPrivateReflectionDisabled && Cache.IsReflectionBlocked);
 
+        // True if the type, or the element type of an array, pointer or by-ref type, is not available to reflection (see DisablePrivateReflectionAttribute).
+        // The assembly and the module of such a type are not available either.
+        internal bool IsRootElementTypeReflectionBlocked
+            => RuntimeModule.AnyModuleDisablesPrivateReflection && ((RuntimeType)GetRootElementType()).IsReflectionBlocked;
+
         // Native AOT has no metadata for such a type, so reflection can't tell its generic parameters, base type or interfaces.
         internal bool IsBlockedGenericTypeDefinition => IsReflectionBlocked && IsGenericTypeDefinition;
 
@@ -2596,8 +2586,6 @@ namespace System
         // For the diagnostics APIs (stack traces), which are not affected by DisablePrivateReflectionAttribute: the names, the declaring type and
         // the custom attributes of the types that are not available to reflection are the real ones.
         internal string GetNameForDiagnostics() => Cache.GetNameForDiagnostics();
-
-        internal string GetToStringForDiagnostics() => Cache.GetToStringForDiagnostics();
 
         internal string? GetFullNameForDiagnostics() => Cache.GetFullNameForDiagnostics();
 
@@ -4030,7 +4018,14 @@ namespace System
             return ret;
         }
 
-        public sealed override bool HasSameMetadataDefinitionAs(MemberInfo other) => HasSameMetadataDefinitionAsCore<RuntimeType>(other);
+        public sealed override bool HasSameMetadataDefinitionAs(MemberInfo other)
+        {
+            ArgumentNullException.ThrowIfNull(other);
+
+            return other is RuntimeType otherType &&
+                RuntimeTypeHandle.GetToken(this) == RuntimeTypeHandle.GetToken(otherType) &&
+                GetRuntimeModule().Equals(otherType.GetRuntimeModule());
+        }
 
         public override Type MakePointerType() => new RuntimeTypeHandle(this).MakePointer();
 
@@ -4066,7 +4061,7 @@ namespace System
             return new RuntimeTypeHandle(this).MakeFunctionPointer(parameterTypes, isUnmanaged);
         }
 
-        public override StructLayoutAttribute? StructLayoutAttribute => PseudoCustomAttribute.GetStructLayoutCustomAttribute(this);
+        public override StructLayoutAttribute? StructLayoutAttribute => IsReflectionBlocked ? null : PseudoCustomAttribute.GetStructLayoutCustomAttribute(this);
 
         #endregion
 

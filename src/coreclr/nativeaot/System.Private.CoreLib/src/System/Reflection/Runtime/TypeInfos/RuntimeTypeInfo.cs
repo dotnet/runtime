@@ -71,7 +71,7 @@ namespace System.Reflection.Runtime.TypeInfos
                 if (fullName == null)   // Some Types (such as generic parameters) return null for FullName by design.
                     return null;
                 string assemblyName = InternalFullNameOfAssembly;
-                return fullName + ", " + assemblyName;
+                return assemblyName == null ? fullName : fullName + ", " + assemblyName;
             }
         }
 

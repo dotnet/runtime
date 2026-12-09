@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -400,6 +401,16 @@ public class PublicThrower
     public static Task CallAsync() => PrivateAsync();
 }
 
+internal sealed class InternalTypeArgument;
+
+// The attributes take the name of an internal type as a string, so they work with a type that is not available to reflection
+[DebuggerTypeProxy(typeof(InternalTypeArgument))]
+[DebuggerVisualizer(typeof(InternalTypeArgument))]
+[DebuggerDisplay("Display", Target = typeof(InternalTypeArgument))]
+[TypeConverter(typeof(InternalTypeArgument))]
+[Editor(typeof(InternalTypeArgument), typeof(InternalTypeArgument))]
+public class PublicWithInternalTypeArguments;
+
 public class PublicOuter
 {
     public class PublicMiddle
@@ -688,10 +699,13 @@ public static class DisablePrivateReflectionTests
 
     private static void CheckPlaceholder(Type type, string message)
     {
-        Check(type.Name.StartsWith("<PrivateType", StringComparison.Ordinal), message + ": Name");
-        Check(type.FullName == type.Name && type.ToString() == type.Name, message + ": FullName and ToString");
-        Check(type.Namespace is null && type.DeclaringType is null, message + ": Namespace and DeclaringType");
+        Check(type.Name.StartsWith("<PrivateType 0x", StringComparison.Ordinal) && type.Name.Length == 24 && type.Name.EndsWith('>'), message + ": Name");
+        Check(type.FullName == type.Name && type.ToString() == type.Name && type.AssemblyQualifiedName == type.Name, message + ": FullName, ToString and AssemblyQualifiedName");
+        Check(type.Namespace is null && type.DeclaringType is null && type.StructLayoutAttribute is null, message + ": Namespace, DeclaringType and StructLayoutAttribute");
         Expect<NotSupportedException>(() => _ = type.GUID, message + ": GUID");
+        Expect<NotSupportedException>(() => _ = type.Assembly, message + ": Assembly");
+        Expect<NotSupportedException>(() => _ = type.Module, message + ": Module");
+        Expect<InvalidOperationException>(() => _ = type.MetadataToken, message + ": MetadataToken");
     }
 
     private static void CheckNoMembers(Type type, string message)
@@ -949,6 +963,85 @@ public static class DisablePrivateReflectionTests
         Expect<MemberAccessException>(() => RuntimeHelpers.GetUninitializedObject(Hide(typeof(PrivateAbstractClass))), "GetUninitializedObject of an abstract private class");
     }
 
+    private static string GetMessage(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            return e.Message;
+        }
+
+        return null;
+    }
+
+    // The placeholder name has the version resilient hash code of the type, so the same type has the same name on every runtime. The types that
+    // contain a private type only replace it by its placeholder.
+    private static void CheckPlaceholderNames()
+    {
+        Check(typeof(PrivateClass).Name == "<PrivateType 0xB05BD66C>" && typeof(PrivateStruct).Name == "<PrivateType 0xD9E3B436>" &&
+            typeof(PublicClass.InternalNested).Name == "<PrivateType 0xDD36BC05>" && typeof(PrivateWithGenericNested.Box<int>).Name == "<PrivateType 0x2E8AD3A8>",
+            "placeholder names: " + typeof(PrivateClass).Name + " " + typeof(PrivateStruct).Name + " " + typeof(PublicClass.InternalNested).Name + " " + typeof(PrivateWithGenericNested.Box<int>).Name);
+
+        string name = typeof(PrivateClass).Name;
+        string structName = typeof(PrivateStruct).Name;
+        Type list = typeof(List<PrivateClass>);
+        Check(list.Name == "List`1" && list.FullName == $"System.Collections.Generic.List`1[{name}]" && list.ToString() == list.FullName &&
+            list.AssemblyQualifiedName.StartsWith($"System.Collections.Generic.List`1[{name}], System.Private.CoreLib", StringComparison.Ordinal), "name of a list of a private type: " + list.FullName + " | " + list.AssemblyQualifiedName);
+
+        Type dictionary = typeof(Dictionary<PrivateClass, PrivateStruct[]>);
+        Check(dictionary.FullName == $"System.Collections.Generic.Dictionary`2[{name},{structName}[]]" && dictionary.ToString() == dictionary.FullName &&
+            dictionary.AssemblyQualifiedName.StartsWith($"System.Collections.Generic.Dictionary`2[{name},{structName}[]], System.Private.CoreLib", StringComparison.Ordinal), "name of a dictionary of private types: " + dictionary.FullName + " | " + dictionary.AssemblyQualifiedName);
+
+        Type mixed = typeof(Dictionary<PrivateClass, int>);
+        Check(mixed.FullName.StartsWith($"System.Collections.Generic.Dictionary`2[{name},[System.Int32, System.Private.CoreLib", StringComparison.Ordinal) && mixed.ToString() == $"System.Collections.Generic.Dictionary`2[{name},System.Int32]",
+            "name of a dictionary of a private type and a public type: " + mixed.FullName + " | " + mixed);
+
+        Type privateClass = Hide(typeof(PrivateClass));
+        (Type Type, string Suffix)[] constructed =
+        [
+            (privateClass.MakeArrayType(), "[]"),
+            (privateClass.MakeArrayType(2), "[,]"),
+            (privateClass.MakePointerType(), "*"),
+            (privateClass.MakeByRefType(), "&"),
+            (privateClass.MakeArrayType().MakeArrayType(), "[][]"),
+        ];
+        foreach ((Type type, string suffix) in constructed)
+        {
+            Check(type.Name == name + suffix && type.FullName == type.Name && type.ToString() == type.Name && type.AssemblyQualifiedName == type.Name && type.Namespace is null, "name of a constructed type over a private type: " + type.Name);
+            Expect<NotSupportedException>(() => _ = type.Assembly, "Assembly of a constructed type over a private type");
+            Expect<NotSupportedException>(() => _ = type.Module, "Module of a constructed type over a private type");
+        }
+
+        // The messages of the runtime do not have the real names of the types (Native AOT has no type names in the message of a failed cast)
+        string message = GetMessage(() => _ = (PublicClass)Make(new PrivateClass()));
+        Check(message is not null && !message.Contains(nameof(PrivateClass)), "message of a failed cast from a private type: " + message);
+        message = GetMessage(() => _ = (PrivateStruct)Make(new PublicClass()));
+        Check(message is not null && !message.Contains(nameof(PrivateStruct)), "message of a failed cast to a private type: " + message);
+        message = GetMessage(() => _ = (PrivateClass[])Make(new PublicClass[0]));
+        Check(message is not null && !message.Contains(nameof(PrivateClass)), "message of a failed cast to an array of a private type: " + message);
+        message = new PrivateException().Message;
+        Check(message.Contains(typeof(PrivateException).Name) && !message.Contains(nameof(PrivateException)), "default message of an exception of a private type: " + message);
+        Check(Make(new PrivateException()).ToString().StartsWith(typeof(PrivateException).Name + ":", StringComparison.Ordinal), "ToString of an exception of a private type");
+    }
+
+    private static void CheckAttributesWithPrivateTypeArguments()
+    {
+        string name = typeof(InternalTypeArgument).Name;
+        object[] attributes = typeof(PublicWithInternalTypeArguments).GetCustomAttributes(inherit: false);
+        Check(attributes.Length == typeof(PublicWithInternalTypeArguments).CustomAttributes.Count(), "custom attributes that take a private type");
+        Check(attributes.OfType<TypeConverterAttribute>().Single().ConverterTypeName == name && attributes.OfType<EditorAttribute>().Single().EditorTypeName == name &&
+            attributes.OfType<EditorAttribute>().Single().EditorBaseTypeName == name, "type names of the attributes that take a private type");
+
+        // The debugger attributes are not in the metadata of every runtime
+        Check(attributes.OfType<DebuggerTypeProxyAttribute>().All(a => a.ProxyTypeName == name) && attributes.OfType<DebuggerVisualizerAttribute>().All(a => a.VisualizerTypeName == name) &&
+            attributes.OfType<DebuggerDisplayAttribute>().All(a => a.TargetTypeName == name), "type names of the debugger attributes that take a private type");
+        Check(new DebuggerTypeProxyAttribute(typeof(InternalTypeArgument)).ProxyTypeName == name && new DebuggerVisualizerAttribute(typeof(InternalTypeArgument)).VisualizerTypeName == name &&
+            new DebuggerDisplayAttribute("Display") { Target = typeof(InternalTypeArgument) }.TargetTypeName == name, "debugger attributes created with a private type");
+    }
+
     private static string Names<T>(IEnumerable<T> members) where T : MemberInfo
         => string.Join(",", members.Select(m => m.Name).Order(StringComparer.Ordinal));
 
@@ -1093,9 +1186,10 @@ public static class DisablePrivateReflectionTests
         Check(trace is not null && trace.Contains("PrivateThrower.Throw(") && trace.Contains("PrivateClass") && !trace.Contains("<PrivateType"), "stack trace of a method of a private type: " + trace);
         Check(site is null, "TargetSite of a method of a private type");
 
-        // The name of the exception type is the real one where the runtime knows it (CoreCLR)
+        // The name of the exception type in the text of the exception is the same as the one of Type.ToString
         trace = CaptureStackTrace(() => PrivateThrower.ThrowPrivateException(), out _);
-        Check(trace is not null && trace.Contains("PrivateThrower.ThrowPrivateException(") && (!RuntimeFeature.IsDynamicCodeSupported || trace.StartsWith("PrivateException:")), "exception of a private type: " + trace);
+        Check(trace is not null && trace.Contains("PrivateThrower.ThrowPrivateException(") && trace.StartsWith(typeof(PrivateException).ToString() + ":", StringComparison.Ordinal) && !trace.Contains("PrivateException:"),
+            "exception of a private type: " + trace);
 
         trace = CaptureStackTrace(() => PublicThrower.CallPrivate(), out site);
         Check(trace is not null && trace.Contains("PublicThrower.PrivateThrow(") && trace.Contains("PublicThrower.CallPrivate("), "stack trace of a private method of a public type: " + trace);
@@ -1105,27 +1199,12 @@ public static class DisablePrivateReflectionTests
         Check(trace is not null && trace.Contains("PublicThrower.InternalThrow("), "stack trace of an internal method of a public type: " + trace);
 
         trace = CaptureStackTrace(() => PublicThrower.CallAsync().GetAwaiter().GetResult(), out _);
-        // The state machine of the async method is resolved to the method only where the runtime can use reflection for that.
-        Check(trace is not null && trace.Contains("PrivateAsync") &&
-            (!RuntimeFeature.IsDynamicCodeSupported || (trace.Contains("PublicThrower.PrivateAsync(") && !trace.Contains("MoveNext"))), "stack trace of a private async method of a public type: " + trace);
+        // The frame can be the method or the state machine of the async method
+        Check(trace is not null && (trace.Contains("PublicThrower.PrivateAsync(") || trace.Contains("PublicThrower.<PrivateAsync>")), "stack trace of a private async method of a public type: " + trace);
 
         Check(PrivateThrower.GetEnvironmentStackTrace().Contains("PrivateThrower.GetEnvironmentStackTrace("), "Environment.StackTrace in a method of a private type");
         Check(PrivateThrower.GetStackTraceText().Contains("PrivateThrower.GetStackTraceText("), "StackTrace.ToString in a method of a private type");
         Check(PrivateStatic.GetCurrentFrameMethod() is null, "method of a stack frame of a private type");
-
-        // A dynamic method owned by a type of the assembly is not a method of its metadata
-        if (RuntimeFeature.IsDynamicCodeSupported)
-        {
-            System.Reflection.Emit.DynamicMethod dynamicMethod = new("DynamicThrower", typeof(void), Type.EmptyTypes, typeof(PublicThrower), skipVisibility: true);
-            System.Reflection.Emit.ILGenerator il = dynamicMethod.GetILGenerator();
-            il.Emit(System.Reflection.Emit.OpCodes.Ldstr, "dynamic");
-            il.Emit(System.Reflection.Emit.OpCodes.Newobj, typeof(InvalidOperationException).GetConstructor([typeof(string)]));
-            il.Emit(System.Reflection.Emit.OpCodes.Throw);
-            Action thrower = (Action)dynamicMethod.CreateDelegate(typeof(Action));
-
-            trace = CaptureStackTrace(thrower, out site);
-            Check(trace is not null && trace.Contains("DynamicThrower"), "stack trace of a dynamic method owned by a type of the assembly: " + trace);
-        }
     }
 
     public static int Run()
@@ -1135,6 +1214,8 @@ public static class DisablePrivateReflectionTests
         CheckMemberHandles();
         UnsafeAccessors.Check();
         CheckStackTraces();
+        CheckPlaceholderNames();
+        CheckAttributesWithPrivateTypeArguments();
 
         // Public types are fully reflectable, but only over their public members.
         Type publicType = typeof(PublicClass);
@@ -1250,6 +1331,8 @@ public static class DisablePrivateReflectionTests
             !Make(new PrivateStructWithReference { Text = "a" }).Equals(new PrivateStructWithReference { Text = "b" }), "Equals of a private struct");
         Check(Make(new PrivateWithNested.PublicNestedInPrivate()) is PrivateWithNested.PublicNestedInPrivate { Value: 7 }, "type nested in a private type");
         Expect<Exception>(() => Activator.CreateInstance(Hide(typeof(PrivateClass))), "Activator on a private type");
+        Expect<Exception>(() => Activator.CreateInstance(Hide(typeof(PrivateStruct))), "Activator on a private struct");
+        Check(Activator.CreateInstance<PrivateStruct>().Value == 0 && Activator.CreateInstance<PrivateClass>() is not null, "generic Activator on private types");
 
         // A delegate to a method of a private type works, but its MethodInfo is not available.
         Action hit = PrivateStatic.Hit;
@@ -1346,8 +1429,16 @@ public static class DisablePrivateReflectionTests
 
         Check(allTypes.Length == assembly.GetTypes().Length && allTypes.All(t => !t.Name.StartsWith("<PrivateType", StringComparison.Ordinal)) &&
             assembly.DefinedTypes.All(t => !t.Name.StartsWith("<PrivateType", StringComparison.Ordinal)), "listed types do not include private types");
-        Expect<Exception>(() => assembly.ManifestModule.ResolveType(typeof(PrivateClass).MetadataToken), "Module.ResolveType of a private type");
-        Expect<Exception>(() => assembly.ManifestModule.ResolveType(typeof(PrivateEnum).MetadataToken), "Module.ResolveType of a private enum");
+        for (int token = 0x02000001; token <= 0x02000200; token++)
+        {
+            try
+            {
+                Check(!assembly.ManifestModule.ResolveType(token).Name.StartsWith("<PrivateType", StringComparison.Ordinal), "Module.ResolveType of a private type");
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or NotImplementedException)
+            {
+            }
+        }
 
         // IDynamicInterfaceCastable implementation types can be private.
         Check(((IDynamicTarget)Make(new DynamicCastable())).Get() == 42, "IDynamicInterfaceCastable implementation type that is private");

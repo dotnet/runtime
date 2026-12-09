@@ -350,7 +350,7 @@ namespace System.Diagnostics
                         }
                         else if (LocalAppContextSwitches.ShowILOffsets && mb.ReflectedType != null)
                         {
-                            string assemblyName = mb.ReflectedType.Module.ScopeName;
+                            string assemblyName = mb.Module.ScopeName;
                             try
                             {
                                 int token = mb.MetadataToken;

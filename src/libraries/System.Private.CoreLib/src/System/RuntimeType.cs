@@ -13,7 +13,7 @@ namespace System
 {
     internal sealed partial class RuntimeType : TypeInfo, ICloneable
     {
-        public override Assembly Assembly => RuntimeTypeHandle.GetAssembly(this);
+        public override Assembly Assembly => IsRootElementTypeReflectionBlocked ? throw new NotSupportedException(SR.Reflection_TypeBlocked) : RuntimeTypeHandle.GetAssembly(this);
         public override Type? BaseType => IsBlockedGenericTypeDefinition ? null : GetBaseType();
         public override bool IsGenericParameter => RuntimeTypeHandle.IsGenericVariable(this);
         public override bool IsTypeDefinition => RuntimeTypeHandle.IsTypeDefinition(this);
@@ -21,8 +21,8 @@ namespace System
         public override bool IsSecuritySafeCritical => false;
         public override bool IsSecurityTransparent => false;
         public override MemberTypes MemberType => (IsPublic || IsNotPublic) ? MemberTypes.TypeInfo : MemberTypes.NestedType;
-        public override int MetadataToken => RuntimeTypeHandle.GetToken(this);
-        public override Module Module => GetRuntimeModule();
+        public override int MetadataToken => IsReflectionBlocked ? throw new InvalidOperationException(SR.NoMetadataTokenAvailable) : RuntimeTypeHandle.GetToken(this);
+        public override Module Module => IsRootElementTypeReflectionBlocked ? throw new NotSupportedException(SR.Reflection_TypeBlocked) : GetRuntimeModule();
         public override Type? ReflectedType => DeclaringType;
         public override RuntimeTypeHandle TypeHandle
         {
