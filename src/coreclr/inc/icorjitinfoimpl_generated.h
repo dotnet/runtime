@@ -660,7 +660,6 @@ uint32_t getFieldThreadLocalStoreID(
 CORINFO_METHOD_HANDLE GetDelegateCtor(
           CORINFO_METHOD_HANDLE methHnd,
           CORINFO_CLASS_HANDLE clsHnd,
-          CORINFO_RESOLVED_TOKEN* pCtorToken,
           CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
           CORINFO_RESOLVED_TOKEN* pConstrainedToken,
           CORINFO_METHOD_HANDLE targetMethodHnd,

@@ -362,7 +362,7 @@ namespace Internal.JitInterface
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, mdToken, void**, InfoAccessType> constructStringLiteral;
             public delegate* unmanaged<IntPtr, IntPtr*, void**, InfoAccessType> emptyStringLiteral;
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, void**, uint> getFieldThreadLocalStoreID;
-            public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CLASS_STRUCT_*, CORINFO_RESOLVED_TOKEN*, CORINFO_RESOLVED_TOKEN*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, DelegateCtorArgs*, CORINFO_LOOKUP*, CORINFO_METHOD_STRUCT_*> GetDelegateCtor;
+            public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, CORINFO_CLASS_STRUCT_*, CORINFO_RESOLVED_TOKEN*, CORINFO_RESOLVED_TOKEN*, CORINFO_METHOD_STRUCT_*, DelegateCtorArgs*, CORINFO_LOOKUP*, CORINFO_METHOD_STRUCT_*> GetDelegateCtor;
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, void> MethodCompileComplete;
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_SIG_INFO*, CORINFO_GET_TAILCALL_HELPERS_FLAGS, CORINFO_TAILCALL_HELPERS*, byte> getTailCallHelpers;
             public delegate* unmanaged<IntPtr, IntPtr*, nuint, bool*, nuint, CORINFO_CLASS_STRUCT_*> getContinuationType;
@@ -2699,12 +2699,12 @@ namespace Internal.JitInterface
         }
 
         [UnmanagedCallersOnly]
-        private static CORINFO_METHOD_STRUCT_* _GetDelegateCtor(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_RESOLVED_TOKEN* pCtorToken, CORINFO_RESOLVED_TOKEN* pTargetMethodToken, CORINFO_RESOLVED_TOKEN* pConstrainedToken, CORINFO_METHOD_STRUCT_* targetMethodHnd, DelegateCtorArgs* pCtorData, CORINFO_LOOKUP* pTargetLookup)
+        private static CORINFO_METHOD_STRUCT_* _GetDelegateCtor(IntPtr thisHandle, IntPtr* ppException, CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_RESOLVED_TOKEN* pTargetMethodToken, CORINFO_RESOLVED_TOKEN* pConstrainedToken, CORINFO_METHOD_STRUCT_* targetMethodHnd, DelegateCtorArgs* pCtorData, CORINFO_LOOKUP* pTargetLookup)
         {
             var _this = GetThis(thisHandle);
             try
             {
-                return _this.GetDelegateCtor(methHnd, clsHnd, ref *pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd, ref *pCtorData, ref *pTargetLookup);
+                return _this.GetDelegateCtor(methHnd, clsHnd, pTargetMethodToken, pConstrainedToken, targetMethodHnd, ref *pCtorData, ref *pTargetLookup);
             }
             catch (Exception ex)
             {

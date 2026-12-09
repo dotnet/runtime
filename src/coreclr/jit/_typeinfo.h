@@ -20,15 +20,6 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #define _TYPEINFO_H_
 
 //
-struct DelegateConstructorInfo
-{
-    // Precomputed while importing ldftn/ldvirtftn so allocation and construction can share one
-    // runtime lookup.
-    CORINFO_METHOD_HANDLE alternateCtor;
-    DelegateCtorArgs      ctorArgs;
-    unsigned              cellLcl;
-};
-
 // Captures information about a method pointer
 //
 // m_token is the CORINFO_RESOLVED_TOKEN from the IL, potentially with a more
@@ -44,8 +35,6 @@ public:
     CORINFO_METHOD_HANDLE  m_tokenMethod;
     mdToken                m_tokenConstraint;
     CORINFO_RESOLVED_TOKEN m_constrainedToken;
-
-    DelegateConstructorInfo* m_delegateCtor; // null when no shared construction plan is needed
 };
 
 // Declares the typeInfo class, which represents the type of an entity on the stack.

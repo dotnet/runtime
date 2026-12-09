@@ -796,14 +796,11 @@ Dictionary::PopulateEntry(
 
         TypeHandle constraintType;
         TypeHandle declaringType;
-        TypeHandle delegateType;
-        uint32_t delegateCtorFlags = 0;
 
         // For DelegateCtorSlot, the slot is computed as for MethodEntrySlot (or ConstrainedMethodEntrySlot
         // if there is a constraint), and then wrapped in a DelegateConstructionCell for the exact target.
         BOOL fDelegateCtor = (kind == DelegateCtorSlot);
         MethodDesc* pDelegateTargetMD = NULL;
-        MethodTable* pDelegateTargetOwnerMT = NULL;
 
         switch (kind)
         {
@@ -853,22 +850,9 @@ Dictionary::PopulateEntry(
         case DelegateCtorSlot:
         {
             _ASSERTE(!isReadyToRunModule);
-            delegateType = ptr.GetTypeHandleThrowing(
-                pLookupModule,
-                &typeContext,
-                ClassLoader::LoadTypes,
-                CLASS_LOADED,
-                FALSE,
-                NULL,
-                pZapSigContext);
-            IfFailThrow(ptr.SkipExactlyOne());
-            IfFailThrow(ptr.GetData(&delegateCtorFlags));
-            if ((delegateCtorFlags & DelegateCtorSlotFlags_Constrained) != 0)
-                kind = ConstrainedMethodEntrySlot;
-            else if ((delegateCtorFlags & DelegateCtorSlotFlags_Virtual) != 0)
-                kind = MethodDescSlot;
-            else
-                kind = MethodEntrySlot;
+            uint32_t hasConstraint;
+            IfFailThrow(ptr.GetData(&hasConstraint));
+            kind = (hasConstraint != 0) ? ConstrainedMethodEntrySlot : MethodEntrySlot;
 
             FALLTHROUGH;
         }
@@ -1258,7 +1242,6 @@ Dictionary::PopulateEntry(
                     pMethod->PrepareForUseAsACallTargetOfANativeImage();
 
                 pDelegateTargetMD = pMethod;
-                pDelegateTargetOwnerMT = pOwnerMT;
                 result = (CORINFO_GENERIC_HANDLE)pMethod->GetMultiCallableAddrOfCode();
             }
             else
@@ -1275,16 +1258,7 @@ Dictionary::PopulateEntry(
             else
             {
                 _ASSERTE(kind == MethodDescSlot);
-                if (fDelegateCtor)
-                {
-                    pDelegateTargetMD = pMethod;
-                    pDelegateTargetOwnerMT = pOwnerMT;
-                    result = NULL;
-                }
-                else
-                {
-                    result = (CORINFO_GENERIC_HANDLE)pMethod;
-                }
+                result = (CORINFO_GENERIC_HANDLE)pMethod;
             }
             break;
         }
@@ -1336,8 +1310,7 @@ Dictionary::PopulateEntry(
             // implementation), the delegate keeps the caller's exact instantiation alive instead.
             LoaderAllocator* pDictLoaderAllocator = (pMT != NULL) ? pMT->GetLoaderAllocator() : pMD->GetLoaderAllocator();
             result = (CORINFO_GENERIC_HANDLE)COMDelegate::GetDelegateConstructionCell(
-                delegateType.AsMethodTable(), (PCODE)result, pDelegateTargetMD, pDelegateTargetOwnerMT,
-                pDictLoaderAllocator, pDictLoaderAllocator);
+                (PCODE)result, pDelegateTargetMD, pDictLoaderAllocator, pDictLoaderAllocator);
         }
 
         uint32_t slotIndex;

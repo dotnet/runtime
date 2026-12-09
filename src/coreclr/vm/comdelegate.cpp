@@ -2512,9 +2512,8 @@ bool COMDelegate::IsMethodDescCompatible(TypeHandle   thFirstArg,
     return true;
 }
 
-DelegateConstructionCell* COMDelegate::GetDelegateConstructionCell(MethodTable* pDelegateType, PCODE methodPtr,
-    MethodDesc* pTargetMethod, MethodTable* pTargetOwner, LoaderAllocator* pFallbackLoaderAllocator,
-    LoaderAllocator* pCellLoaderAllocator)
+DelegateConstructionCell* COMDelegate::GetDelegateConstructionCell(PCODE methodPtr, MethodDesc* pTargetMethod,
+    LoaderAllocator* pFallbackLoaderAllocator, LoaderAllocator* pCellLoaderAllocator)
 {
     STANDARD_VM_CONTRACT;
 
@@ -2522,11 +2521,8 @@ DelegateConstructionCell* COMDelegate::GetDelegateConstructionCell(MethodTable* 
 
     DelegateConstructionCell* pCell = (DelegateConstructionCell*)(void*)pCellLoaderAllocator->GetHighFrequencyHeap()->AllocMem(
         S_SIZE_T(sizeof(DelegateConstructionCell)));
-    pCell->delegateType = pDelegateType;
     pCell->methodPtr = methodPtr;
     pCell->loaderAllocatorHandle = pTargetLoaderAllocator->IsCollectible() ? pTargetLoaderAllocator->GetLoaderAllocatorObjectHandle() : NULL;
-    pCell->targetMethod = pTargetMethod;
-    pCell->targetOwner = pTargetOwner;
     return pCell;
 }
 
@@ -2593,16 +2589,10 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         }
     }
 
-    BOOL needsInstanceTargetLookup = !isStatic &&
-        (pTargetMethod->GetMethodTable()->IsSharedByGenericInstantiations() ||
-         (pTargetMethod->HasMethodInstantiation() &&
-          (isCollectible || TypeHandle::IsCanonicalSubtypeInstantiation(pTargetMethod->GetMethodInstantiation()))));
-    BOOL needsLookup = fMaybeCollectibleAndStatic || needsInstanceTargetLookup || delegateType.IsCanonicalSubtype();
-
-    // If the exact type or target is not known, the delegate's _helperObject or allocation type depends on
-    // the exact instantiation. The caller can supply a DelegateConstructionCell through one runtime
-    // lookup. Otherwise, go down the slow path.
-    if (needsLookup && !canUseLookup)
+    // If this might be collectible and is static, the delegate's _helperObject depends on the exact
+    // instantiation. The caller can supply it, together with the exact target, through a runtime
+    // lookup of a DelegateConstructionCell. Otherwise, go down the slow path.
+    if (fMaybeCollectibleAndStatic && !canUseLookup)
         return NULL;
 
     if (!isStatic)
@@ -2728,29 +2718,16 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         }
     }
 
-    if (needsLookup)
+    if (fMaybeCollectibleAndStatic)
     {
-        if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED))
-        {
-            pCtorData->pArg3 = NULL;
-            pRealCtor = CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED_INDIRECT);
-        }
-        else if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED_STATIC) ||
+        // The looked up cell supplies the exact target and the loader allocator to keep alive, which
+        // may be collectible even if pTargetMethod's isn't.
+        _ASSERTE(isStatic);
+        if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED_STATIC) ||
             pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_COLLECTIBLE_CLOSED_STATIC))
         {
             pCtorData->pArg3 = NULL;
             pRealCtor = CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_CLOSED_STATIC_INDIRECT);
-        }
-        else if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_RT_CLOSED))
-        {
-            pCtorData->pArg3 = NULL;
-            pRealCtor = CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_RT_CLOSED_INDIRECT);
-        }
-        else if (pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_VIRTUAL_DISPATCH) ||
-                 pRealCtor == CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_COLLECTIBLE_VIRTUAL_DISPATCH))
-        {
-            pCtorData->pArg4 = NULL;
-            pRealCtor = CoreLibBinder::GetMethod(METHOD__DELEGATE__CTOR_VIRTUAL_DISPATCH_INDIRECT);
         }
         else
         {

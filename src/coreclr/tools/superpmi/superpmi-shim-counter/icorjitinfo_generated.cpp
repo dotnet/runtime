@@ -1275,7 +1275,6 @@ uint32_t interceptor_ICJI::getFieldThreadLocalStoreID(
 CORINFO_METHOD_HANDLE interceptor_ICJI::GetDelegateCtor(
           CORINFO_METHOD_HANDLE methHnd,
           CORINFO_CLASS_HANDLE clsHnd,
-          CORINFO_RESOLVED_TOKEN* pCtorToken,
           CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
           CORINFO_RESOLVED_TOKEN* pConstrainedToken,
           CORINFO_METHOD_HANDLE targetMethodHnd,
@@ -1283,7 +1282,7 @@ CORINFO_METHOD_HANDLE interceptor_ICJI::GetDelegateCtor(
           CORINFO_LOOKUP* pTargetLookup)
 {
     mcs->AddCall("GetDelegateCtor");
-    return original_ICorJitInfo->GetDelegateCtor(methHnd, clsHnd, pCtorToken, pTargetMethodToken, pConstrainedToken, targetMethodHnd, pCtorData, pTargetLookup);
+    return original_ICorJitInfo->GetDelegateCtor(methHnd, clsHnd, pTargetMethodToken, pConstrainedToken, targetMethodHnd, pCtorData, pTargetLookup);
 }
 
 void interceptor_ICJI::MethodCompileComplete(

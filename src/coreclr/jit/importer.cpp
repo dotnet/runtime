@@ -1486,93 +1486,6 @@ GenTree* Compiler::impMethodPointer(CORINFO_CALL_INFO* pCallInfo)
     return op1;
 }
 
-bool Compiler::impTryPrepareDelegateConstructor(methodPointerInfo*      ldftnToken,
-                                                CORINFO_RESOLVED_TOKEN* ctorToken,
-                                                GenTree*                receiver,
-                                                GenTree**               targetMethod)
-{
-    // The method pointer and allocation have to be prepared together. Doing this here avoids
-    // importing independent runtime lookups and later trying to prove that they are dead.
-    if (IsAot())
-    {
-        return false;
-    }
-
-    CORINFO_METHOD_HANDLE  targetMethodHnd = ldftnToken->m_token.hMethod;
-    CORINFO_RESOLVED_TOKEN targetToken     = ldftnToken->m_token;
-    targetToken.hMethod                    = ldftnToken->m_tokenMethod;
-    CORINFO_RESOLVED_TOKEN* constrainedToken =
-        (ldftnToken->m_tokenConstraint != 0) ? &ldftnToken->m_constrainedToken : nullptr;
-
-    DelegateCtorArgs ctorData;
-    ctorData.pMethod = info.compMethodHnd;
-    ctorData.pArg3   = nullptr;
-    ctorData.pArg4   = nullptr;
-    ctorData.pArg5   = nullptr;
-
-    CORINFO_LOOKUP        cellLookup;
-    CORINFO_METHOD_HANDLE alternateCtor =
-        info.compCompHnd->GetDelegateCtor(ctorToken->hMethod, ctorToken->hClass, ctorToken, &targetToken,
-                                          constrainedToken, targetMethodHnd, &ctorData, &cellLookup);
-    if (alternateCtor == ctorToken->hMethod || !cellLookup.lookupKind.needsRuntimeLookup)
-    {
-        return false;
-    }
-
-    GenTree* cell = impLookupToTree(&cellLookup, GTF_ICON_CONST_PTR, targetMethodHnd);
-    if (cell == nullptr)
-    {
-        assert(compDonotInline());
-        return false;
-    }
-
-    unsigned cellLcl = lvaGrabTemp(true DEBUGARG("delegate construction cell"));
-    impStoreToTemp(cellLcl, cell, CHECK_SPILL_ALL);
-
-    GenTree* cellPtr = gtNewLclvNode(cellLcl, TYP_I_IMPL);
-    if (targetToken.tokenType == CORINFO_TOKENKIND_Ldvirtftn)
-    {
-        GenTree* targetMethodAddr =
-            gtNewOperNode(GT_ADD, TYP_I_IMPL, gtNewLclvNode(cellLcl, TYP_I_IMPL),
-                          gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__targetMethod, TYP_I_IMPL));
-        GenTree* targetMethodDesc = gtNewIndir(TYP_I_IMPL, targetMethodAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
-        GenTree* targetOwner      = nullptr;
-        if ((info.compCompHnd->getClassAttribs(targetToken.hClass) & CORINFO_FLG_SHAREDINST) != 0)
-        {
-            GenTree* targetOwnerAddr =
-                gtNewOperNode(GT_ADD, TYP_I_IMPL, gtNewLclvNode(cellLcl, TYP_I_IMPL),
-                              gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__targetOwner, TYP_I_IMPL));
-            targetOwner = gtNewIndir(TYP_I_IMPL, targetOwnerAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
-        }
-        else
-        {
-            targetOwner = impParentClassTokenToHandle(&targetToken);
-            if (targetOwner == nullptr)
-            {
-                assert(compDonotInline());
-                return false;
-            }
-        }
-
-        *targetMethod = gtNewVirtualFunctionLookupHelperCallNode(CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, receiver,
-                                                                 targetMethodDesc, targetOwner);
-    }
-    else
-    {
-        GenTree* methodPtrAddr =
-            gtNewOperNode(GT_ADD, TYP_I_IMPL, cellPtr,
-                          gtNewIconNode(OFFSETOF__CORINFO_DelegateConstructionCell__methodPtr, TYP_I_IMPL));
-        *targetMethod = gtNewIndir(TYP_I_IMPL, methodPtrAddr, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
-    }
-
-    DelegateConstructorInfo* delegateCtor = getAllocator(CMK_ASTNode).allocate<DelegateConstructorInfo>(1);
-    delegateCtor->alternateCtor           = alternateCtor;
-    delegateCtor->ctorArgs                = ctorData;
-    delegateCtor->cellLcl                 = cellLcl;
-    ldftnToken->m_delegateCtor            = delegateCtor;
-    return true;
-}
-
 //------------------------------------------------------------------------
 // getRuntimeContextTree: find pointer to context for runtime lookup.
 //
@@ -6808,13 +6721,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
         CORINFO_CLASS_HANDLE ldelemClsHnd = NO_CLASS_HANDLE;
         CORINFO_CLASS_HANDLE stelemClsHnd = DUMMY_INIT(NULL);
 
-        var_types          lclTyp, ovflType = TYP_UNKNOWN;
-        GenTree*           op1                = DUMMY_INIT(NULL);
-        GenTree*           op2                = DUMMY_INIT(NULL);
-        GenTree*           newObjThisPtr      = DUMMY_INIT(NULL);
-        methodPointerInfo* newObjDelegateCtor = nullptr;
-        bool               uns                = DUMMY_INIT(false);
-        bool               isLocal            = false;
+        var_types lclTyp, ovflType = TYP_UNKNOWN;
+        GenTree*  op1           = DUMMY_INIT(NULL);
+        GenTree*  op2           = DUMMY_INIT(NULL);
+        GenTree*  newObjThisPtr = DUMMY_INIT(NULL);
+        bool      uns           = DUMMY_INIT(false);
+        bool      isLocal       = false;
 
         /* Get the next opcode and the size of its parameters */
 
@@ -8966,6 +8878,13 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 impHandleAccessAllowed(callInfo.accessAllowed, &callInfo.callsiteCalloutHelper);
 
             DO_LDFTN:
+                op1 = impMethodPointer(&callInfo);
+
+                if (compDonotInline())
+                {
+                    return;
+                }
+
                 // Call info may have more precise information about the function than
                 // the resolved token.
                 methodPointerInfo* heapToken =
@@ -8974,29 +8893,6 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                                                                     : nullptr);
                 assert(callInfo.hMethod != nullptr);
                 heapToken->m_token.hMethod = callInfo.hMethod;
-
-                bool        preparedDelegateCtor = false;
-                const BYTE* nextOpcode           = codeAddr + sz;
-                if ((nextOpcode < codeEndp) && ((size_t)(codeEndp - nextOpcode) >= 5) && (*nextOpcode == CEE_NEWOBJ))
-                {
-                    CORINFO_RESOLVED_TOKEN ctorToken;
-                    impResolveToken(nextOpcode + 1, &ctorToken, CORINFO_TOKENKIND_NewObj);
-                    if ((info.compCompHnd->getClassAttribs(ctorToken.hClass) & CORINFO_FLG_DELEGATE) != 0)
-                    {
-                        preparedDelegateCtor = impTryPrepareDelegateConstructor(heapToken, &ctorToken, nullptr, &op1);
-                    }
-                }
-
-                if (!preparedDelegateCtor)
-                {
-                    op1 = impMethodPointer(&callInfo);
-                }
-
-                if (compDonotInline())
-                {
-                    return;
-                }
-
                 impPushOnStack(op1, typeInfo(heapToken));
 
                 break;
@@ -9061,6 +8957,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     goto DO_LDFTN;
                 }
 
+                GenTree* fptr = impImportLdvirtftn(op1, &resolvedToken, &callInfo);
+                if (compDonotInline())
+                {
+                    return;
+                }
+
                 methodPointerInfo* heapToken = impAllocateMethodPointerInfo(resolvedToken, nullptr);
 
                 assert(heapToken->m_token.tokenType == CORINFO_TOKENKIND_Method);
@@ -9068,30 +8970,6 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 heapToken->m_token.tokenType = CORINFO_TOKENKIND_Ldvirtftn;
                 heapToken->m_token.hMethod   = callInfo.hMethod;
-
-                GenTree*    fptr                 = nullptr;
-                bool        preparedDelegateCtor = false;
-                const BYTE* nextOpcode           = codeAddr + sz;
-                if ((nextOpcode < codeEndp) && ((size_t)(codeEndp - nextOpcode) >= 5) && (*nextOpcode == CEE_NEWOBJ))
-                {
-                    CORINFO_RESOLVED_TOKEN ctorToken;
-                    impResolveToken(nextOpcode + 1, &ctorToken, CORINFO_TOKENKIND_NewObj);
-                    if ((info.compCompHnd->getClassAttribs(ctorToken.hClass) & CORINFO_FLG_DELEGATE) != 0)
-                    {
-                        preparedDelegateCtor = impTryPrepareDelegateConstructor(heapToken, &ctorToken, op1, &fptr);
-                    }
-                }
-
-                if (!preparedDelegateCtor)
-                {
-                    fptr = impImportLdvirtftn(op1, &resolvedToken, &callInfo);
-                }
-
-                if (compDonotInline())
-                {
-                    return;
-                }
-
                 impPushOnStack(fptr, typeInfo(heapToken));
 
                 break;
@@ -9190,18 +9068,6 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 // In the third case we alloc the memory, then call the constructor.
 
                 clsFlags = callInfo.classFlags;
-                if ((clsFlags & CORINFO_FLG_DELEGATE) != 0 && (impStackHeight() > 0))
-                {
-                    typeInfo targetType = impStackTop().seTypeInfo;
-                    if (targetType.IsMethod())
-                    {
-                        methodPointerInfo* targetInfo = targetType.GetMethodPointerInfo();
-                        if (targetInfo->m_delegateCtor != nullptr)
-                        {
-                            newObjDelegateCtor = targetInfo;
-                        }
-                    }
-                }
                 if (clsFlags & CORINFO_FLG_ARRAY)
                 {
                     // Arrays need to call the NEWOBJ helper.
@@ -9335,22 +9201,8 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                             impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("finalizable newobj spill"));
                         }
 
-                        if (newObjDelegateCtor != nullptr && (callInfo.classFlags & CORINFO_FLG_SHAREDINST) != 0)
-                        {
-                            CorInfoHelpFunc helper =
-                                info.compCompHnd->getNewHelper(resolvedToken.hClass, &hasSideEffects);
-                            GenTree* delegateType =
-                                gtNewIndir(TYP_I_IMPL,
-                                           gtNewLclvNode(newObjDelegateCtor->m_delegateCtor->cellLcl, TYP_I_IMPL),
-                                           GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
-                            op1 =
-                                gtNewAllocObjNode(helper, hasSideEffects, resolvedToken.hClass, TYP_REF, delegateType);
-                        }
-                        else
-                        {
-                            const bool useParent = true;
-                            op1                  = gtNewAllocObjNode(&resolvedToken, info.compMethodHnd, useParent);
-                        }
+                        const bool useParent = true;
+                        op1                  = gtNewAllocObjNode(&resolvedToken, info.compMethodHnd, useParent);
                         if (op1 == nullptr)
                         {
                             return;
@@ -9400,7 +9252,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         assert(lvaTable[lclNum].lvSingleDef == 0);
                         lvaTable[lclNum].lvSingleDef = 1;
                         JITDUMP("Marked V%02u as a single def local\n", lclNum);
-                        lvaSetClass(lclNum, resolvedToken.hClass, newObjDelegateCtor == nullptr);
+                        lvaSetClass(lclNum, resolvedToken.hClass, true /* is Exact */);
 
                         newObjThisPtr = gtNewLclvNode(lclNum, TYP_REF);
                     }
@@ -15130,7 +14982,6 @@ methodPointerInfo* Compiler::impAllocateMethodPointerInfo(const CORINFO_RESOLVED
     memory->m_token           = token;
     memory->m_tokenMethod     = token.hMethod;
     memory->m_tokenConstraint = 0;
-    memory->m_delegateCtor    = nullptr;
     if (constrainedToken != nullptr)
     {
         memory->m_tokenConstraint  = constrainedToken->token;

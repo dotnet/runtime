@@ -6056,10 +6056,6 @@ private:
 
     methodPointerInfo* impAllocateMethodPointerInfo(const CORINFO_RESOLVED_TOKEN& token,
                                                     const CORINFO_RESOLVED_TOKEN* constrainedToken);
-    bool impTryPrepareDelegateConstructor(methodPointerInfo*         ldftnToken,
-                                          CORINFO_RESOLVED_TOKEN*     ctorToken,
-                                          GenTree*                    receiver,
-                                          GenTree**                   targetMethod);
 
     /*
     XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
@@ -7456,8 +7452,7 @@ private:
 #endif
     GenTree* fgOptimizeDelegateConstructor(GenTreeCall*            call,
                                            CORINFO_CONTEXT_HANDLE* ExactContextHnd,
-                                           methodPointerInfo*      ldftnToken,
-                                           CORINFO_RESOLVED_TOKEN* ctorToken);
+                                           methodPointerInfo*      ldftnToken);
     GenTree* fgMorphLeaf(GenTree* tree);
 public:
     GenTree* fgMorphInitBlock(GenTree* tree);
