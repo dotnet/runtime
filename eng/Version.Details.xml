@@ -1,9 +1,9 @@
 <Dependencies>
   <Source Uri="https://github.com/dotnet/dotnet" Mapping="runtime" Sha="6b4ae8171d7f5b1b50486304b530129f41902460" BarId="344035" />
   <ProductDependencies>
-    <Dependency Name="Microsoft.NETCore.Runtime.ICU.Transport" Version="10.0.0-rtm.26567.1">
+    <Dependency Name="Microsoft.NETCore.Runtime.ICU.Transport" Version="10.0.0-rtm.26603.3">
       <Uri>https://github.com/dotnet/icu</Uri>
-      <Sha>f76749ff001101f4d5787bf6046b1b0fc06396c5</Sha>
+      <Sha>12c30678dee91b619523f18d09ee7ad5591398b8</Sha>
     </Dependency>
     <Dependency Name="System.ServiceModel.Primitives" Version="4.9.0-rc2.21473.1">
       <Uri>https://github.com/dotnet/wcf</Uri>
