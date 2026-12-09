@@ -1968,12 +1968,12 @@ void Compiler::optValnumCSE_Availability()
 CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
     : m_compiler(pCompiler)
 {
-    m_addCSEcount  = 0; /* Count of the number of LclVars for CSEs that we added */
-    sortTab        = nullptr;
-    sortSiz        = 0;
-    madeChanges    = false;
-    codeOptKind    = m_compiler->compCodeOpt();
-    enableConstCSE = Compiler::optConstantCSEEnabled();
+    m_addCSEcount = 0; /* Count of the number of LclVars for CSEs that we added */
+    sortTab       = nullptr;
+    sortSiz       = 0;
+    madeChanges   = false;
+    codeOptKind   = m_compiler->compCodeOpt();
+    constCSEMode  = JitConfig.JitConstCSE();
 #if defined(TARGET_AMD64)
     cntCalleeTrashInt = pCompiler->get_CNT_CALLEE_TRASH_INT();
     cntCalleeTrashFlt = pCompiler->get_CNT_CALLEE_TRASH_FLOAT();
@@ -1987,7 +1987,7 @@ CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
     m_sequence              = new (allocator) jitstd::vector<unsigned>(allocator);
 #endif
 
-    JITDUMP("CONST CSE is %s\n", enableConstCSE ? "enabled" : "disabled");
+    JITDUMP("CONST CSE mode is %d\n", constCSEMode);
 }
 
 //------------------------------------------------------------------------
@@ -2004,16 +2004,61 @@ CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
 //   This currently does both legality and profitability checks.
 //   Eventually it should just do legality checks.
 //
+//------------------------------------------------------------------------------
+// isMultiInstructionConstant: Does materializing an integral constant take more
+//    than one instruction on this target? Only then can sharing it through a
+//    local beat rematerializing it at each use.
+//
+// Arguments:
+//    value - the constant's value
+//
+static bool isMultiInstructionConstant(ssize_t value)
+{
+    if (TargetArchitecture::IsWasm)
+    {
+        return false; // i32.const/i64.const encode any value in one instruction
+    }
+#if defined(TARGET_ARM64)
+    // A single movz/movn (one halfword of the value differs from all-zero/all-one) or an
+    // add immediate is one instruction, decided without the emitter's bitmask-immediate
+    // search; a bitmask-only-encodable pattern counts as shareable, as every constant
+    // did before candidacy was derived from materialization cost.
+    const uint64_t bits = (uint64_t)value;
+    for (unsigned shift = 0; shift < 64; shift += 16)
+    {
+        const uint64_t outside = ~(0xFFFFull << shift);
+        if (((bits & outside) == 0) || ((~bits & outside) == 0))
+        {
+            return false;
+        }
+    }
+    return !emitter::emitIns_valid_imm_for_add(value, EA_8BYTE);
+#elif defined(TARGET_XARCH)
+    return false; // mov reg, imm is a single instruction for any value
+#else
+    return (value < -0x10000) || (value > 0xFFFF);
+#endif
+}
+
 bool CSE_HeuristicCommon::CanConsiderTree(GenTree* tree, bool isReturn)
 {
-    // Don't allow CSE of constants if it is disabled
+    // Share an integral constant only when materializing it takes more than one instruction,
+    // or it is a handle kind that repeats often; JitConstCSE's explicit modes override.
     //
     if (tree->IsIntegralConst())
     {
-        if (!enableConstCSE &&
-            // Unconditionally allow these constant handles to be CSE'd
-            !tree->IsIconHandle(GTF_ICON_STATIC_HDL) && !tree->IsIconHandle(GTF_ICON_CLASS_HDL) &&
-            !tree->IsIconHandle(GTF_ICON_STR_HDL) && !tree->IsIconHandle(GTF_ICON_OBJ_HDL))
+        const int  configValue  = constCSEMode;
+        const bool commonHandle = tree->IsIconHandle(GTF_ICON_STATIC_HDL) || tree->IsIconHandle(GTF_ICON_CLASS_HDL) ||
+                                  tree->IsIconHandle(GTF_ICON_STR_HDL) || tree->IsIconHandle(GTF_ICON_OBJ_HDL);
+        if (configValue == CONST_CSE_DISABLE_ALL)
+        {
+            if (!commonHandle)
+            {
+                return false;
+            }
+        }
+        else if ((configValue != CONST_CSE_ENABLE_ALL) && (configValue != CONST_CSE_ENABLE_ALL_NO_SHARING) &&
+                 !commonHandle && !isMultiInstructionConstant((ssize_t)tree->AsIntConCommon()->IntegralValue()))
         {
             return false;
         }

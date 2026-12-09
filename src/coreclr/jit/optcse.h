@@ -24,7 +24,7 @@ protected:
     size_t                 sortSiz;
     bool                   madeChanges;
     Compiler::codeOptimize codeOptKind;
-    bool                   enableConstCSE;
+    int                    constCSEMode;
 
 #ifdef DEBUG
     jitstd::vector<unsigned>* m_sequence;
