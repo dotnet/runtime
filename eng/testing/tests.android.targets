@@ -11,7 +11,7 @@
     <BundleTestAndroidAppDependsOn>AndroidBuild</BundleTestAndroidAppDependsOn>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(IsFunctionalTest)' != 'true' and '$(TestBuildMode)' != 'nativeaot'">
+  <PropertyGroup Condition="'$(IsFunctionalTest)' != 'true' and '$(TestBuildMode)' != 'nativeaot'">
     <DefineConstants>$(DefineConstants);SINGLE_FILE_TEST_RUNNER</DefineConstants>
   </PropertyGroup>
 
@@ -21,7 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TestNativeAOT)' == 'true'">
-    <Compile Include="$(RepoTasksDir)AndroidAppBuilder\Templates\monodroid-nativeaot.cs" />
+    <Compile Include="$(RepoTasksDir)AndroidAppBuilder\Templates\android-runtime-nativeaot.cs" />
   </ItemGroup>
   <PropertyGroup Condition="'$(TestNativeAOT)' == 'true'">
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -81,7 +81,7 @@
     <Error Condition="'$(TestArchiveTestsDir)' == ''" Text="TestArchiveTestsDir property to archive the test folder must be set." />
 
     <Message Importance="High" Text="PackageId:       $(ApkPackageId)"/>
-    <Message Importance="High" Text="Instrumentation: net.dot.MonoRunner"/>
+    <Message Importance="High" Text="Instrumentation: net.dot.RuntimeRunner"/>
     <Message Importance="High" Text="Apk:             $(ApkBundlePath)"/>
 
     <Copy SourceFiles="$(ApkBundlePath)"
