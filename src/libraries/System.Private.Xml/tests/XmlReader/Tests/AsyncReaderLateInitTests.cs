@@ -104,22 +104,31 @@ namespace System.Xml.XmlReaderTests
             Assert.Throws<System.Net.Http.HttpRequestException>(() => XmlReader.Create("http://test.test/test.html", new XmlReaderSettings() { Async = false }));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/53987", TestRuntimes.Mono)]
-        public static void SynchronizationContextCurrent_NotUsedForAsyncOperations()
+        public static async Task SynchronizationContextCurrent_NotUsedForAsyncOperations()
         {
-            Task.Run(() =>
+            var sc = new TrackingSynchronizationContext();
+            using (XmlReader reader = XmlReader.Create(new DribbleReadXmlAsyncStream(_dummyXml), new XmlReaderSettings { Async = true }))
             {
-                var sc = new TrackingSynchronizationContext();
-                SynchronizationContext.SetSynchronizationContext(sc);
-
-                using (XmlReader reader = XmlReader.Create(new DribbleReadXmlAsyncStream(_dummyXml), new XmlReaderSettings { Async = true,  }))
+                Task<bool> read;
+                do
                 {
-                    while (reader.ReadAsync().GetAwaiter().GetResult());
+                    SynchronizationContext previous = SynchronizationContext.Current;
+                    SynchronizationContext.SetSynchronizationContext(sc);
+                    try
+                    {
+                        read = reader.ReadAsync();
+                    }
+                    finally
+                    {
+                        SynchronizationContext.SetSynchronizationContext(previous);
+                    }
                 }
+                while (await read.ConfigureAwait(false));
+            }
 
-                Assert.True(sc.CallStacks.Count == 0, "Sync Ctx used: " + string.Join(Environment.NewLine + Environment.NewLine, sc.CallStacks));
-            }).GetAwaiter().GetResult();
+            Assert.True(sc.CallStacks.Count == 0, "Sync Ctx used: " + string.Join(Environment.NewLine + Environment.NewLine, sc.CallStacks));
         }
 
         private sealed class DribbleReadXmlAsyncStream : Stream
@@ -130,18 +139,19 @@ namespace System.Xml.XmlReaderTests
             public DribbleReadXmlAsyncStream(string xml) => _bytes = Encoding.UTF8.GetBytes(xml);
 
             public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-                Task.Run(() => // to dribble out a byte at a time
+                Task.Run(() => Read(buffer, offset, count), cancellationToken);
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                if (count <= 0 || _pos >= _bytes.Length)
                 {
-                    if (count <= 0 || _pos >= _bytes.Length)
-                    {
-                        return 0;
-                    }
+                    return 0;
+                }
 
-                    buffer[offset] = _bytes[_pos++];
-                    return 1;
-                });
+                buffer[offset] = _bytes[_pos++];
+                return 1;
+            }
 
-            public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count).GetAwaiter().GetResult();
             public override bool CanRead => true;
             public override bool CanSeek => false;
             public override bool CanWrite => false;
