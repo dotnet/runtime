@@ -2943,7 +2943,7 @@ GenTree* Compiler::fgMorphIndexAddr(GenTreeIndexAddr* indexAddr)
     {
         indexAddr->Arr()   = fgMorphTree(indexAddr->Arr());
         indexAddr->Index() = fgMorphTree(indexAddr->Index());
-        indexAddr->AddAllEffectsFlags(indexAddr->Arr(), indexAddr->Index());
+        gtUpdateNodeSideEffects(indexAddr);
 
         return indexAddr;
     }
@@ -3234,6 +3234,10 @@ GenTree* Compiler::fgMorphLeafLocal(GenTreeLclVarCommon* lclNode)
     if (varDsc->RequiresGlobRefFlag())
     {
         lclNode->gtFlags |= GTF_GLOB_REF;
+    }
+    else
+    {
+        lclNode->gtFlags &= ~GTF_GLOB_REF;
     }
 
     // Small-typed arguments and aliased locals are normalized on load. Other small-typed locals are
@@ -8109,6 +8113,7 @@ DONE_MORPHING_CHILDREN:
                 if (GenTree::HandleKindDataIsInvariant(op1->GetIconHandleFlag()))
                 {
                     tree->gtFlags |= GTF_IND_INVARIANT;
+                    tree->gtFlags &= ~GTF_GLOB_REF;
                 }
             }
 
@@ -8129,22 +8134,26 @@ DONE_MORPHING_CHILDREN:
                 commaNode->gtFlags     = (treeFlags & ~GTF_REVERSE_OPS); // Bashing the GT_COMMA flags here is
                                                                          // dangerous, clear the GTF_REVERSE_OPS at
                                                                          // least.
+                GenTreeFlags commaClearFlags = GTF_REVERSE_OPS | GTF_ASG | GTF_CALL;
+                if ((treeFlags & GTF_IND_INVARIANT) != 0)
+                {
+                    commaClearFlags |= GTF_GLOB_REF;
+                }
                 while (commaNode->AsOp()->gtOp2->OperIs(GT_COMMA))
                 {
-                    commaNode         = commaNode->AsOp()->gtOp2;
-                    commaNode->gtType = typ;
-                    commaNode->gtFlags =
-                        (treeFlags & ~GTF_REVERSE_OPS & ~GTF_ASG & ~GTF_CALL); // Bashing the GT_COMMA flags here is
+                    commaNode          = commaNode->AsOp()->gtOp2;
+                    commaNode->gtType  = typ;
+                    commaNode->gtFlags = (treeFlags & ~commaClearFlags); // Bashing the GT_COMMA flags here is
                     // dangerous, clear the GTF_REVERSE_OPS, GTF_ASG, and GTF_CALL at
                     // least.
                     commaNode->gtFlags |= ((commaNode->AsOp()->gtOp1->gtFlags | commaNode->AsOp()->gtOp2->gtFlags) &
-                                           (GTF_ASG | GTF_CALL));
+                                           (commaClearFlags & GTF_ALL_EFFECT));
                 }
 
                 tree          = op1;
                 GenTree* addr = commaNode->AsOp()->gtOp2;
                 // TODO-1stClassStructs: we often create a struct IND without a handle, fix it.
-                op1 = gtNewIndir(typ, addr);
+                op1 = gtNewIndir(typ, addr, treeFlags & GTF_IND_INVARIANT);
 
                 // GTF_GLOB_EFFECT flags can be recomputed from the child
                 // nodes. GTF_ORDER_SIDEEFF may be set already and indicate no
@@ -8162,7 +8171,6 @@ DONE_MORPHING_CHILDREN:
                     op1->gtFlags &= ~GTF_EXCEPT;
                 }
 
-                op1->gtFlags |= treeFlags & GTF_GLOB_REF;
                 commaNode->AsOp()->gtOp2 = op1;
                 commaNode->gtFlags |= (op1->gtFlags & GTF_ALL_EFFECT);
                 return tree;
@@ -12753,14 +12761,7 @@ GenTree* Compiler::fgMorphTree(GenTree* tree)
                 tree->AsArrElem()->gtArrInds[dim] = fgMorphTree(tree->AsArrElem()->gtArrInds[dim]);
             }
 
-            tree->gtFlags &= ~GTF_CALL;
-
-            tree->gtFlags |= tree->AsArrElem()->gtArrObj->gtFlags & GTF_ALL_EFFECT;
-
-            for (dim = 0; dim < tree->AsArrElem()->gtArrRank; dim++)
-            {
-                tree->gtFlags |= tree->AsArrElem()->gtArrInds[dim]->gtFlags & GTF_ALL_EFFECT;
-            }
+            gtUpdateNodeSideEffects(tree);
             break;
 
         case GT_PHI:
@@ -12808,11 +12809,7 @@ GenTree* Compiler::fgMorphTree(GenTree* tree)
             tree->AsConditional()->gtOp1  = fgMorphTree(tree->AsConditional()->gtOp1);
             tree->AsConditional()->gtOp2  = fgMorphTree(tree->AsConditional()->gtOp2);
 
-            tree->gtFlags &= (~GTF_EXCEPT & ~GTF_CALL);
-
-            tree->gtFlags |= tree->AsConditional()->gtCond->gtFlags & GTF_ALL_EFFECT;
-            tree->gtFlags |= tree->AsConditional()->gtOp1->gtFlags & GTF_ALL_EFFECT;
-            tree->gtFlags |= tree->AsConditional()->gtOp2->gtFlags & GTF_ALL_EFFECT;
+            gtUpdateNodeSideEffects(tree);
 
             // Try to fold away any constants etc.
             tree = gtFoldExpr(tree);

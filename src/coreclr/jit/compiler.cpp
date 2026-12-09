@@ -10441,7 +10441,7 @@ void Compiler::gtChangeOperToNullCheck(GenTree* tree)
     assert(tree->OperIs(GT_IND, GT_BLK));
     tree->ChangeOper(GT_NULLCHECK);
     tree->ChangeType(gtTypeForNullCheck(tree));
-    tree->SetIndirExceptionFlags(this);
+    gtUpdateNodeSideEffects(tree);
     optMethodFlags |= OMF_HAS_NULLCHECK;
 }
 

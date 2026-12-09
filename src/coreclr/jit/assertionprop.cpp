@@ -3930,6 +3930,10 @@ GenTree* Compiler::optCopyAssertionProp(const AssertionDsc&  curAssertion,
     {
         tree->gtFlags |= GTF_GLOB_REF;
     }
+    else
+    {
+        tree->gtFlags &= ~GTF_GLOB_REF;
+    }
 
     // The copied var also needs multi-reg, if set
     if (lclVarDsc->lvIsMultiRegRet)
