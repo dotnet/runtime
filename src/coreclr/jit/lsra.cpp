@@ -13607,7 +13607,10 @@ SingleTypeRegSet LinearScan::RegisterSelection::select(Interval*                
             lastRefPosition = rangeEndInterval->lastRefPosition;
         }
     }
-    if ((relatedInterval != nullptr) && !relatedInterval->isWriteThru)
+    // Avoid extending the coverage preference from hot code into a zero-weight block.
+    if ((relatedInterval != nullptr) && !relatedInterval->isWriteThru &&
+        ((linearScan->blockInfo[relatedInterval->lastRefPosition->bbNum].weight != 0) ||
+         (linearScan->blockInfo[refPosition->bbNum].weight == 0)))
     {
         relatedLastLocation = relatedInterval->lastRefPosition->nodeLocation;
     }
