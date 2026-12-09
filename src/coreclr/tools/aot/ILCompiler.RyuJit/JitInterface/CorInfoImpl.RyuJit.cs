@@ -1610,7 +1610,7 @@ namespace Internal.JitInterface
             }
             else if (targetMethod.OwningType.IsInterface
                 && ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0
-                    || _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32))
+                    || _compilation.TypeSystemContext.Target.Architecture is TargetArchitecture.Wasm32 or TargetArchitecture.X86))
             {
                 // On x86, the interface dispatch slow path cannot unwind to the caller since it does not know the size of
                 // the callee-popped arguments, so the target is resolved with a helper call instead.
