@@ -101,6 +101,55 @@ namespace System.Net.Mail.Tests
             }
         }
 
+        public static IEnumerable<object[]> UnsafeIdnDomain_Data()
+        {
+            foreach (string field in new[] { nameof(MailMessage.From), nameof(MailMessage.Sender), nameof(MailMessage.To), nameof(MailMessage.CC), nameof(MailMessage.Bcc) })
+            {
+                yield return new object[] { field, SmtpDeliveryFormat.SevenBit, false };
+                yield return new object[] { field, SmtpDeliveryFormat.SevenBit, true };
+                yield return new object[] { field, SmtpDeliveryFormat.International, false };
+            }
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotInvariantGlobalization))]
+        [MemberData(nameof(UnsafeIdnDomain_Data))]
+        public async Task SendMail_UnsafeIdnDomain_ThrowsBeforeEnvelope(string field, SmtpDeliveryFormat deliveryFormat, bool smtpUtf8)
+        {
+            const string Domain = "evil.example\uFF1E\u3000NOTIFY\uFF1DSUCCESS\u3000ORCPT\uFF1Drfc822\uFF1Btarget\uFF20x.allowed.example";
+            Assert.True(MailAddress.TryCreate("user@" + Domain, out MailAddress address));
+            Assert.EndsWith(".allowed.example", address.Host);
+
+            using var message = new MailMessage("from@example.com", "to@example.com");
+            switch (field)
+            {
+                case nameof(MailMessage.From):
+                    message.From = address;
+                    break;
+                case nameof(MailMessage.Sender):
+                    message.Sender = address;
+                    break;
+                case nameof(MailMessage.To):
+                    message.To.Add(address);
+                    break;
+                case nameof(MailMessage.CC):
+                    message.CC.Add(address);
+                    break;
+                case nameof(MailMessage.Bcc):
+                    message.Bcc.Add(address);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(field));
+            }
+
+            Smtp.DeliveryFormat = deliveryFormat;
+            Server.SupportSmtpUTF8 = smtpUtf8;
+
+            await SendMail<SmtpException>(message);
+
+            Assert.Null(Server.MailFrom);
+            Assert.Empty(Server.MailTo);
+        }
+
         [Fact]
         public async Task SendQUITOnDispose()
         {
