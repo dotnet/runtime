@@ -729,10 +729,10 @@ namespace System.Reflection.Emit
 
         [RequiresUnreferencedCode("Methods might be removed")]
         protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder,
-            Type[]? types, ParameterModifier[]? modifiers)
+            CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
         {
             // Cannot call InternalModule.GetMethods because it doesn't allow types to be null
-            return InternalModule.GetMethodInternal(name, bindingAttr, binder, types, modifiers);
+            return InternalModule.GetMethodInternal(name, bindingAttr, binder, callConvention, types, modifiers);
         }
 
         public override string ScopeName => InternalModule.ScopeName;
