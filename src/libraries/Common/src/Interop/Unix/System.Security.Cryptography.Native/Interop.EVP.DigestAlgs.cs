@@ -80,20 +80,20 @@ internal static partial class Interop
         private static IntPtr EvpShake256() =>
             s_evpSha3_Shake256 != IntPtr.Zero ? s_evpSha3_Shake256 : (s_evpSha3_Shake256 = CryptoNative_EvpShake256());
 
-        internal static IntPtr HashAlgorithmToEvp(string hashAlgorithmId)
+        internal static (IntPtr EvpHandle, int HashSizeInBytes) HashAlgorithmToEvp(string hashAlgorithmId)
         {
             return hashAlgorithmId switch
             {
-                HashAlgorithmNames.MD5 => EvpMd5(),
-                HashAlgorithmNames.SHA1 => EvpSha1(),
-                HashAlgorithmNames.SHA256 => EvpSha256(),
-                HashAlgorithmNames.SHA384 => EvpSha384(),
-                HashAlgorithmNames.SHA512 => EvpSha512(),
-                HashAlgorithmNames.SHA3_256 => EvpSha3_256(),
-                HashAlgorithmNames.SHA3_384 => EvpSha3_384(),
-                HashAlgorithmNames.SHA3_512 => EvpSha3_512(),
-                HashAlgorithmNames.SHAKE128 => EvpShake128(),
-                HashAlgorithmNames.SHAKE256 => EvpShake256(),
+                HashAlgorithmNames.MD5 => (EvpMd5(), MD5.HashSizeInBytes),
+                HashAlgorithmNames.SHA1 => (EvpSha1(), SHA1.HashSizeInBytes),
+                HashAlgorithmNames.SHA256 => (EvpSha256(), SHA256.HashSizeInBytes),
+                HashAlgorithmNames.SHA384 => (EvpSha384(), SHA384.HashSizeInBytes),
+                HashAlgorithmNames.SHA512 => (EvpSha512(), SHA512.HashSizeInBytes),
+                HashAlgorithmNames.SHA3_256 => (EvpSha3_256(), SHA3_256.HashSizeInBytes),
+                HashAlgorithmNames.SHA3_384 => (EvpSha3_384(), SHA3_384.HashSizeInBytes),
+                HashAlgorithmNames.SHA3_512 => (EvpSha3_512(), SHA3_512.HashSizeInBytes),
+                HashAlgorithmNames.SHAKE128 => (EvpShake128(), 0),
+                HashAlgorithmNames.SHAKE256 => (EvpShake256(), 0),
                 _ => throw new CryptographicException(SR.Format(SR.Cryptography_UnknownHashAlgorithm, hashAlgorithmId)),
             };
         }

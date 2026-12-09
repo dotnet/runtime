@@ -99,14 +99,6 @@ PALEXPORT EVP_MD_CTX* CryptoNative_EvpMdCtxCopyEx(const EVP_MD_CTX* ctx);
 
 /*
 Function:
-EvpMdSize
-
-Direct shim to EVP_MD_size.
-*/
-PALEXPORT int32_t CryptoNative_EvpMdSize(const EVP_MD* md);
-
-/*
-Function:
 EvpDigestSqueeze
 
 Calls EVP_DigestSqueeze. If the function is not available, haveFeature is set to zero and the return value should

@@ -45,13 +45,13 @@ internal static partial class Interop
         internal static IntPtr EvpSha512() =>
             s_evpSha512 != IntPtr.Zero ? s_evpSha512 : (s_evpSha512 = CryptoNative_EvpSha512());
 
-        internal static IntPtr HashAlgorithmToEvp(string hashAlgorithmId) => hashAlgorithmId switch
+        internal static (IntPtr EvpHandle, int HashSizeInBytes) HashAlgorithmToEvp(string hashAlgorithmId) => hashAlgorithmId switch
         {
-            HashAlgorithmNames.SHA1 => EvpSha1(),
-            HashAlgorithmNames.SHA256 => EvpSha256(),
-            HashAlgorithmNames.SHA384 => EvpSha384(),
-            HashAlgorithmNames.SHA512 => EvpSha512(),
-            HashAlgorithmNames.MD5 => EvpMd5(),
+            HashAlgorithmNames.SHA1 => (EvpSha1(), SHA1.HashSizeInBytes),
+            HashAlgorithmNames.SHA256 => (EvpSha256(), SHA256.HashSizeInBytes),
+            HashAlgorithmNames.SHA384 => (EvpSha384(), SHA384.HashSizeInBytes),
+            HashAlgorithmNames.SHA512 => (EvpSha512(), SHA512.HashSizeInBytes),
+            HashAlgorithmNames.MD5 => (EvpMd5(), MD5.HashSizeInBytes),
             HashAlgorithmNames.SHA3_256 or HashAlgorithmNames.SHA3_384 or HashAlgorithmNames.SHA3_512 =>
                 throw new PlatformNotSupportedException(),
             HashAlgorithmNames.SHAKE128 or HashAlgorithmNames.SHAKE256 => throw new PlatformNotSupportedException(),

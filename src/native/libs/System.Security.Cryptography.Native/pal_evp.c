@@ -279,12 +279,6 @@ int32_t CryptoNative_EvpDigestSqueeze(EVP_MD_CTX* ctx, uint8_t* md, uint32_t len
     return ret;
 }
 
-int32_t CryptoNative_EvpMdSize(const EVP_MD* md)
-{
-    // No error queue impact.
-    return EVP_MD_get_size(md);
-}
-
 // MD5 should use a non-FIPS implementation if it is available. We should not fail
 // to fetch MD5 even on a FIPS enforced system.
 BUILD_MD_FETCH(CryptoNative_EvpMd5, EVP_md5, "MD5", "-fips")
