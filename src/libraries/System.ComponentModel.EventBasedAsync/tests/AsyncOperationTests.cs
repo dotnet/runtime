@@ -42,19 +42,19 @@ namespace System.ComponentModel.EventBasedAsync.Tests
                 }).GetAwaiter().GetResult();
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public static void ThrowAfterSynchronousComplete()
+        [Fact]
+        public static Task ThrowAfterSynchronousComplete()
         {
-            Task.Run(() =>
-               {
-                   var operation = AsyncOperationManager.CreateOperation(null);
-                   operation.OperationCompleted();
+            return Task.Run(() =>
+            {
+                var operation = AsyncOperationManager.CreateOperation(null);
+                operation.OperationCompleted();
 
-                   SendOrPostCallback noopCallback = state => { };
-                   Assert.Throws<InvalidOperationException>(() => operation.Post(noopCallback, null));
-                   Assert.Throws<InvalidOperationException>(() => operation.PostOperationCompleted(noopCallback, null));
-                   Assert.Throws<InvalidOperationException>(() => operation.OperationCompleted());
-               }).GetAwaiter().GetResult();
+                SendOrPostCallback noopCallback = state => { };
+                Assert.Throws<InvalidOperationException>(() => operation.Post(noopCallback, null));
+                Assert.Throws<InvalidOperationException>(() => operation.PostOperationCompleted(noopCallback, null));
+                Assert.Throws<InvalidOperationException>(() => operation.OperationCompleted());
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
