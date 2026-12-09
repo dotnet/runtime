@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.NET.Sdk.WebAssembly;
 using Xunit;
@@ -222,8 +223,12 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
 
         (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false,
             ExtraMSBuildArgs: $"-p:WasmNativeFlavor={buildFlavor} -p:WasmEmitSymbolMap={!publishWithDiagnostics}"));
-        AssertPrelinkedNativeAssets(
-            buildOutput, WasmSdkBasedProjectProvider.GetMaterializedFrameworkDir(GetBuildPaths(config, forPublish: false).ObjDir),
+        string objDir = GetBuildPaths(config, forPublish: false).ObjDir;
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(objDir, "staticwebassets.build.json")));
+        string nativeJs = Assert.Single(manifest.RootElement.GetProperty("Assets").EnumerateArray()
+            .Select(asset => asset.GetProperty("Identity").GetString()!)
+            .Where(path => Path.GetFileName(path) == "dotnet.native.js"));
+        AssertPrelinkedNativeAssets(buildOutput, Path.GetDirectoryName(nativeJs)!,
             expectDiagnostics: !publishWithDiagnostics, expectSymbolMap: !publishWithDiagnostics);
 
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,

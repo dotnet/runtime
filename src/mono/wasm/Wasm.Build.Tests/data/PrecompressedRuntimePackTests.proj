@@ -91,6 +91,7 @@
     </DefineStaticWebAssets>
     <UpdatePackageStaticWebAssets Assets="@(_WasmFrameworkAssets)" IntermediateOutputPath="$(IntermediateOutputPath)"
                                   ProjectPackageId="$(PackageId)" ProjectBasePath="$(PackageId)">
+      <Output TaskParameter="OriginalAssets" ItemName="_WasmOriginalFrameworkAssets" />
       <Output TaskParameter="UpdatedAssets" ItemName="_WasmMaterializedFrameworkAssets" />
     </UpdatePackageStaticWebAssets>
     <ItemGroup>

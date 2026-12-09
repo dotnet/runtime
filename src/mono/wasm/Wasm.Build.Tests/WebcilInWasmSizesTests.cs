@@ -675,8 +675,10 @@ public class WebcilInWasmSizesTests
     [InlineData("WasmPerformanceInstrumentation", "all", false)]
     public void PrecompressedRuntimePack_TargetsPreserveRequiredInputs(string property, string value, bool expectedRawR2R)
     {
-        using var pack = new PrecompressedTestPack();
-        SL.Build build = RunPrecompressedTarget(pack, "_ComputeWasmBuildCandidates", "-p:" + property + "=" + value);
+        bool enableDiagnostics = property == "WasmPerformanceInstrumentation";
+        using var pack = new PrecompressedTestPack(includeDiagnosticsFlavor: enableDiagnostics);
+        SL.Build build = RunPrecompressedTarget(pack, "_ComputeWasmBuildCandidates",
+            "-p:" + property + "=" + value, $"-p:EnableDiagnostics={enableDiagnostics}");
         Assert.Empty(build.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ResolvePrecompressedWasmAssemblies)));
         SL.Task[] materializers = build.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ResolvePrecompressedWasmRuntimeAssets)).ToArray();
         Assert.Equal(expectedRawR2R ? 2 : 1, materializers.Length);
@@ -894,7 +896,7 @@ public class WebcilInWasmSizesTests
         public byte[] ReadyToRunBytes { get; }
         public PrecompressWasmRuntimeAssets Producer { get; }
 
-        public PrecompressedTestPack(bool precompress = true)
+        public PrecompressedTestPack(bool precompress = true, bool includeDiagnosticsFlavor = false)
         {
             Root = Path.Combine(Directory, "pack");
             string native = Path.Combine(Root, "runtimes/browser-wasm/native");
@@ -918,6 +920,13 @@ public class WebcilInWasmSizesTests
             string nativeSymbolsPath = Path.Combine(native, "dotnet.native.js.symbols");
             File.WriteAllText(nativeJsPath, "export const native = 1;");
             File.WriteAllText(nativeSymbolsPath, "0:test");
+            if (includeDiagnosticsFlavor)
+            {
+                string diagnostics = Path.Combine(Root, "data/native-flavors/diagnostics");
+                System.IO.Directory.CreateDirectory(diagnostics);
+                foreach (string path in new[] { NativePath, nativeJsPath, nativeSymbolsPath })
+                    File.Copy(path, Path.Combine(diagnostics, Path.GetFileName(path)));
+            }
             File.WriteAllText(Path.Combine(native, "dotnet.js"), "dynamic boot configuration");
             File.WriteAllText(Path.Combine(native, "dotnet.runtime.js"), "export const runtime = 1;");
             File.WriteAllText(Path.Combine(native, "icudt.dat"), "ICU data");
