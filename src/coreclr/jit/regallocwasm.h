@@ -140,8 +140,8 @@ class WasmRegAlloc : public RegAllocInterface
         {
             if (willEnregister)
             {
-                m_interferenceGraph = new(comp->getAllocator(CMK_LSRA_Interval))
-                                          InterferenceGraph(comp, comp->lvaTrackedCount);
+                m_interferenceGraph =
+                    new (comp->getAllocator(CMK_LSRA_Interval)) InterferenceGraph(comp, comp->lvaTrackedCount);
             }
         }
 
@@ -164,9 +164,9 @@ class WasmRegAlloc : public RegAllocInterface
         //
         jitstd::vector<regNumber> m_physicalRegAssignments;
 
-        InterferenceGraph*        m_interferenceGraph;
-        VARSET_TP                 m_needingReg;
-        bool m_willEnregister;
+        InterferenceGraph* m_interferenceGraph;
+        VARSET_TP          m_needingReg;
+        bool               m_willEnregister;
     };
 
     jitstd::vector<PerFuncletData*> m_perFuncletData;
