@@ -231,6 +231,9 @@ namespace System.Text.Json.Serialization.Tests
         [InlineData("\"abc\"")]
         [InlineData("\"naN\"")]
         [InlineData("\"1.5abc\"")]
+        [InlineData("\" 1.5\"")]
+        [InlineData("\"1.5 \"")]
+        [InlineData("\"1,000\"")]
         public async Task InvalidValues_ThrowJsonException(string json)
         {
             var options = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowReadingFromString };
