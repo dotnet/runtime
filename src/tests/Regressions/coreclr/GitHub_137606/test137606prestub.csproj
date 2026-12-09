@@ -6,7 +6,7 @@
     <!-- Needed for CLRTestTargetUnsupported, and so the test runs from its own folder, without the dependency -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <!-- The stale context comes from the Windows OS unwinder -->
-    <CLRTestTargetUnsupported Condition="'$(RuntimeFlavor)' != 'coreclr' OR '$(TargetsWindows)' != 'true'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetsWindows)' != 'true'">true</CLRTestTargetUnsupported>
     <!-- The test runs without one of its dependencies, so it is not compatible with AOT -->
     <MonoAotIncompatible>true</MonoAotIncompatible>
     <NativeAotIncompatible>true</NativeAotIncompatible>
