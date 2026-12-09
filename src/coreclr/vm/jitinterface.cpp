@@ -2712,7 +2712,9 @@ CORINFO_METHOD_HANDLE CEEInfo::GetDelegateCtor(
     else
     {
         MethodDesc *pTargetMethod = (MethodDesc*)targetMethodHnd;
-        TypeHandle delegateType = (TypeHandle)clsHnd;
+        // clsHnd is the class of the (possibly shared) constructor, which is canonical for delegate types
+        // instantiated over reference types even in exact code. The constructor token has the exact type.
+        TypeHandle delegateType = (pCtorToken != NULL) ? TypeHandle(pCtorToken->hClass) : TypeHandle(clsHnd);
 
         // In shared generic code, the data with which the delegate is bound to its exact target can be
         // looked up in the caller's generic dictionary. The lookup's template method is the one named by
