@@ -67,7 +67,7 @@ void (*clickHandlerPtr)(void);
     dispatch_once(&runtimeInitOnce, ^{
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
 #if !USE_NATIVE_AOT
-            mono_ios_runtime_init ();
+            runtime_init ();
 #else
 #if INVARIANT_GLOBALIZATION
             setenv ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1", TRUE);
