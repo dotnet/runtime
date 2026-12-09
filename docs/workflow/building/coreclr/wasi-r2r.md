@@ -27,7 +27,7 @@ Build the runtime, libraries, and packs, then publish an in-tree WASI project:
 ```bash
 ./build.sh -s clr+libs+packs -os wasi -arch wasm -c Release
 ./dotnet.sh publish <project> -c Release -p:TargetOS=wasi \
-  -p:RuntimeFlavor=CoreCLR -p:PublishReadyToRun=true
+  -p:PublishReadyToRun=true
 ```
 
 The app builder enables composite R2R, compiles the app/framework closure, sizes the host's image
