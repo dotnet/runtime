@@ -129,16 +129,20 @@ class WasmRegAlloc : public RegAllocInterface
     //
     struct PerFuncletData
     {
-        PerFuncletData(Compiler* comp)
+        PerFuncletData(Compiler* comp, bool willEnregister)
             : m_spReg(REG_NA)
             , m_fpReg(REG_NA)
             , m_lastVirtualRegRefsCount(0)
             , m_virtualRegRefs(nullptr)
             , m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
-            , m_interferenceGraph(new(comp->getAllocator(CMK_LSRA_Interval))
-                                      InterferenceGraph(comp, comp->lvaTrackedCount))
             , m_needingReg(VarSetOps::MakeEmpty(comp))
+            , m_willEnregister(willEnregister)
         {
+            if (willEnregister)
+            {
+                m_interferenceGraph = new(comp->getAllocator(CMK_LSRA_Interval))
+                                          InterferenceGraph(comp, comp->lvaTrackedCount);
+            }
         }
 
         // The meaning of these fields is borrowed (partially) from the C ABI for WASM. We define "the SP" to be the
@@ -162,6 +166,7 @@ class WasmRegAlloc : public RegAllocInterface
 
         InterferenceGraph*        m_interferenceGraph;
         VARSET_TP                 m_needingReg;
+        bool m_willEnregister;
     };
 
     jitstd::vector<PerFuncletData*> m_perFuncletData;

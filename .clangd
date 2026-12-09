@@ -1,3 +1,0 @@
-CompileFlags:
-  CompilationDatabase: artifacts/obj/coreclr/linux.x64.Checked
-  Remove: [-include-pch]

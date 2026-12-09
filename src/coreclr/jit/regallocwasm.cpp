@@ -29,7 +29,7 @@ PhaseStatus WasmRegAlloc::doRegisterAllocation()
 {
     for (unsigned i = 0; i < m_compiler->compFuncCount(); i++)
     {
-        m_perFuncletData[i] = new (m_compiler->getAllocator(CMK_LSRA)) PerFuncletData(m_compiler);
+        m_perFuncletData[i] = new (m_compiler->getAllocator(CMK_LSRA)) PerFuncletData(m_compiler, willEnregisterLocalVars());
     }
 
     IdentifyCandidates();
@@ -1015,6 +1015,13 @@ regNumber WasmRegAlloc::RequestInternalRegister(GenTree* node, var_types type)
 
 void WasmRegAlloc::BuildInterference()
 {
+    // There is no need to build the interference graph
+    // if we are not enregistering locals; none will be eligible for reuse.
+    if (!willEnregisterLocalVars())
+    {
+        return;
+    }
+
     for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
     {
         m_currentFunclet                  = funcInfo->GetFuncletIdx(m_compiler);
@@ -1322,12 +1329,9 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
     jitstd::vector<unsigned> candidateOrder(m_compiler->getAllocator(CMK_LSRA));
     VarSetOps::VisitBits(m_compiler, perFuncletData->m_needingReg, [&](unsigned i) {
         LclVarDsc* dsc = m_compiler->lvaGetDescByTrackedIndex(i);
-        if (isReuseCandidate(dsc, perFuncletData))
-        {
-            JITDUMP("Adding Candidate V%02u to list\n", m_compiler->lvaTrackedIndexToLclNum(i));
-            candidateOrder.push_back(i);
-            candidateCountByType[static_cast<size_t>(WasmRegToType(dsc->GetRegNum()))]++;
-        }
+        JITDUMP("Adding Candidate V%02u to list\n", m_compiler->lvaTrackedIndexToLclNum(i));
+        candidateOrder.push_back(i);
+        candidateCountByType[static_cast<size_t>(WasmRegToType(dsc->GetRegNum()))]++;
         return true;
     });
 
@@ -1400,7 +1404,8 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
                 WasmRegToIndex(chosenReg), WasmValueTypeName(WasmRegToType(chosenReg)));
         perFuncletData->m_physicalRegAssignments[candidateIndex] = chosenReg;
 
-        // Mark the current candidate as being assigned a physical register of this type
+        // Mark the current candidate as being assigned a physical register, so we know to 
+        // check any of its interfering neighbors against its assignment
         VarSetOps::AddElemD(m_compiler, assignedRegMap[static_cast<size_t>(type)], candidateIndex);
 
         currentStamp++;
