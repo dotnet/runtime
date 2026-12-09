@@ -13397,9 +13397,9 @@ void LinearScan::RegisterSelection::calculateCoversSets()
                 (lastWeight >= entryWeight) || (linearScan->blockInfo[rangeEnd->bbNum].weight > currentWeight);
         }
 
-        if (!coverLastUse)
+        if (!coverLastUse && (lastWeight == 0))
         {
-            // A free callee-save that already needs saving can cover the range at no additional save cost.
+            // Hedge a zero-weight bet only: a free callee-save that already needs saving covers it at no save cost.
             SingleTypeRegSet savedRegs =
                 linearScan->calleeSaveRegs(currentInterval->registerType) &
                 linearScan->m_compiler->codeGen->regSet.rsGetModifiedRegsMask().GetRegSetForType(regType) &
