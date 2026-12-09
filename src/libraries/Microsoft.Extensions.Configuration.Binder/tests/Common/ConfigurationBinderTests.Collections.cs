@@ -2795,6 +2795,46 @@ namespace Microsoft.Extensions
         }
 
         [Fact]
+        public void GetArray_ConstructorBoundTypeWithTypeConverter_BindsFromChildren()
+        {
+            // A type with a string-capable TypeConverter but constructor-bound properties
+            // is a complex type in the source-generated binder. A child-only element must
+            // be bound from its children, not classified as scalar and skipped.
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Endpoints:0:Host"] = "localhost",
+                })
+                .Build();
+
+            ConstructorBoundElement[] result = config.GetSection("Endpoints")
+                .Get<ConstructorBoundElement[]>()!;
+
+            Assert.Single(result);
+            Assert.Equal("localhost", result[0].Host);
+        }
+
+        [Fact]
+        public void GetArray_CultureInfoElementWithOnlyChildren_IsSkipped()
+        {
+            // CultureInfo is a scalar (ParsableFromStringSpec) in the source-generated binder,
+            // even though it has writable properties. A child-only element must be skipped.
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Values:0:Ignored"] = "x",
+                    ["Values:1"] = "en-US",
+                })
+                .Build();
+
+            System.Globalization.CultureInfo[] result = config.GetSection("Values")
+                .Get<System.Globalization.CultureInfo[]>(o => o.ErrorOnUnknownConfiguration = true)!;
+
+            Assert.Single(result);
+            Assert.Equal("en-US", result[0].Name);
+        }
+
+        [Fact]
         public void ProviderThrowsWhileEnumeratingChildrenOfNestedCollection_PropagatesException()
         {
             // A provider failure while enumerating child keys inside a nested collection

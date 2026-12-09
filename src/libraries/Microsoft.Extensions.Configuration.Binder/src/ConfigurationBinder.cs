@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
@@ -1191,6 +1192,11 @@ namespace Microsoft.Extensions.Configuration
         /// bound from the section value and not from child keys. This mirrors the
         /// source-generated binder's StringParsableTypeKind classification.
         /// </summary>
+        [RequiresUnreferencedCode(TrimmingWarningMessage)]
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070",
+            Justification = "The calling BindInstance is already marked RequiresUnreferencedCode.")]
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2067",
+            Justification = "The calling BindInstance is already marked RequiresUnreferencedCode.")]
         private static bool IsScalarElementType(Type type)
         {
             // The source-generated binder unwraps Nullable<T> to its underlying type when
@@ -1198,23 +1204,52 @@ namespace Microsoft.Extensions.Configuration
             // treated as a complex type rather than a scalar element.
             Type effectiveType = Nullable.GetUnderlyingType(type) ?? type;
 
-            // These are ParsableFromStringSpec in the source-generated binder even though
-            // their TypeConverter cannot convert from string.
-            if (effectiveType == typeof(object) || effectiveType == typeof(byte[]))
+            // These match the source-generated binder's IsParsableFromString classification,
+            // including types whose TypeConverter does not support string conversion.
+            TypeCode typeCode = Type.GetTypeCode(effectiveType);
+            if (typeCode is not TypeCode.Object)
             {
                 return true;
             }
 
-            // Types with writable instance properties are bound from child keys.
+            if (effectiveType.IsEnum ||
+                effectiveType == typeof(object) ||
+                effectiveType == typeof(byte[]) ||
+                effectiveType == typeof(Guid) ||
+                effectiveType == typeof(Version) ||
+                effectiveType == typeof(Uri) ||
+                effectiveType == typeof(TimeSpan) ||
+                effectiveType == typeof(DateTimeOffset) ||
+                effectiveType == typeof(CultureInfo))
+            {
+                return true;
+            }
+
+#if NET
+            // These are also ParsableFromStringSpec in the source-generated binder. They have
+            // parameterized constructors, so they must be listed before the complex-type check.
+            if (effectiveType == typeof(DateOnly) ||
+                effectiveType == typeof(TimeOnly) ||
+                effectiveType == typeof(Int128) ||
+                effectiveType == typeof(UInt128) ||
+                effectiveType == typeof(Half))
+            {
+                return true;
+            }
+#endif
+
+            // A type with writable instance properties, or with a parameterized constructor
+            // that the binder can use, is a complex type bound from child keys.
             if (effectiveType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Any(p => p.SetMethod is not null))
+                .Any(p => p.SetMethod is not null) ||
+                effectiveType.GetConstructors().Any(c => c.GetParameters().Length > 0))
             {
                 return false;
             }
 
-            // Primitives, string, Guid, Version, etc. are convertible from a string value.
-            // Some types use a TypeConverter that throws from CanConvertFrom; those are
-            // complex types that must be bound from child keys.
+            // Remaining types that are convertible from a string are scalar. A TypeConverter
+            // that throws from CanConvertFrom indicates a complex type that must be bound
+            // from child keys.
             try
             {
                 return TypeDescriptor.GetConverter(effectiveType).CanConvertFrom(typeof(string));

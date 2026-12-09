@@ -407,6 +407,22 @@ namespace Microsoft.Extensions
                 throw new NotImplementedException();
         }
 
+        // A complex type with a string-capable TypeConverter and a constructor-bound
+        // property. It must be classified as a complex type, not a scalar element.
+        [TypeConverter(typeof(ConstructorBoundElementConverter))]
+        public sealed class ConstructorBoundElement
+        {
+            public ConstructorBoundElement(string host) => Host = host;
+
+            public string Host { get; }
+        }
+
+        private sealed class ConstructorBoundElementConverter : TypeConverter
+        {
+            public override bool CanConvertFrom(ITypeDescriptorContext? context, Type sourceType) =>
+                sourceType == typeof(string) || base.CanConvertFrom(context, sourceType);
+        }
+
         public class OptionsWithStructs
         {
             public StringValues StringValues { get; set; }
