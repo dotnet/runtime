@@ -144,6 +144,24 @@ export function returnError() {
     return new Error('this-is-error');
 }
 
+let rememberedError;
+
+// throws a fresh Error and remembers it, so that a test can tell whether the very same object comes back to JS
+export function throwRemembered() {
+    rememberedError = new Error('remembered-error-msg');
+    throw rememberedError;
+}
+
+// reports how the promise settled: "same" when it rejected with the Error that throwRemembered threw
+export async function describeRejection(arg1) {
+    try {
+        await arg1;
+        return "resolved";
+    } catch (reason) {
+        return reason === rememberedError ? "same" : `${reason?.constructor?.name}: ${reason?.message}`;
+    }
+}
+
 export function catch1toString(message, functionName) {
     const JavaScriptTestHelper = dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper;
     const fn = JavaScriptTestHelper[functionName];
@@ -350,6 +368,11 @@ export async function invokeExportAsyncNTimes(exportName, count, mode) {
         }
     }
     await Promise.all(observed);
+}
+
+// calls a [JSExport] returning a Task and reports how its promise settled, see describeRejection
+export async function invokeExportDescribeRejection(exportName) {
+    return await describeRejection(resolveExport(exportName)());
 }
 
 // passes a JS promise into a [JSExport] whose parameter is a Task

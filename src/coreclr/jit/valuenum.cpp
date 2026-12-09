@@ -14796,6 +14796,12 @@ ValueNum ValueNumStore::VNForBitCast(ValueNum srcVN, var_types castToType, Value
         return VNZeroForType(castToType);
     }
 
+    // Null is all zero bits.
+    if ((srcVN == VNForNull()) && (castToType != TYP_STRUCT))
+    {
+        return VNZeroForType(castToType);
+    }
+
     return VNForFunc(castToType, VNF_BitCast, srcVN, EncodeBitCastType(castToType, size));
 }
 

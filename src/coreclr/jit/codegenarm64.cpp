@@ -3669,15 +3669,6 @@ void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
 //
 void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
 {
-#ifdef FEATURE_SIMD
-    // Storing Vector3 of size 12 bytes through indirection
-    if (tree->TypeIs(TYP_SIMD12))
-    {
-        genStoreIndTypeSimd12(tree);
-        return;
-    }
-#endif // FEATURE_SIMD
-
     GenTree* data = tree->Data();
     GenTree* addr = tree->Addr();
 
@@ -3749,6 +3740,15 @@ void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
                 instGen_MemoryBarrier();
             }
         }
+
+#ifdef FEATURE_SIMD
+        // Storing Vector3 of size 12 bytes through indirection
+        if (tree->TypeIs(TYP_SIMD12))
+        {
+            genStoreIndTypeSimd12(tree);
+            return;
+        }
+#endif // FEATURE_SIMD
 
         GetEmitter()->emitInsLoadStoreOp(ins, attr, dataReg, tree);
 
@@ -4859,8 +4859,8 @@ void CodeGen::genStoreIndTypeSimd12(GenTreeStoreInd* treeNode)
     GenTree* data = treeNode->Data();
     assert(!data->isContained());
 
-    regNumber addrReg = genConsumeReg(addr);
-    regNumber dataReg = genConsumeReg(data);
+    regNumber addrReg = addr->GetRegNum();
+    regNumber dataReg = data->GetRegNum();
 
     // Need an additional integer register to extract upper 4 bytes from data.
     regNumber tmpReg = internalRegisters.GetSingle(treeNode);
@@ -4895,7 +4895,7 @@ void CodeGen::genLoadIndTypeSimd12(GenTreeIndir* treeNode)
     assert(!addr->isContained());
 
     regNumber tgtReg  = treeNode->GetRegNum();
-    regNumber addrReg = genConsumeReg(addr);
+    regNumber addrReg = addr->GetRegNum();
 
     // Need an additional int register to read upper 4 bytes, which is different from targetReg
     regNumber tmpReg = internalRegisters.GetSingle(treeNode);
@@ -4908,8 +4908,6 @@ void CodeGen::genLoadIndTypeSimd12(GenTreeIndir* treeNode)
 
     // Insert upper 4-bytes into data
     GetEmitter()->emitIns_R_R_I(INS_mov, EA_4BYTE, tgtReg, tmpReg, 2);
-
-    genProduceReg(treeNode);
 }
 
 //-----------------------------------------------------------------------------
