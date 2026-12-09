@@ -100,7 +100,7 @@ extends:
                 $(Build.SourcesDirectory)/.dotnet/dotnet msbuild $(Build.SourcesDirectory)/Build.proj \
                   /t:Build /p:Subset=clr /p:Configuration=Debug /p:RuntimeConfiguration=Debug \
                   /p:Restore=false /p:Build=true /p:Ninja=true /p:TargetArchitecture=x64 /p:BuildArchitecture=x64 \
-                  /p:ContinuousIntegrationBuild=true /p:FeatureDynamicCodeCompiled=true \
+                  /p:ContinuousIntegrationBuild=true \
                   /graphBuild /isolateProjects /m:2 /nr:false
               displayName: Build clr subset with static graph (/graphBuild /isolateProjects)
             condition: >-
