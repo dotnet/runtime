@@ -588,7 +588,7 @@ namespace System.Collections.Immutable
             /// </summary>
             public bool TryGetKey(TKey equalKey, out TKey actualKey)
             {
-                Requires.NotNullAllowStructs(equalKey, nameof(equalKey));            
+                Requires.NotNullAllowStructs(equalKey, nameof(equalKey));
                 return ImmutableDictionary<TKey, TValue>.TryGetKey(equalKey, this.Origin, out actualKey);
             }
 
