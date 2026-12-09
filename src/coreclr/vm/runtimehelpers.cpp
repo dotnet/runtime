@@ -93,7 +93,7 @@
 #include "MiscNativeHelpers.h"
 #include "ProcessEnvironment.h"
 
-#if !defined(TARGET_WASM) || !GEN_PINVOKE
+#if !defined(TARGET_WASMARCH) || !GEN_PINVOKE
 // Keep entries sorted by name using strcmp ordering for binary search.
 static const Entry s_RuntimeHelpers[] =
 {
@@ -117,6 +117,7 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(AssemblyName_InitializeAssemblySpec)
     DllImportEntry(AssemblyNative_ApplyUpdate)
     DllImportEntry(AssemblyNative_GetAssemblyCount)
+    DllImportEntry(AssemblyNative_GetAssemblyFromHandle)
     DllImportEntry(AssemblyNative_GetCodeBase)
     DllImportEntry(AssemblyNative_GetEntryAssembly)
     DllImportEntry(AssemblyNative_GetEntryPoint)
@@ -143,9 +144,8 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(AssemblyNative_GetTypeCoreIgnoreCase)
     DllImportEntry(AssemblyNative_GetVersion)
     DllImportEntry(AssemblyNative_InitializeAssemblyLoadContext)
-    DllImportEntry(AssemblyNative_InternalLoad)
-    DllImportEntry(AssemblyNative_InternalTryGetRawMetadata)
     DllImportEntry(AssemblyNative_IsApplyUpdateSupported)
+    DllImportEntry(AssemblyNative_Load)
 #ifdef TARGET_WINDOWS
     DllImportEntry(AssemblyNative_LoadFromInMemoryModule)
 #endif // TARGET_WINDOWS
@@ -156,7 +156,8 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(AssemblyNative_TraceAssemblyResolveHandlerInvoked)
     DllImportEntry(AssemblyNative_TraceResolvingHandlerInvoked)
     DllImportEntry(AssemblyNative_TraceSatelliteSubdirectoryPathProbed)
-    DllImportEntry(AsyncHelpers_AddContinuationToExInternal)
+    DllImportEntry(AssemblyNative_TryGetRawMetadata)
+    DllImportEntry(AsyncHelpers_AddContinuationToEx)
 #ifdef FEATURE_INTERPRETER
     DllImportEntry(AsyncHelpers_ResumeInterpreterContinuation)
 #endif // FEATURE_INTERPRETER
@@ -167,7 +168,6 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(ComWeakRefToObject)
 #endif // FEATURE_COMINTEROP
 #ifdef FEATURE_COMWRAPPERS
-    DllImportEntry(ComWrappers_AllocateRefCountedHandle)
     DllImportEntry(ComWrappers_GetIReferenceTrackerTargetVftbl)
     DllImportEntry(ComWrappers_GetIUnknownImpl)
     DllImportEntry(ComWrappers_GetTaggedImpl)
@@ -177,10 +177,6 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(CustomAttribute_ParseAttributeUsageAttribute)
     DllImportEntry(DebugDebugger_Break)
     DllImportEntry(DebugDebugger_CustomNotification)
-#if defined(DEBUGGING_SUPPORTED)
-    DllImportEntry(DebugDebugger_GetFuncEvalArgumentType)
-    DllImportEntry(DebugDebugger_GetFuncEvalMethod)
-#endif // DEBUGGING_SUPPORTED
     DllImportEntry(DebugDebugger_IsLoggingHelper)
     DllImportEntry(DebugDebugger_IsManagedDebuggerAttached)
     DllImportEntry(DebugDebugger_Launch)
@@ -201,15 +197,15 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(Delegate_GetMulticastInvoke)
     DllImportEntry(Delegate_GetMulticastInvokeSlow)
     DllImportEntry(Delegate_InitializeVirtualCallStub)
-    DllImportEntry(DependentHandle_InternalAlloc)
-    DllImportEntry(DependentHandle_InternalAllocWithGCTransition)
-    DllImportEntry(DependentHandle_InternalFree)
-    DllImportEntry(DependentHandle_InternalFreeWithGCTransition)
-    DllImportEntry(DependentHandle_InternalGetDependent)
-    DllImportEntry(DependentHandle_InternalGetTargetAndDependent)
-    DllImportEntry(DependentHandle_InternalGetTargetWithDebugValidation)
-    DllImportEntry(DependentHandle_InternalSetDependent)
-    DllImportEntry(DependentHandle_InternalSetTargetToNull)
+    DllImportEntry(DependentHandle_AllocWithGCTransition)
+    DllImportEntry(DependentHandle_FreeWithGCTransition)
+    DllImportEntry(DependentHandle_GetDependent)
+    DllImportEntry(DependentHandle_GetTargetAndDependent)
+    DllImportEntry(DependentHandle_GetTargetWithDebugValidation)
+    DllImportEntry(DependentHandle_SetDependent)
+    DllImportEntry(DependentHandle_SetTargetToNull)
+    DllImportEntry(DependentHandle_TryAlloc)
+    DllImportEntry(DependentHandle_TryFree)
     DllImportEntry(EHEnumInitFromStackFrameIterator)
     DllImportEntry(EHEnumNext)
     DllImportEntry(Enum_GetValuesAndNames)
@@ -259,58 +255,58 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(FileLoadException_GetMessageForHR)
     DllImportEntry(GCFrameRegistration_RegisterForGCReporting)
     DllImportEntry(GCFrameRegistration_UnregisterForGCReporting)
-    DllImportEntry(GCHandle_InternalAllocWithGCTransition)
-    DllImportEntry(GCHandle_InternalCompareExchange)
-    DllImportEntry(GCHandle_InternalFreeWithGCTransition)
+    DllImportEntry(GCHandle_AllocWithGCTransition)
+    DllImportEntry(GCHandle_CompareExchangeTarget)
+    DllImportEntry(GCHandle_FreeWithGCTransition)
 #ifdef FEATURE_JAVAMARSHAL
-    DllImportEntry(GCHandle_InternalGetBridgeWait)
+    DllImportEntry(GCHandle_GetTargetWithBridgeWait)
 #endif // FEATURE_JAVAMARSHAL
-    DllImportEntry(GCHandle_InternalGetWithDebugValidation)
-    DllImportEntry(GCHandle_InternalSet)
+    DllImportEntry(GCHandle_GetTargetWithDebugValidation)
+    DllImportEntry(GCHandle_SetTarget)
+    DllImportEntry(GCHandle_TryAlloc)
+    DllImportEntry(GCHandle_TryFree)
 #ifdef FEATURE_JAVAMARSHAL
-    DllImportEntry(GCHandle_InternalTryGetBridgeWait)
+    DllImportEntry(GCHandle_TryGetTargetWithBridgeWait)
 #endif // FEATURE_JAVAMARSHAL
-    DllImportEntry(GCHandle__InternalAlloc)
-    DllImportEntry(GCHandle__InternalFree)
-    DllImportEntry(GCInterface_AllocateNewArray)
-    DllImportEntry(GCInterface_Collect)
-    DllImportEntry(GCInterface_EnableNoGCRegionCallback)
-    DllImportEntry(GCInterface_EndNoGCRegion)
-    DllImportEntry(GCInterface_EnumerateConfigurationValues)
-    DllImportEntry(GCInterface_GetGenerationBudget)
-    DllImportEntry(GCInterface_GetNextFinalizableObject)
-    DllImportEntry(GCInterface_GetTotalAllocatedBytesPrecise)
-    DllImportEntry(GCInterface_GetTotalMemory)
-    DllImportEntry(GCInterface_ReRegisterForFinalize)
-    DllImportEntry(GCInterface_RefreshMemoryLimit)
-    DllImportEntry(GCInterface_RegisterFrozenSegment)
-    DllImportEntry(GCInterface_StartNoGCRegion)
-    DllImportEntry(GCInterface_UnregisterFrozenSegment)
-    DllImportEntry(GCInterface_WaitForFullGCApproach)
-    DllImportEntry(GCInterface_WaitForFullGCComplete)
-    DllImportEntry(GCInterface_WaitForPendingFinalizers)
     DllImportEntry(GCSettings_GetGCLatencyMode)
     DllImportEntry(GCSettings_GetLOHCompactionMode)
     DllImportEntry(GCSettings_SetGCLatencyMode)
     DllImportEntry(GCSettings_SetLOHCompactionMode)
     DllImportEntry(GCSettings_get_IsServerGC)
+    DllImportEntry(GC_AllocateNewArray)
+    DllImportEntry(GC_Collect)
+    DllImportEntry(GC_EnableNoGCRegionCallback)
+    DllImportEntry(GC_EndNoGCRegion)
+    DllImportEntry(GC_EnumerateConfigurationValues)
     DllImportEntry(GC_GetAllocatedBytesForCurrentThread)
     DllImportEntry(GC_GetCurrentObjSize)
     DllImportEntry(GC_GetGCNow)
-    DllImportEntry(GC_GetGenerationInternal)
+    DllImportEntry(GC_GetGenerationBudget)
     DllImportEntry(GC_GetGenerationSize)
     DllImportEntry(GC_GetLastGCDuration)
     DllImportEntry(GC_GetLastGCPercentTimeInGC)
     DllImportEntry(GC_GetLastGCStartTime)
     DllImportEntry(GC_GetMaxGeneration)
     DllImportEntry(GC_GetMemoryInfo)
+    DllImportEntry(GC_GetNextFinalizableObject)
+    DllImportEntry(GC_GetObjectGeneration)
     DllImportEntry(GC_GetSegmentSize)
     DllImportEntry(GC_GetTotalAllocatedBytesApproximate)
+    DllImportEntry(GC_GetTotalAllocatedBytesPrecise)
+    DllImportEntry(GC_GetTotalMemory)
+    DllImportEntry(GC_GetTotalPauseDurationTicks)
+    DllImportEntry(GC_ReRegisterForFinalize)
+    DllImportEntry(GC_RefreshMemoryLimit)
+    DllImportEntry(GC_RegisterFrozenSegment)
+    DllImportEntry(GC_StartNoGCRegion)
     DllImportEntry(GC_SuppressFinalizeInternal)
-    DllImportEntry(GC__CancelFullGCNotification)
+    DllImportEntry(GC_TryCancelFullGCNotification)
+    DllImportEntry(GC_TryRegisterForFullGCNotification)
+    DllImportEntry(GC_UnregisterFrozenSegment)
+    DllImportEntry(GC_WaitForFullGCApproach)
+    DllImportEntry(GC_WaitForFullGCComplete)
+    DllImportEntry(GC_WaitForPendingFinalizers)
     DllImportEntry(GC__CollectionCount)
-    DllImportEntry(GC__GetTotalPauseDuration)
-    DllImportEntry(GC__RegisterForFullGCNotification)
     DllImportEntry(GenericHandleWorker)
     DllImportEntry(GetCurrentExInfo)
     DllImportEntry(GetFileLoadExceptionMessage)
@@ -357,15 +353,16 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(MarshalNative_ChangeWrapperHandleStrength)
     DllImportEntry(MarshalNative_CleanupUnusedObjectsInCurrentContext)
     DllImportEntry(MarshalNative_CreateAggregatedObject)
+    DllImportEntry(MarshalNative_CreateWrapperOfType)
     DllImportEntry(MarshalNative_FinalReleaseComObject)
     DllImportEntry(MarshalNative_GetComInterfaceForObject)
 #endif // FEATURE_COMINTEROP
-    DllImportEntry(MarshalNative_GetDelegateForFunctionPointerInternal)
+    DllImportEntry(MarshalNative_GetDelegateForFunctionPointer)
 #ifdef FEATURE_COMINTEROP
     DllImportEntry(MarshalNative_GetEndComSlot)
 #endif // FEATURE_COMINTEROP
     DllImportEntry(MarshalNative_GetExceptionForHR)
-    DllImportEntry(MarshalNative_GetFunctionPointerForDelegateInternal)
+    DllImportEntry(MarshalNative_GetFunctionPointerForDelegate)
     DllImportEntry(MarshalNative_GetHINSTANCE)
 #ifdef FEATURE_COMINTEROP
     DllImportEntry(MarshalNative_GetHRForException)
@@ -385,9 +382,6 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(MarshalNative_GetUniqueObjectForIUnknown)
 #endif // FEATURE_COMINTEROP
     DllImportEntry(MarshalNative_HasLayout)
-#ifdef FEATURE_COMINTEROP
-    DllImportEntry(MarshalNative_InternalCreateWrapperOfType)
-#endif // FEATURE_COMINTEROP
     DllImportEntry(MarshalNative_IsBuiltInComSupported)
 #ifdef FEATURE_COMINTEROP
     DllImportEntry(MarshalNative_IsTypeVisibleFromCom)
@@ -525,8 +519,8 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(ModuleHandle_ResolveMethod)
     DllImportEntry(ModuleHandle_ResolveType)
 #ifdef FEATURE_MULTICOREJIT
-    DllImportEntry(MultiCoreJIT_InternalSetProfileRoot)
-    DllImportEntry(MultiCoreJIT_InternalStartProfile)
+    DllImportEntry(MultiCoreJIT_SetProfileRoot)
+    DllImportEntry(MultiCoreJIT_StartProfile)
 #endif // FEATURE_MULTICOREJIT
     DllImportEntry(NativeLibrary_LoadByName)
 #ifdef FEATURE_PERFTRACING
@@ -550,7 +544,6 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(NativeRuntimeEventSource_LogWaitHandleWaitStop)
 #endif // FEATURE_PERFTRACING
 #ifdef FEATURE_OBJCMARSHAL
-    DllImportEntry(ObjCMarshal_AllocateReferenceTrackingHandle)
     DllImportEntry(ObjCMarshal_TryInitializeReferenceTracker)
     DllImportEntry(ObjCMarshal_TrySetGlobalMessageSendCallback)
 #endif // FEATURE_OBJCMARSHAL
@@ -566,9 +559,6 @@ static const Entry s_RuntimeHelpers[] =
 #ifdef FEATURE_COMINTEROP
     DllImportEntry(ObjectToComWeakRef)
 #endif // FEATURE_COMINTEROP
-#ifdef TARGET_UNIX
-    DllImportEntry(OutputDebugStringW)
-#endif // TARGET_UNIX
     DllImportEntry(QCall_FreeGCHandleForTypeHandle)
     DllImportEntry(QCall_GetGCHandleForTypeHandle)
     DllImportEntry(ReflectionInvocation_CompileMethod)
@@ -645,6 +635,9 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(RuntimeModule_GetFullyQualifiedName)
     DllImportEntry(RuntimeModule_GetScopeName)
     DllImportEntry(RuntimeModule_GetTypes)
+    DllImportEntry(RuntimeTypeHandle_Alloc)
+    DllImportEntry(RuntimeTypeHandle_AllocNoChecks)
+    DllImportEntry(RuntimeTypeHandle_AllocNoChecks_FastPath)
 #ifdef FEATURE_COMINTEROP
     DllImportEntry(RuntimeTypeHandle_AllocateComObject)
 #endif // FEATURE_COMINTEROP
@@ -682,9 +675,6 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(RuntimeTypeHandle_GetToken)
     DllImportEntry(RuntimeTypeHandle_GetUtf8NameInternal)
     DllImportEntry(RuntimeTypeHandle_Instantiate)
-    DllImportEntry(RuntimeTypeHandle_InternalAlloc)
-    DllImportEntry(RuntimeTypeHandle_InternalAllocNoChecks)
-    DllImportEntry(RuntimeTypeHandle_InternalAllocNoChecks_FastPath)
 #ifdef FEATURE_TYPEEQUIVALENCE
     DllImportEntry(RuntimeTypeHandle_IsEquivalentTo)
 #endif // FEATURE_TYPEEQUIVALENCE
@@ -708,7 +698,7 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(Signature_GetTypeParameterOffsetInternal)
     DllImportEntry(Signature_Init)
     DllImportEntry(StackFrame_GetMethodDescFromNativeIP)
-    DllImportEntry(StackTrace_GetStackFramesInternal)
+    DllImportEntry(StackTrace_GetStackFrames)
     DllImportEntry(Stream_HasOverriddenSlow)
     DllImportEntry(String_Intern)
     DllImportEntry(String_IsInterned)
@@ -744,7 +734,7 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(SystemJS_ScheduleBackgroundJob)
     DllImportEntry(SystemJS_ScheduleTimer)
 #endif // TARGET_BROWSER
-    DllImportEntry(TailCallHelp_AllocTailCallArgBufferInternal)
+    DllImportEntry(TailCallHelp_AllocTailCallArgBuffer)
     DllImportEntry(ThreadNative_Abort)
 #ifdef TARGET_WINDOWS
     DllImportEntry(ThreadNative_CheckForPendingInterrupt)
@@ -785,8 +775,8 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(ThreadNative_Start)
     DllImportEntry(Thread_CatchAtSafePoint)
     DllImportEntry(Thread_CurrentThreadIsFinalizerThread)
+    DllImportEntry(Thread_FinalizeInternal)
     DllImportEntry(Thread_GetOptimalMaxSpinWaitsPerSpinIteration)
-    DllImportEntry(Thread_InternalFinalize)
     DllImportEntry(Thread_SpinWait)
     DllImportEntry(Thread_Yield)
 #endif // FEATURE_MULTITHREADING
@@ -867,4 +857,4 @@ const void* ResolveRuntimeHelperEntrypoint(const char* name)
     const Entry* entry = search.Find(&key);
     return entry != nullptr ? entry->method : nullptr;
 }
-#endif // !defined(TARGET_WASM) || !GEN_PINVOKE
+#endif // !defined(TARGET_WASMARCH) || !GEN_PINVOKE
