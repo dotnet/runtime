@@ -29,7 +29,8 @@ PhaseStatus WasmRegAlloc::doRegisterAllocation()
 {
     for (unsigned i = 0; i < m_compiler->compFuncCount(); i++)
     {
-        m_perFuncletData[i] = new (m_compiler->getAllocator(CMK_LSRA)) PerFuncletData(m_compiler, willEnregisterLocalVars());
+        m_perFuncletData[i] =
+            new (m_compiler->getAllocator(CMK_LSRA)) PerFuncletData(m_compiler, willEnregisterLocalVars());
     }
 
     IdentifyCandidates();
@@ -1353,7 +1354,7 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
     jitstd::vector<unsigned> forbidden(m_compiler->getAllocator(CMK_LSRA));
     forbidden.resize(maxCapacity, 0);
 
-    BitVec neighbors = VarSetOps::MakeEmpty(m_compiler);
+    BitVec   neighbors    = VarSetOps::MakeEmpty(m_compiler);
     unsigned currentStamp = 1;
     for (unsigned i = 0; i < candidateOrder.size(); ++i)
     {
@@ -1404,7 +1405,7 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
                 WasmRegToIndex(chosenReg), WasmValueTypeName(WasmRegToType(chosenReg)));
         perFuncletData->m_physicalRegAssignments[candidateIndex] = chosenReg;
 
-        // Mark the current candidate as being assigned a physical register, so we know to 
+        // Mark the current candidate as being assigned a physical register, so we know to
         // check any of its interfering neighbors against its assignment
         VarSetOps::AddElemD(m_compiler, assignedRegMap[static_cast<size_t>(type)], candidateIndex);
 
