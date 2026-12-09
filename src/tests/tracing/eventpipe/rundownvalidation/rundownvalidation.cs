@@ -96,7 +96,7 @@ namespace Tracing.Tests.RundownValidation
 
             if (result != 100 ||
                 !PlatformDetection.IsCoreCLR ||
-                Utilities.IsCoreClrInterpreter ||
+                Utilities.IsInterpreter ||
                 !RuntimeFeature.IsDynamicCodeCompiled ||
                 !OperatingSystem.IsWindows() ||
                 !PlatformDetection.Is64BitProcess ||
@@ -169,7 +169,7 @@ namespace Tracing.Tests.RundownValidation
                     !RuntimeFeature.IsDynamicCodeCompiled ||
                     (ValidateHelperEvents(rundownStubBlocks) &&
                         ValidateHelperEvents(rundownWriteBarriers) &&
-                        (Utilities.IsCoreClrInterpreter ||
+                        (Utilities.IsInterpreter ||
                             (ValidateHelperEvents(liveStubBlocks) &&
                                 HaveMatchingStubBlocks(liveStubBlocks, rundownStubBlocks))));
                 return hasRuntimeStart && hasMethodDCStopInit && hasMethodDCStopComplete &&

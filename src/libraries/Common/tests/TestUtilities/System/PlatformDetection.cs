@@ -28,13 +28,11 @@ namespace System
         public static bool IsNotInHelix => !IsInHelix;
 
         public static bool IsNetCore => Environment.Version.Major >= 5 || RuntimeInformation.FrameworkDescription.StartsWith(".NET Core", StringComparison.OrdinalIgnoreCase);
-        public static bool IsInterpreter => IsCoreClrInterpreter;
+        public static bool IsInterpreter => GetIsRunningOnInterpreter();
         public static bool IsNotInterpreter => !IsInterpreter;
         public static bool IsNativeAot => !IsReflectionEmitSupported;
         public static bool IsNotNativeAot => !IsNativeAot;
         public static bool IsCoreCLR => IsNotNativeAot;
-        public static bool IsCoreClrInterpreter => GetIsRunningOnCoreClrInterpreter();
-        public static bool IsNotCoreClrInterpreter => !IsCoreClrInterpreter;
         public static bool IsFreeBSD => RuntimeInformation.IsOSPlatform(OSPlatform.Create("FREEBSD"));
         public static bool IsNetBSD => RuntimeInformation.IsOSPlatform(OSPlatform.Create("NETBSD"));
         public static bool IsOpenBSD => RuntimeInformation.IsOSPlatform(OSPlatform.Create("OPENBSD"));
@@ -240,7 +238,7 @@ namespace System
         public static bool SupportsSsl3 => GetSsl3Support();
         public static bool SupportsSsl2 => IsWindows && !PlatformDetection.IsWindows10Version1607OrGreater;
 
-        public static bool SupportsDirtyAccessViolations => !PlatformDetection.IsCoreClrInterpreter && !PlatformDetection.IsWasm;
+        public static bool SupportsDirtyAccessViolations => !PlatformDetection.IsInterpreter && !PlatformDetection.IsWasm;
 
 #if NET
         public static bool IsReflectionEmitSupported => RuntimeFeature.IsDynamicCodeSupported;
@@ -751,7 +749,7 @@ namespace System
         private static string GetEnvironmentVariableValue(string name, string defaultValue = "0") =>
             Environment.GetEnvironmentVariable("DOTNET_" + name) ?? Environment.GetEnvironmentVariable("COMPlus_" + name) ?? defaultValue;
 
-        private static bool GetIsRunningOnCoreClrInterpreter()
+        private static bool GetIsRunningOnInterpreter()
         {
             if (IsCoreCLR)
             {

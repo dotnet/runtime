@@ -60,7 +60,7 @@ public unsafe class AliasingRetBuf
         }
 
         // This requires pinvoke marshalling with calli which is not currently supported by the interpreter. See https://github.com/dotnet/runtime/issues/118965
-        if (!TestLibrary.Utilities.IsCoreClrInterpreter)
+        if (!TestLibrary.Utilities.IsInterpreter)
         {
             f = new Foo { A = 3, B = 2, C = 1 };
             CallRefFPtr(ref f, (delegate* unmanaged[Cdecl, SuppressGCTransition]<ref Foo, Foo>)export);

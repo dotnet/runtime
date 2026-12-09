@@ -43,7 +43,7 @@ namespace System.Runtime.CompilerServices.Tests
                 Assert.True(RuntimeFeature.IsDynamicCodeSupported);
                 Assert.False(RuntimeFeature.IsDynamicCodeCompiled);
             }
-            else if (PlatformDetection.IsCoreClrInterpreter)
+            else if (PlatformDetection.IsInterpreter)
             {
                 Assert.True(RuntimeFeature.IsDynamicCodeSupported);
             }

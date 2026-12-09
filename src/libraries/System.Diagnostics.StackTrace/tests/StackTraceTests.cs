@@ -744,7 +744,7 @@ namespace System.Diagnostics.Tests
 
         // Move test case back into Ctor_Async_TestData once enabled.
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/131123", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreClrInterpreter))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/131123", typeof(PlatformDetection), nameof(PlatformDetection.IsInterpreter))]
         public Task ToString_Async_ThrowsSoonValueTaskSource() =>
             ToString_Async(V2Methods.ThrowsSoonValueTaskSource, MethodExceptionStrings["ThrowsSoonValueTaskSource"]);
 

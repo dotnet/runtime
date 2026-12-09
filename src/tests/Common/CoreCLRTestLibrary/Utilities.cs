@@ -98,13 +98,13 @@ namespace TestLibrary
         public static bool IsNativeAot => !IsReflectionEmitSupported;
         public static bool IsNotNativeAot => !IsNativeAot;
 
-        public static bool IsCoreClrInterpreter
+        public static bool IsInterpreter
         {
             get
             {
                 if (RuntimeFeature.IsDynamicCodeSupported && !RuntimeFeature.IsDynamicCodeCompiled)
                     return true;
-                return CoreClrConfigurationDetection.IsCoreClrInterpreter;
+                return CoreClrConfigurationDetection.IsInterpreter;
             }
         }
 

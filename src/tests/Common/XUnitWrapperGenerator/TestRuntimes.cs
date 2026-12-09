@@ -9,6 +9,6 @@ namespace Xunit
     public enum TestRuntimes
     {
         CoreCLR = 1,
-        Any = CoreCLR
+        Any = ~0
     }
 }

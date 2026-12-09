@@ -29,13 +29,13 @@ namespace TestLibrary
 
         public static bool IsSimulator => RuntimeInformation.RuntimeIdentifier.StartsWith("iossimulator") || RuntimeInformation.RuntimeIdentifier.StartsWith("tvossimulator");
 
-        public static bool IsBuiltInComEnabled => IsWindows && IsCoreCLR && !Utilities.IsCoreClrInterpreter
+        public static bool IsBuiltInComEnabled => IsWindows && IsCoreCLR && !Utilities.IsInterpreter
                                             && (AppContext.TryGetSwitch("System.Runtime.InteropServices.BuiltInComInterop.IsSupported", out bool isEnabled)
                                                 ? isEnabled
                                                 : true);
 
         public static bool IsICorProfilerEnabled => !Utilities.IsNativeAot;
-        public static bool IsICorProfilerEnterLeaveHooksEnabled => IsICorProfilerEnabled && !Utilities.IsCoreClrInterpreter;
+        public static bool IsICorProfilerEnterLeaveHooksEnabled => IsICorProfilerEnabled && !Utilities.IsInterpreter;
 
         public static bool IsRareEnumsSupported => !Utilities.IsNativeAot;
 
@@ -66,9 +66,9 @@ namespace TestLibrary
         public static bool IsNonZeroLowerBoundArrayNotSupported => !IsNonZeroLowerBoundArraySupported;
 
         public static bool IsTypeEquivalenceSupported => IsWindows && !Utilities.IsNativeAot;
-        public static bool IsVarArgSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsCoreClrInterpreter;
+        public static bool IsVarArgSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsInterpreter;
 
-        public static bool IsExceptionInteropSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsCoreClrInterpreter;
+        public static bool IsExceptionInteropSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsInterpreter;
 
         public static bool IsCoreCLR => Utilities.IsNotNativeAot;
 

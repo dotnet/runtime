@@ -120,7 +120,7 @@ public class GetGenerationTest
 
 
     // Interpreted frames report their locals as pinned, causing generation demotion that this test does not expect.
-    public static bool IsTestCodeCompiled => !Utilities.IsCoreClrInterpreter || PlatformDetection.IsReadyToRunCompiled;
+    public static bool IsTestCodeCompiled => !Utilities.IsInterpreter || PlatformDetection.IsReadyToRunCompiled;
 
     [SkipOnCoreClr("This test is not compatible with GC stress.", RuntimeTestModes.AnyGCStress)]
     [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "WebAssembly reports stack roots as pinned, causing generation demotion that this test does not expect. See https://github.com/dotnet/runtime/issues/134803.")]
