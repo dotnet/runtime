@@ -13397,6 +13397,21 @@ void LinearScan::RegisterSelection::calculateCoversSets()
                 (lastWeight >= entryWeight) || (linearScan->blockInfo[rangeEnd->bbNum].weight > currentWeight);
         }
 
+        if (!coverLastUse)
+        {
+            // A free callee-save that already needs saving can cover the range at no additional save cost.
+            SingleTypeRegSet savedRegs =
+                linearScan->calleeSaveRegs(currentInterval->registerType) &
+                linearScan->m_compiler->codeGen->regSet.rsGetModifiedRegsMask().GetRegSetForType(regType) &
+                linearScan->getFreeCandidates(candidates, regType);
+            while ((savedRegs != RBM_NONE) && !coverLastUse)
+            {
+                regNumber reg = genFirstRegNumFromMaskAndToggle(savedRegs, regType);
+                coverLastUse  = Min(linearScan->getNextIntervalRef(reg, regType),
+                                    linearScan->getNextFixedRef(reg, regType)) > lastRef->nodeLocation;
+            }
+        }
+
         if (coverLastUse)
         {
             relatedLastLocation = lastRef->nodeLocation;
