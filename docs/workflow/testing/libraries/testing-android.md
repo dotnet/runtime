@@ -116,7 +116,7 @@ A functional test can be run the same way as any library test suite, e.g.:
 Currently functional tests are expected to return `42` as a success code so please be careful when adding a new one.
 
 ### Test App Design
-The Android test app uses a [Java Instrumentation](https://github.com/dotnet/runtime/blob/main/src/tasks/AndroidAppBuilder/Templates/MonoRunner.java) and a simple Activity that initializes the .NET runtime via JNI. The runtime starts a simple xunit test
+The Android test app uses a [Java Instrumentation](https://github.com/dotnet/runtime/blob/main/src/tasks/AndroidAppBuilder/Templates/RuntimeRunner.java) and a simple Activity that initializes the .NET runtime via JNI. The runtime starts a simple xunit test
 runner called XHarness.TestRunner (see https://github.com/dotnet/xharness) which runs tests for all `*.Tests.dll` libs in the bundle. There is also XHarness.CLI tool with ADB embedded to deploy `*.apk` to a target (device or emulator) and obtain logs once tests are completed.
 
 ### Obtaining the logs

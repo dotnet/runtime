@@ -30,7 +30,7 @@ import java.util.zip.ZipInputStream;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
-public class MonoRunner extends Instrumentation
+public class RuntimeRunner extends Instrumentation
 {
     static {
         // loadLibrary triggers JNI_OnLoad in these libs
@@ -94,7 +94,7 @@ public class MonoRunner extends Instrumentation
         setEnv("TMPDIR", cacheDir);
         setEnv("TEST_RESULTS_DIR", testResultsDir);
 
-        Log.i("DOTNET", "MonoRunner initializeRuntime, entryPointLibName=" + entryPointLibName);
+        Log.i("DOTNET", "RuntimeRunner initializeRuntime, entryPointLibName=" + entryPointLibName);
         int localDateTimeOffset = getLocalDateTimeOffset();
         int rv = initRuntime(filesDir, entryPointLibName, localDateTimeOffset);
         if (rv != 0) {
@@ -122,13 +122,13 @@ public class MonoRunner extends Instrumentation
         initializeRuntime(entryPointLibName, getContext());
         int retcode = executeEntryPoint(entryPointLibName, argsToForward);
 
-        Log.i("DOTNET", "MonoRunner finished, return-code=" + retcode);
+        Log.i("DOTNET", "RuntimeRunner finished, return-code=" + retcode);
         result.putInt("return-code", retcode);
 
         // Xharness cli expects "test-results-path" with test results
         File testResults = new File(testResultsDir + "/testResults.xml");
         if (testResults.exists()) {
-            Log.i("DOTNET", "MonoRunner finished, test-results-path=" + testResults.getAbsolutePath());
+            Log.i("DOTNET", "RuntimeRunner finished, test-results-path=" + testResults.getAbsolutePath());
             result.putString("test-results-path", testResults.getAbsolutePath());
         }
 
@@ -137,7 +137,7 @@ public class MonoRunner extends Instrumentation
 
     @Override
     public void onDestroy() {
-        Log.i("DOTNET", "MonoRunner onDestroy");
+        Log.i("DOTNET", "RuntimeRunner onDestroy");
         super.onDestroy();
         // Cleanup native resources
         freeNativeResources();

@@ -13,13 +13,13 @@ using JString = nint;
 using JObjectArray = nint;
 using JSize = int;
 
-namespace MonoDroid.NativeAOT;
+namespace DotNet.Android;
 
 #pragma warning disable IDE0060 // Remove unused parameter
-internal static partial class MonoDroidExports
+internal static partial class AndroidRuntimeExports
 {
-    // void Java_net_dot_MonoRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value);
-    [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_MonoRunner_setEnv", CallConvs = [typeof(CallConvCdecl)])]
+    // void Java_net_dot_RuntimeRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value);
+    [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_RuntimeRunner_setEnv", CallConvs = [typeof(CallConvCdecl)])]
     public static void SetEnv(JNIEnv* env, JObject thiz, JString j_key, JString j_value)
     {
         string? key;
@@ -37,8 +37,8 @@ internal static partial class MonoDroidExports
         }
     }
 
-    // int Java_net_dot_MonoRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time);
-    [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_MonoRunner_initRuntime", CallConvs = [typeof(CallConvCdecl)])]
+    // int Java_net_dot_RuntimeRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time);
+    [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_RuntimeRunner_initRuntime", CallConvs = [typeof(CallConvCdecl)])]
     public static int InitRuntime(JNIEnv* env, JObject thiz, JString j_files_dir, JString j_entryPointLibName, long current_local_time)
     {
         Console.WriteLine("Initializing Android crypto native library");
@@ -65,8 +65,8 @@ internal static partial class MonoDroidExports
     static extern unsafe int ManagedMain(int argc, void** argv);
 #endif
 
-    // int Java_net_dot_MonoRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args);
-    [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_MonoRunner_execEntryPoint", CallConvs = [typeof(CallConvCdecl)])]
+    // int Java_net_dot_RuntimeRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args);
+    [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_RuntimeRunner_execEntryPoint", CallConvs = [typeof(CallConvCdecl)])]
     public static int ExecEntryPoint(JNIEnv* env, JObject thiz, JString j_entryPointLibName, JObjectArray j_args)
     {
         unsafe
@@ -116,8 +116,8 @@ internal static partial class MonoDroidExports
         }
     }
 
-    // void Java_net_dot_MonoRunner_freeNativeResources (JNIEnv* env, jobject thiz);
-    [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_MonoRunner_freeNativeResources", CallConvs = [typeof(CallConvCdecl)])]
+    // void Java_net_dot_RuntimeRunner_freeNativeResources (JNIEnv* env, jobject thiz);
+    [UnmanagedCallersOnly(EntryPoint = "Java_net_dot_RuntimeRunner_freeNativeResources", CallConvs = [typeof(CallConvCdecl)])]
     public static void FreeNativeResources(JNIEnv* env, JObject thiz)
     {
         // Placeholder for actual implementation

@@ -24,16 +24,16 @@
 /* JNI exports */
 
 void
-Java_net_dot_MonoRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value);
+Java_net_dot_RuntimeRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value);
 
 int
-Java_net_dot_MonoRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time);
+Java_net_dot_RuntimeRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time);
 
 int
-Java_net_dot_MonoRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args);
+Java_net_dot_RuntimeRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args);
 
 void
-Java_net_dot_MonoRunner_freeNativeResources (JNIEnv* env, jobject thiz);
+Java_net_dot_RuntimeRunner_freeNativeResources (JNIEnv* env, jobject thiz);
 
 /********* implementation *********/
 
@@ -178,7 +178,7 @@ free_resources ()
 }
 
 static int
-mono_droid_execute_assembly (const char* executable_path, void* coreclr_handle, unsigned int coreclr_domainId, int managed_argc, const char** managed_argv)
+android_execute_assembly (const char* executable_path, void* coreclr_handle, unsigned int coreclr_domainId, int managed_argc, const char** managed_argv)
 {
     unsigned int rv;
     LOG_INFO ("Calling coreclr_execute_assembly");
@@ -190,9 +190,9 @@ mono_droid_execute_assembly (const char* executable_path, void* coreclr_handle, 
 #define PROPERTY_COUNT %AppContextPropertyCount%
 
 static int
-mono_droid_runtime_init (const char* executable)
+android_runtime_init (const char* executable)
 {
-    LOG_INFO ("mono_droid_runtime_init (CoreCLR) called with executable: %s", executable);
+    LOG_INFO ("android_runtime_init (CoreCLR) called with executable: %s", executable);
 
     // build using DiagnosticPorts property in AndroidAppBuilder
     // or set DOTNET_DiagnosticPorts env via adb, xharness when undefined.
@@ -233,9 +233,9 @@ mono_droid_runtime_init (const char* executable)
 }
 
 void
-Java_net_dot_MonoRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value)
+Java_net_dot_RuntimeRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstring j_value)
 {
-    LOG_INFO ("Java_net_dot_MonoRunner_setEnv:");
+    LOG_INFO ("Java_net_dot_RuntimeRunner_setEnv:");
     assert (g_coreclr_handle == NULL); // setenv should be only called before the runtime is initialized
 
     const char *key = (*env)->GetStringUTFChars(env, j_key, 0);
@@ -248,9 +248,9 @@ Java_net_dot_MonoRunner_setEnv (JNIEnv* env, jobject thiz, jstring j_key, jstrin
 }
 
 int
-Java_net_dot_MonoRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time)
+Java_net_dot_RuntimeRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_dir, jstring j_entryPointLibName, long current_local_time)
 {
-    LOG_INFO ("Java_net_dot_MonoRunner_initRuntime (CoreCLR):");
+    LOG_INFO ("Java_net_dot_RuntimeRunner_initRuntime (CoreCLR):");
     char file_dir[2048];
     char entryPointLibName[2048];
     strncpy_str (env, file_dir, j_files_dir, sizeof(file_dir));
@@ -266,13 +266,13 @@ Java_net_dot_MonoRunner_initRuntime (JNIEnv* env, jobject thiz, jstring j_files_
     strncpy(bundle_path_tmp, file_dir, file_dir_len + 1);
     g_bundle_path = bundle_path_tmp;
 
-    return mono_droid_runtime_init (entryPointLibName);
+    return android_runtime_init (entryPointLibName);
 }
 
 int
-Java_net_dot_MonoRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args)
+Java_net_dot_RuntimeRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_entryPointLibName, jobjectArray j_args)
 {
-    LOG_INFO("Java_net_dot_MonoRunner_execEntryPoint (CoreCLR):");
+    LOG_INFO("Java_net_dot_RuntimeRunner_execEntryPoint (CoreCLR):");
 
     if ((g_bundle_path == NULL) || (g_executable_path == NULL))
     {
@@ -301,7 +301,7 @@ Java_net_dot_MonoRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_ent
         managed_argv[i] = (char*)((*env)->GetStringUTFChars(env, j_arg, NULL));
     }
 
-    int rv = mono_droid_execute_assembly (g_executable_path, g_coreclr_handle, g_coreclr_domainId, args_len, managed_argv);
+    int rv = android_execute_assembly (g_executable_path, g_coreclr_handle, g_coreclr_domainId, args_len, managed_argv);
 
     for (int i = 0; i < args_len; ++i)
     {
@@ -314,8 +314,8 @@ Java_net_dot_MonoRunner_execEntryPoint (JNIEnv* env, jobject thiz, jstring j_ent
 }
 
 void
-Java_net_dot_MonoRunner_freeNativeResources (JNIEnv* env, jobject thiz)
+Java_net_dot_RuntimeRunner_freeNativeResources (JNIEnv* env, jobject thiz)
 {
-    LOG_INFO ("Java_net_dot_MonoRunner_freeNativeResources (CoreCLR):");
+    LOG_INFO ("Java_net_dot_RuntimeRunner_freeNativeResources (CoreCLR):");
     free_resources ();
 }
