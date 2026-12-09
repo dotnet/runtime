@@ -68,6 +68,7 @@ namespace ILCompiler.DependencyAnalysis
         public bool PrintReproArgs;
         public bool EnableCachedInterfaceDispatchSupport;
         public bool GenerateUnboxingStubs;
+        public bool AuxiliaryModules;
         public bool IsComponentModule;
         public bool StripInliningInfo;
         public bool StripDebugInfo;
@@ -1108,6 +1109,14 @@ namespace ILCompiler.DependencyAnalysis
 
             RuntimeFunctionsTable = new RuntimeFunctionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.RuntimeFunctions, RuntimeFunctionsTable);
+
+            if (OptimizationFlags.AuxiliaryModules &&
+                Target.Architecture == TargetArchitecture.Wasm32 &&
+                Target.OperatingSystem == TargetOS.Browser)
+            {
+                AuxiliaryModuleMetadataNode auxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryModuleMetadata, auxiliaryModuleMetadata);
+            }
 
             if (Target.IsWasm)
             {

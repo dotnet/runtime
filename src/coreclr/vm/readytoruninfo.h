@@ -137,8 +137,6 @@ class ReadyToRun_AuxiliaryModuleMetadata
 {
 public:
     const uint32_t EntryPointsFilenameRVA;
-    const uint32_t InstanceMethodEntryPointsRVA;
-    const uint32_t MethodDefEntryPointsInfoRVA;
     uint32_t EntryPointsModuleActivationStatus;
     const uint32_t PrimaryModuleMethodCount;
     const uint32_t AuxiliaryModuleCount;
