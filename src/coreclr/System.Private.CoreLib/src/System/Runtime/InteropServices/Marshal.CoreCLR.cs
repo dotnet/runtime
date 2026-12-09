@@ -48,7 +48,7 @@ namespace System.Runtime.InteropServices
             // as the marshaller does not use reflection for them in NativeAOT. The base types are searched from the most derived one
             // for the fields that are not private, like Type.GetField does.
             FieldInfo? f = null;
-            if (t is RuntimeType rt && HasTypeNotAvailableToReflection(rt))
+            if (RuntimeModule.AnyModuleDisablesPrivateReflection && t is RuntimeType rt && HasTypeNotAvailableToReflection(rt))
             {
                 for (RuntimeType? type = rt; f is null && type is not null; type = type.BaseType as RuntimeType)
                 {

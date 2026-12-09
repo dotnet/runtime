@@ -80,6 +80,8 @@
 
 #define NGEN_STATICS_ALLCLASSES_WERE_LOADED -1
 
+INT32 g_fAnyModuleDisablesPrivateReflection = 0;
+
 #ifdef FEATURE_INLINE_TRACKING
 BOOL Module::HasReadyToRunInlineTrackingMap()
 {
@@ -536,6 +538,18 @@ void Module::Initialize(AllocMemTracker *pamTracker, LPCWSTR szName)
         m_pJitInlinerTrackingMap = new JITInlineTrackingMap(GetLoaderAllocator());
     }
 #endif // FEATURE_REJIT
+
+    // Dynamic assemblies are never subject to DisablePrivateReflectionAttribute
+    if (!m_pPEAssembly->IsReflectionEmit())
+    {
+        mdToken token;
+        if (SUCCEEDED(GetAssembly()->GetMDImport()->GetAssemblyFromScope(&token)) &&
+            GetAssembly()->GetMDImport()->GetCustomAttributeByName(token, g_DisablePrivateReflectionAttribute, nullptr, nullptr) == S_OK)
+        {
+            m_dwPersistedFlags = m_dwPersistedFlags | PRIVATE_REFLECTION_DISABLED;
+            VolatileStore(&g_fAnyModuleDisablesPrivateReflection, (INT32)1);
+        }
+    }
 
     LOG((LF_CLASSLOADER, LL_INFO10, "Loaded pModule: \"%s\".\n", GetDebugName()));
 }
@@ -1241,41 +1255,6 @@ BOOL Module::IsRuntimeMarshallingEnabled()
         (hr == S_OK ? 0 : RUNTIME_MARSHALLING_ENABLED));
 
     return hr != S_OK;
-}
-
-BOOL Module::IsPrivateReflectionDisabled()
-{
-    CONTRACTL
-    {
-        THROWS;
-        GC_TRIGGERS;
-        MODE_ANY;
-    }
-    CONTRACTL_END
-
-    if (m_dwPersistedFlags & PRIVATE_REFLECTION_DISABLED_IS_CACHED)
-    {
-        return !!(m_dwPersistedFlags & PRIVATE_REFLECTION_DISABLED);
-    }
-
-    BOOL isDisabled = FALSE;
-
-    // Dynamic assemblies are never subject to this
-    if (!GetAssembly()->IsDynamic())
-    {
-        IMDInternalImport *mdImport = GetAssembly()->GetMDImport();
-
-        mdToken token;
-        if (SUCCEEDED(mdImport->GetAssemblyFromScope(&token)))
-        {
-            isDisabled = mdImport->GetCustomAttributeByName(token, g_DisablePrivateReflectionAttribute, nullptr, nullptr) == S_OK;
-        }
-    }
-
-    InterlockedOr((LONG*)&m_dwPersistedFlags, PRIVATE_REFLECTION_DISABLED_IS_CACHED |
-        (isDisabled ? PRIVATE_REFLECTION_DISABLED : 0));
-
-    return isDisabled;
 }
 
 BOOL Module::OptsIntoRefSafetyRulesV11()

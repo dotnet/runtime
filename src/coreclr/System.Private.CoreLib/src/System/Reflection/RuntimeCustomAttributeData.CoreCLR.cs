@@ -66,7 +66,8 @@ namespace System.Reflection
                 // An attribute whose type is not available to reflection (the attribute type is not externally visible in an assembly annotated with
                 // DisablePrivateReflectionAttribute, which is not necessarily the assembly of the attributed member) is not available either.
                 // The constructors of an attribute class that is available are available as well.
-                if (RuntimeMethodHandle.GetDeclaringType(IRuntimeMethodInfo.GetValue(ctorHandle)).IsReflectionBlocked)
+                if (RuntimeModule.AnyModuleDisablesPrivateReflection &&
+                    RuntimeMethodHandle.GetDeclaringType(IRuntimeMethodInfo.GetValue(ctorHandle)).IsReflectionBlocked)
                 {
                     GC.KeepAlive(ctorHandle);
                     continue;

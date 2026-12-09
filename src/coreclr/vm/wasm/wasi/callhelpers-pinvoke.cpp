@@ -909,6 +909,7 @@ extern "C" {
     int32_t RuntimeHelper_ModuleBuilder_GetTokenFromTypeSpec (void *, void *, int32_t, void *) __asm__("ModuleBuilder_GetTokenFromTypeSpec");
     int32_t RuntimeHelper_ModuleBuilder_GetTypeRef (void *, void *, void *, int32_t, void *) __asm__("ModuleBuilder_GetTypeRef");
     void RuntimeHelper_ModuleBuilder_SetFieldRVAContent (void *, int32_t, void *, int32_t, void *) __asm__("ModuleBuilder_SetFieldRVAContent");
+    void * RuntimeHelper_ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress () __asm__("ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress");
     void RuntimeHelper_ModuleHandle_GetDynamicMethod (void *, void *, void *, int32_t, void *, int32_t, void *, void *) __asm__("ModuleHandle_GetDynamicMethod");
     int32_t RuntimeHelper_ModuleHandle_GetMDStreamVersion (void *) __asm__("ModuleHandle_GetMDStreamVersion");
     void RuntimeHelper_ModuleHandle_GetModuleType (void *, void *, void *) __asm__("ModuleHandle_GetModuleType");
@@ -1419,6 +1420,7 @@ static const Entry s_RuntimeHelpers[] = {
     { "ModuleBuilder_GetTokenFromTypeSpec", (void*)&RuntimeHelper_ModuleBuilder_GetTokenFromTypeSpec },
     { "ModuleBuilder_GetTypeRef", (void*)&RuntimeHelper_ModuleBuilder_GetTypeRef },
     { "ModuleBuilder_SetFieldRVAContent", (void*)&RuntimeHelper_ModuleBuilder_SetFieldRVAContent },
+    { "ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress", (void*)&RuntimeHelper_ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress },
     { "ModuleHandle_GetDynamicMethod", (void*)&RuntimeHelper_ModuleHandle_GetDynamicMethod },
     { "ModuleHandle_GetMDStreamVersion", (void*)&RuntimeHelper_ModuleHandle_GetMDStreamVersion },
     { "ModuleHandle_GetModuleType", (void*)&RuntimeHelper_ModuleHandle_GetModuleType },

@@ -1914,6 +1914,10 @@ namespace System
         internal static bool IsPrivateReflectionDisabled(RuntimeModule module)
             => IsPrivateReflectionDisabled(new QCallModule(ref module));
 
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress")]
+        [SuppressGCTransition]
+        internal static unsafe partial int* GetAnyModuleDisablesPrivateReflectionAddress();
+
         private static void ValidateModulePointer(RuntimeModule module)
         {
             // Make sure we have a valid Module to resolve against.

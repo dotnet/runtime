@@ -24,6 +24,16 @@ namespace System.Reflection
 
         internal RuntimeModule() { throw new NotSupportedException(); }
 
+        // True once a module of an assembly annotated with DisablePrivateReflectionAttribute has been loaded. It never goes back to false, and
+        // the reflection checks for DisablePrivateReflectionAttribute are skipped as long as it is false.
+        private static readonly unsafe int* s_anyModuleDisablesPrivateReflection = ModuleHandle.GetAnyModuleDisablesPrivateReflectionAddress();
+
+        internal static unsafe bool AnyModuleDisablesPrivateReflection
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => *s_anyModuleDisablesPrivateReflection != 0;
+        }
+
         // Private reflection is disabled for the types of the module that are not externally visible if the assembly is
         // annotated with DisablePrivateReflectionAttribute. The state is cached (0: not computed yet, 1: enabled, 2: disabled),
         // racing threads compute the same value.
@@ -31,6 +41,11 @@ namespace System.Reflection
         {
             get
             {
+                if (!AnyModuleDisablesPrivateReflection)
+                {
+                    return false;
+                }
+
                 nint state = m_privateReflectionState;
                 if (state == 0)
                 {

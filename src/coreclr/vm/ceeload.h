@@ -53,6 +53,9 @@ class Assembly;
 class AppDomain;
 class SystemDomain;
 class Module;
+
+// Set once a module of an assembly annotated with DisablePrivateReflectionAttribute is loaded, and never reset. Managed code reads it directly.
+extern INT32 g_fAnyModuleDisablesPrivateReflection;
 class SString;
 class MethodTable;
 class DynamicMethodTable;
@@ -704,10 +707,8 @@ private:
         //If this module opted into RefSafetyRules version 11 or above
         REF_SAFETY_RULES_V11 = 0x00080000,
 
-        //If the DisablePrivateReflectionAttribute setting has been cached
-        PRIVATE_REFLECTION_DISABLED_IS_CACHED = 0x00100000,
         //If the assembly of this module is annotated with DisablePrivateReflectionAttribute
-        PRIVATE_REFLECTION_DISABLED = 0x00200000,
+        PRIVATE_REFLECTION_DISABLED = 0x00100000,
     };
 
     Volatile<DWORD>          m_dwTransientFlags;
@@ -1631,7 +1632,11 @@ public:
     // If true, the assembly of this module is annotated with DisablePrivateReflectionAttribute,
     // so the types of the module that are not externally visible are not available to reflection.
     //-----------------------------------------------------------------------------------------
-    BOOL                    IsPrivateReflectionDisabled();
+    BOOL                    IsPrivateReflectionDisabled()
+    {
+        LIMITED_METHOD_CONTRACT;
+        return (m_dwPersistedFlags & PRIVATE_REFLECTION_DISABLED) != 0;
+    }
 
 protected:
     // For reflection emit modules we set this flag when we emit the attribute, and always consider

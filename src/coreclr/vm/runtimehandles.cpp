@@ -950,7 +950,7 @@ bool IsMethodHiddenFromReflection(MethodDesc* pMD)
 {
     STANDARD_VM_CONTRACT;
 
-    if (pMD->GetMethodTable()->IsArray() || !pMD->GetModule()->IsPrivateReflectionDisabled())
+    if (!g_fAnyModuleDisablesPrivateReflection || pMD->GetMethodTable()->IsArray() || !pMD->GetModule()->IsPrivateReflectionDisabled())
         return false;
 
     INT32 memberVisibility = GetTypeReflectionVisibility(pMD->GetMethodTable()) >> 1;
@@ -2687,6 +2687,13 @@ extern "C" BOOL QCALLTYPE ModuleHandle_IsPrivateReflectionDisabled(QCall::Module
     END_QCALL;
 
     return fIsDisabled;
+}
+
+extern "C" INT32* QCALLTYPE ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress()
+{
+    QCALL_CONTRACT_NO_GC_TRANSITION;
+
+    return &g_fAnyModuleDisablesPrivateReflection;
 }
 
 extern "C" void QCALLTYPE ModuleHandle_ResolveType(QCall::ModuleHandle pModule, INT32 tkType, TypeHandle *typeArgs, INT32 typeArgsCount, TypeHandle *methodArgs, INT32 methodArgsCount, QCall::ObjectHandleOnStack retType, QCallExceptionStatus* qcallError)

@@ -2566,17 +2566,27 @@ namespace System
 
         // True if the type is not externally visible and its assembly is annotated with DisablePrivateReflectionAttribute.
         // The members, the custom attributes and the name of such a type are not available to reflection, and it can't be found by name.
-        // The check is cheap for types that have a cache already and for types of assemblies that are not annotated.
-        internal bool IsReflectionBlocked => CacheIfExists?.IsReflectionBlocked ?? (GetRuntimeModule().IsPrivateReflectionDisabled && Cache.IsReflectionBlocked);
+        // The check is a single load as long as no assembly annotated with it is loaded.
+        internal bool IsReflectionBlocked
+            => RuntimeModule.AnyModuleDisablesPrivateReflection && IsReflectionBlockedSlow;
+
+        private bool IsReflectionBlockedSlow
+            => CacheIfExists?.IsReflectionBlocked ?? (GetRuntimeModule().IsPrivateReflectionDisabled && Cache.IsReflectionBlocked);
 
         // Which members of the type are available to reflection (all of them, unless the assembly is annotated with
-        // DisablePrivateReflectionAttribute). The check is cheap for types that have a cache already and for types of assemblies that are not annotated.
+        // DisablePrivateReflectionAttribute). The check is a single load as long as no assembly annotated with it is loaded.
         internal ReflectionMemberVisibility MemberVisibility
+            => RuntimeModule.AnyModuleDisablesPrivateReflection ? MemberVisibilitySlow : ReflectionMemberVisibility.All;
+
+        private ReflectionMemberVisibility MemberVisibilitySlow
             => CacheIfExists?.MemberVisibility ?? (GetRuntimeModule().IsPrivateReflectionDisabled ? Cache.MemberVisibility : ReflectionMemberVisibility.All);
 
         // True if the method is not available to reflection because of DisablePrivateReflectionAttribute.
         internal static bool IsMethodHiddenFromReflection(RuntimeMethodHandleInternal method)
         {
+            if (!RuntimeModule.AnyModuleDisablesPrivateReflection)
+                return false;
+
             // The method table of a dynamic method is not a type of its module that has metadata
             if (RuntimeMethodHandle.IsDynamicMethod(method))
                 return false;

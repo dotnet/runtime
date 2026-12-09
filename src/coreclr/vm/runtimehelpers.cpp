@@ -510,6 +510,7 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(ModuleBuilder_GetTokenFromTypeSpec)
     DllImportEntry(ModuleBuilder_GetTypeRef)
     DllImportEntry(ModuleBuilder_SetFieldRVAContent)
+    DllImportEntry(ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress)
     DllImportEntry(ModuleHandle_GetDynamicMethod)
     DllImportEntry(ModuleHandle_GetMDStreamVersion)
     DllImportEntry(ModuleHandle_GetModuleType)
