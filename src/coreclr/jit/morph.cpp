@@ -6111,27 +6111,9 @@ void Compiler::fgMorphRecursiveFastTailCallIntoLoop(BasicBlock* block, GenTreeCa
     if (recursiveTailCall->NeedsNullCheck())
     {
         assert(!info.compIsStatic && recursiveTailCall->gtArgs.HasThisPointer());
-        GenTree* const thisArgNode = recursiveTailCall->gtArgs.GetThisArg()->GetNode();
-
-        unsigned   nullCheckLclNum;
-        Statement* nullCheckInsertionPoint;
-        if (thisArgNode->OperIs(GT_LCL_VAR))
-        {
-            nullCheckLclNum         = thisArgNode->AsLclVar()->GetLclNum();
-            nullCheckInsertionPoint = tmpAssignmentInsertionPoint;
-        }
-        else
-        {
-            nullCheckLclNum         = info.compThisArg;
-            nullCheckInsertionPoint = paramAssignmentInsertionPoint;
-        }
-
-        GenTree* const nullCheckTarget = gtNewLclVarNode(nullCheckLclNum);
-        if (fgAddrCouldBeNull(nullCheckTarget))
-        {
-            Statement* const nullCheckStmt = gtNewStmt(gtNewNullCheck(nullCheckTarget), callDI);
-            fgInsertStmtBefore(block, nullCheckInsertionPoint, nullCheckStmt);
-        }
+        GenTree* const nullCheckTarget = gtNewLclVarNode(info.compThisArg);
+        Statement* const nullCheckStmt = gtNewStmt(gtNewNullCheck(nullCheckTarget), callDI);
+        fgInsertStmtBefore(block, lastStmt, nullCheckStmt);
     }
 
     // If the method has starg.s 0 or ldarga.s 0 a special local (lvaArg0Var) is created so that
