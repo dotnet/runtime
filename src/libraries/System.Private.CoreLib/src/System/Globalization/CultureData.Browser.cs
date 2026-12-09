@@ -67,6 +67,14 @@ namespace System.Globalization
                     languageName :
                     $"{languageName} ({countryName})";
         }
+
+        private string JSGetNativeRegionDisplayName(string localeName, string cultureName)
+        {
+            (_, string countryName) = JSGetLocaleInfo(localeName, cultureName);
+            return string.IsNullOrEmpty(countryName) ?
+                    null :
+                    countryName;
+        }
     }
 
     internal static class Helper
