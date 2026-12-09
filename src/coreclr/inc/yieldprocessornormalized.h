@@ -8,7 +8,8 @@
 FORCEINLINE void System_YieldProcessor()
 {
 #if defined(HOST_ARM64) && (defined(FEATURE_NATIVEAOT) || defined(HOST_WINDOWS))
-    // Windows YieldProcessor and NativeAOT issue a store barrier before the yield hint; the CoreCLR Unix PAL never did.
+    // Windows and NativeAOT issue a store barrier before the yield hint, while CoreCLR on Unix issues only the hint.
+    // Unifying them needs measurements of contended spin loops on server arm64 hardware.
 #ifdef _MSC_VER
     __dmb(_ARM64_BARRIER_ISHST);
 #else
