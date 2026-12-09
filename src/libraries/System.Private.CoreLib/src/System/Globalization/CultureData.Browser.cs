@@ -68,7 +68,7 @@ namespace System.Globalization
                     $"{languageName} ({countryName})";
         }
 
-        private string JSGetNativeRegionDisplayName(string localeName, string cultureName)
+        private string? JSGetNativeRegionDisplayName(string localeName, string cultureName)
         {
             (_, string countryName) = JSGetLocaleInfo(localeName, cultureName);
             return string.IsNullOrEmpty(countryName) ?
