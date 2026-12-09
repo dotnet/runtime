@@ -22,8 +22,8 @@ using Xunit;
 // caught when a GC reports it, during the dispatch or at the forced collections at the end.
 // Without GC stress a collector thread allocates to drive real compacting GCs.
 // AbortAtEpilogStart spins in two IL methods that tail-call each other with an explicit tail. prefix, so some
-// redirects land on the first instruction of an epilog. The OS finds no handler for that frame and dispatches its
-// caller instead.
+// redirects land on the first instruction of an epilog. The abort must be deferred there: the OS finds no handler for
+// that frame and would dispatch its caller instead.
 // AbortAtEpilogStart alone puts a catcher between its holder and Run, so the holder runs on after every abort and
 // detects a stale register by validation; the other sub-tests detect one only through a GC that reports it.
 public class Runtime_137606
