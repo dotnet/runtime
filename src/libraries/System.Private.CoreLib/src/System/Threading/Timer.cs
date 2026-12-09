@@ -515,10 +515,22 @@ namespace System.Threading
             get
             {
                 // The callback can be a method that is not available to reflection (see DisablePrivateReflectionAttribute).
+#if CORECLR
+                System.Reflection.MethodInfo callbackMethod = _timerCallback.GetMethodForDiagnostics();
+                string? typeName = callbackMethod.DeclaringType is Type declaringType ? StackTrace.GetFullNameForStackTrace(declaringType) : null;
+                if (typeName is not null)
+                {
+                    typeName += ".";
+                }
+
+                string callback = typeName + callbackMethod.Name;
+#else
+                string callback = DiagnosticMethodInfo.GetQualifiedMethodName(_timerCallback);
+#endif
                 return
                     "DueTime = " + (_dueTime == Timeout.UnsignedInfinite ? "(not set)" : TimeSpan.FromMilliseconds(_dueTime)) + ", " +
                     "Period = " + (_period == Timeout.UnsignedInfinite ? "(not set)" : TimeSpan.FromMilliseconds(_period)) + ", " +
-                    DiagnosticMethodInfo.GetDisplayString(_timerCallback) + "(" + (_state?.ToString() ?? "null") + ")";
+                    callback + "(" + (_state?.ToString() ?? "null") + ")";
             }
         }
 

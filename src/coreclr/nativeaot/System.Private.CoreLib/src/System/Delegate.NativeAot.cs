@@ -4,6 +4,8 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Reflection.Runtime.General;
+using System.Reflection.Runtime.TypeInfos;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -317,20 +319,13 @@ namespace System
             // Return the delegate Invoke method for marshalled function pointers and LINQ expressions
             if (_target is NativeFunctionPointerWrapper || _methodPtr == GetThunk(ObjectArrayThunk))
             {
-                Type t = GetType();
+                RuntimeTypeInfo t = GetType().ToRuntimeTypeInfo();
 
-                // The assembly of a delegate type that is not available to reflection is not known (see DisablePrivateReflectionAttribute)
-                string? assemblyName;
-                try
-                {
-                    assemblyName = t.Assembly.FullName;
-                }
-                catch (NotSupportedException)
-                {
-                    assemblyName = null;
-                }
+                // The diagnostics have the real name of a delegate type that is not available to reflection (see DisablePrivateReflectionAttribute)
+                if (t is RuntimeBlockedTypeInfo blockedType)
+                    t = blockedType.CreateTypeWithMetadata() ?? t;
 
-                return new DiagnosticMethodInfo("Invoke", t.FullName, assemblyName);
+                return new DiagnosticMethodInfo("Invoke", t.FullName, t is RuntimeBlockedTypeInfo ? null : t.Assembly.FullName);
             }
 
             IntPtr ldftnResult = GetDelegateLdFtnResult(out RuntimeTypeHandle _, out bool isOpenResolver);

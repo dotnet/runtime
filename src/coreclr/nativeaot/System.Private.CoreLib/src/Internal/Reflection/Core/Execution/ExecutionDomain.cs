@@ -56,10 +56,8 @@ namespace Internal.Reflection.Core.Execution
                 MetadataReader reader = definingTypeInfo.Reader;
 
                 // A method that is not public in an assembly annotated with DisablePrivateReflectionAttribute has no metadata for the
-                // ldtoken, or only the record that the runtime type loader needs to identify it (which is marked and not part of its type).
-                // The marker is a bit that the 16 bits of the method attributes of an assembly can't have.
-                const MethodAttributes DetachedMethodMarker = (MethodAttributes)0x10000;
-                if (nativeFormatMethodHandle.IsNil || (nativeFormatMethodHandle.GetMethod(reader).Flags & DetachedMethodMarker) != 0)
+                // ldtoken, or only the record that the runtime type loader needs to identify it (which is not part of its type).
+                if (nativeFormatMethodHandle.IsNil || nativeFormatMethodHandle.GetMethod(reader).IsDetachedFromReflection())
                     throw new NotSupportedException(SR.Reflection_MemberBlocked);
 
                 if (nativeFormatMethodHandle.IsConstructor(reader))

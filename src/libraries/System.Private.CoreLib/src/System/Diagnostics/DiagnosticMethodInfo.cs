@@ -88,9 +88,33 @@ namespace System.Diagnostics
         }
 #endif
 
-        // The display string of the method of a delegate in the debugger displays, which is available for a method that is not
-        // available to reflection too (see DisablePrivateReflectionAttribute).
-        internal static string GetDisplayString(Delegate @delegate)
+#if !CORECLR
+        // The display strings of the method of a delegate in the debugger displays. The method can be one that is not available to reflection
+        // (see DisablePrivateReflectionAttribute), which is described by its DiagnosticMethodInfo instead.
+        internal static string GetMethodDisplayString(Delegate @delegate)
+            => TryGetMethod(@delegate)?.ToString() ?? GetDiagnosticDisplayString(@delegate);
+
+        internal static string GetQualifiedMethodName(Delegate @delegate)
+        {
+            if (TryGetMethod(@delegate) is MethodInfo method)
+                return method.DeclaringType?.FullName is string typeName ? typeName + "." + method.Name : method.Name;
+
+            return GetDiagnosticDisplayString(@delegate);
+        }
+
+        private static MethodInfo? TryGetMethod(Delegate @delegate)
+        {
+            try
+            {
+                return @delegate.Method;
+            }
+            catch (NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        private static string GetDiagnosticDisplayString(Delegate @delegate)
         {
             DiagnosticMethodInfo? method = Create(@delegate);
             if (method is null)
@@ -98,5 +122,6 @@ namespace System.Diagnostics
 
             return method.DeclaringTypeName is string typeName ? typeName + "." + method.Name : method.Name;
         }
+#endif
     }
 }

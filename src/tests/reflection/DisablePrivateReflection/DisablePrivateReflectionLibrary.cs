@@ -1439,7 +1439,7 @@ public static class DisablePrivateReflectionTests
         Check(typeof(PrivateDerivedFromMarked).GetCustomAttributes(typeof(MarkerAttribute), inherit: true).Length == 1 &&
             typeof(PrivateDerivedFromMarked).IsDefined(typeof(MarkerAttribute), inherit: true), "inherited custom attribute of a private type");
 
-        // Types that NativeAOT needs the metadata of (enums, delegates, attribute classes, generic types, types with generic virtual
+        // Types that NativeAOT needs the metadata of (enums, delegates, generic types, types with generic virtual
         // methods and the types that contain them) are hidden like any other, and the program works with them as always.
         Type[] hiddenKinds =
         [

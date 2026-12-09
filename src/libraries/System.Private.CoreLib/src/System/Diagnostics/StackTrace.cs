@@ -495,7 +495,7 @@ namespace System.Diagnostics
             {
 #if CORECLR
                 if (type is RuntimeType runtimeType)
-                    return runtimeType.GetDeclaredMethodsForDiagnostics();
+                    return runtimeType.GetDeclaredMethodsIgnoringReflectionBlocking();
 #endif
 
                 return type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly);

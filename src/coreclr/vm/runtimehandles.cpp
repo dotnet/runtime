@@ -755,8 +755,10 @@ bool IsTypeDefReflectionBlocked(Module* pModule, mdTypeDef typeDef)
 }
 
 namespace
-{    // What DisablePrivateReflectionAttribute hides of a type: the ReflectionMemberVisibility of its members (0: all of them are available,
+{
+    // What DisablePrivateReflectionAttribute hides of a type: the ReflectionMemberVisibility of its members (0: all of them are available,
     // 1: only the public ones, 2: none, which is also the visibility of the types that are hidden).
+    // The members of the global <Module> type are all available, as the runtime uses them (for example for P/Invokes).
     INT32 GetTypeReflectionVisibility(MethodTable* pMT)
     {
         STANDARD_VM_CONTRACT;
@@ -766,7 +768,7 @@ namespace
 
         Module* pModule = pMT->GetModule();
 
-        if (!pModule->IsPrivateReflectionDisabled())
+        if (!pModule->IsPrivateReflectionDisabled() || pMT->GetCl() == COR_GLOBAL_PARENT_TOKEN)
             return 0;
 
         return IsTypeDefReflectionBlocked(pModule, pMT->GetCl()) ? none : publicOnly;

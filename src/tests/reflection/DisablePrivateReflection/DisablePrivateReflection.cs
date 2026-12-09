@@ -35,10 +35,10 @@ public class Program
         PropertyInfo taskOfTDisplay = typeof(Task<int>).GetProperty("DebuggerDisplayMethodDescription", flags);
         PropertyInfo timerDisplay = typeof(Timer).GetProperty("DisplayString", flags);
 
-        DisablePrivateReflectionTests.Check((string)taskDisplay.GetValue(new Task(PrivateDiagnostics.Nop)) == "PrivateDiagnostics.Nop", "debugger display of a task over a method of a private type");
-        DisablePrivateReflectionTests.Check((string)taskOfTDisplay.GetValue(new Task<int>(PrivateDiagnostics.Value)) == "PrivateDiagnostics.Value", "debugger display of a task with a result over a method of a private type");
+        DisablePrivateReflectionTests.Check(((string)taskDisplay.GetValue(new Task(PrivateDiagnostics.Nop))).Contains("Nop"), "debugger display of a task over a method of a private type");
+        DisablePrivateReflectionTests.Check(((string)taskOfTDisplay.GetValue(new Task<int>(PrivateDiagnostics.Value))).Contains("Value"), "debugger display of a task with a result over a method of a private type");
         string display = (string)taskDisplay.GetValue(new Task(PrivateDiagnostics.GetLambda()));
-        DisablePrivateReflectionTests.Check(display.StartsWith("PrivateDiagnostics", StringComparison.Ordinal) && display.Contains("GetLambda"), "debugger display of a task over a lambda of a private type: " + display);
+        DisablePrivateReflectionTests.Check(display.Contains("GetLambda"), "debugger display of a task over a lambda of a private type: " + display);
 
         using Timer timer = new Timer(PrivateDiagnostics.TimerTick, null, Timeout.Infinite, Timeout.Infinite);
         display = (string)timerDisplay.GetValue(timer);

@@ -23,11 +23,14 @@ namespace System.Reflection.Runtime.General
     [CLSCompliant(false)]
     public static class NativeFormatMetadataReaderExtensions
     {
-        // The bit that the compiler sets in the flags of a type that has metadata but is not available to reflection (see DisablePrivateReflectionAttribute).
-        // It is not one of the bits that the type attributes of an assembly use.
+        // The bits that the compiler sets in the flags of a type that has metadata but is not available to reflection, and of a method that has only the
+        // metadata that the runtime needs (see DisablePrivateReflectionAttribute). The attributes of an assembly never have them.
         private const TypeAttributes HiddenTypeMarker = (TypeAttributes)0x40000000;
+        private const MethodAttributes DetachedMethodMarker = (MethodAttributes)0x10000;
 
         internal static bool IsHiddenFromReflection(this TypeDefinition typeDefinition) => (typeDefinition.Flags & HiddenTypeMarker) != 0;
+
+        internal static bool IsDetachedFromReflection(this Method method) => (method.Flags & DetachedMethodMarker) != 0;
 
         public static bool StringOrNullEquals(this ConstantStringValueHandle handle, string valueOrNull, MetadataReader reader)
         {

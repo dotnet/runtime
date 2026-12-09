@@ -20,6 +20,7 @@
 #include "eeconfig.h"
 #include "virtualcallstub.h"
 #include "typestring.h"
+#include "runtimehandles.h"
 
 #ifdef FEATURE_INPROC_CRASHREPORT
 #include "inproccrashreporter.h"
@@ -9798,12 +9799,35 @@ static BOOL FindFirstDifferingGenericArgument(TypeHandle thFrom, TypeHandle thTo
     return FALSE;
 }
 
+static bool ContainsReflectionBlockedType(TypeHandle th)
+{
+    STANDARD_VM_CONTRACT;
+
+    while (th.HasTypeParam())
+        th = th.GetTypeParam();
+
+    if (th.IsTypeDesc())
+        return false;
+
+    if (!IsNilToken(th.GetCl()) && IsTypeDefReflectionBlocked(th.GetModule(), th.GetCl()))
+        return true;
+
+    Instantiation inst = th.GetInstantiation();
+    for (DWORD i = 0; i < inst.GetNumArgs(); i++)
+    {
+        if (ContainsReflectionBlockedType(inst[i]))
+            return true;
+    }
+
+    return false;
+}
+
 // The name of a type in a cast failure message. The types that DisablePrivateReflectionAttribute hides from reflection have a placeholder name.
 static void GetTypeNameForCastMessage(TypeHandle th, SString& name)
 {
     STANDARD_VM_CONTRACT;
 
-    if (g_fAnyModuleDisablesPrivateReflection)
+    if (g_fAnyModuleDisablesPrivateReflection && ContainsReflectionBlockedType(th))
         TypeString::AppendType(name, th, TypeString::FormatNamespace | TypeString::FormatHideReflectionBlocked);
     else
         th.GetName(name);

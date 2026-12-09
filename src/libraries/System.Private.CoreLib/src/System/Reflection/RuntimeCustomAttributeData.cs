@@ -1882,6 +1882,12 @@ namespace System.Reflection
             // but the ones that it inherits are.
             bool isReflectionBlocked = type.IsReflectionBlocked;
 
+#if !NATIVEAOT
+            // Native AOT can't tell if a generic type is blocked here, and the definition of a blocked generic type has no base type
+            if (!isReflectionBlocked && type.IsGenericType && !type.IsGenericTypeDefinition)
+                type = (type.GetGenericTypeDefinition() as RuntimeType)!;
+#endif
+
             ListBuilder<Attribute> pcas = default;
             if (!isReflectionBlocked)
                 PseudoCustomAttribute.GetCustomAttributes(type, caType, ref pcas);

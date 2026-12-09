@@ -870,7 +870,7 @@ namespace System.StubHelpers
 
                 // The marshaler type and its GetInstance method can be not public, so they can be not available to reflection (see DisablePrivateReflectionAttribute)
                 MethodInfo? method = null;
-                foreach (MethodInfo candidate in marshalerType.GetDeclaredMethodsForDiagnostics())
+                foreach (MethodInfo candidate in marshalerType.GetDeclaredMethodsIgnoringReflectionBlocking())
                 {
                     ReadOnlySpan<ParameterInfo> parameters = candidate.GetParametersAsSpan();
                     if (candidate.IsStatic && candidate.Name == "GetInstance" && parameters.Length == 1 && parameters[0].ParameterType == typeof(string))

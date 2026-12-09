@@ -2595,11 +2595,11 @@ namespace System
         internal bool IsDefinedForDiagnostics(RuntimeType attributeType)
             => IsReflectionBlocked ? RuntimeCustomAttribute.IsDefinedIgnoringReflectionBlocking(this, attributeType) : IsDefined(attributeType, inherit: false);
 
-        // All the methods declared by the type, also the ones that are not available to reflection. They are not shared with the
-        // reflection APIs.
+        // All the methods declared by the type, also the ones that are not available to reflection (see DisablePrivateReflectionAttribute). They are not
+        // shared with the reflection APIs.
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2085:UnrecognizedReflectionPattern",
             Justification = "The methods are the ones of a type that is on the stack of the caller.")]
-        internal MethodInfo[] GetDeclaredMethodsForDiagnostics()
+        internal MethodInfo[] GetDeclaredMethodsIgnoringReflectionBlocking()
         {
             if (MemberVisibility == ReflectionMemberVisibility.All)
                 return GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly);

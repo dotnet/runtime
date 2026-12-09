@@ -19,7 +19,7 @@ This feature gives the attribute a new meaning: the types and members are not vi
 In an assembly that has the attribute:
 
 * A **hidden type** is a type that is not public, or is nested in a type that is not public. The global `<Module>` type and the types marked with `Microsoft.CodeAnalysis.EmbeddedAttribute` (the compiler embeds some attributes in every assembly to describe the public surface, like `NullableAttribute`) are not hidden.
-* A **hidden member** is a member that is not public, in every type, including public types. A property or event is visible if one of its accessors is public.
+* A **hidden member** is a member that is not public, in every type, including public types, except in the global `<Module>` type. A property or event is visible if one of its accessors is public.
 
 Reflection over a hidden type:
 

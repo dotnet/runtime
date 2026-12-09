@@ -150,9 +150,10 @@ namespace System.Diagnostics
             return RuntimeType.GetMethodBaseOrNullIfReflectionBlocked(mhReal);
         }
 
-        // A frame that has a method handle but no MethodBase can be a method that is not available to reflection (see DisablePrivateReflectionAttribute),
+        // A frame without a MethodBase can be a method that is not available to reflection (see DisablePrivateReflectionAttribute),
         // which is not one of the frames that the diagnostics APIs skip.
-        internal bool HasMethodHandle(int i) => rgMethodHandle![i] != IntPtr.Zero;
+        internal bool IsMethodHiddenFromReflection(int i)
+            => rgMethodHandle![i] != IntPtr.Zero && RuntimeType.IsMethodHiddenFromReflection(new RuntimeMethodHandleInternal(rgMethodHandle[i]));
 
         // The method of a frame for the diagnostics: the same as GetMethodBase, except that the methods that are not available to
         // reflection are included. They are not shared with the reflection APIs.

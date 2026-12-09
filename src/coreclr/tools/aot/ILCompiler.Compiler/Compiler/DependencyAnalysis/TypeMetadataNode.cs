@@ -57,8 +57,8 @@ namespace ILCompiler.DependencyAnalysis
 
             if (mdManager.IsHidden(_type))
             {
-                // The runtime represents a type that is not available to reflection by its MethodTable.
-                sink.Add(factory.ReflectedType(_type), "Hidden type that has metadata");
+                // The runtime represents a type that is not available to reflection by its MethodTable
+                sink.Add(factory.NecessaryTypeSymbol(_type), "Hidden type that has metadata");
             }
 
             if (_type.IsEnum)
