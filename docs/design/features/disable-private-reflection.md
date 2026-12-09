@@ -61,25 +61,6 @@ The implementation does not fully match the rule above yet. These are gaps to cl
 * **Not covered:** `Reflection.Emit` assemblies on CoreCLR. There is no `AppContext` switch to turn the feature off, and the trimming analysis does not warn when a reflection request targets a hidden type or member.
 * **Not a security boundary.** On CoreCLR the metadata stays in the assembly file and can be read by tools such as `MetadataLoadContext`.
 
-## Implementation overview
-
-Both runtimes match the attribute by namespace and name, so a library that targets frameworks where it does not exist can declare its own copy.
-
-**Native AOT (ILC)**
-
-* `DisablePrivateReflectionMetadataBlockingPolicy` decides which types and members are hidden and strips their metadata. Code, vtables and GC layout are kept.
-* A hidden type that a custom attribute mentions is referenced by a placeholder name that contains the hash code of the type. The runtime uses it to find the MethodTable through the type map, and represents the type with `RuntimeBlockedTypeInfo`.
-* Generic methods and generic virtual methods that the type loader needs to identify get a small separate metadata record (name, signature, generic parameters) that is not part of the type, so reflection never returns it.
-* The abstract and sealed bits of a hidden type are kept in the MethodTable, so `IsAbstract` and `IsSealed` stay exact. Other `Type.Attributes` of a hidden type (nested visibility, layout, `IsSerializable`) are not kept.
-* With `StackTraceSupport` on, the stack trace data keeps the real names of hidden types and methods, in records that are separate from the placeholder references.
-
-**CoreCLR**
-
-* `Module::IsPrivateReflectionDisabled` reads the attribute once per module and `RuntimeModule` caches it.
-* `RuntimeTypeHandle_GetReflectionVisibility` applies the rules to a type and `IsMethodHiddenFromReflection` to a method. They must match the ILC policy.
-* `RuntimeTypeCache`, the member and nested type lists, custom attributes, `Type.GetType`, `Activator`, handle conversion and `Delegate.CreateDelegate` apply the result.
-* Diagnostics use `*ForDiagnostics` paths that do not go through the reflection caches.
-
 ## Tests
 
 `src/tests/nativeaot/SmokeTests/TrimmingBehaviors` and `src/tests/reflection/DisablePrivateReflection` run the same cases (`DisablePrivateReflectionLibrary.cs`, plus a consumer in another assembly) on Native AOT and CoreCLR.
