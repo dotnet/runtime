@@ -152,7 +152,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
             for (int i = 0; i < argsCount; i++)
             {
-                var type = signature.Sigs[i] = types[i + 1]._signatureType;
+                signature.Sigs[i] = types[i + 1]._signatureType;
             }
             signature.IsAsync = types[0]._signatureType.Type == MarshalerType.Task;
             signature.IsDiscardNoWait = types[0]._signatureType.Type == MarshalerType.DiscardNoWait;

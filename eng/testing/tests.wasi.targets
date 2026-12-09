@@ -85,7 +85,7 @@
   <Import Project="$(WasiProjectRoot)build\WasiApp.props" />
   <Import Project="$(WasiProjectRoot)build\WasiApp.InTree.targets" />
 
-  <ItemGroup Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(PublishReadyToRun)' == 'true'">
+  <ItemGroup Condition="'$(PublishReadyToRun)' == 'true'">
     <WasmEnvironmentVariable Include="TEST_READY_TO_RUN_MODE" Value="1" />
   </ItemGroup>
 
