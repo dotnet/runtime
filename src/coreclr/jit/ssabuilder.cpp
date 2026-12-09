@@ -1817,7 +1817,7 @@ bool IncrementalSsaBuilder::FinalizeDefs()
 //   through one of the defs in "defs" before any use in "uses" for uses that
 //   are statically reachable.
 //
-void IncrementalSsaBuilder::InsertUse(const UseDefLocation& use)
+LclSsaVarDsc* IncrementalSsaBuilder::InsertUse(const UseDefLocation& use)
 {
     assert(m_finalizedDefs);
 
@@ -1844,9 +1844,14 @@ void IncrementalSsaBuilder::InsertUse(const UseDefLocation& use)
 
     JITDUMP("  Reaching def is [%06u] d:%d\n", Compiler::dspTreeID(reachingDef.Tree), reachingDef.Tree->GetSsaNum());
 
-    use.Tree->SetSsaNum(reachingDef.Tree->GetSsaNum());
-    m_liveInBuilder.MarkLiveInBackwards(m_lclNum, use, reachingDef);
+    return InsertUse(use, reachingDef);
+}
 
-    LclVarDsc* dsc = m_compiler->lvaGetDesc(m_lclNum);
-    dsc->GetPerSsaData(reachingDef.Tree->GetSsaNum())->AddUse(use.Block);
+// Record a use of a known SSA definition without creating new definitions.
+LclSsaVarDsc* IncrementalSsaBuilder::InsertUse(const UseDefLocation& use, const UseDefLocation& reachingDef)
+{
+    assert(use.Tree->GetLclNum() == m_lclNum);
+    assert(reachingDef.Tree->GetLclNum() == m_lclNum);
+    m_liveInBuilder.MarkLiveInBackwards(m_lclNum, use, reachingDef);
+    return m_compiler->lvaGetDesc(m_lclNum)->RecordSsaUse(use.Tree, reachingDef.Tree->GetSsaNum(), use.Block);
 }
