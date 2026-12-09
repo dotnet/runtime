@@ -1213,6 +1213,15 @@ public:
         return lvPerSsaData.GetSsaDef(ssaNum);
     }
 
+    // Bind a local read to this SSA definition and account for its use in block.
+    LclSsaVarDsc* RecordSsaUse(GenTreeLclVarCommon* read, unsigned ssaNum, BasicBlock* block)
+    {
+        read->SetSsaNum(ssaNum);
+        LclSsaVarDsc* def = GetPerSsaData(ssaNum);
+        def->AddUse(block);
+        return def;
+    }
+
     // Returns the SSA number for "ssaDef". Requires "ssaDef" to be a valid definition
     // of this variable.
     unsigned GetSsaNumForSsaDef(LclSsaVarDsc* ssaDef)
@@ -8098,7 +8107,7 @@ protected:
     void optValnumCSE_InitDataFlow();
     void optValnumCSE_SetUpAsyncByrefKills();
     void optValnumCSE_DataFlow();
-    void optValnumCSE_Availability();
+    void optValnumCSE_Availability(unsigned char* storeCounts);
     ValueNum optValnumCSE_ImpliedExcSet(GenTree* tree);
     void optValnumCSE_Heuristic(CSE_HeuristicCommon* heuristic);
     GenTree* optExtractSideEffectsForCSE(GenTree* tree);
@@ -8176,6 +8185,8 @@ public:
     typedef JitHashTable<ValueNum, JitSmallPrimitiveKeyFuncs<ValueNum>, unsigned>             VNToLiveDefCountMap;
 
     // Copy propagation functions.
+    void optPropagateSsaLocal(BasicBlock* block, Statement* stmt, GenTreeLclVarCommon* read, unsigned srcLclNum,
+                              unsigned srcSsaNum);
     bool optCopyProp(BasicBlock*          block,
                      Statement*           stmt,
                      GenTreeLclVarCommon* tree,

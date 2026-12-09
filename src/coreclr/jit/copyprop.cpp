@@ -195,6 +195,21 @@ int Compiler::optCopyProp_LclVarScore(const LclVarDsc* lclVarDsc, const LclVarDs
     return score + ((preferOp2) ? 1 : -1);
 }
 
+// Redirect a local read to a proven replacement and record its SSA use.
+void Compiler::optPropagateSsaLocal(
+    BasicBlock* block, Statement* stmt, GenTreeLclVarCommon* read, unsigned srcLclNum, unsigned srcSsaNum)
+{
+    assert(read->OperIs(GT_LCL_VAR, GT_LCL_FLD) && ((read->gtFlags & GTF_VAR_DEF) == 0));
+    LclVarDsc* srcDsc = lvaGetDesc(srcLclNum);
+    read->SetLclNum(srcLclNum);
+    srcDsc->RecordSsaUse(read, srcSsaNum, block);
+    if (srcDsc->RequiresGlobRefFlag())
+    {
+        read->gtFlags |= GTF_GLOB_REF;
+    }
+    gtUpdateSideEffects(stmt, read);
+}
+
 //------------------------------------------------------------------------------
 // optCopyProp : Perform copy propagation on a given tree as we walk the graph and if it is a local
 //               variable, then look up all currently live definitions and check if any of those
@@ -358,32 +373,8 @@ bool Compiler::optCopyProp(BasicBlock*          block,
         unsigned newSsaNum = newLclVarDsc->GetSsaNumForSsaDef(newLclSsaDef);
         assert(newSsaNum != SsaConfig::RESERVED_SSA_NUM);
 
-        tree->AsLclVarCommon()->SetLclNum(newLclNum);
-        tree->AsLclVarCommon()->SetSsaNum(newSsaNum);
-        if (newLclVarDsc->RequiresGlobRefFlag())
-        {
-            tree->gtFlags |= GTF_GLOB_REF;
-        }
-
-        // Update VN to match, and propagate up through any enclosing commas.
-        // (we could in principle try updating through other parents, but
-        // we lack VN's context for memory, so can't get them all).
-        //
-        if (newLclDefVN != lclDefVN)
-        {
-            tree->SetVNs(newLclSsaDef->m_vnPair);
-            GenTree* parent = tree->gtGetParent(nullptr);
-
-            while ((parent != nullptr) && parent->OperIs(GT_COMMA))
-            {
-                JITDUMP(" Updating COMMA parent VN [%06u]\n", dspTreeID(parent));
-                ValueNumPair op1Xvnp = vnStore->VNPExceptionSet(parent->AsOp()->gtOp1->gtVNPair);
-                parent->SetVNs(vnStore->VNPWithExc(parent->AsOp()->gtOp2->gtVNPair, op1Xvnp));
-                parent = parent->gtGetParent(nullptr);
-            }
-        }
-        gtUpdateSideEffects(stmt, tree);
-        newLclSsaDef->AddUse(block);
+        // The conservative VNs already match. Preserve the VN of the original read.
+        optPropagateSsaLocal(block, stmt, tree, newLclNum, newSsaNum);
 
 #ifdef DEBUG
         if (verbose)
