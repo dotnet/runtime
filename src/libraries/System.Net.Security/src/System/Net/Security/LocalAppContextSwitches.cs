@@ -44,13 +44,6 @@ namespace System
             get => GetCachedSwitchValue("System.Net.Security.EnableServerAiaDownloads", "DOTNET_SYSTEM_NET_SECURITY_ENABLESERVERAIADOWNLOADS", ref s_enableServerAiaDownloads);
         }
 
-        private static int s_enableOcspStapling;
-        internal static bool EnableOcspStapling
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => GetCachedSwitchValue("System.Net.Security.EnableServerOcspStaplingFromOnlyCertificateOnLinux", ref s_enableOcspStapling);
-        }
-
         private static int s_useLegacySslStreamHandshake;
         internal static bool UseLegacySslStreamHandshake
         {
