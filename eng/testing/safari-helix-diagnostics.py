@@ -2,7 +2,9 @@
 # The .NET Foundation licenses this file to you under the MIT license.
 
 from contextlib import closing
+from datetime import datetime
 from http.client import HTTPConnection, HTTPException
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -11,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import time
 from urllib.parse import quote
 
@@ -21,6 +24,9 @@ LOG_SIGNALS = {
     "Safari remote automation": r"remote automation",
     "Configuration": r"not configured|not enabled|not allowed",
     "Authorization": r"authoriz|authenticat|not permitted|permission denied",
+    "Authorization denied": r"errAuthorizationDenied|authorization (?:was )?(?:denied|failed)|permission denied",
+    "Authorization interaction not allowed": r"errAuthorizationInteractionNotAllowed",
+    "Authorization canceled": r"errAuthorizationCanceled",
     "Privacy policy": r"\bTCC\b|com\.apple\.TCC",
     "GUI session": r"GUI session|graphical session|bootstrap",
     "XPC connection": r"\bXPC\b",
@@ -74,25 +80,65 @@ def dev_certs(report):
     return exit_code
 
 
-def safari_driver(report):
-    if report.is_file():
-        return
-
+def driver_log(window, predicate):
     try:
         result = subprocess.run(
-            ["/usr/bin/log", "show", "--last", "5m", "--style", "compact", "--info",
-             "--predicate", 'process == "safaridriver" OR '
-             '((process == "authd" OR process == "securityd") AND eventMessage CONTAINS[c] "safaridriver")'],
+            ["/usr/bin/log", "show", *window, "--style", "compact", "--info", "--predicate", predicate],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=15,
         )
     except subprocess.TimeoutExpired:
-        write_report(report, ["SafariDriver unified log query timed out."])
-        return
+        return ["SafariDriver unified log query timed out."]
     except OSError as error:
-        write_report(report, [f"Could not run the unified log query (errno {error.errno})."])
-        return
+        return [f"Could not run the unified log query (errno {error.errno})."]
 
-    write_report(report, [f"SafariDriver unified log query exited with {result.returncode}.", *summarize(result.stdout)])
+    return [f"SafariDriver unified log query exited with {result.returncode}.", *summarize(result.stdout)]
+
+
+SAFARI_AUTH_LOGS = '((process == "authd" OR process == "securityd") AND eventMessage CONTAINS[c] "safaridriver")'
+
+
+def safari_driver(report):
+    if not report.is_file() and not report.with_name("safari-probe.txt").is_file():
+        write_report(report, driver_log(["--last", "5m"], f'process == "safaridriver" OR {SAFARI_AUTH_LOGS}'))
+
+
+def probe_command(args, label, lines):
+    try:
+        result = subprocess.run(
+            args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            encoding="utf-8", errors="replace", timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        lines.append(f"{label} timed out.")
+    except OSError as error:
+        lines.append(f"{label} could not run (errno {error.errno}).")
+    else:
+        lines.append(f"{label}: exit {result.returncode}.")
+        return result
+    return None
+
+
+def probe_environment(lines):
+    try:
+        matches_console_user = Path("/dev/console").stat().st_uid == os.getuid()
+        lines.append(f"Worker owns the graphical console: {matches_console_user}.")
+    except OSError as error:
+        lines.append(f"Could not check graphical console ownership (errno {error.errno}).")
+
+    probe_command(["/bin/launchctl", "print", f"gui/{os.getuid()}"], "Worker GUI launchd domain", lines)
+    manager = probe_command(["/bin/launchctl", "managername"], "Probe launchd context", lines)
+    if manager is not None and manager.returncode == 0:
+        name = manager.stdout.strip()
+        if name not in ("Aqua", "Background", "LoginWindow", "StandardIO", "System"):
+            name = "unrecognized"
+        lines.append(f"Probe launchd session type: {name}.")
+
+    cert = probe_command(["dotnet", "dev-certs", "https", "--check"], "HTTPS development certificate check", lines)
+    if cert is not None:
+        if cert.returncode == 0:
+            lines.append("A valid HTTPS development certificate is present.")
+        elif "no valid certificate found" in cert.stdout.lower():
+            lines.append("No valid HTTPS development certificate was found.")
 
 
 def webdriver_request(port, method, path, body=None, timeout=10):
@@ -101,6 +147,42 @@ def webdriver_request(port, method, path, body=None, timeout=10):
         connection.request(method, path, body, headers)
         response = connection.getresponse()
         return response.status, response.read(64 * 1024)
+
+
+class ProbePage(BaseHTTPRequestHandler):
+    title = "Safari Helix probe"
+
+    def do_GET(self):
+        body = f"<!doctype html><title>{self.title}</title>".encode("ascii")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def probe_navigation(port, session_path, lines):
+    with ThreadingHTTPServer(("127.0.0.1", 0), ProbePage) as page:
+        thread = Thread(target=page.serve_forever)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{page.server_port}/"
+            status, _ = webdriver_request(port, "POST", f"{session_path}/url", json.dumps({"url": url}))
+            lines.append(f"Navigate to loopback page: HTTP {status}.")
+            if status != 200:
+                return False
+
+            status, body = webdriver_request(port, "GET", f"{session_path}/title")
+            response = json.loads(body) if status == 200 else None
+            matches = isinstance(response, dict) and response.get("value") == ProbePage.title
+            lines.append(f"Read page title: HTTP {status}; expected title matched: {matches}.")
+            return matches
+        finally:
+            page.shutdown()
+            thread.join()
 
 
 def probe_session(driver, port, lines):
@@ -135,21 +217,20 @@ def probe_session(driver, port, lines):
         lines.append("The session response did not contain a session ID.")
         return 1
 
-    status, _ = webdriver_request(port, "DELETE", f"/session/{quote(session, safe='')}")
-    lines.append(f"DELETE /session: HTTP {status}.")
-    return 0 if status == 200 else 1
+    session_path = f"/session/{quote(session, safe='')}"
+    try:
+        navigated = probe_navigation(port, session_path, lines)
+    finally:
+        status, _ = webdriver_request(port, "DELETE", session_path)
+        lines.append(f"DELETE /session: HTTP {status}.")
+    return 0 if navigated and status == 200 else 1
 
 
 def probe(report):
     lock = Path("/tmp/wasmtestonsafari.lock")
     lines = []
     try:
-        try:
-            matches_console_user = Path("/dev/console").stat().st_uid == os.getuid()
-            lines.append(f"Worker owns the graphical console: {matches_console_user}.")
-        except OSError as error:
-            lines.append(f"Could not check graphical console ownership (errno {error.errno}).")
-
+        probe_environment(lines)
         deadline = time.monotonic() + 60
         while True:
             try:
@@ -167,6 +248,7 @@ def probe(report):
                 port = listener.getsockname()[1]
 
             with tempfile.TemporaryFile() as output:
+                started = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 driver = subprocess.Popen(["/usr/bin/safaridriver", "-p", str(port)], stdout=output, stderr=subprocess.STDOUT)
                 try:
                     return probe_session(driver, port, lines)
@@ -179,13 +261,22 @@ def probe(report):
                             driver.kill()
                             driver.wait(timeout=5)
                     output.seek(0)
+                    lines.append("SafariDriver output signals:")
                     lines.extend(summarize(output.read(64 * 1024).decode("utf-8", errors="replace")))
+                    lines.append("Unified log signals since driver launch:")
+                    lines.extend(driver_log(
+                        ["--start", started],
+                        f'(process == "safaridriver" AND processID == {driver.pid}) OR {SAFARI_AUTH_LOGS}',
+                    ))
         finally:
             lock.rmdir()
     except (OSError, HTTPException, ValueError, subprocess.TimeoutExpired) as error:
         lines.append(f"SafariDriver probe failed: {type(error).__name__}.")
         return 1
     finally:
+        for step in ("GET /status", "POST /session", "Navigate to loopback page", "Read page title", "DELETE /session"):
+            if not any(line.startswith(f"{step}:") for line in lines):
+                lines.append(f"{step}: no result.")
         write_report(report, lines)
         print("\n".join(lines))
 

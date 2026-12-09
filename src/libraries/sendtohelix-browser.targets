@@ -150,12 +150,16 @@
     <HelixPreCommand Condition="'$(NeedsToRunOnV8)' == 'true'" Include="$(EnvVarCommand) V8_PATH_FOR_TESTS=$HELIX_CORRELATION_PAYLOAD/$(V8DirName)/$(V8BinaryName)" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(NeedsToRunOnSafari)' == 'true' and '$(WindowsShell)' != 'true'">
-    <HelixPreCommand Include="test -x /Applications/Safari.app/Contents/MacOS/Safari &amp;&amp; test -x /usr/bin/safaridriver || { echo 'error: this Helix image must include system Safari and /usr/bin/safaridriver'%3B exit 1%3B }" />
+  <PropertyGroup Condition="'$(NeedsToRunOnSafari)' == 'true' and '$(WindowsShell)' != 'true'">
+    <_SafariProbeName>$(WorkItemPrefix)WebDriverProbe</_SafariProbeName>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_SafariProbeName)' != ''">
+    <!-- A failed preflight must not prevent the probe from collecting its independent checks. -->
+    <HelixPreCommand Include="if [ &quot;$HELIX_WORKITEM_FRIENDLYNAME&quot; != '$(_SafariProbeName)' ]%3B then test -x /Applications/Safari.app/Contents/MacOS/Safari &amp;&amp; test -x /usr/bin/safaridriver || { echo 'error: this Helix image must include system Safari and /usr/bin/safaridriver'%3B exit 1%3B }%3B fi" />
     <HelixPreCommand Include="sw_vers" />
     <HelixPreCommand Include="/usr/bin/defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString" />
     <HelixPreCommand Include="/usr/bin/safaridriver --version" />
-    <HelixPreCommand Include="launchctl print gui/%24(id -u) &gt; /dev/null || { echo 'error: Safari WebDriver requires a graphical login session for the Helix worker user'%3B exit 1%3B }" />
+    <HelixPreCommand Include="if [ &quot;$HELIX_WORKITEM_FRIENDLYNAME&quot; != '$(_SafariProbeName)' ]%3B then launchctl print gui/%24(id -u) &gt; /dev/null || { echo 'error: Safari WebDriver requires a graphical login session for the Helix worker user'%3B exit 1%3B }%3B fi" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(NeedsToRunOnSafari)' == 'true' and '$(WindowsShell)' != 'true' and '$(CollectSafariHelixDiagnostics)' == 'true'">
@@ -343,7 +347,7 @@
     <Copy SourceFiles="$(RepositoryEngineeringDir)testing/safari-helix-diagnostics.py" DestinationFolder="$(_SafariProbeDir)" />
     <ZipDirectory SourceDirectory="$(_SafariProbeDir)" DestinationFile="$(IntermediateOutputPath)safari-driver-probe.zip" Overwrite="true" />
     <ItemGroup>
-      <HelixWorkItem Include="$(WorkItemPrefix)WebDriverProbe">
+      <HelixWorkItem Include="$(_SafariProbeName)">
         <PayloadArchive>$(IntermediateOutputPath)safari-driver-probe.zip</PayloadArchive>
         <Command>&quot;$HELIX_PYTHONPATH&quot; -u ./safari-helix-diagnostics.py probe</Command>
         <Timeout>00:03:00</Timeout>

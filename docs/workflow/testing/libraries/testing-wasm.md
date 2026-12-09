@@ -174,11 +174,11 @@ The public queue is `OSX.26.Arm64.Open`; internal builds use `OSX.26.Arm64`. The
 sudo /usr/bin/safaridriver --enable
 ```
 
-The worker user must have a graphical login session. Each work item checks for the binaries and the login session and logs the macOS, Safari and driver versions. It does not enable remote automation.
+The worker user must have a graphical login session. The smoke batches require the binaries and login session and log the macOS, Safari and driver versions. They do not enable remote automation.
 
 The Safari ReadyToRun smoke lane passes `/p:CollectSafariHelixDiagnostics=true` when submitting to Helix. Failed work items can upload `safari-diagnostics.txt` under **Files**. The report contains recognized error categories and status codes from certificate setup or recent SafariDriver entries in the macOS unified log, not raw system logs or keychain contents. SafariDriver's startup output remains in the work-item console. The report can be empty of useful signals if macOS doesn't expose the relevant log entries to the worker user.
 
-The same lane submits one `WebDriverProbe` work item. It bypasses certificate setup and XHarness, uses the shared Safari test lock, and attempts to open and close a WebDriver session without navigating. Its `safari-probe.txt` report shows whether the worker owns the graphical console and how far the driver and session got. It does not upload raw driver output or change remote automation settings.
+The same lane submits one `WebDriverProbe` work item. Its `safari-probe.txt` report records GUI domain and console ownership, the probe's own launchd session type, and whether `dotnet dev-certs https --check` finds a valid certificate. These checks do not require a working SafariDriver, and the certificate check does not create or trust a certificate. Under the shared Safari test lock, the probe tries to open a WebDriver session, navigate to a static loopback page, verify its title, and close the session. The report includes sanitized unified-log signals from the launch window. The probe does not run XHarness, upload raw logs, or change remote automation settings.
 
 ## CoreCLR ReadyToRun library tests
 
