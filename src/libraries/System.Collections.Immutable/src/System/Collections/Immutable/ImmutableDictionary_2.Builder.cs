@@ -395,7 +395,7 @@ namespace System.Collections.Immutable
                 get
                 {
                     TValue value;
-                    Requires.NotNullAllowStructs(key, nameof(key));                
+                    Requires.NotNullAllowStructs(key, nameof(key));
                     if (!this.TryGetValue(key, out value!))
                     {
                         ThrowHelper.ThrowKeyNotFoundException(key);
@@ -523,7 +523,7 @@ namespace System.Collections.Immutable
             /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
             public bool ContainsKey(TKey key)
             {
-                Requires.NotNullAllowStructs(key, nameof(key));            
+                Requires.NotNullAllowStructs(key, nameof(key));
                 return ImmutableDictionary<TKey, TValue>.ContainsKey(key, this.Origin);
             }
 
@@ -563,7 +563,7 @@ namespace System.Collections.Immutable
             /// <exception cref="NotSupportedException">The <see cref="IDictionary{TKey, TValue}"/> is read-only.</exception>
             public bool Remove(TKey key)
             {
-                Requires.NotNullAllowStructs(key, nameof(key));            
+                Requires.NotNullAllowStructs(key, nameof(key));
                 ImmutableDictionary<TKey, TValue>.MutationResult result = ImmutableDictionary<TKey, TValue>.Remove(key, this.Origin);
                 return this.Apply(result);
             }
@@ -579,7 +579,7 @@ namespace System.Collections.Immutable
             /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
             public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value)
             {
-                Requires.NotNullAllowStructs(key, nameof(key));            
+                Requires.NotNullAllowStructs(key, nameof(key));
                 return ImmutableDictionary<TKey, TValue>.TryGetValue(key, this.Origin, out value!);
             }
 
