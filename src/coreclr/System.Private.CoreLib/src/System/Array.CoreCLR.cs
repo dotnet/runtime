@@ -45,14 +45,14 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_CreateInstance")]
-        private static unsafe partial void InternalCreate(QCallTypeHandle type, int rank, int* pLengths, int* pLowerBounds,
+        private static unsafe partial void CreateInstance(QCallTypeHandle type, int rank, int* pLengths, int* pLowerBounds,
             ObjectHandleOnStack retArray);
 
         // Callers are responsive to keep pLengths and pLowerBounds immutable.
         private static unsafe Array InternalCreateFromArrayType(RuntimeType arrayType, int rank, int* pLengths, int* pLowerBounds)
         {
             Array? retArray = null;
-            InternalCreate(new QCallTypeHandle(ref arrayType), rank, pLengths, pLowerBounds,
+            CreateInstance(new QCallTypeHandle(ref arrayType), rank, pLengths, pLowerBounds,
                 ObjectHandleOnStack.Create(ref retArray));
             return retArray!;
         }
