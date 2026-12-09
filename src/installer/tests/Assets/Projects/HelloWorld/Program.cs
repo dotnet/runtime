@@ -39,6 +39,11 @@ namespace HelloWorld
                     PropertyInfo property = asm.GetType("SharedLibrary.SharedType").GetProperty("Value");
                     Console.WriteLine($"SharedLibrary.SharedType.Value = {property.GetValue(null)}");
                     break;
+                case "call_cpp_cli":
+                    // Load the C++/CLI test library (ijw) by name and call into it
+                    Assembly ijw = AssemblyLoadContext.Default.LoadFromAssemblyName(new AssemblyName("ijw"));
+                    ijw.GetType("ManagedClass").GetMethod("Print").Invoke(null, null);
+                    break;
                 case "print_properties":
                     foreach (string propertyName in args[1..])
                     {

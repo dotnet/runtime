@@ -22,10 +22,6 @@
 
 #include<minipal/utils.h>
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-#include "portablepdbmdds.h"
-#include "portablepdbmdi.h"
-#endif
 
 #define ALLOCATED_MEMORY_MARKER 0xff
 
@@ -251,7 +247,8 @@ public:
 
         DELTA_ONLY      =   0x20,       // If set, only deltas were persisted.
         EXTRA_DATA      =   0x40,       // If set, schema persists an extra 4 bytes of data.
-        HAS_DELETE      =   0x80,       // If set, this metadata can contain _Delete tokens.
+        HAS_DELETE      =   0x80,       // No longer in use; reserved. Historically indicated that the metadata could contain
+                                        // _Deleted records. The runtime ignores it; System.Reflection.Metadata still sets it on EnC deltas.
     };
 
     uint64_t    m_maskvalid;            // Bit mask of present table counts.
@@ -565,7 +562,7 @@ protected:
     ULONG       m_iBlobsMask;
 
     __checkReturn
-    HRESULT SchemaPopulate(const void *pvData, ULONG cbData, ULONG *pcbUsed);
+    HRESULT SchemaPopulate(const void *pvData, ULONG cbData, ULONG *pcbUsed, bool fIsDelta = false);
     __checkReturn
     HRESULT SchemaPopulate(const CMiniMdBase &that);
     __checkReturn
@@ -1555,9 +1552,6 @@ public:
 #undef MiniMdTable
 #define MiniMdTable(tbl) ULONG getCount##tbl##s() { return _TBLCNT(tbl); }
     MiniMdTables();
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    PortablePdbMiniMdTables();
-#endif
     // macro misspells some names.
     ULONG getCountProperties() {return getCountPropertys();}
     ULONG getCountMethodSemantics() {return getCountMethodSemanticss();}
@@ -1570,9 +1564,6 @@ public:
 #define MiniMdTable(tbl) __checkReturn HRESULT Get##tbl##Record(RID rid, tbl##Rec **ppRecord) { \
         return getRow(TBL_##tbl, rid, reinterpret_cast<void **>(ppRecord)); }
     MiniMdTables();
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    PortablePdbMiniMdTables();
-#endif
 
     //*************************************************************************
     // These are specialized searching functions.  Mostly generic (ie, find

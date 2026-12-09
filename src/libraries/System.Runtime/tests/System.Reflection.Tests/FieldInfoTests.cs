@@ -99,10 +99,25 @@ namespace System.Reflection.Tests
         public void GetValue(Type type, string name, object obj, object expected)
         {
             FieldInfo fieldInfo = GetField(type, name);
-            Assert.Equal(expected, fieldInfo.GetValue(obj));
+            object actual = fieldInfo.GetValue(obj);
+            Assert.Equal(expected, actual);
+            AssertPointerMatches(expected, actual);
 
             // Perform a second time to rule out cases of slow-path vs. fast-path.
-            Assert.Equal(expected, fieldInfo.GetValue(obj));
+            actual = fieldInfo.GetValue(obj);
+            Assert.Equal(expected, actual);
+            AssertPointerMatches(expected, actual);
+        }
+
+        private static unsafe void AssertPointerMatches(object expected, object actual)
+        {
+            // Pointer.Equals compares only the address, so the type is checked here.
+            if (expected is Pointer expectedPointer)
+            {
+                Pointer actualPointer = Assert.IsType<Pointer>(actual);
+                Assert.Equal(expectedPointer.PointerType, actualPointer.PointerType);
+                Assert.Equal((IntPtr)expectedPointer.Value, (IntPtr)actualPointer.Value);
+            }
         }
 
         public static IEnumerable<object[]> GetValue_TestData_WithFunctionPointers()
@@ -145,6 +160,20 @@ namespace System.Reflection.Tests
                 object value = fieldInfo.GetValue(null);
                 Assert.Equal(valueArray, MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<object, RawData>(ref value).Data, valueArray.Length));
             }
+        }
+
+        [Fact]
+        public void GetValue_EnumLiteralFieldOnOpenGenericType_ReturnsUnderlyingValue()
+        {
+            // An enum nested in a generic type definition is an open generic type, so its constants
+            // can't be boxed as the enum and are returned as the underlying type instead.
+            Type openEnumType = typeof(FI_GenericEnumContainer<>.FI_NestedEnum);
+            Assert.True(openEnumType.ContainsGenericParameters);
+
+            FieldInfo fieldInfo = GetField(openEnumType, nameof(FI_GenericEnumContainer<int>.FI_NestedEnum.One));
+            object value = fieldInfo.GetValue(null);
+
+            Assert.Equal((byte)1, Assert.IsType<byte>(value));
         }
 
         [Fact]
@@ -762,6 +791,11 @@ namespace System.Reflection.Tests
         public class FI_FieldArraySubClassC : FI_FieldArray { }
 
         public class FI_GenericClass<T> { public FI_GenericClass() { } }
+
+        public class FI_GenericEnumContainer<T>
+        {
+            public enum FI_NestedEnum : byte { Zero = 0, One = 1 }
+        }
 
         public class FI_GenericClassField<T>
         {

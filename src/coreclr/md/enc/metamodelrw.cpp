@@ -140,22 +140,6 @@ g_TblSizeInfo[MDSizeIndex_Count][TBL_COUNT] =
        0,           // GenericParam
        0,           // MethodSpec
        0,           // GenericParamConstraint
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-       /* Dummy tables to fill the gap to 0x30 */
-       0,           // Dummy1
-       0,           // Dummy2
-       0,           // Dummy3
-       /* Actual portable PDB tables */
-       0,           // Document
-       0,           // MethodDebugInformation
-       0,           // LocalScope
-       0,           // LocalVariable
-       0,           // LocalConstant
-       0,           // ImportScope
-       // TODO:
-       // 0,           // StateMachineMethod
-       // 0,           // CustomDebugInformation
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
     },
     // Minimal table sizes (code:MDSizeIndex_Minimal).
     {
@@ -204,22 +188,6 @@ g_TblSizeInfo[MDSizeIndex_Count][TBL_COUNT] =
        0,       // GenericParam
        0,       // MethodSpec
        0,       // GenericParamConstraint
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-       /* Dummy tables to fill the gap to 0x30 */
-       0,       // Dummy1
-       0,       // Dummy2
-       0,       // Dummy3
-       /* Actual portable PDB tables */
-       0,       // Document
-       0,       // MethodDebugInformation
-       0,       // LocalScope
-       0,       // LocalVariable
-       0,       // LocalConstant
-       0,       // ImportScope
-       // TODO:
-       // 0,       // StateMachineMethod
-       // 0,       // CustomDebugInformation
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
     }
 };  // g_TblSizeInfo
 
@@ -278,22 +246,6 @@ const TblIndex g_TblIndex[TBL_COUNT] =
     {(ULONG) -1,        (ULONG) -1,     mdtGenericParam},   // GenericParam
     {(ULONG) -1,        (ULONG) -1,     mdtMethodSpec},     // MethodSpec
     {(ULONG) -1,        (ULONG) -1,     mdtGenericParamConstraint},// GenericParamConstraint
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    /* Dummy tables to fill the gap to 0x30 */
-    {(ULONG)-1,        (ULONG)-1,     (ULONG)-1},           // Dummy1
-    {(ULONG)-1,        (ULONG)-1,     (ULONG)-1},           // Dummy2
-    {(ULONG)-1,        (ULONG)-1,     (ULONG)-1},           // Dummy3
-    /* Actual portable PDB tables */
-    {(ULONG)-1,        (ULONG)-1,     mdtDocument},         // Document
-    {(ULONG)-1,        (ULONG)-1,     mdtMethodDebugInformation},// MethodDebugInformation
-    {(ULONG)-1,        (ULONG)-1,     mdtLocalScope},       // LocalScope
-    {(ULONG)-1,        (ULONG)-1,     mdtLocalVariable},    // LocalVariable
-    {(ULONG)-1,        (ULONG)-1,     mdtLocalConstant},    // LocalConstant
-    {(ULONG) -1,       (ULONG) -1,    mdtImportScope},      // ImportScope
-    // TODO:
-    // {(ULONG) -1,        (ULONG) -1,     mdtStateMachineMethod},// StateMachineMethod
-    // {(ULONG) -1,        (ULONG) -1,     mdtCustomDebugInformation},// CustomDebugInformation
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
 };
 
 ULONG CMiniMdRW::m_TruncatedEncTables[] =
@@ -1125,19 +1077,6 @@ CMiniMdRW::SetOption(
         m_OptionValue.m_UpdateMode |= MDUpdateDelta;
 #endif
 
-    // if a scope is previously updated as incremental, then it should not be open again
-    // with full update for read/write.
-    //
-    if ((m_Schema.m_heaps & CMiniMdSchema::HAS_DELETE) &&
-        (m_OptionValue.m_UpdateMode & MDUpdateMask) == MDUpdateFull &&
-        !m_fIsReadOnly)
-    {
-        IfFailGo( CLDB_E_BADUPDATEMODE );
-    }
-
-    if ((m_OptionValue.m_UpdateMode & MDUpdateMask) == MDUpdateIncremental)
-        m_Schema.m_heaps |= CMiniMdSchema::HAS_DELETE;
-
     // Set the value of sortable based on the options.
     switch (m_OptionValue.m_UpdateMode & MDUpdateMask)
     {
@@ -1387,7 +1326,8 @@ HRESULT
 CMiniMdRW::InitOnMem(
     const void *pvBuf,          // The data from which to init.
     ULONG       ulBufLen,       // The data size
-    int         fIsReadOnly)    // Is the memory read-only?
+    int         fIsReadOnly,    // Is the memory read-only?
+    bool        fIsDelta)       // Is this metadata being loaded to apply an EnC delta?
 {
     HRESULT  hr = S_OK;
     UINT32   cbSchemaSize;      // Size of the schema structure.
@@ -1411,7 +1351,7 @@ CMiniMdRW::InitOnMem(
     }
 
     // Uncompress the schema from the buffer into our structures.
-    IfFailGo(SchemaPopulate(pvBuf, ulBufLen, (ULONG *)&cbSchemaSize));
+    IfFailGo(SchemaPopulate(pvBuf, ulBufLen, (ULONG *)&cbSchemaSize, fIsDelta));
 
     if (m_fMinimalDelta)
         IfFailGo(InitWithLargeTables());
@@ -4159,34 +4099,6 @@ CMiniMdRW::PutGuid(     // S_OK or E_UNEXPECTED.
 ErrExit:
     return hr;
 } // CMiniMdRW::PutGuid
-
-//*****************************************************************************
-// Normally, an MVID is randomly generated for every metadata.
-// ChangeMvid() can be used to explicitly set it.
-//*****************************************************************************
-__checkReturn
-HRESULT
-CMiniMdRW::ChangeMvid(  // S_OK or E_UNEXPECTED.
-    REFGUID newMvid)
-{
-    HRESULT hr = S_OK;
-
-    ModuleRec *pModuleRec;
-    IfFailRet(GetModuleRecord(1, &pModuleRec));
-    UINT32 nGuidIndex = GetCol(TBL_Module, ModuleRec::COL_Mvid, pModuleRec);
-
-    GUID UNALIGNED *pMvid;
-    IfFailRet(m_GuidHeap.GetGuid(
-        nGuidIndex,
-        &pMvid));
-
-    // Replace the GUID with new MVID.
-    *pMvid = newMvid;
-    // This was missing (probably because we don't test on platform with different bitness):
-    //SwapGuid(pMvid);
-
-    return hr;
-} // CMiniMdRW::ChangeMvid
 
 //*****************************************************************************
 // Put a token into a cell.  If the column is a coded token, perform the

@@ -550,7 +550,7 @@ namespace System.Runtime.CompilerServices
             // A null can be passed for boxing of a null ref.
             _ = Unsafe.ReadUnaligned<byte>(ref unboxedData);
 
-            object boxed = RuntimeTypeHandle.InternalAllocNoChecks(typeMT);
+            object boxed = RuntimeTypeHandle.AllocNoChecks(typeMT);
             if (typeMT->ContainsGCPointers)
             {
                 Buffer.BulkMoveWithWriteBarrier(ref boxed.GetRawData(), ref unboxedData, typeMT->GetNumInstanceFieldBytesIfContainsGCPointers());
