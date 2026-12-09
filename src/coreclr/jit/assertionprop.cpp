@@ -3875,13 +3875,11 @@ GenTree* Compiler::optConstantAssertionProp(const AssertionDsc&  curAssertion,
             foldConst =
                 isIdentityFoldOperand(gtFindLink(stmt, tree).parent, tree, curAssertion.GetOp2().GetDoubleConstant());
         }
-        const bool canPropagateFromReusedLocal =
-            varDsc->lvIsCSEReuse && (cheapConst || foldConst || optCseLocalRematIsCheaper(varDsc, nullptr));
+        const bool canPropagate = cheapConst || foldConst || optCseLocalRematIsCheaper(varDsc, nullptr);
 
         // Ignore the CSE flag in Global Assertion Prop for checked bound as those usually
         // unlock more opportunities for BCE.
-        if (!canPropagateFromReusedLocal &&
-            (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree))))
+        if (!canPropagate && (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree))))
         {
             return nullptr;
         }
@@ -7010,12 +7008,7 @@ Compiler::fgWalkResult Compiler::optVNBasedFoldCurStmt(BasicBlock* block,
         case GT_LCL_VAR:
         case GT_LCL_FLD:
         {
-            // Preserve fresh CSE temps. For reused locals, optIsProfitableToSubstitute checks the replacement cost.
-            LclVarDsc* const lclDsc = lvaGetDesc(tree->AsLclVarCommon()->GetLclNum());
-            if (lclDsc->lvIsCSE && !lclDsc->lvIsCSEReuse)
-            {
-                return WALK_CONTINUE;
-            }
+            // optIsProfitableToSubstitute prices CSE locals against rematerialization.
             break;
         }
 
