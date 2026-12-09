@@ -1104,6 +1104,32 @@ namespace System.Text.Json.Serialization.Tests
             await Assert.ThrowsAsync<JsonException>(async () => await Serializer.DeserializeWrapper<T>(testString));
             await Assert.ThrowsAsync<JsonException>(async () => await Serializer.DeserializeWrapper<T>($@"""{testString}""", s_optionReadFromStr));
         }
+        [Fact]
+        public async Task QuotedNumbersWithTrivia_ThrowJsonException()
+        {
+        // https://github.com/dotnet/runtime/issues/138857
+        // Quoted numbers with leading/trailing whitespace or thousands separators
+        // must be rejected, matching the other numeric converters.
+        await AssertQuotedNumberWithTriviaThrows<Half>(" 1.5");
+        await AssertQuotedNumberWithTriviaThrows<Half>("1.5 ");
+        await AssertQuotedNumberWithTriviaThrows<Half>("1,000");
+        await AssertQuotedNumberWithTriviaThrows<Int128>(" 123");
+        await AssertQuotedNumberWithTriviaThrows<Int128>("123 ");
+        await AssertQuotedNumberWithTriviaThrows<Int128>("1,000");
+        await AssertQuotedNumberWithTriviaThrows<UInt128>(" 123");
+        await AssertQuotedNumberWithTriviaThrows<UInt128>("123 ");
+        await AssertQuotedNumberWithTriviaThrows<UInt128>("1,000");
+
+        // Valid quoted numbers still parse.
+        Assert.Equal((Half)1.5, await Serializer.DeserializeWrapper<Half>("\"1.5\"", s_optionReadFromStr));
+        Assert.Equal((Int128)123, await Serializer.DeserializeWrapper<Int128>("\"123\"", s_optionReadFromStr));
+        Assert.Equal((UInt128)123, await Serializer.DeserializeWrapper<UInt128>("\"123\"", s_optionReadFromStr))}
+        }
+        
+        private async Task AssertQuotedNumberWithTriviaThrows<T>(string testString)
+        {
+        await Assert.ThrowsAsync<JsonException>(async () => await Serializer.DeserializeWrapper<T>($@"""{testString}""", s_optionReadFromStr))}
+        }
 #endif
 
         [Fact]
