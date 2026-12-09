@@ -41,7 +41,7 @@
 
     <!-- Determine if we support running the .NET SDK on the target platform -->
     <_SdkToolsSupportedOS Condition="'$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'">true</_SdkToolsSupportedOS>
-    <_SdkToolsSupportedArch Condition="'$(TargetArchitecture)' != 'armel' and '$(TargetsWasm)' != 'true'">true</_SdkToolsSupportedArch>
+    <_SdkToolsSupportedArch Condition="'$(TargetArchitecture)' != 'armel' and '$(TargetsWasmArch)' != 'true'">true</_SdkToolsSupportedArch>
     <SdkToolsSupported Condition="'$(_SdkToolsSupportedOS)' == 'true' and '$(_SdkToolsSupportedArch)' == 'true'">true</SdkToolsSupported>
 
     <_UseNativeAotForComponentsCrossOS Condition="'$(CrossBuild)' == 'true' and '$(_hostArchitecture)' == '$(_targetArchitecture)' and '$(_hostOS)' != 'windows'">true</_UseNativeAotForComponentsCrossOS>
@@ -55,11 +55,11 @@
 
   <PropertyGroup>
     <DefaultSubsets>clr+libs+tools+host+packs</DefaultSubsets>
-    <DefaultSubsets Condition="('$(TargetsMobile)' == 'true' and '$(TargetsWasm)' != 'true') or '$(TargetsLinuxBionic)' == 'true'">clr+libs+host+packs</DefaultSubsets>
+    <DefaultSubsets Condition="('$(TargetsMobile)' == 'true' and '$(TargetsWasmArch)' != 'true') or '$(TargetsLinuxBionic)' == 'true'">clr+libs+host+packs</DefaultSubsets>
     <DefaultSubsets Condition="('$(TargetsAndroid)' == 'true' or '$(TargetsLinuxBionic)' == 'true') and '$(CoreCLRSupported)' != 'true' and '$(NativeAotSupported)' == 'true'">clr.nativeaotruntime+clr.nativeaotlibs+clr.packages+libs+packs</DefaultSubsets>
     <!-- OHOS builds CoreCLR and NativeAOT. -->
     <DefaultSubsets Condition="'$(TargetsOpenHarmony)' == 'true'">clr.nativeaotruntime+clr.nativeaotlibs+clr+libs+host+packs</DefaultSubsets>
-    <DefaultSubsets Condition="'$(TargetsWasm)' == 'true' and '$(RuntimeFlavor)' == 'CoreCLR'">clr+libs+tools+host+packs</DefaultSubsets>
+    <DefaultSubsets Condition="'$(TargetsWasmArch)' == 'true'">clr+libs+tools+host+packs</DefaultSubsets>
     <DefaultSubsets Condition="'$(DotNetBuildSourceOnly)' == 'true'">clr+libs+tools+host+packs</DefaultSubsets>
 
     <!-- In the Win-x86 BuildPass2 job in the VMR, we want to build the cross-OS DACs and pack them. -->
@@ -115,7 +115,7 @@
     <BootstrapSubsets Condition="'$(UseNativeAotForComponents)' != 'true'">$(BootstrapSubsets)+clr.runtime+clr.corelib</BootstrapSubsets>
     <BootstrapSubsets Condition="'$(UseNativeAotForComponents)' == 'true'">$(BootstrapSubsets)+clr.nativeaotlibs+clr.nativeaotruntime+libs.native</BootstrapSubsets>
 
-    <SwapNativeForIL Condition="$(_subset.Contains('+bootstrap+')) and '$(RuntimeFlavor)' == 'CoreCLR'">true</SwapNativeForIL>
+    <SwapNativeForIL Condition="$(_subset.Contains('+bootstrap+'))">true</SwapNativeForIL>
 
     <!-- Define AllSubsets to include all available subsets including OnDemand ones -->
     <AllSubsetsExpansion>clr.nativeprereqs+clr.iltools+clr.runtime+clr.native+clr.aot+clr.nativeaotlibs+clr.nativeaotruntime+clr.crossarchtools</AllSubsetsExpansion>
@@ -139,6 +139,7 @@
     <_subset>$(_subset.Replace('+packs+', '+$(DefaultPacksSubsets)+'))</_subset>
     <_subset>$(_subset.Replace('+bootstrap+', '+bootstrap+$(BootstrapSubsets)+'))</_subset>
     <_subset Condition="'$(SdkToolsSupported)' == 'true'">$(_subset.Replace('+clr.tools+', '+clr.tools+tools.ilasm+'))</_subset>
+    <_subset Condition="'$(SdkToolsSupported)' == 'true'">$(_subset.Replace('+clr.iltools+', '+clr.iltools+tools.ilasm+'))</_subset>
     <_subset Condition="'$(TargetOS)' == 'browser'">$(_subset.Replace('+clr.runtime+', '+provision.emsdk+clr.corelib+clr.runtime+'))</_subset>
 
     <!-- Surround _subset in dashes to simplify checks below -->
@@ -350,6 +351,7 @@
     <_CrossToolSubset Condition="'$(BuildHostILTools)' == 'true'" Include="ClrILToolsSubset=true" />
   </ItemGroup>
 
+  <!-- Consumers reuse this item's metadata to select the same native producer instance. -->
   <ItemGroup Condition="'$(_BuildAnyCrossArch)' == 'true' and '@(_CrossToolSubset)' != ''">
     <ProjectToBuild
       Include="$(CoreClrProjectRoot)runtime.proj"
@@ -362,6 +364,7 @@
                             BuildSubdirectory=$(BuildArchitecture);
                             ClrCrossComponentsBuild=true"
       UndefineProperties="EnableNativeSanitizers"
+      CoreClrNativeBuild="CrossComponents"
       Category="clr" />
   </ItemGroup>
 
@@ -468,6 +471,8 @@
       Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\dotnet-pgo\tests\dotnet-pgo.Tests.csproj"
       Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+    <ProjectToBuild Include="$(ToolsProjectRoot)StressLogAnalyzer\tests\StressLogAnalyzer.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+clr.r2rtests+'))">
@@ -548,9 +553,6 @@
                     Category="tools"
                     Test="true" />
     <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm.csproj" Category="tools" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
-                    Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
-                    Category="tools" />
     <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILAsm\Microsoft.NETCore.ILAsm.Package.csproj"
                     Category="tools" />
   </ItemGroup>
@@ -561,9 +563,10 @@
                     Category="clr" />
     <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILAsm\Microsoft.NETCore.ILAsm.Package.csproj"
                     Category="clr" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
-                    Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
-                    Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'">
+    <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj" Category="tools" />
   </ItemGroup>
 
   <!-- Not part of clr.tools or clr.packages: Microsoft.NETCore.ILDAsm still ships the native ildasm until the managed one reaches parity. -->
@@ -662,7 +665,7 @@
       </PropertyGroup>
 
       <PropertyGroup Condition="'$(DotNetBuildAllRuntimePacks)' == 'true' and '$(DotNetBuildSourceOnly)' != 'true'">
-        <_BuildCoreCLRRuntimePack Condition="'$(CoreCLRSupported)' == 'true' and '$(TargetsWasm)' != 'true'">true</_BuildCoreCLRRuntimePack>
+        <_BuildCoreCLRRuntimePack Condition="'$(CoreCLRSupported)' == 'true' and '$(TargetsWasmArch)' != 'true'">true</_BuildCoreCLRRuntimePack>
       </PropertyGroup>
 
       <PropertyGroup Condition="'$(DotNetBuildAllRuntimePacks)' == 'true' and '$(DotNetBuildSourceOnly)' == 'true'">

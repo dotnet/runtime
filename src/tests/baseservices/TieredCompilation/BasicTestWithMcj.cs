@@ -6,6 +6,7 @@ using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 public static class BasicTest
 {
@@ -33,7 +34,10 @@ public static class BasicTest
                        () => FooWithGeneric<MCJTestClass>(null),
                        () => FooWithGeneric<MCJTestStruct>(s),
                        () => FooWithGeneric<Regex>(null),
-                       () => FooWithGeneric(RegexOptions.IgnoreCase));
+                       () => FooWithGeneric(RegexOptions.IgnoreCase),
+                       () => FooAsync(2).GetAwaiter().GetResult(),
+                       () => FooAsyncWithGeneric(3).GetAwaiter().GetResult(),
+                       () => FooAsyncWithGeneric("MCJ").GetAwaiter().GetResult());
 
         Foo();
         FooWithLoop(2);
@@ -43,6 +47,13 @@ public static class BasicTest
         FooWithGeneric<MCJTestStruct>(s);
         FooWithGeneric<Regex>(null);
         FooWithGeneric(RegexOptions.IgnoreCase);
+
+        if (FooAsync(2).GetAwaiter().GetResult() != 2 ||
+            FooAsyncWithGeneric(3).GetAwaiter().GetResult() != 3 ||
+            FooAsyncWithGeneric("MCJ").GetAwaiter().GetResult() != "MCJ")
+        {
+            return 1;
+        }
 
         ProfileOptimization.StartProfile(null);
 
@@ -78,6 +89,20 @@ public static class BasicTest
 
     private static void FooWithGeneric2()
     {
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<int> FooAsync(int n)
+    {
+        await Task.Yield();
+        return n;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<T> FooAsyncWithGeneric<T>(T n)
+    {
+        await Task.Yield();
+        return n;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
