@@ -7,7 +7,7 @@
     <!-- Strip the hot test method's IL so this cannot pass by interpreting the entire image. -->
     <CrossGen2TestExtraArguments>$(CrossGen2TestExtraArguments) --auxiliary-modules --strip-il-bodies --wasm-debug-info:name --mibc:SplitModule.mibc</CrossGen2TestExtraArguments>
     <CrossGenTestSkipR2RDump>true</CrossGenTestSkipR2RDump>
-    <CLRTestTargetUnsupported Condition="'$(TargetOS)' != 'browser' or '$(RuntimeFlavor)' != 'coreclr'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetOS)' != 'browser'">true</CLRTestTargetUnsupported>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="SplitModule.cs" />
