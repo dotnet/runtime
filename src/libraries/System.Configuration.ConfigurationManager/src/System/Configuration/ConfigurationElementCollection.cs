@@ -529,6 +529,15 @@ namespace System.Configuration
                     return;
                 }
 
+                bool replaceAtEnd = localAddToEnd ||
+                    (CollectionType == ConfigurationElementCollectionType.AddRemoveClearMapAlternate);
+
+                if (!ignoreLocks)
+                {
+                    element.HandleLockedAttributes(entry.Value, inheritedOnly: replaceAtEnd);
+                    element.MergeLocks(entry.Value, inheritedAttributesOnly: replaceAtEnd);
+                }
+
                 if (entry.EntryType != EntryType.Added)
                 {
                     if (((CollectionType == ConfigurationElementCollectionType.AddRemoveClearMap) ||
@@ -540,16 +549,7 @@ namespace System.Configuration
                     flagAsReplaced = true;
                 }
 
-                // check to see if the element is trying to set a locked property.
-                if (!ignoreLocks)
-                {
-                    element.HandleLockedAttributes(entry.Value);
-                    // copy the lock from the removed element before setting the new element
-                    element.MergeLocks(entry.Value);
-                }
-
-                if (localAddToEnd ||
-                    (CollectionType == ConfigurationElementCollectionType.AddRemoveClearMapAlternate))
+                if (replaceAtEnd)
                 {
                     iFoundItem = index;
                     if (entry.EntryType == EntryType.Added)

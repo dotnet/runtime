@@ -251,37 +251,54 @@ namespace System.Configuration
             }
         }
 
-        internal void MergeLocks(ConfigurationElement source)
+        internal void MergeLocks(ConfigurationElement source, bool inheritedAttributesOnly = false)
         {
             if (source == null) return;
 
-            _itemLockedFlag = (source._itemLockedFlag & ConfigurationValueFlags.Locked) != 0
-                ? ConfigurationValueFlags.Inherited | source._itemLockedFlag
-                : _itemLockedFlag;
+            if (!inheritedAttributesOnly)
+            {
+                _itemLockedFlag = (source._itemLockedFlag & ConfigurationValueFlags.Locked) != 0
+                    ? ConfigurationValueFlags.Inherited | source._itemLockedFlag
+                    : _itemLockedFlag;
+            }
 
-            if (source._lockedAttributesList != null)
+            ConfigurationLockCollection lockedAttributes = inheritedAttributesOnly
+                ? source._lockedAttributesList?.GetInheritedLocks()
+                : source._lockedAttributesList;
+            ConfigurationLockCollection lockedAllExceptAttributes = inheritedAttributesOnly
+                ? source._lockedAllExceptAttributesList?.GetInheritedLocks()
+                : source._lockedAllExceptAttributesList;
+
+            if (lockedAttributes != null)
             {
                 // Mark entry as from the parent - read only
                 _lockedAttributesList ??= new ConfigurationLockCollection(this,
                     ConfigurationLockCollectionType.LockedAttributes);
 
-                foreach (string key in source._lockedAttributesList)
+                foreach (string key in lockedAttributes)
                     _lockedAttributesList.Add(key, ConfigurationValueFlags.Inherited);
             }
 
-            if (source._lockedAllExceptAttributesList != null)
+            if (lockedAllExceptAttributes != null)
             {
-                _lockedAllExceptAttributesList ??= new ConfigurationLockCollection(this,
-                    ConfigurationLockCollectionType.LockedExceptionList, string.Empty,
-                    source._lockedAllExceptAttributesList);
+                ConfigurationLockCollection localExceptions = _lockedAllExceptAttributesList;
+                if (inheritedAttributesOnly || _lockedAllExceptAttributesList is null)
+                {
+                    // Retain the parent seed even when the replacement declares its own exceptions.
+                    _lockedAllExceptAttributesList = new ConfigurationLockCollection(this,
+                        ConfigurationLockCollectionType.LockedExceptionList, string.Empty,
+                        lockedAllExceptAttributes);
+                }
 
-                StringCollection intersectionCollection = IntersectLockCollections(_lockedAllExceptAttributesList,
-                    source._lockedAllExceptAttributesList);
+                StringCollection intersectionCollection = IntersectLockCollections(localExceptions ?? _lockedAllExceptAttributesList,
+                    lockedAllExceptAttributes);
 
                 _lockedAllExceptAttributesList.ClearInternal(false);
                 foreach (string key in intersectionCollection)
                     _lockedAllExceptAttributesList.Add(key, ConfigurationValueFlags.Default);
             }
+
+            if (inheritedAttributesOnly) return;
 
             if (source._lockedElementsList != null)
             {
@@ -350,7 +367,7 @@ namespace System.Configuration
             }
         }
 
-        internal void HandleLockedAttributes(ConfigurationElement source)
+        internal void HandleLockedAttributes(ConfigurationElement source, bool inheritedOnly = false)
         {
             // if there are locked attributes on this collection element
             if (source == null || (source._lockedAttributesList == null && source._lockedAllExceptAttributesList == null)) return;
@@ -358,10 +375,16 @@ namespace System.Configuration
             // enumerate the possible locked properties
             foreach (PropertyInformation propInfo in source.ElementInformation.Properties)
                 if (((source._lockedAttributesList != null) &&
-                    (source._lockedAttributesList.Contains(propInfo.Name) ||
-                    source._lockedAttributesList.Contains(LockAll))) ||
+                    (inheritedOnly
+                        ? source._lockedAttributesList.DefinedInParent(propInfo.Name) ||
+                            source._lockedAttributesList.DefinedInParent(LockAll)
+                        : source._lockedAttributesList.Contains(propInfo.Name) ||
+                            source._lockedAttributesList.Contains(LockAll))) ||
                     ((source._lockedAllExceptAttributesList != null) &&
-                    !source._lockedAllExceptAttributesList.Contains(propInfo.Name))
+                    (inheritedOnly
+                        ? source._lockedAllExceptAttributesList.HasInheritedLocks &&
+                            !source._lockedAllExceptAttributesList.DefinedInParent(propInfo.Name)
+                        : !source._lockedAllExceptAttributesList.Contains(propInfo.Name)))
                     )
                 {
                     if ((propInfo.Name == LockAttributesKey) || (propInfo.Name == LockAllAttributesExceptKey)) continue;

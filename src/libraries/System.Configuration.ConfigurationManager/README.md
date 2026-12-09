@@ -9,3 +9,8 @@ Documentation can be found at https://learn.microsoft.com/dotnet/api/system.conf
 
 ## Deployment
 [System.Configuration ](https://www.nuget.org/packages/System.Configuration.ConfigurationManager) is a NuGet package that gets shipped along with every release of .NET.
+
+## Configuration locks
+When a child configuration replaces an inherited collection entry, inherited attribute locks are enforced and retained, including when the replacement omits a locked attribute. Attempts to set a locked attribute throw `ConfigurationErrorsException`.
+
+Duplicate `<appSettings>` entries at the same configuration level retain last-entry-wins behavior. A lock declared only on an earlier duplicate does not apply to a later duplicate at that level. Applications that previously relied on overriding inherited attribute locks must remove the override or change the lock in the parent configuration.
