@@ -39,13 +39,17 @@ area-specific authoring and run guidance — read them before making changes.
 
 ## Crossgen2 test caching
 
-`RunCrossgen2Tests` never modifies the IL in a test's directory. Each run recreates
-`readytorun/` as a copy of the test directory (without wrapper scripts and test markers),
-compiles the test assemblies into it, and runs the test from there. Whole-program
-composite mode uses `readytorun-wholeprogram/` instead, which also holds a copy of the
-`Core_Root` assemblies so that the test loads the compiled CoreLib. Out-of-process tests
-are still launched from their wrappers in the original directory. Concurrent runs of the
-same test directory are not supported.
+`RunCrossgen2Tests` never modifies the IL in a test's directory. Each run recreates a
+sibling copy of the test directory, `<test>.readytorun/` (`<test>.readytorun.composite/` in
+composite mode), without wrapper scripts and test markers, compiles the test assemblies into
+it, and runs the test with the copy as the current directory. Relative paths, including
+paths to sibling test directories, therefore resolve as they do for the original test.
+Whole-program composite mode uses `<test>.readytorun.wholeprogram/`, which also holds a copy
+of the `Core_Root` assemblies so that the test loads the compiled CoreLib. Merged runner
+result files are moved back to the original directory, and out-of-process tests are still
+launched from their wrappers in the original directory. On WASI and browser, where the host
+only exposes the test directory, the copy is nested in it as `readytorun/` (or
+`readytorun-wholeprogram/`). Concurrent runs of the same test directory are not supported.
 
 The test launcher calls `RunReadyToRunCompiler` to cache PE outputs. Changes to Crossgen2, the runtime
 and references in `Core_Root`, test inputs, compiler arguments, or runtime/JIT environment
