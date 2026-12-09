@@ -49,7 +49,11 @@ namespace System.Numerics.Tensors
                 // This relies on 64-bit shifts for sizeof(T) == 8, and such shifts aren't accelerated on today's hardware.
                 // Alternative approaches, such as doing two 32-bit operations and combining them were observed to not
                 // provide any meaningfuls speedup over scalar. So for now, we don't vectorize when sizeof(T) == 8.
+#if NET12_0_OR_GREATER
                 (sizeof(T) is 1 or 2 or 4) || ((AdvSimd.IsSupported || Avx512VPopcntDQ.IsSupported) && sizeof(T) == 8);
+#else
+                (sizeof(T) is 1 or 2 or 4) || (AdvSimd.IsSupported && sizeof(T) == 8);
+#endif
 
             public static T Invoke(T x) => T.PopCount(x);
 
@@ -81,6 +85,7 @@ namespace System.Numerics.Tensors
                     }
                 }
 
+#if NET12_0_OR_GREATER
                 if (Avx512BitAlg.VL.IsSupported)
                 {
                     if (sizeof(T) == 1)
@@ -106,6 +111,7 @@ namespace System.Numerics.Tensors
                         return Avx512VPopcntDQ.VL.PopCount(x.AsUInt64()).As<ulong, T>();
                     }
                 }
+#endif
 
                 if (sizeof(T) == 1)
                 {
@@ -160,6 +166,7 @@ namespace System.Numerics.Tensors
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static Vector256<T> Invoke(Vector256<T> x)
             {
+#if NET12_0_OR_GREATER
                 if (Avx512BitAlg.VL.IsSupported)
                 {
                     if (sizeof(T) == 1)
@@ -185,6 +192,7 @@ namespace System.Numerics.Tensors
                         return Avx512VPopcntDQ.VL.PopCount(x.AsUInt64()).As<ulong, T>();
                     }
                 }
+#endif
 
                 if (sizeof(T) == 1)
                 {
@@ -234,6 +242,7 @@ namespace System.Numerics.Tensors
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static Vector512<T> Invoke(Vector512<T> x)
             {
+#if NET12_0_OR_GREATER
                 if (Avx512BitAlg.IsSupported)
                 {
                     if (sizeof(T) == 1)
@@ -259,6 +268,7 @@ namespace System.Numerics.Tensors
                         return Avx512VPopcntDQ.PopCount(x.AsUInt64()).As<ulong, T>();
                     }
                 }
+#endif
 
                 if (sizeof(T) == 1)
                 {
