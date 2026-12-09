@@ -250,12 +250,27 @@ static bool LaunchCreateDump(const char** argv, char* errorMessageBuffer, int cb
     // Read createdump's stderr messages (if any)
     if (errorMessageBuffer != NULL)
     {
+        // Keep a bounded prefix and drain the rest to EOF so createdump never writes to a closed pipe.
         int bytesRead = 0;
-        ssize_t count;
-        while (bytesRead < cbErrorMessageBuffer - 1 &&
-               (count = read(parent_read_pipe, errorMessageBuffer + bytesRead, cbErrorMessageBuffer - 1 - bytesRead)) > 0)
+        char discard[256];
+        while (true)
         {
-            bytesRead += (int)count;
+            int remaining = cbErrorMessageBuffer - 1 - bytesRead;
+            ssize_t count = remaining > 0
+                ? read(parent_read_pipe, errorMessageBuffer + bytesRead, remaining)
+                : read(parent_read_pipe, discard, sizeof(discard));
+            if (count < 0 && errno == EINTR)
+            {
+                continue;
+            }
+            if (count <= 0)
+            {
+                break;
+            }
+            if (remaining > 0)
+            {
+                bytesRead += (int)count;
+            }
         }
         errorMessageBuffer[bytesRead] = 0;
         if (bytesRead > 0)
@@ -275,7 +290,7 @@ static bool LaunchCreateDump(const char** argv, char* errorMessageBuffer, int cb
         return false;
     }
 
-    return !WIFEXITED(wstatus) || WEXITSTATUS(wstatus) == 0;
+    return WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0;
 }
 
 // createdump parses these with atoi/atoll, so they are formatted as signed values.
