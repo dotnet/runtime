@@ -506,7 +506,7 @@ FCIMPL0(INT64, GC_GetLastGCDuration)
 }
 FCIMPLEND
 
-FCIMPL0(INT64, GC__GetTotalPauseDuration)
+FCIMPL0(INT64, GC_GetTotalPauseDurationTicks)
 {
     FCALL_CONTRACT;
 
@@ -579,7 +579,7 @@ FCIMPL1(void, GCSettings_SetLOHCompactionMode, int newLOHCompactionyMode)
 FCIMPLEND
 
 
-FCIMPL2(FC_BOOL_RET, GC__RegisterForFullGCNotification, UINT32 gen2Percentage, UINT32 lohPercentage)
+FCIMPL2(FC_BOOL_RET, GC_TryRegisterForFullGCNotification, UINT32 gen2Percentage, UINT32 lohPercentage)
 {
     FCALL_CONTRACT;
 
@@ -587,7 +587,7 @@ FCIMPL2(FC_BOOL_RET, GC__RegisterForFullGCNotification, UINT32 gen2Percentage, U
 }
 FCIMPLEND
 
-FCIMPL0(FC_BOOL_RET, GC__CancelFullGCNotification)
+FCIMPL0(FC_BOOL_RET, GC_TryCancelFullGCNotification)
 {
     FCALL_CONTRACT;
 
@@ -595,7 +595,7 @@ FCIMPL0(FC_BOOL_RET, GC__CancelFullGCNotification)
 }
 FCIMPLEND
 
-extern "C" int QCALLTYPE GCInterface_WaitForFullGCApproach(int millisecondsTimeout, QCallExceptionStatus* qcallError)
+extern "C" int QCALLTYPE GC_WaitForFullGCApproach(int millisecondsTimeout, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -611,7 +611,7 @@ extern "C" int QCALLTYPE GCInterface_WaitForFullGCApproach(int millisecondsTimeo
     return result;
 }
 
-extern "C" int QCALLTYPE GCInterface_WaitForFullGCComplete(int millisecondsTimeout, QCallExceptionStatus* qcallError)
+extern "C" int QCALLTYPE GC_WaitForFullGCComplete(int millisecondsTimeout, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -627,12 +627,12 @@ extern "C" int QCALLTYPE GCInterface_WaitForFullGCComplete(int millisecondsTimeo
     return result;
 }
 
-/*================================GetGenerationInternal=================================
+/*================================GetObjectGeneration=================================
 **Action: Returns the generation in which args->obj is found.
 **Returns: The generation in which args->obj is found.
 **Arguments: args->obj -- The object to locate.
 ==============================================================================*/
-FCIMPL1(int, GC_GetGenerationInternal, Object* objUNSAFE)
+FCIMPL1(int, GC_GetObjectGeneration, Object* objUNSAFE)
 {
     FCALL_CONTRACT;
     _ASSERTE(objUNSAFE != NULL);
@@ -676,7 +676,7 @@ FCIMPL2(int, GC__CollectionCount, INT32 generation, INT32 getSpecialGCCount)
 }
 FCIMPLEND
 
-extern "C" int QCALLTYPE GCInterface_StartNoGCRegion(INT64 totalSize, BOOL lohSizeKnown, INT64 lohSize, BOOL disallowFullBlockingGC, QCallExceptionStatus* qcallError)
+extern "C" int QCALLTYPE GC_StartNoGCRegion(INT64 totalSize, BOOL lohSizeKnown, INT64 lohSize, BOOL disallowFullBlockingGC, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -696,7 +696,7 @@ extern "C" int QCALLTYPE GCInterface_StartNoGCRegion(INT64 totalSize, BOOL lohSi
     return retVal;
 }
 
-extern "C" int QCALLTYPE GCInterface_EndNoGCRegion(QCallExceptionStatus* qcallError)
+extern "C" int QCALLTYPE GC_EndNoGCRegion(QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -733,7 +733,7 @@ FCIMPLEND
 **Arguments: None
 **Exceptions: None
 ==============================================================================*/
-extern "C" INT64 QCALLTYPE GCInterface_GetTotalMemory(QCallExceptionStatus* qcallError)
+extern "C" INT64 QCALLTYPE GC_GetTotalMemory(QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -755,7 +755,7 @@ extern "C" INT64 QCALLTYPE GCInterface_GetTotalMemory(QCallExceptionStatus* qcal
 **Arguments: args->generation:  The maximum generation to collect
 **Exceptions: Argument exception if args->generation is < 0 or > GetMaxGeneration();
 ==============================================================================*/
-extern "C" void QCALLTYPE GCInterface_Collect(INT32 generation, INT32 mode, CLR_BOOL lowMemoryPressure, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE GC_Collect(INT32 generation, INT32 mode, CLR_BOOL lowMemoryPressure, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -772,7 +772,7 @@ extern "C" void QCALLTYPE GCInterface_Collect(INT32 generation, INT32 mode, CLR_
     END_QCALL;
 }
 
-extern "C" void* QCALLTYPE GCInterface_GetNextFinalizableObject(QCall::ObjectHandleOnStack pObj, QCallExceptionStatus* qcallError)
+extern "C" void* QCALLTYPE GC_GetNextFinalizableObject(QCall::ObjectHandleOnStack pObj, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -814,7 +814,7 @@ extern "C" void* QCALLTYPE GCInterface_GetNextFinalizableObject(QCall::ObjectHan
 **Arguments: None
 **Exceptions: None
 ==============================================================================*/
-extern "C" void QCALLTYPE GCInterface_WaitForPendingFinalizers(QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE GC_WaitForPendingFinalizers(QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -881,7 +881,7 @@ FCIMPLEND
 **           ret -> The allocated array.
 **Exceptions: IDS_EE_ARRAY_DIMENSIONS_EXCEEDED when size is too large. OOM if can't allocate.
 ==============================================================================*/
-extern "C" void QCALLTYPE GCInterface_AllocateNewArray(void* typeHandlePtr, INT32 length, INT32 flags, QCall::ObjectHandleOnStack ret, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE GC_AllocateNewArray(void* typeHandlePtr, INT32 length, INT32 flags, QCall::ObjectHandleOnStack ret, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
     _ASSERTE(typeHandlePtr != NULL);
@@ -931,7 +931,7 @@ FCIMPL0(INT64, GC_GetTotalAllocatedBytesApproximate)
 }
 FCIMPLEND;
 
-extern "C" INT64 QCALLTYPE GCInterface_GetTotalAllocatedBytesPrecise(QCallExceptionStatus* qcallError)
+extern "C" INT64 QCALLTYPE GC_GetTotalAllocatedBytesPrecise(QCallExceptionStatus* qcallError)
 {
     INT64 allocated = 0;
 
@@ -969,7 +969,7 @@ extern "C" INT64 QCALLTYPE GCInterface_GetTotalAllocatedBytesPrecise(QCallExcept
 **Arguments: args-> pointer to section, size of section
 **Exceptions: None
 ==============================================================================*/
-extern "C" void* QCALLTYPE GCInterface_RegisterFrozenSegment(void* pSection, SIZE_T sizeSection, QCallExceptionStatus* qcallError)
+extern "C" void* QCALLTYPE GC_RegisterFrozenSegment(void* pSection, SIZE_T sizeSection, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -1002,7 +1002,7 @@ extern "C" void* QCALLTYPE GCInterface_RegisterFrozenSegment(void* pSection, SIZ
 **Arguments: args-> segment handle
 **Exceptions: None
 ==============================================================================*/
-extern "C" void QCALLTYPE GCInterface_UnregisterFrozenSegment(void* segment, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE GC_UnregisterFrozenSegment(void* segment, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -1038,7 +1038,7 @@ FCIMPLEND
 **Arguments: Object of interest
 **Exceptions: None
 ==============================================================================*/
-extern "C" void QCALLTYPE GCInterface_ReRegisterForFinalize(QCall::ObjectHandleOnStack pObj, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE GC_ReRegisterForFinalize(QCall::ObjectHandleOnStack pObj, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -1057,7 +1057,7 @@ extern "C" void QCALLTYPE GCInterface_ReRegisterForFinalize(QCall::ObjectHandleO
     END_QCALL;
 }
 
-extern "C" void QCALLTYPE GCInterface_EnumerateConfigurationValues(void* configurationContext, EnumerateConfigurationValuesCallback callback, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE GC_EnumerateConfigurationValues(void* configurationContext, EnumerateConfigurationValuesCallback callback, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -1083,7 +1083,7 @@ void GCInterface::EnumerateConfigurationValues(void* configurationContext, Enume
 GCHeapHardLimitInfo g_gcHeapHardLimitInfo;
 bool g_gcHeapHardLimitInfoSpecified = false;
 
-extern "C" int QCALLTYPE GCInterface_RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo, QCallExceptionStatus* qcallError)
+extern "C" int QCALLTYPE GC_RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -1106,7 +1106,7 @@ int GCInterface::RefreshMemoryLimit()
     return GCHeapUtilities::GetGCHeap()->RefreshMemoryLimit();
 }
 
-extern "C" enable_no_gc_region_callback_status QCALLTYPE GCInterface_EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, INT64 totalSize, QCallExceptionStatus* qcallError)
+extern "C" enable_no_gc_region_callback_status QCALLTYPE GC_EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, INT64 totalSize, QCallExceptionStatus* qcallError)
 {
     enable_no_gc_region_callback_status status = enable_no_gc_region_callback_status::succeed;
     QCALL_CONTRACT;
@@ -1124,7 +1124,7 @@ enable_no_gc_region_callback_status GCInterface::EnableNoGCRegionCallback(NoGCRe
     return GCHeapUtilities::GetGCHeap()->EnableNoGCRegionCallback(callback, totalSize);
 }
 
-extern "C" uint64_t QCALLTYPE GCInterface_GetGenerationBudget(int generation, QCallExceptionStatus* qcallError)
+extern "C" uint64_t QCALLTYPE GC_GetGenerationBudget(int generation, QCallExceptionStatus* qcallError)
 {
     uint64_t result = 0;
     QCALL_CONTRACT;
