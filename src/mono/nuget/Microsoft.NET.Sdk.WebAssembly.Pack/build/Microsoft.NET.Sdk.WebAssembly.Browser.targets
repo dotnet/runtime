@@ -1413,7 +1413,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)wasm-bootjson-publish.stamp"
-      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(EnableDiagnostics)"
+      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(EnableDiagnostics);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
@@ -1450,6 +1450,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       EnvVariables="@(WasmEnvironmentVariable)"
       Profilers="$(WasmProfilers)"
       RuntimeConfigJsonPath="$(ProjectRuntimeConfigFilePath)"
+      HostConfigurationOptions="@(RuntimeHostConfigurationOption)"
       Extensions="@(WasmBootConfigExtension)"
       TargetFrameworkVersion="$(TargetFrameworkVersion)"
       ModuleAfterConfigLoaded="@(WasmModuleAfterConfigLoaded)"
