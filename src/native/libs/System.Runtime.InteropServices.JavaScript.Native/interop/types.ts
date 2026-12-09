@@ -43,12 +43,12 @@ export const JSHandleNull: JSHandle = <JSHandle><any>0;
 export const GCHandleNull: GCHandle = <GCHandle><any>0;
 export const GCHandleInvalid: GCHandle = <GCHandle><any>-1;
 
-export type MarshalerToJs = (arg: JSMarshalerArgument, elementType?: MarshalerType, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs) => any;
-export type MarshalerToCs = (arg: JSMarshalerArgument, value: any, elementType?: MarshalerType, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs) => void;
+export type MarshalerToJs = (arg: JSMarshalerArgument, elementKind?: MarshalerKind, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs) => any;
+export type MarshalerToCs = (arg: JSMarshalerArgument, value: any, elementKind?: MarshalerKind, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs) => void;
 export type BoundMarshalerToJs = (args: JSMarshalerArguments) => any;
 export type BoundMarshalerToCs = (args: JSMarshalerArguments, value: any) => void;
-// please keep in sync with src\libraries\System.Runtime.InteropServices.JavaScript\src\System\Runtime\InteropServices\JavaScript\MarshalerType.cs
-export const enum MarshalerType {
+// please keep in sync with src\libraries\System.Runtime.InteropServices.JavaScript\src\System\Runtime\InteropServices\JavaScript\MarshalerKind.cs
+export const enum MarshalerKind {
     None = 0,
     Void = 1,
     Discard,
@@ -142,8 +142,8 @@ export const enum JSMarshalerArgumentOffsets {
     JSHandle = 4,
     GCHandle = 4,
     Length = 8,
-    Type = 12,
-    ElementType = 13,
+    Kind = 12,
+    ElementKind = 13,
     ContextHandle = 16,
     ReceiverShouldFree = 20,
     CallerNativeTID = 24,
@@ -152,11 +152,11 @@ export const enum JSMarshalerArgumentOffsets {
 export const JSMarshalerTypeSize = 32;
 // keep in sync with JSFunctionBinding.JSBindingType
 export const enum JSBindingTypeOffsets {
-    Type = 0,
-    ResultMarshalerType = 16,
-    Arg1MarshalerType = 20,
-    Arg2MarshalerType = 24,
-    Arg3MarshalerType = 28,
+    Kind = 0,
+    ResultMarshalerKind = 16,
+    Arg1MarshalerKind = 20,
+    Arg2MarshalerKind = 24,
+    Arg3MarshalerKind = 28,
 }
 export const JSMarshalerSignatureHeaderSize = 4 * 8; // without Exception and Result
 // keep in sync with JSFunctionBinding.JSBindingHeader

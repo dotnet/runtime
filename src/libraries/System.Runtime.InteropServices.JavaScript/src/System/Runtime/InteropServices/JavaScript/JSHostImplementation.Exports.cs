@@ -121,7 +121,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 }
                 if (entry is not null && !wasBinding)
                     entry.Callback = null;
-                if (arguments[1].slot.Type == MarshalerType.TaskPreCreated)
+                if (arguments[1].slot.Kind == MarshalerKind.TaskPreCreated)
                     arguments[1].ToJS(Task.FromException(ex));
                 else
                     exception.ToJS(ex);

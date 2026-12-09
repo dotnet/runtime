@@ -22,36 +22,36 @@ namespace System.Runtime.InteropServices.JavaScript
 
         internal unsafe void ReleaseJSExportArgument()
         {
-            switch (slot.Type)
+            switch (slot.Kind)
             {
-                case MarshalerType.Array:
-                    if (slot.ElementType is MarshalerType.String or MarshalerType.Object or MarshalerType.JSObject)
+                case MarshalerKind.Array:
+                    if (slot.ElementKind is MarshalerKind.String or MarshalerKind.Object or MarshalerKind.JSObject)
                     {
                         var elements = (JSMarshalerArgument*)slot.IntPtrValue;
                         for (int index = 0; index < slot.Length; index++)
                             elements[index].ReleaseJSExportArgument();
 #if !ENABLE_JS_INTEROP_BY_VALUE
-                        if (slot.ElementType is MarshalerType.String or MarshalerType.Object)
+                        if (slot.ElementKind is MarshalerKind.String or MarshalerKind.Object)
                             Interop.Runtime.DeregisterGCRoot(slot.IntPtrValue);
 #endif
                     }
                     NativeMemory.Free((void*)slot.IntPtrValue);
                     break;
-                case MarshalerType.JSException:
+                case MarshalerKind.JSException:
                     ToManagedContext.CreateCSOwnedProxy(slot.JSHandle);
-                    goto case MarshalerType.String;
-                case MarshalerType.String:
+                    goto case MarshalerKind.String;
+                case MarshalerKind.String:
 #if ENABLE_JS_INTEROP_BY_VALUE
                     NativeMemory.Free((void*)slot.IntPtrValue);
 #endif
                     break;
-                case MarshalerType.JSObject:
-                case MarshalerType.Function:
-                case MarshalerType.Action:
+                case MarshalerKind.JSObject:
+                case MarshalerKind.Function:
+                case MarshalerKind.Action:
                     // Adopt handles for normal proxy finalization without disposing shared proxies.
                     ToManagedContext.CreateCSOwnedProxy(slot.JSHandle);
                     break;
-                case MarshalerType.Task:
+                case MarshalerKind.Task:
                     ReleaseJSExportPromise();
                     break;
             }
@@ -93,9 +93,9 @@ namespace System.Runtime.InteropServices.JavaScript
             /// Discriminators
             /// </summary>
             [FieldOffset(12)]
-            internal MarshalerType Type;
+            internal MarshalerKind Kind;
             [FieldOffset(13)]
-            internal MarshalerType ElementType;
+            internal MarshalerKind ElementKind;
 
             [FieldOffset(16)]
             internal IntPtr ContextHandle;
@@ -118,7 +118,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void Initialize()
         {
-            slot.Type = MarshalerType.None;
+            slot.Kind = MarshalerKind.None;
 #if FEATURE_WASM_MANAGED_THREADS
             // we know that this is at the start of some JSImport call, but we don't know yet what would be the target thread
             // also this is called multiple times
@@ -134,7 +134,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         internal unsafe void InitializeWithContext(JSProxyContext knownProxyContext)
         {
-            slot.Type = MarshalerType.None;
+            slot.Kind = MarshalerKind.None;
             slot.ContextHandle = knownProxyContext.ContextHandle;
             slot.ReceiverShouldFree = false;
         }

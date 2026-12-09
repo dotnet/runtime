@@ -11,7 +11,7 @@
   <Import Project="$(MSBuildThisFileDirectory)WasmProducersSource.targets" />
 
   <Target Name="_ConfigureWasmProducersSource"
-          Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(WasmEmitProducersSection)' == 'true' and
+          Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(WasmEmitProducersSection)' == 'true' and
                      '$(_WasmProducersSourcePath)' == '$(MicrosoftNetCoreAppRuntimePackRidNativeDir)dotnet-producers.s' and !Exists('$(_WasmProducersSourcePath)')">
     <PropertyGroup>
       <_WasmEmitProducersSection>true</_WasmEmitProducersSection>
@@ -24,7 +24,7 @@
   <Target Name="_WasmEmitProducersSource"
           BeforeTargets="_CoreCLRWriteLinkRsp"
           DependsOnTargets="_ConfigureWasmProducersSource;_WriteWasmProducersSource"
-          Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(WasmEmitProducersSection)' == 'true' and
+          Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(WasmEmitProducersSection)' == 'true' and
                      '$(_WasmProducersSourcePath)' == '$(MicrosoftNetCoreAppRuntimePackRidNativeDir)dotnet-producers.s' and !Exists('$(_WasmProducersSourcePath)')">
     <ItemGroup>
       <FileWrites Include="$(_WasmProducersSourcePath)" />
