@@ -34,7 +34,7 @@ namespace System.Runtime.InteropServices
         public PinnedGCHandle(T target)
         {
             // Unlike GCHandle, pinning any object is allowed
-            _handle = GCHandle.InternalAlloc(target, GCHandleType.Pinned);
+            _handle = GCHandle.AllocHandle(target, GCHandleType.Pinned);
         }
 
         private PinnedGCHandle(IntPtr handle) => _handle = handle;
@@ -51,14 +51,14 @@ namespace System.Runtime.InteropServices
                 IntPtr handle = _handle;
                 GCHandle.CheckUninitialized(handle);
                 // Skip the type check to provide lowest overhead.
-                return Unsafe.As<T>(GCHandle.InternalGet(handle)!);
+                return Unsafe.As<T>(GCHandle.GetTarget(handle)!);
             }
             set
             {
                 IntPtr handle = _handle;
                 GCHandle.CheckUninitialized(handle);
                 // Unlike GCHandle, pinning any object is allowed
-                GCHandle.InternalSet(handle, value);
+                GCHandle.SetTarget(handle, value);
             }
         }
 
@@ -128,7 +128,7 @@ namespace System.Runtime.InteropServices
             if (handle != IntPtr.Zero)
             {
                 _handle = IntPtr.Zero;
-                GCHandle.InternalFree(handle);
+                GCHandle.FreeHandle(handle);
             }
         }
 
