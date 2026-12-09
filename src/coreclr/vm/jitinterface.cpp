@@ -13401,6 +13401,10 @@ static TADDR UnsafeJitFunctionWorker(
 
     if (SUCCEEDED(res))
     {
+        // The code may contain out-of-range relocations and will be discarded on retry.
+        if (pJitInfo->JitAgain())
+            return (TADDR)nativeEntry;
+
         pJitInfo->WriteCode(pJitMgr);
 #if defined(DEBUGGING_SUPPORTED)
         //

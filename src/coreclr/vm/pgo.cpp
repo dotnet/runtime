@@ -771,8 +771,7 @@ HRESULT PgoManager::allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
         HeaderList *currentHeaderList = m_pgoHeaders;
         if (currentHeaderList != NULL)
         {
-            size_t matchedCount = CheckIfPgoSchemaIsCompatibleAndSetOffsets(currentHeaderList->header.GetData(), currentHeaderList->header.countsOffset, pSchema, countSchemaItems);
-            if (matchedCount != (size_t) countSchemaItems)
+            if (!CheckIfPgoSchemaIsSubsetAndSetOffsets(currentHeaderList->header.GetData(), currentHeaderList->header.countsOffset, pSchema, countSchemaItems))
             {
                 // We don't expect to see schema mismatches for dynamic methods
                 return E_NOTIMPL;
@@ -803,10 +802,10 @@ HRESULT PgoManager::allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
         HeaderList* existingData = laPgoManagerThis->m_pgoDataLookup.Lookup(pMD);
         if (existingData != NULL)
         {
-            size_t matchedCount = CheckIfPgoSchemaIsCompatibleAndSetOffsets(existingData->header.GetData(), existingData->header.countsOffset, pSchema, countSchemaItems);
-            if (matchedCount != (size_t) countSchemaItems)
+            if (!CheckIfPgoSchemaIsSubsetAndSetOffsets(existingData->header.GetData(), existingData->header.countsOffset, pSchema, countSchemaItems))
             {
-                // Assume existing data is stale static PGO. Remove it add add the new schema below.
+                // The existing data lacks some of the requested probes. Replace it; code compiled
+                // against the existing data keeps updating it, but it is no longer returned to the JIT.
                 //
                 laPgoManagerThis->m_pgoDataLookup.Remove(pMD);
 
