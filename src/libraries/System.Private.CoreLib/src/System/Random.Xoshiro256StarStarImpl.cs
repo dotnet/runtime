@@ -1,3 +1,4 @@
+
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
@@ -186,7 +187,7 @@ namespace System
                 //  53 significant binary digits. Because of this fact, in C99 a 64-bit unsigned integer x should be converted to
                 //  a 64-bit double using the expression
                 //  (x >> 11) * 0x1.0p-53"
-                (NextUInt64() >> 11) * (1.0 / (1ul << 53));
+                ((long)(NextUInt64() >> 11)) * (1.0 / (1ul << 53));
 
             public override float NextSingle() =>
                 // Same as above, but with 24 bits instead of 53.
