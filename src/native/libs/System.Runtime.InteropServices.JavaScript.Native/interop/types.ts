@@ -7,7 +7,7 @@ export interface JSFunctionSignature extends NativePointer {
     __brand: "JSFunctionSignatures"
 }
 
-// one entry of a signature's type table
+// a type in a signature's type table, with its children: the serialized form of the C# JSMarshalerType
 export interface JSMarshalerType extends NativePointer {
     __brand: "JSMarshalerType"
 }
