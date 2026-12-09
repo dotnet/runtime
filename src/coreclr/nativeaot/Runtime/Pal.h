@@ -236,11 +236,6 @@ UInt32_BOOL PalSwitchToThread();
 UInt32_BOOL PalAreShadowStacksEnabled();
 HANDLE PalGetModuleHandleFromPointer(_In_ void* pointer, bool pinModule = false);
 
-#ifdef TARGET_UNIX
-typedef int32_t (*PHARDWARE_EXCEPTION_HANDLER)(uintptr_t faultCode, uintptr_t faultAddress, PAL_LIMITED_CONTEXT* palContext, uintptr_t* arg0Reg, uintptr_t* arg1Reg);
-void PalSetHardwareExceptionHandler(PHARDWARE_EXCEPTION_HANDLER handler);
-#endif
-
 typedef uint32_t (*BackgroundCallback)(_In_opt_ void* pCallbackContext);
 bool PalSetCurrentThreadName(const char* name);
 #ifdef HOST_WINDOWS

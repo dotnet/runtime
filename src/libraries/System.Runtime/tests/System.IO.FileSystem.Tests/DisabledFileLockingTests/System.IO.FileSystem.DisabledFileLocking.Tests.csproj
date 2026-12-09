@@ -19,6 +19,7 @@
     <Compile Include="..\FileSystemTest.cs" />
     <Compile Include="..\FileSystemTest.Unix.cs" />
     <Compile Include="..\UnseekableFileStream.cs" />
+    <Compile Include="..\ThrowingMemoryManager.cs" />
     <Compile Include="..\FileStream\**\*.cs" />
     <Compile Include="..\PortedCommon\DllImports.cs" />
     <Compile Include="..\PortedCommon\IOInputs.cs" />
