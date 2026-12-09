@@ -74,26 +74,6 @@ struct VirtualRegReferences
     VirtualRegReferences* Prev = nullptr;
 };
 
-struct Interval
-{
-    int       start;
-    int       end;
-    regNumber virtReg;
-    unsigned  trackedIdx;
-
-    // Assigned later by the allocator
-    regNumber physReg;
-
-    Interval(regNumber virtReg, unsigned trackedIdx)
-        : start(INT_MAX)
-        , end(INT_MIN)
-        , virtReg(virtReg)
-        , trackedIdx(trackedIdx)
-        , physReg(REG_NA)
-    {
-    }
-};
-
 struct InterferenceGraph
 {
     InterferenceGraph(Compiler* comp, unsigned trackedCount)
@@ -155,7 +135,6 @@ class WasmRegAlloc : public RegAllocInterface
             , m_lastVirtualRegRefsCount(0)
             , m_virtualRegRefs(nullptr)
             , m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
-            , m_intervals(comp->lvaTrackedCount, nullptr, comp->getAllocator(CMK_LSRA))
             , m_interferenceGraph(new(comp->getAllocator(CMK_LSRA_Interval))
                                       InterferenceGraph(comp, comp->lvaTrackedCount))
             , m_needingReg(VarSetOps::MakeEmpty(comp))
@@ -181,8 +160,6 @@ class WasmRegAlloc : public RegAllocInterface
         //
         jitstd::vector<regNumber> m_physicalRegAssignments;
 
-        // Map from local tracked index to live interval for this local, in this funclet
-        jitstd::vector<Interval*> m_intervals;
         InterferenceGraph*        m_interferenceGraph;
         VARSET_TP                 m_needingReg;
     };
@@ -265,9 +242,7 @@ private:
     regNumber RequestInternalRegister(GenTree* node, var_types type);
     void      ConsumeTemporaryRegForOperand(GenTree* consumer, GenTree* operand DEBUGARG(const char* reason));
 
-    void         BuildIntervals();
     unsigned int ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spVirtReg, regNumber fpVirtReg);
-    void         BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
     VARSET_TP    GetCandidateSet(Compiler* comp, PerFuncletData* funcletData);
     void         BuildInterference();
     void         BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
@@ -277,7 +252,6 @@ private:
     void DumpIntervals();
 
     void ResolveReferences();
-    void AssignIntervals(jitstd::vector<Interval*>& intervals, PhysicalRegBank* regBankByType);
     void AssignRegisters(PhysicalRegBank* regBankByType, PerFuncletData* perFuncletData);
 
     void PublishAllocationResults();

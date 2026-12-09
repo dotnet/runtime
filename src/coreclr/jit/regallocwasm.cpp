@@ -35,7 +35,6 @@ PhaseStatus WasmRegAlloc::doRegisterAllocation()
     IdentifyCandidates();
     CollectReferences();
     BuildInterference();
-    BuildIntervals();
     ResolveReferences();
     PublishAllocationResults();
 
@@ -1078,19 +1077,6 @@ void WasmRegAlloc::DumpInterferenceGraph()
 }
 #endif // DEBUG
 
-void WasmRegAlloc::BuildIntervals()
-{
-    for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
-    {
-        m_currentFunclet                  = funcInfo->GetFuncletIdx(m_compiler);
-        PerFuncletData* const funcletData = m_perFuncletData[m_currentFunclet];
-        assert(m_compiler->lvaTrackedCount == funcletData->m_intervals.size());
-        BuildFuncIntervals(funcInfo, funcletData);
-    }
-
-    DumpIntervals();
-}
-
 bool WasmRegAlloc::isReuseCandidate(LclVarDsc* varDsc, PerFuncletData* funcletData)
 {
     if (varDsc->lvIsRegCandidate())
@@ -1268,216 +1254,6 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
     }
 }
 
-void WasmRegAlloc::BuildFuncIntervals(FuncInfoDsc* funcInfo, PerFuncletData* funcletData)
-{
-    // If we are not enregistering local variables, there is no need to build intervals.
-    if (!willEnregisterLocalVars())
-    {
-        return;
-    }
-
-    bool hasIntervalCandidates = false;
-    for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
-    {
-        LclVarDsc* varDsc   = m_compiler->lvaGetDescByTrackedIndex(i);
-        Interval*  interval = nullptr;
-        if (isReuseCandidate(varDsc, funcletData))
-        {
-            regNumber virtReg     = varDsc->GetRegNum();
-            interval              = new (m_compiler->getAllocator(CMK_LSRA_Interval)) Interval(virtReg, i);
-            hasIntervalCandidates = true;
-        }
-        funcletData->m_intervals[i] = interval;
-    }
-
-    // If there are no interval candidates, there is no need to proceed further
-    // and we can skip building intervals for this funclet.
-    if (!hasIntervalCandidates)
-    {
-        return;
-    }
-
-    auto updateIntervalStart = [&](unsigned trackedIdx, unsigned pos) {
-        Interval* interval = funcletData->m_intervals[trackedIdx];
-        if (interval != nullptr)
-        {
-            int prev        = interval->start;
-            interval->start = min(interval->start, static_cast<int>(pos));
-            if (interval->start != prev)
-            {
-                JITDUMP("V%02u  start: %d -> %d\n", m_compiler->lvaTrackedIndexToLclNum(trackedIdx), prev,
-                        interval->start);
-            }
-        }
-    };
-
-    auto updateIntervalEnd = [&](unsigned trackedIdx, unsigned pos) {
-        Interval* interval = funcletData->m_intervals[trackedIdx];
-        if (interval != nullptr)
-        {
-            int prev      = interval->end;
-            interval->end = max(interval->end, static_cast<int>(pos));
-            if (interval->end != prev)
-            {
-                JITDUMP("V%02u  end: %d -> %d\n", m_compiler->lvaTrackedIndexToLclNum(trackedIdx), prev, interval->end);
-            }
-        }
-    };
-
-    auto updateIntervalStarts = [&](VARSET_TP toUpdate, unsigned pos) {
-        VarSetOps::Iter iter(m_compiler, toUpdate);
-        unsigned        trackedIdx;
-        while (iter.NextElem(&trackedIdx))
-        {
-            updateIntervalStart(trackedIdx, pos);
-        }
-    };
-
-    auto updateIntervalEnds = [&](VARSET_TP toUpdate, unsigned pos) {
-        VarSetOps::Iter iter(m_compiler, toUpdate);
-        unsigned        trackedIdx;
-        while (iter.NextElem(&trackedIdx))
-        {
-            updateIntervalEnd(trackedIdx, pos);
-        }
-    };
-
-    JITDUMP("----------------------------------------\n");
-    JITDUMP("Building intervals for funclet %u\n", m_currentFunclet);
-    JITDUMP("----------------------------------------\n");
-
-    auto visitOperandAndContainedNodes = [](GenTree* operand, auto&& visitOperandAndContainedNodes,
-                                            auto&& visit) -> void {
-        if (operand->isContained())
-        {
-            for (GenTree* child : operand->Operands())
-            {
-                visitOperandAndContainedNodes(child, visitOperandAndContainedNodes, visit);
-            }
-        }
-        else
-        {
-            visit(operand);
-        }
-    };
-
-    // Note: This phase should run after fgWasmControlFlow, so can expect each funclet's blocks to be ordered in
-    // a Wasm-compatible loop-aware RPO
-    unsigned pos = 0;
-    for (BasicBlock* const block : funcInfo->Blocks(m_compiler))
-    {
-        m_currentBlock = block;
-
-        JITDUMPEXEC(block->dspBlockHeader());
-        JITDUMP("liveIn=");
-        JITDUMPEXEC(dumpConvertedVarSet(m_compiler, block->bbLiveIn));
-        JITDUMP(" ");
-        JITDUMP("liveOut=");
-        JITDUMPEXEC(dumpConvertedVarSet(m_compiler, block->bbLiveOut));
-        JITDUMP("\n");
-
-        // Potentially update the start points of any intervals live at block entry.
-        updateIntervalStarts(block->bbLiveIn, pos);
-
-        for (GenTree* tree : LIR::AsRange(block))
-        {
-            JITDUMP("%10u: ", pos);
-            DISPNODE(tree);
-
-            if (tree->OperIsLocal())
-            {
-                GenTreeLclVarCommon* lcl = tree->AsLclVarCommon();
-                LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
-
-                if (isReuseCandidate(dsc, funcletData))
-                {
-                    assert(dsc->lvIsInReg());
-                    assert(tree->OperIs(GT_STORE_LCL_VAR, GT_LCL_VAR));
-                    assert(!tree->isContained());
-
-                    if (tree->OperIs(GT_STORE_LCL_VAR))
-                    {
-                        updateIntervalStart(dsc->lvVarIndex, pos);
-                        // Update the interval end here too, in case this is a dead store
-                        // and we never have a use
-                        // TODO: could we check flags to determine if it's a dead store?
-                        updateIntervalEnd(dsc->lvVarIndex, pos);
-                    }
-                    else if (tree->OperIs(GT_LCL_VAR))
-                    {
-                        // Extend the local's interval through this read.
-                        updateIntervalEnd(dsc->lvVarIndex, pos);
-                    }
-                }
-            }
-
-            if ((tree->gtLIRFlags & LIR::Flags::HasMultiplyUsedLclVar) != LIR::Flags::None)
-            {
-                for (GenTree* op : tree->Operands())
-                {
-                    visitOperandAndContainedNodes(op, visitOperandAndContainedNodes, [&](GenTree* operand) {
-                        if (operand->OperIs(GT_LCL_VAR) &&
-                            ((operand->gtLIRFlags & LIR::Flags::MultiplyUsed) != LIR::Flags::None))
-                        {
-                            GenTreeLclVarCommon* lcl = operand->AsLclVarCommon();
-                            LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
-
-                            if (isReuseCandidate(dsc, funcletData))
-                            {
-                                updateIntervalEnd(dsc->lvVarIndex, pos);
-                            }
-                        }
-                    });
-                }
-            }
-
-            pos++;
-        }
-
-        // Extend interval ends to the end of the block for live-out locals,
-        // and assign them pos + 1, where pos is the last position in the block
-        updateIntervalEnds(block->bbLiveOut, pos);
-    }
-
-    // Remove empty intervals which correspond to virtual registers that were never used in this funclet.
-    for (size_t i = 0; i < funcletData->m_intervals.size(); i++)
-    {
-        Interval* interval = funcletData->m_intervals[i];
-        if (interval != nullptr && interval->start > interval->end)
-        {
-            // An empty interval should always be one that was never set
-            assert(interval->start == INT_MAX && interval->end == INT_MIN);
-            funcletData->m_intervals[i] = nullptr;
-        }
-    }
-}
-
-void WasmRegAlloc::DumpIntervals()
-{
-    JITDUMP("Final intervals:\n");
-    JITDUMP("----------------\n")
-    for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
-    {
-        PerFuncletData* funcletData = m_perFuncletData[funcInfo->GetFuncletIdx(m_compiler)];
-        JITDUMP("Funclet %u:\n", funcInfo->GetFuncletIdx(m_compiler));
-        for (unsigned trackedIdx = 0; trackedIdx < funcletData->m_intervals.size(); trackedIdx++)
-        {
-            unsigned         lclNum   = m_compiler->lvaTrackedIndexToLclNum(trackedIdx);
-            const LclVarDsc* varDsc   = m_compiler->lvaGetDesc(lclNum);
-            Interval*        interval = funcletData->m_intervals[trackedIdx];
-            if (interval == nullptr)
-            {
-                continue;
-            }
-
-            JITDUMP("Interval %2u: (V%02u) %s range:[%d, %d] virtReg:$%u:%s%s\n", trackedIdx, lclNum,
-                    varTypeName(varDsc->TypeGet()), interval->start, interval->end, WasmRegToIndex(interval->virtReg),
-                    WasmValueTypeName(WasmRegToType(interval->virtReg)),
-                    varDsc->lvWasmGCWriteThru ? " (GCWriteThru)" : "");
-        }
-    }
-}
-
 unsigned int WasmRegAlloc::ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spVirtReg, regNumber fpVirtReg)
 {
     unsigned int indexBase = 0;
@@ -1573,6 +1349,7 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
     jitstd::vector<unsigned> forbidden(m_compiler->getAllocator(CMK_LSRA));
     forbidden.resize(maxCapacity, 0);
 
+    BitVec neighbors = VarSetOps::MakeEmpty(m_compiler);
     unsigned currentStamp = 1;
     for (unsigned i = 0; i < candidateOrder.size(); ++i)
     {
@@ -1581,8 +1358,7 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
         LclVarDsc*    varDsc         = m_compiler->lvaGetDescByTrackedIndex(candidateIndex);
         WasmValueType type           = WasmRegToType(varDsc->GetRegNum());
 
-        // Check which interfering neighbors of the same value type have already been assigned registers
-        BitVec neighbors = VarSetOps::MakeCopy(m_compiler, assignedRegMap[static_cast<size_t>(type)]);
+        VarSetOps::Assign(m_compiler, neighbors, assignedRegMap[static_cast<size_t>(type)]);
         VarSetOps::IntersectionD(m_compiler, neighbors, perFuncletData->m_interferenceGraph->Row(candidateIndex));
 
         // Forbid registers that are already assigned to interfering neighbors of the same value type
@@ -1630,78 +1406,6 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
         currentStamp++;
     }
     JITDUMP("Finished assigning registers for all candidates\n");
-}
-
-void WasmRegAlloc::AssignIntervals(jitstd::vector<Interval*>& intervals, PhysicalRegBank* regBankMap)
-{
-    jitstd::list<regNumber>* physRegPoolMap[static_cast<unsigned>(WasmValueType::Count)]{};
-    for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
-    {
-        physRegPoolMap[static_cast<unsigned>(type)] =
-            new (m_compiler->getAllocator(CMK_LSRA)) jitstd::list<regNumber>(m_compiler->getAllocator(CMK_LSRA));
-    }
-
-    auto releaseIntervalReg = [&](Interval* interval) {
-        assert(genIsValidReg(interval->physReg));
-        WasmValueType type = WasmRegToType(interval->physReg);
-        physRegPoolMap[static_cast<unsigned>(type)]->push_back(interval->physReg);
-    };
-
-    auto numAvail = [&](WasmValueType type) {
-        return physRegPoolMap[static_cast<unsigned>(type)]->size();
-    };
-
-    auto nextReg = [&](WasmValueType type) {
-        jitstd::list<regNumber>* regs = physRegPoolMap[static_cast<unsigned>(type)];
-        assert(!regs->empty());
-        regNumber reg = regs->front();
-        regs->pop_front();
-        return reg;
-    };
-
-    auto laterEnd = [](Interval* a, Interval* b) {
-        // Compare intervals by end first to expire old intervals earlier then by tracked index to break ties.
-        return (a->end != b->end) ? a->end > b->end : a->trackedIdx > b->trackedIdx;
-    };
-
-    PriorityQueue<Interval*, decltype(laterEnd)> activeQueue(m_compiler->getAllocator(CMK_LSRA), laterEnd);
-
-    auto expireOld = [&](Interval* current) {
-        while (activeQueue.Size() > 0 && activeQueue.Top()->end <= current->start)
-        {
-            JITDUMP("Expiring interval [%d, %d]:virtReg $%d\n", activeQueue.Top()->start, activeQueue.Top()->end,
-                    WasmRegToIndex(activeQueue.Top()->virtReg));
-            Interval* interval = activeQueue.Top();
-            activeQueue.Pop();
-            assert(genIsValidReg(interval->physReg));
-            releaseIntervalReg(interval);
-        }
-    };
-
-    jitstd::sort(intervals.begin(), intervals.end(), [](Interval* a, Interval* b) {
-        // Sort intervals by start first to process earlier intervals first, then use tracked index to break ties.
-        return (a->start != b->start) ? a->start < b->start : a->trackedIdx < b->trackedIdx;
-    });
-
-    for (Interval* interval : intervals)
-    {
-        assert(interval->physReg == REG_NA && genIsValidReg(interval->virtReg));
-        expireOld(interval);
-        WasmValueType type = WasmRegToType(interval->virtReg);
-        if (numAvail(type) == 0)
-        {
-            interval->physReg =
-                regBankMap[static_cast<unsigned>(type)].AllocPhysReg(interval->virtReg, /*relative=*/true);
-        }
-        else
-        {
-            interval->physReg = nextReg(type);
-        }
-        JITDUMP("Assigning (relative) reg for interval: [%d, %d]:virtReg $%d = $%d\n", interval->start, interval->end,
-                WasmRegToIndex(interval->virtReg), WasmRegToIndex(interval->physReg));
-
-        activeQueue.Push(interval);
-    }
 }
 
 //------------------------------------------------------------------------
@@ -1894,28 +1598,6 @@ void WasmRegAlloc::ResolveReferences()
         //
 
         AssignRegisters(physRegMap, data);
-
-        // Assign registers to intervals to assign homes for the enregistered locals
-        jitstd::vector<Interval*> intervals(m_compiler->getAllocator(CMK_LSRA));
-        for (size_t i = 0; i < data->m_intervals.size(); i++)
-        {
-            if (data->m_intervals[i] != nullptr)
-            {
-                intervals.push_back(data->m_intervals[i]);
-            }
-        }
-
-        if (!intervals.empty())
-        {
-            AssignIntervals(intervals, physRegMap);
-        }
-
-        for (Interval* interval : intervals)
-        {
-            assert(genIsValidReg(interval->physReg));
-            PhysicalRegBank& physRegs = physRegMap[static_cast<unsigned>(WasmRegToType(interval->physReg))];
-            data->m_physicalRegAssignments[interval->trackedIdx] = interval->physReg;
-        }
 
         // Allocate temporary regs to physical regs for each wasm value type
         for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
