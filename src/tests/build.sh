@@ -82,7 +82,6 @@ build_Tests()
     export __BuildTestProject
     export __BuildTestDir
     export __BuildTestTree
-    export __RuntimeFlavor
     export __SkipNative
     export __ConfigureOnly
     export __SkipConfigure
@@ -94,9 +93,6 @@ build_Tests()
     export __CompositeBuildMode
     export __GenerateLayoutOnly
     export __TestBuildMode
-    export __MonoAot
-    export __MonoFullAot
-    export __MonoBinDir
     export __MsgPrefix
     export __ErrMsgPrefix
     export EnableNativeSanitizers
@@ -154,10 +150,7 @@ usage_list+=("-perfmap - Emit perfmap symbol files when compiling the framework 
 usage_list+=("-use-bootstrap - Use artifacts produced by the bootstrap subset for local targeting, runtime, and apphost packs.")
 usage_list+=("")
 usage_list+=("-runtests - Run tests after building them.")
-usage_list+=("-mono, -excludemonofailures - Build the tests for the Mono runtime honoring mono-specific issues.")
-usage_list+=("-coreclr - Build tests targeting the CoreCLR runtime (default; opposite of -mono/-excludemonofailures).")
-usage_list+=("-mono_aot - Use Mono AOT mode.")
-usage_list+=("-mono_fullaot - Use Mono Full AOT mode.")
+usage_list+=("-coreclr - Build tests targeting the CoreCLR runtime (default).")
 usage_list+=("")
 usage_list+=("-test:xxx - Only build the specified test project (relative or absolute project path under src/tests).")
 usage_list+=("-dir:xxx - Build all test projects in the given directory (relative or absolute directory under src/tests).")
@@ -261,30 +254,7 @@ handle_arguments_local() {
             __SkipGenerateLayout=1
             ;;
 
-        excludemonofailures|-excludemonofailures)
-            __Mono=1
-            ;;
-
-        mono|-mono)
-            __Mono=1
-            ;;
-
-        mono_aot|-mono_aot)
-            __Mono=1
-            __MonoAot=1
-            __SkipNative=1
-            ;;
-
-        mono_fullaot|-mono_fullaot)
-            __Mono=1
-            __MonoFullAot=1
-            __SkipNative=1
-            ;;
-
         coreclr|-coreclr)
-            __Mono=0
-            __MonoAot=0
-            __MonoFullAot=0
             ;;
 
         browser|-browser)
@@ -350,9 +320,6 @@ __UnprocessedBuildArgs=()
 __VerboseBuild=0
 __CMakeArgs=""
 __Priority=0
-__Mono=0
-__MonoAot=0
-__MonoFullAot=0
 __BuildLogRootName="TestBuild"
 CORE_ROOT=
 EnableNativeSanitizers=
@@ -365,12 +332,6 @@ fi
 
 if [[ "$__CrossBuild" == 1 && "$__TargetOS" != "android" ]]; then
     __UnprocessedBuildArgs+=("/p:CrossBuild=true")
-fi
-
-if [[ $__Mono -eq 1 ]]; then
-    __RuntimeFlavor="mono"
-else
-    __RuntimeFlavor="coreclr"
 fi
 
 # Get the number of processors available to the scheduler
@@ -402,7 +363,6 @@ __TestBinDir="$__RootBinDir/tests/coreclr/$__OSPlatformConfig"
 __IntermediatesDir="$__RootBinDir/obj/coreclr/$__OSPlatformConfig"
 __TestIntermediatesDir="$__RootBinDir/tests/coreclr/obj/$__OSPlatformConfig"
 __CrossCompIntermediatesDir="$__IntermediatesDir/crossgen"
-__MonoBinDir="$__RootBinDir/bin/mono/$__OSPlatformConfig"
 
 # CI_SPECIFIC - On CI machines, $HOME may not be set. In such a case, create a subfolder and set the variable to it.
 # This is needed by CLI to function.

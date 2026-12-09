@@ -258,8 +258,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
 
         if (buildAsMergedRunner)
         {
-            if ((targetOSLower is "ios" or "iossimulator" or "tvos" or "tvossimulator" or "maccatalyst" or "android")
-                    || ((targetOSLower is "browser") && configOptions.GlobalOptions.RuntimeFlavor().ToLowerInvariant() == "mono"))
+            if (targetOSLower is "ios" or "iossimulator" or "tvos" or "tvossimulator" or "maccatalyst" or "android")
             {
                 context.AddSource("XHarnessRunner.g.cs", GenerateXHarnessTestRunner(methods, aliasMap, assemblyName, targetOS));
             }
@@ -863,7 +862,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                             // All dimensions must match. Leave platform checks to the decorator,
                             // which can defer them to execution time for multi-platform builds.
                             if (skippedFrameworks.HasFlag(Xunit.TargetFrameworkMonikers.Netcoreapp)
-                                && IsRuntimeSkipped((int)filterAttribute.ConstructorArguments[3].Value!, options))
+                                && IsRuntimeSkipped((int)filterAttribute.ConstructorArguments[3].Value!))
                             {
                                 testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options, skipReason);
                             }
@@ -876,7 +875,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                                     testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options, skipReason);
                                     break;
                                 case "global::Xunit.TestRuntimes":
-                                    testInfos = FilterForSkippedRuntime(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options, skipReason);
+                                    testInfos = FilterForSkippedRuntime(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, skipReason);
                                     break;
                                 case "global::Xunit.TargetFrameworkMonikers":
                                     testInfos = FilterForSkippedTargetFrameworkMonikers(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, skipReason);
@@ -888,17 +887,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                     }
                     break;
                 case "Xunit.SkipOnMonoAttribute":
-                    if (options.GlobalOptions.RuntimeFlavor().ToLowerInvariant() != "mono")
-                    {
-                        // If we're building tests not for Mono, we can skip handling the specifics of the SkipOnMonoAttribute.
-                        continue;
-                    }
-                    if (filterAttribute.ConstructorArguments.Length <= 1)
-                    {
-                        return ImmutableArray<ITestInfo>.Empty;
-                    }
-                    testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options);
-                    break;
+                    continue;
                 case "Xunit.SkipOnPlatformAttribute":
                     testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[0].Value!, options);
                     break;
@@ -909,12 +898,6 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                     testInfos = FilterForSkippedTargetFrameworkMonikers(testInfos, (int)filterAttribute.ConstructorArguments[0].Value!);
                     break;
                 case "Xunit.SkipOnCoreClrAttribute":
-                    if (options.GlobalOptions.RuntimeFlavor().ToLowerInvariant() != "coreclr")
-                    {
-                        // If we're building tests not for CoreCLR, we can skip handling the specifics of the SkipOnCoreClrAttribute.
-                        continue;
-                    }
-
                     Xunit.TestPlatforms skippedTestPlatforms = 0;
                     Xunit.RuntimeConfiguration skippedConfigurations = 0;
                     Xunit.RuntimeTestModes skippedTestModes = 0;
@@ -947,7 +930,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                         && skippedConfigurations == 0
                         && skippedTestPlatforms == 0)
                     {
-                        testInfos = FilterForSkippedRuntime(testInfos, (int)Xunit.TestRuntimes.CoreCLR, options);
+                        testInfos = FilterForSkippedRuntime(testInfos, (int)Xunit.TestRuntimes.CoreCLR);
                     }
                     testInfos = DecorateWithSkipOnCoreClrConfiguration(testInfos, skippedTestModes, skippedConfigurations, skippedTestPlatforms, options);
 
@@ -1138,9 +1121,9 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         return arg.ToCSharpString() + (arg.Type!.SpecialType == SpecialType.System_Single ? "F" : "");
     }
 
-    private static ImmutableArray<ITestInfo> FilterForSkippedRuntime(ImmutableArray<ITestInfo> testInfos, int skippedRuntimeValue, AnalyzerConfigOptionsProvider options, string? skipReason = null)
+    private static ImmutableArray<ITestInfo> FilterForSkippedRuntime(ImmutableArray<ITestInfo> testInfos, int skippedRuntimeValue, string? skipReason = null)
     {
-        if (IsRuntimeSkipped(skippedRuntimeValue, options))
+        if (IsRuntimeSkipped(skippedRuntimeValue))
         {
             if (skipReason != null)
             {
@@ -1151,12 +1134,10 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         return testInfos;
     }
 
-    private static bool IsRuntimeSkipped(int skippedRuntimeValue, AnalyzerConfigOptionsProvider options)
+    private static bool IsRuntimeSkipped(int skippedRuntimeValue)
     {
         Xunit.TestRuntimes skippedRuntimes = (Xunit.TestRuntimes)skippedRuntimeValue;
-        string runtimeFlavor = options.GlobalOptions.RuntimeFlavor().ToLowerInvariant();
-        return (runtimeFlavor == "mono" && skippedRuntimes.HasFlag(Xunit.TestRuntimes.Mono))
-            || (runtimeFlavor == "coreclr" && skippedRuntimes.HasFlag(Xunit.TestRuntimes.CoreCLR));
+        return skippedRuntimes.HasFlag(Xunit.TestRuntimes.CoreCLR);
     }
 
     private static ImmutableArray<ITestInfo> DecorateWithSkipOnPlatform(ImmutableArray<ITestInfo> testInfos, int v, AnalyzerConfigOptionsProvider options, string? skipReason = null)

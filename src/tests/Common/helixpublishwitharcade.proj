@@ -68,10 +68,10 @@
 
   <!-- WASI: ensure wasmtime is provisioned into $(WasmtimeDir) before the
        correlation payload gets copied for the Helix send job. -->
-  <Import Project="$(RepositoryEngineeringDir)testing\wasi-provisioning.targets" Condition="'$(TargetsWasi)' == 'true' and '$(RuntimeFlavor)' == 'coreclr'" />
-  <Import Project="$(RepositoryEngineeringDir)AcquireWasiR2RTools.targets" Condition="'$(TargetsWasi)' == 'true' and '$(RuntimeFlavor)' == 'coreclr'" />
+  <Import Project="$(RepositoryEngineeringDir)testing\wasi-provisioning.targets" Condition="'$(TargetsWasi)' == 'true'" />
+  <Import Project="$(RepositoryEngineeringDir)AcquireWasiR2RTools.targets" Condition="'$(TargetsWasi)' == 'true'" />
 
-  <PropertyGroup Condition="'$(TargetsWasi)' == 'true' and '$(RuntimeFlavor)' == 'coreclr'">
+  <PropertyGroup Condition="'$(TargetsWasi)' == 'true'">
     <!-- Helix writes a .payload marker into the correlation-payload source
          directory; $(WasmtimeDir) isn't writable, so stage a copy first
          (matches sendtohelix-wasi.targets). -->
@@ -84,7 +84,7 @@
        version-keyed source sentinel so switching to an already-provisioned older version (whose
        .complete may predate the last staging) still re-stages instead of shipping a stale copy. -->
   <Target Name="StageWasmtimeForHelixPayload"
-          Condition="'$(TargetsWasi)' == 'true' and '$(RuntimeFlavor)' == 'coreclr'"
+          Condition="'$(TargetsWasi)' == 'true'"
           BeforeTargets="CoreTest"
           DependsOnTargets="ProvisionWasmtime"
           Inputs="$(WasmtimeStampFile)"
@@ -103,7 +103,7 @@
        before scenarios are dispatched in parallel. CoreTest also covers direct sends.
        Keep staging version-keyed: Helix writes markers into these writable copies. -->
   <Target Name="StageWasiR2RToolsForHelixPayload"
-          Condition="'$(TargetsWasi)' == 'true' and '$(RuntimeFlavor)' == 'coreclr' and '$(RunCrossGen2)' == 'true'"
+          Condition="'$(TargetsWasi)' == 'true' and '$(RunCrossGen2)' == 'true'"
           BeforeTargets="PrepareCorrelationPayloadDirectory;CoreTest"
           DependsOnTargets="AcquireWasiR2RTools"
           Inputs="$(BinaryenStampFile);$(WasmToolsStampFile)"
@@ -128,20 +128,16 @@
     <XUnitLogCheckerDirectory>$([MSBuild]::NormalizeDirectory($(XUnitLogCheckerDirectory)))</XUnitLogCheckerDirectory>
     <MergedPayloadsRootDirectory>$(TestBinDir)MergedPayloads\</MergedPayloadsRootDirectory>
     <MergedPayloadsRootDirectory>$([MSBuild]::NormalizeDirectory($(MergedPayloadsRootDirectory)))</MergedPayloadsRootDirectory>
-    <TargetsBrowserOnMono>false</TargetsBrowserOnMono>
-    <TargetsBrowserOnMono Condition="'$(TargetsBrowser)' == 'true' and '$(RuntimeFlavor)' == 'mono'">true</TargetsBrowserOnMono>
     <TargetsBrowserOnCoreCLR>false</TargetsBrowserOnCoreCLR>
-    <TargetsBrowserOnCoreCLR Condition="'$(TargetsBrowser)' == 'true' and '$(RuntimeFlavor)' == 'coreclr'">true</TargetsBrowserOnCoreCLR>
+    <TargetsBrowserOnCoreCLR Condition="'$(TargetsBrowser)' == 'true'">true</TargetsBrowserOnCoreCLR>
     <TargetsWasiOnCoreCLR>false</TargetsWasiOnCoreCLR>
-    <TargetsWasiOnCoreCLR Condition="'$(TargetsWasi)' == 'true' and '$(RuntimeFlavor)' == 'coreclr'">true</TargetsWasiOnCoreCLR>
-    <!-- Both wasm+CoreCLR flavours follow the desktop test path; the
-         mobile/xharness AppBundle path used by Mono wasm/wasi tests
-         doesn't apply (see mergedrunner.targets). -->
+    <TargetsWasiOnCoreCLR Condition="'$(TargetsWasi)' == 'true'">true</TargetsWasiOnCoreCLR>
+    <!-- Browser and WASI follow the desktop test path, so the mobile/xharness
+         AppBundle path doesn't apply (see mergedrunner.targets). -->
     <TargetsMobile Condition="'$(TargetsBrowserOnCoreCLR)' == 'true' or '$(TargetsWasiOnCoreCLR)' == 'true'">false</TargetsMobile>
     <!-- Double the timeout for browser-wasm: more tests are now merged into shared runners -->
     <_TimeoutPerTestCollectionInMinutes Condition="'$(TargetsBrowserOnCoreCLR)' == 'true' or '$(TargetsWasiOnCoreCLR)' == 'true'">246</_TimeoutPerTestCollectionInMinutes>
     <MobileAppBundleDirName Condition="'$(TargetsMobile)' == 'true' and '$(TargetsBrowser)' != 'true'">AppBundle</MobileAppBundleDirName>
-    <MobileAppBundleDirName Condition="'$(TargetsBrowserOnMono)' == 'true'">wwwroot</MobileAppBundleDirName>
   </PropertyGroup>
 
   <!-- This target runs once and creates several instances of this project (one for each scenario)
@@ -180,7 +176,7 @@
         SuperPmiCollect=$(_SuperPmiCollect)
       </_PropertiesToPass>
 
-      <_PropertiesToPass Condition="('$(TargetOS)' == 'browser' and  '$(RuntimeFlavor)' == 'Mono') Or '$(TargetsAndroid)' == 'true' Or '$(TargetsAppleMobile)' == 'true' Or ('$(TargetsWasiOnCoreCLR)' == 'true' and '$(RunCrossGen2)' == 'true')">
+      <_PropertiesToPass Condition="'$(TargetsAndroid)' == 'true' Or '$(TargetsAppleMobile)' == 'true' Or ('$(TargetsWasiOnCoreCLR)' == 'true' and '$(RunCrossGen2)' == 'true')">
         $(_PropertiesToPass);
         IncludeDotNetCli=$(IncludeDotNetCli);
         DotNetCliRuntime=$(DotNetCliRuntime);
@@ -318,7 +314,6 @@
           DependsOnTargets="DiscoverMergedTestWrappers;
                             PrepareMergedTestPayloadDirectoryForDesktop;
                             PrepareMergedTestPayloadDirectoryForAndroid;
-                            PrepareMergedTestPayloadDirectoryForWasm;
                             PrepareMergedTestPayloadDirectoryForAppleMobile;
                             PrepareMergedTestPayloadDirectoryForAppleMobileBuildOnHelix">
     <ItemGroup>
@@ -333,7 +328,7 @@
 
   <Target Name="DiscoverMergedTestWrappers">
     <!-- Mobile tests use a run script that's generated into the bundle as the execution script -->
-    <PropertyGroup Condition="'$(TargetsMobile)' == 'true' and ('$(TargetsBrowser)' != 'true' or '$(RuntimeFlavor)' != 'coreclr')">
+    <PropertyGroup Condition="'$(TargetsMobile)' == 'true' and '$(TargetsBrowser)' != 'true'">
       <_AppBundleRunScriptName>RunTests</_AppBundleRunScriptName>
       <_AppBundleRunScriptName Condition="'$(TargetsAppleMobile)' == 'true' and '$(NeedsToBuildAppsOnHelix)' == 'true'">build-apple-app</_AppBundleRunScriptName>
     </PropertyGroup>
@@ -451,9 +446,7 @@
 
       <HelixCommandLines Include="$(_WorkaroundForNuGetMigrations)" />
 
-      <!-- Force assemblies to lazy-load for LLVM AOT test runs to enable using tests that fail at AOT time (and as a result can't be AOTd) -->
-      <HelixCommandLines Condition="'$(RuntimeVariant)' == 'llvmfullaot' or '$(RuntimeVariant)' == 'minifullaot'" Include="$(_MergedWrapperRunScriptPrefix)$(_MergedWrapperRunScriptRelative) -usewatcher --aot-lazy-assembly-load" />
-      <HelixCommandLines Condition="'$(RuntimeVariant)' != 'llvmfullaot' and '$(RuntimeVariant)' != 'minifullaot'" Include="$(_MergedWrapperRunScriptPrefix)$(_MergedWrapperRunScriptRelative) -usewatcher" />
+      <HelixCommandLines Include="$(_MergedWrapperRunScriptPrefix)$(_MergedWrapperRunScriptRelative) -usewatcher" />
 
       <!--
         Bug Fix: GH Issue #85056 - Helix takes the exit code of the last ran executable. Since that spot has now been
@@ -515,42 +508,6 @@
     </ItemGroup>
 
     <Copy SourceFiles="@(_MergedPayloadFiles)" DestinationFiles="@(_MergedPayloadFiles->'$(MergedPayloadsRootDirectory)\$(_MergedWrapperName)\%(FileName)%(Extension)')" Condition="'@(_MergedPayloadFiles)' != ''" />
-  </Target>
-
-  <Target Name="PrepareMergedTestPayloadDirectoryForWasm"
-      Condition="'$(TargetsBrowserOnMono)' == 'true'"
-      Outputs="%(_MergedWrapperMarker.FileName)"
-      DependsOnTargets="DiscoverMergedTestWrappers">
-    <ItemGroup>
-      <_MergedWrapperRunScript Include="@(_MergedWrapperMarker->'%(RootDir)%(Directory)$(MobileAppBundleDirName)/RunTests.$(TestScriptExtension)')" />
-    </ItemGroup>
-    <PropertyGroup>
-      <_MergedWrapperDirectory>%(_MergedWrapperMarker.RootDir)%(Directory)</_MergedWrapperDirectory>
-      <_MergedWrapperName>%(_MergedWrapperMarker.FileName)</_MergedWrapperName>
-
-      <_MergedWrapperRunScriptRelative Condition="'%(_MergedWrapperRunScript.Identity)' != ''">$([System.IO.Path]::GetRelativePath('$(_MergedWrapperDirectory)$(MobileAppBundleDirName)', %(_MergedWrapperRunScript.FullPath)))</_MergedWrapperRunScriptRelative>
-      <_MergedWrapperRunScriptRelative Condition="'$(TestWrapperTargetsWindows)' != 'true'">./$(_MergedWrapperRunScriptRelative)</_MergedWrapperRunScriptRelative>
-      <_MergedWrapperRunScriptDirectoryRelative Condition="'$(_MergedWrapperRunScriptRelative)' != ''">$([System.IO.Path]::GetDirectoryName($(_MergedWrapperRunScriptRelative)))</_MergedWrapperRunScriptDirectoryRelative>
-    </PropertyGroup>
-
-    <ItemGroup>
-      <_MergedPayloadGroups Include="$(_MergedWrapperName)" />
-      <_MergedPayloadFiles Include="$(_MergedWrapperDirectory)$(MobileAppBundleDirName)/**" />
-      <_MergedPayloadFiles Update="@(_MergedPayloadFiles)">
-        <!-- Never use [MSBuild]::MakeRelative here! We have some files containing Unicode characters in their %(FullPath) and
-             MakeRelative function calls Escape function internally that replaces all the Unicode characters with %<xx>. -->
-        <FileRelativeToPayloadsRootDirectory>$([System.IO.Path]::GetRelativePath('$(_MergedWrapperDirectory)$(MobileAppBundleDirName)', %(FullPath)))</FileRelativeToPayloadsRootDirectory>
-      </_MergedPayloadFiles>
-    </ItemGroup>
-
-    <ItemGroup>
-      <HelixCommandLines Condition="'$(TestWrapperTargetsWindows)' != 'true'" Include="chmod +x $(_MergedWrapperRunScriptRelative)" />
-      <HelixCommandLines Include="$(_WorkaroundForNuGetMigrations)" />
-      <HelixCommandLines Include="$(_MergedWrapperRunScriptRelative)" />
-    </ItemGroup>
-
-    <Copy SourceFiles="@(_MergedPayloadFiles)" DestinationFiles="@(_MergedPayloadFiles->'$(MergedPayloadsRootDirectory)\$(_MergedWrapperName)\%(FileRelativeToPayloadsRootDirectory)')" />
-    <WriteLinesToFile File="$(MergedPayloadsRootDirectory)\$(_MergedWrapperName)\HelixCommand.txt" Lines="@(HelixCommandLines)" />
   </Target>
 
   <Target Name="PrepareMergedTestPayloadDirectoryForAppleMobile"
@@ -615,7 +572,7 @@
 
   <Target Name="ZipMergedPayloadDirectory"
           AfterTargets="PreparePayloadDirectories"
-          Condition="'$(TargetsBrowserOnMono)' == 'true' or ('$(TargetsAppleMobile)' == 'true' and '$(NeedsToBuildAppsOnHelix)' == 'true')">
+          Condition="'$(TargetsAppleMobile)' == 'true' and '$(NeedsToBuildAppsOnHelix)' == 'true'">
     <ItemGroup>
       <MergedPayloads Include="$([System.IO.Directory]::GetDirectories($(MergedPayloadsRootDirectory)))" Condition="Exists('$(MergedPayloadsRootDirectory)')" />
       <MergedPayloads>
@@ -643,7 +600,7 @@
     <RunCrossGen2 Condition=" '$(RunCrossGen2)' != 'true' ">false</RunCrossGen2>
     <LongRunningGCTests Condition=" '$(LongRunningGCTests)' != 'true' ">false</LongRunningGCTests>
     <GcSimulatorTests Condition=" '$(GcSimulatorTests)' != 'true' ">false</GcSimulatorTests>
-    <TestRunNamePrefix Condition="'$(RuntimeFlavor)' != ''">$(RuntimeFlavor) </TestRunNamePrefix>
+    <TestRunNamePrefix>coreclr </TestRunNamePrefix>
     <TestRunNamePrefix Condition=" '$(RunCrossGen2)' == 'true' ">R2R-CG2 </TestRunNamePrefix>
     <TestRunNamePrefix Condition=" '$(Scenario)' == 'normal' ">$(TestRunNamePrefix)$(TargetOS) $(TargetArchitecture) $(Configuration) @ </TestRunNamePrefix>
     <TestRunNamePrefix Condition=" '$(Scenario)' != 'normal' ">$(TestRunNamePrefix)$(TargetOS) $(TargetArchitecture) $(Configuration) $(Scenario) @ </TestRunNamePrefix>
@@ -807,7 +764,7 @@
     <HelixCorrelationPayload Include="$(WasiR2RToolsDirForHelixPayload)" Destination="wasi-r2r-tools" Condition="'$(TargetsWasiOnCoreCLR)' == 'true' and '$(RunCrossGen2)' == 'true'" />
 
     <!-- Browser-Wasm and iOS platforms follow a very different workflow, which is currently out of scope of the Log Checker. It's not useful on any platform that uses xharness. -->
-    <HelixCorrelationPayload Include="$(XUnitLogCheckerDirectory)" Condition="'$(IsXunitLogCheckerSupported)' == 'true' and '$(TargetsBrowserOnMono)' != 'true' and '$(TargetsAppleMobile)' != 'true'" />
+    <HelixCorrelationPayload Include="$(XUnitLogCheckerDirectory)" Condition="'$(IsXunitLogCheckerSupported)' == 'true' and '$(TargetsAppleMobile)' != 'true'" />
     <HelixCorrelationPayload Condition="'$(TestWrapperTargetsWindows)' == 'true'" Include="dotnet-sos">
       <Destination>sos</Destination>
       <Uri>https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-tools/nuget/v3/flat2/dotnet-sos/$(DotnetSosVersion)/dotnet-sos.$(DotnetSosVersion).nupkg</Uri>
@@ -907,37 +864,22 @@
   <Target Name="PrepareAppleMobileBuildOnHelixWorkItems" BeforeTargets="CoreTest" Condition="'$(TargetsAppleMobile)' == 'true' and '$(NeedsToBuildAppsOnHelix)' == 'true'">
     <PropertyGroup>
       <iOSLikeBuildTargetsDir>$([MSBuild]::NormalizeDirectory('$(RepoRoot)', 'src', 'mono', 'msbuild', 'apple', 'build'))</iOSLikeBuildTargetsDir>
-      <iOSLikeLibraryBuilderTargetsDir>$([MSBuild]::NormalizeDirectory('$(RepoRoot)', 'src', 'mono', 'msbuild', 'common'))</iOSLikeLibraryBuilderTargetsDir>
       <CMakeUrl>https://netcorenativeassets.blob.core.windows.net/resource-packages/external/macos/cmake/cmake-3.28.0-macos-universal.tar.gz</CMakeUrl>
 
       <_XHarnessAppleCustomCommand>
         source build-apple-app.sh
       </_XHarnessAppleCustomCommand>
-      <_RuntimeComponentManifestDir>$([MSBuild]::NormalizeDirectory('$(MonoArtifactsPath)', 'build'))</_RuntimeComponentManifestDir>
     </PropertyGroup>
 
     <ItemGroup>
       <HelixCorrelationPayload Include="cmake" Uri="$(CMakeUrl)"                 Destination="build/cmake" />
       <HelixCorrelationPayload Include="$(AppleAppBuilderDir)"                   Destination="build/AppleAppBuilder" />
-      <HelixCorrelationPayload Include="$(LibraryBuilderDir)"                    Destination="build/LibraryBuilder" />
-      <HelixCorrelationPayload Include="$(MonoAOTCompilerDir)"                   Condition="'$(RuntimeFlavor)' == 'mono'"
-                                                                                Destination="build/MonoAOTCompiler" />
       <HelixCorrelationPayload Include="$(MicrosoftNetCoreAppRuntimePackDir)"    Destination="build/microsoft.netcore.app.runtime.$(TargetOS)-$(TargetArchitecture.ToLower())" />
-      <HelixCorrelationPayload Include="$(_RuntimeComponentManifestDir)"         Condition="'$(RuntimeFlavor)' == 'mono'"
-                                                                                Destination="build/microsoft.netcore.app.runtime.$(TargetOS)-$(TargetArchitecture.ToLower())/runtimes/$(TargetOS)-$(TargetArchitecture.ToLower())/build" />
       <HelixCorrelationPayload Include="$(iOSLikeBuildTargetsDir)"               Destination="build/apple" />
-      <HelixCorrelationPayload Include="$(iOSLikeLibraryBuilderTargetsDir)"      Destination="build/common" />
-      <HelixCorrelationPayload Include="$(MonoAotCrossDir)"                      Condition="'$(RuntimeFlavor)' == 'mono'"
-                                                                                Destination="build/cross" />
-      <HelixCorrelationPayload Include="$(MonoTargetsTasksDir)"                  Destination="build/MonoTargetsTasks" />
-      <HelixCorrelationPayload Include="$(CoreCLRCrossILCompilerDir)"            Condition="'$(RuntimeFlavor)' == 'coreclr'"
-                                                                                Destination="build/ilc" />
-      <HelixCorrelationPayload Include="$(CoreCLRBuildIntegrationDir)"           Condition="'$(RuntimeFlavor)' == 'coreclr'"
-                                                                                Destination="build/BuildIntegration" />
-      <HelixCorrelationPayload Include="$(CoreCLRAotSdkDir)"                     Condition="'$(RuntimeFlavor)' == 'coreclr'"
-                                                                                Destination="build/aotsdk" />
-      <HelixCorrelationPayload Include="$(Crossgen2InBuildDir)"                  Condition="'$(RuntimeFlavor)' == 'coreclr'"
-                                                                                Destination="build/crossgen2" />
+      <HelixCorrelationPayload Include="$(CoreCLRCrossILCompilerDir)"            Destination="build/ilc" />
+      <HelixCorrelationPayload Include="$(CoreCLRBuildIntegrationDir)"           Destination="build/BuildIntegration" />
+      <HelixCorrelationPayload Include="$(CoreCLRAotSdkDir)"                     Destination="build/aotsdk" />
+      <HelixCorrelationPayload Include="$(Crossgen2InBuildDir)"                  Destination="build/crossgen2" />
       <HelixCorrelationPayload Include="$(ToolsILLinkDir)"                       Destination="build" />
     </ItemGroup>
 
@@ -957,7 +899,7 @@
   </Target>
 
   <!-- Adhoc-sign createdump so we can use it in our tests -->
-  <PropertyGroup Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(TargetOS)' == 'osx'">
+  <PropertyGroup Condition="'$(TargetOS)' == 'osx'">
     <HelixPreCommands>$(HelixPreCommands);codesign -s - -f --preserve-metadata=entitlements $HELIX_CORRELATION_PAYLOAD/createdump</HelixPreCommands>
   </PropertyGroup>
 
@@ -979,7 +921,7 @@
   <ItemGroup>
     <XHarnessApkToTest Include="@(MergedPayloads->Metadata('PayloadGroup'))" Condition="'$(TargetsAndroid)' == 'true'">
       <AndroidPackageName>net.dot.%(ApkFileName)</AndroidPackageName>
-      <AndroidInstrumentationName>net.dot.MonoRunner</AndroidInstrumentationName>
+      <AndroidInstrumentationName>net.dot.RuntimeRunner</AndroidInstrumentationName>
       <TestTimeout Condition=" '$(TimeoutPerTestCollectionInMinutes)' != '' ">$([System.TimeSpan]::FromMinutes($(TimeoutPerTestCollectionInMinutes)))</TestTimeout>
     </XHarnessApkToTest>
 
@@ -993,7 +935,7 @@
   <Import Sdk="Microsoft.Build.NoTargets" Project="Sdk.targets" Condition=" '$(UsesHelixSdk)' != 'true' " />
 
   <!-- This target needs to come after importing the Helix SDK as AfterTargets doesn't work for targets that have yet to be defined. -->
-  <Target Name="ConfigureSOS" AfterTargets="AddDotNetSdk" BeforeTargets="CoreTest" Condition="'$(TestWrapperTargetsWindows)' == 'true' and '$(RuntimeFlavor)' == 'CoreCLR'">
+  <Target Name="ConfigureSOS" AfterTargets="AddDotNetSdk" BeforeTargets="CoreTest" Condition="'$(TestWrapperTargetsWindows)' == 'true'">
     <PropertyGroup>
       <HelixPreCommands>$(HelixPreCommands);dotnet %25HELIX_CORRELATION_PAYLOAD%25\sos\tools\net$(DotnetSosTargetFrameworkVersion)\any\dotnet-sos.dll install --architecture $(TargetArchitecture)</HelixPreCommands>
     </PropertyGroup>

@@ -1030,6 +1030,20 @@ int32_t* InterpCompiler::EmitCodeIns(int32_t *ip, InterpInst *ins, TArray<Reloc*
         ins->opcode = opcode;
         ins->data[0] = fSize;
     }
+    else if (opcode == INTOP_LDIND_THIS_OFFSET)
+    {
+        // Revert opcode emit
+        ip--;
+
+        opcode = INTOP_LDIND_I;
+        *ip++ = opcode;
+        *ip++ = m_pVars[ins->dVar].offset;
+        *ip++ = m_pVars[ins->sVars[0]].offset;
+        *ip++ = m_pVars[0].offset;
+
+        ins->opcode = opcode;
+        ins->data[0] = m_pVars[0].offset;
+    }
     else if (opcode == INTOP_LDLOCA)
     {
         // This opcode references a var, int sVars[0], but it is not registered as a source for it
@@ -2067,6 +2081,10 @@ InterpMethod* InterpCompiler::FinalizeMethodData(void* baseAddressRW, void* base
     new (pMethodRW) InterpMethod(m_methodHnd, m_ILLocalsOffset, m_totalVarsStackSize, pDataItems,
                                   m_initLocals, m_unmanagedCallersOnly, m_publishSecretStubParam,
                                   m_methodCodeSize);
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    assert(m_pEntrySafepointIns != nullptr);
+    pMethodRW->auxiliaryEntryOpcodeIndex = m_pEntrySafepointIns->nativeOffset;
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
     // Copy async suspend data and fix up pointers
     uint32_t currentAsyncOffset = asyncSuspendDataOffset;
@@ -2937,7 +2955,8 @@ void InterpCompiler::InitializeClauseBuildingBlocks(CORINFO_METHOD_INFO* methodI
 
         if (clause.Flags == CORINFO_EH_CLAUSE_FILTER)
         {
-            if ((codeStart + clause.FilterOffset) > codeEnd)
+            // Filter offsets refer to the original IL, not any synthesized epilogue.
+            if (clause.FilterOffset >= static_cast<uint32_t>(m_ILCodeSizeFromILHeader))
                 BADCODE("Invalid filter region in EH clause");
 
             // The filter funclet is always stored right before its handler funclet.
@@ -3120,6 +3139,24 @@ void InterpCompiler::EmitTwoArgBranch(InterpOpcode opcode, int32_t ilOffset, int
     }
 }
 
+static inline int32_t GetILArgVar(uint32_t argIndex, uint32_t numArgs)
+{
+    if (argIndex >= numArgs)
+    {
+        BADCODE("Invalid argument number");
+    }
+    return static_cast<int32_t>(argIndex);
+}
+
+static inline int32_t GetILLocalVar(uint32_t localIndex, uint32_t numArgs, uint32_t numLocals)
+{
+    if (localIndex >= numLocals)
+    {
+        BADCODE("Invalid local number");
+    }
+    return static_cast<int32_t>(numArgs + localIndex);
+}
+
 void InterpCompiler::EmitLoadVar(int32_t var)
 {
     InterpType interpType = m_pVars[var].interpType;
@@ -3131,7 +3168,21 @@ void InterpCompiler::EmitLoadVar(int32_t var)
         AddIns(INTOP_LOAD_FRAMEVAR);
         PushInterpType(InterpTypeI, NULL);
         m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
-        EmitLdind(interpType, clsHnd, m_pVars[var].offset);
+        if (var == 0 && m_shadowCopyOfThisPointerHasVar)
+        {
+            // When a shadow copy variable exists for `this`, its final offset (either 0 or the shadow slot)
+            // is only decided at the end of GenerateCode. Defer resolving m_pVars[0].offset until EmitCodeIns.
+            assert(interpType == InterpTypeO);
+            m_pStackPointer--;
+            AddIns(INTOP_LDIND_THIS_OFFSET);
+            m_pLastNewIns->SetSVar(m_pStackPointer[0].var);
+            PushInterpType(interpType, NULL);
+            m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
+        }
+        else
+        {
+            EmitLdind(interpType, clsHnd, m_pVars[var].offset);
+        }
         return;
     }
 
@@ -6176,10 +6227,9 @@ void InterpCompiler::EmitSuspend(CorInfoType callRetType, ContinuationContextHan
         return;
     }
 
-    CORINFO_LOOKUP_KIND kindForAllocationContinuation;
-    m_compHnd->getLocationOfThisType(m_methodHnd, &kindForAllocationContinuation);
-
-    bool needsKeepAlive = kindForAllocationContinuation.needsRuntimeLookup && kindForAllocationContinuation.runtimeLookupKind != CORINFO_LOOKUP_THISOBJ;
+    unsigned genericContextFlags = m_methodInfo->options & CORINFO_GENERICS_CTXT_MASK;
+    bool needsKeepAlive = (genericContextFlags & (CORINFO_GENERICS_CTXT_FROM_METHODDESC |
+                                                  CORINFO_GENERICS_CTXT_FROM_METHODTABLE)) != 0;
 
     // Compute the number of EH clauses that overlap with this BB.
     if (m_pCBB->enclosingTryBlockCount == -1)
@@ -6468,7 +6518,9 @@ void InterpCompiler::EmitSuspend(CorInfoType callRetType, ContinuationContextHan
 
     suspendData->flags = (CorInfoContinuationFlags)flags;
 
-    suspendData->keepAliveOffset = keepAliveOffset + OFFSETOF__CORINFO_Continuation__data;
+    // Allocation helpers add this offset to RuntimeHelpers.GetRawData, which points past the MethodTable.
+    suspendData->keepAliveOffset =
+        keepAliveOffset + OFFSETOF__CORINFO_Continuation__data - SIZEOF__CORINFO_Object;
     suspendData->captureSyncContextMethod = asyncInfo.captureContinuationContextMethHnd;
     suspendData->restoreContextsOnSuspensionMethod = asyncInfo.restoreContextsOnSuspensionMethHnd;
     suspendData->resumeInfo.Resume = (size_t)m_asyncResumeFuncPtr;
@@ -6568,13 +6620,13 @@ void InterpCompiler::EmitSuspend(CorInfoType callRetType, ContinuationContextHan
     if (needsKeepAlive)
     {
         handleContinuationOpcode = INTOP_HANDLE_CONTINUATION_GENERIC;
-        switch (kindForAllocationContinuation.runtimeLookupKind)
+        switch (genericContextFlags)
         {
-        case CORINFO_LOOKUP_CLASSPARAM:
+        case CORINFO_GENERICS_CTXT_FROM_METHODTABLE:
             helperFuncForAllocatingContinuation = CORINFO_HELP_ALLOC_CONTINUATION_CLASS;
             varGenericContext = getParamArgIndex();
             break;
-        case CORINFO_LOOKUP_METHODPARAM:
+        case CORINFO_GENERICS_CTXT_FROM_METHODDESC:
         {
             helperFuncForAllocatingContinuation = CORINFO_HELP_ALLOC_CONTINUATION_METHOD;
             varGenericContext = getParamArgIndex();
@@ -7694,7 +7746,7 @@ bool InterpCompiler::IsRuntimeAsyncCallConfigureAwaitValueTaskExactStLoc(const u
             break;
     }
 
-    if (ldlocaVar != stLocVar)
+    if (ldlocaVar != stLocVar || stLocVar >= m_methodInfo->locals.numArgs)
     {
         return false;
     }
@@ -7765,7 +7817,7 @@ bool InterpCompiler::IsRuntimeAsyncCallConfigureAwaitValueTask(const uint8_t* ip
             break;
     }
 
-    if (ldlocaVar != stLocVar)
+    if (ldlocaVar != stLocVar || stLocVar >= m_methodInfo->locals.numArgs)
     {
         return false;
     }
@@ -7898,7 +7950,7 @@ bool InterpCompiler::IsRuntimeAsyncCallAsTaskRetInAsyncVersion(const uint8_t* ip
             break;
     }
 
-    if (ldlocaVar != stLocVar)
+    if (ldlocaVar != stLocVar || stLocVar >= m_methodInfo->locals.numArgs)
     {
         return false;
     }
@@ -7968,7 +8020,7 @@ bool InterpCompiler::IsRuntimeAsyncCallAsTaskRetInAsyncVersionExact(const uint8_
             break;
     }
 
-    if (ldlocaVar != stLocVar)
+    if (ldlocaVar != stLocVar || stLocVar >= m_methodInfo->locals.numArgs)
     {
         return false;
     }
@@ -8227,6 +8279,11 @@ bool InterpCompiler::IsStoreLoadPeep(const uint8_t* ip, OpcodePeepElement* patte
             return false;
     }
 
+    if (localVar != secondLocalVar || static_cast<uint32_t>(localVar) >= m_methodInfo->locals.numArgs)
+    {
+        return false;
+    }
+
     int numArgs = m_methodInfo->args.totalILArgs();
     int varsArg = numArgs + localVar; // Adjust for args
     InterpType interpType = m_pVars[varsArg].interpType;
@@ -8293,7 +8350,7 @@ bool InterpCompiler::IsStoreLoadPeep(const uint8_t* ip, OpcodePeepElement* patte
     }
 
     *ppComputedInfo = (void*)(size_t)localVar;
-    return localVar == secondLocalVar;
+    return true;
 }
 
 int InterpCompiler::ApplyStoreLoadPeep(const uint8_t* ip, OpcodePeepElement* pattern, void* computedInfo)
@@ -8828,7 +8885,8 @@ void InterpCompiler::GenerateCode(CORINFO_METHOD_INFO* methodInfo)
     {
         BADCODE("Explicit this is only supported for calls");
     }
-    int numArgs = m_methodInfo->args.hasThis() + m_methodInfo->args.numArgs;
+    uint32_t numArgs = m_methodInfo->args.totalILArgs();
+    uint32_t numLocals = m_methodInfo->locals.numArgs;
     bool emittedBBlocks, linkBBlocks, needsRetryEmit;
     m_pILCode = methodInfo->ILCode;
     m_ILCodeSizeFromILHeader = m_ILCodeSize = (int32_t)methodInfo->ILCodeSize;
@@ -8959,7 +9017,13 @@ void InterpCompiler::GenerateCode(CORINFO_METHOD_INFO* methodInfo)
 
     // Safepoint at each method entry. This could be done as part of a call, rather than
     // adding an opcode.
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    // Reserve a second word so methods with an auxiliary activation flag can be patched before publication.
+    m_pEntrySafepointIns = AddIns(INTOP_SAFEPOINT_AND_SKIP);
+    m_pEntrySafepointIns->data[0] = 0;
+#else
     AddIns(INTOP_SAFEPOINT);
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 #ifdef PERFTRACING_DISABLE_THREADS
     if (m_emitSamplingProfiler)
         AddIns(INTOP_PROF_SAMPLEPOINT);
@@ -9417,48 +9481,48 @@ retry_emit:
                 break;
             }
             case CEE_LDARG_S:
-                EmitLoadVar(m_ip[1]);
+                EmitLoadVar(GetILArgVar(m_ip[1], numArgs));
                 m_ip += 2;
                 break;
             case CEE_LDARG_0:
             case CEE_LDARG_1:
             case CEE_LDARG_2:
             case CEE_LDARG_3:
-                EmitLoadVar(*m_ip - CEE_LDARG_0);
+                EmitLoadVar(GetILArgVar(*m_ip - CEE_LDARG_0, numArgs));
                 m_ip++;
                 break;
             case CEE_LDARGA_S:
-                EmitLdLocA(m_ip[1]);
+                EmitLdLocA(GetILArgVar(m_ip[1], numArgs));
                 m_ip += 2;
                 break;
             case CEE_STARG_S:
-                EmitStoreVar(m_ip[1]);
+                EmitStoreVar(GetILArgVar(m_ip[1], numArgs));
                 m_ip += 2;
                 break;
             case CEE_LDLOC_S:
-                EmitLoadVar(numArgs + m_ip[1]);
+                EmitLoadVar(GetILLocalVar(m_ip[1], numArgs, numLocals));
                 m_ip += 2;
                 break;
             case CEE_LDLOC_0:
             case CEE_LDLOC_1:
             case CEE_LDLOC_2:
             case CEE_LDLOC_3:
-                EmitLoadVar(numArgs + *m_ip - CEE_LDLOC_0);
+                EmitLoadVar(GetILLocalVar(*m_ip - CEE_LDLOC_0, numArgs, numLocals));
                 m_ip++;
                 break;
             case CEE_LDLOCA_S:
-                EmitLdLocA(numArgs + m_ip[1]);
+                EmitLdLocA(GetILLocalVar(m_ip[1], numArgs, numLocals));
                 m_ip += 2;
                 break;
             case CEE_STLOC_S:
-                EmitStoreVar(numArgs + m_ip[1]);
+                EmitStoreVar(GetILLocalVar(m_ip[1], numArgs, numLocals));
                 m_ip += 2;
                 break;
             case CEE_STLOC_0:
             case CEE_STLOC_1:
             case CEE_STLOC_2:
             case CEE_STLOC_3:
-                EmitStoreVar(numArgs + *m_ip - CEE_STLOC_0);
+                EmitStoreVar(GetILLocalVar(*m_ip - CEE_STLOC_0, numArgs, numLocals));
                 m_ip++;
                 break;
 
@@ -11145,27 +11209,27 @@ retry_emit:
                         break;
                     }
                     case CEE_LDARG:
-                        EmitLoadVar(getU2LittleEndian(m_ip + 1));
+                        EmitLoadVar(GetILArgVar(getU2LittleEndian(m_ip + 1), numArgs));
                         m_ip += 3;
                         break;
                     case CEE_LDARGA:
-                        EmitLdLocA(getU2LittleEndian(m_ip + 1));
+                        EmitLdLocA(GetILArgVar(getU2LittleEndian(m_ip + 1), numArgs));
                         m_ip += 3;
                         break;
                     case CEE_STARG:
-                        EmitStoreVar(getU2LittleEndian(m_ip + 1));
+                        EmitStoreVar(GetILArgVar(getU2LittleEndian(m_ip + 1), numArgs));
                         m_ip += 3;
                         break;
                     case CEE_LDLOC:
-                        EmitLoadVar(numArgs + getU2LittleEndian(m_ip + 1));
+                        EmitLoadVar(GetILLocalVar(getU2LittleEndian(m_ip + 1), numArgs, numLocals));
                         m_ip += 3;
                         break;
                     case CEE_LDLOCA:
-                        EmitLdLocA(numArgs + getU2LittleEndian(m_ip + 1));
+                        EmitLdLocA(GetILLocalVar(getU2LittleEndian(m_ip + 1), numArgs, numLocals));
                         m_ip += 3;
                         break;
                     case CEE_STLOC:
-                        EmitStoreVar(numArgs + getU2LittleEndian(m_ip + 1));
+                        EmitStoreVar(GetILLocalVar(getU2LittleEndian(m_ip + 1), numArgs, numLocals));
                         m_ip += 3;
                         break;
                     case CEE_CEQ:

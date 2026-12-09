@@ -122,8 +122,6 @@
     </PropertyGroup>
 
     <PropertyGroup>
-      <_NativeTestRuntimeFlavor>CoreCLR</_NativeTestRuntimeFlavor>
-      <_NativeTestRuntimeFlavor Condition="'$(RuntimeFlavor)' == 'mono'">Mono</_NativeTestRuntimeFlavor>
       <_NativeTestAppleArchitecture>x86_64</_NativeTestAppleArchitecture>
       <_NativeTestAppleArchitecture Condition="'$(TargetArchitecture)' == 'arm64'">arm64</_NativeTestAppleArchitecture>
       <_NativeTestAndroidAbi>x86</_NativeTestAndroidAbi>
@@ -157,10 +155,8 @@
 
     <ItemGroup>
       <CMakeArguments Include="--no-warn-unused-cli" />
-      <CMakeDefines Include="CMAKE_BUILD_RUNTIME_FLAVOR" Value="$(_NativeTestRuntimeFlavor)" />
       <CMakeDefines Include="CLR_CMAKE_HOST_ARCH" Value="$(TargetArchitecture)" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
       <CMakeDefines Include="CLR_CMAKE_TEST_BUILD_MODE" Value="$(TestBuildMode)" />
-      <CMakeDefines Include="CLR_CMAKE_TEST_RUNTIME_FLAVOR" Value="$(RuntimeFlavor)" />
       <CMakeDefines Include="CMAKE_SYSTEM_VERSION" Value="10.0" Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(TargetArchitecture)' != 'wasm'" />
 
       <CMakeArguments Include="-C &quot;$(RepositoryEngineeringDir)native/tryrun.cmake&quot;" Condition="'$(CROSSCOMPILE)' == '1'" />

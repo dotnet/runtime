@@ -1,7 +1,6 @@
 ﻿<Project>
   <ItemGroup>
     <!-- Properties used for filtering -->
-    <CompilerVisibleProperty Include="RuntimeFlavor" />
     <CompilerVisibleProperty Include="TargetOS" />
     <CompilerVisibleProperty Include="TargetArchitecture" />
     <CompilerVisibleProperty Include="CLRTestPriorityToBuild" />
@@ -32,7 +31,7 @@
     <PropertyGroup>
       <_HasOutOfProcessTestsMarker>$(OutputPath)$(AssemblyName).HasOutOfProcessTests</_HasOutOfProcessTestsMarker>
       <_ShouldWriteHasOutOfProcessTestsMarker
-        Condition="'$(IsMergedTestRunnerAssembly)' == 'true' and '@(OutOfProcessTests)' != '' and '$(RuntimeFlavor)' == 'coreclr' and ('$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi')">true</_ShouldWriteHasOutOfProcessTestsMarker>
+        Condition="'$(IsMergedTestRunnerAssembly)' == 'true' and '@(OutOfProcessTests)' != '' and ('$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi')">true</_ShouldWriteHasOutOfProcessTestsMarker>
     </PropertyGroup>
     <WriteLinesToFile
       File="$(_HasOutOfProcessTestsMarker)"
