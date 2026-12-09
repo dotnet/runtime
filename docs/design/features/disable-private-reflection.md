@@ -58,7 +58,7 @@ The implementation does not fully match the rule above yet. These are gaps to cl
 * **Diagnostics are not fully preserved.** `StackFrame.GetMethod()` and `Exception.TargetSite` are `null` for a hidden method. On Native AOT the debugger display of `Timer` and `Task` throws for a hidden callback, and stack traces keep the real names only if `StackTraceSupport` is on.
 * **Cost on CoreCLR.** Assemblies without the attribute pay a module flag read on some reflection paths: `MakeGenericType` about +4%, `CustomAttributeData` about +5%, `Type.GetType(string)` about +5%, `GetBaseDefinition` about +5%, `IsDefined` and `Assembly.GetType` about +2.5% (x64 Release, median of 4 interleaved runs).
 * **Other APIs that fail on a hidden member or type:** `Delegate.Method` of a lambda, expression trees that capture a local, `MethodBase.GetCurrentMethod()` inside a hidden method, and `Assembly.EntryPoint` when the entry point is not public (it is `null`).
-* **Not covered:** Mono (the attribute has no effect there), `Reflection.Emit` assemblies on CoreCLR. There is no `AppContext` switch to turn the feature off, and the trimming analysis does not warn when a reflection request targets a hidden type or member.
+* **Not covered:** `Reflection.Emit` assemblies on CoreCLR. There is no `AppContext` switch to turn the feature off, and the trimming analysis does not warn when a reflection request targets a hidden type or member.
 * **Not a security boundary.** On CoreCLR the metadata stays in the assembly file and can be read by tools such as `MetadataLoadContext`.
 
 ## Implementation overview

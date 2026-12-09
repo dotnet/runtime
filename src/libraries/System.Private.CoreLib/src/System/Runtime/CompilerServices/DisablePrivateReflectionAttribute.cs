@@ -36,7 +36,7 @@ namespace System.Runtime.CompilerServices
     /// </para>
     /// <para>
     /// Use this attribute when nothing needs to reflect over the implementation details of an assembly, so that a compiler that
-    /// compiles an application ahead of time can remove the metadata of these types and members. The attribute has no effect on Mono.
+    /// compiles an application ahead of time can remove the metadata of these types and members.
     /// </para>
     /// </remarks>
     [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false, Inherited = false)]
