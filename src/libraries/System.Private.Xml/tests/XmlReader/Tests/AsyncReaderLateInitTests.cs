@@ -68,12 +68,24 @@ namespace System.Xml.XmlReaderTests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public static void ReadAsyncAfterInitializationWithUriThrows()
+        [Fact]
+        public static async Task ReadAsyncAfterInitializationWithUriThrows()
         {
-            using (XmlReader reader = XmlReader.Create("http://test.test/test.html", new XmlReaderSettings() { Async = true }))
+            var settings = new XmlReaderSettings { Async = true, XmlResolver = new FailingAsyncResolver() };
+            using (XmlReader reader = XmlReader.Create("http://example.invalid/test.xml", settings))
             {
-                Assert.Throws<System.Net.Http.HttpRequestException>(() => reader.ReadAsync().GetAwaiter().GetResult());
+                await Assert.ThrowsAsync<System.Net.Http.HttpRequestException>(() => reader.ReadAsync());
+            }
+        }
+
+        private sealed class FailingAsyncResolver : XmlUrlResolver
+        {
+            public override object GetEntity(Uri absoluteUri, string role, Type ofObjectToReturn) => throw new NotSupportedException();
+
+            public override async Task<object> GetEntityAsync(Uri absoluteUri, string role, Type ofObjectToReturn)
+            {
+                await Task.Yield();
+                throw new System.Net.Http.HttpRequestException();
             }
         }
 
