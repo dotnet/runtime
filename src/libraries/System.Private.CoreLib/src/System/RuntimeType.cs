@@ -14,7 +14,7 @@ namespace System
     internal sealed partial class RuntimeType : TypeInfo, ICloneable
     {
         public override Assembly Assembly => RuntimeTypeHandle.GetAssembly(this);
-        public override Type? BaseType => GetBaseType();
+        public override Type? BaseType => IsBlockedGenericTypeDefinition ? null : GetBaseType();
         public override bool IsGenericParameter => RuntimeTypeHandle.IsGenericVariable(this);
         public override bool IsTypeDefinition => RuntimeTypeHandle.IsTypeDefinition(this);
         public override bool IsSecurityCritical => true;
@@ -294,7 +294,7 @@ namespace System
             // For runtime type, let the VM decide.
             if (c.UnderlyingSystemType is RuntimeType fromType)
             {
-                return RuntimeTypeHandle.CanCastTo(fromType, this);
+                return !fromType.IsBlockedGenericTypeDefinition && RuntimeTypeHandle.CanCastTo(fromType, this);
             }
 
             // Special case for TypeBuilder to be backward-compatible.

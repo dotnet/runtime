@@ -264,13 +264,7 @@ namespace System.Reflection.Runtime.TypeInfos
             // If this has a RuntimeTypeHandle, let the underlying runtime engine have the first crack. If it refuses, fall back to metadata.
             RuntimeTypeHandle typeHandle = InternalTypeHandleIfAvailable;
             if (!typeHandle.IsNull() && !IsGenericTypeDefinition)
-            {
-                // Generic type definitions that have no metadata (see DisablePrivateReflectionAttribute) have nothing to report.
-                if (IsBlockedGenericTypeDefinition)
-                    return [];
-
                 return ToType().GetInterfaces();
-            }
 
             ArrayBuilder<Type> result = default;
 
@@ -315,6 +309,10 @@ namespace System.Reflection.Runtime.TypeInfos
 
             if (toTypeInfo.Equals(fromTypeInfo))
                 return true;
+
+            // A generic type definition that has no metadata does not derive from anything as far as reflection is concerned.
+            if (fromTypeInfo.IsBlockedGenericTypeDefinition)
+                return false;
 
             RuntimeTypeHandle toTypeHandle = toTypeInfo.InternalTypeHandleIfAvailable;
             RuntimeTypeHandle fromTypeHandle = fromTypeInfo.InternalTypeHandleIfAvailable;
@@ -465,8 +463,7 @@ namespace System.Reflection.Runtime.TypeInfos
             return this.GetByRefType().ToType();
         }
 
-        // Only the MethodTable of a generic type definition that has no metadata knows that it is one.
-        private bool IsBlockedGenericTypeDefinition => this is RuntimeBlockedTypeInfo && RuntimeAugments.IsGenericTypeDefinition(InternalTypeHandleIfAvailable);
+        private bool IsBlockedGenericTypeDefinition => this is RuntimeBlockedTypeInfo && IsGenericTypeDefinition;
 
         public Type MakeGenericType(Type[] typeArguments)
         {

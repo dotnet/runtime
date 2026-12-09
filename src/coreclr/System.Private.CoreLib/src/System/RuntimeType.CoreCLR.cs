@@ -1931,7 +1931,7 @@ namespace System
 
             reflectedType ??= declaredType;
 
-            if (reflectedType != declaredType && !reflectedType.IsSubclassOf(declaredType))
+            if (reflectedType != declaredType && !reflectedType.IsSubclassOfIgnoringReflectionBlocking(declaredType))
             {
                 // object[] is assignable from string[].
                 if (reflectedType.IsArray)
@@ -2002,7 +2002,7 @@ namespace System
                     // lookup via v-table slot the RuntimeMethodHandle on the new declaring type
                     methodHandle = RuntimeMethodHandle.GetMethodFromCanonical(methodHandle, declaredType);
                 }
-                else if (!declaredType.IsAssignableFrom(reflectedType))
+                else if (!RuntimeTypeHandle.CanCastTo(reflectedType, declaredType))
                 {
                     // declaredType is not Array, not generic, and not assignable from reflectedType
                     throw new ArgumentException(SR.Format(
@@ -2568,6 +2568,9 @@ namespace System
         private bool IsReflectionBlockedSlow
             => CacheIfExists?.IsReflectionBlocked ?? (GetRuntimeModule().IsPrivateReflectionDisabled && Cache.IsReflectionBlocked);
 
+        // Native AOT has no metadata for such a type, so reflection can't tell its generic parameters, base type or interfaces.
+        internal bool IsBlockedGenericTypeDefinition => IsReflectionBlocked && IsGenericTypeDefinition;
+
         // Which members of the type are available to reflection (all of them, unless the assembly is annotated with
         // DisablePrivateReflectionAttribute). The check is a single load as long as no assembly annotated with it is loaded.
         internal ReflectionMemberVisibility MemberVisibility
@@ -2904,6 +2907,9 @@ namespace System
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)]
         public override Type[] GetInterfaces()
         {
+            if (IsBlockedGenericTypeDefinition)
+                return EmptyTypes;
+
             RuntimeType[] candidates = Cache.GetInterfaceList(MemberListType.All, null);
             return new ReadOnlySpan<Type>(candidates).ToArray();
         }
@@ -3568,10 +3574,11 @@ namespace System
         {
             ArgumentNullException.ThrowIfNull(type);
 
-            RuntimeType? rtType = type as RuntimeType;
-            if (rtType == null)
-                return false;
+            return type is RuntimeType rtType && !IsBlockedGenericTypeDefinition && IsSubclassOfIgnoringReflectionBlocking(rtType);
+        }
 
+        internal bool IsSubclassOfIgnoringReflectionBlocking(RuntimeType rtType)
+        {
             RuntimeType? baseType = GetBaseType();
 
             while (baseType != null)
@@ -3880,7 +3887,11 @@ namespace System
 
         public override Type[] GetGenericArguments()
         {
-            return GetRootElementType().TypeHandle.GetInstantiationPublic() ?? [];
+            RuntimeType rootElementType = (RuntimeType)GetRootElementType();
+            if (rootElementType.IsBlockedGenericTypeDefinition)
+                throw new NotSupportedException(SR.Reflection_TypeBlocked);
+
+            return rootElementType.TypeHandle.GetInstantiationPublic() ?? [];
         }
 
         [RequiresUnreferencedCode("If some of the generic arguments are annotated (either with DynamicallyAccessedMembersAttribute, or generic constraints), trimming can't validate that the requirements of those annotations are met.")]
@@ -3901,13 +3912,14 @@ namespace System
                 throw new InvalidOperationException(SR.Format(SR.Arg_NotGenericTypeDefinition, this));
 
             RuntimeType[] genericParameters = GetGenericArgumentsInternal();
-            if (genericParameters.Length != typeArguments.Length)
-                throw new ArgumentException(SR.Argument_GenericArgsCount, nameof(typeArguments));
 
             // The generic type definitions that are not reflectable (see DisablePrivateReflectionAttribute) can't be instantiated, and
             // they can't be the type arguments of another generic type either.
             if (throwIfBlocked && IsReflectionBlocked)
                 throw new NotSupportedException(SR.Reflection_TypeBlocked);
+
+            if (genericParameters.Length != typeArguments.Length)
+                throw new ArgumentException(SR.Argument_GenericArgsCount, nameof(typeArguments));
 
             if (typeArguments.Length == 1 && typeArguments[0] is RuntimeType rt)
             {

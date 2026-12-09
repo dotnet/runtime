@@ -13,7 +13,7 @@ namespace System.Reflection.Runtime.TypeInfos
     //
     internal abstract class RuntimeTypeDefinitionTypeInfo : RuntimeTypeInfo
     {
-        public sealed override bool IsTypeDefinition => true;
+        public override bool IsTypeDefinition => true;
 
         public sealed override bool HasSameMetadataDefinitionAs(MemberInfo other)
         {

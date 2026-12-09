@@ -108,7 +108,40 @@ namespace System.Reflection.Runtime.TypeInfos
 
         public sealed override Assembly Assembly => throw CreateBlockedException();
 
-        public sealed override bool ContainsGenericParameters => false;
+        // The MethodTable knows the shape of a generic type. A generic type definition has no metadata here, so it has no generic parameters to return.
+        public sealed override bool IsTypeDefinition => !IsConstructedGenericType;
+
+        public sealed override bool IsGenericTypeDefinition => RuntimeAugments.IsGenericTypeDefinition(_typeHandle);
+
+        public sealed override bool IsConstructedGenericType => RuntimeAugments.IsGenericType(_typeHandle);
+
+        public sealed override bool ContainsGenericParameters => IsGenericTypeDefinition;
+
+        public sealed override Type GetGenericTypeDefinition()
+        {
+            if (IsConstructedGenericType)
+                return Type.GetTypeFromHandle(RuntimeAugments.GetGenericDefinition(_typeHandle))!;
+
+            return IsGenericTypeDefinition ? ToType() : throw new InvalidOperationException(SR.InvalidOperation_NotGenericType);
+        }
+
+        internal sealed override RuntimeTypeInfo[] InternalRuntimeGenericTypeArguments
+        {
+            get
+            {
+                if (!IsConstructedGenericType)
+                    return [];
+
+                RuntimeAugments.GetGenericInstantiation(_typeHandle, out RuntimeTypeHandle[] argumentHandles);
+                RuntimeTypeInfo[] arguments = new RuntimeTypeInfo[argumentHandles.Length];
+                for (int i = 0; i < arguments.Length; i++)
+                    arguments[i] = argumentHandles[i].GetRuntimeTypeInfoForRuntimeTypeHandle();
+
+                return arguments;
+            }
+        }
+
+        internal sealed override RuntimeTypeInfo[] RuntimeGenericTypeParameters => IsGenericTypeDefinition ? throw CreateBlockedException() : [];
 
         public sealed override string FullName => PlaceholderName;
 

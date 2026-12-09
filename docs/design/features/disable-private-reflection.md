@@ -27,7 +27,8 @@ Reflection over a hidden type:
 * `Name`, `FullName` and `ToString()` return a placeholder (`<PrivateType 0x...>`). `GUID` and `AssemblyQualifiedName` throw `NotSupportedException`.
 * `Type.GetType(string)` and `Assembly.GetType(string)` do not find it, and `GetTypes()` does not list it.
 * `Activator.CreateInstance(Type)` fails.
-
+* What the runtime knows without metadata is still answered, the same on both runtimes: `BaseType`, `GetInterfaces`, the kind of type (`IsValueType`, `IsEnum`, `IsInterface`, ...), `IsAbstract` and `IsSealed`, the generic arguments of an instance and its generic type definition, and assignability. `Attributes` only has the kind, abstract, sealed and not public. The custom attributes that an instance inherits from a visible base class are returned.
+* A hidden generic type definition has no metadata on Native AOT, so on both runtimes it has no base type or interfaces, it is only assignable from itself, and `GetGenericArguments` and `MakeGenericType` throw `NotSupportedException`.
 Reflection over a hidden member:
 
 * `GetMethods`, `GetFields`, `GetProperties`, `GetEvents`, `GetConstructors`, `GetMember`, `GetMembers` and `GetNestedTypes` do not return it, even with `BindingFlags.NonPublic`, and it is not found by name.

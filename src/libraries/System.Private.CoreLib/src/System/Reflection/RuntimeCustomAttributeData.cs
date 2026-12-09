@@ -1878,9 +1878,6 @@ namespace System.Reflection
             if (type.GetElementType() is not null)
                 return CreateAttributeArrayHelper(caType, 0);
 
-            if (type.IsGenericType && !type.IsGenericTypeDefinition)
-                type = (type.GetGenericTypeDefinition() as RuntimeType)!;
-
             // The attributes of a type that is not reflectable are not available (see DisablePrivateReflectionAttribute),
             // but the ones that it inherits are.
             bool isReflectionBlocked = type.IsReflectionBlocked;

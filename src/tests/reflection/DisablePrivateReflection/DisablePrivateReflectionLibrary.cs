@@ -478,6 +478,10 @@ public class PublicMarked;
 
 internal class PrivateDerivedFromMarked : PublicMarked;
 
+internal class PrivateMarkedBox<T> : PublicMarked;
+
+internal struct PrivateGenericStruct<T>;
+
 internal interface IRunner
 {
     static abstract void Run();
@@ -885,10 +889,50 @@ public static class DisablePrivateReflectionTests
             (Hide(typeof(PrivateWithGenericNested.AbstractBox<>)), "class abstract"),
             (Hide(typeof(PrivateWithGenericNested.SealedBox<>)), "class sealed"),
             (PrivateWithClosure.GetClosureType(3), "class sealed"),
+            (typeof(PrivateGenericStruct<int>), "struct sealed"),
+            (Hide(typeof(PrivateGenericStruct<>)), "struct sealed"),
         ];
         foreach ((Type type, string expected) in genericShapes)
         {
             Check(type.IsGenericType && Describe(type) == expected, "private generic type " + expected);
+        }
+
+        // What the MethodTable says about a private generic type is the same for the instances and the definition, on every runtime. Without
+        // metadata, a definition has no generic parameters, base type or interfaces to return, and it is only assignable from itself.
+        Type boxInstance = typeof(PrivateWithGenericNested.Box<int>);
+        Type boxOverPrivate = typeof(PrivateWithGenericNested.Box<PrivateClass>);
+        Type markedInstance = typeof(PrivateMarkedBox<int>);
+        Type markedDefinition = Hide(typeof(PrivateMarkedBox<>));
+        foreach (Type definition in new[] { genericDefinition, markedDefinition })
+        {
+            Check(definition.IsTypeDefinition && definition.IsGenericTypeDefinition && !definition.IsConstructedGenericType && definition.GetGenericTypeDefinition() == definition &&
+                definition.GenericTypeArguments.Length == 0, "shape of a private generic type definition");
+            Expect<NotSupportedException>(() => definition.GetGenericArguments(), "GetGenericArguments of a private generic type definition");
+            Expect<NotSupportedException>(() => _ = definition.GetTypeInfo().GenericTypeParameters, "GenericTypeParameters of a private generic type definition");
+            Expect<NotSupportedException>(() => definition.MakeGenericType(typeof(int), typeof(int)), "MakeGenericType of a private generic type definition with the wrong arguments");
+            Expect<InvalidOperationException>(() => definition.MakeFunctionPointerType(null), "MakeFunctionPointerType of a private generic type definition");
+            Check(definition.BaseType is null && definition.GetInterfaces().Length == 0 && definition.GetCustomAttributes(inherit: true).Length == 0 && !definition.IsDefined(typeof(MarkerAttribute), inherit: true), "base type and interfaces of a private generic type definition");
+            Check(definition.IsAssignableFrom(definition) && !definition.IsAssignableFrom(boxInstance) && !typeof(object).IsAssignableFrom(definition) && !definition.IsSubclassOf(typeof(object)) &&
+                !definition.IsInstanceOfType(Make(new PrivateWithGenericNested.Box<int>())), "assignability of a private generic type definition");
+        }
+
+        Check(boxInstance.IsGenericType && !boxInstance.IsTypeDefinition && boxInstance.IsConstructedGenericType && boxInstance.GetGenericTypeDefinition() == genericDefinition &&
+            boxInstance.GetGenericArguments().SequenceEqual([typeof(int)]) && boxInstance.GenericTypeArguments.SequenceEqual([typeof(int)]) && !boxInstance.ContainsGenericParameters, "shape of an instance of a private generic type");
+        Check(boxOverPrivate.GetGenericArguments().SequenceEqual([privateClass]) && boxOverPrivate.GetGenericTypeDefinition() == genericDefinition, "instance of a private generic type over a private type");
+        Expect<InvalidOperationException>(() => boxInstance.MakeGenericType(typeof(int)), "MakeGenericType of an instance of a private generic type");
+        Check(boxInstance.BaseType == typeof(object) && boxInstance.IsSubclassOf(typeof(object)) && typeof(object).IsAssignableFrom(boxInstance) && boxInstance.IsInstanceOfType(Make(new PrivateWithGenericNested.Box<int>())) &&
+            !boxInstance.IsAssignableFrom(boxOverPrivate), "assignability of an instance of a private generic type");
+
+        // The custom attributes of the public base class are inherited by the instances of a private generic type
+        Check(markedInstance.BaseType == typeof(PublicMarked) && markedInstance.IsDefined(typeof(MarkerAttribute), inherit: true) && !markedInstance.IsDefined(typeof(MarkerAttribute), inherit: false) &&
+            markedInstance.GetCustomAttributes(typeof(MarkerAttribute), inherit: true).Length == 1 && markedInstance.GetCustomAttributes(inherit: true).Length == 1 &&
+            markedInstance.GetCustomAttributes(inherit: false).Length == 0 && !markedInstance.CustomAttributes.Any(), "inherited custom attributes of an instance of a private generic type");
+
+        // Constructed types over the instances of a private generic type
+        foreach (Type instance in new[] { boxInstance, boxOverPrivate })
+        {
+            Type[] constructed = [instance.MakeArrayType(), instance.MakeArrayType(2), instance.MakePointerType(), instance.MakeByRefType()];
+            Check(constructed.All(t => t.GetElementType() == instance && !t.IsVisible && !t.IsGenericType), "constructed type over an instance of a private generic type");
         }
 
         // A type that nothing allocates (a sealed class here) can still be compared to a type that comes from somewhere else.
@@ -1265,6 +1309,8 @@ public static class DisablePrivateReflectionTests
             "Type enum APIs over a private enum");
         Check(PrivateEnum.B.ToString() == "B" && Enum.Parse<PrivateEnum>("A") == PrivateEnum.A && Enum.GetNames<PrivateEnum>().Length == 2 && Enum.GetValues<PrivateEnum>().Length == 2 &&
             Enum.GetName(PrivateEnum.A) == "A" && Enum.IsDefined(PrivateEnum.B) && !Enum.IsDefined((PrivateEnum)7) && ((PrivateEnum)7).ToString() == "7", "Enum APIs over a private enum");
+        Check(typeof(PrivateEnum).BaseType == typeof(Enum) && typeof(PrivateEnum).IsValueType && typeof(PrivateEnum).IsSealed && !typeof(PrivateEnum).IsClass && !typeof(PrivateEnum).IsPrimitive &&
+            typeof(PrivateCallback).BaseType == typeof(MulticastDelegate) && typeof(PrivateCallback).IsSealed && typeof(PrivateCallback).IsClass && typeof(Delegate).IsAssignableFrom(typeof(PrivateCallback)), "kind of a private enum and delegate");
         Check(Enum.GetNames(Hide(typeof(PrivateEnum))).Length == 2 && Enum.GetValues(Hide(typeof(PrivateEnum))).Length == 2 && Enum.Parse(Hide(typeof(PrivateEnum)), "B").Equals(PrivateEnum.B), "Enum APIs by type over a private enum");
         Check((PrivateFlags.X | PrivateFlags.Z).ToString() == "X, Z" && ((PrivateFlags)8).ToString() == "8" && ((PrivateFlags)9).ToString() == "9" && PrivateFlags.None.ToString() == "None" &&
             Enum.Parse<PrivateFlags>("Y, Z") == (PrivateFlags.Y | PrivateFlags.Z) && (PrivateFlags.Y | PrivateFlags.Z).HasFlag(PrivateFlags.Z), "[Flags] of a private enum");
