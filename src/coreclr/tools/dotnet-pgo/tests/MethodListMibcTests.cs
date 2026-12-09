@@ -5,9 +5,16 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Text.Json;
 
+using ILCompiler;
+using Internal.Pgo;
+using Internal.TypeSystem;
+using Internal.TypeSystem.Ecma;
 using Microsoft.Diagnostics.Tools.Pgo;
 
 using Xunit;
@@ -60,6 +67,87 @@ namespace DotNetPgo.Tests
                 Assert.False(method.TryGetProperty("ExclusiveWeight", out _));
                 Assert.False(method.TryGetProperty("InstrumentationData", out _));
             });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MergeFiltersProfileReferencesOnlyWithAnAllowlist(bool filter)
+        {
+            using var directory = new TemporaryDirectory();
+            string coreLibPath = typeof(object).Assembly.Location;
+            using var context = new MethodListTypeSystemContext(
+                [coreLibPath, Path.Combine(Path.GetDirectoryName(coreLibPath), "System.Runtime.dll"), s_testAssemblyPath]);
+            var coreLib = (EcmaModule)context.SystemModule;
+            var testModule = (EcmaModule)context.ResolveAssembly(new AssemblyNameInfo(s_testAssemblyName), throwIfNotFound: true);
+            MetadataType appType = testModule.GetType("DotNetPgo.Tests"u8, "MethodListTargets"u8);
+            TypeDesc stringType = context.GetWellKnownType(WellKnownType.String);
+            TypeDesc objectType = context.GetWellKnownType(WellKnownType.Object);
+            MethodDesc root = objectType.GetMethod("GetHashCode"u8, null);
+            MethodDesc frameworkCallee = objectType.GetMethod("ToString"u8, null);
+            MethodDesc appCallee = appType.GetMethod("Hidden"u8, null);
+            MetadataType list = coreLib.GetType("System.Collections.Generic"u8, "List`1"u8);
+            var schema = new PgoSchemaElem[]
+            {
+                new() { InstrumentationKind = PgoInstrumentationKind.EdgeLongCount, Count = 1, Other = 12, DataLong = 42 },
+                new() { InstrumentationKind = PgoInstrumentationKind.HandleHistogramIntCount, ILOffset = 4, Count = 1, DataLong = 2 },
+                new()
+                {
+                    InstrumentationKind = PgoInstrumentationKind.HandleHistogramTypes,
+                    ILOffset = 4,
+                    Count = 2,
+                    DataObject = new TypeSystemEntityOrUnknown[] { new(stringType), new(list.MakeInstantiatedType(appType)) },
+                },
+                new() { InstrumentationKind = PgoInstrumentationKind.HandleHistogramIntCount, ILOffset = 8, Count = 1, DataLong = 2 },
+                new()
+                {
+                    InstrumentationKind = PgoInstrumentationKind.HandleHistogramMethods,
+                    ILOffset = 8,
+                    Count = 2,
+                    DataObject = new TypeSystemEntityOrUnknown[] { new(frameworkCallee), new(appCallee) },
+                },
+            };
+            MethodProfileData[] profiles =
+            [
+                new(root, MethodProfilingDataFlags.ReadMethodCode, 0,
+                    new Dictionary<MethodDesc, int> { [frameworkCallee] = 3, [appCallee] = 5 }, uint.MaxValue, schema),
+            ];
+            string input = Path.Combine(directory.Path, "input.mibc");
+            string output = Path.Combine(directory.Path, "output.mibc");
+            string dumpPath = Path.Combine(directory.Path, "dump.json");
+            Assert.Equal(0, MibcEmitter.GenerateMibcFile(null, context, new FileInfo(input), profiles, validate: true, uncompressed: true));
+
+            var args = new List<string> { "merge", "--input", input, "--output", output, "--compressed", "false" };
+            if (filter)
+            {
+                args.AddRange(["--include-reference", typeof(object).Assembly.GetName().Name]);
+            }
+            AssertSuccess(Run(args.ToArray()));
+
+            using var pe = new PEReader(File.OpenRead(output));
+            MetadataReader metadata = pe.GetMetadataReader();
+            Assert.Equal(!filter, metadata.AssemblyReferences.Any(reference =>
+                metadata.StringComparer.Equals(metadata.GetAssemblyReference(reference).Name, s_testAssemblyName)));
+
+            AssertSuccess(Run("dump", "--input", output, "--output", dumpPath));
+            using JsonDocument dump = JsonDocument.Parse(File.ReadAllText(dumpPath));
+            JsonElement method = Assert.Single(dump.RootElement.GetProperty("Methods").EnumerateArray());
+            JsonElement calls = method.GetProperty("CallWeights");
+            Assert.Equal(filter ? 1 : 2, calls.GetArrayLength());
+            Assert.Contains(calls.EnumerateArray(), call => call.GetProperty("Weight").GetInt32() == 3);
+            JsonElement instrumentation = method.GetProperty("InstrumentationData");
+            Assert.Equal(42, instrumentation[0].GetProperty("Data").GetInt64());
+            AssertHistogram(instrumentation[1], instrumentation[2], "String");
+            AssertHistogram(instrumentation[3], instrumentation[4], "ToString");
+
+            void AssertHistogram(JsonElement counter, JsonElement handles, string expectedHandle)
+            {
+                Assert.Equal(2, counter.GetProperty("Data").GetInt64());
+                JsonElement data = handles.GetProperty("Data");
+                Assert.Equal(2, data.GetArrayLength());
+                Assert.Contains(expectedHandle, data[0].GetString(), StringComparison.OrdinalIgnoreCase);
+                Assert.Equal(filter, data[1].GetString().StartsWith("UnknownType(", StringComparison.Ordinal));
+            }
         }
 
         [Fact]
