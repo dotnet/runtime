@@ -82,25 +82,6 @@ See the instructions for [Testing Android](../../testing/libraries/testing-andro
 
 See the instructions for [Testing iOS](../../testing/libraries/testing-apple.md)
 
-## Packages
-
-To generate nuget packages:
-
-```bash
-./build.sh packs -runtimeFlavor mono (with optional release configuration)
-```
-or on Windows,
-```cmd
-build.cmd packs -runtimeFlavor mono (with optional release configuration)
-```
-
-The following packages will be created under `artifacts\packages\<configuration>\Shipping`:
-
-- `Microsoft.NETCore.Runtime.Mono.<version>-dev.<number>.1.nupkg`
-- `runtime.<OS>.Microsoft.NETCore.Runtime.Mono.<version>-dev.<number>.1.nupkg`
-- `transport.Microsoft.NETCore.Runtime.Mono.<version>-dev.<number>.1.nupkg`
-- `transport.runtime.<OS>.Microsoft.NETCore.Runtime.Mono.<version>-dev.<number>.1.nupkg`
-
 ## Important Notes
 
 Test binaries are not yet available for mono.
