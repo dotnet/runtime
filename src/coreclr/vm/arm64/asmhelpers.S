@@ -191,7 +191,7 @@ GenerateRedirectedHandledJITCaseStub GCStress
         //
 
         PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -16
-        PROLOG_STACK_ALLOC  FaultingExceptionFrame_StackAlloc
+        sub sp, sp, FaultingExceptionFrame_StackAlloc
 
         // At this point, the stack maybe misaligned if the thread abort was asynchronously
         // triggered in the prolog or epilog of the managed method. For such a case, we must
@@ -380,7 +380,10 @@ C_FUNC(DelayLoad_Helper\suffix):
     bl C_FUNC(DynamicHelperWorker)
     cbnz x0, LOCAL_LABEL(FakeProlog\suffix\()_0)
     ldr x0, [sp, #__PWTB_ArgumentRegister_FirstArg]
+    .cfi_remember_state
     EPILOG_WITH_TRANSITION_BLOCK_RETURN
+    .cfi_restore_state
+    .cfi_def_cfa_offset __PWTB_TransitionBlockSize // workaround cfi_restore_state bug
 LOCAL_LABEL(FakeProlog\suffix\()_0):
     mov x12, x0
     EPILOG_WITH_TRANSITION_BLOCK_TAILCALL

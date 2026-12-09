@@ -150,7 +150,7 @@ extern "C" void QCALLTYPE JavaMarshal_FinishCrossReferenceProcessing(
     ReleaseGCBridgeArgumentsWorker(crossReferences);
 }
 
-FCIMPL2(FC_BOOL_RET, GCHandle_InternalTryGetBridgeWait, OBJECTHANDLE handle, OBJECTREF* pObjResult)
+FCIMPL2(FC_BOOL_RET, GCHandle_TryGetTargetWithBridgeWait, OBJECTHANDLE handle, OBJECTREF* pObjResult)
 {
     Object* object = ObjectFromHandle(handle);
     if (g_GCBridgeActive && object != nullptr &&
@@ -171,7 +171,7 @@ FCIMPL2(FC_BOOL_RET, GCHandle_InternalTryGetBridgeWait, OBJECTHANDLE handle, OBJ
 }
 FCIMPLEND
 
-extern "C" void QCALLTYPE GCHandle_InternalGetBridgeWait(OBJECTHANDLE handle, OBJECTREF* pObj)
+extern "C" void QCALLTYPE GCHandle_GetTargetWithBridgeWait(OBJECTHANDLE handle, OBJECTREF* pObj)
 {
     _ASSERTE(pObj != NULL);
 

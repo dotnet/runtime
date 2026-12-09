@@ -253,12 +253,6 @@ switch (testCase) {
             },
         });
         break;
-    case "InterpPgoTest":
-        dotnet
-            .withConfig({ forwardConsole: true })
-            .withRuntimeOptions(['--interp-pgo-logging'])
-            .withInterpreterPgo(true);
-        break;
     case "DownloadThenInit":
         let dtConfigLoadedCalled = false;
         dotnet.withConfigLoaded(() => {
@@ -321,6 +315,34 @@ switch (testCase) {
             }
         };
         dotnet.withConfig({ maxParallelDownloads: maxParallelDownloads });
+        if (params.get("holdNativeWasm") === "true") {
+            // Hold the native Wasm until WebCIL requests fill every download slot.
+            let releaseNativeWasm;
+            const nativeWasmReleased = new Promise(resolve => { releaseNativeWasm = resolve; });
+            let nativeWasmHeld = false;
+            let fallback;
+            const requestedWebcil = new Set();
+            dotnet.withResourceLoader((type, name, defaultUri, integrity, behavior) => {
+                if (behavior === "dotnetwasm") {
+                    nativeWasmHeld = true;
+                    // On a regression, let the app finish so the test reports the missing message.
+                    fallback = setTimeout(releaseNativeWasm, 20000);
+                    return nativeWasmReleased.then(() => {
+                        nativeWasmHeld = false;
+                        clearTimeout(fallback);
+                        return fetch(defaultUri, { cache: "no-cache", integrity });
+                    });
+                }
+                if (behavior === "webcil" && nativeWasmHeld) {
+                    requestedWebcil.add(name);
+                    if (requestedWebcil.size === maxParallelDownloads) {
+                        testOutput(`Requested ${maxParallelDownloads} WebCIL assets before releasing native Wasm`);
+                        releaseNativeWasm();
+                    }
+                }
+                return defaultUri;
+            });
+        }
         break;
     case "AllocateLargeHeapThenInterop":
         dotnet.withEnvironmentVariable("MONO_LOG_LEVEL", "debug")
@@ -540,21 +562,6 @@ try {
             break;
         case "StackTraceTest":
             exports.StackTraceTest.Run();
-            exit(0);
-            break;
-        case "InterpPgoTest":
-            setModuleImports('main.js', {
-                window: {
-                    location: {
-                        href: () => globalThis.window.location.href
-                    }
-                }
-            });
-            const iterationCount = params.get("iterationCount") ?? 70;
-            for (let i = 0; i < iterationCount; i++) {
-                exports.InterpPgoTest.Greeting();
-            };
-            await INTERNAL.interp_pgo_save_data();
             exit(0);
             break;
         case "DownloadThenInit":

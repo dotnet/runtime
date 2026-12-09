@@ -49,7 +49,7 @@
     <Compile Include="System\Runtime\InteropServices\JavaScript\CancelablePromise.cs" />
     <Compile Include="System\Runtime\InteropServices\JavaScript\JSProxyContext.cs" />
 
-    <Compile Include="System\Runtime\InteropServices\JavaScript\MarshalerType.cs" />
+    <Compile Include="System\Runtime\InteropServices\JavaScript\MarshalerKind.cs" />
     <Compile Include="System\Runtime\InteropServices\JavaScript\Marshaling\JSMarshalerArgument.BigInt64.cs" />
     <Compile Include="System\Runtime\InteropServices\JavaScript\Marshaling\JSMarshalerArgument.Char.cs" />
     <Compile Include="System\Runtime\InteropServices\JavaScript\Marshaling\JSMarshalerArgument.Double.cs" />
