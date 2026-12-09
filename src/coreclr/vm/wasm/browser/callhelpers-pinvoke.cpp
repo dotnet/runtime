@@ -84,7 +84,6 @@ namespace direct_pinvoke {
     int32_t SystemNative_FSync (void *) __asm__("SystemNative_FSync");
     int32_t SystemNative_FTruncate (void *, int64_t) __asm__("SystemNative_FTruncate");
     int32_t SystemNative_FUTimens (void *, void *) __asm__("SystemNative_FUTimens");
-    int32_t SystemNative_FcntlGetIsNonBlocking (void *, void *) __asm__("SystemNative_FcntlGetIsNonBlocking");
     int32_t SystemNative_FcntlSetFD (void *, int32_t) __asm__("SystemNative_FcntlSetFD");
     int32_t SystemNative_FileSystemSupportsLocking (void *, int32_t, int32_t) __asm__("SystemNative_FileSystemSupportsLocking");
     void SystemNative_Free (void *) __asm__("SystemNative_Free");
@@ -128,10 +127,10 @@ namespace direct_pinvoke {
     int32_t SystemNative_PWrite (void *, void *, int32_t, int64_t) __asm__("SystemNative_PWrite");
     int64_t SystemNative_PWriteV (void *, void *, int32_t, int64_t) __asm__("SystemNative_PWriteV");
     int32_t SystemNative_Pipe (void *, int32_t) __asm__("SystemNative_Pipe");
+    int32_t SystemNative_Poll (void *, uint32_t, int32_t, void *) __asm__("SystemNative_Poll");
     int32_t SystemNative_PosixFAdvise (void *, int64_t, int64_t, int32_t) __asm__("SystemNative_PosixFAdvise");
     int32_t SystemNative_Read (void *, void *, int32_t) __asm__("SystemNative_Read");
     int32_t SystemNative_ReadDir (void *, void *) __asm__("SystemNative_ReadDir");
-    int32_t SystemNative_ReadFromNonblocking (void *, void *, int32_t) __asm__("SystemNative_ReadFromNonblocking");
     int32_t SystemNative_ReadLink (void *, void *, int32_t) __asm__("SystemNative_ReadLink");
     int64_t SystemNative_ReadV (void *, void *, int32_t) __asm__("SystemNative_ReadV");
     void * SystemNative_Realloc (void *, void *) __asm__("SystemNative_Realloc");
@@ -149,7 +148,6 @@ namespace direct_pinvoke {
     int32_t SystemNative_UTimensat (void *, void *) __asm__("SystemNative_UTimensat");
     int32_t SystemNative_Unlink (void *) __asm__("SystemNative_Unlink");
     int32_t SystemNative_Write (void *, void *, int32_t) __asm__("SystemNative_Write");
-    int32_t SystemNative_WriteToNonblocking (void *, void *, int32_t) __asm__("SystemNative_WriteToNonblocking");
     int64_t SystemNative_WriteV (void *, void *, int32_t) __asm__("SystemNative_WriteV");
 } // namespace direct_pinvoke
 
@@ -224,7 +222,6 @@ static const Entry s_libSystem_Native [] = {
     { "SystemNative_FSync", (void*)&direct_pinvoke::SystemNative_FSync }, // System.Private.CoreLib
     { "SystemNative_FTruncate", (void*)&direct_pinvoke::SystemNative_FTruncate }, // System.IO.MemoryMappedFiles, System.Private.CoreLib
     { "SystemNative_FUTimens", (void*)&direct_pinvoke::SystemNative_FUTimens }, // System.Private.CoreLib
-    { "SystemNative_FcntlGetIsNonBlocking", (void*)&direct_pinvoke::SystemNative_FcntlGetIsNonBlocking }, // System.Private.CoreLib
     { "SystemNative_FcntlSetFD", (void*)&direct_pinvoke::SystemNative_FcntlSetFD }, // System.IO.MemoryMappedFiles
     { "SystemNative_FileSystemSupportsLocking", (void*)&direct_pinvoke::SystemNative_FileSystemSupportsLocking }, // System.Private.CoreLib
     { "SystemNative_Free", (void*)&direct_pinvoke::SystemNative_Free }, // System.Private.CoreLib
@@ -268,10 +265,10 @@ static const Entry s_libSystem_Native [] = {
     { "SystemNative_PWrite", (void*)&direct_pinvoke::SystemNative_PWrite }, // System.Private.CoreLib
     { "SystemNative_PWriteV", (void*)&direct_pinvoke::SystemNative_PWriteV }, // System.Private.CoreLib
     { "SystemNative_Pipe", (void*)&direct_pinvoke::SystemNative_Pipe }, // System.Private.CoreLib
+    { "SystemNative_Poll", (void*)&direct_pinvoke::SystemNative_Poll }, // System.Private.CoreLib
     { "SystemNative_PosixFAdvise", (void*)&direct_pinvoke::SystemNative_PosixFAdvise }, // System.Private.CoreLib
     { "SystemNative_Read", (void*)&direct_pinvoke::SystemNative_Read }, // System.Private.CoreLib
     { "SystemNative_ReadDir", (void*)&direct_pinvoke::SystemNative_ReadDir }, // System.Private.CoreLib
-    { "SystemNative_ReadFromNonblocking", (void*)&direct_pinvoke::SystemNative_ReadFromNonblocking }, // System.Private.CoreLib
     { "SystemNative_ReadLink", (void*)&direct_pinvoke::SystemNative_ReadLink }, // System.Private.CoreLib
     { "SystemNative_ReadV", (void*)&direct_pinvoke::SystemNative_ReadV }, // System.Private.CoreLib
     { "SystemNative_Realloc", (void*)&direct_pinvoke::SystemNative_Realloc }, // System.Private.CoreLib
@@ -289,7 +286,6 @@ static const Entry s_libSystem_Native [] = {
     { "SystemNative_UTimensat", (void*)&direct_pinvoke::SystemNative_UTimensat }, // System.Private.CoreLib
     { "SystemNative_Unlink", (void*)&direct_pinvoke::SystemNative_Unlink }, // System.IO.MemoryMappedFiles, System.Private.CoreLib
     { "SystemNative_Write", (void*)&direct_pinvoke::SystemNative_Write }, // System.Console, System.Private.CoreLib
-    { "SystemNative_WriteToNonblocking", (void*)&direct_pinvoke::SystemNative_WriteToNonblocking }, // System.Private.CoreLib
     { "SystemNative_WriteV", (void*)&direct_pinvoke::SystemNative_WriteV }, // System.Private.CoreLib
 };
 
@@ -315,7 +311,7 @@ typedef struct PInvokeTable {
 static PInvokeTable s_PInvokeTables[] = {
     {"libSystem.Globalization.Native", s_libSystem_Globalization_Native, 34},
     {"libSystem.IO.Compression.Native", s_libSystem_IO_Compression_Native, 9},
-    {"libSystem.Native", s_libSystem_Native, 88},
+    {"libSystem.Native", s_libSystem_Native, 86},
     {"libSystem.Native.Browser", s_libSystem_Native_Browser, 1},
     {"libSystem.Runtime.InteropServices.JavaScript.Native", s_libSystem_Runtime_InteropServices_JavaScript_Native, 6}
 };
