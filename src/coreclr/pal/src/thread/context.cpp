@@ -20,27 +20,22 @@ SET_DEFAULT_DEBUG_CHANNEL(THREAD); // some headers have code with asserts, so do
 #include "pal/palinternal.h"
 #include "pal/context.h"
 #include "pal/debug.h"
+#include "pal/process.h"
 #include "pal/thread.hpp"
 #include "pal/utils.h"
 #include <minipal/ospagesize.h>
+#include <unix/ExceptionCodeForSignal.h>
 
 #if HAVE_SYS_PTRACE_H
 #include <sys/ptrace.h>
 #endif
 #include <errno.h>
 #include <unistd.h>
-#if defined(HOST_APPLE) && !defined(HOST_OSX)
-#include <libkern/OSCacheControl.h>
-#endif
 
 extern PGET_GCMARKER_EXCEPTION_CODE g_getGcMarkerExceptionCode;
 
 #define CONTEXT_AREA_MASK 0xffff
-#ifdef HOST_X86
-#define CONTEXT_ALL_FLOATING (CONTEXT_FLOATING_POINT | CONTEXT_EXTENDED_REGISTERS)
-#else
 #define CONTEXT_ALL_FLOATING CONTEXT_FLOATING_POINT
-#endif
 
 #if defined(XSTATE_SUPPORTED) && defined(HOST_ARM64) && !defined(TARGET_FREEBSD) && !defined(__APPLE__)
 static inline bool IsValidSveVectorLengthInBytes(DWORD vectorLengthInBytes)
@@ -107,23 +102,6 @@ typedef int __ptrace_request;
     ASSIGN_REG(R13)     \
     ASSIGN_REG(R14)     \
     ASSIGN_REG(R15)     \
-
-#elif defined(HOST_X86)
-#define ASSIGN_CONTROL_REGS \
-    ASSIGN_REG(Ebp)     \
-    ASSIGN_REG(Eip)     \
-    ASSIGN_REG(SegCs)   \
-    ASSIGN_REG(EFlags)  \
-    ASSIGN_REG(Esp)     \
-    ASSIGN_REG(SegSs)   \
-
-#define ASSIGN_INTEGER_REGS \
-    ASSIGN_REG(Edi)     \
-    ASSIGN_REG(Esi)     \
-    ASSIGN_REG(Ebx)     \
-    ASSIGN_REG(Edx)     \
-    ASSIGN_REG(Ecx)     \
-    ASSIGN_REG(Eax)     \
 
 #elif defined(HOST_ARM)
 #define ASSIGN_CONTROL_REGS \
@@ -330,7 +308,7 @@ typedef int __ptrace_request;
     ASSIGN_REG(R29)     \
     ASSIGN_REG(R30)
 
-#elif defined(HOST_WASM)
+#elif defined(HOST_WASMARCH)
 #define ASSIGN_CONTROL_REGS  \
     ASSERT("WASM does not have registers");
 #define ASSIGN_INTEGER_REGS  \
@@ -410,66 +388,9 @@ bool Xstate_IsAvx512Supported()
     return Xstate_Avx512Supported == 1;
 #endif
 }
-
-bool Xstate_IsApxSupported()
-{
-#if !defined(HOST_AMD64) || defined(TARGET_OSX)
-    // APX is AMD64 only and not supported on macOS.
-    return false;
-#else
-    static int Xstate_ApxSupported = -1;
-
-    if (Xstate_ApxSupported == -1)
-    {
-        int cpuidInfo[4];
-
-        const int CPUID_EAX = 0;
-        const int CPUID_EBX = 1;
-        const int CPUID_ECX = 2;
-        const int CPUID_EDX = 3;
-
-#ifdef _DEBUG
-        // We should only be calling this function if we know the extended feature exists
-        __cpuid(cpuidInfo, 0x00000000);
-        _ASSERTE(static_cast<uint32_t>(cpuidInfo[CPUID_EAX]) >= 0x0D);
-#endif // _DEBUG
-
-        __cpuidex(cpuidInfo, 0x0000000D, 0x00000000);
-
-        if ((cpuidInfo[CPUID_EAX] & XSTATE_MASK_APX) == XSTATE_MASK_APX)
-        {
-            // Knight's Landing and Knight's Mill shipped without all 5 of the "baseline"
-            // AVX-512 ISAs that are required by x86-64-v4. Specifically they do not include
-            // BW, DQ, or VL. RyuJIT currently requires all 5 ISAs to be present so we will
-            // only enable Avx512 context save/restore when all exist. This requires us to
-            // query which ISAs are actually supported to ensure they're all present.
-
-            __cpuidex(cpuidInfo, 0x00000007, 0x00000001);
-
-            const int requiredApxFlags = (1 << 21);
-
-            if ((cpuidInfo[CPUID_EDX] & requiredApxFlags) == requiredApxFlags)
-            {
-                Xstate_ApxSupported = 1;
-            }
-        }
-
-        if (Xstate_ApxSupported == -1)
-        {
-            Xstate_ApxSupported = 0;
-        }
-    }
-
-    return Xstate_ApxSupported == 1;
-#endif
-}
 #endif // XSTATE_SUPPORTED || defined(HOST_AMD64) && defined(HAVE_MACH_EXCEPTIONS)
 
 #if !HAVE_MACH_EXCEPTIONS
-
-#if defined(XSTATE_SUPPORTED) && defined(HOST_AMD64)
-Xstate_ExtendedFeature Xstate_ExtendedFeatures[Xstate_ExtendedFeatures_Count];
-#endif // XSTATE_SUPPORTED && HOST_AMD64
 
 /*++
 Function:
@@ -491,7 +412,7 @@ BOOL CONTEXT_GetRegisters(DWORD processId, LPCONTEXT lpContext)
 #endif  // HAVE_BSD_REGS_T
     BOOL bRet = FALSE;
 
-    if (processId == GetCurrentProcessId())
+    if (processId == gPID)
     {
         CONTEXT_CaptureContext(lpContext);
     }
@@ -562,7 +483,7 @@ CONTEXT_GetThreadContext(
        Unfortunately, these two methods only depend on process ID, not on
        thread ID. */
 
-    if (dwProcessId == GetCurrentProcessId())
+    if (dwProcessId == gPID)
     {
         if (self != pthread_self())
         {
@@ -635,7 +556,7 @@ CONTEXT_SetThreadContext(
        Unfortunately, these two methods only depend on process ID, not on
        thread ID. */
 
-    if (dwProcessId == GetCurrentProcessId())
+    if (dwProcessId == gPID)
     {
         // Need to implement SetThreadContext(current thread) for the IX architecture; look at common_signal_handler.
         _ASSERT(FALSE);
@@ -880,7 +801,7 @@ void CONTEXTToNativeContext(CONST CONTEXT *lpContext, native_context_t *native)
 
             dest = FPREG_Xstate_Ymmh(native, &size);
             _ASSERT(size == (sizeof(M128A) * 16));
-            memcpy_s(dest, sizeof(M128A) * 16, &lpContext->Ymm0H, sizeof(M128A) * 16);
+            memcpy(dest, &lpContext->Ymm0H, sizeof(M128A) * 16);
 
             if (FPREG_HasAvx512Registers(native))
             {
@@ -888,15 +809,15 @@ void CONTEXTToNativeContext(CONST CONTEXT *lpContext, native_context_t *native)
 
                 dest = FPREG_Xstate_Opmask(native, &size);
                 _ASSERT(size == (sizeof(DWORD64) * 8));
-                memcpy_s(dest, sizeof(DWORD64) * 8, &lpContext->KMask0, sizeof(DWORD64) * 8);
+                memcpy(dest, &lpContext->KMask0, sizeof(DWORD64) * 8);
 
                 dest = FPREG_Xstate_ZmmHi256(native, &size);
                 _ASSERT(size == (sizeof(M256) * 16));
-                memcpy_s(dest, sizeof(M256) * 16, &lpContext->Zmm0H, sizeof(M256) * 16);
+                memcpy(dest, &lpContext->Zmm0H, sizeof(M256) * 16);
 
                 dest = FPREG_Xstate_Hi16Zmm(native, &size);
                 _ASSERT(size == (sizeof(M512) * 16));
-                memcpy_s(dest, sizeof(M512) * 16, &lpContext->Zmm16, sizeof(M512) * 16);
+                memcpy(dest, &lpContext->Zmm16, sizeof(M512) * 16);
             }
 #ifndef TARGET_OSX
             // APX xstate handling is compiled only for non-macOS targets.
@@ -906,7 +827,7 @@ void CONTEXTToNativeContext(CONST CONTEXT *lpContext, native_context_t *native)
 
                 dest = FPREG_Xstate_Egpr(native, &size);
                 _ASSERT(size == (sizeof(DWORD64) * 16));
-                memcpy_s(dest, sizeof(DWORD64) * 16, &lpContext->R16, sizeof(DWORD64) * 16);
+                memcpy(dest, &lpContext->R16, sizeof(DWORD64) * 16);
             }
 #endif //  !TARGET_OSX
         }
@@ -1266,7 +1187,7 @@ void CONTEXTFromNativeContext(const native_context_t *native, LPCONTEXT lpContex
 
             src = FPREG_Xstate_Ymmh(native, &size);
             _ASSERT(size == (sizeof(M128A) * 16));
-            memcpy_s(&lpContext->Ymm0H, sizeof(M128A) * 16, src, sizeof(M128A) * 16);
+            memcpy(&lpContext->Ymm0H, src, sizeof(M128A) * 16);
 
             lpContext->XStateFeaturesMask |= XSTATE_MASK_AVX;
 
@@ -1274,15 +1195,15 @@ void CONTEXTFromNativeContext(const native_context_t *native, LPCONTEXT lpContex
             {
                 src = FPREG_Xstate_Opmask(native, &size);
                 _ASSERT(size == (sizeof(DWORD64) * 8));
-                memcpy_s(&lpContext->KMask0, sizeof(DWORD64) * 8, src, sizeof(DWORD64) * 8);
+                memcpy(&lpContext->KMask0, src, sizeof(DWORD64) * 8);
 
                 src = FPREG_Xstate_ZmmHi256(native, &size);
                 _ASSERT(size == (sizeof(M256) * 16));
-                memcpy_s(&lpContext->Zmm0H, sizeof(M256) * 16, src, sizeof(M256) * 16);
+                memcpy(&lpContext->Zmm0H, src, sizeof(M256) * 16);
 
                 src = FPREG_Xstate_Hi16Zmm(native, &size);
                 _ASSERT(size == (sizeof(M512) * 16));
-                memcpy_s(&lpContext->Zmm16, sizeof(M512) * 16, src, sizeof(M512) * 16);
+                memcpy(&lpContext->Zmm16, src, sizeof(M512) * 16);
 
                 lpContext->XStateFeaturesMask |= XSTATE_MASK_AVX512;
             }
@@ -1291,7 +1212,7 @@ void CONTEXTFromNativeContext(const native_context_t *native, LPCONTEXT lpContex
             {
                 src = FPREG_Xstate_Egpr(native, &size);
                 _ASSERT(size == (sizeof(DWORD64) * 16));
-                memcpy_s(&lpContext->R16, sizeof(DWORD64) * 16, src, sizeof(DWORD64) * 16);
+                memcpy(&lpContext->R16, src, sizeof(DWORD64) * 16);
 
                 lpContext->XStateFeaturesMask |= XSTATE_MASK_APX;
             }
@@ -1361,17 +1282,7 @@ Return value :
 --*/
 LPVOID GetNativeContextPC(const native_context_t *context)
 {
-#ifdef HOST_AMD64
-    return (LPVOID)MCREG_Rip(MCONTEXT_FROM_NATIVE(context));
-#elif defined(HOST_X86)
-    return (LPVOID) MCREG_Eip(context->uc_mcontext);
-#elif defined(HOST_S390X)
-    return (LPVOID) MCREG_PSWAddr(context->uc_mcontext);
-#elif defined(HOST_POWERPC64)
-    return (LPVOID) MCREG_Nip(context->uc_mcontext);
-#else
-    return (LPVOID) MCREG_Pc(context->uc_mcontext);
-#endif
+    return (LPVOID)MCREG_InstructionPointer(MCONTEXT_FROM_NATIVE(context));
 }
 
 /*++
@@ -1389,17 +1300,7 @@ Return value :
 --*/
 LPVOID GetNativeContextSP(const native_context_t *context)
 {
-#ifdef HOST_AMD64
-    return (LPVOID)MCREG_Rsp(MCONTEXT_FROM_NATIVE(context));
-#elif defined(HOST_X86)
-    return (LPVOID) MCREG_Esp(context->uc_mcontext);
-#elif defined(HOST_S390X)
-    return (LPVOID) MCREG_R15(context->uc_mcontext);
-#elif defined(HOST_POWERPC64)
-    return (LPVOID) MCREG_R31(context->uc_mcontext);
-#else
-    return (LPVOID) MCREG_Sp(context->uc_mcontext);
-#endif
+    return (LPVOID)MCREG_StackPointer(MCONTEXT_FROM_NATIVE(context));
 }
 
 
@@ -1418,212 +1319,26 @@ Return value :
     information.
 
 --*/
-#ifdef ILL_ILLOPC
-// If si_code values are available for all signals, use those.
 DWORD CONTEXTGetExceptionCodeForSignal(const siginfo_t *siginfo,
                                        const native_context_t *context)
 {
-    // IMPORTANT NOTE: This function must not call any signal unsafe functions
-    // since it is called from signal handlers.
-    // That includes ASSERT and TRACE macros.
-
-    switch (siginfo->si_signo)
-    {
-        case SIGILL:
-            switch (siginfo->si_code)
-            {
-                case ILL_ILLOPC:    // Illegal opcode
-                case ILL_ILLOPN:    // Illegal operand
-                case ILL_ILLADR:    // Illegal addressing mode
-                case ILL_ILLTRP:    // Illegal trap
-                case ILL_COPROC:    // Co-processor error
-                    return EXCEPTION_ILLEGAL_INSTRUCTION;
-                case ILL_PRVOPC:    // Privileged opcode
-                case ILL_PRVREG:    // Privileged register
-                    return EXCEPTION_PRIV_INSTRUCTION;
-                case ILL_BADSTK:    // Internal stack error
-                    return EXCEPTION_STACK_OVERFLOW;
-                default:
-                    break;
-            }
-            break;
-        case SIGFPE:
-            switch (siginfo->si_code)
-            {
-                case FPE_INTDIV:
-                    return EXCEPTION_INT_DIVIDE_BY_ZERO;
-                case FPE_INTOVF:
-                    return EXCEPTION_INT_OVERFLOW;
-                case FPE_FLTDIV:
-                    return EXCEPTION_FLT_DIVIDE_BY_ZERO;
-                case FPE_FLTOVF:
-                    return EXCEPTION_FLT_OVERFLOW;
-                case FPE_FLTUND:
-                    return EXCEPTION_FLT_UNDERFLOW;
-                case FPE_FLTRES:
-                    return EXCEPTION_FLT_INEXACT_RESULT;
-                case FPE_FLTINV:
-                    return EXCEPTION_FLT_INVALID_OPERATION;
-                case FPE_FLTSUB:
-                    return EXCEPTION_FLT_INVALID_OPERATION;
-                default:
-                    break;
-            }
-            break;
-        case SIGSEGV:
-            switch (siginfo->si_code)
-            {
-                case SI_USER:       // User-generated signal, sometimes sent
-                                    // for SIGSEGV under normal circumstances
-                case SEGV_MAPERR:   // Address not mapped to object
-                case SEGV_ACCERR:   // Invalid permissions for mapped object
-                    return EXCEPTION_ACCESS_VIOLATION;
-
 #ifdef SI_KERNEL
-                case SI_KERNEL:
-                {
-                    // Identify privileged instructions that are not identified as such by the system
-                    if (g_getGcMarkerExceptionCode != nullptr)
-                    {
-                        DWORD exceptionCode = g_getGcMarkerExceptionCode(GetNativeContextPC(context));
-                        if (exceptionCode != 0)
-                        {
-                            return exceptionCode;
-                        }
-                    }
-                    return EXCEPTION_ACCESS_VIOLATION;
-                }
-#endif
-                default:
-                    break;
-            }
-            break;
-        case SIGBUS:
-            switch (siginfo->si_code)
-            {
-                case BUS_ADRALN:    // Invalid address alignment
-                    return EXCEPTION_DATATYPE_MISALIGNMENT;
-                case BUS_ADRERR:    // Non-existent physical address
-                    return EXCEPTION_ACCESS_VIOLATION;
-                case BUS_OBJERR:    // Object-specific hardware error
-                default:
-                    break;
-            }
-            break;
-        case SIGTRAP:
-            switch (siginfo->si_code)
-            {
-#ifdef SI_KERNEL
-                case SI_KERNEL:
-#endif
-                case SI_USER:
-                case TRAP_BRKPT:    // Process breakpoint
-                    return EXCEPTION_BREAKPOINT;
-                case TRAP_TRACE:    // Process trace trap
-                    return EXCEPTION_SINGLE_STEP;
-                default:
-                    // Got unknown SIGTRAP signal with code siginfo->si_code;
-                    return EXCEPTION_ILLEGAL_INSTRUCTION;
-            }
-        default:
-            break;
-    }
-
-    // Got unknown signal number siginfo->si_signo with code siginfo->si_code;
-    return EXCEPTION_ILLEGAL_INSTRUCTION;
-}
-#else   // ILL_ILLOPC
-DWORD CONTEXTGetExceptionCodeForSignal(const siginfo_t *siginfo,
-                                       const native_context_t *context)
-{
-    // IMPORTANT NOTE: This function must not call any signal unsafe functions
-    // since it is called from signal handlers.
-    // That includes ASSERT and TRACE macros.
-
-    int trap;
-
-    if (siginfo->si_signo == SIGFPE)
+    // The kernel reports some privileged instructions used by GC stress as SIGSEGV
+    if (siginfo->si_signo == SIGSEGV &&
+        siginfo->si_code == SI_KERNEL &&
+        g_getGcMarkerExceptionCode != nullptr)
     {
-        // Floating point exceptions are mapped by their si_code.
-        switch (siginfo->si_code)
+        DWORD exceptionCode =
+            g_getGcMarkerExceptionCode(GetNativeContextPC(context));
+        if (exceptionCode != 0)
         {
-            case FPE_INTDIV :
-                return EXCEPTION_INT_DIVIDE_BY_ZERO;
-            case FPE_INTOVF :
-                return EXCEPTION_INT_OVERFLOW;
-            case FPE_FLTDIV :
-                return EXCEPTION_FLT_DIVIDE_BY_ZERO;
-            case FPE_FLTOVF :
-                return EXCEPTION_FLT_OVERFLOW;
-            case FPE_FLTUND :
-                return EXCEPTION_FLT_UNDERFLOW;
-            case FPE_FLTRES :
-                return EXCEPTION_FLT_INEXACT_RESULT;
-            case FPE_FLTINV :
-                return EXCEPTION_FLT_INVALID_OPERATION;
-            case FPE_FLTSUB :/* subscript out of range */
-                return EXCEPTION_FLT_INVALID_OPERATION;
-            default:
-                // Got unknown signal code siginfo->si_code;
-                return 0;
+            return exceptionCode;
         }
     }
+#endif // SI_KERNEL
 
-    trap = context->uc_mcontext.mc_trapno;
-    switch (trap)
-    {
-        case T_PRIVINFLT : /* privileged instruction */
-            return EXCEPTION_PRIV_INSTRUCTION;
-        case T_BPTFLT :    /* breakpoint instruction */
-            return EXCEPTION_BREAKPOINT;
-        case T_ARITHTRAP : /* arithmetic trap */
-            return 0;      /* let the caller pick an exception code */
-#ifdef T_ASTFLT
-        case T_ASTFLT :    /* system forced exception : ^C, ^\. SIGINT signal
-                              handler shouldn't be calling this function, since
-                              it doesn't need an exception code */
-            // Trap code T_ASTFLT received, shouldn't get here;
-            return 0;
-#endif  // T_ASTFLT
-        case T_PROTFLT :   /* protection fault */
-            return EXCEPTION_ACCESS_VIOLATION;
-        case T_TRCTRAP :   /* debug exception (sic) */
-            return EXCEPTION_SINGLE_STEP;
-        case T_PAGEFLT :   /* page fault */
-            return EXCEPTION_ACCESS_VIOLATION;
-        case T_ALIGNFLT :  /* alignment fault */
-            return EXCEPTION_DATATYPE_MISALIGNMENT;
-        case T_DIVIDE :
-            return EXCEPTION_INT_DIVIDE_BY_ZERO;
-        case T_NMI :       /* non-maskable trap */
-            return EXCEPTION_ILLEGAL_INSTRUCTION;
-        case T_OFLOW :
-            return EXCEPTION_INT_OVERFLOW;
-        case T_BOUND :     /* bound instruction fault */
-            return EXCEPTION_ARRAY_BOUNDS_EXCEEDED;
-        case T_DNA :       /* device not available fault */
-            return EXCEPTION_ILLEGAL_INSTRUCTION;
-        case T_DOUBLEFLT : /* double fault */
-            return EXCEPTION_ILLEGAL_INSTRUCTION;
-        case T_FPOPFLT :   /* fp coprocessor operand fetch fault */
-            return EXCEPTION_FLT_INVALID_OPERATION;
-        case T_TSSFLT :    /* invalid tss fault */
-            return EXCEPTION_ILLEGAL_INSTRUCTION;
-        case T_SEGNPFLT :  /* segment not present fault */
-            return EXCEPTION_ACCESS_VIOLATION;
-        case T_STKFLT :    /* stack fault */
-            return EXCEPTION_STACK_OVERFLOW;
-        case T_MCHK :      /* machine check trap */
-            return EXCEPTION_ILLEGAL_INSTRUCTION;
-        case T_RESERVED :  /* reserved (unknown) */
-            return EXCEPTION_ILLEGAL_INSTRUCTION;
-        default:
-            // Got unknown trap code trap;
-            break;
-    }
-    return EXCEPTION_ILLEGAL_INSTRUCTION;
+    return GetExceptionCodeForSignal(siginfo, context);
 }
-#endif  // ILL_ILLOPC
 
 #else // !HAVE_MACH_EXCEPTIONS
 
@@ -1935,7 +1650,7 @@ CONTEXT_GetThreadContext(
         goto EXIT;
     }
 
-    if (GetCurrentProcessId() == dwProcessId)
+    if (gPID == dwProcessId)
     {
         if (self != pthread_self())
         {
@@ -2170,7 +1885,7 @@ CONTEXT_SetThreadContext(
         goto EXIT;
     }
 
-    if (dwProcessId != GetCurrentProcessId())
+    if (dwProcessId != gPID)
     {
         // GetThreadContext() of a thread in another process
         ASSERT("Cross-process GetThreadContext() is not supported\n");
@@ -2201,58 +1916,6 @@ EXIT:
 
 #endif // !HAVE_MACH_EXCEPTIONS
 
-/*++
-Function:
-  DBG_FlushInstructionCache: processor-specific portion of
-  FlushInstructionCache
-
-See MSDN doc.
---*/
-BOOL
-DBG_FlushInstructionCache(
-                          IN LPCVOID lpBaseAddress,
-                          IN SIZE_T dwSize)
-{
-#if defined(__linux__) && defined(HOST_ARM)
-    // On Linux/arm (at least on 3.10) we found that there is a problem with __do_cache_op (arch/arm/kernel/traps.c)
-    // implementing cacheflush syscall. cacheflush flushes only the first page in range [lpBaseAddress, lpBaseAddress + dwSize)
-    // and leaves other pages in undefined state which causes random tests failures (often due to SIGSEGV) with no particular pattern.
-    //
-    // As a workaround, we call __builtin___clear_cache on each page separately.
-
-    const SIZE_T pageSize = minipal_getpagesize();
-    UINT_PTR begin = (UINT_PTR)lpBaseAddress;
-    const UINT_PTR end = begin + dwSize;
-
-    while (begin < end)
-    {
-        UINT_PTR endOrNextPageBegin = ALIGN_UP(begin + 1, pageSize);
-        if (endOrNextPageBegin > end)
-            endOrNextPageBegin = end;
-
-        __builtin___clear_cache((char *)begin, (char *)endOrNextPageBegin);
-        begin = endOrNextPageBegin;
-    }
-#elif defined(HOST_RISCV64)
-    // __clear_cache() expanded from __builtin___clear_cache() is not implemented
-    // on Linux/RISCV64, at least in Clang 14, and we have to make syscall directly.
-    //
-    // TODO-RISCV64: use __builtin___clear_cache() in future. See https://github.com/llvm/llvm-project/issues/63551
-
-#ifndef __NR_riscv_flush_icache
-    #define __NR_riscv_flush_icache 259
-#endif
-
-    syscall(__NR_riscv_flush_icache, (char *)lpBaseAddress, (char *)((INT_PTR)lpBaseAddress + dwSize), 0 /* all harts */);
-#elif defined(HOST_WASM)
-    // do nothing, no instruction cache to flush
-#elif defined(HOST_APPLE) && !defined(HOST_OSX)
-    sys_icache_invalidate((void *)lpBaseAddress, dwSize);
-#else
-    __builtin___clear_cache((char *)lpBaseAddress, (char *)((INT_PTR)lpBaseAddress + dwSize));
-#endif
-    return TRUE;
-}
 
 #ifdef HOST_AMD64
 CONTEXT& CONTEXT::operator=(const CONTEXT& ctx)

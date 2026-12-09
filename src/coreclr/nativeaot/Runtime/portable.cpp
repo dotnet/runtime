@@ -33,11 +33,11 @@
 #include "GCMemoryHelpers.inl"
 
 #if defined(FEATURE_PORTABLE_HELPERS)
-// @TODO Implement UniversalTransitionTailCall
-EXTERN_C void * ReturnFromUniversalTransitionTailCall;
-void * ReturnFromUniversalTransitionTailCall;
+// @TODO Implement RhpInterfaceDispatchSlow
+EXTERN_C void * ReturnFromInterfaceDispatchSlow;
+void * ReturnFromInterfaceDispatchSlow;
 
-#if !defined(HOST_WASM)
+#if !defined(HOST_WASMARCH)
 FCIMPL2_RAW(void, RhpAssignRef, Object ** dst, Object * ref)
 {
     // @TODO: FEATURE_PORTABLE_HELPERS - Null check
@@ -72,7 +72,7 @@ FCIMPL2(Object *, RhpCheckedXchg, Object ** location, Object * value)
 }
 FCIMPLEND
 
-EXTERN_C HRESULT QCALLTYPE RhAllocateThunksMapping(void** ppThunksSection)
+EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSection)
 {
     return E_FAIL;
 }

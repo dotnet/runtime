@@ -165,13 +165,16 @@ void Compiler::fgConvertBBToThrowBB(BasicBlock* block)
     // Scrub this block from the pred lists of any successors
     bool profileInconsistent = false;
 
+    // A self-edge can change the block weight as we visit its successors.
+    weight_t const blockWeight = block->bbWeight;
+
     for (BasicBlock* const succBlock : block->Succs())
     {
         FlowEdge* const succEdge = fgRemoveAllRefPreds(succBlock, block);
 
         if (block->hasProfileWeight() && succBlock->hasProfileWeight())
         {
-            succBlock->decreaseBBProfileWeight(succEdge->getLikelyWeight());
+            succBlock->decreaseBBProfileWeight(succEdge->getLikelihood() * blockWeight);
             profileInconsistent |= (succBlock->NumSucc() > 0);
         }
     }
@@ -2078,23 +2081,26 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 
                 if (isInlining)
                 {
-                    if (varNum < impInlineInfo->argCnt)
+                    if (varNum >= impInlineInfo->argCnt)
                     {
-                        impInlineInfo->inlArgInfo[varNum].argHasStargOp = true;
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
                     }
+
+                    impInlineInfo->inlArgInfo[varNum].argHasStargOp = true;
                 }
                 else
                 {
+                    if (varNum >= info.compILargsCount)
+                    {
+                        BADCODE("bad argument number");
+                    }
+
                     // account for possible hidden param
                     varNum = compMapILargNum(varNum);
 
-                    // This check is only intended to prevent an AV.  Bad varNum values will later
-                    // be handled properly by the verifier.
-                    if (varNum < lvaTableCnt)
-                    {
-                        // In non-inline cases, note written-to arguments.
-                        lvaTable[varNum].lvHasILStoreOp = 1;
-                    }
+                    // In non-inline cases, note written-to arguments.
+                    lvaTable[varNum].lvHasILStoreOp = 1;
                 }
             }
             break;
@@ -2121,6 +2127,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
             STLOC:
                 if (isInlining)
                 {
+                    if (varNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     InlLclVarInfo& lclInfo = impInlineInfo->lclVarInfo[varNum + impInlineInfo->argCnt];
 
                     if (lclInfo.lclHasStlocOp)
@@ -2134,21 +2146,21 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 }
                 else
                 {
+                    if (varNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        BADCODE("bad local number");
+                    }
+
                     varNum += info.compArgsCount;
 
-                    // This check is only intended to prevent an AV.  Bad varNum values will later
-                    // be handled properly by the verifier.
-                    if (varNum < lvaTableCnt)
+                    // In non-inline cases, note written-to locals.
+                    if (lvaTable[varNum].lvHasILStoreOp)
                     {
-                        // In non-inline cases, note written-to locals.
-                        if (lvaTable[varNum].lvHasILStoreOp)
-                        {
-                            lvaTable[varNum].lvHasMultipleILStoreOp = 1;
-                        }
-                        else
-                        {
-                            lvaTable[varNum].lvHasILStoreOp = 1;
-                        }
+                        lvaTable[varNum].lvHasMultipleILStoreOp = 1;
+                    }
+                    else
+                    {
+                        lvaTable[varNum].lvHasILStoreOp = 1;
                     }
                 }
             }
@@ -2186,6 +2198,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 {
                     if (opcode == CEE_LDLOCA || opcode == CEE_LDLOCA_S)
                     {
+                        if (varNum >= info.compMethodInfo->locals.numArgs)
+                        {
+                            compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                            return;
+                        }
+
                         varType = impInlineInfo->lclVarInfo[varNum + impInlineInfo->argCnt].lclTypeInfo;
 
                         impInlineInfo->lclVarInfo[varNum + impInlineInfo->argCnt].lclHasLdlocaOp = true;
@@ -2193,6 +2211,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                     else
                     {
                         noway_assert(opcode == CEE_LDARGA || opcode == CEE_LDARGA_S);
+
+                        if (varNum >= impInlineInfo->argCnt)
+                        {
+                            compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                            return;
+                        }
 
                         varType = impInlineInfo->lclVarInfo[varNum].lclTypeInfo;
 
@@ -2327,7 +2351,14 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
             case CEE_LDARG_3:
                 if (makeInlineObservations)
                 {
-                    pushedStack.PushArgument(opcode - CEE_LDARG_0);
+                    unsigned argNum = opcode - CEE_LDARG_0;
+                    if (isInlining && (argNum >= impInlineInfo->argCnt))
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
+                    pushedStack.PushArgument(argNum);
                     handled = true;
                 }
                 break;
@@ -2344,6 +2375,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 
                 if (makeInlineObservations)
                 {
+                    if (isInlining && (varNum >= impInlineInfo->argCnt))
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     pushedStack.PushArgument(varNum);
                     handled = true;
                 }
@@ -2607,6 +2644,12 @@ void Compiler::fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, boo
                     // Check for the double whammy of an incoming constant argument
                     // feeding a constant test.
                     unsigned varNum = FgStack::SlotTypeToArgNum(slot0);
+                    if (varNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     if (impInlineInfo->inlArgInfo[varNum].argIsInvariant)
                     {
                         compInlineResult->Note(InlineObservation::CALLSITE_CONSTANT_ARG_FEEDS_TEST);
@@ -2649,6 +2692,12 @@ void Compiler::fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, boo
             compInlineResult->Note(InlineObservation::CALLEE_ARG_FEEDS_TEST);
 
             unsigned varNum = FgStack::SlotTypeToArgNum(slot0);
+            if (varNum >= impInlineInfo->argCnt)
+            {
+                compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                return;
+            }
+
             if (impInlineInfo->inlArgInfo[varNum].argIsInvariant)
             {
                 compInlineResult->Note(InlineObservation::CALLSITE_CONSTANT_ARG_FEEDS_TEST);
@@ -2660,6 +2709,12 @@ void Compiler::fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, boo
             compInlineResult->Note(InlineObservation::CALLEE_ARG_FEEDS_TEST);
 
             unsigned varNum = FgStack::SlotTypeToArgNum(slot1);
+            if (varNum >= impInlineInfo->argCnt)
+            {
+                compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                return;
+            }
+
             if (impInlineInfo->inlArgInfo[varNum].argIsInvariant)
             {
                 compInlineResult->Note(InlineObservation::CALLSITE_CONSTANT_ARG_FEEDS_TEST);
@@ -3496,9 +3551,9 @@ void Compiler::fgFindBasicBlocks()
 
             if (clause.Flags & CORINFO_EH_CLAUSE_FILTER)
             {
-                if (clause.FilterOffset > info.compILCodeSize)
+                if (clause.FilterOffset >= info.compILCodeSize)
                 {
-                    BADCODE("filter offset > codesize");
+                    BADCODE("filter offset >= codesize");
                 }
                 jumpTarget->bitVectSet(clause.FilterOffset);
             }
@@ -3720,10 +3775,15 @@ void Compiler::fgFindBasicBlocks()
         if (clause.Flags & CORINFO_EH_CLAUSE_FILTER)
         {
             filtBB = HBtab->ebdFilter = fgLookupBB(clause.FilterOffset);
+            if (filtBB == nullptr)
+            {
+                BADCODE("Filter Clause is invalid");
+            }
             filtBB->SetCatchType(BBCT_FILTER);
             hndBegBB->SetCatchType(BBCT_FILTER_HANDLER);
 
-            // Mark all BBs that belong to the filter with the XTnum of the corresponding handler
+            // Find the end of the filter. The filter's blocks get their handler index after the EH table is
+            // sorted, below: fgSortEHTable may move this clause, and XTnum is only its pre-sort index.
             for (block = filtBB; /**/; block = block->Next())
             {
                 if (block == nullptr)
@@ -3731,9 +3791,6 @@ void Compiler::fgFindBasicBlocks()
                     BADCODE3("Missing endfilter for filter", " at offset %04X", filtBB->bbCodeOffs);
                     return;
                 }
-
-                // Still inside the filter
-                block->setHndIndex(XTnum);
 
                 if (block->KindIs(BBJ_EHFILTERRET))
                 {
@@ -3870,6 +3927,17 @@ void Compiler::fgFindBasicBlocks()
             if ((block != hndBegBB) && !hndBegBB->CatchTypeIs(BBCT_FINALLY))
             {
                 block->bbSetRunRarely();
+            }
+        }
+
+        // Mark all blocks in the filter, if there is one. The filter ends immediately before hndBegBB (checked
+        // above). Valid filters cannot contain nested EH regions, so assign each block this clause's sorted index.
+
+        if (HBtab->HasFilter())
+        {
+            for (block = HBtab->ebdFilter; block != hndBegBB; block = block->Next())
+            {
+                block->setHndIndex(XTnum);
             }
         }
 

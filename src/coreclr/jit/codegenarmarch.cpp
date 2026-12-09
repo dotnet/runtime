@@ -1551,55 +1551,84 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
         genJumpToThrowHlpBlk(EJ_hs, SCK_RNGCHK_FAIL);
     }
 
-    // Can we use a ScaledAdd instruction?
-    //
-    if (isPow2(node->gtElemSize) && (node->gtElemSize <= 32768))
-    {
-        DWORD scale;
-        BitScanForward(&scale, node->gtElemSize);
-
 #ifdef TARGET_ARM64
+    if (varTypeHasUnknownSize(node->gtElemType))
+    {
         if (!index->TypeIs(TYP_I_IMPL))
         {
-            if (scale <= 4)
-            {
-                // target = base + index<<scale
-                GetEmitter()->emitIns_R_R_R_I(INS_add, emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(),
-                                              indexReg, scale, INS_OPTS_UXTW);
-            }
-            else
-            {
-                GetEmitter()->emitIns_Mov(INS_mov, EA_4BYTE, tmpReg, indexReg, /* canSkip */ false);
-                indexReg      = tmpReg;
-                emitter* emit = GetEmitter();
-                genScaledAdd(emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(), indexReg, scale);
-            }
-        }
-        else
-#endif // TARGET_ARM64
-        {
-            // dest = base + index * scale
-            genScaledAdd(emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(), indexReg, scale);
-        }
-    }
-    else // we have to load the element size and use a MADD (multiply-add) instruction
-    {
-#ifdef TARGET_ARM64
-        if (!index->TypeIs(TYP_I_IMPL))
-        {
+            // We require zero extension for madd here.
             const regNumber tmpReg2 = internalRegisters.Extract(node);
             GetEmitter()->emitIns_Mov(INS_mov, EA_4BYTE, tmpReg2, indexReg, /* canSkip */ false);
             indexReg = tmpReg2;
         }
+
+        if (node->gtElemType == TYP_SIMD)
+        {
+            // tmpReg = VL
+            GetEmitter()->emitIns_R_I(INS_sve_rdvl, EA_8BYTE, tmpReg, 1);
+        }
+        else
+        {
+            // tmpReg = PL
+            assert(node->gtElemType == TYP_MASK);
+            instGen_Set_Reg_To_Zero(EA_8BYTE, tmpReg);
+            GetEmitter()->emitIns_R_R_I(INS_sve_addpl, EA_8BYTE, tmpReg, tmpReg, 1);
+        }
+
+        // Generate addr = base + {VL|PL} * index;
+        GetEmitter()->emitIns_R_R_R_R(INS_madd, EA_8BYTE, node->GetRegNum(), indexReg, tmpReg, base->GetRegNum());
+    }
+    else
+#endif
+        // Can we use a ScaledAdd instruction?
+        //
+        if (isPow2(node->GetElemSize()) && (node->GetElemSize() <= 32768))
+        {
+            DWORD scale;
+            BitScanForward(&scale, node->GetElemSize());
+
+#ifdef TARGET_ARM64
+            if (!index->TypeIs(TYP_I_IMPL))
+            {
+                if (scale <= 4)
+                {
+                    // target = base + index<<scale
+                    GetEmitter()->emitIns_R_R_R_I(INS_add, emitActualTypeSize(node), node->GetRegNum(),
+                                                  base->GetRegNum(), indexReg, scale, INS_OPTS_UXTW);
+                }
+                else
+                {
+                    GetEmitter()->emitIns_Mov(INS_mov, EA_4BYTE, tmpReg, indexReg, /* canSkip */ false);
+                    indexReg      = tmpReg;
+                    emitter* emit = GetEmitter();
+                    genScaledAdd(emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(), indexReg, scale);
+                }
+            }
+            else
+#endif // TARGET_ARM64
+            {
+                // dest = base + index * scale
+                genScaledAdd(emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(), indexReg, scale);
+            }
+        }
+        else // we have to load the element size and use a MADD (multiply-add) instruction
+        {
+#ifdef TARGET_ARM64
+            if (!index->TypeIs(TYP_I_IMPL))
+            {
+                const regNumber tmpReg2 = internalRegisters.Extract(node);
+                GetEmitter()->emitIns_Mov(INS_mov, EA_4BYTE, tmpReg2, indexReg, /* canSkip */ false);
+                indexReg = tmpReg2;
+            }
 #endif // TARGET_ARM64
 
-        // tmpReg = element size
-        instGen_Set_Reg_To_Imm(EA_4BYTE, tmpReg, (ssize_t)node->gtElemSize);
+            // tmpReg = element size
+            instGen_Set_Reg_To_Imm(EA_4BYTE, tmpReg, (ssize_t)node->GetElemSize());
 
-        // dest = index * tmpReg + base
-        GetEmitter()->emitIns_R_R_R_R(INS_MULADD, emitActualTypeSize(node), node->GetRegNum(), indexReg, tmpReg,
-                                      base->GetRegNum());
-    }
+            // dest = index * tmpReg + base
+            GetEmitter()->emitIns_R_R_R_R(INS_MULADD, emitActualTypeSize(node), node->GetRegNum(), indexReg, tmpReg,
+                                          base->GetRegNum());
+        }
 
     // dest = dest + elemOffs
     GetEmitter()->emitIns_R_R_I(INS_add, emitActualTypeSize(node), node->GetRegNum(), node->GetRegNum(),
@@ -1749,15 +1778,6 @@ void CodeGen::genCodeForIndir(GenTreeIndir* tree)
 {
     assert(tree->OperIs(GT_IND));
 
-#ifdef FEATURE_SIMD
-    // Handling of Vector3 type values loaded through indirection.
-    if (tree->TypeIs(TYP_SIMD12))
-    {
-        genLoadIndTypeSimd12(tree);
-        return;
-    }
-#endif // FEATURE_SIMD
-
     var_types   type      = tree->TypeGet();
     instruction ins       = ins_Load(type);
     regNumber   targetReg = tree->GetRegNum();
@@ -1780,7 +1800,17 @@ void CodeGen::genCodeForIndir(GenTreeIndir* tree)
     }
 #endif // TARGET_ARM64
 
-    GetEmitter()->emitInsLoadStoreOp(ins, attr, targetReg, tree);
+#ifdef FEATURE_SIMD
+    // Handling of Vector3 type values loaded through indirection.
+    if (tree->TypeIs(TYP_SIMD12))
+    {
+        genLoadIndTypeSimd12(tree);
+    }
+    else
+#endif // FEATURE_SIMD
+    {
+        GetEmitter()->emitInsLoadStoreOp(ins, attr, targetReg, tree);
+    }
 
     if (emitBarrier)
     {
@@ -2517,8 +2547,11 @@ void CodeGen::genCodeForInitBlkUnroll(GenTreeBlk* node)
         const int dstOffsetAdjustment = helper.GetDstOffset() - dstRegAddrAlignment;
         dstRegAddrAlignment           = 0;
 
+        // For non-local addresses the adjustment computes the destination itself.
+        // Stack-local adjustments can instead point before the local due to alignment.
+        const emitAttr  dstAttr = (dstLclNum == BAD_VAR_NUM) && varTypeIsGC(dstAddr) ? EA_BYREF : EA_PTRSIZE;
         const regNumber tempReg = internalRegisters.Extract(node, RBM_ALLINT);
-        genInstrWithConstant(INS_add, EA_PTRSIZE, tempReg, dstReg, dstOffsetAdjustment, tempReg);
+        genInstrWithConstant(INS_add, dstAttr, tempReg, dstReg, dstOffsetAdjustment, tempReg);
         dstReg = tempReg;
 
         helper.SetDstOffset(helper.GetDstOffset() - dstOffsetAdjustment);
@@ -3892,7 +3925,7 @@ void CodeGen::genCreateAndStoreGCInfo(unsigned            codeSize,
 
         if (m_compiler->info.compIsVarArgs)
         {
-            // Varargs save all int registers between saved registers and PSP.
+            // Varargs save all integer argument registers.
             preservedAreaSize += MAX_REG_ARG * REGSIZE_BYTES;
         }
 

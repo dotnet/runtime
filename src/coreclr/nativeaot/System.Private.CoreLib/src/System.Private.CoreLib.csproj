@@ -43,7 +43,7 @@
     <FeatureSharedLowLevelLock>true</FeatureSharedLowLevelLock>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetsWasm)' == 'true'">
+  <PropertyGroup Condition="'$(TargetsWasmArch)' == 'true'">
     <FeatureThunkPool>false</FeatureThunkPool>
 
     <!-- single thread -->
@@ -83,6 +83,8 @@
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\AsyncHelpers.RuntimeAsyncYielder.cs" />
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\AsyncProfiler.CoreCLR.cs" />
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\RuntimeAsyncTaskContinuation.cs" />
+    <!-- TODO: shared with CoreCLR; move to the libraries partition (excluded from Mono) -->
+    <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Reflection\ModifiedType.CoreCLR.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Internal\Runtime\CompilerHelpers\LibraryInitializer.cs" />
@@ -174,7 +176,6 @@
     <Compile Include="System\Reflection\Metadata\AssemblyExtensions.cs" />
     <Compile Include="System\Reflection\Metadata\MetadataUpdater.cs" />
     <Compile Include="System\Reflection\MethodInvoker.cs" />
-    <Compile Include="System\Reflection\ModifiedType.NativeAot.cs" />
     <Compile Include="System\Reflection\RuntimeCustomAttributeData.NativeAot.cs" />
     <Compile Include="System\Reflection\RuntimeMethodInfo.cs" />
     <Compile Include="System\Reflection\RuntimeParameterInfo.NativeAot.cs" />
@@ -195,6 +196,7 @@
     <Compile Include="System\IO\FileLoadException.NativeAot.cs" />
     <Compile Include="System\IO\Stream.NativeAot.cs" />
     <Compile Include="System\RuntimeMethodHandle.cs" />
+    <Compile Include="System\Signature.NativeAot.cs" />
     <Compile Include="System\Diagnostics\Debug.NativeAot.cs" />
     <Compile Include="System\Diagnostics\Debugger.cs" />
     <Compile Include="System\Diagnostics\DebuggerGuidedStepThroughAttribute.cs" />
@@ -216,7 +218,9 @@
     <Compile Include="System\Runtime\CompilerServices\EagerStaticClassConstructionAttribute.cs" />
     <Compile Include="System\Runtime\CompilerServices\RuntimeFeature.NativeAot.cs" />
     <Compile Include="System\Runtime\CompilerServices\StaticClassConstructionContext.cs" />
-    <Compile Include="System\Runtime\ExceptionIDs.cs" />
+    <Compile Include="$(RuntimeBasePath)System\Runtime\ExceptionIDs.cs">
+      <Link>System\Runtime\ExceptionIDs.cs</Link>
+    </Compile>
     <Compile Include="System\Runtime\ExceptionServices\ExceptionHandling.NativeAot.cs" />
     <Compile Include="System\Runtime\GCSettings.NativeAot.cs" />
     <Compile Include="System\Runtime\InteropServices\TypeMapLazyDictionary.NativeAot.cs" />
@@ -249,7 +253,8 @@
     <Compile Include="System\ModuleHandle.cs" />
     <Compile Include="System\RuntimeFieldHandle.cs" />
     <Compile Include="System\Text\StringBuilder.NativeAot.cs" />
-    <Compile Include="System\Threading\ManagedThreadId.cs" />
+    <Compile Include="System\Threading\ManagedThreadId.Multithreading.cs" Condition="'$(FeatureMultithreading)' == 'true'" />
+    <Compile Include="System\Threading\ManagedThreadId.SingleThreading.cs" Condition="'$(FeatureMultithreading)' != 'true'" />
     <Compile Include="System\Threading\Interlocked.cs" />
     <Compile Include="System\Threading\ObjectHeader.NativeAot.cs" />
     <Compile Include="System\Threading\SyncTable.cs" />
@@ -302,7 +307,7 @@
     <Compile Include="System\Threading\Thread.NativeAot.Windows.cs" />
     <Compile Include="System\Threading\ThreadPoolCallbackWrapper.NativeAot.cs" />
   </ItemGroup>
-  <ItemGroup Condition="'$(TargetsUnix)'=='true' or '$(TargetsWasm)'=='true'">
+  <ItemGroup Condition="'$(TargetsUnix)'=='true' or '$(TargetsWasmArch)'=='true'">
     <Compile Include="System\Environment.NativeAot.Unix.cs" />
     <Compile Include="System\Runtime\InteropServices\PInvokeMarshal.Unix.cs" />
     <Compile Include="System\Threading\Thread.NativeAot.Unix.cs" />
@@ -314,6 +319,9 @@
     <Compile Include="$(CommonPath)\Interop\Unix\System.Native\Interop.Exit.cs">
       <Link>Common\Interop\Unix\System.Native\Interop.Exit.cs</Link>
     </Compile>
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetsWasmArch)' == 'true'">
+    <Compile Include="Internal\Runtime\UnboxingStubMap.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="$(CompilerCommonPath)\System\Collections\Generic\ArrayBuilder.cs">
@@ -358,9 +366,6 @@
     <Compile Include="$(CompilerCommonPath)\Internal\Runtime\MethodTable.Constants.cs">
       <Link>Internal\Runtime\MethodTable.Constants.cs</Link>
     </Compile>
-    <Compile Include="$(AotCommonPath)\Internal\Runtime\LowLevelStringConverter.cs">
-      <Link>Internal\Runtime\LowLevelStringConverter.cs</Link>
-    </Compile>
   </ItemGroup>
   <!-- Native metadata reader -->
   <PropertyGroup>
@@ -373,6 +378,7 @@
     <Compile Include="$(MetadataCommonPath)\MdBinaryReaderGen.cs" />
     <Compile Include="$(MetadataCommonPath)\NativeMetadataReader.cs" />
     <Compile Include="$(MetadataCommonPath)\NativeFormatReaderGen.cs" />
+    <Compile Include="$(MetadataCommonPath)\NativeFormatSignatures.cs" />
   </ItemGroup>
   <!-- Reflection.Core -->
   <ItemGroup>
@@ -427,8 +433,6 @@
     <Compile Include="System\Reflection\Runtime\General\TypeUnifier.NativeFormat.cs" />
     <Compile Include="System\Reflection\Runtime\General\QHandles.cs" />
     <Compile Include="System\Reflection\Runtime\General\QHandles.NativeFormat.cs" />
-    <Compile Include="System\Reflection\Runtime\General\QSignatureTypeHandle.cs" />
-    <Compile Include="System\Reflection\Runtime\General\QSignatureTypeHandle.NativeFormat.cs" />
     <Compile Include="System\Reflection\Runtime\MethodInfos\NativeFormat\NativeFormatMethodCommon.cs" />
     <Compile Include="System\Reflection\Runtime\MethodInfos\CustomMethodInvoker.cs" />
     <Compile Include="System\Reflection\Runtime\MethodInfos\CustomMethodInvokerAction.cs" />
@@ -505,7 +509,7 @@
     <Compile Include="$(RuntimeBasePath)System\Runtime\DispatchResolve.cs">
       <Link>Runtime.Base\src\System\Runtime\DispatchResolve.cs</Link>
     </Compile>
-    <Compile Include="$(RuntimeBasePath)System\Runtime\__Finalizer.cs" Condition="'$(TargetsWasm)' != 'true'">
+    <Compile Include="$(RuntimeBasePath)System\Runtime\__Finalizer.cs">
       <Link>Runtime.Base\src\System\Runtime\__Finalizer.cs</Link>
     </Compile>
     <Compile Include="$(RuntimeBasePath)System\Runtime\MethodTable.Runtime.cs">
@@ -526,15 +530,9 @@
     <Compile Include="$(RuntimeBasePath)System\Runtime\TypeCast.cs">
       <Link>Runtime.Base\src\System\Runtime\TypeCast.cs</Link>
     </Compile>
-    <Compile Include="$(AotCommonPath)\Internal\Runtime\TransitionBlock.cs">
-      <Link>Common\TransitionBlock.cs</Link>
-    </Compile>
   </ItemGroup>
-  <ItemGroup Condition="'$(InPlaceRuntime)' == 'true' and '$(TargetsWasm)' != 'true'">
-    <Compile Include="$(IntermediatesDir)\nativeaot\Runtime\Full\AsmOffsets.cs" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(InPlaceRuntime)' == 'true' and '$(TargetsWasm)' == 'true'">
-    <Compile Include="$(IntermediatesDir)\nativeaot\Runtime\Portable\AsmOffsetsPortable.cs" />
+  <ItemGroup Condition="'$(InPlaceRuntime)' == 'true'">
+    <Compile Include="$(IntermediatesDir)\nativeaot\Runtime\AsmOffsets.cs" />
   </ItemGroup>
 
   <Import Project="$(LibrariesProjectRoot)\System.Private.CoreLib\src\System.Private.CoreLib.Shared.projitems" Label="Shared" />
