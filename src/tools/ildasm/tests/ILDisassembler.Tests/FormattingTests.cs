@@ -84,7 +84,7 @@ public class FormattingTests
             .assembly test { }
             .module test.dll
             """);
-        return new Dasm(new System.Reflection.PortableExecutable.PEReader(new System.IO.MemoryStream(image)), options,
+        return new Dasm(new System.Reflection.PortableExecutable.PEReader(new System.IO.MemoryStream(image)), options, "test.dll",
             System.IO.TextWriter.Null, System.IO.TextWriter.Null);
     }
 }

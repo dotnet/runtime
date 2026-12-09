@@ -34,14 +34,9 @@ public sealed class Options
     public bool ShowLineNumbers { get; set; }
 
     /// <summary>
-    /// Visibility filter (PUB, PRI, FAM, ASM, FAA, FOA, PSC).
+    /// Only disassemble the items with one of these accessibilities; all items when null.
     /// </summary>
-    public string? Visibility { get; set; }
-
-    /// <summary>
-    /// Only disassemble public items.
-    /// </summary>
-    public bool PublicOnly { get; set; }
+    public MemberVisibility? Visibility { get; set; }
 
     /// <summary>
     /// Include all names in single quotes.
@@ -69,9 +64,9 @@ public sealed class Options
     public bool ForwardDeclarations { get; set; }
 
     /// <summary>
-    /// Disassemble the specified item only (class[::method[(sig)]]).
+    /// Disassemble the specified item only.
     /// </summary>
-    public string? Item { get; set; }
+    public ItemFilter? Item { get; set; }
 
     /// <summary>
     /// The name of the input file, shown in the output and in messages. A portable PDB for <see cref="ShowLineNumbers"/>
@@ -113,3 +108,23 @@ public sealed class Options
     /// </summary>
     internal IReadOnlyList<IMetadataDisassembler> MetadataDisassemblers { get; set; } = [];
 }
+
+/// <summary>The accessibilities of the items to disassemble (/VISIBILITY, /PUBONLY).</summary>
+[Flags]
+public enum MemberVisibility
+{
+    None = 0,
+    Public = 1,
+    Private = 2,
+    Family = 4,
+    Assembly = 8,
+    FamilyAndAssembly = 16,
+    FamilyOrAssembly = 32,
+    PrivateScope = 64,
+}
+
+/// <summary>The item to disassemble (/ITEM): a class, a method of it, or the method with this signature.</summary>
+/// <param name="ClassName">The full name of the class.</param>
+/// <param name="MethodName">The name of the method; the whole class when null.</param>
+/// <param name="Signature">The signature of the method, after its opening parenthesis; any when null.</param>
+public sealed record ItemFilter(string ClassName, string? MethodName = null, string? Signature = null);

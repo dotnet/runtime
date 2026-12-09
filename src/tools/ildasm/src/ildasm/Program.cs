@@ -47,6 +47,13 @@ internal sealed class Program
             outputFile = null;
         }
 
+        ItemFilter? item = null;
+        if (Get(_command.Item) is { Length: > 0 } itemSpec && !TryParseItem(itemSpec, out item))
+        {
+            Console.Error.WriteLine($"Error: Invalid item specification: {itemSpec}");
+            return 1;
+        }
+
         string[] metadataFilters = Get(_command.MetadataFilters) ?? [];
         bool all = Get(_command.All);
         bool unicode = Get(_command.Unicode);
@@ -57,14 +64,13 @@ internal sealed class Program
             RawExceptionHandling = Get(_command.RawExceptionHandling),
             ShowTokens = Get(_command.ShowTokens) || all,
             ShowLineNumbers = Get(_command.ShowLineNumbers),
-            Visibility = Get(_command.Visibility),
-            PublicOnly = Get(_command.PublicOnly),
+            Visibility = ParseVisibility(Get(_command.Visibility), Get(_command.PublicOnly)),
             QuoteAllNames = Get(_command.QuoteAllNames),
             NoCustomAttributes = Get(_command.NoCustomAttributes),
             R2RNativeMetadata = Get(_command.R2RNativeMetadata),
             NoIL = Get(_command.NoIL),
             ForwardDeclarations = Get(_command.ForwardDeclarations),
-            Item = Get(_command.Item),
+            Item = item,
             ObjectFileName = Get(_command.ObjectFile),
             InputFileName = inputFile,
             PdbFileStreamProvider = path => File.Exists(path) ? File.OpenRead(path) : null,
@@ -181,5 +187,59 @@ internal sealed class Program
         return command
             .Parse(normalizedArgs)
             .Invoke();
+    }
+
+    /// <summary>
+    /// The accessibilities of /VISIBILITY (such as "PUB+FAM", whose unknown parts are ignored) and /PUBONLY; null for
+    /// all.
+    /// </summary>
+    internal static MemberVisibility? ParseVisibility(string? visibility, bool publicOnly)
+    {
+        if (string.IsNullOrEmpty(visibility) && !publicOnly)
+        {
+            return null;
+        }
+
+        MemberVisibility result = publicOnly ? MemberVisibility.Public : MemberVisibility.None;
+        foreach (string part in (visibility ?? "").Split('+'))
+        {
+            result |= part.Trim('"').ToLowerInvariant() switch
+            {
+                "pub" => MemberVisibility.Public,
+                "pri" => MemberVisibility.Private,
+                "fam" => MemberVisibility.Family,
+                "asm" => MemberVisibility.Assembly,
+                "faa" => MemberVisibility.FamilyAndAssembly,
+                "foa" => MemberVisibility.FamilyOrAssembly,
+                "psc" => MemberVisibility.PrivateScope,
+                _ => MemberVisibility.None,
+            };
+        }
+
+        return result;
+    }
+
+    /// <summary>The item of /ITEM: &lt;class&gt;[::&lt;method&gt;[(&lt;sig&gt;)]].</summary>
+    internal static bool TryParseItem(string spec, out ItemFilter? item)
+    {
+        item = null;
+        int p = spec.IndexOf(':');
+        if (p < 0)
+        {
+            item = new ItemFilter(spec);
+            return true;
+        }
+
+        if (p + 1 >= spec.Length || spec[p + 1] != ':')
+        {
+            return false;
+        }
+
+        string rest = spec.Substring(p + 2);
+        int q = rest.IndexOf('(');
+        item = q < 0
+            ? new ItemFilter(spec.Substring(0, p), rest)
+            : new ItemFilter(spec.Substring(0, p), rest.Substring(0, q), rest.Substring(q + 1));
+        return true;
     }
 }

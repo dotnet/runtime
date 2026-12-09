@@ -296,4 +296,33 @@ public class CommandLineTests
         Assert.Equal("PUB+FAM", result.GetValue(command.Visibility));
         Assert.Equal("N.T::M", result.GetValue(command.Item));
     }
+
+    [Theory]
+    [InlineData(null, false, null)]
+    [InlineData(null, true, MemberVisibility.Public)]
+    [InlineData("PUB+FAM", false, MemberVisibility.Public | MemberVisibility.Family)]
+    [InlineData("\"pri\"+Asm+faa+foa+psc", true, MemberVisibility.Public | MemberVisibility.Private | MemberVisibility.Assembly | MemberVisibility.FamilyAndAssembly | MemberVisibility.FamilyOrAssembly | MemberVisibility.PrivateScope)]
+    [InlineData("xyz", false, MemberVisibility.None)]
+    public void VisibilityIsParsed(string? visibility, bool publicOnly, MemberVisibility? expected)
+    {
+        Assert.Equal(expected, Program.ParseVisibility(visibility, publicOnly));
+    }
+
+    [Theory]
+    [InlineData("N.T", "N.T", null, null)]
+    [InlineData("N.T::M", "N.T", "M", null)]
+    [InlineData("N.T::M(int32)", "N.T", "M", "int32)")]
+    public void ItemIsParsed(string spec, string className, string? methodName, string? signature)
+    {
+        Assert.True(Program.TryParseItem(spec, out ItemFilter? item));
+        Assert.Equal(new ItemFilter(className, methodName, signature), item);
+    }
+
+    [Theory]
+    [InlineData("N.T:M")]
+    [InlineData("N.T:")]
+    public void InvalidItemIsAnError(string spec)
+    {
+        Assert.False(Program.TryParseItem(spec, out _));
+    }
 }

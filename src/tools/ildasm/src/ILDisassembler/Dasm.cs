@@ -80,7 +80,8 @@ internal sealed partial class Dasm
     private string?[] _asmRefNames = Array.Empty<string?>();
 
     /// <param name="pe">The image; null only for <see cref="DumpArchive"/>.</param>
-    public Dasm(PEReader? pe, Options options, TextWriter output, TextWriter error, bool objectFile = false)
+    /// <param name="inputFileName">The name of the input in the output and the messages.</param>
+    public Dasm(PEReader? pe, Options options, string inputFileName, TextWriter output, TextWriter error, bool objectFile = false)
     {
         _pe = pe!;
         _objectFile = objectFile;
@@ -105,7 +106,7 @@ internal sealed partial class Dasm
         _options = options;
         _out = output;
         _error = error;
-        _inputFileName = options.InputFileName ?? "<stream>";
+        _inputFileName = inputFileName;
         _newLine = options.NewLine;
         _formatter = options.Formatter;
         _lineTerminator = _formatter.LineTerminator(_newLine);
@@ -118,72 +119,24 @@ internal sealed partial class Dasm
             _resourceExtractor ??= d as ResourceExtractor;
         }
 
-        string? vis = options.Visibility;
-        if (options.PublicOnly || !string.IsNullOrEmpty(vis))
+        if (options.Visibility is MemberVisibility vis)
         {
-            _hidePub = true;
-            _hidePriv = true;
-            _hideFam = true;
-            _hideAsm = true;
-            _hideFAA = true;
-            _hideFOA = true;
-            _hidePrivScope = true;
-            if (options.PublicOnly)
-            {
-                _hidePub = false;
-            }
-
-            if (!string.IsNullOrEmpty(vis))
-            {
-                foreach (string part in vis.Split('+'))
-                {
-                    switch (part.Trim('"').ToLowerInvariant())
-                    {
-                        case "pub": _hidePub = false; break;
-                        case "pri": _hidePriv = false; break;
-                        case "fam": _hideFam = false; break;
-                        case "asm": _hideAsm = false; break;
-                        case "faa": _hideFAA = false; break;
-                        case "foa": _hideFOA = false; break;
-                        case "psc": _hidePrivScope = false; break;
-                    }
-                }
-            }
-
+            _hidePub = (vis & MemberVisibility.Public) == 0;
+            _hidePriv = (vis & MemberVisibility.Private) == 0;
+            _hideFam = (vis & MemberVisibility.Family) == 0;
+            _hideAsm = (vis & MemberVisibility.Assembly) == 0;
+            _hideFAA = (vis & MemberVisibility.FamilyAndAssembly) == 0;
+            _hideFOA = (vis & MemberVisibility.FamilyOrAssembly) == 0;
+            _hidePrivScope = (vis & MemberVisibility.PrivateScope) == 0;
             _limitedVisibility = _hidePub || _hidePriv || _hideFam || _hideAsm || _hideFAA || _hideFOA || _hidePrivScope;
         }
 
-        if (!string.IsNullOrEmpty(options.Item))
+        if (options.Item is ItemFilter item)
         {
-            string item = options.Item;
-            int p = item.IndexOf(':');
-            if (p < 0)
-            {
-                _mode = DumpMode.Class;
-                _classToDumpName = item;
-            }
-            else
-            {
-                if (p + 1 >= item.Length || item[p + 1] != ':')
-                {
-                    throw new ArgumentException($"Invalid item specification: {item}");
-                }
-
-                _classToDumpName = item.Substring(0, p);
-                string rest = item.Substring(p + 2);
-                int q = rest.IndexOf('(');
-                if (q < 0)
-                {
-                    _mode = DumpMode.ClassMethod;
-                    _methodToDump = rest;
-                }
-                else
-                {
-                    _mode = DumpMode.ClassMethodSig;
-                    _methodToDump = rest.Substring(0, q);
-                    _sigToDump = rest.Substring(q + 1);
-                }
-            }
+            _classToDumpName = item.ClassName;
+            _methodToDump = item.MethodName ?? "";
+            _sigToDump = item.Signature ?? "";
+            _mode = item.MethodName is null ? DumpMode.Class : item.Signature is null ? DumpMode.ClassMethod : DumpMode.ClassMethodSig;
         }
 
         _signatureWriter = new SignatureWriter(this);
@@ -403,7 +356,7 @@ internal sealed partial class Dasm
 
             PrintLine($"// MetaData for object file {name}:");
             using PEReader pe = new(ImmutableCollectionsMarshal.AsImmutableArray(image));
-            metaInfo.DisplayMetadata(new Dasm(pe, _options, _out, _error, objectFile: true));
+            metaInfo.DisplayMetadata(new Dasm(pe, _options, _inputFileName, _out, _error, objectFile: true));
         }
 
         _out.Write(_formatter.Epilog(_newLine));

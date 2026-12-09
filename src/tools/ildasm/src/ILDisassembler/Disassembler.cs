@@ -79,9 +79,10 @@ public sealed class Disassembler : IDisposable
     /// <returns>true on success.</returns>
     public bool Disassemble(TextWriter output, TextWriter error)
     {
+        string inputFileName = _options.InputFileName ?? "<stream>";
         if (_archive is not null)
         {
-            return new Dasm(null, _options, output, error, objectFile: true).DumpArchive(_archive);
+            return new Dasm(null, _options, inputFileName, output, error, objectFile: true).DumpArchive(_archive);
         }
 
         bool headers = false;
@@ -94,11 +95,11 @@ public sealed class Disassembler : IDisposable
         if (!_peReader!.HasMetadata && !headers)
         {
             output.Write("\n" + "//  .NET IL Disassembler.  Version " + Dasm.ProductVersion + "\n\n");
-            error.WriteLine($"error : '{_options.InputFileName ?? "<stream>"}' has no valid CLR header and cannot be disassembled");
+            error.WriteLine($"error : '{inputFileName}' has no valid CLR header and cannot be disassembled");
             return false;
         }
 
-        return new Dasm(_peReader!, _options, output, error, _objectFile).DumpFile();
+        return new Dasm(_peReader!, _options, inputFileName, output, error, _objectFile).DumpFile();
     }
 
     public void Dispose()
