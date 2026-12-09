@@ -9,37 +9,33 @@ namespace System.ComponentModel.EventBasedAsync.Tests
 {
     public class AsyncOperationTests
     {
-        private const int SpinTimeoutSeconds = 30;
+        private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(30);
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public static void Noop()
+        [Fact]
+        public static Task Noop()
         {
-            // Test that a simple AsyncOperation can be dispatched and completed via AsyncOperationManager
-            Task.Run(() =>
-                {
-                    var operation = new TestAsyncOperation(op => { });
-                    operation.Wait();
-
-                    Assert.True(operation.Completed);
-                    Assert.False(operation.Cancelled);
-                    Assert.Null(operation.Exception);
-
-                }).GetAwaiter().GetResult();
+            return Task.Run(async () =>
+            {
+                var operation = new TestAsyncOperation(_ => Task.CompletedTask);
+                AsyncCompletedEventArgs result = await operation.WaitAsync();
+                Assert.False(result.Cancelled);
+                Assert.Null(result.Error);
+            });
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public static void ThrowAfterAsyncComplete()
+        [Fact]
+        public static Task ThrowAfterAsyncComplete()
         {
-            Task.Run(() =>
-                {
-                    var operation = new TestAsyncOperation(op => { });
-                    operation.Wait();
+            return Task.Run(async () =>
+            {
+                var operation = new TestAsyncOperation(_ => Task.CompletedTask);
+                Assert.Null((await operation.WaitAsync()).Error);
 
-                    SendOrPostCallback noopCallback = state => { };
-                    Assert.Throws<InvalidOperationException>(() => operation.AsyncOperation.Post(noopCallback, null));
-                    Assert.Throws<InvalidOperationException>(() => operation.AsyncOperation.PostOperationCompleted(noopCallback, null));
-                    Assert.Throws<InvalidOperationException>(() => operation.AsyncOperation.OperationCompleted());
-                }).GetAwaiter().GetResult();
+                SendOrPostCallback noopCallback = state => { };
+                Assert.Throws<InvalidOperationException>(() => operation.AsyncOperation.Post(noopCallback, null));
+                Assert.Throws<InvalidOperationException>(() => operation.AsyncOperation.PostOperationCompleted(noopCallback, null));
+                Assert.Throws<InvalidOperationException>(() => operation.AsyncOperation.OperationCompleted());
+            });
         }
 
         [Fact]
@@ -57,39 +53,29 @@ namespace System.ComponentModel.EventBasedAsync.Tests
             });
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public static void Cancel()
+        [Fact]
+        public static Task Cancel()
         {
-            // Test that cancellation gets passed all the way through PostOperationCompleted(callback, AsyncCompletedEventArgs)
-            Task.Run(() =>
-             {
-                 var cancelEvent = new ManualResetEventSlim();
-                 var operation = new TestAsyncOperation(op =>
-                 {
-                     Assert.True(cancelEvent.Wait(TimeSpan.FromSeconds(SpinTimeoutSeconds)));
-                 }, cancelEvent: cancelEvent);
-
-                 operation.Cancel();
-                 operation.Wait();
-                 Assert.True(operation.Completed);
-                 Assert.True(operation.Cancelled);
-                 Assert.Null(operation.Exception);
-             }).GetAwaiter().GetResult();
+            return Task.Run(async () =>
+            {
+                var operation = new TestAsyncOperation(completion => completion);
+                operation.Cancel();
+                AsyncCompletedEventArgs result = await operation.WaitAsync();
+                Assert.True(result.Cancelled);
+                Assert.Null(result.Error);
+            });
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public static void Throw()
+        [Fact]
+        public static Task Throw()
         {
-            // Test that exceptions get passed all the way through PostOperationCompleted(callback, AsyncCompletedEventArgs)
-            Task.Run(() =>
+            return Task.Run(async () =>
             {
-                var operation = new TestAsyncOperation(op =>
-                {
-                    throw new TestException("Test throw");
-                });
-
-                Assert.Throws<TestException>(() => operation.Wait());
-            }).GetAwaiter().GetResult();
+                var error = new TestException("Test throw");
+                var operation = new TestAsyncOperation(_ => throw error);
+                AsyncCompletedEventArgs result = await operation.WaitAsync();
+                Assert.Same(error, result.Error);
+            });
         }
 
         [Fact]
@@ -116,54 +102,37 @@ namespace System.ComponentModel.EventBasedAsync.Tests
         }
 
         // A simple wrapper for AsyncOperation which executes the specified delegate and a completion handler asynchronously.
-        public class TestAsyncOperation
+        private sealed class TestAsyncOperation
         {
-            private readonly object _operationId;
-            private readonly Action<TestAsyncOperation> _executeDelegate;
-            private readonly ManualResetEventSlim _cancelEvent;
-            private readonly ManualResetEventSlim _completeEvent;
+            private readonly object _operationId = new object();
+            private readonly TaskCompletionSource<object> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly Task _worker;
+            private int _completionPosted;
 
-            public AsyncOperation AsyncOperation { get; private set; }
+            public AsyncOperation AsyncOperation { get; }
 
-            public bool Completed { get { return _completeEvent.IsSet; } }
-
-            public bool Cancelled { get { return _cancelEvent.IsSet; } }
-
-            public Exception Exception { get; private set; }
-
-            public TestAsyncOperation(Action<TestAsyncOperation> executeDelegate, ManualResetEventSlim cancelEvent = null)
+            public TestAsyncOperation(Func<Task, Task> executeAsync)
             {
-                // Create an async operation passing an object as the state so we can
-                // verify that state is passed properly.
-                _operationId = new object();
                 AsyncOperation = AsyncOperationManager.CreateOperation(_operationId);
                 Assert.Same(_operationId, AsyncOperation.UserSuppliedState);
                 Assert.Same(AsyncOperationManager.SynchronizationContext, AsyncOperation.SynchronizationContext);
 
-                _completeEvent = new ManualResetEventSlim(false);
-                _cancelEvent = cancelEvent ?? new ManualResetEventSlim(false);
-
-                // Post work to the wrapped synchronization context
-                _executeDelegate = executeDelegate;
-                AsyncOperation.Post((SendOrPostCallback)ExecuteWorker, _operationId);
+                var worker = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+                AsyncOperation.Post(state => worker.SetResult(ExecuteWorkerAsync(state, executeAsync)), _operationId);
+                _worker = worker.Task.Unwrap();
             }
 
-            public void Wait()
+            public async Task<AsyncCompletedEventArgs> WaitAsync()
             {
-                Assert.True(_completeEvent.Wait(TimeSpan.FromSeconds(SpinTimeoutSeconds)));
-
-                if (Exception != null)
-                {
-                    throw Exception;
-                }
+                await _worker.WaitAsync(s_timeout);
+                var result = Assert.IsType<AsyncCompletedEventArgs>(await _completion.Task.WaitAsync(s_timeout));
+                Assert.Same(_operationId, result.UserState);
+                return result;
             }
 
-            public void Cancel()
-            {
-                CompleteOperationAsync(cancelled: true);
-            }
+            public void Cancel() => PostCompletion(cancelled: true);
 
-            private void ExecuteWorker(object operationId)
+            private async Task ExecuteWorkerAsync(object operationId, Func<Task, Task> executeAsync)
             {
                 Assert.Same(_operationId, operationId);
 
@@ -171,44 +140,24 @@ namespace System.ComponentModel.EventBasedAsync.Tests
 
                 try
                 {
-                    _executeDelegate(this);
+                    await executeAsync(_completion.Task);
                 }
                 catch (Exception e)
                 {
                     exception = e;
                 }
-                finally
-                {
-                    CompleteOperationAsync(exception: exception);
-                }
+
+                PostCompletion(exception: exception);
             }
 
-            private void CompleteOperationAsync(Exception exception = null, bool cancelled = false)
+            private void PostCompletion(Exception exception = null, bool cancelled = false)
             {
-                if (!(Completed || Cancelled))
+                if (Interlocked.Exchange(ref _completionPosted, 1) == 0)
                 {
                     AsyncOperation.PostOperationCompleted(
-                        (SendOrPostCallback)OnOperationCompleted,
-                        new AsyncCompletedEventArgs(
-                            exception,
-                            cancelled,
-                            _operationId));
+                        _completion.SetResult,
+                        new AsyncCompletedEventArgs(exception, cancelled, _operationId));
                 }
-            }
-
-            private void OnOperationCompleted(object state)
-            {
-                AsyncCompletedEventArgs e = Assert.IsType<AsyncCompletedEventArgs>(state);
-                Assert.Equal(_operationId, e.UserState);
-
-                Exception = e.Error;
-
-                // Make sure to set _cancelEvent before _completeEvent so that anyone waiting on
-                // _completeEvent will not be at risk of reading Cancelled before it is set.
-                if (e.Cancelled)
-                    _cancelEvent.Set();
-
-                _completeEvent.Set();
             }
         }
     }
