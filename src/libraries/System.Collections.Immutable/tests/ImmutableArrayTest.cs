@@ -1219,7 +1219,7 @@ namespace System.Collections.Immutable.Tests
 public void AddRange_OnEmpty_CopiesSourceArray()
 {
     int[] source = new[] { 1, 2, 3 };
-        ImmutableArray<int> result = ImmutableArray<int>.Empty.AddRange(source);
+    ImmutableArray<int> result = ImmutableArray<int>.Empty.AddRange(source);
     source[0] = 42;
     Assert.Equal(new[] { 1, 2, 3 }, result.ToArray());
 }
