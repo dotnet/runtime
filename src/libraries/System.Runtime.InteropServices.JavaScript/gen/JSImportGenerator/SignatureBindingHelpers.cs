@@ -31,7 +31,7 @@ namespace Microsoft.Interop.JavaScript
         // A leaf is written as the JSMarshalerType property, and a type with children as the call of the JSMarshalerType factory, e.g. Task(Array(Int32)).
         private static void WriteBindingType(IndentedTextWriter writer, JSBindingType bindingType)
         {
-            writer.Write(MarshalerTypeName(bindingType.Type));
+            writer.Write(MarshalerKindName(bindingType.Kind));
             if (bindingType.Arguments is not null)
             {
                 writer.Write('(');
@@ -47,12 +47,12 @@ namespace Microsoft.Interop.JavaScript
             }
         }
 
-        private static string MarshalerTypeName(MarshalerType marshalerType)
+        private static string MarshalerKindName(MarshalerKind marshalerKind)
         {
-            return Constants.JSMarshalerTypeGlobalDot + marshalerType;
+            return Constants.JSMarshalerTypeGlobalDot + marshalerKind;
         }
     }
 
     // A marshaler type with the marshaler types of its children, in the order the JSMarshalerType factory takes them; Arguments is null for a leaf.
-    internal sealed record JSBindingType(MarshalerType Type, JSBindingType[]? Arguments = null);
+    internal sealed record JSBindingType(MarshalerKind Kind, JSBindingType[]? Arguments = null);
 }

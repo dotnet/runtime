@@ -16,7 +16,7 @@
     <!-- Use following lines to write the generated files to disk. -->
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <WasmXHarnessMaxParallelThreads>1</WasmXHarnessMaxParallelThreads>
-    <XunitShowProgress Condition="'$(RuntimeFlavor)' == 'CoreCLR' or '$(WasmEnableThreads)' == 'true'">true</XunitShowProgress>
+    <XunitShowProgress>true</XunitShowProgress>
     <NoWarn>$(NoWarn);IL2103;IL2025;IL2111;IL2122</NoWarn>
     <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
     <!-- This test library intentionally references inbox P2Ps as it needs the implementation, instead of the contract.

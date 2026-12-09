@@ -177,8 +177,8 @@ namespace System.Runtime.InteropServices.JavaScript
 #if DEBUG
             signature.FunctionName = functionName;
 #endif
-            signature.IsAsync = types[0]._type == MarshalerType.Task;
-            signature.IsDiscardNoWait = types[0]._type == MarshalerType.DiscardNoWait;
+            signature.IsAsync = types[0]._kind == MarshalerKind.Task;
+            signature.IsDiscardNoWait = types[0]._kind == MarshalerKind.DiscardNoWait;
 
             signature.Header[0].ImportHandle = signature.ImportHandle;
             signature.Header[0].FunctionNameLength = functionNameBytes;
@@ -211,7 +211,7 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             var entry = new JSFunctionBinding.JSTypeEntry
             {
-                Type = type._type,
+                Kind = type._kind,
                 Result = type._result is null ? (ushort)0 : InternType(type._result, typeTable),
                 Arg1 = type._arg1 is null ? (ushort)0 : InternType(type._arg1, typeTable),
                 Arg2 = type._arg2 is null ? (ushort)0 : InternType(type._arg2, typeTable),

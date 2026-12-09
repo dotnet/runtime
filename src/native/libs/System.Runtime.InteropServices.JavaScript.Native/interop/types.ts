@@ -44,12 +44,12 @@ export const JSHandleNull: JSHandle = <JSHandle><any>0;
 export const GCHandleNull: GCHandle = <GCHandle><any>0;
 export const GCHandleInvalid: GCHandle = <GCHandle><any>-1;
 
-export type MarshalerToJs = (arg: JSMarshalerArgument, elementType?: MarshalerType, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs) => any;
-export type MarshalerToCs = (arg: JSMarshalerArgument, value: any, elementType?: MarshalerType, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs) => void;
+export type MarshalerToJs = (arg: JSMarshalerArgument, elementKind?: MarshalerKind, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs) => any;
+export type MarshalerToCs = (arg: JSMarshalerArgument, value: any, elementKind?: MarshalerKind, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs) => void;
 export type BoundMarshalerToJs = (args: JSMarshalerArguments) => any;
 export type BoundMarshalerToCs = (args: JSMarshalerArguments, value: any) => void;
-// please keep in sync with src\libraries\System.Runtime.InteropServices.JavaScript\src\System\Runtime\InteropServices\JavaScript\MarshalerType.cs
-export const enum MarshalerType {
+// please keep in sync with src\libraries\System.Runtime.InteropServices.JavaScript\src\System\Runtime\InteropServices\JavaScript\MarshalerKind.cs
+export const enum MarshalerKind {
     None = 0,
     Void = 1,
     Discard,
@@ -135,8 +135,8 @@ export const enum JSMarshalerArgumentOffsets {
     JSHandle = 4,
     GCHandle = 4,
     Length = 8,
-    Type = 12,
-    ElementType = 13,
+    Kind = 12,
+    ElementKind = 13,
     ContextHandle = 16,
     ReceiverShouldFree = 20,
     CallerNativeTID = 24,
@@ -162,7 +162,7 @@ export const enum JSBindingHeaderOffsets {
 export const JSTypeEntrySize = 12;
 // keep in sync with JSFunctionBinding.JSTypeEntry
 export const enum JSTypeEntryOffsets {
-    Type = 0,
+    Kind = 0,
     Result = 2,
     Arg1 = 4,
     Arg2 = 6,

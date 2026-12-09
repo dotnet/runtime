@@ -40,14 +40,14 @@ namespace Microsoft.Interop.JavaScript
             }
         }
 
-        protected static string GetToManagedMethod(MarshalerType marshalerType)
+        protected static string GetToManagedMethod(MarshalerKind marshalerKind)
         {
-            return marshalerType == MarshalerType.BigInt64 ? Constants.ToManagedBigMethod : Constants.ToManagedMethod;
+            return marshalerKind == MarshalerKind.BigInt64 ? Constants.ToManagedBigMethod : Constants.ToManagedMethod;
         }
 
-        protected static string GetToJSMethod(MarshalerType marshalerType)
+        protected static string GetToJSMethod(MarshalerKind marshalerKind)
         {
-            return marshalerType == MarshalerType.BigInt64 ? Constants.ToJSBigMethod : Constants.ToJSMethod;
+            return marshalerKind == MarshalerKind.BigInt64 ? Constants.ToJSBigMethod : Constants.ToJSMethod;
         }
 
         // Writes the marshalling lambdas that the ToJS or ToManaged call of a Task or a delegate takes after the value:
@@ -90,7 +90,7 @@ namespace Microsoft.Interop.JavaScript
                 managedIdentifier += suffix;
             }
             string modifier = toManaged ? "out " : "";
-            string method = toManaged ? GetToManagedMethod(bindingType.Type) : GetToJSMethod(bindingType.Type);
+            string method = toManaged ? GetToManagedMethod(bindingType.Kind) : GetToJSMethod(bindingType.Kind);
             writer.WriteLine($"static (ref {Constants.JSMarshalerArgumentGlobal} {argumentIdentifier}, {modifier}{sourceType.FullTypeName} {managedIdentifier}) =>");
             writer.WriteLine('{');
             writer.Indent++;

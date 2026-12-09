@@ -6,7 +6,7 @@ using System.Runtime.InteropServices.JavaScript;
 namespace Microsoft.Interop.JavaScript
 {
     // resultBindingType is set when the result is an array or a delegate
-    internal sealed class TaskJSGenerator(TypePositionInfo info, StubCodeContext context, MarshalerType resultMarshalerType, JSBindingType? resultBindingType = null) : BaseJSGenerator(info, context)
+    internal sealed class TaskJSGenerator(TypePositionInfo info, StubCodeContext context, MarshalerKind resultMarshalerKind, JSBindingType? resultBindingType = null) : BaseJSGenerator(info, context)
     {
         public override void Generate(IndentedTextWriter writer, StubIdentifierContext context)
         {
@@ -33,10 +33,10 @@ namespace Microsoft.Interop.JavaScript
         {
             var taskType = (JSTaskTypeInfo)((JSMarshallingInfo)TypeInfo.MarshallingAttributeInfo).TypeInfo;
             var (managed, js) = context.GetIdentifiers(TypeInfo);
-            string method = toManaged ? GetToManagedMethod(MarshalerType.Task) : GetToJSMethod(MarshalerType.Task);
+            string method = toManaged ? GetToManagedMethod(MarshalerKind.Task) : GetToJSMethod(MarshalerKind.Task);
             writer.Write($"{js}.{method}({(toManaged ? "out " : "")}{managed}");
-            JSBindingType resultBinding = resultBindingType ?? new JSBindingType(resultMarshalerType);
-            WriteMarshallingLambdas(writer, taskType, new JSBindingType(MarshalerType.Task, [resultBinding]), toManaged, depth: 0);
+            JSBindingType resultBinding = resultBindingType ?? new JSBindingType(resultMarshalerKind);
+            WriteMarshallingLambdas(writer, taskType, new JSBindingType(MarshalerKind.Task, [resultBinding]), toManaged, depth: 0);
             writer.WriteLine(");");
         }
     }

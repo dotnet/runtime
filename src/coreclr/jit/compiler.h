@@ -7264,6 +7264,10 @@ protected:
     bool        fgIncorporateEdgeCounts();
 
 public:
+#ifdef DEBUG
+    bool fgShouldWriteSynthesizedCounts() const;
+#endif
+
     const char*                            fgPgoFailReason;
     bool                                   fgPgoDisabled = false;
     ICorJitInfo::PgoSource                 fgPgoSource;
@@ -11781,6 +11785,11 @@ public:
 
         // Collect 64 bit counts for PGO data.
         bool compCollect64BitCounts;
+
+        bool     compPgoInterlocked;
+        bool     compPgoScalable;
+        bool     compPgoMinimal;
+        unsigned compPgoCounterSlots;
 
         // Allow inlining of methods with EH.
         bool compInlineMethodsWithEH;
