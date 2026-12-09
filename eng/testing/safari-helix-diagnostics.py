@@ -1,15 +1,23 @@
 # Licensed to the .NET Foundation under one or more agreements.
 # The .NET Foundation licenses this file to you under the MIT license.
 
+from contextlib import closing
+from http.client import HTTPConnection, HTTPException
+import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
+import tempfile
+import time
+from urllib.parse import quote
 
 
 CERT_SAVE_ERROR = "There was an error saving the HTTPS developer certificate to the current user personal certificate store."
 LOG_SIGNALS = {
+    "SafariDriver reported a launch refusal": r"safaridriver could not launch",
     "Safari remote automation": r"remote automation",
     "Configuration": r"not configured|not enabled|not allowed",
     "Authorization": r"authoriz|authenticat|not permitted|permission denied",
@@ -39,7 +47,7 @@ def write_report(report, lines):
     try:
         report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     except OSError:
-        print("warning: could not write safari-diagnostics.txt", file=sys.stderr)
+        print(f"warning: could not write {report.name}", file=sys.stderr)
 
 
 def dev_certs(report):
@@ -87,8 +95,106 @@ def safari_driver(report):
     write_report(report, [f"SafariDriver unified log query exited with {result.returncode}.", *summarize(result.stdout)])
 
 
+def webdriver_request(port, method, path, body=None, timeout=10):
+    with closing(HTTPConnection("127.0.0.1", port, timeout=timeout)) as connection:
+        headers = {"Content-Type": "application/json"} if body is not None else {}
+        connection.request(method, path, body, headers)
+        response = connection.getresponse()
+        return response.status, response.read(64 * 1024)
+
+
+def probe_session(driver, port, lines):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if driver.poll() is not None:
+            lines.append(f"SafariDriver exited before answering GET /status (process status {driver.returncode}).")
+            return 1
+        try:
+            status, _ = webdriver_request(port, "GET", "/status", timeout=1)
+            break
+        except (ConnectionRefusedError, TimeoutError):
+            time.sleep(0.25)
+    else:
+        lines.append("SafariDriver did not answer GET /status within the startup budget.")
+        return 1
+
+    lines.append(f"GET /status: HTTP {status}.")
+    if status != 200:
+        return 1
+
+    status, body = webdriver_request(port, "POST", "/session", '{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}')
+    lines.append(f"POST /session: HTTP {status}.")
+    if status != 200:
+        lines.extend(summarize(body.decode("utf-8", errors="replace")))
+        return 1
+
+    response = json.loads(body)
+    value = response.get("value") if isinstance(response, dict) else None
+    session = value.get("sessionId") if isinstance(value, dict) else None
+    if not isinstance(session, str) or not session:
+        lines.append("The session response did not contain a session ID.")
+        return 1
+
+    status, _ = webdriver_request(port, "DELETE", f"/session/{quote(session, safe='')}")
+    lines.append(f"DELETE /session: HTTP {status}.")
+    return 0 if status == 200 else 1
+
+
+def probe(report):
+    lock = Path("/tmp/wasmtestonsafari.lock")
+    lines = []
+    try:
+        try:
+            matches_console_user = Path("/dev/console").stat().st_uid == os.getuid()
+            lines.append(f"Worker owns the graphical console: {matches_console_user}.")
+        except OSError as error:
+            lines.append(f"Could not check graphical console ownership (errno {error.errno}).")
+
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                lock.mkdir()
+                break
+            except FileExistsError:
+                if time.monotonic() >= deadline:
+                    lines.append("Timed out waiting for the Safari test lock.")
+                    return 1
+                time.sleep(1)
+
+        try:
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                port = listener.getsockname()[1]
+
+            with tempfile.TemporaryFile() as output:
+                driver = subprocess.Popen(["/usr/bin/safaridriver", "-p", str(port)], stdout=output, stderr=subprocess.STDOUT)
+                try:
+                    return probe_session(driver, port, lines)
+                finally:
+                    if driver.poll() is None:
+                        driver.terminate()
+                        try:
+                            driver.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            driver.kill()
+                            driver.wait(timeout=5)
+                    output.seek(0)
+                    lines.extend(summarize(output.read(64 * 1024).decode("utf-8", errors="replace")))
+        finally:
+            lock.rmdir()
+    except (OSError, HTTPException, ValueError, subprocess.TimeoutExpired) as error:
+        lines.append(f"SafariDriver probe failed: {type(error).__name__}.")
+        return 1
+    finally:
+        write_report(report, lines)
+        print("\n".join(lines))
+
+
 if __name__ == "__main__":
-    report_path = Path(os.environ["HELIX_WORKITEM_UPLOAD_ROOT"]) / "safari-diagnostics.txt"
+    upload_root = Path(os.environ["HELIX_WORKITEM_UPLOAD_ROOT"])
+    report_path = upload_root / "safari-diagnostics.txt"
+    if sys.argv[1] == "probe":
+        sys.exit(probe(upload_root / "safari-probe.txt"))
     if sys.argv[1] == "dev-certs":
         sys.exit(dev_certs(report_path))
     if sys.argv[1] == "safari-driver":

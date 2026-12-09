@@ -65,7 +65,8 @@
         PrepareHelixCorrelationPayload_Wasm;
         _AddWorkItemsForLibraryTests;
         _AddBatchedWorkItemsForLibraryTests;
-        _AddWorkItemsForBuildWasmApps
+        _AddWorkItemsForBuildWasmApps;
+        _AddSafariDriverProbe
     </PrepareForBuildHelixWorkItems_WasmDependsOn>
 
     <BuildHelixWorkItemsDependsOn>$(BuildHelixWorkItemsDependsOn);PrepareForBuildHelixWorkItems_Wasm</BuildHelixWorkItemsDependsOn>
@@ -334,6 +335,21 @@
 
   <Target Name="PrepareForBuildHelixWorkItems_Wasm"
           DependsOnTargets="$(PrepareForBuildHelixWorkItems_WasmDependsOn);$(HelixExtensionTargets)" />
+
+  <Target Name="_AddSafariDriverProbe" Condition="'$(_SafariHelixDiagnosticsCommand)' != '' and '@(HelixWorkItem)' != ''">
+    <PropertyGroup>
+      <_SafariProbeDir>$(IntermediateOutputPath)safari-driver-probe/</_SafariProbeDir>
+    </PropertyGroup>
+    <Copy SourceFiles="$(RepositoryEngineeringDir)testing/safari-helix-diagnostics.py" DestinationFolder="$(_SafariProbeDir)" />
+    <ZipDirectory SourceDirectory="$(_SafariProbeDir)" DestinationFile="$(IntermediateOutputPath)safari-driver-probe.zip" Overwrite="true" />
+    <ItemGroup>
+      <HelixWorkItem Include="$(WorkItemPrefix)WebDriverProbe">
+        <PayloadArchive>$(IntermediateOutputPath)safari-driver-probe.zip</PayloadArchive>
+        <Command>&quot;$HELIX_PYTHONPATH&quot; -u ./safari-helix-diagnostics.py probe</Command>
+        <Timeout>00:03:00</Timeout>
+      </HelixWorkItem>
+    </ItemGroup>
+  </Target>
 
   <Target Name="_AddWorkItemsForLibraryTests" Condition="'$(IsRunningLibraryTests)' == 'true' and '$(WasmBatchLibraryTests)' != 'true'">
     <ItemGroup Label="Add samples">

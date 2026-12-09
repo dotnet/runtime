@@ -178,6 +178,8 @@ The worker user must have a graphical login session. Each work item checks for t
 
 The Safari ReadyToRun smoke lane passes `/p:CollectSafariHelixDiagnostics=true` when submitting to Helix. Failed work items can upload `safari-diagnostics.txt` under **Files**. The report contains recognized error categories and status codes from certificate setup or recent SafariDriver entries in the macOS unified log, not raw system logs or keychain contents. SafariDriver's startup output remains in the work-item console. The report can be empty of useful signals if macOS doesn't expose the relevant log entries to the worker user.
 
+The same lane submits one `WebDriverProbe` work item. It bypasses certificate setup and XHarness, uses the shared Safari test lock, and attempts to open and close a WebDriver session without navigating. Its `safari-probe.txt` report shows whether the worker owns the graphical console and how far the driver and session got. It does not upload raw driver output or change remote automation settings.
+
 ## CoreCLR ReadyToRun library tests
 
 Build the browser CoreCLR runtime, libraries, packs, and host crossgen2 first:
