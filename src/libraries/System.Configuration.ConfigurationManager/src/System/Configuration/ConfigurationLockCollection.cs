@@ -224,8 +224,14 @@ namespace System.Configuration
 
         internal void Add(string name, ConfigurationValueFlags flags)
         {
-            if ((flags != ConfigurationValueFlags.Inherited) && _internalDictionary.Contains(name))
+            if (_internalDictionary.Contains(name))
             {
+                if (flags == ConfigurationValueFlags.Inherited)
+                {
+                    _internalDictionary[name] = (ConfigurationValueFlags)_internalDictionary[name] | flags;
+                    return;
+                }
+
                 // the user has an item declared as locked below a level where it is already locked
                 // keep enough info so we can write out the lock if they save in modified mode
                 flags = ConfigurationValueFlags.Modified | (ConfigurationValueFlags)_internalDictionary[name];

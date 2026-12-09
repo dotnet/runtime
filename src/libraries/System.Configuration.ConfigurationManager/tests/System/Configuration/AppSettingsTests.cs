@@ -181,8 +181,10 @@ namespace System.ConfigurationTests
             }
         }
 
-        [Fact]
-        public void InheritedAppSettings_OmittedLockedValueIsPreserved()
+        [Theory]
+        [InlineData("")]
+        [InlineData("lockAttributes='value'")]
+        public void InheritedAppSettings_OmittedLockedValueIsPreserved(string locks)
         {
             using (var machine = new TempConfig($"""
                 <configuration>
@@ -194,10 +196,10 @@ namespace System.ConfigurationTests
                   </appSettings>
                 </configuration>
                 """))
-            using (var exe = new TempConfig("""
+            using (var exe = new TempConfig($"""
                 <configuration>
                   <appSettings>
-                    <add key="Mode" />
+                    <add key="Mode" {locks} />
                   </appSettings>
                 </configuration>
                 """))
@@ -212,6 +214,18 @@ namespace System.ConfigurationTests
 
                 Assert.Equal("Locked", setting.Value);
                 Assert.True(setting.LockAttributes.Contains("value"));
+                Assert.True(setting.LockAttributes.IsReadOnly("value"));
+                Assert.Equal(PropertyValueOrigin.Inherited, setting.ElementInformation.Properties["value"].ValueOrigin);
+                Assert.Equal(machine.ConfigPath, setting.ElementInformation.Properties["value"].Source);
+
+                config.Save();
+                config = ConfigurationManager.OpenMappedExeConfiguration(map, ConfigurationUserLevel.None);
+                setting = config.AppSettings.Settings["Mode"];
+
+                Assert.Equal("Locked", setting.Value);
+                Assert.True(setting.LockAttributes.IsReadOnly("value"));
+                Assert.Equal(PropertyValueOrigin.Inherited, setting.ElementInformation.Properties["value"].ValueOrigin);
+                Assert.Throws<ConfigurationErrorsException>(() => setting.Value = "Overridden");
             }
         }
 
@@ -321,6 +335,7 @@ namespace System.ConfigurationTests
 
             Assert.Equal("Locked", child["Mode"].Value);
             Assert.Equal(localException is null or "name", child["Mode"].LockAllAttributesExcept.Contains("name"));
+            Assert.Throws<ConfigurationErrorsException>(() => child["Mode"].Value = "DirectOverride");
             ConfigurationErrorsException exception = Assert.Throws<ConfigurationErrorsException>(
                 () => child.Replace(new AlternateElement { Name = "Mode", Value = "Overridden" }));
             Assert.Contains("'value'", exception.BareMessage);
@@ -328,6 +343,7 @@ namespace System.ConfigurationTests
 
             var grandchild = new AlternateCollection();
             grandchild.Inherit(child);
+            Assert.Throws<ConfigurationErrorsException>(() => grandchild["Mode"].Value = "DirectOverride");
             Assert.Throws<ConfigurationErrorsException>(
                 () => grandchild.Replace(new AlternateElement { Name = "Mode", Value = "Overridden" }));
         }
@@ -339,7 +355,7 @@ namespace System.ConfigurationTests
 
             protected override bool ThrowOnDuplicate => false;
 
-            public AlternateElement this[string name] => (AlternateElement)BaseGet(name);
+            public new AlternateElement this[string name] => (AlternateElement)BaseGet(name);
 
             protected override ConfigurationElement CreateNewElement() => new AlternateElement();
 

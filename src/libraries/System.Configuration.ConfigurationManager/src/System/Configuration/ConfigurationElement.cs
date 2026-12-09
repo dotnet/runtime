@@ -402,12 +402,6 @@ namespace System.Configuration
                         props.Add(prop); // Add the property information to the property bag
                         _evaluationElement = null; // flush the cached element data
 
-                        // Add the data from the source element but mark it as in herited
-                        // This must use setvalue in order to set the lock and inherited flags
-                        ConfigurationValueFlags flags = ConfigurationValueFlags.Inherited |
-                            ConfigurationValueFlags.Locked;
-                        Values.SetValue(propInfo.Name, propInfo.Value, flags,
-                            source.PropertyInfoInternal(propInfo.Name));
                     }
                     else
                     {
@@ -420,9 +414,12 @@ namespace System.Configuration
                                 SR.Format(SR.Config_base_attribute_locked, propInfo.Name));
                         }
 
-                        // They did not override so we need to make sure the value comes from the locked one
-                        ElementInformation.Properties[propInfo.Name].Value = propInfo.Value;
                     }
+
+                    ConfigurationValueFlags flags = ConfigurationValueFlags.Inherited |
+                        ConfigurationValueFlags.Locked;
+                    Values.SetValue(propInfo.Name, propInfo.Value, flags,
+                        source.PropertyInfoInternal(propInfo.Name));
                 }
         }
 
@@ -852,7 +849,7 @@ namespace System.Configuration
             if (IsReadOnly()) throw new ConfigurationErrorsException(SR.Config_base_read_only);
 
             if (!ignoreLocks &&
-                (((_lockedAllExceptAttributesList != null) && _lockedAllExceptAttributesList.HasParentElements &&
+                (((_lockedAllExceptAttributesList != null) && _lockedAllExceptAttributesList.HasInheritedLocks &&
                 !_lockedAllExceptAttributesList.DefinedInParent(prop.Name)) ||
                 ((_lockedAttributesList != null) &&
                 (_lockedAttributesList.DefinedInParent(prop.Name) || _lockedAttributesList.DefinedInParent(LockAll))) ||
@@ -1095,7 +1092,7 @@ namespace System.Configuration
                 }
                 else
                 {
-                    if (((_lockedAllExceptAttributesList != null) && _lockedAllExceptAttributesList.HasParentElements &&
+                    if (((_lockedAllExceptAttributesList != null) && _lockedAllExceptAttributesList.HasInheritedLocks &&
                         !_lockedAllExceptAttributesList.DefinedInParent(prop.Name)) ||
                         ((_lockedAttributesList != null) && _lockedAttributesList.DefinedInParent(prop.Name)))
                     {
