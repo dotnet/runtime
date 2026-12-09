@@ -5979,7 +5979,8 @@ TADDR ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(DWORD functionInd
     ReadyToRunInfo* pR2RInfo = pModule->GetReadyToRunInfo();
 
     DWORD localIndex = functionIndex - pSection->minFunctionTableIndex;
-    if (RUNTIME_FUNCTION__Skip(pR2RInfo->GetRuntimeFunctions() + localIndex))
+    if (!pR2RInfo->IsRuntimeFunctionIndexActive(localIndex) ||
+        RUNTIME_FUNCTION__Skip(pR2RInfo->GetRuntimeFunctions() + localIndex))
     {
         return 0;
     }
@@ -6014,6 +6015,13 @@ TADDR ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(DWORD fu
     ReadyToRunInfo* pR2RInfo = pSection->rangeSection._pR2RModule->GetReadyToRunInfo();
     _ASSERTE(pR2RInfo->GetMinVirtualIP() == WasmInitialVirtualIP);
     _ASSERTE(functionIndex < pR2RInfo->GetRuntimeFunctionCount());
+    if (!pR2RInfo->IsRuntimeFunctionIndexActive(functionIndex))
+    {
+        if (pHasSingleVirtualIP != nullptr)
+            *pHasSingleVirtualIP = false;
+        return 0;
+    }
+
     PTR_RUNTIME_FUNCTION pRuntimeFunction = pR2RInfo->GetRuntimeFunctions() + functionIndex;
     _ASSERTE(!RUNTIME_FUNCTION__Skip(pRuntimeFunction));
     _ASSERTE(!RUNTIME_FUNCTION__IsFunclet(pRuntimeFunction));
@@ -6037,12 +6045,6 @@ TADDR ExecutionManager::GetWasmFunctionTableIndexFromVirtualIP(TADDR virtualIP)
 
     Module* pModule = pSection->rangeSection._pR2RModule;
     ReadyToRunInfo* pR2RInfo = pModule->GetReadyToRunInfo();
-    DWORD runtimeFunctionCount = pR2RInfo->GetRuntimeFunctionCount();
-    if (runtimeFunctionCount == 0)
-    {
-        return 0;
-    }
-
     TADDR minVirtualIP = pR2RInfo->GetMinVirtualIP();
     if (virtualIP < minVirtualIP)
     {
@@ -6055,17 +6057,9 @@ TADDR ExecutionManager::GetWasmFunctionTableIndexFromVirtualIP(TADDR virtualIP)
         return 0;
     }
 
-    DWORD localVirtualIP32 = (DWORD)localVirtualIP;
-    PTR_RUNTIME_FUNCTION pRuntimeFunctions = pR2RInfo->GetRuntimeFunctions();
-
-    int index = NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(
-        localVirtualIP32, pRuntimeFunctions, 0, runtimeFunctionCount - 1);
-    if (index < 0)
-    {
-        return 0;
-    }
-
-    return pR2RInfo->GetMinFunctionTableIndex() + index;
+    int functionIndex = NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(
+        static_cast<DWORD>(localVirtualIP), pR2RInfo);
+    return functionIndex < 0 ? 0 : pR2RInfo->GetMinFunctionTableIndex() + functionIndex;
 }
 #endif // TARGET_WASMARCH
 
@@ -6651,6 +6645,33 @@ DWORD NativeExceptionInfoLookupTable::LookupExceptionInfoRVAForMethod(PTR_CORCOM
     // Not found
     return 0;
 }
+
+#ifdef TARGET_WASMARCH
+int NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(DWORD relativeVirtualIP,
+                                                        ReadyToRunInfo* readyToRunInfo,
+                                                        DWORD* firstFunctionIndex)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        SUPPORTS_DAC;
+    }
+    CONTRACTL_END;
+
+    ReadyToRunRuntimeFunctionRange range;
+    if (!readyToRunInfo->FindRuntimeFunctionRange(relativeVirtualIP, &range) || !range.IsActive())
+        return -1;
+
+    if (firstFunctionIndex != nullptr)
+        *firstFunctionIndex = range.FirstFunctionIndex;
+
+    return LookupUnwindInfoForMethod(relativeVirtualIP,
+                                     readyToRunInfo->GetRuntimeFunctions(),
+                                     static_cast<int>(range.FirstFunctionIndex),
+                                     static_cast<int>(range.FirstFunctionIndex + range.FunctionCount) - 1);
+}
+#endif // TARGET_WASMARCH
 
 int NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(DWORD RelativePc,
                                                            PTR_RUNTIME_FUNCTION pRuntimeFunctionTable,
@@ -7250,13 +7271,18 @@ BOOL ReadyToRunJitManager::JitCodeToMethodInfo(RangeSection * pRangeSection,
     Module * pModule = pRangeSection->_pR2RModule;
     ReadyToRunInfo * pInfo = pModule->GetReadyToRunInfo();
 
-    COUNT_T nRuntimeFunctions = pInfo->m_nRuntimeFunctions;
     PTR_RUNTIME_FUNCTION pRuntimeFunctions = pInfo->m_pRuntimeFunctions;
 
+#ifdef TARGET_WASMARCH
+    DWORD firstFunctionIndex;
+    int MethodIndex = NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(RelativePc, pInfo, &firstFunctionIndex);
+#else // TARGET_WASMARCH
+    COUNT_T nRuntimeFunctions = pInfo->m_nRuntimeFunctions;
     int MethodIndex = NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod(RelativePc,
                                                                              pRuntimeFunctions,
                                                                              0,
                                                                              nRuntimeFunctions - 1);
+#endif // TARGET_WASMARCH
 
     if (MethodIndex < 0)
         return FALSE;
@@ -7291,6 +7317,10 @@ BOOL ReadyToRunJitManager::JitCodeToMethodInfo(RangeSection * pRangeSection,
     {
         // No preceding entry has been registered yet (for example, GC stress is inspecting
         // a call to a method whose entry point has not been published).
+#ifdef TARGET_WASMARCH
+        if (MethodIndex == static_cast<int>(firstFunctionIndex))
+            return FALSE;
+#endif // TARGET_WASMARCH
         if (--MethodIndex < 0)
             return FALSE;
     }

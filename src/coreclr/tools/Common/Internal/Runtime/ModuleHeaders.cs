@@ -91,6 +91,8 @@ namespace Internal.Runtime
         AuxiliaryModuleMetadata     = 128, // Added in V34.1
         WasmGCInfo                  = 129,
         PgoInstrumentationSchemas   = 130, // Added in V34.2
+        AuxiliaryInstanceMethodEntryPoints = 131, // Added in V35
+        AuxiliaryMethodDefEntryPoints = 132, // Added in V35
 
         //
         // NativeAOT ReadyToRun sections
