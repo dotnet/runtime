@@ -179,12 +179,35 @@ bool Compiler::optCopyProp(
             continue;
         }
 
+        // After CSE, only coalesce copies of CSE temps: replacing a copy's uses with the temp
+        // ends the copy's live range instead of extending the temp's across other code.
+        //
+        // If the copy reads the same SSA def of the temp that is live here, the two are equal
+        // by construction. Their conservative VNs may still differ, since CSE matches on
+        // liberal VNs and does not renumber the copy's def.
+        bool isExactCopy = false;
+        if (optCopyPropOnlyCSECopies)
+        {
+            GenTreeLclVarCommon* const copyDef = varSsaDsc->GetDefNode();
+            GenTree* const             copySrc =
+                (copyDef != nullptr) && copyDef->OperIs(GT_STORE_LCL_VAR) ? copyDef->Data()->gtEffectiveVal() : nullptr;
+            if (!lvaGetDesc(newLclNum)->lvIsCSE || (copySrc == nullptr) || !copySrc->OperIs(GT_LCL_VAR) ||
+                (copySrc->AsLclVar()->GetLclNum() != newLclNum))
+            {
+                continue;
+            }
+
+            unsigned const copySrcSsaNum = copySrc->AsLclVar()->GetSsaNum();
+            isExactCopy                  = (copySrcSsaNum != SsaConfig::RESERVED_SSA_NUM) &&
+                          (lvaGetDesc(newLclNum)->GetPerSsaData(copySrcSsaNum) == newLclSsaDef);
+        }
+
         ValueNum newLclDefVN = newLclSsaDef->m_vnPair.GetConservative();
         assert(newLclDefVN != ValueNumStore::NoVN);
 
         // If VNs don't match, they still can be the same entity, but we currently
         // don't have tools to prove it. So we skip this case.
-        if (newLclDefVN != lclDefVN)
+        if ((newLclDefVN != lclDefVN) && !isExactCopy)
         {
             JITDUMP("orig [%06u] copy [%06u] VNs proved equivalent\n", dspTreeID(tree),
                     dspTreeID(newLclDef.GetDefNode()));
@@ -192,10 +215,22 @@ bool Compiler::optCopyProp(
         }
 
         // It may not be profitable to propagate a local if that changes its expected enregister status.
+        // Untracked locals (temps introduced after liveness, e.g. by CSE) have no handler liveness,
+        // so with EH only consider them as replacements within the EH region of their def.
         LclVarDsc* const newLclVarDsc = lvaGetDesc(newLclNum);
-        bool enregOld = !varDsc->lvDoNotEnregister && (!varDsc->IsLiveInOutOfHandler() || IsEHVarARegCandidate(varDsc));
+        if (!newLclVarDsc->lvTracked && (compHndBBtabCount > 0) &&
+            !BasicBlock::sameEHRegion(block, newLclSsaDef->GetBlock()))
+        {
+            continue;
+        }
+
+        auto isLiveInOutOfHandler = [](LclVarDsc* dsc) {
+            return dsc->lvTracked && dsc->IsLiveInOutOfHandler();
+        };
+
+        bool enregOld = !varDsc->lvDoNotEnregister && (!isLiveInOutOfHandler(varDsc) || IsEHVarARegCandidate(varDsc));
         bool enregNew = !newLclVarDsc->lvDoNotEnregister &&
-                        (!newLclVarDsc->IsLiveInOutOfHandler() || IsEHVarARegCandidate(newLclVarDsc));
+                        (!isLiveInOutOfHandler(newLclVarDsc) || IsEHVarARegCandidate(newLclVarDsc));
         if (enregOld != enregNew)
         {
             continue;
@@ -232,14 +267,27 @@ bool Compiler::optCopyProp(
         // there would be no such phi node. To solve this we'll check if 'x' is live, before replacing
         // 'c' with 'x.'
 
-        // We compute liveness only on tracked variables. And all SSA locals are tracked.
-        assert(newLclVarDsc->lvTracked);
-
-        // Because of this dependence on live variable analysis, CopyProp phase is immediately
-        // after Liveness, SSA and VN.
-        if ((newLclNum != info.compThisArg) && !VarSetOps::IsMember(this, compCurLife, newLclVarDsc->lvVarIndex))
+        // We compute liveness only on tracked variables. All SSA locals are tracked, except for
+        // temps introduced later (e.g. by CSE). A single-def untracked local cannot be affected by
+        // phi pruning, since its def dominates any use that can see it here.
+        if (newLclVarDsc->lvTracked)
         {
-            continue;
+            // Because of this dependence on live variable analysis, CopyProp phase is immediately
+            // after Liveness, SSA and VN.
+            if ((newLclNum != info.compThisArg) && !VarSetOps::IsMember(this, compCurLife, newLclVarDsc->lvVarIndex))
+            {
+                continue;
+            }
+        }
+        else
+        {
+            // Only CSE temps are untracked here, and only the post-CSE pass considers them.
+            assert(optCopyPropOnlyCSECopies && newLclVarDsc->lvIsCSE);
+
+            if (newLclVarDsc->lvPerSsaData.GetCount() != 1)
+            {
+                continue;
+            }
         }
 
         var_types newLclType = newLclVarDsc->TypeGet();
@@ -295,6 +343,15 @@ bool Compiler::optCopyProp(
         }
         gtUpdateSideEffects(stmt, tree);
         newLclSsaDef->AddUse(block);
+
+        if (!newLclVarDsc->lvTracked)
+        {
+            // This use may extend the temp's live range. Later phases (e.g. IV opts) query
+            // liveness of untracked SSA locals via the incrementally built live-in sets.
+            IncrementalLiveInBuilder liveInBuilder(this);
+            liveInBuilder.MarkLiveInBackwards(newLclNum, UseDefLocation(block, nullptr, nullptr),
+                                              UseDefLocation(newLclSsaDef->GetBlock(), nullptr, nullptr));
+        }
 
 #ifdef DEBUG
         if (verbose)
@@ -460,6 +517,17 @@ PhaseStatus Compiler::optVnCopyProp()
     if (fgSsaPassesCompleted == 0)
     {
         return PhaseStatus::MODIFIED_NOTHING;
+    }
+
+    // Redundant branch opts may have invalidated these if this is the run after CSE.
+    if (m_dfsTree == nullptr)
+    {
+        m_dfsTree = fgComputeDfs();
+    }
+
+    if (m_domTree == nullptr)
+    {
+        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
     }
 
     VarSetOps::AssignNoCopy(this, compCurLife, VarSetOps::MakeEmpty(this));
