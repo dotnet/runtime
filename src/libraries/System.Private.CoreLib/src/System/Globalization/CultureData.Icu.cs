@@ -344,7 +344,7 @@ namespace System.Globalization
 #endif
         }
 
-        private static string? IcuGetRegionDisplayName(string cultureName)
+        private string? IcuGetRegionDisplayName(string cultureName)
         {
 #if TARGET_BROWSER
             return JSGetNativeRegionDisplayName(cultureName, CultureInfo.CurrentUICulture.Name);
