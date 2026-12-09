@@ -13,10 +13,10 @@ public class Runtime_133588
         public int E0, E1, E2, E3, E4, E5, E6, E7;
     }
 
-    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsMultithreadingSupported))]
-    public static void TestEntryPoint()
+    [Fact]
+    public static async Task TestEntryPoint()
     {
-        Assert.Equal(2, Test(1).GetAwaiter().GetResult());
+        Assert.Equal(2, await Test(1));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
