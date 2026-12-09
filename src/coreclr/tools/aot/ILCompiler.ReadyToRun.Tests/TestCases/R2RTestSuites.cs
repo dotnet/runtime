@@ -4609,6 +4609,39 @@ public class R2RTestSuites
         }
     }
 
+    [Fact]
+    public void ForeignGenericCycle()
+    {
+        var dependency = new CompiledAssembly
+        {
+            AssemblyName = nameof(ForeignGenericCycle) + "Dependency",
+            SourceResourceNames = ["ForeignGenericCycle/Dependency.cs"],
+        };
+        var input = new CompiledAssembly
+        {
+            AssemblyName = nameof(ForeignGenericCycle),
+            SourceResourceNames = ["ForeignGenericCycle/Input.cs"],
+            References = [dependency],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(ForeignGenericCycle),
+            [
+                new(nameof(ForeignGenericCycle),
+                    [new CrossgenAssembly(input), new CrossgenAssembly(dependency) { Kind = Crossgen2InputKind.Reference }])
+                {
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "EntryPoints", "Run", out string diag), diag);
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "Inner", "Register", out diag, ["__Canon"]), diag);
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "Decorator", "Register", out diag, ["__Canon"]), diag);
+        }
+    }
+
     [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
     public void WebcilSegmentAlignment()
     {
