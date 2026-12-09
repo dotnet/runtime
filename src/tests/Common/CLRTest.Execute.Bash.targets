@@ -895,7 +895,8 @@ ReleaseLock()
     fi
 }
 cd "$%28dirname "${BASH_SOURCE[0]}")"
-LockFile="lock"
+# Absolute, because a ReadyToRun run changes to the directory of the compiled copy of the test.
+LockFile="$PWD/lock"
 _RunWithWatcher=0
 _WatcherTimeoutMins=10
 

@@ -43,8 +43,8 @@ namespace TestLibrary
 
         static OutOfProcessTest()
         {
-            reportBase = Directory.GetCurrentDirectory();
             string? baseDirectory = Environment.GetEnvironmentVariable(OutOfProcessBaseDirectoryEnvironmentVariable);
+            reportBase = String.IsNullOrEmpty(baseDirectory) ? Directory.GetCurrentDirectory() : baseDirectory;
             testBinaryBase = String.IsNullOrEmpty(baseDirectory) ? AppContext.BaseDirectory : baseDirectory;
             helixUploadRoot = Environment.GetEnvironmentVariable("HELIX_WORKITEM_UPLOAD_ROOT");
             if (!String.IsNullOrEmpty(helixUploadRoot))
