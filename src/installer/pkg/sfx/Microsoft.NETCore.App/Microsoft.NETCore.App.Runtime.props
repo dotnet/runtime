@@ -3,20 +3,18 @@
     <ProjectReference Include="$(CoreLibProject)"
                       Condition="'$(UseRuntimeCoreLibProjectReference)' != 'false'"
                       AdditionalProperties="BuildAllProjects=true"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_RuntimeCoreLibFile"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreLibConfiguration)"
                       SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="$(SharedNativeRoot)libs\build-native.proj"
-                      AdditionalProperties="RuntimeFlavor=$(LibrariesRuntimeFlavor)"
                       GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(LibrariesConfiguration)"
                       SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="$(LibrariesProjectRoot)sfx-src.proj"
-                      AdditionalProperties="RuntimeFlavor=$(LibrariesRuntimeFlavor)"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_NetCoreAppLibrarySourceAssembly"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(LibrariesConfiguration)"
@@ -34,6 +32,31 @@
     <IncludeBreadcrumbStoreFolder>true</IncludeBreadcrumbStoreFolder>
     <MacOSPackageDescription>The .NET Shared Framework</MacOSPackageDescription>
   </PropertyGroup>
+
+  <Import Project="$(RepoRoot)src\mono\browser\build\WasmProducersSource.targets" />
+
+  <Target Name="_ConfigureBrowserWasmProducersSource"
+          Condition="'$(TargetOS)' == 'browser'">
+    <PropertyGroup>
+      <_BrowserWasmProducersSource>$(IntermediateOutputPath)dotnet-producers.s</_BrowserWasmProducersSource>
+      <_WasmProducersSourcePath>$(_BrowserWasmProducersSource)</_WasmProducersSourcePath>
+      <_WasmProducersSourceRuntimeName>CoreCLR</_WasmProducersSourceRuntimeName>
+      <_WasmProducersSourceVersion>$(Version)</_WasmProducersSourceVersion>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="GenerateBrowserWasmProducersSource"
+          BeforeTargets="AddRuntimeFilesToPackage"
+          DependsOnTargets="_ConfigureBrowserWasmProducersSource;_WriteWasmProducersSource"
+          Condition="'$(TargetOS)' == 'browser'">
+    <ItemGroup>
+      <RuntimeFiles Include="$(_BrowserWasmProducersSource)" IsNative="true" />
+      <FileWrites Include="$(_BrowserWasmProducersSource)" />
+    </ItemGroup>
+    <Copy SourceFiles="$(_BrowserWasmProducersSource)"
+          DestinationFolder="$(MicrosoftNetCoreAppRuntimePackNativeDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
 
   <!-- Include the .NET host components here. -->
   <ItemGroup Condition="'$(UsesMuxerHostModel)' == 'true'">

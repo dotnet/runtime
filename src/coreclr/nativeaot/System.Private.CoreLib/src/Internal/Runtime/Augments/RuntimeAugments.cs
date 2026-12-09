@@ -638,7 +638,7 @@ namespace Internal.Runtime.Augments
 
         public static IntPtr GetTargetOfWrapperStub(IntPtr functionPointer, bool includeInstantiatingStubs, out bool isInstantiatingStub)
         {
-#if TARGET_WASM
+#if TARGET_WASMARCH
             return UnboxingStubMap.GetTarget(functionPointer, includeInstantiatingStubs, out isInstantiatingStub);
 #else
             isInstantiatingStub = false;
@@ -703,12 +703,12 @@ namespace Internal.Runtime.Augments
 
         public static IntPtr RhHandleAlloc(object value, GCHandleType type)
         {
-            return RuntimeImports.RhHandleAlloc(value, type);
+            return GCHandle.AllocHandle(value, type);
         }
 
         public static void RhHandleFree(IntPtr handle)
         {
-            RuntimeImports.RhHandleFree(handle);
+            GCHandle.FreeHandle(handle);
         }
 
         public static void ThrowTypeLoadExceptionWithArgument(ExceptionStringID id, string className, string typeName, string messageArg)
