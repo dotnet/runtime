@@ -2879,6 +2879,11 @@ public:
 class NativeUnwindInfoLookupTable
 {
 public:
+#ifdef TARGET_WASMARCH
+    static int LookupUnwindInfoForMethod(DWORD relativeVirtualIP,
+                                        ReadyToRunInfo* readyToRunInfo,
+                                        DWORD* firstFunctionIndex = nullptr);
+#endif // TARGET_WASMARCH
     static int LookupUnwindInfoForMethod(DWORD codeOffset,
                                          PTR_RUNTIME_FUNCTION pRuntimeFunctionTable,
                                          int StartIndex,
