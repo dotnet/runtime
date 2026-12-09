@@ -8009,7 +8009,7 @@ HRESULT DacStackReferenceWalker::Next(ULONG count, DacGcReference stackRefs[], U
         stackRefs[i].vmDomain.SetDacTargetPtr(domain);
         stackRefs[i].i64ExtraData = 0;
 
-        const SOSStackRefData &sosStackRef = mList.Get(i);
+        const SOSStackRefData &sosStackRef = mList.Get(mIteratorIndex);
         if (sosStackRef.Flags & GC_CALL_INTERIOR || sosStackRef.Address == 0)
         {
             // Direct pointer case - interior pointer, Frame ref, or enregistered var.
