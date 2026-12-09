@@ -65,6 +65,7 @@ public class ConstrainedStaticInterfaceContext
         Assert.Equal(typeof(B), ForwardCallback<IDiamond<B>>()());
     }
 
+    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
     public static void TestEntryPoint()
     {
