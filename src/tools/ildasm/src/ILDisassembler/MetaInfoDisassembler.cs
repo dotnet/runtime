@@ -41,6 +41,14 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
     /// <inheritdoc/>
     public void Disassemble(Dasm dasm)
     {
+        dasm.PrintLine("// ================================= M E T A I N F O ================================================\n");
+        DisplayMetadata(dasm);
+        dasm.PrintLine("// ================================= END OF METAINFO ================================================\n");
+    }
+
+    /// <summary>The dump, without the lines around it.</summary>
+    internal void DisplayMetadata(Dasm dasm)
+    {
         MetadataDumpOptions options = MetadataDumpOptions.None;
         foreach (string spec in _filters)
         {
@@ -60,10 +68,7 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
             };
         }
 
-        MetaInfo mi = new(dasm, options);
-        dasm.PrintLine("// ================================= M E T A I N F O ================================================\n");
-        mi.DisplayMD();
-        dasm.PrintLine("// ================================= END OF METAINFO ================================================\n");
+        new MetaInfo(dasm, options).DisplayMD();
     }
 
     /// <summary>What the dump shows.</summary>

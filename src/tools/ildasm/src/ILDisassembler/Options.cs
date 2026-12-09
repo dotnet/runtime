@@ -80,6 +80,12 @@ public sealed class Options
     public string? InputFileName { get; set; }
 
     /// <summary>
+    /// The object file of a library (.lib) whose metadata is shown, by its name in the library or its file name; all of
+    /// them when null.
+    /// </summary>
+    public string? ObjectFileName { get; set; }
+
+    /// <summary>
     /// Opens a portable PDB file by path, or returns null if there is none. Without it, only an embedded PDB is used.
     /// </summary>
     public Func<string, Stream?>? PdbFileStreamProvider { get; set; }

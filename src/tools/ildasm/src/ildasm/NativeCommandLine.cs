@@ -20,6 +20,7 @@ internal static class NativeCommandLine
         ["HTM"] = "--html",
         ["ITE"] = "--item",
         ["LIN"] = "--linenum",
+        ["OBJ"] = "--obj",
         ["MET"] = "--metadata",
         ["NOC"] = "--noca",
         ["NOI"] = "--noil",
@@ -51,7 +52,6 @@ internal static class NativeCommandLine
     private static readonly HashSet<string> s_unsupportedOptions = new(StringComparer.OrdinalIgnoreCase)
     {
         "DEC",
-        "OBJ",
         "PRO",
         "REF",
         "SUM",

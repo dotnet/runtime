@@ -40,6 +40,7 @@ public class CommandLineTests
     public static TheoryData<string, string> NativeValueOptions { get; } = new()
     {
         { "ITE", "--item" },
+        { "OBJ", "--obj" },
         { "OUT", "--output" },
         { "VIS", "--visibility" },
     };
@@ -133,6 +134,7 @@ public class CommandLineTests
     [InlineData("-OUT:C:\\Temp\\test.il", "--output", "C:\\Temp\\test.il")]
     [InlineData("-item=Namespace.Type::Method(int32)", "--item", "Namespace.Type::Method(int32)")]
     [InlineData("-vis=PUB+FAM", "--visibility", "PUB+FAM")]
+    [InlineData("-OBJECTFILE=a.obj", "--obj", "a.obj")]
     public void NativeValueOption_PreservesValue(string argument, string expectedOption, string expectedValue)
     {
         Assert.Equal(
@@ -189,7 +191,6 @@ public class CommandLineTests
 
     [Theory]
     [InlineData("-decompile")]
-    [InlineData("-OBJECTFILE=a.obj")]
     [InlineData("/project")]
     [InlineData("-refs")]
     [InlineData("-summary")]

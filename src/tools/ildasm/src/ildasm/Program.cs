@@ -65,6 +65,7 @@ internal sealed class Program
             NoIL = Get(_command.NoIL),
             ForwardDeclarations = Get(_command.ForwardDeclarations),
             Item = Get(_command.Item),
+            ObjectFileName = Get(_command.ObjectFile),
             InputFileName = inputFile,
             PdbFileStreamProvider = path => File.Exists(path) ? File.OpenRead(path) : null,
             CustomAttributeDisassembler = Get(_command.CustomAttributesVerbal)

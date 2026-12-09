@@ -54,6 +54,11 @@ internal sealed partial class Dasm
 
             sb.Append($"{DataLabelPrefix(sh.Value)}{ptr:X8}");
         }
+        else if (_objectFile && ptr == 0)
+        {
+            // The linker adds the data (such as the unmanaged entry points of methods).
+            sb.Append($"0x{ptr:X8} /* the data is not in the object file */");
+        }
         else
         {
             sb.Append(ERRORMSG($"0x{ptr:X8} /* WARNING: rogue pointer! (size 0x{size:X8}) */"));

@@ -73,6 +73,9 @@ internal sealed class IldasmRootCommand : RootCommand
     public Option<string> Item { get; } =
         new("--item") { Description = "Disassemble the specified item only: <class>[::<method>[(<sig>)]]" };
 
+    public Option<string> ObjectFile { get; } =
+        new("--obj") { Description = "Show the metadata of the specified object file of a library (.lib) only" };
+
     public Option<bool> Stats { get; } =
         new("--stats") { Description = "Include statistics on the image" };
 
@@ -123,6 +126,7 @@ internal sealed class IldasmRootCommand : RootCommand
         Options.Add(TypeList);
         Options.Add(Headers);
         Options.Add(Item);
+        Options.Add(ObjectFile);
         Options.Add(Stats);
         Options.Add(ClassList);
         Options.Add(All);

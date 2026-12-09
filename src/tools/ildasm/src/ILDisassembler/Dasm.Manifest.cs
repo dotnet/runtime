@@ -36,7 +36,12 @@ internal sealed partial class Dasm
         }
 
         DumpScope();
-        DumpVtable();
+
+        // An object file has no image settings, exports or vtable fixups.
+        if (!_objectFile)
+        {
+            DumpVtable();
+        }
     }
 
     private void DumpModuleRefs()

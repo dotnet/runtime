@@ -7,6 +7,7 @@ using System.IO;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace ILDisassembler;
@@ -33,6 +34,9 @@ internal sealed partial class Dasm
     }
 
     private readonly PEReader _pe;
+
+    /// <summary>The image was made from an object file: its PE headers are not the input's.</summary>
+    private readonly bool _objectFile;
     private readonly MetadataReader _md;
     private readonly Options _options;
     private readonly TextWriter _out;
@@ -75,11 +79,17 @@ internal sealed partial class Dasm
     private readonly HashSet<CustomAttributeHandle> _caDumped = new();
     private string?[] _asmRefNames = Array.Empty<string?>();
 
-    public Dasm(PEReader pe, Options options, TextWriter output, TextWriter error)
+    /// <param name="pe">The image; null only for <see cref="DumpArchive"/>.</param>
+    public Dasm(PEReader? pe, Options options, TextWriter output, TextWriter error, bool objectFile = false)
     {
-        _pe = pe;
+        _pe = pe!;
+        _objectFile = objectFile;
         // A PE file without metadata is only accepted for /HEADERS; DumpFile stops after the headers without using metadata.
-        if (options.R2RNativeMetadata)
+        if (pe is null)
+        {
+            _md = null!;
+        }
+        else if (options.R2RNativeMetadata)
         {
             _md = GetR2RManifestReader(pe);
         }
@@ -265,7 +275,7 @@ internal sealed partial class Dasm
 
         // The headers, statistics and metadata info go inside a "multiline comment" block (empty in plain text).
         PrintLine(CommentPrefix);
-        if (!RunMetadataDisassemblers(DisassemblyPhase.Headers))
+        if (_objectFile || !RunMetadataDisassemblers(DisassemblyPhase.Headers))
         {
             DumpVTables();
         }
@@ -353,6 +363,52 @@ internal sealed partial class Dasm
 
     /// <summary>The line that ends the sections of the output.</summary>
     private const string SeparatorLine = "=============================================================";
+
+    /// <summary>
+    /// The metadata of the object files of a library (.lib) or, with <see cref="Options.ObjectFileName"/>, of one of them,
+    /// whatever the other options.
+    /// </summary>
+    public bool DumpArchive(IReadOnlyList<(string Name, byte[]? Image)> members)
+    {
+        _out.Write(_formatter.Prolog(_inputFileName, _newLine));
+        DumpPreamble();
+
+        MetaInfoDisassembler? metaInfo = null;
+        foreach (IMetadataDisassembler d in _metadataDisassemblers)
+        {
+            metaInfo ??= d as MetaInfoDisassembler;
+        }
+
+        metaInfo ??= new MetaInfoDisassembler([]);
+        PrintLine("// ////////////////////////////////////////////////////////////////");
+        PrintLine("// ");
+        PrintLine($"// File {Path.GetFileName(_inputFileName)}: ");
+        PrintLine("// ");
+        string? only = _options.ObjectFileName;
+        foreach ((string name, byte[]? image) in members)
+        {
+            // The name in the library may be a path.
+            if (only is not null && !name.Equals(only, StringComparison.OrdinalIgnoreCase) &&
+                !Path.GetFileName(name.Replace('\\', '/')).Equals(only, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (image is null)
+            {
+                PrintLine($"// MetaData not found for object file {name}!");
+                PrintLine("// ");
+                continue;
+            }
+
+            PrintLine($"// MetaData for object file {name}:");
+            using PEReader pe = new(ImmutableCollectionsMarshal.AsImmutableArray(image));
+            metaInfo.DisplayMetadata(new Dasm(pe, _options, _out, _error, objectFile: true));
+        }
+
+        _out.Write(_formatter.Epilog(_newLine));
+        return true;
+    }
 
     private bool FinishFile()
     {
