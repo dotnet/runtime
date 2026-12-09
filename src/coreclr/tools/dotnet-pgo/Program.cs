@@ -444,17 +444,19 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             {
                 var tsc = new TypeRefTypeSystem.TypeRefTypeSystemContext(mibcReaders);
 
-                Dictionary<MethodDesc, MethodProfileData> mergedProfileData = new Dictionary<MethodDesc, MethodProfileData>();
+                ProfileData[] profileData = new ProfileData[mibcReaders.Length];
                 for (int i = 0; i < mibcReaders.Length; i++)
                 {
-                    var peReader = mibcReaders[i];
-                    PrintDetailedMessage($"Merging {paths[i]}");
-                    ProfileData.MergeProfileData(mergedProfileData, MIbcProfileParser.ParseMIbcFile(tsc, peReader, assemblyNamesInBubble, onlyDefinedInAssembly: null));
+                    PrintDetailedMessage($"Reading {paths[i]}");
+                    profileData[i] = MIbcProfileParser.ParseMIbcFile(tsc, mibcReaders[i], assemblyNamesInBubble, onlyDefinedInAssembly: null);
                 }
+
+                Dictionary<MethodDesc, MethodProfileData> mergedProfileData = new Dictionary<MethodDesc, MethodProfileData>();
+                ProfileData.MergeProfileData(mergedProfileData, profileData);
 
                 MibcConfig mergedConfig = ParseMibcConfigsAndMerge(tsc, mibcReaders);
                 var outputFileInfo = new FileInfo(outputPath);
-                return MibcEmitter.GenerateMibcFile(mergedConfig, tsc, outputFileInfo, mergedProfileData.Values, _command.ValidateOutputFile, !Get(_command.Compressed));
+                return MibcEmitter.GenerateMibcFile(mergedConfig, tsc, outputFileInfo, mergedProfileData.Values, _command.ValidateOutputFile, !Get(_command.Compressed), assemblyNamesInBubble);
             }
             finally
             {

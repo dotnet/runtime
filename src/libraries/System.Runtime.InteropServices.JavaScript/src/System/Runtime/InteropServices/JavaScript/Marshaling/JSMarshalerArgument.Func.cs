@@ -164,7 +164,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="value">The value to be marshaled.</param>
         public void ToManaged(out Action? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -184,7 +184,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Action.</param>
         public void ToManaged<T>(out Action<T>? value, ArgumentToJSCallback<T> arg1Marshaler)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -206,7 +206,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Action.</param>
         public void ToManaged<T1, T2>(out Action<T1, T2>? value, ArgumentToJSCallback<T1> arg1Marshaler, ArgumentToJSCallback<T2> arg2Marshaler)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -230,7 +230,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="arg3Marshaler">The generated callback which marshals the argument of the Action.</param>
         public void ToManaged<T1, T2, T3>(out Action<T1, T2, T3>? value, ArgumentToJSCallback<T1> arg1Marshaler, ArgumentToJSCallback<T2> arg2Marshaler, ArgumentToJSCallback<T3> arg3Marshaler)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -420,7 +420,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
         public void ToManaged<TResult>(out Func<TResult>? value, ArgumentToManagedCallback<TResult> resMarshaler)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -442,7 +442,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
         public void ToManaged<T, TResult>(out Func<T, TResult>? value, ArgumentToJSCallback<T> arg1Marshaler, ArgumentToManagedCallback<TResult> resMarshaler)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -467,7 +467,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
         public void ToManaged<T1, T2, TResult>(out Func<T1, T2, TResult>? value, ArgumentToJSCallback<T1> arg1Marshaler, ArgumentToJSCallback<T2> arg2Marshaler, ArgumentToManagedCallback<TResult> resMarshaler)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -493,7 +493,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
         public void ToManaged<T1, T2, T3, TResult>(out Func<T1, T2, T3, TResult>? value, ArgumentToJSCallback<T1> arg1Marshaler, ArgumentToJSCallback<T2> arg2Marshaler, ArgumentToJSCallback<T3> arg3Marshaler, ArgumentToManagedCallback<TResult> resMarshaler)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -517,7 +517,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 cpy.Invoke();
                 // eventual exception is handled by C# caller
             };
-            slot.Type = MarshalerType.Function;
+            slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
             slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
         }
@@ -539,7 +539,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 cpy.Invoke(arg1cs);
                 // eventual exception is handled by C# caller
             };
-            slot.Type = MarshalerType.Action;
+            slot.Kind = MarshalerKind.Action;
             var ctx = ToJSContext;
             slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
         }
@@ -565,7 +565,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 cpy.Invoke(arg1cs, arg2cs);
                 // eventual exception is handled by C# caller
             };
-            slot.Type = MarshalerType.Action;
+            slot.Kind = MarshalerKind.Action;
             var ctx = ToJSContext;
             slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
         }
@@ -595,7 +595,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 cpy.Invoke(arg1cs, arg2cs, arg3cs);
                 // eventual exception is handled by C# caller
             };
-            slot.Type = MarshalerType.Action;
+            slot.Kind = MarshalerKind.Action;
             var ctx = ToJSContext;
             slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
         }
@@ -617,7 +617,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 resMarshaler(ref res, resCs);
                 // eventual exception is handled by C# caller
             };
-            slot.Type = MarshalerType.Function;
+            slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
             slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
         }
@@ -643,7 +643,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 resMarshaler(ref res, resCs);
                 // eventual exception is handled by C# caller
             };
-            slot.Type = MarshalerType.Function;
+            slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
             slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
         }
@@ -673,7 +673,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 resMarshaler(ref res, resCs);
                 // eventual exception is handled by C# caller
             };
-            slot.Type = MarshalerType.Function;
+            slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
             slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
         }
@@ -707,7 +707,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 resMarshaler(ref res, resCs);
                 // eventual exception is handled by C# caller
             };
-            slot.Type = MarshalerType.Function;
+            slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
             slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cb);
         }
