@@ -176,6 +176,8 @@ sudo /usr/bin/safaridriver --enable
 
 The worker user must have a graphical login session. Each work item checks for the binaries and the login session and logs the macOS, Safari and driver versions. It does not enable remote automation.
 
+The Safari ReadyToRun smoke lane passes `/p:CollectSafariHelixDiagnostics=true` when submitting to Helix. Failed work items can upload `safari-diagnostics.txt` under **Files**. The report contains recognized error categories and status codes from certificate setup or recent SafariDriver entries in the macOS unified log, not raw system logs or keychain contents. SafariDriver's startup output remains in the work-item console. The report can be empty of useful signals if macOS doesn't expose the relevant log entries to the worker user.
+
 ## CoreCLR ReadyToRun library tests
 
 Build the browser CoreCLR runtime, libraries, packs, and host crossgen2 first:

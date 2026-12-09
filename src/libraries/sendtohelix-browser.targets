@@ -157,6 +157,15 @@
     <HelixPreCommand Include="launchctl print gui/%24(id -u) &gt; /dev/null || { echo 'error: Safari WebDriver requires a graphical login session for the Helix worker user'%3B exit 1%3B }" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(NeedsToRunOnSafari)' == 'true' and '$(WindowsShell)' != 'true' and '$(CollectSafariHelixDiagnostics)' == 'true'">
+    <_SafariHelixDiagnosticsCommand>&quot;$HELIX_PYTHONPATH&quot; -u &quot;$HELIX_CORRELATION_PAYLOAD/safari-helix-diagnostics.py&quot;</_SafariHelixDiagnosticsCommand>
+    <_PosixHelixDevCertsCommand>$(_SafariHelixDiagnosticsCommand) dev-certs</_PosixHelixDevCertsCommand>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_SafariHelixDiagnosticsCommand)' != ''">
+    <HelixCorrelationPayload Include="$(RepositoryEngineeringDir)testing/safari-helix-diagnostics.py" AsArchive="false" />
+    <HelixPostCommand Include="if [ &quot;$_commandExitCode&quot; -ne 0 ]%3B then $(_SafariHelixDiagnosticsCommand) safari-driver || echo 'warning: Safari diagnostics could not be collected'%3B fi" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(WindowsShell)' == 'true'">
     <HelixPreCommand Condition="'$(NeedsToRunOnChrome)' == 'true'" Include="$(EnvVarCommand) PATH=%HELIX_CORRELATION_PAYLOAD%\$(ChromeDriverDirName)%3B%PATH%" />
     <HelixPreCommand Condition="'$(NeedsToRunOnChrome)' == 'true'" Include="$(EnvVarCommand) PATH=%HELIX_CORRELATION_PAYLOAD%\$(ChromeDirName)%3B%PATH%" />
