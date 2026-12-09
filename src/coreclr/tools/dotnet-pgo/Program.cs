@@ -198,12 +198,15 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 return false;
             }
 
-            // The JIT reconstructs a profile from either block or edge counts, not both.
-            if (merged.Any(element => IsKind(element, PgoInstrumentationKind.BasicBlockIntCount)) &&
-                merged.Any(element => IsKind(element, PgoInstrumentationKind.EdgeIntCount)))
+            // The JIT prefers edges whenever present, so zero edge counts must not mask block counts.
+            if (Array.Exists(merged, static element => IsKind(element, PgoInstrumentationKind.BasicBlockIntCount)) &&
+                Array.Exists(merged, static element => IsKind(element, PgoInstrumentationKind.EdgeIntCount)))
             {
-                merged = null;
-                return false;
+                PgoInstrumentationKind discardedKind = Array.Exists(merged, static element =>
+                    element.DataLong != 0 && IsKind(element, PgoInstrumentationKind.EdgeIntCount))
+                    ? PgoInstrumentationKind.BasicBlockIntCount
+                    : PgoInstrumentationKind.EdgeIntCount;
+                merged = Array.FindAll(merged, element => !IsKind(element, discardedKind));
             }
 
             return true;

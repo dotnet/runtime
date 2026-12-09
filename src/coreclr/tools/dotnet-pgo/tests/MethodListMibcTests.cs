@@ -32,8 +32,6 @@ namespace DotNetPgo.Tests
         [Fact]
         public void MergesObservedInstrumentationAllocationsForOneMethod()
         {
-            static PgoSchemaElem Counter(PgoInstrumentationKind kind, int ilOffset, long value, int other = 0)
-                => new PgoSchemaElem { InstrumentationKind = kind, ILOffset = ilOffset, Other = other, Count = 1, DataLong = value };
             PgoSchemaElem[] unusedInlinee = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 0, 4)];
             PgoSchemaElem[] firstEdges = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 3, 4)];
             PgoSchemaElem[] secondEdges = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 5, 4), Counter(PgoInstrumentationKind.EdgeLongCount, 4, 2, 9)];
@@ -45,7 +43,6 @@ namespace DotNetPgo.Tests
             PgoSchemaElem[] merged = Merge(firstEdges, unusedInlinee, secondEdges);
             Assert.Equal(new[] { (0, 4, 8L), (4, 9, 2L) }, merged.Select(element => (element.ILOffset, element.Other, element.DataLong)));
             Assert.All(merged, element => Assert.Equal(PgoInstrumentationKind.EdgeLongCount, element.InstrumentationKind));
-            Assert.Throws<InvalidOperationException>(() => Merge(firstEdges, interpreterBlocks));
 
             TypeSystemEntityOrUnknown empty = new TypeSystemEntityOrUnknown(0), observedType = new TypeSystemEntityOrUnknown(0x800001), collectibleType = new TypeSystemEntityOrUnknown(0x800002);
             static PgoSchemaElem Table<T>(PgoInstrumentationKind kind, params T[] entries)
@@ -85,16 +82,45 @@ namespace DotNetPgo.Tests
                 element => element.InstrumentationKind == PgoInstrumentationKind.ValueHistogram);
             Assert.Equal(17, singleValue.DataLong);
             Assert.Equal(new[] { 17, 23 }, TableAt<int>(Merge(firstValue, secondValue), PgoInstrumentationKind.ValueHistogram));
+        }
 
-            static PgoSchemaElem[] Merge(params PgoSchemaElem[][] profiles)
-            {
-                Type program = typeof(PgoFileType).Assembly.GetType("Microsoft.Diagnostics.Tools.Pgo.Program", throwOnError: true);
-                object[] arguments = [profiles.ToList(), null];
-                if (!(bool)program.GetMethod("TryMergeInstrumentationData", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, arguments))
-                    throw new InvalidOperationException("Incompatible instrumentation data.");
+        [Theory]
+        [InlineData(3, PgoInstrumentationKind.EdgeLongCount, 3)]
+        [InlineData(0, PgoInstrumentationKind.BasicBlockIntCount, 7)]
+        public void MergeMixedInstrumentationKeepsObservedFlowCountsAndHistograms(long edgeCount, PgoInstrumentationKind expectedKind, long expectedCount)
+        {
+            PgoSchemaElem[] edges =
+            [
+                Counter(PgoInstrumentationKind.EdgeLongCount, 0, edgeCount, 4),
+                Counter(PgoInstrumentationKind.ValueHistogramIntCount, 8, 1),
+                Counter(PgoInstrumentationKind.ValueHistogram, 8, 17),
+            ];
+            PgoSchemaElem[] blocks =
+            [
+                Counter(PgoInstrumentationKind.BasicBlockIntCount, 0, 7),
+                Counter(PgoInstrumentationKind.ValueHistogramIntCount, 8, 1),
+                Counter(PgoInstrumentationKind.ValueHistogram, 8, 23),
+            ];
 
-                return (PgoSchemaElem[])arguments[1];
-            }
+            PgoSchemaElem[] merged = Merge(edges, blocks);
+
+            Assert.Equal(3, merged.Length);
+            Assert.Equal(expectedCount, Assert.Single(merged, element => element.InstrumentationKind == expectedKind).DataLong);
+            Assert.Equal(2, Assert.Single(merged, element => element.InstrumentationKind == PgoInstrumentationKind.ValueHistogramIntCount).DataLong);
+            Assert.Equal(new[] { 17, 23 }, (int[])Assert.Single(merged, element => element.InstrumentationKind == PgoInstrumentationKind.ValueHistogram).DataObject);
+        }
+
+        private static PgoSchemaElem Counter(PgoInstrumentationKind kind, int ilOffset, long value, int other = 0)
+            => new PgoSchemaElem { InstrumentationKind = kind, ILOffset = ilOffset, Other = other, Count = 1, DataLong = value };
+
+        private static PgoSchemaElem[] Merge(params PgoSchemaElem[][] profiles)
+        {
+            Type program = typeof(PgoFileType).Assembly.GetType("Microsoft.Diagnostics.Tools.Pgo.Program", throwOnError: true);
+            object[] arguments = [profiles.ToList(), null];
+            if (!(bool)program.GetMethod("TryMergeInstrumentationData", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, arguments))
+                throw new InvalidOperationException("Incompatible instrumentation data.");
+
+            return (PgoSchemaElem[])arguments[1];
         }
 
         private sealed class NumericProfileStream : IPgoEncodedValueEmitter<int, int>, IPgoSchemaDataLoader<int, int>
