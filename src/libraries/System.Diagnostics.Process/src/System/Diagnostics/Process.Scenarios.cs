@@ -480,6 +480,9 @@ namespace System.Diagnostics
         /// Starts the process with both standard output and standard error redirected to the write end of a single pipe
         /// and returns the read end of that pipe. The caller owns both returned handles.
         /// </summary>
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
         private static SafeProcessHandle StartWithCombinedOutput(ProcessStartInfo startInfo, string methodName, out SafeFileHandle readHandle)
         {
             ArgumentNullException.ThrowIfNull(startInfo);
@@ -544,6 +547,9 @@ namespace System.Diagnostics
         private static Encoding GetCombinedOutputEncoding(ProcessStartInfo startInfo)
             => startInfo.StandardOutputEncoding ?? GetStandardOutputEncoding();
 
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
         private static ProcessExitStatus WaitForExitWithRemainingTimeout(SafeProcessHandle processHandle, TimeSpan? timeout, long startTimestamp)
         {
             if (!timeout.HasValue)
