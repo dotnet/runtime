@@ -87,5 +87,16 @@ namespace System.Diagnostics
             return null;
         }
 #endif
+
+        // The display string of the method of a delegate in the debugger displays, which is available for a method that is not
+        // available to reflection too (see DisablePrivateReflectionAttribute).
+        internal static string GetDisplayString(Delegate @delegate)
+        {
+            DiagnosticMethodInfo? method = Create(@delegate);
+            if (method is null)
+                return "{unknown}";
+
+            return method.DeclaringTypeName is string typeName ? typeName + "." + method.Name : method.Name;
+        }
     }
 }

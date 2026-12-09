@@ -378,6 +378,33 @@ internal static class PrivateThrower
 
 internal sealed class PrivateException : Exception;
 
+internal static class PrivateDiagnostics
+{
+    public static void Nop() { }
+
+    public static void TimerTick(object state) { }
+
+    public static int Value() => 1;
+
+    public static Action GetLambda() => () => { };
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Action GetThrowingLambda() => () => throw new InvalidOperationException();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static async Task ThrowAsync()
+    {
+        await Task.Yield();
+        throw new InvalidOperationException();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static DiagnosticMethodInfo GetCurrentMethodInfo() => DiagnosticMethodInfo.Create(new StackTrace().GetFrame(0));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static MethodBase GetCurrentMethod() => MethodBase.GetCurrentMethod();
+}
+
 public class PublicThrower
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1205,6 +1232,47 @@ public static class DisablePrivateReflectionTests
         Check(PrivateThrower.GetEnvironmentStackTrace().Contains("PrivateThrower.GetEnvironmentStackTrace("), "Environment.StackTrace in a method of a private type");
         Check(PrivateThrower.GetStackTraceText().Contains("PrivateThrower.GetStackTraceText("), "StackTrace.ToString in a method of a private type");
         Check(PrivateStatic.GetCurrentFrameMethod() is null, "method of a stack frame of a private type");
+        Expect<NotSupportedException>(() => PrivateDiagnostics.GetCurrentMethod(), "MethodBase.GetCurrentMethod in a method of a private type");
+
+        // The assembly of the method that threw is known whether the method is available to reflection or not
+        string assemblyName = typeof(PublicThrower).Assembly.GetName().Name;
+        Check(CaptureSource(() => PrivateThrower.Throw(null, 1)) == assemblyName, "Exception.Source of a method of a private type");
+        Check(CaptureSource(() => PublicThrower.CallPrivate()) == assemblyName, "Exception.Source of a private method of a public type");
+        Check(CaptureSource(PrivateDiagnostics.GetThrowingLambda()) == assemblyName, "Exception.Source of a lambda of a private type");
+
+        // The names in the stack traces are the real ones for lambdas and async methods of private types too
+        trace = CaptureStackTrace(PrivateDiagnostics.GetThrowingLambda(), out _);
+        Check(trace is not null && trace.Contains("PrivateDiagnostics.") && trace.Contains("<GetThrowingLambda>"), "stack trace of a lambda of a private type: " + trace);
+        trace = CaptureStackTrace(() => PrivateDiagnostics.ThrowAsync().GetAwaiter().GetResult(), out _);
+        Check(trace is not null && (trace.Contains("PrivateDiagnostics.ThrowAsync(") || trace.Contains("PrivateDiagnostics.<ThrowAsync>")), "stack trace of an async method of a private type: " + trace);
+
+        DiagnosticMethodInfo info = PrivateDiagnostics.GetCurrentMethodInfo();
+        Check(info is not null && info.Name == nameof(PrivateDiagnostics.GetCurrentMethodInfo) && info.DeclaringTypeName == nameof(PrivateDiagnostics) && info.DeclaringAssemblyName.StartsWith(assemblyName, StringComparison.Ordinal),
+            "DiagnosticMethodInfo of a stack frame of a private type: " + info?.DeclaringTypeName);
+
+        // A delegate to a method of a private type has the diagnostic information of the method
+        info = DiagnosticMethodInfo.Create(PrivateDiagnostics.Nop);
+        Check(info is not null && info.Name == nameof(PrivateDiagnostics.Nop) && info.DeclaringTypeName == nameof(PrivateDiagnostics), "DiagnosticMethodInfo of a delegate to a method of a private type");
+        info = DiagnosticMethodInfo.Create(PrivateDiagnostics.GetLambda());
+        Check(info is not null && info.Name.Contains(nameof(PrivateDiagnostics.GetLambda)) && info.DeclaringTypeName.StartsWith(nameof(PrivateDiagnostics), StringComparison.Ordinal), "DiagnosticMethodInfo of a lambda of a private type");
+        info = DiagnosticMethodInfo.Create((Action)PrivateDiagnostics.Nop + PrivateDiagnostics.GetLambda());
+        Check(info is not null && info.Name.Contains(nameof(PrivateDiagnostics.GetLambda)), "DiagnosticMethodInfo of a multicast delegate to methods of a private type");
+        info = DiagnosticMethodInfo.Create(new Func<PrivateClass>(() => null));
+        Check(info is not null, "DiagnosticMethodInfo of a delegate over a private type");
+    }
+
+    private static string CaptureSource(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            return e.Source;
+        }
+
+        return null;
     }
 
     public static int Run()

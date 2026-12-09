@@ -318,13 +318,35 @@ namespace System
             if (_target is NativeFunctionPointerWrapper || _methodPtr == GetThunk(ObjectArrayThunk))
             {
                 Type t = GetType();
-                return new DiagnosticMethodInfo("Invoke", t.FullName, t.Module.Assembly.FullName);
+
+                // The assembly of a delegate type that is not available to reflection is not known (see DisablePrivateReflectionAttribute)
+                string? assemblyName;
+                try
+                {
+                    assemblyName = t.Assembly.FullName;
+                }
+                catch (NotSupportedException)
+                {
+                    assemblyName = null;
+                }
+
+                return new DiagnosticMethodInfo("Invoke", t.FullName, assemblyName);
             }
 
             IntPtr ldftnResult = GetDelegateLdFtnResult(out RuntimeTypeHandle _, out bool isOpenResolver);
             if (isOpenResolver)
             {
-                MethodInfo mi = ReflectionAugments.GetDelegateMethod(this);
+                MethodInfo mi;
+                try
+                {
+                    mi = ReflectionAugments.GetDelegateMethod(this);
+                }
+                catch (NotSupportedException)
+                {
+                    // The target method is not available to reflection, and there is no other way to find it
+                    return null;
+                }
+
                 Type? declaringType = mi.DeclaringType;
                 if (declaringType.IsConstructedGenericType)
                     declaringType = declaringType.GetGenericTypeDefinition();

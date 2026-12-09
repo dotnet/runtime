@@ -97,6 +97,8 @@ namespace System
                 Justification = "The API will return <unknown> if the metadata for current method cannot be established.")]
 #if CORECLR
             get => _source ??= HasBeenThrown ? ((TargetSite ?? TargetSiteForDiagnostics)?.Module.Assembly.GetName().Name ?? "<unknown>") : null;
+#elif NATIVEAOT
+            get => _source ??= HasBeenThrown ? (GetSourceAssemblyName() ?? "<unknown>") : null;
 #else
             get => _source ??= HasBeenThrown ? (TargetSite?.Module.Assembly.GetName().Name ?? "<unknown>") : null;
 #endif
