@@ -1392,6 +1392,11 @@ PhaseStatus LinearScan::doRegisterAllocation()
         }
     }
 
+    if (enregisterLocalVars)
+    {
+        unspillLoopHeaderLiveIns();
+    }
+
     allocationPassComplete = true;
     m_compiler->EndPhase(PHASE_LINEAR_SCAN_ALLOC);
     if (enregisterLocalVars)
@@ -4238,6 +4243,312 @@ void LinearScan::resetAllRegistersState()
 }
 
 //------------------------------------------------------------------------
+// unspillLoopHeaderLiveIns: Let a loop header receive a live-in that arrives on the stack in the register its
+//    first use reloads it into, when every back edge already has it there and the register is free until then.
+//
+// Notes:
+//    The reload then runs once on the entry edge(s) instead of on every iteration, and the back edges need no
+//    store. Only loops expected to iterate qualify: the header is not rarely run and is at least twice as hot
+//    as its selected predecessor.
+//
+void LinearScan::unspillLoopHeaderLiveIns()
+{
+    FlowGraphNaturalLoops* const loops = m_compiler->m_loops;
+    if ((loops == nullptr) || (loops->NumLoops() == 0))
+    {
+        return;
+    }
+
+    struct Candidate
+    {
+        unsigned     bbNum;
+        unsigned     varIndex;
+        Interval*    interval;
+        RefPosition* firstUse;
+        regNumber    reg;
+        bool         viable;
+    };
+
+    unsigned*     seqIndex  = nullptr;
+    RefPosition** varCursor = nullptr;
+
+    jitstd::vector<Candidate> candidates(m_compiler->getAllocator(CMK_LSRA));
+    unsigned*                 headerCandBegin = nullptr;
+    unsigned*                 headerCandEnd   = nullptr;
+
+    unsigned*  refStamp     = nullptr;
+    regNumber* refLocation  = nullptr;
+    unsigned*  replayStamp  = nullptr;
+    regNumber* replayOut    = nullptr;
+    unsigned   currentStamp = 0;
+
+    for (FlowGraphNaturalLoop* const loop : loops->InReversePostOrder())
+    {
+        BasicBlock* const header    = loop->GetHeader();
+        const unsigned    bbNum     = header->bbNum;
+        const unsigned    predBBNum = blockInfo[bbNum].predBBNum;
+        if ((bbNum > bbNumMaxBeforeResolution) || blockInfo[bbNum].hasEHBoundaryIn || (predBBNum == 0) ||
+            header->isRunRarely() || (blockInfo[bbNum].weight < 2 * blockInfo[predBBNum].weight))
+        {
+            continue;
+        }
+
+        const unsigned candBegin    = (unsigned)candidates.size();
+        unsigned       headerSeq    = 0;
+        unsigned       loopEndSeq   = 0;
+        bool           loopEndKnown = false;
+
+        VarToRegMap     inVarToRegMap   = getInVarToRegMap(bbNum);
+        VarToRegMap     predVarToRegMap = getOutVarToRegMap(predBBNum);
+        VarSetOps::Iter iter(m_compiler, header->bbLiveIn);
+        unsigned        varIndex = 0;
+        while (iter.NextElem(&varIndex))
+        {
+            if (!VarSetOps::IsMember(m_compiler, registerCandidateVars, varIndex) ||
+                !m_compiler->lvaGetDescByTrackedIndex(varIndex)->lvLRACandidate ||
+                (getVarReg(inVarToRegMap, varIndex) != REG_STK))
+            {
+                continue;
+            }
+
+            // The in-map also has REG_STK for a var spilled inside the header (case #4 in processBlockStartLocations).
+            Interval* const interval = getIntervalForLocalVar(varIndex);
+            if (interval->isWriteThru || (getVarReg(predVarToRegMap, varIndex) != REG_STK))
+            {
+                continue;
+            }
+
+            if (seqIndex == nullptr)
+            {
+                seqIndex = new (m_compiler, CMK_LSRA) unsigned[bbNumMaxBeforeResolution + 1]();
+                for (unsigned i = 0; i < bbSeqCount; i++)
+                {
+                    seqIndex[blockSequence[i]->bbNum] = i;
+                }
+                varCursor = new (m_compiler, CMK_LSRA) RefPosition*[m_compiler->lvaTrackedCount]();
+            }
+            headerSeq = seqIndex[bbNum];
+
+            // varCursor is the var's first RefPosition at or after the last header examined for it; restart if this
+            // header comes earlier in blockSequence.
+            RefPosition* firstUse = varCursor[varIndex];
+            if ((firstUse == nullptr) ||
+                ((firstUse->bbNum <= bbNumMaxBeforeResolution) && (seqIndex[firstUse->bbNum] > headerSeq)))
+            {
+                firstUse = interval->firstRefPosition;
+            }
+            while ((firstUse != nullptr) && (firstUse->nextRefPosition != nullptr) &&
+                   ((firstUse->bbNum > bbNumMaxBeforeResolution) || (seqIndex[firstUse->bbNum] < headerSeq)))
+            {
+                firstUse = firstUse->nextRefPosition;
+            }
+            varCursor[varIndex] = firstUse;
+            if ((firstUse != nullptr) && (firstUse->bbNum != bbNum))
+            {
+                firstUse = nullptr;
+            }
+            // A reg-optional use marked both reload and spillAfter is a contained memory operand, not a reload.
+            if ((firstUse == nullptr) || (firstUse->refType != RefTypeUse) || firstUse->copyReg || firstUse->moveReg ||
+                !firstUse->reload || (firstUse->assignedReg() == REG_NA) ||
+                (firstUse->spillAfter && firstUse->RegOptional()))
+            {
+                continue;
+            }
+#ifdef TARGET_ARM
+            // The interference checks do not account for overlapping float/double registers.
+            if (varTypeUsesFloatReg(interval->registerType))
+            {
+                continue;
+            }
+#endif // TARGET_ARM
+            const regNumber reg = firstUse->assignedReg();
+
+            // Check the back edges against the locations the write-back pass will see, replayed over the loop blocks
+            // that directly follow the header.
+            if (refStamp == nullptr)
+            {
+                const unsigned count = bbNumMaxBeforeResolution + 1;
+                refStamp             = new (m_compiler, CMK_LSRA) unsigned[count]();
+                refLocation          = new (m_compiler, CMK_LSRA) regNumber[count];
+                replayStamp          = new (m_compiler, CMK_LSRA) unsigned[count]();
+                replayOut            = new (m_compiler, CMK_LSRA) regNumber[count];
+            }
+            if (!loopEndKnown)
+            {
+                loopEndSeq = headerSeq;
+                while (((loopEndSeq + 1) < bbSeqCount) && loop->ContainsBlock(blockSequence[loopEndSeq + 1]))
+                {
+                    loopEndSeq++;
+                }
+                loopEndKnown = true;
+            }
+            currentStamp++;
+            for (RefPosition* ref = firstUse; ref != nullptr; ref = ref->nextRefPosition)
+            {
+                if (ref->bbNum > bbNumMaxBeforeResolution)
+                {
+                    continue;
+                }
+                if (seqIndex[ref->bbNum] > loopEndSeq)
+                {
+                    break;
+                }
+                if (ref->refType != RefTypeExpUse)
+                {
+                    refStamp[ref->bbNum] = currentStamp;
+                    refLocation[ref->bbNum] =
+                        (ref->spillAfter || ref->copyReg || !genExactlyOneBit(ref->registerAssignment))
+                            ? REG_STK
+                            : ref->assignedReg();
+                }
+            }
+            replayOut[bbNum]   = refLocation[bbNum];
+            replayStamp[bbNum] = currentStamp;
+            for (unsigned i = headerSeq + 1; i <= loopEndSeq; i++)
+            {
+                const unsigned blockNum  = blockSequence[i]->bbNum;
+                regNumber      location  = VarSetOps::IsMember(m_compiler, blockSequence[i]->bbLiveIn, varIndex)
+                                               ? getVarReg(getInVarToRegMap(blockNum), varIndex)
+                                               : REG_STK;
+                const unsigned blockPred = blockInfo[blockNum].predBBNum;
+                if ((location != REG_STK) && (blockPred != 0) && (blockPred <= bbNumMaxBeforeResolution))
+                {
+                    const regNumber predLocation = (replayStamp[blockPred] == currentStamp)
+                                                       ? replayOut[blockPred]
+                                                       : getVarReg(getOutVarToRegMap(blockPred), varIndex);
+                    if (predLocation == REG_STK)
+                    {
+                        location = REG_STK;
+                    }
+                }
+                // A block with a reference to the var ends where its last reference leaves it; otherwise it keeps
+                // its live-in location.
+                replayOut[blockNum]   = (refStamp[blockNum] == currentStamp) ? refLocation[blockNum] : location;
+                replayStamp[blockNum] = currentStamp;
+            }
+
+            bool inRegOnBackEdges = true;
+            for (FlowEdge* const backEdge : loop->BackEdges())
+            {
+                const unsigned srcBBNum = backEdge->getSourceBlock()->bbNum;
+                if ((srcBBNum > bbNumMaxBeforeResolution) ||
+                    (((replayStamp[srcBBNum] == currentStamp)
+                          ? replayOut[srcBBNum]
+                          : getVarReg(getOutVarToRegMap(srcBBNum), varIndex)) != reg))
+                {
+                    inRegOnBackEdges = false;
+                    break;
+                }
+            }
+            if (!inRegOnBackEdges)
+            {
+                continue;
+            }
+
+            bool            regTakenOnEntry = false;
+            VarSetOps::Iter otherIter(m_compiler, header->bbLiveIn);
+            unsigned        otherIndex = 0;
+            while (otherIter.NextElem(&otherIndex))
+            {
+                if ((otherIndex != varIndex) && VarSetOps::IsMember(m_compiler, registerCandidateVars, otherIndex) &&
+                    (getVarReg(inVarToRegMap, otherIndex) == reg))
+                {
+                    regTakenOnEntry = true;
+                    break;
+                }
+            }
+            if (regTakenOnEntry)
+            {
+                continue;
+            }
+
+            candidates.push_back({bbNum, varIndex, interval, firstUse, reg, true});
+        }
+
+        if (candidates.size() > candBegin)
+        {
+            if (headerCandBegin == nullptr)
+            {
+                headerCandBegin = new (m_compiler, CMK_LSRA) unsigned[bbNumMaxBeforeResolution + 1]();
+                headerCandEnd   = new (m_compiler, CMK_LSRA) unsigned[bbNumMaxBeforeResolution + 1]();
+            }
+            headerCandBegin[bbNum] = candBegin;
+            headerCandEnd[bbNum]   = (unsigned)candidates.size();
+        }
+    }
+
+    if (candidates.empty())
+    {
+        return;
+    }
+
+    // Only the RefPositions of headers with candidates are examined, each against that header's candidates.
+    for (RefPosition& refPosition : refPositions)
+    {
+        if ((refPosition.refType == RefTypeBB) || (refPosition.bbNum > bbNumMaxBeforeResolution))
+        {
+            continue;
+        }
+        const unsigned candEnd = headerCandEnd[refPosition.bbNum];
+        for (unsigned candIndex = headerCandBegin[refPosition.bbNum]; candIndex < candEnd; candIndex++)
+        {
+            Candidate& candidate = candidates[candIndex];
+            if (!candidate.viable || (&refPosition == candidate.firstUse) ||
+                (refPosition.nodeLocation > candidate.firstUse->nodeLocation))
+            {
+                continue;
+            }
+#if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
+            if ((refPosition.refType == RefTypeUpperVectorSave) && refPosition.getInterval()->isUpperVector &&
+                (refPosition.getInterval()->relatedInterval == candidate.interval))
+            {
+                candidate.viable = false;
+                continue;
+            }
+#endif // FEATURE_PARTIAL_SIMD_CALLEE_SAVE
+            bool conflict = false;
+            if (refPosition.refType == RefTypeKillGCRefs)
+            {
+                conflict = varTypeUsesIntReg(candidate.interval->registerType) &&
+                           ((refPosition.registerAssignment & genSingleTypeRegMask(candidate.reg)) != RBM_NONE);
+            }
+            else if (refPosition.refType == RefTypeKill)
+            {
+                conflict = (refPosition.getKilledRegisters() & genRegMask(candidate.reg)).IsNonEmpty();
+            }
+            else if (refPosition.isPhysRegRef)
+            {
+                conflict = (refPosition.getReg()->regNum == candidate.reg);
+            }
+            else if (refPosition.isIntervalRef() && (refPosition.getInterval() != candidate.interval))
+            {
+                // Masks of different register types share bits (K1 and RCX on x64), so compare the register too.
+                conflict = (refPosition.registerAssignment == genSingleTypeRegMask(candidate.reg)) &&
+                           (refPosition.assignedReg() == candidate.reg);
+            }
+            if (conflict)
+            {
+                candidate.viable = false;
+            }
+        }
+    }
+
+    // unspilledLiveIn stops processBlockStartLocations from moving the header's location back to the stack.
+    for (Candidate& candidate : candidates)
+    {
+        if (!candidate.viable)
+        {
+            continue;
+        }
+        setVarReg(getInVarToRegMap(candidate.bbNum), candidate.varIndex, candidate.reg);
+        candidate.firstUse->reload          = false;
+        candidate.firstUse->unspilledLiveIn = true;
+        JITDUMP("Loop header " FMT_BB ": V%02u arrives in %s instead of on the stack\n", candidate.bbNum,
+                m_compiler->lvaTrackedToVarNum[candidate.varIndex], getRegName(candidate.reg));
+    }
+}
+
+//------------------------------------------------------------------------
 // processBlockStartLocations: Update var locations on entry to 'currentBlock' and clear constant
 //                             registers.
 //
@@ -4375,13 +4686,14 @@ void LinearScan::processBlockStartLocations(BasicBlock* currentBlock)
                     assert(getVarReg(predVarToRegMap, varIndex) == targetReg ||
                            getLsraBlockBoundaryLocations() == LSRA_BLOCK_BOUNDARY_ROTATE);
                 }
-                else if (!nextRefPosition->copyReg)
+                else if (!nextRefPosition->copyReg &&
+                         !(nextRefPosition->unspilledLiveIn && (nextRefPosition->bbNum == currentBlock->bbNum)))
                 {
                     // case #2 above.
                     setVarReg(inVarToRegMap, varIndex, REG_STK);
                     targetReg = REG_STK;
                 }
-                // Else case 2a. - retain targetReg.
+                // Else case 2a. or an unspilled loop-header live-in - retain targetReg.
             }
             // Else case #3 or #4, we retain targetReg and nothing further to do or assert.
         }
@@ -10467,6 +10779,10 @@ void RefPosition::dump(LinearScan* linearScan)
     if (outOfOrder)
     {
         printf(" outOfOrder");
+    }
+    if (unspilledLiveIn)
+    {
+        printf(" unspilledLiveIn");
     }
 
     if (RegOptional())
