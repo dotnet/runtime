@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.Wasm;
+using System.Runtime.Intrinsics.X86;
 
 namespace System.Numerics.Tensors
 {
@@ -42,15 +43,13 @@ namespace System.Numerics.Tensors
         /// <summary>T.PopCount(x)</summary>
         private readonly unsafe struct PopCountOperator<T> : IUnaryOperator<T, T> where T : IBinaryInteger<T>
         {
-            // TODO https://github.com/dotnet/runtime/issues/96162: Use AVX512 popcount operations when available
-
             public static bool Vectorizable =>
                 // The implementation uses a vectorized version of the BitOperations.PopCount software fallback:
                 // https://github.com/dotnet/runtime/blob/aff061bab1b6d9ccd5731bd16fa8e89ad82ab75a/src/libraries/System.Private.CoreLib/src/System/Numerics/BitOperations.cs#L496-L508
                 // This relies on 64-bit shifts for sizeof(T) == 8, and such shifts aren't accelerated on today's hardware.
                 // Alternative approaches, such as doing two 32-bit operations and combining them were observed to not
                 // provide any meaningfuls speedup over scalar. So for now, we don't vectorize when sizeof(T) == 8.
-                (sizeof(T) is 1 or 2 or 4) || (AdvSimd.IsSupported && sizeof(T) == 8);
+                (sizeof(T) is 1 or 2 or 4) || ((AdvSimd.IsSupported || Avx512VPopcntDQ.IsSupported) && sizeof(T) == 8);
 
             public static T Invoke(T x) => T.PopCount(x);
 
@@ -79,6 +78,32 @@ namespace System.Numerics.Tensors
                     if (sizeof(T) == 8)
                     {
                         return AdvSimd.AddPairwiseWidening(AdvSimd.AddPairwiseWidening(AdvSimd.AddPairwiseWidening(cnt))).As<ulong, T>();
+                    }
+                }
+
+                if (Avx512BitAlg.VL.IsSupported)
+                {
+                    if (sizeof(T) == 1)
+                    {
+                        return Avx512BitAlg.VL.PopCount(x.AsByte()).As<byte, T>();
+                    }
+
+                    if (sizeof(T) == 2)
+                    {
+                        return Avx512BitAlg.VL.PopCount(x.AsUInt16()).As<ushort, T>();
+                    }
+                }
+
+                if (Avx512VPopcntDQ.VL.IsSupported)
+                {
+                    if (sizeof(T) == 4)
+                    {
+                        return Avx512VPopcntDQ.VL.PopCount(x.AsUInt32()).As<uint, T>();
+                    }
+
+                    if (sizeof(T) == 8)
+                    {
+                        return Avx512VPopcntDQ.VL.PopCount(x.AsUInt64()).As<ulong, T>();
                     }
                 }
 
@@ -135,6 +160,32 @@ namespace System.Numerics.Tensors
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static Vector256<T> Invoke(Vector256<T> x)
             {
+                if (Avx512BitAlg.VL.IsSupported)
+                {
+                    if (sizeof(T) == 1)
+                    {
+                        return Avx512BitAlg.VL.PopCount(x.AsByte()).As<byte, T>();
+                    }
+
+                    if (sizeof(T) == 2)
+                    {
+                        return Avx512BitAlg.VL.PopCount(x.AsUInt16()).As<ushort, T>();
+                    }
+                }
+
+                if (Avx512VPopcntDQ.VL.IsSupported)
+                {
+                    if (sizeof(T) == 4)
+                    {
+                        return Avx512VPopcntDQ.VL.PopCount(x.AsUInt32()).As<uint, T>();
+                    }
+
+                    if (sizeof(T) == 8)
+                    {
+                        return Avx512VPopcntDQ.VL.PopCount(x.AsUInt64()).As<ulong, T>();
+                    }
+                }
+
                 if (sizeof(T) == 1)
                 {
                     Vector256<byte> c1 = Vector256.Create((byte)0x55);
@@ -183,6 +234,32 @@ namespace System.Numerics.Tensors
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static Vector512<T> Invoke(Vector512<T> x)
             {
+                if (Avx512BitAlg.IsSupported)
+                {
+                    if (sizeof(T) == 1)
+                    {
+                        return Avx512BitAlg.PopCount(x.AsByte()).As<byte, T>();
+                    }
+
+                    if (sizeof(T) == 2)
+                    {
+                        return Avx512BitAlg.PopCount(x.AsUInt16()).As<ushort, T>();
+                    }
+                }
+
+                if (Avx512VPopcntDQ.IsSupported)
+                {
+                    if (sizeof(T) == 4)
+                    {
+                        return Avx512VPopcntDQ.PopCount(x.AsUInt32()).As<uint, T>();
+                    }
+
+                    if (sizeof(T) == 8)
+                    {
+                        return Avx512VPopcntDQ.PopCount(x.AsUInt64()).As<ulong, T>();
+                    }
+                }
+
                 if (sizeof(T) == 1)
                 {
                     Vector512<byte> c1 = Vector512.Create((byte)0x55);
