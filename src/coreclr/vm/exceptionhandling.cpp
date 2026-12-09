@@ -549,11 +549,15 @@ ProcessCLRException(IN     PEXCEPTION_RECORD   pExceptionRecord,
 #endif
         void *sp = (void*)GetSP(pContextRecord);
         Frame* pFrame = pThread->GetFrame();
+#ifndef TARGET_X86
         REGDISPLAY rd;
+#endif
         if (pFrame < sp)
         {
+#ifndef TARGET_X86
             // The OS unwinder may have read the nonvolatile registers while the thread was preemptive,
-            // so take them from the explicit Frame, whose slots the GC updates.
+            // so take them from the explicit Frame, whose slots the GC updates. On x86 the Frames adjust
+            // SP and IP for callee-popped arguments and stub calls, so this does not apply there.
             _ASSERTE(pFrame->NeedsUpdateRegDisplay());
 
             FillRegDisplay(&rd, pContextRecord);
@@ -563,6 +567,7 @@ ProcessCLRException(IN     PEXCEPTION_RECORD   pExceptionRecord,
             _ASSERTE(GetIP(pContextRecord) == GetIP(rd.pCurrentContext));
 
             pContextRecord = rd.pCurrentContext;
+#endif
 
 #ifdef FEATURE_HIJACK
             if (pFrame->GetFrameIdentifier() == FrameIdentifier::RedirectedThreadFrame)
