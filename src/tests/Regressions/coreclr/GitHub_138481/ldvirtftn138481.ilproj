@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.IL">
+  <ItemGroup>
+    <Compile Include="ldvirtftn138481.il" />
+  </ItemGroup>
+</Project>
