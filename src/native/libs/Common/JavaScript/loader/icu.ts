@@ -1,6 +1,7 @@
 import { loaderConfig } from "./config";
 import { GlobalizationMode } from "./types";
-import { ENVIRONMENT_IS_WEB } from "./per-module";
+import { dotnetLogger } from "./cross-module";
+import { ENVIRONMENT_IS_NODE, ENVIRONMENT_IS_WEB, globalThisAny } from "./per-module";
 
 export function getIcuResourceName(): string | null {
     if (loaderConfig.resources?.icu && loaderConfig.globalizationMode !== GlobalizationMode.Invariant) {
@@ -39,6 +40,23 @@ export function getIcuResourceName(): string | null {
     loaderConfig.globalizationMode = GlobalizationMode.Invariant;
     loaderConfig.environmentVariables!["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
     return null;
+}
+
+// The runtime resolves TimeZoneInfo.Local from the TZ environment variable. Without it, the local time zone is UTC.
+export function initTimeZone(): void {
+    const environmentVariables = loaderConfig.environmentVariables!;
+    // Respect TZ set by the app and, on Node.js, by the process environment, which the host applies later.
+    if (environmentVariables["TZ"] !== undefined || (ENVIRONMENT_IS_NODE && globalThisAny.process.env.TZ !== undefined)) {
+        return;
+    }
+    try {
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (timeZone) {
+            environmentVariables["TZ"] = timeZone;
+        }
+    } catch {
+        dotnetLogger.info("Failed to detect the time zone, falling back to UTC.");
+    }
 }
 
 function getShardedIcuResourceName(culture: string): string {

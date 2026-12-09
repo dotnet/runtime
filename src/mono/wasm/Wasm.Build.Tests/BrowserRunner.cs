@@ -169,7 +169,8 @@ internal class BrowserRunner : IAsyncDisposable
         Action<string, string>? onConsoleMessage = null,
         Action<string>? onServerMessage = null,
         Action<string>? onError = null,
-        Func<string, string>? modifyBrowserUrl = null)
+        Func<string, string>? modifyBrowserUrl = null,
+        string? timezoneId = null)
     {
         var urlString = await StartServerAndGetUrlAsync(cmd, args, onServerMessage);
 
@@ -185,7 +186,7 @@ internal class BrowserRunner : IAsyncDisposable
                 // On retries, only try launching once since SpawnBrowserAsync has its own retry loop
                 int launchRetries = attempt == 0 ? 3 : 1;
                 var browser = await SpawnBrowserAsync(urlString, headless, maxRetries: launchRetries, locale: locale);
-                var context = await browser.NewContextAsync(new BrowserNewContextOptions { Locale = locale });
+                var context = await browser.NewContextAsync(new BrowserNewContextOptions { Locale = locale, TimezoneId = timezoneId });
                 return await RunAsync(context, urlString, headless, onConsoleMessage, onError, modifyBrowserUrl);
             }
             catch (Exception ex) when (attempt + 1 < maxSessionRetries &&

@@ -6,7 +6,7 @@ import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseComplet
 import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
 import { exit, runtimeState } from "./exit";
 import { createPromiseCompletionSource } from "./promise-completion-source";
-import { getIcuResourceName } from "./icu";
+import { getIcuResourceName, initTimeZone } from "./icu";
 import { loaderConfig, validateLoaderConfig } from "./config";
 import { fetchAssembly, fetchIcu, fetchNativeSymbols, fetchPdb, fetchSatelliteAssemblies, fetchVfs, fetchMainWasm, loadDotnetModule, loadJSModule, nativeModulePromiseController, verifyAllAssetsDownloaded, callLibraryInitializerOnRuntimeReady, callLibraryInitializerOnRuntimeConfigLoaded, prefetchAllResources, prefetchJSModuleLinks, resolveAllDownloadsQueued } from "./assets";
 import { initPolyfillsLoader } from "./polyfills";
@@ -120,6 +120,7 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
 
         const coreAssembliesPromise = forEachResource(resources.coreAssembly, fetchAssembly);
 
+        initTimeZone();
         const icuResourceName = getIcuResourceName();
         const icuDataPromise = forEachResource(resources.icu, fetchIcu, asset => asset.name === icuResourceName);
 

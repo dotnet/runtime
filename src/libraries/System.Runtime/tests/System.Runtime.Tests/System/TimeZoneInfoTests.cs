@@ -3054,6 +3054,20 @@ namespace System.Tests
             }).Dispose();
         }
 
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Browser)]
+        public static void LocalTimeZoneIsInitializedFromHost()
+        {
+            // The JavaScript host sets TZ from Intl.DateTimeFormat().resolvedOptions().timeZone before the runtime starts.
+            // Without it, TimeZoneInfo.Local is always UTC. https://github.com/dotnet/runtime/issues/138563
+            string tz = Environment.GetEnvironmentVariable("TZ");
+            Assert.False(string.IsNullOrEmpty(tz), "The JavaScript host did not set the TZ environment variable.");
+
+            TimeZoneInfo expected = TimeZoneInfo.FindSystemTimeZoneById(tz);
+            DateTime utcNow = DateTime.UtcNow;
+            Assert.Equal(expected.GetUtcOffset(utcNow), TimeZoneInfo.Local.GetUtcOffset(utcNow));
+        }
+
         [Theory]
         [PlatformSpecific(TestPlatforms.Browser)]
         [InlineData("America/Buenos_Aires", "America/Argentina/Buenos_Aires")]
