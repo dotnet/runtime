@@ -441,7 +441,7 @@ namespace System.Reflection.Emit
         public abstract int GetFieldMetadataToken(System.Reflection.FieldInfo field);
         public override int GetHashCode() { throw null; }
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("Methods might be removed")]
-        protected override System.Reflection.MethodInfo? GetMethodImpl(string name, System.Reflection.BindingFlags bindingAttr, System.Reflection.Binder? binder, System.Reflection.CallingConventions callConvention, System.Type[]? types, System.Reflection.ParameterModifier[]? modifiers) { throw null; }
+        protected override System.Reflection.MethodInfo? GetMethodImpl(string name, System.Reflection.BindingFlags bindingAttr, System.Reflection.Binder? binder, System.Type[]? types, System.Reflection.ParameterModifier[]? modifiers) { throw null; }
         public abstract int GetMethodMetadataToken(System.Reflection.ConstructorInfo constructor);
         public abstract int GetMethodMetadataToken(System.Reflection.MethodInfo method);
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("Methods might be removed")]
