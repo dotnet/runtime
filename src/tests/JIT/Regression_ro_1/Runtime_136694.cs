@@ -7,11 +7,12 @@ using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using Xunit;
 
+// Wrapped consecutive-register spill scoring.
 // Keep separate vector locals: replacing these with an array or loop removes
 // the register pressure that exercises consecutive-register spill selection.
-public static unsafe class Program
+public static unsafe class Runtime_136694
 {
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     public static Vector128<byte> Run(byte* p)
     {
         // The later XORs keep most vectors live across several four-register
