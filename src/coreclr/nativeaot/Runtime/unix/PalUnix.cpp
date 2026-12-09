@@ -47,11 +47,6 @@
 #include <minipal/ospagesize.h>
 #include <minipal/thread.h>
 
-#ifdef TARGET_WASI
-extern "C" char __stack_low;
-extern "C" char __stack_high;
-#endif
-
 #ifdef TARGET_LINUX
 #include <sys/syscall.h>
 #include <link.h>
@@ -804,16 +799,6 @@ HANDLE PalCreateLowMemoryResourceNotification()
     return NULL;
 }
 
-#if !__has_builtin(_mm_pause)
-extern "C" void _mm_pause()
-// Defined for implementing PalYieldProcessor in Pal.h
-{
-#if defined(HOST_AMD64)
-  __asm__ volatile ("pause");
-#endif
-}
-#endif
-
 int32_t _stricmp(const char *string1, const char *string2)
 {
     return strcasecmp(string1, string2);
@@ -832,57 +817,9 @@ int32_t PalGetProcessCpuCount()
 // the maximum bounds.
 bool PalGetMaximumStackBounds(_Out_ void** ppStackLowOut, _Out_ void** ppStackHighOut)
 {
-    void* pStackHighOut = NULL;
-    void* pStackLowOut = NULL;
-
-#ifdef TARGET_WASI
-    pStackLowOut = &__stack_low;
-    pStackHighOut = &__stack_high;
-#elif defined(__APPLE__)
-    // This is a Mac specific method
-    pStackHighOut = pthread_get_stackaddr_np(pthread_self());
-    pStackLowOut = ((uint8_t *)pStackHighOut - pthread_get_stacksize_np(pthread_self()));
-#elif defined(__OpenBSD__)
-    // OpenBSD provides the stack segment of the current thread via pthread_stackseg_np.
-    // ss_sp points to the top (highest address) of the stack.
-    stack_t stack;
-    int status = pthread_stackseg_np(pthread_self(), &stack);
-    ASSERT_MSG(status == 0, "pthread_stackseg_np call failed");
-
-    pStackHighOut = stack.ss_sp;
-    pStackLowOut = (uint8_t*)stack.ss_sp - stack.ss_size;
-#else // __APPLE__
-    pthread_attr_t attr;
-    size_t stackSize;
-    int status;
-
-    pthread_t thread = pthread_self();
-
-    status = pthread_attr_init(&attr);
-    ASSERT_MSG(status == 0, "pthread_attr_init call failed");
-
-#if HAVE_PTHREAD_ATTR_GET_NP
-    status = pthread_attr_get_np(thread, &attr);
-#elif HAVE_PTHREAD_GETATTR_NP
-    status = pthread_getattr_np(thread, &attr);
-#else
-#error Dont know how to get thread attributes on this platform!
-#endif
-    ASSERT_MSG(status == 0, "pthread_getattr_np call failed");
-
-    status = pthread_attr_getstack(&attr, &pStackLowOut, &stackSize);
-    ASSERT_MSG(status == 0, "pthread_attr_getstack call failed");
-
-    status = pthread_attr_destroy(&attr);
-    ASSERT_MSG(status == 0, "pthread_attr_destroy call failed");
-
-    pStackHighOut = (uint8_t*)pStackLowOut + stackSize;
-#endif // __APPLE__
-
-    *ppStackLowOut = pStackLowOut;
-    *ppStackHighOut = pStackHighOut;
-
-    return true;
+    bool success = minipal_get_current_thread_stack_bounds(ppStackLowOut, ppStackHighOut);
+    ASSERT_MSG(success, "minipal_get_current_thread_stack_bounds failed");
+    return success;
 }
 
 // retrieves the full path to the specified module, if moduleBase is NULL retreieves the full path to the

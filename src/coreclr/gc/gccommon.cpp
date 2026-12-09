@@ -71,7 +71,7 @@ void updateGCShadow(Object** ptr, Object* val)
 
         // Ensure that the write to the shadow heap occurs before the read from
         // the GC heap so that race conditions are caught by INVALIDGCVALUE.
-        MemoryBarrier();
+        minipal_memory_barrier();
 
         if(*ptr!=val)
             *shadow = (Object *) INVALIDGCVALUE;

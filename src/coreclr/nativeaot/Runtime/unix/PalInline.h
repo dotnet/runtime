@@ -136,26 +136,6 @@ FORCEINLINE uint8_t PalInterlockedCompareExchange128(_Inout_ int64_t volatile *p
 #endif // HOST_64BIT
 
 
-FORCEINLINE void PalYieldProcessor()
-{
-#if defined(HOST_AMD64)
-    __asm__ __volatile__(
-        "rep\n"
-        "nop"
-        );
-#elif defined(HOST_ARM64)
-    __asm__ __volatile__(
-        "dmb ishst\n"
-        "yield"
-        );
-#endif
-}
-
-FORCEINLINE void PalMemoryBarrier()
-{
-    __sync_synchronize();
-}
-
 #define PalDebugBreak() abort()
 
 FORCEINLINE int32_t PalGetLastError()

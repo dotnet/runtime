@@ -45,6 +45,7 @@
 #include <stdlib.h>
 #include <type_traits>
 #include "clrtypes.h"
+#include <minipal/intrinsics.h>
 
 struct xxHashDefaultTraits
 {
@@ -73,17 +74,17 @@ public: // static
 
     static uint32_t MixState(uint32_t v1, uint32_t v2, uint32_t v3, uint32_t v4)
     {
-        return (uint32_t)_rotl(v1, 1) + (uint32_t)_rotl(v2, 7) + (uint32_t)_rotl(v3, 12) + (uint32_t)_rotl(v4, 18);
+        return (uint32_t)minipal_rotate_left32(v1, 1) + (uint32_t)minipal_rotate_left32(v2, 7) + (uint32_t)minipal_rotate_left32(v3, 12) + (uint32_t)minipal_rotate_left32(v4, 18);
     }
 
     static uint32_t QueueRound(uint32_t hash, uint32_t queuedValue)
     {
-        return ((uint32_t)_rotl((int)(hash + queuedValue * Prime3), 17)) * Prime4;
+        return ((uint32_t)minipal_rotate_left32((int)(hash + queuedValue * Prime3), 17)) * Prime4;
     }
 
     static uint32_t Round(uint32_t hash, uint32_t input)
     {
-        return ((uint32_t)_rotl((int)(hash + input * Prime2), 13)) * Prime1;
+        return ((uint32_t)minipal_rotate_left32((int)(hash + input * Prime2), 13)) * Prime1;
     }
 
     static uint32_t MixFinal(uint32_t hash)

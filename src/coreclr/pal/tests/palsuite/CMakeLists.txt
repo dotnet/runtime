@@ -116,7 +116,6 @@ add_executable_clr(paltests
   threading/RuntimeEvent/test1/test1.cpp
   threading/TerminateProcess/test1/TerminateProcess.cpp
   threading/ThreadPriority/test1/ThreadPriority.cpp
-  threading/YieldProcessor/test1/test1.cpp
 )
 
 add_dependencies(paltests coreclrpal)

@@ -102,7 +102,7 @@ void SpinUntil(void *pCond, BOOL fNonZero)
         else
         {
             // nope - just spin again
-            YieldProcessor();           // indicate to the processor that we are spinning
+            minipal_yield_processor();           // indicate to the processor that we are spinning
             uNonSleepSpins--;
         }
     }

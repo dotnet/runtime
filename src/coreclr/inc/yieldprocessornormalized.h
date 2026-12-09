@@ -3,11 +3,9 @@
 
 #pragma once
 
-#ifdef FEATURE_NATIVEAOT
-FORCEINLINE void System_YieldProcessor() { PalYieldProcessor(); }
-#else
-FORCEINLINE void System_YieldProcessor() { YieldProcessor(); }
-#endif
+#include <minipal/intrinsics.h>
+
+FORCEINLINE void System_YieldProcessor() { minipal_yield_processor(); }
 
 #define DISABLE_COPY(T) \
     T(const T &) = delete; \

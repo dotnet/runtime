@@ -694,7 +694,7 @@ void StubLinkerCPU::EmitMovConstant(IntReg reg, UINT64 imm)
     UINT32 msb;
     UINT32 high31;
 
-    BitScanReverse64(&msb, imm);
+    minipal_bit_scan_reverse64(&msb, imm);
 
     if (msb > 30)
     {

@@ -5072,8 +5072,8 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     //
     if (isPow2(node->GetElemSize()))
     {
-        DWORD scale;
-        BitScanForward(&scale, node->GetElemSize());
+        uint32_t scale;
+        minipal_bit_scan_forward(&scale, node->GetElemSize());
 
         // dest = base + (index << scale)
         if (node->GetElemSize() <= 64)
@@ -6026,10 +6026,10 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
         GenTree* memBase = lea->Base();
         GenTree* index   = lea->Index();
 
-        DWORD scale;
+        uint32_t scale;
 
         assert(isPow2(lea->gtScale));
-        BitScanForward(&scale, lea->gtScale);
+        minipal_bit_scan_forward(&scale, lea->gtScale);
         assert(scale <= 4);
 
         if (offset == 0)

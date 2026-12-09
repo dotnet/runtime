@@ -2737,7 +2737,7 @@ PCODE MethodDesc::DoPrestub(MethodTable *pDispatchingMT, CallerGCMode callerGCMo
     // We suspect that there may be bug in the hardware or that hardware may have shortcuts that may be
     // causing grief. We will try to avoid the race by executing an extra memory barrier.
     //
-    MemoryBarrier();
+    minipal_memory_barrier();
 #endif
 
     if (pCode != (PCODE)NULL)

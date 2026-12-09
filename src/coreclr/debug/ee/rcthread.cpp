@@ -390,7 +390,7 @@ HRESULT DebuggerRCThread::Init(void)
 
         // m_DCBSize is used as a semaphore to indicate that the DCB is fully initialized.
         // let's ensure that it's updated after all the other fields.
-        MemoryBarrier();
+        minipal_memory_barrier();
         m_pDCB->m_DCBSize = sizeof(DebuggerIPCControlBlock);
     }
 

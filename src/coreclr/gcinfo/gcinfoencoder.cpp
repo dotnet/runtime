@@ -28,6 +28,7 @@ extern "C" void assertAbort(const char* why, const char* file, unsigned line);
 
 
 #include <stdint.h>
+#include <minipal/intrinsics.h>
 
 #include "gcinfohelpers.h"
 #include "gcinfoencoder.h"
@@ -204,7 +205,7 @@ public:
         const int* src = (const int*)m_pData;
         int result = *src++;
         while (src < (const int*)m_pEndData)
-            result = _rotr(result, 5) ^ *src++;
+            result = minipal_rotate_right32(result, 5) ^ *src++;
         return result;
     }
 

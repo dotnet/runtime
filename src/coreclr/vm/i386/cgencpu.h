@@ -363,7 +363,7 @@ inline void ClrFlushInstructionCache(LPCVOID pCodeAddr, size_t sizeOfCode, bool 
     }
     else
     {
-        MemoryBarrier();
+        minipal_memory_barrier();
     }
 }
 

@@ -13,6 +13,7 @@
 
 
 #include <palsuite.h>
+#include <minipal/intrinsics.h>
 
 #define MAX_THREADS 10
 #define REPEAT_COUNT 10
@@ -159,6 +160,6 @@ void ReleaseLock(PLONG pLock)
 {
 
 
-	MemoryBarrier();
+	minipal_memory_barrier();
 	*pLock = 0;
 }

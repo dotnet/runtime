@@ -295,7 +295,7 @@ void* GetClrModuleBase();
 // regular GC write barrier. These places need to this macro. This macro is usually used before memcpy-like operation followed
 // by SetCardsAfterBulkCopy.
 //
-#define GCHeapMemoryBarrier() MemoryBarrier()
+#define GCHeapMemoryBarrier() minipal_memory_barrier()
 #endif
 
 

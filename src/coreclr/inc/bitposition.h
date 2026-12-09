@@ -4,6 +4,8 @@
 #ifndef _BITPOSITION_H_
 #define _BITPOSITION_H_
 
+#include <minipal/intrinsics.h>
+
 //------------------------------------------------------------------------
 // BitPosition: Return the position of the single bit that is set in 'value'.
 //
@@ -18,8 +20,8 @@ inline
 unsigned            BitPosition(unsigned value)
 {
     _ASSERTE((value != 0) && ((value & (value-1)) == 0));
-    DWORD index;
-    BitScanForward(&index, value);
+    uint32_t index;
+    minipal_bit_scan_forward(&index, value);
     return index;
 }
 
@@ -39,8 +41,8 @@ inline
 unsigned            BitPosition(uint64_t value)
 {
     _ASSERTE((value != 0) && ((value & (value-1)) == 0));
-    DWORD index;
-    BitScanForward64(&index, value);
+    uint32_t index;
+    minipal_bit_scan_forward64(&index, value);
     return index;
 }
 #endif // HOST_64BIT

@@ -5077,7 +5077,7 @@ void * Thread::GetStackLowerBound()
         return NULL;
     }
 #else // !TARGET_UNIX
-    return PAL_GetStackLimit();
+    return ClrTeb::GetStackLimit();
 #endif // !TARGET_UNIX
 }
 

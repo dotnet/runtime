@@ -28,6 +28,7 @@ SET_DEFAULT_DEBUG_CHANNEL(PROCESS); // some headers have code with asserts, so d
 
 #include <generatedumpflags.h>
 #include <clrconfignocache.h>
+#include <minipal/crashdump.h>
 #include <minipal/time.h>
 
 #include <errno.h>
@@ -43,13 +44,6 @@ SET_DEFAULT_DEBUG_CHANNEL(PROCESS); // some headers have code with asserts, so d
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <signal.h>
-#if HAVE_PRCTL_H
-#include <sys/prctl.h>
-#include <sys/syscall.h>
-#endif
-#if !defined(TARGET_WASI)
-#include <sys/wait.h>
-#endif
 #include <sys/time.h>
 #include <sys/resource.h>
 #include <debugmacrosext.h>
@@ -146,18 +140,14 @@ Volatile<PCREATEDUMP_CALLBACK> g_createdumpCallback = nullptr;
 // Function to call to log the managed callstack for a signal. Used by Android since CoreCLR doesn't support CreateDump on Android.
 Volatile<PLOGMANAGEDCALLSTACKFORSIGNAL_CALLBACK> g_logManagedCallstackForSignalCallback = nullptr;
 
-// Crash dump generating program arguments. Initialized in PROCAbortInitialize().
-#define MAX_ARGV_ENTRIES 32
-const char* g_argvCreateDump[MAX_ARGV_ENTRIES] = { nullptr };
-
 // Read from the fatal-signal path (PROCCreateCrashDumpIfEnabled) and written
 // once during startup via PAL_SetInProcCrashReportCallback; use Volatile<>
 // to match the publication ordering of g_logManagedCallstackForSignalCallback.
 // PAL has no direct dependency on the in-proc crash reporter library; the
 // reporter registers itself by installing this signal-safe callback. When
 // no callback is registered, the fatal-signal path falls back to the
-// out-of-proc createdump utility (where g_argvCreateDump has been populated
-// via PAL_InitializeCoreCLR).
+// out-of-proc createdump utility, whose command line PROCAbortInitialize
+// builds.
 static Volatile<PINPROCCRASHREPORT_CALLBACK> g_inProcCrashReportCallback = nullptr;
 
 //
@@ -490,358 +480,23 @@ PROCNotifyProcessShutdownDestructor()
     PROCNotifyProcessShutdown(/* isExecutingOnAltStack */ false);
 }
 
-/*++
-Function:
-    PROCFormatInt
-
-    Helper function to format an ULONG32 as a string.
-
---*/
-char*
-PROCFormatInt(ULONG32 value)
+// Runs in the forked createdump child when a host registered a createdump callback.
+static int PROCRunCreateDumpCallback(int argc, const char** argv)
 {
-    char* buffer = (char*)malloc(128);
-    if (buffer != nullptr)
-    {
-        if (snprintf(buffer, 128, "%d", value) < 0)
-        {
-            free(buffer);
-            buffer = nullptr;
-        }
-    }
-    return buffer;
-}
+    // Remove the signal handlers inherited from the runtime process
+    SEHCleanupSignals(true /* isChildProcess */);
 
-/*++
-Function:
-    PROCFormatInt64
+    int result = g_createdumpCallback(argc, argv);
 
-    Helper function to format an ULONG64 as a string.
-
---*/
-char*
-PROCFormatInt64(ULONG64 value)
-{
-    char* buffer = (char*)malloc(128);
-    if (buffer != nullptr)
-    {
-        if (snprintf(buffer, 128, "%lld", (long long)value) < 0)
-        {
-            free(buffer);
-            buffer = nullptr;
-        }
-    }
-    return buffer;
-}
-
-/*++
-Function
-  PROCBuildCreateDumpCommandLine
-
-Abstract
-  Builds the createdump command line from the arguments.
-
-Return
-  TRUE - succeeds, FALSE - fails
-
---*/
-BOOL
-PROCBuildCreateDumpCommandLine(
-    const char* argv[],
-    char** pprogram,
-    const char* dumpName,
-    const char* logFileName,
-    INT dumpType,
-    ULONG32 flags)
-{
-    if (g_szCoreCLRPath == nullptr)
-    {
-        return FALSE;
-    }
-    const char* DumpGeneratorName = "createdump";
-    int programLen = strlen(g_szCoreCLRPath) + strlen(DumpGeneratorName) + 1;
-    char* program = *pprogram = (char*)malloc(programLen);
-    if (program == nullptr)
-    {
-        return FALSE;
-    }
-    // createdump lives next to libcoreclr.
-    const char *last = strrchr(g_szCoreCLRPath, '/');
-    size_t directoryLen = last != nullptr ? (size_t)(last - g_szCoreCLRPath + 1) : 0;
-    memcpy(program, g_szCoreCLRPath, directoryLen);
-    strcpy(program + directoryLen, DumpGeneratorName);
-
-    int argc = 0;
-    argv[argc++] = program;
-
-    if (dumpName != nullptr)
-    {
-        argv[argc++] = "--name";
-        argv[argc++] = dumpName;
-    }
-
-    switch (dumpType)
-    {
-        case DumpTypeNormal:
-            argv[argc++] = "--normal";
-            break;
-        case DumpTypeWithHeap:
-            argv[argc++] = "--withheap";
-            break;
-        case DumpTypeTriage:
-            argv[argc++] = "--triage";
-            break;
-        case DumpTypeFull:
-            argv[argc++] = "--full";
-            break;
-        default:
-            break;
-    }
-
-    if (flags & GenerateDumpFlagsLoggingEnabled)
-    {
-        argv[argc++] = "--diag";
-    }
-
-    if (flags & GenerateDumpFlagsVerboseLoggingEnabled)
-    {
-        argv[argc++] = "--verbose";
-    }
-
-    if (flags & GenerateDumpFlagsCrashReportEnabled)
-    {
-        argv[argc++] = "--crashreport";
-    }
-
-    if (flags & GenerateDumpFlagsCrashReportOnlyEnabled)
-    {
-        argv[argc++] = "--crashreportonly";
-    }
-
-    if (g_running_in_exe)
-    {
-        argv[argc++] = "--singlefile";
-    }
-
-    if (logFileName != nullptr)
-    {
-        argv[argc++] = "--logtofile";
-        argv[argc++] = logFileName;
-    }
-
-    argv[argc] = nullptr;
-    _ASSERTE(argc < MAX_ARGV_ENTRIES);
-
-    return TRUE;
-}
-
-/*++
-Function:
-  PROCLaunchCreateDump
-
-  Launches the out-of-proc createdump utility for the process. Does not
-  serialize; callers that need serialization should go through PROCCreateCrashDump.
-
-Return:
-  TRUE - succeeds, FALSE - fails
---*/
-static BOOL
-PROCLaunchCreateDump(
-    const char* argv[],
-    LPSTR errorMessageBuffer,
-    INT cbErrorMessageBuffer)
-{
-#if defined(TARGET_IOS) || defined(TARGET_TVOS) || defined(TARGET_WASMARCH)
-    return FALSE;
-#else
-    _ASSERTE(argv[0] != nullptr);
-    _ASSERTE(errorMessageBuffer == nullptr || cbErrorMessageBuffer > 0);
-
-    int pipe_descs[4];
-    if (pipe(pipe_descs) == -1 || pipe(pipe_descs + 2) == -1)
-    {
-        if (errorMessageBuffer != nullptr)
-        {
-            snprintf(errorMessageBuffer, cbErrorMessageBuffer, "Problem launching createdump: pipe() FAILED %s (%d)\n", strerror(errno), errno);
-        }
-        return false;
-    }
-
-    // from parent (write) to child (read), used to signal prctl(PR_SET_PTRACER, childpid) is done
-    int child_read_pipe = pipe_descs[0];
-    int parent_write_pipe = pipe_descs[1];
-    // from child (write) to parent (read), used to capture createdump's stderr
-    int parent_read_pipe = pipe_descs[2];
-    int child_write_pipe = pipe_descs[3];
-
-    // Fork the core dump child process.
-    pid_t childpid = fork();
-
-    // If error, write an error to trace log and abort
-    if (childpid == -1)
-    {
-        if (errorMessageBuffer != nullptr)
-        {
-            snprintf(errorMessageBuffer, cbErrorMessageBuffer, "Problem launching createdump: fork() FAILED %s (%d)\n", strerror(errno), errno);
-        }
-        for (int i = 0; i < 4; i++)
-        {
-            close(pipe_descs[i]);
-        }
-        return false;
-    }
-    else if (childpid == 0)
-    {
-        int callbackResult = 0;
-
-        close(parent_read_pipe);
-        close(parent_write_pipe);
-
-        // Wait for prctl(PR_SET_PTRACER, childpid) in parent
-        char buffer;
-        int bytesRead;
-        while((bytesRead = read(child_read_pipe, &buffer, 1)) < 0 && errno == EINTR);
-        close(child_read_pipe);
-
-        if (bytesRead != 1)
-        {
-            fprintf(stderr, "Problem reading from createdump child_read_pipe: %s (%d)\n", strerror(errno), errno);
-            close(child_write_pipe);
-            _exit(EXIT_FAILURE);
-        }
-
-        // Only dup the child's stderr if there is error buffer
-        if (errorMessageBuffer != nullptr)
-        {
-            dup2(child_write_pipe, STDERR_FILENO);
-        }
-        if (g_createdumpCallback != nullptr)
-        {
-            // Remove the signal handlers inherited from the runtime process
-            SEHCleanupSignals(true /* isChildProcess */);
-
-            // Call the statically linked createdump code
-            int argc = 0;
-            while (argv[argc] != nullptr && argc < MAX_ARGV_ENTRIES)
-            {
-                argc++;
-            }
-            callbackResult = g_createdumpCallback(argc, argv);
-            // Set the shutdown callback to nullptr and exit
-            // If we don't exit, the child's execution will continue into the diagnostic server behavior
-            // which causes all sorts of problems.
-            g_shutdownCallback = nullptr;
-            exit(callbackResult);
-        }
-        else
-        {
-            // Execute the createdump program
-            if (execv(argv[0], (char**)argv) == -1)
-            {
-                fprintf(stderr, "Problem launching createdump (may not have execute permissions): execve(%s) FAILED %s (%d)\n", argv[0], strerror(errno), errno);
-                _exit(EXIT_FAILURE);
-            }
-        }
-    }
-    else
-    {
-        close(child_read_pipe);
-        close(child_write_pipe);
-#if HAVE_PRCTL_H && HAVE_PR_SET_PTRACER
-        // Gives the child process permission to use /proc/<pid>/mem and ptrace
-        if (prctl(PR_SET_PTRACER, childpid, 0, 0, 0) == -1)
-        {
-            // Ignore any error because on some CentOS and OpenSUSE distros, it isn't
-            // supported but createdump works just fine.
-            ERROR("PROCCreateCrashDump: prctl() FAILED %s (%d)\n", strerror(errno), errno);
-        }
-#endif // HAVE_PRCTL_H && HAVE_PR_SET_PTRACER
-        // Signal child that prctl(PR_SET_PTRACER, childpid) is done
-        int bytesWritten;
-        while((bytesWritten = write(parent_write_pipe, "S", 1)) < 0 && errno == EINTR);
-        close(parent_write_pipe);
-
-        if (bytesWritten != 1)
-        {
-            fprintf(stderr, "Problem writing to createdump parent_write_pipe: %s (%d)\n", strerror(errno), errno);
-            close(parent_read_pipe);
-            if (errorMessageBuffer != nullptr)
-            {
-                errorMessageBuffer[0] = 0;
-            }
-            return false;
-        }
-
-        // Read createdump's stderr messages (if any)
-        if (errorMessageBuffer != nullptr)
-        {
-            // Read createdump's stderr
-            int bytesRead = 0;
-            int count = 0;
-            while ((count = read(parent_read_pipe, errorMessageBuffer + bytesRead, cbErrorMessageBuffer - bytesRead)) > 0)
-            {
-                bytesRead += count;
-            }
-            errorMessageBuffer[bytesRead] = 0;
-            if (bytesRead > 0)
-            {
-                fputs(errorMessageBuffer, stderr);
-            }
-        }
-        close(parent_read_pipe);
-
-        // Parent waits until the child process is done
-        int wstatus = 0;
-        int result = waitpid(childpid, &wstatus, 0);
-        if (result != childpid)
-        {
-            fprintf(stderr, "Problem waiting for createdump: waitpid() FAILED result %d wstatus %08x errno %s (%d)\n",
-                result, wstatus, strerror(errno), errno);
-            return false;
-        }
-        else
-        {
-#ifdef _DEBUG
-            fprintf(stderr, "waitpid() returned successfully (wstatus %08x) WEXITSTATUS %x WTERMSIG %x\n", wstatus, WEXITSTATUS(wstatus), WTERMSIG(wstatus));
-#endif
-            return !WIFEXITED(wstatus) || WEXITSTATUS(wstatus) == 0;
-        }
-    }
-    return true;
-#endif // !TARGET_IOS && !TARGET_TVOS && !TARGET_WASMARCH
-}
-
-/*++
-Function:
-  PROCCreateCrashDump
-
-  Creates a crash dump of the process via the out-of-proc createdump utility,
-  serializing concurrent crash diagnostics per serializeMode. Can be
-  called from the unhandled native exception handler.
-
-Return:
-  TRUE  - succeeds.
-  FALSE - fails, another thread already owns the gate under
-          CrashDumpSerialize_NoWait, or the owning thread re-enters the gate.
-          Under CrashDumpSerialize_WaitInfinite a losing non-owner thread blocks
-          indefinitely in TryEnterCrashDumpGate instead of returning.
---*/
-static BOOL
-PROCCreateCrashDump(
-    const char* argv[],
-    LPSTR errorMessageBuffer,
-    INT cbErrorMessageBuffer,
-    CrashDumpSerializeMode serializeMode)
-{
-    if (!TryEnterCrashDumpGate(serializeMode))
-    {
-        return FALSE;
-    }
-
-    BOOL result = PROCLaunchCreateDump(argv, errorMessageBuffer, cbErrorMessageBuffer);
-
-    ExitCrashDumpGate(serializeMode);
+    // Clear the shutdown callback; otherwise the child's exit would run the
+    // diagnostic server shutdown, which causes all sorts of problems.
+    g_shutdownCallback = nullptr;
     return result;
+}
+
+static minipal_createdump_callback PROCGetCreateDumpCallback()
+{
+    return g_createdumpCallback != nullptr ? PROCRunCreateDumpCallback : nullptr;
 }
 
 /*++
@@ -849,9 +504,9 @@ Function
   PROCAbortInitialize()
 
 Abstract
-  Initialize the process abort crash dump program file path and
-  name. Doing all of this ahead of time so nothing is allocated
-  or copied in PROCAbort/signal handler.
+  Initialize the createdump launcher and, if enabled, the command line used
+  when the process crashes. Doing all of this ahead of time so nothing is
+  allocated or copied in PROCAbort/signal handler.
 
 Return
   TRUE - succeeds, FALSE - fails
@@ -860,6 +515,17 @@ Return
 BOOL
 PROCAbortInitialize()
 {
+    if (g_szCoreCLRPath != nullptr)
+    {
+        // createdump lives next to libcoreclr.
+        const char* last = strrchr(g_szCoreCLRPath, '/');
+        size_t directoryLength = last != nullptr ? (size_t)(last - g_szCoreCLRPath + 1) : 0;
+        if (!minipal_crashdump_initialize(g_szCoreCLRPath, directoryLength, g_running_in_exe ? "--singlefile" : nullptr))
+        {
+            return FALSE;
+        }
+    }
+
     CLRConfigNoCache enabledCfg = CLRConfigNoCache::Get("DbgEnableMiniDump", /*noprefix*/ false, &getenv);
 
     DWORD enabled = 0;
@@ -908,8 +574,7 @@ PROCAbortInitialize()
             flags |= GenerateDumpFlagsCrashReportOnlyEnabled;
         }
 
-        char* program = nullptr;
-        if (!PROCBuildCreateDumpCommandLine(g_argvCreateDump, &program, dumpName, logFilePath, dumpType, flags))
+        if (!minipal_crashdump_enable_on_crash(dumpName, logFilePath, dumpType, flags))
         {
             return FALSE;
         }
@@ -947,33 +612,7 @@ PAL_GenerateCoreDump(
     LPSTR errorMessageBuffer,
     INT cbErrorMessageBuffer)
 {
-    const char* argvCreateDump[MAX_ARGV_ENTRIES] = { nullptr };
-
-    if (dumpType <= DumpTypeUnknown || dumpType > DumpTypeMax)
-    {
-        return FALSE;
-    }
-    if (dumpName != nullptr && dumpName[0] == '\0')
-    {
-        dumpName = nullptr;
-    }
-    char* program = nullptr;
-    BOOL result = PROCBuildCreateDumpCommandLine(argvCreateDump, &program, dumpName, nullptr, dumpType, flags);
-    if (result)
-    {
-        result = PROCCreateCrashDump(argvCreateDump, errorMessageBuffer, cbErrorMessageBuffer, CrashDumpSerialize_None);
-    }
-    free(program);
-    return result;
-}
-
-// Helper function to prevent compiler from optimizing away a variable
-__attribute__((noinline,NOOPT_ATTRIBUTE))
-static void DoNotOptimize(const void* p)
-{
-    // This function takes the address of a variable to ensure
-    // it's preserved and available in crash dumps
-    (void)p;
+    return minipal_crashdump_generate(dumpName, dumpType, flags, errorMessageBuffer, cbErrorMessageBuffer, PROCGetCreateDumpCallback());
 }
 
 static LPCWSTR GetSignalName(int signal)
@@ -1140,9 +779,6 @@ Parameters:
 VOID
 PROCCreateCrashDumpIfEnabled(int signal, siginfo_t* siginfo, void* context, CrashDumpSerializeMode serializeMode)
 {
-    // Preserve context pointer to prevent optimization
-    DoNotOptimize(&context);
-
     // If a host registered an in-proc crash report callback, it owns crash
     // reporting for this process: the host emits its report from this signal
     // frame and createdump is not launched.
@@ -1161,73 +797,10 @@ PROCCreateCrashDumpIfEnabled(int signal, siginfo_t* siginfo, void* context, Cras
 
     // Otherwise fall back to launching the out-of-proc createdump utility
     // and wait until it completes.
-    if (g_argvCreateDump[0] != nullptr)
+    if (minipal_crashdump_is_enabled() && TryEnterCrashDumpGate(serializeMode))
     {
-        const char* argv[MAX_ARGV_ENTRIES];
-        char* signalArg = nullptr;
-        char* crashThreadArg = nullptr;
-        char* signalCodeArg = nullptr;
-        char* signalErrnoArg = nullptr;
-        char* signalAddressArg = nullptr;
-
-        // Copy the createdump argv
-        int argc = 0;
-        for (; argc < MAX_ARGV_ENTRIES && g_argvCreateDump[argc] != nullptr; argc++)
-        {
-            argv[argc] = g_argvCreateDump[argc];
-        }
-
-        if (signal != 0)
-        {
-            // Add the signal number to the command line
-            signalArg = PROCFormatInt(signal);
-            if (signalArg != nullptr)
-            {
-                argv[argc++] = "--signal";
-                argv[argc++] = signalArg;
-            }
-
-            // Add the current thread id to the command line. This function is always called on the crashing thread.
-            crashThreadArg = PROCFormatInt(THREADSilentGetCurrentThreadId());
-            if (crashThreadArg != nullptr)
-            {
-                argv[argc++] = "--crashthread";
-                argv[argc++] = crashThreadArg;
-            }
-
-            if (siginfo != nullptr)
-            {
-                signalCodeArg = PROCFormatInt(siginfo->si_code);
-                if (signalCodeArg != nullptr)
-                {
-                    argv[argc++] = "--code";
-                    argv[argc++] = signalCodeArg;
-                }
-                signalErrnoArg = PROCFormatInt(siginfo->si_errno);
-                if (signalErrnoArg != nullptr)
-                {
-                    argv[argc++] = "--errno";
-                    argv[argc++] = signalErrnoArg;
-                }
-                signalAddressArg = PROCFormatInt64((ULONG64)siginfo->si_addr);
-                if (signalAddressArg != nullptr)
-                {
-                    argv[argc++] = "--address";
-                    argv[argc++] = signalAddressArg;
-                }
-            }
-        }
-
-        argv[argc] = nullptr;
-        _ASSERTE(argc < MAX_ARGV_ENTRIES);
-
-        PROCCreateCrashDump(argv, nullptr, 0, serializeMode);
-
-        free(signalArg);
-        free(crashThreadArg);
-        free(signalCodeArg);
-        free(signalErrnoArg);
-        free(signalAddressArg);
+        minipal_crashdump_create_if_enabled(signal, siginfo, context, nullptr, PROCGetCreateDumpCallback());
+        ExitCrashDumpGate(serializeMode);
     }
 }
 
