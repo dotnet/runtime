@@ -133,6 +133,39 @@ namespace Microsoft.Extensions.Logging.Generators.Tests
         }
 
         [Fact]
+        public void OverloadsAcrossPartialDeclarations_Compiles()
+        {
+            string testSourceCode = @"
+            using Microsoft.Extensions.Logging;
+
+            namespace Microsoft.Extensions.Logging.Generators.Tests.TestClasses
+            {
+            internal static partial class TestWithOverloadsAcrossPartialDeclarations
+            {
+            [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = ""M1"")]
+            internal static partial void Write(ILogger logger);
+            }
+
+            internal static partial class TestWithOverloadsAcrossPartialDeclarations
+            {
+            [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = ""M2 {value}"")]
+            internal static partial void Write(ILogger logger, int value);
+            }
+            }";
+            Compilation compilation = CompilationHelper.CreateCompilation(testSourceCode);
+            Assert.Empty(compilation.SyntaxTrees.Single().GetDiagnostics());
+            var (diagnostics, generatedSources) = RoslynTestUtils.RunGenerator(compilation, new LoggerMessageGenerator());
+            Assert.Empty(diagnostics);
+            GeneratedSourceResult generatedSource = Assert.Single(generatedSources);
+            string generatedCode = generatedSource.SourceText.ToString();
+            Assert.Contains("__WriteCallback", generatedCode);
+            Assert.Contains("__Write1Callback", generatedCode);
+            compilation = compilation.AddSyntaxTrees(generatedSource.SyntaxTree);
+            using var stream = new MemoryStream();
+            Assert.Empty(compilation.Emit(stream).Diagnostics);
+        }
+
+        [Fact]
         public async Task TestBaseline_TestWithSkipEnabledCheck_Success()
         {
             string testSourceCode = @"
