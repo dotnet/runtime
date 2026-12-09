@@ -61,6 +61,9 @@ bool
 PalCreateDumpInitialize()
 {
 #if !defined(HOST_MACCATALYST) && !defined(HOST_IOS) && !defined(HOST_TVOS) && !defined(HOST_WASMARCH)
+    bool enabled = false;
+    RhConfig::Environment::TryGetBooleanValue("DbgEnableMiniDump", &enabled);
+
     // Use the directory configured for the createdump tool, or else the directory of this module.
     char* dumpToolPath = nullptr;
     bool initialized;
@@ -74,7 +77,9 @@ PalCreateDumpInitialize()
         Dl_info info;
         if (dladdr((void*)&PalCreateDumpInitialize, &info) == 0)
         {
-            return false;
+            // The lookup fails in statically linked executables. Startup only depends on it when
+            // crash dumps are enabled.
+            return !enabled;
         }
         const char* last = strrchr(info.dli_fname, '/');
         size_t directoryLength = last != nullptr ? (size_t)(last - info.dli_fname + 1) : 0;
@@ -85,8 +90,6 @@ PalCreateDumpInitialize()
         return false;
     }
 
-    bool enabled = false;
-    RhConfig::Environment::TryGetBooleanValue("DbgEnableMiniDump", &enabled);
     if (enabled)
     {
         char* dumpName = nullptr;

@@ -5,7 +5,18 @@
 
 #include <minipal/intrinsics.h>
 
-FORCEINLINE void System_YieldProcessor() { minipal_yield_processor(); }
+FORCEINLINE void System_YieldProcessor()
+{
+#if defined(HOST_ARM64) && (defined(FEATURE_NATIVEAOT) || defined(HOST_WINDOWS))
+    // Windows YieldProcessor and NativeAOT issue a store barrier before the yield hint; the CoreCLR Unix PAL never did.
+#ifdef _MSC_VER
+    __dmb(_ARM64_BARRIER_ISHST);
+#else
+    __asm__ __volatile__("dmb ishst");
+#endif
+#endif
+    minipal_yield_processor();
+}
 
 #define DISABLE_COPY(T) \
     T(const T &) = delete; \

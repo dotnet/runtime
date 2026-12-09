@@ -252,7 +252,8 @@ static bool LaunchCreateDump(const char** argv, char* errorMessageBuffer, int cb
     {
         int bytesRead = 0;
         ssize_t count;
-        while ((count = read(parent_read_pipe, errorMessageBuffer + bytesRead, cbErrorMessageBuffer - bytesRead)) > 0)
+        while (bytesRead < cbErrorMessageBuffer - 1 &&
+               (count = read(parent_read_pipe, errorMessageBuffer + bytesRead, cbErrorMessageBuffer - 1 - bytesRead)) > 0)
         {
             bytesRead += (int)count;
         }
@@ -369,7 +370,7 @@ void minipal_crashdump_create_if_enabled(int signal, void* siginfoPtr, void* con
                 argv[argc++] = "--errno";
                 argv[argc++] = signalErrnoArg;
             }
-            signalAddressArg = FormatInt64((int64_t)(intptr_t)siginfo->si_addr);
+            signalAddressArg = FormatInt64((int64_t)(uintptr_t)siginfo->si_addr);
             if (signalAddressArg != NULL)
             {
                 argv[argc++] = "--address";
@@ -379,7 +380,7 @@ void minipal_crashdump_create_if_enabled(int signal, void* siginfoPtr, void* con
 
         if (exceptionRecord != NULL)
         {
-            exceptionRecordArg = FormatInt64((int64_t)(intptr_t)exceptionRecord);
+            exceptionRecordArg = FormatInt64((int64_t)(uintptr_t)exceptionRecord);
             if (exceptionRecordArg != NULL)
             {
                 argv[argc++] = "--exception-record";

@@ -196,6 +196,11 @@ namespace
             return dlopen(NULL, RTLD_LAZY);
         }
 
+        if (name[0] == W('\0'))
+        {
+            return NULL;
+        }
+
         StackSString nameString(name);
         return dlopen(FixLibCName(nameString.GetUTF8()), RTLD_LAZY);
     }

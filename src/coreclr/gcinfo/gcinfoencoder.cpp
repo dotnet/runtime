@@ -45,7 +45,6 @@ using namespace GcInfoEncoderExt;
 
 #ifndef STANDALONE_BUILD
 #include "simplerhash.h"
-#include "bitposition.h"
 #endif
 #include "../jit/jitstd/algorithm.h"
 
@@ -289,7 +288,8 @@ public:
     unsigned operator*()
     {
         assert(!end() && (m_curBit != 0));
-        unsigned bitPosition = BitPosition(m_curBit);
+        uint32_t bitPosition;
+        minipal_bit_scan_forward(&bitPosition, m_curBit);
         return bitPosition + m_curBase;
     }
     bool end()

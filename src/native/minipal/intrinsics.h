@@ -171,22 +171,14 @@ static inline void minipal_yield_processor(void)
 {
 #if defined(_MSC_VER) && (defined(HOST_AMD64) || defined(HOST_X86))
     _mm_pause();
-#elif defined(_MSC_VER) && defined(HOST_ARM64)
-    __dmb(_ARM64_BARRIER_ISHST);
-    __yield();
-#elif defined(_MSC_VER) && defined(HOST_ARM)
-    __dmb(_ARM_BARRIER_ISHST);
+#elif defined(_MSC_VER) && (defined(HOST_ARM64) || defined(HOST_ARM))
     __yield();
 #elif defined(_MSC_VER)
 #error Unsupported architecture
 #elif defined(HOST_AMD64) || defined(HOST_X86)
     __asm__ __volatile__("rep\n"
                          "nop");
-#elif defined(HOST_ARM64)
-    __asm__ __volatile__("dmb ishst\n"
-                         "yield");
-#elif defined(HOST_ARM)
-    // dmb isn't available on ARMv6.
+#elif defined(HOST_ARM64) || defined(HOST_ARM)
     __asm__ __volatile__("yield");
 #elif defined(HOST_LOONGARCH64)
     __asm__ __volatile__("dbar 0");
