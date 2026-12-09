@@ -4603,6 +4603,15 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     }
 #endif
 
+    // Don't share a constant that priced constant propagation would rematerialize at every
+    // read. Each def occurrence also reads the temp, so the temp gets def + use reads.
+    CSEdsc* const dsc = candidate->CseDsc();
+    if (candidate->Expr()->OperIsConst() && !candidate->IsSharedConst() &&
+        m_compiler->optCseRematIsCheaper(candidate->Expr(), dsc->csdDefCount + dsc->csdUseCount))
+    {
+        return false;
+    }
+
     /*
       Our calculation is based on the following cost estimate formula
 
