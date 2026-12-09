@@ -18,7 +18,7 @@ namespace System.Text.Tests
         public void GetMaxByteCount_LargeFallbackMaxCharCount_ThrowsArgumentOutOfRangeException(int codePage)
         {
             const int encoderMaxCharCount = 2_000_000_000;
-            const int charCount = 2_147_483_640;
+            const int charCount = 1_700_000_000;
 
             Encoding enc = CodePagesEncodingProvider.Instance.GetEncoding(
                 codePage,
