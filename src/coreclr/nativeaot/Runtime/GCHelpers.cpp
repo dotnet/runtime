@@ -308,14 +308,14 @@ FCIMPLEND
 
 // These waits block in preemptive mode and need a P/Invoke transition frame so the GC can
 // walk the waiting thread's stack.
-EXTERN_C int32_t QCALLTYPE GC_WaitForFullGCApproachInternal(int32_t millisecondsTimeout)
+EXTERN_C int32_t QCALLTYPE GC_WaitForFullGCApproach(int32_t millisecondsTimeout)
 {
     ASSERT(millisecondsTimeout >= -1);
 
     return GCHeapUtilities::GetGCHeap()->WaitForFullGCApproach(millisecondsTimeout);
 }
 
-EXTERN_C int32_t QCALLTYPE GC_WaitForFullGCCompleteInternal(int32_t millisecondsTimeout)
+EXTERN_C int32_t QCALLTYPE GC_WaitForFullGCComplete(int32_t millisecondsTimeout)
 {
     ASSERT(millisecondsTimeout >= -1);
     ASSERT(!ThreadStore::GetCurrentThread()->IsCurrentThreadInCooperativeMode());

@@ -293,10 +293,10 @@ namespace System
             return (GCNotificationStatus)WaitForFullGCCompleteInternal(millisecondsTimeout);
         }
 
-        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFullGCApproachInternal")]
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFullGCApproach")]
         private static partial int WaitForFullGCApproachInternal(int millisecondsTimeout);
 
-        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFullGCCompleteInternal")]
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFullGCComplete")]
         private static partial int WaitForFullGCCompleteInternal(int millisecondsTimeout);
 
         /// <summary>
