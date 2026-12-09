@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Versioning;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
@@ -253,18 +255,7 @@ namespace System.Diagnostics
                 throw;
             }
 
-            ProcessExitStatus exitStatus;
-            if (timeout.HasValue)
-            {
-                TimeSpan elapsed = Stopwatch.GetElapsedTime(startTimestamp);
-                TimeSpan remaining = timeout.Value - elapsed;
-                remaining = remaining >= TimeSpan.Zero ? remaining : TimeSpan.Zero;
-                exitStatus = process.SafeHandle.WaitForExitOrKillOnTimeout(remaining);
-            }
-            else
-            {
-                exitStatus = process.SafeHandle.WaitForExit();
-            }
+            ProcessExitStatus exitStatus = WaitForExitWithRemainingTimeout(process.SafeHandle, timeout, startTimestamp);
 
             return new ProcessTextOutput(exitStatus, standardOutput, standardError, process.Id);
         }
@@ -357,6 +348,215 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static Task<ProcessTextOutput> RunAndCaptureTextAsync(string fileName, IEnumerable<string>? arguments = null, CancellationToken cancellationToken = default)
             => RunAndCaptureTextAsync(CreateStartInfoForCapture(fileName, arguments), cancellationToken);
+
+        /// <summary>
+        /// Starts the process described by <paramref name="startInfo"/>, captures its standard output and error
+        /// combined into a single stream, waits for it to exit, and returns the captured text and exit status.
+        /// </summary>
+        /// <param name="startInfo">The <see cref="ProcessStartInfo"/> that contains the information used to start the process.</param>
+        /// <param name="timeout">
+        /// The maximum amount of time to wait for the process to exit.
+        /// When <see langword="null"/>, waits indefinitely.
+        /// If the process does not exit within the specified timeout, it is killed.
+        /// </param>
+        /// <returns>
+        /// The captured text output and exit status of the process.
+        /// <see cref="ProcessTextOutput.StandardOutput"/> and <see cref="ProcessTextOutput.StandardError"/>
+        /// both return the same combined text.
+        /// </returns>
+        /// <remarks>
+        /// Standard output and standard error of the child process are redirected to the same pipe,
+        /// so the captured text preserves the order in which the process wrote to them.
+        /// The values of <see cref="ProcessStartInfo.RedirectStandardOutput"/> and <see cref="ProcessStartInfo.RedirectStandardError"/> are ignored.
+        /// The text is decoded using <see cref="ProcessStartInfo.StandardOutputEncoding"/>.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StandardOutputHandle"/> or <see cref="ProcessStartInfo.StandardErrorHandle"/> is set.</para>
+        /// </exception>
+        /// <exception cref="TimeoutException">The output was not fully read within the specified <paramref name="timeout"/>.</exception>
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
+        public static ProcessTextOutput RunAndCaptureCombinedText(ProcessStartInfo startInfo, TimeSpan? timeout = default)
+        {
+            long startTimestamp = Stopwatch.GetTimestamp();
+
+            using SafeProcessHandle processHandle = StartWithCombinedOutput(startInfo, nameof(RunAndCaptureCombinedText), out SafeFileHandle readHandle);
+            using (readHandle)
+            {
+                int timeoutMs = timeout.HasValue
+                    ? ProcessUtils.ToTimeoutMilliseconds(timeout.Value)
+                    : Timeout.Infinite;
+
+                byte[] buffer = ArrayPool<byte>.Shared.Rent(InitialReadAllBufferSize);
+                int bytesRead = 0;
+
+                try
+                {
+                    try
+                    {
+                        ReadPipe(readHandle, timeoutMs, ref buffer, ref bytesRead);
+                    }
+                    catch
+                    {
+                        try { processHandle.Kill(); } catch { }
+                        throw;
+                    }
+
+                    ProcessExitStatus exitStatus = WaitForExitWithRemainingTimeout(processHandle, timeout, startTimestamp);
+                    string text = GetCombinedOutputEncoding(startInfo).GetString(buffer, 0, bytesRead);
+
+                    return new ProcessTextOutput(exitStatus, text, text, processHandle.ProcessId);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Asynchronously starts the process described by <paramref name="startInfo"/>, captures its standard output and error
+        /// combined into a single stream, waits for it to exit, and returns the captured text and exit status.
+        /// </summary>
+        /// <param name="startInfo">The <see cref="ProcessStartInfo"/> that contains the information used to start the process.</param>
+        /// <param name="cancellationToken">
+        /// A token to cancel the asynchronous operation.
+        /// If the token is canceled, the process is killed.
+        /// </param>
+        /// <returns>
+        /// A task that represents the asynchronous operation. The value of the task contains the captured text output and exit status of the process.
+        /// <see cref="ProcessTextOutput.StandardOutput"/> and <see cref="ProcessTextOutput.StandardError"/>
+        /// both return the same combined text.
+        /// </returns>
+        /// <remarks>
+        /// Standard output and standard error of the child process are redirected to the same pipe,
+        /// so the captured text preserves the order in which the process wrote to them.
+        /// The values of <see cref="ProcessStartInfo.RedirectStandardOutput"/> and <see cref="ProcessStartInfo.RedirectStandardError"/> are ignored.
+        /// The text is decoded using <see cref="ProcessStartInfo.StandardOutputEncoding"/>.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StandardOutputHandle"/> or <see cref="ProcessStartInfo.StandardErrorHandle"/> is set.</para>
+        /// </exception>
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
+        public static async Task<ProcessTextOutput> RunAndCaptureCombinedTextAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken = default)
+        {
+            using SafeProcessHandle processHandle = StartWithCombinedOutput(startInfo, nameof(RunAndCaptureCombinedTextAsync), out SafeFileHandle readHandle);
+            using Stream stream = OpenStream(readHandle, FileAccess.Read);
+
+            ArraySegment<byte> output;
+            try
+            {
+                output = await ReadPipeToBufferAsync(stream, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                try { processHandle.Kill(); } catch { }
+                throw;
+            }
+
+            try
+            {
+                ProcessExitStatus exitStatus = await processHandle.WaitForExitOrKillOnCancellationAsync(cancellationToken).ConfigureAwait(false);
+                string text = GetCombinedOutputEncoding(startInfo).GetString(output.AsSpan());
+
+                return new ProcessTextOutput(exitStatus, text, text, processHandle.ProcessId);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(output.Array!);
+            }
+        }
+
+        /// <summary>
+        /// Starts the process with both standard output and standard error redirected to the write end of a single pipe
+        /// and returns the read end of that pipe. The caller owns both returned handles.
+        /// </summary>
+        private static SafeProcessHandle StartWithCombinedOutput(ProcessStartInfo startInfo, string methodName, out SafeFileHandle readHandle)
+        {
+            ArgumentNullException.ThrowIfNull(startInfo);
+
+            ThrowIfUseShellExecute(startInfo, methodName);
+
+            if (startInfo.StandardOutputHandle is not null || startInfo.StandardErrorHandle is not null)
+            {
+                throw new InvalidOperationException(SR.Format(SR.StandardOutputAndErrorHandlesNotSupportedForScenario, methodName));
+            }
+
+            SafeFileHandle writeHandle;
+
+            // See the comment in Process.Start about non-atomic non-inheritable pipe creation.
+            bool requiresLock = !ProcessUtils.SupportsAtomicNonInheritablePipeCreation;
+            if (requiresLock)
+            {
+                ProcessUtils.s_processStartLock.EnterWriteLock();
+            }
+
+            try
+            {
+                SafeFileHandle.CreateAnonymousPipe(out readHandle, out writeHandle, asyncRead: OperatingSystem.IsWindows());
+            }
+            finally
+            {
+                if (requiresLock)
+                {
+                    ProcessUtils.s_processStartLock.ExitWriteLock();
+                }
+            }
+
+            bool redirectOutput = startInfo.RedirectStandardOutput;
+            bool redirectError = startInfo.RedirectStandardError;
+
+            try
+            {
+                startInfo.RedirectStandardOutput = false;
+                startInfo.RedirectStandardError = false;
+                startInfo.StandardOutputHandle = writeHandle;
+                startInfo.StandardErrorHandle = writeHandle;
+
+                return SafeProcessHandle.Start(startInfo);
+            }
+            catch
+            {
+                readHandle.Dispose();
+                throw;
+            }
+            finally
+            {
+                startInfo.StandardOutputHandle = null;
+                startInfo.StandardErrorHandle = null;
+                startInfo.RedirectStandardOutput = redirectOutput;
+                startInfo.RedirectStandardError = redirectError;
+
+                // The parent must close its copy of the write end, otherwise it would never observe EOF.
+                writeHandle.Dispose();
+            }
+        }
+
+        private static Encoding GetCombinedOutputEncoding(ProcessStartInfo startInfo)
+            => startInfo.StandardOutputEncoding ?? GetStandardOutputEncoding();
+
+        private static ProcessExitStatus WaitForExitWithRemainingTimeout(SafeProcessHandle processHandle, TimeSpan? timeout, long startTimestamp)
+        {
+            if (!timeout.HasValue)
+            {
+                return processHandle.WaitForExit();
+            }
+
+            TimeSpan elapsed = Stopwatch.GetElapsedTime(startTimestamp);
+            TimeSpan remaining = timeout.Value - elapsed;
+            remaining = remaining >= TimeSpan.Zero ? remaining : TimeSpan.Zero;
+
+            return processHandle.WaitForExitOrKillOnTimeout(remaining);
+        }
 
         private static ProcessStartInfo CreateStartInfo(string fileName, IEnumerable<string>? arguments)
         {

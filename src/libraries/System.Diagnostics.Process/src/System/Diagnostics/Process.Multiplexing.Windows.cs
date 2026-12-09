@@ -399,6 +399,72 @@ namespace System.Diagnostics
             }
         }
 
+        /// <summary>
+        /// Reads a single pipe until EOF using overlapped IO.
+        /// Throws <see cref="TimeoutException"/> when the timeout elapses before EOF.
+        /// </summary>
+        private static unsafe void ReadPipe(SafeFileHandle handle, int timeoutMs, ref byte[] buffer, ref int bytesRead)
+        {
+            PinnedGCHandle<byte[]> pin = default;
+            NativeOverlapped* overlapped = null;
+            EventWaitHandle? waitHandle = null;
+            bool pending = false;
+
+            try
+            {
+                pin = new PinnedGCHandle<byte[]>(buffer);
+                waitHandle = new EventWaitHandle(initialState: false, EventResetMode.ManualReset);
+                overlapped = AllocateOverlapped(waitHandle);
+
+                long deadline = timeoutMs >= 0
+                    ? Environment.TickCount64 + timeoutMs
+                    : long.MaxValue;
+
+                while (true)
+                {
+                    pending = QueueRead(handle, pin.GetAddressOfArrayData() + bytesRead, buffer.Length - bytesRead, overlapped, waitHandle);
+                    if (!pending)
+                    {
+                        return;
+                    }
+
+                    if (!TryGetRemainingTimeout(deadline, timeoutMs, out int remainingMilliseconds) || !waitHandle.WaitOne(remainingMilliseconds))
+                    {
+                        throw new TimeoutException();
+                    }
+
+                    int read = GetOverlappedResultForPipe(handle, overlapped);
+                    pending = false;
+
+                    if (read == 0)
+                    {
+                        return;
+                    }
+
+                    bytesRead += read;
+
+                    if (bytesRead == buffer.Length)
+                    {
+                        RentLargerBuffer(ref buffer, bytesRead);
+                        pin.Target = buffer;
+                    }
+
+                    ResetOverlapped(waitHandle, overlapped);
+                }
+            }
+            finally
+            {
+                if (overlapped is not null)
+                {
+                    CancelPendingIOIfNeeded(handle, pending, overlapped);
+                    NativeMemory.Free(overlapped);
+                }
+
+                waitHandle?.Dispose();
+                pin.Dispose();
+            }
+        }
+
         private static unsafe NativeOverlapped* AllocateOverlapped(EventWaitHandle waitHandle)
         {
             NativeOverlapped* overlapped = (NativeOverlapped*)NativeMemory.AllocZeroed((nuint)sizeof(NativeOverlapped));

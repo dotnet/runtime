@@ -154,6 +154,41 @@ namespace System.Diagnostics.Tests
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task RunAndCaptureCombinedText_PreservesOrder(bool useAsync, bool redirect)
+        {
+            using Process template = CreateProcess(static () =>
+            {
+                Console.Out.Write("A");
+                Console.Error.Write("B");
+                Console.Out.Write("C");
+                Console.Error.Write("D");
+                return RemoteExecutor.SuccessExitCode;
+            });
+
+            template.StartInfo.RedirectStandardOutput = redirect;
+            template.StartInfo.RedirectStandardError = redirect;
+
+            ProcessTextOutput result = useAsync
+                ? await Process.RunAndCaptureCombinedTextAsync(template.StartInfo)
+                : Process.RunAndCaptureCombinedText(template.StartInfo);
+
+            Assert.Equal(RemoteExecutor.SuccessExitCode, result.ExitStatus.ExitCode);
+            Assert.False(result.ExitStatus.Canceled);
+            Assert.Equal("ABCD", result.StandardOutput);
+            Assert.Same(result.StandardOutput, result.StandardError);
+            Assert.True(result.ProcessId > 0);
+
+            Assert.Equal(redirect, template.StartInfo.RedirectStandardOutput);
+            Assert.Equal(redirect, template.StartInfo.RedirectStandardError);
+            Assert.Null(template.StartInfo.StandardOutputHandle);
+            Assert.Null(template.StartInfo.StandardErrorHandle);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(false)]
         [InlineData(true)]
         public async Task RunAndCaptureText_WithFileName_CapturesOutput(bool useAsync)

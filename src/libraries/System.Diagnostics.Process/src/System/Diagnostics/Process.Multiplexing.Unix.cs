@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
@@ -323,10 +324,76 @@ namespace System.Diagnostics
         }
 
         /// <summary>
+        /// Reads a single pipe until EOF using poll(2) and non-blocking reads.
+        /// Throws <see cref="TimeoutException"/> when the timeout elapses before EOF.
+        /// </summary>
+        private static unsafe void ReadPipe(SafeFileHandle handle, int timeoutMs, ref byte[] buffer, ref int bytesRead)
+        {
+            int fd = handle.DangerousGetHandle().ToInt32();
+
+            if (Interop.Sys.Fcntl.DangerousSetIsNonBlocking(fd, 1) != 0)
+            {
+                throw new Win32Exception();
+            }
+
+            long deadline = timeoutMs >= 0
+                ? Environment.TickCount64 + timeoutMs
+                : long.MaxValue;
+
+            while (true)
+            {
+                if (!TryGetRemainingTimeout(deadline, timeoutMs, out int pollTimeout))
+                {
+                    throw new TimeoutException();
+                }
+
+                Interop.PollEvent pollFd = new()
+                {
+                    FileDescriptor = fd,
+                    Events = Interop.PollEvents.POLLIN,
+                };
+
+                uint triggered = 0;
+                Interop.Error pollError = Interop.Sys.Poll(&pollFd, 1, pollTimeout, &triggered);
+                if (pollError != Interop.Error.SUCCESS)
+                {
+                    if (pollError == Interop.Error.EINTR)
+                    {
+                        continue;
+                    }
+
+                    throw new Win32Exception(Interop.Sys.ConvertErrorPalToPlatform(pollError));
+                }
+
+                if (triggered == 0)
+                {
+                    throw new TimeoutException();
+                }
+
+                int read = ReadNonBlocking(handle, buffer, bytesRead);
+                if (read == 0)
+                {
+                    return;
+                }
+
+                // read < 0 means EAGAIN: nothing available yet, let poll retry.
+                if (read > 0)
+                {
+                    bytesRead += read;
+
+                    if (bytesRead == buffer.Length)
+                    {
+                        RentLargerBuffer(ref buffer, bytesRead);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// Performs a non-blocking read from the given handle into the buffer starting at the specified offset.
         /// Returns the number of bytes read, 0 for EOF, or -1 for EAGAIN (nothing available yet).
         /// </summary>
-        private static unsafe int ReadNonBlocking(SafePipeHandle handle, byte[] buffer, int offset)
+        private static unsafe int ReadNonBlocking(SafeHandle handle, byte[] buffer, int offset)
         {
             fixed (byte* pBuffer = buffer)
             {
