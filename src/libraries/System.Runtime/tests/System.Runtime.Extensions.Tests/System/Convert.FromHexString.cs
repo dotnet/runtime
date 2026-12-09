@@ -101,6 +101,37 @@ namespace System.Tests
             Assert.Equal(OperationStatus.InvalidData, Convert.FromHexString(Encoding.UTF8.GetBytes(invalidInput), buffer, out _, out _));
         }
 
+        [Theory]
+        [InlineData("z0", 0, 0)]
+        [InlineData("0z", 1, 0)]
+        [InlineData("00z0", 2, 1)]
+        [InlineData("000z", 3, 1)]
+        [InlineData("zz" + "000000000000000000000000000000", 0, 0)]
+        [InlineData("z0" + "000000000000000000000000000000", 0, 0)]
+        [InlineData("0z" + "000000000000000000000000000000", 1, 0)]
+        [InlineData("0000000000000000" + "zz" + "00000000000000", 16, 8)]
+        [InlineData("0000000000000000" + "z0" + "00000000000000", 16, 8)]
+        [InlineData("0000000000000000" + "0z" + "00000000000000", 17, 8)]
+        public static void InvalidHexPair_ConsumedCounts(string input, int expectedConsumed, int expectedWritten)
+        {
+            byte[] buffer = new byte[input.Length / 2];
+
+            OperationStatus status = Convert.FromHexString(input, buffer, out int charsConsumed, out int bytesWritten);
+            Assert.Equal(OperationStatus.InvalidData, status);
+            Assert.Equal(expectedConsumed, charsConsumed);
+            Assert.Equal(expectedWritten, bytesWritten);
+
+            status = Convert.FromHexString(input.AsSpan(), buffer, out charsConsumed, out bytesWritten);
+            Assert.Equal(OperationStatus.InvalidData, status);
+            Assert.Equal(expectedConsumed, charsConsumed);
+            Assert.Equal(expectedWritten, bytesWritten);
+
+            status = Convert.FromHexString(Encoding.UTF8.GetBytes(input), buffer, out int bytesConsumed, out bytesWritten);
+            Assert.Equal(OperationStatus.InvalidData, status);
+            Assert.Equal(expectedConsumed, bytesConsumed);
+            Assert.Equal(expectedWritten, bytesWritten);
+        }
+
         [Fact]
         public static void InvalidHexPair_CharsConsumed()
     {
