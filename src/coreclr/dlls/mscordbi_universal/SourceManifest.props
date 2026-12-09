@@ -29,6 +29,8 @@
     <UniversalDbiSourceManifestSource Include="src/coreclr/runtime/riscv64/AsmMacros_Unix.inc" />
     <UniversalDbiSourceManifestSource Include="src/coreclr/runtime/unix/ActivationSignal.h" />
     <UniversalDbiSourceManifestSource Include="src/coreclr/runtime/unix/CLREventBase.cpp" />
+    <UniversalDbiSourceManifestSource Include="src/coreclr/runtime/unix/CreateDumpLauncher.cpp" />
+    <UniversalDbiSourceManifestSource Include="src/coreclr/runtime/unix/CreateDumpLauncher.h" />
     <UniversalDbiSourceManifestSource Include="src/coreclr/runtime/unix/ExceptionCodeForSignal.h" />
     <UniversalDbiSourceManifestSource Include="src/coreclr/runtime/unix/ExceptionCodes.h" />
     <UniversalDbiSourceManifestSource Include="src/coreclr/runtime/unix/NativeContextRegs.h" />

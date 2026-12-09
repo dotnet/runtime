@@ -1,10 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#include "minipalconfig.h"
-#include "crashdump.h"
-#include "thread.h"
-#include <inc/generatedumpflags.h>
+#include "CreateDumpLauncher.h"
+#include <minipal/thread.h>
+#include <generatedumpflags.h>
 
 #include <assert.h>
 #include <errno.h>
@@ -17,7 +16,7 @@
 #define CRASHDUMP_SUPPORTED
 #include <signal.h>
 #include <sys/wait.h>
-#if HAVE_PRCTL_H
+#ifdef __linux__
 #include <sys/prctl.h>
 #endif
 #endif
@@ -31,7 +30,7 @@ static const char* s_hostArgument = NULL;
 // The command line used on crash, built up front so that nothing is allocated in the crash path.
 static const char* s_argvOnCrash[MAX_ARGV_ENTRIES] = { NULL };
 
-bool minipal_crashdump_initialize(const char* directory, size_t directoryLength, const char* hostArgument)
+bool CreateDumpInitialize(const char* directory, size_t directoryLength, const char* hostArgument)
 {
     static const char DumpGeneratorName[] = "createdump";
 
@@ -122,7 +121,7 @@ static int BuildCommandLine(const char** argv, const char* dumpName, const char*
     return argc;
 }
 
-bool minipal_crashdump_enable_on_crash(const char* dumpName, const char* logFilePath, int dumpType, uint32_t flags)
+bool CreateDumpEnableOnCrash(const char* dumpName, const char* logFilePath, int dumpType, uint32_t flags)
 {
     if (s_program == NULL)
     {
@@ -133,7 +132,7 @@ bool minipal_crashdump_enable_on_crash(const char* dumpName, const char* logFile
     return true;
 }
 
-bool minipal_crashdump_is_enabled(void)
+bool CreateDumpIsEnabled(void)
 {
     return s_argvOnCrash[0] != NULL;
 }
@@ -141,7 +140,7 @@ bool minipal_crashdump_is_enabled(void)
 #ifdef CRASHDUMP_SUPPORTED
 
 // Launches createdump and waits for it to exit.
-static bool LaunchCreateDump(const char** argv, char* errorMessageBuffer, int cbErrorMessageBuffer, minipal_createdump_callback callback)
+static bool LaunchCreateDump(const char** argv, char* errorMessageBuffer, int cbErrorMessageBuffer, CreateDumpCallback callback)
 {
     assert(argv[0] != NULL);
     assert(errorMessageBuffer == NULL || cbErrorMessageBuffer > 0);
@@ -225,7 +224,7 @@ static bool LaunchCreateDump(const char** argv, char* errorMessageBuffer, int cb
 
     close(child_read_pipe);
     close(child_write_pipe);
-#if HAVE_PRCTL_H && HAVE_PR_SET_PTRACER
+#ifdef PR_SET_PTRACER
     // Gives the child process permission to use /proc/<pid>/mem and ptrace. Errors are
     // ignored because some distros don't support it, but createdump works just fine there.
     (void)prctl(PR_SET_PTRACER, childpid, 0, 0, 0);
@@ -329,7 +328,7 @@ static void DoNotOptimize(const void* p)
     (void)p;
 }
 
-void minipal_crashdump_create_if_enabled(int signal, void* siginfoPtr, void* context, void* exceptionRecord, minipal_createdump_callback callback)
+void CreateDumpIfEnabled(int signal, void* siginfoPtr, void* context, void* exceptionRecord, CreateDumpCallback callback)
 {
     DoNotOptimize(&context);
 
@@ -423,7 +422,7 @@ void minipal_crashdump_create_if_enabled(int signal, void* siginfoPtr, void* con
 #endif // CRASHDUMP_SUPPORTED
 }
 
-bool minipal_crashdump_generate(const char* dumpName, int dumpType, uint32_t flags, char* errorMessageBuffer, int cbErrorMessageBuffer, minipal_createdump_callback callback)
+bool CreateDumpGenerate(const char* dumpName, int dumpType, uint32_t flags, char* errorMessageBuffer, int cbErrorMessageBuffer, CreateDumpCallback callback)
 {
 #ifdef CRASHDUMP_SUPPORTED
     if (s_program == NULL || dumpType <= DumpTypeUnknown || dumpType > DumpTypeMax)

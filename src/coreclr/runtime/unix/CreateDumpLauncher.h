@@ -1,20 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#ifndef HAVE_MINIPAL_CRASHDUMP_H
-#define HAVE_MINIPAL_CRASHDUMP_H
+#ifndef CREATEDUMPLAUNCHER_H
+#define CREATEDUMPLAUNCHER_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 // Runs in the forked child instead of exec'ing createdump (single-file and other hosts
 // that link createdump statically). Its return value is the child's exit code.
-typedef int (*minipal_createdump_callback)(int argc, const char** argv);
+typedef int (*CreateDumpCallback)(int argc, const char** argv);
 
 /**
  * Sets up the createdump launcher. Call once at startup, before any other function here.
@@ -24,7 +19,7 @@ typedef int (*minipal_createdump_callback)(int argc, const char** argv);
  * @param hostArgument Extra createdump argument identifying the host (for example "--nativeaot"), or NULL.
  * @return true on success, false if out of memory.
  */
-bool minipal_crashdump_initialize(const char* directory, size_t directoryLength, const char* hostArgument);
+bool CreateDumpInitialize(const char* directory, size_t directoryLength, const char* hostArgument);
 
 /**
  * Enables launching createdump when the process crashes. Does all the allocation
@@ -36,12 +31,12 @@ bool minipal_crashdump_initialize(const char* directory, size_t directoryLength,
  * @param flags GenerateDumpFlags values.
  * @return true on success.
  */
-bool minipal_crashdump_enable_on_crash(const char* dumpName, const char* logFilePath, int dumpType, uint32_t flags);
+bool CreateDumpEnableOnCrash(const char* dumpName, const char* logFilePath, int dumpType, uint32_t flags);
 
 /**
- * @return true if minipal_crashdump_enable_on_crash succeeded.
+ * @return true if CreateDumpEnableOnCrash succeeded.
  */
-bool minipal_crashdump_is_enabled(void);
+bool CreateDumpIsEnabled(void);
 
 /**
  * Launches createdump for a crash of the current thread, if enabled, and waits for it.
@@ -53,7 +48,7 @@ bool minipal_crashdump_is_enabled(void);
  * @param exceptionRecord Address of the exception record, or NULL.
  * @param callback Child callback, or NULL to exec createdump.
  */
-void minipal_crashdump_create_if_enabled(int signal, void* siginfo, void* context, void* exceptionRecord, minipal_createdump_callback callback);
+void CreateDumpIfEnabled(int signal, void* siginfo, void* context, void* exceptionRecord, CreateDumpCallback callback);
 
 /**
  * Launches createdump to write a dump of the process and waits for it.
@@ -66,10 +61,6 @@ void minipal_crashdump_create_if_enabled(int signal, void* siginfo, void* contex
  * @param callback Child callback, or NULL to exec createdump.
  * @return true if createdump succeeded.
  */
-bool minipal_crashdump_generate(const char* dumpName, int dumpType, uint32_t flags, char* errorMessageBuffer, int cbErrorMessageBuffer, minipal_createdump_callback callback);
+bool CreateDumpGenerate(const char* dumpName, int dumpType, uint32_t flags, char* errorMessageBuffer, int cbErrorMessageBuffer, CreateDumpCallback callback);
 
-#ifdef __cplusplus
-}
-#endif // extern "C"
-
-#endif // HAVE_MINIPAL_CRASHDUMP_H
+#endif // CREATEDUMPLAUNCHER_H

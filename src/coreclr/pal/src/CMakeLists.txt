@@ -37,6 +37,7 @@ endif(CORECLR_SET_RPATH)
 # Include directories
 
 include_directories(include)
+include_directories(${RUNTIME_DIR})
 
 # Compile options
 
@@ -160,6 +161,7 @@ set(SOURCES
   objmgr/listedobject.cpp
   objmgr/listedobjectmanager.cpp
   thread/process.cpp
+  ${RUNTIME_DIR}/unix/CreateDumpLauncher.cpp
   thread/thread.cpp
   thread/threadsusp.cpp
 )

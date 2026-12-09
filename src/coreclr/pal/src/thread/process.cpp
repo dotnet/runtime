@@ -28,7 +28,7 @@ SET_DEFAULT_DEBUG_CHANNEL(PROCESS); // some headers have code with asserts, so d
 
 #include <generatedumpflags.h>
 #include <clrconfignocache.h>
-#include <minipal/crashdump.h>
+#include <unix/CreateDumpLauncher.h>
 #include <minipal/time.h>
 
 #include <errno.h>
@@ -494,7 +494,7 @@ static int PROCRunCreateDumpCallback(int argc, const char** argv)
     return result;
 }
 
-static minipal_createdump_callback PROCGetCreateDumpCallback()
+static CreateDumpCallback PROCGetCreateDumpCallback()
 {
     return g_createdumpCallback != nullptr ? PROCRunCreateDumpCallback : nullptr;
 }
@@ -520,7 +520,7 @@ PROCAbortInitialize()
         // createdump lives next to libcoreclr.
         const char* last = strrchr(g_szCoreCLRPath, '/');
         size_t directoryLength = last != nullptr ? (size_t)(last - g_szCoreCLRPath + 1) : 0;
-        if (!minipal_crashdump_initialize(g_szCoreCLRPath, directoryLength, g_running_in_exe ? "--singlefile" : nullptr))
+        if (!CreateDumpInitialize(g_szCoreCLRPath, directoryLength, g_running_in_exe ? "--singlefile" : nullptr))
         {
             return FALSE;
         }
@@ -574,7 +574,7 @@ PROCAbortInitialize()
             flags |= GenerateDumpFlagsCrashReportOnlyEnabled;
         }
 
-        if (!minipal_crashdump_enable_on_crash(dumpName, logFilePath, dumpType, flags))
+        if (!CreateDumpEnableOnCrash(dumpName, logFilePath, dumpType, flags))
         {
             return FALSE;
         }
@@ -612,7 +612,7 @@ PAL_GenerateCoreDump(
     LPSTR errorMessageBuffer,
     INT cbErrorMessageBuffer)
 {
-    return minipal_crashdump_generate(dumpName, dumpType, flags, errorMessageBuffer, cbErrorMessageBuffer, PROCGetCreateDumpCallback());
+    return CreateDumpGenerate(dumpName, dumpType, flags, errorMessageBuffer, cbErrorMessageBuffer, PROCGetCreateDumpCallback());
 }
 
 static LPCWSTR GetSignalName(int signal)
@@ -797,9 +797,9 @@ PROCCreateCrashDumpIfEnabled(int signal, siginfo_t* siginfo, void* context, Cras
 
     // Otherwise fall back to launching the out-of-proc createdump utility
     // and wait until it completes.
-    if (minipal_crashdump_is_enabled() && TryEnterCrashDumpGate(serializeMode))
+    if (CreateDumpIsEnabled() && TryEnterCrashDumpGate(serializeMode))
     {
-        minipal_crashdump_create_if_enabled(signal, siginfo, context, nullptr, PROCGetCreateDumpCallback());
+        CreateDumpIfEnabled(signal, siginfo, context, nullptr, PROCGetCreateDumpCallback());
         ExitCrashDumpGate(serializeMode);
     }
 }

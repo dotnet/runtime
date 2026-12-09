@@ -12,13 +12,13 @@
 #define _T(s) s
 #include "RhConfig.h"
 
-#include <minipal/crashdump.h>
+#include <unix/CreateDumpLauncher.h>
 #include <generatedumpflags.h>
 
 void
 PalCreateCrashDumpIfEnabled(int signal, siginfo_t* siginfo, void* context, void* exceptionRecord)
 {
-    minipal_crashdump_create_if_enabled(signal, siginfo, context, exceptionRecord, nullptr);
+    CreateDumpIfEnabled(signal, siginfo, context, exceptionRecord, nullptr);
 }
 
 void
@@ -41,7 +41,7 @@ PalGenerateCoreDump(
     char* errorMessageBuffer,
     int cbErrorMessageBuffer)
 {
-    return minipal_crashdump_generate(dumpName, dumpType, flags, errorMessageBuffer, cbErrorMessageBuffer, nullptr);
+    return CreateDumpGenerate(dumpName, dumpType, flags, errorMessageBuffer, cbErrorMessageBuffer, nullptr);
 }
 
 /*++
@@ -69,7 +69,7 @@ PalCreateDumpInitialize()
     bool initialized;
     if (RhConfig::Environment::TryGetStringValue("DbgCreateDumpToolPath", &dumpToolPath))
     {
-        initialized = minipal_crashdump_initialize(dumpToolPath, strlen(dumpToolPath), "--nativeaot");
+        initialized = CreateDumpInitialize(dumpToolPath, strlen(dumpToolPath), "--nativeaot");
         free(dumpToolPath);
     }
     else
@@ -83,7 +83,7 @@ PalCreateDumpInitialize()
         }
         const char* last = strrchr(info.dli_fname, '/');
         size_t directoryLength = last != nullptr ? (size_t)(last - info.dli_fname + 1) : 0;
-        initialized = minipal_crashdump_initialize(info.dli_fname, directoryLength, "--nativeaot");
+        initialized = CreateDumpInitialize(info.dli_fname, directoryLength, "--nativeaot");
     }
     if (!initialized)
     {
@@ -125,7 +125,7 @@ PalCreateDumpInitialize()
             flags |= GenerateDumpFlagsCrashReportOnlyEnabled;
         }
 
-        return minipal_crashdump_enable_on_crash(dumpName, logFilePath, (int)dumpType, flags);
+        return CreateDumpEnableOnCrash(dumpName, logFilePath, (int)dumpType, flags);
     }
 #endif // !defined(HOST_MACCATALYST) && !defined(HOST_IOS) && !defined(HOST_TVOS) && !defined(HOST_WASMARCH)
 

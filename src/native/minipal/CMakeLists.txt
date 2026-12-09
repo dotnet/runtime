@@ -32,7 +32,6 @@ if(CLR_CMAKE_HOST_UNIX)
         cgroup.c
         cpucount.c
         cpuid.c
-        crashdump.c
         transportname.c
     )
 endif()
