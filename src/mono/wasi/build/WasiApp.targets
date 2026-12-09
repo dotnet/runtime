@@ -1,8 +1,4 @@
-<Project TreatAsLocalProperty="WasmAppRuntimeFlavor">
-  <PropertyGroup>
-    <WasmAppRuntimeFlavor>CoreCLR</WasmAppRuntimeFlavor>
-  </PropertyGroup>
-
+<Project>
   <Import Project="$(WasmCommonTargetsPath)WasmApp.Common.targets" />
 
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.WasiAppBuilder" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" />
@@ -61,7 +57,7 @@
     <PropertyGroup>
       <_MainAssemblyPath Condition="'%(WasmAssembliesToBundle.FileName)' == '$(AssemblyName)' and '%(WasmAssembliesToBundle.Extension)' == '.dll' and $(WasmGenerateAppBundle) == 'true'">%(WasmAssembliesToBundle.Identity)</_MainAssemblyPath>
       <_WasmRuntimeConfigFilePath Condition="'$(_WasmRuntimeConfigFilePath)' == '' and $(_MainAssemblyPath) != ''">$([System.IO.Path]::ChangeExtension($(_MainAssemblyPath), '.runtimeconfig.json'))</_WasmRuntimeConfigFilePath>
-      <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(WasmAppRuntimeFlavor)' == 'CoreCLR' and '$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$([MSBuild]::NormalizePath('$(_WasmIntermediateOutputPath)', 'corerun-relink', 'runtimeconfig.cpp'))</_WasiRuntimeConfigPropertiesSourcePath>
+      <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$([MSBuild]::NormalizePath('$(_WasmIntermediateOutputPath)', 'corerun-relink', 'runtimeconfig.cpp'))</_WasiRuntimeConfigPropertiesSourcePath>
     </PropertyGroup>
   </Target>
 
@@ -99,7 +95,7 @@
                                              '%(RuntimePackAsset.Extension)' == '.props' or
                                              '%(RuntimePackAsset.Extension)' == '.wit' or
                                              ('%(RuntimePackAsset.Extension)' == '.json' and '%(RuntimePackAsset.FileName)' == 'wasm-props') or
-                                             ('$(WasmAppRuntimeFlavor)' == 'CoreCLR' and '%(RuntimePackAsset.FileName)%(RuntimePackAsset.Extension)' == 'corerun'))" />
+                                             '%(RuntimePackAsset.FileName)%(RuntimePackAsset.Extension)' == 'corerun')" />
       <RuntimePackAsset Remove="@(_WasiRuntimePackLinkInput)" />
       <ReferenceCopyLocalPaths Remove="@(_WasiRuntimePackLinkInput)" />
     </ItemGroup>
