@@ -1698,7 +1698,8 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
             {
                 GenTreeHWIntrinsic* opIntrin = op1->AsHWIntrinsic();
 
-                if (opIntrin->GetHWIntrinsicId() == NI_AVX512_TernaryLogic)
+                // An elided vector conversion can leave a differently sized operand.
+                if ((opIntrin->GetHWIntrinsicId() == NI_AVX512_TernaryLogic) && opIntrin->TypeIs(simdType))
                 {
                     GenTree* opControl = opIntrin->Op(4);
 
