@@ -11,6 +11,10 @@ using Internal.TypeSystem.Ecma;
 
 namespace ILCompiler
 {
+    /// <summary>
+    /// Evaluates SupportedOSPlatform/UnsupportedOSPlatform attributes against a WebAssembly target OS.
+    /// Platform names are matched as-is, without the aliasing and inclusion rules other targets need.
+    /// </summary>
     internal sealed class OSPlatformSupport
     {
         private readonly string _targetOS;
@@ -19,14 +23,7 @@ namespace ILCompiler
 
         public OSPlatformSupport(string targetOS)
         {
-            _targetOS = targetOS.ToLowerInvariant() switch
-            {
-                "win" => "windows",
-                "osx" => "macos",
-                "iossimulator" => "ios",
-                "tvossimulator" => "tvos",
-                _ => targetOS
-            };
+            _targetOS = targetOS;
         }
 
         public bool IsUnsupportedOnPlatform(MethodDesc method)
