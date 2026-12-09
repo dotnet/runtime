@@ -122,8 +122,10 @@
 #cmakedefine01 HAVE_LUTIMES
 #cmakedefine01 HAVE_FUTIMES
 #cmakedefine01 HAVE_FUTIMENS
+#cmakedefine01 HAVE_MKOSTEMP
 #cmakedefine01 HAVE_MKSTEMPS
 #cmakedefine01 HAVE_MKSTEMP
+#cmakedefine01 HAVE_MEMFD_CREATE
 #cmakedefine01 IPV6MR_INTERFACE_UNSIGNED
 #cmakedefine01 INOTIFY_RM_WATCH_WD_UNSIGNED
 #cmakedefine01 HAVE_IN_EXCL_UNLINK

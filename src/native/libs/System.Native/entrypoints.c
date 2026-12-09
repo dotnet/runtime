@@ -69,6 +69,8 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_UnlinkAt)
     DllImportEntry(SystemNative_IsMemfdSupported)
     DllImportEntry(SystemNative_MemfdCreate)
+    DllImportEntry(SystemNative_UsesMemfdForTemporaryFiles)
+    DllImportEntry(SystemNative_CreateTemporaryFile)
     DllImportEntry(SystemNative_ShmOpen)
     DllImportEntry(SystemNative_ShmUnlink)
     DllImportEntry(SystemNative_ReadDir)

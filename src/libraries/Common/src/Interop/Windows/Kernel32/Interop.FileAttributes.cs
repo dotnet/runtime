@@ -11,6 +11,7 @@ internal static partial class Interop
             internal const int FILE_ATTRIBUTE_READONLY = 0x00000001;
             internal const int FILE_ATTRIBUTE_DIRECTORY = 0x00000010;
             internal const int FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400;
+            internal const int FILE_ATTRIBUTE_TEMPORARY = 0x00000100;
         }
     }
 }

@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Strategies;
+using System.Text;
 using System.Threading;
 
 namespace Microsoft.Win32.SafeHandles
@@ -178,6 +179,49 @@ namespace Microsoft.Win32.SafeHandles
                 long h = (long)handle;
                 return h < 0 || h > int.MaxValue;
             }
+        }
+
+        public static partial SafeFileHandle CreateTemporaryFile(bool useAsync)
+        {
+            SafeFileHandle fileHandle;
+            string? directory = null;
+            if (Interop.Sys.UsesMemfdForTemporaryFiles)
+            {
+                unsafe
+                {
+                    fileHandle = Interop.Sys.CreateTemporaryFile(null);
+                }
+            }
+            else
+            {
+                directory = System.IO.Path.GetFullPath(System.IO.Path.GetTempPath());
+                // Use the same XXXXXX template pattern as Path.GetTempFileName.
+                ReadOnlySpan<byte> fileTemplate = "dotnetXXXXXX"u8;
+                int pathLength = checked(Encoding.UTF8.GetByteCount(directory) + fileTemplate.Length + 1);
+                Span<byte> path = pathLength <= 256 ? stackalloc byte[256] : new byte[pathLength];
+                path = path.Slice(0, pathLength);
+                int position = Encoding.UTF8.GetBytes(directory, path);
+                fileTemplate.CopyTo(path.Slice(position));
+                path[^1] = 0;
+
+                unsafe
+                {
+                    fixed (byte* pathTemplate = path)
+                    {
+                        fileHandle = Interop.Sys.CreateTemporaryFile(pathTemplate);
+                    }
+                }
+            }
+
+            if (fileHandle.IsInvalid)
+            {
+                Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                fileHandle.Dispose();
+                throw Interop.GetExceptionForIoErrno(error, directory, isDirError: directory is not null);
+            }
+
+            fileHandle.IsAsync = false;
+            return fileHandle;
         }
 
         public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
