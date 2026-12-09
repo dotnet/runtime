@@ -1123,12 +1123,12 @@ namespace System.Text.Json.Serialization.Tests
         // Valid quoted numbers still parse.
         Assert.Equal((Half)1.5, await Serializer.DeserializeWrapper<Half>("\"1.5\"", s_optionReadFromStr));
         Assert.Equal((Int128)123, await Serializer.DeserializeWrapper<Int128>("\"123\"", s_optionReadFromStr));
-        Assert.Equal((UInt128)123, await Serializer.DeserializeWrapper<UInt128>("\"123\"", s_optionReadFromStr))}
+        Assert.Equal((UInt128)123, await Serializer.DeserializeWrapper<UInt128>("\"123\"", s_optionReadFromStr));
         }
         
         private async Task AssertQuotedNumberWithTriviaThrows<T>(string testString)
         {
-        await Assert.ThrowsAsync<JsonException>(async () => await Serializer.DeserializeWrapper<T>($@"""{testString}""", s_optionReadFromStr))}
+        await Assert.ThrowsAsync<JsonException>(async () => await Serializer.DeserializeWrapper<T>($@"""{testString}""", s_optionReadFromStr));
         }
 #endif
 
