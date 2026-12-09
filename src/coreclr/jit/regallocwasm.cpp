@@ -1048,24 +1048,23 @@ void WasmRegAlloc::DumpInterferenceGraph()
     {
         unsigned const           funcIdx = funcInfo->GetFuncletIdx(m_compiler);
         InterferenceGraph* const graph   = m_perFuncletData[funcIdx]->m_interferenceGraph;
-        BitVecTraits* const      traits  = graph->Traits();
 
         printf("Funclet %u:\n", funcIdx);
 
         unsigned degreeSum = 0;
         for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
         {
-            BitVec& row = graph->Row(i);
-            if (BitVecOps::IsEmpty(traits, row))
+            VARSET_TP& row = graph->Row(i);
+            if (VarSetOps::IsEmpty(m_compiler, row))
             {
                 continue;
             }
 
-            unsigned const degree = BitVecOps::Count(traits, row);
+            unsigned const degree = VarSetOps::Count(m_compiler, row);
             degreeSum += degree;
             printf("  V%02u (deg %u):", m_compiler->lvaTrackedIndexToLclNum(i), degree);
 
-            BitVecOps::Iter iter(traits, row);
+            VarSetOps::Iter iter(m_compiler, row);
             unsigned        j;
             while (iter.NextElem(&j))
             {
@@ -1192,6 +1191,9 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
                     assert(tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR));
                     if (tree->OperIs(GT_LCL_VAR))
                     {
+                        // Mark that this local needs a register
+                        VarSetOps::AddElemD(m_compiler, funcletData->m_needingReg, dsc->lvVarIndex);
+
                         // Add a use of this local to the current live set if it is a reuse candidate
                         VarSetOps::AddElemD(m_compiler, curLive, dsc->lvVarIndex);
                         DUMPUPDATE(m_compiler, pos, tree, "Use", lcl->GetLclNum(), curLive);
@@ -1199,6 +1201,9 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
                     }
                     else if (tree->OperIs(GT_STORE_LCL_VAR))
                     {
+                        // Mark that this local needs a register
+                        VarSetOps::AddElemD(m_compiler, funcletData->m_needingReg, dsc->lvVarIndex);
+
                         // We have a def; Record that this local interferes with all other currently live locals,
                         // then remove it from the current block live set.
                         DUMPUPDATE(m_compiler, pos, tree, "Def", lcl->GetLclNum(), curLive);
@@ -1207,7 +1212,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
 
                         // Do a fast bit-level update of the interference graph for this local;
                         BitVec& row = funcletData->m_interferenceGraph->Row(dsc->lvVarIndex);
-                        BitVecOps::UnionD(funcletData->m_interferenceGraph->Traits(), row, curLive);
+                        VarSetOps::UnionD(m_compiler, row, curLive);
 
                         JITDUMPEXEC(dumpEdges(m_compiler, dsc, curLive))
                         JITDUMP("\n");
@@ -1230,6 +1235,9 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
 
                             if (isReuseCandidate(dsc, funcletData))
                             {
+                                // Mark that this local needs a register
+                                VarSetOps::AddElemD(m_compiler, funcletData->m_needingReg, dsc->lvVarIndex);
+
                                 VarSetOps::AddElemD(m_compiler, curLive, dsc->lvVarIndex);
                                 DUMPUPDATE(m_compiler, pos, tree, "MultiplyUsed", lcl->GetLclNum(), curLive);
                                 JITDUMP("\n");
@@ -1248,16 +1256,14 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
         JITDUMP("\n");
     }
 
-    BitVecTraits* traits = funcletData->m_interferenceGraph->Traits();
-
     // Mirror for symmetry; if the (i, j) row is set, ensure the (j, i) row is also set.
     for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
     {
-        BitVecOps::Iter iter(traits, funcletData->m_interferenceGraph->Row(i));
+        VarSetOps::Iter iter(m_compiler, funcletData->m_interferenceGraph->Row(i));
         unsigned        j;
         while (iter.NextElem(&j))
         {
-            BitVecOps::AddElemD(traits, funcletData->m_interferenceGraph->Row(j), i);
+            VarSetOps::AddElemD(m_compiler, funcletData->m_interferenceGraph->Row(j), i);
         }
     }
 }
@@ -1514,6 +1520,116 @@ unsigned int WasmRegAlloc::ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spV
     }
 
     return indexBase;
+}
+
+void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* perFuncletData)
+{
+    // Mapping from WasmValueType to the set of locals which have assigned "colors" or registers
+    // for the given WasmValueType.
+    VARSET_TP assignedRegMap[(size_t)WasmValueType::Count];
+    for (size_t i = 0; i < (size_t)WasmValueType::Count; ++i)
+    {
+        assignedRegMap[i] = VarSetOps::MakeEmpty(m_compiler);
+    }
+
+    // Pre-record the index base for each WasmValueType based on the initial register bank mapping.
+    // This accounts for ABI reserved registers for each type (if any)
+    unsigned indexBases[(unsigned)WasmValueType::Count] = {};
+    for (size_t i = 0; i < (size_t)WasmValueType::Count; ++i)
+    {
+        indexBases[i] = regBankMap[i].Index;
+    }
+
+    unsigned candidateCountByType[static_cast<size_t>(WasmValueType::Count)] = {};
+
+    // Determine candidates for register assignment
+    jitstd::vector<unsigned> candidateOrder(m_compiler->getAllocator(CMK_LSRA));
+    VarSetOps::VisitBits(m_compiler, perFuncletData->m_needingReg, [&](unsigned i) {
+        LclVarDsc* dsc = m_compiler->lvaGetDescByTrackedIndex(i);
+        if (isReuseCandidate(dsc, perFuncletData))
+        {
+            JITDUMP("Adding Candidate V%02u to list\n", m_compiler->lvaTrackedIndexToLclNum(i));
+            candidateOrder.push_back(i);
+            candidateCountByType[static_cast<size_t>(WasmRegToType(dsc->GetRegNum()))]++;
+        }
+        return true;
+    });
+
+    // Sort candidates by reference count (descending) and then by tracked index (descending)
+    // TODO: Determine ref count vs. weighted ref count preference
+    jitstd::sort(candidateOrder.begin(), candidateOrder.end(), [&](unsigned a, unsigned b) {
+        unsigned lclARefCnt = m_compiler->lvaGetDescByTrackedIndex(a)->lvRefCnt();
+        unsigned lclBRefCnt = m_compiler->lvaGetDescByTrackedIndex(b)->lvRefCnt();
+        return (lclARefCnt != lclBRefCnt) ? lclARefCnt > lclBRefCnt : a > b;
+    });
+
+    // Calculate conservative max sized forbidden register assignment scratch buffer for the current candidates;
+    // It needs to be large enough to fit the max possible per-type local index we could have
+    unsigned maxCapacity = 0;
+    for (size_t i = 0; i < (size_t)WasmValueType::Count; ++i)
+    {
+        maxCapacity = max(maxCapacity, candidateCountByType[i] + indexBases[i]);
+    }
+    jitstd::vector<unsigned> forbidden(m_compiler->getAllocator(CMK_LSRA));
+    forbidden.resize(maxCapacity, 0);
+
+    unsigned currentStamp = 1;
+    for (unsigned i = 0; i < candidateOrder.size(); ++i)
+    {
+        JITDUMP("Processing candidate V%02u\n", m_compiler->lvaTrackedIndexToLclNum(candidateOrder[i]));
+        unsigned      candidateIndex = candidateOrder[i];
+        LclVarDsc*    varDsc         = m_compiler->lvaGetDescByTrackedIndex(candidateIndex);
+        WasmValueType type           = WasmRegToType(varDsc->GetRegNum());
+
+        // Check which interfering neighbors of the same value type have already been assigned registers
+        BitVec neighbors = VarSetOps::MakeCopy(m_compiler, assignedRegMap[static_cast<size_t>(type)]);
+        VarSetOps::IntersectionD(m_compiler, neighbors, perFuncletData->m_interferenceGraph->Row(candidateIndex));
+
+        // Forbid registers that are already assigned to interfering neighbors of the same value type
+        VarSetOps::VisitBits(m_compiler, neighbors, [&](unsigned neighbor) {
+            JITDUMP("VISITING: V%02u\n", m_compiler->lvaTrackedIndexToLclNum(neighbor));
+            regNumber reg = perFuncletData->m_physicalRegAssignments[neighbor];
+            if (reg != REG_STK)
+            {
+                JITDUMP("Forbidding register %u:%s for candidate V%02u due to neighbor V%02u\n", WasmRegToIndex(reg),
+                        WasmValueTypeName(WasmRegToType(reg)), m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
+                        m_compiler->lvaTrackedIndexToLclNum(neighbor));
+                assert(WasmRegToIndex(reg) < forbidden.size());
+                forbidden[WasmRegToIndex(reg)] = currentStamp;
+            }
+
+            return true;
+        });
+
+        regNumber        chosenReg = REG_NA;
+        PhysicalRegBank& bank      = regBankMap[static_cast<unsigned>(type)];
+
+        for (unsigned reg = indexBases[static_cast<unsigned>(type)]; reg < bank.Index; ++reg)
+        {
+            JITDUMP("Checking register %u for candidate V%02u\n", reg,
+                    m_compiler->lvaTrackedIndexToLclNum(candidateIndex));
+            if (forbidden[reg] != currentStamp)
+            {
+                chosenReg = MakeWasmReg(reg, type, /*relative*/ true);
+                break;
+            }
+        }
+
+        if (chosenReg == REG_NA)
+        {
+            chosenReg = bank.AllocPhysRegByType(type, /*relative*/ true);
+        }
+
+        JITDUMP("Assigning register candidate V%02u = %u:%s\n", m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
+                WasmRegToIndex(chosenReg), WasmValueTypeName(WasmRegToType(chosenReg)));
+        perFuncletData->m_physicalRegAssignments[candidateIndex] = chosenReg;
+
+        // Mark the current candidate as being assigned a physical register of this type
+        VarSetOps::AddElemD(m_compiler, assignedRegMap[static_cast<size_t>(type)], candidateIndex);
+
+        currentStamp++;
+    }
+    JITDUMP("Finished assigning registers for all candidates\n");
 }
 
 void WasmRegAlloc::AssignIntervals(jitstd::vector<Interval*>& intervals, PhysicalRegBank* regBankMap)
@@ -1776,6 +1892,8 @@ void WasmRegAlloc::ResolveReferences()
         // recordVarLocationsAtStartOfBB we will either verify the assignments are correct for the block, or update them
         // using the per-funclet mappings kept in the per-funclet m_physicalRegAssignments.
         //
+
+        AssignRegisters(physRegMap, data);
 
         // Assign registers to intervals to assign homes for the enregistered locals
         jitstd::vector<Interval*> intervals(m_compiler->getAllocator(CMK_LSRA));

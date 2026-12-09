@@ -100,19 +100,17 @@ struct InterferenceGraph
         : m_comp(comp)
         , m_trackedCount(trackedCount)
     {
-        m_interference = new (comp->getAllocator(CMK_LSRA_Interval)) BitVec[comp->lvaTrackedCount];
-        m_traits       = new (comp->getAllocator(CMK_LSRA_Interval)) BitVecTraits(comp->lvaTrackedCount, comp);
+        m_interference = new (comp->getAllocator(CMK_LSRA_Interval)) VARSET_TP[comp->lvaTrackedCount];
         for (unsigned i = 0; i < comp->lvaTrackedCount; i++)
         {
-            m_interference[i] = BitVecOps::MakeEmpty(m_traits);
+            m_interference[i] = VarSetOps::MakeEmpty(comp);
         }
     }
 
 private:
-    Compiler*     m_comp;
-    unsigned      m_trackedCount;
-    BitVec*       m_interference;
-    BitVecTraits* m_traits;
+    Compiler*  m_comp;
+    unsigned   m_trackedCount;
+    VARSET_TP* m_interference;
 
 public:
     void SetInterferes(unsigned trackedI, unsigned trackedJ)
@@ -122,18 +120,13 @@ public:
             return;
         }
 
-        BitVecOps::AddElemD(m_traits, m_interference[trackedI], trackedJ);
-        BitVecOps::AddElemD(m_traits, m_interference[trackedJ], trackedI);
+        VarSetOps::AddElemD(m_comp, m_interference[trackedI], trackedJ);
+        VarSetOps::AddElemD(m_comp, m_interference[trackedJ], trackedI);
     }
 
     bool Interferes(unsigned trackedI, unsigned trackedJ)
     {
-        return (trackedI == trackedJ) || BitVecOps::IsMember(m_traits, m_interference[trackedI], trackedJ);
-    }
-
-    BitVecTraits* Traits()
-    {
-        return m_traits;
+        return (trackedI == trackedJ) || VarSetOps::IsMember(m_comp, m_interference[trackedI], trackedJ);
     }
 
     BitVec& Row(unsigned trackedI)
@@ -165,6 +158,7 @@ class WasmRegAlloc : public RegAllocInterface
             , m_intervals(comp->lvaTrackedCount, nullptr, comp->getAllocator(CMK_LSRA))
             , m_interferenceGraph(new(comp->getAllocator(CMK_LSRA_Interval))
                                       InterferenceGraph(comp, comp->lvaTrackedCount))
+            , m_needingReg(VarSetOps::MakeEmpty(comp))
         {
         }
 
@@ -190,6 +184,7 @@ class WasmRegAlloc : public RegAllocInterface
         // Map from local tracked index to live interval for this local, in this funclet
         jitstd::vector<Interval*> m_intervals;
         InterferenceGraph*        m_interferenceGraph;
+        VARSET_TP                 m_needingReg;
     };
 
     jitstd::vector<PerFuncletData*> m_perFuncletData;
@@ -222,6 +217,15 @@ private:
         {
             WasmValueType type         = WasmRegToType(virtReg);
             unsigned      physRegIndex = Index++;
+            DeclaredCount++;
+            regNumber physReg = MakeWasmReg(physRegIndex, type, relative);
+            return physReg;
+        }
+
+        // Alloc phys reg by type
+        regNumber AllocPhysRegByType(WasmValueType type, bool relative)
+        {
+            unsigned physRegIndex = Index++;
             DeclaredCount++;
             regNumber physReg = MakeWasmReg(physRegIndex, type, relative);
             return physReg;
@@ -274,6 +278,7 @@ private:
 
     void ResolveReferences();
     void AssignIntervals(jitstd::vector<Interval*>& intervals, PhysicalRegBank* regBankByType);
+    void AssignRegisters(PhysicalRegBank* regBankByType, PerFuncletData* perFuncletData);
 
     void PublishAllocationResults();
 };
