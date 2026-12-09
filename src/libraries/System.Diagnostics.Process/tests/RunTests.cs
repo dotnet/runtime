@@ -138,6 +138,67 @@ namespace System.Diagnostics.Tests
             Assert.True(exitStatus.Canceled);
         }
 
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task RunAsync_WithTimeout_KillsGrandchildAfterIntermediateProcessExits(bool entireProcessTree)
+        {
+            SafeFileHandle.CreateAnonymousPipe(out SafeFileHandle readPipe, out SafeFileHandle writePipe, asyncRead: true);
+
+            using (readPipe)
+            using (writePipe)
+            {
+                using Process parentTemplate = CreateProcess(() =>
+                {
+                    using Process child = CreateProcess(() =>
+                    {
+                        using Process grandchild = CreateSleepProcess((int)TimeSpan.FromHours(1).TotalMilliseconds);
+                        grandchild.Start();
+                        Console.WriteLine(grandchild.Id);
+
+                        return RemoteExecutor.SuccessExitCode;
+                    });
+                    child.StartInfo.RedirectStandardOutput = true;
+                    child.Start();
+
+                    string grandchildPid = child.StandardOutput.ReadLine();
+                    Assert.True(child.WaitForExit(WaitInMS));
+                    Assert.Equal(RemoteExecutor.SuccessExitCode, child.ExitCode);
+                    Console.WriteLine(grandchildPid);
+
+                    Thread.Sleep(Timeout.Infinite);
+                    return RemoteExecutor.SuccessExitCode;
+                });
+                parentTemplate.StartInfo.StandardOutputHandle = writePipe;
+                parentTemplate.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+
+                using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(WaitInMS));
+                Task<ProcessExitStatus> runTask = Process.RunAsync(parentTemplate.StartInfo, cts.Token);
+                writePipe.Close();
+
+                using FileStream readStream = new(readPipe, FileAccess.Read, bufferSize: 0, isAsync: readPipe.IsAsync);
+                using StreamReader reader = new(readStream);
+                string? grandchildPidString = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMilliseconds(WaitInMS));
+                using Process grandchild = Process.GetProcessById(int.Parse(grandchildPidString!));
+
+                try
+                {
+                    Assert.False(grandchild.HasExited);
+                    cts.CancelAfter(TimeSpan.FromMilliseconds(100));
+
+                    ProcessExitStatus status = await runTask.WaitAsync(TimeSpan.FromMilliseconds(WaitInMS));
+
+                    Assert.True(status.Canceled);
+                    Assert.Equal(entireProcessTree, grandchild.WaitForExit(entireProcessTree ? WaitInMS : 300));
+                }
+                finally
+                {
+                    cts.Cancel();
+                    grandchild.Kill();
+                }
+            }
+        }
+
         public static IEnumerable<object[]> RunAsync_WithCancellation_KillsProcessTreeWhenRequested_MemberData()
         {
             foreach (bool captureText in new[] { false, true })
