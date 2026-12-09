@@ -3,20 +3,28 @@
 
 #include "AsmOffsets.inc"
 
+// Size of the q0-q7 save area of PROLOG_WITH_TRANSITION_BLOCK
+#define SIZEOF__FloatArgumentRegisters 0x80
+
 #include <arm64/AsmMacros_Unix.inc>
 
 // Inlined version of RhpGetThread. Target cannot be x0.
 // Preserves all other general-purpose registers, except x16 and x17 on Apple.
 // Can trash volatile FP/SIMD registers.
-// Only for functions whose CFA is sp-based (no fp frame): the x0/lr save adjusts the CFA offset.
+// Only for functions whose CFA is sp-based since the x0/lr save adjusts the CFA offset. The function may have
+// saved fp and lr itself (e.g. CallEHFunclet), as long as fp is not the CFA register.
 .macro INLINE_GETTHREAD target
+    // The caller may have saved lr already, so restore its unwind rules instead of resetting
+    // them to the state at function entry.
+    .cfi_remember_state
     PROLOG_SAVE_REG_PAIR_INDEXED      x0, lr, -0x10
     INLINE_GET_TLS_VAR \target, C_FUNC(tls_CurrentThread)
     EPILOG_RESTORE_REG_PAIR_INDEXED   x0, lr, 0x10
+    .cfi_restore_state
 .endm
 
 // Target cannot be x0 or x2. Preserves x0-x2, which the allocation helpers keep live across it.
-// Only for functions whose CFA is sp-based (no fp frame), see INLINE_GETTHREAD.
+// Only for functions whose CFA is sp-based, see INLINE_GETTHREAD.
 .macro INLINE_GET_ALLOC_CONTEXT_BASE target
     .ifc \target, x0
         .error "target cannot be x0"

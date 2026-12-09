@@ -25,6 +25,11 @@ static void FunctionCalledAtStartup()
 ## Consuming a .mibc file
 Invoke the `crossgen2` tool with the --mibc option, passing the .mibc file created by dotnet-pgo.
 
+When merging profiles for a specific set of assemblies, repeat `--include-reference` with each
+allowed assembly's simple name. The merge omits methods and weighted call targets that reference
+other assemblies. Type and method handles from other assemblies in retained instrumentation are
+encoded as unknown; the profile retains the sample counts and numeric counters.
+
 ## Creating a .mibc file from a method list
 
 The `create-mibc-from-method-list` command creates a deterministic profile root set without collecting

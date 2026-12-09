@@ -1,8 +1,4 @@
-<Project TreatAsLocalProperty="WasmAppRuntimeFlavor">
-  <PropertyGroup>
-    <WasmAppRuntimeFlavor>CoreCLR</WasmAppRuntimeFlavor>
-  </PropertyGroup>
-
+<Project>
   <Import Project="$(WasmCommonTargetsPath)WasmApp.Common.targets" />
 
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.WasiAppBuilder" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" />
@@ -33,18 +29,16 @@
 
     <WasiWriteRspForLinkingDependsOn>
       $(WasiWriteRspForLinkingDependsOn);
-      _WasmSelectRuntimeComponentsForLinking;
       _WasiGetWasiOutputFileName;
     </WasiWriteRspForLinkingDependsOn>
     <WasiWriteRspForLinkingDependsOn Condition="'$(UsingWasiRuntimeWorkload)' == 'true'">
       $(WasiWriteRspForLinkingDependsOn);
-      _MonoSelectRuntimeComponents;
     </WasiWriteRspForLinkingDependsOn>
 
     <SelfContained Condition="'$(IsWasiProject)' == 'true'">true</SelfContained>
 
     <!-- Temporarily `false`, till sdk gets a fix for supporting the new file -->
-    <WasmEmitSymbolMap Condition="'$(WasmEmitSymbolMap)' == '' and '$(RunAOTCompilation)' != 'true'">false</WasmEmitSymbolMap>
+    <WasmEmitSymbolMap Condition="'$(WasmEmitSymbolMap)' == ''">false</WasmEmitSymbolMap>
     <TrimMode Condition="'$(TrimMode)' == ''">full</TrimMode>
 
     <WasmRunWasmOpt Condition="'$(WasmRunWasmOpt)' == ''">false</WasmRunWasmOpt>
@@ -63,7 +57,7 @@
     <PropertyGroup>
       <_MainAssemblyPath Condition="'%(WasmAssembliesToBundle.FileName)' == '$(AssemblyName)' and '%(WasmAssembliesToBundle.Extension)' == '.dll' and $(WasmGenerateAppBundle) == 'true'">%(WasmAssembliesToBundle.Identity)</_MainAssemblyPath>
       <_WasmRuntimeConfigFilePath Condition="'$(_WasmRuntimeConfigFilePath)' == '' and $(_MainAssemblyPath) != ''">$([System.IO.Path]::ChangeExtension($(_MainAssemblyPath), '.runtimeconfig.json'))</_WasmRuntimeConfigFilePath>
-      <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(WasmAppRuntimeFlavor)' == 'CoreCLR' and '$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$([MSBuild]::NormalizePath('$(_WasmIntermediateOutputPath)', 'corerun-relink', 'runtimeconfig.cpp'))</_WasiRuntimeConfigPropertiesSourcePath>
+      <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$([MSBuild]::NormalizePath('$(_WasmIntermediateOutputPath)', 'corerun-relink', 'runtimeconfig.cpp'))</_WasiRuntimeConfigPropertiesSourcePath>
     </PropertyGroup>
   </Target>
 
@@ -101,7 +95,7 @@
                                              '%(RuntimePackAsset.Extension)' == '.props' or
                                              '%(RuntimePackAsset.Extension)' == '.wit' or
                                              ('%(RuntimePackAsset.Extension)' == '.json' and '%(RuntimePackAsset.FileName)' == 'wasm-props') or
-                                             ('$(WasmAppRuntimeFlavor)' == 'CoreCLR' and '%(RuntimePackAsset.FileName)%(RuntimePackAsset.Extension)' == 'corerun'))" />
+                                             '%(RuntimePackAsset.FileName)%(RuntimePackAsset.Extension)' == 'corerun')" />
       <RuntimePackAsset Remove="@(_WasiRuntimePackLinkInput)" />
       <ReferenceCopyLocalPaths Remove="@(_WasiRuntimePackLinkInput)" />
     </ItemGroup>
@@ -191,7 +185,6 @@
            Text="$(_ToolchainMissingErrorMessage) SDK is required for building native files." />
 
     <PropertyGroup>
-      <_MonoAotCrossCompilerPath>@(MonoAotCrossCompiler->WithMetadataValue('RuntimeIdentifier','wasi-wasm'))</_MonoAotCrossCompilerPath>
       <_WasmDefaultFlagsRsp>$([MSBuild]::NormalizePath($(_WasmRuntimePackSrcDir), 'wasi-default.rsp'))</_WasmDefaultFlagsRsp>
       <_WasmDefaultLinkFlagsRsp>$([MSBuild]::NormalizePath($(_WasmRuntimePackSrcDir), 'wasi-link.rsp'))</_WasmDefaultLinkFlagsRsp>
       <_WasmLlvmSizeRsp>$(_WasmIntermediateOutputPath)emcc-llvmsize.rsp</_WasmLlvmSizeRsp>
@@ -376,20 +369,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <_MonoRuntimeComponentDontLink Include="libmono-component-diagnostics_tracing-static.a" Condition="'$(EnableDiagnostics)' != 'true'" />
-      <_MonoRuntimeComponentDontLink Include="libmono-component-diagnostics_tracing-stub-static.lib" Condition="'$(EnableDiagnostics)' == 'true'" />
-      <_MonoRuntimeComponentDontLink Include="libSystem.Native.TimeZoneData.Invariant.a" Condition="'$(InvariantTimezone)' != 'true'" />
-      <_MonoRuntimeComponentDontLink Include="libSystem.Native.TimeZoneData.a" Condition="'$(InvariantTimezone)' == 'true'" />
-    </ItemGroup>
-
-    <ItemGroup>
       <!-- using relative paths fixes https://github.com/dotnet/runtime/issues/106845 -->
       <RelativeBitcodeFiles Include="%(_BitcodeFile.ObjectFile)" Condition="'%(_BitcodeFile.ObjectFile)' != ''">
         <RelativePath>$([System.IO.Path]::GetRelativePath('$(MSBuildProjectDirectory)', '%(Identity)'))</RelativePath>
       </RelativeBitcodeFiles>
-      <RelativeWasmObjectFiles Include="@(_WasmObjectFilesForBundle)" Condition="'%(_WasmObjectFilesForBundle.Identity)' != ''">
-        <RelativePath>$([System.IO.Path]::GetRelativePath('$(MSBuildProjectDirectory)', '%(Identity)'))</RelativePath>
-      </RelativeWasmObjectFiles>
     </ItemGroup>
 
     <ItemGroup>
@@ -398,8 +381,7 @@
       <!--<_WasmNativeFileForLinking Include="%(_WasmSourceFileToCompile.ObjectFile)" />-->
 
       <_WasmNativeFileForLinking
-          Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)*.a"
-          Exclude="@(_MonoRuntimeComponentDontLink->'$(MicrosoftNetCoreAppRuntimePackRidNativeDir)%(Identity)')" />
+          Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)*.a" />
       <_WasmNativeFileForLinking Condition="'$(_WasmEHLib)' != ''" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)$(_WasmEHLib)" />
       <_WasmNativeFileForLinking Condition="'$(_WasmSIMDLib)' != ''" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)$(_WasmSIMDLib)" />
       <_WasmNativeFileForLinking Remove="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)$(_WasmEHLibToExclude)" />
@@ -419,7 +401,7 @@
       <_WasiLinkStepArgs Condition="'$(OS)' == 'Windows_NT'" Include="&quot;$([System.String]::new(%(_WasiFilePathForFixup.Identity)).Replace('\', '/'))&quot;" />
       <_WasiLinkStepArgs Condition="'$(OS)' != 'Windows_NT'" Include="@(_WasiFilePathForFixup -> '&quot;%(Identity)&quot;')" />
 
-      <!-- keep in sync with src\mono\wasi\wasi.proj -->
+      <!-- keep in sync with src\mono\wasi\build\WasiApp.CoreCLR.targets -->
       <_WasiLinkStepArgs Include="-Wl,-z,stack-size=8388608,-lwasi-emulated-process-clocks,-lwasi-emulated-signal,-lwasi-emulated-mman"/>
       <!--
       this together with some DLLImports makes dependency on wasi:http@0.2.0
@@ -500,5 +482,4 @@
     </PropertyGroup>
   </Target>
 
-  <!--<Target Name="_WasmCalculateInitialHeapSize" />-->
 </Project>
