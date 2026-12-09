@@ -801,7 +801,7 @@ namespace System.Reflection.Emit
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
         protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder,
-                CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+                Type[]? types, ParameterModifier[]? modifiers)
         {
             ThrowIfNotCreated();
 
@@ -827,7 +827,7 @@ namespace System.Reflection.Emit
                 }
                 else
                 {
-                    found = _typeParent.GetMethod(name, bindingAttr, binder, callConvention, types, modifiers);
+                    found = _typeParent.GetMethod(name, bindingAttr, binder, types, modifiers);
                 }
             }
 
