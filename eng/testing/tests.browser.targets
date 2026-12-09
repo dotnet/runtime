@@ -67,7 +67,7 @@
        its build-phase webcil conversion before ILLink/crossgen, so without suppression it would stage the
        UNTRIMMED framework into the served bin/ directory beside the outer build's trimmed R2R set. -->
   <Target Name="_WasmCoreClrSuppressNestedPublishAssetCopy"
-          Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(WasmBuildingForNestedPublish)' == 'true'"
+          Condition="'$(WasmBuildingForNestedPublish)' == 'true'"
           BeforeTargets="_ComputeWasmBuildCandidates">
     <PropertyGroup>
       <_WasmFrameworkCopyToOutputDirectory>Never</_WasmFrameworkCopyToOutputDirectory>
@@ -81,7 +81,7 @@
        build, metadata included, and the outer build would then define those assets in the manifest yet never
        copy them - the boot config requests a fingerprint that is not on disk and startup fails on a 500. -->
   <Target Name="_WasmCoreClrRestoreCopyToOutputDirectory"
-          Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(_WasmEnableWebcil)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true'"
+          Condition="'$(_WasmEnableWebcil)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true'"
           BeforeTargets="_ComputeWasmBuildCandidates">
     <ItemGroup>
       <ReferenceCopyLocalPaths Update="@(ReferenceCopyLocalPaths)"
@@ -100,7 +100,7 @@
     <WasmTestLogExitCode>true</WasmTestLogExitCode>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(PublishReadyToRun)' == 'true'">
+  <ItemGroup Condition="'$(PublishReadyToRun)' == 'true'">
     <WasmEnvironmentVariable Include="TEST_READY_TO_RUN_MODE" Value="1" />
   </ItemGroup>
 

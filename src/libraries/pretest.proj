@@ -18,7 +18,7 @@
     <ProjectReference Include="@(ExternalsProject)" Condition="'$(MSBuildRestoreSessionId)' != ''" />
     <BrowserHostProject Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj;
                                  $(SharedNativeRoot)corehost\browserhost\browserhost.diagnostics.proj"
-                        Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')"
+                        Condition="'$(TargetOS)' == 'browser' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')"
                         AdditionalProperties="Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
     <!-- BuildBrowserHost runs these references before externals populates the testhost. -->
     <ProjectReference Include="@(BrowserHostProject)"
