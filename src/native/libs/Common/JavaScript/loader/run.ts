@@ -5,7 +5,7 @@ import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseComplet
 
 import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
 import { exit, isExited, runtimeState } from "./exit";
-import { createPromiseCompletionSource } from "./promise-completion-source";
+import { createPromiseCompletionSource, observeRejection } from "./promise-completion-source";
 import { getIcuResourceName } from "./icu";
 import { loaderConfig, validateLoaderConfig } from "./config";
 import { startupDownloadsReceived, trackStartupDownload, sealStartupDownloads, fetchAppSettings, fetchStartupAssembly, fetchIcu, fetchNativeSymbols, fetchPdb, fetchSatelliteAssemblies, fetchVfs, fetchMainWasm, loadDotnetModule, loadJSModule, nativeModulePromiseController, verifyAllAssetsDownloaded, callLibraryInitializerOnRuntimeReady, callLibraryInitializerOnRuntimeConfigLoaded, prefetchAllResources, prefetchJSModuleLinks, resolveAllDownloadsQueued } from "./assets";
@@ -146,16 +146,15 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         if (downloadOnly) {
             prefetchJSModuleLinks(normalizeCollection(resources.modulesAfterRuntimeReady));
         } else {
-            modulesAfterRuntimeReadyPromises = normalizeCollection(resources.modulesAfterRuntimeReady).map((a) => [a, loadJSModule(a)]);
+            // Awaited only after the runtime is ready.
+            modulesAfterRuntimeReadyPromises = normalizeCollection(resources.modulesAfterRuntimeReady).map((a) => [a, observeRejection(loadJSModule(a))]);
         }
 
         const coreAssetsReady = Promise.all([coreAssembliesPromise, vfsPromise, appsettingsPromise, icuDataPromise]);
         const nativeAndCoreReady = prepareNativeAndCore(nativeModulePromise, runtimeModulePromise, coreAssetsReady, downloadOnly);
 
-        const [{ runtimeModuleReady }] = await Promise.all([nativeAndCoreReady, coreAssetsReady, startupDownloadsReceived, assembliesPromise]);
-        await satelliteResourcesPromise;
-        await pdbsPromise;
-        await corePDBsPromise;
+        // Await every startup promise together so a failure in one doesn't leave the others unobserved.
+        const [{ runtimeModuleReady }] = await Promise.all([nativeAndCoreReady, coreAssetsReady, startupDownloadsReceived, assembliesPromise, satelliteResourcesPromise, pdbsPromise, corePDBsPromise]);
         await runtimeModuleReady;
 
         verifyAllAssetsDownloaded();

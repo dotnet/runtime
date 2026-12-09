@@ -5,7 +5,7 @@ import type { JsModuleExports, JsAsset, AssemblyAsset, WasmAsset, IcuAsset, Emsc
 
 import { dotnetAssert, dotnetLogger, dotnetInternals, dotnetBrowserHostExports, dotnetUpdateInternals, dotnetDiagnosticsExports, dotnetNativeBrowserExports, dotnetApi } from "./cross-module";
 import { ENVIRONMENT_IS_SHELL, ENVIRONMENT_IS_NODE, ENVIRONMENT_IS_WEB, browserVirtualAppBase } from "./per-module";
-import { createPromiseCompletionSource, delay } from "./promise-completion-source";
+import { createPromiseCompletionSource, delay, observeRejection } from "./promise-completion-source";
 import { locateFile, makeURLAbsoluteWithApplicationBase } from "./bootstrap";
 import { fetchLike, responseLike } from "./polyfills";
 import { loaderConfig } from "./config";
@@ -35,7 +35,7 @@ const startupDownloads: StartupDownloadState = {
     sealed: false,
 };
 
-export const startupDownloadsReceived = startupDownloads.received.promise;
+export const startupDownloadsReceived = observeRejection(startupDownloads.received.promise);
 
 export function trackStartupDownload<T>(download: Promise<T>): Promise<T> {
     dotnetAssert.check(!startupDownloads.sealed, "Cannot track a startup download after sealing");
@@ -66,6 +66,8 @@ export function setLoadBootResourceCallback(callback: LoadBootResourceCallback |
 export const nativeModulePromiseController = createPromiseCompletionSource<EmscriptenModuleInternal>(() => {
     dotnetUpdateInternals(dotnetInternals);
 });
+// abortStartup can reject this before anything awaits it.
+observeRejection(nativeModulePromiseController.promise);
 
 function sanitizeUrl(url: string): string {
     const qIdx = url.indexOf("?");
