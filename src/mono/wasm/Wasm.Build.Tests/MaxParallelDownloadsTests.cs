@@ -21,36 +21,44 @@ public class MaxParallelDownloadsTests : WasmTemplateTestsBase
     {
     }
 
-    [Theory]
-    [InlineData(Configuration.Release, "1")]
-    [InlineData(Configuration.Release, "4")]
-    public async Task NeverFetchMoreThanMaxAllowed(Configuration config, string maxParallelDownloads)
+    [Fact]
+    public async Task NeverFetchMoreThanMaxAllowed()
     {
-        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "MaxParallelDownloadsTests",
-            extraProperties: "<WasmEnableWebcil>true</WasmEnableWebcil>");
+        Configuration config = Configuration.Release;
+        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "MaxParallelDownloadsTests");
         BuildProject(info, config);
-        RunResult result = await RunForBuildWithDotnetRun(new BrowserRunOptions(
-            config,
-            TestScenario: "MaxParallelDownloads",
-            BrowserQueryString: new NameValueCollection { {"maxParallelDownloads", maxParallelDownloads } }
-        ));
 
-        int downloadLimit = int.Parse(maxParallelDownloads);
-        var resultTestOutput = result.TestOutput.ToList();
-        var regex = new Regex(@"Active downloads: (\d+)");
-        foreach (var line in resultTestOutput)
+        // The limit is a runtime option, so one build covers both the serial and the parallel case.
+        foreach (int downloadLimit in new[] { 1, 4 })
         {
-            var match = regex.Match(line);
-            if (match.Success)
+            // With several slots, hold the native Wasm until WebCIL requests fill the slots, which
+            // only happens if compiled WebCIL releases its slot before the native memory exists.
+            bool holdNativeWasm = UseWebcil && downloadLimit > 1;
+            RunResult result = await RunForBuildWithDotnetRun(new BrowserRunOptions(
+                config,
+                TestScenario: "MaxParallelDownloads",
+                BrowserQueryString: new NameValueCollection
+                {
+                    { "maxParallelDownloads", downloadLimit.ToString() },
+                    { "holdNativeWasm", holdNativeWasm ? "true" : "false" },
+                }
+            ));
+
+            var regex = new Regex(@"Active downloads: (\d+)");
+            foreach (var line in result.TestOutput)
             {
-                int activeDownloads = int.Parse(match.Groups[1].Value);
-                Assert.True(activeDownloads <= downloadLimit, $"Active downloads exceeded the limit: {activeDownloads} > {downloadLimit}");
+                var match = regex.Match(line);
+                if (match.Success)
+                {
+                    int activeDownloads = int.Parse(match.Groups[1].Value);
+                    Assert.True(activeDownloads <= downloadLimit, $"Active downloads exceeded the limit: {activeDownloads} > {downloadLimit}");
+                }
             }
-        }
 
-        if (downloadLimit > 1)
-        {
-            Assert.Contains($"Requested {maxParallelDownloads} WebCIL assets before releasing native Wasm", resultTestOutput);
+            if (holdNativeWasm)
+            {
+                Assert.Contains($"Requested {downloadLimit} WebCIL assets before releasing native Wasm", result.TestOutput);
+            }
         }
     }
 }

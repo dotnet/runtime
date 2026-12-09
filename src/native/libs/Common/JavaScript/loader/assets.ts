@@ -19,11 +19,7 @@ let downloadedAssetsCount = 0;
 let totalAssetsToDownload = 0;
 let loadBootResourceCallback: LoadBootResourceCallback | undefined = undefined;
 const loadedLazyAssemblies = new Set<string>();
-let mainWasmDownload: {
-    asset: AssetEntryInternal;
-    response: Promise<Response>;
-    received: PromiseCompletionSource<void>;
-} | undefined;
+let mainWasmModule: Promise<WebAssembly.Module> | undefined;
 const allDownloadsQueuedPCS = createPromiseCompletionSource<void>();
 
 // Count whole downloads, including queueing and retries, rather than occupied throttle slots.
@@ -135,7 +131,7 @@ export async function callLibraryInitializerOnRuntimeReady([asset, modulePromise
     }
 }
 
-export function fetchMainWasm(asset: WasmAsset): Promise<void> {
+export function fetchMainWasm(asset: WasmAsset): Promise<WebAssembly.Module> {
     totalAssetsToDownload++;
     const assetInternal = asset as AssetEntryInternal;
     if (assetInternal.name && !asset.resolvedUrl) {
@@ -145,36 +141,38 @@ export function fetchMainWasm(asset: WasmAsset): Promise<void> {
     // The main module supplies the memory that assemblies need to instantiate.
     assetInternal.priority = true;
     if (!asset.resolvedUrl) throw new Error("Invalid config, resources is not set");
-    const received = createPromiseCompletionSource<void>();
-    const response = loadResource(assetInternal);
-    void response.catch(received.reject);
-    mainWasmDownload = { asset: assetInternal, response, received };
-    return received.promise;
+    mainWasmModule = downloadMainWasm(assetInternal);
+    return mainWasmModule;
 }
 
-export async function instantiateMainWasm(imports: WebAssembly.Imports, successCallback: InstantiateWasmSuccessCallback): Promise<void> {
-    dotnetAssert.check(mainWasmDownload, "Main Wasm download was not initialized");
-    const { asset, response: responsePromise, received } = mainWasmDownload;
-    mainWasmDownload = undefined;
-    let instance: WebAssembly.Instance;
-    let module: WebAssembly.Module;
+// Compile while dotnet.native.js is still loading, and release the download slot once compiled.
+async function downloadMainWasm(asset: AssetEntryInternal): Promise<WebAssembly.Module> {
     try {
-        const response = await responsePromise;
+        const response = await loadResource(asset);
         if (!response || response.ok === false) {
             throw new Error(`Failed to load WebAssembly module. HTTP status: ${response?.status} ${response?.statusText}`);
         }
         if (ENVIRONMENT_IS_WEB && response.headers?.get?.("Content-Type") !== "application/wasm") {
-            dotnetLogger.warn("WebAssembly resource does not have the expected content type \"application/wasm\", so falling back to slower ArrayBuffer instantiation.");
+            dotnetLogger.warn("WebAssembly resource does not have the expected content type \"application/wasm\", so falling back to slower ArrayBuffer compilation.");
         }
-        module = await compileWasmResponse(response);
-        received.resolve();
-        instance = await WebAssembly.instantiate(module, imports);
-    } catch (err) {
-        received.reject(err);
-        dotnetApi.exit(1, err);
-        throw err;
+        return await compileWasmResponse(response);
     } finally {
         onDownloadedAsset(asset);
+    }
+}
+
+export async function instantiateMainWasm(imports: WebAssembly.Imports, successCallback: InstantiateWasmSuccessCallback): Promise<void> {
+    dotnetAssert.check(mainWasmModule, "Main Wasm download was not initialized");
+    const modulePromise = mainWasmModule;
+    mainWasmModule = undefined;
+    let instance: WebAssembly.Instance;
+    let module: WebAssembly.Module;
+    try {
+        module = await modulePromise;
+        instance = await WebAssembly.instantiate(module, imports);
+    } catch (err) {
+        dotnetApi.exit(1, err);
+        throw err;
     }
     successCallback(instance, module);
 }

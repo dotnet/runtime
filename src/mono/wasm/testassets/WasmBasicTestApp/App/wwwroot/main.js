@@ -315,31 +315,28 @@ switch (testCase) {
             }
         };
         dotnet.withConfig({ maxParallelDownloads: maxParallelDownloads });
-        if (maxParallelDownloads > 1) {
+        if (params.get("holdNativeWasm") === "true") {
+            // Hold the native Wasm until WebCIL requests fill every download slot.
             let releaseNativeWasm;
-            const webcilRequestsReachedLimit = new Promise(resolve => { releaseNativeWasm = resolve; });
-            const requestedWebcil = new Set();
+            const nativeWasmReleased = new Promise(resolve => { releaseNativeWasm = resolve; });
             let nativeWasmHeld = false;
+            let fallback;
+            const requestedWebcil = new Set();
             dotnet.withResourceLoader((type, name, defaultUri, integrity, behavior) => {
                 if (behavior === "dotnetwasm") {
                     nativeWasmHeld = true;
-                    return (async () => {
-                        let timer;
-                        try {
-                            // Let the app finish on a regression so the test can report the missing event.
-                            const timeout = new Promise(resolve => { timer = setTimeout(resolve, 20000); });
-                            await Promise.race([webcilRequestsReachedLimit, timeout]);
-                        } finally {
-                            clearTimeout(timer);
-                            nativeWasmHeld = false;
-                        }
-                        return fetch(defaultUri, { integrity });
-                    })();
+                    // On a regression, let the app finish so the test reports the missing message.
+                    fallback = setTimeout(releaseNativeWasm, 20000);
+                    return nativeWasmReleased.then(() => {
+                        nativeWasmHeld = false;
+                        clearTimeout(fallback);
+                        return fetch(defaultUri, { cache: "no-cache", integrity });
+                    });
                 }
-                if (behavior === "webcil" && nativeWasmHeld && !requestedWebcil.has(name)) {
+                if (behavior === "webcil" && nativeWasmHeld) {
                     requestedWebcil.add(name);
                     if (requestedWebcil.size === maxParallelDownloads) {
-                        testOutput(`Requested ${requestedWebcil.size} WebCIL assets before releasing native Wasm`);
+                        testOutput(`Requested ${maxParallelDownloads} WebCIL assets before releasing native Wasm`);
                         releaseNativeWasm();
                     }
                 }

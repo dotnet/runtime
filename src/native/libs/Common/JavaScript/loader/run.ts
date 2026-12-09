@@ -4,7 +4,7 @@
 import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseCompletionSource } from "./types";
 
 import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
-import { exit, runtimeState } from "./exit";
+import { exit, isExited, runtimeState } from "./exit";
 import { createPromiseCompletionSource } from "./promise-completion-source";
 import { getIcuResourceName } from "./icu";
 import { loaderConfig, validateLoaderConfig } from "./config";
@@ -190,22 +190,32 @@ async function prepareNativeAndCore(
     coreAssetsReady: Promise<unknown>,
     downloadOnly: boolean
 ): Promise<{ runtimeModuleReady: Promise<void> }> {
+    // createRuntime may already have exited because a sibling download failed; don't keep starting up.
     const nativeModule = await nativeModulePromise;
+    throwIfExited();
     const modulePromise = nativeModule.dotnetInitializeModule<EmscriptenModuleInternal>(dotnetInternals);
     nativeModulePromiseController.propagateFrom(modulePromise);
 
     const runtimeModule = await runtimeModulePromise;
+    throwIfExited();
     const runtimeModuleReady = runtimeModule.dotnetInitializeModule<void>(dotnetInternals);
 
     await nativeModulePromiseController.promise;
     runtimeState.nativeReady = true;
     await coreAssetsReady;
+    throwIfExited();
 
     if (!downloadOnly) {
         Module.runtimeKeepalivePush();
         await initializeCoreCLR();
     }
     return { runtimeModuleReady };
+}
+
+function throwIfExited(): void {
+    if (isExited()) {
+        throw runtimeState.exitReason;
+    }
 }
 
 async function initializeCoreCLR(): Promise<void> {
