@@ -927,7 +927,7 @@ Each type or module fixup is encoded as an import section index followed by a fi
 
 ## ReadyToRunSectionType.AuxiliaryModuleMetadata (v34.1+)
 
-This optional browser-wasm section describes the auxiliary modules that hold part of the image's compiled code. Crossgen2 emits it only when `--auxiliary-modules` is passed. The section starts with a header of four 32-bit fields:
+This optional browser-wasm section describes the auxiliary modules that hold part of the image's compiled code. Crossgen2 emits it only when `--auxiliary-modules` is passed. This option requires the default method layout so primary methods precede auxiliary methods. The section starts with a header of four 32-bit fields:
 
 | Field | Meaning |
 |---|---|
@@ -941,11 +941,17 @@ Each of the `AuxiliaryModuleCount` entries that follow has four 32-bit fields:
 | Field | Meaning |
 |---|---|
 | `FilenameRVA` | RVA of the auxiliary module's name. |
-| `RelativeTableBase` | Index of the auxiliary module's first function-table slot, relative to the primary module. |
-| `MethodCount` | Number of function-table slots (including funclets) assigned to the auxiliary module. |
+| `RelativeTableBase` | Index of the auxiliary module's first function-table slot, relative to the primary module's WebCIL table base. This includes any primary thunk slots before the compiled method range. |
+| `MethodCount` | Number of function-table slots (including funclets and group padding) assigned to the auxiliary module. |
 | `ActivationStatus` | Nonzero once the auxiliary module has been activated and its code can execute. |
 
-The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a contiguous range after them. Crossgen2 currently places every method in the primary module, so it emits only the header, with `AuxiliaryModuleCount` set to zero, zero RVAs, and `EntryPointsModuleActivationStatus` set to zero.
+The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a contiguous range after them. If Crossgen2 places every method in the primary module, it emits only the header, with `AuxiliaryModuleCount` set to zero. `EntryPointsFilenameRVA` and `EntryPointsModuleActivationStatus` remain zero because entry-point tables are still emitted entirely in the primary module.
+
+The host-facing exports `getWebcilSize` and `patchWebcilHeader` do not occupy shared function-table slots. When auxiliary module metadata is enabled, they are the first defined WebAssembly functions. In a split image, primary thunks precede compiled methods; auxiliary functions form a contiguous suffix of the function definitions and of the shared table slots. The `RuntimeFunctions` sentinel separately identifies the first compiled method's slot. A ReadyToRun image with no table entries, such as a composite forwarding image, advertises one reserved but uninitialized slot so the browser loader can distinguish it from an IL-only image.
+
+When `--wasm-debug-info` includes `symbol-map`, each emitted module has its own `.symbols` file with module-local WebAssembly function indices. For example, `app.wasm` and `app.1.wasm` use `app.symbols` and `app.1.symbols`, respectively.
+
+When `--perfmap` is enabled, each emitted module has its own ReadyToRun perf map with byte ranges relative to that Wasm file. For example, with `--perfmap-format-version 1`, `app.wasm` and `app.1.wasm` use `app.ni.r2rmap` and `app.1.ni.r2rmap`, respectively.
 
 # Native Format
 
