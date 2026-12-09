@@ -23419,6 +23419,7 @@ bool GenTree::isEmbeddedMaskingCompatible() const
 //   after containment analysis before embedding the mask.
 //
 bool GenTree::isEmbeddedMaskingCompatible(Compiler*  comp,
+                                          unsigned   tgtSimdSize,
                                           unsigned   tgtMaskSize,
                                           var_types& tgtSimdBaseType,
                                           size_t*    broadcastOpIndex /* = nullptr */)
@@ -23455,6 +23456,11 @@ bool GenTree::isEmbeddedMaskingCompatible(Compiler*  comp,
     NamedIntrinsic            intrinsic    = node->GetHWIntrinsicId();
     var_types                 simdBaseType = node->GetSimdBaseType();
     var_types                 simdType     = node->TypeGet();
+
+    if (node->GetSimdSize() != tgtSimdSize)
+    {
+        return false;
+    }
 
     instruction ins = HWIntrinsicInfo::lookupIns(intrinsic, simdBaseType, comp);
 
