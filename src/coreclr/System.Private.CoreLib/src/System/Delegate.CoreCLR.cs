@@ -519,13 +519,13 @@ namespace System
         private static Delegate InternalAlloc(RuntimeType type)
         {
             Debug.Assert(type.IsAssignableTo(typeof(Delegate)));
-            return Unsafe.As<Delegate>(RuntimeTypeHandle.InternalAlloc(type));
+            return Unsafe.As<Delegate>(RuntimeTypeHandle.Alloc(type));
         }
 
         private static unsafe Delegate InternalAlloc(MethodTable* type)
         {
             Debug.Assert(RuntimeTypeHandle.GetRuntimeType(type).IsAssignableTo(typeof(Delegate)));
-            return Unsafe.As<Delegate>(RuntimeTypeHandle.InternalAllocNoChecks(type));
+            return Unsafe.As<Delegate>(RuntimeTypeHandle.AllocNoChecks(type));
         }
 
         // Used by the ctor. Do not call directly.
@@ -732,7 +732,7 @@ namespace System
         {
             _target = target;
             _methodPtr = methodPtr;
-            _helperObject = GCHandle.InternalGet(gchandle);
+            _helperObject = GCHandle.GetTarget(gchandle);
             Debug.Assert(HasSingleTarget);
         }
 
@@ -743,7 +743,7 @@ namespace System
             _target = this;
             _methodPtr = shuffleThunk;
             _methodPtrAux = methodPtr;
-            _helperObject = GCHandle.InternalGet(gchandle);
+            _helperObject = GCHandle.GetTarget(gchandle);
             Debug.Assert(HasSingleTarget);
         }
 
@@ -753,7 +753,7 @@ namespace System
         {
             _target = this;
             _methodPtr = shuffleThunk;
-            _helperObject = GCHandle.InternalGet(gchandle);
+            _helperObject = GCHandle.GetTarget(gchandle);
             Debug.Assert(HasSingleTarget);
             InitializeVirtualCallStub(methodPtr);
         }
