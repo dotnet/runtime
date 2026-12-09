@@ -112,25 +112,6 @@ bool GlobalComWrappersForMarshalling::TryGetOrCreateObjectForComInstance(
     return obj != NULL;
 }
 
-extern "C" void* QCALLTYPE ComWrappers_AllocateRefCountedHandle(_In_ QCall::ObjectHandleOnStack obj, QCallExceptionStatus* qcallError)
-{
-    QCALL_CONTRACT;
-
-    void* handle = NULL;
-
-    BEGIN_QCALL;
-
-    {
-        GCX_COOP();
-
-        handle = GetAppDomain()->CreateTypedHandle(obj.Get(), HNDTYPE_REFCOUNTED);
-    }
-
-    END_QCALL;
-
-    return handle;
-}
-
 extern "C" void const* QCALLTYPE ComWrappers_GetIReferenceTrackerTargetVftbl()
 {
     QCALL_CONTRACT_NO_GC_TRANSITION;
