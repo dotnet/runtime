@@ -191,6 +191,9 @@
 
   <!--Feature switches -->
   <PropertyGroup>
+    <FeatureDynamicCodeCompiled Condition="'$(FeatureDynamicCodeCompiled)' == '' and ('$(TargetsAppleMobile)' == 'true' or '$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi')">false</FeatureDynamicCodeCompiled>
+    <FeatureDynamicCodeCompiled Condition="'$(FeatureDynamicCodeCompiled)' == ''">true</FeatureDynamicCodeCompiled>
+    <FeatureInterpreter Condition="'$(FeatureInterpreter)' == '' and '$(FeatureDynamicCodeCompiled)' == 'false'">true</FeatureInterpreter>
     <NoPgoOptimize Condition="'$(NoPgoOptimize)' == '' and '$(DotNetBuildSourceOnly)' == 'true'">true</NoPgoOptimize>
     <EnableNgenOptimization Condition="'$(EnableNgenOptimization)' == '' and '$(DotNetBuildSourceOnly)' == 'true'">false</EnableNgenOptimization>
     <EnableNgenOptimization Condition="'$(EnableNgenOptimization)' == '' and ('$(Configuration)' == 'Release' or '$(Configuration)' == 'Checked')">true</EnableNgenOptimization>
