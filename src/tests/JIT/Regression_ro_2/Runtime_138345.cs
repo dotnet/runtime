@@ -27,8 +27,15 @@ public class Runtime_138345
             Vector256<long>.Zero,
             Vector256.Create(-1L));
 
+        Vector512<long> extracted = TestExtractAndWiden(
+            Vector512.Create(Vector256<int>.Zero, Vector256.Create(1, 2, 3, 4, 5, 6, 7, 8)),
+            Vector512.Create(0L, 1, 1, 1, 1, 1, 1, 1),
+            Vector512<long>.Zero,
+            Vector512.Create(-1L));
+
         Assert.Equal(Vector128.Create(1, -1, 3, -1), narrow);
         Assert.Equal(Vector256.Create(51539607563L, -1, -1, -1), wide);
+        Assert.Equal(Vector512.Create(0x00000002_00000001L, -1, -1, -1, -1, -1, -1, -1), extracted);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
@@ -43,5 +50,12 @@ public class Runtime_138345
         Vector128<int> x, Vector128<int> y, Vector256<long> a, Vector256<long> b, Vector256<long> fallback)
     {
         return Vector256.ConditionalSelect(Vector256.Equals(a, b), (x + y).ToVector256Unsafe().AsInt64(), fallback);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static Vector512<long> TestExtractAndWiden(
+        Vector512<int> x, Vector512<long> a, Vector512<long> b, Vector512<long> fallback)
+    {
+        return Vector512.ConditionalSelect(Vector512.Equals(a, b), x.GetUpper().ToVector512Unsafe().AsInt64(), fallback);
     }
 }
