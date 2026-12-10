@@ -4382,11 +4382,9 @@ void LinearScan::unspillLoopHeaderLiveIns()
                     const unsigned blockPred = blockInfo[blockNum].predBBNum;
                     if ((location != REG_STK) && (blockPred != 0))
                     {
+                        // The write-back pass may still change the out-map of a selected predecessor outside the loop.
                         assert(seqIndex[blockPred] < i);
-                        const regNumber predLocation = (seqIndex[blockPred] >= headerSeq)
-                                                           ? replayOut[blockPred]
-                                                           : getVarReg(getOutVarToRegMap(blockPred), varIndex);
-                        if (predLocation == REG_STK)
+                        if ((seqIndex[blockPred] < headerSeq) || (replayOut[blockPred] == REG_STK))
                         {
                             location = REG_STK;
                         }
