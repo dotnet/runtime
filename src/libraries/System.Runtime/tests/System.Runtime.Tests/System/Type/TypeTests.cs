@@ -1663,7 +1663,7 @@ namespace System.Tests
             public override bool IsDefined(Type attributeType, bool inherit) => throw s_unexpected;
             protected override TypeAttributes GetAttributeFlagsImpl() => throw s_unexpected;
             protected override ConstructorInfo GetConstructorImpl(BindingFlags bindingAttr, Binder binder, CallingConventions callConvention, Type[] types, ParameterModifier[] modifiers) => throw s_unexpected;
-            protected override MethodInfo GetMethodImpl(string name, BindingFlags bindingAttr, Binder binder, CallingConventions callConvention, Type[] types, ParameterModifier[] modifiers) => throw s_unexpected;
+            protected override MethodInfo GetMethodImpl(string name, BindingFlags bindingAttr, Binder binder, Type[] types, ParameterModifier[] modifiers) => throw s_unexpected;
             protected override PropertyInfo GetPropertyImpl(string name, BindingFlags bindingAttr, Binder binder, Type returnType, Type[] types, ParameterModifier[] modifiers) => throw s_unexpected;
             protected override bool IsArrayImpl() => throw s_unexpected;
             protected override bool IsByRefImpl() => throw s_unexpected;

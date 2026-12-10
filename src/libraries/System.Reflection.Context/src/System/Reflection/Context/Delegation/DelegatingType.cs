@@ -420,7 +420,7 @@ namespace System.Reflection.Context.Delegation
             return _typeInfo.GetMembers(bindingAttr);
         }
 
-        protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
             // Unfortunately we cannot directly call the protected GetMethodImpl on _typeInfo.
             return (types == null) ?
@@ -428,7 +428,7 @@ namespace System.Reflection.Context.Delegation
                 _typeInfo.GetMethod(name, bindingAttr, binder, callConvention, types, modifiers);
         }
 
-        protected override MethodInfo? GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        protected override MethodInfo? GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
             // Type.GetMethod rejects null types before calling this overload.
             Debug.Assert(types != null);

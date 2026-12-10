@@ -71,7 +71,7 @@ namespace System.Reflection
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
         protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder,
-                CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+                Type[]? types, ParameterModifier[]? modifiers)
         {
             // This is interesting there are two paths into the impl.  One that validates
             //  type as non-null and one where type may be null.

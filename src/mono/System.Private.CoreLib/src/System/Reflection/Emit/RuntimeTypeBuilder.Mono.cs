@@ -295,7 +295,6 @@ namespace System.Reflection.Emit
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
         protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder,
-                                       CallingConventions callConvention, Type[] types,
                                        ParameterModifier[]? modifiers)
         {
             check_created();
@@ -1105,7 +1104,6 @@ namespace System.Reflection.Emit
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
         protected override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr,
                                  Binder? binder,
-                                 CallingConventions callConvention,
                                  Type[]? types, ParameterModifier[]? modifiers)
         {
             check_created();

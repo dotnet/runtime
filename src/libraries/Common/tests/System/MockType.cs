@@ -38,7 +38,7 @@ namespace System
         public override bool IsDefined(Type attributeType, bool inherit) => throw Unexpected;
         protected override TypeAttributes GetAttributeFlagsImpl() => throw Unexpected;
         protected override ConstructorInfo GetConstructorImpl(BindingFlags bindingAttr, Binder binder, CallingConventions callConvention, Type[] types, ParameterModifier[] modifiers) => throw Unexpected;
-        protected override MethodInfo GetMethodImpl(string name, BindingFlags bindingAttr, Binder binder, CallingConventions callConvention, Type[] types, ParameterModifier[] modifiers) => throw Unexpected;
+        protected override MethodInfo GetMethodImpl(string name, BindingFlags bindingAttr, Binder binder, Type[] types, ParameterModifier[] modifiers) => throw Unexpected;
         protected override PropertyInfo GetPropertyImpl(string name, BindingFlags bindingAttr, Binder binder, Type returnType, Type[] types, ParameterModifier[] modifiers) => throw Unexpected;
         protected override bool HasElementTypeImpl() => throw Unexpected;
         protected override bool IsArrayImpl() => throw Unexpected;
