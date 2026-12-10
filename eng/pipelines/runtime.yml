@@ -1264,7 +1264,7 @@ extends:
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
           platforms:
-          - android_arm
+          #- android_arm # see https://github.com/dotnet/runtime/issues/138897
           - android_x64
           - android_arm64
           variables:

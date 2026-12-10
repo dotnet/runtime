@@ -13,6 +13,7 @@ namespace DisabledRuntimeMarshalling.PInvokeAssemblyMarshallingDisabled;
 public unsafe class UnmanagedCallersOnly
 {
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static void UnmanagedCallersOnly_WithNonBlittableParameters_DoesNotMarshal()
     {
         short s = 41;

@@ -3,6 +3,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 using TestLibrary;
 
@@ -64,6 +65,7 @@ public class ArrayMarshal
     private static extern bool CStyle_Array_Bool(bool[] actual, int cActual);
 
     [DllImport("MarshalArrayLPArrayNative")]
+    [SupportedOSPlatform("windows")]
     private static extern bool CStyle_Array_Object(object[] actual, int cActual);
     #endregion
 
@@ -112,6 +114,7 @@ public class ArrayMarshal
     private static extern bool CStyle_Array_Bool_In([In]bool[] actual, int cActual);
 
     [DllImport("MarshalArrayLPArrayNative", EntryPoint = "CStyle_Array_Object")]
+    [SupportedOSPlatform("windows")]
     private static extern bool CStyle_Array_Object_In([In]object[] actual, int cActual);
     #endregion
 
@@ -130,6 +133,7 @@ public class ArrayMarshal
         [In, Out] int[] actual);
 
     [DllImport("MarshalArrayLPArrayNative")]
+    [SupportedOSPlatform("windows")]
     private static extern bool CStyle_Array_Object_InOut(
         [In, Out] object[] actual, int cActual);
 
@@ -197,6 +201,7 @@ public class ArrayMarshal
         [Out] int[] actual);
 
     [DllImport("MarshalArrayLPArrayNative")]
+    [SupportedOSPlatform("windows")]
     private static extern bool CStyle_Array_Object_Out(
         [Out] object[] actual, int cActual);
 

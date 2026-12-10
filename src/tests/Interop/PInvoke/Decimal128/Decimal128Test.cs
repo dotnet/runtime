@@ -5,6 +5,7 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 
 public struct StructJustDecimal128
@@ -23,6 +24,8 @@ public struct StructWithDecimal128
 unsafe partial class Decimal128Native
 {
     [DllImport(nameof(Decimal128Native))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Decimal128 GetDecimal128(ulong upper, ulong lower);
 
     [DllImport(nameof(Decimal128Native))]
@@ -35,9 +38,13 @@ unsafe partial class Decimal128Native
     public static extern void GetDecimal128Out(ulong upper, ulong lower, out StructJustDecimal128 value);
 
     [DllImport(nameof(Decimal128Native))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern ulong GetDecimal128Lower_S(StructJustDecimal128 value);
 
     [DllImport(nameof(Decimal128Native))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern ulong GetDecimal128Lower(Decimal128 value);
 
     [DllImport(nameof(Decimal128Native))]

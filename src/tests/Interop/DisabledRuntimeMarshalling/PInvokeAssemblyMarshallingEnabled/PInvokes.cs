@@ -15,6 +15,7 @@ public class PInvokes
     public static bool IsNotWindowsX86Process => !IsWindowsX86Process;
 
     [ConditionalFact(typeof(PInvokes), nameof(IsNotWindowsX86Process))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static void StructWithDefaultNonBlittableFields_Bool()
     {
         short s = 42;
@@ -36,6 +37,7 @@ public class PInvokes
     }
 
     [ConditionalFact(typeof(PInvokes), nameof(IsNotWindowsX86Process))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static void StructWithDefaultNonBlittableFields_Bool_MarshalAsInfo()
     {
         short s = 41;

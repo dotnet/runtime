@@ -14,22 +14,26 @@ using TestLibrary;
 public partial class StringTests
 {
     private static readonly string InitialString = "Hello World";
+
     [Fact]
     public static void String_ByValue()
     {
         Assert.True(MatchFunctionName(nameof(MatchFunctionName)));
     }
+
     [Fact]
     public static void String_ByRef()
     {
         string funcNameLocal = nameof(MatchFunctionNameByRef);
         Assert.True(MatchFunctionNameByRef(ref funcNameLocal));
     }
-    [Fact]
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static void String_ByRef_InCallback()
     {
         Assert.True(ReverseInCallback(InitialString, (string str, out string rev) => rev = Helpers.Reverse(InitialString)));
     }
+
     [Fact]
     public static void String_InPlace_ByRef()
     {
@@ -37,28 +41,33 @@ public partial class StringTests
         ReverseInplaceByref(ref reversed);
         Assert.Equal(Helpers.Reverse(InitialString), reversed);
     }
+
     [Fact]
     public static void String_Out()
     {
         Reverse(InitialString, out string reversed);
         Assert.Equal(Helpers.Reverse(InitialString), reversed);
     }
+
     [Fact]
     public static void String_Return()
     {
         Assert.Equal(Helpers.Reverse(InitialString), ReverseAndReturn(InitialString));
     }
-    [Fact]
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static void String_Callback_ByValue()
     {
         Assert.True(VerifyReversed(InitialString, (orig, rev) => rev == Helpers.Reverse(orig)));
     }
-    [Fact]
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static void String_Callback_ByRef()
     {
         Assert.True(ReverseInCallback(InitialString, (string str, out string rev) => rev = Helpers.Reverse(InitialString)));
     }
-    [Fact]
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static void String_Callback_Return()
     {
         Assert.True(ReverseInCallbackReturned(InitialString, str => Helpers.Reverse(str)));

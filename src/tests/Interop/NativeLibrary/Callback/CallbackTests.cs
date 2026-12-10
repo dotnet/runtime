@@ -16,7 +16,7 @@ public class CallbackTests
     private static readonly Random rand = new Random(seed);
     [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.SupportsNativeLibraryLoad))]
     public static int TestEntryPoint()
     {
         try

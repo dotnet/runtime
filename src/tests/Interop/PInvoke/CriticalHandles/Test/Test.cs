@@ -366,12 +366,20 @@ public class Test
     {
         try
         {
-            CriticalHandleTest.In();
+            if (PlatformDetection.IsDynamicEntrypointSupported)
+            {
+                CriticalHandleTest.In();
+            }
+
             CriticalHandleTest.Ret();
             CriticalHandleTest.Out();
-            CriticalHandleTest.InRef();
-            CriticalHandleTest.Ref();
-            CriticalHandleTest.RefModify();
+
+            if (PlatformDetection.IsDynamicEntrypointSupported)
+            {
+                CriticalHandleTest.InRef();
+                CriticalHandleTest.Ref();
+                CriticalHandleTest.RefModify();
+            }
 
             AbstractCriticalHandleTest.In();
             AbstractCriticalHandleTest.Ret();

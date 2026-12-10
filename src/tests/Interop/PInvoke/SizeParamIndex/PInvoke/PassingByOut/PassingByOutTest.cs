@@ -3,6 +3,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace SizeParamIndex.PInvoke;
@@ -51,6 +52,7 @@ public class PassingByOutTest
          [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] out ulong[] arrUlong, out ulong arrSize, ulong unused);
 
     [DllImport("PInvokePassingByOutNative")]
+    [SupportedOSPlatform("windows")]
     private static extern bool MarshalCStyleArrayString_AsByOut_AsSizeParamIndex(
     [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1, ArraySubType = UnmanagedType.BStr)] out string[] arrInt32, out int arrSize);
 

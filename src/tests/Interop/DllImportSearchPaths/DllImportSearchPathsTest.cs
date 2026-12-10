@@ -6,6 +6,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
@@ -61,21 +62,26 @@ public class DllImportSearchPathsTest
         Assert.Equal(3, sum);
     }
 
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
+    // The copies next to the native AOT app are found by run-time loading, which WebAssembly lacks.
+    public static bool CanLoadLibraryNextToAotApp =>
+        TestLibrary.Utilities.IsNativeAot &&
+        TestLibrary.PlatformDetection.SupportsNativeLibraryLoad;
+
+    [ConditionalFact(typeof(DllImportSearchPathsTest), nameof(CanLoadLibraryNextToAotApp))]
     public static void AssemblyDirectoryAot_Found()
     {
         int sum = NativeLibraryPInvokeAot.Sum(1, 2);
         Assert.Equal(3, sum);
     }
 
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
+    [ConditionalFact(typeof(DllImportSearchPathsTest), nameof(CanLoadLibraryNextToAotApp))]
     public static void DefaultFlagsAot_Found()
     {
         int sum = NativeLibraryPInvokeAot.Sum_DefaultFlags(1, 2);
         Assert.Equal(3, sum);
     }
 
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
+    [ConditionalFact(typeof(DllImportSearchPathsTest), nameof(CanLoadLibraryNextToAotApp))]
     public static void System32Aot_NotFound()
     {
         Assert.Throws<DllNotFoundException>(() => NativeLibraryPInvokeAot.Sum_System32(1, 2));
@@ -175,6 +181,10 @@ public class DllImportSearchPathsTest
     }
 }
 
+// These test DllImport path resolution, which the tests calling them skip on WebAssembly. Keep
+// them out of the direct link so the module still links.
+[UnsupportedOSPlatform("browser")]
+[UnsupportedOSPlatform("wasi")]
 public class NativeLibraryPInvoke
 {
     internal const string CopyName = $"{NativeLibraryToLoad.Name}-copy";
@@ -212,6 +222,8 @@ public class NativeLibraryPInvoke
     static extern int NativeSum_System32(int arg1, int arg2);
 }
 
+[UnsupportedOSPlatform("browser")]
+[UnsupportedOSPlatform("wasi")]
 public class NativeLibraryPInvokeAot
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -253,6 +265,8 @@ public class NativeLibraryWithDependency
     static extern int CallDependencySum(int a, int b);
 }
 
+[UnsupportedOSPlatform("browser")]
+[UnsupportedOSPlatform("wasi")]
 public class SearchPathPInvoke
 {
     // Routed through the registered DllImportResolver, then fails the built-in search.

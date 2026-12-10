@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Threading;
 using Xunit;
 using TestLibrary;
@@ -31,6 +32,7 @@ public unsafe class UnmanagedCallersOnlyBasicTest
         public static extern int CallManagedProc_Cdecl(delegate* unmanaged[Cdecl]<int, int, int, int> callbackProc, int m, int n, int o);
 
         [DllImport(nameof(UnmanagedCallersOnlyDll))]
+        [SupportedOSPlatform("windows")]
         public static extern int CallManagedProc_Fastcall(delegate* unmanaged[Fastcall]<int, int, int, int> callbackProc, int m, int n, int o);
 
         [DllImport(nameof(UnmanagedCallersOnlyDll))]
@@ -157,7 +159,7 @@ public unsafe class UnmanagedCallersOnlyBasicTest
     [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("needs triage", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
     public static void TestUnmanagedCallersOnlyValid_OnNewNativeThread()
     {
         Console.WriteLine($"Running {nameof(TestUnmanagedCallersOnlyValid_OnNewNativeThread)}...");
@@ -175,7 +177,7 @@ public unsafe class UnmanagedCallersOnlyBasicTest
     [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("needs triage", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
     // This test is about the interaction between Tiered Compilation and the UnmanagedCallersOnlyAttribute.
     public static void TestUnmanagedCallersOnlyValid_PrepareMethod()
     {

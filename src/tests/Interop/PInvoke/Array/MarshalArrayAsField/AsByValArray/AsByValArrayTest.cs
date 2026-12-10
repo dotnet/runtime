@@ -4,6 +4,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using TestLibrary;
 using Xunit;
 
@@ -543,6 +544,7 @@ public class Test
     static extern bool TakeLPCSTRArraySeqStructByVal([In]S_LPCSTRArray_Seq s, int size);
 
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern bool TakeBSTRArraySeqStructByVal([In]S_BSTRArray_Seq s, int size);
 
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
@@ -580,6 +582,7 @@ public class Test
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern bool TakeLPCSTRArraySeqClassByVal([In]C_LPCSTRArray_Seq s, int size);
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern bool TakeBSTRArraySeqClassByVal([In]C_BSTRArray_Seq s, int size);
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern bool TakeStructArraySeqClassByVal([In]C_StructArray_Seq s, int size);
@@ -614,6 +617,7 @@ public class Test
     static extern bool TakeLPCSTRArrayExpStructByVal([In]S_LPCSTRArray_Exp s, int size);
 
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern bool TakeBSTRArrayExpStructByVal([In]S_BSTRArray_Exp s, int size);
 
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
@@ -645,6 +649,7 @@ public class Test
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern bool TakeLPCSTRArrayExpClassByVal([In]C_LPCSTRArray_Exp s, int size);
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern bool TakeBSTRArrayExpClassByVal([In]C_BSTRArray_Exp s, int size);
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern bool TakeStructArrayExpClassByVal([In]C_StructArray_Exp s, int size);
@@ -677,6 +682,7 @@ public class Test
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern C_LPSTRArray_Seq S_LPSTRArray_Ret();
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern C_BSTRArray_Seq S_BSTRArray_Ret();
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern C_StructArray_Seq S_StructArray_Ret();
@@ -706,6 +712,7 @@ public class Test
     [DllImport("MarshalArrayByValArrayNative", EntryPoint = "S_LPSTRArray_Ret")]
     static extern C_LPSTRArray_Exp S_LPSTRArray_Ret2();
     [DllImport("MarshalArrayByValArrayNative", EntryPoint = "S_BSTRArray_Ret")]
+    [SupportedOSPlatform("windows")]
     static extern C_BSTRArray_Exp S_BSTRArray_Ret2();
     [DllImport("MarshalArrayByValArrayNative", EntryPoint = "S_StructArray_Ret")]
     static extern C_StructArray_Exp S_StructArray_Ret2();
@@ -1182,6 +1189,7 @@ public class Test
 
     [Fact]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static int TestEntryPoint()
     {
         try

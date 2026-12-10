@@ -17,9 +17,10 @@ public class DelegateTest
         int expectedValue = 987654;
         int TestFunction() => expectedValue;
 
-        Assert.True(ValidateDelegateReturnsExpected(expectedValue, TestFunction));
-
+        if (PlatformDetection.IsDynamicEntrypointSupported)
         {
+            Assert.True(ValidateDelegateReturnsExpected(expectedValue, TestFunction));
+
             TestDelegate localDelegate = TestFunction;
             Assert.True(ReplaceDelegate(expectedValue, ref localDelegate, out int newExpectedValue));
             Assert.Equal(newExpectedValue, localDelegate());
@@ -35,6 +36,7 @@ public class DelegateTest
             Assert.Equal(value, returned());
         }
 
+        if (PlatformDetection.IsDynamicEntrypointSupported)
         {
             CallbackWithExpectedValue cb = new CallbackWithExpectedValue
             {
@@ -45,6 +47,7 @@ public class DelegateTest
             Assert.True(ValidateCallbackWithValue(cb));
         }
 
+        if (PlatformDetection.IsDynamicEntrypointSupported)
         {
             CallbackWithExpectedValue cb = new CallbackWithExpectedValue
             {

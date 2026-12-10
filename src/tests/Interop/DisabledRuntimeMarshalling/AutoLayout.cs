@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xunit;
 using static DisabledRuntimeMarshallingNative;
@@ -12,6 +13,10 @@ namespace DisabledRuntimeMarshalling;
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
 public unsafe class PInvokes_AutoLayout
 {
+    public static bool IsCoreClrWasmWithRuntimeMarshallingEnabled =>
+        PlatformDetection.IsCoreCLR && PlatformDetection.IsWasm
+        && !typeof(DisabledRuntimeMarshallingNative).Assembly.IsDefined(typeof(DisableRuntimeMarshallingAttribute), false);
+
     [Fact]
     public static void AutoLayoutStruct()
     {
@@ -19,12 +24,14 @@ public unsafe class PInvokes_AutoLayout
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(PInvokes_AutoLayout), nameof(IsCoreClrWasmWithRuntimeMarshallingEnabled))]
     public static void StructWithAutoLayoutField()
     {
         AssertThrowsMarshalDirectiveOrTypeLoad(() => DisabledRuntimeMarshallingNative.CallWithAutoLayoutStruct(new SequentialWithAutoLayoutField()));
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(PInvokes_AutoLayout), nameof(IsCoreClrWasmWithRuntimeMarshallingEnabled))]
     public static void StructWithNestedAutoLayoutField()
     {
         AssertThrowsMarshalDirectiveOrTypeLoad(() => DisabledRuntimeMarshallingNative.CallWithAutoLayoutStruct(new SequentialWithAutoLayoutNestedField()));

@@ -919,7 +919,7 @@
   <ItemGroup>
     <XHarnessApkToTest Include="@(MergedPayloads->Metadata('PayloadGroup'))" Condition="'$(TargetsAndroid)' == 'true'">
       <AndroidPackageName>net.dot.%(ApkFileName)</AndroidPackageName>
-      <AndroidInstrumentationName>net.dot.MonoRunner</AndroidInstrumentationName>
+      <AndroidInstrumentationName>net.dot.RuntimeRunner</AndroidInstrumentationName>
       <TestTimeout Condition=" '$(TimeoutPerTestCollectionInMinutes)' != '' ">$([System.TimeSpan]::FromMinutes($(TimeoutPerTestCollectionInMinutes)))</TestTimeout>
     </XHarnessApkToTest>
 
