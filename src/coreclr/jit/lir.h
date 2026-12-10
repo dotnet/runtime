@@ -325,7 +325,7 @@ public:
         ReadOnlyRange GetRangeOfOperandTrees(GenTree* root, bool* isClosed, unsigned* sideEffects) const;
 
 #ifdef DEBUG
-        bool CheckLIR(Compiler* compiler, const BasicBlock* block, bool checkUnusedValues = false) const;
+        bool CheckLIR(Compiler* compiler, bool checkUnusedValues = false) const;
 #endif
     };
 
