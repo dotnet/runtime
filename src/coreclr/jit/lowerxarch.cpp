@@ -9122,8 +9122,11 @@ bool Lowering::IsContainableHWIntrinsicOp(GenTreeHWIntrinsic* parentNode, GenTre
     supportsMemoryOp = supportsMemoryOp && (operandSize >= expectedSize);
     supportsSIMDLoad = supportsSIMDLoad && supportsMemoryOp;
 
-    // SIMD16 loads are containable on non-VEX hardware only if the address is aligned.
-    bool supportsUnalignedLoad = (expectedSize < genTypeSize(TYP_SIMD16)) || m_compiler->canUseVexEncoding();
+    // SIMD16 loads are containable for legacy encoded instructions only if the address is aligned. This is the
+    // case on non-VEX hardware and for intrinsics that only have the legacy encoding, such as SHA.
+    bool supportsUnalignedLoad =
+        (expectedSize < genTypeSize(TYP_SIMD16)) ||
+        (m_compiler->canUseVexEncoding() && !HWIntrinsicInfo::HasLegacyEncodingOnly(parentIntrinsicId));
     *supportsRegOptional = supportsMemoryOp && supportsUnalignedLoad && IsSafeToMarkRegOptional(parentNode, childNode);
 
     if (!childNode->OperIsHWIntrinsic())
@@ -9203,13 +9206,16 @@ bool Lowering::IsContainableHWIntrinsicOp(GenTreeHWIntrinsic* parentNode, GenTre
             // For debug code, we need to ensure that an unaligned address will fault when an explicit LoadAligned is
             // used. Non-VEX encoded instructions will fault if an unaligned SIMD16 load is contained but will not for
             // scalar loads, and VEX-encoded instructions will not fault for unaligned loads in any case.
+            // Intrinsics that only have the legacy encoding, such as SHA, are an exception because not every
+            // processor checks the alignment of their memory operand.
             //
             // When optimizations are enabled, we want to contain any aligned load that is large enough for the parent's
             // requirement.
 
             return (supportsSIMDLoad &&
                     (m_compiler->opts.OptimizationEnabled() ||
-                     (!m_compiler->canUseVexEncoding() && expectedSize == genTypeSize(TYP_SIMD16))));
+                     (!m_compiler->canUseVexEncoding() && (expectedSize == genTypeSize(TYP_SIMD16)) &&
+                      !HWIntrinsicInfo::HasLegacyEncodingOnly(parentIntrinsicId))));
         }
 
         case NI_X86Base_LoadScalarVector128:
@@ -10537,6 +10543,7 @@ void Lowering::ContainCheckHWIntrinsic(GenTreeHWIntrinsic* node)
                             case NI_X86Base_BlendVariable:
                             case NI_AVX_BlendVariable:
                             case NI_AVX2_BlendVariable:
+                            case NI_SHA_Sha256TwoRounds:
                             {
                                 TryMakeSrcContainedOrRegOptional(node, op2);
                                 break;
@@ -10833,6 +10840,7 @@ void Lowering::ContainCheckHWIntrinsic(GenTreeHWIntrinsic* node)
                         case NI_GFNI_V256_GaloisFieldAffineTransformInverse:
                         case NI_GFNI_V512_GaloisFieldAffineTransform:
                         case NI_GFNI_V512_GaloisFieldAffineTransformInverse:
+                        case NI_SHA_Sha1FourRounds:
                         {
                             if (!isContainedImm)
                             {
