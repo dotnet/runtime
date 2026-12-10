@@ -203,7 +203,7 @@ public class Runtime_137606_Prestub
         s_firstFailure = null;
 
         using var stop = new CancellationTokenSource();
-        Thread collector = StartCollector(stop.Token);
+        Thread collector = TestLibrary.CoreClrConfigurationDetection.IsGCStress ? null : StartCollector(stop.Token);
         int collections = GC.CollectionCount(0);
         var elapsed = Stopwatch.StartNew();
         int iterations = 0;
@@ -224,7 +224,7 @@ public class Runtime_137606_Prestub
         finally
         {
             stop.Cancel();
-            collector.Join();
+            collector?.Join();
         }
 
         string name = nameof(FailingJitWithForcedCollections);
