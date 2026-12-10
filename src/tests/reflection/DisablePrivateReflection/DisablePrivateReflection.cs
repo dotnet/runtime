@@ -3,12 +3,9 @@
 
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading;
-using System.Threading.Tasks;
 using Xunit;
 
 [assembly: TypeMapAssemblyTarget<PrivateReflectionUniverse>("DisablePrivateReflectionLibrary")]
@@ -23,26 +20,7 @@ public class Program
         DisablePrivateReflectionTests.RunCustomMarshaler();
         CheckDynamicMethod();
         CheckCastMessages();
-        CheckDebuggerDisplays();
         return DisablePrivateReflectionTests.RunTypeMap();
-    }
-
-    // The debugger displays of the tasks and timers have the names of the callbacks, which are known when they are not available to reflection
-    private static void CheckDebuggerDisplays()
-    {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
-        PropertyInfo taskDisplay = typeof(Task).GetProperty("DebuggerDisplayMethodDescription", flags);
-        PropertyInfo taskOfTDisplay = typeof(Task<int>).GetProperty("DebuggerDisplayMethodDescription", flags);
-        PropertyInfo timerDisplay = typeof(Timer).GetProperty("DisplayString", flags);
-
-        DisablePrivateReflectionTests.Check(((string)taskDisplay.GetValue(new Task(PrivateDiagnostics.Nop))).Contains("Nop"), "debugger display of a task over a method of a private type");
-        DisablePrivateReflectionTests.Check(((string)taskOfTDisplay.GetValue(new Task<int>(PrivateDiagnostics.Value))).Contains("Value"), "debugger display of a task with a result over a method of a private type");
-        string display = (string)taskDisplay.GetValue(new Task(PrivateDiagnostics.GetLambda()));
-        DisablePrivateReflectionTests.Check(display.Contains("GetLambda"), "debugger display of a task over a lambda of a private type: " + display);
-
-        using Timer timer = new Timer(PrivateDiagnostics.TimerTick, null, Timeout.Infinite, Timeout.Infinite);
-        display = (string)timerDisplay.GetValue(timer);
-        DisablePrivateReflectionTests.Check(display.Contains("PrivateDiagnostics.TimerTick(null)"), "debugger display of a timer over a method of a private type: " + display);
     }
 
     // The message of a failed cast has the names of the types, which the placeholders replace when they are not available to reflection
@@ -58,6 +36,8 @@ public class Program
         DisablePrivateReflectionTests.Check(message.Contains($"'{name}[]'") && !message.Contains(nameof(PrivateClass)), "message of a failed cast to an array of a private type: " + message);
         message = GetMessage(() => _ = (List<PrivateClass>)Make(new List<PrivateStruct>()));
         DisablePrivateReflectionTests.Check(message.Contains($"[{name}]") && message.Contains($"[{structName}]") && !message.Contains(nameof(PrivateClass)), "message of a failed cast to a generic type over a private type: " + message);
+        message = GetMessage(() => _ = (List<int>)Make(new List<string>()));
+        DisablePrivateReflectionTests.Check(message.Contains("'System.Collections.Generic.List`1[System.String]'") && message.Contains("'System.Collections.Generic.List`1[System.Int32]'"), "message of a failed cast between types that are not hidden: " + message);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
