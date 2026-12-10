@@ -26,6 +26,18 @@ void CodeGen::genArm64EmitterUnitTestsGeneral()
 {
     emitter* theEmitter = GetEmitter();
 
+    if (m_compiler->opts.OptimizationEnabled())
+    {
+        genDefineTempLabel(genCreateTempLabel());
+        // ADD writes W8. UMULL writes X8, and a subsequent CMP only reads W8.
+        theEmitter->emitIns_R_R_I(INS_add, EA_4BYTE, REG_R8, REG_R9, 1);
+        assert(theEmitter->IsRedundantMov(INS_mov, EA_4BYTE, REG_R8, REG_R8, /* canSkip */ false));
+        theEmitter->emitIns_R_R_R(INS_umull, EA_8BYTE, REG_R8, REG_R9, REG_R10);
+        assert(!theEmitter->IsRedundantMov(INS_mov, EA_4BYTE, REG_R8, REG_R8, /* canSkip */ false));
+        theEmitter->emitIns_R_I(INS_cmp, EA_4BYTE, REG_R8, 0);
+        assert(!theEmitter->IsRedundantMov(INS_mov, EA_4BYTE, REG_R8, REG_R8, /* canSkip */ false));
+    }
+
     //
     // Loads/Stores basic general register
     //

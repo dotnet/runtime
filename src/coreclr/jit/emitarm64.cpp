@@ -17356,6 +17356,44 @@ bool emitter::IsMovInstruction(instruction ins)
     }
 }
 
+//------------------------------------------------------------------------
+// WritesWRegister: Does this instruction write the low 32 bits of reg and clear its upper bits?
+//
+bool emitter::WritesWRegister(instrDesc* id, regNumber reg)
+{
+    if ((id->idReg1() != reg) || (id->idOpSize() != EA_4BYTE) || id->idIsReloc())
+    {
+        return false;
+    }
+
+    if (id->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+    {
+        return true;
+    }
+
+    // In these scalar encodings reg1 is Rd, and sf selects Wd or Xd. Some opcodes
+    // (e.g. UMULL) have sf set in their base encoding regardless of the operand size.
+    insFormat fmt = id->idInsFmt();
+    switch (fmt)
+    {
+        case IF_DI_1B:
+        case IF_DI_1D:
+        case IF_DI_2A:
+        case IF_DI_2C:
+        case IF_DR_1D:
+        case IF_DR_2D:
+        case IF_DR_2E:
+        case IF_DR_2F:
+        case IF_DR_3A:
+        case IF_DR_3B:
+        case IF_DR_3C:
+        case IF_DR_3D:
+            return (emitInsCode(id->idIns(), fmt) & insEncodeDatasize(EA_8BYTE)) == 0;
+        default:
+            return false;
+    }
+}
+
 //----------------------------------------------------------------------------------------
 // IsRedundantMov:
 //    Check if the current `mov` instruction is redundant and can be omitted.
@@ -17432,11 +17470,9 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         }
         else if (isGeneralRegisterOrSP(dst) && (size == EA_4BYTE))
         {
-            // See if the previous instruction already cleared upper 4 bytes for us unintentionally
-            if (canOptimize && (emitLastIns->idReg1() == dst) && (emitLastIns->idOpSize() == size) &&
-                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+            if (canOptimize && WritesWRegister(emitLastIns, dst))
             {
-                JITDUMP("\n -- suppressing mov because ldr already cleared upper 4 bytes\n");
+                JITDUMP("\n -- suppressing mov because the previous instruction already cleared the upper 4 bytes\n");
                 return true;
             }
         }
