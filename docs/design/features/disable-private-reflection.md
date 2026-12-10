@@ -61,7 +61,3 @@ Assemblies that already carry the attribute (it was ignored since .NET Core 2.1)
 * **Cost on CoreCLR.** Assemblies without the attribute pay for an attribute lookup when the assembly is loaded (the precompiled ones answer it from the ReadyToRun attribute filter), and for a read of a process wide flag on the reflection paths. The flag is set when the first annotated assembly is loaded.
 * **Not covered:** `Reflection.Emit` assemblies on CoreCLR. There is no `AppContext` switch to turn the feature off, and the trimming analysis does not warn when a reflection request targets a hidden type or member.
 * **Not a security boundary.** On CoreCLR the metadata stays in the assembly file and can be read by tools such as `MetadataLoadContext`.
-
-## Tests
-
-`src/tests/nativeaot/SmokeTests/TrimmingBehaviors` and `src/tests/reflection/DisablePrivateReflection` run the same cases (`DisablePrivateReflectionLibrary.cs`, plus a consumer in another assembly) on Native AOT and CoreCLR.
