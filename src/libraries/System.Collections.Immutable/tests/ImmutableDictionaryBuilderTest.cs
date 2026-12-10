@@ -279,7 +279,20 @@ namespace System.Collections.Immutable.Tests
             ImmutableDictionary<int, int>.Builder nullBuilder = null;
             AssertExtensions.Throws<ArgumentNullException>("builder", () => nullBuilder.ToImmutableDictionary());
         }
-
+        
+        [Fact]
+        public void BuilderNullKeyLookupsThrowArgumentNullException()
+        {
+        ImmutableDictionary<string, int>.Builder builder = ImmutableDictionary.Create<string, int>().ToBuilder();
+        int value;
+        string actualKey;
+        Assert.Throws<ArgumentNullException>(() => builder[null]);
+        Assert.Throws<ArgumentNullException>(() => builder.ContainsKey(null));
+        Assert.Throws<ArgumentNullException>(() => builder.Remove(null));
+        Assert.Throws<ArgumentNullException>(() => builder.TryGetValue(null, out value));
+        Assert.Throws<ArgumentNullException>(() => builder.TryGetKey(null, out actualKey));
+    }
+        
         protected override IImmutableDictionary<TKey, TValue> GetEmptyImmutableDictionary<TKey, TValue>()
         {
             return ImmutableDictionary.Create<TKey, TValue>();
