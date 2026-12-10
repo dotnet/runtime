@@ -72,7 +72,7 @@ FCIMPL2(Object *, RhpCheckedXchg, Object ** location, Object * value)
 }
 FCIMPLEND
 
-EXTERN_C HRESULT QCALLTYPE RhAllocateThunksMapping(void** ppThunksSection)
+EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSection)
 {
     return E_FAIL;
 }

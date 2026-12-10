@@ -14,8 +14,10 @@ using Internal.TypeSystem;
 
 namespace ILCompiler
 {
-    internal class Crossgen2RootCommand : RootCommand
+    internal sealed class Crossgen2RootCommand : RootCommand
     {
+        private static readonly string[] s_reproInputOptions = ["-r", "--reference", "-u", "--unrooted-input-file-paths", "-m", "--mibc", "--inputbubbleref", "--directpinvokelist"];
+
         public Argument<Dictionary<string, string>> InputFilePaths { get; } =
             new("input-file-path") { CustomParser = result => Helpers.BuildPathDictionary(result.Tokens, true), Description = "Input file(s)", Arity = ArgumentArity.OneOrMore };
         public Option<Dictionary<string, string>> UnrootedInputFilePaths { get; } =
@@ -299,7 +301,7 @@ namespace ILCompiler
                         // + a rsp file that should work to directly run out of the zip file
 
                         Helpers.MakeReproPackage(makeReproPath, result.GetValue(OutputFilePath), args,
-                            result, new[] { "-r", "--reference", "-u", "--unrooted-input-file-paths", "-m", "--mibc", "--inputbubbleref", "--directpinvokelist" });
+                            result, s_reproInputOptions);
                     }
 
                     return new Program(this).Run();
@@ -333,23 +335,23 @@ namespace ILCompiler
             Console.WriteLine(SR.DashDashHelp);
             Console.WriteLine();
 
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--targetos", String.Join("', '", Helpers.ValidOS), Helpers.GetTargetOS(null).ToString().ToLowerInvariant()));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetos", string.Join("', '", Helpers.ValidOS), Helpers.GetTargetOS(null).ToString().ToLowerInvariant()));
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--targetarch", String.Join("', '", Helpers.ValidArchitectures), Helpers.GetTargetArchitecture(null).ToString().ToLowerInvariant()));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetarch", string.Join("', '", Helpers.ValidArchitectures), Helpers.GetTargetArchitecture(null).ToString().ToLowerInvariant()));
             Console.WriteLine();
 
             string[] ValidObjFormats = ["pe", "macho", "wasm"];
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--obj-format", String.Join("', '", ValidObjFormats), "pe"));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--obj-format", string.Join("', '", ValidObjFormats), "pe"));
             Console.WriteLine();
 
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--type-validation", String.Join("', '", Enum.GetNames<TypeValidationRule>()), nameof(TypeValidationRule.Automatic)));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--type-validation", string.Join("', '", Enum.GetNames<TypeValidationRule>()), nameof(TypeValidationRule.Automatic)));
             Console.WriteLine();
 
             Console.WriteLine(SR.CrossModuleInliningExtraHelp);
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.LayoutOptionExtraHelp, "--method-layout", String.Join("', '", Enum.GetNames<MethodLayoutAlgorithm>())));
+            Console.WriteLine(string.Format(SR.LayoutOptionExtraHelp, "--method-layout", string.Join("', '", Enum.GetNames<MethodLayoutAlgorithm>())));
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.LayoutOptionExtraHelp, "--file-layout", String.Join("', '", Enum.GetNames<FileLayoutAlgorithm>())));
+            Console.WriteLine(string.Format(SR.LayoutOptionExtraHelp, "--file-layout", string.Join("', '", Enum.GetNames<FileLayoutAlgorithm>())));
             Console.WriteLine();
 
             Console.WriteLine(SR.InstructionSetHelp);

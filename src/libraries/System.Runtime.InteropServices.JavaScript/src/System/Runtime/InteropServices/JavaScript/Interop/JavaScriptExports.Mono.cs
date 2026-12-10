@@ -29,7 +29,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if FEATURE_WASM_MANAGED_THREADS
                 // when we arrive here, we are on the thread which owns the proxies
                 arg_exc.AssertCurrentThreadContext();
-                Debug.Assert(arg_res.slot.Type == MarshalerType.TaskPreCreated);
+                Debug.Assert(arg_res.slot.Kind == MarshalerKind.TaskPreCreated);
 #endif
 
                 arg_1.ToManaged(out IntPtr assemblyNamePtr);

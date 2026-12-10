@@ -12715,6 +12715,7 @@ HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
     STANDARD_VM_CONTRACT;
 
     HRESULT hr = E_FAIL;
+    *pInstrumentationData = nullptr;
 
     JIT_TO_EE_TRANSITION();
 
@@ -13401,6 +13402,10 @@ static TADDR UnsafeJitFunctionWorker(
 
     if (SUCCEEDED(res))
     {
+        // The code may contain out-of-range relocations and will be discarded on retry.
+        if (pJitInfo->JitAgain())
+            return (TADDR)nativeEntry;
+
         pJitInfo->WriteCode(pJitMgr);
 #if defined(DEBUGGING_SUPPORTED)
         //

@@ -8,10 +8,10 @@ using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis
 {
-    class SignatureEmbeddedPointerIndirectionNode : EmbeddedPointerIndirectionNode<Signature>
+    internal class SignatureEmbeddedPointerIndirectionNode : EmbeddedPointerIndirectionNode<Signature>
     {
         private readonly Import _import;
-        
+
         public SignatureEmbeddedPointerIndirectionNode(Import import, Signature signature)
             : base(signature)
         {
@@ -33,7 +33,7 @@ namespace ILCompiler.DependencyAnalysis
                 : 0;
             dataBuilder.EmitReloc(Target, RelocType.IMAGE_REL_BASED_ADDR32NB, delta);
         }
-    
+
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
             sb.Append("SignaturePointer_"u8);

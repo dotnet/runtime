@@ -34,7 +34,7 @@ namespace ILCompiler.Diagnostics
         SHA_256,
     };
 
-    class SymDocument : IEquatable<SymDocument>
+    internal sealed class SymDocument : IEquatable<SymDocument>
     {
         public string Name;
         public SymChecksumType ChecksumType;
@@ -71,19 +71,19 @@ namespace ILCompiler.Diagnostics
     {
         private const string DiaSymReaderLibrary = "Microsoft.DiaSymReader.Native";
 
-        string _pdbPath;
-        PDBExtraData _pdbExtraData;
-        readonly TargetDetails _target;
+        private string _pdbPath;
+        private PDBExtraData _pdbExtraData;
+        private readonly TargetDetails _target;
 
-        string _pdbFilePath;
-        string _tempSourceDllName;
+        private string _pdbFilePath;
+        private string _tempSourceDllName;
 
-        List<SymDocument> _symDocuments = new List<SymDocument>();
-        Dictionary<string,int> _stringTableToOffsetMapping;
-        Dictionary<SymDocument,int> _documentToChecksumOffsetMapping;
+        private List<SymDocument> _symDocuments = new List<SymDocument>();
+        private Dictionary<string, int> _stringTableToOffsetMapping;
+        private Dictionary<SymDocument, int> _documentToChecksumOffsetMapping;
 
-        UIntPtr _pdbMod;
-        ISymNGenWriter2 _ngenWriter;
+        private UIntPtr _pdbMod;
+        private ISymNGenWriter2 _ngenWriter;
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
         [LibraryImport(DiaSymReaderLibrary, StringMarshalling = StringMarshalling.Utf16)]
@@ -244,9 +244,9 @@ namespace ILCompiler.Diagnostics
             }
         }
 
-        void WriteMethodPDBData(ushort iCodeSection, MethodInfo method, string assemblyName, uint textSectionOffset, bool isILPDBProvided)
+        private void WriteMethodPDBData(ushort iCodeSection, MethodInfo method, string assemblyName, uint textSectionOffset, bool isILPDBProvided)
         {
-            string nameSuffix = $"{method.Name}$#{(assemblyName != method.AssemblyName ? method.AssemblyName : String.Empty)}#{method.MethodToken.ToString("X")}";
+            string nameSuffix = $"{method.Name}$#{(assemblyName != method.AssemblyName ? method.AssemblyName : string.Empty)}#{method.MethodToken.ToString("X")}";
 
             _ngenWriter.AddSymbol(nameSuffix, iCodeSection, method.HotRVA - textSectionOffset);
             if (method.ColdRVA != 0)
@@ -302,7 +302,7 @@ namespace ILCompiler.Diagnostics
 
         private void WriteStringTable()
         {
-            _stringTableToOffsetMapping = new Dictionary<string,int>();
+            _stringTableToOffsetMapping = new Dictionary<string, int>();
 
             MemoryStream stringTableStream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(stringTableStream, Encoding.UTF8);
@@ -336,7 +336,7 @@ namespace ILCompiler.Diagnostics
 
         private void WriteFileChecksums()
         {
-            _documentToChecksumOffsetMapping = new Dictionary<SymDocument,int>();
+            _documentToChecksumOffsetMapping = new Dictionary<SymDocument, int>();
 
             MemoryStream checksumStream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(checksumStream, Encoding.UTF8);

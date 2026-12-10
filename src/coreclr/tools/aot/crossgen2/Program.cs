@@ -135,7 +135,7 @@ namespace ILCompiler
                 {
                     foreach (var inputFile in inputFilePathsArg)
                     {
-                        if (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0)
+                        if (string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))
                         {
                             versionBubbleIncludesCoreLib = true;
                             break;
@@ -146,7 +146,7 @@ namespace ILCompiler
                 {
                     foreach (var inputFile in unrootedInputFilePathsArg)
                     {
-                        if (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0)
+                        if (string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))
                         {
                             versionBubbleIncludesCoreLib = true;
                             break;
@@ -198,10 +198,7 @@ namespace ILCompiler
                         _allInputFilePaths.Add(inputFile.Key, inputFile.Value);
                         inputFilePaths.Add(inputFile.Key, inputFile.Value);
                         _referenceableModules.Add(module);
-                        if (compositeRootPath == null)
-                        {
-                            compositeRootPath = Path.GetDirectoryName(inputFile.Value);
-                        }
+                        compositeRootPath ??= Path.GetDirectoryName(inputFile.Value);
                     }
                     catch (TypeSystemException.BadImageFormatException)
                     {
@@ -219,10 +216,7 @@ namespace ILCompiler
                             _allInputFilePaths.Add(unrootedInputFile.Key, unrootedInputFile.Value);
                             unrootedInputFilePaths.Add(unrootedInputFile.Key, unrootedInputFile.Value);
                             _referenceableModules.Add(module);
-                            if (compositeRootPath == null)
-                            {
-                                compositeRootPath = Path.GetDirectoryName(unrootedInputFile.Value);
-                            }
+                            compositeRootPath ??= Path.GetDirectoryName(unrootedInputFile.Value);
                         }
                     }
                     catch (TypeSystemException.BadImageFormatException)
@@ -315,7 +309,7 @@ namespace ILCompiler
 
                     if (!_inputBubble)
                     {
-                        bool singleCompilationVersionBubbleIncludesCoreLib = versionBubbleIncludesCoreLib || (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0);
+                        bool singleCompilationVersionBubbleIncludesCoreLib = versionBubbleIncludesCoreLib || string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase);
 
                         typeSystemContext = new ReadyToRunCompilerContext(targetDetails, genericsMode, singleCompilationVersionBubbleIncludesCoreLib,
                             targetAllowsRuntimeCodeGeneration,
@@ -421,7 +415,7 @@ namespace ILCompiler
                                 if (!versionBubbleModulesHash.Contains(module))
                                 {
                                     if (crossModulePgoAssemblyName == "*" ||
-                                            (String.Compare(crossModulePgoAssemblyName, module.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase) == 0))
+                                            string.Equals(crossModulePgoAssemblyName, module.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase))
                                     {
                                         crossModuleInlineableCode.Add((EcmaModule)module);
                                     }
@@ -553,7 +547,7 @@ namespace ILCompiler
                             nonLocalGenericsModule = Path.GetFileNameWithoutExtension(nonLocalGenericsModule);
                         foreach (var module in inputModules)
                         {
-                            if (String.Compare(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase) == 0)
+                            if (string.Equals(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase))
                             {
                                 matchFound = true;
                                 nonLocalGenericsHome = module;
@@ -566,7 +560,7 @@ namespace ILCompiler
                         {
                             foreach (var module in _referenceableModules)
                             {
-                                if (String.Compare(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase) == 0)
+                                if (string.Equals(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase))
                                 {
                                     matchFound = true;
                                     break;
@@ -722,7 +716,7 @@ namespace ILCompiler
                     DependencyTrackingLevel trackingLevel = dgmlLogFileName == null ?
                         DependencyTrackingLevel.None : (Get(_command.GenerateFullDgmlLog) ? DependencyTrackingLevel.All : DependencyTrackingLevel.First);
 
-                    NodeFactoryOptimizationFlags nodeFactoryFlags = new NodeFactoryOptimizationFlags();
+                    NodeFactoryOptimizationFlags nodeFactoryFlags = default(NodeFactoryOptimizationFlags);
                     nodeFactoryFlags.OptimizeAsyncMethods = Get(_command.AsyncMethodOptimization);
                     nodeFactoryFlags.TypeValidation = Get(_command.TypeValidation);
                     nodeFactoryFlags.DeterminismStress = Get(_command.DeterminismStress);
@@ -1000,7 +994,6 @@ namespace ILCompiler
 
         // From wincrypt.h
         private const byte PublicKeyBlobId = 0x06;
-        private const byte PrivateKeyBlobId = 0x07;
 
         // internal for testing
         internal const int s_publicKeyHeaderSize = SnPublicKeyBlobSize - 1;

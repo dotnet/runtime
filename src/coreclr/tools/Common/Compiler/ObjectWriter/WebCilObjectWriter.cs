@@ -36,7 +36,7 @@ namespace ILCompiler.ObjectWriter
 
         // We use 2 Wasm data segments for webcil,
         // 1 for the payload size, and the second for the payload itself.
-        const int NumDataSegments = 2;
+        private const int NumDataSegments = 2;
 
         private readonly bool _emitNameSection;
         private readonly bool _emitPayloadOnly;
@@ -93,7 +93,7 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
+        private WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
         {
             return new WasmInstructionGroup([
                 Global.Get(TableBaseGlobalIndex),
@@ -102,7 +102,7 @@ namespace ILCompiler.ObjectWriter
             ]);
         }
 
-        static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
+        private static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
             new WasmFuncType(new([WasmValueType.I32]), new([])), // (func (destPtr i32) (result))
                 [
                     Local.Get(0), // (local.get $destPtr)
@@ -121,7 +121,7 @@ namespace ILCompiler.ObjectWriter
         /// silently shifting every R2R function index by <c>tableBase</c>. Hosts must call this after
         /// instantiation.
         /// </summary>
-        static WasmFunctionBody PatchWebcilHeader = new WasmFunctionBody(
+        private static WasmFunctionBody PatchWebcilHeader = new WasmFunctionBody(
             new WasmFuncType(new([WasmValueType.I32, WasmValueType.I32]), new([])), // (func ($d i32) ($n i32))
                 [
                     Local.Get(1),
@@ -248,7 +248,7 @@ namespace ILCompiler.ObjectWriter
 
         private void WriteDataCountSection()
         {
-            SectionDataEmitter section = GetOrCreateSection(WasmObjectNodeSection.DataCountSection, out SectionWriter writer);
+            _ = GetOrCreateSection(WasmObjectNodeSection.DataCountSection, out SectionWriter writer);
             writer.WriteULEB128(NumDataSegments); // number of data segments
         }
 
@@ -651,10 +651,10 @@ namespace ILCompiler.ObjectWriter
         // corrected for the R2R perfmap.
         private readonly Dictionary<ulong, ulong> _codeOffsetMap = new();
 
-        Dictionary<int, List<SymbolicRelocation>> _resolvableRelocations = new();
-        SortedDictionary<uint, List<ushort>> _baseRelocMap = new();
+        private Dictionary<int, List<SymbolicRelocation>> _resolvableRelocations = new();
+        private SortedDictionary<uint, List<ushort>> _baseRelocMap = new();
         // We group webcil relocs into 4kb blocks, similar to PE
-        const uint WebcilRelocPageSize = 0x1000;
+        private const uint WebcilRelocPageSize = 0x1000;
 
         // File-level relocations whose RVA computation is deferred until webcil section
         // VirtualAddresses have been assigned.
@@ -723,7 +723,7 @@ namespace ILCompiler.ObjectWriter
         }
 
 #nullable enable
-        static void CopyOnly(MemoryStream src, long srcPos, MemoryStream dest, long destPos, long count)
+        private static void CopyOnly(MemoryStream src, long srcPos, MemoryStream dest, long destPos, long count)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(count);
             src.GetBuffer().AsSpan((int)srcPos, (int)count).CopyTo(dest.GetBuffer().AsSpan((int)destPos, (int)count));
