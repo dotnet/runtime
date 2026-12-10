@@ -25,7 +25,6 @@ parameters:
   useContinueOnErrorDuringBuild: false
   shouldContinueOnError: false
   isOfficialBuild: false
-  runtimeFlavor: 'coreclr'
   runtimeVariant: ''
   helixQueues: ''
   enablePublishTestResults: false
@@ -148,7 +147,6 @@ jobs:
             osSubgroup: ${{ parameters.osSubgroup }}
             archType: ${{ parameters.archType }}
             buildConfig: ${{ parameters.buildConfig }}
-            runtimeFlavor: ${{ parameters.runtimeFlavor }}
             runtimeVariant: ${{ parameters.runtimeVariant }}
             helixQueues: ${{ parameters.helixQueues }}
             targetRid: ${{ parameters.targetRid }}
@@ -206,7 +204,6 @@ jobs:
               osSubgroup: ${{ parameters.osSubgroup }}
               archType: ${{ parameters.archType }}
               buildConfig: ${{ parameters.buildConfig }}
-              runtimeFlavor: ${{ parameters.runtimeFlavor }}
               runtimeVariant: ${{ parameters.runtimeVariant }}
               helixQueues: ${{ parameters.helixQueues }}
               targetRid: ${{ parameters.targetRid }}
@@ -254,7 +251,6 @@ jobs:
               osSubgroup: ${{ parameters.osSubgroup }}
               archType: ${{ parameters.archType }}
               buildConfig: ${{ parameters.buildConfig }}
-              runtimeFlavor: ${{ parameters.runtimeFlavor }}
               runtimeVariant: ${{ parameters.runtimeVariant }}
               helixQueues: ${{ parameters.helixQueues }}
               targetRid: ${{ parameters.targetRid }}

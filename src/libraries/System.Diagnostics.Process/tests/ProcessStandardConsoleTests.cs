@@ -3,7 +3,6 @@
 
 using System.ComponentModel;
 using System.IO;
-using System.IO.Pipes;
 using System.Text;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Win32;
@@ -83,26 +82,17 @@ namespace System.Diagnostics.Tests
                 Assert.True(process.Start());
 
                 Assert.False(GetSafeFileHandle(process.StandardInput.BaseStream).IsAsync);
-                Assert.Equal(OperatingSystem.IsWindows(), GetSafeFileHandle(process.StandardOutput.BaseStream).IsAsync);
-                Assert.Equal(OperatingSystem.IsWindows(), GetSafeFileHandle(process.StandardError.BaseStream).IsAsync);
+                Assert.True(GetSafeFileHandle(process.StandardOutput.BaseStream).IsAsync);
+                Assert.True(GetSafeFileHandle(process.StandardError.BaseStream).IsAsync);
 
                 process.WaitForExit(); // ensure event handlers have completed
                 Assert.Equal(RemoteExecutor.SuccessExitCode, process.ExitCode);
             }
 
             static SafeFileHandle GetSafeFileHandle(Stream baseStream)
-            {
-                switch (baseStream)
-                {
-                    case FileStream fileStream:
-                        return fileStream.SafeFileHandle;
-                    case AnonymousPipeClientStream anonymousPipeStream:
-                        SafePipeHandle safePipeHandle = anonymousPipeStream.SafePipeHandle;
-                        return new SafeFileHandle(safePipeHandle.DangerousGetHandle(), ownsHandle: false);
-                    default:
-                        throw new NotSupportedException();
-                }
-            }
+                => baseStream is FileStream fileStream
+                    ? fileStream.SafeFileHandle
+                    : throw new NotSupportedException();
         }
     }
 }

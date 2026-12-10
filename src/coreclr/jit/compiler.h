@@ -5095,7 +5095,8 @@ public:
         unsigned stackHomeSize = lvaLclStackHomeSize(varNum);
 
         // We make local variable SIMD12 types 16 bytes instead of just 12.
-        // lvaLclStackHomeSize() will return 16 bytes for SIMD12, even for fields.
+        // lvaLclStackHomeSize() will return 16 bytes for SIMD12, even for fields,
+        // except for fields of OSR locals, whose homes are not padded.
         // However, we can't do that mapping if the var is a dependently promoted struct field.
         // Such a field must remain its exact size within its parent struct unless it is a single
         // field *and* it is the only field in a struct of 16 bytes.
@@ -7263,6 +7264,10 @@ protected:
     bool        fgIncorporateEdgeCounts();
 
 public:
+#ifdef DEBUG
+    bool fgShouldWriteSynthesizedCounts() const;
+#endif
+
     const char*                            fgPgoFailReason;
     bool                                   fgPgoDisabled = false;
     ICorJitInfo::PgoSource                 fgPgoSource;
@@ -8167,19 +8172,24 @@ public:
 
     typedef ArrayStack<CopyPropSsaDef> CopyPropSsaDefStack;
     typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, CopyPropSsaDefStack*> LclNumToLiveDefsMap;
+    typedef JitHashTable<ValueNum, JitSmallPrimitiveKeyFuncs<ValueNum>, unsigned>             VNToLiveDefCountMap;
 
     // Copy propagation functions.
     bool optCopyProp(BasicBlock*          block,
                      Statement*           stmt,
                      GenTreeLclVarCommon* tree,
                      unsigned             lclNum,
-                     LclNumToLiveDefsMap* curSsaName);
-    void optBlockCopyPropPopStacks(BasicBlock* block, LclNumToLiveDefsMap* curSsaName);
-    bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName);
+                     LclNumToLiveDefsMap* curSsaName,
+                     VNToLiveDefCountMap* liveDefVNCounts);
+    void optBlockCopyPropPopStacks(BasicBlock*          block,
+                                   LclNumToLiveDefsMap* curSsaName,
+                                   VNToLiveDefCountMap* liveDefVNCounts);
+    bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName, VNToLiveDefCountMap* liveDefVNCounts);
     void optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
                             unsigned             lclNum,
                             unsigned             ssaNum,
-                            LclNumToLiveDefsMap* curSsaName);
+                            LclNumToLiveDefsMap* curSsaName,
+                            VNToLiveDefCountMap* liveDefVNCounts);
     int optCopyProp_LclVarScore(const LclVarDsc* lclVarDsc, const LclVarDsc* copyVarDsc, bool preferOp2);
     PhaseStatus optVnCopyProp();
     INDEBUG(void optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName));
@@ -8493,12 +8503,12 @@ public:
     {
         CannotThread,
         CanThread,
-        NeedsPhiUseResolution,
+        NeedsPhiUseCheck,
     };
 
     PhaseStatus           optRedundantBranches();
     bool                  optRedundantRelop(BasicBlock* const block);
-    bool                  optRedundantDominatingBranch(BasicBlock* const block);
+    bool                  optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
     bool                  optRedundantBranch(BasicBlock* const block);
     bool                  optJumpThreadDom(BasicBlock* const block,
                                            BasicBlock* const domBlock,
@@ -8508,7 +8518,7 @@ public:
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
     bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);
-    bool optCanRewritePhiUses(JumpThreadInfo& jti);
+    bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
 
     enum class ReachabilityResult
@@ -10138,8 +10148,8 @@ public:
 
     // LIVENESS
 
-    VARSET_TP compCurLife;     // current live variables
-    GenTree*  compCurLifeTree; // node after which compCurLife has been computed
+    VARSET_TP compCurLife;               // current live variables
+    GenTree*  compCurLifeTree = nullptr; // node after which compCurLife has been computed
 
     // Compare the given "newLife" with last set of live variables and update
     // codeGen "gcInfo", siScopes, "regSet" with the new variable's homes/liveness.
@@ -11780,6 +11790,11 @@ public:
 
         // Collect 64 bit counts for PGO data.
         bool compCollect64BitCounts;
+
+        bool     compPgoInterlocked;
+        bool     compPgoScalable;
+        bool     compPgoMinimal;
+        unsigned compPgoCounterSlots;
 
         // Allow inlining of methods with EH.
         bool compInlineMethodsWithEH;

@@ -65,9 +65,9 @@
   </PropertyGroup>
 
   <Target Name="ResolveRuntimeFilesFromLocalBuild">
-    <Error Condition="!Exists('$(CoreCLRArtifactsPath)') and '$(RuntimeFlavor)' == 'CoreCLR'"
+    <Error Condition="!Exists('$(CoreCLRArtifactsPath)')"
            Text="The CoreCLR artifacts path does not exist '$(CoreCLRArtifactsPath)'. The 'clr' subset must be built before building this project. Configuration: '$(CoreCLRConfiguration)'. To use a different configuration, specify the 'RuntimeConfiguration' property." />
-    <PropertyGroup Condition="'$(RuntimeFlavor)' == 'CoreCLR'">
+    <PropertyGroup>
       <CoreCLRArtifactsPath>$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)'))</CoreCLRArtifactsPath>
       <CoreCLRArtifactsPdbDir>$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)','PDB'))</CoreCLRArtifactsPdbDir>
       <CoreCLRArtifactsILDir>$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)','IL'))</CoreCLRArtifactsILDir>
@@ -94,7 +94,7 @@
       </RuntimeFiles>
     </ItemGroup>
 
-    <ItemGroup Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(BuildNativeAOTRuntimePack)' != 'true'">
+    <ItemGroup Condition="'$(BuildNativeAOTRuntimePack)' != 'true'">
       <RuntimeFiles Include="$(CoreCLRSharedFrameworkDir)*.*" />
       <RuntimeFiles Condition="'$(PgoInstrument)' == 'true'" Include="$(CoreCLRSharedFrameworkDir)PGD/*" />
       <CoreCLRCrossTargetFiles Condition="'$(CoreCLRCrossTargetComponentDir)' != ''" Include="$(CoreCLRCrossTargetComponentDir)*.*" IsNative="true" />
@@ -132,7 +132,7 @@
         <IsNative>true</IsNative>
       </CoreCLRCrossTargetFiles>
     </ItemGroup>
-    <Error Condition="'@(RuntimeFiles)' == ''" Text="The '$(RuntimeFlavor)' subset must be built before building this project." />
+    <Error Condition="'@(RuntimeFiles)' == ''" Text="The 'clr' subset must be built before building this project." />
   </Target>
 
   <Target Name="EnsureLocalArtifactsExist">
@@ -200,7 +200,7 @@
       <!-- For mobile CoreCLR, these native libs are already installed to the CoreCLR shared framework.
            Exclude them from LibrariesRuntimeFiles to avoid duplicate publish output files.
            This does not apply to NativeAOT because we do not reach back into CoreCLR sharedFramework artifacts. -->
-      <ExcludeNativeLibrariesRuntimeFiles Condition="('$(TargetsAppleMobile)' == 'true' or '$(TargetsAndroid)' == 'true') and '$(RuntimeFlavor)' == 'CoreCLR' and '$(BuildNativeAOTRuntimePack)' != 'true'"
+      <ExcludeNativeLibrariesRuntimeFiles Condition="('$(TargetsAppleMobile)' == 'true' or '$(TargetsAndroid)' == 'true') and '$(BuildNativeAOTRuntimePack)' != 'true'"
                                           Include="$(LibrariesNativeArtifactsPath)libSystem.Globalization.Native.a;
                                                    $(LibrariesNativeArtifactsPath)libSystem.IO.Compression.Native.a;
                                                    $(LibrariesNativeArtifactsPath)libSystem.Native.a;
@@ -208,7 +208,7 @@
                                                    $(LibrariesNativeArtifactsPath)libbrotlidec.a;
                                                    $(LibrariesNativeArtifactsPath)libbrotlienc.a" />
 
-      <ExcludeNativeLibrariesRuntimeFiles Condition="'$(TargetsAndroid)' == 'true' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(BuildNativeAOTRuntimePack)' != 'true'"
+      <ExcludeNativeLibrariesRuntimeFiles Condition="'$(TargetsAndroid)' == 'true' and '$(BuildNativeAOTRuntimePack)' != 'true'"
                                           Include="$(LibrariesNativeArtifactsPath)libSystem.Security.Cryptography.Native.Android.a" />
 
       <!-- Same situation on WASI with CoreCLR: System.IO.Compression.Native/CMakeLists.txt
@@ -216,7 +216,7 @@
            into the CoreCLR sharedFramework directory for CLR_CMAKE_TARGET_WASI, where they are
            picked up by RuntimeFiles. Exclude the libs.native copies to avoid duplicates.
            This does not apply to NativeAOT, whose RuntimeFiles come from aotsdk instead. -->
-      <ExcludeNativeLibrariesRuntimeFiles Condition="'$(TargetsWasi)' == 'true' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(BuildNativeAOTRuntimePack)' != 'true'"
+      <ExcludeNativeLibrariesRuntimeFiles Condition="'$(TargetsWasi)' == 'true' and '$(BuildNativeAOTRuntimePack)' != 'true'"
                                           Include="$(LibrariesNativeArtifactsPath)libSystem.IO.Compression.Native.a;
                                                    $(LibrariesNativeArtifactsPath)libz.a;
                                                    $(LibrariesNativeArtifactsPath)libbrotlicommon.a;
@@ -228,7 +228,7 @@
            and LibrariesSharedFrameworkDir/CoreCLRSharedFrameworkDir, from where the
            browser+CoreCLR-specific LibrariesRuntimeFiles/RuntimeFiles items below already pick
            them up. Exclude the top-level copies to avoid duplicate publish output files. -->
-      <ExcludeNativeLibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR'"
+      <ExcludeNativeLibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser'"
                                           Include="$(LibrariesNativeArtifactsPath)icudt.dat;
                                                    $(LibrariesNativeArtifactsPath)icudt_CJK.dat;
                                                    $(LibrariesNativeArtifactsPath)icudt_EFIGS.dat;
@@ -263,7 +263,7 @@
         IsNative="true" />
 
       <!-- These Rollup maps are inputs to Emscripten's JS-library handling, not maps for a served module. -->
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR'"
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser'"
                              Include="
         $(CoreCLRSharedFrameworkDir)libcoreclr_static.a;
         $(CoreCLRSharedFrameworkDir)libcoreclrminipal.a;
@@ -288,13 +288,13 @@
         IsNative="true" />
 
       <!-- Runtime tests for Helix are built without the host subset, so browser host files are excluded from the runtime tests build -->
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(IsTestsCommonProject)' != 'true'"
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
                              Include="
         $(HostSharedFrameworkDir)libBrowserHost.a;
         "
         IsNative="true" />
 
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(IsTestsCommonProject)' != 'true'"
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
                              Include="
         $(LibrariesSharedFrameworkDir)dotnet.native.js;
         $(LibrariesSharedFrameworkDir)dotnet.native.js.symbols;
@@ -303,11 +303,11 @@
 
       <!-- Headers included by the CoreCLR native relink generated sources (see BrowserWasmApp.CoreCLR.targets).
            The browserhost CMakeLists installs them into the host sharedFramework. -->
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(IsTestsCommonProject)' != 'true'"
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
                              Include="$(HostSharedFrameworkDir)include\callhelpers.hpp"
                              NativeSubDirectory="include"
                              IsNative="true" />
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(IsTestsCommonProject)' != 'true'"
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
                              Include="
         $(HostSharedFrameworkDir)include\minipal\entrypoints.h;
         $(HostSharedFrameworkDir)include\minipal\utils.h;"
@@ -335,7 +335,7 @@
 
     <!-- WASI CoreCLR host archive, staged from the host subset. Excluded from the runtime-tests
          build (which omits the host subset), mirroring the browser libBrowserHost.a handling. -->
-    <ItemGroup Condition="'$(TargetOS)' == 'wasi' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(IsTestsCommonProject)' != 'true'">
+    <ItemGroup Condition="'$(TargetOS)' == 'wasi' and '$(IsTestsCommonProject)' != 'true'">
       <LibrariesRuntimeFiles Include="$(HostSharedFrameworkDir)libWasiHost.a"
                              IsNative="true" />
     </ItemGroup>

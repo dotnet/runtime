@@ -26,11 +26,6 @@
     <!-- Ensure TargetsBrowser is set so native.wasm.targets populates exported functions/methods -->
     <TargetsBrowser Condition="'$(TargetsBrowser)' == '' and '$(IsBrowserWasmProject)' == 'true'">true</TargetsBrowser>
 
-    <!-- This file is only imported when UseMonoRuntime is 'false' (see Sdk.targets), so RuntimeFlavor
-         is CoreCLR here even though app builds (unlike the runtime repo build) never set it themselves.
-         native.wasm.targets uses RuntimeFlavor to gate the CoreCLR-only relink registry. -->
-    <RuntimeFlavor Condition="'$(RuntimeFlavor)' == ''">CoreCLR</RuntimeFlavor>
-
     <!-- Request crossgen2 here: WebAssembly.Pack is not imported before the first restore.
          Only skip an explicit opt-out; otherwise native relinking may be inferred later. -->
     <RequiresCrossgen2Pack Condition="'$(RequiresCrossgen2Pack)' == '' and '$(WasmBuildNative)' != 'false'">true</RequiresCrossgen2Pack>
