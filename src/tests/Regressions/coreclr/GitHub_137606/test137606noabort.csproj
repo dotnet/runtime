@@ -3,7 +3,6 @@
     <CLRTestPriority>1</CLRTestPriority>
     <!-- The test relies on the JIT keeping objects in callee-saved registers -->
     <Optimize>true</Optimize>
-    <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <NativeAotIncompatible>true</NativeAotIncompatible>
   </PropertyGroup>
   <ItemGroup>
