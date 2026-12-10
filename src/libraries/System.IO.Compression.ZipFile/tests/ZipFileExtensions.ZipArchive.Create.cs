@@ -46,5 +46,26 @@ namespace System.IO.Compression.Tests
                 await IsZipSameAsDir(testArchive.Path, zmodified("addFile"), ZipArchiveMode.Read, requireExplicit: false, checkTimes: false, async);
             }
         }
+
+                [Theory]
+                        [MemberData(nameof(_bools))]
+                                public async Task CreateEntryFromFile_EmptyEntryName_ClosesSourceFileStream(bool async)
+                                        {
+                                                    using (TempFile testArchive = CreateTempCopyFile(zfile("normal.zip"), GetTestFilePath()))
+                                                                {
+                                                                                ZipArchive archive = await CallZipFileOpen(async, testArchive.Path, ZipArchiveMode.Update);
+
+                                                                                                string sourceFilePath = zmodified(Path.Combine("addFile", "added.txt"));
+
+                                                                                                                await Assert.ThrowsAsync<ArgumentException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, string.Empty));
+                                                                                                                
+                                                                                                                                // The source file must no longer be held open: opening it exclusively must succeed.
+                                                                                                                                                using (File.Open(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+                                                                                                                                                                {
+                                                                                                                                                                                }
+                                                                                                                                                                                
+                                                                                                                                                                                                await DisposeZipArchive(async, archive);
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                                    }
     }
 }
