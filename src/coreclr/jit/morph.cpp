@@ -207,12 +207,10 @@ GenTree* Compiler::fgMorphIntoHelperCall(GenTree* tree, int helper, bool morphAr
     call->ResetReturnType();
     call->ClearOtherRegs();
     call->ClearOtherRegFlags();
-#ifndef TARGET_64BIT
-    if (varTypeIsLong(tree))
+    if (!TargetArchitecture::Is64Bit && varTypeIsLong(tree))
     {
         call->InitializeLongReturnType();
     }
-#endif // !TARGET_64BIT
 #endif // FEATURE_MULTIREG_RET
 
     if (call->OperMayThrow(this))
@@ -464,8 +462,7 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
         return fgMorphTree(oper);
     }
 
-#ifndef TARGET_64BIT
-    else if (varTypeIsLong(srcType))
+    else if (!TargetArchitecture::Is64Bit && varTypeIsLong(srcType))
     {
         // The code generation phase (for x86 & ARM32) does not handle casts
         // directly from [u]long to anything other than [u]int. Insert an
@@ -495,7 +492,6 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
             return fgMorphCastIntoHelper(tree, helper, oper);
         }
     }
-#endif // !TARGET_64BIT
 
 #ifdef TARGET_AMD64
     // Do we have to do two step U4 -> R4/8 ?
@@ -3169,15 +3165,13 @@ GenTree* Compiler::fgMorphIndexAddr(GenTreeIndexAddr* indexAddr)
         // Next introduce a GT_BOUNDS_CHECK node
         var_types bndsChkType = TYP_INT; // By default, try to use 32-bit comparison for array bounds check.
 
-#ifdef TARGET_64BIT
         // The CLI Spec allows an array to be indexed by either an int32 or a native int.  In the case
         // of a 64 bit architecture this means the array index can potentially be a TYP_LONG, so for this case,
         // the comparison will have to be widened to 64 bits.
-        if (index->TypeIs(TYP_I_IMPL))
+        if (TargetArchitecture::Is64Bit && index->TypeIs(TYP_I_IMPL))
         {
             bndsChkType = TYP_I_IMPL;
         }
-#endif // TARGET_64BIT
 
         GenTree* arrLen = gtNewArrLen(TYP_INT, arrRef, (int)indexAddr->gtLenOffset);
 
@@ -3198,9 +3192,8 @@ GenTree* Compiler::fgMorphIndexAddr(GenTreeIndexAddr* indexAddr)
     // Create the "addr" which is "*(arrRef + ((index * elemSize) + elemOffs))"
     GenTree* addr;
 
-#ifdef TARGET_64BIT
     // Widen 'index' on 64-bit targets
-    if (!index->TypeIs(TYP_I_IMPL))
+    if (TargetArchitecture::Is64Bit && !index->TypeIs(TYP_I_IMPL))
     {
         if (index->OperIs(GT_CNS_INT))
         {
@@ -3211,7 +3204,6 @@ GenTree* Compiler::fgMorphIndexAddr(GenTreeIndexAddr* indexAddr)
             index = gtNewCastNode(TYP_I_IMPL, index, true, TYP_I_IMPL);
         }
     }
-#endif // TARGET_64BIT
 
     // Scale the index value if necessary.
     if (!elemSize.IsExact() || (elemSize.GetExact() > 1))
@@ -3641,13 +3633,9 @@ GenTree* Compiler::fgMorphExpandLocal(GenTreeLclVarCommon* lclNode)
         if (varDsc->lvNormalizeOnStore())
         {
             GenTree* value = lclNode->Data();
-#ifdef TARGET_64BIT
-            noway_assert(genActualTypeIsInt(value));
-#else
             // On 32-bit targets, a TYP_BYREF can flow into a normalizing store into a small int local.
             // i.e., in IL we could have ldloca V_N; stloc <small_type_lcl> with no explicit conversion.
-            noway_assert(genActualTypeIsInt(value) || value->TypeIs(TYP_BYREF));
-#endif
+            noway_assert(genActualTypeIsInt(value) || (!TargetArchitecture::Is64Bit && value->TypeIs(TYP_BYREF)));
 
             lclNode->gtType = TYP_INT;
 
@@ -7942,14 +7930,12 @@ DONE_MORPHING_CHILDREN:
 
         case GT_MUL:
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
-            if (typ == TYP_LONG)
+            if (!TargetArchitecture::Is64Bit && !TargetArchitecture::IsWasm && (typ == TYP_LONG))
             {
                 // This must be GTF_MUL_64RSLT
                 INDEBUG(tree->AsOp()->DebugCheckLongMul());
                 return tree;
             }
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             goto CM_OVF_OP;
 
         case GT_SUB:
@@ -11306,13 +11292,8 @@ GenTree* Compiler::fgMorphRetInd(GenTreeOp* ret)
         // int<-SIMD16` etc. Note this will also require the offset of the field to be zero.
         assert(indSize <= lclVarSize);
 
-#if defined(TARGET_64BIT)
-        bool canFold = (indSize == lclVarSize);
-#else // !TARGET_64BIT
-      // TODO: improve 32 bit targets handling for LONG returns if necessary, nowadays we do not support `BITCAST
-      // long<->double` there.
-        bool canFold = (indSize == lclVarSize) && (lclVarSize <= REGSIZE_BYTES);
-#endif
+        // 32-bit targets do not support BITCAST long<->double.
+        bool canFold = (indSize == lclVarSize) && (TargetArchitecture::Is64Bit || (lclVarSize <= REGSIZE_BYTES));
 
         if (canFold)
         {
@@ -12585,15 +12566,14 @@ GenTree* Compiler::fgRecognizeAndMorphBitwiseRotation(GenTree* tree)
                             // where N == bitsize(x), M is const, and
                             // M & (N - 1) == N - 1
 
-#ifndef TARGET_64BIT
-                            if (!shiftIndexWithoutAdd->IsCnsIntOrI() && (rotatedValueBitSize == 64))
+                            if (!TargetArchitecture::Is64Bit && !shiftIndexWithoutAdd->IsCnsIntOrI() &&
+                                (rotatedValueBitSize == 64))
                             {
                                 // TODO-X86-CQ: we need to handle variable-sized long shifts specially on x86.
                                 // GT_LSH, GT_RSH, and GT_RSZ have helpers for this case. We may need
                                 // to add helpers for GT_ROL and GT_ROR.
                                 return nullptr;
                             }
-#endif
 
                             rotateIndex = shiftIndexWithoutAdd;
                         }
@@ -15845,14 +15825,12 @@ GenTree* Compiler::fgMorphReduceAddOps(GenTree* tree)
         return tree;
     }
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
     // Transforming 64-bit ADD to 64-bit MUL on 32-bit system results in replacing
     // ADD ops with a helper function call. Don't apply optimization in that case.
-    if (tree->TypeIs(TYP_LONG))
+    if (!TargetArchitecture::Is64Bit && !TargetArchitecture::IsWasm && tree->TypeIs(TYP_LONG))
     {
         return tree;
     }
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
     GenTree* lclVarTree = tree->AsOp()->gtOp2;
     GenTree* consTree   = tree->AsOp()->gtOp1;
@@ -16125,11 +16103,12 @@ bool Compiler::fgMorphArrayOpsStmt(MorphMDArrayTempCache* pTempCache, BasicBlock
                 }
             }
 
-#ifdef TARGET_64BIT
-            // Widen the linearized index on 64-bit targets; subsequent math will be done in TYP_I_IMPL.
-            assert(fullTree->TypeIs(TYP_INT));
-            fullTree = m_compiler->gtNewCastNode(TYP_I_IMPL, fullTree, true, TYP_I_IMPL);
-#endif // TARGET_64BIT
+            if (TargetArchitecture::Is64Bit)
+            {
+                // Widen the linearized index on 64-bit targets; subsequent math will be done in TYP_I_IMPL.
+                assert(fullTree->TypeIs(TYP_INT));
+                fullTree = m_compiler->gtNewCastNode(TYP_I_IMPL, fullTree, true, TYP_I_IMPL);
+            }
 
             // Now scale by element size and add offset from array object to array data base.
 

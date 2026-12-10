@@ -954,9 +954,7 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
     else
     {
         isValidOper |= treeNode->OperIs(GT_AND, GT_OR, GT_XOR);
-#ifndef TARGET_64BIT
-        isValidOper |= treeNode->OperIs(GT_ADD_LO, GT_ADD_HI, GT_SUB_LO, GT_SUB_HI);
-#endif
+        isValidOper |= !TargetArchitecture::Is64Bit && treeNode->OperIs(GT_ADD_LO, GT_ADD_HI, GT_SUB_LO, GT_SUB_HI);
     }
     assert(isValidOper);
 #endif
@@ -1127,11 +1125,8 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
 
     if (treeNode->gtOverflowEx())
     {
-#if !defined(TARGET_64BIT)
-        assert(oper == GT_ADD || oper == GT_SUB || oper == GT_ADD_HI || oper == GT_SUB_HI);
-#else
-        assert(oper == GT_ADD || oper == GT_SUB);
-#endif
+        assert(oper == GT_ADD || oper == GT_SUB ||
+               (!TargetArchitecture::Is64Bit && (oper == GT_ADD_HI || oper == GT_SUB_HI)));
         genCheckOverflow(treeNode);
     }
     genProduceReg(treeNode);
@@ -1805,15 +1800,13 @@ void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
 void CodeGen::genCodeForTreeNode(GenTree* treeNode)
 {
     regNumber targetReg;
-#if !defined(TARGET_64BIT)
-    if (treeNode->TypeIs(TYP_LONG))
+    if (!TargetArchitecture::Is64Bit && treeNode->TypeIs(TYP_LONG))
     {
         // All long enregistered nodes will have been decomposed into their
         // constituent lo and hi nodes.
         targetReg = REG_NA;
     }
     else
-#endif // !defined(TARGET_64BIT)
     {
         targetReg = treeNode->GetRegNum();
     }
@@ -5194,23 +5187,22 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     assert(varTypeIsIntegral(index->TypeGet()));
 
     regNumber tmpReg = REG_NA;
-#ifdef TARGET_64BIT
-    tmpReg = internalRegisters.GetSingle(node);
-#endif
+    if (TargetArchitecture::Is64Bit)
+    {
+        tmpReg = internalRegisters.GetSingle(node);
+    }
 
     // Generate the bounds check if necessary.
     if (node->IsBoundsChecked())
     {
-#ifdef TARGET_64BIT
         // The CLI Spec allows an array to be indexed by either an int32 or a native int.  In the case that the index
         // is a native int on a 64-bit platform, we will need to widen the array length and then compare.
-        if (index->TypeIs(TYP_I_IMPL))
+        if (TargetArchitecture::Is64Bit && index->TypeIs(TYP_I_IMPL))
         {
             GetEmitter()->emitIns_R_AR(INS_mov, EA_4BYTE, tmpReg, baseReg, static_cast<int>(node->gtLenOffset));
             GetEmitter()->emitIns_R_R(INS_cmp, EA_8BYTE, indexReg, tmpReg);
         }
         else
-#endif // TARGET_64BIT
         {
             GetEmitter()->emitIns_R_AR(INS_cmp, EA_4BYTE, indexReg, baseReg, static_cast<int>(node->gtLenOffset));
         }
@@ -5218,14 +5210,12 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
         genJumpToThrowHlpBlk(EJ_jae, SCK_RNGCHK_FAIL);
     }
 
-#ifdef TARGET_64BIT
-    if (!index->TypeIs(TYP_I_IMPL))
+    if (TargetArchitecture::Is64Bit && !index->TypeIs(TYP_I_IMPL))
     {
         // LEA needs 64-bit operands so we need to widen the index if it's TYP_INT.
         GetEmitter()->emitIns_Mov(INS_mov, EA_4BYTE, tmpReg, indexReg, /* canSkip */ false);
         indexReg = tmpReg;
     }
-#endif // TARGET_64BIT
 
     // Compute the address of the array element.
     unsigned scale = node->GetElemSize();
@@ -5240,13 +5230,16 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
             break;
 
         default:
-#ifdef TARGET_64BIT
-            // IMUL treats its immediate operand as signed so scale can't be larger than INT32_MAX.
-            // The VM doesn't allow such large array elements but let's be sure.
-            noway_assert(scale <= INT32_MAX);
-#else  // !TARGET_64BIT
-            tmpReg = internalRegisters.GetSingle(node);
-#endif // !TARGET_64BIT
+            if (TargetArchitecture::Is64Bit)
+            {
+                // IMUL treats its immediate operand as signed so scale can't be larger than INT32_MAX.
+                // The VM doesn't allow such large array elements but let's be sure.
+                noway_assert(scale <= INT32_MAX);
+            }
+            else
+            {
+                tmpReg = internalRegisters.GetSingle(node);
+            }
 
             GetEmitter()->emitIns_R_I(emitter::inst3opImulForReg(tmpReg), EA_PTRSIZE, indexReg,
                                       static_cast<ssize_t>(scale));

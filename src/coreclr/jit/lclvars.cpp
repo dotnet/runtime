@@ -1654,15 +1654,14 @@ var_types Compiler::StructPromotionHelper::TryPromoteValueClassAsPrimitive(CORIN
         }
 #endif
 
-#ifdef TARGET_64BIT
         // TODO-Quirk: Vector64 is a SIMD type with one 64-bit field, so when
         // m_compiler->usesSIMDTypes() == false, it used to be promoted as a long
         // field.
-        if (m_compiler->isRuntimeIntrinsicsNamespace(namespaceName) && (strcmp(className, "Vector64`1") == 0))
+        if (TargetArchitecture::Is64Bit && m_compiler->isRuntimeIntrinsicsNamespace(namespaceName) &&
+            (strcmp(className, "Vector64`1") == 0))
         {
             return TYP_LONG;
         }
-#endif
     }
 
     // Check for a single primitive wrapper.
@@ -2937,14 +2936,12 @@ unsigned Compiler::lvaLclStackHomeSize(unsigned varNum)
 
     if (!varTypeIsStruct(varType))
     {
-#ifdef TARGET_64BIT
         // We only need this Quirk for TARGET_64BIT
-        if (varDsc->lvQuirkToLong)
+        if (TargetArchitecture::Is64Bit && varDsc->lvQuirkToLong)
         {
             noway_assert(varDsc->IsAddressExposed());
             return genTypeStSz(TYP_LONG) * sizeof(int); // return 8  (2 * 4)
         }
-#endif
 
         return genTypeStSz(varType) * sizeof(int);
     }
@@ -2987,16 +2984,16 @@ unsigned Compiler::lvaLclStackHomeSize(unsigned varNum)
         return roundUp(varDsc->lvExactSize(), TARGET_POINTER_SIZE);
     }
 
-#if defined(FEATURE_SIMD) && !defined(TARGET_64BIT)
+#ifdef FEATURE_SIMD
     // For 32-bit architectures, we make local variable SIMD12 types 16 bytes instead of just 12. We can't do
     // this for arguments, which must be passed according the defined ABI. We don't want to do this for
     // dependently promoted struct fields, but we don't know that here. See lvaMapSimd12ToSimd16().
     // (Note that for 64-bits, we are already rounding up to 16.)
-    if (varDsc->TypeIs(TYP_SIMD12))
+    if (!TargetArchitecture::Is64Bit && varDsc->TypeIs(TYP_SIMD12))
     {
         return 16;
     }
-#endif // defined(FEATURE_SIMD) && !defined(TARGET_64BIT)
+#endif // FEATURE_SIMD
 
 #if defined(FEATURE_SIMD)
     // A promoted field of an OSR local lives at its exact offset within the parent's
@@ -5846,7 +5843,6 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(unsigned lclNum, unsigned size, i
     noway_assert(lclNum != BAD_VAR_NUM);
 
     LclVarDsc* lcl = lvaGetDesc(lclNum);
-#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
     // Align >=8 byte locals to 8 bytes.
     //
     // Before final frame layout, assume the worst case, that every >=8 byte local will need
@@ -5864,7 +5860,8 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(unsigned lclNum, unsigned size, i
     //
     // TYP_SIMD structs locals have alignment preference given by getSIMDTypeAlignment() for
     // better performance.
-    if ((size >= 8) && ((lvaDoneFrameLayout != FINAL_FRAME_LAYOUT) || ((stkOffs % 8) != 0)
+    if ((TargetArchitecture::Is64Bit || TargetArchitecture::IsWasm) && (size >= 8) &&
+        ((lvaDoneFrameLayout != FINAL_FRAME_LAYOUT) || ((stkOffs % 8) != 0)
 #if defined(FEATURE_SIMD) && ALIGN_SIMD_TYPES
                         || varTypeIsSIMD(lcl)
 #endif
@@ -5920,8 +5917,6 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(unsigned lclNum, unsigned size, i
         }
 #endif
     }
-#endif // TARGET_64BIT || TARGET_WASMARCH
-
     /* Reserve space on the stack by bumping the frame size */
 
     lvaIncrementFrameSize(size);
@@ -6275,8 +6270,7 @@ int Compiler::lvaAllocateTemps(int stkOffs, bool mustDoubleAlign)
 
             /* Need to align the offset? */
 
-#ifdef TARGET_64BIT
-            if (varTypeIsGC(tempType) && ((stkOffs % TARGET_POINTER_SIZE) != 0))
+            if (TargetArchitecture::Is64Bit && varTypeIsGC(tempType) && ((stkOffs % TARGET_POINTER_SIZE) != 0))
             {
                 // Calculate 'pad' as the number of bytes to align up 'stkOffs' to be a multiple of TARGET_POINTER_SIZE
                 // In practice this is really just a fancy way of writing 4. (as all stack locations are at least 4-byte
@@ -6291,7 +6285,6 @@ int Compiler::lvaAllocateTemps(int stkOffs, bool mustDoubleAlign)
 
                 noway_assert((stkOffs % TARGET_POINTER_SIZE) == 0);
             }
-#endif
 
             if (mustDoubleAlign && (tempType == TYP_DOUBLE)) // Align doubles for x86 and ARM
             {

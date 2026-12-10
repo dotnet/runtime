@@ -3284,11 +3284,7 @@ void LinearScan::BuildDefWithKills(GenTree* tree, int dstCount, SingleTypeRegSet
     // Build the kill RefPositions
     BuildKills(tree, killMask);
 
-#ifdef TARGET_64BIT
-    // For 64 bits,
-    assert(dstCount == 1);
-    BuildDef(tree, dstCandidates);
-#else
+    assert(!TargetArchitecture::Is64Bit || dstCount == 1);
     if (dstCount == 1)
     {
         BuildDef(tree, dstCandidates);
@@ -3298,7 +3294,6 @@ void LinearScan::BuildDefWithKills(GenTree* tree, int dstCount, SingleTypeRegSet
         assert(dstCount == 2);
         BuildDefs(tree, 2, dstCandidates);
     }
-#endif // TARGET_64BIT
 }
 #endif // defined(TARGET_ARMARCH) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
 
@@ -3560,12 +3555,10 @@ int LinearScan::BuildOperandUses(GenTree* node, SingleTypeRegSet candidates)
     }
 #endif
 
-#if !defined(TARGET_64BIT)
-    if (node->OperIs(GT_LONG))
+    if (!TargetArchitecture::Is64Bit && node->OperIs(GT_LONG))
     {
         return BuildBinaryUses(node->AsOp(), candidates);
     }
-#endif // !defined(TARGET_64BIT)
     if (node->OperIsIndir())
     {
         return BuildIndirUses(node->AsIndir(), candidates);
@@ -3910,15 +3903,13 @@ int LinearScan::BuildCastUses(GenTreeCast* cast, SingleTypeRegSet candidates)
 
     RefPosition* srcUse = BuildUse(src, candidates);
 
-#ifdef TARGET_64BIT
     // A long -> int cast or a non-overflowing int -> int cast is a copy - the code generator
     // will elide it if the source and destination registers are the same.
-    if ((src->TypeIs(TYP_LONG) && cast->TypeIs(TYP_INT)) ||
-        (src->TypeIs(TYP_INT) && (cast->CastToType() == TYP_INT) && !cast->gtOverflow()))
+    if (TargetArchitecture::Is64Bit && ((src->TypeIs(TYP_LONG) && cast->TypeIs(TYP_INT)) ||
+                                        (src->TypeIs(TYP_INT) && (cast->CastToType() == TYP_INT) && !cast->gtOverflow())))
     {
         tgtPrefUse = srcUse;
     }
-#endif // TARGET_64BIT
 
     return 1;
 }
@@ -4154,8 +4145,7 @@ int LinearScan::BuildStoreLoc(GenTreeLclVarCommon* storeLoc)
         assert(regType(srcInterval->registerType) == registerType);
         srcCount = 1;
     }
-#ifndef TARGET_64BIT
-    else if (varTypeIsLong(op1))
+    else if (!TargetArchitecture::Is64Bit && varTypeIsLong(op1))
     {
         // GT_MUL_LONG is handled by the IsMultiRegNode case above.
         assert(op1->OperIs(GT_LONG));
@@ -4163,7 +4153,6 @@ int LinearScan::BuildStoreLoc(GenTreeLclVarCommon* storeLoc)
         srcCount = BuildBinaryUses(op1->AsOp());
         assert(srcCount == 2);
     }
-#endif // !TARGET_64BIT
     else if (op1->isContained())
     {
         srcCount = 0;
