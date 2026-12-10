@@ -548,7 +548,7 @@ namespace Microsoft.Interop
                 Category,
                 DiagnosticSeverity.Info,
                 isEnabledByDefault: true,
-                helpLinkUri: "aka.ms/GeneratedComInterfaceUsage");
+                helpLinkUri: "https://aka.ms/GeneratedComInterfaceUsage");
 
         /// <inheritdoc cref="SR.BaseInterfaceDefinedInOtherAssemblyMessage" />
         public static readonly DiagnosticDescriptor BaseInterfaceDefinedInOtherAssembly =
@@ -559,7 +559,7 @@ namespace Microsoft.Interop
                 Category,
                 DiagnosticSeverity.Warning,
                 isEnabledByDefault: true,
-                helpLinkUri: "aka.ms/GeneratedComInterfaceUsage");
+                helpLinkUri: "https://aka.ms/GeneratedComInterfaceUsage");
 
         /// <summary>
         /// Report diagnostic for invalid configuration for string marshalling.

@@ -15,7 +15,7 @@ namespace System.Runtime.InteropServices.JavaScript
     ///  route callbacks to the original browser thread where they can interact with the DOM and other
     ///  thread-affinity-having APIs like WebSockets, fetch, WebGL, etc.
     /// Callbacks are processed during event loop turns via the runtime's background job system.
-    /// See also https://github.com/dotnet/runtime/blob/main/src/mono/wasm/threads.md#JS-interop-on-dedicated-threads
+    /// See also https://github.com/dotnet/runtime/blob/main/docs/design/features/wasm-threads.md#js-interop-on-dedicated-threads
     /// </summary>
     internal sealed class JSSynchronizationContext : SynchronizationContext
     {

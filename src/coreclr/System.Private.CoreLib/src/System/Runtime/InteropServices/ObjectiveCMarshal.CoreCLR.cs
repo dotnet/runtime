@@ -58,13 +58,6 @@ namespace System.Runtime.InteropServices.ObjectiveC
             return result;
         }
 
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjCMarshal_AllocateReferenceTrackingHandle")]
-        private static partial IntPtr AllocateReferenceTrackingHandle(ObjectHandleOnStack obj);
-
-        private static IntPtr AllocateReferenceTrackingHandle(object obj)
-            => AllocateReferenceTrackingHandle(ObjectHandleOnStack.Create(ref obj));
-
         private static unsafe bool IsTrackedReferenceWithFinalizer(object obj)
             => RuntimeHelpers.GetMethodTable(obj)->IsTrackedReferenceWithFinalizer;
 

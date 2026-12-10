@@ -160,7 +160,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
         {
             // Defer to GetOrCreateReferenceTrackingMemory for argument/state validation.
             taggedMemory = GetOrCreateReferenceTrackingMemory(obj);
-            return GCHandle.FromIntPtr(AllocateReferenceTrackingHandle(obj));
+            return GCHandle.FromIntPtr(GCHandle.AllocRefCountedHandle(obj));
         }
 
         /// <summary>
@@ -284,29 +284,17 @@ namespace System.Runtime.InteropServices.ObjectiveC
                     return;
                 }
 
-#if NATIVEAOT
-                IntPtr newHandle = RuntimeImports.RhHandleAlloc(o, GCHandleType.WeakTrackResurrection);
-#else
-                IntPtr newHandle = GCHandle.ToIntPtr(GCHandle.Alloc(o, GCHandleType.WeakTrackResurrection));
-#endif
+                IntPtr newHandle = GCHandle.AllocHandle(o, GCHandleType.WeakTrackResurrection);
                 if (Interlocked.CompareExchange(ref _longWeakHandle, newHandle, IntPtr.Zero) != IntPtr.Zero)
                 {
-#if NATIVEAOT
-                    RuntimeImports.RhHandleFree(newHandle);
-#else
-                    GCHandle.FromIntPtr(newHandle).Free();
-#endif
+                    GCHandle.FreeHandle(newHandle);
                 }
             }
 
             unsafe ~ObjcTrackingInformation()
             {
                 IntPtr longWeakHandle = Volatile.Read(ref _longWeakHandle);
-#if NATIVEAOT
-                if (longWeakHandle != IntPtr.Zero && RuntimeImports.RhHandleGet(longWeakHandle) != null)
-#else
-                if (longWeakHandle != IntPtr.Zero && GCHandle.FromIntPtr(longWeakHandle).Target != null)
-#endif
+                if (longWeakHandle != IntPtr.Zero && GCHandle.GetTarget(longWeakHandle) != null)
                 {
                     GC.ReRegisterForFinalize(this);
                     return;
@@ -321,11 +309,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
                 longWeakHandle = Interlocked.Exchange(ref _longWeakHandle, IntPtr.Zero);
                 if (longWeakHandle != IntPtr.Zero)
                 {
-#if NATIVEAOT
-                    RuntimeImports.RhHandleFree(longWeakHandle);
-#else
-                    GCHandle.FromIntPtr(longWeakHandle).Free();
-#endif
+                    GCHandle.FreeHandle(longWeakHandle);
                 }
             }
         }

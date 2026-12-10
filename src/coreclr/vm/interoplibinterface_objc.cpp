@@ -67,24 +67,6 @@ extern "C" BOOL QCALLTYPE ObjCMarshal_TryInitializeReferenceTracker(
     return success;
 }
 
-extern "C" void* QCALLTYPE ObjCMarshal_AllocateReferenceTrackingHandle(_In_ QCall::ObjectHandleOnStack obj, QCallExceptionStatus* qcallError)
-{
-    QCALL_CONTRACT;
-
-    OBJECTHANDLE instHandle;
-
-    BEGIN_QCALL;
-
-    // Switch to Cooperative mode since object references
-    // are being manipulated.
-    GCX_COOP();
-    instHandle = GetAppDomain()->CreateTypedHandle(obj.Get(), HNDTYPE_REFCOUNTED);
-
-    END_QCALL;
-
-    return (void*)instHandle;
-}
-
 namespace
 {
     BOOL s_msgSendOverridden = FALSE;
