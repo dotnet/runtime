@@ -555,6 +555,15 @@ public class PublicWithAttributedMember
     public void Method() { }
 }
 
+// An attribute that sets a member that is not available to reflection is not available either. A C# attribute can't set such a
+// member (the setter is not public), but one written in IL can.
+[AttributeUsage(AttributeTargets.All)]
+public class SettableAttribute : Attribute
+{
+    public int Value { get; internal set; }
+    internal int InternalField;
+}
+
 // A generic type nested in a private type is private too (like the closures that the compiler generates)
 internal class PrivateWithGenericNested
 {
@@ -605,7 +614,7 @@ public static class DisablePrivateReflectionTests
             throw new Exception(message);
     }
 
-    private static void Expect<TException>(Action action, string message) where TException : Exception
+    internal static void Expect<TException>(Action action, string message) where TException : Exception
     {
         try
         {

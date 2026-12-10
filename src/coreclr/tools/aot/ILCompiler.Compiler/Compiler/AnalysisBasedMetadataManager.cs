@@ -267,7 +267,7 @@ namespace ILCompiler
                 // We are currently missing type forwarders pointing to the other blobs.
                 var targetType = (MetadataType)module.GetObject(exportedTypeHandle, NotFoundBehavior.ReturnNull);
 
-                return targetType is not null && GeneratesMetadata(targetType);
+                return targetType is not null && !_blockingPolicy.IsHidden(targetType) && GeneratesMetadata(targetType);
             }
 
             public bool GeneratesInterfaceImpl(MetadataType typeDef, MetadataType interfaceImpl)

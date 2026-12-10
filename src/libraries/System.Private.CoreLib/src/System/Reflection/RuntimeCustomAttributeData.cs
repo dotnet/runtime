@@ -253,6 +253,7 @@ namespace System.Reflection
 
             FieldInfo[] fields = m_ctor.DeclaringType!.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             PropertyInfo[] properties = m_ctor.DeclaringType.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            bool hasRestrictedMembers = RuntimeCustomAttribute.HasRestrictedMembers(m_ctor.DeclaringType);
 
             // Allocate collections for members and names params.
             m_namedParams = new CustomAttributeNamedParameter[properties.Length + fields.Length];
@@ -268,10 +269,21 @@ namespace System.Reflection
 
             foreach (PropertyInfo pi in properties)
             {
+                // A property whose setter is not available to reflection (see DisablePrivateReflectionAttribute) can't be set by an attribute
+                if (hasRestrictedMembers && pi.GetSetMethod(true) is null)
+                {
+                    continue;
+                }
+
                 m_namedParams[idx++] = new CustomAttributeNamedParameter(
                     pi,
                     CustomAttributeEncoding.Property,
                     new CustomAttributeType((RuntimeType)pi.PropertyType));
+            }
+
+            if (idx != m_namedParams.Length)
+            {
+                Array.Resize(ref m_namedParams, idx);
             }
 
 #if NATIVEAOT
@@ -279,9 +291,8 @@ namespace System.Reflection
 #else
             // A named argument that is not found is a member that is not available to reflection (see DisablePrivateReflectionAttribute)
             // if the members of the type are restricted.
-            bool restrictedMembers = ((RuntimeType)m_ctor.DeclaringType).MemberVisibility != ReflectionMemberVisibility.All;
             HasUnavailableNamedArguments = CustomAttributeEncodedArgument.ParseAttributeArguments(
-                blob, m_ctorParams, m_namedParams, m_scope, skipUnavailableNamedArguments: restrictedMembers && blob.Length != 0);
+                blob, m_ctorParams, m_namedParams, m_scope, skipUnavailableNamedArguments: hasRestrictedMembers && blob.Length != 0);
 #endif
         }
         #endregion
@@ -1201,6 +1212,30 @@ namespace System.Reflection
 
     internal static unsafe partial class RuntimeCustomAttribute
     {
+        // True if the members of the attribute type, or of one of its base types, are restricted (see DisablePrivateReflectionAttribute).
+        // An attribute that sets a member that is not available is not available either.
+        internal static bool HasRestrictedMembers(Type attributeType)
+        {
+#if NATIVEAOT
+            return false;
+#else
+            if (!RuntimeModule.AnyModuleDisablesPrivateReflection)
+            {
+                return false;
+            }
+
+            for (Type? type = attributeType; type is not null; type = type.BaseType)
+            {
+                if (((RuntimeType)type).MemberVisibility != ReflectionMemberVisibility.All)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+#endif
+        }
+
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070:MethodParameterDoesntMeetThisParameterRequirements",
             Justification = "Linker guarantees presence of all the constructor parameters, property setters and fields which are accessed by any " +
                             "attribute instantiation which is present in the code linker has analyzed." +
@@ -1274,11 +1309,7 @@ namespace System.Reflection
                 // Leverage RuntimeConstructorInfo standard .ctor verification
                 RuntimeConstructorInfo.CheckCanCreateInstance(attributeType, isVarArg);
 
-#if NATIVEAOT
-                const bool restrictedMembers = false;
-#else
-                bool restrictedMembers = attributeType.MemberVisibility != ReflectionMemberVisibility.All;
-#endif
+                bool hasRestrictedMembers = HasRestrictedMembers(attributeType);
 
                 // Create custom attribute object
                 int cNamedArgs;
@@ -1338,7 +1369,7 @@ namespace System.Reflection
 
                             // An attribute that sets a member that is not available to reflection is not available either
                             // (see DisablePrivateReflectionAttribute)
-                            if (restrictedMembers && property?.GetSetMethod(true) is null)
+                            if (hasRestrictedMembers && property?.GetSetMethod(true) is null)
                             {
                                 isAvailable = false;
                                 break;
@@ -1363,7 +1394,7 @@ namespace System.Reflection
                         {
                             FieldInfo? field = attributeType.GetField(name);
 
-                            if (restrictedMembers && field is null)
+                            if (hasRestrictedMembers && field is null)
                             {
                                 isAvailable = false;
                                 break;

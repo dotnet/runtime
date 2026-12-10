@@ -271,7 +271,7 @@ namespace System.Reflection
         {
             Type type = ResolveTypeIgnoringReflectionBlocking(metadataToken, genericTypeArguments, genericMethodArguments);
 
-            if (type is RuntimeType { IsReflectionBlocked: true })
+            if (type is RuntimeType { IsOrContainsReflectionBlockedType: true })
                 throw new NotSupportedException(SR.Reflection_TypeBlocked);
 
             return type;

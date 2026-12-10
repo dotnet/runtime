@@ -1047,7 +1047,7 @@ namespace ILCompiler
                 // If the target type is in a different compilation group, assume we generated it there.
                 var targetType = (MetadataType)module.GetObject(exportedTypeHandle, NotFoundBehavior.ReturnNull);
 
-                return targetType is not null &&
+                return targetType is not null && !_blockingPolicy.IsHidden(targetType) &&
                     (GeneratesMetadata(targetType) || !_factory.CompilationModuleGroup.ContainsType(targetType));
             }
 

@@ -24,6 +24,7 @@
 #include "frames.h"
 #include "typeparse.h"
 #include "encee.h"
+#include "runtimehandles.h"
 #include "threadsuspend.h"
 #include <caparser.h>
 
@@ -976,6 +977,10 @@ extern "C" void QCALLTYPE AssemblyNative_GetForwardedTypes(QCall::AssemblyHandle
                 NameHandle typeName(pszNameSpace, pszClassName);
                 typeName.SetTypeToken(pAssembly->GetModule(), mdCT);
                 TypeHandle typeHnd = pAssembly->GetLoader()->LoadTypeHandleThrowIfFailed(&typeName);
+
+                // The types that are not available to reflection (see DisablePrivateReflectionAttribute) are not listed
+                if (g_fAnyModuleDisablesPrivateReflection && IsTypeDefReflectionBlocked(typeHnd.GetModule(), typeHnd.GetCl()))
+                    continue;
 
                 types.Append(typeHnd);
             }

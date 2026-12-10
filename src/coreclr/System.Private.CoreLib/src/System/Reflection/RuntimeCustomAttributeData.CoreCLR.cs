@@ -95,6 +95,16 @@ namespace System.Reflection
         #endregion
 
         #region Internal Static Members
+        // True if the attribute sets a member that is not available to reflection (see DisablePrivateReflectionAttribute)
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "We're getting the constructor of an attribute that we found in the metadata. The attribute constructor won't be trimmed.")]
+        internal static bool SetsUnavailableMember(RuntimeModule module, MetadataToken ctorToken, in ConstArray blob)
+        {
+            IRuntimeMethodInfo ctorHandle = new ModuleHandle(module).ResolveMethodHandle(ctorToken).GetMethodInfo();
+
+            return new RuntimeCustomAttributeData(module, ctorToken, in blob, (RuntimeConstructorInfo)RuntimeType.GetMethodBase(ctorHandle)!).HasUnavailableNamedArguments;
+        }
+
         internal static CustomAttributeRecord[] GetCustomAttributeRecords(RuntimeModule module, int targetToken)
         {
             MetadataImport scope = module.MetadataImport;
@@ -202,7 +212,8 @@ namespace System.Reflection
 
                     if (FilterCustomAttributeRecord(record.tkCtor, in scope,
                         decoratedModule, decoratedMetadataToken, attributeFilterType, mustBeInheritable, ref derivedAttributes,
-                        out _, out _, out _))
+                        out RuntimeType attributeType, out _, out _) &&
+                        !(HasRestrictedMembers(attributeType) && RuntimeCustomAttributeData.SetsUnavailableMember(decoratedModule, record.tkCtor, in record.blob)))
                     {
                         return true;
                     }

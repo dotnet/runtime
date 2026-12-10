@@ -747,16 +747,15 @@ extern "C" void QCALLTYPE RuntimeModule_GetTypes(QCall::ModuleHandle pModule, QC
         }
         retExceptions.Set(gc.xceptRet);
     }
-    else
+
+    // The array has one null entry per type that failed to load, and no entries for the types that are not listed
+    DWORD dwNumEntries = curPos + cXcept;
+    if (dwNumEntries < dwNumTypeDefs)
     {
-        // The array is not full if types were skipped
-        if (curPos < dwNumTypeDefs)
-        {
-            PTRARRAYREF refArrFilled = (PTRARRAYREF) AllocateObjectArray(curPos, CoreLibBinder::GetClass(CLASS__CLASS));
-            for (DWORD i = 0; i < curPos; i++)
-                refArrFilled->SetAt(i, gc.refArrClasses->GetAt(i));
-            gc.refArrClasses = refArrFilled;
-        }
+        PTRARRAYREF refArrFilled = (PTRARRAYREF) AllocateObjectArray(dwNumEntries, CoreLibBinder::GetClass(CLASS__CLASS));
+        for (DWORD i = 0; i < curPos; i++)
+            refArrFilled->SetAt(i, gc.refArrClasses->GetAt(i));
+        gc.refArrClasses = refArrFilled;
     }
 
     // Assign the return value to the CLR array

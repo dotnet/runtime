@@ -2558,6 +2558,31 @@ namespace System
         internal bool IsRootElementTypeReflectionBlocked
             => RuntimeModule.AnyModuleDisablesPrivateReflection && ((RuntimeType)GetRootElementType()).IsReflectionBlocked;
 
+        // True if the type is not available to reflection, or is an array, pointer, by-ref or constructed generic type over one.
+        internal bool IsOrContainsReflectionBlockedType
+        {
+            get
+            {
+                if (!RuntimeModule.AnyModuleDisablesPrivateReflection)
+                    return false;
+
+                RuntimeType rootType = (RuntimeType)GetRootElementType();
+                if (rootType.IsReflectionBlocked)
+                    return true;
+
+                if (rootType.IsConstructedGenericType)
+                {
+                    foreach (Type argument in rootType.GetGenericArguments())
+                    {
+                        if (((RuntimeType)argument).IsOrContainsReflectionBlockedType)
+                            return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
         // Native AOT has no metadata for such a type, so reflection can't tell its generic parameters, base type or interfaces.
         internal bool IsBlockedGenericTypeDefinition => IsReflectionBlocked && IsGenericTypeDefinition;
 
