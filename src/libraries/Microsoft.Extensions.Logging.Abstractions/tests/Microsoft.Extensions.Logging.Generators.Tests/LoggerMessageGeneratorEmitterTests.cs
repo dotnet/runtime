@@ -166,6 +166,45 @@ namespace Microsoft.Extensions.Logging.Generators.Tests
         }
 
         [Fact]
+        public void NumberedMethodNamesWithMixedLevels_Compiles()
+        {
+            // A second Write overload takes a dynamic log level, so it is renamed
+            // to Write1, which would collide with the distinct Write1 method
+            // that keeps its own name. The generated struct names must stay unique.
+            string testSourceCode = @"
+using Microsoft.Extensions.Logging;
+
+namespace Microsoft.Extensions.Logging.Generators.Tests.TestClasses
+{
+    internal static partial class TestWithNumberedMethodNamesAcrossPartialDeclarations
+    {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = ""M1"")]
+        internal static partial void Write(ILogger logger);
+    }
+
+    internal static partial class TestWithNumberedMethodNamesAcrossPartialDeclarations
+    {
+        [LoggerMessage(EventId = 2, Message = ""M2 {value}"")]
+        internal static partial void Write(ILogger logger, LogLevel level, int value);
+
+        [LoggerMessage(EventId = 3, Message = ""M3 {value}"")]
+        internal static partial void Write1(ILogger logger, LogLevel level, int value);
+    }
+}";
+            Compilation compilation = CompilationHelper.CreateCompilation(testSourceCode);
+            Assert.Empty(compilation.SyntaxTrees.Single().GetDiagnostics());
+            var (diagnostics, generatedSources) = RoslynTestUtils.RunGenerator(compilation, new LoggerMessageGenerator());
+            Assert.Empty(diagnostics);
+            GeneratedSourceResult generatedSource = Assert.Single(generatedSources);
+            string generatedCode = generatedSource.SourceText.ToString();
+            Assert.Contains("__WriteCallback", generatedCode);
+            Assert.Contains("__Write1Struct", generatedCode);
+            compilation = compilation.AddSyntaxTrees(generatedSource.SyntaxTree);
+            using var stream = new MemoryStream();
+            Assert.Empty(compilation.Emit(stream).Diagnostics);
+        }
+
+        [Fact]
         public async Task TestBaseline_TestWithSkipEnabledCheck_Success()
         {
             string testSourceCode = @"
