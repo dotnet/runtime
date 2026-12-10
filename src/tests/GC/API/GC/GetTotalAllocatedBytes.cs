@@ -182,7 +182,6 @@ public class Test_GetTotalAllocatedBytes
             thr.Join();
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [SkipOnCoreClr("This test is not compatible with GC stress.", RuntimeTestModes.AnyGCStress)]
     [ConditionalFact(typeof(Test_GetTotalAllocatedBytes), nameof(IsNotHeapVerifyOnArmArchitecture), nameof(IsMultithreadingSupported))]
     public static void TestEntryPoint() 
@@ -191,7 +190,6 @@ public class Test_GetTotalAllocatedBytes
         TestSingleThreadedLOH();
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
     public static void TestMultithreaded()
     {

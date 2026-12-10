@@ -261,11 +261,14 @@ public class Test_RefCharArrayTest
         //TestMethod2,PInvoke,StdCall
         bresult = bresult && TestMethod_PInvoke_StdCall();
 
-        //TestMethod3,ReversePInvoke,Cdecl
-        bresult = bresult && DoCallBack_MarshalRefCharArray_Cdecl(new CdeclCallBack(TestMethod_MarshalRefCharArray_Cdecl));
+        if (PlatformDetection.IsDynamicEntrypointSupported)
+        {
+            //TestMethod3,ReversePInvoke,Cdecl
+            bresult = bresult && DoCallBack_MarshalRefCharArray_Cdecl(new CdeclCallBack(TestMethod_MarshalRefCharArray_Cdecl));
 
-        //TestMethod4,ReversePinvoke,Stdcall
-        bresult = bresult && DoCallBack_MarshalRefCharArray_Stdcall(new StdCallBack(TestMethod_MarshalRefCharArray_Stdcall));
+            //TestMethod4,ReversePinvoke,Stdcall
+            bresult = bresult && DoCallBack_MarshalRefCharArray_Stdcall(new StdCallBack(TestMethod_MarshalRefCharArray_Stdcall));
+        }
 
         //TestMethod5,DelegatePinvoke,Cdecl
         bresult = bresult && TestMethod_DelegatePInvokeCdecl();
