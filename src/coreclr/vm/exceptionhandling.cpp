@@ -558,15 +558,27 @@ ProcessCLRException(IN     PEXCEPTION_RECORD   pExceptionRecord,
             // The OS unwinder may have read the nonvolatile registers while the thread was preemptive,
             // so take them from the explicit Frame, whose slots the GC updates. On x86 the Frames adjust
             // SP and IP for callee-popped arguments and stub calls, so this does not apply there.
-            _ASSERTE(pFrame->NeedsUpdateRegDisplay());
+            // Marker Frames such as DebuggerExitFrame carry no registers, so skip them.
+            Frame* pRegFrame = pFrame;
+            while ((pRegFrame < sp) && !pRegFrame->NeedsUpdateRegDisplay())
+            {
+                pRegFrame = pRegFrame->PtrNextFrame();
+            }
 
-            FillRegDisplay(&rd, pContextRecord);
-            pFrame->UpdateRegDisplay(&rd);
+            if (pRegFrame < sp)
+            {
+                FillRegDisplay(&rd, pContextRecord);
+                pRegFrame->UpdateRegDisplay(&rd);
 
-            _ASSERTE(GetSP(pContextRecord) == GetSP(rd.pCurrentContext));
-            _ASSERTE(GetIP(pContextRecord) == GetIP(rd.pCurrentContext));
+                _ASSERTE(GetSP(pContextRecord) == GetSP(rd.pCurrentContext));
+                _ASSERTE(GetIP(pContextRecord) == GetIP(rd.pCurrentContext));
 
-            pContextRecord = rd.pCurrentContext;
+#ifdef CONTEXT_XSTATE
+                // The copy has no extended state area after it.
+                rd.pCurrentContext->ContextFlags &= ~(CONTEXT_XSTATE & CONTEXT_AREA_MASK);
+#endif
+                pContextRecord = rd.pCurrentContext;
+            }
 #endif
 
 #ifdef FEATURE_HIJACK
