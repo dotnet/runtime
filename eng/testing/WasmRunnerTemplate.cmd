@@ -85,7 +85,7 @@ set "_IS_CI="
 if defined HELIX_WORKITEM_ROOT set "_IS_CI=1"
 if defined DOTNET_CI set "_IS_CI=1"
 if defined _IS_CI (
-    set "WasmXHarnessMonoArgs=%WasmXHarnessMonoArgs% --setenv=DOTNET_CI=true"
+    set "WasmXHarnessRuntimeArgs=%WasmXHarnessRuntimeArgs% --setenv=DOTNET_CI=true"
 )
 
 echo EXECUTION_DIR=%EXECUTION_DIR%
