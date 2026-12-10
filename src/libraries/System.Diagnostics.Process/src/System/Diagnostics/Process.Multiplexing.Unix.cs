@@ -5,8 +5,6 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
-using System.IO.Pipes;
-using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
@@ -308,17 +306,12 @@ namespace System.Diagnostics
         }
 
         /// <summary>
-        /// Reads a single pipe until EOF using poll(2) and non-blocking reads.
+        /// Reads a single pipe until EOF using poll(2).
         /// Throws <see cref="TimeoutException"/> when the timeout elapses before EOF.
         /// </summary>
         private static unsafe void ReadPipe(SafeFileHandle handle, int timeoutMs, ref byte[] buffer, ref int bytesRead)
         {
             int fd = handle.DangerousGetHandle().ToInt32();
-
-            if (Interop.Sys.Fcntl.DangerousSetIsNonBlocking(fd, 1) != 0)
-            {
-                throw new Win32Exception();
-            }
 
             long deadline = timeoutMs >= 0
                 ? Environment.TickCount64 + timeoutMs
@@ -354,46 +347,19 @@ namespace System.Diagnostics
                     throw new TimeoutException();
                 }
 
-                int read = ReadNonBlocking(handle, buffer, bytesRead);
+                int read = RandomAccess.Read(handle, buffer.AsSpan(bytesRead), fileOffset: 0);
                 if (read == 0)
                 {
+                    // EOF: pipe write end was closed.
                     return;
                 }
 
-                // read < 0 means EAGAIN: nothing available yet, let poll retry.
-                if (read > 0)
+                bytesRead += read;
+
+                if (bytesRead == buffer.Length)
                 {
-                    bytesRead += read;
-
-                    if (bytesRead == buffer.Length)
-                    {
-                        RentLargerBuffer(ref buffer, bytesRead);
-                    }
+                    RentLargerBuffer(ref buffer, bytesRead);
                 }
-            }
-        }
-
-        /// <summary>
-        /// Performs a non-blocking read from the given handle into the buffer starting at the specified offset.
-        /// Returns the number of bytes read, 0 for EOF, or -1 for EAGAIN (nothing available yet).
-        /// </summary>
-        private static unsafe int ReadNonBlocking(SafeHandle handle, byte[] buffer, int offset)
-        {
-            fixed (byte* pBuffer = buffer)
-            {
-                int bytesRead = Interop.Sys.Read(handle, pBuffer + offset, buffer.Length - offset);
-                if (bytesRead < 0)
-                {
-                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-                    if (errorInfo.Error == Interop.Error.EAGAIN)
-                    {
-                        return -1;
-                    }
-
-                    throw new Win32Exception(errorInfo.RawErrno);
-                }
-
-                return bytesRead;
             }
         }
     }

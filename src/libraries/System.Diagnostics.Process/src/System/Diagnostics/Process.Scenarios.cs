@@ -450,7 +450,7 @@ namespace System.Diagnostics
         public static async Task<ProcessTextOutput> RunAndCaptureCombinedTextAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken = default)
         {
             using SafeProcessHandle processHandle = StartWithCombinedOutput(startInfo, nameof(RunAndCaptureCombinedTextAsync), out SafeFileHandle readHandle);
-            using Stream stream = OpenStream(readHandle, FileAccess.Read);
+            using FileStream stream = new(readHandle, FileAccess.Read, StreamBufferSize, readHandle.IsAsync);
 
             ArraySegment<byte> output;
             try
@@ -505,7 +505,7 @@ namespace System.Diagnostics
 
             try
             {
-                SafeFileHandle.CreateAnonymousPipe(out readHandle, out writeHandle, asyncRead: OperatingSystem.IsWindows());
+                SafeFileHandle.CreateAnonymousPipe(out readHandle, out writeHandle, asyncRead: true);
             }
             finally
             {
