@@ -111,12 +111,42 @@
     }
 }
 
+.class public auto ansi beforefieldinit JmpParameterlessWithResult extends [System.Runtime]System.Object
+{
+    .method public static int32 Target() cil managed
+    {
+        .maxstack 1
+        ldc.i4.s 42
+        ret
+    }
+
+    .method public static int32 Source() cil managed
+    {
+        .maxstack 0
+        .locals init (int32 V_0)
+        jmp int32 JmpParameterlessWithResult::Target()
+    }
+
+    .method public static void TestEntryPoint() cil managed
+    {
+        .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
+            01 00 00 00
+        )
+        .maxstack 2
+        ldc.i4.s 42
+        call int32 JmpParameterlessWithResult::Source()
+        call void [xunit.assert]Xunit.Assert::Equal<int32>(!!0, !!0)
+        ret
+    }
+}
+
 .method public static int32 Main() il managed
 {
     .entrypoint
     call void [genericjmp]JmpGenericToGeneric::TestEntryPoint()
     call void [genericjmp]JmpGenericToRegular::TestEntryPoint()
     call void [genericjmp]JmpRegularToGeneric::TestEntryPoint()
+    call void [genericjmp]JmpParameterlessWithResult::TestEntryPoint()
     ldc.i4 100
     ret
 }
