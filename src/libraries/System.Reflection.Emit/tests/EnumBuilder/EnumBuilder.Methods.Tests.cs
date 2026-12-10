@@ -58,7 +58,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         [MemberData(nameof(DefineLiteral_TestData))]
         public void DefineLiteral(Type underlyingType, object literalValue, bool useCreateTypeInfo)
         {
@@ -125,7 +124,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         [MemberData(nameof(DefineLiteral_InvalidLiteralValue_ThrowsArgumentException_TestData))]
         public void DefineLiteral_InvalidLiteralValue_ThrowsArgumentException(Type underlyingType, object literalValue)
         {
@@ -230,7 +228,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         public void SetCustomAttribute_ConstructorInfo_ByteArray()
         {
             EnumBuilder enumBuilder = Helpers.DynamicEnum(TypeAttributes.Public, typeof(int));
@@ -244,7 +241,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         public void SetCustomAttribute_CustomAttributeBuilder()
         {
             EnumBuilder enumBuilder = Helpers.DynamicEnum(TypeAttributes.Public, typeof(int));
@@ -274,8 +270,7 @@ namespace System.Reflection.Emit.Tests
 
             TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => createdType.GetMethod("Method").Invoke(null, null));
             TypeLoadException typeLoadException = Assert.IsType<TypeLoadException>(ex.InnerException);
-            if (!PlatformDetection.IsMonoRuntime)
-                Assert.Contains("CreateType", typeLoadException.Message);
+            Assert.Contains("CreateType", typeLoadException.Message);
         }
 
         public class BoolAttribute : Attribute

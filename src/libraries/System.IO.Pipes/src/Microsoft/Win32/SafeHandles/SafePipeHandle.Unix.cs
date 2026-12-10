@@ -336,7 +336,7 @@ namespace Microsoft.Win32.SafeHandles
                 _mrvtsc.Reset();
             }
 
-            protected override bool TryCompleteOperation(SafeHandle handle)
+            protected override bool TryCompleteOperation()
             {
                 (int BytesRead, Interop.ErrorInfo ErrorInfo) readResult;
 
@@ -459,7 +459,7 @@ namespace Microsoft.Win32.SafeHandles
                 _mrvtsc.Reset();
             }
 
-            protected override bool TryCompleteOperation(SafeHandle handle)
+            protected override bool TryCompleteOperation()
             {
                 Interop.ErrorInfo errorInfo;
 
