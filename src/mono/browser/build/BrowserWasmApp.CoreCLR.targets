@@ -490,14 +490,16 @@
       <_WasmOptArgsFile>$(_WasmIntermediateOutputPath)wasm-opt-args.txt</_WasmOptArgsFile>
       <!-- In-tree hosts other than browserhost (such as corerun) relink under their own output name. -->
       <_WasmNativeOutputName Condition="'$(_WasmNativeOutputName)' == ''">dotnet.native</_WasmNativeOutputName>
-      <_WasmRelinkedWasmPath>$(_WasmIntermediateOutputPath)$(_WasmNativeOutputName).wasm</_WasmRelinkedWasmPath>
-      <_WasmRelinkedJsPath>$(_WasmIntermediateOutputPath)$(_WasmNativeOutputName).js</_WasmRelinkedJsPath>
+      <_WasmRelinkOutputDir Condition="'$(_WasmRelinkOutputDir)' == ''">$(_WasmIntermediateOutputPath)</_WasmRelinkOutputDir>
+      <_WasmRelinkedWasmPath>$(_WasmRelinkOutputDir)$(_WasmNativeOutputName).wasm</_WasmRelinkedWasmPath>
+      <_WasmRelinkedJsPath>$(_WasmRelinkOutputDir)$(_WasmNativeOutputName).js</_WasmRelinkedJsPath>
+      <_WasmRelinkedSymbolMapPath Condition="'$(_WasmEmitSymbolMap)' != 'false'">$(_WasmRelinkedJsPath).symbols</_WasmRelinkedSymbolMapPath>
     </PropertyGroup>
 
     <Error Condition="!Exists('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)')"
            Text="Runtime pack native directory not found at $(MicrosoftNetCoreAppRuntimePackRidNativeDir). Build the CoreCLR runtime for browser-wasm first." />
 
-    <MakeDir Directories="$(_WasmIntermediateOutputPath)" />
+    <MakeDir Directories="$(_WasmIntermediateOutputPath);$(_WasmRelinkOutputDir)" />
 
     <!-- Resolve managed assembly TFM directory -->
     <ItemGroup Condition="'$(MicrosoftNetCoreAppRuntimePackRidLibTfmDir)' == ''">
@@ -642,7 +644,7 @@
       <_WasmOptArgs Include="@(WasmOptConfigurationFlags)" />
       <!-- Optimization removes and reorders functions, so regenerate the symbol map from the names
            the link keeps via profiling-funcs. This must be the last pass. -->
-      <_WasmOptArgs Include="--symbolmap=&quot;$(_WasmRelinkedJsPath).symbols&quot;" />
+      <_WasmOptArgs Include="--symbolmap=&quot;$(_WasmRelinkedSymbolMapPath)&quot;" Condition="'$(_WasmRelinkedSymbolMapPath)' != ''" />
     </ItemGroup>
 
     <ItemGroup>
@@ -873,17 +875,10 @@
     </ItemGroup>
   </Target>
 
-  <!-- ======================== Write Link RSP ======================== -->
-
-  <Target Name="_CoreCLRWriteLinkRsp"
-          DependsOnTargets="GenerateEmccExports">
-
-    <!-- The link defaults to the browserhost (dotnet.native); an in-tree host such as corerun overrides these. -->
+  <!-- The link defaults to browserhost; corerun uses these same inputs for staging. -->
+  <Target Name="_CoreCLRResolveLinkLibraries">
     <PropertyGroup>
-      <_CoreCLRHostExportedRuntimeMethods Condition="'$(_CoreCLRHostExportedRuntimeMethods)' == ''">BROWSER_HOST</_CoreCLRHostExportedRuntimeMethods>
       <_CoreCLRLinkJavaScriptInterop Condition="'$(_CoreCLRLinkJavaScriptInterop)' == ''">true</_CoreCLRLinkJavaScriptInterop>
-      <_WasmEnableBigInt Condition="'$(_WasmEnableBigInt)' == ''">true</_WasmEnableBigInt>
-      <_WasmEmccEnvironment Condition="'$(_WasmEmccEnvironment)' == ''">web,webview,worker,node,shell</_WasmEmccEnvironment>
     </PropertyGroup>
     <ItemGroup Condition="'@(_CoreCLRHostNativeLib)' == ''">
       <_CoreCLRHostNativeLib Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libBrowserHost.a" />
@@ -892,17 +887,6 @@
       <_CoreCLRHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libBrowserHost.js" Kind="js-library" />
       <_CoreCLRHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.Browser.extpost.js" Kind="extern-post-js" />
     </ItemGroup>
-    <!-- Without WASM_BIGINT the 64-bit heap views are unavailable. -->
-    <ItemGroup Condition="'$(_WasmEnableBigInt)' != 'true'">
-      <EmccExportedRuntimeMethod Remove="HEAP64;HEAPU64" />
-    </ItemGroup>
-
-    <PropertyGroup>
-      <_EmccExportedRuntimeMethods>"[$(_CoreCLRHostExportedRuntimeMethods),@(EmccExportedRuntimeMethod -> '%27%(Identity)%27', ',')]"</_EmccExportedRuntimeMethods>
-      <_EmccIncomingModuleJSAPIs>"[@(_EmccIncomingModuleJSAPI -> '%27%(Identity)%27', ',')]"</_EmccIncomingModuleJSAPIs>
-      <_EmccExportedFunctions>@(EmccExportedFunction -> '%(Identity)',',')</_EmccExportedFunctions>
-    </PropertyGroup>
-
     <!-- CoreCLR static libraries from the runtime pack -->
     <ItemGroup>
       <!-- Host -->
@@ -939,6 +923,27 @@
       <_CoreCLRJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Runtime.InteropServices.JavaScript.Native.js" Kind="js-library" Condition="'$(_CoreCLRLinkJavaScriptInterop)' == 'true'" />
       <_CoreCLRJsLibrary Include="@(_CoreCLRHostJsLibrary)" />
     </ItemGroup>
+  </Target>
+
+  <!-- ======================== Write Link RSP ======================== -->
+
+  <Target Name="_CoreCLRWriteLinkRsp"
+          DependsOnTargets="GenerateEmccExports;_CoreCLRResolveLinkLibraries">
+    <PropertyGroup>
+      <_CoreCLRHostExportedRuntimeMethods Condition="'$(_CoreCLRHostExportedRuntimeMethods)' == ''">BROWSER_HOST</_CoreCLRHostExportedRuntimeMethods>
+      <_WasmEnableBigInt Condition="'$(_WasmEnableBigInt)' == ''">true</_WasmEnableBigInt>
+      <_WasmEmccEnvironment Condition="'$(_WasmEmccEnvironment)' == ''">web,webview,worker,node,shell</_WasmEmccEnvironment>
+    </PropertyGroup>
+    <!-- Without WASM_BIGINT the 64-bit heap views are unavailable. -->
+    <ItemGroup Condition="'$(_WasmEnableBigInt)' != 'true'">
+      <EmccExportedRuntimeMethod Remove="HEAP64;HEAPU64" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_EmccExportedRuntimeMethods>"[$(_CoreCLRHostExportedRuntimeMethods),@(EmccExportedRuntimeMethod -> '%27%(Identity)%27', ',')]"</_EmccExportedRuntimeMethods>
+      <_EmccIncomingModuleJSAPIs>"[@(_EmccIncomingModuleJSAPI -> '%27%(Identity)%27', ',')]"</_EmccIncomingModuleJSAPIs>
+      <_EmccExportedFunctions>@(EmccExportedFunction -> '%(Identity)',',')</_EmccExportedFunctions>
+    </PropertyGroup>
 
     <!-- Include user JS files marked explicitly for native link -->
     <ItemGroup>
@@ -972,7 +977,7 @@
       <!-- Symbol handling (strict undefined checks in Debug only) -->
       <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug'" Include="-s LLD_REPORT_UNDEFINED" />
       <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug'" Include="-s ERROR_ON_UNDEFINED_SYMBOLS=1" />
-      <_EmccLinkStepArgs Include="--emit-symbol-map" />
+      <_EmccLinkStepArgs Include="--emit-symbol-map" Condition="'$(_WasmRelinkedSymbolMapPath)' != ''" />
       <!-- Keep function names for wasm-opt to rebuild the symbol map; it drops them from its output. -->
       <_EmccLinkStepArgs Condition="'$(WasmRunWasmOpt)' == 'true'" Include="--profiling-funcs" />
 
@@ -1040,7 +1045,7 @@
 
   <Target Name="_CoreCLRLinkNative"
           Inputs="@(_WasmLinkDependencies)"
-          Outputs="$(_WasmRelinkedJsPath);$(_WasmRelinkedWasmPath);$(_WasmRelinkedJsPath).symbols;@(_WasmLinkExtraOutput)"
+          Outputs="$(_WasmRelinkedJsPath);$(_WasmRelinkedWasmPath);$(_WasmRelinkedSymbolMapPath);@(_WasmLinkExtraOutput)"
           Returns="@(FileWrites)">
 
     <Message Text="Linking CoreCLR WASM with initial memory $(WasmInitialHeapSize) bytes." Importance="High" />
@@ -1066,7 +1071,7 @@
     <ItemGroup>
       <FileWrites Include="$(_WasmRelinkedWasmPath)" />
       <FileWrites Include="$(_WasmRelinkedJsPath)" />
-      <FileWrites Include="$(_WasmRelinkedJsPath).symbols" />
+      <FileWrites Include="$(_WasmRelinkedSymbolMapPath)" />
       <FileWrites Include="@(_WasmLinkExtraOutput)" />
     </ItemGroup>
     <OnError ExecuteTargets="_CoreCLRDeleteFailedOptimization" Condition="'$(WasmRunWasmOpt)' == 'true'" />
@@ -1088,8 +1093,8 @@
 
       <WasmNativeAsset Include="$(_WasmRelinkedWasmPath)" />
       <WasmNativeAsset Include="$(_WasmRelinkedJsPath)" />
-      <WasmNativeAsset Include="$(_WasmRelinkedJsPath).symbols"
-                       Condition="Exists('$(_WasmRelinkedJsPath).symbols')" />
+      <WasmNativeAsset Include="$(_WasmRelinkedSymbolMapPath)"
+                       Condition="Exists('$(_WasmRelinkedSymbolMapPath)')" />
     </ItemGroup>
   </Target>
 

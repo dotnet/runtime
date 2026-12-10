@@ -348,9 +348,9 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="_WasiCoreCLRCompileRelinkSources"
-          DependsOnTargets="_WasiCoreCLRInitializeRelink">
-    <!-- 2. Compile the generated per-app sources with the wasi-sdk clang.
+  <Target Name="_WasiCoreCLRWriteCallHelpersCompileRsp"
+          Condition="'@(_WasiCallHelperSource)' != ''">
+    <!-- 2. Compile the generated sources with the wasi-sdk clang.
          The generated .cpp #include the real <callhelpers.hpp>/<minipal/*.h>; the
          force-included coreclr_compat.h supplies the prerequisite types/macros the
          in-tree PCH would otherwise provide. -->
@@ -413,11 +413,22 @@
       <_WasiRelinkCompileFlags Include="-I&quot;$(_WasiMinipalIncludeRoot.TrimEnd('\/').Replace('\','/'))&quot;" />
     </ItemGroup>
     <WriteLinesToFile Lines="@(_WasiRelinkCompileFlags)" File="$(_WasiRelinkCompileRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_WasiRelinkCompileRsp)" />
+    </ItemGroup>
+  </Target>
 
-    <Exec Condition="'@(_WasiCallHelperSource)' != ''"
-          Command="&quot;$(_WasiClangxx)&quot; &quot;@$(_WasiRelinkCompileRsp)&quot; -c &quot;%(_WasiCallHelperSource.Identity)&quot; -o &quot;%(_WasiCallHelperSource.ObjectFile)&quot;"
+  <Target Name="_WasiCoreCLRCompileCallHelpers"
+          DependsOnTargets="_WasiCoreCLRWriteCallHelpersCompileRsp"
+          Condition="'@(_WasiCallHelperSource)' != ''"
+          Inputs="@(_WasiCallHelperSource);$(_WasiRelinkCompileRsp);$(_WasiClangxx);$(_WasiCoreClrCompatHeader);$(_WasiVmWasmIncludeDir)callhelpers.hpp;$(_WasiMinipalIncludeRoot)minipal\entrypoints.h;$(_WasiMinipalIncludeRoot)minipal\utils.h"
+          Outputs="@(_WasiCallHelperSource->'%(ObjectFile)')">
+    <Exec Command="&quot;$(_WasiClangxx)&quot; &quot;@$(_WasiRelinkCompileRsp)&quot; -c &quot;%(_WasiCallHelperSource.Identity)&quot; -o &quot;%(_WasiCallHelperSource.ObjectFile)&quot;"
           WorkingDirectory="$(_WasiRelinkObjDir)" />
+  </Target>
 
+  <Target Name="_WasiCoreCLRCompileRelinkSources"
+          DependsOnTargets="_WasiCoreCLRInitializeRelink;_WasiCoreCLRCompileCallHelpers">
     <!-- Additional native sources (for example a test's native library) are compiled with the
          plain wasi-sdk flags rather than the runtime ABI flags above. -->
     <PropertyGroup>
@@ -444,18 +455,17 @@
     <ItemGroup>
       <_WasiRelinkObject Include="@(_WasiCallHelperSource->'%(ObjectFile)')" />
       <_WasiRelinkObject Include="@(_WasiRelinkNativeSource->'%(ObjectFile)')" />
-      <FileWrites Include="$(_WasiRelinkCompileRsp)" />
       <FileWrites Include="$(_WasiRelinkUserCompileRsp)" Condition="'@(_WasiRelinkNativeSource)' != ''" />
       <FileWrites Include="@(_WasiCallHelperSource->'%(ObjectFile)');@(_WasiRelinkNativeSource->'%(ObjectFile)')" />
     </ItemGroup>
   </Target>
 
-  <Target Name="_WasiCoreCLRLinkHost"
-          DependsOnTargets="_WasiCoreCLRInitializeRelink">
-    <!-- 3. Link the host: host archive (libWasiHost.a by default) + runtime-pack static libs + the
-         per-app objects (replacing libcoreclr_gen_static.a) + the wasi:http world. The duplicated
-         libminipal.a and mid-list -lstdc++ preserve order-dependent wasm-ld archive resolution. -->
+  <Target Name="_WasiCoreCLRResolveLinkLibraries">
+    <PropertyGroup>
+      <_WasiRelinkHostArchive Condition="'$(_WasiRelinkHostArchive)' == ''">$(WasiCoreCLRHostNativeDir)libWasiHost.a</_WasiRelinkHostArchive>
+    </PropertyGroup>
     <ItemGroup>
+      <_WasiRelinkWit Include="@(NetCoreAppComponentType->'$(MicrosoftNetCoreAppRuntimePackRidNativeDir)%(Identity).wit')" />
       <!-- libWasiHost.a is whole-archive-wrapped below (not here) so main()/_start are
            pulled: wasm-ld only pulls archive members for strong refs, and main is weakly
            referenced by __main_void. -->
@@ -465,17 +475,15 @@
       <_WasiHostLibsPre Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.a" />
       <_WasiHostLibsPre Condition="'$(InvariantTimezone)' == 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.Invariant.a" />
       <_WasiHostLibsPre Condition="'$(InvariantTimezone)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.a" />
-      <!-- Per-app generated objects go here, replacing libcoreclr_gen_static.a. -->
-      <_WasiHostLibsPre Include="@(_WasiRelinkObject)" />
-      <_WasiHostLibsPre Include="$(WasiCoreCLRNativeRuntimeDir)libnativeresourcestring.a" />
+      <_WasiHostLibsAfterObjects Include="$(WasiCoreCLRNativeRuntimeDir)libnativeresourcestring.a" />
       <!-- libgcinfo_unix_wasm.a is the gcinfo encoder, which the interp/R2R host never uses;
            the decoder for GC stackwalks is in libcoreclr_static.a. -->
       <!-- Globalization + ICU only when not invariant, matching browser and the generator's
            globalization P/Invoke handling (ignored/omitted above when invariant). -->
-      <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Globalization.Native.a" />
-      <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicuuc.a" />
-      <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicui18n.a" />
-      <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicudata.a" />
+      <_WasiHostLibsAfterObjects Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Globalization.Native.a" />
+      <_WasiHostLibsAfterObjects Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicuuc.a" />
+      <_WasiHostLibsAfterObjects Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicui18n.a" />
+      <_WasiHostLibsAfterObjects Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicudata.a" />
 
       <!-- Linked after -lstdc++ -->
       <_WasiHostLibsPost Include="$(WasiCoreCLRNativeRuntimeDir)libcoreclrminipal.a" />
@@ -488,10 +496,15 @@
       <_WasiHostLibsPost Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libbrotlidec.a" />
       <_WasiHostLibsPost Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libbrotlicommon.a" />
     </ItemGroup>
+  </Target>
 
+  <Target Name="_WasiCoreCLRLinkHost"
+          DependsOnTargets="_WasiCoreCLRInitializeRelink;_WasiCoreCLRResolveLinkLibraries">
+    <!-- 3. Link the host: host archive (libWasiHost.a by default) + runtime-pack static libs + the
+         per-app objects (replacing libcoreclr_gen_static.a) + the wasi:http world. The duplicated
+         libminipal.a and mid-list -lstdc++ preserve order-dependent wasm-ld archive resolution. -->
     <PropertyGroup>
       <_WasiRelinkOutput Condition="'$(_WasiRelinkOutput)' == ''">$(_WasiRelinkObjDir)corerun</_WasiRelinkOutput>
-      <_WasiRelinkHostArchive Condition="'$(_WasiRelinkHostArchive)' == ''">$(WasiCoreCLRHostNativeDir)libWasiHost.a</_WasiRelinkHostArchive>
       <_WasiRelinkEnableCompositeR2RImports Condition="'$(_WasiRelinkEnableCompositeR2RImports)' == ''">$(PublishReadyToRun)</_WasiRelinkEnableCompositeR2RImports>
       <!-- Table slots 1..N-1 are reserved for the composite's ACTIVE element segment, which the engine
            installs at instantiation - so the table must already be large enough. Reserve by the
@@ -525,13 +538,13 @@
       <_WasiRelinkLinkFlags Include="-Wl,-z,stack-size=8388608" />
       <_WasiRelinkLinkFlags Include="-Wl,--initial-memory=134217728" />
       <_WasiRelinkLinkFlags Include="-Wl,--max-memory=4294967296" />
-      <_WasiRelinkLinkFlags Include="@(NetCoreAppComponentType->'-Wl,--component-type,&quot;$(MicrosoftNetCoreAppRuntimePackRidNativeDir)%(Identity).wit&quot;')" />
+      <_WasiRelinkLinkFlags Include="@(_WasiRelinkWit->'-Wl,--component-type,&quot;%(Identity)&quot;')" />
       <_WasiRelinkLinkFlags Include="@(_WasiRelinkExtraLinkFlag)" />
       <!-- Host archive first, whole-archive so main()/_start are included. -->
       <_WasiRelinkLinkFlags Include="-Wl,--whole-archive" />
       <_WasiRelinkLinkFlags Include="&quot;$(_WasiRelinkHostArchive)&quot;" />
       <_WasiRelinkLinkFlags Include="-Wl,--no-whole-archive" />
-      <_WasiRelinkLinkFlags Include="@(_WasiHostLibsPre->'&quot;%(Identity)&quot;')" />
+      <_WasiRelinkLinkFlags Include="@(_WasiHostLibsPre->'&quot;%(Identity)&quot;');@(_WasiRelinkObject->'&quot;%(Identity)&quot;');@(_WasiHostLibsAfterObjects->'&quot;%(Identity)&quot;')" />
       <_WasiRelinkLinkFlags Include="-lstdc++" />
       <_WasiRelinkLinkFlags Include="@(_WasiHostLibsPost->'&quot;%(Identity)&quot;')" />
       <_WasiRelinkLinkFlags Include="-o &quot;$(_WasiRelinkOutput.Replace('\','/'))&quot;" />

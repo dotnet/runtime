@@ -44,6 +44,8 @@ To enable the browser workflow, pass `/p:CoreRunInBrowser=true` when building th
 
 To create the virtual file system, first build `clr+libs` as described above, then copy the libraries (see Console Testing details below) and `HelloWorld.dll` into `./artifacts/bin/coreclr/browser.wasm.Debug/IL`. Link the browser `corerun` with `-subset libs.pretest /p:CoreRunInBrowser=true`. Re-run `libs.pretest` with that property whenever you add or update files under `IL`.
 
+The preload packages the entire `IL` directory into `corerun.data`, including files the app does not use. To reduce its size, remove unneeded files such as XML documentation before relinking.
+
 If you don't have `dotnet-serve` installed, you can install it as a global .NET tool with:
 
 ```bash

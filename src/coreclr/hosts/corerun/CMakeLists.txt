@@ -35,8 +35,13 @@ if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
         ${CORERUN_SOURCES}
         ./wasm/pinvoke_override.cpp
     )
-    target_include_directories(corerun PRIVATE ./wasm/)
-    target_link_libraries(corerun PRIVATE minipal coreclr_static)
+    # The final link supplies coreclr_static separately. Use its compile interface without
+    # including its public object libraries in libcorerun.a.
+    target_include_directories(corerun PRIVATE ./wasm/ $<TARGET_PROPERTY:coreclr_static,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_compile_definitions(corerun PRIVATE $<TARGET_PROPERTY:coreclr_static,INTERFACE_COMPILE_DEFINITIONS>)
+    target_compile_options(corerun PRIVATE $<TARGET_PROPERTY:coreclr_static,INTERFACE_COMPILE_OPTIONS>)
+    target_link_libraries(corerun PRIVATE minipal)
+    add_dependencies(corerun coreclr_static)
 
     if (TARGET coreclr_gen_static)
         add_dependencies(corerun coreclr_gen_static)

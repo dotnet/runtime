@@ -64,10 +64,10 @@
   </Target>
 
   <Target Name="BuildCoreRun"
-          BeforeTargets="BuildExternalsProject"
+          AfterTargets="Build"
           Condition="'@(CoreRunProject)' != ''">
     <MSBuild Projects="@(CoreRunProject)"
-             Targets="Build"
+             Targets="BuildCoreRun"
              Properties="$(TraversalGlobalProperties);Configuration=$(RuntimeConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
   </Target>
 

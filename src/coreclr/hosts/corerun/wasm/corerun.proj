@@ -54,6 +54,7 @@
     <WasmInitialHeapSize>134217728</WasmInitialHeapSize>
     <EmccMaximumHeapSize>4294967296</EmccMaximumHeapSize>
     <EmccStackSize>5MB</EmccStackSize>
+    <_WasmEmitSymbolMap Condition="'$(CoreRunSkipStaging)' == 'true'">false</_WasmEmitSymbolMap>
     <!-- Give Node.js access to the host file system. -->
     <EmccExtraLDFlags Condition="'$(CoreRunInBrowser)' != 'true'">$(EmccExtraLDFlags) -sNODERAWFS=1 -lnodefs.js</EmccExtraLDFlags>
   </PropertyGroup>
@@ -92,6 +93,7 @@
     <PropertyGroup>
       <CoreRunOutputDir Condition="'$(CoreRunOutputDir)' == ''">$(CoreCLRArtifactsPath)</CoreRunOutputDir>
       <CoreRunOutputDir>$([MSBuild]::NormalizeDirectory('$(CoreRunOutputDir)'))</CoreRunOutputDir>
+      <_WasmRelinkOutputDir Condition="'$(TargetOS)' == 'browser' and '$(CoreRunSkipStaging)' == 'true'">$(CoreRunOutputDir)</_WasmRelinkOutputDir>
       <!-- Include the virtual file system data for the browser scenario. -->
       <EmccExtraLDFlags Condition="'$(TargetOS)' == 'browser' and '$(CoreRunInBrowser)' == 'true' and Exists('$(CoreCLRArtifactsPath)IL')">$(EmccExtraLDFlags) --preload-file &quot;$(CoreCLRArtifactsPath.Replace('\','/'))IL@/&quot;</EmccExtraLDFlags>
       <!-- The run scripts invoke $CORE_ROOT/corerun; a test's private corerun lives next to its other outputs. -->
@@ -104,26 +106,55 @@
            Text="The staged corerun link inputs were not found in '$(MicrosoftNetCoreAppRuntimePackRidNativeDir)'. Build the libs.pretest subset for $(TargetOS)-wasm first." />
   </Target>
 
+  <Target Name="_CoreRunResolveBrowserStagedInputs"
+          Condition="'$(TargetOS)' == 'browser'"
+          DependsOnTargets="_CoreCLRResolveLinkLibraries">
+    <ItemGroup>
+      <_CoreRunStagedLinkInput Include="@(_CoreCLRNativeLibs);@(_CoreCLRJsLibrary)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_CoreRunResolveWasiStagedInputs"
+          Condition="'$(TargetOS)' == 'wasi'"
+          DependsOnTargets="_WasiCoreCLRResolveLinkLibraries">
+    <ItemGroup>
+      <_CoreRunStagedLinkInput Include="$(_WasiRelinkHostArchive);@(_WasiHostLibsPre);@(_WasiHostLibsAfterObjects);@(_WasiHostLibsPost);@(_WasiRelinkWit)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="_CoreRunStageInputs"
           Condition="'$(CoreRunSkipStaging)' != 'true'"
-          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesNativeRuntimeFilesFromLocalBuild">
+          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesNativeRuntimeFilesFromLocalBuild;_CoreRunResolveBrowserStagedInputs;_CoreRunResolveWasiStagedInputs">
     <PropertyGroup>
       <CoreRunStaticDir>$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)', 'corerun-static'))</CoreRunStaticDir>
     </PropertyGroup>
     <Error Condition="!Exists('$(CoreRunStaticDir)libcorerun.a')"
            Text="The corerun static library was not found in '$(CoreRunStaticDir)'. Build the clr.hosts subset first." />
-    <ItemGroup Condition="'$(CoreRunSkipStaging)' != 'true'">
-      <_CoreRunNativeFile Include="@(RuntimeFiles->WithMetadataValue('IsNative', 'true'));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', 'true'))"
-                          Exclude="$(LibrariesSharedFrameworkDir)dotnet.native.js;$(HostSharedFrameworkDir)libBrowserHost.a;$(HostSharedFrameworkDir)libWasiHost.a"
-                          Condition="'%(Extension)' == '.a' or '%(Extension)' == '.js' or '%(Extension)' == '.wit'" />
-      <_CoreRunNativeFile Include="$(CoreRunStaticDir)*" />
+    <ItemGroup>
+      <_CoreRunRequiredNativeFile Include="@(_CoreRunStagedLinkInput);$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclr_gen_static.a" />
+      <_CoreRunNativeFile Include="@(RuntimeFiles->WithMetadataValue('IsNative', 'true'));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', 'true'));$(CoreRunStaticDir)*" />
+      <_CoreRunUnusedNativeFile Include="@(_CoreRunNativeFile)" />
+      <_CoreRunUnusedNativeFile Remove="@(_CoreRunRequiredNativeFile)" MatchOnMetadata="Filename;Extension" />
+      <_CoreRunNativeFile Remove="@(_CoreRunUnusedNativeFile)" />
+      <_CoreRunMissingNativeFile Include="@(_CoreRunRequiredNativeFile)" />
+      <_CoreRunMissingNativeFile Remove="@(_CoreRunNativeFile)" MatchOnMetadata="Filename;Extension" />
     </ItemGroup>
-    <Delete Files="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libBrowserHost.a;$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libWasiHost.a" />
+    <Error Condition="'@(_CoreRunMissingNativeFile)' != ''"
+           Text="Missing corerun link inputs from the local build: @(_CoreRunMissingNativeFile->'%(Filename)%(Extension)', ', ')." />
     <Copy SourceFiles="@(_CoreRunNativeFile->Distinct())"
           DestinationFolder="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)"
           SkipUnchangedFiles="true">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
+
+    <!-- Split test jobs reuse these staged inputs with a different checkout path and their own callhelpers. -->
+    <WriteLinesToFile File="$(CoreRunStagingDir)test-link-inputs.txt"
+                      Lines="@(_CoreRunStagedLinkInput->Distinct()->'%(Filename)%(Extension)')"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(CoreRunStagingDir)test-link-inputs.txt" />
+    </ItemGroup>
   </Target>
 
   <Target Name="_CoreRunPrepareBrowserPreload"
@@ -132,7 +163,7 @@
     <PropertyGroup>
       <_CoreRunBrowserILDir>$(CoreCLRArtifactsPath)IL</_CoreRunBrowserILDir>
       <_CoreRunBrowserILManifest Condition="'$(CoreRunInBrowser)' == 'true' and Exists('$(_CoreRunBrowserILDir)')">$(_WasmIntermediateOutputPath)corerun-il-files.txt</_CoreRunBrowserILManifest>
-      <_CoreRunBrowserDataPath>$(_WasmIntermediateOutputPath)corerun.data</_CoreRunBrowserDataPath>
+      <_CoreRunBrowserDataPath>$(_WasmRelinkOutputDir)corerun.data</_CoreRunBrowserDataPath>
     </PropertyGroup>
 
     <ItemGroup>
@@ -188,13 +219,13 @@
                             _CoreCLRLinkNative;
                             _CoreCLRCompleteNativeBuild">
     <ItemGroup>
-      <_CoreRunOutputFile Include="@(WasmNativeAsset)"
-                          Condition="'$(_CoreRunHasGeneratedSources)' != 'true' or '%(Extension)' != '.symbols'" />
+      <_CoreRunOutputFile Include="@(WasmNativeAsset)" Condition="'$(CoreRunSkipStaging)' != 'true'" />
       <_CoreRunOutputFile Include="$(MSBuildThisFileDirectory)corerun.html" Condition="'$(CoreRunInBrowser)' == 'true'" />
-      <_CoreRunOutputFile Include="$(_WasmIntermediateOutputPath)corerun.data" Condition="'$(CoreRunInBrowser)' == 'true' and Exists('$(_WasmIntermediateOutputPath)corerun.data')" />
+      <_CoreRunOutputFile Include="$(_CoreRunBrowserDataPath)"
+                          Condition="'$(CoreRunSkipStaging)' != 'true' and '$(CoreRunInBrowser)' == 'true' and Exists('$(_CoreRunBrowserDataPath)')" />
     </ItemGroup>
     <Delete Files="$(CoreRunOutputDir)corerun.js.symbols"
-            Condition="'$(_CoreRunHasGeneratedSources)' == 'true'" />
+            Condition="'$(CoreRunSkipStaging)' == 'true'" />
     <Copy SourceFiles="@(_CoreRunOutputFile)"
           DestinationFolder="$(CoreRunOutputDir)"
           SkipUnchangedFiles="true">
@@ -222,8 +253,7 @@
       <_CoreRunWasiRelinkInputManifest>$(_WasiRelinkObjDir)corerun-relink-inputs.txt</_CoreRunWasiRelinkInputManifest>
     </PropertyGroup>
     <ItemGroup>
-      <_CoreRunWasiRelinkInput Include="@(_CoreRunNativeFile)" />
-      <_CoreRunWasiRelinkInput Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)*" />
+      <_CoreRunWasiRelinkInput Include="@(_CoreRunStagedLinkInput)" />
       <_CoreRunWasiRelinkInput Include="@(_WasiCallHelperSource);@(_WasiRelinkNativeSource);@(_WasiRelinkObject)" />
       <_CoreRunWasiRelinkInput Include="$(_WasiRelinkHostArchive);$(_WasiClang);$(_WasiClangxx);$(_WasiComponentLd);$(_WasiCoreClrCompatHeader);$(_WasiVmWasmIncludeDir)callhelpers.hpp;$(_WasiMinipalIncludeRoot)minipal\entrypoints.h;$(_WasiMinipalIncludeRoot)minipal\utils.h;$(MSBuildThisFileFullPath);$(WasiProjectRoot)build\WasiApp.CoreCLR.targets;$(WasiProjectRoot)build\WasiApp.targets;$(WasiProjectRoot)build\WasiApp.InTree.targets;$(WasmCommonTargetsPath)WasmApp.Common.props" />
 
