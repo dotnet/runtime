@@ -17524,7 +17524,7 @@ GenTree* Compiler::gtTryRemoveBoxUpstreamEffects(GenTree* op, BoxRemovalOptions 
     }
 
     // The copy store implicitly normalizes small-typed values, and morph may
-    // have already removed an explicit cast from its source.
+    // have already removed an explicit cast from its source. Add a new explicit narrowing cast if needed.
     GenTree* boxedValue = copySrc;
     if (varTypeIsSmall(copy) && fgCastNeeded(copySrc, copy->TypeGet()) &&
         !(copySrc->IsIntegralConst() &&
