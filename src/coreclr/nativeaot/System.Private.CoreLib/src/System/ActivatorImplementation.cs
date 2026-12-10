@@ -32,7 +32,7 @@ namespace System
             BindingFlags bindingFlags = BindingFlags.Public | BindingFlags.Instance;
             if (nonPublic)
                 bindingFlags |= BindingFlags.NonPublic;
-            ConstructorInfo? constructor = type.GetConstructor(bindingFlags, null, CallingConventions.Any, Array.Empty<Type>(), null);
+            ConstructorInfo? constructor = type.GetConstructor(bindingFlags, null, Array.Empty<Type>(), null);
             if (constructor == null)
             {
                 if (type.IsValueType)
