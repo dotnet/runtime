@@ -731,6 +731,86 @@ extern "C" BOOL QCALLTYPE RuntimeTypeHandle_IsVisible(QCall::TypeHandle pTypeHan
     return fIsExternallyVisible;
 }
 
+// A type is hidden from reflection if it is not externally visible, unless it is the global <Module> type (the runtime itself
+// refers to it, for example for the lazy binding of P/Invokes) or it is marked with the Roslyn EmbeddedAttribute (the compiler
+// embeds attributes like NullableAttribute in every assembly to describe the public surface).
+// Must match DisablePrivateReflectionMetadataBlockingPolicy in ILC.
+bool IsTypeDefReflectionBlocked(Module* pModule, mdTypeDef typeDef)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (!pModule->IsPrivateReflectionDisabled() || typeDef == COR_GLOBAL_PARENT_TOKEN)
+        return false;
+
+    IMDInternalImport* pImport = pModule->GetMDImport();
+
+    DWORD dwAttrs;
+    mdToken tkExtends;
+    IfFailThrow(pImport->GetTypeDefProps(typeDef, &dwAttrs, &tkExtends));
+
+    if (IsTypeDefExternallyVisible(typeDef, pModule, dwAttrs))
+        return false;
+
+    return pImport->GetCustomAttributeByName(typeDef, g_EmbeddedAttribute, nullptr, nullptr) != S_OK;
+}
+
+namespace
+{
+    // What DisablePrivateReflectionAttribute hides of a type: the ReflectionMemberVisibility of its members (0: all of them are available,
+    // 1: only the public ones, 2: none, which is also the visibility of the types that are hidden).
+    // The members of the global <Module> type are all available, as the runtime uses them (for example for P/Invokes).
+    INT32 GetTypeReflectionVisibility(MethodTable* pMT)
+    {
+        STANDARD_VM_CONTRACT;
+
+        const INT32 publicOnly = 1;
+        const INT32 none = 2;
+
+        Module* pModule = pMT->GetModule();
+
+        if (!pModule->IsPrivateReflectionDisabled() || pMT->GetCl() == COR_GLOBAL_PARENT_TOKEN)
+            return 0;
+
+        return IsTypeDefReflectionBlocked(pModule, pMT->GetCl()) ? none : publicOnly;
+    }
+}
+
+extern "C" INT32 QCALLTYPE RuntimeTypeHandle_GetReflectionVisibility(QCall::TypeHandle pTypeHandle, QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
+
+    INT32 visibility = 0;
+
+    BEGIN_QCALL;
+
+    TypeHandle typeHandle = pTypeHandle.AsTypeHandle();
+
+    _ASSERTE(!typeHandle.IsNull());
+
+    if (!typeHandle.IsTypeDesc() && !typeHandle.IsArray())
+        visibility = GetTypeReflectionVisibility(typeHandle.AsMethodTable());
+
+    END_QCALL;
+
+    return visibility;
+}
+
+// True if the method is not available to reflection because of DisablePrivateReflectionAttribute (see GetTypeReflectionVisibility).
+bool IsMethodHiddenFromReflection(MethodDesc* pMD)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (!g_fAnyModuleDisablesPrivateReflection || pMD->GetMethodTable()->IsArray() || !pMD->GetModule()->IsPrivateReflectionDisabled())
+        return false;
+
+    INT32 memberVisibility = GetTypeReflectionVisibility(pMD->GetMethodTable());
+
+    if (memberVisibility == 0)
+        return false;
+
+    return memberVisibility == 2 || !IsMdPublic(pMD->GetAttrs());
+}
+
 FCIMPL1(LPCUTF8, RuntimeTypeHandle_GetUtf8NameInternal, MethodTable* pMT)
 {
     CONTRACTL
@@ -2437,6 +2517,20 @@ extern "C" INT32 QCALLTYPE ModuleHandle_GetToken(QCall::ModuleHandle pModule)
     QCALL_CONTRACT_NO_GC_TRANSITION;
 
     return pModule->GetMDImport()->GetModuleFromScope();
+}
+
+extern "C" BOOL QCALLTYPE ModuleHandle_IsPrivateReflectionDisabled(QCall::ModuleHandle pModule)
+{
+    QCALL_CONTRACT_NO_GC_TRANSITION;
+
+    return pModule->IsPrivateReflectionDisabled();
+}
+
+extern "C" INT32* QCALLTYPE ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress()
+{
+    QCALL_CONTRACT_NO_GC_TRANSITION;
+
+    return (INT32*)g_fAnyModuleDisablesPrivateReflection.GetPointer();
 }
 
 extern "C" void QCALLTYPE ModuleHandle_ResolveType(QCall::ModuleHandle pModule, INT32 tkType, TypeHandle *typeArgs, INT32 typeArgsCount, TypeHandle *methodArgs, INT32 methodArgsCount, QCall::ObjectHandleOnStack retType, QCallExceptionStatus* qcallError)

@@ -67,5 +67,17 @@ namespace ILCompiler.Metadata
         bool IsBlocked(Cts.MetadataType typeDef);
 
         bool IsBlocked(Cts.MethodDesc methodDef);
+
+        /// <summary>
+        /// Returns true if the type is blocked because it is not public in an assembly that disables private reflection. References to such types
+        /// are emitted without their name.
+        /// </summary>
+        bool IsStripped(Cts.MetadataType typeDef);
+
+        /// <summary>
+        /// Returns true if the type is not available to reflection because it is not externally visible in an assembly that disables private reflection.
+        /// The metadata of such a type that is not stripped is marked with <see cref="MetadataTransform.HiddenTypeMarker"/>.
+        /// </summary>
+        bool IsHidden(Cts.MetadataType typeDef);
     }
 }

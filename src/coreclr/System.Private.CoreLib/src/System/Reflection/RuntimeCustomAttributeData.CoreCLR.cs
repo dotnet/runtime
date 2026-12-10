@@ -16,7 +16,7 @@ namespace System.Reflection
         public int MetadataToken { get; } = metadataToken;
 
         public QCustomAttributeList(RuntimeType target)
-            : this(target.GetRuntimeModule(), target.MetadataToken) { }
+            : this(target.GetRuntimeModule(), RuntimeTypeHandle.GetToken(target)) { }
 
         public QCustomAttributeList(RuntimeFieldInfo target)
             : this(target.GetRuntimeModule(), target.MetadataToken) { }
@@ -46,6 +46,8 @@ namespace System.Reflection
     internal sealed partial class RuntimeCustomAttributeData : CustomAttributeData
     {
         #region Private Static Methods
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "We're getting the constructors of attributes that we found in the metadata. The attribute constructors won't be trimmed.")]
         private static IList<CustomAttributeData> GetCustomAttributes(QCustomAttributeList attributeList)
         {
             RuntimeModule module = attributeList.Module;
@@ -56,14 +58,53 @@ namespace System.Reflection
             }
 
             CustomAttributeData[] customAttributes = new CustomAttributeData[records.Length];
+            int count = 0;
             for (int i = 0; i < records.Length; i++)
-                customAttributes[i] = new RuntimeCustomAttributeData(module, records[i].tkCtor, in records[i].blob);
+            {
+                IRuntimeMethodInfo ctorHandle = new ModuleHandle(module).ResolveMethodHandle(records[i].tkCtor).GetMethodInfo();
+
+                // An attribute whose constructor is not available to reflection is not available either (see DisablePrivateReflectionAttribute),
+                // which includes the attributes of a type that is not externally visible. It can be in an assembly other than the one of the
+                // attributed member.
+                if (RuntimeType.IsMethodHiddenFromReflection(IRuntimeMethodInfo.GetValue(ctorHandle)))
+                {
+                    GC.KeepAlive(ctorHandle);
+                    continue;
+                }
+
+                RuntimeCustomAttributeData customAttribute = new(module, records[i].tkCtor, in records[i].blob, (RuntimeConstructorInfo)RuntimeType.GetMethodBase(ctorHandle)!);
+
+                if (!customAttribute.HasUnavailableNamedArguments)
+                {
+                    customAttributes[count++] = customAttribute;
+                }
+            }
+
+            if (count == 0)
+            {
+                return Array.Empty<CustomAttributeData>();
+            }
+
+            if (count != customAttributes.Length)
+            {
+                Array.Resize(ref customAttributes, count);
+            }
 
             return Array.AsReadOnly(customAttributes);
         }
         #endregion
 
         #region Internal Static Members
+        // True if the attribute sets a member that is not available to reflection (see DisablePrivateReflectionAttribute)
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "We're getting the constructor of an attribute that we found in the metadata. The attribute constructor won't be trimmed.")]
+        internal static bool SetsUnavailableMember(RuntimeModule module, MetadataToken ctorToken, in ConstArray blob)
+        {
+            IRuntimeMethodInfo ctorHandle = new ModuleHandle(module).ResolveMethodHandle(ctorToken).GetMethodInfo();
+
+            return new RuntimeCustomAttributeData(module, ctorToken, in blob, (RuntimeConstructorInfo)RuntimeType.GetMethodBase(ctorHandle)!).HasUnavailableNamedArguments;
+        }
+
         internal static CustomAttributeRecord[] GetCustomAttributeRecords(RuntimeModule module, int targetToken)
         {
             MetadataImport scope = module.MetadataImport;
@@ -131,6 +172,12 @@ namespace System.Reflection
             return IsCustomAttributeDefined(new QCustomAttributeList(decoratedModule, decoratedMetadataToken), null, attributeCtorToken: attributeCtorToken);
         }
 
+        // For the runtime itself, which needs to know about the attributes of types that are not reflectable (see DisablePrivateReflectionAttribute).
+        internal static bool IsDefinedIgnoringReflectionBlocking(RuntimeType type, RuntimeType attributeType)
+        {
+            return IsCustomAttributeDefined(new QCustomAttributeList(type), attributeType);
+        }
+
         internal static bool IsCustomAttributeDefined(
             RuntimeModule decoratedModule, int decoratedMetadataToken, RuntimeType? attributeFilterType)
         {
@@ -165,7 +212,8 @@ namespace System.Reflection
 
                     if (FilterCustomAttributeRecord(record.tkCtor, in scope,
                         decoratedModule, decoratedMetadataToken, attributeFilterType, mustBeInheritable, ref derivedAttributes,
-                        out _, out _, out _))
+                        out RuntimeType attributeType, out _, out _) &&
+                        !(HasRestrictedMembers(attributeType) && RuntimeCustomAttributeData.SetsUnavailableMember(decoratedModule, record.tkCtor, in record.blob)))
                     {
                         return true;
                     }
@@ -213,10 +261,17 @@ namespace System.Reflection
             isVarArg = false;
 
             // Resolve attribute type from ctor parent token found in decorated decoratedModule scope
-            attributeType = (decoratedModule.ResolveType(scope.GetParentToken(caCtorToken), null, null) as RuntimeType)!;
+            attributeType = (decoratedModule.ResolveTypeIgnoringReflectionBlocking(scope.GetParentToken(caCtorToken), null, null) as RuntimeType)!;
 
             // Test attribute type against user provided attribute type filter
             if (!MatchesTypeFilter(attributeType, attributeFilterType))
+                return false;
+
+            // Attributes whose constructor is not available are not available (see DisablePrivateReflectionAttribute), which includes
+            // the ones whose type is not reflectable
+            if (attributeType.IsReflectionBlocked ||
+                (RuntimeModule.AnyModuleDisablesPrivateReflection &&
+                 RuntimeType.IsMethodHiddenFromReflection(ModuleHandle.ResolveMethodHandleInternal(decoratedModule, caCtorToken, default, default))))
                 return false;
 
             // Ensure if attribute type must be inheritable that it is inheritable
@@ -235,7 +290,7 @@ namespace System.Reflection
                 // See https://github.com/dotnet/runtime/issues/11637 for why we fast-path non-generics here (fewer allocations)
                 if (attributeType.IsGenericType)
                 {
-                    ctorWithParameters = decoratedModule.ResolveMethod(caCtorToken, attributeType.GenericTypeArguments, null)!.MethodHandle.GetMethodInfo();
+                    ctorWithParameters = decoratedModule.ResolveMethodIgnoringReflectionBlocking(caCtorToken, attributeType.GenericTypeArguments, null)!.MethodHandle.GetMethodInfo();
                 }
                 else
                 {
@@ -447,7 +502,7 @@ namespace System.Reflection
                 default: Debug.Fail("Unreachable code"); break;
             }
             RuntimeModule module = type.GetRuntimeModule();
-            module.MetadataImport.GetClassLayout(type.MetadataToken, out int pack, out int size);
+            module.MetadataImport.GetClassLayout(RuntimeTypeHandle.GetToken(type), out int pack, out int size);
             GC.KeepAlive(module);
 
             StructLayoutAttribute attribute = new StructLayoutAttribute(layoutKind);

@@ -10,6 +10,7 @@
 #include <cor.h>
 #include "typeparse.h"
 #include "typekey.h"
+#include "runtimehandles.h"
 
 
 //**************************************************
@@ -699,6 +700,10 @@ extern "C" void QCALLTYPE RuntimeModule_GetTypes(QCall::ModuleHandle pModule, QC
     // Now create each CLR Method object and insert it into the array.
     while (pInternalImport->EnumNext(&hEnum, &tdCur))
     {
+        // The types that are not available to reflection (see DisablePrivateReflectionAttribute) are not listed
+        if (g_fAnyModuleDisablesPrivateReflection && IsTypeDefReflectionBlocked(pModule, tdCur))
+            continue;
+
         // Get the VM class for the current class token
         TypeHandle curClass;
 
@@ -742,10 +747,15 @@ extern "C" void QCALLTYPE RuntimeModule_GetTypes(QCall::ModuleHandle pModule, QC
         }
         retExceptions.Set(gc.xceptRet);
     }
-    else
+
+    // The array has one null entry per type that failed to load, and no entries for the types that are not listed
+    DWORD dwNumEntries = curPos + cXcept;
+    if (dwNumEntries < dwNumTypeDefs)
     {
-        // We should have filled the array exactly.
-        _ASSERTE(curPos == dwNumTypeDefs);
+        PTRARRAYREF refArrFilled = (PTRARRAYREF) AllocateObjectArray(dwNumEntries, CoreLibBinder::GetClass(CLASS__CLASS));
+        for (DWORD i = 0; i < curPos; i++)
+            refArrFilled->SetAt(i, gc.refArrClasses->GetAt(i));
+        gc.refArrClasses = refArrFilled;
     }
 
     // Assign the return value to the CLR array

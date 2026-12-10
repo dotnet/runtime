@@ -71,7 +71,7 @@ namespace System.Reflection.Runtime.TypeInfos
                 if (fullName == null)   // Some Types (such as generic parameters) return null for FullName by design.
                     return null;
                 string assemblyName = InternalFullNameOfAssembly;
-                return fullName + ", " + assemblyName;
+                return assemblyName == null ? fullName : fullName + ", " + assemblyName;
             }
         }
 
@@ -310,6 +310,10 @@ namespace System.Reflection.Runtime.TypeInfos
             if (toTypeInfo.Equals(fromTypeInfo))
                 return true;
 
+            // A generic type definition that has no metadata does not derive from anything as far as reflection is concerned.
+            if (fromTypeInfo.IsBlockedGenericTypeDefinition)
+                return false;
+
             RuntimeTypeHandle toTypeHandle = toTypeInfo.InternalTypeHandleIfAvailable;
             RuntimeTypeHandle fromTypeHandle = fromTypeInfo.InternalTypeHandleIfAvailable;
             bool haveTypeHandles = !(toTypeHandle.IsNull() || fromTypeHandle.IsNull());
@@ -459,9 +463,15 @@ namespace System.Reflection.Runtime.TypeInfos
             return this.GetByRefType().ToType();
         }
 
+        private bool IsBlockedGenericTypeDefinition => this is RuntimeBlockedTypeInfo && IsGenericTypeDefinition;
+
         public Type MakeGenericType(Type[] typeArguments)
         {
             ArgumentNullException.ThrowIfNull(typeArguments);
+
+            // A generic type definition that has no metadata (see DisablePrivateReflectionAttribute) can't be instantiated.
+            if (IsBlockedGenericTypeDefinition)
+                throw new NotSupportedException(SR.Reflection_TypeBlocked);
 
             if (!IsGenericTypeDefinition)
                 throw new InvalidOperationException(SR.Format(SR.Arg_NotGenericTypeDefinition, this));
@@ -501,6 +511,10 @@ namespace System.Reflection.Runtime.TypeInfos
             for (int i = 0; i < typeArguments.Length; i++)
             {
                 RuntimeTypeInfo runtimeTypeArgument = runtimeTypeArguments[i]!;
+
+                // Its generic parameters are not available to be the type arguments.
+                if (runtimeTypeArgument.IsBlockedGenericTypeDefinition)
+                    throw new NotSupportedException(SR.Reflection_TypeBlocked);
 
                 // Desktop compatibility: Treat generic type definitions as a constructed generic type using the generic parameters as type arguments.
                 if (runtimeTypeArgument.IsGenericTypeDefinition)

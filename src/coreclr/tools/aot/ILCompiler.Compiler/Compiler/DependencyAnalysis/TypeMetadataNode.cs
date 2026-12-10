@@ -55,6 +55,12 @@ namespace ILCompiler.DependencyAnalysis
 
             var mdManager = (UsageBasedMetadataManager)factory.MetadataManager;
 
+            if (mdManager.IsHidden(_type))
+            {
+                // The runtime represents a type that is not available to reflection by its MethodTable
+                sink.Add(factory.NecessaryTypeSymbol(_type), "Hidden type that has metadata");
+            }
+
             if (_type.IsEnum)
             {
                 // A lot of the enum reflection actually happens on top of the respective MethodTable (e.g. getting the underlying type),

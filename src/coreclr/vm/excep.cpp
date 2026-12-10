@@ -20,6 +20,7 @@
 #include "eeconfig.h"
 #include "virtualcallstub.h"
 #include "typestring.h"
+#include "runtimehandles.h"
 
 #ifdef FEATURE_INPROC_CRASHREPORT
 #include "inproccrashreporter.h"
@@ -9798,6 +9799,40 @@ static BOOL FindFirstDifferingGenericArgument(TypeHandle thFrom, TypeHandle thTo
     return FALSE;
 }
 
+static bool ContainsReflectionBlockedType(TypeHandle th)
+{
+    STANDARD_VM_CONTRACT;
+
+    while (th.HasTypeParam())
+        th = th.GetTypeParam();
+
+    if (th.IsTypeDesc())
+        return false;
+
+    if (!IsNilToken(th.GetCl()) && IsTypeDefReflectionBlocked(th.GetModule(), th.GetCl()))
+        return true;
+
+    Instantiation inst = th.GetInstantiation();
+    for (DWORD i = 0; i < inst.GetNumArgs(); i++)
+    {
+        if (ContainsReflectionBlockedType(inst[i]))
+            return true;
+    }
+
+    return false;
+}
+
+// The name of a type in a cast failure message. The types that DisablePrivateReflectionAttribute hides from reflection have a placeholder name.
+static void GetTypeNameForCastMessage(TypeHandle th, SString& name)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (g_fAnyModuleDisablesPrivateReflection && ContainsReflectionBlockedType(th))
+        TypeString::AppendType(name, th, TypeString::FormatNamespace | TypeString::FormatHideReflectionBlocked);
+    else
+        th.GetName(name);
+}
+
 VOID CheckAndThrowSameTypeAndAssemblyInvalidCastException(TypeHandle thCastFrom,
                                                           TypeHandle thCastTo)
 {
@@ -9832,8 +9867,8 @@ VOID CheckAndThrowSameTypeAndAssemblyInvalidCastException(TypeHandle thCastFrom,
          StackSString sAssemblyDetailInfoFrom;
          StackSString sAssemblyDetailInfoTo;
 
-         thCastFrom.GetName(strCastFromName);
-         thCastTo.GetName(strCastToName);
+         GetTypeNameForCastMessage(thCastFrom, strCastFromName);
+         GetTypeNameForCastMessage(thCastTo, strCastToName);
 
          // If the outermost types come from the same module, the actual difference
          // must be in their generic type arguments. Report the differing generic
@@ -9848,7 +9883,7 @@ VOID CheckAndThrowSameTypeAndAssemblyInvalidCastException(TypeHandle thCastFrom,
              if ((pModuleArgFrom != NULL) && (pModuleArgTo != NULL))
              {
                  StackSString sGenericArgName;
-                 thDifferingArgFrom.GetName(sGenericArgName);
+                 GetTypeNameForCastMessage(thDifferingArgFrom, sGenericArgName);
 
                  Assembly *pAssemblyArgFrom = pModuleArgFrom->GetAssembly();
                  Assembly *pAssemblyArgTo = pModuleArgTo->GetAssembly();
@@ -9919,9 +9954,9 @@ VOID RealCOMPlusThrowInvalidCastException(TypeHandle thCastFrom, TypeHandle thCa
     InlineSString<MAX_CLASSNAME_LENGTH + 1> strCastFromName;
     InlineSString<MAX_CLASSNAME_LENGTH + 1> strCastToName;
 
-    thCastTo.GetName(strCastToName);
+    GetTypeNameForCastMessage(thCastTo, strCastToName);
     {
-        thCastFrom.GetName(strCastFromName);
+        GetTypeNameForCastMessage(thCastFrom, strCastFromName);
         // Attempt to catch the A.T != A.T case that causes so much user confusion.
         if (strCastFromName.Equals(strCastToName))
         {

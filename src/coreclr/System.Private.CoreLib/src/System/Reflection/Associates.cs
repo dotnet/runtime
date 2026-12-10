@@ -94,17 +94,24 @@ namespace System.Reflection
                     {
                         int slot = RuntimeMethodHandle.GetSlot(associateMethodHandle);
 
-                        // Find the override visible from the reflected type
-                        associateMethodHandle = RuntimeTypeHandle.GetMethodAt(reflectedType, slot);
+                        // Find the override visible from the reflected type, unless it is not available to reflection
+                        // (see DisablePrivateReflectionAttribute).
+                        RuntimeMethodHandleInternal overrideHandle = RuntimeTypeHandle.GetMethodAt(reflectedType, slot);
+                        if (!RuntimeType.IsMethodHiddenFromReflection(overrideHandle))
+                            associateMethodHandle = overrideHandle;
                     }
                 }
             }
+
+            // An accessor that is not available to reflection is not part of the property or event.
+            if (declaredType.MemberVisibility != ReflectionMemberVisibility.All && RuntimeType.IsMethodHiddenFromReflection(associateMethodHandle))
+                return null;
 
             RuntimeMethodInfo? associateMethod =
                 RuntimeType.GetMethodBase(reflectedType, associateMethodHandle) as RuntimeMethodInfo;
 
             // suppose a property was mapped to a method not in the derivation hierarchy of the reflectedTypeHandle
-            return associateMethod ?? reflectedType.Module.ResolveMethod(tkMethod, null, null) as RuntimeMethodInfo;
+            return associateMethod ?? reflectedType.GetRuntimeModule().ResolveMethod(tkMethod, null, null) as RuntimeMethodInfo;
         }
 
         internal static void AssignAssociates(

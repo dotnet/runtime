@@ -77,6 +77,9 @@ namespace System.Reflection.Runtime.Assemblies.NativeFormat
             foreach (TypeDefinitionHandle typeDefinitionHandle in scopeDefinition.TypeDefinitions)
             {
                 TypeDefinition typeDefinition = typeDefinitionHandle.GetTypeDefinition(reader);
+                if (typeDefinition.IsHiddenFromReflection())
+                    continue;
+
                 NamespaceDefinitionHandle namespaceHandle = typeDefinition.NamespaceOrEnclosingType.ToNamespaceDefinitionHandle(reader);
                 string ns = namespaceHandle.ToNamespaceName(reader);
                 if (ns.Length != 0)

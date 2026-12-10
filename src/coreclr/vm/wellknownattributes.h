@@ -40,6 +40,7 @@ enum class WellKnownAttribute : DWORD
     ExtendedLayoutAttribute,
     UnscopedRef,
     RefSafetyRules,
+    DisablePrivateReflection,
 
     CountOfWellKnownAttributes
 };
@@ -152,6 +153,9 @@ inline const char *GetWellKnownAttributeName(WellKnownAttribute attribute)
             break;
         case WellKnownAttribute::RefSafetyRules:
             ret = "System.Runtime.CompilerServices.RefSafetyRulesAttribute";
+            break;
+        case WellKnownAttribute::DisablePrivateReflection:
+            ret = "System.Runtime.CompilerServices.DisablePrivateReflectionAttribute";
             break;
         case WellKnownAttribute::CountOfWellKnownAttributes:
         default:

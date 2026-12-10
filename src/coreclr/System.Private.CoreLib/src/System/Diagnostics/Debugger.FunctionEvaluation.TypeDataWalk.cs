@@ -111,10 +111,10 @@ public static partial class Debugger
         private static RuntimeType ReadInstantiation(
             RuntimeModule module, int token, RuntimeType[] arguments, bool allowUninstantiated = false)
         {
-            RuntimeType type = (RuntimeType)module.ResolveType(token);
+            RuntimeType type = (RuntimeType)module.ResolveTypeIgnoringReflectionBlocking(token, null, null);
             if (arguments.Length != 0 || (!allowUninstantiated && type.IsGenericTypeDefinition))
             {
-                type = (RuntimeType)type.MakeGenericType(arguments);
+                type = (RuntimeType)type.MakeGenericTypeIgnoringReflectionBlocking(arguments);
             }
 
             return type;

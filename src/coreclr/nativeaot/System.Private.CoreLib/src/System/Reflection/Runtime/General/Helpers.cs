@@ -118,6 +118,9 @@ namespace System.Reflection.Runtime.General
         {
             Debug.Assert(delegateType.IsDelegate);
 
+            if (delegateType is RuntimeBlockedTypeInfo blockedDelegateType)
+                return blockedDelegateType.GetDelegateInvokeMethod();
+
             MethodInfo? invokeMethod = delegateType.ToType().GetMethod("Invoke", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
             if (invokeMethod == null)
             {

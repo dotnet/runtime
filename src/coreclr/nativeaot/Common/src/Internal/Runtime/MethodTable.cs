@@ -644,6 +644,13 @@ namespace Internal.Runtime
             }
         }
 
+        // The flags that tell reflection about a type that is not available to it (see DisablePrivateReflectionAttribute)
+        internal bool IsHidden => (ExtendedFlags & (ushort)EETypeFlagsEx.IsHiddenFlag) != 0;
+
+        internal bool IsHiddenAbstract => (ExtendedFlags & (ushort)EETypeFlagsEx.HiddenIsAbstractFlag) != 0;
+
+        internal bool IsHiddenSealed => (ExtendedFlags & (ushort)EETypeFlagsEx.HiddenIsSealedFlag) != 0;
+
         internal bool IsValueType
         {
             get

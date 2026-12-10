@@ -30,6 +30,21 @@ namespace System
 
         private static ListDictionaryInternal CreateDataContainer() => new ListDictionaryInternal();
 
+        // The assembly of the method that threw the exception, which is known also if the method is not available to reflection (see DisablePrivateReflectionAttribute)
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "The API will return <unknown> if the metadata for current method cannot be established.")]
+        private string? GetSourceAssemblyName()
+        {
+            if (DiagnosticMethodInfo.Create(new StackFrame(_corDbgStackTrace[0], needFileInfo: false))?.DeclaringAssemblyName is string assemblyName)
+            {
+                // The name is the simple name of the assembly followed by its version
+                int separator = assemblyName.IndexOf(',');
+                return separator < 0 ? assemblyName : assemblyName.Substring(0, separator);
+            }
+
+            return TargetSite?.Module.Assembly.GetName().Name;
+        }
+
         private static string? SerializationWatsonBuckets => null;
 
         internal string? _message;

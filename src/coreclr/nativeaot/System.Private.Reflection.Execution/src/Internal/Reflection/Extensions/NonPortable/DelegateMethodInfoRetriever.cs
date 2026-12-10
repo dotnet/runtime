@@ -57,8 +57,7 @@ namespace Internal.Reflection.Extensions.NonPortable
             {
                 if (!ReflectionExecution.ExecutionEnvironment.TryGetMethodForOriginalLdFtnResult(originalLdFtnResult, ref typeOfFirstParameterIfInstanceDelegate, out methodHandle, out genericMethodTypeArgumentHandles))
                 {
-                    // If this is reached, it's a compiler bug - it should not be possible to get a delegate that points
-                    // to managed code that doesn't have MethodInfo
+                    // The target method has no metadata: it is not available to reflection (see DisablePrivateReflectionAttribute) or it was not enabled for metadata
                     throw new NotSupportedException(SR.DelegateGetMethodInfo_NoDynamic);
                 }
             }

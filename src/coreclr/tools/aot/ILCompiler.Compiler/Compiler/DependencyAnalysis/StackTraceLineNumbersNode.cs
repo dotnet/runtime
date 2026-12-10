@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 using Internal.Text;
@@ -54,8 +55,17 @@ namespace ILCompiler.DependencyAnalysis
             if (factory.Target.IsWasm)
                 return new ObjectData(nativeWriter.Save(), Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
 
+#if DEBUG
+            var mappedMethods = new HashSet<MethodDesc>();
+#endif
+
             foreach (StackTraceMapping mapping in factory.MetadataManager.GetStackTraceMapping(factory))
             {
+#if DEBUG
+                bool isFirstMapping = mappedMethods.Add(mapping.Method);
+                Debug.Assert(isFirstMapping, "A method has one stack trace mapping");
+#endif
+
                 if ((factory.MetadataManager.StackTracePolicy.GetMethodVisibility(mapping.Method) & MethodStackTraceVisibilityFlags.HasLineNumbers) == 0)
                     continue;
 
@@ -76,6 +86,11 @@ namespace ILCompiler.DependencyAnalysis
 
             foreach (ReflectionStackTraceMapping mapping in factory.MetadataManager.GetReflectionStackTraceMappings(factory))
             {
+#if DEBUG
+                bool isFirstMapping = mappedMethods.Add(mapping.Method);
+                Debug.Assert(isFirstMapping, "A method has one stack trace mapping");
+#endif
+
                 Debug.Assert((factory.MetadataManager.StackTracePolicy.GetMethodVisibility(mapping.Method) & MethodStackTraceVisibilityFlags.HasLineNumbers) != 0);
 
                 var entrypointSymbol = factory.MethodEntrypoint(mapping.Method);

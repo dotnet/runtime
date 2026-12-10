@@ -98,7 +98,24 @@ namespace Internal.Runtime
         /// <summary>
         /// This type requires 8-byte alignment for its fields on certain platforms (ARM32, WASM)
         /// </summary>
-        RequiresAlign8Flag = 0x1000
+        RequiresAlign8Flag = 0x1000,
+
+        /// <summary>
+        /// The type is abstract. Only set for the types that are not available to reflection because the assembly is annotated with
+        /// DisablePrivateReflectionAttribute, which have no other way to tell reflection.
+        /// </summary>
+        HiddenIsAbstractFlag = 0x2000,
+
+        /// <summary>
+        /// The type is sealed. Only set for the types that are not available to reflection because the assembly is annotated with
+        /// DisablePrivateReflectionAttribute, which have no other way to tell reflection.
+        /// </summary>
+        HiddenIsSealedFlag = 0x4000,
+
+        /// <summary>
+        /// The type is not available to reflection because the assembly is annotated with DisablePrivateReflectionAttribute.
+        /// </summary>
+        IsHiddenFlag = 0x8000,
     }
 
     internal static class ValueTypeFieldPaddingConsts

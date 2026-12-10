@@ -868,10 +868,17 @@ namespace System.StubHelpers
             {
                 RuntimeType marshalerType = RuntimeTypeHandle.GetRuntimeType((MethodTable*)pMT);
 
-                MethodInfo? method = marshalerType.GetMethod(
-                    "GetInstance",
-                    Reflection.BindingFlags.Static | Reflection.BindingFlags.Public | Reflection.BindingFlags.NonPublic,
-                    [typeof(string)]);
+                // The marshaler type and its GetInstance method can be not public, so they can be not available to reflection (see DisablePrivateReflectionAttribute)
+                MethodInfo? method = null;
+                foreach (MethodInfo candidate in marshalerType.GetDeclaredMethodsIgnoringReflectionBlocking())
+                {
+                    ReadOnlySpan<ParameterInfo> parameters = candidate.GetParametersAsSpan();
+                    if (candidate.IsStatic && candidate.Name == "GetInstance" && parameters.Length == 1 && parameters[0].ParameterType == typeof(string))
+                    {
+                        method = candidate;
+                        break;
+                    }
+                }
 
                 if (method is null || typeof(ICustomMarshaler) != method.ReturnType)
                 {

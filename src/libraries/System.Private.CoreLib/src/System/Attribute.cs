@@ -33,7 +33,7 @@ namespace System
 
             while (thisType != typeof(Attribute))
             {
-                FieldInfo[] thisFields = thisType.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                FieldInfo[] thisFields = GetInstanceFields(thisType);
 
                 for (int i = 0; i < thisFields.Length; i++)
                 {
@@ -59,7 +59,7 @@ namespace System
 
             while (type != typeof(Attribute))
             {
-                FieldInfo[] fields = type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                FieldInfo[] fields = GetInstanceFields(type);
                 object? vThis = null;
 
                 for (int i = 0; i < fields.Length; i++)
@@ -84,6 +84,18 @@ namespace System
             }
 
             return type.GetHashCode();
+        }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2075:UnrecognizedReflectionPattern",
+            Justification = "Unused fields don't make a difference for equality or hashcode quality")]
+        private static FieldInfo[] GetInstanceFields(Type type)
+        {
+#if CORECLR
+            // The fields of the attributes of assemblies annotated with DisablePrivateReflectionAttribute are not available to reflection
+            return ((RuntimeType)type).GetInstanceFieldsIgnoringReflectionBlocking();
+#else
+            return type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+#endif
         }
 #endif
 

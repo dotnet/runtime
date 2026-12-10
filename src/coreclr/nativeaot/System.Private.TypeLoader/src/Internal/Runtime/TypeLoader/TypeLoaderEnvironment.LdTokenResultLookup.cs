@@ -119,22 +119,31 @@ namespace Internal.Runtime.TypeLoader
 
         public unsafe RuntimeFieldHandle GetRuntimeFieldHandleForComponents(RuntimeTypeHandle declaringTypeHandle, FieldHandle handle)
         {
+            // Nothing tells apart the fields that have no metadata (see DisablePrivateReflectionAttribute), so they can't be shared.
+            if (handle.IsNil)
+                return CreateRuntimeFieldHandle(declaringTypeHandle, handle);
+
             RuntimeFieldHandleKey key = new RuntimeFieldHandleKey(declaringTypeHandle, handle);
 
             lock (_runtimeFieldHandles)
             {
                 if (!_runtimeFieldHandles.TryGetValue(key, out RuntimeFieldHandle runtimeFieldHandle))
                 {
-                    FieldHandleInfo* fieldData = (FieldHandleInfo*)MemoryHelpers.AllocateMemory(sizeof(FieldHandleInfo));
-                    fieldData->DeclaringType = declaringTypeHandle;
-                    fieldData->Handle = handle;
-                    runtimeFieldHandle = RuntimeFieldHandle.FromIntPtr((nint)fieldData);
+                    runtimeFieldHandle = CreateRuntimeFieldHandle(declaringTypeHandle, handle);
 
                     _runtimeFieldHandles.Add(key, runtimeFieldHandle);
                 }
 
                 return runtimeFieldHandle;
             }
+        }
+
+        private static unsafe RuntimeFieldHandle CreateRuntimeFieldHandle(RuntimeTypeHandle declaringTypeHandle, FieldHandle handle)
+        {
+            FieldHandleInfo* fieldData = (FieldHandleInfo*)MemoryHelpers.AllocateMemory(sizeof(FieldHandleInfo));
+            fieldData->DeclaringType = declaringTypeHandle;
+            fieldData->Handle = handle;
+            return RuntimeFieldHandle.FromIntPtr((nint)fieldData);
         }
 
         public unsafe bool TryGetRuntimeFieldHandleComponents(RuntimeFieldHandle runtimeFieldHandle, out RuntimeTypeHandle declaringTypeHandle, out FieldHandle fieldHandle)
@@ -158,35 +167,44 @@ namespace Internal.Runtime.TypeLoader
         /// </summary>
         public unsafe RuntimeMethodHandle GetRuntimeMethodHandleForComponents(RuntimeTypeHandle declaringTypeHandle, MethodHandle handle, RuntimeTypeHandle[] genericMethodArgs)
         {
+            // Nothing tells apart the methods that have no metadata (see DisablePrivateReflectionAttribute), so they can't be shared.
+            if (handle.IsNil)
+                return CreateRuntimeMethodHandle(declaringTypeHandle, handle, genericMethodArgs);
+
             RuntimeMethodHandleKey key = new RuntimeMethodHandleKey(declaringTypeHandle, handle, genericMethodArgs);
 
             lock (_runtimeMethodHandles)
             {
                 if (!_runtimeMethodHandles.TryGetValue(key, out RuntimeMethodHandle runtimeMethodHandle))
                 {
-                    int sizeToAllocate = sizeof(MethodHandleInfo);
-                    int numGenericMethodArgs = genericMethodArgs == null ? 0 : genericMethodArgs.Length;
-                    // Use checked arithmetics to ensure there aren't any overflows/truncations
-                    sizeToAllocate = checked(sizeToAllocate + (numGenericMethodArgs > 0 ? sizeof(IntPtr) * (numGenericMethodArgs - 1) : 0));
-
-                    MethodHandleInfo* methodData = (MethodHandleInfo*)MemoryHelpers.AllocateMemory(sizeToAllocate);
-                    methodData->DeclaringType = declaringTypeHandle;
-                    methodData->Handle = handle;
-                    methodData->NumGenericArgs = numGenericMethodArgs;
-                    RuntimeTypeHandle* genericArgPtr = &methodData->FirstArgument;
-                    for (int i = 0; i < numGenericMethodArgs; i++)
-                    {
-                        RuntimeTypeHandle currentArg = genericMethodArgs[i];
-                        genericArgPtr[i] = currentArg;
-                    }
-
-                    runtimeMethodHandle = RuntimeMethodHandle.FromIntPtr((nint)methodData);
+                    runtimeMethodHandle = CreateRuntimeMethodHandle(declaringTypeHandle, handle, genericMethodArgs);
 
                     _runtimeMethodHandles.Add(key, runtimeMethodHandle);
                 }
 
                 return runtimeMethodHandle;
             }
+        }
+
+        private static unsafe RuntimeMethodHandle CreateRuntimeMethodHandle(RuntimeTypeHandle declaringTypeHandle, MethodHandle handle, RuntimeTypeHandle[] genericMethodArgs)
+        {
+            int sizeToAllocate = sizeof(MethodHandleInfo);
+            int numGenericMethodArgs = genericMethodArgs == null ? 0 : genericMethodArgs.Length;
+            // Use checked arithmetics to ensure there aren't any overflows/truncations
+            sizeToAllocate = checked(sizeToAllocate + (numGenericMethodArgs > 0 ? sizeof(IntPtr) * (numGenericMethodArgs - 1) : 0));
+
+            MethodHandleInfo* methodData = (MethodHandleInfo*)MemoryHelpers.AllocateMemory(sizeToAllocate);
+            methodData->DeclaringType = declaringTypeHandle;
+            methodData->Handle = handle;
+            methodData->NumGenericArgs = numGenericMethodArgs;
+            RuntimeTypeHandle* genericArgPtr = &methodData->FirstArgument;
+            for (int i = 0; i < numGenericMethodArgs; i++)
+            {
+                RuntimeTypeHandle currentArg = genericMethodArgs[i];
+                genericArgPtr[i] = currentArg;
+            }
+
+            return RuntimeMethodHandle.FromIntPtr((nint)methodData);
         }
 
         public unsafe bool TryGetRuntimeMethodHandleComponents(RuntimeMethodHandle runtimeMethodHandle, out RuntimeTypeHandle declaringTypeHandle, out QMethodDefinition handle, out RuntimeTypeHandle[] genericMethodArgs)

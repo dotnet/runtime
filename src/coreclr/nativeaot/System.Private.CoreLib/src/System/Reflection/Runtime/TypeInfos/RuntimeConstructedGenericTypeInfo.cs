@@ -68,9 +68,18 @@ namespace System.Reflection.Runtime.TypeInfos
                     if (i != 0)
                         fullName.Append(',');
 
-                    fullName.Append('[');
-                    fullName.Append(genericTypeArguments[i].AssemblyQualifiedName);
-                    fullName.Append(']');
+                    // Like on CoreCLR, the name of an argument whose assembly is not available (see DisablePrivateReflectionAttribute) is not enclosed in brackets
+                    RuntimeTypeInfo genericTypeArgument = genericTypeArguments[i];
+                    if (genericTypeArgument.InternalFullNameOfAssembly is null)
+                    {
+                        fullName.Append(genericTypeArgument.AssemblyQualifiedName);
+                    }
+                    else
+                    {
+                        fullName.Append('[');
+                        fullName.Append(genericTypeArgument.AssemblyQualifiedName);
+                        fullName.Append(']');
+                    }
                 }
                 fullName.Append(']');
                 return fullName.ToString();
@@ -187,7 +196,8 @@ namespace System.Reflection.Runtime.TypeInfos
         {
             get
             {
-                return (RuntimeNamedTypeInfo)GenericTypeDefinitionTypeInfo;
+                // Generic types nested in a type that has no reflection metadata (closures, iterators) have no metadata either.
+                return GenericTypeDefinitionTypeInfo as RuntimeNamedTypeInfo;
             }
         }
 

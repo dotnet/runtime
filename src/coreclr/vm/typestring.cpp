@@ -26,6 +26,60 @@
 #include "typestring.h"
 #include "ex.h"
 #include "typedesc.h"
+#ifndef DACCESS_COMPILE
+#include "runtimehandles.h"
+#include "versionresilienthashcode.h"
+#endif
+
+namespace
+{
+    // True if the type is not available to reflection (see DisablePrivateReflectionAttribute) and the format asks to hide it.
+    // Only a type that is not an array, a pointer or a by-ref can be.
+    bool IsHiddenByFormat(TypeHandle ty, DWORD format)
+    {
+        CONTRACTL
+        {
+            MODE_ANY;
+            THROWS;
+            if (format & TypeString::FormatHideReflectionBlocked) GC_TRIGGERS; else GC_NOTRIGGER;
+        }
+        CONTRACTL_END
+
+#ifndef DACCESS_COMPILE
+        if ((format & TypeString::FormatHideReflectionBlocked) != 0 && g_fAnyModuleDisablesPrivateReflection
+            && !ty.IsTypeDesc() && !ty.IsArray() && !IsNilToken(ty.GetCl()))
+        {
+            return IsTypeDefReflectionBlocked(ty.GetModule(), ty.GetCl());
+        }
+#endif
+
+        return false;
+    }
+
+    bool IsRootElementHiddenByFormat(TypeHandle ty, DWORD format)
+    {
+        CONTRACTL
+        {
+            MODE_ANY;
+            THROWS;
+            if (format & TypeString::FormatHideReflectionBlocked) GC_TRIGGERS; else GC_NOTRIGGER;
+        }
+        CONTRACTL_END
+
+        if ((format & TypeString::FormatHideReflectionBlocked) == 0)
+            return false;
+
+#ifndef DACCESS_COMPILE
+        if (!g_fAnyModuleDisablesPrivateReflection)
+            return false;
+#endif
+
+        while (ty.HasTypeParam())
+            ty = ty.GetTypeParam();
+
+        return IsHiddenByFormat(ty, format);
+    }
+}
 
 //
 // TypeNameBuilder
@@ -577,7 +631,7 @@ void TypeString::AppendInst(SString& ss, Instantiation inst, DWORD format)
     CONTRACTL
     {
         MODE_ANY;
-        if (format & (FormatAssembly|FormatFullInst)) GC_TRIGGERS; else GC_NOTRIGGER;
+        if (format & (FormatAssembly|FormatFullInst|FormatHideReflectionBlocked)) GC_TRIGGERS; else GC_NOTRIGGER;
         THROWS;
     }
     CONTRACTL_END
@@ -596,7 +650,7 @@ void TypeString::AppendInst(TypeNameBuilder& tnb, Instantiation inst, DWORD form
     {
         MODE_ANY;
         THROWS;
-        if (format & (FormatAssembly|FormatFullInst)) GC_TRIGGERS; else GC_NOTRIGGER;
+        if (format & (FormatAssembly|FormatFullInst|FormatHideReflectionBlocked)) GC_TRIGGERS; else GC_NOTRIGGER;
         PRECONDITION(!inst.IsEmpty());
     }
     CONTRACTL_END
@@ -615,7 +669,7 @@ void TypeString::AppendInst(TypeNameBuilder& tnb, Instantiation inst, DWORD form
         }
         else
         {
-            AppendType(tnb, thArg, Instantiation(), format & (FormatNamespace | FormatAngleBrackets
+            AppendType(tnb, thArg, Instantiation(), format & (FormatNamespace | FormatAngleBrackets | FormatHideReflectionBlocked
 #ifdef _DEBUG
                                                | FormatDebug
 #endif
@@ -665,7 +719,7 @@ void TypeString::AppendType(SString& ss, TypeHandle ty, DWORD format)
     CONTRACTL
     {
         MODE_ANY;
-        if (format & (FormatAssembly|FormatFullInst)) GC_TRIGGERS; else GC_NOTRIGGER;
+        if (format & (FormatAssembly|FormatFullInst|FormatHideReflectionBlocked)) GC_TRIGGERS; else GC_NOTRIGGER;
         THROWS;
     }
     CONTRACTL_END
@@ -678,7 +732,7 @@ void TypeString::AppendType(SString& ss, TypeHandle ty, Instantiation typeInstan
     CONTRACTL
     {
         MODE_ANY;
-        if (format & (FormatAssembly|FormatFullInst)) GC_TRIGGERS; else GC_NOTRIGGER;
+        if (format & (FormatAssembly|FormatFullInst|FormatHideReflectionBlocked)) GC_TRIGGERS; else GC_NOTRIGGER;
         THROWS;
     }
     CONTRACTL_END
@@ -702,7 +756,7 @@ void TypeString::AppendType(TypeNameBuilder& tnb, TypeHandle ty, Instantiation t
         It could be made GC_NOTRIGGER by factoring out Assembly::GetDisplayName.
         However, its better to leave stuff as GC_TRIGGERS unless really needed,
         as GC_NOTRIGGER ties your hands up. */
-        if (format & (FormatAssembly|FormatFullInst)) GC_TRIGGERS; else GC_NOTRIGGER;
+        if (format & (FormatAssembly|FormatFullInst|FormatHideReflectionBlocked)) GC_TRIGGERS; else GC_NOTRIGGER;
         THROWS;
     }
     CONTRACTL_END
@@ -821,7 +875,16 @@ void TypeString::AppendType(TypeNameBuilder& tnb, TypeHandle ty, Instantiation t
     {
         // Get the TypeDef token and attributes
         mdTypeDef td = ty.GetCl();
-        if (IsNilToken(td))
+        bool isHidden = IsHiddenByFormat(ty, format);
+        if (isHidden)
+        {
+#ifndef DACCESS_COMPILE
+            SmallStackSString placeholder;
+            placeholder.Printf("<PrivateType 0x%08X>", (UINT32)GetVersionResilientTypeHashCode(ty));
+            tnb.AddName(placeholder.GetUnicode());
+#endif
+        }
+        else if (IsNilToken(td))
         {
             if (ty.IsContinuationWithoutMetadata())
             {
@@ -852,7 +915,7 @@ void TypeString::AppendType(TypeNameBuilder& tnb, TypeHandle ty, Instantiation t
         }
 
         // Append the instantiation
-        if ((format & (FormatNamespace|FormatAssembly)) && ty.HasInstantiation() && (!ty.IsGenericTypeDefinition() || bToString))
+        if (!isHidden && (format & (FormatNamespace|FormatAssembly)) && ty.HasInstantiation() && (!ty.IsGenericTypeDefinition() || bToString))
         {
             if (typeInstantiation.IsEmpty())
                 AppendInst(tnb, ty.GetInstantiation(), format);
@@ -862,7 +925,7 @@ void TypeString::AppendType(TypeNameBuilder& tnb, TypeHandle ty, Instantiation t
     }
 
     // Now append the assembly
-    if (format & FormatAssembly)
+    if ((format & FormatAssembly) && !IsRootElementHiddenByFormat(ty, format))
     {
         Assembly* pAssembly = ty.GetAssembly();
         _ASSERTE(pAssembly != NULL);
@@ -1108,7 +1171,7 @@ void TypeString::AppendTypeKey(TypeNameBuilder& tnb, const TypeKey *pTypeKey, DW
     {
         MODE_ANY;
         THROWS;
-        if (format & (FormatAssembly|FormatFullInst)) GC_TRIGGERS; else GC_NOTRIGGER;
+        if (format & (FormatAssembly|FormatFullInst|FormatHideReflectionBlocked)) GC_TRIGGERS; else GC_NOTRIGGER;
         PRECONDITION(CheckPointer(pTypeKey));
     }
     CONTRACTL_END
@@ -1187,7 +1250,7 @@ void TypeString::AppendTypeKey(SString& ss, const TypeKey *pTypeKey, DWORD forma
     CONTRACTL
     {
         MODE_ANY;
-        if (format & (FormatAssembly|FormatFullInst)) GC_TRIGGERS; else GC_NOTRIGGER;
+        if (format & (FormatAssembly|FormatFullInst|FormatHideReflectionBlocked)) GC_TRIGGERS; else GC_NOTRIGGER;
         THROWS;
         PRECONDITION(CheckPointer(pTypeKey));
     }

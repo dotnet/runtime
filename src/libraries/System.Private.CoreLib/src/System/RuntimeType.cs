@@ -13,16 +13,16 @@ namespace System
 {
     internal sealed partial class RuntimeType : TypeInfo, ICloneable
     {
-        public override Assembly Assembly => RuntimeTypeHandle.GetAssembly(this);
-        public override Type? BaseType => GetBaseType();
+        public override Assembly Assembly => IsRootElementTypeReflectionBlocked ? throw new NotSupportedException(SR.Reflection_TypeBlocked) : RuntimeTypeHandle.GetAssembly(this);
+        public override Type? BaseType => IsBlockedGenericTypeDefinition ? null : GetBaseType();
         public override bool IsGenericParameter => RuntimeTypeHandle.IsGenericVariable(this);
         public override bool IsTypeDefinition => RuntimeTypeHandle.IsTypeDefinition(this);
         public override bool IsSecurityCritical => true;
         public override bool IsSecuritySafeCritical => false;
         public override bool IsSecurityTransparent => false;
         public override MemberTypes MemberType => (IsPublic || IsNotPublic) ? MemberTypes.TypeInfo : MemberTypes.NestedType;
-        public override int MetadataToken => RuntimeTypeHandle.GetToken(this);
-        public override Module Module => GetRuntimeModule();
+        public override int MetadataToken => IsReflectionBlocked ? throw new InvalidOperationException(SR.NoMetadataTokenAvailable) : RuntimeTypeHandle.GetToken(this);
+        public override Module Module => IsRootElementTypeReflectionBlocked ? throw new NotSupportedException(SR.Reflection_TypeBlocked) : GetRuntimeModule();
         public override Type? ReflectedType => DeclaringType;
         public override RuntimeTypeHandle TypeHandle
         {
@@ -48,7 +48,16 @@ namespace System
             return RuntimeTypeHandle.GetArrayRank(this);
         }
 
-        protected override TypeAttributes GetAttributeFlagsImpl() => RuntimeTypeHandle.GetAttributes(this);
+        protected override TypeAttributes GetAttributeFlagsImpl()
+        {
+            TypeAttributes attributes = RuntimeTypeHandle.GetAttributes(this);
+
+            // A type that is not available to reflection (see DisablePrivateReflectionAttribute) only keeps what the runtime knows of the type
+            // without its metadata, and it is not nested as far as reflection is concerned (its DeclaringType is null)
+            return IsReflectionBlocked
+                ? attributes & (TypeAttributes.ClassSemanticsMask | TypeAttributes.Abstract | TypeAttributes.Sealed) | TypeAttributes.NotPublic
+                : attributes;
+        }
 
         public override object[] GetCustomAttributes(bool inherit)
         {
@@ -285,7 +294,7 @@ namespace System
             // For runtime type, let the VM decide.
             if (c.UnderlyingSystemType is RuntimeType fromType)
             {
-                return RuntimeTypeHandle.CanCastTo(fromType, this);
+                return !fromType.IsBlockedGenericTypeDefinition && RuntimeTypeHandle.CanCastTo(fromType, this);
             }
 
             // Special case for TypeBuilder to be backward-compatible.

@@ -12,12 +12,12 @@ namespace ILCompiler.Metadata;
 
 internal partial class Transform<TPolicy>
 {
-    private void WriteMethodSignature(MetadataBlob blob, Cts.MethodSignature signature)
+    private void WriteMethodSignature(MetadataBlob blob, Cts.MethodSignature signature, bool useRealNames = false)
     {
         WriteMethodHeader(blob, GetSignatureCallingConvention(signature), signature.GenericParameterCount, signature.Length);
-        WriteTypeSignature(blob, signature.ReturnType);
+        WriteTypeSignature(blob, signature.ReturnType, useRealNames);
         for (int i = 0; i < signature.Length; i++)
-            WriteTypeSignature(blob, signature[i]);
+            WriteTypeSignature(blob, signature[i], useRealNames);
     }
 
     private void WriteMethodSignature(MetadataBlob blob, Cts.Ecma.EcmaModule module, ref Ecma.BlobReader reader)
@@ -39,7 +39,7 @@ internal partial class Transform<TPolicy>
         blob.WriteCompressedInteger(count);
     }
 
-    private void WriteTypeSignature(MetadataBlob blob, Cts.TypeDesc type)
+    private void WriteTypeSignature(MetadataBlob blob, Cts.TypeDesc type, bool useRealNames = false)
     {
         CorElementType code;
         switch (type.Category)
@@ -71,7 +71,7 @@ internal partial class Transform<TPolicy>
                     _ => CorElementType.ELEMENT_TYPE_PTR,
                 };
                 blob.WriteByte((byte)code);
-                WriteTypeSignature(blob, ((Cts.ParameterizedType)type).ParameterType);
+                WriteTypeSignature(blob, ((Cts.ParameterizedType)type).ParameterType, useRealNames);
                 if (type is Cts.ArrayType array && !array.IsSzArray)
                 {
                     blob.WriteCompressedInteger(array.Rank);
@@ -81,7 +81,7 @@ internal partial class Transform<TPolicy>
                 return;
             case Cts.TypeFlags.FunctionPointer:
                 blob.WriteByte((byte)CorElementType.ELEMENT_TYPE_FNPTR);
-                WriteMethodSignature(blob, ((Cts.FunctionPointerType)type).Signature);
+                WriteMethodSignature(blob, ((Cts.FunctionPointerType)type).Signature, useRealNames);
                 return;
             case Cts.TypeFlags.SignatureTypeVariable:
             case Cts.TypeFlags.SignatureMethodVariable:
@@ -105,16 +105,18 @@ internal partial class Transform<TPolicy>
                 else if (type.HasInstantiation && !type.IsGenericDefinition)
                 {
                     blob.WriteByte((byte)CorElementType.ELEMENT_TYPE_GENERICINST);
-                    WriteTypeSignature(blob, type.GetTypeDefinition());
+                    WriteTypeSignature(blob, type.GetTypeDefinition(), useRealNames);
                     blob.WriteCompressedInteger(type.Instantiation.Length);
                     foreach (Cts.TypeDesc argument in type.Instantiation)
-                        WriteTypeSignature(blob, argument);
+                        WriteTypeSignature(blob, argument, useRealNames);
                     return;
                 }
                 else
                 {
                     blob.WriteByte((byte)(type.IsValueType ? CorElementType.ELEMENT_TYPE_VALUETYPE : CorElementType.ELEMENT_TYPE_CLASS));
-                    blob.WriteType(HandleType(type));
+                    blob.WriteType(useRealNames && type is Cts.MetadataType metadataType && _policy.IsStripped(metadataType)
+                        ? HandleTypeReferenceWithRealNames(metadataType)
+                        : HandleType(type));
                     return;
                 }
                 break;

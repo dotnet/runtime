@@ -22,6 +22,12 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
             _typeDefinition = _typeDefinitionHandle.GetTypeDefinition(reader);
         }
 
+        // A type that the unifier doesn't know, for the internal use of the runtime with the metadata of a type that is not available to reflection.
+        internal static NativeFormatRuntimeNamedTypeInfo CreateNotUnified(MetadataReader reader, TypeDefinitionHandle typeDefinitionHandle, RuntimeTypeHandle typeHandle)
+        {
+            return new NativeFormatRuntimeNamedTypeInfo(reader, typeDefinitionHandle, typeHandle);
+        }
+
         public sealed override Assembly Assembly
         {
             get
@@ -222,12 +228,17 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
         {
             Debug.Assert(IsActualEnum);
 
+            GetEnumValuesAndNames(_reader, _typeDefinition, out unsortedNames, out unsortedValues, out isFlags);
+        }
+
+        internal static void GetEnumValuesAndNames(MetadataReader reader, TypeDefinition typeDefinition, out string[] unsortedNames, out object[] unsortedValues, out bool isFlags)
+        {
             // Count the number of static fields. The single instance field may or may not have metadata,
-            // so using `_typeDefinition.Fields.Count - 1` is not reliable.
+            // so using `typeDefinition.Fields.Count - 1` is not reliable.
             int staticFieldCount = 0;
-            foreach (FieldHandle fieldHandle in _typeDefinition.Fields)
+            foreach (FieldHandle fieldHandle in typeDefinition.Fields)
             {
-                Field field = fieldHandle.GetField(_reader);
+                Field field = fieldHandle.GetField(reader);
                 if (0 != (field.Flags & FieldAttributes.Static))
                     staticFieldCount++;
             }
@@ -236,13 +247,13 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
             unsortedValues = new object[staticFieldCount];
 
             int i = 0;
-            foreach (FieldHandle fieldHandle in _typeDefinition.Fields)
+            foreach (FieldHandle fieldHandle in typeDefinition.Fields)
             {
-                Field field = fieldHandle.GetField(_reader);
+                Field field = fieldHandle.GetField(reader);
                 if (0 != (field.Flags & FieldAttributes.Static))
                 {
-                    unsortedNames[i] = field.Name.GetString(_reader);
-                    Constant constant = field.DefaultValue.GetConstant(_reader);
+                    unsortedNames[i] = field.Name.GetString(reader);
+                    Constant constant = field.DefaultValue.GetConstant(reader);
                     BlobReader blob = new BlobReader(constant.Blob.AsSpan());
                     unsortedValues[i] = constant.TypeCode switch
                     {
@@ -257,9 +268,9 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
             }
 
             isFlags = false;
-            foreach (CustomAttributeHandle cah in _typeDefinition.CustomAttributes)
+            foreach (CustomAttributeHandle cah in typeDefinition.CustomAttributes)
             {
-                if (cah.IsCustomAttributeOfType(_reader, "System", "FlagsAttribute"))
+                if (cah.IsCustomAttributeOfType(reader, "System", "FlagsAttribute"))
                 {
                     isFlags = true;
                     break;

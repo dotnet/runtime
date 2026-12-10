@@ -28,7 +28,7 @@ namespace System.Reflection.Runtime.Assemblies.NativeFormat
             foreach (TypeDefinitionHandle candidateType in scopeDefinition.TypeDefinitions.Lookup(hashCode))
             {
                 TypeDefinition typeDefinition = candidateType.GetTypeDefinition(reader);
-                if (typeDefinition.Name.StringEquals(name, reader))
+                if (typeDefinition.Name.StringEquals(name, reader) && !typeDefinition.IsHiddenFromReflection())
                 {
                     NamespaceDefinition namespaceDefinition = typeDefinition.NamespaceOrEnclosingType.ToNamespaceDefinitionHandle(reader).GetNamespaceDefinition(reader);
                     if (namespaceDefinition.Name.IsNil != (separator < 0))

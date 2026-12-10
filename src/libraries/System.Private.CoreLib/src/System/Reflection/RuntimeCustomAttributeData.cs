@@ -37,6 +37,9 @@ namespace System.Reflection
         {
             Debug.Assert(target is not null);
 
+            if (target.IsReflectionBlocked)
+                return Array.Empty<CustomAttributeData>();
+
             IList<CustomAttributeData> cad = GetCustomAttributes(new QCustomAttributeList(target));
             ListBuilder<Attribute> pcas = default;
             PseudoCustomAttribute.GetCustomAttributes(target, (RuntimeType)typeof(object), ref pcas);
@@ -203,6 +206,9 @@ namespace System.Reflection
         private readonly CustomAttributeNamedParameter[] m_namedParams = null!;
         private IList<CustomAttributeTypedArgument> m_typedCtorArgs = null!;
         private IList<CustomAttributeNamedArgument> m_namedArgs = null!;
+#if !NATIVEAOT
+        internal bool HasUnavailableNamedArguments { get; }
+#endif
 
         #region Constructor
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2075:UnrecognizedReflectionPattern",
@@ -214,7 +220,7 @@ namespace System.Reflection
 #else
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
             Justification = "We're getting a MethodBase of a constructor that we found in the metadata. The attribute constructor won't be trimmed.")]
-        private RuntimeCustomAttributeData(ResolutionScope scope, MetadataToken caCtorToken, in ConstArray blob)
+        private RuntimeCustomAttributeData(ResolutionScope scope, MetadataToken caCtorToken, in ConstArray blob, RuntimeConstructorInfo ctor)
 #endif
         {
 #if NATIVEAOT
@@ -223,13 +229,13 @@ namespace System.Reflection
             m_ctor = ResolveAttributeConstructor(reader, blob);
 #else
             m_scope = scope;
-            m_ctor = (RuntimeConstructorInfo)RuntimeType.GetMethodBase(m_scope, caCtorToken)!;
+            m_ctor = ctor;
 
             if (m_ctor.DeclaringType!.IsGenericType)
             {
                 MetadataImport metadataScope = m_scope.MetadataImport;
-                Type attributeType = m_scope.ResolveType(metadataScope.GetParentToken(caCtorToken), null, null);
-                m_ctor = (RuntimeConstructorInfo)m_scope.ResolveMethod(caCtorToken, attributeType.GenericTypeArguments, null)!.MethodHandle.GetMethodInfo();
+                Type attributeType = m_scope.ResolveTypeIgnoringReflectionBlocking(metadataScope.GetParentToken(caCtorToken), null, null);
+                m_ctor = (RuntimeConstructorInfo)m_scope.ResolveMethodIgnoringReflectionBlocking(caCtorToken, attributeType.GenericTypeArguments, null)!.MethodHandle.GetMethodInfo();
             }
 #endif
 
@@ -247,6 +253,7 @@ namespace System.Reflection
 
             FieldInfo[] fields = m_ctor.DeclaringType!.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             PropertyInfo[] properties = m_ctor.DeclaringType.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            bool hasRestrictedMembers = RuntimeCustomAttribute.HasRestrictedMembers(m_ctor.DeclaringType);
 
             // Allocate collections for members and names params.
             m_namedParams = new CustomAttributeNamedParameter[properties.Length + fields.Length];
@@ -262,13 +269,31 @@ namespace System.Reflection
 
             foreach (PropertyInfo pi in properties)
             {
+                // A property whose setter is not available to reflection (see DisablePrivateReflectionAttribute) can't be set by an attribute
+                if (hasRestrictedMembers && pi.GetSetMethod(true) is null)
+                {
+                    continue;
+                }
+
                 m_namedParams[idx++] = new CustomAttributeNamedParameter(
                     pi,
                     CustomAttributeEncoding.Property,
                     new CustomAttributeType((RuntimeType)pi.PropertyType));
             }
 
+            if (idx != m_namedParams.Length)
+            {
+                Array.Resize(ref m_namedParams, idx);
+            }
+
+#if NATIVEAOT
             CustomAttributeEncodedArgument.ParseAttributeArguments(blob, m_ctorParams, m_namedParams, m_scope);
+#else
+            // A named argument that is not found is a member that is not available to reflection (see DisablePrivateReflectionAttribute)
+            // if the members of the type are restricted.
+            HasUnavailableNamedArguments = CustomAttributeEncodedArgument.ParseAttributeArguments(
+                blob, m_ctorParams, m_namedParams, m_scope, skipUnavailableNamedArguments: hasRestrictedMembers && blob.Length != 0);
+#endif
         }
         #endregion
 
@@ -959,7 +984,9 @@ namespace System.Reflection
 #endif
         }
 
-        internal static void ParseAttributeArguments(
+        // Returns true if the attribute sets a member that is not available to reflection (see DisablePrivateReflectionAttribute),
+        // which is skipped when skipUnavailableNamedArguments is set.
+        internal static bool ParseAttributeArguments(
 #if NATIVEAOT
             CustomAttribute attributeData,
 #else
@@ -967,14 +994,17 @@ namespace System.Reflection
 #endif
             CustomAttributeCtorParameter[] customAttributeCtorParameters,
             CustomAttributeNamedParameter[] customAttributeNamedParameters,
-            ResolutionScope customAttributeModule)
+            ResolutionScope customAttributeModule,
+            bool skipUnavailableNamedArguments = false)
         {
             ArgumentNullException.ThrowIfNull(customAttributeModule);
 
             Debug.Assert(customAttributeCtorParameters is not null);
             Debug.Assert(customAttributeNamedParameters is not null);
 
-            if (customAttributeCtorParameters.Length != 0 || customAttributeNamedParameters.Length != 0)
+            bool hasUnavailableNamedArguments = false;
+
+            if (customAttributeCtorParameters.Length != 0 || customAttributeNamedParameters.Length != 0 || skipUnavailableNamedArguments)
             {
 #if NATIVEAOT
                 CustomAttributeDataParser parser = new CustomAttributeDataParser(attributeData, customAttributeModule);
@@ -989,13 +1019,15 @@ namespace System.Reflection
                     }
 
                     ParseCtorArgs(ref parser, customAttributeCtorParameters, customAttributeModule);
-                    ParseNamedArgs(ref parser, customAttributeNamedParameters, customAttributeModule);
+                    hasUnavailableNamedArguments = ParseNamedArgs(ref parser, customAttributeNamedParameters, customAttributeModule, skipUnavailableNamedArguments);
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     throw new CustomAttributeFormatException(ex.Message, ex);
                 }
             }
+
+            return hasUnavailableNamedArguments;
         }
 
         internal CustomAttributeEncodedArgument(CustomAttributeType type)
@@ -1025,12 +1057,14 @@ namespace System.Reflection
             }
         }
 
-        private static void ParseNamedArgs(
+        private static bool ParseNamedArgs(
             ref CustomAttributeDataParser parser,
             CustomAttributeNamedParameter[] customAttributeNamedParameters,
-            ResolutionScope module)
+            ResolutionScope module,
+            bool skipUnavailableNamedArguments)
         {
             int argCount = parser.GetNamedArgumentCount();
+            bool hasUnavailableNamedArguments = false;
 
             for (int i = 0; i < argCount; ++i)
             {
@@ -1090,7 +1124,14 @@ namespace System.Reflection
 
                 if (parameterToUpdate is null)
                 {
-                    throw new BadImageFormatException(SR.Arg_CustomAttributeUnknownNamedArgument);
+                    if (!skipUnavailableNamedArguments)
+                    {
+                        throw new BadImageFormatException(SR.Arg_CustomAttributeUnknownNamedArgument);
+                    }
+
+                    ParseCustomAttributeValue(ref parser, argType, module);
+                    hasUnavailableNamedArguments = true;
+                    continue;
                 }
 
                 if (parameterToUpdate.EncodedArgument is not null)
@@ -1100,6 +1141,8 @@ namespace System.Reflection
 
                 parameterToUpdate.EncodedArgument = ParseCustomAttributeValue(ref parser, argType, module);
             }
+
+            return hasUnavailableNamedArguments;
         }
 
     }
@@ -1169,6 +1212,30 @@ namespace System.Reflection
 
     internal static unsafe partial class RuntimeCustomAttribute
     {
+        // True if the members of the attribute type, or of one of its base types, are restricted (see DisablePrivateReflectionAttribute).
+        // An attribute that sets a member that is not available is not available either.
+        internal static bool HasRestrictedMembers(Type attributeType)
+        {
+#if NATIVEAOT
+            return false;
+#else
+            if (!RuntimeModule.AnyModuleDisablesPrivateReflection)
+            {
+                return false;
+            }
+
+            for (Type? type = attributeType; type is not null; type = type.BaseType)
+            {
+                if (((RuntimeType)type).MemberVisibility != ReflectionMemberVisibility.All)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+#endif
+        }
+
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070:MethodParameterDoesntMeetThisParameterRequirements",
             Justification = "Linker guarantees presence of all the constructor parameters, property setters and fields which are accessed by any " +
                             "attribute instantiation which is present in the code linker has analyzed." +
@@ -1242,6 +1309,8 @@ namespace System.Reflection
                 // Leverage RuntimeConstructorInfo standard .ctor verification
                 RuntimeConstructorInfo.CheckCanCreateInstance(attributeType, isVarArg);
 
+                bool hasRestrictedMembers = HasRestrictedMembers(attributeType);
+
                 // Create custom attribute object
                 int cNamedArgs;
                 object attribute;
@@ -1275,6 +1344,8 @@ namespace System.Reflection
                     }
                 }
 
+                bool isAvailable = true;
+
                 for (int j = 0; j < cNamedArgs; j++)
                 {
                     GetPropertyOrFieldData(decoratedModule, ref blobStart, blobEnd, out string name, out bool isProperty, out RuntimeType? type, out object? value);
@@ -1294,8 +1365,21 @@ namespace System.Reflection
 
                             RuntimePropertyInfo? property = (RuntimePropertyInfo?)(type is null ?
                                 attributeType.GetProperty(name) :
-                                attributeType.GetProperty(name, type, [])) ??
+                                attributeType.GetProperty(name, type, []));
+
+                            // An attribute that sets a member that is not available to reflection is not available either
+                            // (see DisablePrivateReflectionAttribute)
+                            if (hasRestrictedMembers && property?.GetSetMethod(true) is null)
+                            {
+                                isAvailable = false;
+                                break;
+                            }
+
+                            if (property is null)
+                            {
                                 throw new CustomAttributeFormatException(SR.Format(SR.RFLCT_InvalidPropFail, name));
+                            }
+
                             RuntimeMethodInfo setMethod = property.GetSetMethod(true)!;
 
                             // Public properties may have non-public setter methods
@@ -1308,8 +1392,15 @@ namespace System.Reflection
                         }
                         else
                         {
-                            FieldInfo field = attributeType.GetField(name)!;
-                            field.SetValue(attribute, value, BindingFlags.Default, Type.DefaultBinder, null);
+                            FieldInfo? field = attributeType.GetField(name);
+
+                            if (hasRestrictedMembers && field is null)
+                            {
+                                isAvailable = false;
+                                break;
+                            }
+
+                            field!.SetValue(attribute, value, BindingFlags.Default, Type.DefaultBinder, null);
                         }
                     }
                     catch (Exception e)
@@ -1317,6 +1408,11 @@ namespace System.Reflection
                         throw new CustomAttributeFormatException(
                             SR.Format(isProperty ? SR.RFLCT_InvalidPropFail : SR.RFLCT_InvalidFieldFail, name), e);
                     }
+                }
+
+                if (!isAvailable)
+                {
+                    continue;
                 }
 
                 if (blobStart != blobEnd)
@@ -1680,11 +1776,16 @@ namespace System.Reflection
             if (type.GetElementType() is not null)
                 return false;
 
-            if (PseudoCustomAttribute.IsDefined(type, caType))
-                return true;
+            // The attributes of a type that is not reflectable are not available (see DisablePrivateReflectionAttribute),
+            // but the ones that it inherits are.
+            if (!type.IsReflectionBlocked)
+            {
+                if (PseudoCustomAttribute.IsDefined(type, caType))
+                    return true;
 
-            if (IsCustomAttributeDefined(new QCustomAttributeList(type), caType))
-                return true;
+                if (IsCustomAttributeDefined(new QCustomAttributeList(type), caType))
+                    return true;
+            }
 
             if (!inherit)
                 return false;
@@ -1693,7 +1794,7 @@ namespace System.Reflection
 
             while (type is not null)
             {
-                if (IsCustomAttributeDefined(new QCustomAttributeList(type), caType, inherit))
+                if (!type.IsReflectionBlocked && IsCustomAttributeDefined(new QCustomAttributeList(type), caType, inherit))
                     return true;
 
                 type = (type.BaseType as RuntimeType)!;
@@ -1808,17 +1909,28 @@ namespace System.Reflection
             if (type.GetElementType() is not null)
                 return CreateAttributeArrayHelper(caType, 0);
 
-            if (type.IsGenericType && !type.IsGenericTypeDefinition)
+            // The attributes of a type that is not reflectable are not available (see DisablePrivateReflectionAttribute),
+            // but the ones that it inherits are.
+            bool isReflectionBlocked = type.IsReflectionBlocked;
+
+#if !NATIVEAOT
+            // Native AOT can't tell if a generic type is blocked here, and the definition of a blocked generic type has no base type
+            if (!isReflectionBlocked && type.IsGenericType && !type.IsGenericTypeDefinition)
                 type = (type.GetGenericTypeDefinition() as RuntimeType)!;
+#endif
 
             ListBuilder<Attribute> pcas = default;
-            PseudoCustomAttribute.GetCustomAttributes(type, caType, ref pcas);
+            if (!isReflectionBlocked)
+                PseudoCustomAttribute.GetCustomAttributes(type, caType, ref pcas);
 
             // if we are asked to go up the hierarchy chain we have to do it now and regardless of the
             // attribute usage for the specific attribute because a derived attribute may override the usage...
             // ... however if the attribute is sealed we can rely on the attribute usage
             if (!inherit || (caType.IsSealed && !GetAttributeUsage(caType).Inherited))
             {
+                if (isReflectionBlocked)
+                    return CreateAttributeArrayHelper(caType, 0);
+
                 object[] attributes = GetCustomAttributes(new QCustomAttributeList(type), pcas.Count, caType);
                 if (pcas.Count > 0) pcas.CopyTo(attributes, attributes.Length - pcas.Count);
                 return attributes;
@@ -1832,9 +1944,12 @@ namespace System.Reflection
 
             do
             {
-                AddCustomAttributes(ref result, new QCustomAttributeList(type), caType, mustBeInheritable, result);
+                if (!isReflectionBlocked)
+                    AddCustomAttributes(ref result, new QCustomAttributeList(type), caType, mustBeInheritable, result);
+
                 mustBeInheritable = true;
                 type = (type.BaseType as RuntimeType)!;
+                isReflectionBlocked = type is not null && type.IsReflectionBlocked;
             } while (type != (RuntimeType)typeof(object) && type != null);
 
             object[] typedResult = CreateAttributeArrayHelper(caType, result.Count);
@@ -2043,7 +2158,7 @@ namespace System.Reflection
             for (int i = 0; i < car.Length; i++)
             {
                 ref CustomAttributeRecord caRecord = ref car[i];
-                RuntimeType? attributeType = decoratedModule.ResolveType(scope.GetParentToken(caRecord.tkCtor), null, null) as RuntimeType;
+                RuntimeType? attributeType = decoratedModule.ResolveTypeIgnoringReflectionBlocking(scope.GetParentToken(caRecord.tkCtor), null, null) as RuntimeType;
 
                 if (attributeType != (RuntimeType)typeof(AttributeUsageAttribute))
                     continue;

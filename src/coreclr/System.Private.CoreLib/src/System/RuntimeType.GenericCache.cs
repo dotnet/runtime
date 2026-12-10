@@ -24,6 +24,7 @@ namespace System
             internal IGenericCacheEntry? _enumInfo;
             internal BoxCache? _boxCache;
             internal Marshal.LayoutTypeMarshalerMethods? _marshalerMethods;
+            internal InstanceFieldsCache? _instanceFieldsCache;
 
             void IGenericCacheEntry.InitializeCompositeCache(CompositeCacheEntry compositeEntry) => throw new UnreachableException();
         }

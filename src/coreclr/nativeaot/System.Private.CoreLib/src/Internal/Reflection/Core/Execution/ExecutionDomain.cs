@@ -17,6 +17,7 @@ using System.Runtime.CompilerServices;
 
 using Internal.Metadata.NativeFormat;
 using Internal.Runtime;
+using Internal.Runtime.Augments;
 
 namespace Internal.Reflection.Core.Execution
 {
@@ -30,15 +31,35 @@ namespace Internal.Reflection.Core.Execution
         // Retrieves the MethodBase for a given method handle. Helper to implement Delegate.GetMethodInfo()
         //
         public static MethodBase GetMethod(RuntimeTypeHandle declaringTypeHandle, QMethodDefinition methodHandle, RuntimeTypeHandle[] genericMethodTypeArgumentHandles)
+            => GetMethod(declaringTypeHandle, methodHandle, genericMethodTypeArgumentHandles, forRuntimeUse: false);
+
+        // The runtime also needs the methods of the types that are not available to reflection that the compiler keeps the metadata of (see DisablePrivateReflectionAttribute),
+        // for example the Invoke method of a delegate.
+        public static MethodBase GetMethod(RuntimeTypeHandle declaringTypeHandle, QMethodDefinition methodHandle, RuntimeTypeHandle[] genericMethodTypeArgumentHandles, bool forRuntimeUse)
         {
             RuntimeTypeInfo contextTypeInfo = declaringTypeHandle.GetRuntimeTypeInfoForRuntimeTypeHandle();
             RuntimeNamedMethodInfo? runtimeNamedMethodInfo = null;
 
+            if (forRuntimeUse && contextTypeInfo is RuntimeBlockedTypeInfo blockedTypeInfo)
+                contextTypeInfo = blockedTypeInfo.CreateTypeWithMetadata() ?? contextTypeInfo;
+
+            RuntimeNamedTypeInfo anchoringTypeInfo = contextTypeInfo.AnchoringTypeDefinitionForDeclaredMembers;
+
+            // Members of types that have no reflection metadata (see DisablePrivateReflectionAttribute) have no metadata.
+            if (anchoringTypeInfo is null)
+                throw new NotSupportedException(SR.Reflection_TypeBlocked);
+
             if (methodHandle.IsNativeFormatMetadataBased)
             {
                 MethodHandle nativeFormatMethodHandle = methodHandle.NativeFormatHandle;
-                NativeFormatRuntimeNamedTypeInfo definingTypeInfo = contextTypeInfo.AnchoringTypeDefinitionForDeclaredMembers.CastToNativeFormatRuntimeNamedTypeInfo();
+                NativeFormatRuntimeNamedTypeInfo definingTypeInfo = anchoringTypeInfo.CastToNativeFormatRuntimeNamedTypeInfo();
                 MetadataReader reader = definingTypeInfo.Reader;
+
+                // A method that is not public in an assembly annotated with DisablePrivateReflectionAttribute has no metadata for the
+                // ldtoken, or only the record that the runtime type loader needs to identify it (which is not part of its type).
+                if (nativeFormatMethodHandle.IsNil || nativeFormatMethodHandle.GetMethod(reader).IsDetachedFromReflection())
+                    throw new NotSupportedException(SR.Reflection_MemberBlocked);
+
                 if (nativeFormatMethodHandle.IsConstructor(reader))
                 {
                     return RuntimePlainConstructorInfo<NativeFormatMethodCommon>.GetRuntimePlainConstructorInfo(new NativeFormatMethodCommon(nativeFormatMethodHandle, definingTypeInfo, contextTypeInfo));
@@ -54,7 +75,7 @@ namespace Internal.Reflection.Core.Execution
             else
             {
                 System.Reflection.Metadata.MethodDefinitionHandle ecmaFormatMethodHandle = methodHandle.EcmaFormatHandle;
-                EcmaFormatRuntimeNamedTypeInfo definingEcmaTypeInfo = contextTypeInfo.AnchoringTypeDefinitionForDeclaredMembers.CastToEcmaFormatRuntimeNamedTypeInfo();
+                EcmaFormatRuntimeNamedTypeInfo definingEcmaTypeInfo = anchoringTypeInfo.CastToEcmaFormatRuntimeNamedTypeInfo();
                 System.Reflection.Metadata.MetadataReader reader = definingEcmaTypeInfo.Reader;
                 if (ecmaFormatMethodHandle.IsConstructor(reader))
                 {
@@ -90,7 +111,14 @@ namespace Internal.Reflection.Core.Execution
         //=======================================================================================
         internal static RuntimeTypeInfo GetNamedTypeForHandle(RuntimeTypeHandle typeHandle)
         {
-            QTypeDefinition qTypeDefinition = ReflectionCoreExecution.ExecutionEnvironment.GetMetadataForNamedType(typeHandle);
+            if (!ReflectionCoreExecution.ExecutionEnvironment.TryGetMetadataForNamedType(typeHandle, out QTypeDefinition qTypeDefinition))
+            {
+                // The type has no metadata because it is not available to reflection (see DisablePrivateReflectionAttribute). Otherwise this is a compiler bug.
+                if (!RuntimeAugments.IsHidden(typeHandle))
+                    throw new InvalidOperationException();
+
+                return RuntimeBlockedTypeInfo.GetRuntimeBlockedTypeInfo(typeHandle);
+            }
 #if ECMA_METADATA_SUPPORT
             if (qTypeDefinition.IsNativeFormatMetadataBased)
 #endif
@@ -157,6 +185,12 @@ namespace Internal.Reflection.Core.Execution
 
             static RuntimeTypeInfo GetConstructedGenericTypeForHandle(MethodTable* pEEType)
             {
+                RuntimeTypeInfo genericTypeDefinition = new RuntimeTypeHandle(pEEType->GenericDefinition).GetRuntimeTypeInfoForRuntimeTypeHandle();
+
+                // Instances of generic types that have no reflection metadata (see DisablePrivateReflectionAttribute) have none either.
+                if (genericTypeDefinition is RuntimeBlockedTypeInfo)
+                    return RuntimeBlockedTypeInfo.GetRuntimeBlockedTypeInfo(new RuntimeTypeHandle(pEEType));
+
                 RuntimeTypeInfo[] genericTypeArguments = new RuntimeTypeInfo[pEEType->GenericArity];
                 MethodTableList arguments = pEEType->GenericArguments;
                 for (int i = 0; i < genericTypeArguments.Length; i++)
@@ -165,7 +199,7 @@ namespace Internal.Reflection.Core.Execution
                 }
 
                 return RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfo(
-                    new RuntimeTypeHandle(pEEType->GenericDefinition).GetRuntimeTypeInfoForRuntimeTypeHandle(),
+                    genericTypeDefinition,
                     genericTypeArguments,
                     precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
             }

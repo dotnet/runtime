@@ -156,6 +156,7 @@ public:
       FormatAngleBrackets = 0x00000040, // Whether generic types are C<T> or C[T]
       FormatStubInfo      = 0x00000080, // Include stub info like {unbox-stub}
       FormatGenericParam  = 0x00000100, // Use !name and !!name for generic type and method parameters
+      FormatHideReflectionBlocked = 0x00000200, // Use a placeholder name for the types that DisablePrivateReflectionAttribute hides from reflection
   }
   FormatFlags;
 

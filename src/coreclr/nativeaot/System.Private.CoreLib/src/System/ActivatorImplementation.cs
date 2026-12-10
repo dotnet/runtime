@@ -6,6 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Reflection.Runtime.BindingFlagSupport;
+using System.Reflection.Runtime.TypeInfos;
 
 using Internal.Runtime.Augments;
 
@@ -35,7 +36,7 @@ namespace System
             ConstructorInfo? constructor = type.GetConstructor(bindingFlags, null, CallingConventions.Any, Array.Empty<Type>(), null);
             if (constructor == null)
             {
-                if (type.IsValueType)
+                if (type.IsValueType && !IsBlocked(type))
                 {
                     RuntimeTypeHandle typeHandle = type.TypeHandle;
 
@@ -90,7 +91,7 @@ namespace System
             }
             if (matches.Count == 0)
             {
-                if (numArgs == 0 && type.IsValueType)
+                if (numArgs == 0 && type.IsValueType && !IsBlocked(type))
                 {
                     RuntimeTypeHandle typeHandle = type.TypeHandle;
 
@@ -150,6 +151,10 @@ namespace System
                 binder.ReorderArgumentArray(ref args, state);
             return result;
         }
+
+        // The default value of a struct that is not available to reflection (see DisablePrivateReflectionAttribute) can't be created from its type,
+        // as it has no constructor that reflection finds.
+        private static bool IsBlocked(Type type) => ((RuntimeType)type).GetRuntimeTypeInfo() is RuntimeBlockedTypeInfo;
 
         internal static void CreateInstanceCheckType(Type type)
         {
