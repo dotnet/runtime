@@ -19,24 +19,35 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "emit.h"
 #include "codegen.h"
 
+// Verify which explicit writes can supply the upper-bit proof for a later W-register move.
+void CodeGen::genArm64EmitterUnitTestsUpperBits()
+{
+    emitter* emit = GetEmitter();
+    genDefineTempLabel(genCreateTempLabel());
+
+    // ADD writes W8. UMULL writes X8, and a subsequent CMP only reads W8.
+    emit->emitIns_R_R_I(INS_add, EA_4BYTE, REG_R8, REG_R9, 1);
+    assert(emit->LastInsWritesWRegister(REG_R8));
+    emit->emitIns_R_R_R(INS_umull, EA_8BYTE, REG_R8, REG_R9, REG_R10);
+    assert(!emit->LastInsWritesWRegister(REG_R8));
+    emit->emitIns_R_I(INS_cmp, EA_4BYTE, REG_R8, 0);
+    assert(!emit->LastInsWritesWRegister(REG_R8));
+
+    // The load writes W8 and advances X9. The store only advances X9.
+    emit->emitIns_R_R_I(INS_ldr, EA_4BYTE, REG_R8, REG_R9, 4, INS_OPTS_POST_INDEX);
+    assert(emit->LastInsWritesWRegister(REG_R8));
+    assert(!emit->LastInsWritesWRegister(REG_R9));
+    emit->emitIns_R_R_I(INS_str, EA_4BYTE, REG_R8, REG_R9, 4, INS_OPTS_POST_INDEX);
+    assert(!emit->LastInsWritesWRegister(REG_R8));
+    assert(!emit->LastInsWritesWRegister(REG_R9));
+}
+
 /*****************************************************************************
  * Unit tests for the general instructions.
  */
 void CodeGen::genArm64EmitterUnitTestsGeneral()
 {
     emitter* theEmitter = GetEmitter();
-
-    if (m_compiler->opts.OptimizationEnabled())
-    {
-        genDefineTempLabel(genCreateTempLabel());
-        // ADD writes W8. UMULL writes X8, and a subsequent CMP only reads W8.
-        theEmitter->emitIns_R_R_I(INS_add, EA_4BYTE, REG_R8, REG_R9, 1);
-        assert(theEmitter->IsRedundantMov(INS_mov, EA_4BYTE, REG_R8, REG_R8, /* canSkip */ false));
-        theEmitter->emitIns_R_R_R(INS_umull, EA_8BYTE, REG_R8, REG_R9, REG_R10);
-        assert(!theEmitter->IsRedundantMov(INS_mov, EA_4BYTE, REG_R8, REG_R8, /* canSkip */ false));
-        theEmitter->emitIns_R_I(INS_cmp, EA_4BYTE, REG_R8, 0);
-        assert(!theEmitter->IsRedundantMov(INS_mov, EA_4BYTE, REG_R8, REG_R8, /* canSkip */ false));
-    }
 
     //
     // Loads/Stores basic general register

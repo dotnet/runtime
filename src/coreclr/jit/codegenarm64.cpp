@@ -2600,14 +2600,9 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
             else if (TargetOS::IsUnix && data->IsIconHandle(GTF_ICON_TLS_HDL))
             {
                 assert(data->AsIntCon()->IconValue() == 0);
-                emitAttr attr = emitActualTypeSize(targetType);
+                assert(targetType == TYP_I_IMPL);
                 // On non-windows, need to load the address from system register.
-                emit->emitIns_R(INS_mrs_tpid0, attr, targetReg);
-                // MRS always writes Xd, even if a store consumes only its low word.
-                if (!canSkipMove)
-                {
-                    emit->emitIns_Mov(INS_mov, EA_4BYTE, targetReg, targetReg, /* canSkip */ false);
-                }
+                emit->emitIns_R(INS_mrs_tpid0, EA_PTRSIZE, targetReg);
             }
             else
             {

@@ -8268,6 +8268,8 @@ void LinearScan::resolveRegisters()
                         treeNode->GetRegNum() == src->GetRegNum())
                     {
                         getIntervalForLocalVarNode(src->AsLclVarCommon())->hasInPlaceWidening = true;
+                        JITDUMP("V%02u hasInPlaceWidening at [%06u]\n", src->AsLclVarCommon()->GetLclNum(),
+                                treeNode->gtTreeID);
                     }
                 }
 #endif // TARGET_AMD64 || TARGET_ARM64
@@ -10579,6 +10581,15 @@ void Interval::dump(Compiler* compiler)
     if (isWriteThru)
     {
         printf(" (writeThru)");
+    }
+
+    if (canNormalizeUpper32)
+    {
+        printf(" (canNormalizeUpper32)");
+    }
+    if (hasInPlaceWidening)
+    {
+        printf(" (hasInPlaceWidening)");
     }
 
     printf(" RefPositions {");

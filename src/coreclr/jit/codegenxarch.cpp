@@ -5104,7 +5104,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
 
         assert(!varDsc->lvNormalizeUpper32 || (varDsc->lvRegister && targetType == TYP_INT));
         // A coalesced 32-bit store must still establish the normalized representation.
-        const bool canSkipMove = !TargetArchitecture::IsX64 || !varDsc->lvNormalizeUpper32 || IsNormalizedIntLocal(op1);
+        const bool canSkipMove = !varDsc->lvNormalizeUpper32 || IsNormalizedIntLocal(op1);
         genConsumeRegs(op1);
 
         if (op1->OperIs(GT_BITCAST) && op1->isContained())
