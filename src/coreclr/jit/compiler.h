@@ -578,6 +578,9 @@ public:
     unsigned char lvDisqualifySingleDefRegCandidate : 1; // tracks variable that are disqualified from register
                                                          // candidancy
 
+    // On x64, each register definition of this int local must zero bits 32..63.
+    unsigned char lvNormalizeUpper32 : 1;
+
     unsigned char lvSpillAtSingleDef : 1; // variable has a single def (as determined by LSRA interval scan)
                                           // and is spilled making it candidate to spill right after the
                                           // first (and only) definition.

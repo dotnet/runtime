@@ -5045,6 +5045,14 @@ void CodeGen::genCodeForStoreLclFld(GenTreeLclFld* tree)
 }
 
 //------------------------------------------------------------------------
+// IsNormalizedIntLocal: Does this read carry the register representation guaranteed by LSRA?
+//
+static bool IsNormalizedIntLocal(Compiler* compiler, GenTree* src)
+{
+    return src->OperIs(GT_LCL_VAR) && src->TypeIs(TYP_INT) && compiler->lvaGetDesc(src->AsLclVar())->lvNormalizeUpper32;
+}
+
+//------------------------------------------------------------------------
 // genCodeForStoreLclVar: Produce code for a GT_STORE_LCL_VAR node.
 //
 // Arguments:
@@ -5158,6 +5166,16 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
                 assert(op1->GetRegNum() != REG_NA);
                 inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, op1->GetRegNum(), /* canSkip */ true,
                                 emitTypeSize(targetType));
+            }
+        }
+        if (TargetArchitecture::IsX64 && varDsc->lvNormalizeUpper32)
+        {
+            assert(varDsc->lvRegister && targetType == TYP_INT);
+            if (targetReg != REG_NA && !IsNormalizedIntLocal(m_compiler, op1))
+            {
+                // A coalesced store may have emitted no instruction. The emitter can elide
+                // this write when the preceding instructions already cleared the upper bits.
+                emit->emitIns_Mov(INS_mov, EA_4BYTE, targetReg, targetReg, /* canSkip */ false);
             }
         }
         genUpdateLifeStore(lclNode, targetReg, varDsc);
@@ -6803,6 +6821,7 @@ void CodeGen::genIntToIntCast(GenTreeCast* cast)
         case GenIntCastDesc::LOAD_ZERO_EXTEND_INT:
             ins     = INS_mov;
             insSize = 4;
+            canSkip = (dstReg == srcReg) && IsNormalizedIntLocal(m_compiler, src);
             break;
         case GenIntCastDesc::SIGN_EXTEND_INT:
         case GenIntCastDesc::LOAD_SIGN_EXTEND_INT:
