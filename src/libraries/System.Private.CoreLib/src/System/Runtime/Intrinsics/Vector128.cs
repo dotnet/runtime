@@ -4375,7 +4375,9 @@ namespace System.Runtime.Intrinsics
 
         internal unsafe struct MatchEnumerator<T>
         {
+            // AdvSimd uses a 64-bit nibble mask; other platforms keep a 32-bit mask to avoid widening on the hot path.
             private ulong _mask;
+            private uint _mask32;
             private int _current;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -4383,9 +4385,14 @@ namespace System.Runtime.Intrinsics
             {
                 Debug.Assert(sizeof(T) <= sizeof(ulong));
 
-                _mask = AdvSimd.IsSupported && BitConverter.IsLittleEndian
-                    ? AdvSimdExtractBitMask(vector)
-                    : vector.AsByte().ExtractMostSignificantBits();
+                if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
+                {
+                    _mask = AdvSimdExtractBitMask(vector);
+                }
+                else
+                {
+                    _mask32 = vector.AsByte().ExtractMostSignificantBits();
+                }
             }
 
             public readonly int Current => _current;
@@ -4395,14 +4402,14 @@ namespace System.Runtime.Intrinsics
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool MoveNext()
             {
-                ulong mask = _mask;
-                if (mask == 0)
-                {
-                    return false;
-                }
-
                 if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
                 {
+                    ulong mask = _mask;
+                    if (mask == 0)
+                    {
+                        return false;
+                    }
+
                     int bitPos = BitOperations.TrailingZeroCount(mask);
                     _current = AdvSimdFixupBitCount<T>(bitPos);
                     ulong elementMask = (1UL << (4 * sizeof(T))) - 1;
@@ -4410,22 +4417,27 @@ namespace System.Runtime.Intrinsics
                 }
                 else
                 {
-                    uint mask32 = (uint)mask;
-                    int bitPos = BitOperations.TrailingZeroCount(mask32);
+                    uint mask = _mask32;
+                    if (mask == 0)
+                    {
+                        return false;
+                    }
+
+                    int bitPos = BitOperations.TrailingZeroCount(mask);
                     _current = bitPos >>> int.Log2(sizeof(T));
 
                     if (sizeof(T) == 1)
                     {
-                        _mask = BitOperations.ResetLowestSetBit(mask32);
+                        _mask32 = BitOperations.ResetLowestSetBit(mask);
                     }
                     else if (sizeof(T) == 2)
                     {
-                        _mask = BitOperations.ResetLowestSetBit(BitOperations.ResetLowestSetBit(mask32));
+                        _mask32 = BitOperations.ResetLowestSetBit(BitOperations.ResetLowestSetBit(mask));
                     }
                     else
                     {
                         uint elementMask = (1u << sizeof(T)) - 1;
-                        _mask = mask32 & ~(elementMask << bitPos);
+                        _mask32 = mask & ~(elementMask << bitPos);
                     }
                 }
 
@@ -4435,7 +4447,9 @@ namespace System.Runtime.Intrinsics
 
         internal unsafe struct ReverseMatchEnumerator<T>
         {
+            // AdvSimd uses a 64-bit nibble mask; other platforms keep a 32-bit mask to avoid widening on the hot path.
             private ulong _mask;
+            private uint _mask32;
             private int _current;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -4443,9 +4457,14 @@ namespace System.Runtime.Intrinsics
             {
                 Debug.Assert(sizeof(T) <= sizeof(ulong));
 
-                _mask = AdvSimd.IsSupported && BitConverter.IsLittleEndian
-                    ? AdvSimdExtractBitMask(vector)
-                    : vector.AsByte().ExtractMostSignificantBits();
+                if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
+                {
+                    _mask = AdvSimdExtractBitMask(vector);
+                }
+                else
+                {
+                    _mask32 = vector.AsByte().ExtractMostSignificantBits();
+                }
             }
 
             public readonly int Current => _current;
@@ -4455,14 +4474,14 @@ namespace System.Runtime.Intrinsics
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool MoveNext()
             {
-                ulong mask = _mask;
-                if (mask == 0)
-                {
-                    return false;
-                }
-
                 if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
                 {
+                    ulong mask = _mask;
+                    if (mask == 0)
+                    {
+                        return false;
+                    }
+
                     int lz = BitOperations.LeadingZeroCount(mask);
                     _current = (Vector128<T>.Count - 1) - AdvSimdFixupBitCount<T>(lz);
                     ulong highElementMask = ((1UL << (4 * sizeof(T))) - 1) << (64 - (4 * sizeof(T)));
@@ -4470,11 +4489,16 @@ namespace System.Runtime.Intrinsics
                 }
                 else
                 {
-                    uint mask32 = (uint)mask;
-                    int lz = BitOperations.LeadingZeroCount(mask32);
+                    uint mask = _mask32;
+                    if (mask == 0)
+                    {
+                        return false;
+                    }
+
+                    int lz = BitOperations.LeadingZeroCount(mask);
                     _current = ((32 - sizeof(T)) - lz) >>> int.Log2(sizeof(T));
                     uint highElementMask = ((1u << sizeof(T)) - 1) << (32 - sizeof(T));
-                    _mask = mask32 & ~(highElementMask >>> lz);
+                    _mask32 = mask & ~(highElementMask >>> lz);
                 }
 
                 return true;
