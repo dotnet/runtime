@@ -86,7 +86,6 @@ public class Program
         s_instanceMethodOnValueType = instanceMethodOnValueType;
     }
 
-    [ActiveIssue("FSharp Test", TestRuntimes.Mono)]
     [Fact]
     public static int Main()
     {

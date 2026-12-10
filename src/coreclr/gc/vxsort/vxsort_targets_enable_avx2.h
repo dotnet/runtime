@@ -5,5 +5,5 @@
 #pragma clang attribute push (__attribute__((target("avx2"))), apply_to = any(function))
 #elif defined(__GNUC__)
 #pragma GCC push_options
-#pragma GCC target("avx512f")
+#pragma GCC target("avx2")
 #endif

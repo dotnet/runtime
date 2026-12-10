@@ -18,7 +18,7 @@ For source library project information see [src](#src)
 Below is a list of all the various options we pivot the project builds on:
 
 - **Target Frameworks:** .NETFramework, .NETStandard, .NETCoreApp
-- **Platform Runtimes:** .NETFramework (aka CLR/Desktop), CoreCLR, Mono
+- **Platform Runtimes:** .NETFramework (aka CLR/Desktop), CoreCLR
 - **OS:** windows, linux, osx, freebsd, AnyOS
 - **Flavor:** Debug, Release
 

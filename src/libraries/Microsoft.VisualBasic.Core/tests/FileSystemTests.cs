@@ -180,7 +180,6 @@ namespace Microsoft.VisualBasic.Tests
         //   public static OpenMode FileAttr(int FileNumber){ throw null; }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/53815", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         public void FileClose()
         {
             int fileNumber = FileSystem.FreeFile();
@@ -375,7 +374,6 @@ namespace Microsoft.VisualBasic.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/53815", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         public void FileOpen()
         {
             // OpenMode.Append:
@@ -490,7 +488,6 @@ namespace Microsoft.VisualBasic.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34362", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public void Input_Object_Write()
         {
             int fileNumber = FileSystem.FreeFile();
@@ -705,7 +702,6 @@ namespace Microsoft.VisualBasic.Tests
         //   public static void WriteLine(int FileNumber, params object[] Output) { }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/53815", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         public void Write_ArgumentException()
         {
             int fileNumber = FileSystem.FreeFile();

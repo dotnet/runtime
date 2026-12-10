@@ -278,7 +278,6 @@ public class Test_CctorThrowInlinedStatic
 	}
 
 
- [ActiveIssue("Doesn't pass after LLVM AOT compilation.", TestRuntimes.Mono)]
 	[Fact]
 	public static int TestEntryPoint()
 	{

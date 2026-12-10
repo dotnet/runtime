@@ -340,37 +340,6 @@ bool ReadInstrumentationSchemaWithLayout(const uint8_t *pByte, size_t cbDataMax,
 }
 
 
-// Return number of initial matching schema entries from the pByteSchema and schemaTable.
-//
-inline size_t CheckIfPgoSchemaIsCompatibleAndSetOffsets(const uint8_t *pByte, size_t cbDataMax, ICorJitInfo::PgoInstrumentationSchema* schemaTable, size_t cSchemas)
-{
-    size_t nMatched = 0;
-    size_t initialOffset = cbDataMax;
-
-    auto handler = [schemaTable, cSchemas, &nMatched](const ICorJitInfo::PgoInstrumentationSchema& schema)
-    {
-        if ((nMatched < cSchemas)
-            && (schema.InstrumentationKind == schemaTable[nMatched].InstrumentationKind)
-            && (schema.ILOffset == schemaTable[nMatched].ILOffset)
-            && (schema.Count == schemaTable[nMatched].Count)
-            && (schema.Other == schemaTable[nMatched].Other))
-        {
-            schemaTable[nMatched].Offset = schema.Offset;
-            nMatched++;
-        }
-        else
-        {
-            return false;
-        }
-
-        return true;
-    };
-
-    ReadInstrumentationSchemaWithLayout(pByte, cbDataMax, initialOffset, handler);
-
-    return nMatched;
-}
-
 inline bool ReadInstrumentationSchemaWithLayoutIntoSArray(const uint8_t *pByte, size_t cbDataMax, size_t initialOffset, SArray<ICorJitInfo::PgoInstrumentationSchema>* pSchemas)
 {
     auto lambda = [pSchemas](const ICorJitInfo::PgoInstrumentationSchema &schema)
@@ -380,6 +349,75 @@ inline bool ReadInstrumentationSchemaWithLayoutIntoSArray(const uint8_t *pByte, 
     };
 
     return ReadInstrumentationSchemaWithLayout(pByte, cbDataMax, initialOffset, lambda);
+}
+
+inline bool IsPgoHistogramTable(ICorJitInfo::PgoInstrumentationKind kind)
+{
+    return (kind == ICorJitInfo::PgoInstrumentationKind::HandleHistogramTypes)
+        || (kind == ICorJitInfo::PgoInstrumentationKind::HandleHistogramMethods)
+        || (kind == ICorJitInfo::PgoInstrumentationKind::ValueHistogram);
+}
+
+// Check whether every entry of schemaTable has a distinct matching entry in the schema stored in pByte,
+// in any order, and if so set the offsets in schemaTable to those of the matching entries. A histogram
+// table must still directly follow its count, as the JIT helpers address the table relative to the count.
+//
+// On failure, the offsets in schemaTable may have been partially updated.
+//
+inline bool CheckIfPgoSchemaIsSubsetAndSetOffsets(const uint8_t *pByte, size_t cbDataMax, ICorJitInfo::PgoInstrumentationSchema* schemaTable, size_t cSchemas)
+{
+    StackSArray<ICorJitInfo::PgoInstrumentationSchema> existing;
+    if (!ReadInstrumentationSchemaWithLayoutIntoSArray(pByte, cbDataMax, cbDataMax, &existing))
+    {
+        return false;
+    }
+
+    const COUNT_T cExisting = existing.GetCount();
+    if (cSchemas > cExisting)
+    {
+        return false;
+    }
+
+    COUNT_T prevMatch = cExisting;
+    for (size_t i = 0; i < cSchemas; i++)
+    {
+        const ICorJitInfo::PgoInstrumentationSchema& wanted = schemaTable[i];
+
+        // Entries usually appear in the same relative order, so start searching after the previous match.
+        COUNT_T start = (prevMatch < cExisting) ? prevMatch + 1 : 0;
+        COUNT_T match = cExisting;
+        for (COUNT_T n = 0; n < cExisting; n++)
+        {
+            COUNT_T j = (start + n) % cExisting;
+            const ICorJitInfo::PgoInstrumentationSchema& candidate = existing[j];
+            if ((candidate.InstrumentationKind == wanted.InstrumentationKind)
+                && (candidate.ILOffset == wanted.ILOffset)
+                && (candidate.Count == wanted.Count)
+                && (candidate.Other == wanted.Other))
+            {
+                match = j;
+                break;
+            }
+        }
+
+        if (match == cExisting)
+        {
+            return false;
+        }
+
+        if (IsPgoHistogramTable(wanted.InstrumentationKind) && ((i == 0) || (match != prevMatch + 1)))
+        {
+            return false;
+        }
+
+        schemaTable[i].Offset = existing[match].Offset;
+
+        // Each existing entry can only be matched once.
+        existing[match].InstrumentationKind = ICorJitInfo::PgoInstrumentationKind::None;
+        prevMatch = match;
+    }
+
+    return true;
 }
 
 #define SIGN_MASK_ONEBYTE_64BIT  0xffffffffffffffc0LL
