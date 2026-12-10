@@ -1113,7 +1113,6 @@ namespace MonoTests.System.Runtime.Caching
         public void Trim(string? throwOnDisposed)
         {
             var config = new NameValueCollection();
-            config["__MonoEmulateOneCPU"] = "true";
             if (throwOnDisposed != null)
                 config["throwOnDisposed"] = throwOnDisposed;
             var mc = new MemoryCache("MyCache", config);

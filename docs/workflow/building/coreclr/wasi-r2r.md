@@ -6,7 +6,7 @@ does not yet select the CoreCLR app builder.
 WASI requires the compiled composite to be composed into the host component before execution.
 Copying the composite beside an unmodified host is not sufficient. Composition is
 implemented by the in-tree `ComposeWasiReadyToRun` MSBuild task.
-The [WebCIL design document](../../../design/mono/webcil.md#wasi-host-composition) describes
+The [WebCIL design document](../../../design/features/webcil.md#wasi-host-composition) describes
 the image layout and host contract.
 
 ## Prerequisites
