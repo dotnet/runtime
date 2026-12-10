@@ -3,7 +3,7 @@
 
 import BuildConfiguration from "consts:configuration";
 
-import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
+import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, dotnetLoaderExports, Module } from "./cross-module";
 
 import type { BoundMarshalerToCs, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
@@ -223,7 +223,6 @@ function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: Mar
 
     // TODO: we could try to cache value -> existing JSHandle
     const wrapper: any = function delegateWrapper(args: JSMarshalerArguments) {
-        const exc = getArg(args, 0);
         const res = getArg(args, 1);
         const arg1 = getArg(args, 2);
         const arg2 = getArg(args, 3);
@@ -251,8 +250,6 @@ function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: Mar
                 resConverter(res, resJs);
             }
 
-        } catch (ex) {
-            marshalExceptionToCs(exc, ex);
         } finally {
             jsInteropState.isPendingSynchronousCall = previousPendingSynchronousCall;
         }
@@ -323,6 +320,17 @@ export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void
             }
             setJsHandle(arg, jsHandle);
         }
+    }
+}
+
+// Marshals any value thrown (or rejected) by JS to the exception slot, wrapping a value that is not an Error in one; exits the runtime if String() cannot read it.
+export function marshalThrownToCs(arg: JSMarshalerArgument, thrown: any): void {
+    try {
+        // the JSException keeps a proxy of the value: an Error works as one (it has a stack and comes back to JS as an Error), null, undefined, 0, false and "" do not
+        marshalExceptionToCs(arg, thrown instanceof Error ? thrown : new Error(String(thrown), { cause: thrown }));
+    } catch (ex) {
+        // String() throws for an object without a prototype or with a toString that throws: exit rather than unwind through the wasm frames
+        dotnetLoaderExports.exit(1, ex);
     }
 }
 

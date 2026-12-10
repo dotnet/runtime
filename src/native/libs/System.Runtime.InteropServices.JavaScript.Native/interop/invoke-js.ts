@@ -12,7 +12,7 @@ import { getSig, getSignatureArgumentCount, getSignatureFunctionName, getSignatu
 import { assertJsInterop, assertRuntimeRunning, endMeasure, fixupPointer, startMeasure } from "./utils";
 import { bindArgMarshalToJs } from "./marshal-to-js";
 import { boundJsFunctionSymbol, getJSObjectFromJSHandle, importedJsFunctionSymbol, jsImportWrapperByFnHandle } from "./gc-handles";
-import { bindArgMarshalToCs, marshalExceptionToCs } from "./marshal-to-cs";
+import { bindArgMarshalToCs, marshalThrownToCs } from "./marshal-to-cs";
 import { wrapAsCancelablePromise } from "./cancelable-promise";
 
 export const importedModulesPromises: Map<string, Promise<any>> = new Map();
@@ -38,7 +38,15 @@ export function invokeJSImportST(functionHandle: JSFnHandle, args: JSMarshalerAr
     args = fixupPointer(args, 0);
     const boundFn = jsImportWrapperByFnHandle[<any>functionHandle];
     dotnetAssert.fastCheck(boundFn, () => `Imported function handle expected ${functionHandle}`);
-    boundFn(args);
+    try {
+        boundFn(args);
+    } catch (ex) {
+        // TODO-MT: once threads are enabled, an async import posted to another thread leaves the
+        // caller awaiting the pre-created Task and it never reads this slot, so the failure has to be
+        // delivered through the Task instead. bindFn also frees args in its finally when ReceiverShouldFree
+        // is set, before this catch writes to them.
+        marshalThrownToCs(<any>args, ex);
+    }
 }
 
 function bindJsImport(signature: JSFunctionSignature): Function {
@@ -141,13 +149,11 @@ function bind_fn_0V(closure: BindingClosureJS) {
     const fn = closure.fn;
     const fqn = closure.fqn;
     (<any>closure) = null;
-    return function boundFn_0V(args: JSMarshalerArguments) {
+    return function boundFn_0V() {
         const mark = startMeasure();
         try {
             // call user function
             fn();
-        } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -165,8 +171,6 @@ function bind_fn_1V(closure: BindingClosureJS) {
             const arg1 = marshaler1(args);
             // call user function
             fn(arg1);
-        } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -186,8 +190,6 @@ function bind_fn_1R(closure: BindingClosureJS) {
             // call user function
             const jsResult = fn(arg1);
             resConverter(args, jsResult);
-        } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -209,8 +211,6 @@ function bind_fn_2R(closure: BindingClosureJS) {
             // call user function
             const jsResult = fn(arg1, arg2);
             resConverter(args, jsResult);
-        } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -253,11 +253,6 @@ function bindFn(closure: BindingClosureJS) {
                     }
                 }
             }
-        } catch (ex) {
-            // TODO-MT: once threads are enabled, an async import posted to another thread leaves the
-            // caller awaiting the pre-created Task and it never reads this slot, so the failure has
-            // to be delivered through the Task instead.
-            marshalExceptionToCs(<any>args, ex);
         } finally {
             if (receiverShouldFree) {
                 Module._free(args as any);
@@ -308,7 +303,11 @@ export function invokeJSFunction(functionJSHandle: JSHandle, args: JSMarshalerAr
     const boundFn = getJSObjectFromJSHandle(functionJSHandle);
     dotnetAssert.fastCheck(boundFn && typeof (boundFn) === "function" && boundFn[boundJsFunctionSymbol], () => `Bound function handle expected ${functionJSHandle}`);
     args = fixupPointer(args, 0);
-    boundFn(args);
+    try {
+        boundFn(args);
+    } catch (ex) {
+        marshalThrownToCs(<any>args, ex);
+    }
 }
 
 export function setProperty(self: any, name: string, value: any): void {
