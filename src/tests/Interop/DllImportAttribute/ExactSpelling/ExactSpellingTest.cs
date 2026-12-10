@@ -55,7 +55,6 @@ public class ExactSpellingTest
         public static extern int Marshal_Int_InOut2([In, Out] int intValue);
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
     public static void ExactSpellingTrue()
     {
@@ -85,7 +84,6 @@ public class ExactSpellingTest
         Verify(intReturn, intNative, intRet4, int4);
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [PlatformSpecific(TestPlatforms.Windows)]
     [Fact]
     public static void ExactSpellingFalse_Windows()
@@ -121,7 +119,6 @@ public class ExactSpellingTest
         Verify(intReturnUnicode, intManaged, intRet9, int9);
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [SkipOnPlatform(TestPlatforms.Windows | TestPlatforms.Browser | TestPlatforms.Wasi, "Requires dynamic entry point resolution without Windows name probing.")]
     [Fact]
     public static void ExactSpellingFalse_NonWindows()

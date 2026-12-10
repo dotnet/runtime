@@ -10,7 +10,6 @@ using TestLibrary;
 namespace MarshalArrayAsParam.Default;
 
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
-[SkipOnMono("needs triage")]
 public class ArrayMarshal
 {
     public struct TestStruct
