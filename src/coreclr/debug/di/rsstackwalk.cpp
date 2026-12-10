@@ -333,7 +333,20 @@ void CordbStackWalk::SetContextWorker(CorDebugSetContextFlag flag, ULONG32 conte
         ThrowHR(E_INVALIDARG);
     }
 
-    if (!CheckContextSizeForBuffer(contextSize, context))
+    // DT_CONTEXT has no XSTATE area, so validate against DT_CONTEXT rather than
+    // CheckContextSizeForBuffer, which sizes T_CONTEXT and requires XSTATE when CONTEXT_XSTATE is set.
+    ULONG32 requiredSize = sizeof(DT_CONTEXT);
+#if defined(DT_CONTEXT_EXTENDED_REGISTERS)
+    if (contextSize < (offsetof(DT_CONTEXT, ContextFlags) + sizeof(ULONG32)))
+    {
+        ThrowWin32(ERROR_INSUFFICIENT_BUFFER);
+    }
+    if ((reinterpret_cast<const DT_CONTEXT *>(context)->ContextFlags & DT_CONTEXT_EXTENDED_REGISTERS) != DT_CONTEXT_EXTENDED_REGISTERS)
+    {
+        requiredSize = offsetof(DT_CONTEXT, ExtendedRegisters);
+    }
+#endif
+    if (contextSize < requiredSize)
     {
         ThrowWin32(ERROR_INSUFFICIENT_BUFFER);
     }
