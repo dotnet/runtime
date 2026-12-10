@@ -62,59 +62,67 @@ namespace ILCompiler
         public abstract IEnumerable<MethodProfileData> GetAllMethodProfileData();
         public abstract byte[] GetMethodBlockCount(MethodDesc m);
 
-        public static void MergeProfileData(Dictionary<MethodDesc, MethodProfileData> mergedProfileData, ProfileData profileData)
+        public static void MergeProfileData(Dictionary<MethodDesc, MethodProfileData> mergedProfileData, IEnumerable<ProfileData> profileData)
         {
-            PgoSchemaElem[][] schemaElemMergerArray = new PgoSchemaElem[2][];
+            // Histogram merging weights each input by its own counts, so a method's schemas must be merged in one pass.
+            Dictionary<MethodDesc, List<PgoSchemaElem[]>> schemaDataToMerge = new Dictionary<MethodDesc, List<PgoSchemaElem[]>>();
 
-            foreach (MethodProfileData data in profileData.GetAllMethodProfileData())
+            foreach (ProfileData profile in profileData)
             {
-                MethodProfileData dataToMerge;
-                if (mergedProfileData.TryGetValue(data.Method, out dataToMerge))
+                foreach (MethodProfileData data in profile.GetAllMethodProfileData())
                 {
-                    var mergedCallWeights = data.CallWeights;
-                    if (mergedCallWeights == null)
-                    {
-                        mergedCallWeights = dataToMerge.CallWeights;
-                    }
-                    else if (dataToMerge.CallWeights != null)
-                    {
-                        mergedCallWeights = new Dictionary<MethodDesc, int>(data.CallWeights);
-                        foreach (var entry in dataToMerge.CallWeights)
-                        {
-                            if (mergedCallWeights.TryGetValue(entry.Key, out var initialWeight))
-                            {
-                                mergedCallWeights[entry.Key] = initialWeight + entry.Value;
-                            }
-                            else
-                            {
-                                mergedCallWeights[entry.Key] = entry.Value;
-                            }
-                        }
-                    }
+                    MergeMethodProfileData(mergedProfileData, schemaDataToMerge, data);
+                }
+            }
 
-                    PgoSchemaElem[] mergedSchemaData;
-                    if (data.SchemaData == null)
+            foreach ((MethodDesc method, List<PgoSchemaElem[]> schemaData) in schemaDataToMerge)
+            {
+                MethodProfileData data = mergedProfileData[method];
+                PgoSchemaElem[] mergedSchemaData = PgoProcessor.Merge<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>(schemaData.ToArray());
+                mergedProfileData[method] = new MethodProfileData(method, data.Flags, data.ExclusiveWeight, data.CallWeights, data.ScenarioMask, mergedSchemaData);
+            }
+        }
+
+        private static void MergeMethodProfileData(Dictionary<MethodDesc, MethodProfileData> mergedProfileData, Dictionary<MethodDesc, List<PgoSchemaElem[]>> schemaDataToMerge, MethodProfileData data)
+        {
+            if (!mergedProfileData.TryGetValue(data.Method, out MethodProfileData dataToMerge))
+            {
+                mergedProfileData.Add(data.Method, data);
+                return;
+            }
+
+            var mergedCallWeights = data.CallWeights;
+            if (mergedCallWeights == null)
+            {
+                mergedCallWeights = dataToMerge.CallWeights;
+            }
+            else if (dataToMerge.CallWeights != null)
+            {
+                mergedCallWeights = new Dictionary<MethodDesc, int>(data.CallWeights);
+                foreach (var entry in dataToMerge.CallWeights)
+                {
+                    if (mergedCallWeights.TryGetValue(entry.Key, out var initialWeight))
                     {
-                        mergedSchemaData = dataToMerge.SchemaData;
-                    }
-                    else if (dataToMerge.SchemaData == null)
-                    {
-                        mergedSchemaData = data.SchemaData;
+                        mergedCallWeights[entry.Key] = initialWeight + entry.Value;
                     }
                     else
                     {
-                        // Actually merge
-                        schemaElemMergerArray[0] = dataToMerge.SchemaData;
-                        schemaElemMergerArray[1] = data.SchemaData;
-                        mergedSchemaData = PgoProcessor.Merge<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>(schemaElemMergerArray);
+                        mergedCallWeights[entry.Key] = entry.Value;
                     }
-                    mergedProfileData[data.Method] = new MethodProfileData(data.Method, dataToMerge.Flags | data.Flags, data.ExclusiveWeight + dataToMerge.ExclusiveWeight, mergedCallWeights, dataToMerge.ScenarioMask | data.ScenarioMask, mergedSchemaData);
-                }
-                else
-                {
-                    mergedProfileData.Add(data.Method, data);
                 }
             }
+
+            if (data.SchemaData is not null && dataToMerge.SchemaData is not null)
+            {
+                if (!schemaDataToMerge.TryGetValue(data.Method, out List<PgoSchemaElem[]> schemaData))
+                {
+                    schemaData = [dataToMerge.SchemaData];
+                    schemaDataToMerge.Add(data.Method, schemaData);
+                }
+                schemaData.Add(data.SchemaData);
+            }
+
+            mergedProfileData[data.Method] = new MethodProfileData(data.Method, dataToMerge.Flags | data.Flags, data.ExclusiveWeight + dataToMerge.ExclusiveWeight, mergedCallWeights, dataToMerge.ScenarioMask | data.ScenarioMask, dataToMerge.SchemaData ?? data.SchemaData);
         }
     }
 

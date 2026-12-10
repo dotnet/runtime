@@ -8,7 +8,6 @@
 #include "pal_console.h"
 #include "pal_datetime.h"
 #include "pal_dynamicload.h"
-#include "pal_environment.h"
 #include "pal_errno.h"
 #include "pal_getosinfo.h"
 #include "pal_interfaceaddresses.h"
@@ -299,9 +298,6 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_GetPlatformSignalNumber)
     DllImportEntry(SystemNative_GetPlatformSIGSTOP)
     DllImportEntry(SystemNative_GetGroups)
-    DllImportEntry(SystemNative_GetEnv)
-    DllImportEntry(SystemNative_GetEnviron)
-    DllImportEntry(SystemNative_FreeEnviron)
     DllImportEntry(SystemNative_GetGroupName)
     DllImportEntry(SystemNative_GetCurrentThreadId)
     DllImportEntry(SystemNative_LowLevelCrossProcessMutex_Size)

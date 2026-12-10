@@ -75,18 +75,16 @@ namespace System.Text.Json.Serialization
 
         public void Read(PipeReader utf8Json) => throw new NotImplementedException();
 
-        public void GetReader(JsonReaderState jsonReaderState, out Utf8JsonReader reader)
+        public Utf8JsonReader GetReader(JsonReaderState jsonReaderState)
         {
             if (_sequence.IsSingleSegment)
             {
-                reader = new Utf8JsonReader(
+                return new Utf8JsonReader(
                     _sequence.FirstSpan,
                     IsFinalBlock, jsonReaderState);
             }
-            else
-            {
-                reader = new Utf8JsonReader(_sequence, IsFinalBlock, jsonReaderState);
-            }
+
+            return new Utf8JsonReader(_sequence, IsFinalBlock, jsonReaderState);
         }
 
         private void ProcessReadBytes()

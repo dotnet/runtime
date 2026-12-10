@@ -109,7 +109,6 @@ namespace BasicEventSourceTests
             mockedCountCalled++;
             return mockedCountCalled;
         }
-        [ActiveIssue(" needs triage ", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAnyAOT))]
         [ActiveIssue("System.Threading.Thread.UnsafeStart not supported", TestPlatforms.Browser)]
         [SkipOnCoreClr("This test is sensitive to JIT optimizations.", RuntimeTestModes.AnyJitOptimizationStress)]
         [SkipOnCoreClr("Tracing tests routinely time out with JIT stress and GC stress.", RuntimeTestModes.AnyGCStress)]

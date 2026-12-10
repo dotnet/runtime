@@ -255,11 +255,8 @@ Exit /b !ERRORLEVEL!
            The target-specific build produces this host and deletes stale copies
            (see CLRTest.WasmCorerun.targets). -->
       <BatchSelectTestCorerun Condition="'$(TargetOS)' == 'browser'"><![CDATA[
-    REM __TestNativeAssetsLinked tells PlatformDetection.PlatformDoesNotSupportNativeTestAssets that
-    REM this test's native assets are available, so the checks guarding them can run.
     IF EXIST "!CD!\corerun.js" (
         set "__CorerunJs=!CD!\corerun.js"
-        set "__TestNativeAssetsLinked=true"
     )]]></BatchSelectTestCorerun>
 
       <!-- Browser tests default to running with Node.js. -->
@@ -363,8 +360,7 @@ IF NOT DEFINED RunWithNodeJS (
     set "CORE_ROOT=!__CoreRootUnix!"
     set "TestExclusionListPath=!__CoreRootUnix!/TestExclusionList.txt"
 
-    REM Defaults to the shared host from CORE_ROOT. A CoreCLR run script replaces this with the
-    REM test's own corerun when one was built next to the test assemblies.
+    REM Prefer the test's own corerun when one was built next to the test assemblies.
     set "__CorerunJs=!__CoreRootWin!\corerun.js"
     set "__ManagedCoreRoot=!__CoreRootUnix!"
     if defined R2RTestCoreRoot (
@@ -373,8 +369,6 @@ IF NOT DEFINED RunWithNodeJS (
         if "!__ManagedCoreRoot:~1,1!"==":" set "__ManagedCoreRoot=/!__ManagedCoreRoot:~3!"
         set "CORE_LIBRARIES=!__ManagedCoreRoot!"
     )
-    REM Set explicitly so an ambient value can never be inherited.
-    set "__TestNativeAssetsLinked=false"
 $(BatchSelectTestCorerun)
 
     ECHO Running with node

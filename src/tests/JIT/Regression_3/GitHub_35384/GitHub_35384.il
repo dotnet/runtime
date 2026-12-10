@@ -163,11 +163,6 @@
   .method public hidebysig static int32 Main() cil managed
   {
     .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = {}
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [System.Runtime]System.Type, string[]) = {
-        string('https://github.com/dotnet/runtime/issues/114908')
-        type([TestLibrary]TestLibrary.PlatformDetection)
-        string[1] ('IsMonoRuntime')
-    }
     .entrypoint
     .maxstack 2
     call       string Program::ValueTypeExplicitThisInstanceMethodCalli()

@@ -120,7 +120,7 @@ namespace System.IO.Compression.Tests
     // The ZipCryptoStream conformance test classes have a static constructor that uses DynamicMethod to
     // invoke internal members. Accessing any static member of those classes (including an IsSupported gate
     // property) would trigger that static constructor, which throws PlatformNotSupportedException on
-    // platforms without dynamic code generation (NativeAOT, Mono AOT). Hosting the gate on this separate
+    // platforms without dynamic code generation, such as NativeAOT. Hosting the gate on this separate
     // type ensures the ConditionalClass check can be evaluated without initializing the test classes, so
     // the tests are correctly skipped instead of failing during type initialization.
     internal static class ZipCryptoStreamTestsSupport
