@@ -1,5 +1,4 @@
-<Project Sdk="Microsoft.Build.NoTargets"
-         TreatAsLocalProperty="IsBrowserWasmProject;RequiresCrossgen2Pack;InvariantGlobalization;InvariantTimezone;EnableDiagnostics;WasmInitialHeapSize;EmccMaximumHeapSize;EmccStackSize;WasmCustomTimezoneDataDirectory">
+<Project Sdk="Microsoft.Build.NoTargets">
   <PropertyGroup>
     <IsBrowserWasmProject>false</IsBrowserWasmProject>
     <RequiresCrossgen2Pack>false</RequiresCrossgen2Pack>
@@ -14,7 +13,6 @@
   <PropertyGroup>
     <InvariantGlobalization>$(BrowserHostInvariantGlobalization)</InvariantGlobalization>
     <InvariantTimezone>$(BrowserHostInvariantTimezone)</InvariantTimezone>
-    <WasmCustomTimezoneDataDirectory />
     <EnableDiagnostics>$(BrowserHostEnableDiagnostics)</EnableDiagnostics>
     <WasmInitialHeapSize>$(BrowserHostInitialHeapSize)</WasmInitialHeapSize>
     <EmccMaximumHeapSize>$(BrowserHostMaximumHeapSize)</EmccMaximumHeapSize>

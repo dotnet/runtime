@@ -13,7 +13,7 @@
 
   <Target Name="_WasmCompileCustomTimezoneData"
           BeforeTargets="_CoreCLRWriteLinkRsp"
-          Condition="'$(WasmCustomTimezoneDataDirectory)' != '' and '$(WasmBuildNative)' == 'true'">
+          Condition="'$(IsBrowserWasmProject)' == 'true' and '$(WasmCustomTimezoneDataDirectory)' != '' and '$(WasmBuildNative)' == 'true'">
     <PropertyGroup>
       <_WasmTimezoneSourceRoot Condition="'$(_WasmTimezoneSourceRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)', 'src', 'timezone'))</_WasmTimezoneSourceRoot>
       <_WasmTimezoneMinipalIncludeRoot Condition="'$(_WasmTimezoneMinipalIncludeRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)', 'include'))</_WasmTimezoneMinipalIncludeRoot>
