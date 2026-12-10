@@ -642,7 +642,6 @@ public class ArrayMarshal
     #endregion
 
     [Fact]
-    [SkipOnMono("needs triage")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     public static int TestEntryPoint()
     {
@@ -807,7 +806,6 @@ public unsafe class ArrayPinningTests
 
     [Theory]
     [MemberData(nameof(CharacterCases))]
-    [SkipOnMono("Mono character-array marshalling uses different pinning semantics.")]
     public static void CharacterArraysUseSelectedRepresentation(CharacterMarshalling kind, int length, bool useDelegate)
     {
         bool passesManagedContentsDirectly = kind is CharacterMarshalling.Unicode or CharacterMarshalling.AnsiAsInt16 or CharacterMarshalling.AnsiAsUInt16;
@@ -1304,8 +1302,6 @@ public unsafe class PointerArrayTests
     {
     }
 
-    public static bool IsMonoCompiled => PlatformDetection.IsMonoRuntime && !PlatformDetection.IsMonoInterpreter;
-
     public static IEnumerable<object[]> ArrayCases()
     {
         foreach (ElementKind kind in Enum.GetValues<ElementKind>())
@@ -1373,7 +1369,6 @@ public unsafe class PointerArrayTests
 
     [Theory]
     [MemberData(nameof(FunctionPointerArrayCases))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", typeof(PointerArrayTests), nameof(IsMonoCompiled))]
     public static void PinFunctionPointerArray(ElementKind kind, int length)
         => PinArrayCore(kind, length);
 
@@ -1402,7 +1397,6 @@ public unsafe class PointerArrayTests
 
     [Theory]
     [MemberData(nameof(FunctionPointerDelegateCases))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", typeof(PointerArrayTests), nameof(IsMonoCompiled))]
     public static void PinFunctionPointerArrayThroughDelegate(ElementKind kind, int length)
         => PinArrayThroughDelegateCore(kind, length);
 
@@ -1440,7 +1434,6 @@ public unsafe class PointerArrayTests
     [Theory]
     [InlineData(ElementKind.UnmanagedFunction)]
     [InlineData(ElementKind.ManagedFunction)]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", typeof(PointerArrayTests), nameof(IsMonoCompiled))]
     public static void PinFunctionPointerArrayAcrossCollection(ElementKind kind)
         => PinArrayAcrossCollectionCore(kind);
 
@@ -1458,13 +1451,11 @@ public unsafe class PointerArrayTests
 
     [Theory]
     [MemberData(nameof(NonNullArrayCases))]
-    [SkipOnMono("Mono passes byref blittable arrays directly instead of copying them.")]
     public static void CopyArrayByRef(ElementKind kind, int length)
         => CopyArrayByRefCore(kind, length);
 
     [Theory]
     [MemberData(nameof(NullArrayCases))]
-    [SkipOnMono("Mono passes byref blittable arrays directly instead of copying them.")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/134628", typeof(Utilities), nameof(Utilities.IsNativeAot))]
     public static void CopyNullArrayByRef(ElementKind kind, int length)
         => CopyArrayByRefCore(kind, length);
@@ -1493,7 +1484,6 @@ public unsafe class PointerArrayTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [SkipOnMono("Mono passes byref blittable arrays directly instead of copying them.")]
     public static void CopyInOnlyArrayByRef(bool functionPointers)
     {
         ElementKind kind = functionPointers ? ElementKind.UnmanagedFunction : ElementKind.Byte;
@@ -1525,13 +1515,11 @@ public unsafe class PointerArrayTests
 
     [Theory]
     [MemberData(nameof(NonNullDelegateCases))]
-    [SkipOnMono("Pointer-array copy-back, including function-pointer layout, has not been validated on Mono.")]
     public static void CopyOutArray(ElementKind kind, int length)
         => CopyOutArrayCore(kind, length);
 
     [Theory]
     [MemberData(nameof(NullDelegateCases))]
-    [SkipOnMono("Pointer-array copy-back, including function-pointer layout, has not been validated on Mono.")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/134628", typeof(Utilities), nameof(Utilities.IsNativeAot))]
     public static void CopyNullOutArray(ElementKind kind, int length)
         => CopyOutArrayCore(kind, length);
@@ -1603,7 +1591,6 @@ public unsafe class PointerArrayTests
     [InlineData(false, 0)]
     [InlineData(true, -1)]
     [InlineData(true, 0)]
-    [SkipOnMono("Reverse pointer-array marshalling, including function-pointer layout, has not been validated on Mono.")]
     public static void CopyArrayInReversePInvoke(bool functionPointers, int length)
         => CopyArrayInReversePInvokeCore(functionPointers, length);
 
@@ -1616,7 +1603,6 @@ public unsafe class PointerArrayTests
     [InlineData(true, 4)]
     [InlineData(true, ArrayLength)]
     [InlineData(true, 21)]
-    [SkipOnMono("Reverse pointer-array marshalling, including function-pointer layout, has not been validated on Mono.")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/134628", typeof(Utilities), nameof(Utilities.IsNativeAot))]
     public static void CopyNonEmptyArrayInReversePInvoke(bool functionPointers, int length)
         => CopyArrayInReversePInvokeCore(functionPointers, length);
