@@ -3,6 +3,10 @@
 
 using System;
 
+#if READYTORUN
+using System.Runtime.InteropServices;
+#endif
+
 namespace Internal.Runtime
 {
     //
@@ -15,11 +19,11 @@ namespace Internal.Runtime
     {
         public const uint Signature = 0x00525452; // 'RTR'
 
-        public const ushort CurrentMajorVersion = 33;
+        public const ushort CurrentMajorVersion = 34;
         public const ushort CurrentMinorVersion = 1;
     }
 #if READYTORUN
-#pragma warning disable 0169
+    [StructLayout(LayoutKind.Sequential)]
     internal struct ReadyToRunHeader
     {
         private uint Signature;      // ReadyToRunHeaderConstants.Signature
@@ -34,7 +38,6 @@ namespace Internal.Runtime
 
         // Array of sections follows.
     };
-#pragma warning restore 0169
 #endif
 
     //
@@ -85,6 +88,8 @@ namespace Internal.Runtime
         ProxyTypeMaps               = 125, // Added to CoreCLR in V18.3
         TypeMapAssemblyTargets      = 126, // Added in V18.3
         WasmAsyncResumeInfo         = 127, // Added in V29
+        AuxiliaryModuleMetadata     = 128, // Added in V34.1
+        WasmGCInfo                  = 129,
 
         //
         // NativeAOT ReadyToRun sections

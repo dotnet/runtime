@@ -817,28 +817,24 @@ COUNT_T SString::ConvertToUTF8(SString &s) const
         UNREACHABLE();
     }
 
-    // <TODO> @todo: use WC_NO_BEST_FIT_CHARS </TODO>
-    bool  allAscii;
-    DWORD length;
+    size_t length = minipal_get_length_utf16_to_utf8((const CHAR16_T*)GetRawUnicode(), GetRawCount() + 1, 0);
+    if (length == 0)
+        ThrowWin32(errno);
 
-    HRESULT hr = FString::Unicode_Utf8_Length(GetRawUnicode(), & allAscii, & length);
+    if (!FitsIn<COUNT_T>(length))
+        ThrowHR(COR_E_OVERFLOW);
 
-    if (SUCCEEDED(hr))
+    s.Resize((COUNT_T)(length - 1), REPRESENTATION_UTF8);
+
+    // Resizing to zero switches to the shared empty buffer, which must not be written to
+    if (length > 1)
     {
-        s.Resize(length, REPRESENTATION_UTF8);
-
-	//FString::Unicode_Utf8 expects an array all the time
-        //we optimize the empty string by replacing it with null for SString above in Resize
-        if (length > 0)
-        {
-            hr = FString::Unicode_Utf8(GetRawUnicode(), allAscii, (LPSTR) s.GetRawUTF8(), length);
-        }
+        if (minipal_convert_utf16_to_utf8((const CHAR16_T*)GetRawUnicode(), GetRawCount() + 1, (LPSTR)s.GetRawUTF8(), length, 0) == 0)
+            ThrowWin32(errno);
     }
 
-    IfFailThrow(hr);
-
     _ASSERTE(s.IsRepresentation(REPRESENTATION_UTF8));
-    return length + 1;
+    return (COUNT_T)length;
 }
 
 //-----------------------------------------------------------------------------
@@ -1756,6 +1752,28 @@ void SString::AppendVPrintf(const CHAR *format, va_list args)
 // Format the message and put the contents in this string
 //----------------------------------------------------------------------------
 
+namespace
+{
+    template<typename T>
+    struct LocalAllocTraits final
+    {
+        using Type = T;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type h) noexcept
+        {
+            STATIC_CONTRACT_WRAPPER;
+#ifdef HOST_WINDOWS
+            ::LocalFree((void*)h);
+#else
+            ::free((void*)h);
+#endif
+        }
+    };
+
+    template<typename T>
+    using LocalAllocHolder = LifetimeHolder<LocalAllocTraits<T>>;
+}
+
 BOOL SString::FormatMessage(DWORD dwFlags, LPCVOID lpSource, DWORD dwMessageId, DWORD dwLanguageId,
                             const SString &arg1, const SString &arg2,
                             const SString &arg3, const SString &arg4,
@@ -1775,6 +1793,64 @@ BOOL SString::FormatMessage(DWORD dwFlags, LPCVOID lpSource, DWORD dwMessageId, 
                            arg5.GetUnicode(), arg6.GetUnicode(), arg7.GetUnicode(), arg8.GetUnicode(),
                            arg9.GetUnicode(), arg10.GetUnicode()};
 
+#ifdef HOST_UNIX
+    SString result;
+
+    if (dwFlags & FORMAT_MESSAGE_FROM_SYSTEM)
+    {
+        WCHAR message[256];
+        if (!GetSystemErrorMessage(dwMessageId, message, ARRAY_SIZE(message)))
+        {
+            _ASSERTE(!"System error message does not fit in the buffer");
+            return FALSE;
+        }
+
+        result.Set(message);
+    }
+    else
+    {
+        _ASSERTE((dwFlags & FORMAT_MESSAGE_FROM_STRING) && lpSource != NULL);
+
+        for (const WCHAR *p = (const WCHAR *)lpSource; *p != W('\0'); p++)
+        {
+            if (*p != W('%'))
+            {
+                result.Append(*p);
+                continue;
+            }
+
+            // Runtime messages only use inserts (%1 to %10).
+            p++;
+            if (*p < W('1') || *p > W('9'))
+            {
+                _ASSERTE(!"Unsupported escape sequence in message");
+                return FALSE;
+            }
+
+            COUNT_T index = *p - W('0');
+            if (p[1] >= W('0') && p[1] <= W('9'))
+            {
+                p++;
+                index = index * 10 + (*p - W('0'));
+            }
+
+            if (index > ARRAY_SIZE(args) || p[1] == W('!'))
+            {
+                _ASSERTE(!"Unsupported insert in message");
+                return FALSE;
+            }
+
+            result.Append(args[index - 1]);
+        }
+    }
+
+    COUNT_T count = result.GetCount();
+    if (count > 0 && result.GetUnicode()[count - 1] == W(' '))
+        result.Truncate(result.End() - 1);
+
+    Set(result);
+    return TRUE;
+#else // HOST_UNIX
     if (GetRawCount() > 0)
     {
         // First, try to use our existing buffer to hold the result.
@@ -1801,7 +1877,6 @@ BOOL SString::FormatMessage(DWORD dwFlags, LPCVOID lpSource, DWORD dwMessageId, 
 
     // We don't have enough space in our buffer, do dynamic allocation.
     LocalAllocHolder<LPWSTR> string;
-
     DWORD result = ::FormatMessage(dwFlags | FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_ARGUMENT_ARRAY,
                                       lpSource, dwMessageId, dwLanguageId,
                                       (LPWSTR)(LPWSTR*)&string, 0, (va_list*)args);
@@ -1816,6 +1891,7 @@ BOOL SString::FormatMessage(DWORD dwFlags, LPCVOID lpSource, DWORD dwMessageId, 
 
     Set(stringRaw);
     return TRUE;
+#endif // HOST_UNIX
 }
 
 #if 1

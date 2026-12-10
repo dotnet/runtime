@@ -34,7 +34,7 @@ public static class Program
 #endif
 
 #if INPROC_ANDROID
-    private const string NativeLib = "libmonodroid";
+    private const string NativeLib = "libdotnetandroid";
 #else
     private const string NativeLib = "InProcCrashReportNative";
 #endif

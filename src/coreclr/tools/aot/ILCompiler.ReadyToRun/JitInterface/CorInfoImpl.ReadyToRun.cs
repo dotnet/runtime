@@ -33,13 +33,18 @@ using DependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore
 
 namespace Internal.JitInterface
 {
-    class InfiniteCompileStress
+    internal static class InfiniteCompileStress
     {
         public static bool Enabled;
+
+        // The explicit static constructor keeps initialization lazy (not beforefieldinit) so that
+        // JitConfigProvider.Instance is only read after the JIT has been initialized.
+#pragma warning disable CA1810 // Initialize reference type static fields inline
         static InfiniteCompileStress()
         {
             Enabled = JitConfigProvider.Instance.GetIntConfigValue("InfiniteCompileStress", 0) != 0;
         }
+#pragma warning restore CA1810
     }
 
     internal class RequiresRuntimeJitIfUsedSymbol
@@ -213,7 +218,7 @@ namespace Internal.JitInterface
                 else
                 {
                     Instantiation typeInstantiation;
-                    Instantiation methodInstantiation = new Instantiation();
+                    Instantiation methodInstantiation = default(Instantiation);
 
                     if (genericContextObject is MethodDesc methodContext)
                     {
@@ -232,7 +237,7 @@ namespace Internal.JitInterface
                     {
                         // We might be in a situation where we use the passed in type (devirtualization scenario)
                         // Check to see if devirtualizedMethodOwner actually is a type derived from the type definition in some way.
-                        bool derivesFromTypeDefinition = false;
+                        bool derivesFromTypeDefinition;
                         TypeDesc currentType = devirtualizedMethodOwner;
                         do
                         {
@@ -266,7 +271,7 @@ namespace Internal.JitInterface
                         actualOwningType = ComputeActualOwningType(methodTargetOwner, instantiatedOwningType, canonicalizedOwningType);
 
                         // Implement via a helper function, so that managing the loop escape behavior is easier to read
-                        TypeDesc ComputeActualOwningType(TypeDesc methodTargetOwner, TypeDesc instantiatedOwningType, TypeDesc canonicalizedOwningType)
+                        static TypeDesc ComputeActualOwningType(TypeDesc methodTargetOwner, TypeDesc instantiatedOwningType, TypeDesc canonicalizedOwningType)
                         {
                             // Pick between Canonical and Exact OwningTypes.
                             //
@@ -471,7 +476,7 @@ namespace Internal.JitInterface
         }
     }
 
-    unsafe partial class CorInfoImpl
+    internal unsafe partial class CorInfoImpl
     {
         internal readonly struct ManagedHelperProbeResult(
             bool compilationSucceeded,
@@ -496,10 +501,13 @@ namespace Internal.JitInterface
         private HashSet<MethodDesc> _inlinedMethods;
         private UnboxingMethodDescFactory _unboxingThunkFactory = new UnboxingMethodDescFactory();
         private List<ISymbolNode> _precodeFixups;
+        private readonly HashSet<Import> _precodeFixupScratch = new();
         private List<MethodDesc> _ilBodiesNeeded;
         private Dictionary<TypeDesc, bool> _preInitedTypes = new Dictionary<TypeDesc, bool>();
         private HashSet<MethodDesc> _synthesizedPgoDependencies;
         private List<(ISymbolNode Location, int Offset)> _wasmMethodVirtualIPFixups;
+        private WasmTypeNode _deferredWasmCallSignature;
+        private Dictionary<MethodWithGCInfo, DelayLoadMethodImport> _deferredWasmActivationImports;
         public bool HasColdCode { get; private set; }
 
         public CorInfoImpl(ReadyToRunCodegenCompilation compilation)
@@ -510,14 +518,20 @@ namespace Internal.JitInterface
 
         private void AddPrecodeFixup(ISymbolNode node)
         {
-            _precodeFixups = _precodeFixups ?? new List<ISymbolNode>();
+            _precodeFixups ??= new List<ISymbolNode>();
             _precodeFixups.Add(node);
         }
 
-        private void AddAdditionalDependency(ISymbolNode node, string reason)
+        partial void RecordRelocationDependencies(ISymbolNode relocTarget)
         {
-            _additionalDependencies.Add(node, reason);
+            if (relocTarget is Import { Table.IsEager: false, EmitPrecode: true } import)
+            {
+                AddPrecodeFixup(import);
+            }
         }
+
+        private void AddAdditionalDependency(ISymbolNode node, string reason) =>
+            _additionalDependencies.Add(node, reason);
 
         private void AddResumptionStubFixup(MethodWithGCInfo compiledStubNode)
         {
@@ -605,7 +619,6 @@ namespace Internal.JitInterface
         {
             EcmaMethod ecmaMethod = (EcmaMethod)(method.GetPrimaryMethodDesc().GetTypicalMethodDefinition());
             var metadataReader = ecmaMethod.MetadataReader;
-            var stringComparer = metadataReader.StringComparer;
 
             var handle = ecmaMethod.Handle;
 
@@ -638,8 +651,7 @@ namespace Internal.JitInterface
                         TypeDesc typeForBypass = fixedArguments[0].Value as TypeDesc;
                         if (typeForBypass != null)
                         {
-                            if (compExactlyDependsOnList == null)
-                                compExactlyDependsOnList = new List<TypeDesc>();
+                            compExactlyDependsOnList ??= new List<TypeDesc>();
 
                             compExactlyDependsOnList.Add(typeForBypass);
                         }
@@ -710,10 +722,10 @@ namespace Internal.JitInterface
             return false;
         }
 
-        class DeterminismData
+        private class DeterminismData
         {
-            public int Iterations = 0;
-            public int HashCode = 0;
+            public int Iterations;
+            public int HashCode;
         }
 
         private static ConditionalWeakTable<MethodDesc, DeterminismData> _determinismTable = new ConditionalWeakTable<MethodDesc, DeterminismData>();
@@ -890,7 +902,7 @@ namespace Internal.JitInterface
                         }
                         else
                         {
-                            _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                            _ilBodiesNeeded ??= new List<MethodDesc>();
                             _ilBodiesNeeded.Add(typicalDef);
                         }
                     }
@@ -1074,6 +1086,27 @@ namespace Internal.JitInterface
                 unboxing: false,
                 genericContextObject: typeOrMethodContext,
                 forceOwningTypeFromMethodDesc: strippedInstantiation);
+
+            if (DelegateCtorSignature.CanEmitGCRefMap(targetMethod))
+            {
+                // A delegate-ctor import can cache a GCRefMap on the target method when resolved. Check the
+                // signature layouts at this caller's entrypoint so a versioning mismatch rejects the R2R caller
+                // before it can use a map computed from stale layouts.
+                MethodSignature signature = targetMethodDesc.Signature;
+                if (NeedsTypeLayoutCheck(signature.ReturnType))
+                {
+                    AddPrecodeFixup(_compilation.SymbolNodeFactory.CheckTypeLayout(signature.ReturnType));
+                }
+
+                for (int i = 0; i < signature.Length; i++)
+                {
+                    TypeDesc parameterType = signature[i];
+                    if (NeedsTypeLayoutCheck(parameterType))
+                    {
+                        AddPrecodeFixup(_compilation.SymbolNodeFactory.CheckTypeLayout(parameterType));
+                    }
+                }
+            }
 
             // runtime lookup is not needed, callerHandle is unused
             pLookup.lookupKind.needsRuntimeLookup = false;
@@ -1678,7 +1711,7 @@ namespace Internal.JitInterface
             return InfoAccessType.IAT_PPVALUE;
         }
 
-        enum EHInfoFields
+        private enum EHInfoFields
         {
             Flags = 0,
             TryOffset = 1,
@@ -1780,11 +1813,21 @@ namespace Internal.JitInterface
                 ThrowHelper.ThrowInvalidProgramException(ExceptionStringID.InvalidProgramDefault);
             }
 
+            // ValuesTypes are not treated as being capable of having finalizers in the runtime.
+            if (type.IsValueType)
+            {
+                pHasSideEffects = false;
+                return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
+            }
+
             pHasSideEffects = type.HasFinalizer;
 
-            // If the type isn't within the version bubble, it could gain a finalizer. Always treat it as if it has a finalizer
-            if (!pHasSideEffects && !_compilation.NodeFactory.CompilationModuleGroup.VersionsWithType(type))
-                pHasSideEffects = true;
+            // A type or any of its base types outside the version bubble could gain a finalizer.
+            // System.Object cannot gain a finalizer.
+            for (TypeDesc currentType = type; !pHasSideEffects && !currentType.IsObject; currentType = currentType.BaseType)
+            {
+                pHasSideEffects = !_compilation.NodeFactory.CompilationModuleGroup.VersionsWithType(currentType);
+            }
 
             return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
         }
@@ -2747,6 +2790,7 @@ namespace Internal.JitInterface
                         {
                             nonUnboxingMethod = methodToCall.GetUnboxedMethod();
                         }
+                        bool isRawPInvoke = nonUnboxingMethod is IL.Stubs.PInvokeTargetNativeMethod;
                         if (nonUnboxingMethod is IL.Stubs.PInvokeTargetNativeMethod rawPinvoke)
                         {
                             nonUnboxingMethod = rawPinvoke.Target;
@@ -2771,6 +2815,33 @@ namespace Internal.JitInterface
                             MethodDesc compilableTarget = nonUnboxingMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
                             MethodWithGCInfo targetCodeNode = _compilation.NodeFactory.CompiledMethodNode(compilableTarget);
                             pResult->codePointerOrStubLookup.constLookup = CreateConstLookupToSymbol(targetCodeNode);
+                        }
+                        else if (_compilation.DeferredWasmCalls is not null &&
+                            !_isCompilationProbe &&
+                            !isUnboxingStub &&
+                            !isRawPInvoke &&
+                            !useInstantiatingStub &&
+                            (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0)
+                        {
+                            // Represent eligible calls with a compiled target and the ordinary import
+                            // as a fallback. The JIT emits a rewritable call bundle; finalization
+                            // chooses direct calls once the call graph and callee activation guarantees
+                            // are known, expanding rejected calls into indirect calls.
+                            // Preserve each target's first import-time activation token separately:
+                            // surviving call sites may carry different tokens after JIT transformations.
+                            // See #DeferredWasmCallFinalization and #DeferredWasmCallRewriting.
+                            MethodWithToken targetMethodWithToken = ComputeMethodWithToken(
+                                nonUnboxingMethod, ref resolvedToken, constrainedType, unboxing: false);
+                            ISymbolNode fallback = _compilation.NodeFactory.MethodEntrypoint(
+                                targetMethodWithToken, isInstantiatingStub: false,
+                                isPrecodeImportRequired: false, isJumpableImportRequired: false);
+                            ISymbolNode deferredTarget = _compilation.DeferredWasmCalls.GetCall(targetMethodWithToken, fallback);
+                            if (deferredTarget is DeferredWasmCallNode deferredCall)
+                            {
+                                _deferredWasmActivationImports ??= new Dictionary<MethodWithGCInfo, DelayLoadMethodImport>();
+                                _deferredWasmActivationImports.TryAdd(deferredCall.Target, deferredCall.Fallback);
+                            }
+                            pResult->codePointerOrStubLookup.constLookup = CreateConstLookupToSymbol(deferredTarget);
                         }
                         else
                         {
@@ -3149,6 +3220,10 @@ namespace Internal.JitInterface
         private CORINFO_CLASS_STRUCT_* embedClassHandle(CORINFO_CLASS_STRUCT_* handle, ref void* ppIndirection)
         {
             TypeDesc type = HandleToObject(handle);
+            if (!CanEncodeTypeInSignature(type))
+            {
+                throw new RequiresRuntimeJitException(type.ToString());
+            }
             // Continuations require special handling to encode the layout of the type.
             // The TypeSignature format used in TypeHandles is not sufficient for encoding specific continuation layouts
             // PrecodeHelper(
@@ -3160,8 +3235,6 @@ namespace Internal.JitInterface
                 ppIndirection = (void*)ObjectToHandle(import);
                 return null;
             }
-            if (!_compilation.CompilationModuleGroup.VersionsWithType(type))
-                throw new RequiresRuntimeJitException(type.ToString());
 
             Import typeHandleImport = GetTypeHandleImport(type);
             Debug.Assert(typeHandleImport.RepresentsIndirectionCell);
@@ -3488,8 +3561,10 @@ namespace Internal.JitInterface
             if (fRelocType == CorInfoReloc.WASM_METHOD_FRAME_IDENTITY_SLEB)
             {
                 Debug.Assert(locationBlock == BlockType.Code);
-                MethodDesc targetMethod = HandleToObject((CORINFO_METHOD_STRUCT_*)target);
-                MethodWithGCInfo method = _compilation.NodeFactory.CompiledMethodNode(targetMethod);
+                object targetObject = HandleToObject(target);
+                MethodWithGCInfo method = targetObject is DeferredWasmCallNode call
+                    ? call.Target
+                    : _compilation.NodeFactory.CompiledMethodNode((MethodDesc)targetObject);
                 relocTarget = _compilation.NodeFactory.WasmMethodFrameIdentity(method);
                 relocType = RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB;
                 handled = true;
@@ -3528,6 +3603,8 @@ namespace Internal.JitInterface
         partial void ClearWasmMethodVirtualIPFixups()
         {
             _wasmMethodVirtualIPFixups = null;
+            _deferredWasmCallSignature = null;
+            _deferredWasmActivationImports = null;
         }
 
         private unsafe HRESULT allocPgoInstrumentationBySchema(CORINFO_METHOD_STRUCT_* ftnHnd, PgoInstrumentationSchema* pSchema, uint countSchemaItems, byte** pInstrumentationData)
@@ -3773,7 +3850,7 @@ namespace Internal.JitInterface
 
                 if (_precodeFixups != null)
                 {
-                    previouslyStashedFixups = previouslyStashedFixups ?? new List<ISymbolNode>();
+                    previouslyStashedFixups ??= new List<ISymbolNode>();
                     previouslyStashedFixups.AddRange(_precodeFixups);
                 }
                 _precodeFixups = previouslyStashedFixups;
@@ -3798,13 +3875,13 @@ namespace Internal.JitInterface
                     HashSet<MethodDesc> previouslyStashedInlinees = _stashedInlinedMethods.Pop();
                     if (_inlinedMethods != null)
                     {
-                        previouslyStashedInlinees = previouslyStashedInlinees ?? new HashSet<MethodDesc>();
+                        previouslyStashedInlinees ??= new HashSet<MethodDesc>();
                         foreach (var inlineeInHashSet in _inlinedMethods)
                             previouslyStashedInlinees.Add(inlineeInHashSet);
                     }
                     _inlinedMethods = previouslyStashedInlinees;
 
-                    _inlinedMethods = _inlinedMethods ?? new HashSet<MethodDesc>();
+                    _inlinedMethods ??= new HashSet<MethodDesc>();
                     _inlinedMethods.Add(inlinee);
                 }
 
@@ -3815,7 +3892,7 @@ namespace Internal.JitInterface
                 {
                     // If a method is implemented by an IL Stub, then we may need to defer creation of the IL body that
                     // we can really emit into the final file.
-                    _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                    _ilBodiesNeeded ??= new List<MethodDesc>();
                     Debug.Assert(typicalMethod.IsMethodDefinition);
                     _ilBodiesNeeded.Add(typicalMethod);
                 }
@@ -3843,12 +3920,12 @@ namespace Internal.JitInterface
                     //    of the build finishes, it will then compute the IL bodies for those methods, then run the compilation again.
 
                     if (needsTokenTranslation && !(methodIL is IMethodTokensAreUseableInCompilation)
-                        && (methodIL is EcmaMethodIL || methodIL is ReadyToRunILProvider.AsyncMethodIL))
+                        && methodIL is IEcmaMethodIL)
                     {
                         // We may have already acquired the right type of MethodIL here, or be working with a method that is an IL Intrinsic.
                         // Add the typicalMethod (which may be an AsyncMethodVariant) so that
                         // CreateCrossModuleInlineableTokensForILBody stores under the correct key.
-                        _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                        _ilBodiesNeeded ??= new List<MethodDesc>();
                         Debug.Assert(typicalMethod.IsMethodDefinition);
                         _ilBodiesNeeded.Add(typicalMethod);
                     }
@@ -3960,7 +4037,7 @@ namespace Internal.JitInterface
             }
         }
 
-        void ValidateSafetyOfUsingTypeEquivalenceOfType(TypeDesc type)
+        private void ValidateSafetyOfUsingTypeEquivalenceOfType(TypeDesc type)
         {
             if (type.IsValueType && type.IsTypeDefEquivalent && !_compilation.CompilationModuleGroup.VersionsWithTypeReference(type))
             {

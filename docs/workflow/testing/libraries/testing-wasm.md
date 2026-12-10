@@ -161,7 +161,7 @@ Run a library suite with trimmed ReadyToRun images:
 ```bash
 XHARNESS_COMMAND=test-browser ./dotnet.sh build /t:Test \
   src/libraries/System.Runtime/tests/System.IO.UnmanagedMemoryStream.Tests/System.IO.UnmanagedMemoryStream.Tests.csproj \
-  /p:TargetOS=browser /p:TargetArchitecture=wasm /p:RuntimeFlavor=CoreCLR /p:Configuration=Release \
+  /p:TargetOS=browser /p:TargetArchitecture=wasm /p:Configuration=Release \
   /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
@@ -182,7 +182,7 @@ For the existing CoreCLR library smoke set, use:
 
 ```bash
 XHARNESS_COMMAND=test-browser ./build.sh libs.tests -test -os browser -c Release \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
+  /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:RunSmokeTestsOnly=true /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
 
@@ -205,7 +205,7 @@ To run a library suite with per-assembly ReadyToRun images instead, add
 ```bash
 XHARNESS_COMMAND=test-browser ./build.sh libs.tests -test -os browser -c Release \
   --projects $PWD/src/libraries/System.Memory/tests/System.Memory.Tests.csproj \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:PublishReadyToRunComposite=false \
+  /p:TestWasmReadyToRun=true /p:PublishReadyToRunComposite=false \
   /p:EnableAggressiveTrimming=true /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
 
@@ -233,7 +233,7 @@ Then run the focused WASI smoke suite with trimmed composite ReadyToRun images:
 
 ```bash
 XHARNESS_COMMAND=test ./build.sh libs.tests -test -os wasi -c Release \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
+  /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:RunSmokeTestsOnly=true /p:Scenario=WasmTestOnWasmtime
 ```
 
@@ -241,34 +241,11 @@ The `LibraryTestsCoreCLR_WASI_R2R` CI job uses this configuration to run
 `System.Collections.Tests`; the existing interpreter smoke job continues to run the broader
 `System.Runtime.Tests` suite separately.
 
-## AOT library tests
-
-- Building library tests with AOT, and (even) with `EnableAggressiveTrimming` takes 3-9mins on CI, and that adds up for all the assemblies, causing
-a large build time. To circumvent that on CI, we build the test assemblies on the build machine, but skip the WasmApp build part of it, since
-that includes the expensive AOT step.
-
-- Instead, we take the built test assembly+dependencies, and enough related bits to be able to run the `WasmBuildApp` target, with the original
-inputs.
-
-- To recreate a similar build+test run locally, add `/p:BuildAOTTestsOnHelix=true` to the usual command line.
-- For example, with `./dotnet.sh build /t:Test src/libraries/System.AppContext/tests /p:TargetOS=browser /p:TargetArchitecture=wasm /p:Configuration=Release`
-
-    - AOT:  add `/p:EnableAggressiveTrimming=true /p:RunAOTCompilation=true /p:BuildAOTTestsOnHelix=true`
-    - Only trimming (helpful to isolate issues caused by trimming):
-        - add `/p:EnableAggressiveTrimming=true /p:BuildAOTTestsOnHelix=true`
 ## Debugging
 
 ### Getting more information
 
 - Line numbers: add `/p:DebuggerSupport=true` to the command line, for `Release` builds. It's enabled by default for `Debug` builds.
-
-## Kicking off outer loop tests from GitHub Interface
-
-Add the following to the comment of a PR.
-
-```
-/azp run runtime-libraries-mono outerloop
-```
 
 ### Test App Design
 TBD

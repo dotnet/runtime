@@ -11,8 +11,7 @@ jobs:
 
 #
 # Build CoreCLR + libraries for WASI and run a subset of src/tests on
-# Helix under wasmtime. Mirrors wasm-runtime-tests.yml (Mono variant),
-# with runtimeFlavor=coreclr and a curated -tree: subset (see the
+# Helix under wasmtime, with CoreCLR and a curated -tree: subset (see the
 # testBuildArgs below).
 #
 # Merged-runner mode; xharness dispatches via helixpublishwitharcade.proj.
@@ -27,7 +26,6 @@ jobs:
       buildConfig: Checked
     ${{ else }}:
       buildConfig: Release
-    runtimeFlavor: coreclr
     platforms: ${{ parameters.platforms }}
     variables:
       - name: alwaysRunVar

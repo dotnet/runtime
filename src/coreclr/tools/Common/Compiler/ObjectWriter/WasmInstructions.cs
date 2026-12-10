@@ -123,6 +123,7 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         Call = 0x10,
         CallIndirect = 0x11,
         ReturnCall = 0x12,
+        ReturnCallIndirect = 0x13,
         LocalGet = 0x20,
         LocalSet = 0x21,
         LocalTee = 0x22,
@@ -849,6 +850,40 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
 
         public static WasmExpr Add => new WasmBinaryExpr(WasmExprKind.I32Add);
         public static WasmExpr Sub => new WasmBinaryExpr(WasmExprKind.I32Sub);
+
+        // Adds a constant to the i32 on top of the stack. A zero is omitted, and since "x + c" is "x - (-c)",
+        // whichever form encodes the constant in fewer SLEB128 bytes is used (e.g. "x - (-64)" rather than "x + 64").
+        public static void AddConst(List<WasmExpr> expressions, int value)
+        {
+            if (value == 0)
+            {
+                return;
+            }
+
+            if ((value > 0) && (DwarfHelper.SizeOfSLEB128(-(long)value) < DwarfHelper.SizeOfSLEB128(value)))
+            {
+                expressions.Add(Const(-value));
+                expressions.Add(Sub);
+            }
+            else
+            {
+                expressions.Add(Const(value));
+                expressions.Add(Add);
+            }
+        }
+
+        // Subtracts a constant from the i32 on top of the stack, with the same choices as AddConst.
+        public static void SubConst(List<WasmExpr> expressions, int value)
+        {
+            if (value == int.MinValue)
+            {
+                expressions.Add(Const(value));
+                expressions.Add(Sub);
+                return;
+            }
+
+            AddConst(expressions, -value);
+        }
         public static WasmExpr Eqz => new WasmUnaryExpr(WasmExprKind.I32Eqz);
         public static WasmExpr Ge_s => new WasmBinaryExpr(WasmExprKind.I32Ge_s);
         public static WasmExpr Load(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I32Load, 4, new WasmEncodableULong(offset));
