@@ -36,17 +36,24 @@ export function SystemJS_ScheduleBackgroundJob(): void {
     }
     // Browsers clamp nested setTimeout(0) to 4ms. Every thread pool work item, for example the
     // Task continuation which completes each JS->.NET call, would wait for it. MessageChannel isn't clamped.
-    if (!_ems_.ENVIRONMENT_IS_NODE && !_ems_.ENVIRONMENT_IS_SHELL && typeof globalThis.MessageChannel === "function") {
+    // The environment is checked only once: null means MessageChannel isn't used.
+    let channel = _ems_.DOTNET.backgroundJobChannel;
+    if (channel === undefined) {
+        channel = !_ems_.ENVIRONMENT_IS_NODE && !_ems_.ENVIRONMENT_IS_SHELL && typeof globalThis.MessageChannel === "function"
+            ? new MessageChannel()
+            : null;
+        if (channel) {
+            channel.port1.onmessage = SystemJS_ScheduleBackgroundJobMessage;
+        }
+        _ems_.DOTNET.backgroundJobChannel = channel;
+    }
+    if (channel) {
         if (_ems_.DOTNET.isBackgroundJobPending) {
             return;
         }
-        if (!_ems_.DOTNET.backgroundJobChannel) {
-            _ems_.DOTNET.backgroundJobChannel = new MessageChannel();
-            _ems_.DOTNET.backgroundJobChannel.port1.onmessage = SystemJS_ScheduleBackgroundJobMessage;
-        }
         _ems_.DOTNET.isBackgroundJobPending = true;
         _ems_.runtimeKeepalivePush();
-        _ems_.DOTNET.backgroundJobChannel.port2.postMessage(undefined);
+        channel.port2.postMessage(undefined);
         return;
     }
     if (_ems_.DOTNET.lastScheduledThreadPoolId) {
