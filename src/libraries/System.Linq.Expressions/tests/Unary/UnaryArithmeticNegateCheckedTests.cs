@@ -209,7 +209,6 @@ namespace System.Linq.Expressions.Tests
         #endregion
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotLinqExpressionsBuiltWithIsInterpretingOnly))]
-        [ActiveIssue("https://github.com/mono/mono/issues/14919", TestRuntimes.Mono)]
         public static void VerifyIL_ShortNegateChecked()
         {
             ParameterExpression param = Expression.Parameter(typeof(short));

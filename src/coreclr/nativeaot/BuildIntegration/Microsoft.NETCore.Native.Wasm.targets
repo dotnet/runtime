@@ -33,10 +33,6 @@
     </ItemGroup>
 
     <ItemGroup>
-      <DirectPInvoke Include="@(NetCoreAppNativeLibrary)" />
-    </ItemGroup>
-
-    <ItemGroup>
       <NativeLibrary Include="@(NetCoreAppNativeLibrary->'$(IlcFrameworkNativePath)lib%(Identity).a')" />
       <NativeLibrary Include="$(IlcSdkPath)libbootstrapper.o" Condition="'$(NativeLib)' == '' and '$(CustomNativeMain)' != 'true'" />
       <NativeLibrary Include="$(IlcSdkPath)libbootstrapperdll.o" Condition="'$(NativeLib)' != '' or '$(CustomNativeMain)' == 'true'" />

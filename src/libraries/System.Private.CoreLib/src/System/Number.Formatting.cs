@@ -257,19 +257,14 @@ namespace System
 
         /// <summary>The non-inclusive upper bound of <see cref="SmallNumberCache.Value"/>.</summary>
         /// <remarks>
-        /// This is a semi-arbitrary bound. For mono, which is often used for more size-constrained workloads,
-        /// we keep the size really small, supporting only single digit values.  For coreclr, we use a larger
-        /// value, still relatively small but large enough to accommodate common sources of numbers to strings, e.g. HTTP success status codes.
-        /// By being >= 255, it also accommodates all byte.ToString()s.  If no small numbers are ever formatted, we incur
-        /// the ~2400 bytes on 64-bit for the array itself.  If all small numbers are formatted, we incur ~11,500 bytes
+        /// This is a semi-arbitrary bound, small enough to limit memory use but large enough to accommodate
+        /// common sources of numbers to strings, such as HTTP success status codes. By being >= 255, it also
+        /// accommodates all byte.ToString()s. If no small numbers are ever formatted, we incur the ~2400 bytes
+        /// on 64-bit for the array itself. If all small numbers are formatted, we incur ~11,500 bytes
         /// on 64-bit for the array and all the strings.
         /// </remarks>
         private const int SmallNumberCacheLength =
-#if MONO
-            10;
-#else
             300;
-#endif
         private static class SmallNumberCache
         {
             /// <summary>Lazily-populated cache of strings for uint values in the range [0, <see cref="SmallNumberCacheLength"/>).</summary>

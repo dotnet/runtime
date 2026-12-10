@@ -48,7 +48,7 @@ namespace System.Net.Quic.Tests
     }
 
     [Collection(nameof(QuicTestCollection))]
-    [ConditionalClass(typeof(QuicTestBase), nameof(QuicTestBase.IsSupported), nameof(QuicTestBase.IsNotArm32CoreClrStressTest), nameof(QuicTestBase.IsNotOSXMono))]
+    [ConditionalClass(typeof(QuicTestBase), nameof(QuicTestBase.IsSupported), nameof(QuicTestBase.IsNotArm32CoreClrStressTest))]
     public class MsQuicTests : QuicTestBase, IClassFixture<CertificateSetup>
     {
         private static byte[] s_data = "Hello world!"u8.ToArray();
@@ -59,7 +59,7 @@ namespace System.Net.Quic.Tests
             _certificates = setup;
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         [SkipOnCoreClr("Object lifetime assertions are unreliable under JIT stress", RuntimeTestModes.JitStress | RuntimeTestModes.JitStressRegs)]
         public async Task QuicRootedObjectGetReleased()
         {
@@ -139,7 +139,7 @@ namespace System.Net.Quic.Tests
             Assert.False(wrServerStream.TryGetTarget(out _));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         public async Task QuicRootedConnectionGetsReleased_ConnectFails()
         {
             WeakReference<QuicConnection> wrServerConnection = default;

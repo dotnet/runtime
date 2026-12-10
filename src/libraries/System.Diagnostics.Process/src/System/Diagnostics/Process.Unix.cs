@@ -4,8 +4,6 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security;
@@ -482,18 +480,6 @@ namespace System.Diagnostics
             }
 
             return TimeSpan.FromSeconds(ticks / (double)ticksPerSecond);
-        }
-
-        private static AnonymousPipeClientStream OpenStream(SafeFileHandle handle, FileAccess access)
-        {
-            PipeDirection direction = access == FileAccess.Write ? PipeDirection.Out : PipeDirection.In;
-
-            // Transfer the ownership to SafePipeHandle, so that it can be properly released when the AnonymousPipeClientStream is disposed.
-            SafePipeHandle safePipeHandle = new(handle.DangerousGetHandle(), ownsHandle: true);
-            handle.SetHandleAsInvalid();
-
-            // Use AnonymousPipeClientStream for async, cancellable read/write support.
-            return new AnonymousPipeClientStream(direction, safePipeHandle);
         }
 
         private static Encoding GetStandardInputEncoding() => Encoding.Default;

@@ -26,7 +26,6 @@ namespace Tracing.Tests.ProviderValidation
     public class ProviderValidation
     {
         [ActiveIssue("WASM doesn't support diagnostics tracing", TestPlatforms.Browser)]
-        [ActiveIssue("Can't find file dotnet-diagnostic-{pid}-*-socket", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsRiscv64Process))]
         [SkipOnCoreClr("This test is sensitive to JIT optimizations.", RuntimeTestModes.AnyJitOptimizationStress)]
         [SkipOnCoreClr("Tracing tests routinely time out with JIT stress and GC stress.", RuntimeTestModes.AnyGCStress)]
         [Fact]

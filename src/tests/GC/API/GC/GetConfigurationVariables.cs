@@ -27,10 +27,7 @@ namespace ConfigurationVariables
                 }
             }
 
-            if (!TestLibrary.Utilities.IsMonoRuntime)
-            {
-                Assert.True(foundGCHeapAffinitizeRanges, "The GCHeapAffinitizeRanges was not found");
-            }
+            Assert.True(foundGCHeapAffinitizeRanges, "The GCHeapAffinitizeRanges was not found");
         }
     }
 }

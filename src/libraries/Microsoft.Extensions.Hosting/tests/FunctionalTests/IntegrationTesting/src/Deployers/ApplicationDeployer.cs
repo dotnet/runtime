@@ -33,11 +33,6 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
 
         private void ValidateParameters()
         {
-            if (DeploymentParameters.RuntimeFlavor == RuntimeFlavor.None && !string.IsNullOrEmpty(DeploymentParameters.TargetFramework))
-            {
-                DeploymentParameters.RuntimeFlavor = GetRuntimeFlavor(DeploymentParameters.TargetFramework);
-            }
-
             if (DeploymentParameters.ApplicationPublisher == null)
             {
                 if (string.IsNullOrEmpty(DeploymentParameters.ApplicationPath))
@@ -55,15 +50,6 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
                     DeploymentParameters.ApplicationName = new DirectoryInfo(DeploymentParameters.ApplicationPath).Name;
                 }
             }
-        }
-
-        private RuntimeFlavor GetRuntimeFlavor(string tfm)
-        {
-            if (tfm.ToLowerInvariant().StartsWith("net4"))
-            {
-                return RuntimeFlavor.Clr;
-            }
-            return RuntimeFlavor.CoreClr;
         }
 
         protected DeploymentParameters DeploymentParameters { get; }

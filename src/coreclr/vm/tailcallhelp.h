@@ -50,6 +50,6 @@ extern "C"
     FCDECL2(void*, RuntimeHelpers_GetTailCallInfo, void**, void**);
 }
 
-extern "C" void* QCALLTYPE TailCallHelp_AllocTailCallArgBufferInternal(int size, QCallExceptionStatus* qcallError);
+extern "C" void* QCALLTYPE TailCallHelp_AllocTailCallArgBuffer(int size, QCallExceptionStatus* qcallError);
 
 #endif

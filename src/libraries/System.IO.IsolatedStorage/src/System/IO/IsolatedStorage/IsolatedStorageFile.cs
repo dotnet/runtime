@@ -470,7 +470,7 @@ namespace System.IO.IsolatedStorage
 
         public static IsolatedStorageFile GetUserStoreForSite()
         {
-            // .NET Framework and Mono both throw for this method
+            // This method is not supported on desktop.
             throw new NotSupportedException(SR.IsolatedStorage_NotValidOnDesktop);
         }
 

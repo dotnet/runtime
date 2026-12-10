@@ -118,7 +118,6 @@ public unsafe partial class StructPacking
     const int Fail = 0;
 
     [Fact]
-    [SkipOnMono("needs triage")]
     public static int TestEntryPoint()
     {
         bool succeeded = true;

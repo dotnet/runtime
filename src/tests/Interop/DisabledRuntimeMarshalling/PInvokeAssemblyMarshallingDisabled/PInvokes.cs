@@ -11,7 +11,6 @@ using static DisabledRuntimeMarshallingNative;
 namespace DisabledRuntimeMarshalling.PInvokeAssemblyMarshallingDisabled;
 
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
-[ActiveIssue("https://github.com/dotnet/runtime/issues/64127", TestRuntimes.Mono)]
 public class PInvokes
 {
 
@@ -51,14 +50,12 @@ public class PInvokes
     }
 
     [Fact]
-    [SkipOnMono("Mono does not support LCIDs at all and it is not worth the effort to add support just to make it throw an exception.")]
     public static void LCID_NotSupported()
     {
         Assert.Throws<MarshalDirectiveException>(() => DisabledRuntimeMarshallingNative.CallWithLCID());
     }
 
     [Fact]
-    [SkipOnMono("Mono does not support PreserveSig=False in P/Invokes and it is not worth the effort to add support just to make it throw an exception.")]
     public static void PreserveSig_False_NotSupported()
     {
         Assert.Throws<MarshalDirectiveException>(() => DisabledRuntimeMarshallingNative.CallWithHResultSwap());
@@ -154,7 +151,6 @@ public class PInvokes
     }
 
     [Fact]
-    [SkipOnMono("Blocking this on CoreCLR should be good enough.")]
     public static void UInt128_Int128_NotSupported()
     {
         Assert.Throws<MarshalDirectiveException>(() => DisabledRuntimeMarshallingNative.CallWithInt128(default(Int128)));

@@ -36,7 +36,7 @@ namespace System
 
             _description.Append("CoreCLR Version: ");
 
-            byte* utf8version = RuntimeImports.RhGetRuntimeVersion(out int cbLength);
+            byte* utf8version = CrashInfo.GetRuntimeVersion(out int cbLength);
             _description.AppendLine(new string((sbyte*)utf8version));
 
             switch (_eventType)

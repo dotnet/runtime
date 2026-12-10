@@ -93,14 +93,8 @@ namespace System
             }
         }
 
-#if MONO
-        [field: DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors, typeof(UnhandledExceptionEventArgs))]
-#endif
         private static event UnhandledExceptionEventHandler? s_unhandledException;
 
-#if MONO
-        [field: DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors, typeof(FirstChanceExceptionEventArgs))]
-#endif
         private static event EventHandler<FirstChanceExceptionEventArgs>? s_firstChanceException;
 
         internal static event UnhandledExceptionEventHandler? UnhandledException
@@ -251,23 +245,7 @@ namespace System
             }
         }
 
-#if MONO
-        private static bool IsKnownHostProperty(string name)
-            => name == "TRUSTED_PLATFORM_ASSEMBLIES";
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool TryGetHostPropertyValue(string name, out string? value);
-
-        internal static unsafe void Setup(char** pNames, uint* pNameLengths, char** pValues, uint* pValueLengths, int count)
-        {
-            Debug.Assert(s_dataStore == null, "s_dataStore is not expected to be inited before Setup is called");
-            s_dataStore = new Dictionary<string, object?>(count);
-            for (int i = 0; i < count; i++)
-            {
-                s_dataStore.Add(new string(pNames[i], 0, (int)pNameLengths[i]), new string(pValues[i], 0, (int)pValueLengths[i]));
-            }
-        }
-#elif !NATIVEAOT
+#if !NATIVEAOT
         [UnmanagedCallersOnly]
         internal static unsafe void Setup(char** pNames, char** pValues, int count, Exception* pException)
         {

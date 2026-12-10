@@ -1010,8 +1010,8 @@ namespace System.Text.Json
             ReadOnlySpan<byte> localBuffer = _buffer;
 #if NET
             // A vectorized SearchValues-based scan to the first non-whitespace byte is fastest on most
-            // runtimes, so we go straight to it. On Mono/WASM AOT (browser) the fixed per-call SIMD
-            // entry cost is high relative to the short inter-token whitespace runs typical of JSON,
+            // runtimes, so we go straight to it. On browser WebAssembly the fixed per-call SIMD entry
+            // cost can be high relative to the short inter-token whitespace runs typical of JSON,
             // and reconstructing the line/byte-position bookkeeping needs up to two more vectorized
             // passes (CountNewLines), so short runs regress there. The browser path therefore uses the
             // plain scalar loop below instead. OperatingSystem.IsBrowser() folds to a constant per

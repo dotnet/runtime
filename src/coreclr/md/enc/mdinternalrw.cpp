@@ -1827,7 +1827,7 @@ HRESULT MDInternalRW::FindTypeRefByName(  // S_OK or error.
     mdToken     tkResolutionScope,      // [IN] Resolution Scope fo the TypeRef.
     mdTypeRef   *ptk)                   // [OUT] TypeRef token returned.
 {
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
+#ifdef FEATURE_METADATA_INTERNAL_FIND_TYPEREF_BY_NAME
     // ILDasm uses this API to resolve TypeRefs by name.
     HRESULT     hr = NOERROR;
     ULONG       cTypeRefRecs;
@@ -1880,7 +1880,7 @@ ErrExit:
     return hr;
 #else
     return E_NOTIMPL;
-#endif
+#endif // FEATURE_METADATA_INTERNAL_FIND_TYPEREF_BY_NAME
 } // MDInternalRW::FindTypeRefByName
 
 //*****************************************************************************

@@ -14,13 +14,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 {
     public class JSExportAsyncTest : JSInteropTestBase, IAsyncLifetime
     {
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsMonoMultithreading))]
-        public void SyncJsImportJsExportThrows()
-        {
-            var ex = Assert.Throws<JSException>(()=>JavaScriptTestHelper.invoke1_Boolean(true, nameof(JavaScriptTestHelper.EchoBoolean)));
-            Assert.Contains("Cannot call synchronous C# method", ex.Message);
-        }
-
         [Theory]
         [MemberData(nameof(MarshalBooleanCases))]
         public async Task JsExportBooleanAsync(bool value)
@@ -50,7 +43,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
     }
 
-    [ConditionalClass(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
     public class JSExportTest : JSInteropTestBase, IAsyncLifetime
     {
         [Theory]
@@ -251,6 +243,18 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 JavaScriptTestHelper.invoke1_String,
                 nameof(JavaScriptTestHelper.EchoString),
                 "string");
+        }
+
+        [Fact]
+        public void JsExportDefaultArraySegment()
+        {
+            ArraySegment<double> doubles = JavaScriptTestHelper.invoke1_ArraySegmentOfDouble(default, nameof(JavaScriptTestHelper.EchoArraySegmentOfDouble));
+            Assert.Null(doubles.Array);
+            Assert.Equal(0, doubles.Count);
+
+            ArraySegment<float> floats = JavaScriptTestHelper.invoke1_ArraySegmentOfSingle(default, nameof(JavaScriptTestHelper.EchoArraySegmentOfSingle));
+            Assert.Null(floats.Array);
+            Assert.Equal(0, floats.Count);
         }
 
         [Fact]
@@ -475,7 +479,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(value, rr);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsExportCallback_FunctionIntInt()
         {
             int called = -1;
@@ -491,7 +495,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, called);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsExportCallback_FunctionIntIntThrow()
         {
             int called = -1;
@@ -508,7 +512,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Same(expected, actual);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public async Task JsExportFunctionDateTimeDateTime()
         {
             DateTime input = DateTime.Now;
@@ -539,6 +543,16 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             string result = await JavaScriptTestHelper.InvokeReturnCompletedTask();
             Assert.Equal("resolved", result);
+        }
+
+        // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error
+        [Theory]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnCompletedTaskFaultedWithJSException))]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnAsyncTaskThrowingJSExceptionSynchronously))]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnPendingTaskFaultedWithJSException))]
+        public async Task JSExportTaskFaultedWithJSExceptionRejectsWithOriginalError(string exportName)
+        {
+            Assert.Equal("same", await JavaScriptTestHelper.InvokeExportDescribeRejection(exportName));
         }
 
         #region Assertion Errors
@@ -586,7 +600,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("Error: Assert failed: Overflow: value +275760-09-13T00:00:00.000Z is out of 0001-01-01T00:00:00.000Z 9999-12-31T23:59:59.999Z range", ex.Message);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public async Task JsExportFuncOfDateTime_Argument_OverflowNETDateTime()
         {
             DateTime receivedArg = DateTime.MinValue;
@@ -597,7 +611,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(DateTime.MinValue, receivedArg); // delegate invoke failed, no change to arg
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsExportCallback_FunctionLongLong_OverflowInt52_JSSide()
         {
             long called = -1;
@@ -610,7 +624,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("Error: Assert failed: Value is not an integer: 9007199254740992 (number)", ex.Message);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsExportCallback_FunctionLongLong_OverflowInt52_NETSide()
         {
             long called = -1;

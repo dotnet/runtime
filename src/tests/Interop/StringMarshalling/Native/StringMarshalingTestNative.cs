@@ -31,48 +31,48 @@ class StringMarshalingTestNative
         public string str;
     }
 
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(MatchFunctionName))]
     public static extern bool MatchFunctionName([MarshalAs(StringMarshalingType)] string actual);
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(MatchFunctionNameByRef))]
     public static extern bool MatchFunctionNameByRef([MarshalAs(StringMarshalingType)] ref string actual);
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(MatchFunctionNameInStruct))]
     public static extern bool MatchFunctionNameInStruct(StringInStruct str);
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(ReverseInplace))]
     public static extern void ReverseInplace([MarshalAs(StringMarshalingType)] StringBuilder str);
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(ReverseInplaceByrefInStruct))]
     public static extern void ReverseInplaceByrefInStruct(ref StringInStruct str);
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(ReverseInplaceByref))]
     public static extern void ReverseInplaceByref([MarshalAs(StringMarshalingType)] ref string str);
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(ReverseInplaceByref))]
     public static extern void ReverseInplaceByref([MarshalAs(StringMarshalingType)] ref StringBuilder str);
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(Reverse))]
     public static extern void Reverse([MarshalAs(StringMarshalingType)] string original, [MarshalAs(StringMarshalingType)] out string reversed);
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(ReverseAndReturn))]
     [return: MarshalAs(StringMarshalingType)]
     public static extern string ReverseAndReturn([MarshalAs(StringMarshalingType)] string str);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate bool VerifyReversedCallback([MarshalAs(StringMarshalingType)] string original, [MarshalAs(StringMarshalingType)] string reversed);
     
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(VerifyReversed))]
     public static extern bool VerifyReversed([MarshalAs(StringMarshalingType)] string str, VerifyReversedCallback callback);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void ReverseCallback([MarshalAs(StringMarshalingType)] string original, [MarshalAs(StringMarshalingType)] out string reversed);
 
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(ReverseInCallback))]
     public static extern bool ReverseInCallback([MarshalAs(StringMarshalingType)] string str, ReverseCallback callback);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void ReverseInplaceCallback([MarshalAs(StringMarshalingType)] StringBuilder original);
 
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(ReverseInplaceInCallback))]
     public static extern bool ReverseInplaceInCallback([MarshalAs(StringMarshalingType)] StringBuilder str, ReverseInplaceCallback callback);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     [return: MarshalAs(StringMarshalingType)]
     public delegate string ReverseCallbackReturned([MarshalAs(StringMarshalingType)] string str);
     
-    [DllImport(NativeLibraryName)]
+    [DllImport(NativeLibraryName, EntryPoint = NativeLibraryName + "_" + nameof(ReverseInCallbackReturned))]
     public static extern bool ReverseInCallbackReturned([MarshalAs(StringMarshalingType)] string str, ReverseCallbackReturned callback);
 }

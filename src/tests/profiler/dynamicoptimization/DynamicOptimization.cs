@@ -81,7 +81,7 @@ namespace Profiler.Tests
             var actual = GetInlineCount();
             Console.WriteLine($"After jitting first case, inline count is: {actual}");
             var expected = initialInlineCount + 1;
-            bool skipInlineChecksForInterpreter = TestLibrary.Utilities.IsCoreClrInterpreter && actual == 0;
+            bool skipInlineChecksForInterpreter = TestLibrary.Utilities.IsInterpreter && actual == 0;
             if ((expected != actual) && !skipInlineChecksForInterpreter)
             {
                 throw new Exception($"Expected {expected}, got {actual}");

@@ -15,9 +15,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
     public class JSImportTest : JSInteropTestBase, IAsyncLifetime
     {
         // Mono runs JS interop on a deputy thread; CoreCLR dispatches every call to the UI realm.
-        public static bool IsMonoMultithreading => PlatformDetection.IsMultithreadingSupported && PlatformDetection.IsMonoRuntime;
-        public static bool IsNotMonoMultithreading => !IsMonoMultithreading;
-        public static bool IsCoreCLRMultithreading => PlatformDetection.IsMultithreadingSupported && PlatformDetection.IsCoreCLR;
+        public static bool IsCoreCLRMultithreading => PlatformDetection.IsMultithreadingSupported;
 
         [Fact]
         public unsafe void StructSize()
@@ -284,7 +282,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(null));
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public unsafe void OptimizedPaths()
         {
             JavaScriptTestHelper.optimizedReached = 0;
@@ -443,14 +441,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var ex = Assert.Throws<JSException>(() => doubleThrows(1, 2));
             Assert.Equal("Error: test 1 2", ex.Message);
 
-            if (!IsMonoMultithreading)
-            {
-                Assert.Contains("create_function", ex.StackTrace);
-            }
-            else
-            {
-                Assert.Contains("omitted JavaScript stack trace", ex.StackTrace);
-            }
+            Assert.Contains("create_function", ex.StackTrace);
         }
 
         [Fact]
@@ -803,6 +794,76 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             actual = JavaScriptTestHelper.echo1_ArraySegmentOfSingle(expected, true);
             Assert.Equal(expected[0], expected[1]);
             Assert.Equal(actual[0], actual[1]);
+        }
+
+        #endregion
+
+        #region Default ArraySegment
+
+        const string LiveEmptyViewDescription = "false:0:0:true:true";
+
+        [Theory]
+        [InlineData("Byte")]
+        [InlineData("Int32")]
+        [InlineData("Double")]
+        [InlineData("Single")]
+        public void JsImportDefaultArraySegmentIsLiveEmptyView(string elementType)
+        {
+            string actual = elementType switch
+            {
+                "Byte" => JavaScriptTestHelper.describeSegment_ArraySegmentOfByte(default),
+                "Int32" => JavaScriptTestHelper.describeSegment_ArraySegmentOfInt32(default),
+                "Double" => JavaScriptTestHelper.describeSegment_ArraySegmentOfDouble(default),
+                "Single" => JavaScriptTestHelper.describeSegment_ArraySegmentOfSingle(default),
+                _ => throw new ArgumentException(elementType),
+            };
+            Assert.Equal(LiveEmptyViewDescription, actual);
+        }
+
+        [Theory]
+        [InlineData("Byte")]
+        [InlineData("Int32")]
+        [InlineData("Double")]
+        [InlineData("Single")]
+        public void JsImportDefaultArraySegmentRoundTripsAsDefault(string elementType)
+        {
+            static (Array? Array, int Count) Unpack<T>(ArraySegment<T> segment) => (segment.Array, segment.Count);
+
+            (Array? array, int count) = elementType switch
+            {
+                "Byte" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfByte(default, false)),
+                "Int32" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfInt32(default, false)),
+                "Double" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfDouble(default, false)),
+                "Single" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfSingle(default, false)),
+                _ => throw new ArgumentException(elementType),
+            };
+            Assert.Null(array);
+            Assert.Equal(0, count);
+        }
+
+        [Fact]
+        public void JsImportDefaultArraySegmentIgnoresUnsetSlotFields()
+        {
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("describeSegment", "JavaScriptTestHelper",
+                [JSMarshalerType.String, JSMarshalerType.ArraySegment(JSMarshalerType.Byte)]);
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            MemoryMarshal.AsBytes(arguments).Fill(0xAB);
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(default(ArraySegment<byte>));
+            JSFunctionBinding.InvokeJS(binding, arguments);
+            arguments[1].ToManaged(out string? actual);
+            Assert.Equal(LiveEmptyViewDescription, actual);
+        }
+
+        [Fact]
+        public void JsImportEmptyArraySegmentOverArrayKeepsItsArray()
+        {
+            ArraySegment<byte> expected = new ArraySegment<byte>(new byte[] { 1, 2, 3 }, 1, 0);
+            ArraySegment<byte> actual = JavaScriptTestHelper.echo1_ArraySegmentOfByte(expected, false);
+            Assert.Same(expected.Array, actual.Array);
+            Assert.Equal(0, actual.Count);
+            Assert.Equal(LiveEmptyViewDescription, JavaScriptTestHelper.describeSegment_ArraySegmentOfByte(expected));
         }
 
         #endregion
@@ -1286,7 +1347,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             await JavaScriptTestHelper.sleep(100);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))] // slow
+        [Fact]
         public async Task JsImportTaskTypes()
         {
             for (int i = 0; i < 100; i++)
@@ -1467,6 +1528,69 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("Test", task.Result.Message);
         }
 
+        // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error
+        [Theory]
+        [InlineData("Task", true)]
+        [InlineData("TaskOfInt", true)]
+        [InlineData("TaskAsObject", true)]
+        [InlineData("Task", false)]
+        [InlineData("TaskOfInt", false)]
+        [InlineData("TaskAsObject", false)]
+        public async Task JsImportTaskFaultedWithJSExceptionRejectsWithOriginalError(string shape, bool completed)
+        {
+            JSException jsException = JavaScriptTestHelper.CatchRemembered();
+            TaskCompletionSource<int>? tcs = null;
+            Task<int> task;
+            if (completed)
+            {
+                task = Task.FromException<int>(jsException);
+            }
+            else
+            {
+                tcs = new TaskCompletionSource<int>();
+                task = tcs.Task;
+            }
+
+            Task<string> described = shape switch
+            {
+                "Task" => JavaScriptTestHelper.describeRejection(task),
+                "TaskOfInt" => JavaScriptTestHelper.describeRejection_TaskOfInt(task),
+                "TaskAsObject" => JavaScriptTestHelper.describeRejection_Object(task),
+                _ => throw new ArgumentException(shape, nameof(shape))
+            };
+
+            // the control, this Task faults after JS got it
+            tcs?.SetException(jsException);
+
+            Assert.Equal("same", await described);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportTaskFaultedWithJSExceptionRoundTripsToJSException(bool completed)
+        {
+            JSException jsException = JavaScriptTestHelper.CatchRemembered();
+            TaskCompletionSource<object>? tcs = null;
+            Task<object> task;
+            if (completed)
+            {
+                task = Task.FromException<object>(jsException);
+            }
+            else
+            {
+                tcs = new TaskCompletionSource<object>();
+                task = tcs.Task;
+            }
+
+            // JS awaits the Task and throws what it was rejected with
+            Task<object> rethrown = JavaScriptTestHelper.await1(task);
+            tcs?.SetException(jsException);
+
+            JSException actual = await Assert.ThrowsAsync<JSException>(async () => await rethrown);
+            Assert.Equal(jsException.Message, actual.Message);
+        }
+
 
         [Fact]
         public async Task JsImportTaskAwait()
@@ -1495,7 +1619,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Action
 
-        [ConditionalFact(typeof(JSImportTest), nameof(IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_EchoAction()
         {
             bool called = false;
@@ -1508,22 +1632,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.False(called);
             actual();
             Assert.True(called);
-        }
-
-        [ConditionalFact(typeof(JSImportTest), nameof(IsMonoMultithreading))]
-        public void JsImportCallback_EchoActionThrows_MT()
-        {
-            bool called = false;
-            Action expected = () =>
-            {
-                called = true;
-            };
-            var actual = JavaScriptTestHelper.echo1_ActionAction(expected);
-            Assert.NotEqual(expected, actual);
-            Assert.False(called);
-            // with deputy thread, call back to C# from synchronous JS function is not allowed
-            Assert.Throws<JSException>(()=>actual());
-            Assert.False(called);
         }
 
         [Fact]
@@ -1563,7 +1671,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_Action()
         {
             bool called = false;
@@ -1574,7 +1682,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(called);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportEcho_ActionAction()
         {
             bool called = false;
@@ -1587,7 +1695,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(called);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportEcho_ActionIntActionInt()
         {
             int calledA = -1;
@@ -1600,7 +1708,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, calledA);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_ActionInt()
         {
             int called = -1;
@@ -1611,7 +1719,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, called);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_FunctionIntInt()
         {
             int called = -1;
@@ -1624,7 +1732,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, res);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportBackCallback_FunctionIntInt()
         {
             int called = -1;
@@ -1639,7 +1747,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(84, called);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportBackCallback_FunctionIntIntIntInt()
         {
             int calledA = -1;
@@ -1658,7 +1766,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(84, calledB);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_ActionIntInt()
         {
             int calledA = -1;
@@ -1672,7 +1780,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_ActionLongLong()
         {
             long calledA = -1;
@@ -1686,7 +1794,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_ActionIntLong()
         {
             int calledA = -1;
@@ -1700,7 +1808,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_ActionIntLongDouble()
         {
             int calledA = -1;
@@ -1717,7 +1825,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(44.5, calledC);
         }
 
-        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsNotMonoMultithreading))]
+        [Fact]
         public void JsImportCallback_ActionIntThrow()
         {
             int called = -1;
@@ -1774,22 +1882,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var exThrow0 = Assert.Throws<JSException>(() => JavaScriptTestHelper.throw0());
             Assert.Contains("throw-0-msg", exThrow0.Message);
             Assert.DoesNotContain(" at ", exThrow0.Message);
-            if (!IsMonoMultithreading)
-            {
-                Assert.Contains("throw0fn", exThrow0.StackTrace);
-            }
+            Assert.Contains("throw0fn", exThrow0.StackTrace);
 
             var exThrow1 = Assert.Throws<JSException>(() => throw1(value));
             Assert.Contains("throw1-msg", exThrow1.Message);
             Assert.DoesNotContain(" at ", exThrow1.Message);
-            if (!IsMonoMultithreading)
-            {
-                Assert.Contains("throw1fn", exThrow1.StackTrace);
-            }
-            else
-            {
-                Assert.Contains("omitted JavaScript stack trace", exThrow0.StackTrace);
-            }
+            Assert.Contains("throw1fn", exThrow1.StackTrace);
 
             // anything is a system.object, sometimes it would be JSObject wrapper
             if (typeof(T).IsPrimitive)

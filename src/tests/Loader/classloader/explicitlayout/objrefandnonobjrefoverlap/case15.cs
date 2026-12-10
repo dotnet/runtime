@@ -41,8 +41,6 @@ public class Test{
     public static void MyCallback(Object o){
         return;
     }
-
-  [ActiveIssue("expected failure: overlapped structs fail at AOT compile time, not runtime", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
   [Fact]
   public static int TestEntryPoint(){
       bool caught=false;

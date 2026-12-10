@@ -1920,7 +1920,7 @@ public class MyType
         private static string StringReverse(string a) => string.Join("", a.Reverse());
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/118965", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreClrInterpreter))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/118965", typeof(PlatformDetection), nameof(PlatformDetection.IsInterpreter))]
         public void EmitCalliNonBlittable()
         {
             string input = "Test string!", result = "!gnirts tseT";
@@ -1954,7 +1954,6 @@ public class MyType
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/96389", TestRuntimes.Mono)]
         public void EmitCall_VarArgsMethodInIL()
         {
             using (TempFile file = TempFile.Create())
@@ -2043,7 +2042,6 @@ public class MyType
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/96389", TestRuntimes.Mono)]
         public void Emit_CallBySignature()
         {
             using (TempFile file = TempFile.Create())

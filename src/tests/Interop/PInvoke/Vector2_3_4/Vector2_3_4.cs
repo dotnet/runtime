@@ -11,8 +11,6 @@ public class Vector2_3_4Test
 {
     private const int StartingIntValue = 42;
     private const int NewIntValue = 18;
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs native libraries", TestPlatforms.Browser)]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
@@ -59,8 +57,6 @@ public class Vector2_3_4Test
             return newVector;
         }));
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs native libraries", TestPlatforms.Browser)]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
@@ -107,8 +103,6 @@ public class Vector2_3_4Test
             return newVector;
         }));
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs native libraries", TestPlatforms.Browser)]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]

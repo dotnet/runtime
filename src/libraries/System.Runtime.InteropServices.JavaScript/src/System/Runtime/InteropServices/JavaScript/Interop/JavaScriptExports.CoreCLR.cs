@@ -210,7 +210,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 }
             }
 
-            if (posted && argException.slot.Type != MarshalerType.None)
+            if (posted && argException.slot.Kind != MarshalerKind.None)
             {
                 ForwardPostedException(ctx, ref argException, ref argResult);
             }
@@ -221,20 +221,20 @@ namespace System.Runtime.InteropServices.JavaScript
         // A posted JSExport failed before its Task was marshaled, e.g. a non-async method threw or an argument failed to marshal.
         private static void ForwardPostedException(JSProxyContext ctx, ref JSMarshalerArgument argException, ref JSMarshalerArgument argResult)
         {
-            if (argResult.slot.Type == MarshalerType.TaskPreCreated)
+            if (argResult.slot.Kind == MarshalerKind.TaskPreCreated)
             {
                 // Reject the promise the UI already returned. The exception payload is owned by this buffer copy, move it.
                 Span<JSMarshalerArgument> args = stackalloc JSMarshalerArgument[4];
                 args[0].Initialize();
                 args[1].Initialize();
                 args[2].Initialize();
-                args[2].slot.Type = MarshalerType.TaskRejected;
+                args[2].slot.Kind = MarshalerKind.TaskRejected;
                 args[2].slot.JSHandle = argResult.slot.JSHandle;
                 args[3] = argException;
                 args[3].slot.ReceiverShouldFree = false;
                 JSFunctionBinding.ResolveOrRejectPromise(ctx, args);
             }
-            else if (argException.slot.Type == MarshalerType.Exception)
+            else if (argException.slot.Kind == MarshalerKind.Exception)
             {
                 // DiscardNoWait has nobody to report to, like on Mono. Release what ToJS(Exception) allocated for JS.
                 ctx.ReleaseJSOwnedObjectByGCHandle(argException.slot.GCHandle);

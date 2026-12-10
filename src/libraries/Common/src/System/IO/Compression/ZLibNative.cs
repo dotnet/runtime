@@ -33,6 +33,7 @@ namespace System.IO.Compression
         {
             Ok = 0,
             StreamEnd = 1,
+            NeedDict = 2,
             StreamError = -2,
             DataError = -3,
             MemError = -4,

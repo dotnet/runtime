@@ -198,8 +198,15 @@ namespace System.Threading
             {
                 return;
             }
-            RuntimeImports.RhSetCurrentThreadName(value);
+            SetCurrentThreadName(value);
         }
+
+#if TARGET_WINDOWS
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "Thread_SetCurrentThreadName", StringMarshalling = StringMarshalling.Utf16)]
+#else
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "Thread_SetCurrentThreadName", StringMarshalling = StringMarshalling.Utf8)]
+#endif
+        private static partial void SetCurrentThreadName(string name);
 
         public ThreadPriority Priority
         {

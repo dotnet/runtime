@@ -5,7 +5,7 @@ using System;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class LoongArch64GCInfoTraits : IGCInfoTraits
+internal sealed class LoongArch64GCInfoTraits : IGCInfoTraits
 {
     public static uint DenormalizeStackBaseRegister(uint reg) => reg == 0 ? 22u : 3u;
     public static uint DenormalizeCodeLength(uint len) => len << 2;

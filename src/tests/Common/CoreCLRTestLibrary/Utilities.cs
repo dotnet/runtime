@@ -95,18 +95,16 @@ namespace TestLibrary
         public static bool Is64 => (IntPtr.Size == 8);
         public static bool Is32 => (IntPtr.Size == 4);
 
-        public static bool IsMonoRuntime => Type.GetType("Mono.RuntimeStructs") != null;
-        public static bool IsNotMonoRuntime => !IsMonoRuntime;
-        public static bool IsNativeAot => IsNotMonoRuntime && !IsReflectionEmitSupported;
+        public static bool IsNativeAot => !IsReflectionEmitSupported;
         public static bool IsNotNativeAot => !IsNativeAot;
 
-        public static bool IsCoreClrInterpreter
+        public static bool IsInterpreter
         {
             get
             {
                 if (RuntimeFeature.IsDynamicCodeSupported && !RuntimeFeature.IsDynamicCodeCompiled)
                     return true;
-                return CoreClrConfigurationDetection.IsCoreClrInterpreter;
+                return CoreClrConfigurationDetection.IsInterpreter;
             }
         }
 

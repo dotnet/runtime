@@ -591,7 +591,7 @@ inline
 void
 ep_rt_notify_profiler_provider_created (EventPipeProvider *provider)
 {
-    // Following mono's path of no-op
+    // NativeAOT does not require profiler provider notifications.
 }
 
 static
@@ -599,7 +599,7 @@ inline
 void
 ep_rt_session_stopping (void)
 {
-    // Following mono's path of no-op
+    // NativeAOT requires no additional work when a session stops.
 }
 
 /*
@@ -887,7 +887,7 @@ ep_rt_current_processor_get_number (void)
 {
     STATIC_CONTRACT_NOTHROW;
 
-    // Follows the mono implementation
+    // Processor number is unavailable.
     return 0xFFFFFFFF;
 }
 

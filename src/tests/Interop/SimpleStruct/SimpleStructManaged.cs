@@ -3,6 +3,7 @@ using System.Security;
 using System.Collections.Generic;
 using System.Text;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using TestLibrary;
 using Xunit;
 
@@ -140,6 +141,8 @@ namespace PInvokeTests
         [DllImport("SimpleStructNative")]
         private static extern void Invalid(AutoStruct s);
         [DllImport("SimpleStructNative")]
+        [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+        [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
         private static extern AutoStruct InvalidReturn();
 
         #endregion
@@ -512,6 +515,7 @@ namespace PInvokeTests
 
         [Fact]
         [OuterLoop]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsWasm))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
         public static int TestEntryPoint()
         {

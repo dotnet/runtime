@@ -313,11 +313,11 @@ internal readonly struct Loader_1 : ILoader
 
         if (webcilHeader.VersionMajor != 0 && webcilHeader.VersionMajor != 1)
             throw new InvalidOperationException("Unsupported Webcil version.");
-        TargetPointer sectionTableBase = headerBase + webcilHeader.Size; // See docs/design/mono/webcil.md
+        TargetPointer sectionTableBase = headerBase + webcilHeader.Size; // See docs/design/features/webcil.md
 
         for (int i = 0; i < numSections; i++)
         {
-            TargetPointer sectionPtr = sectionTableBase + (uint)(i * (int)16); // See docs/design/mono/webcil.md
+            TargetPointer sectionPtr = sectionTableBase + (uint)(i * (int)16); // See docs/design/features/webcil.md
             Data.WebcilSectionHeader section = _target.ProcessedData.GetOrAdd<Data.WebcilSectionHeader>(sectionPtr);
 
             uint rvaUnsigned = (uint)rva;

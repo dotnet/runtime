@@ -322,7 +322,7 @@ namespace System.Runtime.CompilerServices
 
 #if !NATIVEAOT
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AsyncHelpers_AddContinuationToExInternal")]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AsyncHelpers_AddContinuationToEx")]
         private static unsafe partial void AddContinuationToExInternal(void* diagnosticIP, ObjectHandleOnStack ex);
 
         internal static unsafe void AddContinuationToExInternal(void* diagnosticIP, Exception e)
@@ -334,7 +334,7 @@ namespace System.Runtime.CompilerServices
 #if NATIVEAOT
             Continuation newContinuation = (Continuation)RuntimeImports.RhNewObject(contMT);
 #else
-            Continuation newContinuation = (Continuation)RuntimeTypeHandle.InternalAllocNoChecks(contMT);
+            Continuation newContinuation = (Continuation)RuntimeTypeHandle.AllocNoChecks(contMT);
 #endif
             prevContinuation.Next = newContinuation;
             return newContinuation;
@@ -344,7 +344,7 @@ namespace System.Runtime.CompilerServices
         private static unsafe Continuation AllocContinuationMethod(Continuation prevContinuation, MethodTable* contMT, int keepAliveOffset, MethodDesc* method)
         {
             LoaderAllocator loaderAllocator = RuntimeMethodHandle.GetLoaderAllocator(new RuntimeMethodHandleInternal((IntPtr)method));
-            Continuation newContinuation = (Continuation)RuntimeTypeHandle.InternalAllocNoChecks(contMT);
+            Continuation newContinuation = (Continuation)RuntimeTypeHandle.AllocNoChecks(contMT);
             Unsafe.As<byte, object?>(ref Unsafe.Add(ref RuntimeHelpers.GetRawData(newContinuation), keepAliveOffset)) = loaderAllocator;
             prevContinuation.Next = newContinuation;
             return newContinuation;
@@ -354,7 +354,7 @@ namespace System.Runtime.CompilerServices
         {
             IntPtr loaderAllocatorHandle = methodTable->GetLoaderAllocatorHandle();
 
-            Continuation newContinuation = (Continuation)RuntimeTypeHandle.InternalAllocNoChecks(contMT);
+            Continuation newContinuation = (Continuation)RuntimeTypeHandle.AllocNoChecks(contMT);
             prevContinuation.Next = newContinuation;
             if (loaderAllocatorHandle != IntPtr.Zero)
             {

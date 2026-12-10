@@ -773,7 +773,7 @@ namespace System.IO.Pipes.Tests
             };
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsPreciseGcSupported))]
-        [PlatformSpecific(TestPlatforms.Windows)] // Unix implementation is based on sockets
+        [SkipOnPlatform(TestPlatforms.iOS | TestPlatforms.tvOS, "iOS/tvOS blocks binding to UNIX sockets")]
         [InlineData(false, false, false)]
         [InlineData(false, true, false)]
         [InlineData(true, false, false)]

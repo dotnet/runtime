@@ -147,7 +147,6 @@ namespace CollectibleThreadStaticShutdownRace
         private static string GetStaticsAssemblyPath() =>
             Path.Combine(Path.GetDirectoryName(typeof(CollectibleThreadStaticShutdownRace).Assembly.Location)!, "StaticsUnloaded.dll");
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/40394", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported), nameof(PlatformDetection.IsCollectibleAssembliesSupported))]
         public static void ReuseCollectibleThreadStaticIndex()
         {
@@ -227,7 +226,6 @@ namespace CollectibleThreadStaticShutdownRace
             }
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/40394", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported), nameof(PlatformDetection.IsCollectibleAssembliesSupported))]
         public static void TestEntryPoint()
         {

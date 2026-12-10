@@ -26,8 +26,6 @@ public static class MainProgramHandleTests
 
             return IntPtr.Zero;
         });
-
-    [ActiveIssue("needs triage", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoInterpreter))]
     [Fact]
     public static int TestEntryPoint()
     {

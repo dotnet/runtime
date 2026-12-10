@@ -32,7 +32,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
     /// For most methods, _signatureMethod is already the EcmaMethod. For runtime-async methods, the JIT inlines
     /// an AsyncMethodVariant. The EcmaMethod for AsyncMethodVariant can be retrieved with GetPrimaryMethodDesc().
     /// </remarks>
-    public class ILBodyFixupSignature : Signature, IEquatable<ILBodyFixupSignature>
+    public class ILBodyFixupSignature : Signature
     {
         private readonly ReadyToRunFixupKind _fixupKind;
 
@@ -142,7 +142,5 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             return $"ILBodyFixupSignature {_fixupKind} {_signatureMethod}";
         }
-
-        public bool Equals(ILBodyFixupSignature other) => object.ReferenceEquals(other, this);
     }
 }

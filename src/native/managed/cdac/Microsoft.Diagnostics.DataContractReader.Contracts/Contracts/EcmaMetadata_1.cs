@@ -69,7 +69,7 @@ internal sealed class EcmaMetadata_1(Target target) : IEcmaMetadata
         return result;
     }
 
-    // 'W','b','I','L' little-endian -- the magic at the start of a webcil header (see docs/design/mono/webcil.md).
+    // 'W','b','I','L' little-endian -- the magic at the start of a webcil header (see docs/design/features/webcil.md).
     private const uint WebcilMagic = 0x4C49_6257;
 
     private bool IsWebcilImage(TargetPointer baseAddress)

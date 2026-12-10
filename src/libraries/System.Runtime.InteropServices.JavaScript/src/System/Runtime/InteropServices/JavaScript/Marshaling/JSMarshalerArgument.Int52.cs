@@ -20,7 +20,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out long value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
@@ -43,7 +43,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 throw new OverflowException(SR.Format(SR.ValueOutOf52BitRange, value, I52_MIN_VALUE, I52_MAX_VALUE));
             }
 
-            slot.Type = MarshalerType.Int52;
+            slot.Kind = MarshalerKind.Int52;
             slot.DoubleValue = value;
         }
 
@@ -57,7 +57,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out long? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -81,12 +81,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 {
                     throw new OverflowException(SR.Format(SR.ValueOutOf52BitRange, value, I52_MIN_VALUE, I52_MAX_VALUE));
                 }
-                slot.Type = MarshalerType.Int52;
+                slot.Kind = MarshalerKind.Int52;
                 slot.DoubleValue = value.Value;
             }
             else
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
         }
     }

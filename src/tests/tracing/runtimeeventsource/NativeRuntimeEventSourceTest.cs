@@ -26,7 +26,6 @@ namespace Tracing.Tests
         private const ulong MemoryPressure = 1_234_567;
         private const ulong WarmupMemoryPressure = 65_531;
 
-        [ActiveIssue("Memory-pressure tracing is not enabled on Mono", TestRuntimes.Mono)]
         [ActiveIssue("WASM doesn't support diagnostics tracing", TestPlatforms.Browser | TestPlatforms.Wasi)]
         [SkipOnCoreClr("Tracing tests routinely time out with GC stress.", RuntimeTestModes.AnyGCStress)]
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
@@ -127,9 +126,6 @@ namespace Tracing.Tests
                 }
             }
         }
-
-        [ActiveIssue("Build doesn't include diagnostics tracing", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAnyAOT))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/92727", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoInterpreter), nameof(PlatformDetection.IsArm64Process), nameof(PlatformDetection.IsNotWindows))]
         [ActiveIssue("WASM doesn't support diagnostics tracing", TestPlatforms.Browser)]
         [SkipOnCoreClr("This test is sensitive to JIT optimizations.", RuntimeTestModes.AnyJitOptimizationStress)]
         [SkipOnCoreClr("Tracing tests routinely time out with JIT stress and GC stress.", RuntimeTestModes.AnyGCStress)]

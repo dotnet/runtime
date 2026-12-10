@@ -18,9 +18,6 @@ public unsafe class Program
         [DllImport(nameof(UnmanagedCallersOnlyDll))]
         public static extern int CallManagedProc(IntPtr callbackProc, int n);
 
-        [DllImport(nameof(UnmanagedCallersOnlyDll))]
-        // Returns -1 if exception was throw and caught.
-        public static extern int CallManagedProcCatchException(IntPtr callbackProc, int n);
     }
 
     private delegate int IntNativeMethodInvoker();

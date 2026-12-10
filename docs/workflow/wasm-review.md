@@ -1,7 +1,7 @@
 # Reviewing WebAssembly changes
 
-The browser and WASI build infrastructure under `src/mono` serves both CoreCLR
-and Mono. Follow the active import and call paths rather than inferring the
+The browser and WASI build infrastructure under `src/mono` serves CoreCLR.
+Follow the active import and call paths rather than inferring the
 runtime or shipped behavior from a directory name.
 
 For build, test and debugging commands, use the

@@ -44,7 +44,7 @@ namespace BasicEventSourceTests
         /// EventPipe session. EventPipe has a fixed number of sessions, so leaking one per listener would
         /// eventually stop new subscriptions from receiving events.
         /// </summary>
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         public async Task RuntimeProviderListener_RepeatedSubscriptions_DoNotLeakSessions()
         {
             const int Iterations = 80; // more than the 64 native session slots
@@ -72,7 +72,6 @@ namespace BasicEventSourceTests
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [SkipOnMono("Runtime-provider events are dispatched by CoreCLR.")]
         [InlineData(1)]
         [InlineData(8)]
         public void RuntimeProviderListener_DelayedDispatchStart_ReceivesEvents(int iterations)

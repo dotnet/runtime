@@ -66,8 +66,6 @@ public unsafe class Pointers
                 func(default);
         }
     }
-
-    [ActiveIssue("Doesn't compile with LLVM AOT.", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAnyAOT))]
     [Fact]
     public static void Pointer()
     {
@@ -97,8 +95,6 @@ public unsafe class Pointers
             Assert.Equal(s, res2);
         }
     }
-
-    [ActiveIssue("Doesn't compile with LLVM AOT.", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAnyAOT))]
     [Fact]
     public static void PointerArray()
     {
@@ -146,8 +142,6 @@ public unsafe class Pointers
             Assert.True(structSpan.SequenceEqual(res2));
         }
     }
-
-    [ActiveIssue("Doesn't compile with LLVM AOT.", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAnyAOT))]
     [Fact]
     public static void FunctionPointer()
     {
@@ -178,8 +172,6 @@ public unsafe class Pointers
         }
 
     }
-
-    [ActiveIssue("Doesn't compile with LLVM AOT.", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAnyAOT))]
     [Fact]
     public static void FunctionPointerArray()
     {

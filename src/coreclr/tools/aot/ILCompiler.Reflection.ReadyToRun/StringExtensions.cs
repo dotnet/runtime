@@ -33,7 +33,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 {
                     if ((c == '"') || (c == '\\'))
                     {
-                        builder.Append(@"\");
+                        builder.Append('\\');
                     }
                     builder.Append(c);
                 }
@@ -62,8 +62,8 @@ namespace ILCompiler.Reflection.ReadyToRun
                 }
                 else
                 {
-                    string escaped = null;
-                    switch(c)
+                    string escaped;
+                    switch (c)
                     {
                         case '\0': escaped = @"\0"; break;
                         case '\a': escaped = @"\a"; break;
@@ -73,7 +73,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                         case '\r': escaped = @"\r"; break;
                         case '\t': escaped = @"\t"; break;
                         case '\v': escaped = @"\v"; break;
-                        default :
+                        default:
                             escaped = @"\u" + ((int)c).ToString("x4"); break;
                     };
                     builder.Append(escaped);

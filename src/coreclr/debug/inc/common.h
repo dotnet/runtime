@@ -226,6 +226,37 @@ struct DebuggerILToNativeMap
     ICorDebugInfo::SourceTypes source;
 };
 
+// Sort order for DebuggerILToNativeMap entries: PROLOG first, then normal IL offsets,
+// then EPILOG, then NO_MAPPING, and CALL_INSTRUCTION entries at the very end.
+// Entries within the same group (or with the same normal IL offset) are ordered by native offset.
+inline bool DebuggerILToNativeMapLess(const DebuggerILToNativeMap& first, const DebuggerILToNativeMap& second)
+{
+    auto group = [](const DebuggerILToNativeMap& map)
+    {
+        const DWORD call_inst = (DWORD)ICorDebugInfo::CALL_INSTRUCTION;
+
+        if (map.ilOffset == (ULONG)ICorDebugInfo::PROLOG)
+            return 0;
+        if ((map.source & call_inst) == call_inst)
+            return 4;
+        if (map.ilOffset == (ULONG)ICorDebugInfo::NO_MAPPING)
+            return 3;
+        if (map.ilOffset == (ULONG)ICorDebugInfo::EPILOG)
+            return 2;
+        return 1;
+    };
+
+    int firstGroup = group(first);
+    int secondGroup = group(second);
+    if (firstGroup != secondGroup)
+        return firstGroup < secondGroup;
+
+    if (firstGroup == 1 && first.ilOffset != second.ilOffset)
+        return first.ilOffset < second.ilOffset;
+
+    return first.nativeStartOffset < second.nativeStartOffset;
+}
+
 void ExportILToNativeMap(ULONG32 cMap,
              COR_DEBUG_IL_TO_NATIVE_MAP mapExt[],
              struct DebuggerILToNativeMap mapInt[],

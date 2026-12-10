@@ -65,7 +65,7 @@
     <!-- Copy static CoreCLR library for static linking scenarios. Tracking issue: https://github.com/dotnet/runtime/issues/116531 -->
     <Copy SourceFiles="$(CoreCLRArtifactsPath)libcoreclr_static.a"
           DestinationFiles="$(AndroidBuildDir)libcoreclr_static.a"
-          Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(StaticLinkedRuntime)' == 'true' and Exists('$(CoreCLRArtifactsPath)libcoreclr_static.a')" />
+          Condition="'$(StaticLinkedRuntime)' == 'true' and Exists('$(CoreCLRArtifactsPath)libcoreclr_static.a')" />
   </Target>
 
   <Target Name="_AndroidResolveReferences">
@@ -115,7 +115,7 @@
     </AndroidAppBuilderTask>
 
     <Message Importance="High" Text="PackageId:       $(ApkPackageId)"/>
-    <Message Importance="High" Text="Instrumentation: net.dot.MonoRunner"/>
+    <Message Importance="High" Text="Instrumentation: net.dot.RuntimeRunner"/>
     <Message Importance="High" Text="Apk:             $(ApkBundlePath)"/>
   </Target>
 

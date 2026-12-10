@@ -81,7 +81,7 @@
   .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [mscorlib]System.Type, string[]) = {
     string('https://github.com/dotnet/runtime/issues/120904')
     type([TestLibrary]TestLibrary.Utilities)
-    string[1] ('IsCoreClrInterpreter')
+    string[1] ('IsInterpreter')
   }
   .entrypoint
   // Code size       66 (0x42)

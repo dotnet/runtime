@@ -298,7 +298,6 @@ Format as a table or grouped list:
 | File | Description | Why deferred |
 |------|-------------|--------------|
 | `src/coreclr/nativeaot/...` | Same pattern as above | Different area owner |
-| `src/mono/...` | Uses equivalent Mono-specific helper | Needs area-owner review |
 ```
 
 - Every "Updated" and "Candidate" site from the Phase 2 catalog must appear here.

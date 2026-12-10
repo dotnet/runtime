@@ -62,8 +62,6 @@ public class Test_struct01
         }
 
     }
-
-    [ActiveIssue(" needs triage ", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoLLVMAOT))]
     [Fact]
     public static int TestEntryPoint()
     {

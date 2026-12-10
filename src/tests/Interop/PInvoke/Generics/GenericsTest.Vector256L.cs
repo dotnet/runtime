@@ -4,11 +4,14 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Versioning;
 using Xunit;
 
 unsafe partial class GenericsNative
 {
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector256<long> GetVector256L(long e00, long e01, long e02, long e03);
 
     [DllImport(nameof(GenericsNative))]
@@ -24,15 +27,23 @@ unsafe partial class GenericsNative
     public static extern ref readonly Vector256<long> GetVector256LRef(long e00, long e01, long e02, long e03);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector256<long> AddVector256L(Vector256<long> lhs, Vector256<long> rhs);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector256<long> AddVector256Ls(Vector256<long>* pValues, int count);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector256<long> AddVector256Ls([MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] Vector256<long>[] pValues, int count);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector256<long> AddVector256Ls(in Vector256<long> pValues, int count);
 }
 

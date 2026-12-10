@@ -28,7 +28,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public EHInfoNode()
         {
-            _ehInfoBuilder = new ArrayBuilder<byte>();
+            _ehInfoBuilder = default(ArrayBuilder<byte>);
         }
 
         public int AddEHInfo(byte[] ehInfo)

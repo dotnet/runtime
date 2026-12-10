@@ -288,6 +288,6 @@ namespace ILCompiler.Reflection.ReadyToRun
             return sb.ToString();
         }
 
-        static int RidToMethodDef(int rid) => MetadataTokens.GetToken(MetadataTokens.MethodDefinitionHandle(rid));
+        private static int RidToMethodDef(int rid) => MetadataTokens.GetToken(MetadataTokens.MethodDefinitionHandle(rid));
     }
 }

@@ -234,7 +234,7 @@ namespace System.Numerics.Tensors
         /// <summary>(int)float, with saturation on overflow</summary>
         private readonly struct ConvertSingleToInt32 : IUnaryOperator<float, int>
         {
-            public static bool Vectorizable => FloatingPointToIntegerConversion.IsVectorizationSupported;
+            public static bool Vectorizable => true;
 
             public static int Invoke(float x) => int.CreateSaturating(x);
             public static Vector128<int> Invoke(Vector128<float> x) => Vector128.ConvertToInt32(x);
@@ -247,8 +247,7 @@ namespace System.Numerics.Tensors
         {
             // Avoid the vector APIs' per-lane software fallbacks on other instruction sets.
             public static bool Vectorizable =>
-                (Avx512F.VL.IsSupported || AdvSimd.IsSupported || PackedSimd.IsSupported) &&
-                FloatingPointToIntegerConversion.IsVectorizationSupported;
+                Avx512F.VL.IsSupported || AdvSimd.IsSupported || PackedSimd.IsSupported;
 
             public static uint Invoke(float x) => uint.CreateSaturating(x);
             public static Vector128<uint> Invoke(Vector128<float> x) => Vector128.ConvertToUInt32(x);
@@ -260,8 +259,7 @@ namespace System.Numerics.Tensors
         private readonly struct ConvertDoubleToUInt64 : IUnaryOperator<double, ulong>
         {
             public static bool Vectorizable =>
-                (Avx512DQ.VL.IsSupported || AdvSimd.Arm64.IsSupported) &&
-                FloatingPointToIntegerConversion.IsVectorizationSupported;
+                Avx512DQ.VL.IsSupported || AdvSimd.Arm64.IsSupported;
 
             public static ulong Invoke(double x) => ulong.CreateSaturating(x);
             public static Vector128<ulong> Invoke(Vector128<double> x) => Vector128.ConvertToUInt64(x);
@@ -273,19 +271,12 @@ namespace System.Numerics.Tensors
         private readonly struct ConvertDoubleToInt64 : IUnaryOperator<double, long>
         {
             public static bool Vectorizable =>
-                (Avx512DQ.VL.IsSupported || AdvSimd.Arm64.IsSupported) &&
-                FloatingPointToIntegerConversion.IsVectorizationSupported;
+                Avx512DQ.VL.IsSupported || AdvSimd.Arm64.IsSupported;
 
             public static long Invoke(double x) => long.CreateSaturating(x);
             public static Vector128<long> Invoke(Vector128<double> x) => Vector128.ConvertToInt64(x);
             public static Vector256<long> Invoke(Vector256<double> x) => Vector256.ConvertToInt64(x);
             public static Vector512<long> Invoke(Vector512<double> x) => Vector512.ConvertToInt64(x);
-        }
-
-        private static class FloatingPointToIntegerConversion
-        {
-            // Mono's floating-point to integer SIMD conversions do not consistently saturate.
-            public static bool IsVectorizationSupported { get; } = Type.GetType("Mono.RuntimeStructs") is null;
         }
 
         /// <summary>(int)float</summary>

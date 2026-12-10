@@ -15,7 +15,7 @@ public class Runtime_133714
         Assert.True(VerifyCatchObservesOriginalValue(null));
     }
 
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [Fact]
     public static void FilterObservesOriginalValue()
     {
         Assert.True(VerifyFilterObservesOriginalValue(null));

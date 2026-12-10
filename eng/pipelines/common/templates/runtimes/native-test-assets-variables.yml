@@ -1,7 +1,6 @@
 # Variables to resolve the paths and artifact names for the test assets used and produced to run the tests
 # in the src/tests tree.
 parameters:
-  runtimeFlavor: 'coreclr'
   runtimeVariant: ''
   liveLibrariesBuildConfig: ''
   testGroup: 'innerloop'
@@ -11,9 +10,8 @@ variables:
   - name: binTestsPath
     value: '$(Build.SourcesDirectory)/artifacts/tests/coreclr'
 
-  # Build product defines what we are trying to build, either coreclr or mono
   - name: buildProductRootFolderPath
-    value: '$(Build.SourcesDirectory)/artifacts/bin/${{ parameters.runtimeFlavor }}/$(osGroup).$(archType).$(buildConfigUpper)'
+    value: '$(Build.SourcesDirectory)/artifacts/bin/coreclr/$(osGroup).$(archType).$(buildConfigUpper)'
 
   - name: managedGenericTestArtifactName
     value: 'CoreCLRManagedTestArtifacts_AnyOS_AnyCPU_$(buildConfig)'

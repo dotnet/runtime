@@ -46,7 +46,6 @@ public class Runtime_116823
     private static char FloatToChar(float v) => (char)v;
 
     [Fact]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
     public static void TestEntryPoint()
     {
         // ---------------- double -> short ----------------

@@ -5,7 +5,7 @@ using System;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class InterpreterGCInfoTraits : IGCInfoTraits
+internal sealed class InterpreterGCInfoTraits : IGCInfoTraits
 {
     public static bool IsInterpreter => true;
     public static uint DenormalizeStackBaseRegister(uint reg) => reg;

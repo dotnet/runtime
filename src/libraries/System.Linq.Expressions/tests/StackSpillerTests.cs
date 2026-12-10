@@ -8,7 +8,6 @@ using Xunit;
 
 namespace System.Linq.Expressions.Tests
 {
-    [ActiveIssue("https://github.com/mono/mono/issues/14919", TestRuntimes.Mono)]
     public static class StackSpillerTests
     {
         [Fact]

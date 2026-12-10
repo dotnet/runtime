@@ -10,7 +10,16 @@
   .publickeytoken = (B0 3F 5F 7F 11 D5 0A 3A )
 }
 
-.assembly InvalidCSharp { }
+.assembly InvalidCSharp
+{
+    // These intentionally invalid callbacks cannot have statically generated WebAssembly thunks.
+    .custom instance void [System.Runtime]System.Runtime.Versioning.UnsupportedOSPlatformAttribute::.ctor(string) = (
+        01 00 07 62 72 6F 77 73 65 72 00 00
+    ) // Workaround for https://github.com/dotnet/runtime/issues/131811
+    .custom instance void [System.Runtime]System.Runtime.Versioning.UnsupportedOSPlatformAttribute::.ctor(string) = (
+        01 00 04 77 61 73 69 00 00
+    ) // Workaround for https://github.com/dotnet/runtime/issues/131811
+}
 
 .class public auto ansi beforefieldinit InvalidCSharp.GenericClass`1<T>
     extends [System.Runtime]System.Object

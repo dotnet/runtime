@@ -65,6 +65,19 @@ namespace System.IO.Compression
             }).Dispose();
         }
 
+        [Theory]
+        [InlineData(0x78, 0x20)]
+        [InlineData(0x78, 0xBB)]
+        public void PresetDictionary_IsReportedAsInvalidData(int headerByte1, int headerByte2)
+        {
+            byte[] compressedData = [(byte)headerByte1, (byte)headerByte2, 0, 0, 0, 0];
+
+            using var compressedStream = new MemoryStream(compressedData);
+            using var decompressor = new ZLibStream(compressedStream, CompressionMode.Decompress);
+
+            Assert.Throws<InvalidDataException>(() => decompressor.ReadByte());
+        }
+
         [InlineData(TestScenario.ReadAsync)]
         [InlineData(TestScenario.Read)]
         [InlineData(TestScenario.Copy)]

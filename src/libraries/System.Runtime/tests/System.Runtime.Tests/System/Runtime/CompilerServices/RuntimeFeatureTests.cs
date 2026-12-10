@@ -31,7 +31,6 @@ namespace System.Runtime.CompilerServices.Tests
         }
 
         [Fact]
-        [SkipOnMono("IsDynamicCodeCompiled returns false in cases where mono doesn't support these features")]
         public static void DynamicCode_Jit()
         {
             if (PlatformDetection.IsNativeAot)
@@ -44,7 +43,7 @@ namespace System.Runtime.CompilerServices.Tests
                 Assert.True(RuntimeFeature.IsDynamicCodeSupported);
                 Assert.False(RuntimeFeature.IsDynamicCodeCompiled);
             }
-            else if (PlatformDetection.IsCoreClrInterpreter)
+            else if (PlatformDetection.IsInterpreter)
             {
                 Assert.True(RuntimeFeature.IsDynamicCodeSupported);
             }

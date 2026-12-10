@@ -9,9 +9,6 @@ namespace System.Diagnostics
 {
     internal static partial class ProcessManager
     {
-        internal static bool IsSunOS() =>
-            OperatingSystem.IsOSPlatform("illumos") || OperatingSystem.IsOSPlatform("solaris");
-
         /// <summary>Gets process infos for each process on the local machine.</summary>
         /// <param name="builder">The builder to add found process infos to.</param>
         /// <param name="processNameFilter">Optional process name to use as an inclusion filter.</param>
@@ -46,7 +43,7 @@ namespace System.Diagnostics
                     yield break;
                 }
             }
-            else if (!IsSunOS())
+            else if (!OperatingSystem.IsIllumos() && !OperatingSystem.IsSolaris())
             {
                 throw new PlatformNotSupportedException();
             }
@@ -126,7 +123,7 @@ namespace System.Diagnostics
                 return GetModulesBsd(processId);
             }
 
-            if (IsSunOS())
+            if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
             {
                 return GetModulesSunOS(processId);
             }
@@ -200,7 +197,7 @@ namespace System.Diagnostics
                 return procInfo;
             }
 
-            if (IsSunOS())
+            if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
             {
                 return CreateProcessInfoSunOS(pid, processNameFilter);
             }

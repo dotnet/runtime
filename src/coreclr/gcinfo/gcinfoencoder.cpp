@@ -1184,7 +1184,6 @@ template <typename GcInfoEncoding> void TGcInfoEncoder<GcInfoEncoding>::Build()
     // Sort the lifetime transitions by offset (then by slot id).
     //-----------------------------------------------------------------
 
-    // Don't use the CQuickSort algorithm, it's prone to stack overflows
     jitstd::sort(
         pTransitions,
         pTransitions + numTransitions,

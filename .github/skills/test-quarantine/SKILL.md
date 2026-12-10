@@ -152,7 +152,7 @@ configuration. Use the established permanent filtering mechanism:
 
 - `PlatformSpecific`, `SkipOnPlatform`, or `SkipOnTargetFramework`
 - `ConditionalFact` or `ConditionalTheory` with a capability predicate
-- a runtime-specific skip such as `SkipOnCoreClr` or `SkipOnMono`
+- a runtime-specific skip such as `SkipOnCoreClr`
 
 The reason should describe the intentional limitation.
 
@@ -267,7 +267,7 @@ describe the scope:
     "https://github.com/dotnet/runtime/issues/12345",
     TestPlatforms.Browser,
     TargetFrameworkMonikers.Any,
-    TestRuntimes.Mono)]
+    TestRuntimes.CoreCLR)]
 ```
 
 `TargetFrameworkMonikers.Any` is the all-framework placeholder required by

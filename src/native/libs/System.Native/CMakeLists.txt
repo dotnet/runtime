@@ -75,7 +75,6 @@ endif()
 if (CLR_CMAKE_TARGET_APPLE)
     list (APPEND NATIVE_SOURCES_OBJC_NO_ARC
         pal_autoreleasepool.m
-        pal_environment.m
         pal_searchpath.m
         pal_datetime.m)
 
@@ -101,7 +100,6 @@ if (CLR_CMAKE_TARGET_APPLE)
 else()
     list (APPEND NATIVE_SOURCES
         pal_autoreleasepool.c
-        pal_environment.c
         pal_searchpath.c
         pal_log.c
         pal_iossupportversion.c)

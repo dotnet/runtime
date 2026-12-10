@@ -33,7 +33,7 @@ namespace System
         internal RuntimeType(RuntimeTypeInfo runtimeTypeInfo)
         {
             // This needs to be a strong handle to prevent the type from being collected and re-created that would end up leaking the handle.
-            _runtimeTypeInfoHandle = RuntimeImports.RhHandleAlloc(runtimeTypeInfo, GCHandleType.Normal);
+            _runtimeTypeInfoHandle = GCHandle.AllocHandle(runtimeTypeInfo, GCHandleType.Normal);
         }
 
         internal void DangerousSetUnderlyingEEType(MethodTable* pEEType)
@@ -44,7 +44,7 @@ namespace System
 
         internal void Free()
         {
-            RuntimeImports.RhHandleFree(_runtimeTypeInfoHandle);
+            GCHandle.FreeHandle(_runtimeTypeInfoHandle);
         }
 
         internal MethodTable* ToMethodTableMayBeNull() => _pUnderlyingEEType;
@@ -55,7 +55,7 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle != default)
             {
-                object? runtimeTypeInfo = RuntimeImports.RhHandleGet(handle);
+                object? runtimeTypeInfo = GCHandle.GetTarget(handle);
                 if (runtimeTypeInfo != null)
                 {
                     return Unsafe.As<RuntimeTypeInfo>(runtimeTypeInfo);
@@ -75,13 +75,13 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle == default)
             {
-                IntPtr tempHandle = RuntimeImports.RhHandleAlloc(runtimeTypeInfo, GCHandleType.Weak);
+                IntPtr tempHandle = GCHandle.AllocHandle(runtimeTypeInfo, GCHandleType.Weak);
                 if (Interlocked.CompareExchange(ref _runtimeTypeInfoHandle, tempHandle, default) != default)
-                    RuntimeImports.RhHandleFree(tempHandle);
+                    GCHandle.FreeHandle(tempHandle);
             }
             else
             {
-                RuntimeImports.RhHandleSet(handle, runtimeTypeInfo);
+                GCHandle.SetTarget(handle, runtimeTypeInfo);
             }
 
             return runtimeTypeInfo;

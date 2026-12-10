@@ -352,29 +352,6 @@ private:
     // one. If you attempt to use this, you will get a compiler or linker error.
     SequencePoints & operator=(const SequencePoints & rhs);
 
-    //----------------------------------------------------------------------------------
-    // class MapSortILMap:  A template class that will sort an array of DebuggerILToNativeMap.
-    // This class is intended to be instantiated on the stack / in temporary storage, and used
-    // to reorder the sequence map.
-    //----------------------------------------------------------------------------------
-    class MapSortILMap : public CQuickSort<DebuggerILToNativeMap>
-    {
-      public:
-        //Constructor
-        MapSortILMap(DebuggerILToNativeMap * map,
-                  int count)
-          : CQuickSort<DebuggerILToNativeMap>(map, count) {}
-
-        // secondary key comparison--if two IL offsets are the same,
-        // we determine order based on native offset
-        int CompareInternal(DebuggerILToNativeMap * first,
-                            DebuggerILToNativeMap * second);
-
-        //Comparison operator
-        int Compare(DebuggerILToNativeMap * first,
-                    DebuggerILToNativeMap * second);
-    };
-
 //----------------------------------------------------------------------------------
 // Accessor Functions
 //----------------------------------------------------------------------------------

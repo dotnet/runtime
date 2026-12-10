@@ -344,7 +344,6 @@ namespace System.Tests
         //
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public static void ConvertToIntegerTest()
         {
             // Signed Values
@@ -395,7 +394,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public static void ConvertToIntegerNativeTest()
         {
             // ConvertToIntegerNative is allowed to return any value for out-of-range inputs,

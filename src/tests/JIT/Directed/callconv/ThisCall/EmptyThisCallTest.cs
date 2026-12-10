@@ -17,9 +17,9 @@ unsafe class ThisCallNative
 
 public unsafe class EmptyThisCallTest
 {
-    [ActiveIssue("Tests that 'thiscall' with an empty signature results in InvalidProgramException", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/124219", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsWasm))]
     public static int TestEntryPoint()
     {
         try

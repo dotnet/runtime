@@ -92,8 +92,6 @@
          (https://github.com/dotnet/msbuild/issues/15629). Pinned generators declare a plural TargetFrameworks so
          the graph still reaches the netstandard2.0 build through their outer build. -->
     <ProjectReference Update="@(_LibrariesGeneratorProjectReference->WithMetadataValue('IsLibrariesGenerator', 'true'))"
-                      GlobalPropertiesToRemove="%(GlobalPropertiesToRemove);LibrariesRuntimeFlavor;RuntimeFlavor"
-                      UndefineProperties="%(UndefineProperties);LibrariesRuntimeFlavor;RuntimeFlavor"
                       SetConfiguration="Configuration=$(LibrariesConfiguration)"
                       SetTargetFramework="TargetFramework=netstandard2.0" />
   </ItemGroup>

@@ -36,22 +36,22 @@ namespace System.Runtime
         {
             // Wait until there's some work to be done. If true is returned we should finalize objects,
             // otherwise memory is low and we should initiate a collection.
-            if (InternalCalls.RhpWaitForFinalizerRequest() != 0)
+            if (GC.WaitForFinalizerRequest() != 0)
             {
-                int observedFullGcCount = RuntimeImports.RhGetGcCollectionCount(RuntimeImports.RhGetMaxGcGeneration(), false);
+                int observedFullGcCount = GC._CollectionCount(GC.GetMaxGeneration(), false);
                 uint finalizerCount = DrainQueue();
 
                 // Anyone waiting to drain the Q can now wake up.  Note that there is a
                 // race in that another thread starting a drain, as we leave a drain, may
                 // consider itself satisfied by the drain that just completed.
                 // Thus we include the Full GC count that we have certainly observed.
-                InternalCalls.RhpSignalFinalizationComplete(finalizerCount, observedFullGcCount);
+                GC.SignalFinalizationComplete(finalizerCount, observedFullGcCount);
             }
             else
             {
-                // RhpWaitForFinalizerRequest() returned false and indicated that memory is low. We help
+                // GC.WaitForFinalizerRequest() returned false and indicated that memory is low. We help
                 // out by initiating a garbage collection and then go back to waiting for another request.
-                InternalCalls.RhCollect(0, InternalGCCollectionMode.Blocking, lowMemoryP: Interop.BOOL.TRUE);
+                GC.CollectCore(0, InternalGCCollectionMode.Blocking, lowMemoryP: Interop.BOOL.TRUE);
             }
         }
 
@@ -65,7 +65,7 @@ namespace System.Runtime
             // Drain the queue of finalizable objects.
             while (true)
             {
-                object target = InternalCalls.RhpGetNextFinalizableObject();
+                object target = GC.GetNextFinalizableObject();
                 if (target is null)
                     return finalizerCount;
 

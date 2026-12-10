@@ -75,9 +75,5 @@ internal static partial class Interop
 
         internal const int ResultClosed = int.MinValue;
 #endif
-
-        // TODO-WASM: delete once we switch to CoreCLR only
-        [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_AssemblyGetEntryPoint")]
-        public static partial void AssemblyGetEntryPoint(IntPtr assemblyNamePtr, int auto_insert_breakpoint, void** monoMethodPtrPtr);
     }
 }

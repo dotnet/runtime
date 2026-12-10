@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
     [ConditionalClass(typeof(ProxyLeakTest), nameof(IsSupported))]
     public class ProxyLeakTest : JSInteropTestBase, IAsyncLifetime
     {
-        public static bool IsSupported => PlatformDetection.IsChromium && JSImportTest.IsNotMonoMultithreading;
+        public static bool IsSupported => PlatformDetection.IsChromium;
         private const int Iterations = 100;
         // With threads, abandoned tasks complete and finalizers run concurrently with the census,
         // so the counts are polled until they settle rather than sampled once.
@@ -197,10 +197,8 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public Task JSExportWithPromiseArgument_DoesNotLeakProxies(string exportName, bool settled)
             => AssertNoLeak(count => JavaScriptTestHelper.InvokeExportWithPromiseNTimes(exportName, count, settled));
 
-        // CoreCLR only: its BindAssemblyExports marshals the failure back as a managed exception,
-        // while on Mono a missing assembly trips a native assert that aborts the runtime, leaving
-        // managed code nothing to catch.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        // BindAssemblyExports marshals the failure back as a managed exception.
+        [Fact]
         public Task FailingGetAssemblyExports_DoesNotLeakProxies()
             => AssertNoLeak(async count =>
             {

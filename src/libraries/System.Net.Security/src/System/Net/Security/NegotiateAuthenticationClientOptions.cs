@@ -82,6 +82,11 @@ namespace System.Net.Security
         /// One of the <see cref="TokenImpersonationLevel" /> values, indicating how the server
         /// can use the client's credentials to access resources.
         /// </summary>
+        /// <remarks>
+        /// When using managed NTLM, <see cref="TokenImpersonationLevel.Identification" /> requests
+        /// an identification token. If a trusted server needs to impersonate the client, explicitly
+        /// request <see cref="TokenImpersonationLevel.Impersonation" /> instead.
+        /// </remarks>
         public TokenImpersonationLevel AllowedImpersonationLevel { get; set; } = TokenImpersonationLevel.None;
     }
 }

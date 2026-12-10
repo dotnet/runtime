@@ -440,7 +440,7 @@ EXTERN_C UInt32_BOOL QCALLTYPE DebugDebugger_IsNativeDebuggerAttached()
     return minipal_is_native_debugger_present();
 }
 
-FCIMPL2(FC_BOOL_RET, RhCompareObjectContentsAndPadding, Object* pObj1, Object* pObj2)
+FCIMPL2(FC_BOOL_RET, RuntimeHelpers_CompareObjectContentsAndPadding, Object* pObj1, Object* pObj2)
 {
     ASSERT(pObj1->GetMethodTable() == pObj2->GetMethodTable());
     ASSERT(pObj1->GetMethodTable()->IsValueType());
@@ -462,7 +462,7 @@ FCIMPL3(void*, RhpGetModuleSection, TypeManagerHandle *pModule, int32_t headerId
 }
 FCIMPLEND
 
-FCIMPL2(void, RhGetCurrentThreadStackBounds, PTR_VOID * ppStackLow, PTR_VOID * ppStackHigh)
+FCIMPL2(void, RuntimeHelpers_GetCurrentThreadStackBounds, PTR_VOID * ppStackLow, PTR_VOID * ppStackHigh)
 {
     ThreadStore::GetCurrentThread()->GetStackBounds(ppStackLow, ppStackHigh);
 }
@@ -471,19 +471,19 @@ FCIMPLEND
 // Function to call when a thread is detached from the runtime
 ThreadExitCallback g_threadExitCallback;
 
-FCIMPL1(void, RhSetThreadExitCallback, void * pCallback)
+FCIMPL1(void, Thread_SetThreadExitCallback, void * pCallback)
 {
     g_threadExitCallback = (ThreadExitCallback)pCallback;
 }
 FCIMPLEND
 
-FCIMPL0(int32_t, RhGetProcessCpuCount)
+FCIMPL0(int32_t, Environment_GetProcessorCount)
 {
     return PalGetProcessCpuCount();
 }
 FCIMPLEND
 
-FCIMPL2(uint32_t, RhGetKnobValues, char *** pResultKeys, char *** pResultValues)
+FCIMPL2(uint32_t, AppContext_GetKnobValues, char *** pResultKeys, char *** pResultValues)
 {
     *pResultKeys = g_pRhConfig->GetKnobNames();
     *pResultValues = g_pRhConfig->GetKnobValues();

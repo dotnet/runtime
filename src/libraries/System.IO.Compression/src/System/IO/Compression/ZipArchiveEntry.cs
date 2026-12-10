@@ -1942,7 +1942,8 @@ namespace System.IO.Compression
                 else // _compressedBytes path - copying unchanged entry data
                 {
                     bool emptyEncryptedEntry = _uncompressedSize == 0 && Encryption != ZipEncryptionMethod.None;
-                    if (_uncompressedSize == 0 && !emptyEncryptedEntry)
+                    bool isEmptyUnencryptedEntry = _uncompressedSize == 0 && !emptyEncryptedEntry;
+                    if (isEmptyUnencryptedEntry)
                     {
                         // reset size to ensure proper central directory size header
                         _compressedSize = 0;
@@ -1966,15 +1967,20 @@ namespace System.IO.Compression
                         // The original encryption flags are preserved when copying the existing ciphertext.
                         Encryption = ZipEncryptionMethod.None;
 
-                        WriteLocalFileHeader(isEmptyFile: _uncompressedSize == 0 && !emptyEncryptedEntry, forceWrite: true,
+                        WriteLocalFileHeader(isEmptyFile: isEmptyUnencryptedEntry, forceWrite: true,
                             preserveDataDescriptor: (savedFlags & BitFlagValues.DataDescriptor) != 0);
                     }
                     finally
                     {
-                        // Restore original state
+                        // Restore original state. Empty unencrypted entries keep the Stored method that
+                        // was written to the local header (their data is dropped), so the central
+                        // directory header stays consistent with it.
                         _generalPurposeBitFlag = savedFlags;
                         Encryption = savedEncryption;
-                        CompressionMethod = savedCompressionMethod;
+                        if (!isEmptyUnencryptedEntry)
+                        {
+                            CompressionMethod = savedCompressionMethod;
+                        }
                     }
 
                     // according to ZIP specs, zero-byte unencrypted files MUST NOT include file data

@@ -647,7 +647,7 @@ namespace System.Text.Json.Serialization.Tests
         public static void ThrowingMembers_PropagateOriginalException_WithReflectionMemberAccessor()
         {
             // Disabling dynamic code support routes serialization through the reflection-based member
-            // accessor (as happens on WASM, iOS and the Mono interpreter) instead of the Reflection.Emit
+            // accessor (as happens on WASM and iOS) instead of the Reflection.Emit
             // accessor. Exceptions thrown by user getters, setters and constructors must still propagate
             // unwrapped rather than being surfaced as a TargetInvocationException.
             var options = new RemoteInvokeOptions

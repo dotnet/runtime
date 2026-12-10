@@ -4,6 +4,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 using TestLibrary;
 using Xunit;
@@ -56,7 +57,11 @@ public static class UnresolvedPInvokeTests
         MissingPInvoke();
     }
 
+    // WebAssembly links p/invokes directly unless the target is excluded. These must stay
+    // unresolved until called, so keep them out of the link.
     [DllImport("UnresolvedPInvokeTests_MissingNativeLibrary")]
+    [UnsupportedOSPlatform("browser")]
+    [UnsupportedOSPlatform("wasi")]
     private static extern void MissingPInvoke();
 
     private static class MissingPInvokeWithStaticConstructor
@@ -67,6 +72,8 @@ public static class UnresolvedPInvokeTests
         }
 
         [DllImport("UnresolvedPInvokeTests_MissingNativeLibrary")]
+        [UnsupportedOSPlatform("browser")]
+        [UnsupportedOSPlatform("wasi")]
         internal static extern void Invoke();
     }
 

@@ -6,7 +6,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Xunit;
 
-[SkipOnMono("needs triage")]
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
 public partial class FunctionPtr
 {
@@ -33,6 +32,7 @@ public partial class FunctionPtr
         Console.WriteLine($"Running {nameof(RunGetDelForFcnPtrTest)}...");
 
         // Delegate -> FcnPtr -> Delegate
+        if (TestLibrary.PlatformDetection.IsDynamicEntrypointSupported)
         {
             VoidDelegate md = new VoidDelegate(VoidVoidMethod);
             IntPtr fcnptr = Marshal.GetFunctionPointerForDelegate<VoidDelegate>(md);
@@ -81,7 +81,7 @@ public partial class FunctionPtr
 
     private unsafe delegate void DelegateToFillOutPtr([Out] IntPtr* p);
 
-    [Fact]
+    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsDynamicEntrypointSupported))]
     public static void RunGetDelForOutPtrTest()
     {
         Console.WriteLine($"Running {nameof(RunGetDelForOutPtrTest)}...");
@@ -103,7 +103,7 @@ public partial class FunctionPtr
 
     private unsafe delegate void DelegateToFillOutIntParameter(out IntPtr p);
 
-    [Fact]
+    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsDynamicEntrypointSupported))]
     public static void RunGetDelForOutIntTest()
     {
         Console.WriteLine($"Running {nameof(RunGetDelForOutIntTest)}...");

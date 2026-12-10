@@ -18,7 +18,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         // Invalid IL so it can never collide with a real method body.
         private static readonly byte[] s_minimalILBody = [0x0A, 0xFE, 0x24];
 
-        EcmaMethod _method;
+        private EcmaMethod _method;
 
         public CopiedMethodILNode(EcmaMethod method)
         {

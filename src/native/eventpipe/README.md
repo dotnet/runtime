@@ -46,13 +46,13 @@ the contents.
 
 ## Guide to the code
 
-EventPipe was initially written in C++ for coreclr and then translated to C for use by both Mono and
-CoreCLR runtimes. The code depends solely on the C runtime and a limited set of runtime specific
-implementations for basic datatypes, locks, threads, etc. The set of functionality each runtime is
-expected to provide is defined in ep-rt-* files (ep=EventPipe and rt=Runtime). Each runtime then
-needs to compile a separate lib that implements this ABI and link it together. For example CoreCLR's
-implementation is in ../../coreclr/vm/eventing/eventpipe and mono's implementation is in
-../../mono/mono/eventpipe. Files starting with ep-* are the runtime neutral portions.
+EventPipe was initially written in C++ for CoreCLR and then translated to C so that its runtime-neutral
+implementation could be shared. The code depends solely on the C runtime and a limited set of
+runtime-specific implementations for basic datatypes, locks, threads, etc. The set of functionality
+each runtime is expected to provide is defined in ep-rt-* files (ep=EventPipe and rt=Runtime). Each
+runtime compiles a separate library that implements this ABI and links it with the shared code.
+CoreCLR's implementation is in ../../coreclr/vm/eventing/eventpipe and NativeAOT's implementation is
+in ../../coreclr/nativeaot/Runtime/eventpipe. Files starting with ep-* are the runtime-neutral portions.
 
 Files starting with ds-* are the runtime neutral implementation of DiagnosticServer. ds-rt-* files
 are the runtime specific dependencies, following the same pattern used by EventPipe.
@@ -76,14 +76,13 @@ functionality the expectation is that each runtime will implement it. These indi
 code a little harder to follow but you can decode it if you understand the mapping. The source is
 always definitive but at this time here is mapping:
 
-````
-                 CoreCLR                                               Mono
-ARRAY            CQuickArrayList                                       GArray
-LIST             SList                                                 GList
-QUEUE            SList                                                 GQueue
-HASH_MAP         SHash<NoRemoveSHashTraits<MapSHashTraits<T1,T2>>>     GHashTable
-HASH_MAP_REMOVE  SHash<MapSHashTraits<T1,T2>>                          GHashTable
-````
+```text
+ARRAY            CQuickArrayList
+LIST             SList
+QUEUE            SList
+HASH_MAP         SHash<NoRemoveSHashTraits<MapSHashTraits<T1,T2>>>
+HASH_MAP_REMOVE  SHash<MapSHashTraits<T1,T2>>
+```
 
 Given some method such as ep_rt_thread_session_state_array_init() you can't find it directly in the
 source because it is constructed by macros, however we can still track it down if we need to:

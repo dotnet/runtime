@@ -53,11 +53,11 @@
 	// Comment out connect as root instead. More info: https://aka.ms/vscode-remote/containers/non-root.
 	"remoteUser": "vscode",
 
-	// Forward mono samples port
+	// Forward WebAssembly samples port
 	"forwardPorts": [8000],
 	"portsAttributes": {
 		"8000": {
-			"label": "mono wasm samples (8000)"
+			"label": "WebAssembly samples (8000)"
 		}
 	}
 }

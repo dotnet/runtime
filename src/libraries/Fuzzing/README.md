@@ -1,20 +1,17 @@
 # Fuzzing .NET libraries
 
-This project contains fuzzing targets for various .NET libraries, as well as supporting code for generating OneFuzz deployments from them.
+This project contains fuzzing targets for various .NET libraries, as well as supporting code for running them locally.
 Targets are instrumented using [SharpFuzz](https://github.com/Metalnem/sharpfuzz), and ran using [libFuzzer](https://llvm.org/docs/LibFuzzer.html).
-
-The runtime and fuzzing targets are periodically rebuilt and published to OneFuzz via [deploy-to-onefuzz.yml](../../../eng/pipelines/libraries/fuzzing/deploy-to-onefuzz.yml).
 
 Useful links:
 - [libFuzzer documentation](https://llvm.org/docs/LibFuzzer.html)
 - [libFuzzer tutorial with examples](https://github.com/google/fuzzing/blob/master/tutorial/libFuzzerTutorial.md)
 - [More SharpFuzz samples](https://github.com/Metalnem/dotnet-fuzzers)
-- [OneFuzz documentation](https://aka.ms/onefuzz)
 
 ## Running locally
 
 > [!NOTE]
-> The instructions assume you are running on Windows as that is what the continuous fuzzing runs currently use.
+> The instructions assume you are running on Windows, as assembly instrumentation is currently only supported there.
 
 ### Prerequisites
 
@@ -25,8 +22,7 @@ Build the runtime with the desired configuration if you haven't already:
 
 > [!TIP]
 > The `-rc release` configuration here builds runtime in `Release` and libraries in `Debug` mode.
-> Automated fuzzing runs use a `Checked` runtime + `Debug` libraries configuration by default.
-> You can use any configuration locally, but `Checked` is recommended when testing changes in `System.Private.CoreLib`.
+> You can use any configuration, but a `Checked` runtime is recommended when testing changes in `System.Private.CoreLib`.
 
 Install the SharpFuzz command line tool:
 ```cmd
@@ -43,11 +39,11 @@ cd src/libraries/Fuzzing/DotnetFuzzing
 dotnet build
 ```
 
-Run `run.bat`, which will create separate directories for each fuzzing target, instrument the relevant assemblies, and generate a helper script for running them locally.
+Run `prepare-fuzzers.bat`, which will create separate directories for each fuzzing target, instrument the relevant assemblies, and generate a helper script for running them locally.
 When iterating on changes, remember to rebuild the project again.
 
 ```cmd
-dotnet build; .\run.bat
+dotnet build; .\prepare-fuzzers.bat
 ```
 
 Start fuzzing by running the `local-run.bat` script in the folder of the fuzzer you are interested in.
@@ -105,7 +101,7 @@ internal sealed class IPAddressFuzzer : IFuzzer
 - `FuzzTarget` is the logic that the fuzzer will run for every test input. It should exercise code from the target assemblies.
 
 Once you've created the new target, you can follow instructions above to run it locally.
-Targets are discovered via reflection, so they will automatically become available for local runs and continuous fuzzing in CI.
+Targets are discovered via reflection, so they will automatically become available for local runs.
 
 ### Running against a sample input
 

@@ -23,13 +23,13 @@ namespace System.Runtime.Tests
         private static bool IsBrowserWithThreads => PlatformDetection.IsBrowser && PlatformDetection.IsMultithreadingSupported;
 
         private static bool IsControlledExecutionCancellationSupported =>
-            PlatformDetection.IsNotMonoRuntime && PlatformDetection.IsNotNativeAot && !IsBrowserWithThreads;
+            PlatformDetection.IsNotNativeAot && !IsBrowserWithThreads;
 
         private static bool IsCrossThreadCancellationSupported =>
             IsControlledExecutionCancellationSupported && PlatformDetection.IsMultithreadingSupported;
 
         // Tests that the Run method finishes normally if no cancellation is requested
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
         public void RunWithoutCancelling()
         {
             using var cts = IsBrowserWithThreads ? null : new CancellationTokenSource();
@@ -45,7 +45,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests that a nested invocation of the Run method throws an InvalidOperationException
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
         public void TestNestedRunInvocation()
         {
             bool nestedExecution = false;

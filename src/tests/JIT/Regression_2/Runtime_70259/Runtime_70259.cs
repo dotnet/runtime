@@ -12,7 +12,6 @@ using Xunit;
 
 class Runtime_70259
 {
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/70279", TestRuntimes.Mono)]
     private static int Main()
     {
         // This creates an open delegate that goes through shuffle thunk and

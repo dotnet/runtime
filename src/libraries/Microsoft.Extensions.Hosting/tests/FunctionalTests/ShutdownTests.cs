@@ -76,7 +76,6 @@ namespace Microsoft.AspNetCore.Hosting.FunctionalTests
             Version version = Environment.Version;
             var deploymentParameters = new DeploymentParameters(
                 applicationPath,
-                RuntimeFlavor.CoreClr,
                 RuntimeArchitecture.x64)
             {
                 ApplicationName = TestApplicationName,

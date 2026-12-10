@@ -28,8 +28,7 @@ These labels identify which runtime or technology subsystem is affected.
 
 | Label | When to recommend | Examples |
 |-------|-------------------|----------|
-| `runtime-coreclr` | Issue is specific to the CoreCLR runtime (JIT, GC, type system, interop). Does not apply to libraries that run on both runtimes. | JIT codegen bug, CoreCLR-specific GC behavior, type loader issue |
-| `runtime-mono` | Issue is specific to the Mono runtime. | Mono interpreter bug, Mono AOT issue, Blazor/WASM runtime behavior |
+| `runtime-coreclr` | Issue is specific to the CoreCLR runtime (JIT, GC, type system, interop). Does not apply to runtime-agnostic libraries. | JIT codegen bug, CoreCLR-specific GC behavior, type loader issue |
 | `source-generator` | Issue involves a source generator (System.Text.Json, Logging, Configuration, RegexGenerator, etc.). | "JSON source generator fails with init-only properties", "Regex source gen performance" |
 | `linkable-framework` | Issue relates to trimming, linking, or NativeAOT compatibility of framework code. | "Type X is not trim-compatible", "linker warning in library Y" |
 | `size-reduction` | Issue impacts final application size, primarily for size-sensitive workloads (mobile, WASM, embedded). | "Unnecessary IL in trimmed app", "reduce NativeAOT binary size" |

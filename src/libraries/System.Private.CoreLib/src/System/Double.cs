@@ -989,11 +989,7 @@ namespace System
         [Intrinsic]
         public static double MaxNative(double x, double y)
         {
-#if MONO
-            return (x > y) ? x : y;
-#else
             return MaxNative(x, y);
-#endif
         }
 
         /// <inheritdoc cref="INumber{TSelf}.MaxNumber(TSelf, TSelf)" />
@@ -1027,11 +1023,7 @@ namespace System
         [Intrinsic]
         public static double MinNative(double x, double y)
         {
-#if MONO
-            return (x < y) ? x : y;
-#else
             return MinNative(x, y);
-#endif
         }
 
         /// <inheritdoc cref="INumber{TSelf}.MinNumber(TSelf, TSelf)" />
@@ -1250,11 +1242,7 @@ namespace System
         [Intrinsic]
         public static double MultiplyAddEstimate(double left, double right, double addend)
         {
-#if MONO
-            return (left * right) + addend;
-#else
             return MultiplyAddEstimate(left, right, addend);
-#endif
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertFromChecked{TOther}(TOther, out TSelf)" />
@@ -1451,23 +1439,13 @@ namespace System
 
             if (typeof(TOther) == typeof(byte))
             {
-#if MONO
-                byte actualResult = (value >= byte.MaxValue) ? byte.MaxValue :
-                                    (value <= byte.MinValue) ? byte.MinValue : (byte)value;
-#else
                 byte actualResult = (byte)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
             else if (typeof(TOther) == typeof(char))
             {
-#if MONO
-                char actualResult = (value >= char.MaxValue) ? char.MaxValue :
-                                    (value <= char.MinValue) ? char.MinValue : (char)value;
-#else
                 char actualResult = (char)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
@@ -1481,35 +1459,19 @@ namespace System
             }
             else if (typeof(TOther) == typeof(ushort))
             {
-#if MONO
-                ushort actualResult = (value >= ushort.MaxValue) ? ushort.MaxValue :
-                                      (value <= ushort.MinValue) ? ushort.MinValue : (ushort)value;
-#else
                 ushort actualResult = (ushort)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
             else if (typeof(TOther) == typeof(uint))
             {
-#if MONO
-                uint actualResult = (value >= uint.MaxValue) ? uint.MaxValue :
-                                    (value <= uint.MinValue) ? uint.MinValue : (uint)value;
-#else
                 uint actualResult = (uint)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
             else if (typeof(TOther) == typeof(ulong))
             {
-#if MONO
-                ulong actualResult = (value >= ulong.MaxValue) ? ulong.MaxValue :
-                                     (value <= ulong.MinValue) ? ulong.MinValue :
-                                     IsNaN(value) ? 0 : (ulong)value;
-#else
                 ulong actualResult = (ulong)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
@@ -1521,12 +1483,7 @@ namespace System
             }
             else if (typeof(TOther) == typeof(nuint))
             {
-#if MONO
-                nuint actualResult = (value >= nuint.MaxValue) ? nuint.MaxValue :
-                                     (value <= nuint.MinValue) ? nuint.MinValue : (nuint)value;
-#else
                 nuint actualResult = (nuint)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }

@@ -8,8 +8,9 @@
     <HelixType>test/host</HelixType>
     <TestRunNamePrefix>host-$(TargetOS)-$(TargetArchitecture)-$(Configuration) @ </TestRunNamePrefix>
 
+    <!-- The test apphosts are framework-dependent, and not every RID has an SDK build (e.g. win-x86). -->
     <IncludeDotNetCli>true</IncludeDotNetCli>
-    <DotNetCliPackageType>sdk</DotNetCliPackageType>
+    <DotNetCliPackageType>runtime</DotNetCliPackageType>
     <DotNetCliRuntime>$(TargetRid)</DotNetCliRuntime>
   </PropertyGroup>
 

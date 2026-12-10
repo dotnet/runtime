@@ -332,7 +332,6 @@ namespace System.Resources.Tests
         }
 
         [ConditionalTheory(typeof(ResourceManagerTests), nameof(IsDrawingSupportedAndAllowsCustomResourceTypes))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34008", TestPlatforms.Linux | TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [MemberData(nameof(EnglishImageResourceData))]
         public static void GetObject_Images(string key, object expectedValue)
         {
@@ -342,7 +341,6 @@ namespace System.Resources.Tests
         }
 
         [ConditionalTheory(typeof(ResourceManagerTests), nameof(IsDrawingSupportedAndAllowsCustomResourceTypes))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34008", TestPlatforms.Linux | TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [MemberData(nameof(EnglishImageResourceData))]
         public static void GetObject_Images_ResourceSet(string key, object expectedValue)
         {
@@ -395,7 +393,6 @@ namespace System.Resources.Tests
         public static bool IsDrawingSupportedAndAllowsCustomResourceTypes => PlatformDetection.IsDrawingSupported && AllowsCustomResourceTypes && PlatformDetection.IsBinaryFormatterSupported;
 
         [ConditionalTheory(typeof(ResourceManagerTests), nameof(IsDrawingSupportedAndAllowsCustomResourceTypes))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34008", TestPlatforms.Linux | TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [MemberData(nameof(EnglishImageResourceData))]
         public static void GetResourceSet_Images(string key, object expectedValue)
         {

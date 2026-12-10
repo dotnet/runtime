@@ -3,7 +3,7 @@
 
 namespace Internal.TypeSystem.Interop
 {
-    partial class Marshaller
+    internal partial class Marshaller
     {
         protected static Marshaller CreateMarshaller(MarshallerKind kind)
         {

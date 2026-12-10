@@ -219,7 +219,7 @@ public class MarshalBoolArray
     #endregion
 
     [System.Security.SecuritySafeCritical]
-    [Fact]
+    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsDynamicEntrypointSupported))]
     [OuterLoop]
     public static void TestEntryPoint()
     {

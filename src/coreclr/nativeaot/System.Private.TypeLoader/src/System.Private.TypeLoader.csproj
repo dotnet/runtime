@@ -34,9 +34,6 @@
     <Compile Include="$(CompilerCommonPath)\Internal\Runtime\RuntimeConstants.cs">
       <Link>RuntimeConstants.cs</Link>
     </Compile>
-    <Compile Include="$(AotCommonPath)\Internal\Runtime\TransitionBlock.cs">
-      <Link>TransitionBlock.cs</Link>
-    </Compile>
     <Compile Include="$(CompilerCommonPath)\Internal\Runtime\MetadataBlob.cs">
       <Link>MetadataBlob.cs</Link>
     </Compile>

@@ -7,6 +7,7 @@ namespace Runtime_58874;
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using TestLibrary;
 using Xunit;
 
@@ -88,9 +89,11 @@ public unsafe class Runtime_58874
         }
 
         [DllImport("kernel32")]
+        [SupportedOSPlatform("windows")]
         private static extern void* VirtualAlloc(void* lpAddress, nuint dwSize, uint flAllocationType, uint flProtect);
 
         [DllImport("kernel32")]
+        [SupportedOSPlatform("windows")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool VirtualFree(void* lpAddress, nuint dwSize, uint dwFreeType);
     }

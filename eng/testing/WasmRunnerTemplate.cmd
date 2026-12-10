@@ -77,7 +77,7 @@ if [%XHARNESS_ARGS%] == [] (
 )
 
 if [%XUNIT_RANDOM_ORDER_SEED%] NEQ [] (
-    set "WasmXHarnessMonoArgs=%WasmXHarnessMonoArgs% --setenv=XUNIT_RANDOM_ORDER_SEED=%XUNIT_RANDOM_ORDER_SEED%"
+    set "WasmXHarnessRuntimeArgs=%WasmXHarnessRuntimeArgs% --setenv=XUNIT_RANDOM_ORDER_SEED=%XUNIT_RANDOM_ORDER_SEED%"
 )
 
 echo EXECUTION_DIR=%EXECUTION_DIR%

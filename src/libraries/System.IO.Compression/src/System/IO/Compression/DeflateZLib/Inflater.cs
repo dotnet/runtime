@@ -351,6 +351,7 @@ namespace System.IO.Compression
                     throw new ZLibException(SR.ZLibErrorNotEnoughMemory, "inflate_", (int)errC, _zlibStream.GetErrorMessage());
 
                 case ZLibNative.ErrorCode.DataError:    // The input data was corrupted (input stream not conforming to the zlib format or incorrect check value)
+                case ZLibNative.ErrorCode.NeedDict:     // The input data requires a preset dictionary, which is not supported
                     throw new InvalidDataException(SR.UnsupportedCompression);
 
                 case ZLibNative.ErrorCode.StreamError:  //the stream structure was inconsistent (for example if next_in or next_out was NULL),

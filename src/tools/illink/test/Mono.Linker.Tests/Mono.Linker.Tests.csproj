@@ -17,8 +17,8 @@
 
   <!-- Tests require ilasm so we make sure that it is live built before executing the tests. -->
   <ItemGroup>
-    <ProjectReference Include="$(CoreClrProjectRoot)runtime.proj"
-                      AdditionalProperties="ClrILToolsSubset=true;Configuration=$(CoreCLRConfiguration)"
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
+                      Targets="Publish"
                       ReferenceOutputAssembly="false"
                       SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
@@ -32,7 +32,7 @@
       <Value>$(Configuration)</Value>
     </RuntimeHostConfigurationOption>
     <RuntimeHostConfigurationOption Include="Mono.Linker.Tests.ILToolsDir">
-      <Value>$(CoreCLRArtifactsPath)</Value>
+      <Value>$(CoreCLRToolPath)$(BuildArchitecture)</Value>
     </RuntimeHostConfigurationOption>
     <RuntimeHostConfigurationOption Include="Mono.Linker.Tests.ArtifactsBinDir">
       <Value>$(ArtifactsBinDir)</Value>

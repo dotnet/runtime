@@ -396,12 +396,7 @@ namespace Tracing.Tests.DiagnosticPortValidation
                     Logger.logger.Log($"Received: [{response.Payload.Select(b => b.ToString("X2") + " ").Aggregate(string.Concat)}]");
                     ProcessInfo2 processInfo2 = ProcessInfo2.TryParse(response.Payload);
 
-                    if (TestLibrary.Utilities.IsMonoRuntime)
-                    {
-                        // Mono currently returns empty string if the runtime is suspended before an assembly is loaded
-                        Utils.Assert(string.IsNullOrEmpty(processInfo2.ManagedEntrypointAssemblyName));
-                    }
-                    else if (TestLibrary.Utilities.IsNativeAot)
+                    if (TestLibrary.Utilities.IsNativeAot)
                     {
                         string expectedName = System.Reflection.Assembly.GetExecutingAssembly().GetName().Name;
                         Utils.Assert(expectedName.Equals(processInfo2.ManagedEntrypointAssemblyName),

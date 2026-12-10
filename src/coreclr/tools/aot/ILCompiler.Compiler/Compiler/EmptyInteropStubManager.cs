@@ -18,7 +18,7 @@ namespace ILCompiler
     /// </summary>
     public sealed class EmptyInteropStubManager : InteropStubManager
     {
-        private class DummyConfiguration : PInvokeILEmitterConfiguration
+        private sealed class DummyConfiguration : PInvokeILEmitterConfiguration
         {
             public override LinkageMetadata GetLinkageMetadata(MethodDesc method)
             {

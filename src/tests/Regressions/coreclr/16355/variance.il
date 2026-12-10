@@ -48,10 +48,6 @@
     .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
         01 00 00 00
     )
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestRuntimes) = {
-        string('ldtoken in default interface methods does not appear to work in minijit or interp')
-        int32(0x2) // Mono
-    }
     .entrypoint
     .locals (valuetype [System.Runtime]System.RuntimeTypeHandle)
     newobj instance void class Fooer::.ctor()

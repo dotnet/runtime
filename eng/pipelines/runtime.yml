@@ -100,7 +100,7 @@ extends:
                 $(Build.SourcesDirectory)/.dotnet/dotnet msbuild $(Build.SourcesDirectory)/Build.proj \
                   /t:Build /p:Subset=clr /p:Configuration=Debug /p:RuntimeConfiguration=Debug \
                   /p:Restore=false /p:Build=true /p:Ninja=true /p:TargetArchitecture=x64 /p:BuildArchitecture=x64 \
-                  /p:ContinuousIntegrationBuild=true /p:FeatureDynamicCodeCompiled=true \
+                  /p:ContinuousIntegrationBuild=true \
                   /graphBuild /isolateProjects /m:2 /nr:false
               displayName: Build clr subset with static graph (/graphBuild /isolateProjects)
             condition: >-
@@ -770,7 +770,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: checked
-          runtimeFlavor: coreclr
           platforms:
           - tizen_armel
           jobParameters:
@@ -791,7 +790,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: ${{ variables.debugOnPrReleaseOnRolling }}
-          runtimeFlavor: coreclr
           platforms:
           - freebsd_x64
           - linux_riscv64
@@ -1265,9 +1263,8 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
-          - android_arm
+          #- android_arm # see https://github.com/dotnet/runtime/issues/138897
           - android_x64
           - android_arm64
           variables:
@@ -1316,7 +1313,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
             - ios_arm64
           variables:
@@ -1360,7 +1356,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
             - ios_arm64
           variables:
@@ -1406,7 +1401,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
           - maccatalyst_arm64
           variables:
@@ -1450,7 +1444,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
           buildConfig: Release
-          runtimeFlavor: coreclr
           platforms:
           - maccatalyst_arm64
           variables:

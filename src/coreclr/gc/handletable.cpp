@@ -432,6 +432,28 @@ void HndSetHandleExtraInfo(OBJECTHANDLE handle, uint32_t uType, uintptr_t lExtra
 }
 
 /*
+ * HndSetHandleExtraInfoRelease
+ *
+ * Stores owner data with handle using release semantics.
+ *
+ */
+void HndSetHandleExtraInfoRelease(OBJECTHANDLE handle, uint32_t uType, uintptr_t lExtraInfo)
+{
+    WRAPPER_NO_CONTRACT;
+
+    // fetch the user data slot for this handle if we have the right type
+    uintptr_t *pUserData = HandleValidateAndFetchUserDataPointer(handle, uType);
+
+    // is there a slot?
+    if (pUserData)
+    {
+        // Store with release semantics so object field writes are visible
+        // before the handle can publish the object to another thread.
+        VolatileStore(pUserData, lExtraInfo);
+    }
+}
+
+/*
 * HndCompareExchangeHandleExtraInfo
 *
 * Stores owner data with handle.

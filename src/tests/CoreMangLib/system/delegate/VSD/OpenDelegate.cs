@@ -51,7 +51,6 @@ public class OpenDelegate
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/137225")]
     public static void NullReceiverAfterWarmingUnrelatedVirtualDelegates(bool polymorphic)
     {
         Func<ClassA, int> first = typeof(ClassA).GetMethod(nameof(ClassA.PublicInstanceMethod))

@@ -3,7 +3,6 @@
 using Xunit;
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 public partial class StringBuilderTests
 {
 }

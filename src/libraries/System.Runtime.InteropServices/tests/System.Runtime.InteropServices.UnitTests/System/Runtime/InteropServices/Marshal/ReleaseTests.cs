@@ -9,7 +9,6 @@ namespace System.Runtime.InteropServices.Tests
     public class ReleaseTests
     {
         [Fact]
-        [SkipOnMono("ComWrappers are not supported on Mono")]
         [SkipOnPlatform(TestPlatforms.Browser, "Built-in COM / ComWrappers is not supported on WebAssembly")]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/76005", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot), nameof(PlatformDetection.IsNotWindows))]
         public void Release_ValidPointer_Success()

@@ -46,7 +46,7 @@ usage()
   echo "  --clrinterpreter                Enables CoreCLR interpreter for Release builds of targets where it is a Debug only feature."
   echo "  --dynamiccodecompiled           Enable or disable dynamic code compilation support. Accepts true or false."
   echo "                                  Also enables the interpreter when dynamic code compilation is disabled."
-  echo "                                  [Default: true for most platforms, false for ios/tvos/browser/wasi]"
+  echo "                                  [Default: true for most platforms, false for ios/tvos/maccatalyst/browser/wasi]"
   echo "  --verbosity (-v)                MSBuild verbosity: q[uiet], m[inimal], n[ormal], d[etailed], and diag[nostic]."
   echo "                                  [Default: Minimal]"
   echo "  --use-bootstrap                 Use the results of building the bootstrap subset to build published tools on the target machine."
@@ -555,20 +555,8 @@ if [[ "$os" == "wasi" ]]; then
     arch=wasm
 fi
 
-# Default dynamiccodecompiled based on target OS if not explicitly set
-if [[ -z "$dynamiccodecompiled" ]]; then
-    case "$os" in
-        maccatalyst|ios|iossimulator|tvos|tvossimulator|browser|wasi)
-            dynamiccodecompiled="false"
-            ;;
-        *)
-            dynamiccodecompiled="true"
-            ;;
-    esac
-fi
-arguments+=("/p:FeatureDynamicCodeCompiled=$dynamiccodecompiled")
-if [[ "$dynamiccodecompiled" == "false" ]]; then
-    arguments+=("/p:FeatureInterpreter=true")
+if [[ -n "$dynamiccodecompiled" ]]; then
+    arguments+=("/p:FeatureDynamicCodeCompiled=$dynamiccodecompiled")
 fi
 
 if [[ "${TreatWarningsAsErrors:-}" == "false" ]]; then

@@ -109,7 +109,6 @@ namespace System
             SetEnvironmentVariableFromRegistry(variable, value, fromMachine: fromMachine);
         }
 
-#if !MONO
         internal static string[]? s_commandLineArgs;
 
         public static string[] GetCommandLineArgs()
@@ -120,7 +119,6 @@ namespace System
                 (string[])s_commandLineArgs.Clone() :
                 GetCommandLineArgsNative();
         }
-#endif
 
         public static string CommandLine => PasteArguments.Paste(GetCommandLineArgs(), pasteFirstArgumentUsingArgV0Rules: true);
 

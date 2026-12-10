@@ -306,7 +306,7 @@ public class Async2Reflection
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/122547", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsCoreClrInterpreter))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/122547", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsInterpreter))]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static async Task FromStack(int level)
     {
@@ -369,7 +369,7 @@ public class Async2Reflection
     }
 
     [ActiveIssue("https://github.com/dotnet/runtime/issues/122547", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/122547", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsCoreClrInterpreter))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/122547", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsInterpreter))]
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

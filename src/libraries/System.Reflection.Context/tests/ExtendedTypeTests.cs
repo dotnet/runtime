@@ -409,7 +409,6 @@ namespace System.Reflection.Context.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_ReturnsProjectedType(bool isUnmanaged)
         {
             TypeInfo customReturnType = _customReflectionContext.MapType(typeof(int).GetTypeInfo());
@@ -423,7 +422,6 @@ namespace System.Reflection.Context.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_NullOrMixedParameterTypes_ReturnsProjectedType()
         {
             TypeInfo customReturnType = _customReflectionContext.MapType(typeof(int).GetTypeInfo());
@@ -541,7 +539,6 @@ namespace System.Reflection.Context.Tests
         [Theory]
         [InlineData(typeof(TestObject))]
         [InlineData(typeof(DerivedTestObject))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/135298", TestRuntimes.Mono)]
         public void GetMethod_WithGenericParameterCount_ReturnsAddedSetterForCountZero(Type type)
         {
             TypeInfo customType = _customReflectionContext.MapType(type.GetTypeInfo());

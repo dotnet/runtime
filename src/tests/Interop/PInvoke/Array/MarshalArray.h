@@ -61,7 +61,7 @@ bool IsObjectEquals(const T& o1, const T& o2)
 }
 
 template<>
-bool IsObjectEquals(const LPSTR& o1, const LPSTR& o2)
+inline bool IsObjectEquals(const LPSTR& o1, const LPSTR& o2)
 {
     if (o1 == NULL)
     {
@@ -85,7 +85,7 @@ bool IsObjectEquals(const LPSTR& o1, const LPSTR& o2)
 }
 
 template<>
-bool IsObjectEquals(const LPCSTR& o1, const LPCSTR& o2)
+inline bool IsObjectEquals(const LPCSTR& o1, const LPCSTR& o2)
 {
     if (o1 == NULL)
     {
@@ -110,7 +110,7 @@ bool IsObjectEquals(const LPCSTR& o1, const LPCSTR& o2)
 
 #ifdef _WIN32
 template<>
-bool IsObjectEquals(const BSTR& o1, const BSTR& o2)
+inline bool IsObjectEquals(const BSTR& o1, const BSTR& o2)
 {
     if (o1 == NULL)
     {
@@ -138,7 +138,7 @@ bool IsObjectEquals(const BSTR& o1, const BSTR& o2)
 // Test Data Structure
 //////////////////////////////////////////////////////////////////////////////
 
-LPSTR ToString(int i)
+inline LPSTR ToString(int i)
 {
     CHAR *pBuffer = (CHAR *)CoreClrAlloc(10 * sizeof(CHAR)); // 10 is enough for our case
     _itoa_s(i, pBuffer, 10, 10);
@@ -147,7 +147,7 @@ LPSTR ToString(int i)
 }
 
 #ifdef _WIN32
-BSTR ToBSTR(int i)
+inline BSTR ToBSTR(int i)
 {
     BSTR bstrRet = NULL;
     VarBstrFromI4(i, 0, 0, &bstrRet);
@@ -223,7 +223,7 @@ std::ostream &operator<<(std::ostream &ostr, BSTR &b)
 #endif
 
 //////////////////////////////////method for struct S2////////////////////////////////////////////////
-void InstanceS2(S2 * pREC, int i32,uint32_t ui32,int16_t s1,uint16_t us1,uint8_t b,CHAR sb,int16_t i16,uint16_t ui16,
+inline void InstanceS2(S2 * pREC, int i32,uint32_t ui32,int16_t s1,uint16_t us1,uint8_t b,CHAR sb,int16_t i16,uint16_t ui16,
                 int64_t i64,uint64_t ui64,FLOAT sgl,DOUBLE d)
 {
     pREC->i32 = i32;
@@ -240,7 +240,7 @@ void InstanceS2(S2 * pREC, int i32,uint32_t ui32,int16_t s1,uint16_t us1,uint8_t
     pREC->d = d;
 }
 
-bool ValidateS2LPArray(S2 * pREC, S2 * pRECCorrect, int numArrElement)
+inline bool ValidateS2LPArray(S2 * pREC, S2 * pRECCorrect, int numArrElement)
 {
     for(int i = 0; i<numArrElement;i++)
     {

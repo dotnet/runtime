@@ -1,6 +1,9 @@
 ; Licensed to the .NET Foundation under one or more agreements.
 ; The .NET Foundation licenses this file to you under the MIT license.
 
+; Size of the home area for the register arguments that the Windows x64 ABI requires callers to allocate
+SIZEOF_ARGUMENT_SHADOW_SPACE equ 20h
+
 ;
 ; Define macros to build unwind data for prologues.
 ;
@@ -343,3 +346,127 @@ endm
 
 ;; GC type flags
 GC_ALLOC_FINALIZE               equ 1
+
+;-----------------------------------------------------------------------------
+; The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+;
+; PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+; (i.e. don't modify RSP after calling this). The locals must be 8 byte aligned.
+;
+; Stack layout:
+;
+; outgoing argument shadow space (rcx, rdx, r8, r9)
+; extra locals
+; FloatCalleeSavedRegisters (xmm6 - xmm15) if calleeSavedFloatRegs=PushCalleeSavedFloatRegs
+; FloatArgumentRegisters (xmm0 - xmm3)
+; padding
+; struct TransitionBlock
+; {
+;     CalleeSavedRegisters (rdi, rsi, rbx, rbp, r12 - r15)
+;     return address
+; }
+; ArgumentRegisters (rcx, rdx, r8, r9) in the caller's shadow space
+; Stack arguments
+;
+PROLOG_WITH_TRANSITION_BLOCK macro extraLocals := <0>, calleeSavedFloatRegs := <DoNotPushCalleeSavedFloatRegs>, stackAllocOnEntry := <0>, stackAllocSpill1, stackAllocSpill2, stackAllocSpill3
+
+        __PWTB_FloatArgumentRegisters = SIZEOF_ARGUMENT_SHADOW_SPACE + extraLocals
+
+        if (__PWTB_FloatArgumentRegisters mod 16) ne 0
+        __PWTB_FloatArgumentRegisters = __PWTB_FloatArgumentRegisters + 8
+        endif
+
+        ifidn <calleeSavedFloatRegs>, <PushCalleeSavedFloatRegs>
+        __PWTB_FloatCalleeSavedRegisters = __PWTB_FloatArgumentRegisters
+        __PWTB_FloatArgumentRegisters = __PWTB_FloatArgumentRegisters + 10 * 16
+        endif
+
+        __PWTB_StackAlloc = __PWTB_FloatArgumentRegisters + 4 * 16 + 8
+        __PWTB_TransitionBlock = __PWTB_StackAlloc
+        __PWTB_ArgumentRegisters = __PWTB_StackAlloc + 9 * 8
+
+        .errnz stackAllocOnEntry ge 4*8, Max supported stackAllocOnEntry is 3*8
+
+        if stackAllocOnEntry gt 0
+        .allocstack stackAllocOnEntry
+        endif
+
+        ; PUSH_CALLEE_SAVED_REGISTERS expanded here
+
+        if stackAllocOnEntry lt 8
+        push_nonvol_reg r15
+        endif
+
+        if stackAllocOnEntry lt 2*8
+        push_nonvol_reg r14
+        endif
+
+        if stackAllocOnEntry lt 3*8
+        push_nonvol_reg r13
+        endif
+
+        push_nonvol_reg r12
+        push_nonvol_reg rbp
+        push_nonvol_reg rbx
+        push_nonvol_reg rsi
+        push_nonvol_reg rdi
+
+        alloc_stack     __PWTB_StackAlloc
+        SAVE_ARGUMENT_REGISTERS __PWTB_ArgumentRegisters
+        SAVE_FLOAT_ARGUMENT_REGISTERS __PWTB_FloatArgumentRegisters
+
+        ifidn <calleeSavedFloatRegs>, <PushCalleeSavedFloatRegs>
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters], xmm6
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 10h], xmm7
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 20h], xmm8
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 30h], xmm9
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 40h], xmm10
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 50h], xmm11
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 60h], xmm12
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 70h], xmm13
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 80h], xmm14
+        movdqa  [rsp + __PWTB_FloatCalleeSavedRegisters + 90h], xmm15
+        endif
+
+        if stackAllocOnEntry ge 3*8
+        mov stackAllocSpill3, [rsp + __PWTB_StackAlloc + 28h]
+        save_reg_postrsp    r13, __PWTB_StackAlloc + 28h
+        endif
+
+        if stackAllocOnEntry ge 2*8
+        mov stackAllocSpill2, [rsp + __PWTB_StackAlloc + 30h]
+        save_reg_postrsp    r14, __PWTB_StackAlloc + 30h
+        endif
+
+        if stackAllocOnEntry ge 8
+        mov stackAllocSpill1, [rsp + __PWTB_StackAlloc + 38h]
+        save_reg_postrsp    r15, __PWTB_StackAlloc + 38h
+        endif
+
+        END_PROLOGUE
+
+        endm
+
+EPILOG_WITH_TRANSITION_BLOCK macro
+
+        add rsp, __PWTB_StackAlloc
+        POP_CALLEE_SAVED_REGISTERS
+
+        endm
+
+EPILOG_WITH_TRANSITION_BLOCK_RETURN macro
+
+        add rsp, __PWTB_StackAlloc
+        POP_CALLEE_SAVED_REGISTERS
+        ret
+
+        endm
+
+EPILOG_WITH_TRANSITION_BLOCK_TAILCALL macro
+
+        RESTORE_FLOAT_ARGUMENT_REGISTERS __PWTB_FloatArgumentRegisters
+        RESTORE_ARGUMENT_REGISTERS __PWTB_ArgumentRegisters
+        add rsp, __PWTB_StackAlloc
+        POP_CALLEE_SAVED_REGISTERS
+
+        endm

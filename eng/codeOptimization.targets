@@ -25,7 +25,7 @@
 
   <ItemGroup Condition="'$(UseMibcProjectReference)' == 'true'">
     <ProjectReference Include="$(CoreClrProjectRoot)merge-mibc.proj"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="MergedMibcFile"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(_MibcConfiguration)"

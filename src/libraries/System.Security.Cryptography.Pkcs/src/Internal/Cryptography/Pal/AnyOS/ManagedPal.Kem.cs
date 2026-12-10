@@ -185,7 +185,7 @@ namespace Internal.Cryptography.Pal.AnyOS
                     encodedAlgorithm != privateKey.Algorithm ||
                     KeyEncapsulationAlgorithm.Parameters is not [])
                 {
-                    exception = new CryptographicException(SR.Cryptography_Cms_UnknownAlgorithm);
+                    exception = new CryptographicException(SR.Cryptography_Cms_UnknownAlgorithm, KeyEncapsulationAlgorithm.Oid.Value);
                     return null;
                 }
 
@@ -268,7 +268,7 @@ namespace Internal.Cryptography.Pal.AnyOS
                     encodedAlgorithm != privateKey.Algorithm ||
                     KeyEncapsulationAlgorithm.Parameters is not [])
                 {
-                    exception = new CryptographicException(SR.Cryptography_Cms_UnknownAlgorithm);
+                    exception = new CryptographicException(SR.Cryptography_Cms_UnknownAlgorithm, KeyEncapsulationAlgorithm.Oid.Value);
                     return null;
                 }
 
@@ -314,7 +314,7 @@ namespace Internal.Cryptography.Pal.AnyOS
 
                 if (hkdfAlgorithm is null || KeyDerivationAlgorithm.Parameters is not [])
                 {
-                    exception = new CryptographicException(SR.Cryptography_Cms_UnknownAlgorithm);
+                    exception = new CryptographicException(SR.Cryptography_Cms_UnknownAlgorithm, KeyDerivationAlgorithm.Oid.Value);
                     return null;
                 }
 
@@ -330,7 +330,7 @@ namespace Internal.Cryptography.Pal.AnyOS
                 //  RFC 3565 2.3.2 explicitly requires params ARE absent for the key encryption algorithm.
                 if (aesKeySizeInBytes != KeyEncryptionKeyLengthInBytes || KeyEncryptionAlgorithm.Parameters is not [])
                 {
-                    exception = new CryptographicException(SR.Cryptography_Cms_UnknownAlgorithm);
+                    exception = new CryptographicException(SR.Cryptography_Cms_UnknownAlgorithm, KeyEncryptionAlgorithm.Oid.Value);
                     return null;
                 }
 

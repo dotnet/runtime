@@ -11,14 +11,12 @@ using Xunit;
 public class Runtime_137900
 {
     [Fact]
-    [SkipOnMono("CoreCLR JIT regression test")]
     public static void Vector256WithElementPreservesSourceVectorAcrossValueSideEffects()
     {
         Assert.Equal(Vector256.Create(11, 1, 1, 1, 1, 1, 1, 1), WithElement(1, 99));
     }
 
     [Fact]
-    [SkipOnMono("CoreCLR JIT regression test")]
     public static void Vector512WithElementPreservesSourceVectorAcrossValueSideEffects()
     {
         Assert.Equal(Vector512.Create(11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1), WithElement512(1, 99));

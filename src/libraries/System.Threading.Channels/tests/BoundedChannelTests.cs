@@ -523,7 +523,7 @@ namespace System.Threading.Channels.Tests
         }
 
 #if NET
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         public async Task AsyncOperation_SynchronousCancellationDuringRegistration_ReservesCompletion()
         {
             using var cts = new CancellationTokenSource();

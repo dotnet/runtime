@@ -124,7 +124,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         [InlineData(TypeAttributes.Public, MethodAttributes.Public | MethodAttributes.PinvokeImpl)]
         [InlineData(TypeAttributes.Abstract, MethodAttributes.PinvokeImpl)]
         [InlineData(TypeAttributes.Abstract, MethodAttributes.Abstract | MethodAttributes.PinvokeImpl)]
@@ -211,7 +210,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/82257", TestRuntimes.Mono)]
         public void LoadByRefTypeInILGeneratedMethod()
         {
             TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);

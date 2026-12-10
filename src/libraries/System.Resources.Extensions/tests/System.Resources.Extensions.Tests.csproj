@@ -36,7 +36,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Apple mobile trimming descriptor for Mono runtime -->
+    <!-- Apple mobile trimming descriptor for CoreCLR -->
     <TrimmerRootDescriptor Condition="'$(TargetsAppleMobile)' == 'true' and '$(EnableAggressiveTrimming)' == 'true' and '$(UseNativeAotRuntime)' != 'true'" Include="$(MSBuildThisFileDirectory)ILLink.Descriptors.xml" />
   </ItemGroup>
 

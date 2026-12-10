@@ -59,9 +59,8 @@ namespace Microsoft.DotNet.CoreSetup.Packaging.Tests
                 XElement coreLib = Assert.Single(
                     tester.ReadEntryXDocument("data/RuntimeList.xml").Root.Elements("File"),
                     file => (string)file.Attribute("AssemblyName") == "System.Private.CoreLib");
-                bool isCoreCLR = HostTestContext.RuntimeFlavor == "CoreCLR";
-                string coreLibDirectory = isCoreCLR ? $"lib/{HostTestContext.Tfm}" : "native";
-                Assert.Equal(isCoreCLR ? "Managed" : "Native", (string)coreLib.Attribute("Type"));
+                string coreLibDirectory = $"lib/{HostTestContext.Tfm}";
+                Assert.Equal("Managed", (string)coreLib.Attribute("Type"));
                 Assert.Equal(
                     $"runtimes/{HostTestContext.BuildRID}/{coreLibDirectory}/System.Private.CoreLib.dll",
                     (string)coreLib.Attribute("Path"));

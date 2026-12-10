@@ -125,7 +125,6 @@ namespace System
             Memmove(ref *(byte*)destination, ref *(byte*)source, checked((nuint)sourceBytesToCopy));
         }
 
-#if !MONO // Mono BulkMoveWithWriteBarrier is in terms of elements (not bytes) and takes a type handle.
 
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -207,6 +206,5 @@ namespace System
             Thread.FastPollGC();
         }
 
-#endif // !MONO
     }
 }

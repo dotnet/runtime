@@ -6,6 +6,7 @@
 using StringType = LPSTR;
 using Tests = StringMarshalingTests<StringType, default_callconv_strlen>;
 
-#define FUNCTION_NAME __func__
+#define STRING_TEST_ENTRYPOINT(name) LPStrTestNative_##name
+#define FUNCTION_NAME (__func__ + STRING_LENGTH("LPStrTestNative_"))
 
 #include "../Native/StringTestEntrypoints.inl"

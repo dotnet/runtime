@@ -218,14 +218,7 @@ public unsafe class StartupHookTests
         string hook = asm.Location;
         AppContext.SetData(StartupHookKey, hook);
         var ex = Assert.Throws<TypeLoadException>(() => ProcessStartupHooks(string.Empty));
-        if (ex.Message.StartsWith("Could not load type")) // Mono-specific behavior, avoid dependency on TestLibrary.Utilities.IsMonoRuntime
-        {
-            Assert.StartsWith($"Could not load type 'StartupHook' from assembly '{asm.GetName().Name}", ex.Message);
-        }
-        else
-        {
-            Assert.StartsWith($"Could not resolve type 'StartupHook' in assembly '{asm.GetName().Name}", ex.Message);
-        }
+        Assert.StartsWith($"Could not resolve type 'StartupHook' in assembly '{asm.GetName().Name}", ex.Message);
     }
 
     [ActiveIssue("Loads an assembly from file", TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]

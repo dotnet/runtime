@@ -615,7 +615,6 @@ namespace Microsoft.Extensions.DependencyInjection.Tests
         }
 
 #if NET
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(true)]
         [InlineData(false)]

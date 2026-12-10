@@ -9,7 +9,7 @@ using ILCompiler.Reflection.ReadyToRun;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTraits
+internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTraits
 {
     private enum DecodePoints
     {

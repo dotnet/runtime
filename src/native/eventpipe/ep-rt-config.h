@@ -5,20 +5,7 @@
 
 #ifndef EP_CUSTOM_RT_CONFIG
 
-#if !defined(FEATURE_CORECLR) && !defined(FEATURE_NATIVEAOT)
-
-#include <config.h>
-
-// EventPipe runtime implementation.
-#define EP_RT_H <mono/eventpipe/ep-rt-mono.h>
-#define EP_RT_TYPES_H <mono/eventpipe/ep-rt-types-mono.h>
-#define EP_RT_CONFIG_H <mono/eventpipe/ep-rt-config-mono.h>
-
-// DiagnosticServer runtime implementation.
-#define DS_RT_H <mono/eventpipe/ds-rt-mono.h>
-#define DS_RT_TYPES_H <mono/eventpipe/ds-rt-types-mono.h>
-
-#elif defined(FEATURE_CORECLR)
+#if defined(FEATURE_CORECLR)
 
 #ifndef EP_NO_RT_DEPENDENCY
 #include "common.h"
@@ -70,6 +57,8 @@
 #define DS_RT_H <eventpipe/ds-rt-aot.h>
 #define DS_RT_TYPES_H <eventpipe/ds-rt-types-aot.h>
 
+#else
+#error EventPipe requires a CoreCLR, NativeAOT, or custom runtime configuration.
 #endif
 #endif /* !EP_CUSTOM_RT_CONFIG */
 
