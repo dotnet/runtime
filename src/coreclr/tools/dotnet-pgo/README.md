@@ -25,6 +25,20 @@ static void FunctionCalledAtStartup()
 ## Consuming a .mibc file
 Invoke the `crossgen2` tool with the --mibc option, passing the .mibc file created by dotnet-pgo.
 
+When merging profiles for a specific set of assemblies, repeat `--include-reference` with each
+allowed assembly's simple name. The merge omits methods and weighted call targets that reference
+other assemblies. Type and method handles from other assemblies in retained instrumentation are
+encoded as unknown; the profile retains the sample counts and numeric counters.
+
+## Merging instrumentation allocations
+
+A trace can carry several instrumentation allocations for one method, for example
+when the runtime re-instruments a method with an incompatible schema. `create-mibc`
+sums the counters of allocations that recorded execution and ignores unexecuted
+ones. If both block and edge counters are present for a method, it keeps the edge
+counts if any are nonzero, otherwise it keeps the block counts. Histograms from
+both kinds of allocations are still merged.
+
 ## Creating a .mibc file from a method list
 
 The `create-mibc-from-method-list` command creates a deterministic profile root set without collecting

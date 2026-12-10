@@ -2,8 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 // Implementation of ds-rt.h targeting CoreCLR runtime.
-#ifndef __DIAGNOSTICS_RT_MONO_H__
-#define __DIAGNOSTICS_RT_MONO_H__
+#ifndef __DIAGNOSTICS_RT_CORECLR_H__
+#define __DIAGNOSTICS_RT_CORECLR_H__
 
 #include <eventpipe/ds-rt-config.h>
 
@@ -139,32 +139,6 @@ ds_rt_generate_core_dump (
 	EX_CATCH {}
 	EX_END_CATCH
 	return result;
-}
-
-/*
- * DiagnosticsIpc.
- */
-
-static
-inline
-bool
-ds_rt_transport_get_default_name (
-	ep_char8_t *name,
-	int32_t name_len,
-	const ep_char8_t *prefix,
-	int32_t id,
-	const ep_char8_t *group_id,
-	const ep_char8_t *suffix)
-{
-	STATIC_CONTRACT_NOTHROW;
-
-#ifdef TARGET_UNIX
-	// PAL_GetTransportName returns void, but sets name[0] to '\0' when it fails to generate a name.
-	PAL_GetTransportName (name_len, name, prefix, id, group_id, suffix);
-	return name [0] != '\0';
-#else
-	return false;
-#endif
 }
 
 /*
@@ -335,4 +309,4 @@ ds_rt_server_log_pause_message (void)
 }
 
 #endif /* ENABLE_PERFTRACING */
-#endif /* __DIAGNOSTICS_RT_MONO_H__ */
+#endif /* __DIAGNOSTICS_RT_CORECLR_H__ */

@@ -378,7 +378,7 @@ namespace System.Runtime.InteropServices
                     IntPtr handle = Interlocked.Exchange(ref HolderHandle, IntPtr.Zero);
                     if (handle != IntPtr.Zero)
                     {
-                        GCHandle.InternalFree(handle);
+                        GCHandle.FreeHandle(handle);
                     }
                     return true;
                 }
@@ -492,7 +492,7 @@ namespace System.Runtime.InteropServices
                 _wrapper = wrapper;
                 _wrappedObject = wrappedObject;
                 _releaser = new ManagedObjectWrapperReleaser(wrapper);
-                _wrapper->HolderHandle = AllocateRefCountedHandle(this);
+                _wrapper->HolderHandle = GCHandle.AllocRefCountedHandle(this);
             }
 
             public IntPtr ComIp => _wrapper->As(in ComWrappers.IID_IUnknown);
@@ -518,7 +518,7 @@ namespace System.Runtime.InteropServices
             ~ManagedObjectWrapperReleaser()
             {
                 IntPtr refCountedHandle = _wrapper->HolderHandle;
-                if (refCountedHandle != IntPtr.Zero && GCHandle.InternalGet(refCountedHandle) != null)
+                if (refCountedHandle != IntPtr.Zero && GCHandle.GetTarget(refCountedHandle) != null)
                 {
                     // The ManagedObjectWrapperHolder has not been fully collected, so it is still
                     // potentially reachable via the Conditional Weak Table.

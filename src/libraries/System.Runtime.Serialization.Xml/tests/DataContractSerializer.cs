@@ -1204,10 +1204,9 @@ public static partial class DataContractSerializerTests
     // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
     // loaded in the default ALC, which causes problems for this test.
     [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
     public static void DCS_TypeInCollectibleALC()
     {
-        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: false, out var weakRef);
+        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: false, makeGenericList: false, out var weakRef);
 
         for (int i = 0; weakRef.IsAlive && i < 10; i++)
         {
@@ -1221,10 +1220,41 @@ public static partial class DataContractSerializerTests
     // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
     // loaded in the default ALC, which causes problems for this test.
     [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
     public static void DCS_CollectionTypeInCollectibleALC()
     {
-        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: true, out var weakRef);
+        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: true, makeGenericList: false, out var weakRef);
+
+        for (int i = 0; weakRef.IsAlive && i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.True(!weakRef.IsAlive);
+    }
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
+    // loaded in the default ALC, which causes problems for this test.
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    public static void DCS_GenericListOfTypeInCollectibleALC()
+    {
+        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: false, makeGenericList: true, out var weakRef);
+
+        for (int i = 0; weakRef.IsAlive && i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.True(!weakRef.IsAlive);
+    }
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
+    // loaded in the default ALC, which causes problems for this test.
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    public static void DCS_NullableRootOfTypeInCollectibleALC()
+    {
+        SerializeNullableRootsAndUnload(out var weakRef);
 
         for (int i = 0; weakRef.IsAlive && i < 10; i++)
         {
@@ -1235,7 +1265,47 @@ public static partial class DataContractSerializerTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ExecuteAndUnload(string assemblyfile, string typename, bool makeCollection, out WeakReference wref)
+    private static void SerializeNullableRootsAndUnload(out WeakReference wref)
+    {
+        var fullPath = Path.GetFullPath("SerializableAssembly.dll");
+        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+        wref = new WeakReference(alc);
+
+        var type = alc.LoadFromAssemblyPath(fullPath).GetType("SerializationTypes.DCStruct");
+        Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(type.Assembly));
+
+        // T and Nullable<T> get different data contract ids but contracts with the same underlying type
+        foreach (Type t in new[] { type, typeof(ValueTuple<>).MakeGenericType(type) })
+        {
+            new DataContractSerializer(t).WriteObject(new MemoryStream(), Activator.CreateInstance(t));
+            new DataContractSerializer(typeof(Nullable<>).MakeGenericType(t)).WriteObject(new MemoryStream(), null);
+        }
+
+        alc.Unload();
+    }
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
+    // loaded in the default ALC, which causes problems for this test.
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    public static void DCS_InvalidKnownTypeInCollectibleALC()
+    {
+        var fullPath = typeof(Invalid_Class_KnownType_Missing_Method).Assembly.Location;
+        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+
+        var type = alc.LoadFromAssemblyPath(fullPath).GetType(typeof(Invalid_Class_KnownType_Missing_Method).FullName);
+        Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(type.Assembly));
+
+        Assert.Throws<InvalidDataContractException>(() => new DataContractSerializer(type).WriteObject(new MemoryStream(), Activator.CreateInstance(type)));
+
+        // The first attempt removed the type's id, so this creates a second contract for the same type
+        Assert.Throws<InvalidDataContractException>(() => new DataContractSerializer(type).WriteObject(new MemoryStream(), Activator.CreateInstance(type)));
+
+        alc.Unload();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ExecuteAndUnload(string assemblyfile, string typename, bool makeCollection, bool makeGenericList, out WeakReference wref)
     {
         var fullPath = Path.GetFullPath(assemblyfile);
         var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
@@ -1261,6 +1331,13 @@ public static partial class DataContractSerializerTests
             type = array.GetType();
             obj = array;
         }
+        else if (makeGenericList)
+        {
+            var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(type));
+            list.Add(Activator.CreateInstance(type));
+            type = list.GetType();
+            obj = list;
+        }
         else
         {
             obj = Activator.CreateInstance(type);
@@ -1270,7 +1347,7 @@ public static partial class DataContractSerializerTests
         var dcs = new DataContractSerializer(type);
         var rtobj = DataContractSerializerHelper.SerializeAndDeserialize<object>(obj, null, null, () => dcs, true, false);
         Assert.NotNull(rtobj);
-        if (makeCollection)
+        if (makeCollection || makeGenericList)
             Assert.Equal(obj, rtobj);
         else
             Assert.True(rtobj.Equals(obj));
@@ -1878,7 +1955,7 @@ public static partial class DataContractSerializerTests
         Queue<int> value = new Queue<int>();
         value.Enqueue(1);
         object syncRoot = ((ICollection)value).SyncRoot;
-        var deserializedValue = DataContractSerializerHelper.SerializeAndDeserialize<Queue<int>>(value, @"<QueueOfint xmlns=""http://schemas.datacontract.org/2004/07/System.Collections.Generic"" xmlns:i=""http://www.w3.org/2001/XMLSchema-instance""><_array xmlns:a=""http://schemas.microsoft.com/2003/10/Serialization/Arrays""><a:int>1</a:int><a:int>0</a:int><a:int>0</a:int><a:int>0</a:int></_array><_head>0</_head><_size>1</_size><_tail>1</_tail><_version>2</_version></QueueOfint>");
+        var deserializedValue = DataContractSerializerHelper.SerializeAndDeserialize<Queue<int>>(value, @"<QueueOfint xmlns=""http://schemas.datacontract.org/2004/07/System.Collections.Generic"" xmlns:i=""http://www.w3.org/2001/XMLSchema-instance""><_array xmlns:a=""http://schemas.microsoft.com/2003/10/Serialization/Arrays""><a:int>1</a:int><a:int>0</a:int><a:int>0</a:int><a:int>0</a:int></_array><_head>0</_head><_size>1</_size><_tail>1</_tail><_version>1</_version></QueueOfint>");
         var a1 = value.ToArray();
         var a2 = deserializedValue.ToArray();
         Assert.Equal(a1.Length, a2.Length);
@@ -4117,7 +4194,7 @@ public static partial class DataContractSerializerTests
         Queue<string> q = new Queue<string>();
         q.Enqueue("first");
         q.Enqueue("second");
-        Queue<string> q2 = DataContractSerializerHelper.SerializeAndDeserialize<Queue<string>>(q, "<QueueOfstring xmlns=\"http://schemas.datacontract.org/2004/07/System.Collections.Generic\" xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\"><_array xmlns:a=\"http://schemas.microsoft.com/2003/10/Serialization/Arrays\"><a:string>first</a:string><a:string>second</a:string><a:string i:nil=\"true\"/><a:string i:nil=\"true\"/></_array><_head>0</_head><_size>2</_size><_tail>2</_tail><_version>3</_version></QueueOfstring>");
+        Queue<string> q2 = DataContractSerializerHelper.SerializeAndDeserialize<Queue<string>>(q, "<QueueOfstring xmlns=\"http://schemas.datacontract.org/2004/07/System.Collections.Generic\" xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\"><_array xmlns:a=\"http://schemas.microsoft.com/2003/10/Serialization/Arrays\"><a:string>first</a:string><a:string>second</a:string><a:string i:nil=\"true\"/><a:string i:nil=\"true\"/></_array><_head>0</_head><_size>2</_size><_tail>2</_tail><_version>2</_version></QueueOfstring>");
         Assert.Equal(q, q2);
         Assert.Equal(q.Count, q2.Count);
         Assert.Equal(q.Dequeue(), q2.Dequeue());

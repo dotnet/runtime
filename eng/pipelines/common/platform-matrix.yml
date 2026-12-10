@@ -1,5 +1,4 @@
 parameters:
-  runtimeFlavor: 'coreclr'
   jobTemplate: ''
   buildConfig: ''
   platforms: []
@@ -39,7 +38,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_arm
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -68,7 +66,6 @@ jobs:
           image: ${{ parameters.container }}
           registry: mcr
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -93,7 +90,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_musl_x64
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -115,7 +111,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_musl_arm
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -137,9 +132,30 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_musl_arm64
       jobParameters:
+        buildConfig: ${{ parameters.buildConfig }}
+        helixQueueGroup: ${{ parameters.helixQueueGroup }}
+        crossBuild: true
+        ${{ insert }}: ${{ parameters.jobParameters }}
+
+# OpenHarmony arm64
+
+- ${{ if or(containsValue(parameters.platforms, 'openharmony_arm64'), eq(parameters.platformGroup, 'all')) }}:
+  - template: xplat-setup.yml
+    parameters:
+      jobTemplate: ${{ parameters.jobTemplate }}
+      helixQueuesTemplate: ${{ parameters.helixQueuesTemplate }}
+      variables: ${{ parameters.variables }}
+      osGroup: openharmony
+      archType: arm64
+      targetRid: openharmony-arm64
+      platform: openharmony_arm64
+      shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
+      container: openharmony
+      jobParameters:
         runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
+        hostedOs: linux
         crossBuild: true
         ${{ insert }}: ${{ parameters.jobParameters }}
 
@@ -159,7 +175,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_bionic
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         # We build on Linux, but the test queue runs Windows, so
         # we need to override the test script generation
         runScriptWindowsCmd: true
@@ -183,7 +198,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_bionic
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -208,7 +222,6 @@ jobs:
           image: ${{ parameters.container }}
           registry: mcr
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -230,7 +243,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_x64_sanitizer
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -254,7 +266,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_x64_dev_innerloop
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -273,7 +284,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_musl_x64_dev_innerloop
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -293,7 +303,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: debian-13-gcc16-amd64
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -313,7 +322,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_s390x
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -334,7 +342,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_ppc64le
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -355,7 +362,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_riscv64
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -376,7 +382,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: linux_loongarch64
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -398,7 +403,6 @@ jobs:
       container: wasi_wasm
       jobParameters:
         hostedOs: linux
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         stagedBuild: ${{ parameters.stagedBuild }}
         buildConfig: ${{ parameters.buildConfig }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -418,7 +422,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
         hostedOs: windows
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         stagedBuild: ${{ parameters.stagedBuild }}
         buildConfig: ${{ parameters.buildConfig }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -439,7 +442,6 @@ jobs:
       container: browser_wasm
       jobParameters:
         hostedOs: linux
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         ${{ insert }}: ${{ parameters.jobParameters }}
 
@@ -459,7 +461,6 @@ jobs:
       container: browser_wasm
       jobParameters:
         hostedOs: linux
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         ${{ insert }}: ${{ parameters.jobParameters }}
 
@@ -478,7 +479,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
         hostedOs: windows
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         ${{ insert }}: ${{ parameters.jobParameters }}
 
@@ -497,7 +497,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
         hostedOs: osx
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         ${{ insert }}: ${{ parameters.jobParameters }}
 
@@ -515,7 +514,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: freebsd_x64
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -535,7 +533,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: openbsd_x64
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -556,7 +553,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: android
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -576,7 +572,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: android_docker
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -596,7 +591,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: android
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -616,7 +610,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: android
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -635,10 +628,6 @@ jobs:
       platform: maccatalyst_x64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        ${{ if eq(parameters.runtimeFlavor, '') }}:
-          runtimeFlavor: mono
-        ${{ else }}:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -657,10 +646,6 @@ jobs:
       platform: maccatalyst_arm64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        ${{ if eq(parameters.runtimeFlavor, '') }}:
-          runtimeFlavor: mono
-        ${{ else }}:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -679,32 +664,6 @@ jobs:
       platform: tvos_arm64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        ${{ if eq(parameters.runtimeFlavor, '') }}:
-          runtimeFlavor: mono
-        ${{ else }}:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
-        buildConfig: ${{ parameters.buildConfig }}
-        helixQueueGroup: ${{ parameters.helixQueueGroup }}
-        ${{ insert }}: ${{ parameters.jobParameters }}
-
-# tvOS Simulator x64
-
-- ${{ if containsValue(parameters.platforms, 'tvossimulator_x64') }}:
-  - template: xplat-setup.yml
-    parameters:
-      jobTemplate: ${{ parameters.jobTemplate }}
-      helixQueuesTemplate: ${{ parameters.helixQueuesTemplate }}
-      variables: ${{ parameters.variables }}
-      osGroup: tvossimulator
-      archType: x64
-      targetRid: tvossimulator-x64
-      platform: tvossimulator_x64
-      shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
-      jobParameters:
-        ${{ if eq(parameters.runtimeFlavor, '') }}:
-          runtimeFlavor: mono
-        ${{ else }}:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -723,10 +682,6 @@ jobs:
       platform: tvossimulator_arm64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        ${{ if eq(parameters.runtimeFlavor, '') }}:
-          runtimeFlavor: mono
-        ${{ else }}:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -745,32 +700,6 @@ jobs:
       platform: ios_arm64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        ${{ if eq(parameters.runtimeFlavor, '') }}:
-          runtimeFlavor: mono
-        ${{ else }}:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
-        buildConfig: ${{ parameters.buildConfig }}
-        helixQueueGroup: ${{ parameters.helixQueueGroup }}
-        ${{ insert }}: ${{ parameters.jobParameters }}
-
-# iOS Simulator x64
-
-- ${{ if containsValue(parameters.platforms, 'iossimulator_x64') }}:
-  - template: xplat-setup.yml
-    parameters:
-      jobTemplate: ${{ parameters.jobTemplate }}
-      helixQueuesTemplate: ${{ parameters.helixQueuesTemplate }}
-      variables: ${{ parameters.variables }}
-      osGroup: iossimulator
-      archType: x64
-      targetRid: iossimulator-x64
-      platform: iossimulator_x64
-      shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
-      jobParameters:
-        ${{ if eq(parameters.runtimeFlavor, '') }}:
-          runtimeFlavor: mono
-        ${{ else }}:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -789,10 +718,6 @@ jobs:
       platform: iossimulator_arm64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        ${{ if eq(parameters.runtimeFlavor, '') }}:
-          runtimeFlavor: mono
-        ${{ else }}:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -811,7 +736,6 @@ jobs:
       platform: osx_arm64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -831,7 +755,6 @@ jobs:
       platform: osx_x64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -851,7 +774,6 @@ jobs:
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       container: tizen_armel
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         crossBuild: true
@@ -871,7 +793,6 @@ jobs:
       platform: windows_x64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -890,7 +811,6 @@ jobs:
       platform: windows_x86
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}
@@ -909,7 +829,6 @@ jobs:
       platform: windows_arm64
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
       jobParameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueueGroup: ${{ parameters.helixQueueGroup }}
         ${{ insert }}: ${{ parameters.jobParameters }}

@@ -53,8 +53,8 @@ public class SingleFileTestRunner : XunitTestFramework
         var resultsSink = new DelegatingXmlCreationSink(summarySink, resultsXmlAssembly);
 #pragma warning restore CS0618
 
-        testSink.Execution.TestSkippedEvent += args => { Console.WriteLine($"[SKIP] {args.Message.Test.DisplayName}"); };
-        testSink.Execution.TestFailedEvent += args => { Console.WriteLine($"[FAIL] {args.Message.Test.DisplayName}{Environment.NewLine}{Xunit.ExceptionUtility.CombineMessages(args.Message)}{Environment.NewLine}{Xunit.ExceptionUtility.CombineStackTraces(args.Message)}"); };
+        testSink.Execution.TestSkippedEvent += args => { Console.WriteLine($"    {args.Message.Test.DisplayName} [SKIP]"); };
+        testSink.Execution.TestFailedEvent += args => { Console.WriteLine($"    {args.Message.Test.DisplayName} [FAIL]{Environment.NewLine}{Xunit.ExceptionUtility.CombineMessages(args.Message)}{Environment.NewLine}{Xunit.ExceptionUtility.CombineStackTraces(args.Message)}"); };
 
         testSink.Execution.TestAssemblyFinishedEvent += args =>
         {
