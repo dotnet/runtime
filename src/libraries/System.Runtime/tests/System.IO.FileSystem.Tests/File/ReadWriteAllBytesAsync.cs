@@ -233,20 +233,26 @@ namespace System.IO.Tests
 
             var contentBytes = new byte[] { 1, 2, 3 };
 
-            await Task.WhenAll(
-                Task.Run(async () =>
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+            Task readTask = Task.Factory.StartNew(async () =>
+            {
+                byte[] readBytes = await File.ReadAllBytesAsync(fifoPath, cts.Token);
+                Assert.Equal<byte>(contentBytes, readBytes);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            .Unwrap().WaitAsync(cts.Token);
+
+            Task writeTask = Task.Factory.StartNew(() =>
+            {
+                using var fs = new FileStream(fifoPath, FileMode.Open, FileAccess.Write, FileShare.Read);
+                foreach (byte content in contentBytes)
                 {
-                    byte[] readBytes = await File.ReadAllBytesAsync(fifoPath);
-                    Assert.Equal<byte>(contentBytes, readBytes);
-                }),
-                Task.Run(() =>
-                {
-                    using var fs = new FileStream(fifoPath, FileMode.Open, FileAccess.Write, FileShare.Read);
-                    foreach (byte content in contentBytes)
-                    {
-                        fs.WriteByte(content);
-                    }
-                }));
+                    fs.WriteByte(content);
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            .WaitAsync(cts.Token);
+
+            await new Task[] { readTask, writeTask }.WhenAllOrAnyFailed();
         }
     }
 }

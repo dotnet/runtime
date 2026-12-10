@@ -44,9 +44,6 @@ public class RuntimeHandlesTest
         RuntimeTypeHandle handle = typeof(TestClass).TypeHandle;
         Assert.True(Marshal_In(handle, handle.Value));
     }
-
-    [ActiveIssue("Needs coreclr build", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     [Fact]

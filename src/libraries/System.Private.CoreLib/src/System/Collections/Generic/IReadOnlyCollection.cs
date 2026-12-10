@@ -1,9 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#if MONO
-using System.Diagnostics.CodeAnalysis;
-#endif
 
 namespace System.Collections.Generic
 {
@@ -12,9 +9,6 @@ namespace System.Collections.Generic
     {
         int Count
         {
-#if MONO
-            [DynamicDependency(nameof(Array.InternalArray__IReadOnlyCollection_get_Count), typeof(Array))]
-#endif
             get;
         }
     }

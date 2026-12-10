@@ -31,10 +31,8 @@ namespace System
         {
             get
             {
-#if !MONO
                 if (this is RuntimeType rt)
                     return rt.IsActualInterface;
-#endif
                 return (GetAttributeFlagsImpl() & TypeAttributes.ClassSemanticsMask) == TypeAttributes.Interface;
             }
         }
