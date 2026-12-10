@@ -10,6 +10,8 @@
 class ConditionalWeakTableContainerObject;
 class ConditionalWeakTableObject;
 
+typedef DPTR(ConditionalWeakTableContainerObject) PTR_ConditionalWeakTableContainerObject;
+
 #ifdef USE_CHECKED_OBJECTREFS
 typedef REF<ConditionalWeakTableContainerObject> CONDITIONAL_WEAK_TABLE_CONTAINER_REF;
 typedef REF<ConditionalWeakTableObject> CONDITIONAL_WEAK_TABLE_REF;
@@ -46,7 +48,7 @@ class ConditionalWeakTableObject final : public Object
 {
     friend class CoreLibBinder;
     OBJECTREF _lock;
-    VolatilePtr<ConditionalWeakTableContainerObject> _container;
+    VolatilePtr<ConditionalWeakTableContainerObject, PTR_ConditionalWeakTableContainerObject> _container;
 public:
     // This helper can be used when the runtime is suspended (for example, DAC access
     // or Objective-C interop callbacks that run under GC suspension). During suspension
