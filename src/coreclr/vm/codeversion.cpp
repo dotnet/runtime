@@ -1872,7 +1872,11 @@ PCODE CodeVersionManager::PublishVersionableCodeIfNecessary(
                     // - Currently, there is only one call-counted tier in the normal flow of tier transitions for a method. In
                     //   the future there may be more call-counted tiers. Those code versions should be jitted and activated in
                     //   the background and would not reach this path.
-                    if (g_pConfig->TieredCompilation_CallCountingDelayMs() != 0)
+                    // - Running existing precompiled code requires no foreground jitting, so it does not need to activate or
+                    //   extend the tiering delay. Its calls are set up for counting on the next call, which defers to any
+                    //   active delay without extending it.
+                    if (g_pConfig->TieredCompilation_CallCountingDelayMs() != 0 &&
+                        (!config->LoadedPrecompiledCode() || g_pConfig->TieredCompilation_R2RFirstCallDelays()))
                     {
                         handleCallCountingForFirstCall = true;
                     }
