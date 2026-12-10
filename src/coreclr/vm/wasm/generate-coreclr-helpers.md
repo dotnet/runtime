@@ -28,6 +28,12 @@ By default the scripts generate **both** WebAssembly variations; pass `--target-
 | `browser` | `src/coreclr/vm/wasm/browser/`  | `artifacts/bin/testhost/net12.0-browser-<config>-wasm/shared/Microsoft.NETCore.App/12.0.0/` |
 | `wasi`    | `src/coreclr/vm/wasm/wasi/`     | `artifacts/bin/testhost/net12.0-wasi-<config>-wasm/shared/Microsoft.NETCore.App/12.0.0/` |
 
+The browser tables cover both the single-threaded and the `WasmEnableThreads=true` build; the entries that
+differ sit under `FEATURE_MULTITHREADING`. A run replaces the side for the build it scanned and keeps the
+other side from the committed files, so scan the single-threaded build as above and add `--multithreaded` (`-m`)
+to scan a multithreaded build (`./build.sh clr+libs -os browser -c Release /p:WasmEnableThreads=true`). The two
+builds share the `testhost` and `crossgen2` output directories, so regenerate right after the build you scan.
+
 Each run emits three files into the output directory:
 
 - `callhelpers-pinvoke.cpp`

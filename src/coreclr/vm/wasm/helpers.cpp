@@ -10,6 +10,15 @@
 #include "callingconvention.h"
 #include "cgensys.h"
 #include "readytorun.h"
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+#include <emscripten/console.h>
+#endif // TARGET_BROWSER && FEATURE_MULTITHREADING
+
+#ifdef __wasm_atomics__
+#define WASM_POLL_I32_LOAD "i32.atomic.load"
+#else
+#define WASM_POLL_I32_LOAD "i32.load"
+#endif
 
 #define WASM_STRINGIFY_HELPER(value) #value
 #define WASM_STRINGIFY(value) WASM_STRINGIFY_HELPER(value)
@@ -439,6 +448,7 @@ EXTERN_C void JIT_PInvokeEndImpl(TADDR sp, TADDR stack_pointer_global_value, Inl
 
     ASSERT_GC_MODE_SWITCH_PERMITTED();
     pThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+    WASM_MT_FENCE();
     if (g_TrapReturningThreads)
     {
         JIT_PInvokeEndRarePath();
@@ -470,6 +480,7 @@ extern "C" void JIT_PInvokeEnd(void* sp, InlinedCallFrame* pFrame, PCODE pep)
 
     ASSERT_GC_MODE_SWITCH_PERMITTED();
     pThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+    WASM_MT_FENCE();
     if (g_TrapReturningThreads)
     {
         JIT_PInvokeEndRarePath();
@@ -494,6 +505,7 @@ EXTERN_C void JIT_PollGCRarePath(uintptr_t callersStackPointer)
     Thread* pThread = (Thread*)inlinedCallFrame.m_pThread;
     ASSERT_GC_MODE_SWITCH_PERMITTED();
     pThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+    WASM_MT_FENCE();
     if (g_TrapReturningThreads)
     {
         JIT_PInvokeEndRarePath();
@@ -509,7 +521,7 @@ EXTERN_C __attribute__((naked)) void F_CALL_CONV RhpGcPoll(uintptr_t callersStac
 {
     asm(
         "i32.const 0\n"
-        "i32.load %[g_TrapReturningThreads]\n"
+        WASM_POLL_I32_LOAD " %[g_TrapReturningThreads]\n"
         "if\n"
         "  global.get __stack_pointer\n"
         "  local.set 1\n"                 /* save previous __stack_pointer into the unused pep local */
@@ -1976,3 +1988,18 @@ RtlVirtualUnwind (
 
     return nullptr;
 }
+
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+
+extern "C" void SystemJS_ExecuteTimerCallback() {}
+extern "C" void SystemJS_ExecuteBackgroundJobCallback() {}
+extern "C" void SystemJS_ExecuteFinalizationCallback() {}
+
+extern "C" const char* SystemJS_GetMethodName(void*) { return nullptr; }
+
+extern "C" void Thread_WarnAboutBlockingWait(uintptr_t, const WCHAR* stack, int32_t length, uintptr_t)
+{
+    SString warning(stack, length);
+    emscripten_console_warn(warning.GetUTF8());
+}
+#endif // TARGET_BROWSER && FEATURE_MULTITHREADING

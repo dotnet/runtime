@@ -47,6 +47,11 @@ namespace CorUnix
             int m_nBlockingPipe; // blocking pipe used for a process that was created suspended
             pthread_mutex_t m_ptmSuspmutex; // thread's suspension mutex, which is used to synchronize suspension and resumption attempts
             BOOL m_fSuspmutexInitialized;
+#ifdef TARGET_BROWSER
+            pthread_cond_t m_ptcStartGate;
+            BOOL m_fStartGateInitialized;
+            BOOL m_fStartGateOpen;
+#endif // TARGET_BROWSER
 
             /* Most of the variables above are either accessed by a thread
             holding the appropriate suspension mutex(es) or are only
@@ -112,6 +117,10 @@ namespace CorUnix
                 : m_fSelfsusp(FALSE)
                 , m_nBlockingPipe(-1)
                 , m_fSuspmutexInitialized(FALSE)
+#ifdef TARGET_BROWSER
+                , m_fStartGateInitialized(FALSE)
+                , m_fStartGateOpen(FALSE)
+#endif // TARGET_BROWSER
             {
                 InitializeSuspensionLock();
             };

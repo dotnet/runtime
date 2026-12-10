@@ -103,6 +103,12 @@
 #ifndef __threads_h__
 #define __threads_h__
 
+#ifdef __wasm_atomics__
+#define WASM_MT_FENCE() __atomic_thread_fence(__ATOMIC_SEQ_CST)
+#else
+#define WASM_MT_FENCE()
+#endif
+
 #include <exception>
 #include "vars.hpp"
 #include "util.hpp"
@@ -1265,6 +1271,7 @@ public:
         // ------------------------------------------------------------------------
 
         m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+        WASM_MT_FENCE();
 
         if (g_TrapReturningThreads)
         {
@@ -1310,6 +1317,7 @@ public:
         //   ** WARNING ** WARNING ** WARNING ** WARNING ** WARNING ** WARNING **  |
         // ------------------------------------------------------------------------
 
+        WASM_MT_FENCE();
         m_fPreemptiveGCDisabled.StoreWithoutBarrier(0);
 #endif
     }

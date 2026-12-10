@@ -15,6 +15,61 @@ namespace System.Runtime.InteropServices.JavaScript
     // the public methods are protected from trimming by DynamicDependency on JSFunctionBinding.BindJSFunction
     internal static unsafe partial class JavaScriptExports
     {
+#if FEATURE_WASM_MANAGED_THREADS
+#pragma warning disable CS3016
+        [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+        public static void BeforeSyncJSExport(JSMarshalerArgument* arguments_buffer)
+        {
+            var ctx = arguments_buffer[0].AssertCurrentThreadContext();
+            ctx.IsPendingSynchronousCall = true;
+            SetBlockingWaitPolicy(ctx, true);
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+        public static void AfterSyncJSExport(JSMarshalerArgument* arguments_buffer)
+        {
+            var ctx = arguments_buffer[0].AssertCurrentThreadContext();
+            ctx.IsPendingSynchronousCall = false;
+            SetBlockingWaitPolicy(ctx, false);
+        }
+
+        private static void SetBlockingWaitPolicy(JSProxyContext ctx, bool enabled)
+        {
+            if (ctx.IsMainThread)
+            {
+                if (JSProxyContext.ThreadBlockingMode == JSHostImplementation.JSThreadBlockingMode.ThrowWhenBlockingWait)
+                {
+                    Thread.ThrowOnBlockingWaitOnJSInteropThread = enabled;
+                }
+                else if (JSProxyContext.ThreadBlockingMode == JSHostImplementation.JSThreadBlockingMode.WarnWhenBlockingWait)
+                {
+                    Thread.WarnOnBlockingWaitOnJSInteropThread = enabled;
+                }
+            }
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_InstallMainSynchronizationContext")]
+        public static void InstallMainSynchronizationContext(JSMarshalerArgument* arguments_buffer)
+        {
+            ref JSMarshalerArgument arg_exc = ref arguments_buffer[0];
+            ref JSMarshalerArgument arg_res = ref arguments_buffer[1];
+            ref JSMarshalerArgument arg_1 = ref arguments_buffer[2];
+            ref JSMarshalerArgument arg_2 = ref arguments_buffer[3];
+            try
+            {
+                JSProxyContext.ThreadBlockingMode = (JSHostImplementation.JSThreadBlockingMode)arg_2.slot.Int32Value;
+                var jsSynchronizationContext = JSSynchronizationContext.InstallWebWorkerInterop(true, CancellationToken.None);
+                jsSynchronizationContext.ProxyContext.JSNativeTID = arg_1.slot.IntPtrValue;
+                arg_res.slot.GCHandle = jsSynchronizationContext.ProxyContext.ContextHandle;
+            }
+            catch (Exception ex)
+            {
+                Environment.FailFast("InstallMainSynchronizationContext failed: " + ex);
+            }
+        }
+#pragma warning restore CS3016
+#endif
+
         [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_ReleaseJSOwnedObjectByGCHandle")]
         // The JS layer invokes this method when the JS wrapper for a JS owned object has been collected by the JS garbage collector
         // the marshaled signature is: void ReleaseJSOwnedObjectByGCHandle(GCHandle gcHandle)
@@ -81,8 +136,29 @@ namespace System.Runtime.InteropServices.JavaScript
                 var holder = ctx.GetPromiseHolder(arg1.slot.GCHandle);
                 JSHostImplementation.ToManagedCallback callback;
 
+#if FEATURE_WASM_MANAGED_THREADS
+                lock (ctx)
+                {
+                    if (holder.Callback == null)
+                    {
+                        holder.CallbackReady = new ManualResetEventSlim(false);
+                    }
+                }
+
+                if (holder.CallbackReady != null)
+                {
+                    Thread.ForceBlockingWait(static (b) => ((ManualResetEventSlim)b!).Wait(), holder.CallbackReady);
+                }
+
+                lock (ctx)
+                {
+                    callback = holder.Callback!;
+                    ctx.ReleasePromiseHolder(arg1.slot.GCHandle);
+                }
+#else
                 callback = holder.Callback!;
                 ctx.ReleasePromiseHolder(arg1.slot.GCHandle);
+#endif
 
                 // arg_2, arg_3 are processed by the callback
                 // JSProxyContext.PopOperation() is called by the callback
@@ -157,6 +233,18 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             jsExport(new IntPtr(argumentsBuffer));
+#if FEATURE_WASM_MANAGED_THREADS
+            ref JSMarshalerArgument argResult = ref argumentsBuffer[1];
+            if (argException.slot.Kind != MarshalerKind.None && argResult.slot.Kind == MarshalerKind.TaskPreCreated)
+            {
+                argException.ToManaged(out Exception? exception);
+                if (argException.slot.Kind == MarshalerKind.Exception)
+                {
+                    ctx.ReleaseJSOwnedObjectByGCHandle(argException.slot.GCHandle);
+                }
+                argResult.ToJS(Task.FromException(exception!));
+            }
+#endif
         }
     }
 }

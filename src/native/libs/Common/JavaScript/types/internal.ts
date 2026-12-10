@@ -75,6 +75,7 @@ export type LoaderConfigInternal = LoaderConfig & {
     forwardConsole?: boolean,
     asyncFlushOnExit?: boolean
     interopCleanupOnExit?: boolean
+    jsThreadBlockingMode?: "PreventSynchronousJSExport" | "ThrowWhenBlockingWait" | "WarnWhenBlockingWait" | "DangerousAllowBlockingWait"
 };
 
 

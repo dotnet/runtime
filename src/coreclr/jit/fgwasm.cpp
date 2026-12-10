@@ -3742,6 +3742,66 @@ PhaseStatus Compiler::fgWasmProfInstrument()
 }
 
 //-----------------------------------------------------------------------------
+// fgWasmMarkGCPolls: request GC polls where Mono places safepoints: loop back-edges,
+//   handler entries, and method entry when the method makes calls
+//
+// Returns:
+//   suitable phase status
+//
+PhaseStatus Compiler::fgWasmMarkGCPolls()
+{
+    if (JitConfig.JitWasmThreads() == 0)
+    {
+        return PhaseStatus::MODIFIED_NOTHING;
+    }
+
+    FlowGraphDfsTree* const dfsTree  = fgComputeDfs();
+    bool                    marked   = false;
+    bool                    hasCalls = false;
+
+    for (unsigned i = 0; i < dfsTree->GetPostOrderCount(); i++)
+    {
+        BasicBlock* const source = dfsTree->GetPostOrder(i);
+
+        for (Statement* const stmt : source->Statements())
+        {
+            hasCalls |= (stmt->GetRootNode()->gtFlags & GTF_CALL) != 0;
+        }
+
+        if (bbIsHandlerBeg(source))
+        {
+            source->SetFlags(BBF_NEEDS_GCPOLL);
+            marked = true;
+        }
+
+        source->VisitRegularSuccs(this, [&](BasicBlock* target) {
+            if (dfsTree->IsAncestor(target, source))
+            {
+                source->SetFlags(BBF_NEEDS_GCPOLL);
+                marked = true;
+            }
+
+            return BasicBlockVisit::Continue;
+        });
+    }
+
+    bool const pollAtEntry = hasCalls && !opts.IsReversePInvoke();
+    if (pollAtEntry)
+    {
+        fgCreateNewInitBB();
+        fgFirstBB->SetFlags(BBF_NEEDS_GCPOLL);
+        marked = true;
+    }
+
+    if (marked)
+    {
+        optMethodFlags |= OMF_NEEDS_GCPOLLS;
+    }
+
+    return pollAtEntry ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
+}
+
+//-----------------------------------------------------------------------------
 // fgWasmForwardLocalCopies: forward single-use local-to-local copies, and
 //   rematerialize single-use locals holding invariant values.
 //

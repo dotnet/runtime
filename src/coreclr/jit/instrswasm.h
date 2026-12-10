@@ -553,6 +553,8 @@ INST2(i16x8_relaxed_q15mulr_s,                 "i16x8.relaxed_q15mulr_s",       
 INST2(i16x8_relaxed_dot_i8x16_i7x16_s,         "i16x8.relaxed_dot_i8x16_i7x16_s",         0, IF_OPCODE, 0xFD, 0x112)
 INST2(i32x4_relaxed_dot_i8x16_i7x16_add_s,     "i32x4.relaxed_dot_i8x16_i7x16_add_s",     0, IF_OPCODE, 0xFD, 0x113)
 
+INST2(atomic_fence,                            "atomic.fence",                            0, IF_ULEB128, 0xFE, 0x03)
+
 // clang-format on
 
 #undef INST

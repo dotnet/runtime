@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-import type { AssetEntryInternal, CharPtrPtr, VoidPtr } from "../types";
+import type { AssetEntryInternal, CharPtrPtr, LoaderConfigInternal, VoidPtr } from "../types";
 import { _ems_ } from "../ems-ambient";
 import { browserVirtualAppBase, sizeOfPtr } from "../per-module";
 
@@ -13,7 +13,16 @@ const HOST_PROPERTY_APP_PATHS = "APP_PATHS";
 const APP_CONTEXT_BASE_DIRECTORY = "APP_CONTEXT_BASE_DIRECTORY";
 const RUNTIME_IDENTIFIER = "RUNTIME_IDENTIFIER";
 
-export function initializeCoreCLR(): number {
+function holdEventLoopUntilSettled<T>(promise: Promise<T>): Promise<T> {
+    const timer = globalThis.setInterval(() => { }, 1000);
+    return promise.finally(() => globalThis.clearInterval(timer));
+}
+
+function isThreaded(): boolean {
+    return typeof SharedArrayBuffer !== "undefined" && _ems_.wasmMemory.buffer instanceof SharedArrayBuffer;
+}
+
+export function initializeCoreCLR(): number | Promise<number> {
     const loaderConfig = _ems_.dotnetApi.getConfig();
     const hostContractPtr = _ems_._BrowserHost_CreateHostContract();
     const runtimeConfigProperties = new Map<string, string>();
@@ -53,14 +62,68 @@ export function initializeCoreCLR(): number {
         buffers.push(valuePtr as any);
     }
 
-    const res = _ems_._BrowserHost_InitializeDotnet(propertyCount, appctx_keys, appctx_values);
-    for (const buf of buffers) {
-        _ems_._free(buf as any);
+    const freeBuffers = () => {
+        for (const buf of buffers) {
+            _ems_._free(buf as any);
+        }
+    };
+    if (isThreaded()) {
+        return holdEventLoopUntilSettled(initializeCoreCLROnDeputy(propertyCount, appctx_keys, appctx_values).finally(freeBuffers));
     }
+
+    const res = _ems_._BrowserHost_InitializeDotnet(propertyCount, appctx_keys, appctx_values);
+    freeBuffers();
     return res;
 }
 
+async function initializeCoreCLROnDeputy(propertyCount: number, appctx_keys: CharPtrPtr, appctx_values: CharPtrPtr): Promise<number> {
+    const config = _ems_.dotnetApi.getConfig() as LoaderConfigInternal;
+    config.pthreadPoolInitialSize ??= 7;
+    config.pthreadPoolUnusedSize ??= 1;
+    config.jsThreadBlockingMode ??= "PreventSynchronousJSExport";
+
+    for (let i = 0; i < config.pthreadPoolInitialSize; i++) {
+        _ems_.PThread.allocateUnusedWorker();
+    }
+    await Promise.all(_ems_.PThread.unusedWorkers.map(worker => _ems_.PThread.loadWasmModuleToWorker(worker)));
+    (_ems_.Module as any).dotnetPThreadPoolUnusedSize = config.pthreadPoolUnusedSize;
+
+    const argSize = 32;
+    let interopArgs = 0;
+    if ([...config.resources!.coreAssembly, ...config.resources!.assembly].some(asset => /System\.Runtime\.InteropServices\.JavaScript\.(dll|wasm)$/.test(asset.virtualPath))) {
+        const blockingModes = { PreventSynchronousJSExport: 0, ThrowWhenBlockingWait: 1, WarnWhenBlockingWait: 2, DangerousAllowBlockingWait: 100 };
+        const blockingMode = blockingModes[config.jsThreadBlockingMode];
+        if (blockingMode === undefined) {
+            throw new Error(`Invalid jsThreadBlockingMode '${config.jsThreadBlockingMode}'`);
+        }
+        interopArgs = _ems_._malloc(4 * argSize) as any;
+        _ems_.dotnetBrowserUtilsExports.zeroRegion(interopArgs as any, 4 * argSize);
+        _ems_.dotnetApi.setHeapI32((interopArgs + 2 * argSize) as any, _ems_._pthread_self());
+        _ems_.dotnetApi.setHeapI32((interopArgs + 3 * argSize) as any, blockingMode);
+    }
+
+    const completed = new Promise<number>(resolve => {
+        _ems_.BROWSER_HOST.initializeDotnetCompleted = (result, deputyThread, ioThread) => {
+            (_ems_.Module as any).dotnetDeputyThread = deputyThread;
+            (_ems_.Module as any).dotnetIoThread = ioThread;
+            if (result === 0 && interopArgs) {
+                (_ems_.Module as any).dotnetProxyContextHandle = _ems_.dotnetApi.getHeapI32((interopArgs + argSize + 4) as any);
+            }
+            resolve(result);
+        };
+    });
+    const started = _ems_._BrowserHost_StartInitializeDotnet(propertyCount, appctx_keys, appctx_values, interopArgs);
+    const result = started === 0 ? await completed : started;
+    _ems_._free(interopArgs as any);
+    return result;
+}
+
+let isMainRunning = false;
+
 export async function runMain(mainAssemblyName?: string, args?: string[]): Promise<number> {
+    if (isMainRunning && isThreaded()) {
+        throw new Error("runMain was called while a previous call is still running");
+    }
     try {
         const config = _ems_.dotnetApi.getConfig();
         if (!mainAssemblyName) {
@@ -73,6 +136,7 @@ export async function runMain(mainAssemblyName?: string, args?: string[]): Promi
 
         args ??= [];
 
+        const threaded = isThreaded();
         const sp = _ems_.stackSave();
         const argsvPtr: number = _ems_.stackAlloc((args.length + 1) * sizeOfPtr) as any;
         const ptrs: VoidPtr[] = [];
@@ -83,7 +147,13 @@ export async function runMain(mainAssemblyName?: string, args?: string[]): Promi
                 ptrs.push(ptr);
                 _ems_.HEAPU32[(argsvPtr >>> 2) + i] = ptr;
             }
-            _ems_.EXITSTATUS = _ems_._BrowserHost_ExecuteAssembly(mainAssemblyNamePtr, args.length, argsvPtr);
+            const runMainPromise = _ems_.dotnetLoaderExports.getRunMainPromise();
+            isMainRunning = true;
+            const mainStopped = () => { isMainRunning = false; };
+            runMainPromise.then(mainStopped, mainStopped);
+            _ems_.EXITSTATUS = threaded
+                ? _ems_._BrowserHost_PostExecuteAssembly((_ems_.Module as any).dotnetDeputyThread, mainAssemblyNamePtr, args.length, argsvPtr)
+                : _ems_._BrowserHost_ExecuteAssembly(mainAssemblyNamePtr, args.length, argsvPtr);
             for (const ptr of ptrs) {
                 _ems_._free(ptr);
             }
@@ -94,7 +164,7 @@ export async function runMain(mainAssemblyName?: string, args?: string[]): Promi
                 throw reason;
             }
 
-            return _ems_.dotnetLoaderExports.getRunMainPromise();
+            return threaded ? holdEventLoopUntilSettled(runMainPromise) : runMainPromise;
         } finally {
             _ems_.stackRestore(sp);
         }

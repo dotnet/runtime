@@ -938,7 +938,7 @@ extern "C" {
     void RuntimeHelper_ObjectHeader_GetOrCreateLockObject (void *, void *, void *) __asm__("ObjectHeader_GetOrCreateLockObject");
     void RuntimeHelper_ObjectNative_AllocateUninitializedClone (void *, void *) __asm__("ObjectNative_AllocateUninitializedClone");
     int32_t RuntimeHelper_ObjectNative_GetHashCodeSlow (void *, void *) __asm__("ObjectNative_GetHashCodeSlow");
-    void * RuntimeHelper_QCall_FreeGCHandleForTypeHandle (void *, void *, void *) __asm__("QCall_FreeGCHandleForTypeHandle");
+    void RuntimeHelper_QCall_FreeGCHandleForTypeHandle (void *, void *, void *) __asm__("QCall_FreeGCHandleForTypeHandle");
     void * RuntimeHelper_QCall_GetGCHandleForTypeHandle (void *, int32_t, void *) __asm__("QCall_GetGCHandleForTypeHandle");
     void RuntimeHelper_ReflectionInvocation_CompileMethod (void *, void *) __asm__("ReflectionInvocation_CompileMethod");
     void RuntimeHelper_ReflectionInvocation_GetBoxInfo (void *, void *, void *, void *, void *, void *) __asm__("ReflectionInvocation_GetBoxInfo");

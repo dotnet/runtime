@@ -3,15 +3,60 @@
 
 import type { JSMarshalerArguments, GCHandle, MarshalerToCs, MarshalerToJs, CSFnHandle } from "./types";
 
-import { dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
-import { allocStackFrame, getArg, isArgsException, setArgKind, setGcHandle } from "./marshal";
+import { dotnetApi, dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
+import { allocStackFrame, getArg, isArgsException, jsInteropState, setArgKind, setGcHandle } from "./marshal";
 import { marshalExceptionToCs, marshalStringToCs } from "./marshal-to-cs";
 import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, marshalStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, isRuntimeRunning } from "./utils";
-import { MarshalerKind } from "./types";
+import { JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
+
+const enum ManagedExport {
+    GetManagedStackTrace = 0,
+    CallDelegate = 1,
+    CompleteTask = 2,
+    ReleaseJSOwnedObjectByGCHandle = 3,
+    BindAssemblyExports = 4,
+    CallJSExport = 5,
+}
+
+function deputyThread(): number | undefined {
+    return (Module as any).dotnetDeputyThread;
+}
+
+function ioThread(): number | undefined {
+    return (Module as any).dotnetIoThread;
+}
+
+function synchronousCallError(): string | undefined {
+    if ((dotnetApi.getConfig() as any).jsThreadBlockingMode === "PreventSynchronousJSExport") {
+        return "Cannot call synchronous C# methods.";
+    }
+    if (jsInteropState.isPendingSynchronousCall) {
+        return "Cannot call synchronous C# method from inside a synchronous call to a JS method.";
+    }
+    return undefined;
+}
+
+export function assertSynchronousCallAllowed(): void {
+    const error = deputyThread() ? synchronousCallError() : undefined;
+    if (error) {
+        throw new Error(error);
+    }
+}
+
+function postExportCall(targetThread: number, managedExport: ManagedExport, methodHandle: number, args: JSMarshalerArguments, size: number): void {
+    const bytes = size * JavaScriptMarshalerArgSize;
+    const copy = Module._malloc(bytes) as any;
+    dotnetApi.localHeapViewU8().copyWithin(copy >>> 0, <any>args >>> 0, (<any>args >>> 0) + bytes);
+    dotnetInteropJSExports.SystemInteropJS_PostExportCall(targetThread, managedExport, methodHandle, copy);
+}
 
 export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
     assertRuntimeRunning();
+    const deputy = deputyThread();
+    if (deputy && synchronousCallError()) {
+        return "";
+    }
     const sp = Module.stackSave();
     try {
         const size = 3;
@@ -21,7 +66,11 @@ export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
         setArgKind(arg1, MarshalerKind.Exception);
         setGcHandle(arg1, exceptionGCHandle);
 
-        dotnetInteropJSExports.SystemInteropJS_GetManagedStackTrace(args);
+        if (deputy) {
+            dotnetInteropJSExports.SystemInteropJS_SendExportCall(deputy, ManagedExport.GetManagedStackTrace, 0, args);
+        } else {
+            dotnetInteropJSExports.SystemInteropJS_GetManagedStackTrace(args);
+        }
 
         const res = getArg(args, 1);
         return marshalStringToJs(res)!;
@@ -36,7 +85,7 @@ export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
     }
 }
 
-export function releaseJsOwnedObjectByGcHandle(gcHandle: GCHandle) {
+export function releaseJsOwnedObjectByGcHandle(gcHandle: GCHandle, isVirtualHandle: boolean) {
     dotnetAssert.check(gcHandle, "Must be valid gcHandle");
     assertRuntimeRunning();
     const sp = Module.stackSave();
@@ -48,7 +97,12 @@ export function releaseJsOwnedObjectByGcHandle(gcHandle: GCHandle) {
         setGcHandle(arg1, gcHandle);
         // this must stay synchronous for freeGcvHandle sake, to not use-after-free
         // also on JSWebWorker, because the message could arrive after the worker is terminated and the GCHandle of JSProxyContext is already freed
-        dotnetInteropJSExports.SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args);
+        const io = ioThread();
+        if (io && !isVirtualHandle) {
+            postExportCall(io, ManagedExport.ReleaseJSOwnedObjectByGCHandle, 0, args, size);
+        } else {
+            dotnetInteropJSExports.SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args);
+        }
     } catch (error: any) {
         // unexpected exception here would be invalid runtime
         if (!error || typeof error.status !== "number") {
@@ -62,6 +116,7 @@ export function releaseJsOwnedObjectByGcHandle(gcHandle: GCHandle) {
 
 export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: any, arg3Js: any, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs) {
     assertRuntimeRunning();
+    assertSynchronousCallAllowed();
 
     const sp = Module.stackSave();
     try {
@@ -87,7 +142,12 @@ export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: an
         }
 
         try {
-            dotnetInteropJSExports.SystemInteropJS_CallDelegate(args);
+            const deputy = deputyThread();
+            if (deputy) {
+                dotnetInteropJSExports.SystemInteropJS_SendExportCall(deputy, ManagedExport.CallDelegate, 0, args);
+            } else {
+                dotnetInteropJSExports.SystemInteropJS_CallDelegate(args);
+            }
         } catch (error: any) {
             // unexpected exception here would be invalid runtime
             if (!error || typeof error.status !== "number") {
@@ -134,7 +194,12 @@ export function completeTask(holderGcHandle: GCHandle, error?: any, data?: any, 
             marshalExceptionToCs(arg2, error);
         }
         try {
-            dotnetInteropJSExports.SystemInteropJS_CompleteTask(args);
+            const io = ioThread();
+            if (io) {
+                postExportCall(io, ManagedExport.CompleteTask, 0, args, size);
+            } else {
+                dotnetInteropJSExports.SystemInteropJS_CompleteTask(args);
+            }
         } catch (error: any) {
             // unexpected exception here would be invalid runtime
             if (!error || typeof error.status !== "number") {
@@ -161,7 +226,12 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         let promise = beginMarshalTaskToJs(res, MarshalerKind.TaskPreCreated);
 
         try {
-            dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);
+            const deputy = deputyThread();
+            if (deputy) {
+                postExportCall(deputy, ManagedExport.BindAssemblyExports, 0, args, size);
+            } else {
+                dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);
+            }
         } catch (error: any) {
             // unexpected exception here would be invalid runtime
             if (!error || typeof error.status !== "number") {
@@ -189,10 +259,18 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
     }
 }
 
-export function invokeJSExport(methodHandle: CSFnHandle, args: JSMarshalerArguments): void {
+export function invokeJSExport(methodHandle: CSFnHandle, args: JSMarshalerArguments, asyncSize?: number): void {
     assertJsInterop();
+    const deputy = deputyThread();
     try {
-        dotnetInteropJSExports.SystemInteropJS_CallJSExport(methodHandle, args);
+        if (!deputy) {
+            dotnetInteropJSExports.SystemInteropJS_CallJSExport(methodHandle, args);
+        } else if (asyncSize === undefined) {
+            dotnetInteropJSExports.SystemInteropJS_SendExportCall(deputy, ManagedExport.CallJSExport, <any>methodHandle, args);
+        } else {
+            postExportCall(deputy, ManagedExport.CallJSExport, <any>methodHandle, args, asyncSize);
+            return;
+        }
     } catch (error: any) {
         // unexpected exception here would be invalid runtime
         if (!error || typeof error.status !== "number") {

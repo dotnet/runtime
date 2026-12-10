@@ -19,6 +19,7 @@ function libBrowserUtilsFactory() {
 
     let commonDeps = [
         "$libBrowserUtilsFn",
+        "$dotnetEnsureWorkerInternals",
         "$DOTNET",
         "GetDotNetRuntimeContractDescriptor",
         "_exit",
@@ -32,9 +33,70 @@ function libBrowserUtilsFactory() {
         "$writeI53ToI64"
     ];
     const mergeBrowserUtils = {
+        $dotnetEnsureWorkerInternals: function () {
+            if (typeof dotnetInternals !== "undefined" && dotnetInternals !== null) {
+                return;
+            }
+            const noop = () => { };
+            const unavailable = (name) => () => { throw new Error(`${name} is not available on a worker thread`); };
+            const loaderTable = [
+                noop,
+                (msg) => console.info(msg),
+                (msg) => console.warn(msg),
+                (msg) => console.error(msg),
+                (condition, message) => { if (!condition) throw new Error(`Assert failed: ${message}`); },
+                (condition, message) => { if (!condition) throw new Error(`Assert failed: ${message}`); },
+                noop,
+                noop,
+                unavailable("getRunMainPromise"),
+                unavailable("createPromiseCompletionSource"),
+                () => false,
+                unavailable("getPromiseCompletionSource"),
+                () => false,
+                () => true,
+                noop,
+                noop,
+                noop,
+                unavailable("exit"),
+                (ex) => ex,
+                unavailable("fetchSatelliteAssemblies"),
+                unavailable("fetchLazyAssembly"),
+            ];
+            const runtimeApi = {
+                INTERNAL: {},
+                Module,
+                runtimeId: undefined,
+                runtimeBuildInfo: {
+                    productVersion: "",
+                    gitHash: undefined,
+                    buildConfiguration: "",
+                    wasmEnableThreads: true,
+                    wasmEnableSIMD: true,
+                    wasmEnableExceptionHandling: true,
+                },
+                getConfig: () => ({ virtualWorkingDirectory: "/" }),
+                exit: unavailable("exit"),
+                invokeLibraryInitializers: () => Promise.resolve(),
+            };
+            dotnetInternals = [
+                runtimeApi,
+                [],
+                { virtualWorkingDirectory: "/" },
+                loaderTable,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+            ];
+        },
         $BROWSER_UTILS: {
             selfInitialize: () => {
-                if (typeof dotnetInternals !== "undefined") {
+                if (typeof ENVIRONMENT_IS_PTHREAD !== "undefined" && ENVIRONMENT_IS_PTHREAD) {
+                    dotnetEnsureWorkerInternals();
+                }
+                if (typeof dotnetInternals !== "undefined" && dotnetInternals !== null) {
                     BROWSER_UTILS.dotnetInternals = dotnetInternals;
 
                     const exports = {};

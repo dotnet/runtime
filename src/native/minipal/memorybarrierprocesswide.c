@@ -166,7 +166,9 @@ void minipal_memory_barrier_process_wide(void)
     assert(s_initializedMemoryBarrierSuccessfullyInitialized);
 
 #ifdef HOST_WASMARCH
-    // browser/wasm is currently single threaded
+#ifdef __wasm_atomics__
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#endif // __wasm_atomics__
 #elif defined(HOST_APPLE)
     int status;
     if (s_serializeAppleMemoryBarrier)

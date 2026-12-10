@@ -1186,6 +1186,7 @@ protected:
     void           genCodeForFrameSize(GenTree* tree);
     cnsval_ssize_t genWasmMemargOffset(GenTree* addr);
     void           genWasmZeroInit(size_t size);
+    void           genWasmMemoryBarrier();
 #endif // TARGET_WASMARCH
 #ifdef SWIFT_SUPPORT
     void genCodeForSwiftErrorReg(GenTree* tree);

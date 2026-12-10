@@ -174,7 +174,7 @@ export function teardownManagedProxy(owner: any, gcHandle: GCHandle, skipManaged
     }
     if (gcHandle !== GCHandleNull && jsOwnedObjectTable.delete(gcHandle) && !skipManaged) {
         if (isRuntimeRunning() && !forceDisposeProxiesInProgress) {
-            releaseJsOwnedObjectByGcHandle(gcHandle);
+            releaseJsOwnedObjectByGcHandle(gcHandle, isGcvHandle(gcHandle));
         }
     }
     if (isGcvHandle(gcHandle)) {

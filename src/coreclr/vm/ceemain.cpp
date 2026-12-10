@@ -1217,6 +1217,15 @@ void ForceEEShutdown(ShutdownCompleteAction sca)
     EEPolicy::HandleExitProcess(sca);
 }
 
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+bool IsEEShutDownStarted()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    return g_fEEShutDown != 0;
+}
+#endif // TARGET_BROWSER && FEATURE_MULTITHREADING
+
 void WaitForEndOfShutdown()
 {
     CONTRACTL{

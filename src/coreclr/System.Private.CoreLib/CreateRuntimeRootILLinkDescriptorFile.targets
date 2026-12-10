@@ -32,9 +32,15 @@
              AssemblyFile="$(ILLinkTasksAssembly)"
              TaskFactory="TaskHostFactory"
              Condition="'$(ILLinkTasksAssembly)' != ''" />
+  <PropertyGroup>
+    <_ILLinkFeatureStampPath>$(IntermediateOutputPath)ILLink.FeatureMultithreading.stamp</_ILLinkFeatureStampPath>
+  </PropertyGroup>
+  <Target Name="_StampILLinkRuntimeRootFeatures">
+    <WriteLinesToFile File="$(_ILLinkFeatureStampPath)" Lines="FeatureMultithreading=$(FeatureMultithreading)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
   <Target Name="_CreateILLinkRuntimeRootDescriptorFile"
-          DependsOnTargets="_CombineILLinkTrimXmlFilePaths;ResolveProjectReferences"
-          Inputs="$(MSBuildThisFileFullPath);$(ILLinkTasksAssembly);$(_NamespaceFilePath);$(_MscorlibFilePath);$(_CortypeFilePath);$(_RexcepFilePath);$(_ILLinkDescriptorsIntermediatePath)"
+          DependsOnTargets="_CombineILLinkTrimXmlFilePaths;ResolveProjectReferences;_StampILLinkRuntimeRootFeatures"
+          Inputs="$(MSBuildThisFileFullPath);$(ILLinkTasksAssembly);$(_NamespaceFilePath);$(_MscorlibFilePath);$(_CortypeFilePath);$(_RexcepFilePath);$(_ILLinkDescriptorsIntermediatePath);$(_ILLinkFeatureStampPath)"
           Outputs="$(_ILLinkRuntimeRootDescriptorFilePath)">
     <Message Text="Generating ILLink roots file: $(_ILLinkRuntimeRootDescriptorFilePath)" />
     <CreateRuntimeRootILLinkDescriptorFile NamespaceFilePath="$(_NamespaceFilePath)"
@@ -51,8 +57,8 @@
              TaskFactory="TaskHostFactory"
              Condition="'$(ILLinkTasksAssembly)' != ''" />
   <Target Name="_CombineILLinkTrimXmlFilePaths"
-          DependsOnTargets="ResolveProjectReferences"
-          Inputs="@(_ILLinkDescriptorsFilePaths)"
+          DependsOnTargets="ResolveProjectReferences;_StampILLinkRuntimeRootFeatures"
+          Inputs="@(_ILLinkDescriptorsFilePaths);$(_ILLinkFeatureStampPath)"
           Outputs="$(_ILLinkDescriptorsIntermediatePath)">
     <CombineLinkerXmlFiles LinkerXmlFiles="@(_ILLinkDescriptorsFilePaths)"
                            CombinedLinkerXmlFile="$(_ILLinkDescriptorsIntermediatePath)" />

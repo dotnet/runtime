@@ -245,8 +245,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
         }
 
-        [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        internal static extern unsafe void ScheduleSynchronizationContext(IntPtr targetTID);
+        internal static unsafe void ScheduleSynchronizationContext(IntPtr targetTID) => Interop.Runtime.ScheduleSynchronizationContext(targetTID);
 
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

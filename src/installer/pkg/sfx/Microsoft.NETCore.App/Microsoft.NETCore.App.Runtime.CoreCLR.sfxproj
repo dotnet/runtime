@@ -41,6 +41,11 @@
     <_PublishReadyToRunCrossgen2ExtraArgs Condition="'$(FeatureDynamicCodeCompiled)' != ''">$(_PublishReadyToRunCrossgen2ExtraArgs);--target-allows-runtime-code-generation:$(FeatureDynamicCodeCompiled)</_PublishReadyToRunCrossgen2ExtraArgs>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">
+    <OverridePackageId>$(SharedFrameworkName).Runtime.multithread.$(RuntimeIdentifier)</OverridePackageId>
+    <_PublishReadyToRunCrossgen2ExtraArgs>$(_PublishReadyToRunCrossgen2ExtraArgs);--target-single-threaded:false</_PublishReadyToRunCrossgen2ExtraArgs>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(TargetOS)' == 'browser' and '$(PublishReadyToRun)' == 'true'">
     <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
     <PublishReadyToRunContainerFormat>wasm</PublishReadyToRunContainerFormat>

@@ -3,7 +3,7 @@
 
 import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseCompletionSource } from "./types";
 
-import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
+import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, dotnetNativeBrowserExports, Module } from "./cross-module";
 import { exit, isExited, runtimeState } from "./exit";
 import { createPromiseCompletionSource, observeRejection } from "./promise-completion-source";
 import { getIcuResourceName } from "./icu";
@@ -14,7 +14,7 @@ import { validateEngineFeatures } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
 
-const runMainPromiseController = createPromiseCompletionSource<number>();
+let runMainPromiseController = createPromiseCompletionSource<number>();
 
 type DownloadMode = "none" | "cacheOnly" | "intoMemory";
 let downloadMode: DownloadMode = "none";
@@ -22,6 +22,10 @@ let downloadDeferred: PromiseCompletionSource<void> | undefined;
 let downloadedIntoMemory = false;
 let configInitialized = false;
 let modulesAfterConfigLoadedCache: [JsAsset, Promise<any>][] = [];
+
+function isThreaded(): boolean {
+    return typeof SharedArrayBuffer !== "undefined" && dotnetNativeBrowserExports.getWasmMemory().buffer instanceof SharedArrayBuffer;
+}
 
 // many things happen in parallel here, but order matters for performance!
 // ideally we want to utilize network and CPU at the same time
@@ -151,7 +155,7 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         }
 
         const coreAssetsReady = Promise.all([coreAssembliesPromise, vfsPromise, appsettingsPromise, icuDataPromise]);
-        const nativeAndCoreReady = prepareNativeAndCore(nativeModulePromise, runtimeModulePromise, coreAssetsReady, downloadOnly);
+        const nativeAndCoreReady = prepareNativeAndCore(nativeModulePromise, runtimeModulePromise, coreAssetsReady, assembliesPromise, downloadOnly);
 
         // Await every startup promise together so a failure in one doesn't leave the others unobserved.
         const [{ runtimeModuleReady }] = await Promise.all([nativeAndCoreReady, coreAssetsReady, startupDownloadsReceived, assembliesPromise, satelliteResourcesPromise, pdbsPromise, corePDBsPromise]);
@@ -187,11 +191,13 @@ async function prepareNativeAndCore(
     nativeModulePromise: Promise<JsModuleExports>,
     runtimeModulePromise: Promise<JsModuleExports>,
     coreAssetsReady: Promise<unknown>,
+    assembliesPromise: Promise<unknown>,
     downloadOnly: boolean
 ): Promise<{ runtimeModuleReady: Promise<void> }> {
     // createRuntime may already have exited because a sibling download failed; don't keep starting up.
     const nativeModule = await nativeModulePromise;
     throwIfExited();
+    (Module as any).dotnetNativeModuleUrl = loaderConfig.resources!.jsModuleNative[0].resolvedUrl;
     const modulePromise = nativeModule.dotnetInitializeModule<EmscriptenModuleInternal>(dotnetInternals);
     nativeModulePromiseController.propagateFrom(modulePromise);
 
@@ -206,6 +212,10 @@ async function prepareNativeAndCore(
 
     if (!downloadOnly) {
         Module.runtimeKeepalivePush();
+        if (isThreaded()) {
+            await assembliesPromise;
+            throwIfExited();
+        }
         await initializeCoreCLR();
     }
     return { runtimeModuleReady };
@@ -219,7 +229,7 @@ function throwIfExited(): void {
 
 async function initializeCoreCLR(): Promise<void> {
     dotnetAssert.check(!runtimeState.dotnetReady, "CoreCLR should be initialized just once");
-    const res = dotnetBrowserHostExports.initializeCoreCLR();
+    const res = await dotnetBrowserHostExports.initializeCoreCLR();
     if (res != 0) {
         const reason = new Error("Failed to initialize CoreCLR");
         runMainPromiseController.reject(reason);
@@ -230,10 +240,12 @@ async function initializeCoreCLR(): Promise<void> {
 
 export function resolveRunMainPromise(exitCode: number): void {
     runMainPromiseController.resolve(exitCode);
+    runMainPromiseController = createPromiseCompletionSource<number>();
 }
 
 export function rejectRunMainPromise(reason: any): void {
     runMainPromiseController.reject(reason);
+    runMainPromiseController = createPromiseCompletionSource<number>();
 }
 
 export function getRunMainPromise(): Promise<number> {

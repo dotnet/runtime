@@ -17,7 +17,7 @@ import type { stringToUTF16, stringToUTF16Ptr, stringToUTF8, stringToUTF8Ptr, ut
 import type { abortPosix, getExitStatus } from "../../../System.Native.Browser/utils/host";
 import type { abortBackgroundTimers, runBackgroundTimers } from "../../../System.Native.Browser/utils/scheduling";
 
-import type { bindJSImportST, invokeJSFunction, invokeJSImportST } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/invoke-js";
+import type { bindJSImportST, invokeJSFunction, invokeJSImportST, invokeJSImportSync } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/invoke-js";
 import type { forceDisposeProxies, releaseCSOwnedObject } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/gc-handles";
 import type { resolveOrRejectPromise } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/marshal-to-js";
 import type { cancelPromise } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/cancelable-promise";
@@ -41,6 +41,7 @@ export type RuntimeExports = {
     invokeJSFunction: typeof invokeJSFunction,
     forceDisposeProxies: typeof forceDisposeProxies,
     abortInteropTimers: typeof abortInteropTimers,
+    invokeJSImportSync: typeof invokeJSImportSync,
 }
 
 export type RuntimeExportsTable = [
@@ -52,6 +53,7 @@ export type RuntimeExportsTable = [
     typeof invokeJSFunction,
     typeof forceDisposeProxies,
     typeof abortInteropTimers,
+    typeof invokeJSImportSync,
 ]
 
 export type LoggerType = {
@@ -133,6 +135,8 @@ export type InteropJavaScriptExports = {
     SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     SystemInteropJS_BindAssemblyExports: EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     SystemInteropJS_CallJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    SystemInteropJS_PostExportCall: EmsAmbientSymbolsType["_SystemInteropJS_PostExportCall"],
+    SystemInteropJS_SendExportCall: EmsAmbientSymbolsType["_SystemInteropJS_SendExportCall"],
 }
 
 export type InteropJavaScriptExportsTable = [
@@ -142,6 +146,8 @@ export type InteropJavaScriptExportsTable = [
     EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    EmsAmbientSymbolsType["_SystemInteropJS_PostExportCall"],
+    EmsAmbientSymbolsType["_SystemInteropJS_SendExportCall"],
 ]
 
 export type NativeBrowserExports = {

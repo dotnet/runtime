@@ -84,13 +84,10 @@ namespace System.Runtime.InteropServices.JavaScript
             return ManagedTID == Environment.CurrentManagedThreadId && !IsMainThread;
         }
 
-        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "thread_id")]
-        private static extern ref long GetThreadNativeThreadId(Thread @this);
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static IntPtr GetNativeThreadId()
         {
-            return (int)GetThreadNativeThreadId(Thread.CurrentThread);
+            return Interop.Runtime.GetCurrentThreadId();
         }
 
         public JSProxyContext(bool isMainThread, JSSynchronizationContext synchronizationContext)

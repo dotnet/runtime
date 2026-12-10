@@ -20,6 +20,7 @@ function libDotnetFactory() {
     let commonDeps = [
         "$FS",
         "$BROWSER_UTILS",
+        "$dotnetEnsureWorkerInternals",
         "SystemJS_ExecuteTimerCallback",
         "SystemJS_ExecuteBackgroundJobCallback",
         "SystemJS_ExecuteFinalizationCallback",
@@ -31,7 +32,10 @@ function libDotnetFactory() {
     const mergeDotnet = {
         $DOTNET: {
             selfInitialize: () => {
-                if (typeof dotnetInternals !== "undefined") {
+                if (typeof ENVIRONMENT_IS_PTHREAD !== "undefined" && ENVIRONMENT_IS_PTHREAD) {
+                    dotnetEnsureWorkerInternals();
+                }
+                if (typeof dotnetInternals !== "undefined" && dotnetInternals !== null) {
                     DOTNET.dotnetInternals = dotnetInternals;
                     DOTNET.dotnetInitializeModule(dotnetInternals);
                 }
@@ -43,10 +47,18 @@ function libDotnetFactory() {
         $DOTNET__postset: "DOTNET.selfInitialize()",
     };
 
+    const hasLoaderOnMainThread = LibraryManager.libraries.some(lib => lib.endsWith("libBrowserHost.js"));
+    const proxiedToMainThread = hasLoaderOnMainThread
+        ? ["SystemJS_ResolveMainPromise", "SystemJS_RejectMainPromise", "SystemJS_MarkAsyncMain", "SystemJS_ConsoleClear"]
+        : [];
+
     for (const exportName of Reflect.ownKeys(exports)) {
         const name = String(exportName);
         if (name === "dotnetInitializeModule") continue;
         mergeDotnet[name] = exports[name];
+        if (proxiedToMainThread.includes(name)) {
+            mergeDotnet[name + "__proxy"] = "async";
+        }
     }
 
     autoAddDeps(mergeDotnet, "$DOTNET");

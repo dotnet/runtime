@@ -22,4 +22,17 @@ extern "C" {
     void SystemInteropJS_InvokeJSImportST (int32_t, void *) { _ASSERTE(!"Should not be reached"); }
     void SystemInteropJS_ReleaseCSOwnedObject (void *) { _ASSERTE(!"Should not be reached"); }
     void SystemInteropJS_ResolveOrRejectPromise (void *) { _ASSERTE(!"Should not be reached"); }
+#ifdef FEATURE_MULTITHREADING
+    void SystemInteropJS_CancelPromisePost (void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void* SystemInteropJS_GetCurrentThreadId () { _ASSERTE(!"Should not be reached"); return nullptr; }
+    void SystemInteropJS_InstallWebWorkerInterop (void *, void *, void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_InvokeJSFunctionSend (void *, void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_InvokeJSImportAsyncPost (void *, void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_InvokeJSImportSync (void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_InvokeJSImportSyncSend (void *, void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_ReleaseCSOwnedObjectPost (void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_ResolveOrRejectPromisePost (void *, void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_ScheduleSynchronizationContext (void *) { _ASSERTE(!"Should not be reached"); }
+    void SystemInteropJS_UninstallWebWorkerInterop () { _ASSERTE(!"Should not be reached"); }
+#endif // FEATURE_MULTITHREADING
 }

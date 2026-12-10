@@ -6,6 +6,7 @@ set "configuration=Release"
 set "browser_scan_path_override="
 set "wasi_scan_path_override="
 set "target_os="
+set "multithreaded="
 
 :: Get the repo root (script is in src/coreclr/vm/wasm).
 :: This must be computed before argument parsing, because SHIFT also shifts %0.
@@ -27,6 +28,8 @@ Options:^
 
   -t, --target-os ^<browser^|wasi^>               Regenerate only this flavor (default: both)^
 
+  -m, --multithreaded                          Scan a WasmEnableThreads=true browser build^
+
   -h, --help                                   Show this help message"
 
 :parse_args
@@ -39,6 +42,8 @@ if /i "%~1"=="-w" goto :set_wasi_scan_path
 if /i "%~1"=="--wasi-scan-path" goto :set_wasi_scan_path
 if /i "%~1"=="-t" goto :set_target_os
 if /i "%~1"=="--target-os" goto :set_target_os
+if /i "%~1"=="-m" goto :set_multithreaded
+if /i "%~1"=="--multithreaded" goto :set_multithreaded
 if /i "%~1"=="-h" goto :show_help
 if /i "%~1"=="--help" goto :show_help
 
@@ -70,6 +75,11 @@ shift
 shift
 goto :parse_args
 
+:set_multithreaded
+set multithreaded=true
+shift
+goto :parse_args
+
 :show_help
 echo !usage!
 exit /b 0
@@ -90,6 +100,8 @@ if not "%target_os%"=="" if /i not "%target_os%"=="browser" if /i not "%target_o
 
 set "target_os_prop="
 if not "%target_os%"=="" set "target_os_prop=-p:CallHelperTargetOS=%target_os%"
+set "multithreaded_prop="
+if not "%multithreaded%"=="" set "multithreaded_prop=-p:CallHelperMultithreaded=true"
 
 echo Configuration: %configuration%
 echo Repo root: %repo_root%
@@ -115,7 +127,7 @@ if not "%wasi_scan_path_override%"=="" (
     set wasi_prop="-p:WasiScanPath=!wasi_scan_path_override!"
 )
 
-call .\dotnet.cmd build "%generator_proj%" -t:GenerateCallHelpers "-p:Configuration=%configuration%" %browser_prop% %wasi_prop% %target_os_prop%
+call .\dotnet.cmd build "%generator_proj%" -t:GenerateCallHelpers "-p:Configuration=%configuration%" %browser_prop% %wasi_prop% %target_os_prop% %multithreaded_prop%
 if errorlevel 1 exit /b 1
 
 echo Done!

@@ -37,6 +37,7 @@
     <WasmClang>emcc</WasmClang>
 
     <_WasmDefaultFlags>-fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -msimd128</_WasmDefaultFlags>
+    <_WasmDefaultFlags Condition="'$(WasmEnableThreads)' == 'true'">$(_WasmDefaultFlags) -sPTHREAD_POOL_SIZE=0 -sPTHREAD_POOL_SIZE_STRICT=0 -Wno-pthreads-mem-growth -Wno-limited-postlink-optimizations</_WasmDefaultFlags>
 
     <WasmBuildAppAfterThisTarget Condition="'$(WasmBuildAppAfterThisTarget)' == ''">Build</WasmBuildAppAfterThisTarget>
     <WasmTriggerPublishAppAfterThisTarget Condition="'$(WasmTriggerPublishAppAfterThisTarget)' == ''">Publish</WasmTriggerPublishAppAfterThisTarget>
@@ -127,6 +128,7 @@
   <ItemGroup>
     <_WasmOptFeatureFlag Include="@(_WasmOptBaselineFeatureFlag)" />
     <_WasmOptFeatureFlag Include="--enable-relaxed-simd" />
+    <_WasmOptFeatureFlag Condition="'$(WasmEnableThreads)' == 'true'" Include="--enable-threads" />
   </ItemGroup>
 
   <!-- Allow running/debugging from VS -->
@@ -617,6 +619,7 @@
       <_EmccCommonFlags Include="-fwasm-exceptions" />
       <_EmccCommonFlags Include="-sWASM_LEGACY_EXCEPTIONS=0" />
       <_EmccCommonFlags Include="-msimd128" />
+      <_EmccCommonFlags Include="-pthread" Condition="'$(WasmEnableThreads)' == 'true'" />
     </ItemGroup>
 
     <!-- Re-encoding without any pass grows the module, so default to -Oz unless the project's

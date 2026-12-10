@@ -109,6 +109,16 @@ namespace ILCompiler.ObjectWriter
                 ]
         );
 
+        static WasmFunctionBody InstallWebcilPayload = new WasmFunctionBody(
+            new WasmFuncType(new([WasmValueType.I32, WasmValueType.I32]), new([])),
+                [
+                    Local.Get(0),
+                    I32.Const(0),
+                    Local.Get(1),
+                    Memory.Init(1)
+                ]
+        );
+
         /// <summary>
         /// Records the table base in the installed payload's header. The payload and function table are
         /// active segments, so the engine has already placed them at <c>__memory_base</c> and
@@ -257,6 +267,13 @@ namespace ILCompiler.ObjectWriter
         private static WasmInstructionGroup TableBaseOffsetExpr =>
             new WasmInstructionGroup([Global.Get(TableBaseGlobalIndex)]);
 
+        private bool UsesSharedMemory =>
+#if READYTORUN
+            !((ILCompiler.ReadyToRunCompilerContext)_nodeFactory.TypeSystemContext).TargetIsSingleThreaded;
+#else
+            false;
+#endif
+
         private protected override void EmitSectionsAndLayout()
         {
 #if READYTORUN
@@ -281,9 +298,13 @@ namespace ILCompiler.ObjectWriter
             // and function table via active segments, so the only stub the host calls beyond
             // getWebcilSize is patchWebcilHeader: the header's tableBase field is read from linear memory
             // and cannot come from a segment.
-            const int stubCount = 2;
+            int stubCount = UsesSharedMemory ? 3 : 2;
             int totalMethodCount = MethodCount + stubCount;
             InsertWasmStub(new Utf8String("getWebcilSize"), GetWebcilSize);
+            if (UsesSharedMemory)
+            {
+                InsertWasmStub(new Utf8String("installWebcilPayload"), InstallWebcilPayload);
+            }
             InsertWasmStub(new Utf8String("patchWebcilHeader"), PatchWebcilHeader);
 
             Debug.Assert(MethodCount == totalMethodCount);
@@ -293,8 +314,11 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void WriteGlobalSection()
         {
+            int wrapperVersion = UsesSharedMemory
+                ? WebcilConstants.WASM_WRAPPER_VERSION_SHARED_MEMORY
+                : WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING;
             WriteGlobal("webcilVersion", WasmValueType.I32, WasmMutabilityType.Const,
-                new WasmInstructionGroup([new WasmConstExpr(WasmExprKind.I32Const, WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING)]));
+                new WasmInstructionGroup([new WasmConstExpr(WasmExprKind.I32Const, wrapperVersion)]));
         }
 
         private static readonly ObjectNodeSection WebcilRelocSection = new ObjectNodeSection("reloc", SectionType.ReadOnly);
@@ -484,7 +508,8 @@ namespace ILCompiler.ObjectWriter
             WebcilPayloadDataSegment webcilPayloadSegment = new(
                 webcilHeader,
                 webcilSections,
-                ImageBaseOffsetExpr);
+                ImageBaseOffsetExpr,
+                passive: UsesSharedMemory);
 
             // Writing our memory import <- size of the webcil segment (for an accurate minimum size)
             WriteMemoryImport((ulong)webcilPayloadSegment.ContentSize);
@@ -1143,7 +1168,10 @@ namespace ILCompiler.ObjectWriter
             uint dataPages = checked((uint)((contentSize + (1 << 16) - 1) >> 16));
             uint numPages = Math.Max(dataPages, 1); // Ensure at least one page is allocated for the minimum
 
-            WasmImport memoryImport = new WasmImport("webcil", "memory", import: new WasmMemoryImportType(WasmLimitType.HasMin, numPages)); // memory limits: flags (0 = only minimum)
+            WasmMemoryImportType memoryType = UsesSharedMemory
+                ? new WasmMemoryImportType(WasmLimitType.HasMinAndMaxShared, numPages, 65536)
+                : new WasmMemoryImportType(WasmLimitType.HasMin, numPages);
+            WasmImport memoryImport = new WasmImport("webcil", "memory", import: memoryType);
             WriteImport(memoryImport);
         }
 

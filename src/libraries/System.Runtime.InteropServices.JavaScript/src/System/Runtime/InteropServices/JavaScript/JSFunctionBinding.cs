@@ -275,7 +275,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
         // A pre-created holder has no JS-side proxy until JS adopts it, so a missed release is
         // invisible to any JS-side census. Read from the leak tests with UnsafeAccessor.
-        private static int PromiseHolderCount => JSProxyContext.AssertIsInteropThread().PromiseHolderCount;
+        private static int PromiseHolderCount => JSProxyContext.MainThreadContext.PromiseHolderCount;
 
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

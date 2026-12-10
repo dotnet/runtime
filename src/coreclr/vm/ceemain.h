@@ -57,6 +57,10 @@ void OsDetachThread(void* thread);
 void SetLatchedExitCode (INT32 code);
 INT32 GetLatchedExitCode (void);
 
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+bool IsEEShutDownStarted();
+#endif // TARGET_BROWSER && FEATURE_MULTITHREADING
+
 // Tells whether the garbage collector is fully initialized
 // Stronger than IsGCHeapInitialized
 BOOL IsGarbageCollectorFullyInitialized();

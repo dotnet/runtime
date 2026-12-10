@@ -13,7 +13,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 {
     public class YieldAwaitableTests : IAsyncLifetime
     {
-        [Fact]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         public async Task TaskYieldsToBrowserLoop()
         {
             JavaScriptTestHelper.BeforeYield();

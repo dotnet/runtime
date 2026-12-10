@@ -7,6 +7,7 @@ configuration="Release"
 browser_scan_path_override=""
 wasi_scan_path_override=""
 target_os=""
+multithreaded=""
 
 usage="Usage: $0 [options]
 
@@ -15,6 +16,7 @@ Options:
   -s, --scan-path <path>                        Override the default browser scan path
   -w, --wasi-scan-path <path>                   Override the default wasi scan path
   -t, --target-os <browser|wasi>                Regenerate only this flavor (default: both)
+  -m, --multithreaded                           Scan a WasmEnableThreads=true browser build
   -h, --help                                    Show this help message"
 
 # Parse arguments
@@ -35,6 +37,10 @@ while [[ $# -gt 0 ]]; do
         -t|--target-os)
             target_os="$2"
             shift 2
+            ;;
+        -m|--multithreaded)
+            multithreaded="true"
+            shift
             ;;
         -h|--help)
             echo "$usage"
@@ -96,6 +102,10 @@ fi
 
 if [[ -n "$target_os" ]]; then
     args+=("-p:CallHelperTargetOS=$target_os")
+fi
+
+if [[ -n "$multithreaded" ]]; then
+    args+=("-p:CallHelperMultithreaded=true")
 fi
 
 ./dotnet.sh "${args[@]}"

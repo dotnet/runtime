@@ -32,6 +32,34 @@ export function SystemInteropJS_InvokeJSFunction(functionJSSHandle: JSHandle, ar
     _ems_.dotnetRuntimeExports.invokeJSFunction(functionJSSHandle, args);
 }
 
+export function SystemInteropJS_InvokeJSImportSync(signature: JSFunctionSignature, args: JSMarshalerArguments): void {
+    _ems_.dotnetRuntimeExports.invokeJSImportSync(signature, args);
+}
+
+export function SystemInteropJS_InvokeJSImportSyncSend(targetTID: VoidPtr, signature: JSFunctionSignature, args: JSMarshalerArguments): void {
+    _ems_._SystemInteropJS_InvokeJSImportSync(signature, args);
+}
+
+export function SystemInteropJS_InvokeJSImportAsyncPost(targetTID: VoidPtr, signature: JSFunctionSignature, args: JSMarshalerArguments): void {
+    _ems_._SystemInteropJS_InvokeJSImportSync(signature, args);
+}
+
+export function SystemInteropJS_InvokeJSFunctionSend(targetTID: VoidPtr, functionJSHandle: JSHandle, args: JSMarshalerArguments): void {
+    _ems_.dotnetRuntimeExports.invokeJSFunction(functionJSHandle, args);
+}
+
+export function SystemInteropJS_ResolveOrRejectPromisePost(targetTID: VoidPtr, args: JSMarshalerArguments): void {
+    _ems_.dotnetRuntimeExports.resolveOrRejectPromise(args);
+}
+
+export function SystemInteropJS_CancelPromisePost(targetTID: VoidPtr, taskHolderGCHandle: GCHandle): void {
+    _ems_.dotnetRuntimeExports.cancelPromise(taskHolderGCHandle);
+}
+
+export function SystemInteropJS_ReleaseCSOwnedObjectPost(targetTID: VoidPtr, jsHandle: JSHandle): void {
+    _ems_.dotnetRuntimeExports.releaseCSOwnedObject(jsHandle);
+}
+
 export const gitHash = GitHash;
 export function dotnetInitializeModule(internals: InternalExchange): void {
     if (!Array.isArray(internals)) throw new Error("Expected internals to be an array");
@@ -49,6 +77,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args),
         SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_BindAssemblyExports(args),
         SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => _ems_._SystemInteropJS_CallJSExport(methodHandle, args),
+        SystemInteropJS_PostExportCall: (targetThread: number, exportIndex: number, methodHandle: number, args: JSMarshalerArguments) => _ems_._SystemInteropJS_PostExportCall(targetThread, exportIndex, methodHandle, args),
+        SystemInteropJS_SendExportCall: (targetThread: number, exportIndex: number, methodHandle: number, args: JSMarshalerArguments) => _ems_._SystemInteropJS_SendExportCall(targetThread, exportIndex, methodHandle, args),
     });
     function interopJavaScriptExportsToTable(map: InteropJavaScriptExports): InteropJavaScriptExportsTable {
         // keep in sync with interopJavaScriptExportsFromTable()
@@ -59,6 +89,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.SystemInteropJS_ReleaseJSOwnedObjectByGCHandle,
             map.SystemInteropJS_BindAssemblyExports,
             map.SystemInteropJS_CallJSExport,
+            map.SystemInteropJS_PostExportCall,
+            map.SystemInteropJS_SendExportCall,
         ];
     }
     _ems_.dotnetUpdateInternals(internals, _ems_.dotnetUpdateInternalsSubscriber);

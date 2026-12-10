@@ -1,6 +1,6 @@
 project(System.Runtime.InteropServices.JavaScript.Native C)
 
-set (BROWSER_INTEROP_SOURCES ${BROWSER_INTEROP_SOURCES} entrypoints.c)
+set (BROWSER_INTEROP_SOURCES ${BROWSER_INTEROP_SOURCES} entrypoints.c threads.c)
 
 add_library(System.Runtime.InteropServices.JavaScript.Native-Static
     STATIC

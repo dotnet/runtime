@@ -45,6 +45,9 @@ extern "C"
 #ifdef FEATURE_MULTITHREADING
     FCDECL1(void,        Thread_FinalizeInternal, ThreadBaseObject* pThis);
     FCDECL0(FC_BOOL_RET, Thread_CatchAtSafePoint);
+#ifdef TARGET_BROWSER
+    FCDECL0(void*, Thread_GetThreadStaticsBase);
+#endif // TARGET_BROWSER
     FCDECL0(FC_BOOL_RET, Thread_CurrentThreadIsFinalizerThread);
 #endif // FEATURE_MULTITHREADING
 }

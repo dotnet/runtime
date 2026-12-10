@@ -26,6 +26,10 @@ SET_DEFAULT_DEBUG_CHANNEL(PROCESS); // some headers have code with asserts, so d
 #include "pal/signal.hpp"
 
 
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+#include <emscripten.h>
+#endif // TARGET_BROWSER && FEATURE_MULTITHREADING
+
 #include <generatedumpflags.h>
 #include <clrconfignocache.h>
 #include <minipal/time.h>
@@ -369,7 +373,13 @@ static BOOL PROCEndProcess(UINT uExitCode, BOOL bTerminateUnconditionally)
     }
     else
     {
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+        fflush(stdout);
+        fflush(stderr);
+        emscripten_force_exit(uExitCode);
+#else
         exit(uExitCode);
+#endif // TARGET_BROWSER && FEATURE_MULTITHREADING
     }
 
     ASSERT(FALSE); // we shouldn't get here

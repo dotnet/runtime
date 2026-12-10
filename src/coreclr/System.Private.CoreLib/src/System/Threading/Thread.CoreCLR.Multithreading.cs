@@ -98,6 +98,10 @@ namespace System.Threading
         /// Get the ThreadStaticBase used for this threads TLS data. This ends up being a pointer to the pNativeThread field on the ThreadLocalData,
         /// which is at a well known offset from the start of the ThreadLocalData
         /// </summary>
+#if TARGET_BROWSER
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern unsafe StaticsHelpers.ThreadLocalData* GetThreadStaticsBase();
+#else
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [DebuggerHidden]
         [DebuggerStepThrough]
@@ -105,6 +109,7 @@ namespace System.Threading
         {
             return (StaticsHelpers.ThreadLocalData*)(((byte*)Unsafe.AsPointer(ref DirectOnThreadLocalData.pNativeThread)) - sizeof(StaticsHelpers.ThreadLocalData));
         }
+#endif
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static Thread InitializeCurrentThread()
