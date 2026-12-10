@@ -90,10 +90,10 @@ namespace System.Reflection.Emit
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
         protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder,
-                Type[] types, ParameterModifier[]? modifiers)
+                CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
         {
             return m_typeBuilder.GetConstructor(bindingAttr, binder,
-                            types, modifiers);
+                            callConvention, types, modifiers);
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]

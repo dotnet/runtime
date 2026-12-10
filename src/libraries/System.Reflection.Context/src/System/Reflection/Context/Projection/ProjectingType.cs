@@ -203,11 +203,11 @@ namespace System.Reflection.Context.Projection
             return UnderlyingType.IsSubclassOf(otherType.UnderlyingType);
         }
 
-        protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder, Type[] types, ParameterModifier[]? modifiers)
+        protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
         {
             types = Projector.Unproject(types);
 
-            return _projector.ProjectConstructor(base.GetConstructorImpl(bindingAttr, binder, types, modifiers));
+            return _projector.ProjectConstructor(base.GetConstructorImpl(bindingAttr, binder, callConvention, types, modifiers));
         }
 
         public override ConstructorInfo[] GetConstructors(BindingFlags bindingAttr)
