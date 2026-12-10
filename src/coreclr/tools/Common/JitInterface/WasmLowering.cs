@@ -589,6 +589,14 @@ namespace Internal.JitInterface
         }
 
         /// <summary>
+        /// Gets an upper bound on the number of WebAssembly parameters without lowering the signature.
+        /// </summary>
+        public static int GetConservativeParameterCount(MethodSignature signature)
+        {
+            return checked(signature.Length * MaxParametersPerArgument + MaxHiddenParameters);
+        }
+
+        /// <summary>
         /// Gets the Wasm-level signature for a given MethodDesc.
         /// The signature string format is documented in docs/design/coreclr/botr/readytorun-format.md
         /// (section "Wasm Signature String Encoding").
@@ -601,14 +609,6 @@ namespace Internal.JitInterface
         /// </summary>
         /// <param name="method"></param>
         /// <returns></returns>
-        /// <summary>
-        /// Gets an upper bound on the number of WebAssembly parameters without lowering the signature.
-        /// </summary>
-        public static int GetConservativeParameterCount(MethodSignature signature)
-        {
-            return checked(signature.Length * MaxParametersPerArgument + MaxHiddenParameters);
-        }
-
         public static WasmSignature GetSignature(MethodDesc method)
         {
             return GetSignature(method.Signature, GetLoweringFlags(method));
