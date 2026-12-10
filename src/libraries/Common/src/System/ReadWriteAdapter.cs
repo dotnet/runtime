@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -71,7 +72,26 @@ namespace System
 
         public static ValueTask WriteAsync(Stream stream, ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
         {
-            stream.Write(buffer.Span);
+            // Prefer the array overload: the base Stream.Write(ReadOnlySpan<byte>) rents and copies into a
+            // temporary buffer of the full length for streams that only override Write(byte[], int, int).
+            ArraySegment<byte> segment;
+            bool isArray;
+            // SAFETY: The array is only passed to Stream.Write, mirroring how the base
+            // Stream.WriteAsync(ReadOnlyMemory<byte>) forwards to WriteAsync(byte[], int, int).
+            unsafe
+            {
+                isArray = MemoryMarshal.TryGetArray(buffer, out segment);
+            }
+
+            if (isArray)
+            {
+                stream.Write(segment.Array!, segment.Offset, segment.Count);
+            }
+            else
+            {
+                stream.Write(buffer.Span);
+            }
+
             return default;
         }
 
