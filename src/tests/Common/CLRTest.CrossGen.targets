@@ -126,8 +126,9 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
     mkdir "$crossgen2OutputDirectory"
     for testFile in *%3B do
       case "$testFile" in
-        # Copied wrappers and markers would be discovered as additional tests.
-        readytorun|readytorun-wholeprogram|*.readytorun|*.readytorun.composite|*.readytorun.wholeprogram|lock|Reports|*.testResults.xml|*.tempLog.xml|*.testStats.csv|*.sh|*.cmd|*.MergedTestAssembly|*.MergedTestAssemblyForStress|*.StandaloneTestRunner|*.OutOfProcessTest|*.HasOutOfProcessTests|*.log)
+        # Copied markers would be discovered as additional tests. Helper scripts are copied
+        # because tests can launch them relative to the current directory.
+        readytorun|readytorun-wholeprogram|*.readytorun|*.readytorun.composite|*.readytorun.wholeprogram|lock|Reports|*.testResults.xml|*.tempLog.xml|*.testStats.csv|$(AssemblyName).sh|$(AssemblyName).cmd|*.MergedTestAssembly|*.MergedTestAssemblyForStress|*.StandaloneTestRunner|*.OutOfProcessTest|*.HasOutOfProcessTests|*.log)
           %3B%3B
         *)
           cp -R "$testFile" "$crossgen2OutputDirectory/"
@@ -355,11 +356,6 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
       fi
     else
       crossgen2OriginalDirectory="$PWD"
-      if [ -n "${CLRCustomTestLauncher:-}" ]%3B then
-        case "$CLRCustomTestLauncher" in
-          ./*) CLRCustomTestLauncher="$crossgen2OriginalDirectory/${CLRCustomTestLauncher#./}" ;;
-        esac
-      fi
       # Some tests set native loader paths with $(pwd)/Subdirectory before this script
       # changes the current directory.
       if [ -d "$crossgen2OutputDirectory/Subdirectory" ]%3B then
@@ -465,8 +461,9 @@ if defined RunCrossGen2 (
     call :TakeLock
     if not defined DOTNET_CROSSGEN2_CACHE set DOTNET_CROSSGEN2_CACHE=true
     if exist "!crossgen2OutputDirectory!" rd /s /q "!crossgen2OutputDirectory!"
-    REM Copied wrappers and markers would be discovered as additional tests.
-    robocopy "!scriptPath:~0,-1!" "!crossgen2OutputDirectory!" /E /NFL /NDL /NJH /NJS /NP /XD "!scriptPath!readytorun" "!scriptPath!readytorun-wholeprogram" *.readytorun *.readytorun.composite *.readytorun.wholeprogram "!scriptPath!lock" "!scriptPath!Reports" /XF *.testResults.xml *.tempLog.xml *.testStats.csv *.sh *.cmd *.MergedTestAssembly *.MergedTestAssemblyForStress *.StandaloneTestRunner *.OutOfProcessTest *.HasOutOfProcessTests *.log >nul
+    REM Copied markers would be discovered as additional tests. Helper scripts are copied
+    REM because tests can launch them relative to the current directory.
+    robocopy "!scriptPath:~0,-1!" "!crossgen2OutputDirectory!" /E /NFL /NDL /NJH /NJS /NP /XD "!scriptPath!readytorun" "!scriptPath!readytorun-wholeprogram" *.readytorun *.readytorun.composite *.readytorun.wholeprogram "!scriptPath!lock" "!scriptPath!Reports" /XF *.testResults.xml *.tempLog.xml *.testStats.csv $(AssemblyName).sh $(AssemblyName).cmd *.MergedTestAssembly *.MergedTestAssemblyForStress *.StandaloneTestRunner *.OutOfProcessTest *.HasOutOfProcessTests *.log >nul
     if !ERRORLEVEL! GEQ 8 (
         echo Failed to copy the test directory to !crossgen2OutputDirectory!
         set CrossGen2Status=1
@@ -648,12 +645,9 @@ if defined RunCrossGen2 (
     if "$(TargetOS)"=="browser" (
         if exist "!crossgen2OutputDirectoryName!\!ExePath!" set "ExePath=!crossgen2OutputDirectoryName!\!ExePath!"
     ) else (
-        if defined CLRCustomTestLauncher (
-            if "!CLRCustomTestLauncher:~0,2!"==".\" set "CLRCustomTestLauncher=!scriptPath!!CLRCustomTestLauncher:~2!"
-        )
-        if exist "!crossgen2OutputDirectory!\\Subdirectory" (
-            if defined PATH (set "PATH=!PATH!;!crossgen2OutputDirectory!\\Subdirectory") else set "PATH=!crossgen2OutputDirectory!\\Subdirectory"
-            if defined CORE_LIBRARIES (set "CORE_LIBRARIES=!CORE_LIBRARIES!;!crossgen2OutputDirectory!\\Subdirectory") else set "CORE_LIBRARIES=!crossgen2OutputDirectory!\\Subdirectory"
+        if exist "!crossgen2OutputDirectory!\Subdirectory" (
+            if defined PATH (set "PATH=!PATH!%3B!crossgen2OutputDirectory!\Subdirectory") else set "PATH=!crossgen2OutputDirectory!\Subdirectory"
+            if defined CORE_LIBRARIES (set "CORE_LIBRARIES=!CORE_LIBRARIES!%3B!crossgen2OutputDirectory!\Subdirectory") else set "CORE_LIBRARIES=!crossgen2OutputDirectory!\Subdirectory"
         )
         set crossgen2RanInCopy=1
         cd /d "!crossgen2OutputDirectory!" || exit /b 1

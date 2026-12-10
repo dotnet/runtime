@@ -41,7 +41,7 @@ area-specific authoring and run guidance — read them before making changes.
 
 `RunCrossgen2Tests` never modifies the IL in a test's directory. Each run recreates a
 sibling copy of the test directory, `<test>.readytorun/` (`<test>.readytorun.composite/` in
-composite mode), without wrapper scripts and test markers, compiles the test assemblies into
+composite mode), without its wrapper script and test markers, compiles the test assemblies into
 it, and runs the test with the copy as the current directory. Relative paths, including
 paths to sibling test directories, therefore resolve as they do for the original test.
 Whole-program composite mode uses `<test>.readytorun.wholeprogram/`, which also holds a copy
