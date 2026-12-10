@@ -33,6 +33,11 @@
   <Import Project="$(WasmCommonTargetsPath)WasmApp.Common.props" Condition="'$(TargetOS)' == 'wasi'" />
   <Import Project="$(WasiProjectRoot)build\WasiApp.InTree.targets" Condition="'$(TargetOS)' == 'wasi'" />
 
+  <ItemGroup Condition="'$(_CoreRunHasGeneratedSources)' != 'true'">
+    <ProjectReference Include="$(LibrariesProjectRoot)sfx-src.proj"
+                      OutputItemType="_CoreRunCallHelperAssembly" />
+  </ItemGroup>
+
   <PropertyGroup>
     <RequiresCrossgen2Pack>false</RequiresCrossgen2Pack>
     <!-- The runtime's generated P/Invoke table references System.Globalization.Native, so link it with ICU.
@@ -179,12 +184,10 @@
 
   <Target Name="_CoreRunResolveCallHelperAssemblies"
           Condition="'$(_CoreRunHasGeneratedSources)' != 'true'"
-          DependsOnTargets="ResolveLibrariesManagedRuntimeFilesFromLocalBuild">
+          DependsOnTargets="ResolveProjectReferences">
     <ItemGroup>
-      <_CoreRunCallHelperAssembly Include="@(RuntimeFiles->WithMetadataValue('IsNative', ''));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', ''))"
-                                  Condition="'%(Extension)' == '.dll'" />
-      <WasmAssembliesToBundle Include="@(_CoreRunCallHelperAssembly->Distinct())" Condition="'$(TargetOS)' == 'browser'" />
-      <_WasiBundledFile Include="@(_CoreRunCallHelperAssembly->Distinct())" Condition="'$(TargetOS)' == 'wasi'" />
+      <WasmAssembliesToBundle Include="@(_CoreRunCallHelperAssembly)" Condition="'$(TargetOS)' == 'browser'" />
+      <_WasiBundledFile Include="@(_CoreRunCallHelperAssembly)" Condition="'$(TargetOS)' == 'wasi'" />
     </ItemGroup>
   </Target>
 
