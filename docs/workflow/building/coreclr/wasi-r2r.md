@@ -6,7 +6,7 @@ does not yet select the CoreCLR app builder.
 WASI requires the compiled composite to be composed into the host component before execution.
 Copying the composite beside an unmodified host is not sufficient. Composition is
 implemented by the in-tree `ComposeWasiReadyToRun` MSBuild task.
-The [WebCIL design document](../../../design/mono/webcil.md#wasi-host-composition) describes
+The [WebCIL design document](../../../design/features/webcil.md#wasi-host-composition) describes
 the image layout and host contract.
 
 ## Prerequisites
@@ -27,7 +27,7 @@ Build the runtime, libraries, and packs, then publish an in-tree WASI project:
 ```bash
 ./build.sh -s clr+libs+packs -os wasi -arch wasm -c Release
 ./dotnet.sh publish <project> -c Release -p:TargetOS=wasi \
-  -p:RuntimeFlavor=CoreCLR -p:PublishReadyToRun=true
+  -p:PublishReadyToRun=true
 ```
 
 The app builder enables composite R2R, compiles the app/framework closure, sizes the host's image
@@ -39,6 +39,9 @@ directory. The table reservation is sized from the composite's active element se
 of the number of function definitions; table slots may contain duplicate or non-monotonic function
 references.
 Non-composite R2R and `WasmSingleFileBundle` are not supported by this path.
+
+Relaxed SIMD is a default WASI instruction set. Hosts without relaxed SIMD fail to load the composite; publish with
+`-p:PublishReadyToRunInstructionSet=-relaxed-simd` for them.
 
 ## Runtime tests
 

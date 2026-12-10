@@ -33,7 +33,7 @@ public partial class StringTests
 
     [ActiveIssue("Crashes during LLVM AOT compilation.", TestRuntimes.Mono)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/90427", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMINIFULLAOT))]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static void String_ByRef_InCallback()
     {
         Assert.True(ReverseInCallback(InitialString, (string str, out string rev) => rev = Helpers.Reverse(InitialString)));
@@ -68,7 +68,7 @@ public partial class StringTests
 
     [ActiveIssue("Crashes during LLVM AOT compilation.", TestRuntimes.Mono)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/90427", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMINIFULLAOT))]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static void String_Callback_ByValue()
     {
         Assert.True(VerifyReversed(InitialString, (orig, rev) => rev == Helpers.Reverse(orig)));
@@ -76,7 +76,7 @@ public partial class StringTests
 
     [ActiveIssue("Crashes during LLVM AOT compilation.", TestRuntimes.Mono)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/90427", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMINIFULLAOT))]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static void String_Callback_ByRef()
     {
         Assert.True(ReverseInCallback(InitialString, (string str, out string rev) => rev = Helpers.Reverse(InitialString)));
@@ -84,7 +84,7 @@ public partial class StringTests
 
     [ActiveIssue("Crashes during LLVM AOT compilation.", TestRuntimes.Mono)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/90427", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMINIFULLAOT))]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static void String_Callback_Return()
     {
         Assert.True(ReverseInCallbackReturned(InitialString, str => Helpers.Reverse(str)));

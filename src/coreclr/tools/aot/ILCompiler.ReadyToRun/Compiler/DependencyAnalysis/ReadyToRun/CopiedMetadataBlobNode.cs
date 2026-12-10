@@ -18,7 +18,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
     /// </summary>
     public class CopiedMetadataBlobNode : ObjectNode, ISymbolDefinitionNode
     {
-        EcmaModule _sourceModule;
+        private EcmaModule _sourceModule;
 
         public CopiedMetadataBlobNode(EcmaModule sourceModule)
         {
@@ -109,7 +109,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
         }
 
-        public unsafe override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+        public override unsafe ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataBuilder builder = new ObjectDataBuilder(factory, relocsOnly);
             builder.RequireInitialPointerAlignment();

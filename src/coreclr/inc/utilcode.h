@@ -11,6 +11,7 @@
 #define __UtilCode_h__
 
 #include <type_traits>
+#include <minipal/thread.h>
 #include <algorithm>
 #include <stdio.h>
 #include <limits.h>
@@ -29,7 +30,9 @@ using std::nothrow;
 #include "clrhost.h"
 #include "dn_xxhash.h"
 #include "debugmacros.h"
+#ifndef JIT_BUILD
 #include "corhlprpriv.h"
+#endif // !JIT_BUILD
 #include "check.h"
 #include "safemath.h"
 
@@ -39,6 +42,7 @@ using std::nothrow;
 #include <minipal/guid.h>
 #include <minipal/log.h>
 #include <minipal/ospagesize.h>
+#include <minipal/utf8.h>
 #include <dn-u16.h>
 
 #include "clrnt.h"
@@ -200,59 +204,24 @@ typedef LPSTR   LPUTF8;
 // Under normal circumstances, we should never get anywhere near this limit.
 #define MAKE_MAX_LENGTH 0x1fffff00
 
-#ifndef MAKE_TOOLONGACTION
-#define MAKE_TOOLONGACTION ThrowHR(COR_E_OVERFLOW)
-#endif
-
-#ifndef MAKE_TRANSLATIONFAILED
-#define MAKE_TRANSLATIONFAILED ThrowWin32(ERROR_NO_UNICODE_TRANSLATION)
-#endif
-
-// This version does best fit character mapping and also allows the use
-// of the default char ('?') for any Unicode character that isn't
-// representable.  This is reasonable for writing to the console, but
-// shouldn't be used for most string conversions.
-#define MAKE_MULTIBYTE_FROMWIDE_BESTFIT(ptrname, widestr, codepage) \
-    int __l##ptrname = (int)u16_strlen(widestr);        \
-    if (__l##ptrname > MAKE_MAX_LENGTH)         \
-        MAKE_TOOLONGACTION;                     \
-    __l##ptrname = (int)((__l##ptrname + 1) * 2 * sizeof(char)); \
-    CQuickBytes __CQuickBytes##ptrname; \
-    __CQuickBytes##ptrname.AllocThrows(__l##ptrname); \
-    DWORD __cBytes##ptrname = WideCharToMultiByte(codepage, 0, widestr, -1, (LPSTR)__CQuickBytes##ptrname.Ptr(), __l##ptrname, NULL, NULL); \
-    if (__cBytes##ptrname == 0 && __l##ptrname != 0) { \
-        MAKE_TRANSLATIONFAILED; \
-    } \
-    LPSTR ptrname = (LPSTR)__CQuickBytes##ptrname.Ptr()
-
 // ptrname will be deleted when it goes out of scope.
 #define MAKE_UTF8PTR_FROMWIDE(ptrname, widestr) CQuickBytes _##ptrname; _##ptrname.ConvertUnicode_Utf8(widestr); LPSTR ptrname = (LPSTR) _##ptrname.Ptr();
 
 // ptrname will be deleted when it goes out of scope.
 #define MAKE_UTF8PTR_FROMWIDE_NOTHROW(ptrname, widestr) \
     CQuickBytes __qb##ptrname; \
-    int __l##ptrname = (int)u16_strlen(widestr); \
+    size_t __lsrc##ptrname = u16_strlen(widestr) + 1; \
+    size_t __l##ptrname = 0; \
     LPUTF8 ptrname = NULL; \
-    if (__l##ptrname <= MAKE_MAX_LENGTH) { \
-        __l##ptrname = (int)((__l##ptrname + 1) * 2 * sizeof(char)); \
+    if (__lsrc##ptrname <= MAKE_MAX_LENGTH) { \
+        __l##ptrname = __lsrc##ptrname * 2; \
         ptrname = (LPUTF8) __qb##ptrname.AllocNoThrow(__l##ptrname); \
     } \
     if (ptrname) { \
-        INT32 __lresult##ptrname=WideCharToMultiByte(CP_UTF8, 0, widestr, -1, ptrname, __l##ptrname-1, NULL, NULL); \
-        DWORD __dwCaptureLastError##ptrname = ::GetLastError(); \
-        if ((__lresult##ptrname==0) && (((LPCWSTR)widestr)[0] != W('\0'))) { \
-            if (__dwCaptureLastError##ptrname==ERROR_INSUFFICIENT_BUFFER) { \
-                INT32 __lsize##ptrname=WideCharToMultiByte(CP_UTF8, 0, widestr, -1, NULL, 0, NULL, NULL); \
-                ptrname = (LPSTR) __qb##ptrname .AllocNoThrow(__lsize##ptrname); \
-                if (ptrname) { \
-                    if (WideCharToMultiByte(CP_UTF8, 0, widestr, -1, ptrname, __lsize##ptrname, NULL, NULL) != 0) { \
-                        ptrname[__l##ptrname] = 0; \
-                    } else { \
-                        ptrname = NULL; \
-                    } \
-                } \
-            } \
-            else { \
+        if (minipal_convert_utf16_to_utf8((const CHAR16_T*)(widestr), __lsrc##ptrname, ptrname, __l##ptrname, 0) == 0) { \
+            __l##ptrname = minipal_get_length_utf16_to_utf8((const CHAR16_T*)(widestr), __lsrc##ptrname, 0); \
+            ptrname = (LPUTF8) __qb##ptrname.AllocNoThrow(__l##ptrname); \
+            if (ptrname && minipal_convert_utf16_to_utf8((const CHAR16_T*)(widestr), __lsrc##ptrname, ptrname, __l##ptrname, 0) == 0) { \
                 ptrname = NULL; \
             } \
         } \
@@ -262,21 +231,23 @@ typedef LPSTR   LPUTF8;
 
 #define MAKE_WIDEPTR_FROMUTF8N_NOTHROW(ptrname, utf8str, n8chrs) \
     CQuickBytes __qb##ptrname; \
-    int __l##ptrname; \
+    size_t __n##ptrname = (size_t)(n8chrs); \
     LPWSTR ptrname = NULL; \
-    __l##ptrname = MultiByteToWideChar(CP_UTF8, 0, utf8str, n8chrs, 0, 0); \
-    if (__l##ptrname <= MAKE_MAX_LENGTH) { \
-        ptrname = (LPWSTR) __qb##ptrname.AllocNoThrow((__l##ptrname+1)*sizeof(WCHAR));  \
-        if (ptrname) { \
-            if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8str, n8chrs, ptrname, __l##ptrname) != 0) { \
-                ptrname[__l##ptrname] = 0; \
-            } else { \
-                ptrname = NULL; \
+    if (__n##ptrname != 0) { \
+        size_t __l##ptrname = minipal_get_length_utf8_to_utf16(utf8str, __n##ptrname, 0); \
+        if (__l##ptrname <= MAKE_MAX_LENGTH) { \
+            ptrname = (LPWSTR) __qb##ptrname.AllocNoThrow((__l##ptrname+1)*sizeof(WCHAR));  \
+            if (ptrname) { \
+                if (minipal_convert_utf8_to_utf16(utf8str, __n##ptrname, (CHAR16_T*)ptrname, __l##ptrname, MINIPAL_MB_NO_REPLACE_INVALID_CHARS) != 0) { \
+                    ptrname[__l##ptrname] = 0; \
+                } else { \
+                    ptrname = NULL; \
+                } \
             } \
         } \
     }
 
-#define MAKE_WIDEPTR_FROMUTF8_NOTHROW(ptrname, utf8str)   MAKE_WIDEPTR_FROMUTF8N_NOTHROW(ptrname, utf8str, -1)
+#define MAKE_WIDEPTR_FROMUTF8_NOTHROW(ptrname, utf8str)   MAKE_WIDEPTR_FROMUTF8N_NOTHROW(ptrname, utf8str, (utf8str) != NULL ? strlen(utf8str) + 1 : 0)
 
 const SIZE_T MaxSigned32BitDecString = ARRAY_SIZE("-2147483648") - 1;
 const SIZE_T MaxUnsigned32BitDecString = ARRAY_SIZE("4294967295") - 1;
@@ -475,16 +446,6 @@ inline BOOL RunningInWow64()
 BOOL RunningInWow64();
 #endif
 
-//
-// Allocate free memory within the range [pMinAddr..pMaxAddr] using
-// ClrVirtualQuery to find free memory and ClrVirtualAlloc to allocate it.
-//
-BYTE * ClrVirtualAllocWithinRange(const BYTE *pMinAddr,
-                                   const BYTE *pMaxAddr,
-                                   SIZE_T dwSize,
-                                   DWORD flAllocationType,
-                                   DWORD flProtect);
-
 #ifdef HOST_WINDOWS
 
 struct CPU_Group_Info
@@ -540,11 +501,10 @@ public:
 
 int GetTotalProcessorCount();
 
-//******************************************************************************
-// Returns the number of processors that a process has been configured to run on
-//******************************************************************************
-int GetCurrentProcessCpuCount();
-
+// Copies the system message for a Win32 error code or HRESULT_FROM_WIN32 value into buffer.
+// On Unix, only the messages for the error codes used by the runtime are available.
+// Returns false on failure, for example if the buffer is too small.
+bool GetSystemErrorMessage(DWORD code, WCHAR *buffer, size_t cchBuffer);
 
 //*****************************************************************************
 // Return != 0 if the bit at the specified index in the array is on and 0 if
@@ -1120,120 +1080,6 @@ typedef CDynArray<ULONG> ULONGARRAY;
 typedef CDynArray<BYTE> BYTEARRAY;
 typedef CDynArray<mdToken> TOKENARRAY;
 
-
-//*****************************************************************************
-//*****************************************************************************
-template <class T> class CQuickSort
-{
-protected:
-    T           *m_pBase;                   // Base of array to sort.
-private:
-    SSIZE_T     m_iCount;                   // How many items in array.
-    SSIZE_T     m_iElemSize;                // Size of one element.
-public:
-    CQuickSort(
-        T           *pBase,                 // Address of first element.
-        SSIZE_T     iCount) :               // How many there are.
-        m_pBase(pBase),
-        m_iCount(iCount),
-        m_iElemSize(sizeof(T))
-    {
-        LIMITED_METHOD_DAC_CONTRACT;
-    }
-
-//*****************************************************************************
-// Call to sort the array.
-//*****************************************************************************
-    inline void Sort()
-    {
-        WRAPPER_NO_CONTRACT;
-        SortRange(0, m_iCount - 1);
-    }
-
-protected:
-//*****************************************************************************
-// Override this function to do the comparison.
-//*****************************************************************************
-    virtual FORCEINLINE int Compare(        // -1, 0, or 1
-        T           *psFirst,               // First item to compare.
-        T           *psSecond)              // Second item to compare.
-    {
-        LIMITED_METHOD_DAC_CONTRACT;
-        return (memcmp(psFirst, psSecond, sizeof(T)));
-//      return (::Compare(*psFirst, *psSecond));
-    }
-
-    virtual FORCEINLINE void Swap(
-        SSIZE_T     iFirst,
-        SSIZE_T     iSecond)
-    {
-        LIMITED_METHOD_DAC_CONTRACT;
-        if (iFirst == iSecond) return;
-        T sTemp( m_pBase[iFirst] );
-        m_pBase[iFirst] = m_pBase[iSecond];
-        m_pBase[iSecond] = sTemp;
-    }
-
-private:
-    inline void SortRange(
-        SSIZE_T     iLeft,
-        SSIZE_T     iRight)
-    {
-        WRAPPER_NO_CONTRACT;
-        SSIZE_T     iLast;
-        SSIZE_T     i;                      // loop variable.
-
-        for (;;)
-        {
-            // if less than two elements you're done.
-            if (iLeft >= iRight)
-                return;
-
-            // ASSERT that we now have valid indices.  This is statically provable
-            // since this private function is only called with valid indices,
-            // and iLeft and iRight only converge towards eachother.  However,
-            // PreFast can't detect this because it doesn't know about our callers.
-            COMPILER_ASSUME(iLeft >= 0 && iLeft < m_iCount);
-            COMPILER_ASSUME(iRight >= 0 && iRight < m_iCount);
-
-            // The mid-element is the pivot, move it to the left.
-            Swap(iLeft, (iLeft + iRight) / 2);
-            iLast = iLeft;
-
-            // move everything that is smaller than the pivot to the left.
-            for (i = iLeft + 1; i <= iRight; i++)
-            {
-                if (Compare(&m_pBase[i], &m_pBase[iLeft]) < 0)
-                {
-                    Swap(i, ++iLast);
-                }
-            }
-
-            // Put the pivot to the point where it is in between smaller and larger elements.
-            Swap(iLeft, iLast);
-
-            // Sort each partition.
-            SSIZE_T iLeftLast = iLast - 1;
-            SSIZE_T iRightFirst = iLast + 1;
-            if (iLeftLast - iLeft < iRight - iRightFirst)
-            {   // Left partition is smaller, sort it recursively
-                SortRange(iLeft, iLeftLast);
-                // Tail call to sort the right (bigger) partition
-                iLeft = iRightFirst;
-                //iRight = iRight;
-                continue;
-            }
-            else
-            {   // Right partition is smaller, sort it recursively
-                SortRange(iRightFirst, iRight);
-                // Tail call to sort the left (bigger) partition
-                //iLeft = iLeft;
-                iRight = iLeftLast;
-                continue;
-            }
-        }
-    }
-};
 
 //*****************************************************************************
 // Faster and simpler version of the binary search below.
@@ -2346,7 +2192,13 @@ HRESULT GetDebuggerSettingInfoWorker(_Out_writes_to_opt_(*pcchDebuggerString, *p
 
 void TrimWhiteSpace(__inout_ecount(*pcch)  LPCWSTR *pwsz, __inout LPDWORD pcch);
 
+#ifdef HOST_UNIX
+// There is no debugger channel for debug output outside Windows.
+#define OutputDebugString(x) ((void)0)
+#define OutputDebugStringUtf8(x) ((void)0)
+#else
 void OutputDebugStringUtf8(LPCUTF8 utf8str);
+#endif
 
 //*****************************************************************************
 // Convert a UTF8 string to Unicode, into a CQuickArray<WCHAR>.
@@ -2520,7 +2372,7 @@ public:
     {
         LIMITED_METHOD_CONTRACT;
         // not fiber for HOST_UNIX - use the regular thread ID
-        return (void *)(size_t)GetCurrentThreadId();
+        return (void *)minipal_get_current_thread_id();
     }
 
     static void* GetStackBase()
@@ -2754,46 +2606,6 @@ namespace util
             return first > second;
         }
     };
-
-
-    //  sort adapters
-    //
-
-    template< typename Iter, typename Pred >
-    void sort( Iter begin, Iter end, Pred pred );
-
-    template< typename T, typename Pred >
-    void sort( T * begin, T * end, Pred pred )
-    {
-        struct sort_helper : CQuickSort< T >
-        {
-            sort_helper( T * begin, T * end, Pred pred )
-                : CQuickSort< T >( begin, end - begin )
-                , m_pred( pred )
-            {}
-
-            virtual int Compare( T * first, T * second )
-            {
-                return m_pred( *first, *second ) ? -1
-                            : ( m_pred( *second, *first ) ? 1 : 0 );
-            }
-
-            Pred m_pred;
-        };
-
-        sort_helper sort_obj( begin, end, pred );
-        sort_obj.Sort();
-    }
-
-
-    template < typename Iter >
-    void sort( Iter begin, Iter end );
-
-    template < typename T >
-    void sort( T * begin, T * end )
-    {
-        util::sort( begin, end, util::less< T >() );
-    }
 
 
     // binary search adapters
@@ -3055,24 +2867,6 @@ namespace clr
             res = pItf->Release();
         }
         return res;
-    }
-}
-
-// clr::SafeDelete
-namespace clr
-{
-    //=================================================================================================================
-    template <typename PtrT>
-    static inline
-    typename std::enable_if< std::is_pointer<PtrT>::value, PtrT >::type
-    SafeDelete(PtrT & ptr)
-    {
-        STATIC_CONTRACT_LIMITED_METHOD;
-        if (ptr != nullptr)
-        {
-            delete ptr;
-            ptr = nullptr;
-        }
     }
 }
 

@@ -54,15 +54,21 @@
     <Compile Include="..\..\Runtime.Base\src\System\Runtime\TypeCast.cs">
       <Link>Runtime.Base\src\System\Runtime\TypeCast.cs</Link>
     </Compile>
-    <Compile Include="$(AotCommonPath)\Internal\Runtime\TransitionBlock.cs">
-      <Link>Common\TransitionBlock.cs</Link>
-    </Compile>
     <Compile Include="$(CommonPath)\Interop\Windows\Interop.BOOL.cs">
       <Link>Common\Interop\Windows\Interop.BOOL.cs</Link>
     </Compile>
   </ItemGroup>
   <ItemGroup Condition="'$(InPlaceRuntime)' == 'true'">
-    <Compile Include="$(IntermediatesDir)\nativeaot\Runtime\Full\AsmOffsets.cs" />
+    <Compile Include="$(IntermediatesDir)\nativeaot\Runtime\AsmOffsets.cs" />
+    <ProjectReference Include="$(CoreClrProjectRoot)runtime.proj"
+                      Condition="'$(ClrRuntimeBuildSubsets)' != ''"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties);Configuration=$(CoreCLRConfiguration)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
+    <ProjectReferenceTargets Include="GetTargetPath" Targets="Build" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="$(CompilerCommonPath)\Internal\NativeFormat\NativeFormatReader.Primitives.cs">
@@ -120,7 +126,7 @@
       <Link>System\FlagsAttribute.cs</Link>
     </Compile>
     <Compile Include="..\..\Runtime.Base\src\System\GC.cs">
-      <Link>System\GC.cs</Link>
+      <Link>Runtime.Base\src\System\GC.cs</Link>
     </Compile>
     <Compile Include="..\..\Runtime.Base\src\System\MulticastDelegate.cs">
       <Link>System\MulticastDelegate.cs</Link>
@@ -226,6 +232,8 @@
     <Compile Include="System\Diagnostics\Debug.cs" />
     <Compile Include="System\Runtime\InteropServices\MemoryMarshal.cs" />
     <Compile Include="System\Runtime\InteropServices\IDynamicInterfaceCastable.cs" />
+    <Compile Include="System\GC.cs" />
+    <Compile Include="System\Runtime\InteropServices\GCHandle.cs" />
     <Compile Include="System\Runtime\RuntimeImports.cs" />
     <Compile Include="System\Runtime\RuntimeHelpers.cs" />
     <Compile Include="System\Threading\Interlocked.cs" />

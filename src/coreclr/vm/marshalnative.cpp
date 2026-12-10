@@ -221,7 +221,7 @@ extern "C" SIZE_T QCALLTYPE MarshalNative_OffsetOf(FieldDesc* pFD, QCallExceptio
     return offset;
 }
 
-extern "C" void QCALLTYPE MarshalNative_GetDelegateForFunctionPointerInternal(PVOID FPtr, QCall::TypeHandle t, QCall::ObjectHandleOnStack retDelegate, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE MarshalNative_GetDelegateForFunctionPointer(PVOID FPtr, QCall::TypeHandle t, QCall::ObjectHandleOnStack retDelegate, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -238,7 +238,7 @@ extern "C" void QCALLTYPE MarshalNative_GetDelegateForFunctionPointerInternal(PV
     END_QCALL;
 }
 
-extern "C" PVOID QCALLTYPE MarshalNative_GetFunctionPointerForDelegateInternal(QCall::ObjectHandleOnStack d, QCallExceptionStatus* qcallError)
+extern "C" PVOID QCALLTYPE MarshalNative_GetFunctionPointerForDelegate(QCall::ObjectHandleOnStack d, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -254,7 +254,6 @@ extern "C" PVOID QCALLTYPE MarshalNative_GetFunctionPointerForDelegateInternal(Q
     return pFPtr;
 }
 
-#ifdef _DEBUG
 namespace
 {
     BOOL STDMETHODCALLTYPE IsInCooperativeGCMode()
@@ -269,14 +268,13 @@ extern "C" IsInCooperativeGCMode_fn QCALLTYPE MarshalNative_GetIsInCooperativeGC
 
     return IsInCooperativeGCMode;
 }
-#endif
 
 /************************************************************************
  * Support for the last PInvoke error
  */
 static thread_local int t_lastPInvokeError;
 
-FCIMPL0(int, MarshalNative::GetLastPInvokeError)
+FCIMPL0(int, Marshal_GetLastPInvokeError)
 {
     FCALL_CONTRACT;
 
@@ -284,7 +282,7 @@ FCIMPL0(int, MarshalNative::GetLastPInvokeError)
 }
 FCIMPLEND
 
-FCIMPL1(void, MarshalNative::SetLastPInvokeError, int error)
+FCIMPL1(void, Marshal_SetLastPInvokeError, int error)
 {
     FCALL_CONTRACT;
 
@@ -292,7 +290,7 @@ FCIMPL1(void, MarshalNative::SetLastPInvokeError, int error)
 }
 FCIMPLEND
 
-FCIMPL0(void, StubHelpers::SetLastError)
+FCIMPL0(void, StubHelpers_SetLastError)
 {
     // Make sure this is the first thing we do after returning from the target, as almost everything can cause the last error to get trashed
     DWORD lastError = ::GetLastError();
@@ -317,7 +315,7 @@ DWORD STDMETHODCALLTYPE FalseGetLastError()
  * Support for the GCHandle class.
  */
 
-extern "C" OBJECTHANDLE QCALLTYPE GCHandle_InternalAllocWithGCTransition(QCall::ObjectHandleOnStack obj, int type, QCallExceptionStatus* qcallError)
+extern "C" OBJECTHANDLE QCALLTYPE GCHandle_AllocWithGCTransition(QCall::ObjectHandleOnStack obj, int type, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -333,7 +331,7 @@ extern "C" OBJECTHANDLE QCALLTYPE GCHandle_InternalAllocWithGCTransition(QCall::
     return hnd;
 }
 
-FCIMPL2(LPVOID, MarshalNative::GCHandleInternalAlloc, Object *obj, int type)
+FCIMPL2(LPVOID, GCHandle_TryAlloc, Object *obj, int type)
 {
     FCALL_CONTRACT;
 
@@ -348,7 +346,7 @@ FCIMPL2(LPVOID, MarshalNative::GCHandleInternalAlloc, Object *obj, int type)
 }
 FCIMPLEND
 
-extern "C" void QCALLTYPE GCHandle_InternalFreeWithGCTransition(OBJECTHANDLE handle, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE GCHandle_FreeWithGCTransition(OBJECTHANDLE handle, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -363,7 +361,7 @@ extern "C" void QCALLTYPE GCHandle_InternalFreeWithGCTransition(OBJECTHANDLE han
 }
 
 // Free a GC handle.
-FCIMPL1(FC_BOOL_RET, MarshalNative::GCHandleInternalFree, OBJECTHANDLE handle)
+FCIMPL1(FC_BOOL_RET, GCHandle_TryFree, OBJECTHANDLE handle)
 {
     FCALL_CONTRACT;
 
@@ -378,7 +376,7 @@ FCIMPL1(FC_BOOL_RET, MarshalNative::GCHandleInternalFree, OBJECTHANDLE handle)
 FCIMPLEND
 
 // Get the object referenced by a GC handle.
-FCIMPL1(LPVOID, MarshalNative::GCHandleInternalGet, OBJECTHANDLE handle)
+FCIMPL1(LPVOID, GCHandle_GetTargetWithDebugValidation, OBJECTHANDLE handle)
 {
     FCALL_CONTRACT;
 
@@ -393,7 +391,7 @@ FCIMPLEND
 #ifdef FEATURE_JAVAMARSHAL
 // Get the object referenced by a GC handle, also waiting for bridge procesing to finish.
 // Used by WeakReference
-FCIMPL2(FC_BOOL_RET, MarshalNative::GCHandleInternalTryGetBridgeWait, OBJECTHANDLE handle, Object **pObjResult)
+FCIMPL2(FC_BOOL_RET, GCHandle_TryGetTargetWithBridgeWait, OBJECTHANDLE handle, Object **pObjResult)
 {
     FCALL_CONTRACT;
 
@@ -405,7 +403,7 @@ FCIMPL2(FC_BOOL_RET, MarshalNative::GCHandleInternalTryGetBridgeWait, OBJECTHAND
 FCIMPLEND
 
 // Unlike the fast call above, this can block
-extern "C" void QCALLTYPE GCHandle_InternalGetBridgeWait(OBJECTHANDLE handle, QCall::ObjectHandleOnStack result, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE GCHandle_GetTargetWithBridgeWait(OBJECTHANDLE handle, QCall::ObjectHandleOnStack result, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -428,7 +426,7 @@ extern "C" void QCALLTYPE GCHandle_InternalGetBridgeWait(OBJECTHANDLE handle, QC
 #endif // FEATURE_JAVAMARSHAL
 
 // Update the object referenced by a GC handle.
-FCIMPL2(VOID, MarshalNative::GCHandleInternalSet, OBJECTHANDLE handle, Object *obj)
+FCIMPL2(VOID, GCHandle_SetTarget, OBJECTHANDLE handle, Object *obj)
 {
     FCALL_CONTRACT;
 
@@ -438,7 +436,7 @@ FCIMPL2(VOID, MarshalNative::GCHandleInternalSet, OBJECTHANDLE handle, Object *o
 FCIMPLEND
 
 // Update the object referenced by a GC handle.
-FCIMPL3(Object*, MarshalNative::GCHandleInternalCompareExchange, OBJECTHANDLE handle, Object *obj, Object* oldObj)
+FCIMPL3(Object*, GCHandle_CompareExchangeTarget, OBJECTHANDLE handle, Object *obj, Object* oldObj)
 {
     FCALL_CONTRACT;
 
@@ -797,7 +795,7 @@ extern "C" void QCALLTYPE MarshalNative_CleanupUnusedObjectsInCurrentContext(QCa
 //====================================================================
 // Checks whether there are RCWs from any context available for cleanup.
 //====================================================================
-FCIMPL0(FC_BOOL_RET, MarshalNative::AreComObjectsAvailableForCleanup)
+FCIMPL0(FC_BOOL_RET, Marshal_AreComObjectsAvailableForCleanup)
 {
     FCALL_CONTRACT;
 
@@ -875,7 +873,7 @@ extern "C" void QCALLTYPE MarshalNative_FinalReleaseComObject(QCall::ObjectHandl
 // This method takes the given COM object and wraps it in an object
 // of the specified type. The type must be derived from __ComObject.
 //====================================================================
-extern "C" void QCALLTYPE MarshalNative_InternalCreateWrapperOfType(QCall::ObjectHandleOnStack o, QCall::TypeHandle t, QCall::ObjectHandleOnStack retObject, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE MarshalNative_CreateWrapperOfType(QCall::ObjectHandleOnStack o, QCall::TypeHandle t, QCall::ObjectHandleOnStack retObject, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 

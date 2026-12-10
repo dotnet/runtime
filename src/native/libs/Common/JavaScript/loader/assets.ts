@@ -1,15 +1,17 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-import type { JsModuleExports, JsAsset, AssemblyAsset, WasmAsset, IcuAsset, EmscriptenModuleInternal, WebAssemblyBootResourceType, AssetEntryInternal, PromiseCompletionSource, LoadBootResourceCallback, InstantiateWasmSuccessCallback, SymbolsAsset, AssetBehaviors, VfsAsset } from "./types";
+import type { JsModuleExports, JsAsset, AssemblyAsset, WasmAsset, IcuAsset, EmscriptenModuleInternal, WebAssemblyBootResourceType, AssetEntryInternal, PromiseCompletionSource, LoadBootResourceCallback, InstantiateWasmSuccessCallback, SymbolsAsset, AssetBehaviors } from "./types";
 
 import { dotnetAssert, dotnetLogger, dotnetInternals, dotnetBrowserHostExports, dotnetUpdateInternals, dotnetDiagnosticsExports, dotnetNativeBrowserExports, dotnetApi } from "./cross-module";
 import { ENVIRONMENT_IS_SHELL, ENVIRONMENT_IS_NODE, ENVIRONMENT_IS_WEB, browserVirtualAppBase } from "./per-module";
-import { createPromiseCompletionSource, delay } from "./promise-completion-source";
+import { createPromiseCompletionSource, delay, observeRejection } from "./promise-completion-source";
 import { locateFile, makeURLAbsoluteWithApplicationBase } from "./bootstrap";
 import { fetchLike, responseLike } from "./polyfills";
 import { loaderConfig } from "./config";
 import { loaderCallbacks } from "./callbacks";
+import type { AppSettings } from "./types";
+import { storeAppSettingsBytes } from "../appsettings";
 
 let throttlingPCS: PromiseCompletionSource<void> | undefined;
 let currentParallelDownloads = 0;
@@ -17,8 +19,42 @@ let downloadedAssetsCount = 0;
 let totalAssetsToDownload = 0;
 let loadBootResourceCallback: LoadBootResourceCallback | undefined = undefined;
 const loadedLazyAssemblies = new Set<string>();
-let mainWasmAsset: WasmAsset | null = null;
+let mainWasmModule: Promise<WebAssembly.Module> | undefined;
 const allDownloadsQueuedPCS = createPromiseCompletionSource<void>();
+
+// Count whole downloads, including queueing and retries, rather than occupied throttle slots.
+interface StartupDownloadState {
+    readonly received: PromiseCompletionSource<void>;
+    pending: number;
+    sealed: boolean;
+}
+
+const startupDownloads: StartupDownloadState = {
+    received: createPromiseCompletionSource<void>(),
+    pending: 0,
+    sealed: false,
+};
+
+export const startupDownloadsReceived = observeRejection(startupDownloads.received.promise);
+
+export function trackStartupDownload<T>(download: Promise<T>): Promise<T> {
+    dotnetAssert.check(!startupDownloads.sealed, "Cannot track a startup download after sealing");
+    ++startupDownloads.pending;
+    void download.then(() => {
+        --startupDownloads.pending;
+        if (startupDownloads.sealed && startupDownloads.pending === 0) {
+            startupDownloads.received.resolve();
+        }
+    }, startupDownloads.received.reject);
+    return download;
+}
+
+export function sealStartupDownloads(): void {
+    startupDownloads.sealed = true;
+    if (startupDownloads.pending === 0) {
+        startupDownloads.received.resolve();
+    }
+}
 
 export function resolveAllDownloadsQueued(): void {
     allDownloadsQueuedPCS.resolve();
@@ -27,11 +63,11 @@ export function resolveAllDownloadsQueued(): void {
 export function setLoadBootResourceCallback(callback: LoadBootResourceCallback | undefined): void {
     loadBootResourceCallback = callback;
 }
-export let wasmBinaryPromise: Promise<Response> | undefined = undefined;
-export const wasmMemoryPromiseController = createPromiseCompletionSource<WebAssembly.Memory>();
 export const nativeModulePromiseController = createPromiseCompletionSource<EmscriptenModuleInternal>(() => {
     dotnetUpdateInternals(dotnetInternals);
 });
+// abortStartup can reject this before anything awaits it.
+observeRejection(nativeModulePromiseController.promise);
 
 function sanitizeUrl(url: string): string {
     const qIdx = url.indexOf("?");
@@ -97,37 +133,59 @@ export async function callLibraryInitializerOnRuntimeReady([asset, modulePromise
     }
 }
 
-export function fetchMainWasm(asset: WasmAsset): Promise<Response> {
+export function fetchMainWasm(asset: WasmAsset): Promise<WebAssembly.Module> {
     totalAssetsToDownload++;
     const assetInternal = asset as AssetEntryInternal;
     if (assetInternal.name && !asset.resolvedUrl) {
         asset.resolvedUrl = locateFile(assetInternal.name);
     }
     assetInternal.behavior = "dotnetwasm";
+    // The main module supplies the memory that assemblies need to instantiate.
+    assetInternal.priority = true;
     if (!asset.resolvedUrl) throw new Error("Invalid config, resources is not set");
-    mainWasmAsset = asset;
-    wasmBinaryPromise = loadResource(assetInternal);
-    return wasmBinaryPromise;
+    mainWasmModule = downloadMainWasm(assetInternal);
+    return mainWasmModule;
+}
+
+// Compile while dotnet.native.js is still loading, and release the download slot once compiled.
+async function downloadMainWasm(asset: AssetEntryInternal): Promise<WebAssembly.Module> {
+    try {
+        const response = await loadResource(asset);
+        if (!response || response.ok === false) {
+            throw new Error(`Failed to load WebAssembly module. HTTP status: ${response?.status} ${response?.statusText}`);
+        }
+        if (ENVIRONMENT_IS_WEB && response.headers?.get?.("Content-Type") !== "application/wasm") {
+            dotnetLogger.warn("WebAssembly resource does not have the expected content type \"application/wasm\", so falling back to slower ArrayBuffer compilation.");
+        }
+        return await compileWasmResponse(response);
+    } finally {
+        onDownloadedAsset(asset);
+    }
 }
 
 export async function instantiateMainWasm(imports: WebAssembly.Imports, successCallback: InstantiateWasmSuccessCallback): Promise<void> {
-    const assetInternal = mainWasmAsset as AssetEntryInternal;
-    mainWasmAsset = null;
+    dotnetAssert.check(mainWasmModule, "Main Wasm download was not initialized");
+    const modulePromise = mainWasmModule;
+    mainWasmModule = undefined;
     let instance: WebAssembly.Instance;
     let module: WebAssembly.Module;
     try {
-        const result = await dotnetBrowserHostExports.instantiateWasm(wasmBinaryPromise!, imports);
-        instance = result.instance;
-        module = result.module;
+        module = await modulePromise;
+        instance = await WebAssembly.instantiate(module, imports);
     } catch (err) {
         dotnetApi.exit(1, err);
         throw err;
-    } finally {
-        onDownloadedAsset(assetInternal);
     }
     successCallback(instance, module);
-    const memory = dotnetNativeBrowserExports.getWasmMemory();
-    wasmMemoryPromiseController.resolve(memory);
+}
+
+async function compileWasmResponse(response: Response): Promise<WebAssembly.Module> {
+    if (typeof WebAssembly.compileStreaming === "function" &&
+        typeof globalThis.Response === "function" && response instanceof globalThis.Response &&
+        response.headers?.get?.("Content-Type") === "application/wasm") {
+        return WebAssembly.compileStreaming(response);
+    }
+    return WebAssembly.compile(await response.arrayBuffer());
 }
 
 export async function fetchIcu(asset: IcuAsset): Promise<void> {
@@ -139,7 +197,7 @@ export async function fetchIcu(asset: IcuAsset): Promise<void> {
             asset.resolvedUrl = locateFile(assetInternal.name);
         }
         assetInternal.behavior = "icu";
-        bytes = await fetchBytes(assetInternal);
+        bytes = await trackStartupDownload(fetchBytes(assetInternal));
     } finally {
         onDownloadedAsset(assetInternal);
     }
@@ -149,7 +207,11 @@ export async function fetchIcu(asset: IcuAsset): Promise<void> {
     }
 }
 
-export async function fetchAssembly(asset: AssemblyAsset): Promise<void> {
+export function fetchStartupAssembly(asset: AssemblyAsset): Promise<void> {
+    return fetchAssembly(asset, true);
+}
+
+async function fetchAssembly(asset: AssemblyAsset, trackForStartup = false): Promise<void> {
     const assetInternal = asset as AssetEntryInternal;
     totalAssetsToDownload++;
     dotnetAssert.check(assetInternal.virtualPath, "Assembly asset must have virtualPath");
@@ -164,32 +226,46 @@ export async function fetchAssembly(asset: AssemblyAsset): Promise<void> {
     normalizeVirtualPath(assetInternal);
 
     if (isWebcilInWasm) {
-        await fetchWebcil(assetInternal);
+        await fetchWebcil(assetInternal, trackForStartup);
     } else {
-        await fetchDll(assetInternal);
+        await fetchDll(assetInternal, trackForStartup);
     }
 }
 
-async function fetchWebcil(assetInternal: AssetEntryInternal): Promise<void> {
+async function fetchWebcil(assetInternal: AssetEntryInternal, trackForStartup: boolean): Promise<void> {
     try {
         assetInternal.behavior = "webcil";
-
-        const webcilPromise = loadResource(assetInternal);
-
-        const memory = await wasmMemoryPromiseController.promise;
-        const instancePromise = dotnetBrowserHostExports.instantiateWebcilModule(webcilPromise, memory, assetInternal.virtualPath!, assetInternal.tableSize, assetInternal.payloadSize);
-        await instancePromise;
+        const download = downloadWebcil(assetInternal);
+        const module = await (trackForStartup ? trackStartupDownload(download) : download);
+        // Memory exists before Emscripten is ready to allocate the WebCIL payload.
+        await nativeModulePromiseController.promise;
+        const memory = dotnetNativeBrowserExports.getWasmMemory();
+        await dotnetBrowserHostExports.instantiateWebcilModule(module, memory, assetInternal.virtualPath!, assetInternal.tableSize, assetInternal.payloadSize);
     } finally {
         onDownloadedAsset(assetInternal);
     }
 }
 
-async function fetchDll(assetInternal: AssetEntryInternal): Promise<void> {
+async function downloadWebcil(asset: AssetEntryInternal): Promise<WebAssembly.Module> {
+    try {
+        const response = await loadResource(asset);
+        if (!response || response.ok === false) {
+            throw new Error(`Failed to load Webcil module '${asset.virtualPath}'. HTTP status: ${response?.status} ${response?.statusText}`);
+        }
+        return await compileWasmResponse(response);
+    } finally {
+        // The download slot does not need to wait for the runtime's memory.
+        releaseDownloadSlot(asset);
+    }
+}
+
+async function fetchDll(assetInternal: AssetEntryInternal, trackForStartup: boolean): Promise<void> {
     const virtualPath = assetInternal.virtualPath!;
     assetInternal.behavior = "assembly";
     let bytes;
     try {
-        bytes = await fetchBytes(assetInternal);
+        const download = fetchBytes(assetInternal);
+        bytes = await (trackForStartup ? trackStartupDownload(download) : download);
     } finally {
         onDownloadedAsset(assetInternal);
     }
@@ -232,13 +308,35 @@ export async function fetchVfs(asset: AssemblyAsset): Promise<void> {
             asset.resolvedUrl = locateFile(assetInternal.name);
         }
         assetInternal.behavior = "vfs";
-        bytes = await fetchBytes(assetInternal);
+        bytes = await trackStartupDownload(fetchBytes(assetInternal));
     } finally {
         onDownloadedAsset(assetInternal);
     }
     if (bytes) {
         await nativeModulePromiseController.promise;
         dotnetBrowserHostExports.installVfsFile(bytes, asset);
+    }
+}
+
+export async function fetchAppSettings(asset: AppSettings): Promise<void> {
+    const assetInternal: AssetEntryInternal = Object.assign(asset, {
+        behavior: "appsettings" as const,
+        cache: "no-cache" as const,
+        useCredentials: true,
+    });
+    try {
+        totalAssetsToDownload++;
+        asset.resolvedUrl ??= locateFile(asset.name);
+        const bytes = await trackStartupDownload(fetchBytes(assetInternal));
+        if (bytes) {
+            storeAppSettingsBytes(asset.virtualPath, bytes);
+            if (asset.loadIntoVfs) {
+                await nativeModulePromiseController.promise;
+                dotnetBrowserHostExports.installVfsFile(bytes.slice(), asset);
+            }
+        }
+    } finally {
+        onDownloadedAsset(assetInternal);
     }
 }
 
@@ -392,7 +490,8 @@ function loadResource(asset: AssetEntryInternal): Promise<Response> {
         // no need to retry or throttle local file access
         return loadResourceFetch(asset);
     }
-    if (!loaderConfig.enableDownloadRetry || noRetry[asset.behavior]) {
+    const retryCachedWasm = asset.behavior === "dotnetwasm" && asset.cache === "force-cache";
+    if (!loaderConfig.enableDownloadRetry || (noRetry[asset.behavior] && !retryCachedWasm)) {
         // only throttle, no retry
         return loadResourceThrottle(asset);
     }
@@ -404,8 +503,13 @@ const noRetryStatusCodes = new Set<number>([400, 401, 403, 404, 405, 406, 409, 4
 async function loadResourceRetry(asset: AssetEntryInternal): Promise<Response> {
     let response: Response;
     response = await loadResourceAttempt();
-    if (response.ok || asset.isOptional || noRetryStatusCodes.has(response.status)) {
+    const retryWithCacheReload = asset.cache === "force-cache";
+    if (response.ok || asset.isOptional || (!retryWithCacheReload && noRetryStatusCodes.has(response.status))) {
         return response;
+    }
+    if (retryWithCacheReload) {
+        // A cached failure is not authoritative, even for an otherwise terminal status.
+        asset.cache = "reload";
     }
     // second attempt only after all first attempts are queued
     await allDownloadsQueuedPCS.promise;
@@ -459,10 +563,21 @@ async function loadResourceThrottle(asset: AssetEntryInternal): Promise<Response
         const response = await responsePromise;
         dotnetAssert.check(response, "Bad response in loadResourceThrottle");
 
-        if (!noBuffer[asset.behavior]) {
-            asset.buffer = await response.arrayBuffer();
+        const checkEmpty = response.ok && (asset.cache === "force-cache" || asset.cache === "reload") &&
+            asset.behavior !== "vfs" && asset.behavior !== "symbols";
+        if (checkEmpty && response.headers.get("Content-Length") === "0") {
+            throw new Error(`Failed to load resource '${asset.name}': empty response`);
         }
-        if (!leaveAfterInstantiation[asset.behavior]) {
+        if (!noBuffer[asset.behavior]) {
+            const buffer = await response.arrayBuffer();
+            if (checkEmpty && buffer.byteLength === 0) {
+                throw new Error(`Failed to load resource '${asset.name}': empty response`);
+            }
+            if (response.ok) {
+                asset.buffer = buffer;
+            }
+        }
+        if (!response.ok || !callerReleasesDownloadSlot[asset.behavior]) {
             finishThrottling(asset);
         }
         return response;
@@ -516,7 +631,7 @@ async function loadResourceFetch(asset: AssetEntryInternal): Promise<Response> {
         const customLoadResult = loadBootResourceCallback(blazorType, asset.name, asset.resolvedUrl!, asset.hash ?? "", asset.behavior);
         if (typeof customLoadResult === "string") {
             asset.resolvedUrl = makeURLAbsoluteWithApplicationBase(customLoadResult);
-        } else if (typeof customLoadResult === "object") {
+        } else if (customLoadResult !== null && typeof customLoadResult === "object") {
             return customLoadResult as any;
         }
     }
@@ -547,10 +662,14 @@ async function loadResourceFetch(asset: AssetEntryInternal): Promise<Response> {
     return fetchLike(asset.resolvedUrl!, fetchOptions, expectedContentType);
 }
 
-function onDownloadedAsset(asset: AssetEntryInternal): void {
+function releaseDownloadSlot(asset: AssetEntryInternal): void {
     if (asset.inprogress) {
         finishThrottling(asset);
     }
+}
+
+function onDownloadedAsset(asset: AssetEntryInternal): void {
+    releaseDownloadSlot(asset);
     ++downloadedAssetsCount;
     loaderCallbacks.downloadResourceProgress?.(downloadedAssetsCount, totalAssetsToDownload);
     // release memory
@@ -585,6 +704,7 @@ const behaviorToBlazorAssetTypeMap: { [key: string]: WebAssemblyBootResourceType
     "pdb": "pdb",
     "icu": "globalization",
     "vfs": "configuration",
+    "appsettings": "configuration",
     "manifest": "manifest",
     "symbols": "pdb",
     "dotnetwasm": "dotnetwasm",
@@ -600,6 +720,7 @@ const behaviorToContentTypeMap: { [key: string]: string | undefined } = {
     "pdb": "application/octet-stream",
     "icu": "application/octet-stream",
     "vfs": "application/octet-stream",
+    "appsettings": "application/json",
     "manifest": "application/json",
     "symbols": "text/plain; charset=utf-8",
     "dotnetwasm": "application/wasm",
@@ -617,14 +738,14 @@ const noBuffer: { [key: string]: number | undefined } = {
     "webcil": 1,
 };
 
-const leaveAfterInstantiation: { [key: string]: number | undefined } = {
+const callerReleasesDownloadSlot: { [key: string]: number | undefined } = {
     "dotnetwasm": 1,
     "webcil": 1,
 };
 
 // Fetches all data resources into the browser HTTP cache without loading them into memory.
 // JS modules get <link rel="prefetch"> hints instead of fetch() since they use import().
-export async function prefetchAllResources(extraVfs?: VfsAsset[]): Promise<void> {
+export async function prefetchAllResources(appsettings?: AppSettings[]): Promise<void> {
     const resources = loaderConfig.resources;
     if (!resources) return;
 
@@ -645,7 +766,7 @@ export async function prefetchAllResources(extraVfs?: VfsAsset[]): Promise<void>
     if (resources.coreAssembly) resources.coreAssembly.forEach(a => enqueueAsset(a, "assembly"));
     if (resources.assembly) resources.assembly.forEach(a => enqueueAsset(a, "assembly"));
     if (resources.vfs) resources.vfs.forEach(a => enqueueAsset(a, "vfs"));
-    if (extraVfs) extraVfs.forEach(a => enqueueAsset(a, "vfs"));
+    if (appsettings) appsettings.forEach(a => enqueueAsset(a, "appsettings"));
     if (resources.icu) resources.icu.forEach(a => enqueueAsset(a, "icu"));
     if (resources.wasmNative) resources.wasmNative.forEach(a => enqueueAsset(a, "dotnetwasm"));
     if (resources.corePdb) resources.corePdb.forEach(a => enqueueAsset(a, "pdb"));
@@ -730,6 +851,10 @@ async function prefetchUrl(url: string, hash?: string | null | "", name?: string
         }
     }
     const fetchOptions: RequestInit = {};
+    if (behavior === "appsettings") {
+        fetchOptions.cache = "no-cache";
+        fetchOptions.credentials = "include";
+    }
     if (!loaderConfig.disableNoCacheFetch) {
         fetchOptions.cache = "no-cache";
     }

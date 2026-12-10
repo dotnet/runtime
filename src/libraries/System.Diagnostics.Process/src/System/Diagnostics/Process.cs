@@ -51,7 +51,6 @@ namespace System.Diagnostics
 
         private bool _watchForExit;
         private bool _watchingForExit;
-        private EventHandler? _onExited;
         private bool _exited;
         private int _exitCode;
 
@@ -71,6 +70,8 @@ namespace System.Diagnostics
         private bool _disposed;
 
         private bool _standardInputAccessed;
+        private bool _standardOutputAccessed;
+        private bool _standardErrorAccessed;
 
         private StreamReadMode _outputStreamReadMode;
         private StreamReadMode _errorStreamReadMode;
@@ -698,6 +699,7 @@ namespace System.Diagnostics
                     throw new InvalidOperationException(SR.CantMixSyncAsyncOperation);
                 }
 
+                _standardOutputAccessed = true;
                 return _standardOutput;
             }
         }
@@ -724,6 +726,7 @@ namespace System.Diagnostics
                     throw new InvalidOperationException(SR.CantMixSyncAsyncOperation);
                 }
 
+                _standardErrorAccessed = true;
                 return _standardError;
             }
         }
@@ -735,17 +738,8 @@ namespace System.Diagnostics
         public int WorkingSet
             => unchecked((int)GetProcessInfo().WorkingSet);
 
-        public event EventHandler Exited
-        {
-            add
-            {
-                _onExited += value;
-            }
-            remove
-            {
-                _onExited -= value;
-            }
-        }
+        // Independent exit waits can subscribe and unsubscribe concurrently.
+        public event EventHandler Exited = null!;
 
         /// <devdoc>
         ///     This is called from the threadpool when a process exits.
@@ -867,9 +861,10 @@ namespace System.Diagnostics
 
                 // Only call close on the streams if the user cannot have a reference on them.
                 // If they are referenced it is the user's responsibility to dispose of them.
+                // The streams used only by the ReadAll* methods are never exposed to the user.
                 try
                 {
-                    if (_standardOutput != null && (_outputStreamReadMode == StreamReadMode.AsyncMode || _outputStreamReadMode == StreamReadMode.Undefined))
+                    if (_standardOutput != null && !_standardOutputAccessed)
                     {
                         if (_outputStreamReadMode == StreamReadMode.AsyncMode)
                         {
@@ -879,7 +874,7 @@ namespace System.Diagnostics
                         _standardOutput.Close();
                     }
 
-                    if (_standardError != null && (_errorStreamReadMode == StreamReadMode.AsyncMode || _errorStreamReadMode == StreamReadMode.Undefined))
+                    if (_standardError != null && !_standardErrorAccessed)
                     {
                         if (_errorStreamReadMode == StreamReadMode.AsyncMode)
                         {
@@ -902,6 +897,13 @@ namespace System.Diagnostics
 
                     _output = null;
                     _error = null;
+                    _pendingOutputRead = false;
+                    _pendingErrorRead = false;
+                    _outputStreamReadMode = StreamReadMode.Undefined;
+                    _errorStreamReadMode = StreamReadMode.Undefined;
+                    _standardOutputAccessed = false;
+                    _standardErrorAccessed = false;
+                    _standardInputAccessed = false;
 
                     CloseCore();
                     Refresh();
@@ -1148,7 +1150,7 @@ namespace System.Diagnostics
         /// </devdoc>
         protected void OnExited()
         {
-            EventHandler? exited = _onExited;
+            EventHandler? exited = Exited;
             if (exited != null)
             {
                 if (SynchronizingObject is ISynchronizeInvoke syncObj && syncObj.InvokeRequired)
@@ -1378,7 +1380,7 @@ namespace System.Diagnostics
                 }
                 else if (startInfo.RedirectStandardOutput)
                 {
-                    SafeFileHandle.CreateAnonymousPipe(out parentOutputPipeHandle, out childOutputHandle, asyncRead: OperatingSystem.IsWindows());
+                    SafeFileHandle.CreateAnonymousPipe(out parentOutputPipeHandle, out childOutputHandle, asyncRead: true);
                 }
 
                 if (startInfo.StandardErrorHandle is not null)
@@ -1387,7 +1389,7 @@ namespace System.Diagnostics
                 }
                 else if (startInfo.RedirectStandardError)
                 {
-                    SafeFileHandle.CreateAnonymousPipe(out parentErrorPipeHandle, out childErrorHandle, asyncRead: OperatingSystem.IsWindows());
+                    SafeFileHandle.CreateAnonymousPipe(out parentErrorPipeHandle, out childErrorHandle, asyncRead: true);
                 }
             }
             finally
@@ -1444,7 +1446,8 @@ namespace System.Diagnostics
         {
             if (startInfo.RedirectStandardInput)
             {
-                _standardInput = new StreamWriter(OpenStream(parentInputPipeHandle!, FileAccess.Write),
+                _standardInput = new StreamWriter(
+                    new FileStream(parentInputPipeHandle!, FileAccess.Write, StreamBufferSize, parentInputPipeHandle!.IsAsync),
                     startInfo.StandardInputEncoding ?? GetStandardInputEncoding(), StreamBufferSize)
                 {
                     AutoFlush = true
@@ -1452,12 +1455,14 @@ namespace System.Diagnostics
             }
             if (startInfo.RedirectStandardOutput)
             {
-                _standardOutput = new StreamReader(OpenStream(parentOutputPipeHandle!, FileAccess.Read),
+                _standardOutput = new StreamReader(
+                    new FileStream(parentOutputPipeHandle!, FileAccess.Read, StreamBufferSize, parentOutputPipeHandle!.IsAsync),
                     startInfo.StandardOutputEncoding ?? GetStandardOutputEncoding(), true, StreamBufferSize);
             }
             if (startInfo.RedirectStandardError)
             {
-                _standardError = new StreamReader(OpenStream(parentErrorPipeHandle!, FileAccess.Read),
+                _standardError = new StreamReader(
+                    new FileStream(parentErrorPipeHandle!, FileAccess.Read, StreamBufferSize, parentErrorPipeHandle!.IsAsync),
                     startInfo.StandardErrorEncoding ?? GetStandardOutputEncoding(), true, StreamBufferSize);
             }
         }

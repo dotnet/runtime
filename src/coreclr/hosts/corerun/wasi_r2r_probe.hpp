@@ -6,7 +6,7 @@
 // calls out to it to obtain the composite R2R webcil image and the per-assembly stubs.
 //
 // The in-tree WASI R2R composer populates the image when publishing. The host must be linked with the
-// flags that supply a composite's imports -- see WasiEnableCompositeR2R in WasiApp.CoreCLR.targets.
+// flags that supply a composite's imports (see WasiApp.CoreCLR.targets).
 // Without them this probe compiles but can never be satisfied.
 //
 // Requires corerun.hpp to be included first (for pal::try_map_file_readonly). Include exactly once per
@@ -39,7 +39,7 @@ extern "C" uint32_t g_wasi_r2r_image_cap;
 // The table index at which the composite's functions are installed. Under the reservation model the
 // host is linked with `-Wl,--table-base=<N+1>`, which moves the host's own address-taken functions up
 // to start at N+1 and leaves slots 1..N free, so the composite always sits at base 1 regardless of
-// its size. This MUST match the `__table_base` global supplied to the merge (see docs/design/mono/webcil.md);
+// its size. This MUST match the `__table_base` global supplied to the merge (see docs/design/features/webcil.md);
 // the two are a coupled constant, which the composer validates against the host's exported value.
 #ifndef WASI_R2R_TABLE_BASE
 #define WASI_R2R_TABLE_BASE (1u)

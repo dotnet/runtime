@@ -546,16 +546,6 @@ public:
         ULONG       cAssociateRec);         // [IN] size of the buffer
 
 
-    //**********************************
-    // Get info about a PermissionSet.
-    //**********************************
-    __checkReturn
-    STDMETHODIMP GetPermissionSetProps(
-        mdPermission pm,                    // [IN] the permission token.
-        DWORD       *pdwAction,             // [OUT] CorDeclSecurity.
-        void const  **ppvPermission,        // [OUT] permission blob.
-        ULONG       *pcbPermission);        // [OUT] count of bytes of pvPermission.
-
     //****************************************
     // Get the String given the String token.
     // Returns a pointer to the string, or NULL in case of error.
@@ -724,15 +714,6 @@ private:
         RID             m_ridSemantics;     // RID of semantics record.
     };
     CMethodSemanticsMap *m_pMethodSemanticsMap; // Possible array of method semantics pointers, ordered by method token.
-
-#ifndef DACCESS_COMPILE
-    class CMethodSemanticsMapSorter : public CQuickSort<CMethodSemanticsMap>
-    {
-    public:
-         CMethodSemanticsMapSorter(CMethodSemanticsMap *pBase, int iCount) : CQuickSort<CMethodSemanticsMap>(pBase, iCount) {}
-         virtual int Compare(CMethodSemanticsMap *psFirst, CMethodSemanticsMap *psSecond);
-    };
-#endif //!DACCESS_COMPILE
 
     class CMethodSemanticsMapSearcher : public CBinarySearch<CMethodSemanticsMap>
     {

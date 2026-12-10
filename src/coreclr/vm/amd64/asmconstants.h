@@ -59,13 +59,9 @@ ASMCONSTANTS_C_ASSERT(ASM_ELEMENT_TYPE_R8 == ELEMENT_TYPE_R8);
 #endif // FEATURE_VARARGS
 
 #ifdef UNIX_AMD64_ABI
-// rdi, rsi, rdx, rcx, r8, r9
-#define SIZEOF_MAX_INT_ARG_SPILL  0x30
 // xmm0...xmm7
 #define SIZEOF_MAX_FP_ARG_SPILL             0x80
 #else
-// rcx, rdx, r8, r9
-#define SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES  0x20
 // xmm0...xmm3
 #define SIZEOF_MAX_FP_ARG_SPILL             0x40
 #endif
@@ -468,33 +464,6 @@ ASMCONSTANTS_C_ASSERT(OFFSETOF__InlinedCallFrame__m_pCalleeSavedFP
 #define               OFFSETOF__InlinedCallFrame__m_pThread 0x30
 ASMCONSTANTS_C_ASSERT(OFFSETOF__InlinedCallFrame__m_pThread
                     == offsetof(InlinedCallFrame, m_pThread));
-
-#define CallDescrData__pSrc                0x00
-#define CallDescrData__numStackSlots       0x08
-#ifdef UNIX_AMD64_ABI
-#define CallDescrData__pArgumentRegisters  0x10
-#define CallDescrData__pFloatArgumentRegisters 0x18
-#define CallDescrData__fpReturnSize        0x20
-#define CallDescrData__pTarget             0x28
-#define CallDescrData__returnValue         0x30
-#else
-#define CallDescrData__dwRegTypeMap        0x10
-#define CallDescrData__fpReturnSize        0x18
-#define CallDescrData__pTarget             0x20
-#define CallDescrData__returnValue         0x28
-#endif
-
-ASMCONSTANTS_C_ASSERT(CallDescrData__pSrc                 == offsetof(CallDescrData, pSrc))
-ASMCONSTANTS_C_ASSERT(CallDescrData__numStackSlots        == offsetof(CallDescrData, numStackSlots))
-#ifdef UNIX_AMD64_ABI
-ASMCONSTANTS_C_ASSERT(CallDescrData__pArgumentRegisters   == offsetof(CallDescrData, pArgumentRegisters))
-ASMCONSTANTS_C_ASSERT(CallDescrData__pFloatArgumentRegisters == offsetof(CallDescrData, pFloatArgumentRegisters))
-#else
-ASMCONSTANTS_C_ASSERT(CallDescrData__dwRegTypeMap         == offsetof(CallDescrData, dwRegTypeMap))
-#endif
-ASMCONSTANTS_C_ASSERT(CallDescrData__fpReturnSize         == offsetof(CallDescrData, fpReturnSize))
-ASMCONSTANTS_C_ASSERT(CallDescrData__pTarget              == offsetof(CallDescrData, pTarget))
-ASMCONSTANTS_C_ASSERT(CallDescrData__returnValue          == offsetof(CallDescrData, returnValue))
 
 #ifdef UNIX_AMD64_ABI
 #define OFFSETOF__TransitionBlock__m_argumentRegisters    0x00

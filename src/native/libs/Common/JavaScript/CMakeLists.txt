@@ -4,6 +4,8 @@ if (NOT STATIC_LIB_DESTINATION)
     message(FATAL_ERROR "please set STATIC_LIB_DESTINATION")
 endif()
 
+get_filename_component(STATIC_LIB_DESTINATION "${STATIC_LIB_DESTINATION}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
+
 set(ROLLUP_TS_SOURCES
     "${CLR_SRC_NATIVE_DIR}/package.json"
     "${CLR_SRC_NATIVE_DIR}/tsconfig.json"
@@ -20,6 +22,7 @@ set(ROLLUP_TS_SOURCES
 
     "${CLR_SRC_NATIVE_DIR}/corehost/browserhost/types.ts"
 
+    "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/appsettings.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/cross-module/index.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/ems-ambient/index.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/host/assets.ts"
@@ -30,6 +33,7 @@ set(ROLLUP_TS_SOURCES
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/host/types.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/assets.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/bootstrap.ts"
+    "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/callbacks.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/config.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/cross-module.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/dotnet.d.ts"
@@ -58,6 +62,7 @@ set(ROLLUP_TS_SOURCES
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/types/public-api.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/types/v8.d.ts"
 
+    "${CLR_SRC_NATIVE_DIR}/libs/System.Native.Browser/diagnostics/browser-profiler.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/System.Native.Browser/diagnostics/client-commands.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/System.Native.Browser/diagnostics/common.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/System.Native.Browser/diagnostics/console-proxy.ts"
@@ -133,21 +138,13 @@ set(ROLLUP_OUTPUTS
     "${STATIC_LIB_DESTINATION}/dotnet.diagnostics.js.map"
     "${STATIC_LIB_DESTINATION}/libSystem.Runtime.InteropServices.JavaScript.Native.js"
     "${STATIC_LIB_DESTINATION}/libSystem.Runtime.InteropServices.JavaScript.Native.js.map"
+    "${STATIC_LIB_DESTINATION}/libBrowserHost.js"
+    "${STATIC_LIB_DESTINATION}/libBrowserHost.js.map"
 )
-
-if(CMAKE_BUILD_RUNTIME_FLAVOR STREQUAL "CoreCLR")
-    LIST(APPEND ROLLUP_OUTPUTS
-        "${STATIC_LIB_DESTINATION}/libBrowserHost.js"
-        "${STATIC_LIB_DESTINATION}/libBrowserHost.js.map"
-    )
-else()
-    #error TODO Mono
-endif()
-
 
 add_custom_command(
     OUTPUT ${ROLLUP_OUTPUTS}
-    COMMAND npm run rollup:cmake -- "Configuration:${CMAKE_BUILD_TYPE},ProductVersion:${CMAKE_PRODUCT_VERSION},ContinuousIntegrationBuild:${CMAKE_CONTINUOUS_INTEGRATION_BUILD},RuntimeFlavor:${CMAKE_BUILD_RUNTIME_FLAVOR},StaticLibDestination:${STATIC_LIB_DESTINATION}"
+    COMMAND npm run rollup:cmake -- "Configuration:${CMAKE_BUILD_TYPE},ProductVersion:${CMAKE_PRODUCT_VERSION},ContinuousIntegrationBuild:${CMAKE_CONTINUOUS_INTEGRATION_BUILD},StaticLibDestination:${STATIC_LIB_DESTINATION}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     COMMENT "Running 'npm run rollup' to generate JavaScript bundles"
     DEPENDS ${ROLLUP_TS_SOURCES}
