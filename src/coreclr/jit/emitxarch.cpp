@@ -1232,10 +1232,13 @@ bool emitter::AreUpperBitsZero(regNumber reg, emitAttr size)
                     break;
             }
 
-            // otherwise rely on operation size.
-            if (size == EA_4BYTE)
+            if ((size == EA_4BYTE) && (id->idOpSize() == EA_4BYTE))
             {
-                result = (id->idOpSize() == EA_4BYTE);
+                // Implicit writes can have a different width: string instructions advance full-width pointers.
+                // For multiply and divide the operand size also selects the width of the implicit result.
+                result = (id->idIsReg1Write() && (id->idReg1() == reg)) ||
+                         (id->idIsReg2Write() && (id->idReg2() == reg)) || instrIs3opImul(id->idIns()) ||
+                         id->idInsIs(INS_mulEAX, INS_imulEAX, INS_div, INS_idiv);
             }
             return PEEPHOLE_ABORT;
         }

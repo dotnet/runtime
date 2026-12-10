@@ -8564,6 +8564,29 @@ void CodeGen::genCodeForCCMP(GenTreeCCMP* ccmp)
 
 #if defined(DEBUG) && defined(TARGET_AMD64)
 
+// Verify which instructions establish zero upper bits for a later 32-bit self-move.
+void CodeGen::genAmd64EmitterUnitTestsUpperBits()
+{
+    emitter* emit = GetEmitter();
+    genDefineTempLabel(genCreateTempLabel());
+
+    emit->emitIns_R_I(INS_mov, EA_4BYTE, REG_RSI, -1);
+    assert(emit->AreUpperBitsZero(REG_RSI, EA_4BYTE));
+
+    // The string instruction advances the full address registers. It must also
+    // stop the search from reaching the earlier write to ESI.
+    emit->emitIns(INS_r_movsb);
+    assert(!emit->AreUpperBitsZero(REG_RSI, EA_4BYTE));
+    assert(!emit->AreUpperBitsZero(REG_RDI, EA_4BYTE));
+    emit->emitIns_Mov(INS_mov, EA_4BYTE, REG_RSI, REG_RSI, /* canSkip */ false);
+
+    // EDX:EAX is an implicit result whose width is selected by the operand size.
+    emit->emitIns_R(INS_div, EA_4BYTE, REG_RCX);
+    assert(emit->AreUpperBitsZero(REG_RDX, EA_4BYTE));
+    emit->emitIns_R(INS_div, EA_8BYTE, REG_RCX);
+    assert(!emit->AreUpperBitsZero(REG_RDX, EA_4BYTE));
+}
+
 /*****************************************************************************
  * Unit tests for the SSE2 instructions.
  */
