@@ -13,24 +13,6 @@ namespace System.Diagnostics
 {
     public partial class Process
     {
-        // Assigned only by the ProcessStartInfo.KillDescendantsOnRunCancellation setter, so that apps which never set it
-        // can trim the descendant termination code (and its dependencies).
-        private static Func<ProcessStartInfo, TimeSpan, ProcessExitStatus>? s_runWithDescendants;
-        private static Func<ProcessStartInfo, CancellationToken, Task<ProcessExitStatus>>? s_runWithDescendantsAsync;
-        private static Func<ProcessStartInfo, TimeSpan?, long, ProcessTextOutput>? s_runAndCaptureTextWithDescendants;
-        private static Func<ProcessStartInfo, CancellationToken, Task<ProcessTextOutput>>? s_runAndCaptureTextWithDescendantsAsync;
-
-        [UnsupportedOSPlatform("ios")]
-        [UnsupportedOSPlatform("tvos")]
-        [SupportedOSPlatform("maccatalyst")]
-        internal static void EnsureDescendantsFuncs()
-        {
-            s_runWithDescendants ??= RunWithDescendants;
-            s_runWithDescendantsAsync ??= RunWithDescendantsAsync;
-            s_runAndCaptureTextWithDescendants ??= RunAndCaptureTextWithDescendants;
-            s_runAndCaptureTextWithDescendantsAsync ??= RunAndCaptureTextWithDescendantsAsync;
-        }
-
         /// <summary>
         /// Starts the process described by <paramref name="startInfo"/>, releases all associated resources,
         /// and returns the process ID.
@@ -127,7 +109,7 @@ namespace System.Diagnostics
 
             if (startInfo.KillDescendantsOnRunCancellation is true && timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
             {
-                return s_runWithDescendants!(startInfo, timeout.Value);
+                return RunWithDescendants(startInfo, timeout.Value);
             }
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
@@ -198,7 +180,7 @@ namespace System.Diagnostics
 
             if (startInfo.KillDescendantsOnRunCancellation is true && cancellationToken.CanBeCanceled)
             {
-                return await s_runWithDescendantsAsync!(startInfo, cancellationToken).ConfigureAwait(false);
+                return await RunWithDescendantsAsync(startInfo, cancellationToken).ConfigureAwait(false);
             }
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
@@ -272,7 +254,7 @@ namespace System.Diagnostics
             long startTimestamp = Stopwatch.GetTimestamp();
             if (startInfo.KillDescendantsOnRunCancellation is true)
             {
-                return s_runAndCaptureTextWithDescendants!(startInfo, timeout, startTimestamp);
+                return RunAndCaptureTextWithDescendants(startInfo, timeout, startTimestamp);
             }
 
             using Process process = Start(startInfo)!;
@@ -375,7 +357,7 @@ namespace System.Diagnostics
 
             if (startInfo.KillDescendantsOnRunCancellation is true)
             {
-                return await s_runAndCaptureTextWithDescendantsAsync!(startInfo, cancellationToken).ConfigureAwait(false);
+                return await RunAndCaptureTextWithDescendantsAsync(startInfo, cancellationToken).ConfigureAwait(false);
             }
 
             using Process process = Start(startInfo)!;
