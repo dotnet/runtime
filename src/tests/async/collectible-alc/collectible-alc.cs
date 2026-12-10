@@ -31,12 +31,12 @@ public class Async2CollectibleAlc
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCollectibleAssembliesSupported))]
-    public static async Task SharedGenericMethod()
-        => await VerifySharedGenericMethod(useInstanceMethod: false);
+    public static void SharedGenericMethod()
+        => VerifySharedGenericMethod(useInstanceMethod: false).GetAwaiter().GetResult();
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCollectibleAssembliesSupported))]
-    public static async Task SharedGenericInstanceMethod()
-        => await VerifySharedGenericMethod(useInstanceMethod: true);
+    public static void SharedGenericInstanceMethod()
+        => VerifySharedGenericMethod(useInstanceMethod: true).GetAwaiter().GetResult();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async Task VerifySharedGenericMethod(bool useInstanceMethod)
