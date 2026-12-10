@@ -1446,8 +1446,6 @@ void ReplaceVisitor::HandleStructStore(GenTree** use)
     // and layout-based remainder scratch locals via GT_STORE_LCL_VARS.
     if (dstInvolvesReplacements && !src->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_BLK, GT_INIT_VAL))
     {
-        assert(!src->IsCall() || !src->AsCall()->ShouldHaveRetBufArg());
-
         unsigned start = dstLcl->GetLclOffs();
         unsigned end   = start + dstLcl->GetLayout(m_compiler)->GetSize();
 
