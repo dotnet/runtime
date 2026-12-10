@@ -3,11 +3,14 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 
 unsafe partial class Int128Native
 {
     [DllImport(nameof(Int128Native))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern UInt128 GetUInt128(ulong upper, ulong lower);
 
     [DllImport(nameof(Int128Native))]
@@ -23,15 +26,23 @@ unsafe partial class Int128Native
     public static extern ref readonly UInt128 GetUInt128Ref(ulong upper, ulong lower);
 
     [DllImport(nameof(Int128Native))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern UInt128 AddUInt128(UInt128 lhs, UInt128 rhs);
 
     [DllImport(nameof(Int128Native))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern UInt128 AddUInt128s(UInt128* pValues, int count);
 
     [DllImport(nameof(Int128Native))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern UInt128 AddUInt128s([MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] UInt128[] pValues, int count);
 
     [DllImport(nameof(Int128Native))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern UInt128 AddUInt128s(in UInt128 pValues, int count);
 }
 

@@ -1,6 +1,6 @@
 # Configuring and hosting .NET WebAssembly applications
 
-For WebAssembly documentation including building, testing, and debugging, see [WebAssembly Documentation](../../../docs/workflow/wasm-documentation.md).
+For WebAssembly documentation including building, testing, and debugging, see [WebAssembly Documentation](wasm-documentation.md).
 
 ## Table of contents
 - [Configuring browser features](#Configuring-browser-features)
@@ -17,7 +17,7 @@ The WebAssembly version of .NET exposes a number of MSBuild properties that can 
 
 For a support matrix of WebAssembly features see [https://webassembly.org/roadmap/](https://webassembly.org/roadmap/). †
 
-For the full set of MSBuild properties that configure a client application's use of these features, see the top of [BrowserWasmApp.CoreCLR.targets](../browser/build/BrowserWasmApp.CoreCLR.targets). All of these properties must be placed in your application's `.csproj` file (inside of a `PropertyGroup`) to have any effect.
+For the full set of MSBuild properties that configure a client application's use of these features, see the top of [BrowserWasmApp.CoreCLR.targets](../../src/mono/browser/build/BrowserWasmApp.CoreCLR.targets). All of these properties must be placed in your application's `.csproj` file (inside of a `PropertyGroup`) to have any effect.
 
 Some of these properties require a unique build of the runtime, which means that changing them will produce a different set of `.wasm` and `.js` files for your application. Some of these properties also require you to install the [wasm-tools workload](#wasm-tools-workload).
 
@@ -34,6 +34,8 @@ For more information, see [SharedArrayBuffer security requirements](https://deve
 JavaScript interop with managed code via `[JSExport]`/`[JSImport]` is currently limited to the main thread even if multi-threading support is enabled.
 
 Blocking on the main thread with operations like `Task.Wait` or `Monitor.Enter` are not supported by browsers and are very dangerous. The work on the proper design for this is still in progress.
+
+For runtime implementation details and current limitations, see [Browser WebAssembly threading](../design/features/wasm-threads.md).
 
 ### SIMD - Single instruction, multiple data
 WebAssembly SIMD provides significant performance improvements for operations on spans, strings, vectors and arrays. This feature requires a somewhat recent browser and may also not be supported by older hardware. It is currently enabled by default.
@@ -88,13 +90,8 @@ This property requires the [wasm-tools workload](#wasm-tools-workload) to be ins
 Recommended size of the memory used by dotnet applications in the desktop browsers is between 256MB and 512MB.
 If you are using more than 1GB, please make sure that you test it properly. Using more than 2GB is experimental.
 
-### JITerpreter
-The JITerpreter is a browser-specific compiler which will optimize frequently executed code when running in interpreted (non-AOT) mode. While this significantly improves application performance, it will cause increased memory usage. You can disable it via `<BlazorWebAssemblyJiterpreter>false</BlazorWebAssemblyJiterpreter>`, and configure it in more detail via the use of runtime options.
-
-For more information including a list of relevant runtime options, see [jiterpreter.md](../../../docs/design/mono/jiterpreter.md).
-
 ### IL trimming
-Trimming will remove unused code from your application, which reduces application startup time and memory usage. Trimming also reduces the amount of time spent during AOT compilation if it is in use. To enable trimming of managed code, use `<PublishTrimmed>true</PublishTrimmed>` and `<TrimMode>full</TrimMode>`.
+Trimming will remove unused code from your application, which reduces application startup time and memory usage. Trimming also reduces the amount of work required for ahead-of-time compilation. To enable trimming of managed code, use `<PublishTrimmed>true</PublishTrimmed>` and `<TrimMode>full</TrimMode>`.
 
 Some applications will break if trimming is used without further configuration due to the trimmer not knowing which code is used, for example any code accessed via reflection or serialization or dependency injection.
 
@@ -119,7 +116,7 @@ To add custom C source files into the runtime at compilation time, include nativ
 This requires that you have the [wasm-tools workload](#wasm-tools-workload) installed.
 
 ## JavaScript host API
-When the .NET runtime is hosted inside of a browser or other JavaScript environment, we expose a JavaScript API that can be used to configure and communicate with the runtime. It is documented in [dotnet.d.ts](../browser/runtime/dotnet.d.ts) and you can see some examples of its use in our [samples](../sample/wasm/).
+When the .NET runtime is hosted inside of a browser or other JavaScript environment, we expose a JavaScript API that can be used to configure and communicate with the runtime. It is documented in [dotnet.d.ts](../../src/mono/browser/runtime/dotnet.d.ts) and you can see some examples of its use in our [samples](../../src/mono/sample/wasm/).
 
 ### Browser application template
 You can create a simple WebAssembly application by running `dotnet new wasmbrowser`. Then to run it, use `dotnet run` and open the URL which it wrote to the console inside your browser of choice. For example `http://localhost:5292/index.html`
@@ -172,7 +169,7 @@ Note: You can replace the location of `AppBundle` directory by  `<WasmAppDir>../
 - `dotnet.native.js` - is posix emulation layer provided by the [Emscripten](https://github.com/emscripten-core/emscripten) project
 - `dotnet.runtime.js` - is integration of the dotnet with the browser
 - `dotnet.boot.js` - contains list of all other assets and their integrity hash and also various configuration flags.
-- `dotnet.native.wasm` - is the compiled binary of the dotnet (Mono) runtime.
+- `dotnet.native.wasm` - is the compiled binary of the .NET runtime.
 - `System.Private.CoreLib.*` - is NET assembly with the core implementation of dotnet runtime and class library
 - `*.wasm` - are .NET assemblies stored in `Webcil` format (for better compatibility with firewalls and virus scanners).
 - `*.dll` - are .NET assemblies stored in Portable Executable format (only used when you use `<WasmEnableWebcil>false</WasmEnableWebcil>`).
@@ -260,9 +257,9 @@ See also [wasm-unsafe-eval](https://github.com/WebAssembly/content-security-poli
 ### Globalization, ICU
 Browsers do not offer full support for the globalization APIs available in .NET, so by default we provide our own version of the [ICU library](https://icu.unicode.org/) and databases. To reduce download sizes, by default the runtime will detect the end user's locale at startup, and load an appropriate slice of the ICU database only containing information for that locale.
 
-For some use cases, you may wish to override this behavior or create a custom ICU database. For more information on doing this, see [globalization-icu-wasm.md](../../../docs/design/features/globalization-icu-wasm.md).
+For some use cases, you may wish to override this behavior or create a custom ICU database. For more information on doing this, see [globalization-icu-wasm.md](../design/features/globalization-icu-wasm.md).
 
-There are also rare use cases where your application does not rely on the contents of the ICU databases. In those scenarios, you can make your application smaller by enabling Invariant Globalization via the `<InvariantGlobalization>true</InvariantGlobalization>` msbuild property. For more details see [globalization-invariant-mode.md](../../../docs/design/features/globalization-invariant-mode.md).
+There are also rare use cases where your application does not rely on the contents of the ICU databases. In those scenarios, you can make your application smaller by enabling Invariant Globalization via the `<InvariantGlobalization>true</InvariantGlobalization>` msbuild property. For more details see [globalization-invariant-mode.md](../design/features/globalization-invariant-mode.md).
 
 Customized globalization settings require [wasm-tools workload](#wasm-tools-workload) to be installed.
 
@@ -363,24 +360,8 @@ You can add following elements in your .csproj
 ```
 
 See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging-2020/) in Chrome.
-For more details see also [debugger.md](../browser/debugger/debugger.md) and [wasm-debugging.md](../../../docs/workflow/debugging/mono/wasm-debugging.md)
-
-### Mono runtime logging and tracing
-
-You can enable detailed runtime logging.
-
-```javascript
-import { dotnet } from './dotnet.js'
-await dotnet
-        .withDiagnosticTracing(true) // enable JavaScript tracing
-        .withConfig({environmentVariables: {
-            "MONO_LOG_LEVEL":"debug", //enable Mono VM detailed logging by
-            "MONO_LOG_MASK":"all", // categories, could be also gc,aot,type,...
-        }})
-        .run();
-```
-
-See also log mask [categories](https://github.com/dotnet/runtime/blob/88633ae045e7741fffa17710dc48e9032e519258/src/mono/mono/utils/mono-logger.c#L273-L308)
+For more details see also [the browser debugger documentation](../../src/mono/browser/debugger/README.md) and
+[WebAssembly debugging](debugging/wasm-debugging.md).
 
 ### CoreCLR runtime logging and tracing
 
@@ -402,7 +383,6 @@ See also log mask [categories](https://github.com/dotnet/runtime/blob/88633ae045
 
   <!-- enables perf instrumentation for sampling CPU profiler for methods matching callspec
   Only when WasmPerformanceInstrumentation is not empty or none.
-  See callspec in https://github.com/dotnet/runtime/blob/main/docs/design/mono/diagnostics-tracing.md#trace-monovm-profiler-events-during-startup
   -->
   <WasmPerformanceInstrumentation>N:Sample</WasmPerformanceInstrumentation>
   <!-- alternatively all methods -->
@@ -483,7 +463,6 @@ assembly and **generates a fresh MVID**, then those trimmed DLLs are converted t
 Point `--reference` at the ILLink trim output instead:
 
 - Published app: `obj/<Config>/<TFM>/browser-wasm/linked/*.dll`
-- In this repo's WASM samples: `artifacts/obj/mono/<App>/browser.wasm.<Config>/linked/*.dll`
 
 If a method's assembly is not among the references, `dotnet-pgo` skips it with an `Unknown ModuleID`
 warning; pass every trimmed assembly the app exercised to capture all of them. `dotnet-pgo dump --input app.mibc`
@@ -496,7 +475,6 @@ You can enable integration with the profiler in browser dev tools via following 
 ```xml
 <PropertyGroup>
   <!-- enables perf instrumentation for sampling CPU profiler for methods matching callspec
-  See callspec in https://github.com/dotnet/runtime/blob/main/docs/design/mono/diagnostics-tracing.md#trace-monovm-profiler-events-during-startup
   -->
   <WasmProfilers>browser:callspec=N:Sample</WasmProfilers>
   <!-- alternatively all methods -->

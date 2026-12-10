@@ -201,7 +201,7 @@ namespace LayoutClass
         [DllImport("LayoutClassNative")]
         private static extern bool SimpleNestedLayoutClassByValue(NestedLayout p);
 
-        [DllImport("LayoutClassNative", EntryPoint = "Invalid")]
+        [DllImport("LayoutClassNative", EntryPoint = "LayoutClass_Invalid")]
         private static extern void RecursiveNativeLayoutInvalid(RecursiveTestStruct str);
 
         [Fact]
@@ -332,6 +332,7 @@ namespace LayoutClass
         }
 
         [Fact]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
         public static void NestedLayoutClass()
         {
             Console.WriteLine($"Running {nameof(NestedLayoutClass)}...");

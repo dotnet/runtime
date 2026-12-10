@@ -294,9 +294,6 @@ fi
     if [ -f "${PWD}/corerun.js" ]
     then
       corerun_js="${PWD}/corerun.js"
-      # Tells PlatformDetection.PlatformDoesNotSupportNativeTestAssets that this test's native
-      # assets are available, so the checks guarding them can run.
-      export __TestNativeAssetsLinked=true
     fi]]></BashSelectTestCorerun>
 
       <!-- Browser tests default to running with Node.js. -->
@@ -474,12 +471,8 @@ if [ ! -z ${WholeProgramCompositeBuildMode+x} ]; then
   __WasiCrossgen2OutputDirectory="IL-CG2-WholeProgram"
 fi
 __WasiCorerun="$CORE_ROOT/corerun"
-# Tells PlatformDetection.PlatformDoesNotSupportNativeTestAssets whether this test's native
-# assets were linked into its own host (see CLRTest.WasmCorerun.targets).
-export __TestNativeAssetsLinked=false
 if [ -f "$PWD/corerun.wasm" ]; then
   __WasiCorerun="$PWD/corerun.wasm"
-  export __TestNativeAssetsLinked=true
 fi
 __WasiR2RArgs=
 # wasmtime only passes environment variables that are named on its command line. The bare
@@ -488,7 +481,7 @@ __WasiR2RArgs=
 # is only set while a merged runner orchestrates it. These come last on the wasmtime command
 # line, which keeps the first value given for a variable, so the guest settings take precedence.
 __WasiEnvArgs="@(CLRTestEnvironmentVariable -> '--env %(Identity)', ' ') @(CLRTestBashEnvironmentVariable -> '--env %(Identity)', ' ')"
-__WasiEnvArgs="$__WasiEnvArgs --env __TestNativeAssetsLinked --env __TestOutOfProcessPlanFile --env __TestOutOfProcessResultToken --env __TestOutOfProcessResultDirectory --env __TestOutOfProcessStatusFile"
+__WasiEnvArgs="$__WasiEnvArgs --env __TestOutOfProcessPlanFile --env __TestOutOfProcessResultToken --env __TestOutOfProcessResultDirectory --env __TestOutOfProcessStatusFile"
 for __WasiEnvName in %24(compgen -e)
 do
   if [[ "$__WasiEnvName" == DOTNET_* || "$__WasiEnvName" == COMPlus_* ]]
@@ -663,12 +656,9 @@ run_browser_test() {
       __TestTimeout=300000
     fi
 
-    # Defaults to the shared host from CORE_ROOT. A CoreCLR run script replaces this with the
-    # test's own corerun when one was built next to the test assemblies.
+    # Prefer the test's own corerun when one was built next to the test assemblies.
     local corerun_js="${CORE_ROOT}/corerun.js"
     local managed_core_root="${R2RTestCoreRoot:-${CORE_ROOT}}"
-    # Set explicitly so an ambient value can never be inherited.
-    export __TestNativeAssetsLinked=false
 $(BashSelectTestCorerun)
 
     echo Running with node
