@@ -1698,7 +1698,8 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
             {
                 GenTreeHWIntrinsic* opIntrin = op1->AsHWIntrinsic();
 
-                if (opIntrin->GetHWIntrinsicId() == NI_AVX512_TernaryLogic)
+                // An elided vector conversion can leave a differently sized operand.
+                if ((opIntrin->GetHWIntrinsicId() == NI_AVX512_TernaryLogic) && opIntrin->TypeIs(simdType))
                 {
                     GenTree* opControl = opIntrin->Op(4);
 
@@ -2755,7 +2756,13 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
                         break;
                 }
 
-                if (gatherIndex != node)
+                // Preserve mask-to-vector truncation so narrower consumers don't see upper mask bits.
+                bool isNarrowMaskConversion = node->Op(1)->OperIsConvertMaskToVector() &&
+                                              (node->GetHWIntrinsicId() == NI_Vector_GetLower ||
+                                               node->GetHWIntrinsicId() == NI_Vector_GetLower128) &&
+                                              (user->GetSimdSize() < node->Op(1)->AsHWIntrinsic()->GetSimdSize());
+
+                if ((gatherIndex != node) && !isNarrowMaskConversion)
                 {
                     GenTree* op1  = node->Op(1);
                     GenTree* next = node->gtNext;
@@ -10586,8 +10593,8 @@ void Lowering::ContainCheckHWIntrinsic(GenTreeHWIntrinsic* node)
                                     var_types tgtSimdBaseType  = TYP_UNDEF;
                                     size_t    broadcastOpIndex = 0;
 
-                                    if (op2->isEmbeddedMaskingCompatible(m_compiler, tgtMaskSize, tgtSimdBaseType,
-                                                                         &broadcastOpIndex))
+                                    if (op2->isEmbeddedMaskingCompatible(m_compiler, simdSize, tgtMaskSize,
+                                                                         tgtSimdBaseType, &broadcastOpIndex))
                                     {
                                         if (tgtSimdBaseType != TYP_UNDEF)
                                         {

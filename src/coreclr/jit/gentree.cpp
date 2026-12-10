@@ -23407,6 +23407,7 @@ bool GenTree::isEmbeddedMaskingCompatible() const
 //
 // Arguments:
 //   comp               - The compiler
+//   tgtSimdSize        - The vector size of the blend, in bytes
 //   tgtMaskSize        - The mask size to check compatibility against
 //   tgtSimdBaseJitType - The target simd base jit type to use if supported
 //   broadcastOpIndex   - A pointer to receive the position of the operand supporting broadcast
@@ -23419,6 +23420,7 @@ bool GenTree::isEmbeddedMaskingCompatible() const
 //   after containment analysis before embedding the mask.
 //
 bool GenTree::isEmbeddedMaskingCompatible(Compiler*  comp,
+                                          unsigned   tgtSimdSize,
                                           unsigned   tgtMaskSize,
                                           var_types& tgtSimdBaseType,
                                           size_t*    broadcastOpIndex /* = nullptr */)
@@ -23455,6 +23457,12 @@ bool GenTree::isEmbeddedMaskingCompatible(Compiler*  comp,
     NamedIntrinsic            intrinsic    = node->GetHWIntrinsicId();
     var_types                 simdBaseType = node->GetSimdBaseType();
     var_types                 simdType     = node->TypeGet();
+
+    // An extraction can have a SIMD size larger than its result width.
+    if ((node->GetSimdSize() != tgtSimdSize) || (genTypeSize(simdType) != tgtSimdSize))
+    {
+        return false;
+    }
 
     instruction ins = HWIntrinsicInfo::lookupIns(intrinsic, simdBaseType, comp);
 
