@@ -6344,8 +6344,9 @@ static bool DTContextSizeForFlagsSufficient(ULONG32 size, ULONG32 contextFlags)
 
 static bool DTContextBufferSufficient(ContextBuffer context)
 {
-    return DTContextSizeForFlagsSufficient(context.contextSize,
-        reinterpret_cast<const DT_CONTEXT *>(context.pContextBytes)->ContextFlags);
+    return context.contextSize >= (offsetof(DT_CONTEXT, ContextFlags) + sizeof(ULONG32)) &&
+        DTContextSizeForFlagsSufficient(context.contextSize,
+            reinterpret_cast<const DT_CONTEXT *>(context.pContextBytes)->ContextFlags);
 }
 
 HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CopyContext(
