@@ -111,9 +111,7 @@ add_subdirectory(System.IO.Compression.Native)
 
 if (CLR_CMAKE_TARGET_BROWSER)
     add_subdirectory(System.Native.Browser)
-    if (NOT CORERUN_LIBS_ONLY)
-        add_subdirectory(System.Runtime.InteropServices.JavaScript.Native)
-    endif ()
+    add_subdirectory(System.Runtime.InteropServices.JavaScript.Native)
 endif ()
 
 if (CLR_CMAKE_TARGET_UNIX OR CLR_CMAKE_TARGET_BROWSER OR CLR_CMAKE_TARGET_WASI)
