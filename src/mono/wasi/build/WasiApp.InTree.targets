@@ -20,7 +20,7 @@
   <Target Name="_AcquireWasiR2RToolsForInTreeBuild"
           BeforeTargets="_WasiCoreCLRComposeReadyToRun"
           DependsOnTargets="AcquireWasiR2RTools"
-          Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(PublishReadyToRun)' == 'true'" />
+          Condition="'$(PublishReadyToRun)' == 'true'" />
 
   <!-- FIXME: use proper dependency -->
   <Target Name="SetupAppHostConfig" BeforeTargets="_WasmGenerateAppBundle">

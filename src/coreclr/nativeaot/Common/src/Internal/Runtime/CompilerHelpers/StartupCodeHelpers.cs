@@ -39,7 +39,7 @@ namespace Internal.Runtime.CompilerHelpers
                 InitializeGlobalTablesForModule(modules[i], i, gcStaticBaseSpines);
             }
 
-            s_moduleGCStaticsSpines = RuntimeImports.RhHandleAlloc(gcStaticBaseSpines, GCHandleType.Normal);
+            s_moduleGCStaticsSpines = GCHandle.AllocHandle(gcStaticBaseSpines, GCHandleType.Normal);
 
             // We are now at a stage where we can use GC statics - publish the list of modules
             // so that the eager constructors can access it.
@@ -153,7 +153,7 @@ namespace Internal.Runtime.CompilerHelpers
 
         private static unsafe void InitializeModuleFrozenObjectSegment(IntPtr segmentStart, int length)
         {
-            if (RuntimeImports.RhRegisterFrozenSegment((void*)segmentStart, (nuint)length, (nuint)length, (nuint)length) == IntPtr.Zero)
+            if (GC.RegisterFrozenSegment((void*)segmentStart, (nuint)length, (nuint)length, (nuint)length) == IntPtr.Zero)
             {
                 // This should only happen if we ran out of memory.
                 RuntimeExceptionHelpers.FailFast("Failed to register frozen object segment for the module.");
@@ -330,7 +330,7 @@ namespace Internal.Runtime.CompilerHelpers
             }
 
             static void* ReadFixup(void* address)
-#if TARGET_WASM
+#if TARGET_WASMARCH
                 => *(void**)address;
 #else
                 => (byte*)address + *(int*)address;

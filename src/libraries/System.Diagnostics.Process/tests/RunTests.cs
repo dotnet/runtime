@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 
 namespace System.Diagnostics.Tests
@@ -151,6 +152,26 @@ namespace System.Diagnostics.Tests
             Assert.Equal("hello", result.StandardOutput);
             Assert.Equal("world", result.StandardError);
             Assert.True(result.ProcessId > 0);
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void RunAndCaptureText_InfiniteTimeout_WaitsForExitAfterOutputIsClosed()
+        {
+            using Process template = CreateProcess(static () =>
+            {
+                new SafeFileHandle(Console.OpenStandardOutputHandle().DangerousGetHandle(), ownsHandle: true).Dispose();
+                new SafeFileHandle(Console.OpenStandardErrorHandle().DangerousGetHandle(), ownsHandle: true).Dispose();
+                Thread.Sleep(TimeSpan.FromSeconds(1));
+                return RemoteExecutor.SuccessExitCode;
+            });
+
+            template.StartInfo.RedirectStandardOutput = true;
+            template.StartInfo.RedirectStandardError = true;
+
+            ProcessTextOutput result = Process.RunAndCaptureText(template.StartInfo, Timeout.InfiniteTimeSpan);
+
+            Assert.False(result.ExitStatus.Canceled);
+            Assert.Equal(RemoteExecutor.SuccessExitCode, result.ExitStatus.ExitCode);
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
@@ -397,6 +418,32 @@ namespace System.Diagnostics.Tests
             {
                 Assert.Throws<InvalidOperationException>(() => Process.RunAndCaptureText(startInfo));
             }
+        }
+
+        [Theory]
+        [InlineData(nameof(Process.Run))]
+        [InlineData(nameof(Process.RunAsync))]
+        [InlineData(nameof(Process.RunAndCaptureText))]
+        [InlineData(nameof(Process.RunAndCaptureTextAsync))]
+        public async Task Run_StartSuspended_ThrowsInvalidOperationException(string methodName)
+        {
+            ProcessStartInfo startInfo = new("someprocess")
+            {
+                StartSuspended = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(() => methodName switch
+            {
+                nameof(Process.Run) => Task.FromResult<object>(Process.Run(startInfo)),
+                nameof(Process.RunAsync) => Process.RunAsync(startInfo),
+                nameof(Process.RunAndCaptureText) => Task.FromResult<object>(Process.RunAndCaptureText(startInfo)),
+                nameof(Process.RunAndCaptureTextAsync) => Process.RunAndCaptureTextAsync(startInfo),
+                _ => throw new ArgumentOutOfRangeException(nameof(methodName)),
+            });
+
+            Assert.Contains(nameof(ProcessStartInfo.StartSuspended), exception.Message);
         }
     }
 }

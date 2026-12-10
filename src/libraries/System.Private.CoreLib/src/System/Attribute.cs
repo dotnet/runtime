@@ -141,7 +141,6 @@ namespace System
 
         public virtual bool IsDefaultAttribute() => false;
 
-#if !MONO
 
         #region Private Statics
 
@@ -900,6 +899,5 @@ namespace System
 
         #endregion
 
-#endif
     }
 }

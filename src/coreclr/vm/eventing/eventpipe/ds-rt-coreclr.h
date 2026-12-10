@@ -2,8 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 // Implementation of ds-rt.h targeting CoreCLR runtime.
-#ifndef __DIAGNOSTICS_RT_MONO_H__
-#define __DIAGNOSTICS_RT_MONO_H__
+#ifndef __DIAGNOSTICS_RT_CORECLR_H__
+#define __DIAGNOSTICS_RT_CORECLR_H__
 
 #include <eventpipe/ds-rt-config.h>
 
@@ -309,4 +309,4 @@ ds_rt_server_log_pause_message (void)
 }
 
 #endif /* ENABLE_PERFTRACING */
-#endif /* __DIAGNOSTICS_RT_MONO_H__ */
+#endif /* __DIAGNOSTICS_RT_CORECLR_H__ */

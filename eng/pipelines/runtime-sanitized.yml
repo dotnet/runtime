@@ -36,7 +36,6 @@ extends:
           jobTemplate: /eng/pipelines/common/global-build-job.yml
           helixQueuesTemplate: /eng/pipelines/coreclr/templates/helix-queues-setup.yml
           buildConfig: Checked
-          runtimeFlavor: coreclr
           platforms:
             - linux_x64_sanitizer
             - osx_x64

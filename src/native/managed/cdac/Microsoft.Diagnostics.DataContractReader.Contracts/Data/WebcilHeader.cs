@@ -6,7 +6,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Data;
 [CdacType(nameof(DataType.WebcilHeader))]
 internal sealed partial class WebcilHeader : IData<WebcilHeader>
 {
-    // See docs/design/mono/webcil.md for the layout.
+    // See docs/design/features/webcil.md for the layout.
     [RawOffset(4)] public partial ushort VersionMajor { get; }
     [RawOffset(8)] public partial ushort CoffSections { get; }
     [RawOffset(12)] public partial uint PeCliHeaderRva { get; }
