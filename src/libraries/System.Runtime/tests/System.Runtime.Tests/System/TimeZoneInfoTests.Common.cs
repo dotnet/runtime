@@ -398,6 +398,22 @@ namespace System.Tests
         }
 
         [Fact]
+        public static void ConvertTimeFromUtc_RuleEndingAtMinValue_NegativeOffset()
+        {
+            TimeZoneInfo.TransitionTime start = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 1);
+            TimeZoneInfo.TransitionTime end = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), 10, 1);
+
+            // The first rule ends on DateTime.MinValue; shifting its end by the negative offset must not underflow.
+            TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Custom", TimeSpan.FromHours(-6), "Custom", "Custom", "Custom", new TimeZoneInfo.AdjustmentRule[]
+            {
+                TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue, DateTime.MinValue, TimeSpan.FromHours(1), start, end),
+                TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(2, 1, 1), DateTime.MaxValue.Date, TimeSpan.FromHours(1), start, end),
+            });
+
+            Assert.Equal(new DateTime(6, 10, 30, 11, 0, 0), TimeZoneInfo.ConvertTimeFromUtc(new DateTime(6, 10, 30, 17, 0, 0, DateTimeKind.Utc), zone));
+        }
+
+        [Fact]
         public static void CreateCustomTimeZone()
         {
             TimeZoneInfo.TransitionTime s1 = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 4, 0, 0), 3, 2, DayOfWeek.Sunday);
