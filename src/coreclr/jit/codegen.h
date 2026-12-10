@@ -815,7 +815,8 @@ protected:
     void genCodeForBitCast(GenTreeOp* treeNode);
 
     // Generate the instruction to move a value between register files
-    void genBitCast(var_types targetType, regNumber targetReg, var_types srcType, regNumber srcReg);
+    void genBitCast(
+        var_types targetType, regNumber targetReg, var_types srcType, regNumber srcReg, bool canSkip = true);
 
 public:
     struct GenIntCastDesc

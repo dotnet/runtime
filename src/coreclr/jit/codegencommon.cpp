@@ -8389,8 +8389,9 @@ void CodeGen::genPoisonFrame(regMaskTP regLiveIn)
 //    targetReg  - the destination register
 //    srcType    - the source type
 //    srcReg     - the source register
+//    canSkip    - whether a same-register move may omit its extension side effect
 //
-void CodeGen::genBitCast(var_types targetType, regNumber targetReg, var_types srcType, regNumber srcReg)
+void CodeGen::genBitCast(var_types targetType, regNumber targetReg, var_types srcType, regNumber srcReg, bool canSkip)
 {
     const bool srcFltReg = varTypeUsesFloatReg(srcType);
     assert(srcFltReg == genIsValidFloatReg(srcReg));
@@ -8398,7 +8399,7 @@ void CodeGen::genBitCast(var_types targetType, regNumber targetReg, var_types sr
     const bool dstFltReg = varTypeUsesFloatReg(targetType);
     assert(dstFltReg == genIsValidFloatReg(targetReg));
 
-    inst_Mov(targetType, targetReg, srcReg, /* canSkip */ true);
+    inst_Mov(targetType, targetReg, srcReg, canSkip);
 }
 
 //----------------------------------------------------------------------

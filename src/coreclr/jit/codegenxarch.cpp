@@ -5110,6 +5110,10 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
         }
 #endif // FEATURE_SIMD
 
+        assert(!varDsc->lvNormalizeUpper32 || (varDsc->lvRegister && targetType == TYP_INT));
+        // A coalesced 32-bit store must still establish the normalized representation.
+        const bool canSkipMove =
+            !TargetArchitecture::IsX64 || !varDsc->lvNormalizeUpper32 || IsNormalizedIntLocal(m_compiler, op1);
         genConsumeRegs(op1);
 
         if (op1->OperIs(GT_BITCAST) && op1->isContained())
@@ -5124,7 +5128,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
             }
             else
             {
-                genBitCast(targetType, targetReg, srcType, bitCastSrc->GetRegNum());
+                genBitCast(targetType, targetReg, srcType, bitCastSrc->GetRegNum(), canSkipMove);
             }
         }
         else if (targetReg == REG_NA)
@@ -5164,18 +5168,8 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
             {
                 assert(targetReg == lclNode->GetRegNum());
                 assert(op1->GetRegNum() != REG_NA);
-                inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, op1->GetRegNum(), /* canSkip */ true,
+                inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, op1->GetRegNum(), canSkipMove,
                                 emitTypeSize(targetType));
-            }
-        }
-        if (TargetArchitecture::IsX64 && varDsc->lvNormalizeUpper32)
-        {
-            assert(varDsc->lvRegister && targetType == TYP_INT);
-            if (targetReg != REG_NA && !IsNormalizedIntLocal(m_compiler, op1))
-            {
-                // A coalesced store may have emitted no instruction. The emitter can elide
-                // this write when the preceding instructions already cleared the upper bits.
-                emit->emitIns_Mov(INS_mov, EA_4BYTE, targetReg, targetReg, /* canSkip */ false);
             }
         }
         genUpdateLifeStore(lclNode, targetReg, varDsc);
