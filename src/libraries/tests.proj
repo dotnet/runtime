@@ -649,7 +649,7 @@
     <ProjectReference Include="$(RepoRoot)\src\tests\FunctionalTests\Android\Device_Emulator\InProcCrashReport\**\*.Test.csproj"
                       Exclude="@(ProjectExclusions)"
                       Condition="'$(TestAssemblies)' == 'true' and '$(ArchiveTests)' == 'true' and
-                                 '$(TargetOS)' == 'android' and '$(RuntimeFlavor)' == 'CoreCLR' and
+                                 '$(TargetOS)' == 'android' and
                                  '$(TestNativeAOT)' != 'true' and '$(UseNativeAOTRuntime)' != 'true'"
                       BuildInParallel="false" />
 
@@ -657,7 +657,7 @@
                       Exclude="@(ProjectExclusions)"
                       Condition="'$(TestAssemblies)' == 'true' and '$(ArchiveTests)' == 'true' and
                                  '$(TargetsAppleMobile)' == 'true' and
-                                 '$(TargetArchitecture)' == 'arm64' and '$(RuntimeFlavor)' == 'CoreCLR' and
+                                 '$(TargetArchitecture)' == 'arm64' and
                                  '$(TestNativeAOT)' != 'true' and '$(UseNativeAOTRuntime)' != 'true'"
                       BuildInParallel="false" />
 
@@ -665,7 +665,6 @@
                       Exclude="@(ProjectExclusions)"
                       Condition="'$(TestAssemblies)' == 'true' and '$(ArchiveTests)' == 'true' and
                                  '$(TargetsAppleMobile)' == 'true' and
-                                 '$(RuntimeFlavor)' == 'CoreCLR' and
                                  '$(TestNativeAOT)' != 'true' and '$(UseNativeAOTRuntime)' != 'true'"
                       BuildInParallel="false" />
 

@@ -596,7 +596,12 @@
     <ItemGroup Condition="'$(InMergedTestDirectory)' != 'true' or '$(_WasmNativeTestRunsFromOutDir)' == 'true'">
       <NativeLibrary Include="@(_WasmNativeTestArchive)" KeepDuplicates="false" />
       <NativeLibrary Include="@(_WasmNativeCommonLib)" KeepDuplicates="false" />
-      <DirectPInvoke Include="@(_WasmNativeTestArchive->'%(ModuleName)')" KeepDuplicates="false" />
+    </ItemGroup>
+    <!-- The C++ library the product links has no exception support. Tests whose native code
+         throws C++ exceptions opt into the wasi-sdk variant that has it, instead of changing the
+         shipping configuration for every test. -->
+    <ItemGroup Condition="'$(WasmNativeTestUsesCxxExceptions)' == 'true' and '$(TargetOS)' == 'wasi'">
+      <LinkerArg Include="-fwasm-exceptions;-lc++;-lc++abi;-lunwind" />
     </ItemGroup>
   </Target>
 

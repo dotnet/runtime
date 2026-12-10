@@ -8,7 +8,7 @@ import type { resolveRunMainPromise, rejectRunMainPromise, getRunMainPromise, ab
 import type { addOnExitListener, exit, isExited, isRuntimeRunning, quitNow } from "../loader/exit";
 
 import type { initializeCoreCLR } from "../host/host";
-import type { instantiateWasm, installVfsFile, registerDllBytes, loadIcuData, registerPdbBytes, instantiateWebcilModule } from "../host/assets";
+import type { installVfsFile, registerDllBytes, loadIcuData, registerPdbBytes, instantiateWebcilModule } from "../host/assets";
 import type { createPromiseCompletionSource, getPromiseCompletionSource, isControllablePromise } from "../loader/promise-completion-source";
 import type { fetchSatelliteAssemblies, fetchLazyAssembly } from "../loader/assets";
 
@@ -114,7 +114,6 @@ export type BrowserHostExports = {
     loadIcuData: typeof loadIcuData
     initializeCoreCLR: typeof initializeCoreCLR
     registerPdbBytes: typeof registerPdbBytes
-    instantiateWasm: typeof instantiateWasm
     instantiateWebcilModule: typeof instantiateWebcilModule
 }
 
@@ -124,7 +123,6 @@ export type BrowserHostExportsTable = [
     typeof loadIcuData,
     typeof initializeCoreCLR,
     typeof registerPdbBytes,
-    typeof instantiateWasm,
     typeof instantiateWebcilModule,
 ]
 
