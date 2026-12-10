@@ -7353,6 +7353,20 @@ static OpcodePeepElement peepBoxBrTrueSOpcodes[] = {
     { 7, CEE_ILLEGAL } // End marker
 };
 
+static OpcodePeepElement peepBoxLdNullCeqOpcodes[] = {
+    { 0, CEE_BOX },
+    { 5, CEE_LDNULL },
+    { 6, CEE_CEQ },
+    { 8, CEE_ILLEGAL } // End marker
+};
+
+static OpcodePeepElement peepBoxLdNullCgtUnOpcodes[] = {
+    { 0, CEE_BOX },
+    { 5, CEE_LDNULL },
+    { 6, CEE_CGT_UN },
+    { 8, CEE_ILLEGAL } // End marker
+};
+
 static OpcodePeepElement peepBoxIsInstOpcodes[] = {
     { 0, CEE_BOX },
     { 5, CEE_ISINST },
@@ -7438,6 +7452,8 @@ public:
     OpcodePeep peepBoxBrFalseS = { peepBoxBrFalseSOpcodes, &InterpCompiler::IsBoxBrTrueFalsePeep, &InterpCompiler::ApplyBoxBrTrueFalsePeep, "BoxBrFalseS" };
     OpcodePeep peepBoxBrTrue = { peepBoxBrTrueOpcodes, &InterpCompiler::IsBoxBrTrueFalsePeep, &InterpCompiler::ApplyBoxBrTrueFalsePeep, "BoxBrTrue" };
     OpcodePeep peepBoxBrTrueS = { peepBoxBrTrueSOpcodes, &InterpCompiler::IsBoxBrTrueFalsePeep, &InterpCompiler::ApplyBoxBrTrueFalsePeep, "BoxBrTrueS" };
+    OpcodePeep peepBoxLdNullCeq = { peepBoxLdNullCeqOpcodes, &InterpCompiler::IsBoxBrTrueFalsePeep, &InterpCompiler::ApplyBoxLdNullPeep, "BoxLdNullCeq" };
+    OpcodePeep peepBoxLdNullCgtUn = { peepBoxLdNullCgtUnOpcodes, &InterpCompiler::IsBoxBrTrueFalsePeep, &InterpCompiler::ApplyBoxLdNullPeep, "BoxLdNullCgtUn" };
     OpcodePeep peepBoxIsInst = { peepBoxIsInstOpcodes, &InterpCompiler::IsBoxIsInstPeep, &InterpCompiler::ApplyBoxIsInstPeep, "BoxIsInst" };
     OpcodePeep peepBoxIsInstBrFalse = { peepBoxIsInstBrFalseSOpcodes, &InterpCompiler::IsBoxIsInstBrTrueFalsePeep, &InterpCompiler::ApplyBoxIsInstBrTrueFalsePeep, "BoxIsInstBrFalse" };
     OpcodePeep peepBoxIsInstBrFalseS = { peepBoxIsInstBrFalseSOpcodes, &InterpCompiler::IsBoxIsInstBrTrueFalsePeep, &InterpCompiler::ApplyBoxIsInstBrTrueFalsePeep, "BoxIsInstBrFalseS" };
@@ -7450,7 +7466,7 @@ public:
     OpcodePeep peepLdvirtftnDelegateCtor = { peepInstanceLdVirtftnDelegateOpcodes, &InterpCompiler::IsLdftnDelegateCtorPeep, &InterpCompiler::ApplyLdftnDelegateCtorPeep, "LdvirtftnDelegateCtor" };
 
 public:
-    OpcodePeep* Peeps[24] = {
+    OpcodePeep* Peeps[26] = {
         &peepTypeEqualityCheck,
         &peepConvRUn_R4, // This peep is not an optimization. It is for correctness.
         &peepStoreLoad,
@@ -7464,6 +7480,8 @@ public:
         &peepBoxBrFalseS,
         &peepBoxBrTrue,
         &peepBoxBrTrueS,
+        &peepBoxLdNullCeq,
+        &peepBoxLdNullCgtUn,
         // The BoxIsInst peep must be before the other peeps that start with BoxIsInst
         // It applies only to Box used on non-ByRefLike types
         &peepBoxIsInst,
@@ -8498,21 +8516,52 @@ bool InterpCompiler::IsBoxBrTrueFalsePeep(const uint8_t* ip, OpcodePeepElement* 
         return false;
     }
 
-    return ((m_compHnd->getClassAttribs(boxResolvedToken.hClass) & CORINFO_FLG_BYREF_LIKE) != 0 ||
-            (m_compHnd->getBoxHelper(boxResolvedToken.hClass) == CORINFO_HELP_BOX));
+    CorInfoHelpFunc boxHelper = CORINFO_HELP_BOX;
+    if ((m_compHnd->getClassAttribs(boxResolvedToken.hClass) & CORINFO_FLG_BYREF_LIKE) == 0)
+    {
+        boxHelper = m_compHnd->getBoxHelper(boxResolvedToken.hClass);
+    }
+
+    bool isNullable = boxHelper == CORINFO_HELP_BOX_NULLABLE;
+    *ppComputedInfo = isNullable ? boxResolvedToken.hClass : nullptr;
+
+    return boxHelper == CORINFO_HELP_BOX || isNullable;
 }
 
 int InterpCompiler::ApplyBoxBrTrueFalsePeep(const uint8_t* ip, OpcodePeepElement* pattern, void* computedInfo)
 {
-    // Replace BOX BRTRUE/BRFALSE; by ldc.i4 1; BRTRUE/BRFALSE
     m_pStackPointer--;
-    AddIns(INTOP_LDC_I4);
-    m_pLastNewIns->data[0] = 1;
+    if (computedInfo != nullptr)
+    {
+        // A boxed nullable is non-null exactly when its hasValue field is set.
+        AddIns(INTOP_MOV_SRC_OFF);
+        m_pLastNewIns->SetSVar(m_pStackPointer[0].var);
+        m_pLastNewIns->data[0] = OFFSETOF__CORINFO_NullableOfT__hasValue;
+        m_pLastNewIns->data[1] = InterpTypeU1;
+        m_pLastNewIns->data[2] = 0;
+    }
+    else
+    {
+        AddIns(INTOP_LDC_I4);
+        m_pLastNewIns->data[0] = 1;
+    }
     PushInterpType(InterpTypeI4, NULL);
     m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
 
     // Skip the CEE_BOX, keep the branch
     return pattern[1].offsetIntoPeep;
+}
+
+int InterpCompiler::ApplyBoxLdNullPeep(const uint8_t* ip, OpcodePeepElement* pattern, void* computedInfo)
+{
+    ApplyBoxBrTrueFalsePeep(ip, pattern, computedInfo);
+    // The box was replaced with an integer, so replace ldnull with integer zero for the comparison too.
+    AddIns(INTOP_LDC_I4);
+    m_pLastNewIns->data[0] = 0;
+    PushInterpType(InterpTypeI4, nullptr);
+    m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
+
+    return pattern[2].offsetIntoPeep;
 }
 
 bool InterpCompiler::IsBoxIsInstPeep(const uint8_t* ip, OpcodePeepElement* pattern, void** ppComputedInfo)
