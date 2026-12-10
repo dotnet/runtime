@@ -4,6 +4,8 @@
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
@@ -97,7 +99,9 @@ namespace System.Diagnostics
         /// <returns>The exit status of the process.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
-        /// <see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.
+        /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -107,6 +111,7 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, nameof(Run));
+            ThrowIfStartSuspended(startInfo, nameof(Run));
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
 
@@ -162,7 +167,9 @@ namespace System.Diagnostics
         /// <returns>A task that represents the asynchronous operation. The value of the task contains the exit status of the process.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
-        /// <see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.
+        /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -172,6 +179,7 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, nameof(RunAsync));
+            ThrowIfStartSuspended(startInfo, nameof(RunAsync));
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
 
@@ -228,6 +236,8 @@ namespace System.Diagnostics
         /// <exception cref="InvalidOperationException">
         /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
         /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
@@ -238,6 +248,7 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, nameof(RunAndCaptureText));
+            ThrowIfStartSuspended(startInfo, nameof(RunAndCaptureText));
             ThrowIfNotRedirected(startInfo, nameof(RunAndCaptureText));
 
             long startTimestamp = Stopwatch.GetTimestamp();
@@ -297,6 +308,8 @@ namespace System.Diagnostics
         /// <exception cref="InvalidOperationException">
         /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
         /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
@@ -307,6 +320,7 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, nameof(RunAndCaptureTextAsync));
+            ThrowIfStartSuspended(startInfo, nameof(RunAndCaptureTextAsync));
             ThrowIfNotRedirected(startInfo, nameof(RunAndCaptureTextAsync));
 
             using Process process = Start(startInfo)!;
@@ -367,14 +381,20 @@ namespace System.Diagnostics
         /// <remarks>
         /// Standard output and standard error of the child process are redirected to the same pipe,
         /// so the captured text preserves the order in which the process wrote to them.
-        /// The values of <see cref="ProcessStartInfo.RedirectStandardOutput"/> and <see cref="ProcessStartInfo.RedirectStandardError"/> are ignored.
-        /// The text is decoded using <see cref="ProcessStartInfo.StandardOutputEncoding"/>.
+        /// The text is decoded using <see cref="ProcessStartInfo.StandardOutputEncoding"/>;
+        /// <see cref="ProcessStartInfo.StandardErrorEncoding"/> is ignored.
         /// </remarks>
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
         /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
         /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.StandardOutputHandle"/> or <see cref="ProcessStartInfo.StandardErrorHandle"/> is set.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.RedirectStandardInput"/> is set to <see langword="true"/>.</para>
         /// </exception>
         /// <exception cref="TimeoutException">The output was not fully read within the specified <paramref name="timeout"/>.</exception>
         [UnsupportedOSPlatform("ios")]
@@ -382,15 +402,17 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static ProcessTextOutput RunAndCaptureCombinedText(ProcessStartInfo startInfo, TimeSpan? timeout = default)
         {
+            ArgumentNullException.ThrowIfNull(startInfo);
+
+            int timeoutMs = timeout.HasValue
+                ? ProcessUtils.ToTimeoutMilliseconds(timeout.Value)
+                : Timeout.Infinite;
+
             long startTimestamp = Stopwatch.GetTimestamp();
 
             using SafeProcessHandle processHandle = StartWithCombinedOutput(startInfo, nameof(RunAndCaptureCombinedText), out SafeFileHandle readHandle);
             using (readHandle)
             {
-                int timeoutMs = timeout.HasValue
-                    ? ProcessUtils.ToTimeoutMilliseconds(timeout.Value)
-                    : Timeout.Infinite;
-
                 byte[] buffer = ArrayPool<byte>.Shared.Rent(InitialReadAllBufferSize);
                 int bytesRead = 0;
 
@@ -435,14 +457,20 @@ namespace System.Diagnostics
         /// <remarks>
         /// Standard output and standard error of the child process are redirected to the same pipe,
         /// so the captured text preserves the order in which the process wrote to them.
-        /// The values of <see cref="ProcessStartInfo.RedirectStandardOutput"/> and <see cref="ProcessStartInfo.RedirectStandardError"/> are ignored.
-        /// The text is decoded using <see cref="ProcessStartInfo.StandardOutputEncoding"/>.
+        /// The text is decoded using <see cref="ProcessStartInfo.StandardOutputEncoding"/>;
+        /// <see cref="ProcessStartInfo.StandardErrorEncoding"/> is ignored.
         /// </remarks>
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
         /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
         /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.StandardOutputHandle"/> or <see cref="ProcessStartInfo.StandardErrorHandle"/> is set.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.RedirectStandardInput"/> is set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -450,7 +478,7 @@ namespace System.Diagnostics
         public static async Task<ProcessTextOutput> RunAndCaptureCombinedTextAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken = default)
         {
             using SafeProcessHandle processHandle = StartWithCombinedOutput(startInfo, nameof(RunAndCaptureCombinedTextAsync), out SafeFileHandle readHandle);
-            using FileStream stream = new(readHandle, FileAccess.Read, StreamBufferSize, readHandle.IsAsync);
+            using FileStream stream = new(readHandle, FileAccess.Read, bufferSize: 0, readHandle.IsAsync);
 
             ArraySegment<byte> output;
             try
@@ -488,11 +516,22 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, methodName);
+            ThrowIfStartSuspended(startInfo, methodName);
+            ThrowIfNotRedirected(startInfo, methodName);
 
-            if (startInfo.StandardOutputHandle is not null || startInfo.StandardErrorHandle is not null)
+            if (startInfo.RedirectStandardInput)
             {
-                throw new InvalidOperationException(SR.Format(SR.StandardOutputAndErrorHandlesNotSupportedForScenario, methodName));
+                throw new InvalidOperationException(SR.Format(SR.RedirectStandardInputNotSupportedForScenario, methodName));
             }
+
+            startInfo.ThrowIfInvalid(out _, out SafeHandle[]? inheritedHandles);
+
+            if (!ProcessUtils.PlatformSupportsProcessStartAndKill)
+            {
+                throw new PlatformNotSupportedException();
+            }
+
+            SerializationGuard.ThrowIfDeserializationInProgress("AllowProcessCreation", ref ProcessUtils.s_cachedSerializationSwitch);
 
             SafeFileHandle writeHandle;
 
@@ -515,17 +554,15 @@ namespace System.Diagnostics
                 }
             }
 
-            bool redirectOutput = startInfo.RedirectStandardOutput;
-            bool redirectError = startInfo.RedirectStandardError;
-
             try
             {
-                startInfo.RedirectStandardOutput = false;
-                startInfo.RedirectStandardError = false;
-                startInfo.StandardOutputHandle = writeHandle;
-                startInfo.StandardErrorHandle = writeHandle;
+                SafeFileHandle? inputHandle = startInfo.StandardInputHandle;
+                using SafeFileHandle? nullDeviceHandle = inputHandle is null && startInfo.StartDetached ? File.OpenNullHandle() : null;
+                inputHandle ??= nullDeviceHandle ?? (ProcessUtils.PlatformSupportsConsole ? Console.OpenStandardInputHandle() : null);
 
-                return SafeProcessHandle.Start(startInfo);
+                ProcessStartInfo.ValidateInheritedHandles(inputHandle, writeHandle, writeHandle, inheritedHandles);
+
+                return SafeProcessHandle.StartCore(startInfo, inputHandle, writeHandle, writeHandle, inheritedHandles);
             }
             catch
             {
@@ -534,11 +571,6 @@ namespace System.Diagnostics
             }
             finally
             {
-                startInfo.StandardOutputHandle = null;
-                startInfo.StandardErrorHandle = null;
-                startInfo.RedirectStandardOutput = redirectOutput;
-                startInfo.RedirectStandardError = redirectError;
-
                 // The parent must close its copy of the write end, otherwise it would never observe EOF.
                 writeHandle.Dispose();
             }
@@ -552,7 +584,7 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         private static ProcessExitStatus WaitForExitWithRemainingTimeout(SafeProcessHandle processHandle, TimeSpan? timeout, long startTimestamp)
         {
-            if (!timeout.HasValue)
+            if (!timeout.HasValue || timeout.Value == Timeout.InfiniteTimeSpan)
             {
                 return processHandle.WaitForExit();
             }
@@ -585,6 +617,16 @@ namespace System.Diagnostics
             if (startInfo.UseShellExecute)
             {
                 throw new InvalidOperationException(SR.Format(SR.UseShellExecuteNotSupportedForScenario, methodName));
+            }
+        }
+
+        private static void ThrowIfStartSuspended(ProcessStartInfo startInfo, string methodName)
+        {
+#pragma warning disable CA1416 // StartSuspended getter works on all platforms
+            if (startInfo.StartSuspended)
+#pragma warning restore CA1416
+            {
+                throw new InvalidOperationException(SR.Format(SR.StartSuspendedNotSupportedForScenario, methodName));
             }
         }
 

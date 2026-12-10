@@ -311,7 +311,11 @@ namespace System.Diagnostics
         /// </summary>
         private static unsafe void ReadPipe(SafeFileHandle handle, int timeoutMs, ref byte[] buffer, ref int bytesRead)
         {
-            int fd = handle.DangerousGetHandle().ToInt32();
+            Interop.PollEvent pollFd = new()
+            {
+                FileDescriptor = handle.DangerousGetHandle().ToInt32(),
+                Events = Interop.PollEvents.POLLIN,
+            };
 
             long deadline = timeoutMs >= 0
                 ? Environment.TickCount64 + timeoutMs
@@ -323,12 +327,6 @@ namespace System.Diagnostics
                 {
                     throw new TimeoutException();
                 }
-
-                Interop.PollEvent pollFd = new()
-                {
-                    FileDescriptor = fd,
-                    Events = Interop.PollEvents.POLLIN,
-                };
 
                 uint triggered = 0;
                 Interop.Error pollError = Interop.Sys.Poll(&pollFd, 1, pollTimeout, &triggered);
@@ -350,8 +348,7 @@ namespace System.Diagnostics
                 int read = RandomAccess.Read(handle, buffer.AsSpan(bytesRead), fileOffset: 0);
                 if (read == 0)
                 {
-                    // EOF: pipe write end was closed.
-                    return;
+                    return; // EOF: pipe write end was closed.
                 }
 
                 bytesRead += read;
