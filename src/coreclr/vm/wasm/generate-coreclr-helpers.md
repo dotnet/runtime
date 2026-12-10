@@ -17,21 +17,18 @@ test assemblies instead. The shipping WASI host is always relinked per applicati
 The generator lives in
 [`ILCompiler.ReadyToRun/PortableCallHelpers`](../../tools/aot/ILCompiler.ReadyToRun/PortableCallHelpers)
 so it can use crossgen2's type system to compute the wasm ABI layout of structs crossing
-the managed/native boundary. Each invocation emits relocatable WebAssembly objects that the
-relinks link directly:
+the managed/native boundary. Each invocation emits a single relocatable WebAssembly object,
+`callhelpers.o`, that the relinks link directly. It contains the P/Invoke and QCall resolvers,
+the native-to-interpreter callback wrappers, the interpreter-to-native thunks, and the
+WasmImportLinkage import table.
 
-- `callhelpers-pinvoke-wasm.o`
-- `callhelpers-reverse-wasm.o`
-- `callhelpers-interp-to-managed-wasm.o`
-- `callhelpers-wasm-imports.o`
-
-The objects and `callhelpers-generator.rsp` are written under the host's
+The object and `callhelpers-generator.rsp` are written under the host's
 intermediate output directory in `artifacts/obj/corerun/` or `artifacts/obj/browserhost/`.
 The response file records the exact generator invocation for diagnosing unexpected entries.
 
 ## The WasmImportLinkage import table
 
-`callhelpers-wasm-imports.o` holds the P/Invoke entries for methods marked `WasmImportLinkage`.
+`callhelpers.o` holds the P/Invoke entries for methods marked `WasmImportLinkage`.
 Its imports use the `DllImport` module and entrypoint names and the compiler's native WASM ABI
 lowering. The object defines `g_WasmPInvokeImports`, an array of three-pointer records
 `(module name, entrypoint name, imported function)` terminated by a record with a null module.
@@ -39,7 +36,7 @@ String pointers use memory-address relocations and function pointers use table-i
 Duplicate module/entrypoint pairs share a record; incompatible signatures are diagnosed and omitted.
 
 CoreCLR consults this table only for attributed P/Invokes. The reference is weak, so a runtime
-linked without the object skips the lookup and retains its existing P/Invoke resolution.
+linked without the table skips the lookup and retains its existing P/Invoke resolution.
 The host must supply each imported module/name when instantiating the runtime's WASM module;
 the table does not load other modules or register JavaScript imports.
 
@@ -48,7 +45,7 @@ regenerate it. When no supported imports exist, the object defines no import tab
 
 ## The shared QCall/FCall table
 
-`callhelpers-pinvoke-wasm.o` contains an entrypoint table for the scanned P/Invokes, as well as
+`callhelpers.o` contains an entrypoint table for the scanned P/Invokes, as well as
 all [QCalls and fixed-address FCalls in System.Private.CoreLib](../../../../docs/design/coreclr/botr/corelib.md#Calling-from-managed-to-native-code).
 A few specialized FCalls have separate internal runtime implementations that are not
 included in this table. QCalls and FCalls are discovered by scanning the members of

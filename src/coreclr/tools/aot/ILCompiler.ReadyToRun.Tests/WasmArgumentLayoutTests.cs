@@ -1103,7 +1103,7 @@ public class WasmArgumentLayoutTests
             Assert.True(exitCode == 0, log.ToString());
 
             WasmObjectSymbols thunks = ReadWasmObjectSymbols(File.ReadAllBytes(
-                Path.Combine(outputDirectory, PortableCallHelpersGenerator.InterpToNativeObjectFileName)));
+                Path.Combine(outputDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName)));
             Assert.Contains("MS8il", thunks.Strings);
             Assert.Contains("Miiddd", thunks.Strings);
             Assert.DoesNotContain("Mdiiiiii", thunks.Strings);
@@ -1178,7 +1178,7 @@ public class WasmArgumentLayoutTests
             Assert.True(exitCode == 0, log.ToString());
 
             WasmObjectSymbols reverse = ReadWasmObjectSymbols(File.ReadAllBytes(
-                Path.Combine(outputDirectory, PortableCallHelpersGenerator.ReversePInvokeObjectFileName)));
+                Path.Combine(outputDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName)));
             Assert.Equal(Signature([I32, I32, I32], []), reverse.DefinedFunctions["__callhelpers_reverse_Call_Callbacks__Callbacks_GetPair_I32_I32_RetS8"]);
             Assert.Equal(Signature([I32], [F32]), reverse.DefinedFunctions["__callhelpers_reverse_Call_Callbacks__Callbacks_GetWidth_I32_RetF32"]);
             Assert.Equal(Signature([I32, I32], []), reverse.DefinedFunctions["__callhelpers_reverse_Call_Callbacks__Callbacks_ExportPair_I32_RetS8"]);
@@ -1239,7 +1239,7 @@ public class WasmArgumentLayoutTests
 
             Assert.Equal(0, exitCode);
             WasmObjectSymbols reverse = ReadWasmObjectSymbols(File.ReadAllBytes(
-                Path.Combine(outputDirectory, PortableCallHelpersGenerator.ReversePInvokeObjectFileName)));
+                Path.Combine(outputDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName)));
 
             // CoreLib is part of the scan context, so its own exported callbacks emit R2R dispatch too.
             // Scope the assertions to this callback's symbols to test the gating in isolation.
@@ -1364,7 +1364,7 @@ public class WasmArgumentLayoutTests
             int exitCode = PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false));
             Assert.True(exitCode == 0, log.ToString());
 
-            string objectPath = Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.PInvokeObjectFileName);
+            string objectPath = Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName);
             byte[] pinvokeObject = File.ReadAllBytes(objectPath);
             WasmObjectSymbols table = ReadWasmObjectSymbols(pinvokeObject);
             Assert.Contains("_Z30ResolveRuntimeHelperEntrypointPKc", table.DefinedFunctions.Keys);
@@ -1450,7 +1450,7 @@ public class WasmArgumentLayoutTests
             Assert.True(exitCode == 0, log.ToString());
 
             WasmObjectSymbols table = ReadWasmObjectSymbols(File.ReadAllBytes(
-                Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.PInvokeObjectFileName)));
+                Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName)));
             Assert.Contains("Native_Test", table.ImportedFunctions.Keys);
             Assert.Contains("_Z30ResolveRuntimeHelperEntrypointPKc", table.DefinedFunctions.Keys);
             Assert.DoesNotContain("__callhelpers_qcalls", table.DefinedData.Keys);
@@ -1508,17 +1508,18 @@ public class WasmArgumentLayoutTests
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
             Assert.Contains("WASM0001", log.ToString());
-            string objectPath = Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.WasmImportsFileName);
-            Dictionary<string, byte[]> callHelperObjects = ReadCallHelperObjects(options.OutputDirectory);
-            WasmObjectSymbols pinvokeObject = ReadWasmObjectSymbols(callHelperObjects[PortableCallHelpersGenerator.PInvokeObjectFileName]);
-            Assert.Equal(Signature([I32], [I32]), pinvokeObject.ImportedFunctions["static_function"]);
-            Assert.Contains("static_function", pinvokeObject.Strings);
-            Assert.DoesNotContain("shared", pinvokeObject.ImportedFunctions.Keys);
-            Assert.DoesNotContain("module-a", pinvokeObject.Strings);
-            Assert.DoesNotContain("module-b", pinvokeObject.Strings);
-            byte[] importObject = File.ReadAllBytes(objectPath);
+            string objectPath = Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName);
+            byte[] callHelpersObject = ReadCallHelpersObject(options.OutputDirectory);
             DateTime timestamp = File.GetLastWriteTimeUtc(objectPath);
-            Dictionary<string, byte[]> sections = ReadWasmObjectSections(importObject);
+            WasmObjectSymbols symbols = ReadWasmObjectSymbols(callHelpersObject);
+            Assert.Equal(Signature([I32], [I32]), symbols.ImportedFunctions["static_function"]);
+            Assert.Contains("static_function", symbols.Strings);
+
+            // The imported modules are named once, by the import table, and not by the static P/Invoke tables.
+            Assert.Single(symbols.Strings, name => name == "module-a");
+            Assert.Single(symbols.Strings, name => name == "module-b");
+
+            Dictionary<string, byte[]> sections = ReadWasmObjectSections(callHelpersObject);
             using var types = new BinaryReader(new MemoryStream(sections["1"]));
             var signatures = new List<(byte[] Parameters, byte[] Returns)>();
             int typeCount = types.Read7BitEncodedInt();
@@ -1562,47 +1563,56 @@ public class WasmArgumentLayoutTests
                         break;
                 }
             }
-            Assert.Equal(2, functions.Count);
-            Assert.Equal(("module-a", "shared"), (functions[0].Module, functions[0].Name));
-            Assert.Equal(("module-b", "shared"), (functions[1].Module, functions[1].Name));
-            Assert.Equal(new byte[] { 0x7f }, signatures[functions[0].Type].Parameters);
-            Assert.Equal(new byte[] { 0x7f }, signatures[functions[0].Type].Returns);
-            Assert.Equal(new byte[] { 0x7c }, signatures[functions[1].Type].Parameters);
-            Assert.Equal(new byte[] { 0x7c }, signatures[functions[1].Type].Returns);
-            Assert.Contains("g_WasmPInvokeImports", Encoding.UTF8.GetString(sections["linking"]));
 
-            using var data = new BinaryReader(new MemoryStream(sections["11"]));
-            Assert.Equal(1, data.Read7BitEncodedInt());
-            Assert.Equal(0, data.Read7BitEncodedInt());
-            Assert.Equal(0x41, data.ReadByte());
-            Assert.Equal(0, data.Read7BitEncodedInt());
-            Assert.Equal(0x0b, data.ReadByte());
-            int recordSize = data.Read7BitEncodedInt();
-            int recordStart = checked((int)data.BaseStream.Position);
-            byte[] records = data.ReadBytes(recordSize);
-            Assert.All(records.AsSpan(24, 12).ToArray(), value => Assert.Equal(0, value));
+            // Every other import is a linker symbol from the default "env" module.
+            List<(string Module, string Name, int Type)> wasmImports = functions
+                .Where(function => function.Module != "env")
+                .OrderBy(function => function.Module, StringComparer.Ordinal)
+                .ToList();
+            Assert.Equal(2, wasmImports.Count);
+            Assert.Equal(("module-a", "shared"), (wasmImports[0].Module, wasmImports[0].Name));
+            Assert.Equal(("module-b", "shared"), (wasmImports[1].Module, wasmImports[1].Name));
+            Assert.Equal(new byte[] { 0x7f }, signatures[wasmImports[0].Type].Parameters);
+            Assert.Equal(new byte[] { 0x7f }, signatures[wasmImports[0].Type].Returns);
+            Assert.Equal(new byte[] { 0x7c }, signatures[wasmImports[1].Type].Parameters);
+            Assert.Equal(new byte[] { 0x7c }, signatures[wasmImports[1].Type].Returns);
+            Assert.DoesNotContain(functions, function => function.Module == "env" && function.Name == "shared");
 
-            using var relocations = new BinaryReader(new MemoryStream(sections["reloc.DATA"]));
-            relocations.Read7BitEncodedInt(); // target section index
-            Assert.Equal(6, relocations.Read7BitEncodedInt());
-            for (int i = 0; i < 6; i++)
+            List<WasmLinkingSymbol> linkingSymbols = ReadWasmLinkingSymbols(sections["linking"]);
+            WasmLinkingSymbol table = Assert.Single(linkingSymbols, symbol => symbol.Name == "g_WasmPInvokeImports");
+            List<(int Start, byte[] Bytes)> segments = ReadWasmDataSegments(sections["11"]);
+            (int segmentStart, byte[] segment) = segments[table.Segment];
+            int tableStart = segmentStart + table.Offset;
+
+            // Two records and the null terminator record, three pointers each.
+            const int RecordSize = 12;
+            Assert.All(segment.AsSpan(table.Offset + 2 * RecordSize, RecordSize).ToArray(), value => Assert.Equal(0, value));
+
+            List<WasmRelocation> tableRelocations = ReadWasmRelocations(sections["reloc.DATA"])
+                .Where(relocation => relocation.Offset >= tableStart && relocation.Offset < tableStart + 3 * RecordSize)
+                .OrderBy(relocation => relocation.Offset)
+                .ToList();
+            Assert.Equal(6, tableRelocations.Count);
+            var strings = new List<string>();
+            for (int i = 0; i < tableRelocations.Count; i++)
             {
-                byte type = relocations.ReadByte();
-                Assert.Equal(i % 3 == 2 ? 2 : 5, type); // table index / memory address
-                int offset = relocations.Read7BitEncodedInt() - recordStart;
-                Assert.Equal(i * 4, offset);
-                relocations.Read7BitEncodedInt(); // symbol index
-                if (type == 5)
-                    BinaryPrimitives.WriteInt32LittleEndian(records.AsSpan(offset), relocations.Read7BitEncodedInt());
+                WasmRelocation relocation = tableRelocations[i];
+                Assert.Equal(i % 3 == 2 ? 2 : 5, relocation.Type); // table index / memory address
+                Assert.Equal(i * 4, relocation.Offset - tableStart);
+                if (relocation.Type == 5)
+                {
+                    WasmLinkingSymbol target = linkingSymbols[relocation.Symbol];
+                    Assert.Equal(1, target.Kind);
+                    byte[] stringSegment = segments[target.Segment].Bytes;
+                    int start = target.Offset + relocation.Addend;
+                    strings.Add(Encoding.UTF8.GetString(stringSegment, start, Array.IndexOf(stringSegment, (byte)0, start) - start));
+                }
             }
-            Assert.Equal(relocations.BaseStream.Length, relocations.BaseStream.Position);
-            Assert.Equal("module-a", ReadRecordString(records, 0));
-            Assert.Equal("shared", ReadRecordString(records, 4));
-            Assert.Equal("module-b", ReadRecordString(records, 12));
-            Assert.Equal("shared", ReadRecordString(records, 16));
+            Assert.Equal(["module-a", "shared", "module-b", "shared"], strings);
+
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
-            Assert.Equal(importObject, File.ReadAllBytes(objectPath));
+            Assert.Equal(callHelpersObject, File.ReadAllBytes(objectPath));
             Assert.Equal(timestamp, File.GetLastWriteTimeUtc(objectPath));
         }
         finally
@@ -1615,12 +1625,117 @@ public class WasmArgumentLayoutTests
             {
             }
         }
+    }
 
-        static string ReadRecordString(byte[] data, int offset)
+    /// <summary>
+    /// An entry of a wasm object's linking symbol table. For defined data symbols, <see cref="Segment"/> and
+    /// <see cref="Offset"/> locate the symbol; otherwise they are -1.
+    /// </summary>
+    private sealed record WasmLinkingSymbol(byte Kind, string? Name, int Segment, int Offset);
+
+    private static List<WasmLinkingSymbol> ReadWasmLinkingSymbols(byte[] linkingSection)
+    {
+        var symbols = new List<WasmLinkingSymbol>();
+        using var linking = new BinaryReader(new MemoryStream(linkingSection));
+        Assert.Equal(2, linking.Read7BitEncodedInt());
+        while (linking.BaseStream.Position < linking.BaseStream.Length)
         {
-            int start = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset));
-            return Encoding.UTF8.GetString(data, start, Array.IndexOf(data, (byte)0, start) - start);
+            byte subsection = linking.ReadByte();
+            int size = linking.Read7BitEncodedInt();
+            if (subsection != 8) // WASM_SYMBOL_TABLE
+            {
+                linking.BaseStream.Seek(size, SeekOrigin.Current);
+                continue;
+            }
+
+            for (int count = linking.Read7BitEncodedInt(); count > 0; count--)
+            {
+                byte kind = linking.ReadByte();
+                int flags = linking.Read7BitEncodedInt();
+                bool undefined = (flags & 0x10) != 0, explicitName = (flags & 0x40) != 0;
+                switch (kind)
+                {
+                    case 1: // data
+                    {
+                        string name = ReadWasmName(linking);
+                        if (undefined)
+                        {
+                            symbols.Add(new WasmLinkingSymbol(kind, name, -1, -1));
+                            break;
+                        }
+
+                        int segment = linking.Read7BitEncodedInt();
+                        int offset = linking.Read7BitEncodedInt();
+                        linking.Read7BitEncodedInt(); // size
+                        symbols.Add(new WasmLinkingSymbol(kind, name, segment, offset));
+                        break;
+                    }
+                    case 3: // section
+                        linking.Read7BitEncodedInt();
+                        symbols.Add(new WasmLinkingSymbol(kind, null, -1, -1));
+                        break;
+                    default: // function, global, tag, table
+                        linking.Read7BitEncodedInt();
+                        symbols.Add(new WasmLinkingSymbol(kind, !undefined || explicitName ? ReadWasmName(linking) : null, -1, -1));
+                        break;
+                }
+            }
         }
+        return symbols;
+    }
+
+    // Returns each data segment's contents and the position of those contents within the data section, which is
+    // what data relocation offsets are relative to.
+    private static List<(int Start, byte[] Bytes)> ReadWasmDataSegments(byte[] dataSection)
+    {
+        var segments = new List<(int Start, byte[] Bytes)>();
+        using var reader = new BinaryReader(new MemoryStream(dataSection));
+        for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
+        {
+            Assert.Equal(0, reader.Read7BitEncodedInt());
+            Assert.Equal(0x41, reader.ReadByte()); // i32.const
+            ReadSignedLeb(reader);
+            Assert.Equal(0x0b, reader.ReadByte()); // end
+            int size = reader.Read7BitEncodedInt();
+            segments.Add((checked((int)reader.BaseStream.Position), reader.ReadBytes(size)));
+        }
+        return segments;
+    }
+
+    private sealed record WasmRelocation(byte Type, int Offset, int Symbol, int Addend);
+
+    private static List<WasmRelocation> ReadWasmRelocations(byte[] relocationSection)
+    {
+        var relocations = new List<WasmRelocation>();
+        using var reader = new BinaryReader(new MemoryStream(relocationSection));
+        reader.Read7BitEncodedInt(); // target section index
+        for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
+        {
+            byte type = reader.ReadByte();
+            int offset = reader.Read7BitEncodedInt();
+            int symbol = reader.Read7BitEncodedInt();
+            // Memory address, function offset and section offset relocations carry an addend.
+            int addend = type is 3 or 4 or 5 or 8 or 9 or 11 or 14 or 15 or 16 or 17 or 21 or 25 ? ReadSignedLeb(reader) : 0;
+            relocations.Add(new WasmRelocation(type, offset, symbol, addend));
+        }
+        Assert.Equal(reader.BaseStream.Length, reader.BaseStream.Position);
+        return relocations;
+    }
+
+    private static int ReadSignedLeb(BinaryReader reader)
+    {
+        int result = 0, shift = 0;
+        byte value;
+        do
+        {
+            value = reader.ReadByte();
+            result |= (value & 0x7f) << shift;
+            shift += 7;
+        }
+        while ((value & 0x80) != 0);
+        if (shift < 32 && (value & 0x40) != 0)
+            result |= -1 << shift;
+        return result;
     }
 
     private static Dictionary<string, byte[]> ReadWasmObjectSections(byte[] bytes)
@@ -1793,32 +1908,22 @@ public class WasmArgumentLayoutTests
         return result;
     }
 
-    private static readonly string[] CallHelperObjectFileNames =
-    [
-        PortableCallHelpersGenerator.PInvokeObjectFileName,
-        PortableCallHelpersGenerator.ReversePInvokeObjectFileName,
-        PortableCallHelpersGenerator.InterpToNativeObjectFileName,
-    ];
-
-    // Reads the generated call helper objects and checks that each one is a relocatable object defining its
-    // table symbols.
-    private static Dictionary<string, byte[]> ReadCallHelperObjects(string directory)
+    // Reads the generated call helper object and checks that it is a relocatable object defining every
+    // call helper table symbol without exporting its functions.
+    private static byte[] ReadCallHelpersObject(string directory)
     {
-        var objects = CallHelperObjectFileNames.ToDictionary(name => name, name => File.ReadAllBytes(Path.Combine(directory, name)));
-        (string File, string[] Symbols)[] expectedSymbols =
-        [
-            (PortableCallHelpersGenerator.PInvokeObjectFileName, ["_Z28callhelpers_pinvoke_overridePKcS0_", "_Z30ResolveRuntimeHelperEntrypointPKc"]),
-            (PortableCallHelpersGenerator.ReversePInvokeObjectFileName, ["g_ReverseThunks", "g_ReverseThunksCount"]),
-            (PortableCallHelpersGenerator.InterpToNativeObjectFileName, ["g_portableCallHelperThunks", "g_portableCallHelperThunksCount"]),
-        ];
-        foreach ((string file, string[] symbols) in expectedSymbols)
-        {
-            Dictionary<string, byte[]> sections = ReadWasmObjectSections(objects[file]);
-            Assert.False(sections.ContainsKey("7"), $"{file} should not have an export section");
-            string linking = Encoding.UTF8.GetString(sections["linking"]);
-            Assert.All(symbols, symbol => Assert.Contains(symbol, linking));
-        }
-        return objects;
+        byte[] bytes = File.ReadAllBytes(Path.Combine(directory, PortableCallHelpersGenerator.CallHelpersObjectFileName));
+        Dictionary<string, byte[]> sections = ReadWasmObjectSections(bytes);
+        Assert.False(sections.ContainsKey("7"), "The call helpers object should not have an export section");
+        string linking = Encoding.UTF8.GetString(sections["linking"]);
+        Assert.All(
+            [
+                "_Z28callhelpers_pinvoke_overridePKcS0_", "_Z30ResolveRuntimeHelperEntrypointPKc",
+                "g_ReverseThunks", "g_ReverseThunksCount",
+                "g_portableCallHelperThunks", "g_portableCallHelperThunksCount",
+            ],
+            symbol => Assert.Contains(symbol, linking));
+        return bytes;
     }
 
     [Theory]
@@ -1839,14 +1944,12 @@ public class WasmArgumentLayoutTests
             var log = new StringWriter();
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
-            string objectPath = Path.Combine(workingDirectory, PortableCallHelpersGenerator.WasmImportsFileName);
-            byte[] importObject = File.ReadAllBytes(objectPath);
-            Dictionary<string, byte[]> objectSections = ReadWasmObjectSections(importObject);
+            string objectPath = Path.Combine(workingDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName);
+            byte[] callHelpersObject = ReadCallHelpersObject(workingDirectory);
             if (targetOS == TargetOS.Browser)
-                Assert.DoesNotContain("g_WasmPInvokeImports", Encoding.UTF8.GetString(objectSections["linking"]));
+                Assert.DoesNotContain("g_WasmPInvokeImports", Encoding.UTF8.GetString(ReadWasmObjectSections(callHelpersObject)["linking"]));
 
-            Dictionary<string, byte[]> callHelperObjects = ReadCallHelperObjects(workingDirectory);
-            WasmObjectSymbols table = ReadWasmObjectSymbols(callHelperObjects[PortableCallHelpersGenerator.PInvokeObjectFileName]);
+            WasmObjectSymbols table = ReadWasmObjectSymbols(callHelpersObject);
             Assert.Contains("__callhelpers_qcalls", table.DefinedData.Keys);
             Assert.Contains("GCHandle_GetTargetWithDebugValidation", table.ImportedFunctions.Keys);
             Assert.Contains("DependentHandle_GetTargetWithDebugValidation", table.ImportedFunctions.Keys);
@@ -1860,16 +1963,10 @@ public class WasmArgumentLayoutTests
             Assert.DoesNotContain(table.ImportedFunctions.Keys, name => name.StartsWith("RuntimeHelper_", StringComparison.Ordinal));
 
             DateTime objectTimestamp = File.GetLastWriteTimeUtc(objectPath);
-            var callHelperTimestamps = CallHelperObjectFileNames.ToDictionary(name => name, name => File.GetLastWriteTimeUtc(Path.Combine(workingDirectory, name)));
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
-            Assert.Equal(importObject, File.ReadAllBytes(objectPath));
+            Assert.Equal(callHelpersObject, File.ReadAllBytes(objectPath));
             Assert.Equal(objectTimestamp, File.GetLastWriteTimeUtc(objectPath));
-            foreach (string name in CallHelperObjectFileNames)
-            {
-                Assert.Equal(callHelperObjects[name], File.ReadAllBytes(Path.Combine(workingDirectory, name)));
-                Assert.Equal(callHelperTimestamps[name], File.GetLastWriteTimeUtc(Path.Combine(workingDirectory, name)));
-            }
         }
         finally
         {

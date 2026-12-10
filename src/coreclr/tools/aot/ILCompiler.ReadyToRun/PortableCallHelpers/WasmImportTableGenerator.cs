@@ -4,16 +4,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Text;
 
 using ILCompiler.DependencyAnalysis;
 using ILCompiler.DependencyAnalysisFramework;
-using ILCompiler.ObjectWriter;
 using Internal.IL;
 using Internal.Text;
 using Internal.TypeSystem;
-using Internal.TypeSystem.Ecma;
 
 namespace ILCompiler.PortableCallHelpers
 {
@@ -22,9 +18,8 @@ namespace ILCompiler.PortableCallHelpers
         // The layout is shared with WasmPInvokeImport in vm/dllimport.cpp.
         internal const string TableSymbol = "g_WasmPInvokeImports";
 
-        public static void Emit(Stream output, ReadyToRunCompilerContext context,
-            ReadyToRunCompilationModuleGroupBase compilationGroup, List<PInvokeInfo> pinvokes,
-            InteropLogger log, Logger logger)
+        public static void AddImportTable(Action<DependencyNodeCore<NodeFactory>> root, ReadyToRunCompilerContext context,
+            List<PInvokeInfo> pinvokes, InteropLogger log)
         {
             var groups = new SortedDictionary<(string Module, string EntryPoint), List<PInvokeInfo>>(
                 Comparer<(string Module, string EntryPoint)>.Create((left, right) =>
@@ -60,85 +55,114 @@ namespace ILCompiler.PortableCallHelpers
                 imports.Add(group[0]);
             }
 
-            var factory = new NodeFactory(context, compilationGroup, profileDataManager: null,
-                new NativeAotNameMangler { CompilationUnitPrefix = new Utf8String(TableSymbol) },
-                corHeaderNode: null, debugDirectoryNode: null,
-                win32Resources: new Win32Resources.ResourceData((EcmaModule)context.SystemModule, static (_, _, _) => false),
-                flags: default, new NodeFactoryOptimizationFlags(),
-                format: default, imageBase: 0, associatedModule: null,
-                genericCycleDepthCutoff: -1, genericCycleBreadthCutoff: -1);
-            var graph = new DependencyAnalyzer<NoLogStrategy<NodeFactory>, NodeFactory>(factory, resultSorter: null);
-            if (imports.Count != 0)
-                graph.AddRoot(new ImportTableNode(imports), "Wasm P/Invoke imports");
-            graph.ComputeMarkedNodes();
-            factory.SetMarkingComplete();
+            if (imports.Count == 0)
+                return;
 
-            var writer = new WasmRelocatableObjectWriter(factory, ObjectWritingOptions.None, context.InstructionSetSupport);
-            writer.EmitObject(output, graph.MarkedNodeList, dumper: null, logger);
+            var table = new ImportTableNode(imports, context);
+            foreach (ImportEntryNode import in table.Imports)
+                root(import);
         }
 
-        private sealed class ImportTableNode : ObjectNode, ISymbolDefinitionNode
+        private sealed class ImportTableNode : ArrayOfEmbeddedDataNode<ImportEntryNode>, ISymbolDefinitionNode
         {
-            private readonly List<PInvokeInfo> _imports;
-            private readonly ExternFunctionSymbolNode[] _functions;
+            private readonly List<ImportEntryNode> _imports = [];
 
-            public ImportTableNode(List<PInvokeInfo> imports)
+            public ImportTableNode(List<PInvokeInfo> imports, ReadyToRunCompilerContext context)
+                : base(TableSymbol, Comparer<ImportEntryNode>.Create((left, right) => left.Index.CompareTo(right.Index)))
             {
-                _imports = imports;
-                _functions = new ExternFunctionSymbolNode[imports.Count];
+                int pointerSize = context.Target.PointerSize;
+                int stringOffset = checked((imports.Count + 1) * 3 * pointerSize);
                 for (int i = 0; i < imports.Count; i++)
                 {
                     PInvokeInfo import = imports[i];
-                    _functions[i] = new ExternFunctionSymbolNode(
+                    var function = new ExternFunctionSymbolNode(
                         new Utf8String("__wasm_pinvoke_import_" + i.ToString(CultureInfo.InvariantCulture)),
                         import.Method.Signature, isUnmanagedCallersOnly: true, isAsyncCall: false,
                         hasGenericContextArg: false,
                         new WasmLinkageMetadata(new Utf8String(import.EntryPoint), new Utf8String(import.Module)));
+
+                    Utf8String module = new(import.Module);
+                    Utf8String entryPoint = new(import.EntryPoint);
+                    var entry = new ImportEntryNode(this, i, stringOffset, module, stringOffset + module.Length + 1, entryPoint, function);
+                    _imports.Add(entry);
+                    stringOffset = checked(stringOffset + module.Length + entryPoint.Length + 2);
                 }
             }
 
-            public override bool IsShareable => false;
-            public override bool StaticDependenciesAreComputed => true;
-            public override int ClassCode => 203681417;
-            public int Offset => 0;
-            public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.ReadOnlyDataSection;
-            protected override string GetName(NodeFactory factory) => TableSymbol;
-            public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder builder) => builder.Append(TableSymbol);
-            public override int CompareToImpl(ISortableNode other, CompilerComparer comparer) => 0;
+            public List<ImportEntryNode> Imports => _imports;
 
-            public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+            // The runtime looks the table up by this exact name, so it must not carry the
+            // compilation-unit prefix that embedded-data containers normally add.
+            void ISymbolNode.AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb) => sb.Append(TableSymbol);
+
+            protected override string GetName(NodeFactory factory) => $"Region {TableSymbol}";
+
+            protected override void GetElementDataForNodes(ref ObjectDataBuilder builder, NodeFactory factory, bool relocsOnly)
             {
-                var builder = new ObjectDataBuilder(factory, relocsOnly);
-                builder.RequireInitialPointerAlignment();
-                builder.AddSymbol(this);
-                var strings = new List<byte[]>(_imports.Count * 2);
-                int stringOffset = checked((_imports.Count + 1) * 3 * factory.Target.PointerSize);
-                for (int i = 0; i < _imports.Count; i++)
-                {
-                    EmitString(_imports[i].Module, ref builder, ref stringOffset, strings);
-                    EmitString(_imports[i].EntryPoint, ref builder, ref stringOffset, strings);
-                    builder.EmitPointerReloc(_functions[i]);
-                }
+                base.GetElementDataForNodes(ref builder, factory, relocsOnly);
 
                 // A null module terminates the array without a separate count symbol.
                 builder.EmitZeroPointer();
                 builder.EmitZeroPointer();
                 builder.EmitZeroPointer();
-                foreach (byte[] bytes in strings)
+
+                foreach (ImportEntryNode import in _imports)
                 {
-                    builder.EmitBytes(bytes);
+                    builder.EmitBytes(import.Module.AsSpan().ToArray());
+                    builder.EmitByte(0);
+                    builder.EmitBytes(import.EntryPoint.AsSpan().ToArray());
                     builder.EmitByte(0);
                 }
-                return builder.ToObjectData();
+            }
+        }
+
+        private sealed class ImportEntryNode : EmbeddedObjectNode
+        {
+            private readonly ImportTableNode _table;
+            private readonly int _moduleOffset;
+            private readonly int _entryPointOffset;
+            private readonly Utf8String _module;
+            private readonly Utf8String _entryPoint;
+            private readonly ExternFunctionSymbolNode _function;
+
+            public ImportEntryNode(ImportTableNode table, int index, int moduleOffset, Utf8String module,
+                int entryPointOffset, Utf8String entryPoint, ExternFunctionSymbolNode function)
+            {
+                _table = table;
+                Index = index;
+                _moduleOffset = moduleOffset;
+                _module = module;
+                _entryPointOffset = entryPointOffset;
+                _entryPoint = entryPoint;
+                _function = function;
             }
 
-            private void EmitString(string value, ref ObjectDataBuilder builder, ref int offset, List<byte[]> strings)
+            public int Index { get; }
+            public Utf8String Module => _module;
+            public Utf8String EntryPoint => _entryPoint;
+
+            public override bool StaticDependenciesAreComputed => true;
+            public override int ClassCode => 203681417;
+
+            protected override string GetName(NodeFactory factory) => $"Wasm P/Invoke import {_table.GetMangledName(factory.NameMangler)}[{Index}]";
+
+            protected override void OnMarked(NodeFactory factory) => _table.AddEmbeddedObject(this);
+
+            public override void AddStaticDependencies(DependencySink sink, NodeFactory factory)
             {
-                byte[] bytes = Encoding.UTF8.GetBytes(value);
-                builder.EmitPointerReloc(this, offset);
-                offset = checked(offset + bytes.Length + 1);
-                strings.Add(bytes);
+                sink.Add(_table, "Wasm P/Invoke import table");
+                sink.Add(_function, "Wasm P/Invoke imported function");
             }
+
+            public override void EncodeData(ref ObjectDataBuilder dataBuilder, NodeFactory factory, bool relocsOnly)
+            {
+                dataBuilder.EmitPointerReloc(_table, _moduleOffset);
+                dataBuilder.EmitPointerReloc(_table, _entryPointOffset);
+                dataBuilder.EmitPointerReloc(_function);
+            }
+
+            public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
+                => Index.CompareTo(((ImportEntryNode)other).Index);
         }
     }
 }

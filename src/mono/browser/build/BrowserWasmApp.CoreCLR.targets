@@ -677,10 +677,7 @@
 
   <Target Name="_CoreCLRGenerateManagedToNative">
     <PropertyGroup>
-      <_WasmImportTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-wasm-imports.o</_WasmImportTableObjectPath>
-      <_WasmPInvokeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-pinvoke-wasm.o</_WasmPInvokeTableObjectPath>
-      <_WasmReversePInvokeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-reverse-wasm.o</_WasmReversePInvokeTableObjectPath>
-      <_WasmInterpToNativeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-interp-to-managed-wasm.o</_WasmInterpToNativeTableObjectPath>
+      <_WasmCallHelpersObjectPath>$(_WasmIntermediateOutputPath)callhelpers.o</_WasmCallHelpersObjectPath>
     </PropertyGroup>
 
     <!-- P/Invoke modules: user native libraries + system native libraries -->
@@ -774,8 +771,8 @@
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
 
     <ItemGroup>
-      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasmImportTableObjectPath);$(_WasmPInvokeTableObjectPath);$(_WasmReversePInvokeTableObjectPath);$(_WasmInterpToNativeTableObjectPath)" />
-      <_WasmNativeFileForLinking Include="$(_WasmImportTableObjectPath);$(_WasmPInvokeTableObjectPath);$(_WasmReversePInvokeTableObjectPath);$(_WasmInterpToNativeTableObjectPath)" />
+      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasmCallHelpersObjectPath)" />
+      <_WasmNativeFileForLinking Include="$(_WasmCallHelpersObjectPath)" />
     </ItemGroup>
   </Target>
 

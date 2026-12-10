@@ -5,6 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
+using ILCompiler.DependencyAnalysis;
+using Internal.Text;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 using Internal.TypeSystem.Interop;
@@ -43,10 +45,9 @@ namespace ILCompiler.PortableCallHelpers
     /// </remarks>
     public static class PortableCallHelpersGenerator
     {
-        public const string WasmImportsFileName = "callhelpers-wasm-imports.o";
-        public const string PInvokeObjectFileName = "callhelpers-pinvoke-wasm.o";
-        public const string ReversePInvokeObjectFileName = "callhelpers-reverse-wasm.o";
-        public const string InterpToNativeObjectFileName = "callhelpers-interp-to-managed-wasm.o";
+        public const string CallHelpersObjectFileName = "callhelpers.o";
+
+        private const string CompilationUnitPrefix = "callhelpers";
 
         public static int Run(ReadyToRunCompilerContext context, PortableCallHelpersGeneratorOptions options, Logger logger)
         {
@@ -134,15 +135,20 @@ namespace ILCompiler.PortableCallHelpers
             foreach (KeyValuePair<string, MethodDesc> internalCall in internalCallCollector.Signatures)
                 signatures.TryAdd(internalCall.Key, internalCall.Value);
 
-            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, WasmImportsFileName), log,
-                s => WasmImportTableGenerator.Emit(s, context, compilationGroup, pinvokes, log, logger));
-            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, PInvokeObjectFileName), log,
-                s => WasmCallHelperObjects.EmitPInvokeObject(s, context, compilationGroup, pinvokeTable, logger));
-            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, ReversePInvokeObjectFileName), log,
-                s => WasmCallHelperObjects.EmitReverseObject(s, context, compilationGroup, callbacks, logger));
-            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, InterpToNativeObjectFileName), log,
-                s => WasmCallHelperObjects.EmitInterpToNativeObject(s, context, compilationGroup, signatures, logger));
+            NodeFactory factory = CreateWasmObjectFactory(context, compilationGroup);
+            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, CallHelpersObjectFileName), log,
+                s => WasmCallHelperObjects.Emit(s, context, factory, pinvokes, pinvokeTable, callbacks, signatures, log, logger));
         }
+
+        private static NodeFactory CreateWasmObjectFactory(ReadyToRunCompilerContext context,
+            ReadyToRunCompilationModuleGroupBase compilationGroup)
+            => new NodeFactory(context, compilationGroup, profileDataManager: null,
+                new NativeAotNameMangler { CompilationUnitPrefix = new Utf8String(CompilationUnitPrefix) },
+                corHeaderNode: null, debugDirectoryNode: null,
+                win32Resources: new Win32Resources.ResourceData((EcmaModule)context.SystemModule, static (_, _, _) => false),
+                flags: default, new NodeFactoryOptimizationFlags(),
+                format: default, imageBase: 0, associatedModule: null,
+                genericCycleDepthCutoff: -1, genericCycleBreadthCutoff: -1);
 
         /// <summary>
         /// Writes a generated object to <paramref name="path"/> only when it differs from what is

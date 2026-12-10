@@ -234,10 +234,7 @@
       <_WasiComponentLd Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(_WasiComponentLd).exe</_WasiComponentLd>
       <_WasiSysroot>$(WASI_SDK_PATH)share/wasi-sysroot</_WasiSysroot>
 
-      <_WasiImportTableObjectPath>$(_WasiRelinkObjDir)callhelpers-wasm-imports.o</_WasiImportTableObjectPath>
-      <_WasiPInvokeTableObjectPath>$(_WasiRelinkObjDir)callhelpers-pinvoke-wasm.o</_WasiPInvokeTableObjectPath>
-      <_WasiReversePInvokeTableObjectPath>$(_WasiRelinkObjDir)callhelpers-reverse-wasm.o</_WasiReversePInvokeTableObjectPath>
-      <_WasiInterpToNativeTableObjectPath>$(_WasiRelinkObjDir)callhelpers-interp-to-managed-wasm.o</_WasiInterpToNativeTableObjectPath>
+      <_WasiCallHelpersObjectPath>$(_WasiRelinkObjDir)callhelpers.o</_WasiCallHelpersObjectPath>
       <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$(_WasiRelinkObjDir)runtimeconfig.cpp</_WasiRuntimeConfigPropertiesSourcePath>
 
       <_WasiRelinkCompileRsp>$(_WasiRelinkObjDir)compile.rsp</_WasiRelinkCompileRsp>
@@ -309,8 +306,8 @@
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
 
     <ItemGroup>
-      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasiImportTableObjectPath);$(_WasiPInvokeTableObjectPath);$(_WasiReversePInvokeTableObjectPath);$(_WasiInterpToNativeTableObjectPath)" />
-      <_WasiRelinkObject Include="$(_WasiPInvokeTableObjectPath);$(_WasiReversePInvokeTableObjectPath);$(_WasiInterpToNativeTableObjectPath);$(_WasiImportTableObjectPath)" />
+      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasiCallHelpersObjectPath)" />
+      <_WasiRelinkObject Include="$(_WasiCallHelpersObjectPath)" />
     </ItemGroup>
   </Target>
 
