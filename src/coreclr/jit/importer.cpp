@@ -9005,35 +9005,30 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 op1 = impPopStack().val;
                 assertImp(op1->TypeIs(TYP_REF));
 
-                if (IsAot())
+                const bool useLdftn = IsAot() ? (callInfo.kind != CORINFO_VIRTUALCALL_LDVIRTFTN)
+                                              : ((mflags & (CORINFO_FLG_FINAL | CORINFO_FLG_STATIC)) != 0 ||
+                                                 (mflags & CORINFO_FLG_VIRTUAL) == 0);
+                if (useLdftn)
                 {
-                    // NativeAOT can fold ldvirtftn into a delegate constructor helper that reads the vtable
-                    // outside managed code. Keep the receiver's null check at the ldvirtftn IL offset.
-                    if (IsNativeAot() && fgAddrCouldBeNull(op1))
+                    // A direct lookup discards the receiver. Preserve its evaluation and ldvirtftn's null check.
+                    if (fgAddrCouldBeNull(op1))
                     {
-                        GenTree* receiver;
-                        op1 = impCloneExpr(op1, &receiver, CHECK_SPILL_ALL, nullptr DEBUGARG("ldvirtftn receiver"));
-                        impAppendTree(gtNewNullCheck(receiver), CHECK_SPILL_ALL, impCurStmtDI);
+                        impAppendTree(gtNewNullCheck(op1), CHECK_SPILL_ALL, impCurStmtDI);
                     }
-
-                    if (callInfo.kind != CORINFO_VIRTUALCALL_LDVIRTFTN)
+                    else if ((op1->gtFlags & GTF_SIDE_EFFECT) != 0)
                     {
-                        if (op1->gtFlags & GTF_SIDE_EFFECT)
-                        {
-                            op1 = gtUnusedValNode(op1);
-                            impAppendTree(op1, CHECK_SPILL_ALL, impCurStmtDI);
-                        }
-                        goto DO_LDFTN;
-                    }
-                }
-                else if (mflags & (CORINFO_FLG_FINAL | CORINFO_FLG_STATIC) || !(mflags & CORINFO_FLG_VIRTUAL))
-                {
-                    if (op1->gtFlags & GTF_SIDE_EFFECT)
-                    {
-                        op1 = gtUnusedValNode(op1);
-                        impAppendTree(op1, CHECK_SPILL_ALL, impCurStmtDI);
+                        impAppendTree(gtUnusedValNode(op1), CHECK_SPILL_ALL, impCurStmtDI);
                     }
                     goto DO_LDFTN;
+                }
+
+                // NativeAOT can fold the virtual lookup into a delegate constructor helper that reads the vtable
+                // outside managed code. Check in the caller and use the same receiver for the lookup.
+                if (IsNativeAot() && fgAddrCouldBeNull(op1))
+                {
+                    GenTree* receiver;
+                    op1 = impCloneExpr(op1, &receiver, CHECK_SPILL_ALL, nullptr DEBUGARG("ldvirtftn receiver"));
+                    impAppendTree(gtNewNullCheck(receiver), CHECK_SPILL_ALL, impCurStmtDI);
                 }
 
                 GenTree* fptr = impImportLdvirtftn(op1, &resolvedToken, &callInfo);
