@@ -323,7 +323,7 @@ namespace System
         {
             ArgumentNullException.ThrowIfNull(name);
 
-            return GetMethodImpl(name, bindingAttr, null, null, null);
+            return GetMethodImpl(name, bindingAttr, null, CallingConventions.Any, null, null);
         }
 
         /// <summary>
@@ -381,11 +381,11 @@ namespace System
             {
                 ArgumentNullException.ThrowIfNull(types[i], nameof(types));
             }
-            return GetMethodImpl(name, bindingAttr, binder, types, modifiers);
+            return GetMethodImpl(name, bindingAttr, binder, callConvention, types, modifiers);
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
-        protected abstract MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers);
+        protected abstract MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers);
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
         public MethodInfo? GetMethod(string name, int genericParameterCount, Type[] types) => GetMethod(name, genericParameterCount, types, null);
