@@ -149,13 +149,27 @@ Copyright (c) .NET Foundation. All rights reserved.
 
   <UsingTask TaskName="ILLink" AssemblyFile="$(ILLinkTasksAssembly)" Condition="'$(ILLinkTasksAssembly)' != ''" TaskFactory="TaskHostFactory" />
   <!-- Feature switch values can change without any file input changing. Keep the stamp
-       alongside the semaphore, outside the output directory that ILLink recreates. -->
+       alongside the semaphore, outside the output directory that ILLink recreates.
+       Project instances that trim into the same directory can add the same settings in a
+       different order, so the stamp is rewritten only when the set of settings changes. -->
   <Target Name="_WriteTrimmerFeatureSettingsStamp"
           DependsOnTargets="PrepareForILLink">
+    <ItemGroup>
+      <_TrimmerFeatureSettingsStampLine Include="@(_TrimmerFeatureSettings->'%(Identity)=%(Value)')" />
+    </ItemGroup>
+    <ReadLinesFromFile File="$(_TrimmerFeatureSettingsStamp)"
+                       Condition="Exists('$(_TrimmerFeatureSettingsStamp)')">
+      <Output TaskParameter="Lines" ItemName="_TrimmerFeatureSettingsPreviousStampLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_TrimmerFeatureSettingsStampChange Include="@(_TrimmerFeatureSettingsStampLine)" Exclude="@(_TrimmerFeatureSettingsPreviousStampLine)" />
+      <_TrimmerFeatureSettingsStampChange Include="@(_TrimmerFeatureSettingsPreviousStampLine)" Exclude="@(_TrimmerFeatureSettingsStampLine)" />
+    </ItemGroup>
     <WriteLinesToFile File="$(_TrimmerFeatureSettingsStamp)"
-                      Lines="@(_TrimmerFeatureSettings->'%(Identity)=%(Value)')"
+                      Lines="@(_TrimmerFeatureSettingsStampLine)"
                       Overwrite="true"
-                      WriteOnlyWhenDifferent="true" />
+                      WriteOnlyWhenDifferent="true"
+                      Condition="'@(_TrimmerFeatureSettingsStampChange)' != '' or !Exists('$(_TrimmerFeatureSettingsStamp)')" />
   </Target>
 
   <Target Name="_RunILLink"

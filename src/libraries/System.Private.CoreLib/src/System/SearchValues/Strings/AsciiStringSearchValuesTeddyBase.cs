@@ -539,14 +539,10 @@ namespace System.Buffers
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool TryFindMatch(ReadOnlySpan<char> span, ref char searchSpace, Vector128<byte> result, int matchStartOffset, out int offsetFromStart)
         {
-            // 'resultMask' encodes the input positions where at least one bucket may contain a match.
+            // Enumerate input positions where at least one bucket may contain a match.
             // These positions are offset by 'matchStartOffset' places.
-            uint resultMask = (~Vector128.Equals(result, Vector128<byte>.Zero)).ExtractMostSignificantBits();
-
-            do
+            foreach (int matchOffset in (~Vector128.Equals(result, Vector128<byte>.Zero)).EnumerateMatches())
             {
-                int matchOffset = BitOperations.TrailingZeroCount(resultMask);
-
                 // Calculate where in the input span this potential match begins.
                 ref char matchRef = ref Unsafe.Add(ref searchSpace, matchOffset - matchStartOffset);
                 offsetFromStart = (int)((nuint)Unsafe.ByteOffset(ref MemoryMarshal.GetReference(span), ref matchRef) / 2);
@@ -575,10 +571,7 @@ namespace System.Buffers
                     candidateMask = BitOperations.ResetLowestSetBit(candidateMask);
                 }
                 while (candidateMask != 0);
-
-                resultMask = BitOperations.ResetLowestSetBit(resultMask);
             }
-            while (resultMask != 0);
 
             offsetFromStart = 0;
             return false;

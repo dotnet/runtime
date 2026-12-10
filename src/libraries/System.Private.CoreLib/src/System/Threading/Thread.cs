@@ -105,7 +105,6 @@ namespace System.Threading
 #endif
         public void UnsafeStart() => Start(captureContext: false);
 
-#if !MONO
         public bool Join(int millisecondsTimeout)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(millisecondsTimeout, Timeout.Infinite);
@@ -115,7 +114,6 @@ namespace System.Threading
             }
             return JoinInternal(millisecondsTimeout);
         }
-#endif
 
         private void RequireCurrentThread()
         {
@@ -202,10 +200,8 @@ namespace System.Threading
             SleepInternal(millisecondsTimeout);
         }
 
-#if !MONO
         [Intrinsic]
         internal static void FastPollGC() => FastPollGC();
-#endif
 
         internal static Thread CurrentThreadAssumedInitialized
         {

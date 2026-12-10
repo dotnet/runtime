@@ -258,7 +258,7 @@ namespace ILCompiler.DependencyAnalysis
             return _importStrings.GetOrAdd(moduleToken);
         }
 
-        private struct ReadyToRunHelperKey
+        private struct ReadyToRunHelperKey : IEquatable<ReadyToRunHelperKey>
         {
             public readonly ReadyToRunHelperId Id;
             public readonly object Target;
@@ -551,7 +551,7 @@ namespace ILCompiler.DependencyAnalysis
             return _rvaFieldAddressCache.GetOrAdd(fieldWithToken);
         }
 
-        private NodeCache<MethodAndCallSite, Import> _dispatchCells = new NodeCache<MethodAndCallSite, Import>();
+        private NodeCache<MethodAndCallSite, Import> _dispatchCells;
 
         public Import DispatchCell(MethodWithToken method, MethodDesc callingMethod)
         {
@@ -559,7 +559,7 @@ namespace ILCompiler.DependencyAnalysis
             return _dispatchCells.GetOrAdd(cellKey);
         }
 
-        private NodeCache<TypeAndMethod, Import> _delegateCtors = new NodeCache<TypeAndMethod, Import>();
+        private NodeCache<TypeAndMethod, Import> _delegateCtors;
 
         public Import DelegateCtor(TypeDesc delegateType, MethodWithToken method)
         {
@@ -604,7 +604,7 @@ namespace ILCompiler.DependencyAnalysis
             return _ecmaModuleFixupCache.GetOrAdd(module);
         }
 
-        struct MethodAndCallSite : IEquatable<MethodAndCallSite>
+        private struct MethodAndCallSite : IEquatable<MethodAndCallSite>
         {
             public readonly MethodWithToken Method;
             public readonly MethodDesc CallingMethod;
@@ -811,7 +811,7 @@ namespace ILCompiler.DependencyAnalysis
             }
         }
 
-        private NodeCache<PInvokeTargetKey, Import> _pInvokeTargetNodes = new NodeCache<PInvokeTargetKey, Import>();
+        private NodeCache<PInvokeTargetKey, Import> _pInvokeTargetNodes;
 
         public Import GetIndirectPInvokeTargetNode(MethodWithToken methodWithToken)
         {

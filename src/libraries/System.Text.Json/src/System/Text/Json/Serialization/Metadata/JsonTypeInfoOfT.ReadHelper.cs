@@ -137,7 +137,7 @@ namespace System.Text.Json.Serialization.Metadata
             out T? value)
             where TReadBufferState : struct, IReadBufferState<TReadBufferState, TStream>
         {
-            bufferState.GetReader(jsonReaderState, out Utf8JsonReader reader);
+            Utf8JsonReader reader = bufferState.GetReader(jsonReaderState);
 
             try
             {
