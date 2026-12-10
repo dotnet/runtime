@@ -549,19 +549,13 @@ ProcessCLRException(IN     PEXCEPTION_RECORD   pExceptionRecord,
 #endif
         void *sp = (void*)GetSP(pContextRecord);
         Frame* pFrame = pThread->GetFrame();
-#ifndef TARGET_X86
-        // The OS unwinder may have read the nonvolatile registers while the thread was preemptive,
-        // so take them from the explicit Frame, whose slots the GC updates. On x86 the Frames adjust
-        // SP and IP for callee-popped arguments and stub calls, so this does not apply there.
-        // Marker Frames such as DebuggerExitFrame carry no registers, so skip them.
-        while ((pFrame < sp) && !pFrame->NeedsUpdateRegDisplay())
-        {
-            pFrame = pFrame->PtrNextFrame();
-        }
-#endif
         if (pFrame < sp)
         {
 #ifndef TARGET_X86
+            // The OS unwinder may have read the nonvolatile registers while the thread was preemptive,
+            // so take them from the explicit Frame, whose slots the GC updates. On x86 the Frames adjust
+            // SP and IP for callee-popped arguments and stub calls, so this does not apply there.
+            _ASSERTE(pFrame->NeedsUpdateRegDisplay());
             REGDISPLAY rd;
             FillRegDisplay(&rd, pContextRecord);
             pFrame->UpdateRegDisplay(&rd);
@@ -569,13 +563,9 @@ ProcessCLRException(IN     PEXCEPTION_RECORD   pExceptionRecord,
             _ASSERTE(GetSP(pContextRecord) == GetSP(rd.pCurrentContext));
             _ASSERTE(GetIP(pContextRecord) == GetIP(rd.pCurrentContext));
 
-            if ((GetSP(pContextRecord) == GetSP(rd.pCurrentContext)) &&
-                (GetIP(pContextRecord) == GetIP(rd.pCurrentContext)))
-            {
 #define CALLEE_SAVED_REGISTER(reg) pContextRecord->reg = rd.pCurrentContext->reg;
-                ENUM_CALLEE_SAVED_REGISTERS();
+            ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-            }
 #endif
 
 #ifdef FEATURE_HIJACK
