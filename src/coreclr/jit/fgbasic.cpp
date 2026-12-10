@@ -2304,6 +2304,10 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                     // is never verifiable, and there's nothing unsafe you can
                     // do with a an IL stack overflow if the JIT is expecting it.
                     info.compMaxStack = max(info.compMaxStack, info.compILargsCount);
+#if defined(TARGET_WASMARCH)
+                    // The Wasm call import also pushes the return value.
+                    info.compMaxStack = max(info.compMaxStack, 1u);
+#endif
                     break;
                 }
 #endif // !TARGET_X86 && !TARGET_ARM

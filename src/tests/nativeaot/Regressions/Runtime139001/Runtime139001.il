@@ -29,10 +29,31 @@
         jmp int32 Program::Countdown(int64, int32)
     }
 
+    .method private static int32 ParameterlessTarget() cil managed
+    {
+        .maxstack 1
+        ldc.i4.s 42
+        ret
+    }
+
+    .method private static int32 ParameterlessForward() cil managed
+    {
+        .maxstack 0
+        .locals init ([0] int32 V_0)
+        jmp int32 Program::ParameterlessTarget()
+    }
+
     .method private static int32 Main() cil managed
     {
         .entrypoint
         .maxstack 2
+        call int32 Program::ParameterlessForward()
+        ldc.i4.s 42
+        beq.s JumpSucceeded
+        ldc.i4.0
+        ret
+
+    JumpSucceeded:
         ldc.i8 100
         ldc.i4 100000
         call int32 Program::Countdown(int64, int32)
