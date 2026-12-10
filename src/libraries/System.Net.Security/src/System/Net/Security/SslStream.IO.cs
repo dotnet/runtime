@@ -2,11 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Security.Authentication;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -59,22 +61,7 @@ namespace System.Net.Security
         {
             _exception = s_disposedSentinel;
             CloseContext();
-
-            // Ensure a Read or Auth operation is not in progress,
-            // block potential future read and auth operations since SslStream is disposing.
-            // This leaves the _nestedRead = StreamDisposed and _nestedAuth = StreamDisposed, but that's ok, since
-            // subsequent operations check the _exception sentinel first
-            if (Interlocked.Exchange(ref _nestedRead, NestedState.StreamDisposed) == NestedState.StreamNotInUse &&
-                Interlocked.Exchange(ref _nestedAuth, NestedState.StreamDisposed) == NestedState.StreamNotInUse)
-            {
-                _buffer.ReturnBuffer();
-            }
-
-            if (!_buffer.IsValid)
-            {
-                // Suppress finalizer since the read buffer was returned.
-                GC.SuppressFinalize(this);
-            }
+            ReturnReadBufferIfIdle();
 
             if (NetSecurityTelemetry.Log.IsEnabled())
             {
@@ -83,6 +70,38 @@ namespace System.Net.Security
                 {
                     NetSecurityTelemetry.Log.ConnectionClosed(GetSslProtocolInternal());
                 }
+            }
+        }
+
+        private void ReturnReadBufferIfIdle()
+        {
+            // Serialize cleanup attempts from repeated disposal calls.
+            lock (_handshakeLock)
+            {
+                if (Interlocked.CompareExchange(ref _nestedRead, NestedState.StreamDisposed, NestedState.StreamNotInUse) != NestedState.StreamNotInUse)
+                {
+                    return;
+                }
+
+                if (Interlocked.CompareExchange(ref _nestedAuth, NestedState.StreamDisposed, NestedState.StreamNotInUse) != NestedState.StreamNotInUse)
+                {
+                    _nestedRead = NestedState.StreamNotInUse;
+                    return;
+                }
+
+                if (_buffer.IsValid)
+                {
+                    _buffer.ReturnBuffer();
+                }
+                GC.SuppressFinalize(this);
+            }
+        }
+
+        private void ReturnReadBufferIfDisposed()
+        {
+            if (Volatile.Read(ref _disposeState) != 0)
+            {
+                ReturnReadBufferIfIdle();
             }
         }
 
@@ -177,9 +196,10 @@ namespace System.Net.Security
         private async Task RenegotiateAsync<TIOAdapter>(CancellationToken cancellationToken)
             where TIOAdapter : IReadWriteAdapter
         {
-            if (Interlocked.CompareExchange(ref _nestedAuth, NestedState.StreamInUse, NestedState.StreamNotInUse) != NestedState.StreamNotInUse)
+            NestedState authState = Interlocked.CompareExchange(ref _nestedAuth, NestedState.StreamInUse, NestedState.StreamNotInUse);
+            if (authState != NestedState.StreamNotInUse)
             {
-                ObjectDisposedException.ThrowIf(_nestedAuth == NestedState.StreamDisposed, this);
+                ObjectDisposedException.ThrowIf(authState == NestedState.StreamDisposed, this);
                 throw new InvalidOperationException(SR.Format(SR.net_io_invalidnestedcall, "authenticate"));
             }
 
@@ -189,7 +209,6 @@ namespace System.Net.Security
                 throw new NotSupportedException(SR.Format(SR.net_io_invalidnestedcall, "read"));
             }
 
-            // Write is different since we do not do anything special in Dispose
             if (Interlocked.Exchange(ref _nestedWrite, NestedState.StreamInUse) != NestedState.StreamNotInUse)
             {
                 _nestedRead = NestedState.StreamNotInUse;
@@ -200,6 +219,9 @@ namespace System.Net.Security
             token.RentBuffer = true;
             try
             {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeState) != 0, this);
+                ThrowIfExceptionalOrNotAuthenticated();
+
                 if (_buffer.ActiveLength > 0)
                 {
                     throw new InvalidOperationException(SR.net_ssl_renegotiate_buffer);
@@ -286,13 +308,20 @@ namespace System.Net.Security
             if (reAuthenticationData == null)
             {
                 // prevent nesting only when authentication functions are called explicitly. e.g. handle renegotiation transparently.
-                if (Interlocked.Exchange(ref _nestedAuth, NestedState.StreamInUse) == NestedState.StreamInUse)
+                NestedState authState = Interlocked.CompareExchange(ref _nestedAuth, NestedState.StreamInUse, NestedState.StreamNotInUse);
+                if (authState != NestedState.StreamNotInUse)
                 {
+                    ObjectDisposedException.ThrowIf(authState == NestedState.StreamDisposed, this);
                     throw new InvalidOperationException(SR.Format(SR.net_io_invalidnestedcall, "authenticate"));
                 }
             }
             try
             {
+                if (reAuthenticationData == null)
+                {
+                    ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeState) != 0, this);
+                }
+
 #if TARGET_APPLE
                 if (SslStreamPal.ShouldUseAsyncSecurityContext(_sslAuthenticationOptions))
                 {
@@ -435,14 +464,19 @@ namespace System.Net.Security
             {
                 if (reAuthenticationData == null)
                 {
-                    _nestedAuth = NestedState.StreamNotInUse;
                     _isRenego = false;
+                    _nestedAuth = NestedState.StreamNotInUse;
                 }
 
                 token.ReleasePayload();
 
                 // reset the cached flag which has potentially outdated value.
                 _localClientCertificateUsed = -1;
+
+                if (reAuthenticationData is null)
+                {
+                    ReturnReadBufferIfDisposed();
+                }
             }
 
 #pragma warning disable SYSLIB0058 // Use NegotiatedCipherSuite.
@@ -913,6 +947,7 @@ namespace System.Net.Security
 
             try
             {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeState) != 0, this);
 
 #if TARGET_APPLE
                 if (SslStreamPal.IsAsyncSecurityContext(_securityContext!))
@@ -941,7 +976,7 @@ namespace System.Net.Security
                 {
                     // there should be no frames waiting for processing
                     Debug.Assert(_buffer.EncryptedLength == 0);
-                    // We received EOF during previous read but had buffered data to return.
+                    // We received close_notify during a previous read.
                     return 0;
                 }
 
@@ -952,8 +987,7 @@ namespace System.Net.Security
                     int payloadBytes = await EnsureFullTlsFrameAsync<TIOAdapter>(cancellationToken, ReadBufferSize).ConfigureAwait(false);
                     if (payloadBytes == 0)
                     {
-                        _receivedEOF = true;
-                        break;
+                        throw new IOException(SR.net_io_eof);
                     }
 
                     // Pass the user buffer to DecryptData so PALs that support it can decrypt directly
@@ -1057,6 +1091,81 @@ namespace System.Net.Security
             {
                 ReturnReadBufferIfEmpty();
                 _nestedRead = NestedState.StreamNotInUse;
+                ReturnReadBufferIfDisposed();
+            }
+        }
+
+        private async ValueTask TryShutdownOnDisposeAsync<TIOAdapter>()
+            where TIOAdapter : IReadWriteAdapter
+        {
+            try
+            {
+                if (IsAuthenticated && !_shutdown)
+                {
+                    await ShutdownAsyncInternal<TIOAdapter>(isDisposing: true).ConfigureAwait(false);
+                }
+            }
+            catch (Exception e) when (e is IOException or InvalidOperationException or NotSupportedException or OperationCanceledException
+                or TimeoutException or Win32Exception or CryptographicException or AuthenticationException
+#if TARGET_APPLE
+                or Interop.AppleCrypto.SslException
+#elif TARGET_ANDROID
+                or Interop.AndroidCrypto.SslException
+#elif !TARGET_WINDOWS
+                or Interop.OpenSsl.SslException
+#endif
+                )
+            {
+                if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, e);
+            }
+        }
+
+        private async ValueTask ShutdownAsyncInternal<TIOAdapter>(bool isDisposing)
+            where TIOAdapter : IReadWriteAdapter
+        {
+            if (Interlocked.CompareExchange(ref _nestedWrite, NestedState.StreamInUse, NestedState.StreamNotInUse) != NestedState.StreamNotInUse)
+            {
+                if (isDisposing)
+                {
+                    return;
+                }
+
+                throw new NotSupportedException(SR.Format(SR.net_io_invalidnestedcall, "write"));
+            }
+
+            ProtocolToken token = default;
+            try
+            {
+                lock (_handshakeLock)
+                {
+                    if (isDisposing && (!IsAuthenticated || _shutdown || _handshakeWaiter is not null || _isRenego))
+                    {
+                        return;
+                    }
+
+                    ThrowIfExceptionalOrNotAuthenticatedOrShutdown();
+                    token = CreateShutdownToken();
+                    _shutdown = true;
+
+                    if (isDisposing)
+                    {
+                        _exception = s_disposedSentinel;
+                    }
+                }
+
+                if (token.Size > 0)
+                {
+                    await TIOAdapter.WriteAsync(InnerStream, token.AsMemory(), default).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                token.ReleasePayload();
+                if (isDisposing)
+                {
+                    _exception = s_disposedSentinel;
+                }
+                _nestedWrite = NestedState.StreamNotInUse;
             }
         }
 
@@ -1078,6 +1187,12 @@ namespace System.Net.Security
 
             try
             {
+                // Disposal or shutdown may have started after the initial state check.
+                if (_shutdown || _exception is not null)
+                {
+                    ThrowIfExceptionalOrNotAuthenticatedOrShutdown();
+                }
+
 #if TARGET_APPLE
                 if (SslStreamPal.IsAsyncSecurityContext(_securityContext!))
                 {
