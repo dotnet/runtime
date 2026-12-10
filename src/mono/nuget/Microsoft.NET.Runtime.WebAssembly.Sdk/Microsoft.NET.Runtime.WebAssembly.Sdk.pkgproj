@@ -19,7 +19,6 @@
     <PackageFile Include="$(BrowserProjectRoot)build\BrowserWasmApp.CoreCLR.targets" TargetPath="Sdk" />
     <PackageFile Include="$(RepoRoot)eng\wasm\WasmPInvokeModules.props" TargetPath="Sdk" />
     <PackageFile Include="$(RepoRoot)eng/native.wasm.targets" TargetPath="Sdk" />
-    <PackageFile Include="$(BrowserProjectRoot)build\coreclr_compat.h" TargetPath="Sdk" />
 
     <PackageFile Include="$(WasmProjectRoot)build\WasmApp.Common.props" TargetPath="Sdk" />
     <PackageFile Include="$(WasmProjectRoot)build\WasmApp.Common.targets" TargetPath="Sdk" />

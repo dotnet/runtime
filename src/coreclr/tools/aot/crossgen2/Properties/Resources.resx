@@ -292,10 +292,7 @@
     <value>Target OS for cross compilation</value>
   </data>
   <data name="GeneratePortableCallHelpersOption" xml:space="preserve">
-    <value>Generate the portable entry point call helper sources and WASM objects into the given directory instead of compiling</value>
-  </data>
-  <data name="PortableCallHelpersWasmImportsInCppOption" xml:space="preserve">
-    <value>Generate WASM imports in C++ instead of object files when regenerating checked-in prebuilt call helpers</value>
+    <value>Generate the portable entry point call helpers as WASM objects into the given directory instead of compiling</value>
   </data>
   <data name="DirectPInvokeOption" xml:space="preserve">
     <value>PInvoke to call directly</value>

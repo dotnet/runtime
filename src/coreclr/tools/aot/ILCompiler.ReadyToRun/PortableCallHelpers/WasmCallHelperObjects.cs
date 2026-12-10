@@ -22,9 +22,8 @@ using Internal.TypeSystem.Ecma;
 namespace ILCompiler.PortableCallHelpers
 {
     /// <summary>
-    /// Writes the call helper tables as relocatable WebAssembly objects, with the same symbols and
-    /// data layouts as the C++ sources that <see cref="PInvokeTableGenerator"/> and
-    /// <see cref="InterpToNativeGenerator"/> emit, so that an application relink can link them directly.
+    /// Writes the call helper tables as relocatable WebAssembly objects that define the symbols and
+    /// data layouts the runtime declares in <c>callhelpers.hpp</c>, so that a relink can link them directly.
     /// </summary>
     internal static class WasmCallHelperObjects
     {
@@ -132,19 +131,34 @@ namespace ILCompiler.PortableCallHelpers
             var entries = new List<(int Key, FunctionNode Thunk)>(signatures.Length);
             foreach (string signature in signatures)
             {
-                List<string> tokens = InteropSignature.ParseSignatureTokens(signature);
-                bool isPortableEntryPointCall = InterpToNativeGenerator.IsPortableEntryPointCall(tokens);
-                if (isPortableEntryPointCall)
-                    tokens.RemoveAt(tokens.Count - 1);
-                InterpToNativeGenerator.RemoveAsyncCallMarker(tokens);
-
-                string returnToken = tokens[0];
-                List<string> args = InterpToNativeGenerator.Args(tokens);
-                string name = InterpToNativeGenerator.CallFuncName(args, InteropSignature.TokenToNameType(returnToken), isPortableEntryPointCall);
-                if (!thunks.TryGetValue(name, out FunctionNode thunk))
+                FunctionNode thunk;
+                try
                 {
-                    thunk = InterpToNativeThunk(builder, "__callhelpers_" + name, returnToken, args, isPortableEntryPointCall);
-                    thunks.Add(name, thunk);
+                    List<string> tokens = InteropSignature.ParseSignatureTokens(signature);
+                    bool isPortableEntryPointCall = InterpToNativeSignatures.IsPortableEntryPointCall(tokens);
+                    if (isPortableEntryPointCall)
+                        tokens.RemoveAt(tokens.Count - 1);
+                    InterpToNativeSignatures.RemoveAsyncCallMarker(tokens);
+
+                    string returnToken = tokens[0];
+                    List<string> args = InterpToNativeSignatures.Args(tokens);
+                    string name = InterpToNativeSignatures.CallFuncName(args, InteropSignature.TokenToNameType(returnToken), isPortableEntryPointCall);
+                    if (!thunks.TryGetValue(name, out thunk))
+                    {
+                        thunk = InterpToNativeThunk(builder, "__callhelpers_" + name, returnToken, args, isPortableEntryPointCall);
+                        thunks.Add(name, thunk);
+                    }
+                }
+                catch (InvalidSignatureCharException e)
+                {
+                    throw new LogAsErrorException(
+                        $"Cannot generate an interop thunk for '{cookies[signature]}': its signature '{signature}' contains {WasmLowering.DescribeSigChar(e.Char)}, " +
+                        "which interop thunks cannot pass. Take it by reference, or wrap it in a blittable struct.");
+                }
+                catch (LogAsErrorException e)
+                {
+                    // The only place that still knows which method the signature came from.
+                    throw new LogAsErrorException($"Cannot generate an interop thunk for '{cookies[signature]}': {e.Message}");
                 }
 
                 entries.Add((strings.Add("M" + signature), thunk));
@@ -165,7 +179,7 @@ namespace ILCompiler.PortableCallHelpers
 
         /// <summary>Writes the native-to-interpreter wrappers and the <c>g_ReverseThunks</c> table that lists them.</summary>
         /// <remarks>
-        /// <paramref name="callbacks"/> must have gone through <see cref="PInvokeTableGenerator.EmitNativeToInterp"/>,
+        /// <paramref name="callbacks"/> must have gone through <see cref="PInvokeTableGenerator.PrepareCallbacks"/>,
         /// which validates them, sorts them and assigns their symbols.
         /// </remarks>
         public static void EmitReverseObject(Stream output, ReadyToRunCompilerContext context,
@@ -220,7 +234,7 @@ namespace ILCompiler.PortableCallHelpers
         private static DataNode CountNode(string name, int count)
             => new DataNode(name, writable: false, (ref ObjectDataBuilder data) => data.EmitInt(count));
 
-        /// <summary>The wasm equivalent of a <c>CallFunc_*</c> function in the interp-to-managed C++ source.</summary>
+        /// <summary>A <c>CallFunc_*</c> function: calls native code with arguments read from interpreter stack slots.</summary>
         private static FunctionNode InterpToNativeThunk(Builder builder, string name, string returnToken, List<string> args, bool isPortableEntryPointCall)
         {
             // A struct return is a struct { char d[N]; }, which the C ABI returns directly only when it
@@ -296,7 +310,7 @@ namespace ILCompiler.PortableCallHelpers
             return thunk;
         }
 
-        /// <summary>The wasm equivalent of a <c>Call_*</c> wrapper in the reverse C++ source.</summary>
+        /// <summary>A <c>Call_*</c> wrapper: a native entry point that runs an [UnmanagedCallersOnly] method.</summary>
         private static (DataNode State, FunctionNode Thunk) ReverseThunk(Builder builder, StringPoolNode strings, PInvokeCallback cb,
             ExternFunctionSymbolNode lookup, ExternFunctionSymbolNode execute, ExternFunctionSymbolNode getR2RCode)
         {
@@ -475,7 +489,7 @@ namespace ILCompiler.PortableCallHelpers
             /// <summary>A function defined outside this object, imported by its linker symbol.</summary>
             public ExternFunctionSymbolNode Extern(string name, WasmFuncType type)
             {
-                // Several table entries can resolve to the same symbol; the C++ declares it once, with
+                // Several table entries can resolve to the same symbol; an import is declared once, with
                 // the first entry's type.
                 if (!_externs.TryGetValue(name, out ExternFunctionSymbolNode node))
                 {
@@ -500,7 +514,7 @@ namespace ILCompiler.PortableCallHelpers
                 graph.ComputeMarkedNodes();
                 _factory.SetMarkingComplete();
 
-                // These objects stand in for C++ sources: link them like one, without exporting every
+                // Link these objects like compiled C++ sources, without exporting every
                 // function from the final module.
                 var writer = new WasmRelocatableObjectWriter(_factory, ObjectWritingOptions.None, _context.InstructionSetSupport)
                 {

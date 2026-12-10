@@ -106,8 +106,6 @@ namespace ILCompiler
             new("--print-repro-instructions") { Description = SR.PrintReproInstructionsOption };
         public Option<string> GeneratePortableCallHelpers { get; } =
             new("--generate-portable-callhelpers") { Description = SR.GeneratePortableCallHelpersOption };
-        public Option<bool> PortableCallHelpersWasmImportsInCpp { get; } =
-            new("--portable-callhelpers-wasm-imports-in-cpp") { Description = SR.PortableCallHelpersWasmImportsInCppOption };
         public Option<string[]> DirectPInvoke { get; } =
             new("--directpinvoke") { DefaultValueFactory = _ => Array.Empty<string>(), Description = SR.DirectPInvokeOption };
         public Option<string[]> DirectPInvokeList { get; } =
@@ -227,7 +225,6 @@ namespace ILCompiler
             Options.Add(JitPath);
             Options.Add(PrintReproInstructions);
             Options.Add(GeneratePortableCallHelpers);
-            Options.Add(PortableCallHelpersWasmImportsInCpp);
             Options.Add(DirectPInvoke);
             Options.Add(DirectPInvokeList);
             Options.Add(SingleMethodTypeName);

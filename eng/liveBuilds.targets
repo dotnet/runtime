@@ -293,19 +293,6 @@
         $(LibrariesSharedFrameworkDir)dotnet.native.wasm;"
         IsNative="true" />
 
-      <!-- Headers included by the CoreCLR native relink generated sources (see BrowserWasmApp.CoreCLR.targets).
-           The browserhost CMakeLists installs them into the host sharedFramework. -->
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
-                             Include="$(HostSharedFrameworkDir)include\callhelpers.hpp"
-                             NativeSubDirectory="include"
-                             IsNative="true" />
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
-                             Include="
-        $(HostSharedFrameworkDir)include\minipal\entrypoints.h;
-        $(HostSharedFrameworkDir)include\minipal\utils.h;"
-                             NativeSubDirectory="include\minipal"
-                             IsNative="true" />
-
     </ItemGroup>
 
     <!-- WASI CoreCLR host archive, staged from the host subset. Excluded from the runtime-tests

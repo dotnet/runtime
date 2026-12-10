@@ -1102,10 +1102,11 @@ public class WasmArgumentLayoutTests
 
             Assert.True(exitCode == 0, log.ToString());
 
-            string thunks = File.ReadAllText(Path.Combine(outputDirectory, "callhelpers-interp-to-managed.cpp"));
-            Assert.Contains("\"MS8il\"", thunks);
-            Assert.Contains("\"Miiddd\"", thunks);
-            Assert.DoesNotContain("\"Mdiiiiii\"", thunks);
+            WasmObjectSymbols thunks = ReadWasmObjectSymbols(File.ReadAllBytes(
+                Path.Combine(outputDirectory, PortableCallHelpersGenerator.InterpToNativeObjectFileName)));
+            Assert.Contains("MS8il", thunks.Strings);
+            Assert.Contains("Miiddd", thunks.Strings);
+            Assert.DoesNotContain("Mdiiiiii", thunks.Strings);
         }
         finally
         {
@@ -1176,14 +1177,12 @@ public class WasmArgumentLayoutTests
 
             Assert.True(exitCode == 0, log.ToString());
 
-            string reverse = File.ReadAllText(Path.Combine(outputDirectory, "callhelpers-reverse.cpp"));
-            Assert.Contains("static void Call_Callbacks__Callbacks_GetPair_I32_I32_RetS8(void * sret, void * arg0, int32_t arg1)", reverse);
-            Assert.Contains("static float Call_Callbacks__Callbacks_GetWidth_I32_RetF32(void * arg0)", reverse);
-            Assert.Contains("extern \"C\" void export_pair(void * sret, int32_t arg0)", reverse);
-            Assert.Contains("Call_Callbacks__Callbacks_ExportPair_I32_RetS8(sret, arg0);", reverse);
-            Assert.Contains("(int8_t*)sret, (PCODE)&Call_Callbacks__Callbacks_GetPair_I32_I32_RetS8", reverse);
-            Assert.Contains("((void(*)(void *, int32_t))r2r)(sret, arg0);", reverse);
-            Assert.DoesNotContain("RetS8(void * arg", reverse);
+            WasmObjectSymbols reverse = ReadWasmObjectSymbols(File.ReadAllBytes(
+                Path.Combine(outputDirectory, PortableCallHelpersGenerator.ReversePInvokeObjectFileName)));
+            Assert.Equal(Signature([I32, I32, I32], []), reverse.DefinedFunctions["__callhelpers_reverse_Call_Callbacks__Callbacks_GetPair_I32_I32_RetS8"]);
+            Assert.Equal(Signature([I32], [F32]), reverse.DefinedFunctions["__callhelpers_reverse_Call_Callbacks__Callbacks_GetWidth_I32_RetF32"]);
+            Assert.Equal(Signature([I32, I32], []), reverse.DefinedFunctions["__callhelpers_reverse_Call_Callbacks__Callbacks_ExportPair_I32_RetS8"]);
+            Assert.Equal(Signature([I32, I32], []), reverse.DefinedFunctions["export_pair"]);
         }
         finally
         {
@@ -1239,29 +1238,17 @@ public class WasmArgumentLayoutTests
                 WasmTestHelpers.CreateContext(inputAssembly), options, new Logger(log, isVerbose: false));
 
             Assert.Equal(0, exitCode);
-            string reverseHelpers = File.ReadAllText(Path.Combine(outputDirectory, "callhelpers-reverse.cpp"));
+            WasmObjectSymbols reverse = ReadWasmObjectSymbols(File.ReadAllBytes(
+                Path.Combine(outputDirectory, PortableCallHelpersGenerator.ReversePInvokeObjectFileName)));
 
             // CoreLib is part of the scan context, so its own exported callbacks emit R2R dispatch too.
-            // Scope the assertions to this callback's mangled symbol to test the gating in isolation.
-            const string mySymbol = "R2RCode_Callbacks__Exports_Handle";
-            if (expectR2RDispatch)
-            {
-                Assert.Contains(mySymbol, reverseHelpers);
-                Assert.Contains($"__atomic_load_n(&{mySymbol}", reverseHelpers);
-                Assert.Contains($"__atomic_store_n(&{mySymbol}", reverseHelpers);
-            }
-            else
-            {
-                Assert.DoesNotContain(mySymbol, reverseHelpers);
-            }
+            // Scope the assertions to this callback's symbols to test the gating in isolation.
+            const string symbol = "Callbacks__Exports_Handle_I32_RetI32";
+            Assert.Equal(Signature([I32], [I32]), reverse.DefinedFunctions["__callhelpers_reverse_Call_" + symbol]);
+            Assert.Equal(expectR2RDispatch, reverse.DefinedFunctions.ContainsKey("cb_export"));
 
-            // Every wrapper falls back to native code the runtime reports after the method switches to it.
-            int wrapperStart = reverseHelpers.IndexOf("Call_Callbacks__Exports_Handle", StringComparison.Ordinal);
-            Assert.True(wrapperStart >= 0);
-            string wrapper = reverseHelpers.Substring(wrapperStart, reverseHelpers.IndexOf("\n}", wrapperStart, StringComparison.Ordinal) - wrapperStart);
-            Assert.Contains("void* nativeCode = ExecuteInterpretedMethodFromUnmanaged(", wrapper);
-            Assert.Contains("return ((int32_t(*)(int32_t))nativeCode)(arg0);", wrapper);
-            Assert.Equal(expectR2RDispatch, wrapper.Contains(", nativeCode, __ATOMIC_RELEASE);", StringComparison.Ordinal));
+            // An export's wrapper state caches the R2R entrypoint after the MethodDesc.
+            Assert.Equal(expectR2RDispatch ? 8 : 4, reverse.DefinedData["__callhelpers_reverse_state_" + symbol]);
         }
         finally
         {
@@ -1377,35 +1364,31 @@ public class WasmArgumentLayoutTests
             int exitCode = PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false));
             Assert.True(exitCode == 0, log.ToString());
 
-            string table = File.ReadAllText(Path.Combine(options.OutputDirectory, "callhelpers-pinvoke.cpp"));
-            Assert.Contains("const void* ResolveRuntimeHelperEntrypoint(const char* name)", table);
-            Assert.Contains("{ \"Native_Test\", (void*)&direct_pinvoke::Native_Test }", table);
-            Assert.DoesNotContain("{\"QCall\",", table);
-            Assert.DoesNotContain("QCall_Unavailable", table);
-            Assert.Contains("static const Entry s_RuntimeHelpers", table);
+            string objectPath = Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.PInvokeObjectFileName);
+            byte[] pinvokeObject = File.ReadAllBytes(objectPath);
+            WasmObjectSymbols table = ReadWasmObjectSymbols(pinvokeObject);
+            Assert.Contains("_Z30ResolveRuntimeHelperEntrypointPKc", table.DefinedFunctions.Keys);
+            Assert.Equal(Signature([], [I32]), table.ImportedFunctions["Native_Test"]);
+            Assert.Contains("Native", table.Strings);
+            Assert.DoesNotContain("QCall", table.Strings);
+            Assert.DoesNotContain("QCall_Unavailable", table.Strings);
+            Assert.DoesNotContain("QCall_Unavailable", table.ImportedFunctions.Keys);
 
-            Assert.Contains("int64_t RuntimeHelper_QCall_Test (int32_t, void *) __asm__(\"QCall_Test\");", table);
-            Assert.Equal(1, table.Split("{ \"QCall_Test\", (void*)&RuntimeHelper_QCall_Test }").Length - 1);
-            if (targetOS == "browser")
-            {
-                Assert.Contains("void* RuntimeHelper_memmove(void* dest, const void* src, size_t len) __asm__(\"QCall_memmove\");", table);
-                Assert.Contains("void* RuntimeHelper_memset(void* dest, int value, size_t len) __asm__(\"QCall_memset\");", table);
-                Assert.Contains("{ \"memmove\", (void*)&RuntimeHelper_memmove }", table);
-                Assert.Contains("{ \"memset\", (void*)&RuntimeHelper_memset }", table);
-                Assert.DoesNotContain("DllImportEntry(memmove)", table);
-                Assert.DoesNotContain("DllImportEntry(memset)", table);
-            }
-            else
-            {
-                Assert.Contains("DllImportEntry(memmove)", table);
-                Assert.Contains("DllImportEntry(memset)", table);
-                Assert.DoesNotContain("QCall_memmove", table);
-                Assert.DoesNotContain("QCall_memset", table);
-            }
+            // QCall_Test, memmove and memset, one { name, function } entry each.
+            Assert.Equal(3 * 8, table.DefinedData["__callhelpers_qcalls"]);
+            Assert.Equal(Signature([I32, I32], [I64]), table.ImportedFunctions["QCall_Test"]);
+            Assert.Single(table.Strings, name => name == "QCall_Test");
+            Assert.Contains("memmove", table.Strings);
+            Assert.Contains("memset", table.Strings);
+            string memoryPrefix = targetOS == "browser" ? "QCall_" : "";
+            Assert.Equal(Signature([I32, I32, I32], [I32]), table.ImportedFunctions[memoryPrefix + "memmove"]);
+            Assert.Equal(Signature([I32, I32, I32], [I32]), table.ImportedFunctions[memoryPrefix + "memset"]);
+            Assert.DoesNotContain(targetOS == "browser" ? "memmove" : "QCall_memmove", table.ImportedFunctions.Keys);
+            Assert.DoesNotContain(targetOS == "browser" ? "memset" : "QCall_memset", table.ImportedFunctions.Keys);
 
             int repeatExitCode = PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false));
             Assert.True(repeatExitCode == 0, log.ToString());
-            Assert.Equal(table, File.ReadAllText(Path.Combine(options.OutputDirectory, "callhelpers-pinvoke.cpp")));
+            Assert.Equal(pinvokeObject, File.ReadAllBytes(objectPath));
         }
         finally
         {
@@ -1466,12 +1449,14 @@ public class WasmArgumentLayoutTests
             int exitCode = PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false));
             Assert.True(exitCode == 0, log.ToString());
 
-            string table = File.ReadAllText(Path.Combine(options.OutputDirectory, "callhelpers-pinvoke.cpp"));
-            Assert.Contains("{ \"Native_Test\", (void*)&direct_pinvoke::Native_Test }", table);
-            Assert.Contains("const void* ResolveRuntimeHelperEntrypoint(const char* name)", table);
-            Assert.DoesNotContain("static const Entry s_RuntimeHelpers", table);
-            Assert.DoesNotContain("QCall_NonCoreLib", table);
-            Assert.DoesNotContain("{\"QCall\",", table);
+            WasmObjectSymbols table = ReadWasmObjectSymbols(File.ReadAllBytes(
+                Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.PInvokeObjectFileName)));
+            Assert.Contains("Native_Test", table.ImportedFunctions.Keys);
+            Assert.Contains("_Z30ResolveRuntimeHelperEntrypointPKc", table.DefinedFunctions.Keys);
+            Assert.DoesNotContain("__callhelpers_qcalls", table.DefinedData.Keys);
+            Assert.DoesNotContain("QCall_NonCoreLib", table.Strings);
+            Assert.DoesNotContain("QCall_NonCoreLib", table.ImportedFunctions.Keys);
+            Assert.DoesNotContain("QCall", table.Strings);
         }
         finally
         {
@@ -1485,10 +1470,8 @@ public class WasmArgumentLayoutTests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PortableCallHelpersWasmImportsUseModuleAndEntryPoint(bool wasmImportsInCpp)
+    [Fact]
+    public void PortableCallHelpersWasmImportsUseModuleAndEntryPoint()
     {
         string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(workingDirectory);
@@ -1520,33 +1503,19 @@ public class WasmArgumentLayoutTests
                 OutputDirectory = Path.Combine(workingDirectory, "generated"),
                 TargetOS = "browser",
                 PInvokeModules = ["Native"],
-                WasmImportsInCpp = wasmImportsInCpp,
             };
             var log = new StringWriter();
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
             Assert.Contains("WASM0001", log.ToString());
-            string cpp = File.ReadAllText(Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.PInvokeFileName));
-            Assert.Contains("(void*)&direct_pinvoke::static_function", cpp);
             string objectPath = Path.Combine(options.OutputDirectory, PortableCallHelpersGenerator.WasmImportsFileName);
-            if (wasmImportsInCpp)
-            {
-                Assert.Contains("import_module(\"module-a\"),import_name(\"shared\")", cpp);
-                Assert.Contains("import_module(\"module-b\"),import_name(\"shared\")", cpp);
-                Assert.False(File.Exists(objectPath));
-                Assert.All(CallHelperObjectFileNames, name => Assert.False(File.Exists(Path.Combine(options.OutputDirectory, name))));
-                return;
-            }
-
             Dictionary<string, byte[]> callHelperObjects = ReadCallHelperObjects(options.OutputDirectory);
-            string pinvokeObject = Encoding.Latin1.GetString(callHelperObjects[PortableCallHelpersGenerator.PInvokeObjectFileName]);
-            Assert.Contains("_Z28callhelpers_pinvoke_overridePKcS0_", pinvokeObject);
-            Assert.Contains("static_function", pinvokeObject);
-            Assert.DoesNotContain("module-a", pinvokeObject);
-
-            Assert.DoesNotContain("import_module", cpp);
-            Assert.DoesNotContain("module-a", cpp);
-            Assert.DoesNotContain("module-b", cpp);
+            WasmObjectSymbols pinvokeObject = ReadWasmObjectSymbols(callHelperObjects[PortableCallHelpersGenerator.PInvokeObjectFileName]);
+            Assert.Equal(Signature([I32], [I32]), pinvokeObject.ImportedFunctions["static_function"]);
+            Assert.Contains("static_function", pinvokeObject.Strings);
+            Assert.DoesNotContain("shared", pinvokeObject.ImportedFunctions.Keys);
+            Assert.DoesNotContain("module-a", pinvokeObject.Strings);
+            Assert.DoesNotContain("module-b", pinvokeObject.Strings);
             byte[] importObject = File.ReadAllBytes(objectPath);
             DateTime timestamp = File.GetLastWriteTimeUtc(objectPath);
             Dictionary<string, byte[]> sections = ReadWasmObjectSections(importObject);
@@ -1647,14 +1616,6 @@ public class WasmArgumentLayoutTests
             }
         }
 
-        static void ReadLimits(BinaryReader reader)
-        {
-            int flags = reader.Read7BitEncodedInt();
-            reader.Read7BitEncodedInt();
-            if ((flags & 1) != 0)
-                reader.Read7BitEncodedInt();
-        }
-
         static string ReadRecordString(byte[] data, int offset)
         {
             int start = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset));
@@ -1680,6 +1641,157 @@ public class WasmArgumentLayoutTests
 
     private static string ReadWasmName(BinaryReader reader)
         => Encoding.UTF8.GetString(reader.ReadBytes(reader.Read7BitEncodedInt()));
+
+    private static void ReadLimits(BinaryReader reader)
+    {
+        int flags = reader.Read7BitEncodedInt();
+        reader.Read7BitEncodedInt();
+        if ((flags & 1) != 0)
+            reader.Read7BitEncodedInt();
+    }
+
+    private const byte I32 = 0x7f, I64 = 0x7e, F32 = 0x7d;
+
+    private static string Signature(byte[] parameters, byte[] returns)
+        => $"({Convert.ToHexString(parameters)})->({Convert.ToHexString(returns)})";
+
+    /// <summary>
+    /// The named symbols of a relocatable wasm object: function signatures (see <see cref="Signature"/>), the
+    /// sizes of the data it defines, and the NUL-terminated strings in its data segments.
+    /// </summary>
+    private sealed record WasmObjectSymbols(
+        Dictionary<string, string> DefinedFunctions,
+        Dictionary<string, string> ImportedFunctions,
+        Dictionary<string, int> DefinedData,
+        List<string> Strings);
+
+    private static WasmObjectSymbols ReadWasmObjectSymbols(byte[] bytes)
+    {
+        Dictionary<string, byte[]> sections = ReadWasmObjectSections(bytes);
+
+        var types = new List<string>();
+        if (sections.TryGetValue("1", out byte[]? typeSection))
+        {
+            using var reader = new BinaryReader(new MemoryStream(typeSection));
+            for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
+            {
+                Assert.Equal(0x60, reader.ReadByte());
+                byte[] parameters = reader.ReadBytes(reader.Read7BitEncodedInt());
+                types.Add(Signature(parameters, reader.ReadBytes(reader.Read7BitEncodedInt())));
+            }
+        }
+
+        // Function index space: imports first, then definitions.
+        var functions = new List<(string? ImportName, string Type)>();
+        if (sections.TryGetValue("2", out byte[]? importSection))
+        {
+            using var reader = new BinaryReader(new MemoryStream(importSection));
+            for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
+            {
+                ReadWasmName(reader);
+                string name = ReadWasmName(reader);
+                switch (reader.ReadByte())
+                {
+                    case 0:
+                        functions.Add((name, types[reader.Read7BitEncodedInt()]));
+                        break;
+                    case 1:
+                        reader.ReadByte();
+                        ReadLimits(reader);
+                        break;
+                    case 2:
+                        ReadLimits(reader);
+                        break;
+                    case 3:
+                        reader.ReadByte();
+                        reader.ReadByte();
+                        break;
+                    case 4:
+                        reader.ReadByte();
+                        reader.Read7BitEncodedInt();
+                        break;
+                    default:
+                        Assert.Fail("Unexpected import kind");
+                        break;
+                }
+            }
+        }
+        int importedFunctionCount = functions.Count;
+        if (sections.TryGetValue("3", out byte[]? functionSection))
+        {
+            using var reader = new BinaryReader(new MemoryStream(functionSection));
+            for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
+                functions.Add((null, types[reader.Read7BitEncodedInt()]));
+        }
+
+        var result = new WasmObjectSymbols([], [], [], []);
+        using (var linking = new BinaryReader(new MemoryStream(sections["linking"])))
+        {
+            Assert.Equal(2, linking.Read7BitEncodedInt());
+            while (linking.BaseStream.Position < linking.BaseStream.Length)
+            {
+                byte subsection = linking.ReadByte();
+                int size = linking.Read7BitEncodedInt();
+                if (subsection != 8) // WASM_SYMBOL_TABLE
+                {
+                    linking.BaseStream.Seek(size, SeekOrigin.Current);
+                    continue;
+                }
+
+                for (int count = linking.Read7BitEncodedInt(); count > 0; count--)
+                {
+                    byte kind = linking.ReadByte();
+                    int flags = linking.Read7BitEncodedInt();
+                    bool undefined = (flags & 0x10) != 0, explicitName = (flags & 0x40) != 0;
+                    switch (kind)
+                    {
+                        case 0: // function
+                        {
+                            int index = linking.Read7BitEncodedInt();
+                            string name = !undefined || explicitName ? ReadWasmName(linking) : functions[index].ImportName!;
+                            (index < importedFunctionCount ? result.ImportedFunctions : result.DefinedFunctions)[name] = functions[index].Type;
+                            break;
+                        }
+                        case 1: // data
+                        {
+                            string name = ReadWasmName(linking);
+                            if (!undefined)
+                            {
+                                linking.Read7BitEncodedInt();
+                                linking.Read7BitEncodedInt();
+                                result.DefinedData[name] = linking.Read7BitEncodedInt();
+                            }
+                            break;
+                        }
+                        case 3: // section
+                            linking.Read7BitEncodedInt();
+                            break;
+                        default: // global, tag, table
+                            linking.Read7BitEncodedInt();
+                            if (!undefined || explicitName)
+                                ReadWasmName(linking);
+                            break;
+                    }
+                }
+            }
+        }
+
+        if (sections.TryGetValue("11", out byte[]? dataSection))
+        {
+            using var reader = new BinaryReader(new MemoryStream(dataSection));
+            for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
+            {
+                Assert.Equal(0, reader.Read7BitEncodedInt());
+                Assert.Equal(0x41, reader.ReadByte()); // i32.const
+                reader.Read7BitEncodedInt();
+                Assert.Equal(0x0b, reader.ReadByte()); // end
+                byte[] segment = reader.ReadBytes(reader.Read7BitEncodedInt());
+                result.Strings.AddRange(Encoding.UTF8.GetString(segment).Split('\0', StringSplitOptions.RemoveEmptyEntries));
+            }
+        }
+
+        return result;
+    }
 
     private static readonly string[] CallHelperObjectFileNames =
     [
@@ -1727,45 +1839,30 @@ public class WasmArgumentLayoutTests
             var log = new StringWriter();
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
-            string path = Path.Combine(workingDirectory, PortableCallHelpersGenerator.PInvokeFileName);
-            string table = File.ReadAllText(path);
             string objectPath = Path.Combine(workingDirectory, PortableCallHelpersGenerator.WasmImportsFileName);
             byte[] importObject = File.ReadAllBytes(objectPath);
             Dictionary<string, byte[]> objectSections = ReadWasmObjectSections(importObject);
             if (targetOS == TargetOS.Browser)
                 Assert.DoesNotContain("g_WasmPInvokeImports", Encoding.UTF8.GetString(objectSections["linking"]));
 
-            Assert.Contains("callhelpers_pinvoke_override", table);
-            Assert.Contains("ResolveRuntimeHelperEntrypoint", table);
-            Assert.Contains("static const Entry s_RuntimeHelpers[]", table);
-            string entries = table.Split("static const Entry s_RuntimeHelpers[] = {", StringSplitOptions.None)[1]
-                .Split("};", StringSplitOptions.None)[0];
-            string[] names = entries.Split('\n')
-                .Where(line => line.TrimStart().StartsWith("{ \"", StringComparison.Ordinal))
-                .Select(line => line.Split('"')[1])
-                .ToArray();
-            Assert.NotEmpty(names);
-            Assert.Equal(names.Order(StringComparer.Ordinal), names);
-            Assert.Equal(names.Length, names.Distinct(StringComparer.Ordinal).Count());
-            Assert.Contains("GCHandle_GetTargetWithDebugValidation", names);
-            Assert.Contains("DependentHandle_GetTargetWithDebugValidation", names);
-            Assert.Contains("MarshalNative_GetIsInCooperativeGCModeFunctionPointer", names);
-            Assert.DoesNotContain("GCHandle_GetTarget", names);
-            Assert.DoesNotContain("DependentHandle_GetTarget", names);
-            Assert.Contains("{ \"MathF_ModF\", (void*)&RuntimeHelper_MathF_ModF }", table);
-            Assert.DoesNotContain("(void*)&QCall_", table);
             Dictionary<string, byte[]> callHelperObjects = ReadCallHelperObjects(workingDirectory);
-            string pinvokeObject = Encoding.Latin1.GetString(callHelperObjects[PortableCallHelpersGenerator.PInvokeObjectFileName]);
-            Assert.Contains("MathF_ModF", pinvokeObject);
-            Assert.DoesNotContain("RuntimeHelper_MathF_ModF", pinvokeObject);
+            WasmObjectSymbols table = ReadWasmObjectSymbols(callHelperObjects[PortableCallHelpersGenerator.PInvokeObjectFileName]);
+            Assert.Contains("__callhelpers_qcalls", table.DefinedData.Keys);
+            Assert.Contains("GCHandle_GetTargetWithDebugValidation", table.ImportedFunctions.Keys);
+            Assert.Contains("DependentHandle_GetTargetWithDebugValidation", table.ImportedFunctions.Keys);
+            Assert.Contains("MarshalNative_GetIsInCooperativeGCModeFunctionPointer", table.ImportedFunctions.Keys);
+            Assert.DoesNotContain("GCHandle_GetTarget", table.ImportedFunctions.Keys);
+            Assert.DoesNotContain("DependentHandle_GetTarget", table.ImportedFunctions.Keys);
 
-            DateTime timestamp = File.GetLastWriteTimeUtc(path);
+            // QCall targets link by their native name.
+            Assert.Contains("MathF_ModF", table.ImportedFunctions.Keys);
+            Assert.Contains("MathF_ModF", table.Strings);
+            Assert.DoesNotContain(table.ImportedFunctions.Keys, name => name.StartsWith("RuntimeHelper_", StringComparison.Ordinal));
+
             DateTime objectTimestamp = File.GetLastWriteTimeUtc(objectPath);
             var callHelperTimestamps = CallHelperObjectFileNames.ToDictionary(name => name, name => File.GetLastWriteTimeUtc(Path.Combine(workingDirectory, name)));
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());
-            Assert.Equal(table, File.ReadAllText(path));
-            Assert.Equal(timestamp, File.GetLastWriteTimeUtc(path));
             Assert.Equal(importObject, File.ReadAllBytes(objectPath));
             Assert.Equal(objectTimestamp, File.GetLastWriteTimeUtc(objectPath));
             foreach (string name in CallHelperObjectFileNames)
@@ -1791,12 +1888,17 @@ public class WasmArgumentLayoutTests
             collector.ScanType(type);
 
         PInvokeInfo entry = collector.Entrypoints.First(entry => !entry.Method.Signature.IsStatic);
-        var table = new StringWriter();
-        new PInvokeTableGenerator(log).EmitPInvokeTable(table, context.Target, context.SystemModule, [], [entry]);
-        string declaration = table.ToString().Split('\n').Single(line => line.Contains("__asm__", StringComparison.Ordinal));
-        Assert.Contains($" RuntimeHelper_{entry.EntryPoint} (", declaration);
-        Assert.Contains("(uintptr_t, void *", declaration);
-        Assert.EndsWith($"uintptr_t) __asm__(\"{entry.EntryPoint}\");", declaration.TrimEnd());
+        PInvokeTableModel table = new PInvokeTableGenerator(log).BuildPInvokeTable(context.Target, context.SystemModule, [], [entry]);
+        NativeTableEntry qcall = Assert.Single(table.QCalls);
+        Assert.Equal(entry.EntryPoint, qcall.Name);
+        Assert.Equal(entry.EntryPoint, qcall.Symbol);
+
+        // The leading frame argument, the receiver, the declared parameters and the trailing context argument.
+        WasmValueType[] parameters = qcall.Type.Params.Types.ToArray();
+        Assert.Equal(entry.Method.Signature.Length + 3, parameters.Length);
+        Assert.Equal(WasmValueType.I32, parameters[0]);
+        Assert.Equal(WasmValueType.I32, parameters[1]);
+        Assert.Equal(WasmValueType.I32, parameters[^1]);
     }
 
     [Theory]
@@ -1846,7 +1948,7 @@ public class WasmArgumentLayoutTests
             pinvokes.AddRange(internalCalls.Entrypoints);
             Assert.All(pinvokes, entry => Assert.Equal("Shared_Run", entry.EntryPoint));
             LogAsErrorException exception = Assert.Throws<LogAsErrorException>(() =>
-                new PInvokeTableGenerator(log).EmitPInvokeTable(new StringWriter(), context.Target, module, [], pinvokes));
+                new PInvokeTableGenerator(log).BuildPInvokeTable(context.Target, module, [], pinvokes));
             Assert.Contains("Shared_Run", exception.Message);
             Assert.Contains("First.Shared", exception.Message);
             Assert.Contains("Second.Shared", exception.Message);

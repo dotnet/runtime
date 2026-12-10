@@ -14,7 +14,7 @@ That is what this file does, once per test or merged runner that has native code
   1. crossgen2, in its portable call-helpers generation mode, scans the test's managed assemblies
      plus the whole framework closure and emits the call-helper tables as wasm objects
      (callhelpers-{pinvoke,reverse,interp-to-managed}-wasm.o, plus callhelpers-wasm-imports.o for
-     WasmImportLinkage imports), alongside the equivalent C++ sources.
+     WasmImportLinkage imports).
   2. src/coreclr/hosts/corerun/wasm/corerun.proj, the project that links CORE_ROOT/corerun(.js),
      compiles the test's native sources and links them and the generated objects, together with the
      test's own static libraries, against the same runtime and libraries archives.

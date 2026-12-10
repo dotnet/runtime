@@ -404,7 +404,7 @@
     <Compile Include="PortableCallHelpers\PortableCallHelpersGenerator.cs" />
     <Compile Include="PortableCallHelpers\InteropSignature.cs" />
     <Compile Include="PortableCallHelpers\InternalCallSignatureCollector.cs" />
-    <Compile Include="PortableCallHelpers\InterpToNativeGenerator.cs" />
+    <Compile Include="PortableCallHelpers\InterpToNativeSignatures.cs" />
     <Compile Include="PortableCallHelpers\PInvokeCollector.cs" />
     <Compile Include="PortableCallHelpers\PInvokeTableGenerator.cs" />
     <Compile Include="PortableCallHelpers\TypeNames.cs" />

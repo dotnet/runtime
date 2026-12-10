@@ -480,7 +480,6 @@
       <_WasmEmitProducersSection Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(WasmEmitProducersSection)' == 'true' and Exists('$(_WasmProducersSourcePath)')">true</_WasmEmitProducersSection>
 
       <_WasmCompileRsp>$(_WasmIntermediateOutputPath)emcc-compile.rsp</_WasmCompileRsp>
-      <_WasmCompileRspGenerated>$(_WasmIntermediateOutputPath)emcc-compile-generated.rsp</_WasmCompileRspGenerated>
       <_WasmLinkRsp>$(_WasmIntermediateOutputPath)emcc-link.rsp</_WasmLinkRsp>
       <_WasmOptArgsFile>$(_WasmIntermediateOutputPath)wasm-opt-args.txt</_WasmOptArgsFile>
       <!-- In-tree hosts other than browserhost (such as corerun) relink under their own output name. -->
@@ -649,36 +648,6 @@
       <_EmccCFlags Include="$(EmccExtraCFlags)" />
     </ItemGroup>
 
-    <!-- Compile flags for the generated interop helpers (callhelpers-pinvoke.cpp,
-         callhelpers-interp-to-managed.cpp). The generated files #include the real CoreCLR
-         headers (<callhelpers.hpp>, <minipal/entrypoints.h>, <minipal/utils.h>).
-         Force-include coreclr_compat.h to provide the prerequisite types/macros
-         (MethodDesc/PCODE/ULONG/INTERP_STACK_SLOT_SIZE/logging) that the
-         in-tree build pulls in via vm/common.h. Add -I flags so the real
-         headers resolve.
-         We keep these off the user-source flags (_EmccCFlags) so user .c/.cpp
-         in NativeFileReference don't pick up the compat header (which uses
-         C++-style decls that wouldn't compile in C).
-         _MinipalIncludeDir points at the dir containing utils.h/entrypoints.h
-         directly; _VmWasmIncludeDir points at the dir containing callhelpers.hpp.
-         Both resolve from the restored runtime pack (native/include) for workload
-         builds, and fall back to the in-repo source tree for full repo builds. -->
-    <PropertyGroup>
-      <!-- Restored SDK: headers ship in the runtime pack under native/include/minipal. -->
-      <_MinipalIncludeDir Condition="'$(_MinipalIncludeDir)' == '' and Exists('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)include\minipal\utils.h')">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)', 'include', 'minipal'))</_MinipalIncludeDir>
-      <_MinipalIncludeDir Condition="'$(_MinipalIncludeDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..', '..', '..', 'native', 'minipal'))</_MinipalIncludeDir>
-      <_MinipalIncludeRoot>$([MSBuild]::NormalizeDirectory('$(_MinipalIncludeDir)', '..'))</_MinipalIncludeRoot>
-      <!-- Restored SDK: callhelpers.hpp ships in the runtime pack under native/include. -->
-      <_VmWasmIncludeDir Condition="'$(_VmWasmIncludeDir)' == '' and Exists('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)include\callhelpers.hpp')">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)', 'include'))</_VmWasmIncludeDir>
-      <_VmWasmIncludeDir Condition="'$(_VmWasmIncludeDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..', '..', '..', 'coreclr', 'vm', 'wasm'))</_VmWasmIncludeDir>
-    </PropertyGroup>
-    <ItemGroup>
-      <_EmccCFlagsGenerated Include="@(_EmccCFlags)" />
-      <_EmccCFlagsGenerated Include="-include &quot;$(MSBuildThisFileDirectory)coreclr_compat.h&quot;" />
-      <_EmccCFlagsGenerated Include="-I&quot;$(_VmWasmIncludeDir.TrimEnd('\/'))&quot;" />
-      <_EmccCFlagsGenerated Include="-I&quot;$(_MinipalIncludeRoot.TrimEnd('\/'))&quot;" />
-    </ItemGroup>
-
     <!-- Source files: user NativeFileReference sources -->
     <ItemGroup>
       <_WasmSourceFileToCompile Remove="@(_WasmSourceFileToCompile)" />
@@ -708,10 +677,7 @@
 
   <Target Name="_CoreCLRGenerateManagedToNative">
     <PropertyGroup>
-      <_WasmPInvokeTablePath>$(_WasmIntermediateOutputPath)callhelpers-pinvoke.cpp</_WasmPInvokeTablePath>
       <_WasmImportTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-wasm-imports.o</_WasmImportTableObjectPath>
-      <_WasmReversePInvokeTablePath>$(_WasmIntermediateOutputPath)callhelpers-reverse.cpp</_WasmReversePInvokeTablePath>
-      <_WasmInterpToNativeTablePath>$(_WasmIntermediateOutputPath)callhelpers-interp-to-managed.cpp</_WasmInterpToNativeTablePath>
       <_WasmPInvokeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-pinvoke-wasm.o</_WasmPInvokeTableObjectPath>
       <_WasmReversePInvokeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-reverse-wasm.o</_WasmReversePInvokeTableObjectPath>
       <_WasmInterpToNativeTableObjectPath>$(_WasmIntermediateOutputPath)callhelpers-interp-to-managed-wasm.o</_WasmInterpToNativeTableObjectPath>
@@ -807,39 +773,31 @@
 
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
 
-    <!-- The generator writes the call helpers as wasm objects too, so they link without compiling the C++. -->
     <ItemGroup>
-      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasmPInvokeTablePath);$(_WasmImportTableObjectPath);$(_WasmReversePInvokeTablePath);$(_WasmInterpToNativeTablePath)" />
-      <FileWrites Include="$(_WasmPInvokeTableObjectPath);$(_WasmReversePInvokeTableObjectPath);$(_WasmInterpToNativeTableObjectPath)" />
+      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasmImportTableObjectPath);$(_WasmPInvokeTableObjectPath);$(_WasmReversePInvokeTableObjectPath);$(_WasmInterpToNativeTableObjectPath)" />
       <_WasmNativeFileForLinking Include="$(_WasmImportTableObjectPath);$(_WasmPInvokeTableObjectPath);$(_WasmReversePInvokeTableObjectPath);$(_WasmInterpToNativeTableObjectPath)" />
-      <_WasmSourceFileToCompileGenerated Remove="@(_WasmSourceFileToCompileGenerated)" />
     </ItemGroup>
   </Target>
 
   <!-- ======================== Write Compile RSP ======================== -->
 
   <Target Name="_CoreCLRWriteCompileRsp"
-          Condition="@(_WasmSourceFileToCompile->Count()) > 0 or @(_WasmSourceFileToCompileGenerated->Count()) > 0">
+          Condition="@(_WasmSourceFileToCompile->Count()) > 0">
     <ItemGroup>
       <_WasmCFlags Include="@(_EmccCFlags)" />
-      <_WasmCFlagsGenerated Include="@(_EmccCFlagsGenerated)" />
     </ItemGroup>
-    <WriteLinesToFile Lines="@(_WasmCFlags)"          File="$(_WasmCompileRsp)"          Overwrite="true" WriteOnlyWhenDifferent="true" Condition="@(_WasmSourceFileToCompile->Count()) > 0" />
-    <WriteLinesToFile Lines="@(_WasmCFlagsGenerated)" File="$(_WasmCompileRspGenerated)" Overwrite="true" WriteOnlyWhenDifferent="true" Condition="@(_WasmSourceFileToCompileGenerated->Count()) > 0" />
+    <WriteLinesToFile Lines="@(_WasmCFlags)" File="$(_WasmCompileRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
-      <FileWrites Include="$(_WasmCompileRsp)"          Condition="@(_WasmSourceFileToCompile->Count()) > 0" />
-      <FileWrites Include="$(_WasmCompileRspGenerated)" Condition="@(_WasmSourceFileToCompileGenerated->Count()) > 0" />
+      <FileWrites Include="$(_WasmCompileRsp)" />
     </ItemGroup>
   </Target>
 
   <!-- ======================== Compile Native Sources ======================== -->
 
   <Target Name="_CoreCLRCompileNativeSources"
-          Condition="@(_WasmSourceFileToCompile->Count()) > 0 or @(_WasmSourceFileToCompileGenerated->Count()) > 0">
+          Condition="@(_WasmSourceFileToCompile->Count()) > 0">
 
-    <!-- Compile user NativeFileReference sources (no force-included compat header). -->
     <EmccCompile
-          Condition="@(_WasmSourceFileToCompile->Count()) > 0"
           SourceFiles="@(_WasmSourceFileToCompile)"
           Arguments="&quot;@$(_WasmCompileRsp)&quot;"
           CompilerBinaryPath="$(WasmClang)"
@@ -850,22 +808,8 @@
       <Output TaskParameter="OutputFiles" ItemName="FileWrites" />
     </EmccCompile>
 
-    <!-- Compile the generated interop helpers (force-includes coreclr_compat.h). -->
-    <EmccCompile
-          Condition="@(_WasmSourceFileToCompileGenerated->Count()) > 0"
-          SourceFiles="@(_WasmSourceFileToCompileGenerated)"
-          Arguments="&quot;@$(_WasmCompileRspGenerated)&quot;"
-          CompilerBinaryPath="$(WasmClang)"
-          EnvironmentVariables="@(EmscriptenEnvVars)"
-          DisableParallelCompile="$(DisableParallelEmccCompile)"
-          MessageToIndicateCompiling="Compiling generated managed-to-native sources with emcc $(EmccCompileOptimizationFlag) ..."
-          OutputMessageImportance="$(_WasmCompileOutputMessageImportance)">
-      <Output TaskParameter="OutputFiles" ItemName="FileWrites" />
-    </EmccCompile>
-
     <ItemGroup>
       <_WasmNativeFileForLinking Include="%(_WasmSourceFileToCompile.ObjectFile)" />
-      <_WasmNativeFileForLinking Include="%(_WasmSourceFileToCompileGenerated.ObjectFile)" />
     </ItemGroup>
   </Target>
 

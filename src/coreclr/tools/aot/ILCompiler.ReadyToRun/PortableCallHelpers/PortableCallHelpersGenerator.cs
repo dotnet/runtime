@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
@@ -25,16 +24,11 @@ namespace ILCompiler.PortableCallHelpers
         public IReadOnlyList<string> PInvokeModules { get; init; } = [];
         public IReadOnlyList<string> PInvokeModuleLists { get; init; } = [];
         public string TargetOS { get; init; }
-        /// <summary>
-        /// Gets or sets a value that indicates whether to keep WASM imports in the C++ tables.
-        /// </summary>
-        /// <remarks>Used for checked-in prebuilt helpers; application relinking uses the object-file output instead.</remarks>
-        public bool WasmImportsInCpp { get; init; }
     }
 
     /// <summary>
-    /// Generates the C++ interop helpers the wasm interpreter needs and a relocatable WebAssembly
-    /// object containing imports for P/Invokes marked with WasmImportLinkage.
+    /// Generates the interop helpers the wasm interpreter needs as relocatable WebAssembly objects,
+    /// including the imports for P/Invokes marked with WasmImportLinkage.
     /// </summary>
     /// <remarks>
     /// This runs inside crossgen2 because the files it writes encode the wasm ABI - struct sizes,
@@ -49,9 +43,6 @@ namespace ILCompiler.PortableCallHelpers
     /// </remarks>
     public static class PortableCallHelpersGenerator
     {
-        public const string PInvokeFileName = "callhelpers-pinvoke.cpp";
-        public const string ReversePInvokeFileName = "callhelpers-reverse.cpp";
-        public const string InterpToNativeFileName = "callhelpers-interp-to-managed.cpp";
         public const string WasmImportsFileName = "callhelpers-wasm-imports.o";
         public const string PInvokeObjectFileName = "callhelpers-pinvoke-wasm.o";
         public const string ReversePInvokeObjectFileName = "callhelpers-reverse-wasm.o";
@@ -136,36 +127,28 @@ namespace ILCompiler.PortableCallHelpers
             foreach (PInvokeInfo entry in internalCallCollector.Entrypoints)
                 pinvokes.Add(entry);
 
-            // The C++ sources are written first: writing them validates the inputs, and the objects
-            // reuse the tables and symbols they settle on.
-            PInvokeTableModel pinvokeTable = null;
-            WriteIfDifferent(Path.Combine(options.OutputDirectory, PInvokeFileName), log,
-                w => pinvokeTable = generator.EmitPInvokeTable(w, context.Target, context.SystemModule, options.PInvokeModules, pinvokes,
-                    options.PInvokeModuleLists, options.WasmImportsInCpp));
-
-            WriteIfDifferent(Path.Combine(options.OutputDirectory, ReversePInvokeFileName), log,
-                w => generator.EmitNativeToInterp(w, callbacks));
+            PInvokeTableModel pinvokeTable = generator.BuildPInvokeTable(context.Target, context.SystemModule,
+                options.PInvokeModules, pinvokes, options.PInvokeModuleLists);
+            PInvokeTableGenerator.PrepareCallbacks(callbacks);
 
             foreach (KeyValuePair<string, MethodDesc> internalCall in internalCallCollector.Signatures)
                 signatures.TryAdd(internalCall.Key, internalCall.Value);
 
-            WriteIfDifferent(Path.Combine(options.OutputDirectory, InterpToNativeFileName), log,
-                w => InterpToNativeGenerator.Emit(w, signatures));
-
-            if (!options.WasmImportsInCpp)
-            {
-                WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, WasmImportsFileName), log,
-                    s => WasmImportTableGenerator.Emit(s, context, compilationGroup, pinvokes, log, logger));
-                WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, PInvokeObjectFileName), log,
-                    s => WasmCallHelperObjects.EmitPInvokeObject(s, context, compilationGroup, pinvokeTable, logger));
-                WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, ReversePInvokeObjectFileName), log,
-                    s => WasmCallHelperObjects.EmitReverseObject(s, context, compilationGroup, callbacks, logger));
-                WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, InterpToNativeObjectFileName), log,
-                    s => WasmCallHelperObjects.EmitInterpToNativeObject(s, context, compilationGroup, signatures, logger));
-            }
+            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, WasmImportsFileName), log,
+                s => WasmImportTableGenerator.Emit(s, context, compilationGroup, pinvokes, log, logger));
+            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, PInvokeObjectFileName), log,
+                s => WasmCallHelperObjects.EmitPInvokeObject(s, context, compilationGroup, pinvokeTable, logger));
+            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, ReversePInvokeObjectFileName), log,
+                s => WasmCallHelperObjects.EmitReverseObject(s, context, compilationGroup, callbacks, logger));
+            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, InterpToNativeObjectFileName), log,
+                s => WasmCallHelperObjects.EmitInterpToNativeObject(s, context, compilationGroup, signatures, logger));
         }
 
-        /// <summary>The binary counterpart of <see cref="WriteIfDifferent"/>.</summary>
+        /// <summary>
+        /// Writes a generated object to <paramref name="path"/> only when it differs from what is
+        /// already there, so that an unchanged file keeps its timestamp and does not retrigger the
+        /// native link that consumes it.
+        /// </summary>
         private static void WriteObjectIfDifferent(string path, InteropLogger log, Action<Stream> emit)
         {
             using var buffer = new MemoryStream();
@@ -179,28 +162,6 @@ namespace ILCompiler.PortableCallHelpers
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             File.WriteAllBytes(path, content);
-            log.Verbose($"Generated {path}.");
-        }
-
-        /// <summary>
-        /// Writes generated content to <paramref name="path"/> only when it differs from what is
-        /// already there, so that an unchanged file keeps its timestamp and does not retrigger the
-        /// native build that consumes it.
-        /// </summary>
-        private static void WriteIfDifferent(string path, InteropLogger log, Action<TextWriter> emit)
-        {
-            var buffer = new StringWriter { NewLine = Environment.NewLine };
-            emit(buffer);
-            string content = buffer.ToString();
-
-            if (File.Exists(path) && File.ReadAllText(path) == content)
-            {
-                log.Verbose($"{path} is unchanged.");
-                return;
-            }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-            File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             log.Verbose($"Generated {path}.");
         }
 

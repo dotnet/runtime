@@ -248,7 +248,7 @@
     <ItemGroup>
       <_CoreRunWasiRelinkInput Include="@(_CoreRunStagedLinkInput)" />
       <_CoreRunWasiRelinkInput Include="@(_WasiCallHelperSource);@(_WasiRelinkNativeSource);@(_WasiRelinkObject)" />
-      <_CoreRunWasiRelinkInput Include="$(_WasiRelinkHostArchive);$(_WasiClang);$(_WasiClangxx);$(_WasiComponentLd);$(_WasiCoreClrCompatHeader);$(_WasiVmWasmIncludeDir)callhelpers.hpp;$(_WasiMinipalIncludeRoot)minipal\entrypoints.h;$(_WasiMinipalIncludeRoot)minipal\utils.h;$(MSBuildThisFileFullPath);$(WasiProjectRoot)build\WasiApp.CoreCLR.targets;$(WasiProjectRoot)build\WasiApp.targets;$(WasiProjectRoot)build\WasiApp.InTree.targets;$(WasmCommonTargetsPath)WasmApp.Common.props" />
+      <_CoreRunWasiRelinkInput Include="$(_WasiRelinkHostArchive);$(_WasiClang);$(_WasiClangxx);$(_WasiComponentLd);$(MSBuildThisFileFullPath);$(WasiProjectRoot)build\WasiApp.CoreCLR.targets;$(WasiProjectRoot)build\WasiApp.targets;$(WasiProjectRoot)build\WasiApp.InTree.targets;$(WasmCommonTargetsPath)WasmApp.Common.props" />
 
       <_CoreRunWasiRelinkSignature Include="TargetOS=$(TargetOS)" />
       <_CoreRunWasiRelinkSignature Include="TargetArchitecture=$(TargetArchitecture)" />

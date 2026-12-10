@@ -17,25 +17,21 @@ test assemblies instead. The shipping WASI host is always relinked per applicati
 The generator lives in
 [`ILCompiler.ReadyToRun/PortableCallHelpers`](../../tools/aot/ILCompiler.ReadyToRun/PortableCallHelpers)
 so it can use crossgen2's type system to compute the wasm ABI layout of structs crossing
-the managed/native boundary. Each invocation emits:
+the managed/native boundary. Each invocation emits relocatable WebAssembly objects that the
+relinks link directly:
 
-- `callhelpers-pinvoke.cpp`
-- `callhelpers-reverse.cpp`
-- `callhelpers-interp-to-managed.cpp`
+- `callhelpers-pinvoke-wasm.o`
+- `callhelpers-reverse-wasm.o`
+- `callhelpers-interp-to-managed-wasm.o`
+- `callhelpers-wasm-imports.o`
 
-It also emits each table as an equivalent relocatable WebAssembly object:
-`callhelpers-pinvoke-wasm.o`, `callhelpers-reverse-wasm.o`, and
-`callhelpers-interp-to-managed-wasm.o`. The relinks link these objects directly instead of
-compiling the C++ sources, which remain as a readable reference.
-
-The sources, objects, and `callhelpers-generator.rsp` are written under the host's
+The objects and `callhelpers-generator.rsp` are written under the host's
 intermediate output directory in `artifacts/obj/corerun/` or `artifacts/obj/browserhost/`.
 The response file records the exact generator invocation for diagnosing unexpected entries.
 
 ## The WasmImportLinkage import table
 
-Each invocation also emits `callhelpers-wasm-imports.o`. This relocatable WebAssembly object
-replaces C++ declarations and P/Invoke table entries for methods marked `WasmImportLinkage`.
+`callhelpers-wasm-imports.o` holds the P/Invoke entries for methods marked `WasmImportLinkage`.
 Its imports use the `DllImport` module and entrypoint names and the compiler's native WASM ABI
 lowering. The object defines `g_WasmPInvokeImports`, an array of three-pointer records
 `(module name, entrypoint name, imported function)` terminated by a record with a null module.
@@ -49,12 +45,10 @@ the table does not load other modules or register JavaScript imports.
 
 The object is a fixed generator output, so deleting it causes an incremental relink to
 regenerate it. When no supported imports exist, the object defines no import table.
-Passing `--portable-callhelpers-wasm-imports-in-cpp` keeps these imports in
-`callhelpers-pinvoke.cpp` instead and suppresses all of the generated objects.
 
 ## The shared QCall/FCall table
 
-`callhelpers-pinvoke.cpp` contains an entrypoint table for the scanned P/Invokes, as well as
+`callhelpers-pinvoke-wasm.o` contains an entrypoint table for the scanned P/Invokes, as well as
 all [QCalls and fixed-address FCalls in System.Private.CoreLib](../../../../docs/design/coreclr/botr/corelib.md#Calling-from-managed-to-native-code).
 A few specialized FCalls have separate internal runtime implementations that are not
 included in this table. QCalls and FCalls are discovered by scanning the members of
