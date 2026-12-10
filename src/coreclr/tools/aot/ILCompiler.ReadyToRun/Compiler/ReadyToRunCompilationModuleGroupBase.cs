@@ -174,6 +174,9 @@ namespace ILCompiler
 
         public sealed override bool ContainsMethodBody(MethodDesc method, bool unboxingStub)
         {
+            if (method is AsyncResumptionStub resumptionStub)
+                method = resumptionStub.TargetMethod;
+
             if (!ContainsMethodBodyCore(method, unboxingStub))
                 return false;
 
