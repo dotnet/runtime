@@ -263,19 +263,20 @@ namespace System.Collections.Tests
         }
 
         [Theory]
-        [InlineData(8)]
-        [InlineData(64)]
-        public static void Length_GrowAfterWritingPaddingThroughAsBytes(int newSize)
+        [InlineData(1, 8)]
+        [InlineData(1, 64)]
+        [InlineData(31, 32)]
+        public static void Length_GrowAfterWritingPaddingThroughAsBytes(int originalSize, int newSize)
         {
-            BitArray bitArray = new BitArray(1);
-            CollectionsMarshal.AsBytes(bitArray)[0] = 0xFF;
+            BitArray bitArray = new BitArray(originalSize, true);
+            CollectionsMarshal.AsBytes(bitArray)[^1] = 0xFF;
 
             bitArray.Length = newSize;
 
-            Assert.True(bitArray[0]);
-            for (int i = 1; i < newSize; i++)
+            Assert.Equal(newSize, bitArray.Length);
+            for (int i = 0; i < newSize; i++)
             {
-                Assert.False(bitArray[i]);
+                Assert.Equal(i < originalSize, bitArray[i]);
             }
         }
 
