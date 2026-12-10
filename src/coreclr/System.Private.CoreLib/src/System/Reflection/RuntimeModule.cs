@@ -113,6 +113,28 @@ namespace System.Reflection
 
         [RequiresUnreferencedCode("Trimming changes metadata tokens")]
         public override MethodBase? ResolveMethod(int metadataToken, Type[]? genericTypeArguments, Type[]? genericMethodArguments)
+        {
+            MethodBase? method = ResolveMethod(metadataToken, genericTypeArguments, genericMethodArguments, forDiagnostics: false);
+
+            if (AnyModuleDisablesPrivateReflection && method is not null)
+            {
+                bool isBlocked = (method.DeclaringType as RuntimeType)?.IsOrContainsReflectionBlockedType ?? false;
+                if (method is MethodInfo { IsGenericMethod: true } methodInfo)
+                {
+                    foreach (Type argument in methodInfo.GetGenericArguments())
+                        isBlocked |= ((RuntimeType)argument).IsOrContainsReflectionBlockedType;
+                }
+
+                if (isBlocked)
+                    throw new NotSupportedException(SR.Reflection_TypeBlocked);
+            }
+
+            return method;
+        }
+
+        // For the runtime itself, which needs to resolve the methods of the types that are not available to reflection (see DisablePrivateReflectionAttribute).
+        [RequiresUnreferencedCode("Trimming changes metadata tokens")]
+        internal MethodBase? ResolveMethodIgnoringReflectionBlocking(int metadataToken, Type[]? genericTypeArguments, Type[]? genericMethodArguments)
             => ResolveMethod(metadataToken, genericTypeArguments, genericMethodArguments, forDiagnostics: false);
 
         // For the debugger, which is not affected by DisablePrivateReflectionAttribute.
@@ -168,9 +190,10 @@ namespace System.Reflection
                     declaringType = ResolveTypeIgnoringReflectionBlocking(tkDeclaringType, genericTypeArguments, genericMethodArguments);
                 }
 
-                return forDiagnostics
-                    ? RuntimeType.GetMethodBaseForDiagnostics(methodHandle, declaringType as RuntimeType)
-                    : RuntimeType.GetMethodBase(declaringType as RuntimeType, methodHandle);
+                if (forDiagnostics)
+                    return RuntimeType.GetMethodBaseForDiagnostics(methodHandle, declaringType as RuntimeType);
+
+                return RuntimeType.GetMethodBase(declaringType as RuntimeType, methodHandle);
             }
             catch (BadImageFormatException e)
             {
@@ -192,6 +215,9 @@ namespace System.Reflection
             tkDeclaringType = MetadataImport.GetParentToken(tk);
 
             Type declaringType = ResolveTypeIgnoringReflectionBlocking(tkDeclaringType, genericTypeArguments, genericMethodArguments);
+
+            if (declaringType is RuntimeType { IsOrContainsReflectionBlockedType: true })
+                throw new NotSupportedException(SR.Reflection_TypeBlocked);
 
             try
             {
@@ -254,6 +280,9 @@ namespace System.Reflection
                     int tkDeclaringType = MetadataImport.GetParentToken(metadataToken);
                     declaringType = (RuntimeType)ResolveTypeIgnoringReflectionBlocking(tkDeclaringType, genericTypeArguments, genericMethodArguments);
                 }
+
+                if (declaringType.IsOrContainsReflectionBlockedType)
+                    throw new NotSupportedException(SR.Reflection_TypeBlocked);
 
                 return RuntimeType.GetFieldInfo(declaringType, fieldHandle);
             }

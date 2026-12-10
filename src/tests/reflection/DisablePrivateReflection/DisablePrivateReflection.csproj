@@ -2,6 +2,7 @@
   <PropertyGroup>
     <!-- The type map is read from the entry assembly, which would be the merged runner otherwise -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="DisablePrivateReflection.cs" />

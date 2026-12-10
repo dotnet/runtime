@@ -2556,7 +2556,7 @@ namespace System
         internal bool IsRootElementTypeReflectionBlocked
             => RuntimeModule.AnyModuleDisablesPrivateReflection && ((RuntimeType)GetRootElementType()).IsReflectionBlocked;
 
-        // True if the type is not available to reflection, or is an array, pointer, by-ref or constructed generic type over one.
+        // True if the type is not available to reflection, or is an array, pointer, by-ref, function pointer or constructed generic type over one.
         internal bool IsOrContainsReflectionBlockedType
         {
             get
@@ -2573,6 +2573,14 @@ namespace System
                     foreach (Type argument in rootType.GetGenericArguments())
                     {
                         if (((RuntimeType)argument).IsOrContainsReflectionBlockedType)
+                            return true;
+                    }
+                }
+                else if (rootType.IsFunctionPointer)
+                {
+                    foreach (Type type in rootType.Cache.FunctionPointerReturnAndParameterTypes)
+                    {
+                        if (((RuntimeType)type).IsOrContainsReflectionBlockedType)
                             return true;
                     }
                 }

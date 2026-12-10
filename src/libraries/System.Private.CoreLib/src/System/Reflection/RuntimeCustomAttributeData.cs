@@ -235,7 +235,7 @@ namespace System.Reflection
             {
                 MetadataImport metadataScope = m_scope.MetadataImport;
                 Type attributeType = m_scope.ResolveTypeIgnoringReflectionBlocking(metadataScope.GetParentToken(caCtorToken), null, null);
-                m_ctor = (RuntimeConstructorInfo)m_scope.ResolveMethod(caCtorToken, attributeType.GenericTypeArguments, null)!.MethodHandle.GetMethodInfo();
+                m_ctor = (RuntimeConstructorInfo)m_scope.ResolveMethodIgnoringReflectionBlocking(caCtorToken, attributeType.GenericTypeArguments, null)!.MethodHandle.GetMethodInfo();
             }
 #endif
 

@@ -70,17 +70,69 @@ public class Program
     private static Type ArrayType() => typeof(PrivateClass[]);
     private static Type ListType() => typeof(List<PrivateClass>);
 
-    // Module.ResolveType does not return a hidden type, also not through a type spec that mentions it. Native AOT has no metadata tokens.
+    private sealed class Holder<T>
+    {
+        public static int Field;
+    }
+
+    private static void Generic<T>() { }
+    private static void CallListAdd() => new List<PrivateClass>().Add(null);
+    private static void CallListAddOfInt() => new List<int>().Add(1);
+    private static void CallGeneric() => Generic<PrivateClass>();
+    private static void SetHolderField() => Holder<PrivateClass>.Field = 1;
+    private static void SetHolderFieldOfInt() => Holder<int>.Field = 1;
+    private static unsafe object NewFunctionPointerArray() => new delegate*<PrivateClass, void>[1];
+
+    // The token of the first ldtoken
+    private static int GetLdtokenToken(Delegate method)
+    {
+        byte[] il = method.Method.GetMethodBody().GetILAsByteArray();
+        int index = Array.IndexOf(il, (byte)0xD0);
+        DisablePrivateReflectionTests.Check(index >= 0, "the IL has an ldtoken");
+
+        return BitConverter.ToInt32(il, index + 1);
+    }
+
+    // The token of the instruction before the final ret
+    private static int GetLastToken(Delegate method, byte opcode)
+    {
+        byte[] il = method.Method.GetMethodBody().GetILAsByteArray();
+        DisablePrivateReflectionTests.Check(il[^1] == 0x2A && il[^6] == opcode, "the IL ends with the instruction and a ret");
+
+        return BitConverter.ToInt32(il, il.Length - 5);
+    }
+
+    // Module.ResolveType, ResolveMethod and ResolveField do not return a hidden type, also not through a type spec or a generic argument that mentions it.
+    // Native AOT has no metadata tokens.
     private static void CheckResolveType()
     {
+        Module module = typeof(Program).Module;
+
         foreach (Func<Type> getType in new Func<Type>[] { ArrayType, ListType })
         {
-            // The IL is ldtoken, the token of the type spec, call, ret
-            byte[] il = getType.Method.GetMethodBody().GetILAsByteArray();
-            int token = BitConverter.ToInt32(il, 1);
+            int token = GetLdtokenToken(getType);
 
-            DisablePrivateReflectionTests.Expect<NotSupportedException>(() => typeof(Program).Module.ResolveType(token), "ResolveType of a type spec over a hidden type");
+            DisablePrivateReflectionTests.Expect<NotSupportedException>(() => module.ResolveType(token), "ResolveType of a type spec over a hidden type");
+            DisablePrivateReflectionTests.Expect<NotSupportedException>(() => module.ResolveMember(token), "ResolveMember of a type spec over a hidden type");
         }
+
+        // The function pointer is the element type of the array
+        int functionPointerToken = GetLastToken(NewFunctionPointerArray, 0x8D);
+        DisablePrivateReflectionTests.Expect<NotSupportedException>(() => module.ResolveType(functionPointerToken), "ResolveType of a function pointer over a hidden type");
+
+        // A member ref to a method of a generic type over a hidden type, and a method spec over a hidden type
+        foreach (int token in new[] { GetLastToken(CallListAdd, 0x28), GetLastToken(CallGeneric, 0x28) })
+        {
+            DisablePrivateReflectionTests.Expect<NotSupportedException>(() => module.ResolveMethod(token), "ResolveMethod over a hidden type");
+            DisablePrivateReflectionTests.Expect<NotSupportedException>(() => module.ResolveMember(token), "ResolveMember of a method over a hidden type");
+        }
+
+        int fieldToken = GetLastToken(SetHolderField, 0x80);
+        DisablePrivateReflectionTests.Expect<NotSupportedException>(() => module.ResolveField(fieldToken), "ResolveField over a hidden type");
+        DisablePrivateReflectionTests.Expect<NotSupportedException>(() => module.ResolveMember(fieldToken), "ResolveMember of a field over a hidden type");
+
+        DisablePrivateReflectionTests.Check(module.ResolveMethod(GetLastToken(CallListAddOfInt, 0x28)).DeclaringType == typeof(List<int>), "ResolveMethod over a type that is not hidden");
+        DisablePrivateReflectionTests.Check(module.ResolveField(GetLastToken(SetHolderFieldOfInt, 0x80)).DeclaringType == typeof(Holder<int>), "ResolveField over a type that is not hidden");
     }
 
     // The message of a failed cast has the names of the types, which the placeholders replace when they are not available to reflection
