@@ -1000,6 +1000,9 @@ private:
     void processBlockStartLocations(BasicBlock* current);
 
     void unspillLoopHeaderLiveIns();
+#ifdef DEBUG
+    void verifyUnspilledLoopHeaderLiveIns();
+#endif // DEBUG
 
     FORCEINLINE void handleDeadCandidates(SingleTypeRegSet deadCandidates, int regBase, VarToRegMap inVarToRegMap);
     void             processBlockEndLocations(BasicBlock* current);
