@@ -111,6 +111,23 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
+  <Target Name="_WasmCoreClrSelectBuildManagedFramework"
+          BeforeTargets="_ComputeWasmBuildCandidates"
+          DependsOnTargets="_WasmCoreClrSelectR2RDirectories">
+    <PropertyGroup Condition="'$(_WasmCoreClrUseProductionManagedFramework)' == 'true'">
+      <_WasmCoreClrProductionManagedDir>$([MSBuild]::NormalizeDirectory('$(_RuntimePackDir)', 'data', 'native-flavors', 'production', 'managed'))</_WasmCoreClrProductionManagedDir>
+    </PropertyGroup>
+    <Error Condition="'$(_WasmCoreClrUseProductionManagedFramework)' == 'true' and !Exists('$(_WasmCoreClrProductionManagedDir)System.Private.CoreLib.dll')"
+           Text="The CoreCLR browser runtime pack is missing its Production managed framework at '$(_WasmCoreClrProductionManagedDir)'." />
+    <ItemGroup Condition="'$(_WasmCoreClrUseProductionManagedFramework)' == 'true'">
+      <_WasmManagedFrameworkOriginal Include="@(ReferenceCopyLocalPaths)"
+                                     Condition="('%(ReferenceCopyLocalPaths.Extension)' == '.dll' or '%(ReferenceCopyLocalPaths.Extension)' == '.pdb') and
+                                                Exists('$(_WasmCoreClrProductionManagedDir)%(ReferenceCopyLocalPaths.Filename).dll')" />
+      <_WasmManagedFrameworkReplacement Include="@(_WasmManagedFrameworkOriginal->WithMetadataValue('Extension', '.dll')->'$(_WasmCoreClrProductionManagedDir)%(Filename)%(Extension)')"
+                                        RemoveMetadata="PathInPackage" />
+    </ItemGroup>
+  </Target>
+
   <!-- Publish replacements must have per-project identities, just like relink outputs. -->
   <Target Name="_WasmCoreClrSelectPublishNativeFlavor"
           DependsOnTargets="_ResolveWasmPublishConfiguration;_WasmCoreClrResolveNativeFlavorAssets"
@@ -148,8 +165,10 @@ Copyright (c) .NET Foundation. All rights reserved.
           DependsOnTargets="_ResolveWasmConfiguration">
     <PropertyGroup>
       <_WasmRuntimePackR2RDir Condition="'$(_WasmRuntimePackR2RDir)' == '' and '$(_RuntimePackNativeDir)' != ''">$([MSBuild]::NormalizeDirectory('$(_RuntimePackNativeDir)', 'r2r'))</_WasmRuntimePackR2RDir>
-      <!-- Computed unconditionally: the trimmed-closure restriction below needs it with ReadyToRun off too. -->
       <_WasmCoreClrUnderPublish Condition="'$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true' or '$(WasmBuildOnlyAfterPublish)' == 'true'">true</_WasmCoreClrUnderPublish>
+      <!-- Apps that opt into managed events still use the same Production native assets. -->
+      <_WasmCoreClrUseProductionManagedFramework Condition="'$(EnableDiagnostics)' != 'true' and '$(EventSourceSupport)' != 'true' and '$(WasmBuildNative)' != 'true' and
+                                                           '$(_WasmCoreClrUnderPublish)' != 'true' and '$(DeployOnBuild)' != 'true'">true</_WasmCoreClrUseProductionManagedFramework>
     </PropertyGroup>
     <PropertyGroup Condition="'$(PublishReadyToRun)' == 'true'">
       <!-- Casing must match the SDK's _ReadyToRunOutputPath ($(IntermediateOutputPath)R2R); a lowercase 'r2r'
@@ -158,7 +177,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmPublishPrebuiltR2RDirectory>$(_WasmPublishR2RDir)</_WasmPublishPrebuiltR2RDirectory>
       <_WasmBuildPrebuiltR2RDirectory Condition="'$(_WasmCoreClrUnderPublish)' == 'true'">$(_WasmPublishR2RDir)</_WasmBuildPrebuiltR2RDirectory>
     </PropertyGroup>
-    <PropertyGroup Condition="'$(_WasmUsePrebuiltReadyToRun)' == 'true' and '$(_WasmCoreClrUnderPublish)' != 'true' and
+    <!-- Pack ReadyToRun images were compiled against the full framework, not the trimmed Production IL. -->
+    <PropertyGroup Condition="'$(_WasmUsePrebuiltReadyToRun)' == 'true' and '$(_WasmCoreClrUnderPublish)' != 'true' and '$(_WasmCoreClrUseProductionManagedFramework)' != 'true' and
                               '$(DeployOnBuild)' != 'true' and '$(_WasmEnableWebcil)' == 'true' and '$(WasmPerformanceInstrumentation)' == ''">
       <_WasmBuildPrebuiltR2RDirectory>$(_WasmRuntimePackR2RDir)</_WasmBuildPrebuiltR2RDirectory>
     </PropertyGroup>

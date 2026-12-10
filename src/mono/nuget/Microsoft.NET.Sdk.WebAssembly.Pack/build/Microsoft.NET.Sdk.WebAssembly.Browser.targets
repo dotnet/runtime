@@ -333,7 +333,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmProjectDebugSymbolsBuild Include="@(_WasmProjectAssemblyBuild->'%(RootDir)%(Directory)%(FileName).pdb')"
                                     Condition="'$(UseMonoRuntime)' == 'false' and '@(_DebugSymbolsIntermediatePath)' != '' and Exists('%(_WasmProjectAssemblyBuild.RootDir)%(_WasmProjectAssemblyBuild.Directory)%(_WasmProjectAssemblyBuild.FileName).pdb')" />
       <_WasmProjectAssemblyBuild Include="@(IntermediateAssembly)" Condition="@(_WasmProjectAssemblyBuild->Count()) == 0" />
-      <_WasmBuildAssetCandidates Include="@(ReferenceCopyLocalPaths)" />
+      <_WasmBuildAssetCandidates Include="@(ReferenceCopyLocalPaths)" Exclude="@(_WasmManagedFrameworkOriginal)" />
+      <_WasmBuildAssetCandidates Include="@(_WasmManagedFrameworkReplacement)" />
       <_WasmPrelinkedNativeAsset Include="@(WasmNativeAsset->WithMetadataValue('PrelinkedNativeAsset', 'true'))" />
       <_WasmBuildAssetCandidates Include="@(_WasmPrelinkedNativeAsset)" />
       <_WasmBuildAssetCandidates Include="@(WasmNativeAsset)"
@@ -441,6 +442,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <_WasmWebcilStampProperty Include="PublishReadyToRun" />
     <_WasmWebcilStampProperty Include="_WasmBuildPrebuiltR2RDirectory" />
     <_WasmWebcilStampProperty Include="_TargetingNET120OrLater" />
+    <_WasmWebcilStampProperty Include="_WasmCoreClrUseProductionManagedFramework" />
   </ItemGroup>
 
   <!-- Writes one "name=value" line per _WasmWebcilStampProperty. WriteOnlyWhenDifferent bumps the stamp's
@@ -587,10 +589,14 @@ Copyright (c) .NET Foundation. All rights reserved.
     </DefineStaticWebAssets>
 
     <!-- Materialization only replaces a destination when its source is newer. Use a separate
-         directory for Production native assets so a flavor switch can't reuse the other bytes. -->
+         directory for Production assets so a flavor switch can't reuse the other bytes. -->
     <ItemGroup>
       <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)" MaterializationPath="$(IntermediateOutputPath)" />
       <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(EnableDiagnostics)' != 'true'"
+                            MaterializationPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'production'))" />
+      <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)"
+                            Condition="'$(_WasmCoreClrUseProductionManagedFramework)' == 'true' and
+                                       $([System.String]::new('%(_WasmFrameworkAssets.RootDir)%(_WasmFrameworkAssets.Directory)').StartsWith('$(_WasmCoreClrProductionManagedDir)'))"
                             MaterializationPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'production'))" />
     </ItemGroup>
 
@@ -1312,7 +1318,9 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <Target Name="_AddPublishWasmBootJsonToStaticWebAssets" DependsOnTargets="GeneratePublishWasmBootJson">
+  <Target Name="_AddPublishWasmBootJsonToStaticWebAssets"
+    DependsOnTargets="GeneratePublishWasmBootJson"
+    Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
 
     <ItemGroup>
       <!-- Track boot JSON for clean operations even when GeneratePublishWasmBootJson was skipped -->
@@ -1426,6 +1434,7 @@ Copyright (c) .NET Foundation. All rights reserved.
        extensions, property stamp) are older than the output, the target is skipped. -->
   <Target Name="GeneratePublishWasmBootJson"
     DependsOnTargets="_WriteWasmPublishBootJsonPropertyStamp;_AttachPublishWebcilSizes"
+    Condition="'$(WasmBuildingForNestedPublish)' != 'true'"
     Inputs="@(IntermediateAssembly);@(_WasmPublishAsset);@(_WasmJsModuleCandidatesForPublish);@(_WasmPublishConfigFile);@(_WasmDotnetJsForPublish);@(WasmBootConfigExtension);$(ProjectRuntimeConfigFilePath);$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(_WebAssemblySdkTasksAssembly);$(IntermediateOutputPath)wasm-bootjson-publish.stamp"
     Outputs="$(IntermediateOutputPath)wasm-bootjson-publish.complete.stamp">
 

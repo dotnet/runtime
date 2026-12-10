@@ -8,6 +8,12 @@
     <EmccLinkOptimizationFlag Condition="'$(EmccLinkOptimizationFlag)' == '' and '$(Configuration)' == 'Checked'">-O2</EmccLinkOptimizationFlag>
   </PropertyGroup>
 
+  <ItemGroup Condition="'$(BrowserHostNativeFlavor)' == 'production' and '$(MSBuildRestoreSessionId)' != ''">
+    <ProjectReference Include="$(LibrariesProjectRoot)sfx-finish.proj"
+                      BuildReference="false"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
   <Import Project="$(BrowserProjectRoot)build\WasmApp.InTree.targets" />
 
   <PropertyGroup>
@@ -20,14 +26,21 @@
     <EmccStackSize>$(BrowserHostStackSize)</EmccStackSize>
   </PropertyGroup>
 
-  <!-- The runtime already generated the framework interop helpers. App relinks regenerate
-       these helpers for the app's assembly closure; the prebuilt host uses the runtime archive. -->
   <ItemGroup>
     <NativeFileReference Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclr_gen_static.a" />
   </ItemGroup>
 
+  <Target Name="BuildBrowserHostManagedFlavor" Condition="'$(BrowserHostNativeFlavor)' == 'production'">
+    <MSBuild Projects="$(LibrariesProjectRoot)sfx-finish.proj"
+             Targets="TrimSharedFrameworkAssemblies"
+             Properties="Configuration=$(LibrariesConfiguration);BuildProjectReferences=false;RunILLinkInBuild=true;SharedFrameworkTrimFlavor=production;SharedFrameworkTrimInputDir=$(LibrariesSharedFrameworkBinArtifactsPath);SharedFrameworkTrimCoreLibPath=$(CoreCLRArtifactsPath)System.Private.CoreLib.dll;SharedFrameworkTrimRootMode=all;EventSourceSupport=false"
+             RemoveProperties="RuntimeIdentifier;TargetFramework" />
+    <Error Condition="!Exists('$(BrowserHostProductionManagedDir)System.Private.CoreLib.dll')"
+           Text="The trimmed Production framework was not found at '$(BrowserHostProductionManagedDir)'." />
+  </Target>
+
   <Target Name="PrepareBrowserHost"
-          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild">
+          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild;BuildBrowserHostManagedFlavor">
     <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetArchitecture)' != 'wasm'"
            Text="The prebuilt browserhost requires browser-wasm." />
     <ItemGroup>

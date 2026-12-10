@@ -65,16 +65,21 @@ provisions the Emscripten SDK (emsdk) automatically.
 
 From the repository root:
 
+The browser build also produces the trimmed Production managed closure in
+`artifacts/obj/sfx-finish/<config>/net12.0-browser/illink-wasm-production/`. The generator checks
+that this closure produces the same helper tables as the full framework so both native prelinks
+can use one archive.
+
 **Windows:**
 ```cmd
-.\build.cmd clr+libs -os browser -c Release
-.\build.cmd clr+libs -os wasi    -c Release
+.\build.cmd clr+libs+host -os browser -c Release
+.\build.cmd clr+libs+host -os wasi    -c Release
 ```
 
 **Linux/macOS:**
 ```bash
-./build.sh clr+libs -os browser -c Release
-./build.sh clr+libs -os wasi    -c Release
+./build.sh clr+libs+host -os browser -c Release
+./build.sh clr+libs+host -os wasi    -c Release
 ```
 
 Notes:

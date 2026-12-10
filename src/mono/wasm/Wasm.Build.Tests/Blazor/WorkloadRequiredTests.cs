@@ -207,7 +207,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     [Theory, TestCategory("no-workload")]
     [InlineData(false)]
     [InlineData(true)]
-    public void CoreClrPrelinkedNoBuildPublishSwitchesNativeAssets(bool publishWithDiagnostics)
+    public async Task CoreClrPrelinkedNoBuildPublishSwitchesNativeAssets(bool publishWithDiagnostics)
     {
         const string diagnosticPorts = "ws://localhost:9000,connect,nosuspend";
         const Configuration config = Configuration.Debug;
@@ -217,8 +217,18 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             extraProperties: $"""
                 <WasmTestSupport>false</WasmTestSupport>
                 <PublishTrimmed>false</PublishTrimmed>
-                <PublishReadyToRun>false</PublishReadyToRun>
+                <EventSourceSupport>false</EventSourceSupport>
                 <DiagnosticPorts>{diagnosticPorts}</DiagnosticPorts>
+                """,
+            insertAtEnd: """
+                <Target Name="ReportCoreLibBuildInput" AfterTargets="_ComputeWasmBuildCandidates">
+                  <ItemGroup>
+                    <CoreLibBuildInput Include="@(_WasmBuildAssetCandidates)"
+                                       Condition="'%(_WasmBuildAssetCandidates.Filename)%(_WasmBuildAssetCandidates.Extension)' == 'System.Private.CoreLib.dll'" />
+                  </ItemGroup>
+                  <Message Importance="High" Text="CoreLib build input: %(CoreLibBuildInput.FullPath)" />
+                  <Message Importance="High" Text="Build ReadyToRun directory: '$(_WasmBuildPrebuiltR2RDirectory)'" />
+                </Target>
                 """);
 
         (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false,
@@ -231,8 +241,24 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         AssertPrelinkedNativeAssets(buildOutput, Path.GetDirectoryName(nativeJs)!,
             expectDiagnostics: !publishWithDiagnostics, expectSymbolMap: !publishWithDiagnostics);
 
+        string runtimePackDir = Assert.IsType<string>(ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(buildOutput));
+        string productionCoreLib = Path.Combine(runtimePackDir, "data", "native-flavors", "production", "managed", "System.Private.CoreLib.dll");
+        string selectedCoreLib = $"CoreLib build input: {productionCoreLib}";
+        if (publishWithDiagnostics)
+        {
+            Assert.Contains(selectedCoreLib, buildOutput, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Build ReadyToRun directory: ''", buildOutput);
+            await RunForBuildWithDotnetRun(new BlazorRunOptions(config));
+        }
+        else
+        {
+            Assert.DoesNotContain(selectedCoreLib, buildOutput, StringComparison.OrdinalIgnoreCase);
+            if (UseWebcil)
+                Assert.Matches(@"Build ReadyToRun directory: '.+[/\\]r2r[/\\]?'", buildOutput);
+        }
+
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,
-            ExtraMSBuildArgs: $"--no-build -p:WasmNativeFlavor={publishFlavor} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
+            ExtraMSBuildArgs: $"--no-build -p:PublishReadyToRun=false -p:WasmNativeFlavor={publishFlavor} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
         string frameworkDir = GetBuildPaths(config, forPublish: true).BinFrameworkDir;
         Assert.DoesNotContain("Linking CoreCLR WASM", publishOutput);
         AssertPrelinkedNativeAssets(buildOutput, frameworkDir, publishWithDiagnostics, publishWithDiagnostics);
