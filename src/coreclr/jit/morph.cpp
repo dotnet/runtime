@@ -7127,12 +7127,6 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
         case GT_STORE_LCL_VAR:
         case GT_STORE_LCL_FLD:
         {
-            LclVarDsc* lclDsc = lvaGetDesc(tree->AsLclVarCommon());
-            if (lclDsc->RequiresGlobRefFlag())
-            {
-                tree->AddAllEffectsFlags(GTF_GLOB_REF);
-            }
-
             GenTree* expandedTree = fgMorphExpandLocal(tree->AsLclVarCommon());
             if (expandedTree != nullptr)
             {
@@ -7140,6 +7134,15 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                 oper = tree->OperGet();
                 op1  = tree->gtGetOp1();
                 op2  = tree->gtGetOp2IfPresent();
+            }
+
+            if (tree->OperIsLocalStore())
+            {
+                LclVarDsc* lclDsc = lvaGetDesc(tree->AsLclVarCommon());
+                if (lclDsc->RequiresGlobRefFlag())
+                {
+                    tree->AddAllEffectsFlags(GTF_GLOB_REF);
+                }
             }
         }
         break;
