@@ -5,7 +5,7 @@ using System;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class RISCV64GCInfoTraits : IGCInfoTraits
+internal sealed class RISCV64GCInfoTraits : IGCInfoTraits
 {
     public static uint DenormalizeStackBaseRegister(uint reg) => reg == 0 ? 8u : 2u;
     public static uint DenormalizeCodeLength(uint len) => len << 1;

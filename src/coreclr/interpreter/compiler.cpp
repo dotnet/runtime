@@ -2955,7 +2955,8 @@ void InterpCompiler::InitializeClauseBuildingBlocks(CORINFO_METHOD_INFO* methodI
 
         if (clause.Flags == CORINFO_EH_CLAUSE_FILTER)
         {
-            if ((codeStart + clause.FilterOffset) > codeEnd)
+            // Filter offsets refer to the original IL, not any synthesized epilogue.
+            if (clause.FilterOffset >= static_cast<uint32_t>(m_ILCodeSizeFromILHeader))
                 BADCODE("Invalid filter region in EH clause");
 
             // The filter funclet is always stored right before its handler funclet.
