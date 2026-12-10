@@ -4841,13 +4841,13 @@ GenTree* Compiler::optAssertionPropGlobal_RelOp(ASSERT_VALARG_TP assertions,
                     Range op2Rng = GetRange(this, op2, block, assertions, /*fast*/ false);
                     relopRange   = RangeOps::EvalRelop(tree->OperGet(), tree->IsUnsigned(), op1Rng, op2Rng);
                 }
-                else if (tree->OperIs(GT_GT, GT_LE) && tree->IsUnsigned() && op2->TypeIs(TYP_INT) &&
+                else if (op2->TypeIs(TYP_INT) && tree->OperIs(GT_GT, tree->IsUnsigned() ? GT_LE : GT_GE) &&
                          optIsNeverNegativeCheckedBound(op2VN, assertions))
                 {
-                    // "(uint)X > (uint)Bnd", e.g. "(uint)start > (uint)_length" in Span.Slice.
-                    // LT/GE forms are mostly loop conditions that aren't worth the TP.
+                    // Only the forms that commonly fold, e.g. "(uint)start > (uint)_length" in Span.Slice or "i >=
+                    // _length" loop cloning guards. The rest are mostly loop conditions that aren't worth the TP.
                     Range op1Rng = GetRange(this, op1, block, assertions, /*fast*/ false, op2VN);
-                    relopRange   = RangeOps::EvalRelop(tree->OperGet(), /*isUnsigned*/ true, op1Rng,
+                    relopRange   = RangeOps::EvalRelop(tree->OperGet(), tree->IsUnsigned(), op1Rng,
                                                        Range(Limit(Limit::keBinOpArray, op2VN, 0)));
                 }
             }
@@ -5246,19 +5246,22 @@ bool Compiler::optAssertionIsNonNull(GenTree* op, ASSERT_VALARG_TP assertions)
     }
 
     op = op->gtEffectiveVal();
-    if (!op->OperIs(GT_LCL_VAR))
-    {
-        return false;
-    }
 
-    // If local assertion prop use lcl comparison, else use VN comparison.
+    // Global assertions are keyed on VNs, so they apply to any node. Local assertions are keyed on locals.
+    // Only walk reaching assertions for locals, to limit throughput cost.
     if (!optLocalAssertionProp)
     {
-        ValueNum vn = vnStore->VNConservativeNormalValue(op->gtVNPair);
-        return optAssertionVNIsNonNull(vn, assertions);
+        ValueNum vn = optConservativeNormalVN(op);
+        return op->OperIs(GT_LCL_VAR) ? optAssertionVNIsNonNull(vn, assertions)
+                                      : optAssertionVNIsNonNull(vn, assertions, /* budget */ 0);
     }
     else
     {
+        if (!op->OperIs(GT_LCL_VAR))
+        {
+            return false;
+        }
+
         if (BitVecOps::MayBeUninit(assertions))
         {
             return false;

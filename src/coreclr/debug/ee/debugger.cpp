@@ -14222,6 +14222,13 @@ HRESULT Debugger::FuncEvalSetup(DebuggerIPCE_FuncEvalInfo *pEvalInfo,
     }
     CONTRACTL_END;
 
+    // Startup may execute managed code before binding paths and other runtime state are ready.
+    if (!g_fDefaultDomainInitialized.Load())
+    {
+        LOG((LF_CORDB, LL_INFO1000, "D::FES startup has not completed\n"));
+        return CORDBG_E_FUNC_EVAL_BAD_START_POINT;
+    }
+
     Thread *pThread = pEvalInfo->vmThreadToken.GetRawPtr();
 
 
@@ -14964,7 +14971,15 @@ HRESULT Debugger::NameChangeEvent(AppDomain *pAppDomain, Thread *pThread)
     Thread *curThread = g_pEEInterface->GetThread();
     SENDIPCEVENT_BEGIN(this, curThread);
 
-    if (CORDebuggerAttached())
+    // A stopped thread may already have sent DB_IPCE_THREAD_DETACH, after which the right side
+    // removes its CordbThread. TS_Stopped is set before Debugger::DetachThread sends that event
+    // under this lock, so checking here prevents a later rename from recreating the thread on
+    // the right side. This matches IsThreadMarkedDead, which also tests TS_Stopped.
+    if (pThread != NULL && pThread->HasThreadState(Thread::TS_Stopped))
+    {
+        LOG((LF_CORDB, LL_INFO1000, "D::NCE: Skipping NameChangeEvent for stopped thread 0x%p\n", pThread));
+    }
+    else if (CORDebuggerAttached())
     {
 
             DebuggerIPCEvent* ipce = m_pRCThread->GetIPCEventSendBuffer();
