@@ -79,8 +79,17 @@ namespace Microsoft.Extensions.Logging.Generators
                         string key = classKey + "|" + method.Name;
                         if (counts.TryGetValue(key, out int count))
                         {
-                            method.UniqueName = method.Name + count.ToString();
-                            counts[key] = count + 1;
+                            string uniqueKey;
+                            do
+                            {
+                                method.UniqueName = method.Name + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                count++;
+                                uniqueKey = classKey + "|" + method.UniqueName;
+                            }
+                            while (counts.ContainsKey(uniqueKey));
+
+                            counts[key] = count;
+                            counts[uniqueKey] = 1;
                         }
                         else
                         {
