@@ -270,6 +270,11 @@ namespace System.IO.Pipes
             Debug.Assert(_handle != null);
             DebugAssertHandleValid(_handle);
 
+            if (buffer.Length == 0)
+            {
+                return;
+            }
+
             _handle.Write(buffer, this);
         }
 

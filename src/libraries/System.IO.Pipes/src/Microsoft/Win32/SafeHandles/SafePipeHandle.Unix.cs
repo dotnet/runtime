@@ -184,8 +184,9 @@ namespace Microsoft.Win32.SafeHandles
             if (AsyncContext.IsReadReady(out int sequenceNumber) &&
                 TryCompleteRead(destination.Span, stream, out var readResult))
             {
-                CheckPipeCall(readResult.ErrorInfo);
-                return new ValueTask<int>(readResult.BytesRead);
+                return readResult.ErrorInfo.Error != Interop.Error.SUCCESS
+                    ? ValueTask.FromException<int>(Interop.GetExceptionForIoErrno(readResult.ErrorInfo))
+                    : new ValueTask<int>(readResult.BytesRead);
             }
 
             ReadOperation op = RentReadOperation();
@@ -204,11 +205,9 @@ namespace Microsoft.Win32.SafeHandles
 
                 ReturnReadOperation(op);
 
-                if (exception != null)
-                {
-                    throw exception;
-                }
-                return new ValueTask<int>(bytesRead);
+                return exception != null
+                    ? ValueTask.FromException<int>(exception)
+                    : new ValueTask<int>(bytesRead);
             }
 
             throw new OperationCanceledException();
@@ -268,8 +267,9 @@ namespace Microsoft.Win32.SafeHandles
             if (AsyncContext.IsWriteReady(out int sequenceNumber) &&
                 TryCompleteWrite(source.Span, stream, out bytesWritten, out Interop.ErrorInfo writeResult))
             {
-                CheckPipeCall(writeResult);
-                return default;
+                return writeResult.Error != Interop.Error.SUCCESS
+                    ? ValueTask.FromException(Interop.GetExceptionForIoErrno(writeResult))
+                    : default;
             }
 
             WriteOperation op = RentWriteOperation();
@@ -285,11 +285,10 @@ namespace Microsoft.Win32.SafeHandles
             {
                 Exception? exception = op.Exception;
                 ReturnWriteOperation(op);
-                if (exception != null)
-                {
-                    throw exception;
-                }
-                return default;
+
+                return exception != null
+                    ? ValueTask.FromException(exception)
+                    : default;
             }
 
             throw new OperationCanceledException();
