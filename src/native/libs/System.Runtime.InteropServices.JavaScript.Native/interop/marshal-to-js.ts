@@ -15,7 +15,7 @@ import {
     setArgKind, setJsHandle,
     isReceiverShouldFree,
 } from "./marshal";
-import { marshalExceptionToCs } from "./marshal-to-cs";
+import { marshalThrownToCs } from "./marshal-to-cs";
 import { lookupJsOwnedObject, getJsHandleFromJSObject, getJSObjectFromJSHandle, registerWithJsvHandle, releaseCSOwnedObject, setupManagedProxy, teardownManagedProxy, proxyDebugSymbol, eagerTaskHandleSymbol } from "./gc-handles";
 import { assertRuntimeRunning, fixupPointer, isRuntimeRunning } from "./utils";
 import { ArraySegment, ManagedError, ManagedObject, MemoryViewType, Span } from "./marshaled-types";
@@ -572,6 +572,6 @@ export function resolveOrRejectPromise(args: JSMarshalerArguments): void {
             Module._free(args as any);
             dotnetAssert.fastCheck(false, () => `Failed to resolve or reject promise. ${ex}`);
         }
-        marshalExceptionToCs(exc, ex);
+        marshalThrownToCs(exc, ex);
     }
 }
