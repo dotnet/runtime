@@ -35,11 +35,12 @@ void Lowering::SetMultiplyUsed(GenTree* node DEBUGARG(const char* reason))
 // IsCallTargetInRange: Can a call target address be encoded in-place?
 //
 // Return Value:
-//    False when PEP is enabled, true when it is not enabled.
+//    True when PEP is disabled or this is ReadyToRun, where direct call targets are function symbols that can
+//    be encoded directly even with PEP codegen.
 //
 bool Lowering::IsCallTargetInRange(void* addr)
 {
-    return !m_compiler->opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PORTABLE_ENTRY_POINTS);
+    return !m_compiler->opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PORTABLE_ENTRY_POINTS) || m_compiler->IsReadyToRun();
 }
 
 //---------------------------------------------------------------------------------------------
