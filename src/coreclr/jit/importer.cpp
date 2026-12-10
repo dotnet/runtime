@@ -9007,6 +9007,15 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (IsAot())
                 {
+                    // NativeAOT can fold ldvirtftn into a delegate constructor helper that reads the vtable
+                    // outside managed code. Keep the receiver's null check at the ldvirtftn IL offset.
+                    if (IsNativeAot() && fgAddrCouldBeNull(op1))
+                    {
+                        GenTree* receiver;
+                        op1 = impCloneExpr(op1, &receiver, CHECK_SPILL_ALL, nullptr DEBUGARG("ldvirtftn receiver"));
+                        impAppendTree(gtNewNullCheck(receiver), CHECK_SPILL_ALL, impCurStmtDI);
+                    }
+
                     if (callInfo.kind != CORINFO_VIRTUALCALL_LDVIRTFTN)
                     {
                         if (op1->gtFlags & GTF_SIDE_EFFECT)
