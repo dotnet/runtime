@@ -163,31 +163,38 @@ namespace System.IO.Compression
                 throw new ArgumentException(SR.EmptyPassword, nameof(password));
             }
 
-            ZipArchiveEntry entry;
-            if (encryption != ZipEncryptionMethod.None)
-            {
-                entry = compressionLevel.HasValue
-                    ? destination.CreateEntry(entryName, compressionLevel.Value, password, encryption)
-                    : destination.CreateEntry(entryName, password, encryption);
-            }
-            else
-            {
-                entry = compressionLevel.HasValue
-                    ? destination.CreateEntry(entryName, compressionLevel.Value)
-                    : destination.CreateEntry(entryName);
-            }
+                    ZipArchiveEntry entry;
+                    try
+                    {
+                                    if (encryption != ZipEncryptionMethod.None)
+                                    {
+                                                        entry = compressionLevel.HasValue
+                                                                                ? destination.CreateEntry(entryName, compressionLevel.Value, password, encryption)
+                                                                                : destination.CreateEntry(entryName, password, encryption);
+                                    }
+                                    else
+                                    {
+                                                        entry = compressionLevel.HasValue
+                                                                                ? destination.CreateEntry(entryName, compressionLevel.Value)
+                                                                                : destination.CreateEntry(entryName);
+                                    }
 
-            DateTime lastWrite = File.GetLastWriteTime(sourceFileName);
+                                    DateTime lastWrite = File.GetLastWriteTime(sourceFileName);
+                                    // If file to be archived has an invalid last modified time, use the first datetime representable in the Zip format
+                                    // (midnight on January 1, 1980):
+                                    if (lastWrite.Year is < 1980 or > 2107)
+                                    {
+                                                        lastWrite = new DateTime(1980, 1, 1, 0, 0, 0);
+                                    }
+                                    entry.LastWriteTime = lastWrite;
 
-            // If file to be archived has an invalid last modified time, use the first datetime representable in the Zip timestamp format
-            // (midnight on January 1, 1980):
-            if (lastWrite.Year is < 1980 or > 2107)
-            {
-                lastWrite = new DateTime(1980, 1, 1, 0, 0, 0);
-            }
-            entry.LastWriteTime = lastWrite;
-
-            SetExternalAttributes(fs, entry);
+                                    SetExternalAttributes(fs, entry);
+                    }
+                    catch
+                    {
+                                    fs.Dispose();
+                                    throw;
+                    }
 
             return (fs, entry);
         }
