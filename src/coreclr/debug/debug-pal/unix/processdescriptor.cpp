@@ -26,7 +26,7 @@ DWORD ProcessDescriptor::InitializeApplicationGroupId()
         size_t length = strlen(applicationGroupId);
         if (length > MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH)
         {
-            return ERROR_INVALID_PARAMETER;
+            return ERROR_BAD_LENGTH;
         }
 
         char path[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];

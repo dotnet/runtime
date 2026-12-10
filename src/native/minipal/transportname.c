@@ -164,10 +164,16 @@ bool minipal_get_transport_name(char* name, size_t nameLength, const char* prefi
             return false;
         }
 
+        struct passwd* userInfo = getpwuid(getuid());
+        if (userInfo == NULL || userInfo->pw_dir == NULL)
+        {
+            return false;
+        }
+
         // In a sandbox, IPC files must be in the application group container, /Users/<login>/Library/Group Containers/<group>/,
         // because $TMPDIR is unique to each process.
         directoryLength = snprintf(directory, sizeof(directory), "%s%s%s/",
-                                   getpwuid(getuid())->pw_dir, APPLICATION_CONTAINER_BASE_PATH_SUFFIX, applicationGroupId);
+                                   userInfo->pw_dir, APPLICATION_CONTAINER_BASE_PATH_SUFFIX, applicationGroupId);
     }
     else
 #else

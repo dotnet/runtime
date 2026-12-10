@@ -67,7 +67,7 @@ public class TestConfigTester
 
     [ActiveIssue("Requires CoreCLR startup through corerun.", typeof(Utilities), nameof(Utilities.IsNativeAot))]
     [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsOSX))]
-    [InlineData(14, "0x80070057")]
+    [InlineData(14, "0x80070018")]
     [InlineData(13, "0x80070003")]
     public static void InvalidApplicationGroup(int length, string expectedError)
     {
