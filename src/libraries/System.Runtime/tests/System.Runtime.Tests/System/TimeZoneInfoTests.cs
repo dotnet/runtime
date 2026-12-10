@@ -2362,6 +2362,18 @@ namespace System.Tests
             Assert.NotNull(TimeZoneInfo.FromSerializedString(baseSerialized));
         }
 
+        [Theory]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;4;1;0;];[0;02:00:00;10;5;0;];00;")]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;4;1;0;];[0;02:00:00;10;5;0;];")]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;4;1;0;];[0;02:00:00;10;5;0;];00;1;")]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;4;1;0;];[0;02:00:00;10;5;0;];00;]")]
+        [InlineData("X;-480;X;X;X;Y;")]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;13;1;0;];[0;02:00:00;10;5;0;];];")]
+        public static void FromSerializedString_MalformedAdjustmentRule_Throws(string serialized)
+        {
+            Assert.Throws<SerializationException>(() => TimeZoneInfo.FromSerializedString(serialized));
+        }
+
         [Fact]
         public static void FromSerializedString_UnknownFullFidelityVersion_IsIgnored()
         {
