@@ -1178,36 +1178,34 @@ struct TargetIntegerSelector<true>
 using target_size_t  = typename TargetIntegerSelector<TargetArchitecture::UseTargetInteger>::target_size_type;
 using target_ssize_t = typename TargetIntegerSelector<TargetArchitecture::UseTargetInteger>::target_ssize_type;
 
-template <typename T, typename H>
-inline T TargetFromHost(const H& value)
+inline target_size_t HostToTargetSizeT(size_t value)
 {
-    return static_cast<T>(value);
+    return static_cast<target_size_t>(value);
 }
 
-template <typename T>
-inline T TargetToHost(T value)
+inline target_ssize_t HostToTargetSSizeT(ssize_t value)
 {
-    return value;
+    return static_cast<target_ssize_t>(value);
 }
 
 inline size_t TargetToSizeT(target_size_t value)
 {
-    return static_cast<size_t>(TargetToHost(value));
+    return static_cast<size_t>(value);
 }
 
 inline ssize_t TargetToSSizeT(target_ssize_t value)
 {
-    return static_cast<ssize_t>(TargetToHost(value));
+    return static_cast<ssize_t>(value);
 }
 
 inline INT64 TargetToInt64(target_ssize_t value)
 {
-    return static_cast<INT64>(TargetToHost(value));
+    return static_cast<INT64>(value);
 }
 
 inline INT32 TargetToInt32(target_ssize_t value)
 {
-    return static_cast<INT32>(TargetToHost(value));
+    return static_cast<INT32>(value);
 }
 
 #define HOST_SIGN_BIT (static_cast<size_t>(1) << ((sizeof(size_t) * CHAR_BIT) - 1))

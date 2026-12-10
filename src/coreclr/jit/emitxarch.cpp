@@ -1084,7 +1084,7 @@ inline bool emitter::IsCFCMOV(instruction ins)
 //
 /* static */ bool emitter::ImmCanUseSByteEncoding(instruction ins, ssize_t val)
 {
-    target_ssize_t targetVal = TargetFromHost<target_ssize_t>(val);
+    target_ssize_t targetVal = HostToTargetSSizeT(val);
 
     if (targetVal != val)
     {
@@ -7425,7 +7425,7 @@ void emitter::emitIns_I(instruction ins, emitAttr attr, cnsval_ssize_t val)
 {
     UNATIVE_OFFSET sz;
     instrDesc*     id;
-    bool           valInByte = ((signed char)val == TargetFromHost<target_ssize_t>(val));
+    bool           valInByte = ((signed char)val == HostToTargetSSizeT(val));
 
 #ifdef TARGET_AMD64
     // mov reg, imm64 is the only opcode which takes a full 8 byte immediate
@@ -17539,7 +17539,7 @@ BYTE* emitter::emitOutputIV(BYTE* dst, instrDesc* id)
     instruction ins       = id->idIns();
     emitAttr    size      = id->idOpSize();
     ssize_t     val       = emitGetInsSC(id);
-    bool        valInByte = ((signed char)val == TargetFromHost<target_ssize_t>(val));
+    bool        valInByte = ((signed char)val == HostToTargetSSizeT(val));
 
     // We would to update GC info correctly
     assert(!IsSSEInstruction(ins));

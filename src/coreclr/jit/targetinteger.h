@@ -36,11 +36,13 @@ class TargetInteger
     {
     }
 
-    template <typename T, typename H>
-    friend T TargetFromHost(const H& value);
-
+    friend TargetInteger<false> HostToTargetIntegerUnsigned(uint64_t value);
+    friend TargetInteger<true> HostToTargetIntegerSigned(int64_t value);
+    friend TargetInteger<true> HostBitsToTargetIntegerSigned(uint64_t value);
+    friend TargetInteger<false> TargetIntegerSignedToUnsigned(TargetInteger<true> value);
+    friend TargetInteger<true> TargetIntegerUnsignedToSigned(TargetInteger<false> value);
     template <bool S>
-    friend typename std::conditional<S, int64_t, uint64_t>::type TargetToHost(TargetInteger<S> value);
+    friend typename std::conditional<S, int64_t, uint64_t>::type TargetIntegerToNative(TargetInteger<S> value);
 
 public:
     TargetInteger() = default;
@@ -144,23 +146,35 @@ public:
 #undef TARGET_INTEGER_COMPARE
 };
 
-template <typename T, typename H>
-inline T TargetFromHost(const H& value)
+inline TargetInteger<false> HostToTargetIntegerUnsigned(uint64_t value)
 {
-    static_assert(std::is_integral<H>::value, "Expected a host integer");
-    return T(static_cast<uint64_t>(value), typename T::Raw{});
+    return TargetInteger<false>(value, typename TargetInteger<false>::Raw{});
+}
+
+inline TargetInteger<true> HostToTargetIntegerSigned(int64_t value)
+{
+    return TargetInteger<true>(static_cast<uint64_t>(value), typename TargetInteger<true>::Raw{});
+}
+
+inline TargetInteger<true> HostBitsToTargetIntegerSigned(uint64_t value)
+{
+    return TargetInteger<true>(value, typename TargetInteger<true>::Raw{});
 }
 
 template <bool Signed>
-inline typename std::conditional<Signed, int64_t, uint64_t>::type TargetToHost(TargetInteger<Signed> value)
+inline typename std::conditional<Signed, int64_t, uint64_t>::type TargetIntegerToNative(TargetInteger<Signed> value)
 {
     return value.Value();
 }
 
-template <typename T, bool Signed>
-inline T TargetFromHost(TargetInteger<Signed> value)
+inline TargetInteger<false> TargetIntegerSignedToUnsigned(TargetInteger<true> value)
 {
-    return TargetFromHost<T>(TargetToHost(value));
+    return HostToTargetIntegerUnsigned(static_cast<uint64_t>(TargetIntegerToNative(value)));
+}
+
+inline TargetInteger<true> TargetIntegerUnsignedToSigned(TargetInteger<false> value)
+{
+    return HostBitsToTargetIntegerSigned(TargetIntegerToNative(value));
 }
 
 #ifdef DEBUG
@@ -176,38 +190,39 @@ inline void RunTargetIntegerTests()
 
     unsigned bits      = TargetArchitecture::Is64Bit ? 64 : 32;
     uint64_t mask      = UINT64_MAX >> (64 - bits);
-    Unsigned max       = TargetFromHost<Unsigned>(mask);
-    Unsigned high      = TargetFromHost<Unsigned>(uint64_t{1} << (bits - 1));
-    Signed   min       = TargetFromHost<Signed>(uint64_t{1} << (bits - 1));
-    Signed   signedMax = TargetFromHost<Signed>(mask >> 1);
+    Unsigned max       = HostToTargetIntegerUnsigned(mask);
+    Unsigned high      = HostToTargetIntegerUnsigned(uint64_t{1} << (bits - 1));
+    Signed   min       = HostBitsToTargetIntegerSigned(uint64_t{1} << (bits - 1));
+    Signed   signedMax = HostBitsToTargetIntegerSigned(mask >> 1);
 
-    assert(TargetToHost(max + 1) == 0);
-    assert(TargetToHost(Unsigned{0} - 1) == mask);
-    assert(TargetToHost(high * 2) == 0);
+    assert(TargetIntegerToNative(max + 1) == 0);
+    assert(TargetIntegerToNative(Unsigned{0} - 1) == mask);
+    assert(TargetIntegerToNative(high * 2) == 0);
     assert(signedMax + 1 == min);
     assert(signedMax + 1 < 0);
     assert(min - 1 == signedMax);
     assert(min * 2 == 0);
     assert(!(min * 2));
     assert(-min == min);
-    assert(TargetToHost(~Unsigned{0}) == mask);
-    assert(TargetToHost(max >> (bits - 1)) == 1);
-    assert(TargetToHost(Unsigned{1} << (bits - 1)) == TargetToHost(high));
-    assert(TargetToHost(Signed{-8} >> 2) == -2);
-    assert(TargetToHost(Signed{-7} / 3) == -2);
-    assert(TargetToHost(Signed{-7} % 3) == -1);
+    assert(TargetIntegerToNative(~Unsigned{0}) == mask);
+    assert(TargetIntegerToNative(max >> (bits - 1)) == 1);
+    assert(TargetIntegerToNative(Unsigned{1} << (bits - 1)) == TargetIntegerToNative(high));
+    assert(TargetIntegerToNative(Signed{-8} >> 2) == -2);
+    assert(TargetIntegerToNative(Signed{-7} / 3) == -2);
+    assert(TargetIntegerToNative(Signed{-7} % 3) == -1);
     assert(Signed{-1} < Signed{0});
     assert(min < Signed{-1});
     assert(max > Unsigned{0});
-    assert(TargetToHost(TargetFromHost<Unsigned>(Signed{-1})) == mask);
-    assert(TargetToHost(TargetFromHost<Signed>(max)) == -1);
+    assert(TargetIntegerToNative(TargetIntegerSignedToUnsigned(Signed{-1})) == mask);
+    assert(TargetIntegerToNative(TargetIntegerUnsignedToSigned(max)) == -1);
 
     Signed value = 5;
     value *= 3;
     value -= 1;
     value >>= 1;
-    assert(TargetToHost(value) == 7);
-    assert(TargetToHost(TargetFromHost<Unsigned>(uint64_t{1} << 32)) == (bits == 64 ? uint64_t{1} << 32 : 0));
+    assert(TargetIntegerToNative(value) == 7);
+    assert(TargetIntegerToNative(HostToTargetIntegerUnsigned(uint64_t{1} << 32)) ==
+           (bits == 64 ? uint64_t{1} << 32 : 0));
 }
 #endif // DEBUG
 

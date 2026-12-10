@@ -5931,7 +5931,7 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
         addrModeCostEx += base->GetCostEx();
         addrModeCostSz += base->GetCostSz();
 
-        for (target_size_t value = TargetFromHost<target_size_t>(cns); value >= 0x80; value >>= 7)
+        for (target_size_t value = HostToTargetSizeT(cns); value >= 0x80; value >>= 7)
         {
             addrModeCostSz += 1;
         }
@@ -6159,16 +6159,16 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     costSz = 4 + 4;
                     costEx = 1 + 1;
 
-                    if (!codeGen->validImmForInstr(INS_mov, TargetFromHost<target_ssize_t>(hiVal)) &&
-                        !codeGen->validImmForInstr(INS_mvn, TargetFromHost<target_ssize_t>(hiVal)))
+                    if (!codeGen->validImmForInstr(INS_mov, HostToTargetSSizeT(hiVal)) &&
+                        !codeGen->validImmForInstr(INS_mvn, HostToTargetSSizeT(hiVal)))
                     {
                         // Needs extra instruction: movw/movt
                         costSz += 4;
                         costEx += 1;
                     }
 
-                    if (!codeGen->validImmForInstr(INS_mov, TargetFromHost<target_ssize_t>(loVal)) &&
-                        !codeGen->validImmForInstr(INS_mvn, TargetFromHost<target_ssize_t>(loVal)))
+                    if (!codeGen->validImmForInstr(INS_mov, HostToTargetSSizeT(loVal)) &&
+                        !codeGen->validImmForInstr(INS_mvn, HostToTargetSSizeT(loVal)))
                     {
                         // Needs extra instruction: movw/movt
                         costSz += 4;
@@ -6185,7 +6185,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 // Any constant that requires a reloc must use the movw/movt sequence
                 //
                 GenTreeIntConCommon* con    = tree->AsIntConCommon();
-                target_ssize_t       conVal = TargetFromHost<target_ssize_t>(con->IconValue());
+                target_ssize_t       conVal = HostToTargetSSizeT(con->IconValue());
 
                 if (con->ImmedValNeedsReloc(this))
                 {
@@ -9491,6 +9491,11 @@ GenTreeIntCon* Compiler::gtNewIconNode(ssize_t value, var_types type)
 {
     assert(genActualType(type) == type);
     return new (this, GT_CNS_INT) GenTreeIntCon(type, value);
+}
+
+GenTreeIntCon* Compiler::gtNewTargetIconNode(target_ssize_t value, var_types type)
+{
+    return gtNewIconNode(TargetToSSizeT(value), type);
 }
 
 //------------------------------------------------------------------------
@@ -22440,7 +22445,7 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
     }
 
     assert(TargetArchitecture::Is64Bit || FitsIn<int32_t>(elemValueSize.GetExact()));
-    target_ssize_t elemSize = TargetFromHost<target_ssize_t>(elemValueSize.GetExact());
+    target_ssize_t elemSize = HostToTargetSSizeT(elemValueSize.GetExact());
 
     // This should be divisible by the element size...
     assert((constIndexOffset % elemSize) == 0);
@@ -22461,7 +22466,7 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
         // which has been scaled by element size. We need to recover the array index from that offset
         if (vnStore->IsVNConstant(inxVN))
         {
-            target_ssize_t index = TargetFromHost<target_ssize_t>(vnStore->CoercedConstantValue<ssize_t>(inxVN));
+            target_ssize_t index = HostToTargetSSizeT(vnStore->CoercedConstantValue<ssize_t>(inxVN));
             noway_assert(elemSize > 0 && ((index % elemSize) == 0));
             *pInxVN = vnStore->VNForPtrSizeIntCon((index / elemSize) + constIndex);
         }
@@ -22553,7 +22558,7 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
                 assert(!tree->AsIntCon()->ImmedValNeedsReloc(comp));
                 // TODO-CrossBitness: we wouldn't need the cast below if GenTreeIntCon::gtIconVal had target_ssize_t
                 // type.
-                *pOffset += (inputMul * TargetFromHost<target_ssize_t>((tree->AsIntCon()->IconValue())));
+                *pOffset += (inputMul * HostToTargetSSizeT((tree->AsIntCon()->IconValue())));
                 return;
 
             case GT_ADD:
@@ -22581,7 +22586,7 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
                         assert(!tree->AsOp()->gtOp2->AsIntCon()->ImmedValNeedsReloc(comp));
                         // TODO-CrossBitness: we wouldn't need the cast below if GenTreeIntConCommon::gtIconVal had
                         // target_ssize_t type.
-                        subMul   = TargetFromHost<target_ssize_t>(tree->AsOp()->gtOp2->AsIntConCommon()->IconValue());
+                        subMul   = HostToTargetSSizeT(tree->AsOp()->gtOp2->AsIntConCommon()->IconValue());
                         nonConst = tree->AsOp()->gtOp1;
                     }
                     else
@@ -22589,7 +22594,7 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
                         assert(!tree->AsOp()->gtOp1->AsIntCon()->ImmedValNeedsReloc(comp));
                         // TODO-CrossBitness: we wouldn't need the cast below if GenTreeIntConCommon::gtIconVal had
                         // target_ssize_t type.
-                        subMul   = TargetFromHost<target_ssize_t>(tree->AsOp()->gtOp1->AsIntConCommon()->IconValue());
+                        subMul   = HostToTargetSSizeT(tree->AsOp()->gtOp1->AsIntConCommon()->IconValue());
                         nonConst = tree->AsOp()->gtOp2;
                     }
                 }
@@ -22598,7 +22603,7 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
                     assert(!tree->AsOp()->gtOp2->AsIntCon()->ImmedValNeedsReloc(comp));
                     // TODO-CrossBitness: we wouldn't need the cast below if GenTreeIntConCommon::gtIconVal had
                     // target_ssize_t type.
-                    subMul   = TargetFromHost<target_ssize_t>(tree->AsOp()->gtOp2->AsIntConCommon()->IconValue());
+                    subMul   = HostToTargetSSizeT(tree->AsOp()->gtOp2->AsIntConCommon()->IconValue());
                     nonConst = tree->AsOp()->gtOp1;
                 }
                 if (nonConst != nullptr)
@@ -22618,7 +22623,7 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
                     // TODO-CrossBitness: we wouldn't need the cast below if GenTreeIntCon::gtIconVal had target_ssize_t
                     // type.
                     target_ssize_t shiftVal =
-                        TargetFromHost<target_ssize_t>(tree->AsOp()->gtOp2->AsIntConCommon()->IconValue());
+                        HostToTargetSSizeT(tree->AsOp()->gtOp2->AsIntConCommon()->IconValue());
                     target_ssize_t subMul = target_ssize_t{1} << shiftVal;
                     ParseArrayAddressWork(tree->AsOp()->gtOp1, comp, inputMul * subMul, pArr, pInxVN, pOffset);
                     return;
