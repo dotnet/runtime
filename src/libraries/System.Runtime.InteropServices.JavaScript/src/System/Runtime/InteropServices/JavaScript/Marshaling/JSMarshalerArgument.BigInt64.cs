@@ -17,7 +17,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManagedBig(out long value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
@@ -35,7 +35,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToJSBig(long value)
         {
-            slot.Type = MarshalerType.BigInt64;
+            slot.Kind = MarshalerKind.BigInt64;
             slot.Int64Value = value;
         }
 
@@ -49,7 +49,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManagedBig(out long? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -69,12 +69,12 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value.HasValue)
             {
-                slot.Type = MarshalerType.BigInt64;
+                slot.Kind = MarshalerKind.BigInt64;
                 slot.Int64Value = value.Value;
             }
             else
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
         }
     }
