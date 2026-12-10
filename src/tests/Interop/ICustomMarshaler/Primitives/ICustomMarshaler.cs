@@ -12,16 +12,6 @@ namespace System.Runtime.InteropServices.Tests
     [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     public class ICustomMarshalerTests
     {
-        // To avoid having to create a native test library to reference in tests that
-        // interact with native libraries, we can use a simple method from the C standard
-        // library. Unfortunately, the C standard library has different names on Windows
-        // vs Unix.
-#if Windows
-        public const string LibcLibrary = "msvcrt.dll";
-#else
-        public const string LibcLibrary = "libc";
-#endif
-
         public static void CustomMarshaler_StringType_Success()
         {
             int val = 64001;
@@ -41,7 +31,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => new StringForwardingCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int MarshalerOnStringTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(StringForwardingCustomMarshaler))] string str);
 
         public static void CustomMarshaler_ArrayType_Success()
@@ -63,7 +53,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => new ArrayForwardingCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int MarshalerOnArrayTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalType = "System.Runtime.InteropServices.Tests.ICustomMarshalerTests+ArrayForwardingCustomMarshaler")] string[] str);
 
         public static void CustomMarshaler_BoxedValueType_Success()
@@ -90,7 +80,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => new BoxedValueTypeCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int MarshalerOnBoxedValueTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(BoxedValueTypeCustomMarshaler))] object i);
 
         public static void Parameter_CustomMarshalerProvidedOnClassType_ForwardsCorrectly()
@@ -137,7 +127,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => new ClassForwardingCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ClassForwardingCustomMarshaler))]
         public static extern StringContainer MarshalerOnClassTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ClassForwardingCustomMarshaler))] StringContainer str);
 
@@ -188,15 +178,19 @@ namespace System.Runtime.InteropServices.Tests
             });
             Assert.Equal(expectedOrderingForthCall.Skip(11), OrderTrackingCustomMarshaler.Events.Skip(11));
 
-            var val5 = OrderTrackingMethodDelegate(439, (x) => x.ToString());
-            Assert.Equal("439", val5);
-            IEnumerable<string> expectedOrderingFifthCall = expectedOrderingForthCall.Concat(new string[]
+            IEnumerable<string> expectedOrderingFifthCall = expectedOrderingForthCall;
+            if (PlatformDetection.IsDynamicEntrypointSupported)
             {
-                "Called MarshalManagedToNative",
-                "Called CleanUpManagedData",
-                "Called MarshalNativeToManaged",
-            });
-            Assert.Equal(expectedOrderingFifthCall.Skip(12), OrderTrackingCustomMarshaler.Events.Skip(12));
+                var val5 = OrderTrackingMethodDelegate(439, (x) => x.ToString());
+                Assert.Equal("439", val5);
+                expectedOrderingFifthCall = expectedOrderingForthCall.Concat(new string[]
+                {
+                    "Called MarshalManagedToNative",
+                    "Called CleanUpManagedData",
+                    "Called MarshalNativeToManaged",
+                });
+                Assert.Equal(expectedOrderingFifthCall.Skip(12), OrderTrackingCustomMarshaler.Events.Skip(12));
+            }
 
             var val6 = OrderTrackingMethodReturn("726");
             Assert.Equal("726", val6);
@@ -204,7 +198,7 @@ namespace System.Runtime.InteropServices.Tests
             {
                 "Called MarshalNativeToManaged",
             });
-            Assert.Equal(expectedOrderingSixthCall.Skip(15), OrderTrackingCustomMarshaler.Events.Skip(15));
+            Assert.Equal(expectedOrderingSixthCall, OrderTrackingCustomMarshaler.Events);
         }
 
         // This should only be used *once*, as it uses static state.
@@ -253,7 +247,7 @@ namespace System.Runtime.InteropServices.Tests
             }
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(OrderTrackingCustomMarshaler))]
         public static extern string OrderTrackingMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(OrderTrackingCustomMarshaler))] string str);
 
@@ -292,7 +286,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => new OverridingCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int BothTypeRefAndTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalType = "System.Runtime.InteropServices.Tests.ICustomMarshalerTests+OverridingCustomMarshaler", MarshalTypeRef = typeof(StringForwardingCustomMarshaler))] string str);
 
         public static void Parameter_CookieProvided_PassesCookieToGetInstance()
@@ -321,7 +315,7 @@ namespace System.Runtime.InteropServices.Tests
             }
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int CustomCookieMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(CookieTrackingCustomMarshaler), MarshalCookie = "Cookie")] string str);
 
         public static void Parameter_NotCustomMarshalerType_UsesSpecifiedMarshaler()
@@ -330,7 +324,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Equal(val, NonCustomMarshalerTypeMethod(val.ToString()));
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int NonCustomMarshalerTypeMethod([MarshalAs(UnmanagedType.LPStr, MarshalTypeRef = typeof(OverridingCustomMarshaler))] string str);
 
         public static void CustomMarshaler_Generic_Success()
@@ -354,7 +348,7 @@ namespace System.Runtime.InteropServices.Tests
             }
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int GenericGetInstanceCustomMarshalerMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(GenericCustomMarshaler<int>))] string str);
 
         public static void CustomMarshaler_ValueTypeWithStringType_Success()
@@ -378,7 +372,7 @@ namespace System.Runtime.InteropServices.Tests
             }
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int ValueTypeMarshalerOnStringTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(CustomMarshalerValueType))] string str);
 
         public static void Parameter_MarshalerOnValueType_ThrowsMarshalDirectiveException()
@@ -386,7 +380,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Throws<MarshalDirectiveException>(() => MarshalerOnValueTypeMethod(0));
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int MarshalerOnValueTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(StringForwardingCustomMarshaler))] int str);
 
         public static unsafe void Parameter_MarshalerOnPointer_ThrowsMarshalDirectiveException()
@@ -394,7 +388,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Throws<MarshalDirectiveException>(() => MarshalerOnPointerMethod(null));
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static unsafe extern int MarshalerOnPointerMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(StringForwardingCustomMarshaler))] int* str);
 
         public static void Parameter_NullICustomMarshaler_ThrowsTypeLoadException()
@@ -402,7 +396,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Throws<TypeLoadException>(() => NullCustomMarshalerMethod(""));
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int NullCustomMarshalerMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = null)] string str);
 
         public static void Parameter_InvalidTypeICustomMarshaler_TypeLoadException()
@@ -410,7 +404,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Throws<TypeLoadException>(() => InvalidTypeCustomMarshalerMethod(""));
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int InvalidTypeCustomMarshalerMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalType = "junk_type")] string str);
 
         public static void Parameter_NotICustomMarshaler_ThrowsApplicationException()
@@ -418,7 +412,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Throws<ApplicationException>(() => NonICustomMarshalerMethod(""));
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int NonICustomMarshalerMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(string))] string str);
 
         public static void Parameter_OpenGenericICustomMarshaler_ThrowsTypeLoadException()
@@ -426,7 +420,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Throws<TypeLoadException>(() => OpenGenericICustomMarshalerMethod(""));
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int OpenGenericICustomMarshalerMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(GenericCustomMarshaler<>))] string str);
 
         public static void Parameter_GetInstanceMethodDoesntExist_ThrowsApplicationException()
@@ -445,7 +439,7 @@ namespace System.Runtime.InteropServices.Tests
             public object MarshalNativeToManaged(IntPtr pNativeData) => null;
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int NoGetInstanceMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(NoGetInstanceCustomMarshaler))] string str);
 
         public static void Parameter_GetInstanceMethodInstanceMethod_ThrowsApplicationException()
@@ -465,7 +459,7 @@ namespace System.Runtime.InteropServices.Tests
             public ICustomMarshaler GetInstance(string cookie) => new InstanceGetInstanceCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int InstanceGetInstanceMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(InstanceGetInstanceCustomMarshaler))] string str);
 
         public static void Parameter_GetInstanceMethodNoParameters_ThrowsApplicationException()
@@ -486,7 +480,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance() => new NoParameterGetInstanceCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int NoParametersGetInstanceMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(NoParameterGetInstanceCustomMarshaler))] string str);
 
         public static void Parameter_GetInstanceMethodNonStringParameter_ThrowsApplicationException()
@@ -507,7 +501,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(int x) => new NonStringGetInstanceCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int NonStringGetInstanceMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(NonStringGetInstanceCustomMarshaler))] string str);
 
         public static void Parameter_GetInstanceMethodReturnsVoid_ThrowsApplicationException()
@@ -528,7 +522,7 @@ namespace System.Runtime.InteropServices.Tests
             public static void GetInstance(string cookie) { }
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int VoidGetInstanceMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(VoidGetInstanceCustomMarshaler))] string str);
 
         public static void Parameter_GetInstanceMethodReturnsNull_ThrowsApplicationException()
@@ -549,7 +543,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => null;
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int NullGetInstanceMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(NullGetInstanceCustomMarshaler))] string str);
 
         public static void Parameter_GetInstanceMethodThrows_ThrowsActualException()
@@ -570,7 +564,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => throw new NotImplementedException();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int ThrowingGetInstanceMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ThrowingGetInstanceCustomMarshaler))] string str);
 
         public static void Parameter_MarshalManagedToNativeThrows_ThrowsActualException()
@@ -591,7 +585,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => new ThrowingMarshalManagedToNativeCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int ThrowingMarshalManagedToNativeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ThrowingMarshalManagedToNativeCustomMarshaler))] string str);
 
         public static void Parameter_CleanUpNativeDataMethodThrows_ThrowsActualException()
@@ -612,7 +606,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => new ThrowingMarshalManagedToNativeCustomMarshaler();
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int ThrowingCleanUpNativeDataMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ThrowingCleanUpNativeDataCustomMarshaler))] string str);
 
         public static void Field_ParentIsStruct_ThrowsTypeLoadException()
@@ -626,7 +620,7 @@ namespace System.Runtime.InteropServices.Tests
             public string Field;
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int StructWithCustomMarshalerFieldMethod(StructWithCustomMarshalerField c);
 
 
@@ -676,7 +670,7 @@ namespace System.Runtime.InteropServices.Tests
             }
         }
 
-        [DllImport(LibcLibrary, EntryPoint = "atoi", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int DifferentCustomMarshalerType([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(OuterCustomMarshaler))] string str);
 
         public delegate string TestDelegateRef([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(BoxedValueTypeCustomMarshaler))] ref int val);
@@ -719,7 +713,11 @@ namespace System.Runtime.InteropServices.Tests
                 Parameter_GetInstanceMethodThrows_ThrowsActualException();
                 Parameter_MarshalManagedToNativeThrows_ThrowsActualException();
                 Parameter_CleanUpNativeDataMethodThrows_ThrowsActualException();
-                Field_ParentIsStruct_ThrowsTypeLoadException();
+                // ActiveIssue https://github.com/dotnet/runtime/issues/131811
+                if (!PlatformDetection.IsCoreCLR || !PlatformDetection.IsWasm)
+                {
+                    Field_ParentIsStruct_ThrowsTypeLoadException();
+                }
                 Parameter_DifferentCustomMarshalerType_MarshalsCorrectly();
                 if (TestLibrary.PlatformDetection.IsExceptionInteropSupported)
                 {
