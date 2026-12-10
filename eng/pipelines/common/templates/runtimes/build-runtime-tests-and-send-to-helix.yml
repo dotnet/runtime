@@ -326,6 +326,7 @@ steps:
           ${{ if eq(parameters.testGroup, 'ilasm') }}:
             scenarios:
             - ilasmroundtrip
+            - managedildasmroundtrip
           ${{ if eq(parameters.testGroup, '') }}:
             scenarios:
             - normal

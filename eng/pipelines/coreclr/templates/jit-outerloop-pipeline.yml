@@ -52,6 +52,9 @@ extends:
           platforms: ${{ parameters.platforms }}
           testGroup: ${{ parameters.testGroup }}
           useHelixMonitor: false
+          # The ilasm round-trip scenarios also disassemble with the managed ildasm (Core_Root/managed-ildasm).
+          ${{ if eq(parameters.testGroup, 'ilasm') }}:
+            buildArgs: -s clr+libs+tools.ildasm -c $(_BuildConfig) -lc Release
           # TODO: update these numbers as they were determined long ago
           ${{ if in(parameters.testGroup, 'innerloop', 'outerloop', 'jit-cfg') }}:
             timeoutInMinutes: 600
