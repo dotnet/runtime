@@ -71,7 +71,7 @@ void (*clickHandlerApplyUpdatePtr)(void);
     static dispatch_once_t runtimeInitOnce;
     dispatch_once(&runtimeInitOnce, ^{
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            mono_ios_runtime_init ();
+            runtime_init ();
         });
     });
 }

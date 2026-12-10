@@ -37,7 +37,6 @@
     <PropertyGroup>
       <!-- This specifies what properties are needed to be passed down as global properties to a child project invocation. -->
       <_PropertiesToPass>
-        RuntimeFlavor=$(RuntimeFlavor);
         TargetArchitecture=$(TargetArchitecture);
         Configuration=$(Configuration);
         TargetOS=$(TargetOS);

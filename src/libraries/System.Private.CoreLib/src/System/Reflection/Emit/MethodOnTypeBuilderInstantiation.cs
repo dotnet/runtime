@@ -94,7 +94,6 @@ namespace System.Reflection.Emit
                 return false;
             }
         }
-#if !MONO
         public override MethodInfo GetGenericMethodDefinition() { return _method; }
         public override bool IsGenericMethodDefinition => _method.IsGenericMethodDefinition;
         public override Type[] GetGenericArguments()
@@ -112,7 +111,6 @@ namespace System.Reflection.Emit
 
             return MethodBuilderInstantiation.MakeGenericMethod(this, typeArgs);
         }
-#endif
         public override bool IsGenericMethod => _method.IsGenericMethod;
         #endregion
 

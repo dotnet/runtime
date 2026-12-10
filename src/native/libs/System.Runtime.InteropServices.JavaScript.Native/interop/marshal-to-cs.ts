@@ -6,14 +6,14 @@ import BuildConfiguration from "consts:configuration";
 import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
 
 import type { BoundMarshalerToCs, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
-import { JavaScriptMarshalerArgSize, MarshalerType } from "./types";
+import { JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
 import {
-    arrayElementSize, getArg, getSignatureArg1Type, getSignatureArg2Type, getSignatureArg3Type, getSignatureResType,
-    getArgType, getArgGcHandle, getMarshalerToJsByType,
+    arrayElementSize, getArg, getSignatureArg1Kind, getSignatureArg2Kind, getSignatureArg3Kind, getSignatureResKind,
+    getArgKind, getArgGcHandle, getMarshalerToJsByKind,
     jsToCsMarshalers, jsInteropState,
-    setArgBool, setArgDate, setArgElementType, setArgF32, setArgF64, setArgI16, setArgI32, setArgI52, setArgI64Big, setArgIntptr, setArgLength, setArgProxyContext,
-    setArgType, setArgU16, setArgU8, setGcHandle, setJsHandle,
-    getMarshalerToCsByType,
+    setArgBool, setArgDate, setArgElementKind, setArgF32, setArgF64, setArgI16, setArgI32, setArgI52, setArgI64Big, setArgIntptr, setArgLength, setArgProxyContext,
+    setArgKind, setArgU16, setArgU8, setGcHandle, setJsHandle,
+    getMarshalerToCsByKind,
     jsinteropDoc,
 } from "./marshal";
 import { assertNotDisposed, csOwnedJsHandleSymbol, jsOwnedGcHandleSymbol, getJsHandleFromJSObject, allocGcvHandle, setupManagedProxy, boundJsFunctionSymbol, proxyDebugSymbol } from "./gc-handles";
@@ -23,40 +23,40 @@ import { isThenable } from "./cancelable-promise";
 
 export function initializeMarshalersToCs(): void {
     if (jsToCsMarshalers.size == 0) {
-        jsToCsMarshalers.set(MarshalerType.Array, marshalArrayToCs);
-        jsToCsMarshalers.set(MarshalerType.Span, _marshalSpanToCs);
-        jsToCsMarshalers.set(MarshalerType.ArraySegment, _marshalArraySegmentToCs);
-        jsToCsMarshalers.set(MarshalerType.Boolean, marshalBoolToCs);
-        jsToCsMarshalers.set(MarshalerType.Byte, _marshalByteToCs);
-        jsToCsMarshalers.set(MarshalerType.Char, _marshalCharToCs);
-        jsToCsMarshalers.set(MarshalerType.Int16, _marshalInt16ToCs);
-        jsToCsMarshalers.set(MarshalerType.Int32, _marshalInt32ToCs);
-        jsToCsMarshalers.set(MarshalerType.Int52, _marshalInt52ToCs);
-        jsToCsMarshalers.set(MarshalerType.BigInt64, _marshalBigint64ToCs);
-        jsToCsMarshalers.set(MarshalerType.Double, _marshalDoubleToCs);
-        jsToCsMarshalers.set(MarshalerType.Single, _marshalFloatToCs);
-        jsToCsMarshalers.set(MarshalerType.IntPtr, marshalIntptrToCs);
-        jsToCsMarshalers.set(MarshalerType.DateTime, _marshalDateTimeToCs);
-        jsToCsMarshalers.set(MarshalerType.DateTimeOffset, _marshalDateTimeOffsetToCs);
-        jsToCsMarshalers.set(MarshalerType.String, marshalStringToCs);
-        jsToCsMarshalers.set(MarshalerType.Exception, marshalExceptionToCs);
-        jsToCsMarshalers.set(MarshalerType.JSException, marshalExceptionToCs);
-        jsToCsMarshalers.set(MarshalerType.JSObject, marshalJsObjectToCs);
-        jsToCsMarshalers.set(MarshalerType.Object, marshalCsObjectToCs);
-        jsToCsMarshalers.set(MarshalerType.Task, marshalTaskToCs);
-        jsToCsMarshalers.set(MarshalerType.TaskResolved, marshalTaskToCs);
-        jsToCsMarshalers.set(MarshalerType.TaskRejected, marshalTaskToCs);
-        jsToCsMarshalers.set(MarshalerType.Action, _marshalFunctionToCs);
-        jsToCsMarshalers.set(MarshalerType.Function, _marshalFunctionToCs);
-        jsToCsMarshalers.set(MarshalerType.None, _marshalNullToCs);// also void
-        jsToCsMarshalers.set(MarshalerType.Discard, _marshalNullToCs);// also void
-        jsToCsMarshalers.set(MarshalerType.Void, _marshalNullToCs);// also void
-        jsToCsMarshalers.set(MarshalerType.DiscardNoWait, _marshalNullToCs);// also void
+        jsToCsMarshalers.set(MarshalerKind.Array, marshalArrayToCs);
+        jsToCsMarshalers.set(MarshalerKind.Span, _marshalSpanToCs);
+        jsToCsMarshalers.set(MarshalerKind.ArraySegment, _marshalArraySegmentToCs);
+        jsToCsMarshalers.set(MarshalerKind.Boolean, marshalBoolToCs);
+        jsToCsMarshalers.set(MarshalerKind.Byte, _marshalByteToCs);
+        jsToCsMarshalers.set(MarshalerKind.Char, _marshalCharToCs);
+        jsToCsMarshalers.set(MarshalerKind.Int16, _marshalInt16ToCs);
+        jsToCsMarshalers.set(MarshalerKind.Int32, _marshalInt32ToCs);
+        jsToCsMarshalers.set(MarshalerKind.Int52, _marshalInt52ToCs);
+        jsToCsMarshalers.set(MarshalerKind.BigInt64, _marshalBigint64ToCs);
+        jsToCsMarshalers.set(MarshalerKind.Double, _marshalDoubleToCs);
+        jsToCsMarshalers.set(MarshalerKind.Single, _marshalFloatToCs);
+        jsToCsMarshalers.set(MarshalerKind.IntPtr, marshalIntptrToCs);
+        jsToCsMarshalers.set(MarshalerKind.DateTime, _marshalDateTimeToCs);
+        jsToCsMarshalers.set(MarshalerKind.DateTimeOffset, _marshalDateTimeOffsetToCs);
+        jsToCsMarshalers.set(MarshalerKind.String, marshalStringToCs);
+        jsToCsMarshalers.set(MarshalerKind.Exception, marshalExceptionToCs);
+        jsToCsMarshalers.set(MarshalerKind.JSException, marshalExceptionToCs);
+        jsToCsMarshalers.set(MarshalerKind.JSObject, marshalJsObjectToCs);
+        jsToCsMarshalers.set(MarshalerKind.Object, marshalCsObjectToCs);
+        jsToCsMarshalers.set(MarshalerKind.Task, marshalTaskToCs);
+        jsToCsMarshalers.set(MarshalerKind.TaskResolved, marshalTaskToCs);
+        jsToCsMarshalers.set(MarshalerKind.TaskRejected, marshalTaskToCs);
+        jsToCsMarshalers.set(MarshalerKind.Action, _marshalFunctionToCs);
+        jsToCsMarshalers.set(MarshalerKind.Function, _marshalFunctionToCs);
+        jsToCsMarshalers.set(MarshalerKind.None, _marshalNullToCs);// also void
+        jsToCsMarshalers.set(MarshalerKind.Discard, _marshalNullToCs);// also void
+        jsToCsMarshalers.set(MarshalerKind.Void, _marshalNullToCs);// also void
+        jsToCsMarshalers.set(MarshalerKind.DiscardNoWait, _marshalNullToCs);// also void
     }
 }
 
-export function bindArgMarshalToCs(sig: JSMarshalerType, marshalerType: MarshalerType, index: number): BoundMarshalerToCs | undefined {
-    if (marshalerType === MarshalerType.None || marshalerType === MarshalerType.Void || marshalerType === MarshalerType.Discard || marshalerType === MarshalerType.DiscardNoWait) {
+export function bindArgMarshalToCs(sig: JSMarshalerType, marshalerKind: MarshalerKind, index: number): BoundMarshalerToCs | undefined {
+    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void || marshalerKind === MarshalerKind.Discard || marshalerKind === MarshalerKind.DiscardNoWait) {
         return undefined;
     }
     let resMarshaler: MarshalerToCs | undefined = undefined;
@@ -64,139 +64,139 @@ export function bindArgMarshalToCs(sig: JSMarshalerType, marshalerType: Marshale
     let arg2Marshaler: MarshalerToJs | undefined = undefined;
     let arg3Marshaler: MarshalerToJs | undefined = undefined;
 
-    arg1Marshaler = getMarshalerToJsByType(getSignatureArg1Type(sig));
-    arg2Marshaler = getMarshalerToJsByType(getSignatureArg2Type(sig));
-    arg3Marshaler = getMarshalerToJsByType(getSignatureArg3Type(sig));
-    const marshalerTypeRes = getSignatureResType(sig);
-    resMarshaler = getMarshalerToCsByType(marshalerTypeRes);
-    if (marshalerType === MarshalerType.Nullable) {
+    arg1Marshaler = getMarshalerToJsByKind(getSignatureArg1Kind(sig));
+    arg2Marshaler = getMarshalerToJsByKind(getSignatureArg2Kind(sig));
+    arg3Marshaler = getMarshalerToJsByKind(getSignatureArg3Kind(sig));
+    const marshalerKindRes = getSignatureResKind(sig);
+    resMarshaler = getMarshalerToCsByKind(marshalerKindRes);
+    if (marshalerKind === MarshalerKind.Nullable) {
         // nullable has nested type information, it's stored in res slot of the signature. The marshaler is the same as for non-nullable primitive type.
-        marshalerType = marshalerTypeRes;
+        marshalerKind = marshalerKindRes;
     }
-    const converter = getMarshalerToCsByType(marshalerType)!;
-    const elementType = getSignatureArg1Type(sig);
+    const converter = getMarshalerToCsByKind(marshalerKind)!;
+    const elementKind = getSignatureArg1Kind(sig);
 
     const argOffset = index * JavaScriptMarshalerArgSize;
     return (args: JSMarshalerArguments, value: any) => {
-        converter(<any>args + argOffset, value, elementType, resMarshaler, arg1Marshaler, arg2Marshaler, arg3Marshaler);
+        converter(<any>args + argOffset, value, elementKind, resMarshaler, arg1Marshaler, arg2Marshaler, arg3Marshaler);
     };
 }
 
 export function marshalBoolToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.Boolean);
+        setArgKind(arg, MarshalerKind.Boolean);
         setArgBool(arg, value);
     }
 }
 
 function _marshalByteToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.Byte);
+        setArgKind(arg, MarshalerKind.Byte);
         setArgU8(arg, value);
     }
 }
 
 function _marshalCharToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.Char);
+        setArgKind(arg, MarshalerKind.Char);
         setArgU16(arg, value);
     }
 }
 
 function _marshalInt16ToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.Int16);
+        setArgKind(arg, MarshalerKind.Int16);
         setArgI16(arg, value);
     }
 }
 
 function _marshalInt32ToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.Int32);
+        setArgKind(arg, MarshalerKind.Int32);
         setArgI32(arg, value);
     }
 }
 
 function _marshalInt52ToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.Int52);
+        setArgKind(arg, MarshalerKind.Int52);
         setArgI52(arg, value);
     }
 }
 
 function _marshalBigint64ToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.BigInt64);
+        setArgKind(arg, MarshalerKind.BigInt64);
         setArgI64Big(arg, value);
     }
 }
 
 function _marshalDoubleToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.Double);
+        setArgKind(arg, MarshalerKind.Double);
         setArgF64(arg, value);
     }
 }
 
 function _marshalFloatToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.Single);
+        setArgKind(arg, MarshalerKind.Single);
         setArgF32(arg, value);
     }
 }
 
 export function marshalIntptrToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.IntPtr);
+        setArgKind(arg, MarshalerKind.IntPtr);
         setArgIntptr(arg, value);
     }
 }
 
 function _marshalDateTimeToCs(arg: JSMarshalerArgument, value: Date): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
         dotnetAssert.check(value instanceof Date, "Value is not a Date");
-        setArgType(arg, MarshalerType.DateTime);
+        setArgKind(arg, MarshalerKind.DateTime);
         setArgDate(arg, value);
     }
 }
 
 function _marshalDateTimeOffsetToCs(arg: JSMarshalerArgument, value: Date): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
         dotnetAssert.check(value instanceof Date, "Value is not a Date");
-        setArgType(arg, MarshalerType.DateTimeOffset);
+        setArgKind(arg, MarshalerKind.DateTimeOffset);
         setArgDate(arg, value);
     }
 }
 
 export function marshalStringToCs(arg: JSMarshalerArgument, value: string) {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        setArgType(arg, MarshalerType.String);
+        setArgKind(arg, MarshalerKind.String);
         dotnetAssert.check(typeof value === "string", "Value is not a String");
         _marshalStringToCsImpl(arg, value);
     }
@@ -211,12 +211,12 @@ function _marshalStringToCsImpl(arg: JSMarshalerArgument, value: string) {
 }
 
 function _marshalNullToCs(arg: JSMarshalerArgument) {
-    setArgType(arg, MarshalerType.None);
+    setArgKind(arg, MarshalerKind.None);
 }
 
-function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: MarshalerType, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs): void {
+function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: MarshalerKind, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
         return;
     }
     dotnetAssert.check(value && value instanceof Function, "Value is not a Function");
@@ -273,13 +273,13 @@ function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: Mar
         }
     }
     setJsHandle(arg, boundFunctionHandle);
-    setArgType(arg, MarshalerType.Function);//TODO or action ?
+    setArgKind(arg, MarshalerKind.Function);//TODO or action ?
 }
 
-export function marshalTaskToCs(arg: JSMarshalerArgument, value: Promise<any>, _?: MarshalerType, resConverter?: MarshalerToCs) {
-    const handleIsPreallocated = getArgType(arg) == MarshalerType.TaskPreCreated;
+export function marshalTaskToCs(arg: JSMarshalerArgument, value: Promise<any>, _?: MarshalerKind, resConverter?: MarshalerToCs) {
+    const handleIsPreallocated = getArgKind(arg) == MarshalerKind.TaskPreCreated;
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
         return;
     }
     dotnetAssert.check(isThenable(value), "Value is not a Promise");
@@ -287,7 +287,7 @@ export function marshalTaskToCs(arg: JSMarshalerArgument, value: Promise<any>, _
     const gcHandle = handleIsPreallocated ? getArgGcHandle(arg) : allocGcvHandle();
     if (!handleIsPreallocated) {
         setGcHandle(arg, gcHandle);
-        setArgType(arg, MarshalerType.Task);
+        setArgKind(arg, MarshalerKind.Task);
     }
 
     const holder = new PromiseHolder(value, gcHandle, resConverter || marshalCsObjectToCs);
@@ -305,15 +305,15 @@ export function marshalTaskToCs(arg: JSMarshalerArgument, value: Promise<any>, _
 
 export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else if (value instanceof ManagedError) {
-        setArgType(arg, MarshalerType.Exception);
+        setArgKind(arg, MarshalerKind.Exception);
         // this is managed exception round-trip
         const gcHandle = assertNotDisposed(value);
         setGcHandle(arg, gcHandle);
     } else {
         dotnetAssert.fastCheck(typeof value === "object" || typeof value === "string", () => `Value is not an Error ${typeof value}`);
-        setArgType(arg, MarshalerType.JSException);
+        setArgKind(arg, MarshalerKind.JSException);
         const message = value.toString();
         _marshalStringToCsImpl(arg, message);
         const knownJsHandle = value[csOwnedJsHandleSymbol];
@@ -331,14 +331,14 @@ export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void
 
 export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === undefined || value === null) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
         setArgProxyContext(arg);
     } else {
         // if value was ManagedObject, it would be double proxied, but the C# signature requires that
         dotnetAssert.fastCheck(value[jsOwnedGcHandleSymbol] === undefined, () => `JSObject proxy of ManagedObject proxy is not supported. ${jsinteropDoc}`);
         dotnetAssert.fastCheck(typeof value === "function" || typeof value === "object", () => `JSObject proxy of ${typeof value} is not supported`);
 
-        setArgType(arg, MarshalerType.JSObject);
+        setArgKind(arg, MarshalerKind.JSObject);
         const jsHandle = getJsHandleFromJSObject(value)!;
         if (BuildConfiguration === "Debug" && Object.isExtensible(value)) {
             value[proxyDebugSymbol] = `JS Object with JSHandle ${jsHandle}`;
@@ -349,39 +349,39 @@ export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void 
 
 export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void {
     if (value === undefined || value === null) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
         setArgProxyContext(arg);
     } else {
         const gcHandle = value[jsOwnedGcHandleSymbol];
         const jsType = typeof (value);
         if (gcHandle === undefined) {
             if (jsType === "string" || jsType === "symbol") {
-                setArgType(arg, MarshalerType.String);
+                setArgKind(arg, MarshalerKind.String);
                 _marshalStringToCsImpl(arg, value);
             } else if (jsType === "number") {
-                setArgType(arg, MarshalerType.Double);
+                setArgKind(arg, MarshalerKind.Double);
                 setArgF64(arg, value);
             } else if (jsType === "bigint") {
                 // we do it because not all bigint values could fit into Int64
                 throw new Error("NotImplementedException: bigint");
             } else if (jsType === "boolean") {
-                setArgType(arg, MarshalerType.Boolean);
+                setArgKind(arg, MarshalerKind.Boolean);
                 setArgBool(arg, value);
             } else if (value instanceof Date) {
-                setArgType(arg, MarshalerType.DateTime);
+                setArgKind(arg, MarshalerKind.DateTime);
                 setArgDate(arg, value);
             } else if (value instanceof Error) {
                 marshalExceptionToCs(arg, value);
             } else if (value instanceof Uint8Array) {
-                marshalArrayToCsImpl(arg, value, MarshalerType.Byte);
+                marshalArrayToCsImpl(arg, value, MarshalerKind.Byte);
             } else if (value instanceof Float64Array) {
-                marshalArrayToCsImpl(arg, value, MarshalerType.Double);
+                marshalArrayToCsImpl(arg, value, MarshalerKind.Double);
             } else if (value instanceof Float32Array) {
-                marshalArrayToCsImpl(arg, value, MarshalerType.Single);
+                marshalArrayToCsImpl(arg, value, MarshalerKind.Single);
             } else if (value instanceof Int32Array) {
-                marshalArrayToCsImpl(arg, value, MarshalerType.Int32);
+                marshalArrayToCsImpl(arg, value, MarshalerKind.Int32);
             } else if (Array.isArray(value)) {
-                marshalArrayToCsImpl(arg, value, MarshalerType.Object);
+                marshalArrayToCsImpl(arg, value, MarshalerKind.Object);
             } else if (value instanceof Int16Array
                 || value instanceof Int8Array
                 || value instanceof Uint8ClampedArray
@@ -395,7 +395,7 @@ export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void 
                 throw new Error("NotImplementedException: Span");
             } else if (jsType == "object") {
                 const jsHandle = getJsHandleFromJSObject(value);
-                setArgType(arg, MarshalerType.JSObject);
+                setArgKind(arg, MarshalerKind.JSObject);
                 if (BuildConfiguration === "Debug" && Object.isExtensible(value)) {
                     value[proxyDebugSymbol] = `JS Object with JSHandle ${jsHandle}`;
                 }
@@ -408,10 +408,10 @@ export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void 
             if (value instanceof ArraySegment) {
                 throw new Error("NotImplementedException: ArraySegment. " + jsinteropDoc);
             } else if (value instanceof ManagedError) {
-                setArgType(arg, MarshalerType.Exception);
+                setArgKind(arg, MarshalerKind.Exception);
                 setGcHandle(arg, gcHandle);
             } else if (value instanceof ManagedObject) {
-                setArgType(arg, MarshalerType.Object);
+                setArgKind(arg, MarshalerKind.Object);
                 setGcHandle(arg, gcHandle);
             } else {
                 throw new Error("NotImplementedException " + jsType + ". " + jsinteropDoc);
@@ -420,57 +420,57 @@ export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void 
     }
 }
 
-export function marshalArrayToCs(arg: JSMarshalerArgument, value: Array<any> | TypedArray | undefined | null, elementType?: MarshalerType): void {
-    dotnetAssert.check(!!elementType, "Expected valid elementType parameter");
-    marshalArrayToCsImpl(arg, value, elementType);
+export function marshalArrayToCs(arg: JSMarshalerArgument, value: Array<any> | TypedArray | undefined | null, elementKind?: MarshalerKind): void {
+    dotnetAssert.check(!!elementKind, "Expected valid elementKind parameter");
+    marshalArrayToCsImpl(arg, value, elementKind);
 }
 
-export function marshalArrayToCsImpl(arg: JSMarshalerArgument, value: Array<any> | TypedArray | undefined | null, elementType: MarshalerType): void {
+export function marshalArrayToCsImpl(arg: JSMarshalerArgument, value: Array<any> | TypedArray | undefined | null, elementKind: MarshalerKind): void {
     if (value === null || value === undefined) {
-        setArgType(arg, MarshalerType.None);
+        setArgKind(arg, MarshalerKind.None);
     } else {
-        const elementSize = arrayElementSize(elementType);
-        dotnetAssert.fastCheck(elementSize != -1, () => `Element type ${elementType} not supported`);
+        const elementSize = arrayElementSize(elementKind);
+        dotnetAssert.fastCheck(elementSize != -1, () => `Element type ${elementKind} not supported`);
         const length = value.length;
         const bufferLength = elementSize * length;
         const bufferPtr = Module._malloc(bufferLength) as any;
-        if (elementType == MarshalerType.String) {
+        if (elementKind == MarshalerKind.String) {
             dotnetAssert.check(Array.isArray(value), "Value is not an Array");
             dotnetBrowserUtilsExports.zeroRegion(bufferPtr, bufferLength);
             for (let index = 0; index < length; index++) {
                 const elementArg = getArg(<any>bufferPtr, index);
                 marshalStringToCs(elementArg, value[index]);
             }
-        } else if (elementType == MarshalerType.Object) {
+        } else if (elementKind == MarshalerKind.Object) {
             dotnetAssert.check(Array.isArray(value), "Value is not an Array");
             dotnetBrowserUtilsExports.zeroRegion(bufferPtr, bufferLength);
             for (let index = 0; index < length; index++) {
                 const elementArg = getArg(<any>bufferPtr, index);
                 marshalCsObjectToCs(elementArg, value[index]);
             }
-        } else if (elementType == MarshalerType.JSObject) {
+        } else if (elementKind == MarshalerKind.JSObject) {
             dotnetAssert.check(Array.isArray(value), "Value is not an Array");
             dotnetBrowserUtilsExports.zeroRegion(bufferPtr, bufferLength);
             for (let index = 0; index < length; index++) {
                 const elementArg = getArg(bufferPtr, index);
                 marshalJsObjectToCs(elementArg, value[index]);
             }
-        } else if (elementType == MarshalerType.Byte) {
+        } else if (elementKind == MarshalerKind.Byte) {
             dotnetAssert.check(Array.isArray(value) || value instanceof Uint8Array, "Value is not an Array or Uint8Array");
             const bufferOffset = fixupPointer(bufferPtr, 0);
             const targetView = dotnetApi.localHeapViewU8().subarray(bufferOffset, bufferOffset + length);
             targetView.set(value);
-        } else if (elementType == MarshalerType.Int32) {
+        } else if (elementKind == MarshalerKind.Int32) {
             dotnetAssert.check(Array.isArray(value) || value instanceof Int32Array, "Value is not an Array or Int32Array");
             const bufferOffset = fixupPointer(bufferPtr, 2);
             const targetView = dotnetApi.localHeapViewI32().subarray(bufferOffset, bufferOffset + length);
             targetView.set(value);
-        } else if (elementType == MarshalerType.Double) {
+        } else if (elementKind == MarshalerKind.Double) {
             dotnetAssert.check(Array.isArray(value) || value instanceof Float64Array, "Value is not an Array or Float64Array");
             const bufferOffset = fixupPointer(bufferPtr, 3);
             const targetView = dotnetApi.localHeapViewF64().subarray(bufferOffset, bufferOffset + length);
             targetView.set(value);
-        } else if (elementType == MarshalerType.Single) {
+        } else if (elementKind == MarshalerKind.Single) {
             dotnetAssert.check(Array.isArray(value) || value instanceof Float32Array, "Value is not an Array or Float32Array");
             const bufferOffset = fixupPointer(bufferPtr, 2);
             const targetView = dotnetApi.localHeapViewF32().subarray(bufferOffset, bufferOffset + length);
@@ -479,44 +479,49 @@ export function marshalArrayToCsImpl(arg: JSMarshalerArgument, value: Array<any>
             throw new Error("not implemented");
         }
         setArgIntptr(arg, bufferPtr);
-        setArgType(arg, MarshalerType.Array);
-        setArgElementType(arg, elementType);
+        setArgKind(arg, MarshalerKind.Array);
+        setArgElementKind(arg, elementKind);
         setArgLength(arg, value.length);
     }
 }
 
-function _marshalSpanToCs(arg: JSMarshalerArgument, value: Span, elementType?: MarshalerType): void {
-    dotnetAssert.check(!!elementType, "Expected valid elementType parameter");
+function _marshalSpanToCs(arg: JSMarshalerArgument, value: Span, elementKind?: MarshalerKind): void {
+    dotnetAssert.check(!!elementKind, "Expected valid elementKind parameter");
     dotnetAssert.check(!value.isDisposed, "ObjectDisposedException");
-    checkViewType(elementType, value._viewType);
+    checkViewType(elementKind, value._viewType);
 
-    setArgType(arg, MarshalerType.Span);
+    setArgKind(arg, MarshalerKind.Span);
     setArgIntptr(arg, value._pointer);
     setArgLength(arg, value.length);
 }
 
 // this only supports round-trip
-function _marshalArraySegmentToCs(arg: JSMarshalerArgument, value: ArraySegment, elementType?: MarshalerType): void {
-    dotnetAssert.check(!!elementType, "Expected valid elementType parameter");
+function _marshalArraySegmentToCs(arg: JSMarshalerArgument, value: ArraySegment, elementKind?: MarshalerKind): void {
+    dotnetAssert.check(!!elementKind, "Expected valid elementKind parameter");
     const gcHandle = assertNotDisposed(value);
+    if (gcHandle === undefined) {
+        checkViewType(elementKind, value._viewType);
+        setArgKind(arg, MarshalerKind.None);
+        return;
+    }
     dotnetAssert.check(gcHandle, "Only roundtrip of ArraySegment instance created by C#");
-    checkViewType(elementType, value._viewType);
-    setArgType(arg, MarshalerType.ArraySegment);
+    checkViewType(elementKind, value._viewType);
+    setArgKind(arg, MarshalerKind.ArraySegment);
     setArgIntptr(arg, value._pointer);
     setArgLength(arg, value.length);
     setGcHandle(arg, gcHandle);
 }
 
-function checkViewType(elementType: MarshalerType, viewType: MemoryViewType) {
-    if (elementType == MarshalerType.Byte) {
+function checkViewType(elementKind: MarshalerKind, viewType: MemoryViewType) {
+    if (elementKind == MarshalerKind.Byte) {
         dotnetAssert.check(MemoryViewType.Byte == viewType, "Expected MemoryViewType.Byte");
-    } else if (elementType == MarshalerType.Int32) {
+    } else if (elementKind == MarshalerKind.Int32) {
         dotnetAssert.check(MemoryViewType.Int32 == viewType, "Expected MemoryViewType.Int32");
-    } else if (elementType == MarshalerType.Double) {
+    } else if (elementKind == MarshalerKind.Double) {
         dotnetAssert.check(MemoryViewType.Double == viewType, "Expected MemoryViewType.Double");
-    } else if (elementType == MarshalerType.Single) {
+    } else if (elementKind == MarshalerKind.Single) {
         dotnetAssert.check(MemoryViewType.Single == viewType, "Expected MemoryViewType.Single");
     } else {
-        throw new Error(`NotImplementedException ${elementType} `);
+        throw new Error(`NotImplementedException ${elementKind} `);
     }
 }

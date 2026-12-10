@@ -84,8 +84,8 @@ murmur3_fmix64(uint64_t k)
 static inline uint32_t
 MurmurHash3_32_ptr (const void *ptr, uint32_t seed)
 {
-	// mono_aligned_addr_hash shifts all incoming pointers by 3 bits to account
-	//  for a presumed 8-byte alignment of addresses (the dlmalloc default).
+	// Shift pointers by 3 bits to account for a presumed 8-byte address alignment
+	// (the dlmalloc default).
 	const uint32_t alignment_shift = 3;
 	// Compute this outside of the if to suppress msvc build warning
 	const uint8_t is_64_bit = sizeof(void*) == sizeof(uint64_t);

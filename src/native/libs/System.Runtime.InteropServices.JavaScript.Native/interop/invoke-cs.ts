@@ -9,11 +9,11 @@ import { dotnetAssert, dotnetLogger, dotnetInternals, Module } from "./cross-mod
 import { InternalExchangeIndex } from "../types";
 
 import { bindAssemblyExports, invokeJSExport } from "./managed-exports";
-import { allocStackFrame, getSig, getSignatureType, getSignatureArgumentCount, getSignatureVersion, jsInteropState } from "./marshal";
+import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureVersion, jsInteropState } from "./marshal";
 import { bindArgMarshalToCs } from "./marshal-to-cs";
 import { bindArgMarshalToJs, endMarshalTaskToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, endMeasure, isRuntimeRunning, startMeasure } from "./utils";
-import { MarshalerType, MeasuredBlock } from "./types";
+import { MarshalerKind, MeasuredBlock } from "./types";
 import { boundCsFunctionSymbol, exportsByAssembly } from "./gc-handles";
 
 function assertJSExportRunning(): void {
@@ -47,21 +47,21 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     const argMarshalers: (BoundMarshalerToCs)[] = new Array(argsCount);
     for (let index = 0; index < argsCount; index++) {
         const sig = getSig(signature, index + 2);
-        const marshalerType = getSignatureType(sig);
-        const argMarshaler = bindArgMarshalToCs(sig, marshalerType, index + 2);
+        const marshalerKind = getTypeKind(sig);
+        const argMarshaler = bindArgMarshalToCs(sig, marshalerKind, index + 2);
         dotnetAssert.check(argMarshaler, "ERR43: argument marshaler must be resolved");
         argMarshalers[index] = argMarshaler;
     }
 
     const resSig = getSig(signature, 1);
-    let resMarshalerType = getSignatureType(resSig);
+    let resMarshalerKind = getTypeKind(resSig);
 
-    const isAsync = resMarshalerType == MarshalerType.Task;
-    const isDiscardNoWait = resMarshalerType == MarshalerType.DiscardNoWait;
+    const isAsync = resMarshalerKind == MarshalerKind.Task;
+    const isDiscardNoWait = resMarshalerKind == MarshalerKind.DiscardNoWait;
     if (isAsync) {
-        resMarshalerType = MarshalerType.TaskPreCreated;
+        resMarshalerKind = MarshalerKind.TaskPreCreated;
     }
-    const resConverter = bindArgMarshalToJs(resSig, resMarshalerType, 1);
+    const resConverter = bindArgMarshalToJs(resSig, resMarshalerKind, 1);
 
     const closure: BindingClosureCS = {
         methodHandle,

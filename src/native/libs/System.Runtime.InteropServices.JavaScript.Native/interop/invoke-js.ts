@@ -7,8 +7,8 @@ import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, dotnetLogger, VoidP
 
 import type { BindingClosureJS, BoundMarshalerToJs, JSFnHandle, JSFunctionSignature, JSHandle, JSMarshalerArguments, VoidPtr, WrappedJSFunction } from "./types";
 
-import { MarshalerType, MeasuredBlock } from "./types";
-import { getSig, getSignatureArgumentCount, getSignatureFunctionName, getSignatureHandle, getSignatureModuleName, getSignatureType, getSignatureVersion, isReceiverShouldFree, jsInteropState } from "./marshal";
+import { MarshalerKind, MeasuredBlock } from "./types";
+import { getSig, getSignatureArgumentCount, getSignatureFunctionName, getSignatureHandle, getSignatureModuleName, getTypeKind, getSignatureVersion, isReceiverShouldFree, jsInteropState } from "./marshal";
 import { assertJsInterop, assertRuntimeRunning, endMeasure, fixupPointer, startMeasure } from "./utils";
 import { bindArgMarshalToJs } from "./marshal-to-js";
 import { boundJsFunctionSymbol, getJSObjectFromJSHandle, importedJsFunctionSymbol, jsImportWrapperByFnHandle } from "./gc-handles";
@@ -62,11 +62,11 @@ function bindJsImport(signature: JSFunctionSignature): Function {
     let hasCleanup = false;
     for (let index = 0; index < argsCount; index++) {
         const sig = getSig(signature, index + 2);
-        const marshalerType = getSignatureType(sig);
-        const argMarshaler = bindArgMarshalToJs(sig, marshalerType, index + 2);
+        const marshalerKind = getTypeKind(sig);
+        const argMarshaler = bindArgMarshalToJs(sig, marshalerKind, index + 2);
         dotnetAssert.check(argMarshaler, "ERR42: argument marshaler must be resolved");
         argMarshalers[index] = argMarshaler;
-        if (marshalerType === MarshalerType.Span) {
+        if (marshalerKind === MarshalerKind.Span) {
             argCleanup[index] = (jsArg: any) => {
                 if (jsArg) {
                     jsArg.dispose();
@@ -76,11 +76,11 @@ function bindJsImport(signature: JSFunctionSignature): Function {
         }
     }
     const resSig = getSig(signature, 1);
-    const resmarshalerType = getSignatureType(resSig);
-    const resConverter = bindArgMarshalToCs(resSig, resmarshalerType, 1);
+    const resMarshalerKind = getTypeKind(resSig);
+    const resConverter = bindArgMarshalToCs(resSig, resMarshalerKind, 1);
 
-    const isDiscardNoWait = resmarshalerType == MarshalerType.DiscardNoWait;
-    const isAsync = resmarshalerType == MarshalerType.Task || resmarshalerType == MarshalerType.TaskPreCreated;
+    const isDiscardNoWait = resMarshalerKind == MarshalerKind.DiscardNoWait;
+    const isAsync = resMarshalerKind == MarshalerKind.Task || resMarshalerKind == MarshalerKind.TaskPreCreated;
 
     const closure: BindingClosureJS = {
         fn,
@@ -249,7 +249,7 @@ function bindFn(closure: BindingClosureJS) {
         } catch (ex) {
             // TODO-MT: once threads are enabled, an async import posted to another thread leaves the
             // caller awaiting the pre-created Task and it never reads this slot, so the failure has
-            // to be delivered through the Task instead. See bind_fn in src/mono/browser/runtime.
+            // to be delivered through the Task instead.
             marshalExceptionToCs(<any>args, ex);
         } finally {
             if (hasCleanup) {

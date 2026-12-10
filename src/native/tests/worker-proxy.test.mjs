@@ -799,11 +799,11 @@ test("typed and generic JSObject marshaling reject foreign handles before assert
     const types = { None: 0, JSObject: 1 };
     const module = new SourceTextModule(output, { context: createContext({
         Error,
-        MarshalerType: types,
+        MarshalerKind: types,
         dotnetInternals: internals,
         dotnetAssert: { fastCheck: (condition, message) => assert.ok(condition, condition ? undefined : message()) },
         InternalExchangeIndex: { WorkerRuntimeContext: 0 },
-        getArgType: arg => arg.type,
+        getArgKind: arg => arg.type,
         getArgJsHandle: arg => arg.handle,
         getJSObjectFromJSHandle: handle => objects.get(handle),
     }) });
@@ -866,7 +866,7 @@ test("Task result conversion failures reject completed and delayed Promises and 
     const module = new SourceTextModule(output, { context: createContext({
         Promise,
         BuildConfiguration: "Release",
-        MarshalerType: types,
+        MarshalerKind: types,
         dotnetAssert: { check, fastCheck: check },
         dotnetLoaderExports: { createPromiseCompletionSource: () => {
             let resolve, reject;
@@ -879,10 +879,10 @@ test("Task result conversion failures reject completed and delayed Promises and 
         eagerTaskHandleSymbol: Symbol("eagerTaskHandle"),
         jsinteropDoc: "test",
         getArg: (args, index) => args[index],
-        getArgType: arg => arg.type,
-        getArgElementType: arg => arg.elementType,
+        getArgKind: arg => arg.type,
+        getArgElementKind: arg => arg.elementType,
         getArgJsHandle: arg => arg.handle,
-        setArgType: (arg, type) => {
+        setArgKind: (arg, type) => {
             arg.type = type;
         },
         setJsHandle: (arg, handle) => {

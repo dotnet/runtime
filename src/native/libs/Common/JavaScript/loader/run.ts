@@ -5,16 +5,15 @@ import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseComplet
 
 import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
 import { InternalExchangeIndex } from "../types";
-import { exit, runtimeState } from "./exit";
-import { createPromiseCompletionSource } from "./promise-completion-source";
+import { exit, isExited, runtimeState } from "./exit";
+import { createPromiseCompletionSource, observeRejection } from "./promise-completion-source";
 import { getIcuResourceName } from "./icu";
 import { loaderConfig, validateLoaderConfig } from "./config";
-import { fetchAssembly, fetchIcu, fetchNativeSymbols, fetchPdb, fetchSatelliteAssemblies, fetchVfs, fetchMainWasm, loadDotnetModule, loadJSModule, nativeModulePromiseController, verifyAllAssetsDownloaded, callLibraryInitializerOnRuntimeReady, callLibraryInitializerOnRuntimeConfigLoaded, prefetchAllResources, prefetchJSModuleLinks, resolveAllDownloadsQueued } from "./assets";
+import { startupDownloadsReceived, trackStartupDownload, sealStartupDownloads, fetchAppSettings, fetchStartupAssembly, fetchIcu, fetchNativeSymbols, fetchPdb, fetchSatelliteAssemblies, fetchVfs, fetchMainWasm, loadDotnetModule, loadJSModule, nativeModulePromiseController, verifyAllAssetsDownloaded, callLibraryInitializerOnRuntimeReady, callLibraryInitializerOnRuntimeConfigLoaded, prefetchAllResources, prefetchJSModuleLinks, resolveAllDownloadsQueued } from "./assets";
 import { initPolyfillsLoader } from "./polyfills";
 import { validateEngineFeatures } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
-import { fetchAppSettings } from "./assets";
 
 const runMainPromiseController = createPromiseCompletionSource<number>();
 
@@ -104,22 +103,23 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
                 await fetchNativeSymbols(resources.wasmSymbols[0]);
             }
         }
-        const nativeModulePromise: Promise<JsModuleExports> = loadDotnetModule(resources.jsModuleNative[0]);
-        const runtimeModulePromise: Promise<JsModuleExports> = loadDotnetModule(resources.jsModuleRuntime[0]);
-        const wasmNativePromise: Promise<Response> = fetchMainWasm(resources.wasmNative[0]);
+        const nativeModulePromise: Promise<JsModuleExports> = trackStartupDownload(loadDotnetModule(resources.jsModuleNative[0]));
+        const runtimeModulePromise: Promise<JsModuleExports> = trackStartupDownload(loadDotnetModule(resources.jsModuleRuntime[0]));
+        trackStartupDownload(fetchMainWasm(resources.wasmNative[0]));
 
-        const coreAssembliesPromise = forEachResource(resources.coreAssembly, fetchAssembly);
+        const coreAssembliesPromise = forEachResource(resources.coreAssembly, fetchStartupAssembly);
 
         const icuResourceName = getIcuResourceName();
         const icuDataPromise = forEachResource(resources.icu, fetchIcu, asset => asset.name === icuResourceName);
 
-        const assembliesPromise = forEachResource(resources.assembly, fetchAssembly);
+        const assembliesPromise = forEachResource(resources.assembly, fetchStartupAssembly);
         const satelliteResourcesPromise = loaderConfig.loadAllSatelliteResources && resources.satelliteResources
             ? fetchSatelliteAssemblies(Object.keys(resources.satelliteResources))
             : Promise.resolve();
 
         const vfsPromise = forEachResource(resources.vfs, fetchVfs);
         const appsettingsPromise = forEachResource(appsettings, fetchAppSettings);
+        sealStartupDownloads();
 
         // WASM-TODO: also check that the debugger is linked in and check feature flags
         const isDebuggingSupported = loaderConfig.debugLevel != 0;
@@ -136,34 +136,15 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         if (downloadOnly) {
             prefetchJSModuleLinks(normalizeCollection(resources.modulesAfterRuntimeReady));
         } else {
-            modulesAfterRuntimeReadyPromises = normalizeCollection(resources.modulesAfterRuntimeReady).map((a) => [a, loadJSModule(a)]);
+            // Awaited only after the runtime is ready.
+            modulesAfterRuntimeReadyPromises = normalizeCollection(resources.modulesAfterRuntimeReady).map((a) => [a, observeRejection(loadJSModule(a))]);
         }
 
-        const nativeModule = await nativeModulePromise;
-        const modulePromise = nativeModule.dotnetInitializeModule<EmscriptenModuleInternal>(dotnetInternals);
-        nativeModulePromiseController.propagateFrom(modulePromise);
+        const coreAssetsReady = Promise.all([coreAssembliesPromise, vfsPromise, appsettingsPromise, icuDataPromise]);
+        const nativeAndCoreReady = prepareNativeAndCore(nativeModulePromise, runtimeModulePromise, coreAssetsReady, downloadOnly);
 
-        const runtimeModule = await runtimeModulePromise;
-        const runtimeModuleReady = runtimeModule.dotnetInitializeModule<void>(dotnetInternals);
-
-        await nativeModulePromiseController.promise;
-        runtimeState.nativeReady = true;
-        await dotnetInternals[InternalExchangeIndex.WorkerRuntimeContext]?.beforeRuntimeStart?.();
-        await coreAssembliesPromise;
-        await vfsPromise;
-        await appsettingsPromise;
-        await icuDataPromise;
-        await wasmNativePromise; // this is just to propagate errors
-
-        if (!downloadOnly) {
-            Module.runtimeKeepalivePush();
-            await initializeCoreCLR();
-        }
-
-        await assembliesPromise;
-        await satelliteResourcesPromise;
-        await pdbsPromise;
-        await corePDBsPromise;
+        // Await every startup promise together so a failure in one doesn't leave the others unobserved.
+        const [{ runtimeModuleReady }] = await Promise.all([nativeAndCoreReady, coreAssetsReady, startupDownloadsReceived, assembliesPromise, satelliteResourcesPromise, pdbsPromise, corePDBsPromise]);
         await runtimeModuleReady;
 
         verifyAllAssetsDownloaded();
@@ -189,6 +170,42 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
 export function abortStartup(reason: any): void {
     if (runtimeState.creatingRuntime) {
         nativeModulePromiseController.reject(reason);
+    }
+}
+
+async function prepareNativeAndCore(
+    nativeModulePromise: Promise<JsModuleExports>,
+    runtimeModulePromise: Promise<JsModuleExports>,
+    coreAssetsReady: Promise<unknown>,
+    downloadOnly: boolean
+): Promise<{ runtimeModuleReady: Promise<void> }> {
+    // createRuntime may already have exited because a sibling download failed; don't keep starting up.
+    const nativeModule = await nativeModulePromise;
+    throwIfExited();
+    const modulePromise = nativeModule.dotnetInitializeModule<EmscriptenModuleInternal>(dotnetInternals);
+    nativeModulePromiseController.propagateFrom(modulePromise);
+
+    const runtimeModule = await runtimeModulePromise;
+    throwIfExited();
+    const runtimeModuleReady = runtimeModule.dotnetInitializeModule<void>(dotnetInternals);
+
+    await nativeModulePromiseController.promise;
+    runtimeState.nativeReady = true;
+    throwIfExited();
+    await dotnetInternals[InternalExchangeIndex.WorkerRuntimeContext]?.beforeRuntimeStart?.();
+    await coreAssetsReady;
+    throwIfExited();
+
+    if (!downloadOnly) {
+        Module.runtimeKeepalivePush();
+        await initializeCoreCLR();
+    }
+    return { runtimeModuleReady };
+}
+
+function throwIfExited(): void {
+    if (isExited()) {
+        throw runtimeState.exitReason;
     }
 }
 
