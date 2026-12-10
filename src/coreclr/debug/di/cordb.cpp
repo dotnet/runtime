@@ -86,6 +86,57 @@ HRESULT EnsureUniversalDbiInitialized()
 #endif // MSCORDBI_LINKS_PRIVATE_PAL && HOST_UNIX
 
 //-----------------------------------------------------------------------------
+// DAC callbacks for the VerifyCDac probe. The native DAC requires non-NULL
+// callbacks, but the probe has no CordbProcess to supply metadata importers.
+//-----------------------------------------------------------------------------
+class ProbeDacCallbacks : public IDacDbiInterface::IAllocator,
+                          public IDacDbiInterface::IMetaDataLookup
+{
+public:
+    // Statically allocated; reference counting is a no-op.
+    STDMETHOD_(ULONG, AddRef)() { return 1; }
+    STDMETHOD_(ULONG, Release)() { return 1; }
+
+    STDMETHOD(QueryInterface)(REFIID riid, void ** ppInterface)
+    {
+        if (ppInterface == NULL)
+        {
+            return E_POINTER;
+        }
+
+        if (riid == IID_IUnknown || riid == IID_IDacDbiAllocator)
+        {
+            *ppInterface = static_cast<IDacDbiInterface::IAllocator *>(this);
+        }
+        else if (riid == IID_IDacDbiMetaDataLookup)
+        {
+            *ppInterface = static_cast<IDacDbiInterface::IMetaDataLookup *>(this);
+        }
+        else
+        {
+            *ppInterface = NULL;
+            return E_NOINTERFACE;
+        }
+        return S_OK;
+    }
+
+    void * Alloc(SIZE_T lenBytes)
+    {
+        return new BYTE[lenBytes]; // throws
+    }
+
+    void Free(void * p)
+    {
+        delete [] ((BYTE *) p);
+    }
+
+    IMDInternalImport * LookupMetaData(VMPTR_PEAssembly)
+    {
+        return NULL;
+    }
+};
+
+//-----------------------------------------------------------------------------
 // When the caller supplies the DAC/cDAC, verify that it can
 // read the target before handing back an ICorDebug.
 //-----------------------------------------------------------------------------
@@ -109,10 +160,12 @@ static HRESULT VerifyCDac(DWORD pid, LPCWSTR lpApplicationGroupId, LPCWSTR dacMo
         return S_OK;
     }
 
-    // The probe only reads the runtime version, so neither the allocator nor the metadata lookup is used.
+    // The probe only reads the runtime version and doesn't need the callbacks,
+    // but the native DAC requires them to be non-NULL.
+    static ProbeDacCallbacks s_callbacks;
     IDacDbiInterface * pDacDbi = NULL;
     ReleaseHolder<IUnknown> pLegacyDac;
-    hr = CordbProcess::InstantiateDacDbiInterface(hDac, pDataTarget, PTR_TO_CORDB_ADDRESS(hmodTargetCLR), NULL, NULL, &pDacDbi, &pLegacyDac);
+    hr = CordbProcess::InstantiateDacDbiInterface(hDac, pDataTarget, PTR_TO_CORDB_ADDRESS(hmodTargetCLR), &s_callbacks, &s_callbacks, &pDacDbi, &pLegacyDac);
     if (pDacDbi != NULL)
     {
         // Live debugging requires a .NET 12+ target.
