@@ -177,6 +177,107 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(null));
         }
 
+        // JS can throw, or reject a Promise with, a value that is not an Error. The text is what the value stringifies to.
+        // C# gets a JSException for an Error that wraps the value, so the message is "Error: " followed by the text.
+        public static IEnumerable<object[]> ThrownValueCases => new[]
+        {
+            new object[] { "null", "null" },
+            new object[] { "undefined", "undefined" },
+            new object[] { "zero", "0" },
+            new object[] { "false", "false" },
+            new object[] { "number", "42" },
+            new object[] { "true", "true" },
+            new object[] { "bigint", "1" },
+            new object[] { "zero-bigint", "0" },
+            new object[] { "symbol", "Symbol(thrown)" },
+            new object[] { "nan", "NaN" },
+            new object[] { "empty-string", "" },
+            new object[] { "empty-array", "" },
+            new object[] { "string", "boom" },
+            new object[] { "object", "[object Object]" },
+            new object[] { "function", "thrownFunction" },
+            new object[] { "error", "thrown" },
+        };
+
+        public static IEnumerable<object[]> ThrownValueKinds
+        {
+            get
+            {
+                foreach (object[] thrownCase in ThrownValueCases)
+                {
+                    yield return new object[] { thrownCase[0] };
+                }
+            }
+        }
+
+        private static void AssertThrownMessage(string text, string message)
+        {
+            // an empty text leaves just the name of the Error
+            Assert.StartsWith(text.Length == 0 ? "Error" : "Error: ", message);
+            Assert.Contains(text, message);
+        }
+
+        [Theory]
+        [MemberData(nameof(ThrownValueCases))]
+        public void ThrowNonError(string kind, string text)
+        {
+            var ex = Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowValue(kind));
+            AssertThrownMessage(text, ex.Message);
+            // reads the stack of the JS value behind the exception, which used to throw for 0, false, NaN and ""
+            _ = ex.StackTrace;
+        }
+
+        [Theory]
+        [MemberData(nameof(ThrownValueCases))]
+        public async Task RejectNonError(string kind, string text)
+        {
+            var ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.RejectValue(kind));
+            AssertThrownMessage(text, ex.Message);
+            _ = ex.StackTrace;
+        }
+
+        [Theory]
+        [MemberData(nameof(ThrownValueCases))]
+        public void ThrowNonErrorFromDelegate(string kind, string text)
+        {
+            Func<int> thrower = JavaScriptTestHelper.ThrowingFunction(kind);
+            var ex = Assert.Throws<JSException>(() => thrower());
+            AssertThrownMessage(text, ex.Message);
+        }
+
+        // C# creates the Task before the call, so a throw before JS returns a promise must fault the call, not leave a Task pending
+        [Theory]
+        [InlineData("null", "null")]
+        [InlineData("undefined", "undefined")]
+        [InlineData("zero", "0")]
+        [InlineData("number", "42")]
+        [InlineData("string", "boom")]
+        public async Task ThrowNonErrorBeforePromise(string kind, string text)
+        {
+            var ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.ThrowValueBeforePromise(kind));
+            AssertThrownMessage(text, ex.Message);
+        }
+
+        // rethrown by C# into JS, an Error comes back as itself and any other value as an Error that has it as its cause
+        [Theory]
+        [MemberData(nameof(ThrownValueKinds))]
+        public void ThrownValueRoundTrip(string kind)
+        {
+            var ex = Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowValue(kind));
+            Assert.True(JavaScriptTestHelper.IsThrownValue(kind, ex));
+        }
+
+        // a falsy result is a result, not a rejection
+        [Theory]
+        [InlineData("zero", 0.0)]
+        [InlineData("false", false)]
+        [InlineData("empty-string", "")]
+        [InlineData("null", null)]
+        public async Task ResolveFalsyValue(string kind, object? expected)
+        {
+            Assert.Equal(expected, await JavaScriptTestHelper.ResolveValue(kind));
+        }
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         public unsafe void OptimizedPaths()
         {

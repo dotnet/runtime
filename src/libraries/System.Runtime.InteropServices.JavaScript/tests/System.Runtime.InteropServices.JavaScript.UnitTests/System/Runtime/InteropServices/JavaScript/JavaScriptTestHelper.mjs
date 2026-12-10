@@ -625,6 +625,56 @@ export function reject(what) {
     return new Promise((_, reject) => globalThis.setTimeout(() => reject(what), 0));
 }
 
+// The value a test asks JS to throw, reject or resolve with. Built once per kind, so that a test
+// can check that the same value comes back when C# rethrows the JSException into JS.
+const thrownValues = {
+    "null": null,
+    "undefined": undefined,
+    "zero": 0,
+    "false": false,
+    "number": 42,
+    "true": true,
+    "bigint": 1n,
+    "zero-bigint": 0n,
+    "symbol": Symbol("thrown"),
+    "nan": NaN,
+    "empty-string": "",
+    "empty-array": [],
+    "string": "boom",
+    "object": { code: 1 },
+    "function": function thrownFunction() { },
+    "error": new Error("thrown"),
+};
+
+function thrownValue(kind) {
+    if (!(kind in thrownValues)) throw new Error(`Unknown kind ${kind}`);
+    return thrownValues[kind];
+}
+
+export function throwValue(kind) {
+    throw thrownValue(kind);
+}
+
+export function rejectValue(kind) {
+    return new Promise((_, reject) => globalThis.setTimeout(() => reject(thrownValue(kind)), 0));
+}
+
+export function resolveValue(kind) {
+    return new Promise(resolve => globalThis.setTimeout(() => resolve(thrownValue(kind)), 0));
+}
+
+export function throwingFunction(kind) {
+    return () => { throw thrownValue(kind); };
+}
+
+// An Error comes back as itself, any other value as an Error that has it as its cause.
+export function isThrownValue(kind, value) {
+    const thrown = thrownValue(kind);
+    return thrown instanceof Error
+        ? Object.is(value, thrown)
+        : value instanceof Error && Object.is(value.cause, thrown);
+}
+
 // throws instead of returning a Promise, so the pre-created Task is never adopted
 export function throwBeforePromise() {
     throw new Error("intentionally thrown before returning a promise");
