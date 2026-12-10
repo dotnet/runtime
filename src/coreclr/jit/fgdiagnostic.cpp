@@ -3972,8 +3972,7 @@ void Compiler::fgDebugCheckLinks()
     {
         if (block->IsLIR())
         {
-            LIR::AsRange(block).CheckLIR(this, block,
-                                         hasFlag(activePhaseChecks, PhaseChecks::CHECK_LIR_UNUSED_VALUES));
+            LIR::AsRange(block).CheckLIR(this, block, hasFlag(activePhaseChecks, PhaseChecks::CHECK_LIR_UNUSED_VALUES));
         }
         else
         {

@@ -1829,8 +1829,8 @@ LIR::Range LIR::SeqTree(Compiler* compiler, GenTree* tree)
 //
 void LIR::InsertBeforeTerminator(BasicBlock* block, LIR::Range&& range)
 {
-    LIR::Range& blockRange = LIR::AsRange(block);
-    GenTree* insertionPoint = block->HasTerminator() ? blockRange.LastNode() : nullptr;
+    LIR::Range& blockRange     = LIR::AsRange(block);
+    GenTree*    insertionPoint = block->HasTerminator() ? blockRange.LastNode() : nullptr;
     blockRange.InsertBefore(insertionPoint, std::move(range));
 }
 
