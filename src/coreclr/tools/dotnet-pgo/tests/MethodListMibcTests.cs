@@ -5,9 +5,16 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Text.Json;
 
+using ILCompiler;
+using Internal.Pgo;
+using Internal.TypeSystem;
+using Internal.TypeSystem.Ecma;
 using Microsoft.Diagnostics.Tools.Pgo;
 
 using Xunit;
@@ -21,6 +28,112 @@ namespace DotNetPgo.Tests
             ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator);
         private static readonly string s_testAssemblyPath = typeof(MethodListMibcTests).Assembly.Location;
         private static readonly string s_testAssemblyName = typeof(MethodListMibcTests).Assembly.GetName().Name;
+
+        [Fact]
+        public void MergesObservedInstrumentationAllocationsForOneMethod()
+        {
+            PgoSchemaElem[] unusedInlinee = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 0, 4)];
+            PgoSchemaElem[] firstEdges = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 3, 4)];
+            PgoSchemaElem[] secondEdges = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 5, 4), Counter(PgoInstrumentationKind.EdgeLongCount, 4, 2, 9)];
+            PgoSchemaElem[] interpreterBlocks = [Counter(PgoInstrumentationKind.BasicBlockIntCount, 0, 7)];
+
+            Assert.Same(unusedInlinee, Merge(unusedInlinee));
+            Assert.Null(Merge(unusedInlinee, [Counter(PgoInstrumentationKind.BasicBlockIntCount, 0, 0)]));
+            Assert.Same(interpreterBlocks, Merge(unusedInlinee, interpreterBlocks));
+            PgoSchemaElem[] merged = Merge(firstEdges, unusedInlinee, secondEdges);
+            Assert.Equal(new[] { (0, 4, 8L), (4, 9, 2L) }, merged.Select(element => (element.ILOffset, element.Other, element.DataLong)));
+            Assert.All(merged, element => Assert.Equal(PgoInstrumentationKind.EdgeLongCount, element.InstrumentationKind));
+
+            TypeSystemEntityOrUnknown empty = new TypeSystemEntityOrUnknown(0), observedType = new TypeSystemEntityOrUnknown(0x800001), collectibleType = new TypeSystemEntityOrUnknown(0x800002);
+            static PgoSchemaElem Table<T>(PgoInstrumentationKind kind, params T[] entries)
+                => new PgoSchemaElem { InstrumentationKind = kind, ILOffset = 8, Count = entries.Length, DataObject = entries };
+            static T[] TableAt<T>(PgoSchemaElem[] schema, PgoInstrumentationKind kind)
+                => (T[])Assert.Single(schema, element => element.InstrumentationKind == kind).DataObject;
+            const int ClassFlag = unchecked((int)ClassProfileFlags.IsClass);
+            PgoSchemaElem[] partialTypes =
+            [
+                Counter(PgoInstrumentationKind.HandleHistogramLongCount, 8, 2, ClassFlag), Table(PgoInstrumentationKind.HandleHistogramTypes, observedType, collectibleType, empty, empty),
+            ];
+            PgoSchemaElem[] trimmed = Merge(partialTypes);
+            Assert.Equal(new[] { observedType, collectibleType }, TableAt<TypeSystemEntityOrUnknown>(trimmed, PgoInstrumentationKind.HandleHistogramTypes));
+            Assert.Equal(4, ((Array)partialTypes[1].DataObject).Length);
+
+            PgoSchemaElem[] fullTypes = [Counter(PgoInstrumentationKind.HandleHistogramLongCount, 8, 10, ClassFlag), Table(PgoInstrumentationKind.HandleHistogramTypes, observedType, observedType, collectibleType, observedType)];
+            Assert.Same(fullTypes, Merge(fullTypes));
+            PgoSchemaElem[] unreachedTypes = [Counter(PgoInstrumentationKind.EdgeLongCount, 0, 1, 4), Counter(PgoInstrumentationKind.HandleHistogramLongCount, 8, 0, ClassFlag), Table(PgoInstrumentationKind.HandleHistogramTypes, empty, empty)];
+            Assert.DoesNotContain(Merge(unreachedTypes), element => element.InstrumentationKind == PgoInstrumentationKind.HandleHistogramTypes);
+
+            PgoSchemaElem[] mergedTypes = Merge(partialTypes, [Counter(PgoInstrumentationKind.HandleHistogramLongCount, 8, 1, ClassFlag), Table(PgoInstrumentationKind.HandleHistogramTypes, observedType, empty, empty, empty)]);
+            Assert.Equal(3, Assert.Single(mergedTypes, element => element.InstrumentationKind == PgoInstrumentationKind.HandleHistogramLongCount).DataLong);
+            Assert.Equal(new[] { observedType, collectibleType, observedType }, TableAt<TypeSystemEntityOrUnknown>(mergedTypes, PgoInstrumentationKind.HandleHistogramTypes));
+
+            PgoSchemaElem[] methods = [Counter(PgoInstrumentationKind.HandleHistogramIntCount, 8, 1), Table(PgoInstrumentationKind.HandleHistogramMethods, observedType, empty)];
+            Assert.Collection(Merge(partialTypes, methods, partialTypes, methods),
+                count => Assert.Equal(4, count.DataLong),
+                table => Assert.Equal(PgoInstrumentationKind.HandleHistogramTypes, table.InstrumentationKind),
+                count => Assert.Equal(2, count.DataLong),
+                table => Assert.Equal(PgoInstrumentationKind.HandleHistogramMethods, table.InstrumentationKind));
+
+            PgoSchemaElem[] firstValue = [Counter(PgoInstrumentationKind.ValueHistogramLongCount, 8, 1), Table(PgoInstrumentationKind.ValueHistogram, 17, 0)];
+            PgoSchemaElem[] secondValue = [Counter(PgoInstrumentationKind.ValueHistogramLongCount, 8, 1), Table(PgoInstrumentationKind.ValueHistogram, 23, 0)];
+            var stream = new NumericProfileStream();
+            PgoProcessor.EncodePgoData(Merge(firstValue), stream, emitAllElementsUnconditionally: true);
+            PgoSchemaElem singleValue = Assert.Single(PgoProcessor.ParsePgoData(stream, stream.Values, longsAreCompressed: false),
+                element => element.InstrumentationKind == PgoInstrumentationKind.ValueHistogram);
+            Assert.Equal(17, singleValue.DataLong);
+            Assert.Equal(new[] { 17, 23 }, TableAt<int>(Merge(firstValue, secondValue), PgoInstrumentationKind.ValueHistogram));
+        }
+
+        [Theory]
+        [InlineData(3, PgoInstrumentationKind.EdgeLongCount, 3)]
+        [InlineData(0, PgoInstrumentationKind.BasicBlockIntCount, 7)]
+        public void MergeMixedInstrumentationKeepsObservedFlowCountsAndHistograms(long edgeCount, PgoInstrumentationKind expectedKind, long expectedCount)
+        {
+            PgoSchemaElem[] edges =
+            [
+                Counter(PgoInstrumentationKind.EdgeLongCount, 0, edgeCount, 4),
+                Counter(PgoInstrumentationKind.ValueHistogramIntCount, 8, 1),
+                Counter(PgoInstrumentationKind.ValueHistogram, 8, 17),
+            ];
+            PgoSchemaElem[] blocks =
+            [
+                Counter(PgoInstrumentationKind.BasicBlockIntCount, 0, 7),
+                Counter(PgoInstrumentationKind.ValueHistogramIntCount, 8, 1),
+                Counter(PgoInstrumentationKind.ValueHistogram, 8, 23),
+            ];
+
+            PgoSchemaElem[] merged = Merge(edges, blocks);
+
+            Assert.Equal(3, merged.Length);
+            Assert.Equal(expectedCount, Assert.Single(merged, element => element.InstrumentationKind == expectedKind).DataLong);
+            Assert.Equal(2, Assert.Single(merged, element => element.InstrumentationKind == PgoInstrumentationKind.ValueHistogramIntCount).DataLong);
+            Assert.Equal(new[] { 17, 23 }, (int[])Assert.Single(merged, element => element.InstrumentationKind == PgoInstrumentationKind.ValueHistogram).DataObject);
+        }
+
+        private static PgoSchemaElem Counter(PgoInstrumentationKind kind, int ilOffset, long value, int other = 0)
+            => new PgoSchemaElem { InstrumentationKind = kind, ILOffset = ilOffset, Other = other, Count = 1, DataLong = value };
+
+        private static PgoSchemaElem[] Merge(params PgoSchemaElem[][] profiles)
+        {
+            Type program = typeof(PgoFileType).Assembly.GetType("Microsoft.Diagnostics.Tools.Pgo.Program", throwOnError: true);
+            object[] arguments = [profiles.ToList(), null];
+            if (!(bool)program.GetMethod("TryMergeInstrumentationData", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, arguments))
+                throw new InvalidOperationException("Incompatible instrumentation data.");
+
+            return (PgoSchemaElem[])arguments[1];
+        }
+
+        private sealed class NumericProfileStream : IPgoEncodedValueEmitter<int, int>, IPgoSchemaDataLoader<int, int>
+        {
+            public List<long> Values { get; } = new List<long>();
+
+            public void EmitLong(long value, long previousValue) => Values.Add(value);
+            public bool EmitDone() => false;
+            public void EmitType(int type, int previousValue) => throw new NotSupportedException();
+            public void EmitMethod(int method, int previousValue) => throw new NotSupportedException();
+            public int TypeFromLong(long input) => throw new NotSupportedException();
+            public int MethodFromLong(long input) => throw new NotSupportedException();
+        }
 
         [Fact]
         public void CreatesDeterministicMibcAndRoundTripsThroughDump()
@@ -60,6 +173,87 @@ namespace DotNetPgo.Tests
                 Assert.False(method.TryGetProperty("ExclusiveWeight", out _));
                 Assert.False(method.TryGetProperty("InstrumentationData", out _));
             });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MergeFiltersProfileReferencesOnlyWithAnAllowlist(bool filter)
+        {
+            using var directory = new TemporaryDirectory();
+            string coreLibPath = typeof(object).Assembly.Location;
+            using var context = new MethodListTypeSystemContext(
+                [coreLibPath, Path.Combine(Path.GetDirectoryName(coreLibPath), "System.Runtime.dll"), s_testAssemblyPath]);
+            var coreLib = (EcmaModule)context.SystemModule;
+            var testModule = (EcmaModule)context.ResolveAssembly(new AssemblyNameInfo(s_testAssemblyName), throwIfNotFound: true);
+            MetadataType appType = testModule.GetType("DotNetPgo.Tests"u8, "MethodListTargets"u8);
+            TypeDesc stringType = context.GetWellKnownType(WellKnownType.String);
+            TypeDesc objectType = context.GetWellKnownType(WellKnownType.Object);
+            MethodDesc root = objectType.GetMethod("GetHashCode"u8, null);
+            MethodDesc frameworkCallee = objectType.GetMethod("ToString"u8, null);
+            MethodDesc appCallee = appType.GetMethod("Hidden"u8, null);
+            MetadataType list = coreLib.GetType("System.Collections.Generic"u8, "List`1"u8);
+            var schema = new PgoSchemaElem[]
+            {
+                new() { InstrumentationKind = PgoInstrumentationKind.EdgeLongCount, Count = 1, Other = 12, DataLong = 42 },
+                new() { InstrumentationKind = PgoInstrumentationKind.HandleHistogramIntCount, ILOffset = 4, Count = 1, DataLong = 2 },
+                new()
+                {
+                    InstrumentationKind = PgoInstrumentationKind.HandleHistogramTypes,
+                    ILOffset = 4,
+                    Count = 2,
+                    DataObject = new TypeSystemEntityOrUnknown[] { new(stringType), new(list.MakeInstantiatedType(appType)) },
+                },
+                new() { InstrumentationKind = PgoInstrumentationKind.HandleHistogramIntCount, ILOffset = 8, Count = 1, DataLong = 2 },
+                new()
+                {
+                    InstrumentationKind = PgoInstrumentationKind.HandleHistogramMethods,
+                    ILOffset = 8,
+                    Count = 2,
+                    DataObject = new TypeSystemEntityOrUnknown[] { new(frameworkCallee), new(appCallee) },
+                },
+            };
+            MethodProfileData[] profiles =
+            [
+                new(root, MethodProfilingDataFlags.ReadMethodCode, 0,
+                    new Dictionary<MethodDesc, int> { [frameworkCallee] = 3, [appCallee] = 5 }, uint.MaxValue, schema),
+            ];
+            string input = Path.Combine(directory.Path, "input.mibc");
+            string output = Path.Combine(directory.Path, "output.mibc");
+            string dumpPath = Path.Combine(directory.Path, "dump.json");
+            Assert.Equal(0, MibcEmitter.GenerateMibcFile(null, context, new FileInfo(input), profiles, validate: true, uncompressed: true));
+
+            var args = new List<string> { "merge", "--input", input, "--output", output, "--compressed", "false" };
+            if (filter)
+            {
+                args.AddRange(["--include-reference", typeof(object).Assembly.GetName().Name]);
+            }
+            AssertSuccess(Run(args.ToArray()));
+
+            using var pe = new PEReader(File.OpenRead(output));
+            MetadataReader metadata = pe.GetMetadataReader();
+            Assert.Equal(!filter, metadata.AssemblyReferences.Any(reference =>
+                metadata.StringComparer.Equals(metadata.GetAssemblyReference(reference).Name, s_testAssemblyName)));
+
+            AssertSuccess(Run("dump", "--input", output, "--output", dumpPath));
+            using JsonDocument dump = JsonDocument.Parse(File.ReadAllText(dumpPath));
+            JsonElement method = Assert.Single(dump.RootElement.GetProperty("Methods").EnumerateArray());
+            JsonElement calls = method.GetProperty("CallWeights");
+            Assert.Equal(filter ? 1 : 2, calls.GetArrayLength());
+            Assert.Contains(calls.EnumerateArray(), call => call.GetProperty("Weight").GetInt32() == 3);
+            JsonElement instrumentation = method.GetProperty("InstrumentationData");
+            Assert.Equal(42, instrumentation[0].GetProperty("Data").GetInt64());
+            AssertHistogram(instrumentation[1], instrumentation[2], "String");
+            AssertHistogram(instrumentation[3], instrumentation[4], "ToString");
+
+            void AssertHistogram(JsonElement counter, JsonElement handles, string expectedHandle)
+            {
+                Assert.Equal(2, counter.GetProperty("Data").GetInt64());
+                JsonElement data = handles.GetProperty("Data");
+                Assert.Equal(2, data.GetArrayLength());
+                Assert.Contains(expectedHandle, data[0].GetString(), StringComparison.OrdinalIgnoreCase);
+                Assert.Equal(filter, data[1].GetString().StartsWith("UnknownType(", StringComparison.Ordinal));
+            }
         }
 
         [Fact]
@@ -318,6 +512,10 @@ namespace DotNetPgo.Tests
 
         private static CommandResult Run(Dictionary<string, string> environment, params string[] arguments)
         {
+            using var directory = new TemporaryDirectory();
+            string responseFile = Path.Combine(directory.Path, "arguments.rsp");
+            // TPA references can exceed the Windows process command-line limit.
+            File.WriteAllLines(responseFile, arguments.Select(argument => "\"" + argument.Replace("\"", "\\\"") + "\""));
             var startInfo = new ProcessStartInfo
             {
                 FileName = Environment.ProcessPath,
@@ -334,10 +532,7 @@ namespace DotNetPgo.Tests
             }
 
             startInfo.ArgumentList.Add(s_dotnetPgoPath);
-            foreach (string argument in arguments)
-            {
-                startInfo.ArgumentList.Add(argument);
-            }
+            startInfo.ArgumentList.Add("@" + responseFile);
 
             using Process process = Process.Start(startInfo);
             string standardOutput = process.StandardOutput.ReadToEnd();
@@ -351,7 +546,7 @@ namespace DotNetPgo.Tests
         {
             public TemporaryDirectory()
             {
-                Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.IO.Path.GetRandomFileName());
+                Path = System.IO.Path.Combine(AppContext.BaseDirectory, "test-artifacts", System.IO.Path.GetRandomFileName());
                 Directory.CreateDirectory(Path);
             }
 

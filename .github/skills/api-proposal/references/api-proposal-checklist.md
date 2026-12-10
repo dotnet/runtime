@@ -40,7 +40,7 @@ Use this checklist to validate an API proposal before publishing. Items are orde
 - [ ] **DO** convert a diverse, representative subset of sites in the prototype to exercise the API in real contexts
 - [ ] **DO** include the full catalog in the proposal (Phase 4, section 6 — "Usage in dotnet/runtime")
 - [ ] **DO** explicitly state if no adoption sites were found outside the target library — this is a signal reviewers need
-- [ ] **DO NOT** limit the search to the target library alone — search `src/libraries/`, `src/coreclr/`, `src/mono/`, and other areas
+- [ ] **DO NOT** limit the search to the target library alone — search `src/libraries/`, `src/coreclr/`, `src/tasks/`, and other relevant areas
 
 ## Prototype Validation
 

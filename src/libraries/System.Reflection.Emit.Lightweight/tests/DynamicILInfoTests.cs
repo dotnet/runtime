@@ -11,7 +11,6 @@ namespace System.Reflection.Emit.Tests
         private static string HelloWorld() => "hello, world".ToUpper();
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public void GetTokenFor_String_Success()
         {
             DynamicMethod dynamicMethod = new DynamicMethod(nameof(HelloWorld), typeof(string), new Type[] { }, typeof(DynamicILInfoTests), false);
@@ -42,7 +41,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public void GetTokenFor_DynamicMethod_Success()
         {
             // Calling DynamicMethod recursively
@@ -117,7 +115,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public void GetTokenFor_CtorMethodAndField_Success()
         {
             DynamicMethod dynamicMethod = new DynamicMethod(nameof(Mock), typeof(Person), new Type[] { }, typeof(DynamicILInfoTests), false);
@@ -185,7 +182,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/mono/mono/issues/15321", TestRuntimes.Mono)]
         public void GetTokenFor_IntGenerics_Success()
         {
             DynamicMethod dynamicMethod = new DynamicMethod(nameof(SumInteger), typeof(int), new Type[] { }, typeof(DynamicILInfoTests), false);
@@ -249,7 +245,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public void GetTokenFor_StringGenerics_Success()
         {
             DynamicMethod dynamicMethod = new DynamicMethod(nameof(ContactString), typeof(string), Type.EmptyTypes, typeof(DynamicILInfoTests), false);
@@ -345,7 +340,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public void GetTokenFor_Exception_Success()
         {
             DynamicMethod dynamicMethod = new DynamicMethod(nameof(ExceptionTest), typeof(int), Type.EmptyTypes, typeof(DynamicILInfoTests), false);
@@ -427,7 +421,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public void Test_GenericMethod()
         {
             DynamicMethod dynamicMethod = new DynamicMethod(nameof(GenericMethod), typeof(bool), Type.EmptyTypes, typeof(DynamicILInfoTests), false);
@@ -507,7 +500,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public void Test_TwoDimTest()
         {
             // 2-D array (set/address/get)
@@ -581,7 +573,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31857", TestRuntimes.Mono)]
         public void Test_CallGM()
         {
             // GenericMethod inside GenericType
@@ -653,7 +644,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31858", TestRuntimes.Mono)]
         [InlineData(true)]
         [InlineData(false)]
         public unsafe void SetX_NullInput_ThrowsArgumentNullException(bool skipVisibility)
@@ -667,7 +657,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/mono/mono/issues/15334", TestRuntimes.Mono)]
         [InlineData(true)]
         [InlineData(false)]
         public unsafe void SetX_NegativeInputSize_ThrowsArgumentOutOfRangeException(bool skipVisibility)
@@ -695,7 +684,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/113789", TestRuntimes.Mono)]
         [InlineData(true)]
         [InlineData(false)]
         public unsafe void InstanceBasedFunctionPointer(bool useExplicitThis)
