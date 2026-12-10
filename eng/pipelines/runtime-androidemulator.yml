@@ -7,7 +7,7 @@ trigger: none
 
 parameters:
   - name: runAndroidContainerTests
-    displayName: Run CoreCLR and library API 29 container parity validation
+    displayName: Run CoreCLR and NativeAOT API 29 container parity validation
     type: boolean
     default: false
 
@@ -108,6 +108,68 @@ extends:
                   parameters:
                     creator: $(Build.DefinitionName)
                     testRunNamePrefixSuffix: CoreCLR_Release_API${{ variables.androidApiLevel }}_Parity_Libraries
+                    useHelixMonitor: true
+
+        - template: /eng/pipelines/common/xplat-setup.yml
+          parameters:
+            jobTemplate: /eng/pipelines/common/global-build-job.yml
+            osGroup: android
+            archType: x64
+            targetRid: android-x64
+            platform: android_x64
+            container: android
+            variables:
+              - name: priorityArg
+                value: ''
+              - name: runtimeFlavorArgs
+                value: ''
+              - name: runtimeVariantArg
+                value: ''
+              - name: librariesConfigurationArg
+                value: ''
+              - name: _HelixSource
+                value: ci/dotnet/runtime/$(Build.SourceBranch)
+            jobParameters:
+              buildConfig: Release
+              runtimeFlavor: coreclr
+              nameSuffix: API${{ variables.androidApiLevel }}_Parity_NativeAOT_RuntimeTests
+              buildArgs: -s clr.alljits+clr.tools+clr.nativeaotruntime+clr.nativeaotlibs+libs -c Release
+              timeoutInMinutes: 360
+              helixQueues:
+                - $(androidLegacyHelixQueue)
+                - $(androidContainerHelixQueue)
+              postBuildSteps:
+                - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests-and-send-to-helix.yml
+                  parameters:
+                    creator: $(Build.DefinitionName)
+                    testBuildArgs: nativeaot tree nativeaot/SmokeTests /p:BuildNativeAOTRuntimePack=true
+                    testRunNamePrefixSuffix: NativeAOT_Release_API${{ variables.androidApiLevel }}_Parity
+                    useHelixMonitor: true
+                    timeoutPerTestInMinutes: 60
+                    timeoutPerTestCollectionInMinutes: 180
+
+        - template: /eng/pipelines/common/xplat-setup.yml
+          parameters:
+            jobTemplate: /eng/pipelines/common/global-build-job.yml
+            osGroup: android
+            archType: x64
+            targetRid: android-x64
+            platform: android_x64
+            container: android
+            jobParameters:
+              buildConfig: Release
+              runtimeFlavor: coreclr
+              nameSuffix: API${{ variables.androidApiLevel }}_Parity_NativeAOT
+              buildArgs: -s clr.aot+libs+libs.tests -c Release /p:ArchiveTests=true /p:UseNativeAOTRuntime=true /p:RuntimeFlavor=coreclr /p:TestNativeAOT=true
+              timeoutInMinutes: 360
+              helixQueues:
+                - $(androidLegacyHelixQueue)
+                - $(androidContainerHelixQueue)
+              postBuildSteps:
+                - template: /eng/pipelines/libraries/helix.yml
+                  parameters:
+                    creator: $(Build.DefinitionName)
+                    testRunNamePrefixSuffix: NativeAOT_Release_API${{ variables.androidApiLevel }}_Parity_Libraries
                     useHelixMonitor: true
 
       - ${{ if ne(variables.isAndroidContainerTestBuild, true) }}:
