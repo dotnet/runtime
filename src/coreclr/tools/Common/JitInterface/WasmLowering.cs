@@ -15,6 +15,9 @@ namespace Internal.JitInterface
 {
     public static partial class WasmLowering
     {
+        private const int MaxParametersPerArgument = 4;
+        private const int MaxHiddenParameters = 6;
+
         public static MethodSignature GetClosedStaticDelegateTargetSignature(MethodSignature signature)
         {
             Debug.Assert(!signature.IsStatic && !signature.IsExplicitThis);
@@ -598,6 +601,14 @@ namespace Internal.JitInterface
         /// </summary>
         /// <param name="method"></param>
         /// <returns></returns>
+        /// <summary>
+        /// Gets an upper bound on the number of WebAssembly parameters without lowering the signature.
+        /// </summary>
+        public static int GetConservativeParameterCount(MethodSignature signature)
+        {
+            return checked(signature.Length * MaxParametersPerArgument + MaxHiddenParameters);
+        }
+
         public static WasmSignature GetSignature(MethodDesc method)
         {
             return GetSignature(method.Signature, GetLoweringFlags(method));
@@ -739,7 +750,7 @@ namespace Internal.JitInterface
 
             // Reserve space for potential implicit this, stack pointer parameter, portable entrypoint parameter,
             // generic context, async continuation, and return buffer
-            ArrayBuilder<WasmValueType> result = new(signature.Length + 6);
+            ArrayBuilder<WasmValueType> result = new(signature.Length + MaxHiddenParameters);
 
             if (!signature.IsStatic)
             {
@@ -786,8 +797,10 @@ namespace Internal.JitInterface
                 sigBuilder.Append('a');
             }
 
+            int hiddenParameterCount = result.Count;
             for (int i = explicitThis ? 1 : 0; i < signature.Length; i++)
             {
+                int parameterStart = result.Count;
                 TypeDesc paramType = signature[i];
                 TypeDesc loweredParamType = LowerToAbiType(paramType);
 
@@ -835,6 +848,8 @@ namespace Internal.JitInterface
                     sigBuilder.Append(WasmValueTypeToSigChar(paramWasmType));
                     result.Add(paramWasmType);
                 }
+
+                Debug.Assert(result.Count - parameterStart <= MaxParametersPerArgument);
             }
 
 #if READYTORUN
@@ -842,8 +857,12 @@ namespace Internal.JitInterface
             {
                 result.Add(pointerType); // PE entrypoint parameter (encoded via 'p' suffix)
                 sigBuilder.Append('p');
+                hiddenParameterCount++;
             }
 #endif
+
+            Debug.Assert(hiddenParameterCount <= MaxHiddenParameters);
+            Debug.Assert(result.Count <= GetConservativeParameterCount(signature));
 
             WasmResultType ps = new(result.ToArray());
             WasmResultType ret = returnIsVoid ? new(Array.Empty<WasmValueType>())
