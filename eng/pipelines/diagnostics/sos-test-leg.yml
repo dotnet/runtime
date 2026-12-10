@@ -204,7 +204,7 @@ jobs:
           HelixConfiguration: ${{ parameters.targetRid }}_${{ parameters.buildConfig }}
           HelixTargetQueues: $(SOSHelixQueue)
           SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-          # The enumerator replaces the legacy DAC; select cDAC on the Helix worker.
+          # Exercise cDAC explicitly in the dump collector configuration.
           ${{ if eq(parameters.useCdacDumpCollectProvider, true) }}:
             ${{ if eq(parameters.osGroup, 'windows') }}:
               HelixPreCommands: set SOSHARNESS_ONLY_DAC=CDac

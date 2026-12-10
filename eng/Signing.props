@@ -32,11 +32,12 @@
     <FileSignInfo Include="apphost-templates.cat" CertificateName="MicrosoftDotNet500" />
 
     <!--
-      The DAC and the DBI must go through special signing provisioning using a system separate
-      from MicroBuild.
+      The DAC, DBI, and dump collector require special signing provisioning
+      using a system separate from MicroBuild.
     -->
     <FileSignInfo Include="mscordaccore.dll" CertificateName="None" />
     <FileSignInfo Include="mscordbi.dll" CertificateName="None" />
+    <FileSignInfo Include="coreclr_dumpcollector.dll" CertificateName="None" />
 
     <!-- On MacOS, we need to sign a number of our executables with the Mac developer cert with hardening enabled.
          Avoid doing this on Linux, which has the same executable names -->

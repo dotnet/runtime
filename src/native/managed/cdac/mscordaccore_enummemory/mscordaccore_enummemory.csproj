@@ -5,7 +5,7 @@
 
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
   <PropertyGroup>
-    <AssemblyName>$(LibPrefix)mscordaccore</AssemblyName>
+    <AssemblyName>$(LibPrefix)coreclr_dumpcollector</AssemblyName>
     <UseNativeLibPrefix>false</UseNativeLibPrefix>
     <TargetFramework>$(CDacTfm)</TargetFramework>
     <RootNamespace>Microsoft.Diagnostics.DataContractReader</RootNamespace>
@@ -57,7 +57,7 @@
 
   <!-- Custom Windows Version Resource is required. -->
   <PropertyGroup Condition="'$(TargetsWindows)' == 'true'">
-    <Win32Resource>$(IntermediateOutputPath)mscordaccore.version.res</Win32Resource>
+    <Win32Resource>$(IntermediateOutputPath)coreclr_dumpcollector.version.res</Win32Resource>
   </PropertyGroup>
 
   <ItemGroup>
@@ -79,6 +79,13 @@
           DependsOnTargets="GetAssemblyVersion"
           Condition="'$(TargetsWindows)' == 'true'">
     <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)GenerateWindowsVersionResource.ps1&quot; -outputPath &quot;$(Win32Resource)&quot; -fileVersion &quot;$(FileVersion)&quot; -productVersion &quot;$(Version)&quot; -companyName &quot;$(Company)&quot; -productName &quot;$(Product)&quot; -legalCopyright &quot;$(Copyright)&quot;" />
+  </Target>
+
+  <Target Name="SignDumpCollector"
+          BeforeTargets="InstallRuntimeComponentToFinalDestination"
+          DependsOnTargets="LinkNative"
+          Condition="'$(TargetsWindows)' == 'true' and '$(DotNetEsrpToolPath)' != ''">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(RepositoryEngineeringDir)native\sign-with-dac-certificate.ps1&quot; -esrpClient &quot;$(DotNetEsrpToolPath)&quot; &quot;$(NativeOutputPath)$(TargetName)$(NativeBinaryExt)&quot;" />
   </Target>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />

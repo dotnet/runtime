@@ -229,4 +229,13 @@
       <ReferenceCopyLocalPaths Include="@(CoreCLRCrossTargetFiles)" />
     </ItemGroup>
   </Target>
+
+  <Target Name="ConfigureDumpCollectorRegistryKeys"
+          AfterTargets="GetInstallerWixConfiguration"
+          Condition="'$(UseCdacDumpCollectProvider)' == 'true' and '$(IncludeWerRelatedKeys)' == 'true'">
+    <ItemGroup>
+      <WixSrcFile Remove="@(WixSrcFile)" Condition="'%(Filename)%(Extension)' == 'werrelatedkeys.wxs'" />
+      <WixSrcFile Include="$(MSBuildThisFileDirectory)werrelatedkeys.wxs" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -297,7 +297,11 @@ CrashInfo::InitializeDAC(DumpType dumpType)
     // We assume that the DAC is in the same location as the libcoreclr.so module
     std::string dacPath;
     dacPath.append(m_coreclrPath);
+#ifdef FEATURE_CDAC_DUMP_COLLECTOR
+    dacPath.append(MAKEDLLNAME_A("coreclr_dumpcollector"));
+#else
     dacPath.append(MAKEDLLNAME_A("mscordaccore"));
+#endif
 
     // Load and initialize the DAC. We don't use the LoadLibraryA here because the PAL may not be
     // initialized properly in the forked process for the statically linked single-file scenario.
