@@ -43,9 +43,9 @@
 
   <PropertyGroup Condition="'$(TargetOS)' == 'browser'">
     <_WasmNativeOutputName>corerun</_WasmNativeOutputName>
-    <_CoreCLRHostExportedRuntimeMethods>CORERUN,ENV</_CoreCLRHostExportedRuntimeMethods>
+    <_WasmHostExportedRuntimeMethods>CORERUN,ENV</_WasmHostExportedRuntimeMethods>
     <!-- pinvoke_override.cpp provides the JavaScript interop entry points corerun needs. -->
-    <_CoreCLRLinkJavaScriptInterop>false</_CoreCLRLinkJavaScriptInterop>
+    <_WasmLinkJavaScriptInterop>false</_WasmLinkJavaScriptInterop>
     <_WasmEmccEnvironment>node,shell,web</_WasmEmccEnvironment>
     <!-- Node supports WASM_BIGINT, but the VS Code Node debugger's DWARF plugin
          silently fails when it encounters WebAssembly BigInt values. -->
@@ -62,8 +62,8 @@
   <ItemGroup Condition="'$(TargetOS)' == 'browser'">
     <EmccExportedFunction Include="_main" />
     <_CoreCLRHostNativeLib Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcorerun.a" />
-    <_CoreCLRHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.js" Kind="js-library" />
-    <_CoreCLRHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.extpost.js" Kind="extern-post-js" />
+    <_WasmHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.js" Kind="js-library" />
+    <_WasmHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.extpost.js" Kind="extern-post-js" />
 
     <!-- The runtime already generated the framework interop helpers; a test relink regenerates them for its own assemblies. -->
     <NativeFileReference Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclr_gen_static.a" Condition="'$(_CoreRunHasGeneratedSources)' != 'true'" />
@@ -110,7 +110,7 @@
           Condition="'$(TargetOS)' == 'browser'"
           DependsOnTargets="_CoreCLRResolveLinkLibraries">
     <ItemGroup>
-      <_CoreRunStagedLinkInput Include="@(_CoreCLRNativeLibs);@(_CoreCLRJsLibrary)" />
+      <_CoreRunStagedLinkInput Include="@(_WasmRuntimeLibrary);@(_WasmJsLibrary)" />
     </ItemGroup>
   </Target>
 
@@ -199,16 +199,16 @@
           DependsOnTargets="PrepareCoreRun;
                             _CoreCLRWasmInitialize;
                             AcquireEmscriptenSdk;
-                            _CoreCLRSetupEmscripten;
-                            _CoreCLRResolveWasmOpt;
+                            _WasmSetupEmscripten;
+                            _WasmResolveWasmOpt;
                             _CoreCLRPrepareForNativeBuild;
                             _CoreRunPrepareBrowserPreload;
                             _CoreRunAddGeneratedSources;
                             _CoreCLRWriteCompileRsp;
                             _CoreCLRCompileNativeSources;
                             _CoreCLRWriteLinkRsp;
-                            _CoreCLRLinkNative;
-                            _CoreCLRCompleteNativeBuild">
+                            _WasmLinkNative;
+                            _WasmCompleteNativeBuild">
     <ItemGroup>
       <_CoreRunOutputFile Include="@(WasmNativeAsset)" Condition="'$(CoreRunSkipStaging)' != 'true'" />
       <_CoreRunOutputFile Include="$(MSBuildThisFileDirectory)corerun.html" Condition="'$(CoreRunInBrowser)' == 'true'" />

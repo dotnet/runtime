@@ -46,12 +46,12 @@
           DependsOnTargets="PrepareBrowserHost;
                             _CoreCLRWasmInitialize;
                             AcquireEmscriptenSdk;
-                            _CoreCLRSetupEmscripten;
-                            _CoreCLRResolveWasmOpt;
+                            _WasmSetupEmscripten;
+                            _WasmResolveWasmOpt;
                             _CoreCLRPrepareForNativeBuild;
                             _CoreCLRWriteLinkRsp;
-                            _CoreCLRLinkNative;
-                            _CoreCLRCompleteNativeBuild" />
+                            _WasmLinkNative;
+                            _WasmCompleteNativeBuild" />
 
   <Target Name="CopyBrowserHost"
           AfterTargets="Build"
