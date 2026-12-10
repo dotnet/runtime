@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace System.Security.Cryptography.X509Certificates
@@ -272,17 +273,18 @@ namespace System.Security.Cryptography.X509Certificates
 
         private sealed class GCWatcher
         {
-            private readonly WeakReference<X509MruCache<T>> _ownerRef;
+            private readonly WeakGCHandle<X509MruCache<T>> _ownerHandle;
 
             internal GCWatcher(X509MruCache<T> owner)
             {
-                _ownerRef = new WeakReference<X509MruCache<T>>(owner);
+                _ownerHandle = new WeakGCHandle<X509MruCache<T>>(owner);
             }
 
             ~GCWatcher()
             {
-                if (!_ownerRef.TryGetTarget(out X509MruCache<T>? owner))
+                if (!_ownerHandle.IsAllocated || !_ownerHandle.TryGetTarget(out X509MruCache<T>? owner))
                 {
+                    _ownerHandle.Dispose();
                     return;
                 }
 
