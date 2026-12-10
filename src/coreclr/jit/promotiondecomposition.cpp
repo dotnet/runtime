@@ -1444,7 +1444,7 @@ void ReplaceVisitor::HandleStructStore(GenTree** use)
 #if HAS_FIXED_REGISTER_SET
     // Sources not handled by field-by-field decomposition below define replacements
     // and layout-based remainder scratch locals via GT_STORE_LCL_VARS.
-    if (dstInvolvesReplacements && !src->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_BLK) && !src->IsConstInitVal())
+    if (dstInvolvesReplacements && !src->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_BLK, GT_INIT_VAL))
     {
         assert(!src->IsCall() || !src->AsCall()->ShouldHaveRetBufArg());
 

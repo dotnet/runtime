@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
+using TestLibrary;
 
 public class PhysicalPromotion
 {
@@ -285,6 +286,7 @@ public class PhysicalPromotion
     }
 
     [Theory]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/124219", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
     [InlineData(0x123456789ABCDEF0)]
     [InlineData(-3)]
     public static unsafe void StoreUnmanagedLongCallResult(long value)
