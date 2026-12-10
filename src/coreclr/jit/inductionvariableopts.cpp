@@ -1277,6 +1277,7 @@ bool Compiler::optMakeExitTestDownwardsCounted(ScalarEvolutionContext& scevConte
     cond->AsOp()->gtOp1 = gtNewLclVarNode(tripCountLcl, tripCount->Type);
     cond->AsOp()->gtOp2 = gtNewZeroConNode(tripCount->Type);
 
+    gtUpdateStmtSideEffects(jtrueStmt);
     gtSetStmtInfo(jtrueStmt);
     fgSetStmtSeq(jtrueStmt);
 
