@@ -191,7 +191,8 @@ CrashInfo::EnumerateMemoryRegions()
 // Find the address range of the dyld shared cache. The shared region is a run of adjacent top-level
 // map entries: nested submaps holding the shared mappings, with the task's private copies of the
 // cache's data mappings between them. The range is bounded by the first and last submaps of the
-// run that contains the cache's base address.
+// run that contains the cache's base address. The private copies are recorded because their contents
+// differ from the cache file: dyld patches and the kernel slides (and on arm64e signs) them per process.
 //
 void
 CrashInfo::FindSharedCacheRange(uint64_t dyldInfoAddress)
@@ -210,6 +211,7 @@ CrashInfo::FindSharedCacheRange(uint64_t dyldInfoAddress)
     uint64_t previousEnd = 0;
     uint64_t runStart = 0;
     uint64_t runEnd = 0;
+    std::vector<MemoryRegion> privateRegions;
     while (address < MACH_VM_MAX_ADDRESS)
     {
         vm_region_submap_info_data_64_t info;
@@ -227,6 +229,7 @@ CrashInfo::FindSharedCacheRange(uint64_t dyldInfoAddress)
                 break;
             }
             runStart = runEnd = 0;
+            privateRegions.clear();
         }
         if (info.is_submap)
         {
@@ -236,6 +239,10 @@ CrashInfo::FindSharedCacheRange(uint64_t dyldInfoAddress)
             }
             runEnd = address + size;
         }
+        else if (runEnd != 0)
+        {
+            privateRegions.push_back(MemoryRegion(0, address, address + size, 0));
+        }
         previousEnd = address + size;
         address += size;
     }
@@ -244,6 +251,13 @@ CrashInfo::FindSharedCacheRange(uint64_t dyldInfoAddress)
     {
         m_sharedCacheStart = runStart;
         m_sharedCacheEnd = runEnd;
+        for (const MemoryRegion& region : privateRegions)
+        {
+            if (region.EndAddress() <= runEnd)
+            {
+                m_sharedCachePrivateRegions.insert(region);
+            }
+        }
         TRACE("FindSharedCacheRange: base %016llx range %016llx - %016llx\n", (unsigned long long)sharedCacheBase, (unsigned long long)runStart, (unsigned long long)runEnd);
     }
     else
@@ -253,8 +267,9 @@ CrashInfo::FindSharedCacheRange(uint64_t dyldInfoAddress)
 }
 
 //
-// Returns true if the region is read-only dyld shared cache memory left out of a trimmed full dump.
-// LLDB and SOS read it from the cache on the machine analyzing the dump.
+// Returns true if the region is read-only memory shared with the dyld shared cache that is left out of a
+// trimmed full dump. LLDB and SOS read it from the cache on the machine analyzing the dump. Regions that
+// overlap the process's private copies of the cache's data mappings are always kept.
 //
 bool
 CrashInfo::IsTrimmedSharedCacheRegion(const MemoryRegion& region) const
@@ -262,7 +277,8 @@ CrashInfo::IsTrimmedSharedCacheRegion(const MemoryRegion& region) const
     return m_sharedCacheStart < m_sharedCacheEnd &&
         (region.Permissions() & PF_W) == 0 &&
         region.StartAddress() >= m_sharedCacheStart &&
-        region.EndAddress() <= m_sharedCacheEnd;
+        region.EndAddress() <= m_sharedCacheEnd &&
+        m_sharedCachePrivateRegions.find(region) == m_sharedCachePrivateRegions.end();
 }
 
 bool
@@ -317,8 +333,9 @@ CrashInfo::InitializeOtherMappings()
     }
     TRACE("OtherMappings: %06llx\n", cbOtherMappings / PAGE_SIZE);
 
-    // When trimming, the read-only shared cache regions are left out except for dyld's own segments:
-    // dyld runs from the shared cache on newer macOS and LLDB needs its image to find the loaded modules.
+    // When trimming, the read-only shared cache regions are left out except for the process's private
+    // copies and dyld's own segments: dyld runs from the shared cache on newer macOS and LLDB needs its
+    // image to find the loaded modules.
     // Each module's header and load commands were already added to the dump when the modules were enumerated.
     uint64_t cbTrimmed = 0;
     size_t trimmedCount = 0;

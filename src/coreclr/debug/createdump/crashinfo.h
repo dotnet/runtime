@@ -31,6 +31,7 @@ private:
     bool m_trimSharedCache;                         // leave the read-only dyld shared cache regions out of a full dump
     uint64_t m_sharedCacheStart;                    // dyld shared cache address range when trimming
     uint64_t m_sharedCacheEnd;
+    std::set<MemoryRegion> m_sharedCachePrivateRegions; // the process's private copies of shared cache mappings
     std::string m_dyldPath;                         // path of the dyld module
 #endif
     std::vector<ThreadInfo*> m_threads;             // threads found and suspended
