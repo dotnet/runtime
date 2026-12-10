@@ -468,6 +468,10 @@ namespace System.Tests
             TimeZoneInfo.AdjustmentRule r5 = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(2005, 1, 1), new DateTime(2007, 1, 1), new TimeSpan(1, 0, 0), s2, e2);
             VerifyCustomTimeZoneException<InvalidTimeZoneException>("mytimezone", new TimeSpan(6, 0, 0), null, null, null, new TimeZoneInfo.AdjustmentRule[] { r1, r5 });
 
+            // Offset out of range, but DST offset in range
+            TimeZoneInfo.AdjustmentRule r6 = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(2000, 1, 1), new DateTime(2005, 1, 1), new TimeSpan(1, 0, 0), s1, e1, new TimeSpan(-1, 0, 0));
+            VerifyCustomTimeZoneException<InvalidTimeZoneException>("mytimezone", new TimeSpan(-13, -30, 0), null, null, null, new TimeZoneInfo.AdjustmentRule[] { r6 });
+
             // null AdjustmentRule
             VerifyCustomTimeZoneException<InvalidTimeZoneException>("mytimezone", new TimeSpan(12, 0, 0), null, null, null, new TimeZoneInfo.AdjustmentRule[] { null });
         }
