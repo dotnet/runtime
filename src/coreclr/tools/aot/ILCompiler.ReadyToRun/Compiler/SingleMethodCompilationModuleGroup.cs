@@ -26,6 +26,9 @@ namespace ILCompiler
 
         public override bool ContainsMethodBody(MethodDesc method, bool unboxingStub)
         {
+            if (method is AsyncResumptionStub resumptionStub)
+                method = resumptionStub.TargetMethod;
+
             return (method == _method) || (method == _method.GetCanonMethodTarget(CanonicalFormKind.Specific));
         }
 
