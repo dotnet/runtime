@@ -32,8 +32,6 @@ namespace System
         public static bool IsAzureLinux => IsDistroAndVersionOrHigher("azurelinux", 3);
         public static bool IsAzureLinux4OrHigher => IsDistroAndVersionOrHigher("azurelinux", 4);
 
-        public static bool IsMonoLinuxArm64 => IsMonoRuntime && IsLinux && IsArm64Process;
-        public static bool IsNotMonoLinuxArm64 => !IsMonoLinuxArm64;
         public static bool IsQemuLinux => IsLinux && Environment.GetEnvironmentVariable("DOTNET_RUNNING_UNDER_QEMU") != null;
         public static bool IsNotQemuLinux => !IsQemuLinux;
 

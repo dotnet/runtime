@@ -21,7 +21,6 @@ namespace Wasm.Build.Tests
     // in that situation must fail the build rather than silently produce an app whose configuration
     // does not match the prebuilt dotnet.native.wasm.
     [TestCategory("workload")]
-    [TestCategory("coreclr")]
     public class CoreCLRWasmNativeDefaultsTests : WasmTemplateTestsBase
     {
         private static readonly Regex s_regex = new("\\*\\* WasmBuildNative:.*");
@@ -101,7 +100,7 @@ namespace Wasm.Build.Tests
         }
 
         [Fact, TestCategory("no-workload")]
-        public void WebcilVersionDoesNotRequireRuntimeFlavor()
+        public void CoreClrUsesWebcilVersionOne()
         {
             ProjectInfo info = CopyTestAsset(
                 Configuration.Debug,
@@ -112,7 +111,6 @@ namespace Wasm.Build.Tests
                 insertAtEnd: """
                     <Target Name="CheckCoreClrWebcilVersion" DependsOnTargets="_ResolveWasmConfiguration">
                         <Error Condition="'$(UseMonoRuntime)' != 'false'" Text="The test must select CoreCLR." />
-                        <Error Condition="'$(RuntimeFlavor)' != ''" Text="The test must not set RuntimeFlavor." />
                         <Error Condition="'$(_WasmWebcilVersion)' != '1'" Text="CoreCLR requires WebCIL version 1." />
                         <Error Text="Stopping after validating CoreCLR WebCIL version" />
                     </Target>
@@ -123,7 +121,7 @@ namespace Wasm.Build.Tests
                 Configuration.Debug,
                 new BuildOptions(
                     ExpectSuccess: false,
-                    ExtraMSBuildArgs: "-t:CheckCoreClrWebcilVersion -p:RuntimeFlavor="));
+                    ExtraMSBuildArgs: "-t:CheckCoreClrWebcilVersion"));
 
             Assert.Contains("Stopping after validating CoreCLR WebCIL version", output);
         }

@@ -20,7 +20,7 @@ namespace System
         private const ulong MemmoveNativeThreshold = ulong.MaxValue;
 #elif TARGET_ARM
         private const nuint MemmoveNativeThreshold = 512;
-#elif TARGET_WASM && !MONO
+#elif TARGET_WASMARCH
         private const nuint MemmoveNativeThreshold = 1024;
 #else
         private const nuint MemmoveNativeThreshold = 2048;
@@ -257,16 +257,11 @@ namespace System
             }
         }
 
-#if MONO
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern unsafe void memmove(void* dest, void* src, nuint len);
-#else
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "memmove")]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
         private static unsafe partial void* memmove(void* dest, void* src, nuint len);
 #pragma warning restore CS3016
-#endif
 
         [Intrinsic] // Unrolled for small sizes
         public static void ClearWithoutReferences(ref byte dest, nuint len)
@@ -480,16 +475,11 @@ namespace System
             }
         }
 
-#if MONO
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern unsafe void memset(void* dest, int value, nuint len);
-#else
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "memset")]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
         private static unsafe partial void* memset(void* dest, int value, nuint len);
 #pragma warning restore CS3016
-#endif
 
         internal static void Fill(ref byte dest, byte value, nuint len)
         {

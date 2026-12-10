@@ -265,7 +265,6 @@ namespace System.Runtime.InteropServices
             return result;
         }
 
-#if !MONO
         private static IntPtr LoadFromPath(string libraryName, bool throwOnError)
         {
             LoadLibErrorTracker errorTracker = default;
@@ -286,6 +285,5 @@ namespace System.Runtime.InteropServices
 
             return ret;
         }
-#endif
     }
 }

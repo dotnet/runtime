@@ -168,7 +168,7 @@ namespace System
             return ((long)a) * b;
         }
 
-#if !(TARGET_ARM64 || (TARGET_AMD64 && !MONO)) // BigMul 64*64 has high performance intrinsics on ARM64 and AMD64 (but not yet on MONO)
+#if !(TARGET_ARM64 || TARGET_AMD64) // BigMul 64*64 has high performance intrinsics on ARM64 and AMD64
         /// <summary>
         /// Perform multiplication between 64 and 32 bit numbers, returning lower 64 bits in <paramref name="low"/>
         /// </summary>
@@ -199,7 +199,6 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe ulong BigMul(ulong a, ulong b, out ulong low)
         {
-#if !MONO // X86Base.X64.BigMul is not yet implemented in MONO
             // X86Base.X64.BigMul is more performant than Bmi2.X64.MultiplyNoFlags, which has known performance issues
             // (https://github.com/dotnet/runtime/issues/11782), so we don't need a separate BMI2 path here.
             if (X86Base.X64.IsSupported)
@@ -207,15 +206,6 @@ namespace System
                 (low, ulong hi) = X86Base.X64.BigMul(a, b);
                 return hi;
             }
-#else
-            if (Bmi2.X64.IsSupported)
-            {
-                ulong tmp;
-                ulong high = Bmi2.X64.MultiplyNoFlags(a, b, &tmp);
-                low = tmp;
-                return high;
-            }
-#endif
             else if (ArmBase.Arm64.IsSupported)
             {
                 low = a * b;
@@ -255,13 +245,11 @@ namespace System
         /// <returns>The high 64-bit of the product of the specified numbers.</returns>
         public static long BigMul(long a, long b, out long low)
         {
-#if !MONO // X86Base.BigMul is not yet implemented in MONO
             if (X86Base.X64.IsSupported)
             {
                 (low, long hi) = X86Base.X64.BigMul(a, b);
                 return hi;
             }
-#endif
             if (ArmBase.Arm64.IsSupported)
             {
                 low = a * b;
@@ -1267,11 +1255,7 @@ namespace System
         [Intrinsic]
         public static double ReciprocalEstimate(double d)
         {
-#if MONO
-            return 1.0 / d;
-#else
             return ReciprocalEstimate(d);
-#endif
         }
 
         /// <summary>Returns an estimate of the reciprocal square root of a specified number.</summary>
@@ -1284,7 +1268,7 @@ namespace System
         [Intrinsic]
         public static double ReciprocalSqrtEstimate(double d)
         {
-#if MONO || TARGET_LOONGARCH64
+#if TARGET_LOONGARCH64
             return 1.0 / Sqrt(d);
 #else
             return ReciprocalSqrtEstimate(d);

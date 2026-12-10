@@ -89,7 +89,8 @@ struct JumpThreadInfo;     // defined in redundantbranchopts.cpp
 class ProfileSynthesis;    // defined in profilesynthesis.h
 class PerLoopInfo;         // defined in inductionvariableopts.cpp
 class RangeCheck;          // defined in rangecheck.h
-#ifdef TARGET_WASM
+struct KnownBits;          // defined in knownbits.h
+#ifdef TARGET_WASMARCH
 class WasmInterval; // defined in fgwasm.h
 enum class WasmValueType : unsigned;
 #endif
@@ -584,9 +585,9 @@ public:
                                           // in earlier phase and the information might not be appropriate
                                           // in LSRA.
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     unsigned char lvWasmGCWriteThru : 1; // GC register candidate with an up-to-date pinned shadow-stack home.
-#endif                                   // TARGET_WASM
+#endif                                   // TARGET_WASMARCH
 
     unsigned char lvHasExceptionalUsesHint : 1; // hint for CopyProp
 
@@ -1251,12 +1252,12 @@ public:
     //
     bool IsAlwaysAliveInMemory() const
     {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         if (lvWasmGCWriteThru)
         {
             return true;
         }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
         return IsLiveInOutOfHandler() || lvSpillAtSingleDef;
     }
 
@@ -1870,7 +1871,7 @@ struct FuncInfoDsc
     bool                 IsMethod() const { return funKind == FUNC_ROOT; }
 
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     struct WasmLocalsDecl
     {
         WasmValueType Type;
@@ -1887,7 +1888,7 @@ struct FuncInfoDsc
     unsigned endVirtualIP;
 
     void ensureUnwindableFrame(Compiler* comp);
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
 #if defined(TARGET_AMD64)
 
@@ -2660,20 +2661,36 @@ public:
 };
 
 // Represents a reverse mapping from block back to its (most nested) containing loop.
+// Keyed by bbID, so it remains valid if blocks are later renumbered by a new DFS.
 class BlockToNaturalLoopMap
 {
     FlowGraphNaturalLoops* m_loops;
-    // Array from postorder num -> index of most-nested loop containing the
+    // Array from bbID -> index of most-nested loop containing the
     // block, or UINT_MAX if no loop contains it.
     unsigned* m_indices;
+    // Number of entries in m_indices; blocks with larger IDs were created after the map.
+    unsigned m_numIndices;
 
-    BlockToNaturalLoopMap(FlowGraphNaturalLoops* loops, unsigned* indices)
-        : m_loops(loops), m_indices(indices)
+    BlockToNaturalLoopMap(FlowGraphNaturalLoops* loops, unsigned* indices, unsigned numIndices)
+        : m_loops(loops), m_indices(indices), m_numIndices(numIndices)
     {
     }
 
 public:
     FlowGraphNaturalLoop* GetLoop(BasicBlock* block);
+
+    bool IsInLoop(FlowGraphNaturalLoop* loop, BasicBlock* block);
+
+    // Returns true if the block existed when the map was built.
+    bool IsKnownBlock(BasicBlock* block) const
+    {
+        return block->bbID < m_numIndices;
+    }
+
+    FlowGraphNaturalLoops* GetLoops() const
+    {
+        return m_loops;
+    }
 
     static BlockToNaturalLoopMap* Build(FlowGraphNaturalLoops* loops);
 
@@ -3206,7 +3223,7 @@ public:
     bool     ehAnyFunclets();  // Are there any funclets in this function?
     unsigned ehFuncletCount(); // Return the count of funclets in the function.
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Once we have run wasm layout, try regions may no longer be contiguous.
     //
     bool fgTrysContiguous() { return fgIndexToBlockMap == nullptr; }
@@ -3474,7 +3491,7 @@ public:
     GenTreeCall* gtNewHelperCallNode(
         unsigned helper, var_types type, GenTree* arg1 = nullptr, GenTree* arg2 = nullptr, GenTree* arg3 = nullptr, GenTree* arg4 = nullptr);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // On wasm these helpers return void* (InitHelpers.InitClass/InitInstantiatedClass). Model them as
     // value-returning so the call_indirect signature matches the compiled managed helper; the value is unused.
     static constexpr var_types HelperInitClassRetType = TYP_I_IMPL;
@@ -3484,7 +3501,7 @@ public:
 #else
     static constexpr var_types HelperInitClassRetType      = TYP_VOID;
     static constexpr var_types HelperUnboxDiscardedRetType = TYP_VOID;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     GenTreeCall* gtNewVirtualFunctionLookupHelperCallNode(
         unsigned helper, var_types type, GenTree* thisPtr, GenTree* methHnd, GenTree* clsHnd = nullptr);
@@ -3808,14 +3825,14 @@ public:
                                   unsigned    simdSize,
                                   bool        isShuffleNative);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     GenTree* gtNewSimdWasmTwoSourceShuffleNode(var_types       type,
                                                GenTree*        op1,
                                                GenTree*        op2,
                                                const uint32_t* selectors,
                                                var_types       simdBaseType,
                                                unsigned        simdSize);
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     GenTree* gtNewSimdSqrtNode(
         var_types type, GenTree* op1, var_types simdBaseType, unsigned simdSize);
@@ -4232,6 +4249,9 @@ public:
     // Check if this tree is a typeof()
     bool gtIsTypeof(GenTree* tree, CORINFO_CLASS_HANDLE* handle = nullptr);
 
+    // Check if this tree loads the length field of a Span<T>
+    bool gtIsSpanLength(GenTree* tree);
+
     GenTreeLclVarCommon* gtCallGetDefinedRetBufLclAddr(GenTreeCall* call);
     GenTreeLclVarCommon* gtCallGetDefinedAsyncResumedLclAddr(GenTreeCall* call);
 
@@ -4439,7 +4459,7 @@ public:
                                       // arguments
 #endif                                // TARGET_X86
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     unsigned lvaWasmSpArg = BAD_VAR_NUM; // lcl var index of Wasm stack pointer arg
     unsigned lvaWasmPortableEntryPointArg = BAD_VAR_NUM; // lcl var index of the incoming portable entrypoint
     unsigned lvaWasmVirtualIP = BAD_VAR_NUM; // Wasm virtual IP slot
@@ -4456,7 +4476,7 @@ public:
     BitVec* m_wasmGCRefCandidates = nullptr;
     ArrayStack<BasicBlock*>* m_wasmLocalCopyBlocks = nullptr; // Blocks with local-to-local copies, set by lowering
     ArrayStack<BasicBlock*>* m_wasmRematBlocks     = nullptr; // Blocks with stores of invariant values, set by lowering
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     unsigned lvaInlinedPInvokeFrameVar = BAD_VAR_NUM; // variable representing the InlinedCallFrame
     unsigned lvaReversePInvokeFrameVar = BAD_VAR_NUM; // variable representing the reverse PInvoke frame
@@ -4833,11 +4853,11 @@ public:
     void lvaInitVarArgsHandle(unsigned* curVarNum);
     void lvaInitAsyncContinuation(unsigned* curVarNum);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     void lvaInitWasmStackPtrArg(unsigned* curVarNum);
     void lvaAllocWasmStackPtr();
     void lvaInitWasmPortableEntryPtr(unsigned* curVarNum);
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     void lvaInitVarDsc(LclVarDsc*              varDsc,
                        unsigned                varNum,
@@ -5091,7 +5111,8 @@ public:
         unsigned stackHomeSize = lvaLclStackHomeSize(varNum);
 
         // We make local variable SIMD12 types 16 bytes instead of just 12.
-        // lvaLclStackHomeSize() will return 16 bytes for SIMD12, even for fields.
+        // lvaLclStackHomeSize() will return 16 bytes for SIMD12, even for fields,
+        // except for fields of OSR locals, whose homes are not padded.
         // However, we can't do that mapping if the var is a dependently promoted struct field.
         // Such a field must remain its exact size within its parent struct unless it is a single
         // field *and* it is the only field in a struct of 16 bytes.
@@ -6083,7 +6104,7 @@ public:
 
     unsigned     fgBBNumMax = 0;           // The max bbNum that has been assigned to basic blocks
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     jitstd::vector<WasmInterval*>* fgWasmIntervals = nullptr;
     BasicBlock** fgIndexToBlockMap = nullptr;
     bool fgWasmHasCatchResumptions = false;
@@ -7070,7 +7091,7 @@ public:
 
     PhaseStatus fgFindOperOrder();
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     PhaseStatus fgWasmEhFlow();
     void fgWasmEhTransformTry(ArrayStack<BasicBlock*>* catchRetBlocks, unsigned regionIndex, unsigned catchRetIndexLocalNum);
     PhaseStatus fgWasmControlFlow();
@@ -7088,7 +7109,7 @@ public:
     void fgDumpWasmControlFlow();
     void fgDumpWasmControlFlowDot();
 #endif // DEBUG
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     PhaseStatus fgSetBlockOrder();
     bool fgHasCycleWithoutGCSafePoint();
@@ -7259,6 +7280,10 @@ protected:
     bool        fgIncorporateEdgeCounts();
 
 public:
+#ifdef DEBUG
+    bool fgShouldWriteSynthesizedCounts() const;
+#endif
+
     const char*                            fgPgoFailReason;
     bool                                   fgPgoDisabled = false;
     ICorJitInfo::PgoSource                 fgPgoSource;
@@ -7818,6 +7843,9 @@ protected:
     //   VNPhi's connect VN's to the SSA definition, so we can know if the SSA def occurs in the loop.
     bool optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNSet* recordedVNs);
 
+    // Conservatively check whether a loop computed for value numbering contains a block.
+    bool optVNLoopMayContainBlock(FlowGraphNaturalLoop* loop, BasicBlock* block);
+
     // Records the set of "side effects" of all loops: fields (object instance and static)
     // written to, and SZ-array element type equivalence classes updated.
     void optComputeLoopSideEffects();
@@ -8163,19 +8191,24 @@ public:
 
     typedef ArrayStack<CopyPropSsaDef> CopyPropSsaDefStack;
     typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, CopyPropSsaDefStack*> LclNumToLiveDefsMap;
+    typedef JitHashTable<ValueNum, JitSmallPrimitiveKeyFuncs<ValueNum>, unsigned>             VNToLiveDefCountMap;
 
     // Copy propagation functions.
     bool optCopyProp(BasicBlock*          block,
                      Statement*           stmt,
                      GenTreeLclVarCommon* tree,
                      unsigned             lclNum,
-                     LclNumToLiveDefsMap* curSsaName);
-    void optBlockCopyPropPopStacks(BasicBlock* block, LclNumToLiveDefsMap* curSsaName);
-    bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName);
+                     LclNumToLiveDefsMap* curSsaName,
+                     VNToLiveDefCountMap* liveDefVNCounts);
+    void optBlockCopyPropPopStacks(BasicBlock*          block,
+                                   LclNumToLiveDefsMap* curSsaName,
+                                   VNToLiveDefCountMap* liveDefVNCounts);
+    bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName, VNToLiveDefCountMap* liveDefVNCounts);
     void optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
                             unsigned             lclNum,
                             unsigned             ssaNum,
-                            LclNumToLiveDefsMap* curSsaName);
+                            LclNumToLiveDefsMap* curSsaName,
+                            VNToLiveDefCountMap* liveDefVNCounts);
     int optCopyProp_LclVarScore(const LclVarDsc* lclVarDsc, const LclVarDsc* copyVarDsc, bool preferOp2);
     PhaseStatus optVnCopyProp();
     INDEBUG(void optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName));
@@ -8489,12 +8522,12 @@ public:
     {
         CannotThread,
         CanThread,
-        NeedsPhiUseResolution,
+        NeedsPhiUseCheck,
     };
 
     PhaseStatus           optRedundantBranches();
     bool                  optRedundantRelop(BasicBlock* const block);
-    bool                  optRedundantDominatingBranch(BasicBlock* const block);
+    bool                  optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
     bool                  optRedundantBranch(BasicBlock* const block);
     bool                  optJumpThreadDom(BasicBlock* const block,
                                            BasicBlock* const domBlock,
@@ -8504,7 +8537,7 @@ public:
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
     bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);
-    bool optCanRewritePhiUses(JumpThreadInfo& jti);
+    bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
 
     enum class ReachabilityResult
@@ -8521,6 +8554,7 @@ public:
 
     BitVecTraits* optReachableBitVecTraits;
     BitVec        optReachableBitVec;
+    bool          optRboNeedsSsaRebuild = false; // RBO must rebuild SSA and VNs (set by jump threading)
     void          optRelopImpliesRelop(RelopImplicationInfo* rii);
     bool          optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
                                                       const VNFuncApp&      treeApp,
@@ -9362,6 +9396,9 @@ protected:
     bool optLocalAssertionProp;  // indicates that we are performing local assertion prop
     bool optAssertionPropagated; // set to true if we modified the trees
     bool optAssertionPropagatedCurrentStmt;
+    // Set when global assertion prop only made indirections non-faulting in the current statement,
+    // so its side effect flags need updating but it does not need re-morphing.
+    bool optAssertionPropNonFaultingCurrentStmt = false;
 #ifdef DEBUG
     GenTree* optAssertionPropCurrentTree;
 #endif
@@ -9395,7 +9432,10 @@ public:
     {
         return optAssertionCount;
     }
-    ASSERT_TP* bbJtrueAssertionOut;
+    // The known bits of PHIs, see KnownBitsAnalysis::ComputeForPhi.
+    typedef JitHashTable<ValueNum, JitSmallPrimitiveKeyFuncs<ValueNum>, KnownBits> KnownBitsPhiCache;
+    KnownBitsPhiCache*                                                             optKnownBitsPhiCache = nullptr;
+    ASSERT_TP*                                                                     bbJtrueAssertionOut;
 
     // Assertion prop helpers.
     ASSERT_TP&          GetAssertionDep(unsigned lclNum, bool mustExist = false);
@@ -9407,6 +9447,7 @@ public:
     // Assertion prop data flow functions.
     PhaseStatus optAssertionPropMain();
     Statement*  optVNAssertionPropCurStmt(BasicBlock* block, Statement* stmt);
+    void        optAssertionPropUpdateNonFaultingStmt(BasicBlock* block, Statement* stmt);
     ASSERT_TP*  optInitAssertionDataflowFlags();
     ASSERT_TP*  optComputeAssertionGen();
 
@@ -9472,6 +9513,7 @@ public:
                                           BasicBlock*      block);
     GenTree* optAssertionPropLocal_RelOp(ASSERT_VALARG_TP assertions, GenTree* tree, Statement* stmt);
     bool     optIsNeverNegativeCheckedBound(ValueNum vn, ASSERT_VALARG_TP assertions);
+    bool     optIsBoundInvariantInLoopsOf(ValueNum vn, ValueNum bndVN);
     ValueNum optGetPreferredBoundForRange(ValueNum vn, ASSERT_VALARG_TP assertions);
     GenTree* optAssertionProp_Update(GenTree* newTree, GenTree* tree, Statement* stmt);
     GenTree* optNonNullAssertionProp_Call(ASSERT_VALARG_TP assertions, GenTreeCall* call);
@@ -9742,12 +9784,12 @@ public:
 
     CORINFO_ASYNC_INFO* eeGetAsyncInfo();
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     CORINFO_WASM_WELLKNOWN_GLOBALS wasmWellKnownGlobals;
     bool                           wasmWellKnownGlobalsInitialized = false;
 
     CORINFO_WASM_WELLKNOWN_GLOBALS* eeGetWasmWellKnownGlobals();
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     // Gets the offset of a SDArray's first element
     static unsigned eeGetArrayDataOffset();
@@ -9795,7 +9837,7 @@ public:
 #elif defined(TARGET_RISCV64)
             reg     = REG_T5;
             regMask = RBM_T5;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             reg     = REG_NA;
             regMask = RBM_NONE;
 #else
@@ -10126,8 +10168,8 @@ public:
 
     // LIVENESS
 
-    VARSET_TP compCurLife;     // current live variables
-    GenTree*  compCurLifeTree; // node after which compCurLife has been computed
+    VARSET_TP compCurLife;               // current live variables
+    GenTree*  compCurLifeTree = nullptr; // node after which compCurLife has been computed
 
     // Compare the given "newLife" with last set of live variables and update
     // codeGen "gcInfo", siScopes, "regSet" with the new variable's homes/liveness.
@@ -10505,7 +10547,7 @@ public:
 
                 return FP_REGSIZE_BYTES;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         // TODO-WASM: Verify if we need a more complicated condition here
         return FP_REGSIZE_BYTES;
 #else
@@ -10561,7 +10603,7 @@ public:
         {
             return XMM_REGSIZE_BYTES;
         }
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         return FP_REGSIZE_BYTES;
 #else
         assert(!"getMaxVectorByteLength() unimplemented on target arch");
@@ -10659,7 +10701,7 @@ public:
 
         // Return 0 if size is even less than XMM, otherwise - XMM
         return (size >= XMM_REGSIZE_BYTES) ? XMM_REGSIZE_BYTES : 0;
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         assert(getMaxVectorByteLength() == FP_REGSIZE_BYTES);
         return (size >= FP_REGSIZE_BYTES) ? FP_REGSIZE_BYTES : 0;
 #else
@@ -11342,7 +11384,7 @@ public:
     // Request stack security for this method. Returns false if security cannot be enabled.
     bool setNeedsGSSecurityCookie()
     {
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
         INDEBUG(compGSSecurityCheckBlocker = "Not currently enabled for Wasm";)
         return false;
 #endif
@@ -11537,17 +11579,17 @@ public:
 
         bool IsInstrumented() const
         {
-            return jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR);
+            return jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR);
         }
 
         bool IsOptimizedWithProfile() const
         {
-            return OptimizationEnabled() && jitFlags->IsSet(JitFlags::JIT_FLAG_BBOPT);
+            return OptimizationEnabled() && jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT);
         }
 
         bool IsInstrumentedAndOptimized() const
         {
-            return IsInstrumented() && jitFlags->IsSet(JitFlags::JIT_FLAG_BBOPT);
+            return IsInstrumented() && jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT);
         }
 
         bool DoEarlyBlockMerging() const
@@ -11769,6 +11811,11 @@ public:
         // Collect 64 bit counts for PGO data.
         bool compCollect64BitCounts;
 
+        bool     compPgoInterlocked;
+        bool     compPgoScalable;
+        bool     compPgoMinimal;
+        unsigned compPgoCounterSlots;
+
         // Allow inlining of methods with EH.
         bool compInlineMethodsWithEH;
 
@@ -11933,6 +11980,8 @@ public:
         STRESS_MODE(POISON_IMPLICIT_BYREFS)                                                     \
         STRESS_MODE(THREE_OPT_LAYOUT)                                                           \
         STRESS_MODE(GET_RANGE) /* Force slow SSA-based range walk in GetRange */                \
+        STRESS_MODE(KNOWNBITS_BUDGET) /* Use larger budgets in KnownBitsAnalysis */             \
+        STRESS_MODE(KNOWNBITS_RELOPS) /* Let KnownBitsAnalysis try to fold all EQ/NE relops */  \
         STRESS_MODE(COUNT)
 
     enum                compStressArea
@@ -13664,7 +13713,7 @@ inline unsigned FuncInfoDsc::GetFuncletIdx(Compiler* comp) const
     return funcletIdx;
 }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
 inline void FuncInfoDsc::ensureUnwindableFrame(Compiler* comp)
 {
     if (!needsUnwindableFrame)
@@ -13674,7 +13723,7 @@ inline void FuncInfoDsc::ensureUnwindableFrame(Compiler* comp)
         needsUnwindableFrame = true;
     }
 }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
 // FuncInfoRange: adapter class for forward or reverse iteration of a contiguous range of function/funclet
 // descriptors using range-based `for`, e.g.:
@@ -14007,7 +14056,7 @@ const instruction INS_SQRT       = INS_fsqrt_d; // NOTE: default is double.
 const instruction INS_BREAKPOINT = INS_ebreak;
 #endif // TARGET_RISCV64
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 const instruction INS_BREAKPOINT = INS_unreachable;
 #endif
 

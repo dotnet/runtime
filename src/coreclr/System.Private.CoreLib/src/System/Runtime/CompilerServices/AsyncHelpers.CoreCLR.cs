@@ -322,7 +322,7 @@ namespace System.Runtime.CompilerServices
 
 #if !NATIVEAOT
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AsyncHelpers_AddContinuationToExInternal")]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AsyncHelpers_AddContinuationToEx")]
         private static unsafe partial void AddContinuationToExInternal(void* diagnosticIP, ObjectHandleOnStack ex);
 
         internal static unsafe void AddContinuationToExInternal(void* diagnosticIP, Exception e)
@@ -334,7 +334,7 @@ namespace System.Runtime.CompilerServices
 #if NATIVEAOT
             Continuation newContinuation = (Continuation)RuntimeImports.RhNewObject(contMT);
 #else
-            Continuation newContinuation = (Continuation)RuntimeTypeHandle.InternalAllocNoChecks(contMT);
+            Continuation newContinuation = (Continuation)RuntimeTypeHandle.AllocNoChecks(contMT);
 #endif
             prevContinuation.Next = newContinuation;
             return newContinuation;
@@ -344,7 +344,7 @@ namespace System.Runtime.CompilerServices
         private static unsafe Continuation AllocContinuationMethod(Continuation prevContinuation, MethodTable* contMT, int keepAliveOffset, MethodDesc* method)
         {
             LoaderAllocator loaderAllocator = RuntimeMethodHandle.GetLoaderAllocator(new RuntimeMethodHandleInternal((IntPtr)method));
-            Continuation newContinuation = (Continuation)RuntimeTypeHandle.InternalAllocNoChecks(contMT);
+            Continuation newContinuation = (Continuation)RuntimeTypeHandle.AllocNoChecks(contMT);
             Unsafe.As<byte, object?>(ref Unsafe.Add(ref RuntimeHelpers.GetRawData(newContinuation), keepAliveOffset)) = loaderAllocator;
             prevContinuation.Next = newContinuation;
             return newContinuation;
@@ -354,7 +354,7 @@ namespace System.Runtime.CompilerServices
         {
             IntPtr loaderAllocatorHandle = methodTable->GetLoaderAllocatorHandle();
 
-            Continuation newContinuation = (Continuation)RuntimeTypeHandle.InternalAllocNoChecks(contMT);
+            Continuation newContinuation = (Continuation)RuntimeTypeHandle.AllocNoChecks(contMT);
             prevContinuation.Next = newContinuation;
             if (loaderAllocatorHandle != IntPtr.Zero)
             {
@@ -865,6 +865,30 @@ namespace System.Runtime.CompilerServices
                         // method. This implements the context transparent
                         // forwarding and makes these wrappers minimal cost.
                         Debug.Assert(taskCont.Task != null);
+
+                        // If the head continuation is transparent then proactively move to the continuation context of the upcoming user context.
+                        // This is an optimization to avoid unnecessary thread hopping and also maintains behavior parity with async1.
+                        if ((taskCont.Flags & ContinuationFlags.AllContinuationFlags) == 0)
+                        {
+                            const ContinuationFlags CapturedContextFlags =
+                                ContinuationFlags.ContinueOnCapturedSynchronizationContext |
+                                ContinuationFlags.ContinueOnCapturedTaskScheduler;
+                            Continuation? awaiter = taskCont.Next;
+                            while (awaiter is not null && (awaiter.Flags & ContinuationFlags.AllContinuationFlags) == 0)
+                            {
+                                awaiter = awaiter.Next;
+                            }
+
+                            if (awaiter is not null && (awaiter.Flags & CapturedContextFlags) != 0)
+                            {
+                                taskCont.ContinuationContext = awaiter.GetContinuationContext();
+                                taskCont.Flags |= awaiter.Flags & CapturedContextFlags;
+
+                                // Apply the captured context once, when dispatching this continuation.
+                                awaiter.Flags &= ~CapturedContextFlags;
+                            }
+                        }
+
                         taskCont.RuntimeAsyncTask = this;
                         if (!taskCont.Task.AddTaskContinuation(taskCont, addBeforeOthers: false))
                         {

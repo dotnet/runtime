@@ -12,6 +12,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 #include "jitpch.h"
 #include "rangecheck.h"
+#include "knownbitsanalysis.h"
 #ifdef _MSC_VER
 #pragma hdrstop
 #endif
@@ -87,19 +88,139 @@ static Range GetRange(Compiler*        comp,
 }
 
 //------------------------------------------------------------------------
+// optIsBoundInvariantInLoopsOf: Check whether "bndVN" is invariant in every loop whose
+//    header phi may be reached when walking the SSA definitions of a value.
+//
+// Arguments:
+//   xVN   - value number of the value whose definitions would be walked.
+//   bndVN - value number of the bound.
+//
+// Return Value:
+//   true if the bound is known to have the same value on every iteration of those loops.
+//
+// Remarks:
+//   The SSA walk can relate X to the bound via facts established on a previous iteration
+//   (e.g. on a loop backedge). That is only sound when the bound cannot change between
+//   iterations.
+//
+//   For this to be sound, the VN walk here must reach every loop header phi that the
+//   RangeCheck SSA walk from X can cross where X's value may differ between iterations.
+//   The VN walk follows phi defs and function arguments. A phi whose arguments all have
+//   the same VN is not a PhiDef VN and is not seen here, but crossing it cannot relate X
+//   to a stale bound: the value is the same on every edge, and the loop entry edge cannot
+//   carry facts about a bound that varies within the loop.
+//
+//   Uses the loop structure computed for the most recent value numbering, whose loop
+//   indices also tag memory and opaque VNs. Flow changes since then (RBO without jump
+//   threading, branch folding in assertion prop) only remove edges, so these loops may
+//   be larger than the current ones but never smaller, which is conservative here.
+//
+bool Compiler::optIsBoundInvariantInLoopsOf(ValueNum xVN, ValueNum bndVN)
+{
+    // The block to loop map must describe the loops that value numbering used.
+    FlowGraphNaturalLoops* const vnLoops = vnStore->GetLoops();
+    if ((vnLoops == nullptr) || (m_blockToLoop == nullptr) || (m_blockToLoop->GetLoops() != vnLoops))
+    {
+        assert(!"Block to loop map does not describe the value numbering loops");
+        return false;
+    }
+
+    // Irreducible cycles are not natural loops, so we can't tell whether the bound
+    // varies across their iterations.
+    if (vnLoops->ImproperLoopHeaders() > 0)
+    {
+        return false;
+    }
+
+    ArrayStack<ValueNum>            toVisit(getAllocator(CMK_AssertionProp));
+    ValueNumStore::SmallValueNumSet visited;
+    toVisit.Push(xVN);
+    visited.Add(this, xVN);
+
+    int budget = 64;
+    while (toVisit.Height() > 0)
+    {
+        if (--budget < 0)
+        {
+            return false;
+        }
+
+        ValueNum  vn = toVisit.Pop();
+        VNPhiDef  phiDef;
+        VNFuncApp funcApp;
+        if (vnStore->GetPhiDef(vn, &phiDef))
+        {
+            BasicBlock* defBlock = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef)->GetBlock();
+            if (!m_blockToLoop->IsKnownBlock(defBlock))
+            {
+                assert(!"Phi def block was created after value numbering");
+                return false;
+            }
+
+            FlowGraphNaturalLoop* loop = m_blockToLoop->GetLoop(defBlock);
+            if ((loop != nullptr) && (loop->GetHeader() == defBlock))
+            {
+                VNSet invariantCache(getAllocator(CMK_AssertionProp));
+                if (!optVNIsLoopInvariant(bndVN, loop, &invariantCache))
+                {
+                    return false;
+                }
+            }
+
+            for (unsigned i = 0; i < phiDef.NumArgs; i++)
+            {
+                ValueNum argVN = vnStore->VNPhiDefToVN(phiDef, i);
+                if (visited.Add(this, argVN))
+                {
+                    toVisit.Push(argVN);
+                }
+            }
+        }
+        else if (vnStore->GetVNFunc(vn, &funcApp))
+        {
+            // MemOpaque's only argument is a loop index, not a value number, and it has no
+            // SSA definitions to walk.
+            if (funcApp.FuncIs(VNF_MemOpaque))
+            {
+                continue;
+            }
+
+            for (unsigned i = 0; i < funcApp.GetArity(); i++)
+            {
+                // MapStore's 4th argument is a loop index, not a value number.
+                if (funcApp.FuncIs(VNF_MapStore) && (i == 3))
+                {
+                    break;
+                }
+
+                ValueNum argVN = funcApp.GetArg(i);
+                if (!vnStore->IsVNConstant(argVN) && visited.Add(this, argVN))
+                {
+                    toVisit.Push(argVN);
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+//------------------------------------------------------------------------
 // GetBoundMinusXRange: Compute the range of "Bnd - X" (e.g. "span.Length - i") from
 //    the range of X computed relative to "Bnd".
 //
 // Arguments:
-//   comp  - the Compiler object.
-//   tree  - either the SUB node or a local defined by it.
-//   block - the BasicBlock in which "tree" is being evaluated.
-//   bndVN - the never negative checked bound.
+//   comp       - the Compiler object.
+//   tree       - either the SUB node or a local defined by it.
+//   block      - the BasicBlock in which "tree" is being evaluated.
+//   bndVN      - the never negative checked bound.
+//   assertions - assertions live at "tree".
 //
 // Return Value:
 //    Range of "tree", or an unknown range.
 //
-static Range GetBoundMinusXRange(Compiler* comp, GenTree* tree, BasicBlock* block, ValueNum bndVN)
+static Range GetBoundMinusXRange(
+    Compiler* comp, GenTree* tree, BasicBlock* block, ValueNum bndVN, ASSERT_VALARG_TP assertions)
 {
     // Walk through local copies, e.g. CSE uses "tmp = cse" and defs "tmp = COMMA(STORE(cse, Bnd - X), cse)".
     // SSA copy chains are acyclic (they end at a PHI or a non-local value), so this terminates.
@@ -124,14 +245,29 @@ static Range GetBoundMinusXRange(Compiler* comp, GenTree* tree, BasicBlock* bloc
 
     // X in [lo, Bnd + k] with lo >= 0 and k <= 0 means that "Bnd - X" can't overflow and is in [-k, Bnd - lo].
     // k == INT32_MIN is excluded since "-k" would overflow.
-    Range        xRange = GetRange(comp, tree->gtGetOp2(), block, BitVecOps::UninitVal(), /*fast*/ false, bndVN);
-    const Limit& xLo    = xRange.LowerLimit();
-    const Limit& xHi    = xRange.UpperLimit();
-    if (xLo.IsConstant() && (xLo.GetConstant() >= 0) && xHi.IsBinOpArray() && (xHi.vn == bndVN) &&
-        (xHi.GetConstant() <= 0) && (xHi.GetConstant() > INT32_MIN))
+    auto isBoundedByBnd = [bndVN](const Range& xRange) {
+        const Limit& xLo = xRange.LowerLimit();
+        const Limit& xHi = xRange.UpperLimit();
+        return xLo.IsConstant() && (xLo.GetConstant() >= 0) && xHi.IsBinOpArray() && (xHi.vn == bndVN) &&
+               (xHi.GetConstant() <= 0) && (xHi.GetConstant() > INT32_MIN);
+    };
+
+    // First try facts that hold at this point.
+    ValueNum xVN    = comp->vnStore->VNConservativeNormalValue(tree->gtGetOp2()->gtVNPair);
+    Range    xRange = RangeCheck::GetRangeFromAssertions(comp, xVN, assertions, bndVN);
+
+    // Otherwise walk X's SSA definitions, but only if the bound can't change across the
+    // iterations that walk spans (it may vary even when its VN is not itself a phi, e.g.
+    // the length of a loop-carried array).
+    if (!isBoundedByBnd(xRange) && comp->optIsBoundInvariantInLoopsOf(xVN, bndVN))
     {
-        return Range(Limit(Limit::keConstant, -xHi.GetConstant()),
-                     Limit(Limit::keBinOpArray, bndVN, -xLo.GetConstant()));
+        xRange = GetRange(comp, tree->gtGetOp2(), block, BitVecOps::UninitVal(), /*fast*/ false, bndVN);
+    }
+
+    if (isBoundedByBnd(xRange))
+    {
+        return Range(Limit(Limit::keConstant, -xRange.UpperLimit().GetConstant()),
+                     Limit(Limit::keBinOpArray, bndVN, -xRange.LowerLimit().GetConstant()));
     }
     return Limit(Limit::keUnknown);
 }
@@ -314,6 +450,14 @@ static void optAssertionProp_HWIntrinsic(Compiler* comp, GenTreeHWIntrinsic* tre
 
     var_types rangeType = node->TypeGet();
 
+    // A Span's length is never negative. Recognize it here (both the unpromoted
+    // LCL_FLD form and the implicit byref IND form) so range analysis can treat
+    // comparisons against it as checked bounds.
+    if (compiler->gtIsSpanLength(node))
+    {
+        return {SymbolicIntegerValue::Zero, UpperBoundForType(rangeType)};
+    }
+
     switch (node->OperGet())
     {
         case GT_EQ:
@@ -355,37 +499,6 @@ static void optAssertionProp_HWIntrinsic(Compiler* comp, GenTreeHWIntrinsic* tre
                 rangeType = static_cast<var_types>(node->AsCall()->gtReturnType);
             }
             break;
-
-        case GT_IND:
-        {
-            GenTree* const addr = node->AsIndir()->Addr();
-
-            if (node->TypeIs(TYP_INT) && addr->OperIs(GT_ADD) && addr->gtGetOp1()->OperIs(GT_LCL_VAR) &&
-                addr->gtGetOp2()->IsIntegralConst(OFFSETOF__CORINFO_Span__length))
-            {
-                GenTreeLclVar* const lclVar = addr->gtGetOp1()->AsLclVar();
-
-                if (compiler->lvaGetDesc(lclVar->GetLclNum())->IsSpan())
-                {
-                    assert(compiler->lvaIsImplicitByRefLocal(lclVar->GetLclNum()));
-                    return {SymbolicIntegerValue::Zero, UpperBoundForType(rangeType)};
-                }
-            }
-            break;
-        }
-
-        case GT_LCL_FLD:
-        {
-            GenTreeLclFld* const lclFld = node->AsLclFld();
-            LclVarDsc* const     varDsc = compiler->lvaGetDesc(lclFld);
-
-            if (node->TypeIs(TYP_INT) && varDsc->IsSpan() && lclFld->GetLclOffs() == OFFSETOF__CORINFO_Span__length)
-            {
-                return {SymbolicIntegerValue::Zero, UpperBoundForType(rangeType)};
-            }
-
-            break;
-        }
 
         case GT_LCL_VAR:
         {
@@ -472,7 +585,7 @@ static void optAssertionProp_HWIntrinsic(Compiler* comp, GenTreeHWIntrinsic* tre
                 case NI_AVX_MoveMask:
                 case NI_AVX2_MoveMask:
                 case NI_AVX512_MoveMask:
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                 case NI_PackedSimd_Bitmask:
 #endif
                 case NI_Vector_ExtractMostSignificantBits:
@@ -508,7 +621,7 @@ static void optAssertionProp_HWIntrinsic(Compiler* comp, GenTreeHWIntrinsic* tre
                 case NI_ArmBase_LeadingZeroCount:
                 case NI_ArmBase_Arm64_LeadingZeroCount:
                 case NI_ArmBase_Arm64_LeadingSignCount:
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                 // TODO-WASM: See if we can support CTZ/CLZ ranges here
 #else
 #error Unsupported platform
@@ -861,6 +974,7 @@ void Compiler::optAssertionTraitsInit(AssertionIndex assertionCount)
 void Compiler::optAssertionInit(bool isLocalProp)
 {
     assert(NO_ASSERTION_INDEX == 0);
+    optKnownBitsPhiCache            = nullptr;
     const unsigned maxTrackedLocals = (unsigned)JitConfig.JitMaxLocalsToTrack();
 
     // We initialize differently for local prop / global prop
@@ -1936,9 +2050,32 @@ AssertionInfo Compiler::optCreateJTrueBoundsAssertion(GenTree* tree)
     ValueNum op1VN     = relopFuncApp.GetArg(0);
     ValueNum op2VN     = relopFuncApp.GetArg(1);
 
-    if ((genActualType(vnStore->TypeOfVN(op1VN)) != TYP_INT) || (genActualType(vnStore->TypeOfVN(op2VN)) != TYP_INT))
+    const var_types op1Type = genActualType(vnStore->TypeOfVN(op1VN));
+    const var_types op2Type = genActualType(vnStore->TypeOfVN(op2VN));
+    if ((op1Type == TYP_LONG) && (op2Type == TYP_LONG) && !isEqualityRelop)
     {
-        // For now, we don't have consumers for assertions derived from non-int32 comparisons
+        // 64-bit comparisons: we only create "X relop CNS" assertions for these, they are used
+        // to compute the known bits (and the ranges, if they fit into 32 bits) of 64-bit values.
+        ssize_t cns;
+        if (vnStore->IsVNIntegralConstant(op1VN, &cns))
+        {
+            std::swap(op1VN, op2VN);
+            relopFunc = ValueNumStore::SwapRelop(relopFunc);
+        }
+
+        if (vnStore->IsVNIntegralConstant(op2VN, &cns) && (!isUnsignedRelop || (cns > 0)))
+        {
+            AssertionDsc   dsc = AssertionDsc::CreateConstantBound(this, relopFunc, op1VN, op2VN);
+            AssertionIndex idx = optAddAssertion(dsc);
+            optCreateComplementaryAssertion(idx);
+            return idx;
+        }
+        return NO_ASSERTION_INDEX;
+    }
+
+    if ((op1Type != TYP_INT) || (op2Type != TYP_INT))
+    {
+        // For now, we don't have consumers for assertions derived from other comparisons
         return NO_ASSERTION_INDEX;
     }
 
@@ -2375,8 +2512,19 @@ void Compiler::optAssertionGen(GenTree* tree)
             if (!optLocalAssertionProp && tree->TypeIs(TYP_INT) &&
                 lvaGetDesc(tree->AsLclVarCommon())->IsNeverNegative())
             {
-                // Create "LCL_VAR >= 0" assertion for int local variables that are never negative.
-                // Typically, it's Span.Length.
+                // Create "LCL_VAR >= 0" assertions for locals that are never negative.
+                ValueNum opVN = optConservativeNormalVN(tree);
+                if (opVN != ValueNumStore::NoVN)
+                {
+                    assertionInfo = optAddAssertion(
+                        AssertionDsc::CreateConstantBound(this, VNF_GE, opVN, vnStore->VNZeroForType(TYP_INT)));
+                }
+            }
+            break;
+
+        case GT_LCL_FLD:
+            if (!optLocalAssertionProp && tree->TypeIs(TYP_INT) && IntegralRange::ForNode(tree, this).IsNonNegative())
+            {
                 ValueNum opVN = optConservativeNormalVN(tree);
                 if (opVN != ValueNumStore::NoVN)
                 {
@@ -2404,7 +2552,7 @@ void Compiler::optAssertionGen(GenTree* tree)
             {
                 assertionInfo = optCreateAssertion(tree->GetIndirOrArrMetaDataAddr(), nullptr, /*equals*/ false);
             }
-            else if (tree->OperIs(GT_IND) && tree->TypeIs(TYP_INT) &&
+            else if (!optLocalAssertionProp && tree->OperIs(GT_IND) && tree->TypeIs(TYP_INT) &&
                      IntegralRange::ForNode(tree, this).IsNonNegative())
             {
                 // Create "IND >= 0" assertion for int indirections that are known to be non-negative.
@@ -4817,7 +4965,7 @@ GenTree* Compiler::optAssertionPropGlobal_RelOp(ASSERT_VALARG_TP assertions,
                     if (vnStore->IsVNBinFunc(op1VN, VNF_SUB, &bndVN) &&
                         optIsNeverNegativeCheckedBound(bndVN, assertions))
                     {
-                        op1Rng = GetBoundMinusXRange(this, op1, block, bndVN);
+                        op1Rng = GetBoundMinusXRange(this, op1, block, bndVN, assertions);
                     }
 
                     if (op1Rng.LowerLimit().IsUnknown())
@@ -4828,14 +4976,23 @@ GenTree* Compiler::optAssertionPropGlobal_RelOp(ASSERT_VALARG_TP assertions,
                     Range op2Rng = GetRange(this, op2, block, assertions, /*fast*/ false);
                     relopRange   = RangeOps::EvalRelop(tree->OperGet(), tree->IsUnsigned(), op1Rng, op2Rng);
                 }
-                else if (tree->OperIs(GT_GT, GT_LE) && tree->IsUnsigned() && op2->TypeIs(TYP_INT) &&
+                else if (op2->TypeIs(TYP_INT) && tree->OperIs(GT_GT, tree->IsUnsigned() ? GT_LE : GT_GE) &&
                          optIsNeverNegativeCheckedBound(op2VN, assertions))
                 {
-                    // "(uint)X > (uint)Bnd", e.g. "(uint)start > (uint)_length" in Span.Slice.
-                    // LT/GE forms are mostly loop conditions that aren't worth the TP.
-                    Range op1Rng = GetRange(this, op1, block, assertions, /*fast*/ false, op2VN);
-                    relopRange   = RangeOps::EvalRelop(tree->OperGet(), /*isUnsigned*/ true, op1Rng,
-                                                       Range(Limit(Limit::keBinOpArray, op2VN, 0)));
+                    // Only the forms that commonly fold, e.g. "(uint)start > (uint)_length" in Span.Slice or "i >=
+                    // _length" loop cloning guards. The rest are mostly loop conditions that aren't worth the TP.
+                    //
+                    // As in GetBoundMinusXRange, first try facts that hold here, and only walk X's
+                    // SSA definitions if the bound can't change across the iterations that walk spans.
+                    const Range bndRng = Range(Limit(Limit::keBinOpArray, op2VN, 0));
+                    Range       op1Rng = RangeCheck::GetRangeFromAssertions(this, op1VN, assertions, op2VN);
+                    relopRange         = RangeOps::EvalRelop(tree->OperGet(), tree->IsUnsigned(), op1Rng, bndRng);
+
+                    if (!relopRange.IsSingleValueConstant(&relopResult) && optIsBoundInvariantInLoopsOf(op1VN, op2VN))
+                    {
+                        op1Rng     = GetRange(this, op1, block, assertions, /*fast*/ false, op2VN);
+                        relopRange = RangeOps::EvalRelop(tree->OperGet(), tree->IsUnsigned(), op1Rng, bndRng);
+                    }
                 }
             }
 
@@ -4845,6 +5002,21 @@ GenTree* Compiler::optAssertionPropGlobal_RelOp(ASSERT_VALARG_TP assertions,
                 newTree = gtWrapWithSideEffects(relopResult == 1 ? gtNewTrue() : gtNewFalse(), tree, GTF_ALL_EFFECT);
                 return optAssertionProp_Update(newTree, tree, stmt);
             }
+        }
+    }
+
+    // See if the known bits of "op1" tell us the result of comparing it with a constant.
+    // This is a hot path, so don't call into the analysis for the relops it can't handle
+    // anyway (e.g. checks for null or for a handle).
+    if (op2->IsIntegralConst() && !op2->IsIconHandle() && varTypeIsIntegral(op1))
+    {
+        const RelopEvaluationResult result = KnownBitsAnalysis(this).EvalRelop(tree->AsOp(), assertions);
+        if (result != RelopEvaluationResult::Unknown)
+        {
+            JITDUMP("Folding relop [%06u] based on known bits.\n", dspTreeID(tree));
+            newTree = gtWrapWithSideEffects((result == RelopEvaluationResult::True) ? gtNewTrue() : gtNewFalse(), tree,
+                                            GTF_ALL_EFFECT);
+            return optAssertionProp_Update(newTree, tree, stmt);
         }
     }
 
@@ -5080,37 +5252,33 @@ GenTree* Compiler::optAssertionProp_Cast(ASSERT_VALARG_TP assertions,
         IntegralRange castRng = IntegralRange::ForCastInput(cast);
         int64_t       castLo  = IntegralRange::SymbolicToRealValue(castRng.GetLowerBound());
         int64_t       castHi  = IntegralRange::SymbolicToRealValue(castRng.GetUpperBound());
+        GenTree*      castOp  = cast->CastOp();
+        bool          inRange = false;
         if (FitsIn<int>(castLo) && FitsIn<int>(castHi))
         {
-            Range castToTypeRange = Range(Limit(Limit::keConstant, (int)castLo), Limit(Limit::keConstant, (int)castHi));
+            Range castOpRng = GetRange(this, castOp, block, assertions, /*fast*/ true);
+            inRange         = castOpRng.IsConstantRange() && (castOpRng.LowerLimit().GetConstant() >= castLo) &&
+                      (castOpRng.UpperLimit().GetConstant() <= castHi);
+        }
 
-            if (castToTypeRange.IsConstantRange())
+        if (!inRange && KnownBitsAnalysis(this).IsInRange(castOp, castLo, castHi, assertions))
+        {
+            JITDUMP("Cast %06u input is in range based on known bits.\n", dspTreeID(cast));
+            inRange = true;
+        }
+
+        if (inRange)
+        {
+            if (canDropCast)
             {
-                GenTree* castOp    = cast->CastOp();
-                Range    castOpRng = GetRange(this, castOp, block, assertions, /*fast*/ true);
-
-                if (castOpRng.IsConstantRange())
-                {
-                    int castFromLo = castOpRng.LowerLimit().GetConstant();
-                    int castFromHi = castOpRng.UpperLimit().GetConstant();
-                    int castToLo   = castToTypeRange.LowerLimit().GetConstant();
-                    int castToHi   = castToTypeRange.UpperLimit().GetConstant();
-
-                    if ((castFromLo >= castToLo) && (castFromHi <= castToHi))
-                    {
-                        if (canDropCast)
-                        {
-                            JITDUMP("Removing cast %06u as redundant based on VN assertions.\n", dspTreeID(cast));
-                            return optAssertionProp_Update(castOp, cast, stmt);
-                        }
-
-                        assert(cast->gtOverflow());
-                        JITDUMP("Clearing overflow flag for cast %06u based on VN assertions.\n", dspTreeID(cast));
-                        cast->ClearOverflow();
-                        return optAssertionProp_Update(cast, cast, stmt);
-                    }
-                }
+                JITDUMP("Removing cast %06u as redundant based on VN assertions.\n", dspTreeID(cast));
+                return optAssertionProp_Update(castOp, cast, stmt);
             }
+
+            assert(cast->gtOverflow());
+            JITDUMP("Clearing overflow flag for cast %06u based on VN assertions.\n", dspTreeID(cast));
+            cast->ClearOverflow();
+            return optAssertionProp_Update(cast, cast, stmt);
         }
         return nullptr;
     }
@@ -5174,13 +5342,22 @@ GenTree* Compiler::optAssertionProp_Ind(ASSERT_VALARG_TP assertions, GenTree* tr
 {
     assert(tree->OperIsIndirOrArrMetaData());
 
-    bool updated = optNonNullAssertionProp_Ind(assertions, tree);
+    bool nonNull = optNonNullAssertionProp_Ind(assertions, tree);
+    bool updated = false;
     if (tree->OperIs(GT_STOREIND))
     {
-        updated |= optWriteBarrierAssertionProp_StoreInd(assertions, tree->AsStoreInd());
+        updated = optWriteBarrierAssertionProp_StoreInd(assertions, tree->AsStoreInd());
     }
 
-    if (updated)
+    if (nonNull && !updated && (stmt != nullptr))
+    {
+        // Only flags changed; the statement's side effects are updated instead of re-morphing it.
+        optAssertionPropagated                 = true;
+        optAssertionPropNonFaultingCurrentStmt = true;
+        return nullptr;
+    }
+
+    if (updated || nonNull)
     {
         return optAssertionProp_Update(tree, tree, stmt);
     }
@@ -5207,25 +5384,28 @@ bool Compiler::optAssertionIsNonNull(GenTree* op, ASSERT_VALARG_TP assertions)
     }
 
     // Fast path when we have a VN
-    if (!optLocalAssertionProp && vnStore->IsKnownNonNull(op->gtVNPair.GetConservative()))
+    if (!optLocalAssertionProp && vnStore->IsKnownNonNull(optConservativeNormalVN(op)))
     {
         return true;
     }
 
     op = op->gtEffectiveVal();
-    if (!op->OperIs(GT_LCL_VAR))
-    {
-        return false;
-    }
 
-    // If local assertion prop use lcl comparison, else use VN comparison.
+    // Global assertions are keyed on VNs, so they apply to any node. Local assertions are keyed on locals.
+    // Only walk reaching assertions for locals, to limit throughput cost.
     if (!optLocalAssertionProp)
     {
-        ValueNum vn = vnStore->VNConservativeNormalValue(op->gtVNPair);
-        return optAssertionVNIsNonNull(vn, assertions);
+        ValueNum vn = optConservativeNormalVN(op);
+        return op->OperIs(GT_LCL_VAR) ? optAssertionVNIsNonNull(vn, assertions)
+                                      : optAssertionVNIsNonNull(vn, assertions, /* budget */ 0);
     }
     else
     {
+        if (!op->OperIs(GT_LCL_VAR))
+        {
+            return false;
+        }
+
         if (BitVecOps::MayBeUninit(assertions))
         {
             return false;
@@ -5505,9 +5685,17 @@ bool Compiler::optWriteBarrierAssertionProp_StoreInd(ASSERT_VALARG_TP assertions
     GCInfo::WriteBarrierForm barrierType = GCInfo::WriteBarrierForm::WBF_BarrierUnknown;
 
     // First, analyze the value being stored
-    auto vnVisitor = [this](ValueNum vn) -> ValueNumStore::VNVisit {
+    bool needsRelease = false;
+    auto vnVisitor    = [&](ValueNum vn) -> ValueNumStore::VNVisit {
         if ((vn == ValueNumStore::VNForNull()) || vnStore->IsVNObjHandle(vn))
         {
+#ifndef TARGET_XARCH
+            // GC barrier elision must preserve publication ordering for mutable objects.
+            if (!needsRelease && !indir->IsVolatile() && (vn != ValueNumStore::VNForNull()))
+            {
+                needsRelease = !info.compCompHnd->isObjectImmutable(vnStore->ConstantObjHandle(vn));
+            }
+#endif
             // No write barrier is required for null or nongc object handles as values
             return ValueNumStore::VNVisit::Continue;
         }
@@ -5517,6 +5705,11 @@ bool Compiler::optWriteBarrierAssertionProp_StoreInd(ASSERT_VALARG_TP assertions
     if (vnStore->VNVisitReachingVNs(optConservativeNormalVN(value), vnVisitor) == ValueNumStore::VNVisit::Continue)
     {
         barrierType = GCInfo::WriteBarrierForm::WBF_NoBarrier;
+        if (needsRelease)
+        {
+            indir->gtFlags |= GTF_IND_VOLATILE;
+            indir->SetHasOrderingSideEffect();
+        }
     }
     // Next, analyze the address if we haven't already determined the barrier type from the value
     else if ((indir->gtFlags & GTF_IND_TGT_HEAP) == 0)
@@ -6714,6 +6907,50 @@ void Compiler::optVnNonNullPropCurStmt(BasicBlock* block, Statement* stmt, GenTr
     }
 }
 
+//------------------------------------------------------------------------------
+// optAssertionPropUpdateNonFaultingStmt: finish a statement where assertion
+//   prop only made indirections non-faulting.
+//
+// Arguments:
+//    block - block containing the statement
+//    stmt  - the statement
+//
+// Notes:
+//    Updates side effect flags instead of re-morphing the statement. Morph is
+//    still needed when it can remove code that no longer has side effects
+//    (the statement itself, or a non-faulting indirection under a COMMA), or
+//    simplify a compare of a non-faulting indirection against a constant.
+//
+void Compiler::optAssertionPropUpdateNonFaultingStmt(BasicBlock* block, Statement* stmt)
+{
+    if (optAssertionPropagatedCurrentStmt || !optAssertionPropNonFaultingCurrentStmt)
+    {
+        return;
+    }
+
+    gtUpdateStmtSideEffects(stmt);
+
+    if (fgCheckRemoveStmt(block, stmt))
+    {
+        return;
+    }
+
+    for (GenTree* node = stmt->GetTreeList(); node != nullptr; node = node->gtNext)
+    {
+        GenTree* op1 = nullptr;
+        if (node->OperIs(GT_COMMA) || (node->OperIs(GT_LT, GT_LE, GT_GE, GT_GT) && node->gtGetOp2()->IsIntegralConst()))
+        {
+            op1 = node->gtGetOp1();
+        }
+
+        if ((op1 != nullptr) && op1->OperIsIndirOrArrMetaData() && ((op1->gtFlags & GTF_SIDE_EFFECT) == 0))
+        {
+            optAssertionPropagatedCurrentStmt = true;
+            break;
+        }
+    }
+}
+
 /*****************************************************************************
  *
  *   Perform VN based i.e., data flow based assertion prop first because
@@ -6737,10 +6974,13 @@ Statement* Compiler::optVNAssertionPropCurStmt(BasicBlock* block, Statement* stm
 
     // Perform VN based assertion prop first, in case we don't find
     // anything in assertion gen.
-    optAssertionPropagatedCurrentStmt = false;
+    optAssertionPropagatedCurrentStmt      = false;
+    optAssertionPropNonFaultingCurrentStmt = false;
 
     VNAssertionPropVisitor visitor(this, block, stmt);
     visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+
+    optAssertionPropUpdateNonFaultingStmt(block, stmt);
 
     if (optAssertionPropagatedCurrentStmt)
     {
@@ -6805,7 +7045,7 @@ PhaseStatus Compiler::optAssertionPropMain()
             {
                 // Perform VN based assertion prop before assertion gen.
                 Statement* nextStmt = optVNAssertionPropCurStmt(block, stmt);
-                madeChanges |= optAssertionPropagatedCurrentStmt;
+                madeChanges |= optAssertionPropagatedCurrentStmt || optAssertionPropNonFaultingCurrentStmt;
                 INDEBUG(madeChanges |= (baseTreeID != compGenTreeID));
 
                 // Propagation resulted in removal of the remaining stmts, perform it.
@@ -6846,6 +7086,9 @@ PhaseStatus Compiler::optAssertionPropMain()
 
     // All assertions are created, size the bit vectors accordingly.
     optAssertionTraitsInit(max(optAssertionCount, (AssertionIndex)1));
+
+    Metrics.GlobalAssertionCount    = optAssertionCount;
+    Metrics.GlobalAssertionOverflow = optAssertionOverflow;
 
     if (optAssertionCount == 0)
     {
@@ -6927,6 +7170,7 @@ PhaseStatus Compiler::optAssertionPropMain()
 
             optAssertionPropagatedCurrentStmt = false; // set to true if a assertion propagation took place
                                                        // and thus we must morph, set order, re-link
+            optAssertionPropNonFaultingCurrentStmt = false;
             for (GenTree* tree = stmt->GetTreeList(); tree != nullptr; tree = tree->gtNext)
             {
                 optDumpAssertionIndices("Propagating ", assertions, " ");
@@ -6949,6 +7193,13 @@ PhaseStatus Compiler::optAssertionPropMain()
                     BitVecOps::AddElemD(apTraits, assertions, info.GetAssertionIndex() - 1);
                 }
             }
+
+            if (optAssertionPropNonFaultingCurrentStmt)
+            {
+                madeChanges = true;
+            }
+
+            optAssertionPropUpdateNonFaultingStmt(block, stmt);
 
             if (optAssertionPropagatedCurrentStmt)
             {
@@ -7020,6 +7271,9 @@ PhaseStatus Compiler::optAssertionPropMain()
         }
         optAssertionPropagatedCurrentStmt = false; // clear it back as we are done with stmts.
     }
+
+    // The cached known bits of PHIs depend on this phase's assertions, don't let them outlive it.
+    optKnownBitsPhiCache = nullptr;
 
     return madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }
