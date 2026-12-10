@@ -28,13 +28,13 @@ namespace ILCompiler.Reflection.ReadyToRun
         // The empty singleton cannot be used for anything except reference equality comparison
         public static PgoInfo EmptySingleton => new PgoInfo(null, null, 0, null, 0);
 
-        PgoSchemaElem[] _pgoData;
-        int _size;
+        private PgoSchemaElem[] _pgoData;
+        private int _size;
 
-        class PgoDataLoader : IPgoSchemaDataLoader<string, string>
+        private sealed class PgoDataLoader : IPgoSchemaDataLoader<string, string>
         {
-            ReadyToRunReader _r2rReader;
-            SignatureFormattingOptions _formatOptions;
+            private ReadyToRunReader _r2rReader;
+            private SignatureFormattingOptions _formatOptions;
 
             public PgoDataLoader(ReadyToRunReader r2rReader, SignatureFormattingOptions formatOptions)
             {
@@ -71,7 +71,7 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
         }
 
-        void EnsurePgoData()
+        private void EnsurePgoData()
         {
             if (_pgoData == null)
             {
