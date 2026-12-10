@@ -55,7 +55,7 @@ class SystemDomain;
 class Module;
 
 // Set once a module of an assembly annotated with DisablePrivateReflectionAttribute is loaded, and never reset. Managed code reads it directly.
-extern INT32 g_fAnyModuleDisablesPrivateReflection;
+extern Volatile<INT32> g_fAnyModuleDisablesPrivateReflection;
 class SString;
 class MethodTable;
 class DynamicMethodTable;

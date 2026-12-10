@@ -1453,8 +1453,6 @@ namespace System
             // Which members of the type are available to reflection (see DisablePrivateReflectionAttribute). None means that the type
             // itself is not available either (it is not externally visible and its assembly is annotated with the attribute).
             private readonly ReflectionMemberVisibility m_memberVisibility;
-            // The instance fields of a type of an assembly annotated with DisablePrivateReflectionAttribute, also the ones that reflection does not provide (for ValueType.Equals).
-            internal FieldInfo[]? m_instanceFieldsIgnoringHiding;
             private MemberInfoCache<RuntimeMethodInfo>? m_methodInfoCache;
             private MemberInfoCache<RuntimeConstructorInfo>? m_constructorInfoCache;
             private MemberInfoCache<RuntimeFieldInfo>? m_fieldInfoCache;
@@ -2888,33 +2886,48 @@ namespace System
                 return GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
 
             // The result is cached, as ValueType.Equals asks for it each time it is called
-            RuntimeTypeCache cache = Cache;
-            if (cache.m_instanceFieldsIgnoringHiding is { } cachedFields)
-                return cachedFields;
+            return GetOrCreateCacheEntry<InstanceFieldsCache>().Fields;
+        }
 
-            Span<IntPtr> handles = stackalloc IntPtr[64];
-            int count;
-            while (!RuntimeTypeHandle.GetFields(this, handles, out count))
+        internal sealed class InstanceFieldsCache : IGenericCacheEntry<InstanceFieldsCache>
+        {
+            public FieldInfo[] Fields { get; }
+
+            private InstanceFieldsCache(FieldInfo[] fields)
             {
-                Debug.Assert(count > handles.Length);
-                handles = new IntPtr[count];
+                Fields = fields;
             }
 
-            ListBuilder<FieldInfo> fields = default;
-
-            foreach (IntPtr handle in handles.Slice(0, count))
+            public static InstanceFieldsCache Create(RuntimeType type)
             {
-                RuntimeFieldHandleInternal fieldHandle = new RuntimeFieldHandleInternal(handle);
-                FieldAttributes attributes = RuntimeFieldHandle.GetAttributes(fieldHandle);
+                Span<IntPtr> handles = stackalloc IntPtr[64];
+                int count;
+                while (!RuntimeTypeHandle.GetFields(type, handles, out count))
+                {
+                    Debug.Assert(count > handles.Length);
+                    handles = new IntPtr[count];
+                }
 
-                if ((attributes & FieldAttributes.Static) != 0)
-                    continue;
+                RuntimeTypeCache cache = type.Cache;
+                ListBuilder<FieldInfo> fields = default;
 
-                bool isPublic = (attributes & FieldAttributes.FieldAccessMask) == FieldAttributes.Public;
-                fields.Add(new RtFieldInfo(fieldHandle, this, cache, FilterPreCalculate(isPublic, isInherited: false, isStatic: false)));
+                foreach (IntPtr handle in handles.Slice(0, count))
+                {
+                    RuntimeFieldHandleInternal fieldHandle = new RuntimeFieldHandleInternal(handle);
+                    FieldAttributes attributes = RuntimeFieldHandle.GetAttributes(fieldHandle);
+
+                    if ((attributes & FieldAttributes.Static) != 0)
+                        continue;
+
+                    bool isPublic = (attributes & FieldAttributes.FieldAccessMask) == FieldAttributes.Public;
+                    fields.Add(new RtFieldInfo(fieldHandle, type, cache, FilterPreCalculate(isPublic, isInherited: false, isStatic: false)));
+                }
+
+                return new InstanceFieldsCache(fields.ToArray());
             }
 
-            return cache.m_instanceFieldsIgnoringHiding = fields.ToArray();
+            public void InitializeCompositeCache(CompositeCacheEntry compositeEntry) => compositeEntry._instanceFieldsCache = this;
+            public static ref InstanceFieldsCache? GetStorageRef(CompositeCacheEntry compositeEntry) => ref compositeEntry._instanceFieldsCache;
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)]

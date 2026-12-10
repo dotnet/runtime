@@ -7,6 +7,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
+using System.Threading;
 
 namespace System.Reflection
 {
@@ -31,7 +32,7 @@ namespace System.Reflection
         internal static unsafe bool AnyModuleDisablesPrivateReflection
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => *s_anyModuleDisablesPrivateReflection != 0;
+            get => Volatile.Read(ref *s_anyModuleDisablesPrivateReflection) != 0;
         }
 
         // Private reflection is disabled for the types of the module that are not externally visible if the assembly is

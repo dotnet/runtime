@@ -69,6 +69,11 @@ namespace
         if ((format & TypeString::FormatHideReflectionBlocked) == 0)
             return false;
 
+#ifndef DACCESS_COMPILE
+        if (!g_fAnyModuleDisablesPrivateReflection)
+            return false;
+#endif
+
         while (ty.HasTypeParam())
             ty = ty.GetTypeParam();
 

@@ -80,7 +80,7 @@
 
 #define NGEN_STATICS_ALLCLASSES_WERE_LOADED -1
 
-INT32 g_fAnyModuleDisablesPrivateReflection = 0;
+Volatile<INT32> g_fAnyModuleDisablesPrivateReflection = 0;
 
 #ifdef FEATURE_INLINE_TRACKING
 BOOL Module::HasReadyToRunInlineTrackingMap()
@@ -540,15 +540,11 @@ void Module::Initialize(AllocMemTracker *pamTracker, LPCWSTR szName)
 #endif // FEATURE_REJIT
 
     // Dynamic assemblies are never subject to DisablePrivateReflectionAttribute
-    if (!m_pPEAssembly->IsReflectionEmit())
+    if (!m_pPEAssembly->IsReflectionEmit() &&
+        GetCustomAttribute(TokenFromRid(1, mdtAssembly), WellKnownAttribute::DisablePrivateReflection, nullptr, nullptr) == S_OK)
     {
-        mdToken token;
-        if (SUCCEEDED(GetAssembly()->GetMDImport()->GetAssemblyFromScope(&token)) &&
-            GetAssembly()->GetMDImport()->GetCustomAttributeByName(token, g_DisablePrivateReflectionAttribute, nullptr, nullptr) == S_OK)
-        {
-            m_dwPersistedFlags = m_dwPersistedFlags | PRIVATE_REFLECTION_DISABLED;
-            VolatileStore(&g_fAnyModuleDisablesPrivateReflection, (INT32)1);
-        }
+        m_dwPersistedFlags = m_dwPersistedFlags | PRIVATE_REFLECTION_DISABLED;
+        g_fAnyModuleDisablesPrivateReflection = 1;
     }
 
     LOG((LF_CLASSLOADER, LL_INFO10, "Loaded pModule: \"%s\".\n", GetDebugName()));

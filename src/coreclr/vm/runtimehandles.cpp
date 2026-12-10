@@ -2538,7 +2538,7 @@ extern "C" INT32* QCALLTYPE ModuleHandle_GetAnyModuleDisablesPrivateReflectionAd
 {
     QCALL_CONTRACT_NO_GC_TRANSITION;
 
-    return &g_fAnyModuleDisablesPrivateReflection;
+    return (INT32*)g_fAnyModuleDisablesPrivateReflection.GetPointer();
 }
 
 extern "C" void QCALLTYPE ModuleHandle_ResolveType(QCall::ModuleHandle pModule, INT32 tkType, TypeHandle *typeArgs, INT32 typeArgsCount, TypeHandle *methodArgs, INT32 methodArgsCount, QCall::ObjectHandleOnStack retType, QCallExceptionStatus* qcallError)

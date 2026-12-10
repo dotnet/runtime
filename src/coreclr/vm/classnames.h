@@ -75,7 +75,6 @@
 #define g_CriticalFinalizerObjectName "CriticalFinalizerObject"
 
 #define g_DisableRuntimeMarshallingAttribute "System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute"
-#define g_DisablePrivateReflectionAttribute "System.Runtime.CompilerServices.DisablePrivateReflectionAttribute"
 #define g_EmbeddedAttribute "Microsoft.CodeAnalysis.EmbeddedAttribute"
 
 #endif //!__CLASSNAMES_H__
