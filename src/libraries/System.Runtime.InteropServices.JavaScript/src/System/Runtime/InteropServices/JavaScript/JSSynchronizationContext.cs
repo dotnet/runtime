@@ -251,7 +251,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 #pragma warning restore CS3016
-        // this callback will arrive on the target thread, called from mono_background_exec
+        // This callback arrives on the target thread through the registered pump handler.
         private static void PumpHandler()
         {
             var ctx = JSProxyContext.AssertIsInteropThread();

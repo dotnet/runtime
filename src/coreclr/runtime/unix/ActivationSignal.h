@@ -21,10 +21,12 @@
 // Allows sending the activation signal to dispatch queue threads. Returns true on success.
 inline bool AllowActivationSignalOnDispatchQueueThreads()
 {
-    if (__builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, *))
+#ifndef HOST_TVOS // dispatch_allow_send_signals is not available on tvOS
+    if (__builtin_available(macOS 14.4, iOS 17.4, *))
     {
         return dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL) == 0;
     }
+#endif // !HOST_TVOS
 
     return false;
 }

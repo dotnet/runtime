@@ -66,24 +66,7 @@ EMSCRIPTEN_KEEPALIVE int32_t wasm_load_icu_data(const void* pData)
 {
     return load_icu_data(pData);
 }
-/*
- * driver.c calls this to make sure this file is linked, otherwise
- * its not, meaning the EMSCRIPTEN_KEEPALIVE functions above
- * are not kept.
- */
-void mono_wasm_link_icu_shim(void);
-
-void mono_wasm_link_icu_shim(void)
-{
-}
 #endif
-
-int32_t mono_wasi_load_icu_data(const void* pData);
-
-int32_t mono_wasi_load_icu_data(const void* pData)
-{
-    return load_icu_data(pData);
-}
 
 static int32_t load_icu_data(const void* pData)
 {
