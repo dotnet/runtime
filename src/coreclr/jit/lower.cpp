@@ -1813,10 +1813,10 @@ void Lowering::SplitArgumentBetweenRegistersAndStack(GenTreeCall* call, CallArg*
 
         auto createAddr = [=](unsigned offs) {
             GenTree* addr = m_compiler->gtNewLclVarNode(addrLcl);
-            offs += (unsigned)offset;
-            if (offs != 0)
+            target_ssize_t totalOffset = Int64BitsToTargetSSizeT(static_cast<uint64_t>(TargetToInt64(offset)) + offs);
+            if (totalOffset != 0)
             {
-                GenTree* addrOffs = m_compiler->gtNewIconNode((ssize_t)offs, TYP_I_IMPL);
+                GenTree* addrOffs = m_compiler->gtNewTargetIconNode(totalOffset, TYP_I_IMPL);
                 addr = m_compiler->gtNewOperNode(GT_ADD, varTypeIsGC(addr) ? TYP_BYREF : TYP_I_IMPL, addr, addrOffs);
             }
 
@@ -2375,7 +2375,9 @@ bool Lowering::LowerCallMemset(GenTreeCall* call, GenTree** next)
 
     // Convert lenCns to bytes
     ssize_t lenCns = lengthArg->AsIntCon()->IconValue();
-    if (CheckedOps::MulOverflows((target_ssize_t)lenCns, (target_ssize_t)lengthScale, CheckedOps::Signed))
+    using TargetSignedInt = TargetIntegerSelector<false>::target_ssize_type;
+    if (CheckedOps::MulOverflows(static_cast<TargetSignedInt>(lenCns), static_cast<TargetSignedInt>(lengthScale),
+                                 CheckedOps::Signed))
     {
         // lenCns overflows
         JITDUMP("lenCns * lengthScale overflows - bail out.\n")
@@ -12982,7 +12984,7 @@ void Lowering::ContainCheckConditionalCompare(GenTreeCCMP* cmp)
 
     if (op2->IsCnsIntOrI() && !op2->AsIntCon()->ImmedValNeedsReloc(m_compiler))
     {
-        target_ssize_t immVal = (target_ssize_t)op2->AsIntCon()->IconValue();
+        ssize_t immVal = op2->AsIntCon()->IconValue();
 
         if (emitter::emitIns_valid_imm_for_ccmp(immVal))
         {

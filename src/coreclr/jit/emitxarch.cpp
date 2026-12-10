@@ -1086,12 +1086,12 @@ inline bool emitter::IsCFCMOV(instruction ins)
 {
     target_ssize_t targetVal = HostToTargetSSizeT(val);
 
-    if (targetVal != val)
+    if (TargetToSSizeT(targetVal) != val)
     {
         return false;
     }
     // MOV, TEST, and CTEST do not have SByte encoding form.
-    return ((signed char)targetVal == targetVal) && (ins != INS_mov) && (ins != INS_test) && !IsCTEST(ins);
+    return FitsIn<signed char>(TargetToSSizeT(targetVal)) && (ins != INS_mov) && (ins != INS_test) && !IsCTEST(ins);
 }
 
 //------------------------------------------------------------------------

@@ -1158,8 +1158,7 @@ static_assert((RBM_INT_CALLEE_SAVED & RBM_FPBASE) == RBM_NONE);
 /*****************************************************************************/
 #endif // HAS_FIXED_REGISTER_SET
 
-template <bool Signed>
-class TargetInteger;
+#include "targetinteger.h"
 
 template <bool UseTargetInteger>
 struct TargetIntegerSelector
@@ -1178,34 +1177,126 @@ struct TargetIntegerSelector<true>
 using target_size_t  = typename TargetIntegerSelector<TargetArchitecture::UseTargetInteger>::target_size_type;
 using target_ssize_t = typename TargetIntegerSelector<TargetArchitecture::UseTargetInteger>::target_ssize_type;
 
+template <bool UseTargetInteger>
+struct TargetIntegerConversion;
+
+template <>
+struct TargetIntegerConversion<false>
+{
+    using target_size_type  = std::conditional_t<TargetArchitecture::Is64Bit, uint64_t, unsigned int>;
+    using target_ssize_type = std::conditional_t<TargetArchitecture::Is64Bit, int64_t, int>;
+
+    static target_size_type HostToTargetSizeT(size_t value)
+    {
+        return static_cast<target_size_type>(value);
+    }
+
+    static target_ssize_type HostToTargetSSizeT(ssize_t value)
+    {
+        return static_cast<target_ssize_type>(value);
+    }
+
+    static target_ssize_type Int64BitsToTargetSSizeT(uint64_t value)
+    {
+        return static_cast<target_ssize_type>(value);
+    }
+
+    static size_t TargetToSizeT(target_size_type value)
+    {
+        return static_cast<size_t>(value);
+    }
+
+    static ssize_t TargetToSSizeT(target_ssize_type value)
+    {
+        return static_cast<ssize_t>(value);
+    }
+
+    static INT64 TargetToInt64(target_ssize_type value)
+    {
+        return static_cast<INT64>(value);
+    }
+
+    static INT32 TargetToInt32(target_ssize_type value)
+    {
+        return static_cast<INT32>(value);
+    }
+};
+
+template <>
+struct TargetIntegerConversion<true>
+{
+    using target_size_type  = TargetInteger<false>;
+    using target_ssize_type = TargetInteger<true>;
+
+    static target_size_type HostToTargetSizeT(size_t value)
+    {
+        return HostToTargetIntegerUnsigned(value);
+    }
+
+    static target_ssize_type HostToTargetSSizeT(ssize_t value)
+    {
+        return HostToTargetIntegerSigned(value);
+    }
+
+    static target_ssize_type Int64BitsToTargetSSizeT(uint64_t value)
+    {
+        return HostBitsToTargetIntegerSigned(value);
+    }
+
+    static size_t TargetToSizeT(target_size_type value)
+    {
+        return static_cast<size_t>(TargetIntegerToNative(value));
+    }
+
+    static ssize_t TargetToSSizeT(target_ssize_type value)
+    {
+        return static_cast<ssize_t>(TargetIntegerToNative(value));
+    }
+
+    static INT64 TargetToInt64(target_ssize_type value)
+    {
+        return static_cast<INT64>(TargetIntegerToNative(value));
+    }
+
+    static INT32 TargetToInt32(target_ssize_type value)
+    {
+        return static_cast<INT32>(TargetIntegerToNative(value));
+    }
+};
+
 inline target_size_t HostToTargetSizeT(size_t value)
 {
-    return static_cast<target_size_t>(value);
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::HostToTargetSizeT(value);
 }
 
 inline target_ssize_t HostToTargetSSizeT(ssize_t value)
 {
-    return static_cast<target_ssize_t>(value);
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::HostToTargetSSizeT(value);
+}
+
+inline target_ssize_t Int64BitsToTargetSSizeT(uint64_t value)
+{
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::Int64BitsToTargetSSizeT(value);
 }
 
 inline size_t TargetToSizeT(target_size_t value)
 {
-    return static_cast<size_t>(value);
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::TargetToSizeT(value);
 }
 
 inline ssize_t TargetToSSizeT(target_ssize_t value)
 {
-    return static_cast<ssize_t>(value);
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::TargetToSSizeT(value);
 }
 
 inline INT64 TargetToInt64(target_ssize_t value)
 {
-    return static_cast<INT64>(value);
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::TargetToInt64(value);
 }
 
 inline INT32 TargetToInt32(target_ssize_t value)
 {
-    return static_cast<INT32>(value);
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::TargetToInt32(value);
 }
 
 #define HOST_SIGN_BIT (static_cast<size_t>(1) << ((sizeof(size_t) * CHAR_BIT) - 1))
@@ -1226,8 +1317,8 @@ typedef size_t  cnsval_size_t;
 typedef int64_t  cnsval_ssize_t;
 typedef uint64_t cnsval_size_t;
 #else
-typedef target_ssize_t cnsval_ssize_t;
-typedef target_size_t  cnsval_size_t;
+using cnsval_ssize_t = TargetIntegerSelector<false>::target_ssize_type;
+using cnsval_size_t  = TargetIntegerSelector<false>::target_size_type;
 #endif
 
 /*****************************************************************************/

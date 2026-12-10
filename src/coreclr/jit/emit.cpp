@@ -2754,7 +2754,7 @@ const emitAttr emitter::emitSizeDecode[emitter::OPSZ_COUNT] = {
  *  a displacement and a constant.
  */
 
-emitter::instrDesc* emitter::emitNewInstrCnsDsp(emitAttr size, target_ssize_t cns, int dsp)
+emitter::instrDesc* emitter::emitNewInstrCnsDsp(emitAttr size, cnsval_ssize_t cns, int dsp)
 {
     if (dsp == 0)
     {
@@ -8480,13 +8480,14 @@ void emitter::emitOutputDataSec(dataSecDsc* sec, AllocMemChunk* chunks)
                     target = (BYTE*)((size_t)target | 1); // Or in thumb bit
                 }
 #endif
-                bDstRW[i] = (target_size_t)(size_t)target;
+                bDstRW[i] = HostToTargetSizeT(reinterpret_cast<size_t>(target));
                 if (m_compiler->opts.compReloc)
                 {
                     emitRecordRelocation(&(bDstRW[i]), target, CorInfoReloc::DIRECT);
                 }
 
-                JITDUMP("  " FMT_BB ": 0x%llx\n", block->bbNum, static_cast<unsigned long long>(bDstRW[i]));
+                JITDUMP("  " FMT_BB ": 0x%llx\n", block->bbNum,
+                        static_cast<unsigned long long>(TargetToSizeT(bDstRW[i])));
             }
         }
         // relative label table
@@ -8529,8 +8530,9 @@ void emitter::emitOutputDataSec(dataSecDsc* sec, AllocMemChunk* chunks)
 #else
                 BYTE* target = emitLoc->Valid() ? emitOffsetToPtr(emitLoc->CodeOffset(this)) : nullptr;
 #endif
-                aDstRW[i].Resume       = (target_size_t)(uintptr_t)emitAsyncResumeStubEntryPoint;
-                aDstRW[i].DiagnosticIP = (target_size_t)(uintptr_t)target;
+                aDstRW[i].Resume =
+                    static_cast<TARGET_SIZE_T>(reinterpret_cast<uintptr_t>(emitAsyncResumeStubEntryPoint));
+                aDstRW[i].DiagnosticIP = static_cast<TARGET_SIZE_T>(reinterpret_cast<uintptr_t>(target));
 
                 if (m_compiler->opts.compReloc)
                 {

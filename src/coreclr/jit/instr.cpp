@@ -948,12 +948,14 @@ void CodeGen::inst_RV_IV(
 #ifdef TARGET_AMD64
     // Instead of an 8-byte immediate load, a 4-byte immediate will do fine
     // as the high 4 bytes will be zero anyway.
-    if (size == EA_8BYTE && ins == INS_mov && ((val & 0xFFFFFFFF00000000LL) == 0))
+    const uint64_t valBits = static_cast<uint64_t>(TargetToInt64(val));
+    if (size == EA_8BYTE && ins == INS_mov && ((valBits & 0xFFFFFFFF00000000ULL) == 0))
     {
         size = EA_4BYTE;
         GetEmitter()->emitIns_R_I(ins, size, reg, TargetToSSizeT(val));
     }
-    else if (EA_SIZE(size) == EA_8BYTE && ins != INS_mov && (((int)val != val) || EA_IS_CNS_RELOC(size)))
+    else if (EA_SIZE(size) == EA_8BYTE && ins != INS_mov &&
+             (!FitsIn<int32_t>(TargetToInt64(val)) || EA_IS_CNS_RELOC(size)))
     {
         assert(!"Invalid immediate for inst_RV_IV");
     }

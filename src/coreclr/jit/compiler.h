@@ -9812,7 +9812,7 @@ public:
     // Returns the page size for the target machine as reported by the EE.
     target_size_t eeGetPageSize()
     {
-        return (target_size_t)eeGetEEInfo()->osPageSize;
+        return HostToTargetSizeT(eeGetEEInfo()->osPageSize);
     }
 
     //------------------------------------------------------------------------

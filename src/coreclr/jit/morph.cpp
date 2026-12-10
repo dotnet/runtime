@@ -3730,8 +3730,9 @@ unsigned Compiler::fgGetFieldMorphingTemp(GenTreeFieldAddr* fieldNode)
 //
 void Compiler::fgMarkAddrModeForFieldAddr(GenTreeIndir* indir)
 {
-    GenTree*                   addr = indir->Addr();
-    ClrSafeInt<target_ssize_t> total((target_ssize_t)0);
+    using TargetSignedInt            = TargetIntegerSelector<false>::target_ssize_type;
+    GenTree*                    addr = indir->Addr();
+    ClrSafeInt<TargetSignedInt> total(0);
 
     // For stores with a side-effecting value operand, we must not elide an explicit null check
     // and let it sink to the consuming indirection: morphing of the value happens before the
@@ -3749,7 +3750,7 @@ void Compiler::fgMarkAddrModeForFieldAddr(GenTreeIndir* indir)
                 break;
             }
 
-            total += ClrSafeInt<target_ssize_t>((target_ssize_t)offset->AsIntCon()->IconValue());
+            total += ClrSafeInt<TargetSignedInt>(static_cast<TargetSignedInt>(offset->AsIntCon()->IconValue()));
             if (total.IsOverflow())
             {
                 return;
@@ -3764,7 +3765,7 @@ void Compiler::fgMarkAddrModeForFieldAddr(GenTreeIndir* indir)
         }
 
         GenTreeFieldAddr* fld = addr->AsFieldAddr();
-        total += ClrSafeInt<target_ssize_t>(fld->gtFldOffset);
+        total += ClrSafeInt<TargetSignedInt>(fld->gtFldOffset);
         if (total.IsOverflow())
         {
             return;
@@ -3773,9 +3774,9 @@ void Compiler::fgMarkAddrModeForFieldAddr(GenTreeIndir* indir)
         GenTree* objRef = fld->GetFldObj();
         if (fgAddrCouldBeNull(objRef))
         {
-            target_ssize_t accessOffset = total.Value();
-            bool const     elidable     = (accessOffset >= 0) && !fgIsBigOffset((size_t)accessOffset);
-            bool const     baseNonNull  = optLocalAssertionProp && optAssertionIsNonNull(objRef, apLocal);
+            TargetSignedInt accessOffset = total.Value();
+            bool const      elidable     = (accessOffset >= 0) && !fgIsBigOffset(static_cast<size_t>(accessOffset));
+            bool const      baseNonNull  = optLocalAssertionProp && optAssertionIsNonNull(objRef, apLocal);
 
             if (!elidable || (storeWithSideEffectfulValue && !baseNonNull))
             {
