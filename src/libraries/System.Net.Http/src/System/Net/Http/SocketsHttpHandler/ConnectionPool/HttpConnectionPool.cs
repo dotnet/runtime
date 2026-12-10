@@ -976,7 +976,7 @@ namespace System.Net.Http
                 ReadOnlySpan<Http2Connection> http2Connections = default;
                 lock (SyncObj)
                 {
-                    if (_http2ConnectionsForMonitoring is { Count: > 0 } http2)
+                    if (_http2ConnectionsForHeartBeat is { Count: > 0 } http2)
                     {
                         http2Connections = CollectionsMarshal.AsSpan(http2);
                     }
@@ -1108,7 +1108,7 @@ namespace System.Net.Http
                 // for the initial collection to be added to it.
                 if (!_usedSinceLastCleanup && _associatedHttp11ConnectionCount == 0 && _associatedHttp2ConnectionCount == 0 &&
                     // An HTTP/2 connection may still be draining requests and need monitoring.
-                    (_http2ConnectionsForMonitoring?.Count ?? 0) == 0)
+                    (_http2ConnectionsForHeartBeat?.Count ?? 0) == 0)
                 {
                     _disposed = true;
                     return true; // Pool is disposed of.  It should be removed.

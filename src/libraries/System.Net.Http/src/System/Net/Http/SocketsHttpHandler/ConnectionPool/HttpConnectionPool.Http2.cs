@@ -25,7 +25,7 @@ namespace System.Net.Http
         /// their stream limit, or that are shutting down (e.g. after a GOAWAY frame) but are still
         /// processing requests. Tracked when keep alive pings or connection eviction callbacks are enabled.
         /// </summary>
-        private List<Http2Connection>? _http2ConnectionsForMonitoring;
+        private List<Http2Connection>? _http2ConnectionsForHeartBeat;
         /// <summary>The number of HTTP/2 connections associated with the pool, including in use, available, and pending.</summary>
         private int _associatedHttp2ConnectionCount;
         /// <summary>Indicates whether an HTTP/2 connection is in the process of being established.</summary>
@@ -583,44 +583,39 @@ namespace System.Net.Http
             }
         }
 
-        /// <summary>Whether HTTP/2 connections in this pool should be sending keep alive PINGs.</summary>
-        private bool Http2KeepAlivePingEnabled => Settings._keepAlivePingDelay != Timeout.InfiniteTimeSpan;
-
-        private bool Http2ConnectionMonitoringEnabled => Http2KeepAlivePingEnabled || Settings._shouldEvictConnection is not null;
-
         /// <summary>
         /// Registers a newly created HTTP/2 connection for heart beats and eviction evaluation.
         /// Called from the <see cref="Http2Connection"/> constructor so that the connection is tracked even if it
         /// tears down before it's ever handed out to a request.
         /// </summary>
-        public void AddHttp2ConnectionForMonitoring(Http2Connection connection)
+        public void AddHttp2ConnectionForHeartBeat(Http2Connection connection)
         {
             Debug.Assert(!HasSyncObjLock);
 
-            if (!Http2ConnectionMonitoringEnabled)
+            if (Settings._keepAlivePingDelay == Timeout.InfiniteTimeSpan && Settings._shouldEvictConnection is null)
             {
                 return;
             }
 
             lock (SyncObj)
             {
-                (_http2ConnectionsForMonitoring ??= new List<Http2Connection>()).Add(connection);
+                (_http2ConnectionsForHeartBeat ??= new List<Http2Connection>()).Add(connection);
             }
         }
 
         /// <summary>Called when an HTTP/2 connection has completed its teardown and no longer needs monitoring.</summary>
-        public void RemoveHttp2ConnectionFromMonitoring(Http2Connection connection)
+        public void RemoveHttp2ConnectionFromHeartBeat(Http2Connection connection)
         {
             Debug.Assert(!HasSyncObjLock);
 
-            if (!Http2ConnectionMonitoringEnabled)
+            if (Settings._keepAlivePingDelay == Timeout.InfiniteTimeSpan && Settings._shouldEvictConnection is null)
             {
                 return;
             }
 
             lock (SyncObj)
             {
-                bool removed = _http2ConnectionsForMonitoring?.Remove(connection) ?? false;
+                bool removed = _http2ConnectionsForHeartBeat?.Remove(connection) ?? false;
                 Debug.Assert(removed);
             }
         }
@@ -635,7 +630,7 @@ namespace System.Net.Http
             bool anyConnections;
             lock (SyncObj)
             {
-                localHttp2Connections = _http2ConnectionsForMonitoring?.ToArray();
+                localHttp2Connections = _http2ConnectionsForHeartBeat?.ToArray();
 
                 // Also account for connections that are still being established -- they aren't in the
                 // list yet, but they will need heart beats as soon as they are.

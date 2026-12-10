@@ -177,7 +177,7 @@ namespace System.Net.Http
 
             // Register with the pool before doing anything that may tear the connection down,
             // so that the pool can monitor it for the whole lifetime of the connection.
-            pool.AddHttp2ConnectionForMonitoring(this);
+            pool.AddHttp2ConnectionForHeartBeat(this);
 
             static long TimeSpanToMs(TimeSpan value)
             {
@@ -1945,7 +1945,7 @@ namespace System.Net.Http
             // ProcessIncomingFramesAsync and ProcessOutgoingFramesAsync respectively, and those methods are
             // responsible for returning the buffers.
 
-            _pool.RemoveHttp2ConnectionFromMonitoring(this);
+            _pool.RemoveHttp2ConnectionFromHeartBeat(this);
 
             MarkConnectionAsClosed();
         }
