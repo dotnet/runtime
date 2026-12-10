@@ -1367,7 +1367,7 @@ void StackFrameIterator::UnwindFuncletInvokeThunk()
     ASSERT(m_pInstance->IsManaged(m_ControlPC) && "unwind from funclet invoke stub failed");
 }
 
-// x86 resolves interface calls with RhpDispatchResolve and has no RhpInterfaceDispatchSlow
+// x86 resolves interface calls with the managed helpers shared with wasm and has no RhpInterfaceDispatchSlow
 #if !defined(TARGET_X86)
 
 // For a given target architecture, the layout of this structure must precisely match the
