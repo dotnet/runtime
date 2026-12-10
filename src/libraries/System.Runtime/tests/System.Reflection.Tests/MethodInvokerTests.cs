@@ -140,8 +140,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134901", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134903", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void Constructor_AbstractDeclaringTypeWithExistingInstance()
         {
             ConstructorInfo constructor = typeof(AbstractRefConstructorTarget).GetConstructor(
@@ -162,11 +160,13 @@ namespace System.Reflection.Tests
             Assert.Null(constructor.Invoke(target, constructorArguments));
             Assert.Equal(84, target.Value);
             Assert.Equal(85, constructorArguments[0]);
+
+            object?[] nullTargetArguments = { 21 };
+            Assert.Throws<MemberAccessException>(() => invoker.Invoke(null, nullTargetArguments.AsSpan()));
+            Assert.Throws<TargetException>(() => constructor.Invoke(null, nullTargetArguments));
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134901", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134903", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void Constructor_AbstractDeclaringTypeWithExistingInstance_RegularArguments()
         {
             ConstructorInfo constructor = typeof(AbstractRegularConstructorTarget).GetConstructor(
@@ -189,14 +189,22 @@ namespace System.Reflection.Tests
             Assert.Null(invoker.Invoke(target, arguments.AsSpan()));
             Assert.Equal(45, target.Value);
 
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null, Span<object?>.Empty));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null, 46, 47));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null, new Span<object?>(new object?[] { 46, 47 })));
+
             Assert.Throws<MemberAccessException>(() => invoker.Invoke(null, 46));
             object?[] nullTargetArguments = { 47 };
             Assert.Throws<MemberAccessException>(() => invoker.Invoke(null, nullTargetArguments.AsSpan()));
+            Assert.Throws<TargetException>(() => constructor.Invoke(null, nullTargetArguments));
+            Assert.Throws<MemberAccessException>(() => constructor.Invoke(new object?[] { 48 }));
+            Assert.Throws<MemberAccessException>(() => ConstructorInvoker.Create(constructor).Invoke(49));
+            Assert.Throws<TargetParameterCountException>(() => ConstructorInvoker.Create(constructor).Invoke());
+            Assert.Throws<TargetParameterCountException>(() => ConstructorInvoker.Create(constructor).Invoke(Span<object?>.Empty));
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134901", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134903", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void Constructor_AbstractDeclaringTypeWithExistingInstance_ManyRegularArguments()
         {
             ConstructorInfo constructor = typeof(AbstractRegularConstructorTarget).GetConstructor(
@@ -220,6 +228,149 @@ namespace System.Reflection.Tests
             arguments[0] = 10;
             Assert.Null(invoker.Invoke(target, arguments.AsSpan()));
             Assert.Equal(24, target.Value);
+        }
+
+        [Theory]
+        [InlineData(typeof(AbstractConstructorTarget<>), false)]
+        [InlineData(typeof(AbstractConstructorTarget<>), true)]
+        [InlineData(typeof(AbstractConstructorTarget<int>), false)]
+        [InlineData(typeof(AbstractConstructorTarget<int>), true)]
+        public void Constructor_AbstractGenericDeclaringTypeAllocation_Throws(Type type, bool useConstructorInvoker)
+        {
+            ConstructorInfo constructor = type.GetConstructor(
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                Type.EmptyTypes,
+                modifiers: null)!;
+
+            if (!type.ContainsGenericParameters)
+            {
+                Assert.Null(constructor.Invoke(new ConcreteConstructorTarget(), Array.Empty<object?>()));
+            }
+
+            MemberAccessException exception;
+            if (useConstructorInvoker)
+            {
+                exception = Assert.Throws<MemberAccessException>(() => ConstructorInvoker.Create(constructor).Invoke());
+                MemberAccessException spanException = Assert.Throws<MemberAccessException>(() => ConstructorInvoker.Create(constructor).Invoke(Span<object?>.Empty));
+                Assert.Equal(exception.Message, spanException.Message);
+            }
+            else
+            {
+                exception = Assert.Throws<MemberAccessException>(() => constructor.Invoke(Array.Empty<object?>()));
+            }
+
+            Assert.Contains(type.ToString(), exception.Message);
+            if (type.ContainsGenericParameters)
+                Assert.Contains("Type.ContainsGenericParameters", exception.Message);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Constructor_OpenGenericDeclaringTypeWithExistingInstance_Throws(bool isAbstract)
+        {
+            Type type = isAbstract ? typeof(AbstractConstructorTarget<>) : typeof(GenericConstructorTarget<>);
+            ConstructorInfo constructor = type.GetConstructor(
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                binder: null,
+                Type.EmptyTypes,
+                modifiers: null)!;
+            object target = isAbstract ? new ConcreteConstructorTarget() : new GenericConstructorTarget<int>();
+
+            MemberAccessException exception = Assert.Throws<MemberAccessException>(() => constructor.Invoke(target, Array.Empty<object?>()));
+            Assert.Contains(type.ToString(), exception.Message);
+            Assert.Contains("Type.ContainsGenericParameters", exception.Message);
+
+            exception = Assert.Throws<MemberAccessException>(() => MethodInvoker.Create(constructor).Invoke(target));
+            Assert.Contains(type.ToString(), exception.Message);
+            Assert.Contains("Type.ContainsGenericParameters", exception.Message);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Constructor_OpenGenericArrayDeclaringType_Throws(bool existingInstance)
+        {
+            Type type = typeof(GenericConstructorTarget<>).GetGenericArguments()[0].MakeArrayType();
+            ConstructorInfo constructor = type.GetConstructor(new[] { typeof(int) })!;
+            MemberAccessException exception;
+            MemberAccessException invokerException;
+
+            if (existingInstance)
+            {
+                exception = Assert.Throws<MemberAccessException>(() => constructor.Invoke(new int[1], new object?[] { 1 }));
+                invokerException = Assert.Throws<MemberAccessException>(() => MethodInvoker.Create(constructor).Invoke(new int[1], 1));
+            }
+            else
+            {
+                exception = Assert.Throws<MemberAccessException>(() => constructor.Invoke(new object?[] { 1 }));
+                invokerException = Assert.Throws<MemberAccessException>(() => ConstructorInvoker.Create(constructor).Invoke(1));
+            }
+
+            Assert.Contains(type.ToString(), exception.Message);
+            Assert.Contains("Type.ContainsGenericParameters", exception.Message);
+            Assert.Equal(exception.Message, invokerException.Message);
+        }
+
+        [Fact]
+        public void Constructor_OpenGenericDeclaringTypeWithStaticConstructor_Throws()
+        {
+            Type type = typeof(GenericConstructorWithStaticInitializer<>);
+            ConstructorInfo constructor = type.TypeInitializer!;
+
+            MemberAccessException exception = Assert.Throws<MemberAccessException>(() => constructor.Invoke(null, Array.Empty<object?>()));
+            Assert.Contains(type.ToString(), exception.Message);
+            Assert.Contains("Type.ContainsGenericParameters", exception.Message);
+            Assert.Throws<MemberAccessException>(() => constructor.Invoke(null, new object?[] { 1 }));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Constructor_OpenGenericDeclaringTypeAllocation_Throws(bool useConstructorInvoker)
+        {
+            Type type = typeof(GenericConstructorTarget<>);
+            ConstructorInfo constructor = type.GetConstructor(Type.EmptyTypes)!;
+            MemberAccessException exception;
+            if (useConstructorInvoker)
+            {
+                exception = Assert.Throws<MemberAccessException>(() => ConstructorInvoker.Create(constructor).Invoke());
+                MemberAccessException spanException = Assert.Throws<MemberAccessException>(() => ConstructorInvoker.Create(constructor).Invoke(Span<object?>.Empty));
+                Assert.Equal(exception.Message, spanException.Message);
+            }
+            else
+            {
+                exception = Assert.Throws<MemberAccessException>(() => constructor.Invoke(Array.Empty<object?>()));
+            }
+
+            Assert.Contains(type.ToString(), exception.Message);
+            Assert.Contains("Type.ContainsGenericParameters", exception.Message);
+        }
+
+        public sealed class GenericConstructorTarget<T>
+        {
+            public GenericConstructorTarget()
+            {
+            }
+        }
+
+        public sealed class GenericConstructorWithStaticInitializer<T>
+        {
+            static GenericConstructorWithStaticInitializer()
+            {
+            }
+        }
+
+        public abstract class AbstractConstructorTarget<T>
+        {
+            protected AbstractConstructorTarget()
+            {
+            }
+        }
+
+        public sealed class ConcreteConstructorTarget : AbstractConstructorTarget<int>
+        {
         }
 
         public abstract class AbstractRefConstructorTarget
@@ -555,6 +706,13 @@ namespace System.Reflection.Tests
         {
             MethodInvoker invoker = MethodInvoker.Create(typeof(TestClass).GetMethod(nameof(TestClass.VerifyThisObj)));
             Assert.Throws<TargetException>(() => invoker.Invoke(obj: null));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(obj: null, 42));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(obj: null, new Span<object?>(new object?[] { 42 })));
+
+            MethodInvoker virtualInvoker = MethodInvoker.Create(typeof(object).GetMethod(nameof(ToString)));
+            Assert.Throws<TargetException>(() => virtualInvoker.Invoke(obj: null));
+            Assert.Throws<TargetParameterCountException>(() => virtualInvoker.Invoke(obj: null, 42));
+            Assert.Throws<TargetParameterCountException>(() => virtualInvoker.Invoke(obj: null, new Span<object?>(new object?[] { 42 })));
         }
 
         public static IEnumerable<object[]> Invoke_TestData() => MethodInfoTests.Invoke_TestData();

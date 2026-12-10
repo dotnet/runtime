@@ -462,7 +462,16 @@ namespace System.Reflection.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsInvokingStaticConstructorsSupported))]
+        [Fact]
+        public void GetFunctionPointerOnUninstantiatedGenericType()
+        {
+            ConstructorInfo constructor = typeof(GenericClassWithConstructor<>).GetConstructor(Type.EmptyTypes)!;
+            RuntimeMethodHandle handle = constructor.MethodHandle;
+
+            Assert.Throws<InvalidOperationException>(() => handle.GetFunctionPointer());
+        }
+
+        [Fact]
         public void Invoke_StaticConstructor_NullObject_NullParameters()
         {
             ConstructorInfo[] constructors = GetConstructors(typeof(ClassWithStaticConstructor));
@@ -471,14 +480,41 @@ namespace System.Reflection.Tests
             Assert.Null(obj);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsInvokingStaticConstructorsSupported))]
+        [Fact]
+        public void Invoke_StaticConstructor_ValidatesArgumentsAndIgnoresTarget()
+        {
+            ConstructorInfo constructor = typeof(ClassWithStaticConstructor).TypeInitializer!;
+            Assert.Throws<TargetParameterCountException>(() => constructor.Invoke(new object(), new object[] { 1 }));
+            Assert.Null(constructor.Invoke(new object(), null));
+        }
+
+        [Theory]
+        [InlineData(BindingFlags.Default)]
+        [InlineData(BindingFlags.DoNotWrapExceptions)]
+        public void Invoke_StaticConstructor_ThrowsTypeInitializationException(BindingFlags flags)
+        {
+            ConstructorInfo constructor = typeof(ClassWithThrowingStaticConstructor).TypeInitializer!;
+            TypeInitializationException exception = Assert.Throws<TypeInitializationException>(
+                () => constructor.Invoke(null, flags, null, null, null));
+            Assert.IsType<InvalidOperationException>(exception.InnerException);
+        }
+
+        [Fact]
+        public void Invoke_ClosedGenericStaticConstructor()
+        {
+            ConstructorInfo constructor = typeof(ClassWithGenericStaticConstructor<int>).TypeInitializer!;
+            Assert.Equal(0, GenericStaticConstructorTracker.Count);
+            Assert.Throws<TargetParameterCountException>(() => constructor.Invoke(null, new object[] { 1 }));
+            Assert.Equal(0, GenericStaticConstructorTracker.Count);
+            Assert.Null(constructor.Invoke(null, null));
+            Assert.Equal(1, GenericStaticConstructorTracker.Count);
+        }
+
+        [Fact]
         public void Invoke_StaticConstructorMultipleTimes()
         {
             ConstructorInfo[] constructors = GetConstructors(typeof(ClassWithStaticConstructorThatIsCalledMultipleTimesViaReflection));
             Assert.Equal(1, constructors.Length);
-            // The first time the static cctor is called, it should run the cctor twice
-            // Once to initialize run the cctor as a cctor
-            // The second to run it as a method which is invoked.
             Assert.Equal(0, ClassWithStaticConstructorThatIsCalledMultipleTimesViaReflection.VisibleStatics.s_cctorCallCount);
             object obj = constructors[0].Invoke(null, new object[] { });
             Assert.Null(obj);
@@ -554,6 +590,23 @@ namespace System.Reflection.Tests
             {
                 VisibleStatics.s_cctorCallCount++;
             }
+        }
+
+        private static class ClassWithThrowingStaticConstructor
+        {
+            static ClassWithThrowingStaticConstructor() => Throw();
+
+            private static void Throw() => throw new InvalidOperationException();
+        }
+
+        private static class GenericStaticConstructorTracker
+        {
+            public static int Count;
+        }
+
+        private static class ClassWithGenericStaticConstructor<T>
+        {
+            static ClassWithGenericStaticConstructor() => GenericStaticConstructorTracker.Count++;
         }
     }
 

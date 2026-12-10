@@ -408,7 +408,7 @@ namespace ILCompiler
             if (method.IsFinalizer)
                 return false;
 
-            // Static constructors are not reflection invokable
+            // Static constructors are invoked through class initialization, not the reflection invoke map.
             if (method.IsStaticConstructor)
                 return false;
 
