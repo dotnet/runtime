@@ -232,13 +232,13 @@ public:
     static void GetStackFramesFromException(OBJECTREF * e, GetStackFramesData *pData, PTRARRAYREF * pDynamicMethodArray = NULL);
 };
 
-extern "C" void QCALLTYPE StackTrace_GetStackFramesInternal(
+extern "C" void QCALLTYPE StackTrace_GetStackFrames(
     QCall::ObjectHandleOnStack stackFrameHelper,
     BOOL fNeedFileInfo,
     QCall::ObjectHandleOnStack exception,
     QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE AsyncHelpers_AddContinuationToExInternal(
+extern "C" void QCALLTYPE AsyncHelpers_AddContinuationToEx(
     void* diagnosticIP,
     QCall::ObjectHandleOnStack exception,
     QCallExceptionStatus* qcallError);

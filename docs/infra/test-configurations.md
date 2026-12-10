@@ -18,8 +18,6 @@ These configurations are tested in every pull request.
   - arm64 checked
   - arm32 checked
 
-### Mono Tests
-
 ### Libraries Tests
 
 ### Installer Tests

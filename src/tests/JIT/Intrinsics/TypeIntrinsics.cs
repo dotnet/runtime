@@ -13,9 +13,6 @@ using TestLibrary;
 public partial class Program
 {
     private static int _errors = 0;
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/54867", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoInterpreter))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90427", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMINIFULLAOT))]
     [Fact]
     public static int TestEntryPoint()
     {

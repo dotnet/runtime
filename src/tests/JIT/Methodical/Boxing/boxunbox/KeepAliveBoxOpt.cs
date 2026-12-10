@@ -10,7 +10,6 @@ public class KeepAliveBoxFieldsTest
     private static string _failedTest;
     private static string _failedFieldName;
 
-    [ActiveIssue("Relies on precise finalization and thus precise GC", TestRuntimes.Mono)]
     [Fact]
     public static void TestEntryPoint()
     {
