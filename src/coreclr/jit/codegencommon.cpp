@@ -8381,6 +8381,15 @@ void CodeGen::genPoisonFrame(regMaskTP regLiveIn)
     }
 }
 
+//------------------------------------------------------------------------
+// IsNormalizedIntLocal: Does this read carry the register representation guaranteed by LSRA?
+//
+bool CodeGen::IsNormalizedIntLocal(GenTree* src) const
+{
+    return src->OperIs(GT_LCL_VAR) && src->TypeIs(TYP_INT) &&
+           m_compiler->lvaGetDesc(src->AsLclVar())->lvNormalizeUpper32;
+}
+
 //----------------------------------------------------------------------
 // genBitCast - Generate the instruction to move a value between register files
 //

@@ -3915,8 +3915,7 @@ int LinearScan::BuildCastUses(GenTreeCast* cast, SingleTypeRegSet candidates)
     // will elide it if the source and destination registers are the same.
     const bool isCopy = (src->TypeIs(TYP_LONG) && cast->TypeIs(TYP_INT)) ||
                         (src->TypeIs(TYP_INT) && (cast->CastToType() == TYP_INT) && !cast->gtOverflow());
-    const bool canWidenInPlace =
-        TargetArchitecture::IsX64 && srcUse->getInterval()->canNormalizeUpper32 && cast->IsUnsignedIntToLong();
+    const bool canWidenInPlace = srcUse->getInterval()->canNormalizeUpper32 && cast->IsUnsignedIntToLong();
     if (isCopy || canWidenInPlace)
     {
         tgtPrefUse = srcUse;
