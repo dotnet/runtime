@@ -1,41 +1,81 @@
 <!-- Licensed to the .NET Foundation under one or more agreements.
      The .NET Foundation licenses this file to you under the MIT license. -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Target Name="SetupOSSpecificProps" DependsOnTargets="$(IlcDynamicBuildPropertyDependencies)">
-    <Error Condition="'$(_targetOS)' != 'wasi'" Text="NativeAOT WebAssembly linking is not supported for '$(_targetOS)'." />
+  <Import Project="$(MSBuildThisFileDirectory)BrowserWasmApp.Native.targets" Condition="'$(_targetOS)' == 'browser'" />
+  <Import Project="$(MSBuildThisFileDirectory)EmSdkRepo.Defaults.props"
+          Condition="'$(_targetOS)' == 'browser' and '$(EMSDK_PATH)' != '' and '$(EmscriptenSdkToolsPath)' == ''" />
+
+  <PropertyGroup Condition="'$(_targetOS)' == 'browser' and '$(IsNativeExecutable)' == 'true' and '$(UsingMicrosoftNETSdkWebAssembly)' == 'true'">
+    <_IlcBrowserDotnetJsHost>true</_IlcBrowserDotnetJsHost>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(_IlcBrowserDotnetJsHost)' == 'true'">
+    <!-- The browser host (libbrowserhost.o) calls Main. -->
+    <CustomNativeMain>true</CustomNativeMain>
+    <NativeBinary>$(NativeOutputPath)dotnet.native.js</NativeBinary>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <_IlcSetupEmscripten Condition="'$(_targetOS)' == 'browser'">_WasmSetupEmscripten</_IlcSetupEmscripten>
+    <LinkNativeDependsOn>$(LinkNativeDependsOn);_WriteWasmLinkRsp;_IlcLinkBrowser</LinkNativeDependsOn>
+  </PropertyGroup>
+
+  <Target Name="SetupOSSpecificProps" DependsOnTargets="$(IlcDynamicBuildPropertyDependencies);$(_IlcSetupEmscripten)">
     <Error Condition="'$(NativeLib)' == 'Shared'" Text="NativeAOT WebAssembly shared libraries are not supported." />
     <Error Condition="'$(IlcMultiModule)' == 'true'" Text="NativeAOT WebAssembly multi-module compilation is not supported." />
-    <Error Condition="'$(WASI_SDK_PATH)' == ''" Text="Set WASI_SDK_PATH to the WASI SDK root to link NativeAOT WASI applications." />
-
-    <PropertyGroup>
+    <Error Condition="'$(_targetOS)' == 'wasi' and '$(WASI_SDK_PATH)' == ''" Text="Set WASI_SDK_PATH to the WASI SDK root to link NativeAOT WASI applications." />
+    <PropertyGroup Condition="'$(_targetOS)' == 'wasi'">
       <_WasiToolExeSuffix Condition="$([MSBuild]::IsOSPlatform('Windows'))">.exe</_WasiToolExeSuffix>
       <CppCompilerAndLinker Condition="'$(CppCompilerAndLinker)' == ''">$(WASI_SDK_PATH)/bin/clang$(_WasiToolExeSuffix)</CppCompilerAndLinker>
+      <CppLibCreator Condition="'$(CppLibCreator)' == ''">$(WASI_SDK_PATH)/bin/llvm-ar$(_WasiToolExeSuffix)</CppLibCreator>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(_targetOS)' == 'browser'">
+      <_EmscriptenScriptSuffix Condition="$([MSBuild]::IsOSPlatform('Windows'))">.bat</_EmscriptenScriptSuffix>
+      <CppCompilerAndLinker Condition="'$(CppCompilerAndLinker)' == ''">$(EmscriptenUpstreamEmscriptenPath)emcc$(_EmscriptenScriptSuffix)</CppCompilerAndLinker>
+      <CppLibCreator Condition="'$(CppLibCreator)' == ''">$(EmscriptenUpstreamEmscriptenPath)emar$(_EmscriptenScriptSuffix)</CppLibCreator>
+      <!-- Same defaults as the CoreCLR browser host (BrowserHost*HeapSize in eng/native.wasm.targets) -->
+      <EmccInitialHeapSize Condition="'$(EmccInitialHeapSize)' == ''">33554432</EmccInitialHeapSize>
+      <EmccMaximumHeapSize Condition="'$(EmccMaximumHeapSize)' == ''">2147483648</EmccMaximumHeapSize>
+      <!-- Like the CoreCLR relink (BrowserWasmApp.CoreCLR.targets), optimize the link of optimized builds.
+           This runs wasm-opt over the module and minifies the JavaScript. -->
+      <EmccLinkOptimizationFlag Condition="'$(EmccLinkOptimizationFlag)' == '' and '$(Optimize)' == 'true'">-O3</EmccLinkOptimizationFlag>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_targetOS)' == 'browser'">
+      <_LinkerEnvironmentVariable Include="@(EmscriptenEnvVars)" />
+    </ItemGroup>
+
+    <PropertyGroup>
       <CppLinker>$(CppCompilerAndLinker)</CppLinker>
-      <CppLibCreator>$(WASI_SDK_PATH)/bin/llvm-ar$(_WasiToolExeSuffix)</CppLibCreator>
       <IlcDefaultStackSize Condition="'$(IlcDefaultStackSize)' == ''">8388608</IlcDefaultStackSize>
       <EventPipeName>libeventpipe-disabled</EventPipeName>
       <EventPipeName Condition="'$(EventSourceSupport)' == 'true'">libeventpipe-enabled</EventPipeName>
       <LinkStandardCPlusPlusLibrary Condition="'$(LinkStandardCPlusPlusLibrary)' == '' and '$(InvariantGlobalization)' != 'true'">true</LinkStandardCPlusPlusLibrary>
     </PropertyGroup>
 
-    <Error Condition="!Exists('$(CppLinker)')" Text="The WASI compiler was not found at '$(CppLinker)'." />
-    <Error Condition="!Exists('$(CppLibCreator)')" Text="The WASI archive tool was not found at '$(CppLibCreator)'." />
+    <Error Condition="!Exists('$(CppLinker)')" Text="The WebAssembly compiler was not found at '$(CppLinker)'." />
+    <Error Condition="!Exists('$(CppLibCreator)')" Text="The WebAssembly archive tool was not found at '$(CppLibCreator)'." />
 
     <ItemGroup>
       <NetCoreAppNativeLibrary Include="System.Native" />
       <NetCoreAppNativeLibrary Include="System.Globalization.Native" Condition="'$(InvariantGlobalization)' != 'true'" />
       <NetCoreAppNativeLibrary Include="System.IO.Compression.Native" />
+      <NetCoreAppNativeLibrary Include="System.Native.Browser" Condition="'$(_targetOS)' == 'browser'" />
+      <NetCoreAppNativeLibrary Include="System.Runtime.InteropServices.JavaScript.Native" Condition="'$(_IlcBrowserDotnetJsHost)' == 'true'" />
     </ItemGroup>
 
     <!-- WIT worlds for framework libraries that import WASI interfaces directly. Unused imports are dropped from the component. -->
-    <ItemGroup>
+    <ItemGroup Condition="'$(_targetOS)' == 'wasi'">
       <NetCoreAppComponentType Include="WasiHttpWorld_component_type" />
+      <_LinkNativeAdditionalInputs Include="@(NetCoreAppComponentType->'$(IlcFrameworkNativePath)%(Identity).wit')" />
     </ItemGroup>
 
     <ItemGroup>
       <NativeLibrary Include="@(NetCoreAppNativeLibrary->'$(IlcFrameworkNativePath)lib%(Identity).a')" />
       <NativeLibrary Include="$(IlcSdkPath)libbootstrapper.o" Condition="'$(NativeLib)' == '' and '$(CustomNativeMain)' != 'true'" />
       <NativeLibrary Include="$(IlcSdkPath)libbootstrapperdll.o" Condition="'$(NativeLib)' != '' or '$(CustomNativeMain)' == 'true'" />
+      <NativeLibrary Include="$(IlcSdkPath)libbrowserhost.o" Condition="'$(_IlcBrowserDotnetJsHost)' == 'true'" />
       <NativeLibrary Include="$(IlcSdkPath)libRuntime.WorkstationGC.a" />
       <NativeLibrary Include="$(IlcSdkPath)$(EventPipeName).a" />
       <NativeLibrary Include="$(IlcSdkPath)libstandalonegc-disabled.a" />
@@ -45,22 +85,96 @@
       <NativeLibrary Include="$(IlcFrameworkNativePath)libSystem.Native.TimeZoneData.Invariant.a" Condition="'$(InvariantTimezone)' == 'true'" />
       <NativeLibrary Include="$(IlcFrameworkNativePath)libicui18n.a;$(IlcFrameworkNativePath)libicuuc.a;$(IlcFrameworkNativePath)libicudata.a" Condition="'$(InvariantGlobalization)' != 'true'" />
       <NativeLibrary Include="$(IlcFrameworkNativePath)libz.a;$(IlcFrameworkNativePath)libzstd.a" />
-      <NativeLibrary Include="$(IlcFrameworkNativePath)libbrotlienc.a;$(IlcFrameworkNativePath)libbrotlidec.a;$(IlcFrameworkNativePath)libbrotlicommon.a" />
+      <NativeLibrary Include="$(IlcFrameworkNativePath)libbrotlienc.a;$(IlcFrameworkNativePath)libbrotlidec.a;$(IlcFrameworkNativePath)libbrotlicommon.a" Condition="'$(_targetOS)' == 'wasi'" />
     </ItemGroup>
 
     <ItemGroup>
-      <LinkerArg Include="--target=wasm32-wasip2" />
-      <LinkerArg Include="--sysroot=&quot;$(WASI_SDK_PATH)/share/wasi-sysroot&quot;" />
-      <LinkerArg Include="@(NativeLibrary->'&quot;%(Identity)&quot;')" />
-      <LinkerArg Include="-Wl,-z,stack-size=$(IlcDefaultStackSize)" />
-      <LinkerArg Include="@(NetCoreAppComponentType->'-Wl,--component-type,&quot;$(IlcFrameworkNativePath)%(Identity).wit&quot;')" />
-      <LinkerArg Include="-lwasi-emulated-process-clocks;-lwasi-emulated-signal;-lwasi-emulated-mman;-lwasi-emulated-getpid" />
+      <LinkerArg Include="--target=wasm32-wasip2" Condition="'$(_targetOS)' == 'wasi'" />
+      <LinkerArg Include="--sysroot=&quot;$(WASI_SDK_PATH)/share/wasi-sysroot&quot;" Condition="'$(_targetOS)' == 'wasi'" />
+      <LinkerArg Include="@(NativeLibrary->'&quot;%(Identity)&quot;')" Condition="'$(_IlcBrowserDotnetJsHost)' != 'true'" />
+      <LinkerArg Include="-Wl,-z,stack-size=$(IlcDefaultStackSize)" Condition="'$(_targetOS)' == 'wasi'" />
+      <LinkerArg Include="@(NetCoreAppComponentType->'-Wl,--component-type,&quot;$(IlcFrameworkNativePath)%(Identity).wit&quot;')" Condition="'$(_targetOS)' == 'wasi'" />
+      <LinkerArg Include="-lwasi-emulated-process-clocks;-lwasi-emulated-signal;-lwasi-emulated-mman;-lwasi-emulated-getpid" Condition="'$(_targetOS)' == 'wasi'" />
       <LinkerArg Include="-lstdc++" Condition="'$(LinkStandardCPlusPlusLibrary)' == 'true'" />
-      <LinkerArg Include="-g" Condition="'$(NativeDebugSymbols)' == 'true'" />
+      <!-- Debug information is stripped from the module anyway, and requesting it limits the post-link optimizations. -->
+      <LinkerArg Include="-g" Condition="'$(NativeDebugSymbols)' == 'true' and '$(WasmNativeStrip)' != 'true'" />
       <LinkerArg Include="-Wl,-s" Condition="'$(WasmNativeStrip)' == 'true'" />
       <LinkerArg Include="-Wl,--compress-relocations" Condition="'$(WasmNativeStrip)' == 'true'" />
     </ItemGroup>
+
+    <ItemGroup Condition="'$(_targetOS)' == 'browser' and '$(_IlcBrowserDotnetJsHost)' != 'true'">
+      <LinkerArg Include="$(EmccLinkOptimizationFlag)" Condition="'$(EmccLinkOptimizationFlag)' != ''" />
+      <!-- The browser PAL shared with CoreCLR, hosted by NativeAOT-specific glue. -->
+      <_BrowserJsLibrary Include="$(IlcFrameworkNativePath)libSystem.Native.Browser.js" />
+      <_BrowserJsLibrary Include="$(IlcFrameworkNativePath)libSystem.Native.Browser.Utils.js" />
+      <_BrowserJsLibrary Include="$(MSBuildThisFileDirectory)Microsoft.NETCore.Native.Browser.js" />
+      <LinkerArg Include="@(_BrowserJsLibrary->'--js-library &quot;%(Identity)&quot;')" />
+      <_LinkNativeAdditionalInputs Include="@(_BrowserJsLibrary)" />
+      <LinkerArg Include="-fwasm-exceptions;-sWASM_LEGACY_EXCEPTIONS=0" />
+      <LinkerArg Include="-sINITIAL_MEMORY=$(EmccInitialHeapSize);-sMAXIMUM_MEMORY=$(EmccMaximumHeapSize);-sALLOW_MEMORY_GROWTH=1" />
+      <LinkerArg Include="-sEXIT_RUNTIME=1" />
+      <LinkerArg Include="-sSTACK_SIZE=$(IlcDefaultStackSize)" />
+      <LinkerArg Include="-sENVIRONMENT=web,webview,worker,node,shell" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(_IlcBrowserDotnetJsHost)' == 'true'">
+      <!-- Keep pal_icushim_static.o linked even if managed globalization P/Invokes are trimmed; dotnet.js calls _wasm_load_icu_data when loading icudt*.dat. -->
+      <EmccExportedFunction Include="_wasm_load_icu_data" Condition="'$(InvariantGlobalization)' != 'true'" />
+      <!-- JS interop calls into these [UnmanagedCallersOnly] methods. -->
+      <UnmanagedEntryPointsAssembly Include="System.Runtime.InteropServices.JavaScript" />
+    </ItemGroup>
   </Target>
+
+  <Target Name="_WriteWasmLinkRsp"
+          Condition="'$(NativeLib)' != 'Static' and '$(_IlcBrowserDotnetJsHost)' != 'true'">
+    <PropertyGroup>
+      <_WasmLinkRspFile>$(NativeIntermediateOutputPath)link.rsp</_WasmLinkRspFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WasmLinkRspArg Include="&quot;$(NativeObject)&quot;" />
+      <_WasmLinkRspArg Include="-o &quot;$(NativeBinary)&quot;" />
+      <_WasmLinkRspArg Include="@(LinkerArg)" />
+    </ItemGroup>
+    <MakeDir Directories="$(NativeIntermediateOutputPath)" />
+    <!-- Response file parsers (emcc's shlex.split and clang's GNU rsp mode) treat backslashes as escapes. -->
+    <WriteLinesToFile File="$(_WasmLinkRspFile)" Lines="@(_WasmLinkRspArg->Replace('\','/'))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <_LinkNativeAdditionalInputs Include="$(_WasmLinkRspFile)" />
+      <FileWrites Include="$(_WasmLinkRspFile)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_IlcPrepareBrowserNativeLink">
+    <PropertyGroup>
+      <MicrosoftNetCoreAppRuntimePackRidNativeDir>$(IlcFrameworkNativePath)</MicrosoftNetCoreAppRuntimePackRidNativeDir>
+      <_WasmIntermediateOutputPath>$(NativeOutputPath)</_WasmIntermediateOutputPath>
+      <_WasmRelinkedWasmPath>$([System.IO.Path]::ChangeExtension('$(NativeBinary)', '.wasm'))</_WasmRelinkedWasmPath>
+      <_WasmLinkRsp>$(NativeIntermediateOutputPath)emcc-link.rsp</_WasmLinkRsp>
+      <_WasmOptArgsFile>$(NativeIntermediateOutputPath)wasm-opt-args.txt</_WasmOptArgsFile>
+      <WasmClang>$(CppLinker)</WasmClang>
+      <WasmInitialHeapSize Condition="'$(WasmInitialHeapSize)' == ''">$(EmccInitialHeapSize)</WasmInitialHeapSize>
+      <EmccStackSize Condition="'$(EmccStackSize)' == ''">$(IlcDefaultStackSize)</EmccStackSize>
+      <WasmNativeDebugSymbols Condition="'$(WasmNativeDebugSymbols)' == ''">$(NativeDebugSymbols)</WasmNativeDebugSymbols>
+      <!-- NativeAOT strips native names and supplies its own stack trace metadata. -->
+      <_WasmEmitSymbolMap>false</_WasmEmitSymbolMap>
+    </PropertyGroup>
+    <ItemGroup>
+      <_EmccCommonFlags Include="@(LinkerArg);$(EmccFlags)" />
+      <_EmccCommonFlags Include="-fwasm-exceptions;-sWASM_LEGACY_EXCEPTIONS=0" />
+      <_WasmNativeFileForLinking Include="$(NativeObject)" />
+      <!-- emcc compiles .c/.cpp sources passed to the link. -->
+      <_WasmNativeFileForLinking Include="@(NativeFileReference)" />
+      <_WasmRuntimeLibrary Include="@(NativeLibrary)" />
+      <_WasmJsLibrary Include="$(MSBuildThisFileDirectory)Microsoft.NETCore.Native.Browser.js" Kind="js-library" />
+      <_WasmLinkDependencies Include="@(NativeLibrary);@(_LinkNativeAdditionalInputs)" />
+      <_WasmOptFeatureFlag Include="@(_WasmOptBaselineFeatureFlag);--enable-tail-call" />
+    </ItemGroup>
+    <MakeDir Directories="$(NativeOutputPath)" />
+  </Target>
+
+  <Target Name="_IlcLinkBrowser"
+          Condition="'$(_IlcBrowserDotnetJsHost)' == 'true'"
+          DependsOnTargets="_IlcPrepareBrowserNativeLink;_WasmWriteLinkRsp;_WasmLinkNative;_WasmCompleteNativeBuild" />
 
   <Target Name="CreateShimExes">
     <Error Condition="'$(_AggregateExecutable)' == 'true'" Text="NativeAOT WebAssembly aggregate executables are not supported." />

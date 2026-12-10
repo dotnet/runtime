@@ -54,7 +54,6 @@ function setupEmscripten() {
     if (!loaderConfig.resources ||
         !loaderConfig.resources.assembly ||
         !loaderConfig.resources.coreAssembly ||
-        loaderConfig.resources.coreAssembly.length === 0 ||
         !loaderConfig.mainAssemblyName ||
         !loaderConfig.virtualWorkingDirectory ||
         !loaderConfig.environmentVariables) {
