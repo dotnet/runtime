@@ -146,15 +146,6 @@
           SkipUnchangedFiles="true">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
-
-    <!-- Split test jobs reuse these staged inputs with a different checkout path and their own callhelpers. -->
-    <WriteLinesToFile File="$(CoreRunStagingDir)test-link-inputs.txt"
-                      Lines="@(_CoreRunStagedLinkInput->Distinct()->'%(Filename)%(Extension)')"
-                      Overwrite="true"
-                      WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <FileWrites Include="$(CoreRunStagingDir)test-link-inputs.txt" />
-    </ItemGroup>
   </Target>
 
   <Target Name="_CoreRunPrepareBrowserPreload"
@@ -247,8 +238,7 @@
   </Target>
 
   <Target Name="_CoreRunWriteWasiRelinkInputManifest"
-          Condition="'$(TargetOS)' == 'wasi' and '$(CoreRunSkipStaging)' != 'true'"
-          DependsOnTargets="PrepareCoreRun;_WasiCoreCLRInitializeRelink;_CoreRunAddWasiRelinkInputs">
+          DependsOnTargets="PrepareCoreRun;_CoreRunAddWasiRelinkInputs;_CoreRunResolveWasiStagedInputs">
     <PropertyGroup>
       <_CoreRunWasiRelinkInputManifest>$(_WasiRelinkObjDir)corerun-relink-inputs.txt</_CoreRunWasiRelinkInputManifest>
     </PropertyGroup>
@@ -286,17 +276,8 @@
     </ItemGroup>
   </Target>
 
-  <!-- Test relinks are already gated by the test target's complete input manifest. -->
   <Target Name="_BuildCoreRunWasi"
-          Condition="'$(TargetOS)' == 'wasi' and '$(CoreRunSkipStaging)' == 'true'"
-          DependsOnTargets="PrepareCoreRun;
-                            _WasiCoreCLRInitializeRelink;
-                            _CoreRunAddWasiRelinkInputs;
-                            _WasiCoreCLRCompileRelinkSources;
-                            _WasiCoreCLRLinkHost" />
-
-  <Target Name="_BuildCoreRunWasiProduct"
-          Condition="'$(TargetOS)' == 'wasi' and '$(CoreRunSkipStaging)' != 'true'"
+          Condition="'$(TargetOS)' == 'wasi'"
           DependsOnTargets="_CoreRunWriteWasiRelinkInputManifest"
           Inputs="@(_CoreRunWasiRelinkInput);$(_CoreRunWasiRelinkInputManifest)"
           Outputs="$(_WasiRelinkOutput)">
@@ -305,5 +286,5 @@
 
   <Target Name="BuildCoreRun"
           BeforeTargets="Build"
-          DependsOnTargets="_BuildCoreRunBrowser;_BuildCoreRunWasi;_BuildCoreRunWasiProduct" />
+          DependsOnTargets="_BuildCoreRunBrowser;_BuildCoreRunWasi" />
 </Project>

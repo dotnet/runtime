@@ -135,43 +135,17 @@ tables and its native code, and corerun.proj performs the same relink as the pro
            Text="WasmAppBuilder.dll was not found at '$(WasmAppBuilderDir)'. It is built by the 'tasks' subset into %24(TasksConfiguration)='$(TasksConfiguration)'; build the repo in that configuration, or pass /p:TasksConfiguration=&lt;config&gt; to the test build." />
 
     <PropertyGroup Condition="'$(_WasmCorerunSkip)' != 'true'">
-      <!-- Build intermediates (generated sources, objects, response files, the generator's cache)
-           live under obj, not next to the test: everything in $(OutDir) is sent to Helix, and
-           these are worth about 300 KB per test there for no run-time purpose. Only
-           @(_WasmCorerunOutput) belongs in the output directory. -->
-      <_WasmCorerunInputManifest>$(_WasmCorerunDir)inputs.txt</_WasmCorerunInputManifest>
       <_Crossgen2GeneratorInputs>$(_WasmCorerunDir)callhelpers-inputs.txt</_Crossgen2GeneratorInputs>
       <_Crossgen2GeneratorRsp>$(_WasmCorerunDir)callhelpers-generator.rsp</_Crossgen2GeneratorRsp>
       <_Crossgen2GeneratorStamp>$(_WasmCorerunDir)callhelpers.stamp</_Crossgen2GeneratorStamp>
       <_Crossgen2ExeSuffix Condition="'$(OS)' == 'Windows_NT'">.exe</_Crossgen2ExeSuffix>
       <Crossgen2Path Condition="'$(Crossgen2Path)' == '' and '$(Crossgen2InBuildDir)' != ''">$([MSBuild]::NormalizePath('$(Crossgen2InBuildDir)', 'crossgen2$(_Crossgen2ExeSuffix)'))</Crossgen2Path>
-
-      <!-- The runtime and libraries archives staged by the product corerun link (libs.pretest). -->
-      <_WasmCorerunStagingDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsBinDir)', 'corerun', '$(TargetOS).$(TargetArchitecture).$(CoreCLRConfiguration)'))</_WasmCorerunStagingDir>
-      <_WasmCorerunStagedInputList>$(_WasmCorerunStagingDir)test-link-inputs.txt</_WasmCorerunStagedInputList>
     </PropertyGroup>
-
-    <ReadLinesFromFile File="$(_WasmCorerunStagedInputList)" Condition="'$(_WasmCorerunSkip)' != 'true'">
-      <Output TaskParameter="Lines" ItemName="_WasmCorerunStagedInputName" />
-    </ReadLinesFromFile>
-    <Error Condition="'$(_WasmCorerunSkip)' != 'true' and '@(_WasmCorerunStagedInputName)' == ''"
-           Text="The corerun link input list was not found or was empty at '$(_WasmCorerunStagedInputList)'. Build the libs.pretest subset for $(TargetOS)-wasm before building tests that need a test-specific corerun." />
 
     <ItemGroup Condition="'$(_WasmCorerunSkip)' != 'true'">
       <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-pinvoke.cpp" />
       <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-reverse.cpp" />
       <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-interp-to-managed.cpp" />
-      <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)vm\wasm\callhelpers.hpp" />
-      <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\mono\browser\build\coreclr_compat.h" />
-      <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\native\minipal\entrypoints.h" />
-      <_WasmCorerunRuntimeHeader Include="$(CoreClrProjectRoot)..\native\minipal\utils.h" />
-      <_WasmCorerunBuildInput Include="$(CoreClrProjectRoot)hosts\corerun\wasm\corerun.proj" />
-      <_WasmCorerunBuildInput Include="$(BrowserProjectRoot)build\BrowserWasmApp.CoreCLR.targets;$(BrowserProjectRoot)build\WasmApp.InTree.targets;$(RepositoryEngineeringDir)native.wasm.targets"
-                              Condition="'$(TargetOS)' == 'browser'" />
-      <_WasmCorerunBuildInput Include="$(WasiProjectRoot)build\WasiApp.CoreCLR.targets;$(WasiProjectRoot)build\WasiApp.targets;$(WasiProjectRoot)build\WasiApp.InTree.targets;$(WasmCommonTargetsPath)WasmApp.Common.props"
-                              Condition="'$(TargetOS)' == 'wasi'" />
-
-      <_WasmCorerunStagedInput Include="@(_WasmCorerunStagedInputName->'$(_WasmCorerunStagingDir)native\%(Identity)')" />
       <_WasmCorerunGeneratorInput Include="$(Crossgen2Path);$([System.IO.Path]::GetDirectoryName('$(Crossgen2Path)'))\*.dll"
                                   Condition="'$(Crossgen2Path)' != ''" />
 
@@ -210,28 +184,6 @@ tables and its native code, and corerun.proj performs the same relink as the pro
 
     <Error Condition="'@(_WasmCorerunFrameworkAssembly)' == ''"
            Text="No framework assemblies found in '$(MicrosoftNetCoreAppRuntimePackRidLibTfmDir)'. The 'libs' subset must be built for $(TargetOS)-wasm before building tests that need a test-specific corerun." />
-  </Target>
-
-  <!--
-    MSBuild decides whether a target is up to date by comparing timestamps, which cannot show that
-    an input was *removed*: with one archive fewer, every surviving input can still be older than
-    the outputs, leaving the previous build's native code linked in.
-    Recording the input set in a file that is rewritten only when the set changes turns a removal
-    into an input that is newer than the outputs.
-  -->
-  <Target Name="_WasmWriteTestCorerunInputManifest"
-          DependsOnTargets="_WasmResolveTestCorerunInputs"
-          Condition="'$(_WasmCorerunSkip)' != 'true'">
-    <MakeDir Directories="$(_WasmCorerunDir)" />
-
-    <WriteLinesToFile File="$(_WasmCorerunInputManifest)"
-                      Lines="@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunRuntimeHeader);@(_WasmCorerunBuildInput)"
-                      Overwrite="true"
-                      WriteOnlyWhenDifferent="true" />
-
-    <ItemGroup>
-      <FileWrites Include="$(_WasmCorerunInputManifest)" />
-    </ItemGroup>
   </Target>
 
   <!-- Changes to native module names invalidate generation, but changes to their contents only relink. -->
@@ -312,16 +264,11 @@ tables and its native code, and corerun.proj performs the same relink as the pro
 
   <!-- ======================== Link ======================== -->
 
-  <!--
-    corerun.proj compiles the generated tables and the test's native sources with the same flags as
-    the product corerun and links them, together with the test's own libraries, against the archives
-    staged by the product link.
-  -->
+  <!-- Only corerun.proj knows the effective compiler and linker arguments. Let it check freshness
+       so a property-only change can relink without regenerating the call helpers. -->
   <Target Name="_WasmLinkTestCorerun"
-          DependsOnTargets="_WasmGenerateTestCallHelpers;_WasmWriteTestCorerunInputManifest"
-          Condition="'$(_WasmCorerunSkip)' != 'true'"
-          Inputs="@(_WasmCorerunGeneratedSource);@(_WasmCorerunNativeSource);@(_WasmCorerunTestLib);@(_WasmCorerunCommonLib);@(_WasmCorerunStagedInput);@(_WasmCorerunRuntimeHeader);@(_WasmCorerunBuildInput);$(_WasmCorerunInputManifest);$(_WasmCorerunStagedInputList)"
-          Outputs="@(_WasmCorerunOutput)">
+          DependsOnTargets="_WasmGenerateTestCallHelpers"
+          Condition="'$(_WasmCorerunSkip)' != 'true'">
     <ItemGroup>
       <_WasmCorerunNativeLib Include="@(_WasmCorerunTestLib->'%(FullPath)')" />
       <_WasmCorerunNativeLib Include="@(_WasmCorerunCommonLib->'%(FullPath)')" />
