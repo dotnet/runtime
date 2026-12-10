@@ -1460,19 +1460,8 @@ bool ReplaceVisitor::TryCreateStoreLclVars(GenTree**            use,
     jitstd::vector<GenTreeStoreLclVars::Destination> destinations(m_compiler->getAllocator(CMK_ASTNode));
     AggregateInfo*                                   aggregate = m_aggregates.Lookup(dstLcl->GetLclNum());
     ClassLayout*                                     layout    = m_compiler->lvaGetDesc(dstLcl)->GetLayout();
-
-    // Non-padding bytes without a replacement. These must be stored
-    // to the struct local.
-    SegmentList remaining(m_compiler->getAllocator(CMK_Promotion));
-    for (const SegmentList::Segment& segment : aggregate->Unpromoted)
-    {
-        unsigned segmentStart = max(start, segment.Start);
-        unsigned segmentEnd   = min(end, segment.End);
-        if (segmentStart < segmentEnd)
-        {
-            remaining.Add(SegmentList::Segment(segmentStart, segmentEnd));
-        }
-    }
+    SegmentList                                      remaining =
+        aggregate->Unpromoted.Slice(SegmentList::Segment(start, end), m_compiler->getAllocator(CMK_Promotion));
 
     // As in field-by-field decomposition, write back partial replacements if
     // needed, store their overlapping bytes through the remainder, and read them back later.

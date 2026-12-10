@@ -315,6 +315,47 @@ bool SegmentList::Intersects(const Segment& segment) const
     return true;
 }
 
+//------------------------------------------------------------------------
+// Slice:
+//   Create a new list containing the intersection of this list with range.
+//
+// Parameters:
+//   range     - The range to intersect with.
+//   allocator - The allocator for the new list.
+//
+// Returns:
+//    A new SegmentList containing the intersection.
+//
+SegmentList SegmentList::Slice(const Segment& range, CompAllocator allocator) const
+{
+    SegmentList result(allocator);
+    if (range.Start >= range.End)
+    {
+        return result;
+    }
+
+    size_t index = BinarySearchEnd(range.Start);
+    if ((ssize_t)index < 0)
+    {
+        index = ~index;
+    }
+    else
+    {
+        // Start == m_segments[index].End, which makes it non-interesting.
+        index++;
+    }
+
+    for (; (index < m_segments.size()) && (m_segments[index].Start < range.End); index++)
+    {
+        unsigned start = max(range.Start, m_segments[index].Start);
+        unsigned end   = min(range.End, m_segments[index].End);
+        assert(start < end);
+        result.m_segments.push_back(Segment(start, end));
+    }
+
+    return result;
+}
+
 #ifdef DEBUG
 //------------------------------------------------------------------------
 // Dump:

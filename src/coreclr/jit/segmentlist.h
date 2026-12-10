@@ -47,11 +47,12 @@ public:
     {
     }
 
-    void Add(const Segment& segment);
-    void Subtract(const Segment& segment);
-    bool IsEmpty() const;
-    bool CoveringSegment(Segment* result) const;
-    bool Intersects(const Segment& segment) const;
+    void        Add(const Segment& segment);
+    void        Subtract(const Segment& segment);
+    bool        IsEmpty() const;
+    bool        CoveringSegment(Segment* result) const;
+    bool        Intersects(const Segment& segment) const;
+    SegmentList Slice(const Segment& range, CompAllocator allocator) const;
 
     jitstd::vector<Segment>::iterator begin()
     {
