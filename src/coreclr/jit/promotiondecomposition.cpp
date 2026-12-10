@@ -1496,29 +1496,14 @@ bool ReplaceVisitor::TryCreateStoreLclVars(GenTree**            use,
         unsigned lclNum = GetRemainderScratch(type, usedScratch);
         remainder.push_back({lclNum, offset, type});
         destinations.push_back({lclNum, offset - start});
-        remaining.Subtract(SegmentList::Segment(offset, offset + genTypeSize(type)));
     };
 
     // Use the largest naturally aligned chunk up to pointer size that
     // fits in the gap, preserving GC slot types. Covering padding is safe.
     auto addRemainders = [&](unsigned gapStart, unsigned gapEnd) {
-        while (true)
+        unsigned offset = gapStart;
+        while (remaining.NextOffset(offset, &offset) && (offset < gapEnd))
         {
-            unsigned offset = UINT_MAX;
-            for (const SegmentList::Segment& segment : remaining)
-            {
-                if ((segment.End > gapStart) && (segment.Start < gapEnd))
-                {
-                    offset = max(segment.Start, gapStart);
-                    break;
-                }
-            }
-
-            if (offset == UINT_MAX)
-            {
-                return;
-            }
-
             unsigned  slot = offset / TARGET_POINTER_SIZE;
             var_types type = TYP_UBYTE;
             if (((offset % TARGET_POINTER_SIZE) == 0) && layout->IsGCPtr(slot))
@@ -1538,6 +1523,7 @@ bool ReplaceVisitor::TryCreateStoreLclVars(GenTree**            use,
             }
 
             addRemainder(offset, type);
+            offset += genTypeSize(type);
         }
     };
 

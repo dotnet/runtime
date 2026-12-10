@@ -51,6 +51,7 @@ public:
     void        Subtract(const Segment& segment);
     bool        IsEmpty() const;
     bool        CoveringSegment(Segment* result) const;
+    bool        NextOffset(unsigned minOffset, unsigned* result) const;
     bool        Intersects(const Segment& segment) const;
     SegmentList Slice(const Segment& range, CompAllocator allocator) const;
 
