@@ -26,7 +26,6 @@ namespace System.Threading
             if (numHandles == 1)
                 waitAll = false;
 
-#if !MONO // TODO: reentrant wait support in Mono https://github.com/dotnet/runtime/issues/49518
             // Trivial waits don't allow reentrance
             bool reentrantWait = !useTrivialWaits && Thread.ReentrantWaitsEnabled;
 
@@ -44,7 +43,6 @@ namespace System.Threading
                 if (numHandles > 63)
                     throw new NotSupportedException(SR.NotSupported_MaxWaitHandles_STA);
             }
-#endif
 
             Thread currentThread = Thread.CurrentThread;
             currentThread.SetWaitSleepJoinState();
@@ -61,7 +59,6 @@ namespace System.Threading
 
             while (true)
             {
-#if !MONO
                 if (reentrantWait)
                 {
                     Debug.Assert(!waitAll);
@@ -71,9 +68,6 @@ namespace System.Threading
                 {
                     result = (int)Interop.Kernel32.WaitForMultipleObjectsEx((uint)numHandles, (IntPtr)pHandles, waitAll ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
                 }
-#else
-                result = (int)Interop.Kernel32.WaitForMultipleObjectsEx((uint)numHandles, (IntPtr)pHandles, waitAll ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
-#endif
 
                 if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
                     break;

@@ -48,9 +48,8 @@ static double GetCurrentTimeMs()
 #endif
 }
 
-// Recalculates s_skipsPerPeriod based on how long the last period actually
-// took relative to the desired interval. This is the same exponential
-// moving average approach used by Mono's ep-rt-mono-runtime-provider.c.
+// Recalculates s_skipsPerPeriod using an exponential moving average based on
+// how long the last period actually took relative to the desired interval.
 static void UpdateSampleFrequency()
 {
     double now = GetCurrentTimeMs();

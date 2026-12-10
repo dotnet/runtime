@@ -7366,10 +7366,8 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             }
         }
 
-        // The Mono interpreter and jiterpreter only lower GetElement/WithElement when the index is a
-        // compile time constant that is provably in range, so these tests deliberately use literal
-        // indexes to exercise that path. The loop based tests elsewhere in this file cover the
-        // variable index path, which stays in managed code.
+        // Use literal indexes to exercise constant-index intrinsic lowering. The loop-based tests
+        // elsewhere in this file cover the variable-index path.
 
         [Fact]
         public void Vector128GetElementConstantIndexTest()

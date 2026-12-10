@@ -353,22 +353,14 @@ namespace System.Diagnostics.Tracing
         public void IncreaseMemoryPressure(ulong BytesAllocated, ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.GCKeyword));
-#if MONO
-            throw new NotImplementedException();
-#else
             LogIncreaseMemoryPressure(BytesAllocated);
-#endif
         }
 
         [Event(201, Level = EventLevel.Verbose, Message = Messages.DecreaseMemoryPressure, Task = Tasks.GarbageCollection, Opcode = Opcodes.DecreaseMemoryPressure, Version = 0, Keywords = Keywords.GCKeyword)]
         public void DecreaseMemoryPressure(ulong BytesFreed, ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.GCKeyword));
-#if MONO
-            throw new NotImplementedException();
-#else
             LogDecreaseMemoryPressure(BytesFreed);
-#endif
         }
 
         [Event(301, Level = EventLevel.Verbose, Message = Messages.WaitHandleWaitStart, Task = Tasks.WaitHandleWait, Opcode = EventOpcode.Start, Version = 0, Keywords = Keywords.WaitHandleKeyword)]
