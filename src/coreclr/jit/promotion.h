@@ -277,11 +277,11 @@ class ReplaceVisitor : public GenTreeVisitor<ReplaceVisitor>
     ReplacementInfo* m_replacementInfo;
 
     // Scratch locals that receive remainder bytes of promoted structs stored
-    // from calls. They are dead after the statement that defines them, so they
-    // are shared between statements.
-    jitstd::vector<unsigned> m_callRemainderScratch;
+    // via GT_STORE_LCL_VARS. They are dead after the statement that defines them,
+    // so they are shared between statements.
+    jitstd::vector<unsigned> m_remainderScratch;
 
-    unsigned GetCallRemainderScratch(var_types type, jitstd::vector<unsigned>& usedScratch);
+    unsigned GetRemainderScratch(var_types type, jitstd::vector<unsigned>& usedScratch);
 
 public:
     enum
@@ -360,6 +360,17 @@ private:
     void              WriteBackBeforeUse(GenTree** use, unsigned lcl, unsigned offs, unsigned size);
     void              MarkForReadBack(GenTreeLclVarCommon* lcl, unsigned size DEBUGARG(const char* reason));
 
+    bool TryDecomposeStructStore(GenTree**            use,
+                                 GenTreeLclVarCommon* dstLcl,
+                                 Replacement*         dstFirstRep,
+                                 Replacement*         dstEndRep,
+                                 GenTreeLclVarCommon* srcLcl,
+                                 Replacement*         srcFirstRep,
+                                 Replacement*         srcEndRep);
+    bool TryCreateStoreLclVars(GenTree**            use,
+                               GenTreeLclVarCommon* dstLcl,
+                               Replacement*         dstFirstRep,
+                               Replacement*         dstEndRep);
     void HandleStructStore(GenTree** use);
     bool OverlappingReplacements(GenTreeLclVarCommon* lcl,
                                  Replacement**        firstReplacement,
