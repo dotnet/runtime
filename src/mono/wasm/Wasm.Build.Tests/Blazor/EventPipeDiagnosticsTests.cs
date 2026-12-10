@@ -5,12 +5,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Etlx;
+using Microsoft.NET.Sdk.WebAssembly;
 using Microsoft.Playwright;
 using Xunit;
 using Xunit.Abstractions;
@@ -71,10 +73,22 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         string extraBuildArgs = readyToRun
             ? $"{GetR2RBuildArgs(config)} -p:UsingBrowserRuntimeWorkload=false"
             : string.Empty;
-        BlazorPublish(info, config, new PublishOptions(
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(
             UseCache: false,
             AssertAppBundle: false,
             ExtraMSBuildArgs: extraBuildArgs));
+
+        if (readyToRun && config == Configuration.Release)
+        {
+            Assert.DoesNotContain("Linking CoreCLR WASM", publishOutput);
+            string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
+            var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
+            var wasm = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).wasmNative);
+            var runtimePack = new RuntimePackAssets(Assert.IsType<string>(ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(publishOutput)));
+            string expected = RuntimePackAssets.GetPrelinkedNativePath("dotnet.native.wasm", diagnostics: true);
+            using FileStream actual = File.OpenRead(Path.Combine(frameworkDir, wasm.name));
+            Assert.Equal(SHA256.HashData(runtimePack.ReadBytes(expected)), SHA256.HashData(actual));
+        }
 
         async Task CollectCpuSamplesTest(IPage page)
         {

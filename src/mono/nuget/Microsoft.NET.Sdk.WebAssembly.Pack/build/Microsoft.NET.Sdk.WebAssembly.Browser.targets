@@ -334,7 +334,11 @@ Copyright (c) .NET Foundation. All rights reserved.
                                     Condition="'$(UseMonoRuntime)' == 'false' and '@(_DebugSymbolsIntermediatePath)' != '' and Exists('%(_WasmProjectAssemblyBuild.RootDir)%(_WasmProjectAssemblyBuild.Directory)%(_WasmProjectAssemblyBuild.FileName).pdb')" />
       <_WasmProjectAssemblyBuild Include="@(IntermediateAssembly)" Condition="@(_WasmProjectAssemblyBuild->Count()) == 0" />
       <_WasmBuildAssetCandidates Include="@(ReferenceCopyLocalPaths)" />
-      <_WasmBuildAssetCandidates Include="@(WasmNativeAsset)" WasmNativeBuildOutput="true" />
+      <_WasmPrelinkedNativeAsset Include="@(WasmNativeAsset->WithMetadataValue('PrelinkedNativeAsset', 'true'))" />
+      <_WasmBuildAssetCandidates Include="@(_WasmPrelinkedNativeAsset)" />
+      <_WasmBuildAssetCandidates Include="@(WasmNativeAsset)"
+                                 Exclude="@(_WasmPrelinkedNativeAsset)"
+                                 WasmNativeBuildOutput="true" />
       <_WasmBuildAssetCandidates Include="@(WasmAssembliesFinal)" />
       <_WasmBuildAssetCandidates Remove="@(_WasmProjectAssemblyBuild)" />
 
@@ -582,15 +586,24 @@ Copyright (c) .NET Foundation. All rights reserved.
       <Output TaskParameter="Assets" ItemName="_WasmFrameworkAssets" />
     </DefineStaticWebAssets>
 
+    <!-- Materialization only replaces a destination when its source is newer. Use a separate
+         directory for Production native assets so a flavor switch can't reuse the other bytes. -->
+    <ItemGroup>
+      <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)" MaterializationPath="$(IntermediateOutputPath)" />
+      <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(EnableDiagnostics)' != 'true'"
+                            MaterializationPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'production'))" />
+    </ItemGroup>
+
     <!-- Let the SDK task handle materialization: copies assets to obj/fx/{SourceId}/, updates
          metadata (e.g., setting SourceType to Discovered and defaulting AssetMode to CurrentProject),
          and remaps any existing endpoints/paths to the new materialized asset Identity. -->
     <UpdatePackageStaticWebAssets
       Assets="@(_WasmFrameworkAssets)"
-      IntermediateOutputPath="$(IntermediateOutputPath)"
+      IntermediateOutputPath="%(_WasmFrameworkAssets.MaterializationPath)"
       ProjectPackageId="$(PackageId)"
       ProjectBasePath="$(StaticWebAssetBasePath)"
     >
+      <Output TaskParameter="OriginalAssets" ItemName="_WasmOriginalFrameworkAssets" />
       <Output TaskParameter="UpdatedAssets" ItemName="_WasmMaterializedFrameworkAssets" />
     </UpdatePackageStaticWebAssets>
 
@@ -680,7 +693,9 @@ Copyright (c) .NET Foundation. All rights reserved.
           Condition="'$(EnableDiagnostics)' == 'true'"
           DependsOnTargets="_ValidateWasmPerformanceInstrumentation">
     <ItemGroup>
-      <WasmEnvironmentVariable Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(DiagnosticPorts)' != '' and '$(EnableDiagnostics)' == 'true'"/>
+      <WasmEnvironmentVariable Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(DiagnosticPorts)' != ''">
+        <_WasmFromDiagnosticPorts>true</_WasmFromDiagnosticPorts>
+      </WasmEnvironmentVariable>
     </ItemGroup>
   </Target>
 
@@ -770,9 +785,9 @@ Copyright (c) .NET Foundation. All rights reserved.
     </AttachWebcilSizes>
   </Target>
 
-  <!-- Write a property stamp file that captures non-file parameters passed to GenerateWasmBootJson.
-       This ensures property-only changes (e.g., WasmDebugLevel, environment name) invalidate the
-       incremental boot JSON target. WriteOnlyWhenDifferent preserves the timestamp when unchanged. -->
+  <!-- Capture non-file boot JSON inputs, including EnableDiagnostics: switching native flavors
+       can change asset routes without making their files newer than the completion stamp.
+       WriteOnlyWhenDifferent preserves the timestamp when the inputs are unchanged. -->
   <Target Name="_WriteWasmBootJsonBuildPropertyStamp"
     DependsOnTargets="_ResolveBuildWasmBootJsonEndpoints">
     <PropertyGroup>
@@ -780,7 +795,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)wasm-bootjson-build.stamp"
-      Lines="$(_WasmBootJsonBuildStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)"
+      Lines="$(_WasmBootJsonBuildStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(EnableDiagnostics)"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
@@ -1113,7 +1128,24 @@ Copyright (c) .NET Foundation. All rights reserved.
       <Output TaskParameter="NewCandidates" ItemName="_NewWasmPublishStaticWebAssets" />
       <Output TaskParameter="PromotedAssets" ItemName="_PromotedWasmPublishStaticWebAssets" />
       <Output TaskParameter="FilesToRemove" ItemName="_PublishResolvedFilesToRemove" />
+      <Output TaskParameter="PublishOnlyNativeAssets" ItemName="_WasmPublishOnlyNativeAsset" />
     </ComputeWasmPublishAssets>
+
+    <!-- Use per-project identities so multiple clients can publish assets from the same runtime pack. -->
+    <Copy SourceFiles="@(_WasmPublishOnlyNativeAsset)"
+          DestinationFiles="@(_WasmPublishOnlyNativeAsset->'$(IntermediateOutputPath)wasm/publish-native/%(FileName)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(_WasmPublishOnlyNativeAsset)' != ''">
+      <Output TaskParameter="DestinationFiles" ItemName="_WasmStagedPublishOnlyNativeAsset" />
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+    <ItemGroup>
+      <_NewWasmPublishStaticWebAssets Include="@(_WasmStagedPublishOnlyNativeAsset->'%(FullPath)')"
+                                     SourceId="$(PackageId)" SourceType="Computed" BasePath="$(StaticWebAssetBasePath)"
+                                     AssetKind="Publish" AssetMode="All" AssetRole="Primary"
+                                     AssetTraitName="WasmResource" AssetTraitValue="native"
+                                     CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
 
     <ItemGroup Condition="'$(UseMonoRuntime)' == 'false' and '$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunComposite)' == 'true'">
       <_WasmCompositeCompilation Include="@(_ReadyToRunCompileList)"
@@ -1381,7 +1413,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)wasm-bootjson-publish.stamp"
-      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
+      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(EnableDiagnostics);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>

@@ -270,7 +270,6 @@ The following MSBuild properties will trigger a relinking (full rebuild of nativ
 - **`WasmBuildNative`** - `/p:WasmBuildNative=true` - Forces a fresh build of the native runtime components.
 - **`WasmRelinkNative`** - `/p:WasmRelinkNative=true` - Explicitly requests relinking, even if not otherwise required by other property changes.
 - **`WasmEnableExceptionHandling`** - `/p:WasmEnableExceptionHandling=true` - Changes exception handling mechanisms in the native runtime.
-- **`EnableDiagnostics`** - `/p:EnableDiagnostics=true` - Enables or disables diagnostic features in the native runtime.
 - **`EmccMaximumHeapSize`** - `/p:EmccMaximumHeapSize=...` - Controls memory layout configuration.
 - **`EmccInitialHeapSize`** - `/p:EmccInitialHeapSize=...` - Controls memory layout together with `EmccMaximumHeapSize`. Heap size configuration applies only for browser scenarios.
 - **`WasmBuildArgs`** - Any change to arguments passed via `/p:WasmBuildArgs=...` (such as enabling/disabling additional features or options) will trigger a relink.
@@ -284,6 +283,19 @@ The following MSBuild properties will trigger a relinking (full rebuild of nativ
 - Source changes to native code (C/C++/Emscripten sources) in `src/mono/browser` or dependent directories will naturally trigger a relink.
 
 For questions or advanced scenarios, see the [WebAssembly build instructions](../../../docs/workflow/building/libraries/webassembly-instructions.md).
+
+## Native runtime flavor
+
+For CoreCLR browser apps, set `WasmNativeFlavor` to `Development` to include
+native diagnostics or `Production` to omit them. Builds default to `Development`
+and publishes default to `Production`, independently of `Configuration` and the
+application environment. An explicit `EnableDiagnostics` takes precedence.
+Neither property by itself requires a native relink when the matching prelinked
+runtime is available.
+
+`Development` selects the pack's diagnostics assets. Instrumented publishes
+(`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
+`WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
 
 ## Upgrading Emscripten
 

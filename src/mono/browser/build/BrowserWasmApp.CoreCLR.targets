@@ -74,14 +74,6 @@
   </PropertyGroup>
 
   <!-- Map the Mono-style "all" instrumentation filter to the CoreCLR MethodSet wildcard. -->
-  <PropertyGroup Condition="'$(EnableDiagnostics)' == 'true' and '$(WasmPerformanceInstrumentation)' != ''">
-    <_WasmPerfInstFilter>$(WasmPerformanceInstrumentation)</_WasmPerfInstFilter>
-    <_WasmPerfInstFilter Condition="'$(_WasmPerfInstFilter)' == 'all'">*</_WasmPerfInstFilter>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(EnableDiagnostics)' == 'true' and '$(WasmPerformanceInstrumentation)' != ''">
-    <WasmEnvironmentVariable Include="DOTNET_WasmPerformanceInstrumentation" Value="$(_WasmPerfInstFilter)" />
-  </ItemGroup>
-
   <!-- Tasks from WasmAppBuilder.dll -->
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.EmccCompile"
              AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)"
@@ -207,11 +199,6 @@
       <WasmBuildNative Condition="'$(WasmBuildNative)' == '' and (@(NativeFileReference->Count()) &gt; 0 or @(NativeLibrary->Count()) &gt; 0)">true</WasmBuildNative>
       <!-- Direct P/Invokes are bound through the relinked call-helper table. -->
       <WasmBuildNative Condition="'$(WasmBuildNative)' == '' and (@(DirectPInvoke->Count()) &gt; 0 or @(DirectPInvokeList->Count()) &gt; 0)">true</WasmBuildNative>
-      <!-- TODO-WASM: At the moment we are skipping dotnet.native.wasm that always contain diagnostic-server.
-      Related https://github.com/dotnet/runtime/issues/132772
-      <WasmBuildNative Condition="'$(WasmBuildNative)' == '' and '$(EnableDiagnostics)' == 'true'">true</WasmBuildNative>
-      <WasmBuildNative Condition="'$(WasmBuildNative)' == '' and '$(WasmPerformanceInstrumentation)' != ''">true</WasmBuildNative>
-      -->
     </PropertyGroup>
 
     <!-- When publishing a trimmed app, default to relinking in Release, matching the Mono
@@ -883,6 +870,8 @@
 
       <!-- CoreCLR runtime engine -->
       <_CoreCLRNativeLibs Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclr_static.a" />
+      <_CoreCLRNativeLibs Condition="'$(EnableDiagnostics)' == 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libeventpipe-enabled.a" />
+      <_CoreCLRNativeLibs Condition="'$(EnableDiagnostics)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libeventpipe-disabled.a" />
       <_CoreCLRNativeLibs Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libnativeresourcestring.a" />
       <_CoreCLRNativeLibs Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libgcinfo_unix_wasm.a" />
       <_CoreCLRNativeLibs Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclrminipal.a" />

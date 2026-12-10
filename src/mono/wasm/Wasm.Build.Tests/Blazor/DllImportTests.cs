@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.NET.Sdk.WebAssembly;
 using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
@@ -46,8 +47,13 @@ public class DllImportTests : BlazorWasmTestBase
             prefix += "build";
         else
             prefix += "publish";
+        bool checkDevelopmentRelink = publish && !build;
         string extraItems = @"<NativeFileReference Include=""mylib.cpp"" />";
-        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraItems: extraItems);
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraItems: extraItems,
+            extraProperties: checkDevelopmentRelink ? """
+                <WasmNativeFlavor>Development</WasmNativeFlavor>
+                <WasmTestSupport>false</WasmTestSupport>
+                """ : "");
         File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "MyDllImport.cs"), Path.Combine(_projectDir, "Pages", "MyDllImport.cs"));
         File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "native-libs", "mylib.cpp"), Path.Combine(_projectDir, "mylib.cpp"));
         UpdateFile(Path.Combine("Pages", "MyDllImport.cs"), new Dictionary<string, string> { { "##NAMESPACE##", info.ProjectName } });
@@ -61,7 +67,18 @@ public class DllImportTests : BlazorWasmTestBase
             BlazorBuild(info, config, isNativeBuild: true);
 
         if (publish)
-            BlazorPublish(info, config, new PublishOptions(UseCache: false), isNativeBuild: true);
+        {
+            (_, string output) = BlazorPublish(info, config,
+                new PublishOptions(UseCache: false, EnableDiagnostics: checkDevelopmentRelink ? true : null), isNativeBuild: true);
+            if (checkDevelopmentRelink)
+            {
+                Assert.Contains("Linking CoreCLR WASM", output);
+                string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
+                var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
+                var diagnosticsModule = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).jsModuleDiagnostics);
+                Assert.True(File.Exists(Path.Combine(frameworkDir, diagnosticsModule.name)));
+            }
+        }
 
         BlazorRunOptions runOptions = new(config, Test: TestDllImport);
         if (publish)
