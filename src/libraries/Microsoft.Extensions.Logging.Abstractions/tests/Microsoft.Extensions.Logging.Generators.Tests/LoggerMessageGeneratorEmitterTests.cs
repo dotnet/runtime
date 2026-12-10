@@ -136,9 +136,7 @@ namespace Microsoft.Extensions.Logging.Generators.Tests
         public void OverloadsAcrossPartialDeclarations_Compiles()
         {
             string testSourceCode = @"
-            using Microsoft.Extensions.Logging;
-
-            namespace Microsoft.Extensions.Logging.Generators.Tests.TestClasses
+                        namespace Microsoft.Extensions.Logging.Generators.Tests.TestClasses
             {
             internal static partial class TestWithOverloadsAcrossPartialDeclarations
             {
@@ -172,8 +170,6 @@ namespace Microsoft.Extensions.Logging.Generators.Tests
             // to Write1, which would collide with the distinct Write1 method
             // that keeps its own name. The generated struct names must stay unique.
             string testSourceCode = @"
-using Microsoft.Extensions.Logging;
-
 namespace Microsoft.Extensions.Logging.Generators.Tests.TestClasses
 {
     internal static partial class TestWithNumberedMethodNamesAcrossPartialDeclarations
