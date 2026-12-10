@@ -14,8 +14,6 @@ namespace System.Diagnostics
 {
     public partial class Process
     {
-        private static SafePipeHandle GetSafeHandleFromStreamReader(StreamReader reader) => ((AnonymousPipeClientStream)reader.BaseStream).SafePipeHandle;
-
         /// <summary>
         /// Reads from both standard output and standard error pipes as lines of text using Unix
         /// poll-based multiplexing with non-blocking reads.
@@ -26,8 +24,8 @@ namespace System.Diagnostics
             Encoding outputEncoding,
             Encoding errorEncoding)
         {
-            SafePipeHandle outputHandle = GetSafeHandleFromStreamReader(_standardOutput!);
-            SafePipeHandle errorHandle = GetSafeHandleFromStreamReader(_standardError!);
+            SafeFileHandle outputHandle = GetSafeHandleFromStreamReader(_standardOutput!);
+            SafeFileHandle errorHandle = GetSafeHandleFromStreamReader(_standardError!);
 
             byte[] outputByteBuffer = ArrayPool<byte>.Shared.Rent(InitialReadAllBufferSize);
             byte[] errorByteBuffer = ArrayPool<byte>.Shared.Rent(InitialReadAllBufferSize);
@@ -42,12 +40,6 @@ namespace System.Diagnostics
 
                 int outputFd = outputHandle.DangerousGetHandle().ToInt32();
                 int errorFd = errorHandle.DangerousGetHandle().ToInt32();
-
-                if (Interop.Sys.Fcntl.DangerousSetIsNonBlocking(outputFd, 1) != 0
-                    || Interop.Sys.Fcntl.DangerousSetIsNonBlocking(errorFd, 1) != 0)
-                {
-                    throw new Win32Exception();
-                }
 
                 // Cannot use stackalloc in an iterator method; use a regular array.
                 Interop.PollEvent[] pollFds = new Interop.PollEvent[2];
@@ -77,7 +69,7 @@ namespace System.Diagnostics
                         }
 
                         bool isError = i == errorIndex;
-                        SafePipeHandle currentHandle = isError ? errorHandle : outputHandle;
+                        SafeFileHandle currentHandle = isError ? errorHandle : outputHandle;
 
                         // Use explicit branching to avoid ref locals across yield points.
                         if (isError)
@@ -213,7 +205,7 @@ namespace System.Diagnostics
         /// <paramref name="done"/> to <see langword="true"/> on EOF.
         /// </summary>
         private static void HandlePipeLineRead(
-            SafePipeHandle handle,
+            SafeFileHandle handle,
             ref Decoder decoder,
             ref Encoding encoding,
             byte[] byteBuffer,
@@ -226,7 +218,7 @@ namespace System.Diagnostics
             bool standardError,
             List<ProcessOutputLine> lines)
         {
-            int bytesRead = ReadNonBlocking(handle, byteBuffer, offset: unconsumedBytesCount);
+            int bytesRead = RandomAccess.Read(handle, byteBuffer.AsSpan(unconsumedBytesCount), fileOffset: 0);
             if (bytesRead > 0)
             {
                 ReadOnlySpan<byte> bytes = byteBuffer.AsSpan(0, unconsumedBytesCount + bytesRead);
@@ -255,16 +247,15 @@ namespace System.Diagnostics
                 done = FlushDecoderAndEmitRemainingChars(preambleChecked, encoding, decoder, byteBuffer.AsSpan(0, unconsumedBytesCount),
                     ref charBuffer, ref charStart, ref charEnd, standardError, lines);
             }
-            // bytesRead < 0 means EAGAIN — nothing available yet, let poll retry.
         }
 
         /// <summary>
         /// Reads from both standard output and standard error pipes using Unix poll-based multiplexing
         /// with non-blocking reads.
         /// </summary>
-        private static unsafe void ReadPipes(
-            SafePipeHandle outputHandle,
-            SafePipeHandle errorHandle,
+        private static void ReadPipes(
+            SafeFileHandle outputHandle,
+            SafeFileHandle errorHandle,
             int timeoutMs,
             ref byte[] outputBuffer,
             ref int outputBytesRead,
@@ -273,12 +264,6 @@ namespace System.Diagnostics
         {
             int outputFd = outputHandle.DangerousGetHandle().ToInt32();
             int errorFd = errorHandle.DangerousGetHandle().ToInt32();
-
-            if (Interop.Sys.Fcntl.DangerousSetIsNonBlocking(outputFd, 1) != 0 || Interop.Sys.Fcntl.DangerousSetIsNonBlocking(errorFd, 1) != 0)
-            {
-                throw new Win32Exception();
-            }
-
             Span<Interop.PollEvent> pollFds = stackalloc Interop.PollEvent[2];
 
             long deadline = timeoutMs >= 0
@@ -298,12 +283,12 @@ namespace System.Diagnostics
                     }
 
                     bool isError = i == errorIndex;
-                    SafePipeHandle currentHandle = isError ? errorHandle : outputHandle;
+                    SafeFileHandle currentHandle = isError ? errorHandle : outputHandle;
                     ref byte[] currentBuffer = ref (isError ? ref errorBuffer : ref outputBuffer);
                     ref int currentBytesRead = ref (isError ? ref errorBytesRead : ref outputBytesRead);
                     ref bool currentDone = ref (isError ? ref errorDone : ref outputDone);
 
-                    int bytesRead = ReadNonBlocking(currentHandle, currentBuffer, currentBytesRead);
+                    int bytesRead = RandomAccess.Read(currentHandle, currentBuffer.AsSpan(currentBytesRead), fileOffset: 0);
                     if (bytesRead > 0)
                     {
                         currentBytesRead += bytesRead;
@@ -318,7 +303,6 @@ namespace System.Diagnostics
                         // EOF: pipe write end was closed.
                         currentDone = true;
                     }
-                    // bytesRead < 0 means EAGAIN — nothing available yet, let poll retry.
                 }
             }
         }

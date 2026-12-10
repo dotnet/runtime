@@ -4,7 +4,6 @@
 using System.Buffers;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -14,8 +13,6 @@ namespace System.Diagnostics
 {
     public partial class Process
     {
-        private static SafeFileHandle GetSafeHandleFromStreamReader(StreamReader reader) => ((FileStream)reader.BaseStream).SafeFileHandle;
-
         /// <summary>
         /// Reads from both standard output and standard error pipes as lines of text using Windows
         /// overlapped IO with wait handles for single-threaded synchronous multiplexing.
