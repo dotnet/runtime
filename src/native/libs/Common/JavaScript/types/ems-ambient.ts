@@ -54,6 +54,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     DOTNET: {
         lastScheduledTimerId?: number;
         lastScheduledThreadPoolId?: number;
+        backgroundJobChannel?: MessageChannel;
+        isBackgroundJobPending?: boolean;
         lastScheduledFinalizationId?: number;
         lastScheduledDiagnosticServerId?: number;
         cryptoWarnOnce?: boolean;

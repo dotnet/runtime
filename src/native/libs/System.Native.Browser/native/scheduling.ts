@@ -34,12 +34,40 @@ export function SystemJS_ScheduleBackgroundJob(): void {
         // runtime is shutting down
         return;
     }
+    // Browsers clamp nested setTimeout(0) to 4ms. Every thread pool work item, for example the
+    // Task continuation which completes each JS->.NET call, would wait for it. MessageChannel isn't clamped.
+    if (!_ems_.ENVIRONMENT_IS_NODE && !_ems_.ENVIRONMENT_IS_SHELL && typeof globalThis.MessageChannel === "function") {
+        if (_ems_.DOTNET.isBackgroundJobPending) {
+            return;
+        }
+        if (!_ems_.DOTNET.backgroundJobChannel) {
+            _ems_.DOTNET.backgroundJobChannel = new MessageChannel();
+            _ems_.DOTNET.backgroundJobChannel.port1.onmessage = SystemJS_ScheduleBackgroundJobMessage;
+        }
+        _ems_.DOTNET.isBackgroundJobPending = true;
+        _ems_.runtimeKeepalivePush();
+        _ems_.DOTNET.backgroundJobChannel.port2.postMessage(undefined);
+        return;
+    }
     if (_ems_.DOTNET.lastScheduledThreadPoolId) {
         globalThis.clearTimeout(_ems_.DOTNET.lastScheduledThreadPoolId);
         _ems_.runtimeKeepalivePop();
         _ems_.DOTNET.lastScheduledThreadPoolId = undefined;
     }
     _ems_.DOTNET.lastScheduledThreadPoolId = _ems_.safeSetTimeout(SystemJS_ScheduleBackgroundJobTick, 0);
+
+    function SystemJS_ScheduleBackgroundJobMessage(): void {
+        if (!_ems_.DOTNET.isBackgroundJobPending) {
+            // cancelled by abortBackgroundTimers()
+            return;
+        }
+        _ems_.DOTNET.isBackgroundJobPending = false;
+        _ems_.runtimeKeepalivePop();
+        if (_ems_.ABORT || _ems_.DOTNET.isAborting) {
+            return;
+        }
+        SystemJS_ScheduleBackgroundJobTick();
+    }
 
     function SystemJS_ScheduleBackgroundJobTick(): void {
         try {

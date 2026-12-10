@@ -33,6 +33,10 @@ export function abortBackgroundTimers(): void {
         _ems_.runtimeKeepalivePop();
         _ems_.DOTNET.lastScheduledThreadPoolId = undefined;
     }
+    if (_ems_.DOTNET.isBackgroundJobPending) {
+        _ems_.runtimeKeepalivePop();
+        _ems_.DOTNET.isBackgroundJobPending = false;
+    }
     if (_ems_.DOTNET.lastScheduledFinalizationId) {
         globalThis.clearTimeout(_ems_.DOTNET.lastScheduledFinalizationId);
         _ems_.runtimeKeepalivePop();
