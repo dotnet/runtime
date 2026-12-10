@@ -4325,6 +4325,7 @@ void LinearScan::unspillLoopHeaderLiveIns()
                 headerSeq  = seqIndex[bbNum];
                 loopEndSeq = headerSeq + loop->NumLoopBlocks() - 1;
 #ifdef DEBUG
+                assert(loopEndSeq < bbSeqCount);
                 for (unsigned i = headerSeq; i <= loopEndSeq; i++)
                 {
                     assert(loop->ContainsBlock(blockSequence[i]));
@@ -4517,6 +4518,46 @@ void LinearScan::unspillLoopHeaderLiveIns()
     }
 }
 
+#ifdef DEBUG
+//------------------------------------------------------------------------
+// verifyUnspilledLoopHeaderLiveIns: Check that each var unspillLoopHeaderLiveIns moved to a register at a loop
+//    header is in that register at the end of every back edge source after the write-back pass.
+//
+// Notes:
+//    unspillLoopHeaderLiveIns replays the write-back pass's locations; a failure means the replay is out of date.
+//
+void LinearScan::verifyUnspilledLoopHeaderLiveIns()
+{
+    FlowGraphNaturalLoops* const loops = m_compiler->m_loops;
+    if (loops == nullptr)
+    {
+        return;
+    }
+
+    for (RefPosition& refPosition : refPositions)
+    {
+        if (!refPosition.unspilledLiveIn)
+        {
+            continue;
+        }
+        const unsigned  varIndex = refPosition.getInterval()->getVarIndex(m_compiler);
+        const regNumber reg      = getVarReg(getInVarToRegMap(refPosition.bbNum), varIndex);
+        assert(reg != REG_STK);
+        for (FlowGraphNaturalLoop* const loop : loops->InReversePostOrder())
+        {
+            if (loop->GetHeader()->bbNum != refPosition.bbNum)
+            {
+                continue;
+            }
+            for (FlowEdge* const backEdge : loop->BackEdges())
+            {
+                assert(getVarReg(getOutVarToRegMap(backEdge->getSourceBlock()->bbNum), varIndex) == reg);
+            }
+        }
+    }
+}
+#endif // DEBUG
+
 //------------------------------------------------------------------------
 // processBlockStartLocations: Update var locations on entry to 'currentBlock' and clear constant
 //                             registers.
@@ -4658,7 +4699,7 @@ void LinearScan::processBlockStartLocations(BasicBlock* currentBlock)
                 else if (!nextRefPosition->copyReg &&
                          !(nextRefPosition->unspilledLiveIn && (nextRefPosition->bbNum == currentBlock->bbNum)))
                 {
-                    // case #2 above.
+                    // case #2 above (unspillLoopHeaderLiveIns replays this; keep them in sync).
                     setVarReg(inVarToRegMap, varIndex, REG_STK);
                     targetReg = REG_STK;
                 }
@@ -8573,6 +8614,7 @@ void LinearScan::resolveRegisters()
         }
 #endif // DEBUG
 
+        INDEBUG(verifyUnspilledLoopHeaderLiveIns());
         resolveEdges();
 
         // Verify register assignments on variables
