@@ -609,7 +609,7 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
                 if (expectedUnknownOid is not null)
                 {
                     // The message must name the unrecognized algorithm rather than show an unfilled '{0}'.
-                    Assert.Contains(expectedUnknownOid, ex.Message);
+                    Assert.Contains($"'{expectedUnknownOid}'", ex.Message);
                     Assert.DoesNotContain("{0}", ex.Message);
                 }
             }
