@@ -93,6 +93,7 @@ namespace Wasm.Build.Tests
         [InlineData("<InvariantTimezone>true</InvariantTimezone>", "cannot be used with InvariantTimezone=true", "empty")]
         [InlineData("", "must contain zone.tab and compiled TZif files", "empty")]
         [InlineData("", "must contain zone.tab and compiled TZif files", "zone.tab-only")]
+        [InlineData("", "must contain zone.tab and compiled TZif files", "wrong-case-zone-tab")]
         [InlineData("", "must contain zone.tab and compiled TZif files", "source")]
         [InlineData("", "does not exist", "missing")]
         [InlineData("", "must use only letters, digits", "invalid-name")]
@@ -107,6 +108,8 @@ namespace Wasm.Build.Tests
 
             if (data is "zone.tab-only" or "source")
                 File.WriteAllText(Path.Combine(directory, "zone.tab"), "JP\t+353916+1394441\tAsia/Tokyo\n");
+            if (data == "wrong-case-zone-tab")
+                WriteTimezoneData(directory, 123, zoneTabFileName: "Zone.tab");
             if (data == "source")
                 File.WriteAllText(Path.Combine(directory, "asia"), "Zone Asia/Tokyo 9:00 - JST\n");
             if (data == "invalid-name")
@@ -119,7 +122,7 @@ namespace Wasm.Build.Tests
             Assert.Contains(error, output);
         }
 
-        private static void WriteTimezoneData(string directory, int offsetMinutes)
+        private static void WriteTimezoneData(string directory, int offsetMinutes, string zoneTabFileName = "zone.tab")
         {
             Directory.CreateDirectory(Path.Combine(directory, "Custom"));
             byte[] data = new byte[54];
@@ -129,7 +132,7 @@ namespace Wasm.Build.Tests
             BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(44), offsetMinutes * 60);
             "TST\0"u8.CopyTo(data.AsSpan(50));
             File.WriteAllBytes(Path.Combine(directory, "Custom", "Test"), data);
-            File.WriteAllText(Path.Combine(directory, "zone.tab"), "XX\t+0000+00000\tCustom/Test\n");
+            File.WriteAllText(Path.Combine(directory, zoneTabFileName), "XX\t+0000+00000\tCustom/Test\n");
         }
 
         private async Task TestInvariantTimezone(Configuration config, bool aot, bool? invariantTimezone, bool? isNativeBuild = null)

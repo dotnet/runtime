@@ -39,16 +39,16 @@ public sealed class GenerateWasmTimezoneData : Task
 
             directory = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             string[] files = Directory.GetFiles(directory, "*", SearchOption.AllDirectories);
-            Array.Sort(files, StringComparer.Ordinal);
             string[] names = files.Select(file => file.Substring(directory.Length).Replace(Path.DirectorySeparatorChar, '/')).ToArray();
+            Array.Sort(names, files, StringComparer.Ordinal);
             foreach (string name in names)
             {
                 if (!Regex.IsMatch(name, @"\A[A-Za-z0-9_+./-]+\z"))
                     throw new LogAsErrorException($"Timezone data file '{name}' must use only letters, digits, '_', '+', '.', '-' and directory separators.");
             }
 
-            string zoneTab = Path.Combine(directory, "zone.tab");
-            if (!File.Exists(zoneTab) || !Array.Exists(files, file => file != zoneTab && IsTzifFile(file)))
+            int zoneTabIndex = Array.BinarySearch(names, "zone.tab", StringComparer.Ordinal);
+            if (zoneTabIndex < 0 || !HasTzifFile(files, zoneTabIndex))
                 throw new LogAsErrorException($"WasmCustomTimezoneDataDirectory '{directory}' must contain zone.tab and compiled TZif files.");
 
             using TempFileName temporaryFile = new();
@@ -69,6 +69,19 @@ public sealed class GenerateWasmTimezoneData : Task
             Log.LogError($"Could not generate custom timezone data: {ex.Message}");
             return false;
         }
+    }
+
+    private static bool HasTzifFile(string[] files, int zoneTabIndex)
+    {
+        for (int i = 0; i < files.Length; i++)
+        {
+            if (i != zoneTabIndex && IsTzifFile(files[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsTzifFile(string path)
