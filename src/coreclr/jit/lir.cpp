@@ -1612,13 +1612,48 @@ private:
 // different cases are distinguished only when an error is detected.
 //
 // Arguments:
-//    compiler - A compiler context.
+//    compiler          - A compiler context.
+//    block             - The basic block containing this range.
+//    checkUnusedValues - Whether to check unused value annotations.
 //
 // Return Value:
 //    'true' if the LIR for the specified range is legal.
 //
-bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
+bool LIR::Range::CheckLIR(Compiler* compiler, const BasicBlock* block, bool checkUnusedValues) const
 {
+    assert(this == &LIR::AsRange(block));
+
+    GenTree* lastNode = LastNode();
+    assert(!block->HasTerminator() || (lastNode != nullptr));
+
+    switch (block->GetKind())
+    {
+        case BBJ_COND:
+            assert(lastNode->OperIsConditionalJump());
+            break;
+
+        case BBJ_SWITCH:
+            assert(lastNode->OperIs(GT_SWITCH, GT_SWITCH_TABLE));
+            break;
+
+        case BBJ_RETURN:
+            assert(lastNode->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_JMP, GT_CALL));
+            break;
+
+        case BBJ_EHFINALLYRET:
+        case BBJ_EHFAULTRET:
+        case BBJ_EHFILTERRET:
+            assert(lastNode->OperIs(GT_RETFILT));
+            break;
+
+        default:
+            assert(!block->HasTerminator());
+            assert((lastNode == nullptr) ||
+                   (!lastNode->OperIsConditionalJump() &&
+                    !lastNode->OperIs(GT_SWITCH_TABLE, GT_SWITCH, GT_RETURN, GT_RETFILT, GT_SWIFT_ERROR_RET, GT_JMP)));
+            break;
+    }
+
     if (IsEmpty())
     {
         // Nothing more to check.
@@ -1785,9 +1820,8 @@ LIR::Range LIR::SeqTree(Compiler* compiler, GenTree* tree)
 //------------------------------------------------------------------------
 // LIR::InsertBeforeTerminator:
 //    Insert an LIR range before the terminating instruction in the given
-//    basic block. If the basic block has no terminating instruction (i.e.
-//    it has a jump kind that is not `BBJ_RETURN`, `BBJ_COND`, or
-//    `BBJ_SWITCH`), the range is inserted at the end of the block.
+//    basic block. If the basic block has no terminating instruction, the
+//    range is inserted at the end of the block.
 //
 // Arguments:
 //    block - The block in which to insert the range.
@@ -1796,34 +1830,7 @@ LIR::Range LIR::SeqTree(Compiler* compiler, GenTree* tree)
 void LIR::InsertBeforeTerminator(BasicBlock* block, LIR::Range&& range)
 {
     LIR::Range& blockRange = LIR::AsRange(block);
-
-    GenTree* insertionPoint = nullptr;
-    if (block->KindIs(BBJ_COND, BBJ_SWITCH, BBJ_RETURN))
-    {
-        insertionPoint = blockRange.LastNode();
-        assert(insertionPoint != nullptr);
-
-#if DEBUG
-        switch (block->GetKind())
-        {
-            case BBJ_COND:
-                assert(insertionPoint->OperIsConditionalJump());
-                break;
-
-            case BBJ_SWITCH:
-                assert(insertionPoint->OperIs(GT_SWITCH, GT_SWITCH_TABLE));
-                break;
-
-            case BBJ_RETURN:
-                assert(insertionPoint->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_JMP, GT_CALL));
-                break;
-
-            default:
-                unreached();
-        }
-#endif
-    }
-
+    GenTree* insertionPoint = block->HasTerminator() ? blockRange.LastNode() : nullptr;
     blockRange.InsertBefore(insertionPoint, std::move(range));
 }
 
