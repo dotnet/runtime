@@ -37,10 +37,10 @@ class TargetInteger
     }
 
     friend TargetInteger<false> HostToTargetIntegerUnsigned(uint64_t value);
-    friend TargetInteger<true> HostToTargetIntegerSigned(int64_t value);
-    friend TargetInteger<true> HostBitsToTargetIntegerSigned(uint64_t value);
+    friend TargetInteger<true>  HostToTargetIntegerSigned(int64_t value);
+    friend TargetInteger<true>  HostBitsToTargetIntegerSigned(uint64_t value);
     friend TargetInteger<false> TargetIntegerSignedToUnsigned(TargetInteger<true> value);
-    friend TargetInteger<true> TargetIntegerUnsignedToSigned(TargetInteger<false> value);
+    friend TargetInteger<true>  TargetIntegerUnsignedToSigned(TargetInteger<false> value);
     template <bool S>
     friend typename std::conditional<S, int64_t, uint64_t>::type TargetIntegerToNative(TargetInteger<S> value);
 

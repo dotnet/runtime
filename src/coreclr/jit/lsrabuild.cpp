@@ -3905,8 +3905,9 @@ int LinearScan::BuildCastUses(GenTreeCast* cast, SingleTypeRegSet candidates)
 
     // A long -> int cast or a non-overflowing int -> int cast is a copy - the code generator
     // will elide it if the source and destination registers are the same.
-    if (TargetArchitecture::Is64Bit && ((src->TypeIs(TYP_LONG) && cast->TypeIs(TYP_INT)) ||
-                                        (src->TypeIs(TYP_INT) && (cast->CastToType() == TYP_INT) && !cast->gtOverflow())))
+    if (TargetArchitecture::Is64Bit &&
+        ((src->TypeIs(TYP_LONG) && cast->TypeIs(TYP_INT)) ||
+         (src->TypeIs(TYP_INT) && (cast->CastToType() == TYP_INT) && !cast->gtOverflow())))
     {
         tgtPrefUse = srcUse;
     }

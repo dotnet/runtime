@@ -8190,8 +8190,8 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
 
     if (intConst != nullptr)
     {
-        emitIns_R_R_I(ins, attr, dst->GetRegNum(), nonIntReg->GetRegNum(),
-                      HostToTargetSSizeT(intConst->IconValue()), flags);
+        emitIns_R_R_I(ins, attr, dst->GetRegNum(), nonIntReg->GetRegNum(), HostToTargetSSizeT(intConst->IconValue()),
+                      flags);
     }
     else
     {

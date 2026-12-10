@@ -5863,9 +5863,9 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(unsigned lclNum, unsigned size, i
     if ((TargetArchitecture::Is64Bit || TargetArchitecture::IsWasm) && (size >= 8) &&
         ((lvaDoneFrameLayout != FINAL_FRAME_LAYOUT) || ((stkOffs % 8) != 0)
 #if defined(FEATURE_SIMD) && ALIGN_SIMD_TYPES
-                        || varTypeIsSIMD(lcl)
+         || varTypeIsSIMD(lcl)
 #endif
-                            ))
+             ))
     {
         // Note that stack offsets are negative or equal to zero
         assert(stkOffs <= 0);

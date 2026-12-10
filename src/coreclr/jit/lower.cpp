@@ -1265,8 +1265,8 @@ GenTree* Lowering::LowerSwitch(GenTree* node)
 
             if (TargetArchitecture::Is64Bit &&
                 RISCV64_ONLY(!m_compiler->compOpportunisticallyDependsOn(InstructionSet_Zba)&&) // shXadd.uw 0-extends
-                                                                                               // index
-                tempLclType != TYP_I_IMPL)
+                                                                                                // index
+                    tempLclType != TYP_I_IMPL)
             {
                 // SWITCH_TABLE expects the switch value (the index into the jump table) to be TYP_I_IMPL.
                 // Note that the switch value is unsigned so the cast should be unsigned as well.
@@ -1811,7 +1811,7 @@ void Lowering::SplitArgumentBetweenRegistersAndStack(GenTreeCall* call, CallArg*
         }
 
         auto createAddr = [=](unsigned offs) {
-            GenTree* addr = m_compiler->gtNewLclVarNode(addrLcl);
+            GenTree*       addr        = m_compiler->gtNewLclVarNode(addrLcl);
             target_ssize_t totalOffset = Int64BitsToTargetSSizeT(static_cast<uint64_t>(TargetToInt64(offset)) + offs);
             if (totalOffset != 0)
             {
@@ -2373,7 +2373,7 @@ bool Lowering::LowerCallMemset(GenTreeCall* call, GenTree** next)
     }
 
     // Convert lenCns to bytes
-    ssize_t lenCns = lengthArg->AsIntCon()->IconValue();
+    ssize_t lenCns        = lengthArg->AsIntCon()->IconValue();
     using TargetSignedInt = TargetIntegerSelector<false>::target_ssize_type;
     if (CheckedOps::MulOverflows(static_cast<TargetSignedInt>(lenCns), static_cast<TargetSignedInt>(lengthScale),
                                  CheckedOps::Signed))
@@ -8312,8 +8312,9 @@ bool Lowering::TryLowerConstIntUDivOrUMod(GenTreeOp* divMod)
 #endif
                                   ))
                 {
-                    magic = static_cast<size_t>(MagicDivide::GetUnsigned64Magic(
-                        static_cast<uint64_t>(divisorValue), &increment, &preShift, &postShift, bits));
+                    magic =
+                        static_cast<size_t>(MagicDivide::GetUnsigned64Magic(static_cast<uint64_t>(divisorValue),
+                                                                            &increment, &preShift, &postShift, bits));
                 }
                 // otherwise just widen to regular multiplication
                 else

@@ -22622,9 +22622,8 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
                     assert(!tree->AsOp()->gtOp2->AsIntCon()->ImmedValNeedsReloc(comp));
                     // TODO-CrossBitness: we wouldn't need the cast below if GenTreeIntCon::gtIconVal had target_ssize_t
                     // type.
-                    target_ssize_t shiftVal =
-                        HostToTargetSSizeT(tree->AsOp()->gtOp2->AsIntConCommon()->IconValue());
-                    target_ssize_t subMul = target_ssize_t{1} << shiftVal;
+                    target_ssize_t shiftVal = HostToTargetSSizeT(tree->AsOp()->gtOp2->AsIntConCommon()->IconValue());
+                    target_ssize_t subMul   = target_ssize_t{1} << shiftVal;
                     ParseArrayAddressWork(tree->AsOp()->gtOp1, comp, inputMul * subMul, pArr, pInxVN, pOffset);
                     return;
                 }
