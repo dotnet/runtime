@@ -97,14 +97,9 @@ namespace TestLibrary
         }
 
         // These platforms have not had their infrastructure updated to support native test assets.
-        // WebAssembly has no dynamic loading, so a test only gets its native assets when the build
-        // produced a test-specific corerun with them linked in; the run script tells us when that
-        // happened.
         public static bool PlatformDoesNotSupportNativeTestAssets =>
-            OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsAndroid()
-            || ((OperatingSystem.IsBrowser() || OperatingSystem.IsWasi()) && !s_nativeTestAssetsLinked);
+            OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsAndroid();
 
-        private static readonly bool s_nativeTestAssetsLinked = IsEnvironmentVariableTrue("__TestNativeAssetsLinked");
         public static bool IsAppleMobile => OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst();
 
         // wasm properties
@@ -117,14 +112,13 @@ namespace TestLibrary
         public static bool IsWholeProgramComposite => IsReadyToRunCompiled && Environment.GetEnvironmentVariable("WholeProgramCompositeBuildMode") is not null;
         public static bool IsNotWholeProgramComposite => !IsWholeProgramComposite;
 
+        public static bool SupportsNativeLibraryLoad => !IsWasm;
+
         // CoreCLR on WebAssembly (FEATURE_PORTABLE_ENTRYPOINTS) cannot create native-callable entrypoints at run time,
         // e.g. for Marshal.GetFunctionPointerForDelegate or a delegate passed to a P/Invoke.
         public static bool IsDynamicEntrypointSupported => !(IsWasm && IsCoreCLR);
         public static bool IsNotMultithreadingSupported => !IsMultithreadingSupported;
         public static bool IsMultithreadingSupported => RuntimeFeature.IsMultithreadingSupported;
-
-        private static bool IsEnvironmentVariableTrue(string variableName) =>
-            Environment.GetEnvironmentVariable(variableName) is "true";
 
         public static bool IsUsingSynthesizedPgoData => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CrossGen2SynthesizePgo"));
     }
