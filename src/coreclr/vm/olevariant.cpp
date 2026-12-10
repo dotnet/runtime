@@ -1756,8 +1756,8 @@ BASEARRAYREF OleVariant::CreateArrayRefForSafeArray(SAFEARRAY *pSafeArray, VARTY
     // need to copied in reverse order.
     for (int i = Rank - 1; i >= 0; i--)
     {
-        *pLengthsPtr++ = pSafeArray->rgsabound[i].lLbound;
-        *pLowerBoundsPtr++ = pSafeArray->rgsabound[i].cElements;
+        *pLowerBoundsPtr++ = pSafeArray->rgsabound[i].lLbound;
+        *pLengthsPtr++ = pSafeArray->rgsabound[i].cElements;
     }
 
     // Retrieve the type of the array.
