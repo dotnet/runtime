@@ -323,7 +323,7 @@ namespace System.Diagnostics
         public bool KillOnParentExit { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether <c>Process.Run</c> methods terminate the entire process tree,
+        /// Gets or sets a value indicating whether <c>Process.Run</c> methods terminate the process and its descendants,
         /// rather than only the started process, when the operation times out, is canceled, or fails to capture output.
         /// </summary>
         /// <remarks>
@@ -338,16 +338,21 @@ namespace System.Diagnostics
         /// Successful completion does not terminate descendants that are still running.
         /// </para>
         /// <para>
-        /// On Windows, when tree termination may be required, the process is started in a new job.
+        /// On Windows, when descendant termination may be required, the process is started in a new job.
         /// Descendants that explicitly break away from the job are not terminated.
         /// Job creation or assignment failures are reported as exceptions.
+        /// </para>
+        /// <para>
+        /// On Unix, when descendant termination may be required, the process is started in a new process group.
+        /// Descendants that move to a different process group or session are not terminated.
+        /// Process group creation failures are reported as exceptions.
         /// </para>
         /// </remarks>
         /// <value>
         /// <see langword="true"/> to terminate the process and its descendants; <see langword="false"/> or <see langword="null"/>
         /// to terminate only the process. The default is <see langword="null"/>.
         /// </value>
-        public bool? KillTreeOnRunCancellation
+        public bool? KillDescendantsOnRunCancellation
         {
             get;
             set
@@ -355,7 +360,7 @@ namespace System.Diagnostics
                 if (value is true)
                 {
 #pragma warning disable CA1416 // Process.Run* methods that use these funcs are unsupported on the same platforms
-                    Process.EnsureEntireProcessTreeFuncs();
+                    Process.EnsureDescendantsFuncs();
 #pragma warning restore CA1416
                 }
                 field = value;

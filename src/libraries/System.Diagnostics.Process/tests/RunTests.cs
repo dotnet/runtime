@@ -18,10 +18,10 @@ namespace System.Diagnostics.Tests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        public async Task Run_ExitCodeIsReturned(bool useAsync, bool entireProcessTree)
+        public async Task Run_ExitCodeIsReturned(bool useAsync, bool killDescendants)
         {
             using Process template = CreateProcess(static () => RemoteExecutor.SuccessExitCode);
-            template.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
             ProcessExitStatus exitStatus = useAsync
                 ? await Process.RunAsync(template.StartInfo)
@@ -94,10 +94,10 @@ namespace System.Diagnostics.Tests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        public async Task Run_WithTimeout_ExitCodeIsReturned(bool useAsync, bool entireProcessTree)
+        public async Task Run_WithTimeout_ExitCodeIsReturned(bool useAsync, bool killDescendants)
         {
             using Process template = CreateProcess(static () => RemoteExecutor.SuccessExitCode);
-            template.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
             ProcessExitStatus exitStatus;
             if (useAsync)
@@ -119,10 +119,10 @@ namespace System.Diagnostics.Tests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        public async Task Run_WithTimeoutOrCancellation_KillsLongRunningProcess(bool useAsync, bool entireProcessTree)
+        public async Task Run_WithTimeoutOrCancellation_KillsLongRunningProcess(bool useAsync, bool killDescendants)
         {
             using Process template = CreateSleepProcess((int)TimeSpan.FromHours(1).TotalMilliseconds);
-            template.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
             ProcessExitStatus exitStatus;
             if (useAsync)
@@ -139,16 +139,19 @@ namespace System.Diagnostics.Tests
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [InlineData(false)]
-        [InlineData(true)]
-        public async Task RunAsync_WithTimeout_KillsGrandchildAfterIntermediateProcessExits(bool entireProcessTree)
+        [InlineData(true, false, false)]
+        [InlineData(true, true, false)]
+        [InlineData(false, true, false)]
+        [InlineData(true, true, true)]
+        [InlineData(false, true, true)]
+        public async Task Run_WithTimeoutOrCancellation_KillsGrandchildAfterIntermediateProcessExits(bool useAsync, bool killDescendants, bool captureText)
         {
             SafeFileHandle.CreateAnonymousPipe(out SafeFileHandle readPipe, out SafeFileHandle writePipe, asyncRead: true);
 
             using (readPipe)
             using (writePipe)
             {
-                using Process parentTemplate = CreateProcess(() =>
+                using Process parentTemplate = CreateProcess(reportFd =>
                 {
                     using Process child = CreateProcess(() =>
                     {
@@ -159,37 +162,66 @@ namespace System.Diagnostics.Tests
                         return RemoteExecutor.SuccessExitCode;
                     });
                     child.StartInfo.RedirectStandardOutput = true;
+                    child.StartInfo.InheritedHandles = [];
                     child.Start();
 
                     string grandchildPid = child.StandardOutput.ReadLine();
                     Assert.True(child.WaitForExit(WaitInMS));
                     Assert.Equal(RemoteExecutor.SuccessExitCode, child.ExitCode);
-                    Console.WriteLine(grandchildPid);
+                    using FileStream report = new(new SafeFileHandle(nint.Parse(reportFd), ownsHandle: false), FileAccess.Write);
+                    using StreamWriter writer = new(report) { AutoFlush = true };
+                    writer.WriteLine(grandchildPid);
 
                     Thread.Sleep(Timeout.Infinite);
                     return RemoteExecutor.SuccessExitCode;
-                });
-                parentTemplate.StartInfo.StandardOutputHandle = writePipe;
-                parentTemplate.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+                }, writePipe.DangerousGetHandle().ToString());
+                parentTemplate.StartInfo.InheritedHandles = [writePipe];
+                parentTemplate.StartInfo.RedirectStandardOutput = captureText;
+                parentTemplate.StartInfo.RedirectStandardError = captureText;
+                parentTemplate.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
                 using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(WaitInMS));
-                Task<ProcessExitStatus> runTask = Process.RunAsync(parentTemplate.StartInfo, cts.Token);
-                writePipe.Close();
-
+                TimeSpan timeout = TimeSpan.FromMilliseconds(WaitInMS);
+                Task runTask = captureText
+                    ? useAsync
+                        ? Process.RunAndCaptureTextAsync(parentTemplate.StartInfo, cts.Token)
+                        : Task.Run(() => Process.RunAndCaptureText(parentTemplate.StartInfo, timeout))
+                    : useAsync
+                        ? Process.RunAsync(parentTemplate.StartInfo, cts.Token)
+                        : Task.Run(() => Process.Run(parentTemplate.StartInfo, timeout));
                 using FileStream readStream = new(readPipe, FileAccess.Read, bufferSize: 0, isAsync: readPipe.IsAsync);
                 using StreamReader reader = new(readStream);
                 string? grandchildPidString = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMilliseconds(WaitInMS));
+                writePipe.Close();
+                Assert.NotNull(grandchildPidString);
                 using Process grandchild = Process.GetProcessById(int.Parse(grandchildPidString!));
 
                 try
                 {
                     Assert.False(grandchild.HasExited);
-                    cts.CancelAfter(TimeSpan.FromMilliseconds(100));
+                    if (useAsync)
+                    {
+                        cts.Cancel();
+                    }
 
-                    ProcessExitStatus status = await runTask.WaitAsync(TimeSpan.FromMilliseconds(WaitInMS));
-
-                    Assert.True(status.Canceled);
-                    Assert.Equal(entireProcessTree, grandchild.WaitForExit(entireProcessTree ? WaitInMS : 300));
+                    if (captureText)
+                    {
+                        if (useAsync)
+                        {
+                            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runTask.WaitAsync(timeout));
+                        }
+                        else
+                        {
+                            await Assert.ThrowsAsync<TimeoutException>(() => runTask.WaitAsync(timeout + timeout));
+                        }
+                    }
+                    else
+                    {
+                        ProcessExitStatus status = await ((Task<ProcessExitStatus>)runTask).WaitAsync(timeout + timeout);
+                        Assert.True(status.Canceled);
+                    }
+                    Assert.True(runTask.IsCompleted);
+                    Assert.Equal(killDescendants, grandchild.WaitForExit(killDescendants ? WaitInMS : 300));
                 }
                 finally
                 {
@@ -199,25 +231,31 @@ namespace System.Diagnostics.Tests
             }
         }
 
-        public static IEnumerable<object[]> RunAsync_WithCancellation_KillsProcessTreeWhenRequested_MemberData()
+        public static IEnumerable<object[]> RunAsync_WithCancellation_KillsDescendantsWhenRequested_MemberData()
         {
             foreach (bool captureText in new[] { false, true })
             {
-                foreach (bool entireProcessTree in new[] { false, true })
+                foreach (bool killDescendants in new[] { false, true })
                 {
-                    yield return new object[] { captureText, entireProcessTree, false };
+                    yield return new object[] { captureText, killDescendants, false, false, false };
 
                     if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
                     {
-                        yield return new object[] { captureText, entireProcessTree, true };
+                        yield return new object[] { captureText, killDescendants, true, false, false };
+                    }
+
+                    if (killDescendants && !OperatingSystem.IsWindows())
+                    {
+                        yield return new object[] { captureText, killDescendants, false, true, false };
+                        yield return new object[] { captureText, killDescendants, false, false, true };
                     }
                 }
             }
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [MemberData(nameof(RunAsync_WithCancellation_KillsProcessTreeWhenRequested_MemberData))]
-        public async Task RunAsync_WithCancellation_KillsProcessTreeWhenRequested(bool captureText, bool entireProcessTree, bool killOnParentExit)
+        [MemberData(nameof(RunAsync_WithCancellation_KillsDescendantsWhenRequested_MemberData))]
+        public async Task RunAsync_WithCancellation_KillsDescendantsWhenRequested(bool captureText, bool killDescendants, bool killOnParentExit, bool startDetached, bool escape)
         {
             const bool AsyncRead = true, AsyncWrite = false;
             // Create a process tree, where each process (outer+inner) inherits the pipe handle.
@@ -230,8 +268,10 @@ namespace System.Diagnostics.Tests
             using (controlReadPipe)
             using (controlWritePipe)
             {
-                using Process outerTemplate = CreateProcess((pipeFd, controlFd) =>
+                using Process outerTemplate = CreateProcess((pipeFd, controlArgs) =>
                 {
+                    string[] controlArguments = controlArgs.Split(';');
+                    string controlFd = controlArguments[0];
                     using Process innerTemplate = CreateProcess((childPipeFd, childControlFd) =>
                     {
                         using FileStream pipe = new(new SafeFileHandle(nint.Parse(childPipeFd), ownsHandle: false),
@@ -250,10 +290,11 @@ namespace System.Diagnostics.Tests
                     innerTemplate.StartInfo.InheritedHandles =
                         [new SafeFileHandle(nint.Parse(pipeFd), ownsHandle: false),
                          new SafeFileHandle(nint.Parse(controlFd), ownsHandle: false)];
+                    innerTemplate.StartInfo.StartDetached = bool.Parse(controlArguments[1]);
                     innerTemplate.Start();
 
                     return innerTemplate.WaitForExitStatus().ExitCode;
-                }, writePipe.DangerousGetHandle().ToString(), controlReadPipe.DangerousGetHandle().ToString());
+                }, writePipe.DangerousGetHandle().ToString(), $"{controlReadPipe.DangerousGetHandle()};{escape}");
 
                 if (captureText)
                 {
@@ -262,7 +303,8 @@ namespace System.Diagnostics.Tests
                 }
                 outerTemplate.StartInfo.InheritedHandles = [writePipe, controlReadPipe];
                 outerTemplate.StartInfo.KillOnParentExit = killOnParentExit;
-                outerTemplate.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+                outerTemplate.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
+                outerTemplate.StartInfo.StartDetached = startDetached;
 
                 using CancellationTokenSource cts = new();
 
@@ -299,7 +341,7 @@ namespace System.Diagnostics.Tests
                         Assert.True(status.Canceled);
                     }
 
-                    if (!entireProcessTree)
+                    if (!killDescendants || escape)
                     {
                         controlStream.WriteByte(2);
                         byte[] response = new byte[1];
@@ -316,12 +358,169 @@ namespace System.Diagnostics.Tests
             }
         }
 
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public async Task RunAndCaptureTextAsync_WithCancellation_KillsDescendantsAfterProcessExits()
+        {
+            SafeFileHandle.CreateAnonymousPipe(out SafeFileHandle readPipe, out SafeFileHandle writePipe, asyncRead: true);
+            SafeFileHandle.CreateAnonymousPipe(out SafeFileHandle controlReadPipe, out SafeFileHandle controlWritePipe);
+
+            using (readPipe)
+            using (writePipe)
+            using (controlReadPipe)
+            using (controlWritePipe)
+            {
+                using Process template = CreateProcess((reportFd, controlFd) =>
+                {
+                    using Process descendant = CreateSleepProcess((int)TimeSpan.FromHours(1).TotalMilliseconds);
+                    descendant.StartInfo.InheritedHandles = [];
+                    descendant.Start();
+
+                    using FileStream report = new(new SafeFileHandle(nint.Parse(reportFd), ownsHandle: false), FileAccess.Write);
+                    using StreamWriter writer = new(report) { AutoFlush = true };
+                    writer.WriteLine($"{Environment.ProcessId} {descendant.Id}");
+
+                    using FileStream control = new(new SafeFileHandle(nint.Parse(controlFd), ownsHandle: false), FileAccess.Read);
+                    Assert.Equal(1, control.ReadByte());
+                    return RemoteExecutor.SuccessExitCode;
+                }, writePipe.DangerousGetHandle().ToString(), controlReadPipe.DangerousGetHandle().ToString());
+                template.StartInfo.InheritedHandles = [writePipe, controlReadPipe];
+                template.StartInfo.RedirectStandardOutput = true;
+                template.StartInfo.RedirectStandardError = true;
+                template.StartInfo.KillDescendantsOnRunCancellation = true;
+
+                using CancellationTokenSource cts = new();
+                Task<ProcessTextOutput> runTask = Process.RunAndCaptureTextAsync(template.StartInfo, cts.Token);
+                try
+                {
+                    writePipe.Close();
+                    controlReadPipe.Close();
+
+                    using FileStream readStream = new(readPipe, FileAccess.Read, bufferSize: 0, isAsync: true);
+                    using StreamReader reader = new(readStream);
+                    using FileStream controlStream = new(controlWritePipe, FileAccess.Write);
+                    string? ids = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMilliseconds(WaitInMS));
+                    Assert.NotNull(ids);
+                    string[] processIds = ids.Split(' ');
+                    using Process process = Process.GetProcessById(int.Parse(processIds[0]));
+                    using Process descendant = Process.GetProcessById(int.Parse(processIds[1]));
+                    try
+                    {
+                        controlStream.WriteByte(1);
+                        controlStream.Flush();
+                        Assert.True(process.WaitForExit(WaitInMS));
+                        Assert.False(runTask.IsCompleted);
+
+                        cts.Cancel();
+                        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runTask.WaitAsync(TimeSpan.FromMilliseconds(WaitInMS)));
+                        Assert.True(descendant.WaitForExit(WaitInMS));
+                    }
+                    finally
+                    {
+                        cts.Cancel();
+                        process.Kill();
+                        descendant.Kill();
+                    }
+                }
+                finally
+                {
+                    cts.Cancel();
+                }
+            }
+        }
+
+#if !TargetsWindows
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false, false, false)]
+        [InlineData(false, false, true)]
+        [InlineData(false, true, false)]
+        [InlineData(false, true, true)]
+        [InlineData(true, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        [InlineData(true, true, true)]
+        public async Task Run_CreatesProcessGroupOnlyWhenCleanupIsEnabled(bool useAsync, bool captureText, bool canCancel)
+        {
+            string path = GetTestFilePath();
+            using Process template = CreateProcess(static path =>
+            {
+                File.WriteAllText(path, $"{Environment.ProcessId} {Interop.getpgid(0)}");
+                return RemoteExecutor.SuccessExitCode;
+            }, path);
+            template.StartInfo.KillDescendantsOnRunCancellation = true;
+            template.StartInfo.RedirectStandardOutput = captureText;
+            template.StartInfo.RedirectStandardError = captureText;
+            TimeSpan? timeout = canCancel ? TimeSpan.FromMilliseconds(WaitInMS) : null;
+            using CancellationTokenSource cts = new();
+            CancellationToken token = canCancel ? cts.Token : CancellationToken.None;
+
+            if (captureText)
+            {
+                ProcessTextOutput output = useAsync
+                    ? await Process.RunAndCaptureTextAsync(template.StartInfo, token)
+                    : Process.RunAndCaptureText(template.StartInfo, timeout);
+                Assert.Equal(RemoteExecutor.SuccessExitCode, output.ExitStatus.ExitCode);
+            }
+            else
+            {
+                ProcessExitStatus status = useAsync
+                    ? await Process.RunAsync(template.StartInfo, token)
+                    : Process.Run(template.StartInfo, timeout);
+                Assert.Equal(RemoteExecutor.SuccessExitCode, status.ExitCode);
+            }
+
+            string[] ids = File.ReadAllText(path).Split(' ');
+            int processId = int.Parse(ids[0]);
+            int groupId = int.Parse(ids[1]);
+            Assert.Equal(captureText || canCancel ? processId : Interop.getpgid(0), groupId);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(nameof(Process))]
+        [InlineData(nameof(SafeProcessHandle))]
+        [InlineData(nameof(Process.StartAndForget))]
+        public void Start_IgnoresDescendantCancellationOption(string method)
+        {
+            string path = GetTestFilePath();
+            using Process template = CreateProcess(static path =>
+            {
+                File.WriteAllText(path, Interop.getpgid(0).ToString());
+                return RemoteExecutor.SuccessExitCode;
+            }, path);
+            template.StartInfo.KillDescendantsOnRunCancellation = true;
+
+            switch (method)
+            {
+                case nameof(Process):
+                    template.Start();
+                    Assert.True(template.WaitForExit(WaitInMS));
+                    break;
+                case nameof(SafeProcessHandle):
+                    using (SafeProcessHandle handle = SafeProcessHandle.Start(template.StartInfo))
+                    {
+                        Assert.True(handle.TryWaitForExit(TimeSpan.FromMilliseconds(WaitInMS), out _));
+                    }
+                    break;
+                case nameof(Process.StartAndForget):
+                    if (Process.TryGetProcessById(Process.StartAndForget(template.StartInfo), out Process? process))
+                    {
+                        using (process)
+                        {
+                            Assert.True(process.WaitForExit(WaitInMS));
+                        }
+                    }
+                    break;
+            }
+
+            Assert.Equal(Interop.getpgid(0), int.Parse(File.ReadAllText(path)));
+        }
+#endif
+
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(false, false)]
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        public async Task RunAndCaptureText_CapturesOutput(bool useAsync, bool entireProcessTree)
+        public async Task RunAndCaptureText_CapturesOutput(bool useAsync, bool killDescendants)
         {
             using Process template = CreateProcess(static () =>
             {
@@ -332,7 +531,7 @@ namespace System.Diagnostics.Tests
 
             template.StartInfo.RedirectStandardOutput = true;
             template.StartInfo.RedirectStandardError = true;
-            template.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
             ProcessTextOutput result = useAsync
                 ? await Process.RunAndCaptureTextAsync(template.StartInfo)
@@ -373,13 +572,13 @@ namespace System.Diagnostics.Tests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        public async Task RunAndCaptureText_EmptyOutput(bool useAsync, bool entireProcessTree)
+        public async Task RunAndCaptureText_EmptyOutput(bool useAsync, bool killDescendants)
         {
             using Process template = CreateProcess(static () => RemoteExecutor.SuccessExitCode);
 
             template.StartInfo.RedirectStandardOutput = true;
             template.StartInfo.RedirectStandardError = true;
-            template.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
             ProcessTextOutput result = useAsync
                 ? await Process.RunAndCaptureTextAsync(template.StartInfo)
@@ -395,7 +594,7 @@ namespace System.Diagnostics.Tests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        public async Task RunAndCaptureText_WithTimeoutOrCancellation_CapturesOutput(bool useAsync, bool entireProcessTree)
+        public async Task RunAndCaptureText_WithTimeoutOrCancellation_CapturesOutput(bool useAsync, bool killDescendants)
         {
             using Process template = CreateProcess(static () =>
             {
@@ -406,7 +605,7 @@ namespace System.Diagnostics.Tests
 
             template.StartInfo.RedirectStandardOutput = true;
             template.StartInfo.RedirectStandardError = true;
-            template.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
             ProcessTextOutput result;
             if (useAsync)
@@ -430,13 +629,13 @@ namespace System.Diagnostics.Tests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        public async Task RunAndCaptureText_WithTimeoutOrCancellation_KillsLongRunningProcess(bool useAsync, bool entireProcessTree)
+        public async Task RunAndCaptureText_WithTimeoutOrCancellation_KillsLongRunningProcess(bool useAsync, bool killDescendants)
         {
             using Process template = CreateSleepProcess((int)TimeSpan.FromHours(1).TotalMilliseconds);
 
             template.StartInfo.RedirectStandardOutput = true;
             template.StartInfo.RedirectStandardError = true;
-            template.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
             if (useAsync)
             {
@@ -454,7 +653,7 @@ namespace System.Diagnostics.Tests
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(false)]
         [InlineData(true)]
-        public void RunAndCaptureText_InfiniteTimeout_WaitsForExitAfterOutputIsClosed(bool entireProcessTree)
+        public void RunAndCaptureText_InfiniteTimeout_WaitsForExitAfterOutputIsClosed(bool killDescendants)
         {
             using Process template = CreateProcess(static () =>
             {
@@ -466,7 +665,7 @@ namespace System.Diagnostics.Tests
 
             template.StartInfo.RedirectStandardOutput = true;
             template.StartInfo.RedirectStandardError = true;
-            template.StartInfo.KillTreeOnRunCancellation = entireProcessTree;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
 
             ProcessTextOutput result = Process.RunAndCaptureText(template.StartInfo, Timeout.InfiniteTimeSpan);
 
@@ -479,13 +678,13 @@ namespace System.Diagnostics.Tests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        public void Run_InvalidTimeout_ThrowsBeforeStartingProcess(bool captureText, bool entireProcessTree)
+        public void Run_InvalidTimeout_ThrowsBeforeStartingProcess(bool captureText, bool killDescendants)
         {
             ProcessStartInfo startInfo = new(GetTestFilePath())
             {
                 RedirectStandardOutput = captureText,
                 RedirectStandardError = captureText,
-                KillTreeOnRunCancellation = entireProcessTree
+                KillDescendantsOnRunCancellation = killDescendants
             };
 
             AssertExtensions.Throws<ArgumentOutOfRangeException>("timeout", () =>

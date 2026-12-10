@@ -13,22 +13,22 @@ namespace System.Diagnostics
 {
     public partial class Process
     {
-        // Assigned only by the ProcessStartInfo.KillTreeOnRunCancellation setter, so that apps which never set it
-        // can trim the process tree termination code (and its dependencies).
-        private static Func<ProcessStartInfo, TimeSpan, ProcessExitStatus>? s_runWithEntireProcessTree;
-        private static Func<ProcessStartInfo, CancellationToken, Task<ProcessExitStatus>>? s_runWithEntireProcessTreeAsync;
-        private static Func<ProcessStartInfo, TimeSpan?, long, ProcessTextOutput>? s_runAndCaptureTextWithEntireProcessTree;
-        private static Func<ProcessStartInfo, CancellationToken, Task<ProcessTextOutput>>? s_runAndCaptureTextWithEntireProcessTreeAsync;
+        // Assigned only by the ProcessStartInfo.KillDescendantsOnRunCancellation setter, so that apps which never set it
+        // can trim the descendant termination code (and its dependencies).
+        private static Func<ProcessStartInfo, TimeSpan, ProcessExitStatus>? s_runWithDescendants;
+        private static Func<ProcessStartInfo, CancellationToken, Task<ProcessExitStatus>>? s_runWithDescendantsAsync;
+        private static Func<ProcessStartInfo, TimeSpan?, long, ProcessTextOutput>? s_runAndCaptureTextWithDescendants;
+        private static Func<ProcessStartInfo, CancellationToken, Task<ProcessTextOutput>>? s_runAndCaptureTextWithDescendantsAsync;
 
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
         [SupportedOSPlatform("maccatalyst")]
-        internal static void EnsureEntireProcessTreeFuncs()
+        internal static void EnsureDescendantsFuncs()
         {
-            s_runWithEntireProcessTree ??= RunWithEntireProcessTree;
-            s_runWithEntireProcessTreeAsync ??= RunWithEntireProcessTreeAsync;
-            s_runAndCaptureTextWithEntireProcessTree ??= RunAndCaptureTextWithEntireProcessTree;
-            s_runAndCaptureTextWithEntireProcessTreeAsync ??= RunAndCaptureTextWithEntireProcessTreeAsync;
+            s_runWithDescendants ??= RunWithDescendants;
+            s_runWithDescendantsAsync ??= RunWithDescendantsAsync;
+            s_runAndCaptureTextWithDescendants ??= RunAndCaptureTextWithDescendants;
+            s_runAndCaptureTextWithDescendantsAsync ??= RunAndCaptureTextWithDescendantsAsync;
         }
 
         /// <summary>
@@ -115,7 +115,7 @@ namespace System.Diagnostics
         /// <see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.
         /// </exception>
         /// <remarks>
-        /// Set <see cref="ProcessStartInfo.KillTreeOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
+        /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
         /// </remarks>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -125,9 +125,9 @@ namespace System.Diagnostics
             ValidateNonCapturingStartInfo(startInfo, nameof(Run));
             ValidateTimeout(timeout);
 
-            if (startInfo.KillTreeOnRunCancellation is true && timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
+            if (startInfo.KillDescendantsOnRunCancellation is true && timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
             {
-                return s_runWithEntireProcessTree!(startInfo, timeout.Value);
+                return s_runWithDescendants!(startInfo, timeout.Value);
             }
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
@@ -187,7 +187,7 @@ namespace System.Diagnostics
         /// <see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.
         /// </exception>
         /// <remarks>
-        /// Set <see cref="ProcessStartInfo.KillTreeOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
+        /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
         /// </remarks>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -196,9 +196,9 @@ namespace System.Diagnostics
         {
             ValidateNonCapturingStartInfo(startInfo, nameof(RunAsync));
 
-            if (startInfo.KillTreeOnRunCancellation is true && cancellationToken.CanBeCanceled)
+            if (startInfo.KillDescendantsOnRunCancellation is true && cancellationToken.CanBeCanceled)
             {
-                return await s_runWithEntireProcessTreeAsync!(startInfo, cancellationToken).ConfigureAwait(false);
+                return await s_runWithDescendantsAsync!(startInfo, cancellationToken).ConfigureAwait(false);
             }
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
@@ -259,7 +259,7 @@ namespace System.Diagnostics
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
         /// <remarks>
-        /// Set <see cref="ProcessStartInfo.KillTreeOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
+        /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
         /// </remarks>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -270,9 +270,9 @@ namespace System.Diagnostics
             ValidateTimeout(timeout);
 
             long startTimestamp = Stopwatch.GetTimestamp();
-            if (startInfo.KillTreeOnRunCancellation is true)
+            if (startInfo.KillDescendantsOnRunCancellation is true)
             {
-                return s_runAndCaptureTextWithEntireProcessTree!(startInfo, timeout, startTimestamp);
+                return s_runAndCaptureTextWithDescendants!(startInfo, timeout, startTimestamp);
             }
 
             using Process process = Start(startInfo)!;
@@ -364,7 +364,7 @@ namespace System.Diagnostics
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
         /// <remarks>
-        /// Set <see cref="ProcessStartInfo.KillTreeOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
+        /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
         /// </remarks>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -373,9 +373,9 @@ namespace System.Diagnostics
         {
             ValidateCaptureStartInfo(startInfo, nameof(RunAndCaptureTextAsync));
 
-            if (startInfo.KillTreeOnRunCancellation is true)
+            if (startInfo.KillDescendantsOnRunCancellation is true)
             {
-                return await s_runAndCaptureTextWithEntireProcessTreeAsync!(startInfo, cancellationToken).ConfigureAwait(false);
+                return await s_runAndCaptureTextWithDescendantsAsync!(startInfo, cancellationToken).ConfigureAwait(false);
             }
 
             using Process process = Start(startInfo)!;

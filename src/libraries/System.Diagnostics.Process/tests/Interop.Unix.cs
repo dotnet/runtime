@@ -5,6 +5,9 @@ using System.Runtime.InteropServices;
 
 internal static partial class Interop
 {
+    [LibraryImport("libc", SetLastError = true)]
+    internal static partial int getpgid(int pid);
+
     [DllImport("libc")]
     internal static extern int getsid(int pid);
 }

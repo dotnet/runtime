@@ -10,7 +10,7 @@ namespace System.Diagnostics
 {
     public partial class Process
     {
-        private static ProcessExitStatus RunWithEntireProcessTree(ProcessStartInfo startInfo, TimeSpan timeout)
+        private static ProcessExitStatus RunWithDescendants(ProcessStartInfo startInfo, TimeSpan timeout)
         {
             using SafeJobHandle job = SafeJobHandle.Create(Interop.Kernel32.JOB_OBJECT_LIMIT_BREAKAWAY_OK);
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo, fallbackToNull: startInfo.StartDetached, processTreeJob: job);
@@ -18,7 +18,7 @@ namespace System.Diagnostics
             return processHandle.WaitForExitOrKillOnTimeout(timeout, job.Terminate);
         }
 
-        private static async Task<ProcessExitStatus> RunWithEntireProcessTreeAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
+        private static async Task<ProcessExitStatus> RunWithDescendantsAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
         {
             using SafeJobHandle job = SafeJobHandle.Create(Interop.Kernel32.JOB_OBJECT_LIMIT_BREAKAWAY_OK);
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo, fallbackToNull: startInfo.StartDetached, processTreeJob: job);
@@ -26,7 +26,7 @@ namespace System.Diagnostics
             return await processHandle.WaitForExitOrKillOnCancellationAsync(cancellationToken, job.Terminate).ConfigureAwait(false);
         }
 
-        private static ProcessTextOutput RunAndCaptureTextWithEntireProcessTree(ProcessStartInfo startInfo, TimeSpan? timeout, long startTimestamp)
+        private static ProcessTextOutput RunAndCaptureTextWithDescendants(ProcessStartInfo startInfo, TimeSpan? timeout, long startTimestamp)
         {
             using SafeJobHandle job = SafeJobHandle.Create(Interop.Kernel32.JOB_OBJECT_LIMIT_BREAKAWAY_OK);
             using Process process = StartForCapture(startInfo, job);
@@ -34,7 +34,7 @@ namespace System.Diagnostics
             return RunAndCaptureTextCore(process, timeout, startTimestamp, job.Terminate);
         }
 
-        private static async Task<ProcessTextOutput> RunAndCaptureTextWithEntireProcessTreeAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
+        private static async Task<ProcessTextOutput> RunAndCaptureTextWithDescendantsAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
         {
             using SafeJobHandle job = SafeJobHandle.Create(Interop.Kernel32.JOB_OBJECT_LIMIT_BREAKAWAY_OK);
             using Process process = StartForCapture(startInfo, job);

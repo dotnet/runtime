@@ -168,7 +168,7 @@ namespace Microsoft.Win32.SafeHandles
 #if TARGET_WINDOWS
             ProcessStartInfo startInfo, bool fallbackToNull, Interop.Kernel32.SafeJobHandle? processTreeJob = null
 #else
-            ProcessStartInfo startInfo, bool fallbackToNull
+            ProcessStartInfo startInfo, bool fallbackToNull, bool createNewProcessGroup = false
 #endif
             )
         {
@@ -212,7 +212,7 @@ namespace Microsoft.Win32.SafeHandles
 #if TARGET_WINDOWS
                 startInfo, childInputHandle, childOutputHandle, childErrorHandle, inheritedHandles, processTreeJob
 #else
-                startInfo, childInputHandle, childOutputHandle, childErrorHandle, inheritedHandles
+                startInfo, childInputHandle, childOutputHandle, childErrorHandle, inheritedHandles, createNewProcessGroup
 #endif
                 );
         }
