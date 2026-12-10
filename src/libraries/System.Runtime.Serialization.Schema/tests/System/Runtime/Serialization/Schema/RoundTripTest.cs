@@ -22,7 +22,7 @@ namespace System.Runtime.Serialization.Schema.Tests
         }
 
         [Fact]
-        // Passes on some wasm, but not all? Seems to have both passed and failed on the same browser/wasm/OS/Mono-CoreCLR combo in the same pipeline? How does that happen? Is this trimming related?
+        // This test fails in some aggressively trimmed configurations.
         [ActiveIssue("https://github.com/dotnet/runtime/issues/73961", typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltWithAggressiveTrimming))]
         public void RountTripTest()
         {

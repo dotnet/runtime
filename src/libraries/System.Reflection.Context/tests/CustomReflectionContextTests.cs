@@ -31,7 +31,6 @@ namespace System.Reflection.Context.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/mono/mono/issues/15191", TestRuntimes.Mono)]
         public void MapType_MemberAttributes_Success()
         {
             var customReflectionContext = new TestCustomReflectionContext();
@@ -46,7 +45,6 @@ namespace System.Reflection.Context.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/mono/mono/issues/15191", TestRuntimes.Mono)]
         public void MapType_ParameterAttributes_Success()
         {
             var customReflectionContext = new TestCustomReflectionContext();
@@ -65,7 +63,6 @@ namespace System.Reflection.Context.Tests
 
         [Fact]
         [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ICloneable))]
-        [ActiveIssue("https://github.com/mono/mono/issues/15191", TestRuntimes.Mono)]
         public void MapType_Interface_Throws()
         {
             var customReflectionContext = new TestCustomReflectionContext();
