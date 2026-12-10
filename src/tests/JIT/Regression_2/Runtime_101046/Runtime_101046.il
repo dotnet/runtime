@@ -12,10 +12,6 @@
   .method public hidebysig static int32  TestEntryPoint() cil managed
   {
     .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = ( 01 00 00 00 )
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestRuntimes) = {
-        string('https://github.com/dotnet/runtime/issues/106393')
-        int32(2) // Mono
-    }
     // Code size       23 (0x17)
     .entrypoint
     .maxstack  2

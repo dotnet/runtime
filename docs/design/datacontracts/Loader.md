@@ -569,7 +569,7 @@ uint WebcilRvaToOffset(int rva, Data.PEImageLayout imageLayout)
         throw new InvalidOperationException("Negative RVA in Webcil image.");
 
     TargetPointer headerBase = imageLayout.Base;
-    // The webcil specification is found at docs/design/mono/webcil.md
+    // The webcil specification is found at docs/design/features/webcil.md
     Data.WebcilHeader webcilHeader = // read WebcilHeader at headerBase
     uint webcilHeaderSize = /* sizeof(WebcilHeader) + 4 if the VersionMajor of the header is 1 or greater */; // Size is defined in webcil spec
     uint webcilSectionSize = /* sizeof(WebcilSectionHeader) */; // Size is defined in webcil spec

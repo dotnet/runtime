@@ -12,7 +12,6 @@ namespace NativeCallingManaged
 {
     public class NativeCallingManaged
     {
-        [ActiveIssue("C++/CLI, IJW not supported on Mono", TestRuntimes.Mono)]
         [PlatformSpecific(TestPlatforms.Windows)]
         [Fact]
         public static int TestEntryPoint()
@@ -60,7 +59,6 @@ namespace NativeCallingManaged
         //   * On a checked build, if a future diasymreader upgrade calls a metadata method the no-op importer does
         //     not implement, running this path fires the NOOPMD_NYI assert instead of silently passing.
         //   * A resolved, non-zero line proves the classic PDB was actually read (the jit will silently drop it otherwise)
-        [ActiveIssue("C++/CLI, IJW not supported on Mono", TestRuntimes.Mono)]
         [PlatformSpecific(TestPlatforms.Windows)]
         [Fact]
         public static void ManagedMethodResolvesSourceLineFromClassicPdb()

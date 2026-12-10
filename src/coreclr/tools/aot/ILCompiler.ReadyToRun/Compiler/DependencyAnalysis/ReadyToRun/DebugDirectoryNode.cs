@@ -15,7 +15,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
     public class DebugDirectoryNode : ObjectNode, ISymbolDefinitionNode
     {
-        const int ImageDebugDirectorySize =
+        private const int ImageDebugDirectorySize =
             sizeof(int) +   // Characteristics
             sizeof(int) +   // TimeDateStamp
             sizeof(short) + // MajorVersion:
@@ -90,7 +90,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         protected override string GetName(NodeFactory factory) => this.GetMangledName(factory.NameMangler);
 
-        int GetNumDebugDirectoryEntriesInModule()
+        private int GetNumDebugDirectoryEntriesInModule()
         {
             if (_module == null)
                 return 0;
