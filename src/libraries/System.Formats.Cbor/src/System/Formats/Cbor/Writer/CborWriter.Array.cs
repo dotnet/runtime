@@ -73,18 +73,22 @@ namespace System.Formats.Cbor
         {
             Debug.Assert(majorType == CborMajorType.Array || majorType == CborMajorType.Map);
 
-            int currentOffset = _offset;
             int bytesToShift = GetIntegerEncodingLength((ulong)count) - 1;
 
-            if (bytesToShift > 0)
+            if (bytesToShift == 0)
             {
-                // length encoding requires more than 1 byte, need to shift encoded elements to the right
-                EnsureWriteCapacity(bytesToShift);
-
-                ReadOnlySpan<byte> elementEncoding = _buffer.AsSpan(_frameOffset, currentOffset - _frameOffset);
-                Span<byte> target = _buffer.AsSpan(_frameOffset + bytesToShift, currentOffset - _frameOffset);
-                elementEncoding.CopyTo(target);
+                // the length fits in the initial byte, which replaces the indefinite-length marker
+                _buffer[_frameOffset - 1] = new CborInitialByte(majorType, (CborAdditionalInfo)count).InitialByte;
+                return;
             }
+
+            // length encoding requires more than 1 byte, need to shift encoded elements to the right
+            int currentOffset = _offset;
+            EnsureWriteCapacity(bytesToShift);
+
+            ReadOnlySpan<byte> elementEncoding = _buffer.AsSpan(_frameOffset, currentOffset - _frameOffset);
+            Span<byte> target = _buffer.AsSpan(_frameOffset + bytesToShift, currentOffset - _frameOffset);
+            elementEncoding.CopyTo(target);
 
             // rewind to the start of the collection and write a new initial byte
             _offset = _frameOffset - 1;
