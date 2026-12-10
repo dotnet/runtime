@@ -2482,7 +2482,8 @@ void CodeGen::genZeroInitFrameUsingBlockInit(int untrLclHi, int untrLclLo, regNu
 
     rZero1 = genGetZeroReg(initReg, pInitRegZeroed);
     instGen_Set_Reg_To_Zero(EA_PTRSIZE, rZero2);
-    target_ssize_t stmImm = HostToTargetSSizeT((genRegMask(rZero1) | genRegMask(rZero2)));
+    assert(genIsValidIntReg(rZero1) && genIsValidIntReg(rZero2));
+    target_ssize_t stmImm = HostToTargetSSizeT(static_cast<int>(genRegMask(rZero1) | genRegMask(rZero2)));
 
     if (!useLoop)
     {

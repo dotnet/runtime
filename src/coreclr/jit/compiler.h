@@ -594,9 +594,7 @@ public:
 #ifndef TARGET_64BIT
     unsigned char lvStructDoubleAlign : 1; // Must we double align this struct?
 #endif                                     // !TARGET_64BIT
-#ifdef TARGET_64BIT
-    unsigned char lvQuirkToLong : 1; // Quirk to allocate this LclVar as a 64-bit long
-#endif
+    unsigned char lvQuirkToLong : 1;       // Quirk to allocate this LclVar as a 64-bit long on 64-bit targets
 #ifdef DEBUG
     unsigned char lvKeepType       : 1; // Don't change the type of this variable
     unsigned char lvNoLclFldStress : 1; // Can't apply local field stress on this one
