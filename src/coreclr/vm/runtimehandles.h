@@ -267,7 +267,7 @@ extern "C" void QCALLTYPE ModuleHandle_GetModuleType(QCall::ModuleHandle pModule
 
 extern "C" INT32 QCALLTYPE ModuleHandle_GetToken(QCall::ModuleHandle pModule);
 extern "C" INT32* QCALLTYPE ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress();
-extern "C" BOOL QCALLTYPE ModuleHandle_IsPrivateReflectionDisabled(QCall::ModuleHandle pModule, QCallExceptionStatus* qcallError);
+extern "C" BOOL QCALLTYPE ModuleHandle_IsPrivateReflectionDisabled(QCall::ModuleHandle pModule);
 
 extern "C" void QCALLTYPE ModuleHandle_ResolveType(QCall::ModuleHandle pModule, INT32 tkType, TypeHandle *typeArgs, INT32 typeArgsCount, TypeHandle *methodArgs, INT32 methodArgsCount, QCall::ObjectHandleOnStack retType, QCallExceptionStatus* qcallError);
 

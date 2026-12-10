@@ -1906,8 +1906,8 @@ namespace System
         internal static int GetToken(RuntimeModule module)
             => GetToken(new QCallModule(ref module));
 
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleHandle_IsPrivateReflectionDisabled")]
+        [SuppressGCTransition]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool IsPrivateReflectionDisabled(QCallModule module);
 

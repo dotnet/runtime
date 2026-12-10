@@ -320,12 +320,14 @@ namespace System
             if (_target is NativeFunctionPointerWrapper || _methodPtr == GetThunk(ObjectArrayThunk))
             {
                 RuntimeTypeInfo t = GetType().ToRuntimeTypeInfo();
+                if (t.IsConstructedGenericType)
+                    t = t.GetGenericTypeDefinition().ToRuntimeTypeInfo();
 
                 // The diagnostics have the real name of a delegate type that is not available to reflection (see DisablePrivateReflectionAttribute)
                 if (t is RuntimeBlockedTypeInfo blockedType)
-                    t = blockedType.CreateTypeWithMetadata() ?? t;
+                    t = blockedType.CreateTypeDefinitionWithMetadata() ?? t;
 
-                return new DiagnosticMethodInfo("Invoke", t.FullName, t is RuntimeBlockedTypeInfo ? null : t.Assembly.FullName);
+                return new DiagnosticMethodInfo("Invoke", GetFullNameForDiagnostics(t), t is RuntimeBlockedTypeInfo ? null : t.Assembly.FullName);
             }
 
             IntPtr ldftnResult = GetDelegateLdFtnResult(out RuntimeTypeHandle _, out bool isOpenResolver);
@@ -362,6 +364,17 @@ namespace System
                 functionPointer = RuntimeAugments.GetTargetOfWrapperStub(ldftnResult, includeInstantiatingStubs: true);
             }
             return RuntimeAugments.StackTraceCallbacksIfAvailable?.TryGetDiagnosticMethodInfoFromFunctionPointer(functionPointer);
+        }
+
+        // The full name of a type with the real names of the types that contain it, also the ones that are not available to reflection
+        private static string GetFullNameForDiagnostics(RuntimeTypeInfo type)
+        {
+            if (type is RuntimeBlockedTypeInfo blockedType)
+                type = blockedType.CreateTypeDefinitionWithMetadata() ?? type;
+
+            RuntimeTypeInfo? declaringType = type.InternalDeclaringType;
+
+            return declaringType is null ? type.FullName : GetFullNameForDiagnostics(declaringType) + "+" + type.Name;
         }
 
         public static Delegate CreateDelegate(Type type, object? firstArgument, MethodInfo method, bool throwOnBindFailure) =>

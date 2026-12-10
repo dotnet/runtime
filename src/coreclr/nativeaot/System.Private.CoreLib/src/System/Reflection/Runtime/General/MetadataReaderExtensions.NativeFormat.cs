@@ -25,6 +25,7 @@ namespace System.Reflection.Runtime.General
     {
         // The bits that the compiler sets in the flags of a type that has metadata but is not available to reflection, and of a method that has only the
         // metadata that the runtime needs (see DisablePrivateReflectionAttribute). The attributes of an assembly never have them.
+        // Must match HiddenTypeMarker and DetachedMethodMarker of MetadataTransform in ILCompiler.MetadataTransform.
         private const TypeAttributes HiddenTypeMarker = (TypeAttributes)0x40000000;
         private const MethodAttributes DetachedMethodMarker = (MethodAttributes)0x10000;
 

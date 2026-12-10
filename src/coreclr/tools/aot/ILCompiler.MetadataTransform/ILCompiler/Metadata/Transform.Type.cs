@@ -183,6 +183,7 @@ namespace ILCompiler.Metadata
                 // The type is blocked from reflection: its name is not part of the metadata. The references to these types are told
                 // apart (generic methods are identified by their signature), but the names are not meaningful. The hash code of the type
                 // is how the runtime finds its MethodTable in the type map (when the type has one, for example when a custom attribute mentions it).
+                // The runtime recognizes the name by its prefix (StrippedTypeNamePrefix in TypeResolver.NativeFormat.cs).
                 record.NamespaceOrEnclosingType = HandleNamespaceReference(entity.Module, string.Empty);
                 int row = entity is Cts.Ecma.EcmaType ecmaType ? System.Reflection.Metadata.Ecma335.MetadataTokens.GetRowNumber(ecmaType.Handle) : 0;
                 record.TypeName = HandleString("<stripped>" + entity.GetHashCode().ToString("X8") + row.ToString("X"));

@@ -29,7 +29,7 @@ Reflection over a hidden type:
 * `Type.GetType(string)` and `Assembly.GetType(string)` do not find it, and `GetTypes()` does not list it.
 * `Activator.CreateInstance(Type)` fails.
 * What the runtime knows without metadata is still answered, the same on both runtimes: `BaseType`, `GetInterfaces`, the kind of type (`IsValueType`, `IsEnum`, `IsInterface`, ...), `IsAbstract` and `IsSealed`, the generic arguments of an instance and its generic type definition, and assignability. `Attributes` only has the kind, abstract, sealed and not public. The custom attributes that an instance inherits from a visible base class are returned.
-* A hidden generic type definition has no base type or interfaces on either runtime (Native AOT does not keep them), it is only assignable from itself, and `GetGenericArguments` and `MakeGenericType` throw `NotSupportedException`.
+* A hidden generic type definition has no base type or interfaces, it is only assignable from itself, and `GetGenericArguments` and `MakeGenericType` throw `NotSupportedException`.
 
 Reflection over a hidden member:
 
@@ -57,8 +57,8 @@ Assemblies that already carry the attribute (it was ignored since .NET Core 2.1)
 * **Diagnostics.** Stack traces and the debugger show the real names of hidden types and methods (on Native AOT only if `StackTraceSupport` is on). The type name that `Exception.ToString()` and the default `Exception.Message` print is `GetType().ToString()`, so it is the placeholder for a hidden exception type. APIs that return a reflection object cannot return a hidden member: `StackFrame.GetMethod()` and `Exception.TargetSite` are `null` for a hidden method, and `MethodBase.GetCurrentMethod()` throws `NotSupportedException` in one.
 * **Enums and delegates.** The value names of a hidden enum are program data, so `Enum.ToString()`, `Enum.Parse`, `Enum.GetNames` and `Enum.GetValues` work, and so does `Delegate.DynamicInvoke` on a hidden delegate type. Their members are not visible to reflection.
 * **Other APIs that fail on a hidden member or type:** `Delegate.Method` of a lambda, expression trees that capture a local, and `Assembly.EntryPoint` when the entry point is not public (it is `null`).
-* **Native AOT size.** The metadata of the hidden types that the runtime still needs (enums, delegates, generic types, types that declare generic virtual methods, and types that contain one of these) stays in the binary. Reflection does not see it.
-* **Cost on CoreCLR.** Assemblies without the attribute pay for one attribute lookup when the assembly is loaded, and for a read of a process wide flag on the reflection paths. The flag is set when the first annotated assembly is loaded.
+* **Native AOT size.** The metadata of the hidden types that the runtime still needs (enums, delegates, types that declare generic virtual methods, generic types other than the closures and state machines that the compiler generates in a hidden type, and the types that contain one of these) stays in the binary. Reflection does not see it.
+* **Cost on CoreCLR.** Assemblies without the attribute pay for an attribute lookup when the assembly is loaded (the precompiled ones answer it from the ReadyToRun attribute filter), and for a read of a process wide flag on the reflection paths. The flag is set when the first annotated assembly is loaded.
 * **Not covered:** `Reflection.Emit` assemblies on CoreCLR. There is no `AppContext` switch to turn the feature off, and the trimming analysis does not warn when a reflection request targets a hidden type or member.
 * **Not a security boundary.** On CoreCLR the metadata stays in the assembly file and can be read by tools such as `MetadataLoadContext`.
 ## Tests

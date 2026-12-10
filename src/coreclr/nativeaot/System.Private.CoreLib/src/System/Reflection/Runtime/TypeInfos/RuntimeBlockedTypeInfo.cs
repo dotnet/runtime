@@ -64,27 +64,29 @@ internal sealed class RuntimeBlockedTypeInfo : RuntimeTypeDefinitionTypeInfo
     // reflection returns, which has no members. Null if the type has no metadata.
     internal RuntimeTypeInfo? CreateTypeWithMetadata()
     {
-        RuntimeBlockedTypeInfo definition = this;
-        RuntimeTypeInfo[]? genericTypeArguments = null;
+        NativeFormatRuntimeNamedTypeInfo? definingTypeInfo = CreateTypeDefinitionWithMetadata();
+        if (definingTypeInfo is null || !RuntimeAugments.IsGenericType(_typeHandle))
+            return definingTypeInfo;
 
-        if (RuntimeAugments.IsGenericType(_typeHandle))
-        {
-            RuntimeTypeHandle definitionHandle = RuntimeAugments.GetGenericInstantiation(_typeHandle, out RuntimeTypeHandle[] genericTypeArgumentHandles);
-            definition = (RuntimeBlockedTypeInfo)definitionHandle.GetRuntimeTypeInfoForRuntimeTypeHandle();
+        RuntimeAugments.GetGenericInstantiation(_typeHandle, out RuntimeTypeHandle[] genericTypeArgumentHandles);
 
-            genericTypeArguments = new RuntimeTypeInfo[genericTypeArgumentHandles.Length];
-            for (int i = 0; i < genericTypeArguments.Length; i++)
-                genericTypeArguments[i] = genericTypeArgumentHandles[i].GetRuntimeTypeInfoForRuntimeTypeHandle();
-        }
+        RuntimeTypeInfo[] genericTypeArguments = new RuntimeTypeInfo[genericTypeArgumentHandles.Length];
+        for (int i = 0; i < genericTypeArguments.Length; i++)
+            genericTypeArguments[i] = genericTypeArgumentHandles[i].GetRuntimeTypeInfoForRuntimeTypeHandle();
 
-        if (definition._reader is null)
-            return null;
+        return RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfo(definingTypeInfo, genericTypeArguments, _typeHandle);
+    }
 
-        NativeFormatRuntimeNamedTypeInfo definingTypeInfo = NativeFormatRuntimeNamedTypeInfo.CreateNotUnified(definition._reader, definition._typeDefinitionHandle, definition._typeHandle);
+    // The same for the definition of a generic type, which is not instantiated
+    internal NativeFormatRuntimeNamedTypeInfo? CreateTypeDefinitionWithMetadata()
+    {
+        RuntimeBlockedTypeInfo definition = RuntimeAugments.IsGenericType(_typeHandle) ?
+            (RuntimeBlockedTypeInfo)RuntimeAugments.GetGenericDefinition(_typeHandle).GetRuntimeTypeInfoForRuntimeTypeHandle() :
+            this;
 
-        return genericTypeArguments is null ?
-            definingTypeInfo :
-            RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfo(definingTypeInfo, genericTypeArguments, _typeHandle);
+        return definition._reader is null ?
+            null :
+            NativeFormatRuntimeNamedTypeInfo.CreateNotUnified(definition._reader, definition._typeDefinitionHandle, definition._typeHandle);
     }
 
     // Delegates are invoked through their Invoke method

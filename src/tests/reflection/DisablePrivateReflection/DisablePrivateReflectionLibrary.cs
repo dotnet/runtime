@@ -79,6 +79,8 @@ internal static class PrivateContainer
 {
     [AttributeUsage(AttributeTargets.All)]
     public sealed class NestedMarkerAttribute : Attribute;
+
+    public delegate int NestedCallback(int value);
 }
 
 public interface IPublicInterface;
@@ -327,6 +329,13 @@ internal static class PrivateDiagnostics
     {
         await Task.Yield();
         throw new InvalidOperationException();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static async Task ThrowGenericAsync<T>(T value)
+    {
+        await Task.Yield();
+        throw new InvalidOperationException(value?.ToString());
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -796,7 +805,7 @@ public static class DisablePrivateReflectionTests
             "inherited custom attributes of an instance of a hidden generic type");
         Check(typeof(PrivateDerivedFromMarked).GetCustomAttributes(typeof(MarkerAttribute), inherit: true).Length == 1, "inherited custom attribute of a hidden type");
         Expect<NotSupportedException>(() => typeof(List<>).MakeGenericType(boxDefinition), "MakeGenericType over a hidden generic type definition");
-        Expect<Exception>(() => Activator.CreateInstance(boxInstance), "Activator on an instance of a hidden generic type");
+        Expect<MissingMethodException>(() => Activator.CreateInstance(boxInstance), "Activator on an instance of a hidden generic type");
     }
 
     // The placeholder name has the version resilient hash code of the type, so the same type has the same name on every runtime. The types that
@@ -1054,7 +1063,7 @@ public static class DisablePrivateReflectionTests
         Check(new PrivateWithGenericVirtualMethod().Get(5) == 5 && new PrivateGeneric<int> { Value = 3 }.Value == 3, "hidden types that NativeAOT needs the metadata of");
 
         // Activator.CreateInstance(Type) fails for a hidden type, also for a struct, but the generic one works.
-        Expect<Exception>(() => Activator.CreateInstance(Hide(typeof(PrivateClass))), "Activator on a hidden class");
+        Expect<MissingMethodException>(() => Activator.CreateInstance(Hide(typeof(PrivateClass))), "Activator on a hidden class");
         Expect<MissingMethodException>(() => Activator.CreateInstance(Hide(typeof(PrivateStruct))), "Activator on a hidden struct");
         Check(Activator.CreateInstance<PrivateClass>().Value == 42 && Activator.CreateInstance<PrivateStruct>().Value == 0, "generic Activator on hidden types");
 
@@ -1121,6 +1130,10 @@ public static class DisablePrivateReflectionTests
         Check(trace is not null && (trace.Contains("PublicThrower.PrivateAsync(") || trace.Contains("PublicThrower.<PrivateAsync>")), "stack trace of a private async method of a public type: " + trace);
         trace = CaptureStackTrace(() => PrivateDiagnostics.ThrowAsync().GetAwaiter().GetResult(), out _);
         Check(trace is not null && (trace.Contains("PrivateDiagnostics.ThrowAsync(") || trace.Contains("PrivateDiagnostics.<ThrowAsync>")), "stack trace of an async method of a hidden type: " + trace);
+        // Native AOT does not resolve the state machines to their methods
+        trace = CaptureStackTrace(() => PrivateDiagnostics.ThrowGenericAsync(1).GetAwaiter().GetResult(), out _);
+        Check(trace is not null && (trace.Contains("PrivateDiagnostics.ThrowGenericAsync[T](") || (!RuntimeFeature.IsDynamicCodeSupported && trace.Contains("PrivateDiagnostics.<ThrowGenericAsync>"))),
+            "stack trace of a generic async method of a hidden type: " + trace);
         trace = CaptureStackTrace(PrivateDiagnostics.GetThrowingLambda(), out _);
         Check(trace is not null && trace.Contains("PrivateDiagnostics.") && trace.Contains("<GetThrowingLambda>"), "stack trace of a lambda of a hidden type: " + trace);
         Check(PrivateDiagnostics.GetCurrentFrameMethod() is null, "method of a stack frame of a hidden type");
@@ -1135,7 +1148,7 @@ public static class DisablePrivateReflectionTests
         Check(info is not null && info.Name == nameof(PrivateDiagnostics.GetCurrentMethodInfo) && info.DeclaringTypeName == nameof(PrivateDiagnostics) && info.DeclaringAssemblyName.StartsWith(assemblyName, StringComparison.Ordinal),
             "DiagnosticMethodInfo of a stack frame of a hidden type: " + info?.DeclaringTypeName);
 
-        // A delegate to a method of a hidden type has the diagnostic information of the method, which the debugger displays of tasks and timers use
+        // A delegate to a method of a hidden type has the diagnostic information of the method
         info = DiagnosticMethodInfo.Create(PrivateDiagnostics.Nop);
         Check(info is not null && info.Name == nameof(PrivateDiagnostics.Nop) && info.DeclaringTypeName == nameof(PrivateDiagnostics), "DiagnosticMethodInfo of a delegate to a method of a hidden type");
         info = DiagnosticMethodInfo.Create(PrivateDiagnostics.GetLambda());
@@ -1143,6 +1156,20 @@ public static class DisablePrivateReflectionTests
         info = DiagnosticMethodInfo.Create((Action)PrivateDiagnostics.Nop + PrivateDiagnostics.GetLambda());
         Check(info is not null && info.Name.Contains(nameof(PrivateDiagnostics.GetLambda)), "DiagnosticMethodInfo of a multicast delegate to methods of a hidden type");
         Check(DiagnosticMethodInfo.Create(new Func<PrivateClass>(() => null)) is not null, "DiagnosticMethodInfo of a delegate over a hidden type");
+
+        // A delegate of a native function pointer is described by the Invoke method of its type, whose name is the real one
+        CheckInvokeDiagnostics<PrivateCallback>(nameof(PrivateCallback));
+        CheckInvokeDiagnostics<PrivateContainer.NestedCallback>("PrivateContainer+NestedCallback");
+    }
+
+    [UnmanagedCallersOnly]
+    private static int NativeCallback(int value) => value + 1;
+
+    private static unsafe void CheckInvokeDiagnostics<T>(string typeName) where T : Delegate
+    {
+        DiagnosticMethodInfo info = DiagnosticMethodInfo.Create(Marshal.GetDelegateForFunctionPointer<T>((nint)(delegate* unmanaged<int, int>)&NativeCallback));
+        Check(info is not null && info.Name == "Invoke" && info.DeclaringTypeName == typeName && info.DeclaringAssemblyName.StartsWith(typeof(PublicThrower).Assembly.GetName().Name, StringComparison.Ordinal),
+            "DiagnosticMethodInfo of a native function pointer delegate of a hidden type: " + info?.DeclaringTypeName);
     }
 
     public static int Run()

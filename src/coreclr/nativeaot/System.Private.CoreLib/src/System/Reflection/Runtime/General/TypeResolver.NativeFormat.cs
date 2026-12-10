@@ -218,6 +218,7 @@ namespace System.Reflection.Runtime.General
             }
         }
 
+        // Must match the name that MetadataTransform gives to the type reference of a stripped type
         private const string StrippedTypeNamePrefix = "<stripped>";
 
         //

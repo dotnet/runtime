@@ -2519,19 +2519,11 @@ extern "C" INT32 QCALLTYPE ModuleHandle_GetToken(QCall::ModuleHandle pModule)
     return pModule->GetMDImport()->GetModuleFromScope();
 }
 
-extern "C" BOOL QCALLTYPE ModuleHandle_IsPrivateReflectionDisabled(QCall::ModuleHandle pModule, QCallExceptionStatus* qcallError)
+extern "C" BOOL QCALLTYPE ModuleHandle_IsPrivateReflectionDisabled(QCall::ModuleHandle pModule)
 {
-    QCALL_CONTRACT;
+    QCALL_CONTRACT_NO_GC_TRANSITION;
 
-    BOOL fIsDisabled = FALSE;
-
-    BEGIN_QCALL;
-
-    fIsDisabled = pModule->IsPrivateReflectionDisabled();
-
-    END_QCALL;
-
-    return fIsDisabled;
+    return pModule->IsPrivateReflectionDisabled();
 }
 
 extern "C" INT32* QCALLTYPE ModuleHandle_GetAnyModuleDisablesPrivateReflectionAddress()

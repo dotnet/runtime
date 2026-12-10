@@ -8,8 +8,9 @@ namespace System.Runtime.CompilerServices
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A type is public if it and all the types that contain it are public. Reflection does not provide the members, the nested types,
-    /// the custom attributes or the name of a type that is not public, and does not find it by name. The members that are not public are not
+    /// A type is public if it and all the types that contain it are public, or if it is the global <c>&lt;Module&gt;</c> type or a type that the
+    /// compiler embeds in the assembly (marked with <c>Microsoft.CodeAnalysis.EmbeddedAttribute</c>). Reflection does not provide the members,
+    /// the nested types, the custom attributes or the name of a type that is not public, and does not find it by name. The members that are not public are not
     /// available for any type, including public types, and are not found by name. A property or event is available if one of its accessors is public.
     /// </para>
     /// <para>

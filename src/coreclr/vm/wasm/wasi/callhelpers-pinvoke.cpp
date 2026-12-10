@@ -915,7 +915,7 @@ extern "C" {
     void RuntimeHelper_ModuleHandle_GetModuleType (void *, void *, void *) __asm__("ModuleHandle_GetModuleType");
     void RuntimeHelper_ModuleHandle_GetPEKind (void *, void *, void *, void *) __asm__("ModuleHandle_GetPEKind");
     int32_t RuntimeHelper_ModuleHandle_GetToken (void *) __asm__("ModuleHandle_GetToken");
-    int32_t RuntimeHelper_ModuleHandle_IsPrivateReflectionDisabled (void *, void *) __asm__("ModuleHandle_IsPrivateReflectionDisabled");
+    int32_t RuntimeHelper_ModuleHandle_IsPrivateReflectionDisabled (void *) __asm__("ModuleHandle_IsPrivateReflectionDisabled");
     void RuntimeHelper_ModuleHandle_ResolveField (void *, int32_t, void *, int32_t, void *, int32_t, void *, void *) __asm__("ModuleHandle_ResolveField");
     void * RuntimeHelper_ModuleHandle_ResolveMethod (void *, int32_t, void *, int32_t, void *, int32_t, void *) __asm__("ModuleHandle_ResolveMethod");
     void RuntimeHelper_ModuleHandle_ResolveType (void *, int32_t, void *, int32_t, void *, int32_t, void *, void *) __asm__("ModuleHandle_ResolveType");

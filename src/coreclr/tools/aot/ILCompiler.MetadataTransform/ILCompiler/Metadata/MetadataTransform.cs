@@ -102,6 +102,7 @@ namespace ILCompiler.Metadata
 
         /// <summary>
         /// The flag (a bit above the 16 bits of the <see cref="System.Reflection.MethodAttributes"/> of the metadata of an assembly) that marks the record of a detached method.
+        /// The runtime has the same constant (DetachedMethodMarker in MetadataReaderExtensions.NativeFormat.cs).
         /// </summary>
         public const System.Reflection.MethodAttributes DetachedMethodMarker = (System.Reflection.MethodAttributes)0x10000;
 

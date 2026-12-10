@@ -247,8 +247,8 @@ namespace System.Diagnostics
                     bool methodChanged = false;
                     if (!isAsync && declaringType != null && IsDefinedSafe(declaringType, typeof(CompilerGeneratedAttribute), inherit: false))
                     {
-                        isAsync = declaringType.IsAssignableTo(typeof(IAsyncStateMachine));
-                        if (isAsync || declaringType.IsAssignableTo(typeof(IEnumerator)))
+                        isAsync = IsAssignableToForDiagnostics(declaringType, typeof(IAsyncStateMachine));
+                        if (isAsync || IsAssignableToForDiagnostics(declaringType, typeof(IEnumerator)))
                         {
                             methodChanged = TryResolveStateMachineMethod(ref mb, out declaringType);
                         }
@@ -459,6 +459,18 @@ namespace System.Diagnostics
                 // is missing.
                 return false;
             }
+        }
+
+        private static bool IsAssignableToForDiagnostics(Type type, Type targetType)
+        {
+#if CORECLR
+            // The state machines of a generic method of a type that is not available to reflection (see DisablePrivateReflectionAttribute) are
+            // generic type definitions, which reflection does not say anything about, but they are part of the diagnostics all the same.
+            if (type is RuntimeType runtimeType && targetType is RuntimeType runtimeTargetType)
+                return RuntimeTypeHandle.CanCastTo(runtimeType, runtimeTargetType);
+#endif
+
+            return type.IsAssignableTo(targetType);
         }
 
         private static Attribute[]? GetCustomAttributesSafe(MemberInfo memberInfo, Type attributeType, bool inherit)
