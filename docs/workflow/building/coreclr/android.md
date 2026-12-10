@@ -181,7 +181,8 @@ To build and run the test on Android with CoreCLR, run the following command fro
 The `runtime-androidemulator` pipeline has an opt-in `runAndroidContainerTests`
 parameter for API 29 parity validation. API-specific pipeline definitions use
 the same lane for APIs 24, 29, 31 and 35. The lane builds CoreCLR, the full
-CoreCLR inner-loop runtime test suite and the library test archives once. Each
+CoreCLR inner-loop runtime test suite and the library test archives once, and
+separately builds the NativeAOT runtime tests and NativeAOT library tests. Each
 payload is submitted through its normal Helix path to both the matching legacy
 queue and the KVM-enabled container queue. Library submission uses the normal
 inner-loop test scope, including networking, IO and globalization rather than
@@ -190,11 +191,11 @@ and emulator; the legacy queue retains its host-managed emulator. The default
 emulator and device jobs are unchanged.
 
 Helix job names identify the destination queue; library runs also use the
-`CoreCLR_Release_API<level>_Parity_Libraries` prefix/suffix. Compare individual
+`CoreCLR_Release_API<level>_Parity_Libraries` and
+`NativeAOT_Release_API<level>_Parity_Libraries` prefixes/suffixes. Compare individual
 test identities and outcomes, skipped tests, work-item failures and durations
 across the two queues. A green run alone does not establish parity, and
-test-result comparison is not automated by this pipeline. This lane does not
-cover NativeAOT.
+test-result comparison is not automated by this pipeline.
 
 On a pull request, an authorized collaborator can request API 29 using the
 default container definition or request a specific API level:
