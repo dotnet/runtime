@@ -48,7 +48,7 @@ namespace System.IO.Compression.Tests
         }
 
                 [Theory]
-                        [MemberData(nameof(_bools))]
+                        [MemberData(nameof(Get_Booleans_Data))]
                                 public async Task CreateEntryFromFile_EmptyEntryName_ClosesSourceFileStream(bool async)
                                         {
                                                     using (TempFile testArchive = CreateTempCopyFile(zfile("normal.zip"), GetTestFilePath()))
