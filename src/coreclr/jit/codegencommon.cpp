@@ -8425,7 +8425,7 @@ void CodeGen::genCodeForBitCast(GenTreeOp* treeNode)
     }
     else
     {
-        genBitCast(targetType, targetReg, op1->TypeGet(), op1->GetRegNum());
+        genBitCast(targetType, targetReg, op1->TypeGet(), op1->GetRegNum(), /* canSkip */ true);
     }
     genProduceReg(treeNode);
 }

@@ -5034,7 +5034,7 @@ void CodeGen::genCodeForStoreLclFld(GenTreeLclFld* tree)
         }
         else
         {
-            genBitCast(targetType, targetReg, srcType, bitCastSrc->GetRegNum());
+            genBitCast(targetType, targetReg, srcType, bitCastSrc->GetRegNum(), /* canSkip */ true);
         }
     }
     else
