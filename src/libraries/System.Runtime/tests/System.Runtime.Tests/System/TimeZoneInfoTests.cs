@@ -3375,6 +3375,29 @@ namespace System.Tests
         }
 
         [Fact]
+        [PlatformSpecific(TestPlatforms.Wasi)]
+        public static void EmbeddedTimeZoneDatabaseIgnoresTimeZoneDirectoryChanges()
+        {
+            string originalTZDIR = Environment.GetEnvironmentVariable("TZDIR");
+            Assert.True(string.IsNullOrEmpty(originalTZDIR));
+            Assert.Equal(TimeSpan.FromHours(9), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo").BaseUtcOffset);
+
+            try
+            {
+                Environment.SetEnvironmentVariable("TZDIR", "tz");
+                TimeZoneInfo.ClearCachedData();
+
+                Assert.Equal(TimeSpan.FromHours(9), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo").BaseUtcOffset);
+                Assert.Contains(TimeZoneInfo.GetSystemTimeZones(), zone => zone.Id == "Asia/Tokyo");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("TZDIR", originalTZDIR);
+                TimeZoneInfo.ClearCachedData();
+            }
+        }
+
+        [Fact]
         public static void FijiTimeZoneTest()
         {
             TimeZoneInfo fijiTZ = TimeZoneInfo.FindSystemTimeZoneById(s_strFiji); // "Fiji Standard Time" - "Pacific/Fiji"

@@ -1,16 +1,14 @@
 <Project>
-  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.GenerateWasmTimezoneData" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" />
+  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.GenerateWasmTimezoneData"
+             AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(WasmAppBuilderTasksAssemblyPath)' != ''" />
 
   <Target Name="_WasmValidateCustomTimezoneData"
           BeforeTargets="_CoreCLRSetWasmBuildNativeDefaults"
           Condition="'$(WasmCustomTimezoneDataDirectory)' != '' and '$(IsBrowserWasmProject)' == 'true' and '$(IsCrossTargetingBuild)' != 'true'">
     <Error Condition="'$(InvariantTimezone)' == 'true'"
            Text="WasmCustomTimezoneDataDirectory cannot be used with InvariantTimezone=true." />
-    <Error Condition="'$(WasmBuildNative)' == 'false'"
-           Text="WasmCustomTimezoneDataDirectory requires native relinking, but WasmBuildNative is already set to 'false'." />
-    <PropertyGroup>
-      <WasmBuildNative>true</WasmBuildNative>
-    </PropertyGroup>
   </Target>
 
   <Target Name="_WasmCompileCustomTimezoneData"
@@ -32,12 +30,11 @@
     </GenerateWasmTimezoneData>
 
     <ItemGroup>
-      <_WasmTimezoneCFlags Include="&quot;@$(_WasmDefaultFlagsRsp)&quot;" Condition="'$(_WasmDefaultFlagsRsp)' != ''" />
-      <_WasmTimezoneCFlags Include="$(_EmccDefaultFlags)" Condition="'$(_EmccDefaultFlags)' != ''" />
       <_WasmTimezoneCFlags Include="@(_EmccCFlags)" />
       <!-- Resolve .incbin during compilation so data edits change the object, not just its dependencies. -->
       <_WasmTimezoneCFlags Remove="-emit-llvm" />
       <_WasmTimezoneCFlags Include="-fno-lto" />
+      <_WasmTimezoneCFlags Include="-Wno-overlength-strings" />
       <_WasmTimezoneCFlags Include="-DTZ_DATA_ENABLED" />
       <_WasmTimezoneCFlags Include="-I&quot;$(_WasmTimezoneSourceRoot).&quot;" />
       <_WasmTimezoneCFlags Include="-I&quot;$(_WasmTimezoneMinipalIncludeRoot).&quot;" />
@@ -50,9 +47,7 @@
 
       <_WasmTimezoneSource Include="$(_WasmTimezoneSourceRoot)libs\System.Native\pal_datetime_time_zone_data.c"
                            ObjectFile="$(_WasmTimezoneObject)"
-                           Dependencies="@(_WasmTimezoneDataFile);@(_WasmTimezoneHeader);$(_WasmTimezoneConfig);$(_WasmTimezoneCompileRsp);$(_WasmDefaultFlagsRsp)" />
-      <_WasmTimezoneEnvironmentVariable Include="@(WasmToolchainEnvVars)" />
-      <_WasmTimezoneEnvironmentVariable Include="@(EmscriptenEnvVars)" Condition="'@(WasmToolchainEnvVars)' == ''" />
+                           Dependencies="@(_WasmTimezoneDataFile);@(_WasmTimezoneHeader);$(_WasmTimezoneConfig);$(_WasmTimezoneCompileRsp)" />
     </ItemGroup>
 
     <WriteLinesToFile File="$(_WasmTimezoneCompileRsp)" Lines="@(_WasmTimezoneCFlags)"
@@ -60,8 +55,9 @@
     <EmccCompile SourceFiles="@(_WasmTimezoneSource)"
                  Arguments="&quot;@$(_WasmTimezoneCompileRsp)&quot;"
                  CompilerBinaryPath="$(WasmClang)"
-                 EnvironmentVariables="@(_WasmTimezoneEnvironmentVariable)"
-                 MessageToIndicateCompiling="Compiling custom timezone data.">
+                 EnvironmentVariables="@(EmscriptenEnvVars)"
+                 MessageToIndicateCompiling="Compiling custom timezone data."
+                 OutputMessageImportance="$(_WasmCompileOutputMessageImportance)">
       <Output TaskParameter="OutputFiles" ItemName="FileWrites" />
     </EmccCompile>
 

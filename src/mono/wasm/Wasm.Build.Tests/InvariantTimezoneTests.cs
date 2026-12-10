@@ -45,6 +45,9 @@ namespace Wasm.Build.Tests
             string directory = Path.Combine(_projectDir, "custom timezone data");
             WriteTimezoneData(directory, 123);
 
+            BuildProject(info, config, new BuildOptions(UseCache: false), isNativeBuild: true);
+            await CheckCustomTimezone("02:03:00", added: false, isPublish: false);
+
             var options = new PublishOptions(UseCache: false);
             PublishProject(info, config, options, isNativeBuild: true);
             await CheckCustomTimezone("02:03:00", added: false);
@@ -73,9 +76,10 @@ namespace Wasm.Build.Tests
             Assert.Contains("Asia/Tokyo: 09:00:00", restored.TestOutput);
             Assert.Contains("Custom/Test: not found", restored.TestOutput);
 
-            async Task CheckCustomTimezone(string offset, bool added)
+            async Task CheckCustomTimezone(string offset, bool added, bool isPublish = true)
             {
-                RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
+                var runOptions = new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42);
+                RunResult result = isPublish ? await RunForPublishWithWebServer(runOptions) : await RunForBuildWithDotnetRun(runOptions);
                 Assert.Contains($"Custom/Test: {offset}", result.TestOutput);
                 Assert.Contains("Enumerated Custom/Test: True", result.TestOutput);
                 Assert.Contains($"Enumerated Custom/Added: {added}", result.TestOutput);
@@ -86,24 +90,31 @@ namespace Wasm.Build.Tests
         }
 
         [Theory]
-        [InlineData("<WasmBuildNative>false</WasmBuildNative>", "requires native relinking", true, null)]
-        [InlineData("<InvariantTimezone>true</InvariantTimezone>", "cannot be used with InvariantTimezone=true", true, null)]
-        [InlineData("", "must contain zone.tab and compiled TZif files", true, null)]
-        [InlineData("", "does not exist", false, null)]
-        [InlineData("", "must use only letters, digits", true, "bad,name")]
+        [InlineData("<InvariantTimezone>true</InvariantTimezone>", "cannot be used with InvariantTimezone=true", "empty")]
+        [InlineData("", "must contain zone.tab and compiled TZif files", "empty")]
+        [InlineData("", "must contain zone.tab and compiled TZif files", "zone.tab-only")]
+        [InlineData("", "must contain zone.tab and compiled TZif files", "source")]
+        [InlineData("", "does not exist", "missing")]
+        [InlineData("", "must use only letters, digits", "invalid-name")]
         [TestCategory("native")]
-        public void CustomTimezoneDataRejectsInvalidConfiguration(string extraProperties, string error, bool createDirectory, string? invalidFile)
+        public void CustomTimezoneDataRejectsInvalidConfiguration(string extraProperties, string error, string data)
         {
             ProjectInfo info = CopyTestAsset(Configuration.Debug, false, TestAsset.WasmBasicTestApp, "invalid_custom_timezone",
                 extraProperties: $"<WasmCustomTimezoneDataDirectory>timezone-data</WasmCustomTimezoneDataDirectory>{extraProperties}");
             string directory = Path.Combine(_projectDir, "timezone-data");
-            if (createDirectory)
+            if (data != "missing")
                 Directory.CreateDirectory(directory);
-            if (invalidFile is not null)
+
+            if (data is "zone.tab-only" or "source")
+                File.WriteAllText(Path.Combine(directory, "zone.tab"), "JP\t+353916+1394441\tAsia/Tokyo\n");
+            if (data == "source")
+                File.WriteAllText(Path.Combine(directory, "asia"), "Zone Asia/Tokyo 9:00 - JST\n");
+            if (data == "invalid-name")
             {
                 WriteTimezoneData(directory, 123);
-                File.WriteAllText(Path.Combine(directory, invalidFile), "");
+                File.WriteAllText(Path.Combine(directory, "bad,name"), "");
             }
+
             (string _, string output) = PublishProject(info, Configuration.Debug, new PublishOptions(ExpectSuccess: false));
             Assert.Contains(error, output);
         }

@@ -37,9 +37,6 @@ public sealed class GenerateWasmTimezoneData : Task
                 (Path.DirectorySeparatorChar != '\\' && directory.IndexOf('\\') >= 0))
                 throw new LogAsErrorException($"WasmCustomTimezoneDataDirectory '{directory}' contains characters that cannot be embedded in the timezone configuration.");
 
-            if (!File.Exists(Path.Combine(directory, "zone.tab")))
-                throw new LogAsErrorException($"WasmCustomTimezoneDataDirectory '{directory}' must contain zone.tab and compiled TZif files.");
-
             directory = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             string[] files = Directory.GetFiles(directory, "*", SearchOption.AllDirectories);
             Array.Sort(files, StringComparer.Ordinal);
@@ -49,6 +46,10 @@ public sealed class GenerateWasmTimezoneData : Task
                 if (!Regex.IsMatch(name, @"\A[A-Za-z0-9_+./-]+\z"))
                     throw new LogAsErrorException($"Timezone data file '{name}' must use only letters, digits, '_', '+', '.', '-' and directory separators.");
             }
+
+            string zoneTab = Path.Combine(directory, "zone.tab");
+            if (!File.Exists(zoneTab) || !Array.Exists(files, file => file != zoneTab && IsTzifFile(file)))
+                throw new LogAsErrorException($"WasmCustomTimezoneDataDirectory '{directory}' must contain zone.tab and compiled TZif files.");
 
             using TempFileName temporaryFile = new();
             using (var writer = new StreamWriter(temporaryFile.Path, false, new UTF8Encoding(false)))
@@ -68,5 +69,12 @@ public sealed class GenerateWasmTimezoneData : Task
             Log.LogError($"Could not generate custom timezone data: {ex.Message}");
             return false;
         }
+    }
+
+    private static bool IsTzifFile(string path)
+    {
+        using FileStream stream = File.OpenRead(path);
+        return stream.ReadByte() == 'T' && stream.ReadByte() == 'Z' &&
+            stream.ReadByte() == 'i' && stream.ReadByte() == 'f';
     }
 }

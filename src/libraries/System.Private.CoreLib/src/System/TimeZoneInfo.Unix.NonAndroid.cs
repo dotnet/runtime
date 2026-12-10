@@ -510,7 +510,7 @@ namespace System
 
         private static string GetTimeZoneDirectory()
         {
-            if (OperatingSystem.IsBrowser())
+            if (UseEmbeddedTzDatabase)
             {
                 return DefaultTimeZoneDirectory;
             }

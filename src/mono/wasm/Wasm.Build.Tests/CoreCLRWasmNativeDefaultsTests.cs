@@ -46,6 +46,7 @@ namespace Wasm.Build.Tests
             // property differing from the runtime pack -> relink
             { "<InvariantGlobalization>true</InvariantGlobalization>", true },
             { "<InvariantTimezone>true</InvariantTimezone>", true },
+            { "<WasmCustomTimezoneDataDirectory>timezone-data</WasmCustomTimezoneDataDirectory>", true },
             { "<EnableDiagnostics>true</EnableDiagnostics>", true },
             { "<WasmInitialHeapSize>67108864</WasmInitialHeapSize>", true },
             // EmccInitialHeapSize is the documented browser property and EmccTotalMemory its legacy
@@ -76,6 +77,7 @@ namespace Wasm.Build.Tests
         [Theory]
         [InlineData("<InvariantGlobalization>true</InvariantGlobalization>")]
         [InlineData("<InvariantTimezone>true</InvariantTimezone>")]
+        [InlineData("<WasmCustomTimezoneDataDirectory>timezone-data</WasmCustomTimezoneDataDirectory>")]
         public void ExplicitWasmBuildNativeFalseWithMismatchErrors(string extraProperties)
         {
             (string output, string? _) = BuildAndGetOutput(
@@ -127,6 +129,26 @@ namespace Wasm.Build.Tests
         }
 
         [Theory, TestCategory("no-workload")]
+        [InlineData("build", false)]
+        [InlineData("build", true)]
+        [InlineData("publish", false)]
+        [InlineData("publish", true)]
+        public void CustomTimezoneDataRequiresWorkload(string command, bool fromDirectoryBuildTargets)
+        {
+            const string property = "<WasmCustomTimezoneDataDirectory>timezone-data</WasmCustomTimezoneDataDirectory>";
+            CopyTestAsset(Configuration.Debug, aot: false, TestAsset.WasmBasicTestApp,
+                $"coreclr_custom_timezone_noworkload_{command}_{fromDirectoryBuildTargets}",
+                extraProperties: fromDirectoryBuildTargets ? "" : property);
+            if (fromDirectoryBuildTargets)
+            {
+                string targetsPath = Path.Combine(_projectDir, "..", "Directory.Build.targets");
+                File.WriteAllText(targetsPath, File.ReadAllText(targetsPath).Replace("</Project>", $"<PropertyGroup>{property}</PropertyGroup></Project>"));
+            }
+
+            AssertWasmToolsRequired(command, fromDirectoryBuildTargets);
+        }
+
+        [Theory, TestCategory("no-workload")]
         [InlineData("DirectPInvoke", false)]
         [InlineData("DirectPInvoke", true)]
         [InlineData("NativeFileReference", false)]
@@ -147,10 +169,15 @@ namespace Wasm.Build.Tests
                 File.WriteAllText(targetsPath, File.ReadAllText(targetsPath).Replace("</Project>", $"<ItemGroup>{item}</ItemGroup></Project>"));
             }
 
+            AssertWasmToolsRequired("build", fromDirectoryBuildTargets);
+        }
+
+        private void AssertWasmToolsRequired(string command, bool fromDirectoryBuildTargets)
+        {
             using DotNetCommand build = new DotNetCommand(s_buildEnv, _testOutput);
             CommandResult buildResult = build.WithWorkingDirectory(_projectDir)
                 .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
-                .ExecuteWithCapturedOutput("build");
+                .ExecuteWithCapturedOutput(command);
             Assert.NotEqual(0, buildResult.ExitCode);
             Assert.Contains("following workloads must be installed: wasm-tools", buildResult.Output);
 
