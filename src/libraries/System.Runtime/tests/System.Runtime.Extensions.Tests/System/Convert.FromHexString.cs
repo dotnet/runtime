@@ -134,7 +134,7 @@ namespace System.Tests
 
         [Fact]
         public static void InvalidHexPair_CharsConsumed()
-    {
+            {
             byte[] buffer = new byte[2];
 
             OperationStatus status = Convert.FromHexString("zz", buffer, out int charsConsumed, out int bytesWritten);
@@ -166,7 +166,7 @@ namespace System.Tests
             Assert.Equal(OperationStatus.InvalidData, status);
             Assert.Equal(2, bytesConsumed);
             Assert.Equal(1, bytesWritten);
-    }
+            }
 
     [Fact]
     public static void ZeroLength()
