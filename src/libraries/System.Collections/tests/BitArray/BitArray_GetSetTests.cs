@@ -262,6 +262,38 @@ namespace System.Collections.Tests
             Assert.Equal(shrunkSize, bitArray.PopCount());
         }
 
+        [Theory]
+        [InlineData(8)]
+        [InlineData(64)]
+        public static void Length_GrowAfterWritingPaddingThroughAsBytes(int newSize)
+        {
+            BitArray bitArray = new BitArray(1);
+            CollectionsMarshal.AsBytes(bitArray)[0] = 0xFF;
+
+            bitArray.Length = newSize;
+
+            Assert.True(bitArray[0]);
+            for (int i = 1; i < newSize; i++)
+            {
+                Assert.False(bitArray[i]);
+            }
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(31)]
+        [InlineData(33)]
+        [InlineData(63)]
+        public static void PopCount_IgnoresPaddingWrittenThroughAsBytes(int length)
+        {
+            BitArray bitArray = new BitArray(length);
+            Span<byte> bytes = CollectionsMarshal.AsBytes(bitArray);
+            bytes.Fill(0xFF);
+
+            Assert.Equal(length, bitArray.PopCount());
+            Assert.Equal((byte)0xFF, bytes[^1]);
+        }
+
         public static IEnumerable<object[]> CopyTo_Array_TestData()
         {
             yield return new object[] { new BitArray(0), 0, 0, new bool[0], default(bool) };
