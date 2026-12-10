@@ -542,55 +542,49 @@ ProcessCLRException(IN     PEXCEPTION_RECORD   pExceptionRecord,
 #endif
     else
     {
-#if defined(HOST_WINDOWS) && defined(HOST_AMD64)
+#ifdef HOST_AMD64
         TADDR ssp = GetSSP(pContextRecord);
 #else
         TADDR ssp = 0;
 #endif
         void *sp = (void*)GetSP(pContextRecord);
         Frame* pFrame = pThread->GetFrame();
+#ifndef TARGET_X86
+        // The OS unwinder may have read the nonvolatile registers while the thread was preemptive,
+        // so take them from the explicit Frame, whose slots the GC updates. On x86 the Frames adjust
+        // SP and IP for callee-popped arguments and stub calls, so this does not apply there.
+        // Marker Frames such as DebuggerExitFrame carry no registers, so skip them.
+        while ((pFrame < sp) && !pFrame->NeedsUpdateRegDisplay())
+        {
+            pFrame = pFrame->PtrNextFrame();
+        }
+#endif
         if (pFrame < sp)
         {
 #ifndef TARGET_X86
-            // The OS unwinder may have read the nonvolatile registers while the thread was preemptive,
-            // so take them from the explicit Frame, whose slots the GC updates. On x86 the Frames adjust
-            // SP and IP for callee-popped arguments and stub calls, so this does not apply there.
-            // Marker Frames such as DebuggerExitFrame carry no registers, so skip them.
-            while ((pFrame < sp) && !pFrame->NeedsUpdateRegDisplay())
+            REGDISPLAY rd;
+            FillRegDisplay(&rd, pContextRecord);
+            pFrame->UpdateRegDisplay(&rd);
+
+            _ASSERTE(GetSP(pContextRecord) == GetSP(rd.pCurrentContext));
+            _ASSERTE(GetIP(pContextRecord) == GetIP(rd.pCurrentContext));
+
+            if ((GetSP(pContextRecord) == GetSP(rd.pCurrentContext)) &&
+                (GetIP(pContextRecord) == GetIP(rd.pCurrentContext)))
             {
-                pFrame = pFrame->PtrNextFrame();
-            }
-
-            if (pFrame < sp)
-            {
-                REGDISPLAY rd;
-                FillRegDisplay(&rd, pContextRecord);
-                pFrame->UpdateRegDisplay(&rd);
-
-                _ASSERTE(GetSP(pContextRecord) == GetSP(rd.pCurrentContext));
-                _ASSERTE(GetIP(pContextRecord) == GetIP(rd.pCurrentContext));
-
-                if ((GetSP(pContextRecord) == GetSP(rd.pCurrentContext)) &&
-                    (GetIP(pContextRecord) == GetIP(rd.pCurrentContext)))
-                {
-                    // Copy into the OS context, whose flags and extended state (such as the shadow
-                    // stack pointer) the copy lacks.
-                    DWORD contextFlags = pContextRecord->ContextFlags;
-                    *pContextRecord = *rd.pCurrentContext;
-                    pContextRecord->ContextFlags = contextFlags;
-                }
+#define CALLEE_SAVED_REGISTER(reg) pContextRecord->reg = rd.pCurrentContext->reg;
+                ENUM_CALLEE_SAVED_REGISTERS();
+#undef CALLEE_SAVED_REGISTER
             }
 #endif
 
 #ifdef FEATURE_HIJACK
-            if ((pFrame < sp) && (pFrame->GetFrameIdentifier() == FrameIdentifier::RedirectedThreadFrame))
+            if (pFrame->GetFrameIdentifier() == FrameIdentifier::RedirectedThreadFrame)
             {
                 // The exception came from a thread interrupted in managed code, so this context
                 // points to the interrupted instruction, not a return address.
-#ifdef TARGET_X86
                 _ASSERTE(GetSP(static_cast<RedirectedThreadFrame*>(pFrame)->GetContext()) == GetSP(pContextRecord));
                 _ASSERTE(GetIP(static_cast<RedirectedThreadFrame*>(pFrame)->GetContext()) == GetIP(pContextRecord));
-#endif
                 pContextRecord->ContextFlags |= CONTEXT_EXCEPTION_ACTIVE;
             }
 #endif
