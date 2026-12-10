@@ -30,6 +30,28 @@ public class Async2CollectibleAlc
         Assert.False(wr.IsAlive);
     }
 
+    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCollectibleAssembliesSupported))]
+    public static void SharedGenericMethod()
+        => VerifySharedGenericMethod(useInstanceMethod: false).GetAwaiter().GetResult();
+
+    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCollectibleAssembliesSupported))]
+    public static void SharedGenericInstanceMethod()
+        => VerifySharedGenericMethod(useInstanceMethod: true).GetAwaiter().GetResult();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task VerifySharedGenericMethod(bool useInstanceMethod)
+    {
+        WeakReference collectibleType = await CallSharedGenericMethodAndUnload(useInstanceMethod);
+
+        for (int i = 0; i < 10 && collectibleType.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(collectibleType.IsAlive);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async Task<WeakReference> CallFooAsyncAndUnload()
     {
@@ -62,11 +84,66 @@ public class Async2CollectibleAlc
         return (resultTask, new WeakReference(alc, trackResurrection: true));
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<WeakReference> CallSharedGenericMethodAndUnload(bool useInstanceMethod)
+    {
+        TaskCompletionSource completion = new();
+        (Task<string> task, WeakReference collectibleType) = CallSharedGenericMethod(completion.Task, useInstanceMethod);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        Assert.True(collectibleType.IsAlive);
+
+        completion.SetResult();
+        Assert.Equal(nameof(Async2CollectibleAlc), await task);
+        return collectibleType;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (Task<string>, WeakReference) CallSharedGenericMethod(Task task, bool useInstanceMethod)
+    {
+        CollectibleALC alc = new();
+        Assembly asm = alc.LoadFromAssemblyPath(Assembly.GetExecutingAssembly().Location);
+        Type type = asm.GetType(nameof(Async2CollectibleAlc))!;
+        string methodName = useInstanceMethod ? nameof(SharedGenericInstanceMethodCore) : nameof(SharedGenericMethodCore);
+        MethodInfo method = typeof(Async2CollectibleAlc)
+            .GetMethod(methodName, BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic)!
+            .MakeGenericMethod(type);
+        object? target = useInstanceMethod ? new Async2CollectibleAlc() : null;
+        Task<string> resultTask = (Task<string>)method.Invoke(target, [task])!;
+        alc.Unload();
+        return (resultTask, new WeakReference(type));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<string> SharedGenericMethodCore<T>(Task task)
+    {
+        await GenericHolder<T>.WaitAndGetName(task);
+        return typeof(T).Name;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private async Task<string> SharedGenericInstanceMethodCore<T>(Task task)
+    {
+        await task;
+        return typeof(T).Name;
+    }
+
     // Task[] to work around a compiler bug
     private static async Task<string> FooAsync(Task[] t)
     {
         await t[0];
         return "done";
+    }
+
+    private static class GenericHolder<T>
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static async Task WaitAndGetName(Task task)
+        {
+            await task;
+            Assert.Equal(nameof(Async2CollectibleAlc), typeof(T).Name);
+        }
     }
 
     private class CollectibleALC : AssemblyLoadContext
