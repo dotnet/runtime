@@ -197,6 +197,7 @@ HRESULT EEConfig::Init()
     tieredCompilation_CallCountThreshold = 1;
     tieredCompilation_BackgroundWorkerTimeoutMs = 0;
     tieredCompilation_CallCountingDelayMs = 0;
+    fTieredCompilation_R2RFirstCallDelays = true;
     tieredCompilation_DeleteCallCountingStubsAfter = 0;
 #endif
 
@@ -713,6 +714,7 @@ HRESULT EEConfig::sync()
 
         tieredCompilation_CallCountingDelayMs =
             Configuration::GetKnobDWORDValue(W("System.Runtime.TieredCompilation.CallCountingDelayMs"), CLRConfig::EXTERNAL_TC_CallCountingDelayMs);
+        fTieredCompilation_R2RFirstCallDelays = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_TC_R2RFirstCallDelays) != 0;
 
         bool hasSingleProcessor = GetCurrentProcessCpuCount() == 1;
         if (hasSingleProcessor)
