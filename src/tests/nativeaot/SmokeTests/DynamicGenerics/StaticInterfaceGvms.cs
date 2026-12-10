@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Reflection;
+using System.Runtime;
 using System.Runtime.CompilerServices;
 using CoreFXTestLibrary;
 
@@ -25,6 +27,11 @@ public static class StaticInterfaceGvms
     public interface ILeft<T> : IDefault<T> { }
     public interface IRight<T> : IDefault<T> { }
     public interface IDiamond<T> : ILeft<T>, IRight<T> { }
+    public interface IAmbiguous : IDefault<string>, IPlain { }
+    public interface IReabstract : IDefault<string>
+    {
+        static abstract Type IOperation.M<TArg>();
+    }
     public class DefaultClass<T> : IDefault<T> { }
     public interface ISelf<T>
     {
@@ -77,6 +84,12 @@ public static class StaticInterfaceGvms
         Check(Hide(typeof(IOverride<string>)), typeof((Uri, string)));
         Check(Hide(typeof(IDiamond<string>)), typeof((string, Uri)));
         Check(Hide(typeof(DefaultClass<string>)), typeof((string, Uri)));
+
+        void InvokeCall(Type target) => typeof(StaticInterfaceGvms).GetMethod(nameof(Call))
+            .MakeGenericMethod(Hide(target), Hide(typeof(Uri))).Invoke(null, BindingFlags.DoNotWrapExceptions, null, null, null);
+
+        Assert.Throws<AmbiguousImplementationException>(() => InvokeCall(typeof(IAmbiguous)));
+        Assert.Throws<EntryPointNotFoundException>(() => InvokeCall(typeof(IReabstract)));
 
         Assert.AreEqual(typeof((string, object)), CallSelf<ISelf<string>, string, object>());
         var self = typeof(StaticInterfaceGvms).GetMethod(nameof(CallSelf)).MakeGenericMethod(

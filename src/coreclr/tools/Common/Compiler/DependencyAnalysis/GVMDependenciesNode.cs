@@ -51,7 +51,7 @@ namespace ILCompiler.DependencyAnalysis
                     sink.Add(node, "Implementation of the generic virtual method");
             }
 #if !READYTORUN
-            if (!_method.OwningType.IsInterface || _method.Signature.IsStatic)
+            if (!_method.OwningType.IsInterface || (_method.Signature.IsStatic && !_method.IsAbstract))
             {
                 sink.Add(factory.TypeGVMEntries(_method.OwningType.GetTypeDefinition()), "Resolution metadata");
             }

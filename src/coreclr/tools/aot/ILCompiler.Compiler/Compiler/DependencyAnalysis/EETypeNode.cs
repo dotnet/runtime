@@ -105,23 +105,26 @@ namespace ILCompiler.DependencyAnalysis
 
             DefType defType = type.GetClosestDefType();
 
-            foreach (MethodDesc method in defType.GetAllVirtualMethods())
+            if (!type.IsInterface)
             {
-                // First, check if this type has any GVM that overrides a GVM on a parent type. If that's the case, this makes
-                // the current type interesting for GVM analysis (i.e. instantiate its overriding GVMs for existing GVMDependenciesNodes
-                // of the instantiated GVM on the parent types).
-                if (method.HasInstantiation && (!type.IsInterface || method.Signature.IsStatic))
+                foreach (MethodDesc method in defType.GetAllVirtualMethods())
                 {
-                    result |= VirtualMethodAnalysisFlags.NeedsGvmEntries;
+                    // First, check if this type has any GVM that overrides a GVM on a parent type. If that's the case, this makes
+                    // the current type interesting for GVM analysis (i.e. instantiate its overriding GVMs for existing GVMDependenciesNodes
+                    // of the instantiated GVM on the parent types).
+                    if (method.HasInstantiation)
+                    {
+                        result |= VirtualMethodAnalysisFlags.NeedsGvmEntries;
 
-                    MethodDesc slotDecl = MetadataVirtualMethodAlgorithm.FindSlotDefiningMethodForVirtualMethod(method);
-                    if (type.IsInterface || slotDecl != method)
-                        result |= VirtualMethodAnalysisFlags.InterestingForDynamicDependencies;
+                        MethodDesc slotDecl = MetadataVirtualMethodAlgorithm.FindSlotDefiningMethodForVirtualMethod(method);
+                        if (slotDecl != method)
+                            result |= VirtualMethodAnalysisFlags.InterestingForDynamicDependencies;
+                    }
+
+                    // Early out if we set all the flags we could have set
+                    if ((result & VirtualMethodAnalysisFlags.AllFlags) == VirtualMethodAnalysisFlags.AllFlags)
+                        return result;
                 }
-
-                // Early out if we set all the flags we could have set
-                if ((result & VirtualMethodAnalysisFlags.AllFlags) == VirtualMethodAnalysisFlags.AllFlags)
-                    return result;
             }
 
             //
@@ -156,7 +159,7 @@ namespace ILCompiler.DependencyAnalysis
                         // We need to limit the number of types that are interesting for GVM analysis at all costs since
                         // these all will be looked at for every unique generic virtual method call in the program.
                         // Having a long list of interesting types affects the compilation throughput heavily.
-                        if (type.IsInterface || slotDecl.OwningType == defType ||
+                        if (slotDecl.OwningType == defType ||
                             (method.Signature.IsStatic
                                 ? defType.BaseType.ResolveInterfaceMethodToStaticVirtualMethodOnType(method)
                                 : defType.BaseType.ResolveInterfaceMethodTarget(method)) != slotDecl)
@@ -169,7 +172,9 @@ namespace ILCompiler.DependencyAnalysis
                     {
                         // The method could be implemented by a default interface method
                         var resolution = defType.ResolveInterfaceMethodToDefaultImplementationOnType(method, out _);
-                        if (resolution == DefaultInterfaceMethodResolution.DefaultImplementation)
+                        // Interface GVM tables also record ambiguous and reabstracted slots.
+                        if (resolution == DefaultInterfaceMethodResolution.DefaultImplementation ||
+                            (type.IsInterface && resolution is DefaultInterfaceMethodResolution.Diamond or DefaultInterfaceMethodResolution.Reabstraction))
                         {
                             result |= VirtualMethodAnalysisFlags.InterestingForDynamicDependencies
                                 | VirtualMethodAnalysisFlags.NeedsGvmEntries;
