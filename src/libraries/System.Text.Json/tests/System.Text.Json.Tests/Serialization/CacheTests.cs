@@ -313,7 +313,6 @@ namespace System.Text.Json.Serialization.Tests
         }
 
 #if NET
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(CollectibleTypeScenario.DefaultOptions)]
         [InlineData(CollectibleTypeScenario.WebOptions)]
@@ -372,7 +371,6 @@ namespace System.Text.Json.Serialization.Tests
                 }).Dispose();
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         public static void TypesFromCollectibleAssemblyLoadContext_DoNotPreventUnloading_WhenTheContextIsOnlyDropped()
         {
@@ -402,7 +400,6 @@ namespace System.Text.Json.Serialization.Tests
             }
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         public static void TypesFromCollectibleAssemblyLoadContext_KeepWorkingAfterAnotherContextUnloads()
         {
