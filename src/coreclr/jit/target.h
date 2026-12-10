@@ -5,6 +5,9 @@
 #ifndef TARGET_H_
 #define TARGET_H_
 
+#include <climits>
+#include <type_traits>
+
 #ifdef TARGET_UNIX_POSSIBLY_SUPPORTED
 #define FEATURE_CFI_SUPPORT
 #endif
@@ -1155,17 +1158,59 @@ static_assert((RBM_INT_CALLEE_SAVED & RBM_FPBASE) == RBM_NONE);
 /*****************************************************************************/
 #endif // HAS_FIXED_REGISTER_SET
 
-#ifdef TARGET_64BIT
-typedef uint64_t target_size_t;
-typedef int64_t  target_ssize_t;
-#define TARGET_SIGN_BIT (1ULL << 63)
+template <bool Signed>
+class TargetInteger;
 
-#else // !TARGET_64BIT
-typedef unsigned int target_size_t;
-typedef int          target_ssize_t;
-#define TARGET_SIGN_BIT (1ULL << 31)
+template <bool UseTargetInteger>
+struct TargetIntegerSelector
+{
+    using target_size_type  = std::conditional_t<TargetArchitecture::Is64Bit, uint64_t, unsigned int>;
+    using target_ssize_type = std::conditional_t<TargetArchitecture::Is64Bit, int64_t, int>;
+};
 
-#endif // !TARGET_64BIT
+template <>
+struct TargetIntegerSelector<true>
+{
+    using target_size_type  = TargetInteger<false>;
+    using target_ssize_type = TargetInteger<true>;
+};
+
+using target_size_t  = typename TargetIntegerSelector<TargetArchitecture::UseTargetInteger>::target_size_type;
+using target_ssize_t = typename TargetIntegerSelector<TargetArchitecture::UseTargetInteger>::target_ssize_type;
+
+template <typename T, typename H>
+inline T TargetFromHost(const H& value)
+{
+    return static_cast<T>(value);
+}
+
+template <typename T>
+inline T TargetToHost(T value)
+{
+    return value;
+}
+
+inline size_t TargetToSizeT(target_size_t value)
+{
+    return static_cast<size_t>(TargetToHost(value));
+}
+
+inline ssize_t TargetToSSizeT(target_ssize_t value)
+{
+    return static_cast<ssize_t>(TargetToHost(value));
+}
+
+inline INT64 TargetToInt64(target_ssize_t value)
+{
+    return static_cast<INT64>(TargetToHost(value));
+}
+
+inline INT32 TargetToInt32(target_ssize_t value)
+{
+    return static_cast<INT32>(TargetToHost(value));
+}
+
+#define HOST_SIGN_BIT (static_cast<size_t>(1) << ((sizeof(size_t) * CHAR_BIT) - 1))
 
 static_assert(sizeof(target_size_t) == TARGET_POINTER_SIZE);
 static_assert(sizeof(target_ssize_t) == TARGET_POINTER_SIZE);

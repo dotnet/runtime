@@ -3503,6 +3503,11 @@ public:
     static constexpr var_types HelperUnboxDiscardedRetType = TYP_VOID;
 #endif // TARGET_WASMARCH
 
+    static var_types HelperInitClassReturnType()
+    {
+        return HelperInitClassRetType;
+    }
+
     GenTreeCall* gtNewVirtualFunctionLookupHelperCallNode(
         unsigned helper, var_types type, GenTree* thisPtr, GenTree* methHnd, GenTree* clsHnd = nullptr);
 
@@ -8073,20 +8078,20 @@ protected:
 
     static bool Is_Shared_Const_CSE(size_t key)
     {
-        return ((key & TARGET_SIGN_BIT) != 0);
+        return ((key & HOST_SIGN_BIT) != 0);
     }
 
     // returns the encoded key
     static size_t Encode_Shared_Const_CSE_Value(size_t key)
     {
-        return TARGET_SIGN_BIT | (key >> CSE_CONST_SHARED_LOW_BITS);
+        return HOST_SIGN_BIT | (key >> CSE_CONST_SHARED_LOW_BITS);
     }
 
     // returns the original key
     static size_t Decode_Shared_Const_CSE_Value(size_t enckey)
     {
         assert(Is_Shared_Const_CSE(enckey));
-        return (enckey & ~TARGET_SIGN_BIT) << CSE_CONST_SHARED_LOW_BITS;
+        return (enckey & ~HOST_SIGN_BIT) << CSE_CONST_SHARED_LOW_BITS;
     }
 
     static bool optSharedConstantCSEEnabled();
