@@ -6,6 +6,9 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
+#if NET
+using System.Runtime.Intrinsics;
+#endif
 using Xunit;
 
 namespace System.Collections.Frozen.Tests
@@ -184,12 +187,6 @@ namespace System.Collections.Frozen.Tests
         }
 
 #if NET
-        /// <summary>
-        /// Gets whether vectors are hardware accelerated, for the implementations that depend on it. (Not checked on Mono, where
-        /// the tests and the library could disagree on it, depending on how each is compiled.)
-        /// </summary>
-        public static bool IsVectorHardwareAccelerated => PlatformDetection.IsNotMonoRuntime && System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated;
-
         /// <summary>Validates which implementation is used for the cases where it only depends on whether vectors are accelerated.</summary>
         private static void AssertImplementation<T>(FrozenSet<T> frozen)
         {
@@ -197,7 +194,7 @@ namespace System.Collections.Frozen.Tests
 
             // Values that fit in a Vector128 are searched with a single vector comparison (whether more of them fit in a
             // larger vector depends on AVX2/AVX-512, so that isn't checked).
-            if (IsVectorHardwareAccelerated && frozen.Count * System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= 16)
+            if (Vector128.IsHardwareAccelerated && frozen.Count * System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= 16)
             {
                 Assert.StartsWith("SmallIntegralFrozenSet", name);
                 return;
@@ -224,7 +221,7 @@ namespace System.Collections.Frozen.Tests
             }
         }
 
-        [ConditionalFact(typeof(FrozenSet_IntegralValuesTests), nameof(IsVectorHardwareAccelerated))]
+        [ConditionalFact(typeof(Vector128), nameof(Vector128.IsHardwareAccelerated))]
         public void VectorBuckets()
         {
             // Sparse values that don't fit in a single vector, up to 64 of them, are stored in a hash table whose buckets are
