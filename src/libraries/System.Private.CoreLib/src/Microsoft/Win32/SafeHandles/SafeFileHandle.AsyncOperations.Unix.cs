@@ -70,7 +70,7 @@ namespace Microsoft.Win32.SafeHandles
                         return;
                     }
 
-                    bool completed = TryCompleteOperation(_owner);
+                    bool completed = TryCompleteOperation();
                     Debug.Assert(completed);
                     OnCompleted(OnCompletedResult.Completed);
                 }
@@ -113,7 +113,7 @@ namespace Microsoft.Win32.SafeHandles
                 _mrvtsc.Reset();
             }
 
-            protected internal override bool TryCompleteOperation(SafeHandle handle)
+            protected internal override bool TryCompleteOperation()
             {
                 try
                 {
@@ -287,7 +287,7 @@ namespace Microsoft.Win32.SafeHandles
                         return;
                     }
 
-                    while (!TryCompleteOperation(_owner))
+                    while (!TryCompleteOperation())
                     { }
                     OnCompleted(OnCompletedResult.Completed);
                 }
@@ -332,7 +332,7 @@ namespace Microsoft.Win32.SafeHandles
                 _mrvtsc.Reset();
             }
 
-            protected internal override bool TryCompleteOperation(SafeHandle handle)
+            protected internal override bool TryCompleteOperation()
             {
                 try
                 {
