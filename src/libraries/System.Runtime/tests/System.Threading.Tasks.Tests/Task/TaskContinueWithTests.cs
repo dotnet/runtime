@@ -42,7 +42,6 @@ namespace System.Threading.Tasks.Tests
         // Stresses on multiple continuations from a single antecedent
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         [SkipOnCoreClr("Stress test", ~RuntimeConfiguration.Release)]
-        [SkipOnMono("Stress test")]
         public static void RunContinueWithStressTestsNoState()
         {
             int numIterations = 3;

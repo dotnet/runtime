@@ -1537,16 +1537,6 @@ namespace System.Threading.Tasks.Tests
             const int MaxFrames = byte.MaxValue;
             const int Iterations = 128;
 
-            // Warm up the leaf and record its current code address for method-name resolution.
-            // Mono interpreter tiering can change that address, while the profiler retains its
-            // cached method ID. Snapshotting preserves the old ID-to-name mapping.
-            // The snapshot is a no-op on non-Mono runtimes.
-            var warmupGate = new TaskCompletionSource();
-            Task warmup = StateMachineAsync_RecursiveChainGated(2, warmupGate.Task);
-            warmupGate.SetResult();
-            warmup.GetAwaiter().GetResult();
-            SnapshotStateMachineMethodIdFor(typeof(AsyncProfilerTests).GetMethod(nameof(StateMachineAsync_RecursiveChainGated_Leaf), BindingFlags.NonPublic | BindingFlags.Static)!);
-
             var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword, () =>
             {
                 RunScenarioAndFlush(async () =>
@@ -1608,12 +1598,6 @@ namespace System.Threading.Tasks.Tests
             var rng = new Random(42);
             for (int i = 0; i < iterations; i++)
                 depths[i] = rng.Next(1, 60);
-
-            // Warm up the recursive method so its state machine id is frozen at its tier-0 version, then
-            // snapshot that id before tracing. (Snapshot is a no-op on non-Mono, where ids resolve
-            // reflectively; the warmup itself runs on all runtimes.)
-            StateMachineAsync_CallstackStressWithVaryingDepths_Recurse(2).GetAwaiter().GetResult();
-            SnapshotStateMachineMethodIdFor(typeof(AsyncProfilerTests).GetMethod(nameof(StateMachineAsync_CallstackStressWithVaryingDepths_Recurse), BindingFlags.NonPublic | BindingFlags.Static)!);
 
             var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords, () =>
             {
@@ -1793,15 +1777,12 @@ namespace System.Threading.Tasks.Tests
             return result;
         }
 
-        // CoreCLR-only: the primary IP->name resolver (StackFrame.GetMethodFromNativeIP) exists only on CoreCLR,
-        // and the Mono reverse-map fallback (CollectStateMachineMoveNextMethods) deliberately skips generic state
-        // machines (ContainsGenericParameters), so a generic frame can't be named on Mono without proper rundown
-        // or JIT-map data.
+        // CoreCLR-only: the primary IP->name resolver (StackFrame.GetMethodFromNativeIP) exists only on CoreCLR.
         //
         // A reference type (string) reaches the shared __Canon body through an instantiating (wrapper) stub that
         // RuntimeMethodHandle_GetDiagnosticCodeStart must peel; a value type (int) is fully specialized into its own code
         // (no wrapper stub) and resolves directly. Both must symbolize to their managed names.
-        [ConditionalTheory(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported), nameof(IsNotMonoRuntime))]
+        [ConditionalTheory(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
         [InlineData(typeof(string))]
         [InlineData(typeof(int))]
         public void StateMachineAsync_GenericChain_FramesResolveToSharedBody(Type argType)

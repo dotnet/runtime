@@ -27,11 +27,7 @@ namespace System.Runtime.InteropServices
 #endif
         public static IReadOnlyDictionary<string, Type> GetOrCreateExternalTypeMapping<TTypeMapGroup>()
         {
-#if MONO
-            throw new NotSupportedException();
-#else
             return TypeMapLazyDictionary.CreateExternalTypeMap((RuntimeType)typeof(TTypeMapGroup));
-#endif
         }
 
 #if CORECLR
@@ -55,11 +51,7 @@ namespace System.Runtime.InteropServices
         [RequiresUnreferencedCode("Interop types may be removed by trimming")]
         public static IReadOnlyDictionary<Type, Type> GetOrCreateProxyTypeMapping<TTypeMapGroup>()
         {
-#if MONO
-            throw new NotSupportedException();
-#else
             return TypeMapLazyDictionary.CreateProxyTypeMap((RuntimeType)typeof(TTypeMapGroup));
-#endif
         }
 
     }

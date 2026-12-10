@@ -10,7 +10,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TestRuntime>true</TestRuntime>
     <WasmXHarnessArgs>$(WasmXHarnessArgs) --engine-arg=--expose-gc --web-server-use-cop</WasmXHarnessArgs>
-    <WasmXHarnessMonoArgs>$(WasmXHarnessMonoArgs) --setenv=TZ=Europe/Berlin</WasmXHarnessMonoArgs>
+    <WasmXHarnessRuntimeArgs>$(WasmXHarnessRuntimeArgs) --setenv=TZ=Europe/Berlin</WasmXHarnessRuntimeArgs>
     <EnableAggressiveTrimming>true</EnableAggressiveTrimming>
     <PublishTrimmed>true</PublishTrimmed>
     <TypeMapEntryAssembly>System.Runtime.InteropServices.JavaScript.Tests</TypeMapEntryAssembly>
