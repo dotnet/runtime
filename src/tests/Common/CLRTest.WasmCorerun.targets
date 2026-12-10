@@ -360,7 +360,6 @@ tables and its native code, and corerun.proj performs the same relink as the pro
                          TargetArchitecture=$(TargetArchitecture);
                          Configuration=$(CoreCLRConfiguration);
                          RuntimeConfiguration=$(CoreCLRConfiguration);
-                         RuntimeFlavor=CoreCLR;
                          CoreRunSkipStaging=true;
                          CoreRunOutputDir=$(OutDir);
                          CoreRunIntermediateDir=$(_WasmCorerunDir)link/;

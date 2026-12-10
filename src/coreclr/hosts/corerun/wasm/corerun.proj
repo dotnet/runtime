@@ -100,7 +100,7 @@
       <_WasiRelinkOutput Condition="'$(TargetOS)' == 'wasi' and '$(_CoreRunHasGeneratedSources)' != 'true'">$(CoreRunOutputDir)corerun</_WasiRelinkOutput>
       <_WasiRelinkOutput Condition="'$(TargetOS)' == 'wasi' and '$(_CoreRunHasGeneratedSources)' == 'true'">$(CoreRunOutputDir)corerun.wasm</_WasiRelinkOutput>
     </PropertyGroup>
-    <Error Condition="('$(TargetOS)' != 'browser' and '$(TargetOS)' != 'wasi') or '$(TargetArchitecture)' != 'wasm' or '$(RuntimeFlavor)' != 'CoreCLR'"
+    <Error Condition="('$(TargetOS)' != 'browser' and '$(TargetOS)' != 'wasi') or '$(TargetArchitecture)' != 'wasm' or '$(UseNativeAotCoreLib)' == 'true'"
            Text="corerun.proj links corerun for CoreCLR on browser-wasm or wasi-wasm." />
     <Error Condition="'$(CoreRunSkipStaging)' == 'true' and !Exists('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcorerun.a')"
            Text="The staged corerun link inputs were not found in '$(MicrosoftNetCoreAppRuntimePackRidNativeDir)'. Build the libs.pretest subset for $(TargetOS)-wasm first." />

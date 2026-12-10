@@ -380,7 +380,14 @@ int32_t RhpHardwareExceptionHandler(uintptr_t faultCode, uintptr_t faultAddress,
 {
     uintptr_t faultingIP = palContext->GetIp();
 
-    ICodeManager * pCodeManager = GetRuntimeInstance()->GetCodeManagerForAddress((PTR_VOID)faultingIP);
+    // Signal handlers are installed before the runtime instance is created
+    RuntimeInstance * pRuntimeInstance = GetRuntimeInstance();
+    if (pRuntimeInstance == NULL)
+    {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    ICodeManager * pCodeManager = pRuntimeInstance->GetCodeManagerForAddress((PTR_VOID)faultingIP);
     bool translateToManagedException = false;
     if (pCodeManager != NULL)
     {

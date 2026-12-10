@@ -1082,11 +1082,8 @@ void ComMTMemberInfoMap::EliminateDuplicateDispIds(
             rDispid[cDispids++] = rProps[ix].dispid;
     }
 
-    // Sort the dispids.  Scope avoids "initialization bypassed by goto" error.
-    {
-        CQuickSort<ULONG> sorter(rDispid.Ptr(), cDispids);
-        sorter.Sort();
-    }
+    // Sort the dispids.
+    std::sort(rDispid.Ptr(), rDispid.Ptr() + cDispids);
 
     // Look through the sorted dispids, looking for duplicates.
     for (ix=0; ix<cDispids-1; ++ix)

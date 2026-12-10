@@ -345,7 +345,6 @@ add_subdirectory(utilcode)
 add_subdirectory(inc)
 
 if (CLR_CMAKE_BUILD_TOOLS)
-  add_subdirectory(ilasm)
   add_subdirectory(ildasm)
 endif(CLR_CMAKE_BUILD_TOOLS)
 add_subdirectory(gcinfo)

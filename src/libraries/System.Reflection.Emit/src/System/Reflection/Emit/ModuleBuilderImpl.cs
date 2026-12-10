@@ -544,7 +544,7 @@ namespace System.Reflection.Emit
                     if (!string.IsNullOrEmpty(local.Name))
                     {
                         LocalVariableHandle localHandle = _pdbBuilder.AddLocalVariable(LocalVariableAttributes.None, local.LocalIndex,
-                                                          local.Name == null ? _pdbBuilder.GetOrAddString(string.Empty) : _pdbBuilder.GetOrAddString(local.Name));
+                                                          _pdbBuilder.GetOrAddString(local.Name));
                         if (!firstLocalSet)
                         {
                             firstLocalHandleOfLastScope = localHandle;

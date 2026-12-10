@@ -288,12 +288,9 @@ fi
            native code gets a dedicated corerun with that code statically linked in, built next to
            the test assemblies. Prefer it over the shared one from CORE_ROOT when it is present.
 
-           Only a CoreCLR build produces one of these, and only a CoreCLR build deletes a stale one
-           (see CLRTest.WasmCorerun.targets, which is imported for CoreCLR alone). Because both
-           flavors share $(OutDir), emitting the check into Mono's run script as well would let a
-           Mono test pick up a CoreCLR host left behind by an earlier build, so it is emitted for
-           CoreCLR only. -->
-      <BashSelectTestCorerun Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'"><![CDATA[
+           The target-specific build produces this host and deletes stale copies
+           (see CLRTest.WasmCorerun.targets). -->
+      <BashSelectTestCorerun Condition="'$(TargetOS)' == 'browser'"><![CDATA[
     if [ -f "${PWD}/corerun.js" ]
     then
       corerun_js="${PWD}/corerun.js"
@@ -302,8 +299,8 @@ fi
       export __TestNativeAssetsLinked=true
     fi]]></BashSelectTestCorerun>
 
-      <!-- CoreCLR on browser defaults to running tests with Node.js -->
-      <BashDefaultRunWithNodeJS Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'"><![CDATA[
+      <!-- Browser tests default to running with Node.js. -->
+      <BashDefaultRunWithNodeJS Condition="'$(TargetOS)' == 'browser'"><![CDATA[
 if [ -z "${RunWithNodeJS:-}" ] ; then
     export RunWithNodeJS=1
 fi
@@ -724,7 +721,7 @@ else
 	HARNESS_RUNNER="xharness"
 fi
 
-$__Command $HARNESS_RUNNER android run --instrumentation="net.dot.MonoRunner" --package-name="net.dot.$__Category" --output-directory="$__OutputDir" --arg=entrypoint:libname=$(MsBuildProjectName).dll --expected-exit-code=100 -v
+$__Command $HARNESS_RUNNER android run --instrumentation="net.dot.RuntimeRunner" --package-name="net.dot.$__Category" --output-directory="$__OutputDir" --arg=entrypoint:libname=$(MsBuildProjectName).dll --expected-exit-code=100 -v
 CLRTestExitCode=$?
 
 # Exit code of xharness is zero when tests finished successfully
