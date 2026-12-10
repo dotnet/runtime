@@ -837,6 +837,15 @@ HostCodeHeap* HostCodeHeap::GetCodeHeap(TADDR codeStart)
     return HostCodeHeap::GetTrackAllocation(codeStart)->pHeap;
 }
 
+size_t HostCodeHeap::GetCodeSize(TADDR codeStart)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    TrackAllocation* pTracker = GetTrackAllocation(codeStart);
+    // The tracked size includes the tracker, code header, and alignment padding.
+    return pTracker->size - (codeStart - reinterpret_cast<TADDR>(pTracker));
+}
+
 #ifndef DACCESS_COMPILE
 
 void HostCodeHeap::FreeMemForCode(void * codeStart)
@@ -984,7 +993,7 @@ bool LCGMethodResolver::TryDestroyCodeHeapMemory()
         if (recordCodePointer != NULL)
         {
             // Remove the unwind information (if applicable)
-            UnwindInfoTable::UnpublishUnwindInfoForMethod((TADDR)recordCodePointer);
+            UnwindInfoTable::UnpublishUnwindInfoForMethod((TADDR)recordCodePointer, HostCodeHeap::GetCodeSize((TADDR)recordCodePointer));
 
             HostCodeHeap *pHeap = HostCodeHeap::GetCodeHeap((TADDR)recordCodePointer);
             LOG((LF_BCL, LL_INFO1000, "Level3 - Resolver {0x%p} - Release reference to heap {%p, vt(0x%zx)} \n", this, pHeap, *(size_t*)pHeap));

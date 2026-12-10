@@ -115,6 +115,6 @@ DLL_EXPORT BOOL STDMETHODCALLTYPE PointersEqual(void* ptr, void* ptr2)
 }
 
 extern "C"
-DLL_EXPORT void __cdecl Invalid(...)
+DLL_EXPORT void __cdecl LayoutClass_Invalid(...)
 {
 }

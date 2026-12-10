@@ -3,6 +3,10 @@
 
 using System;
 
+#if READYTORUN
+using System.Runtime.InteropServices;
+#endif
+
 namespace Internal.Runtime
 {
     //
@@ -19,7 +23,7 @@ namespace Internal.Runtime
         public const ushort CurrentMinorVersion = 2;
     }
 #if READYTORUN
-#pragma warning disable 0169
+    [StructLayout(LayoutKind.Sequential)]
     internal struct ReadyToRunHeader
     {
         private uint Signature;      // ReadyToRunHeaderConstants.Signature
@@ -34,7 +38,6 @@ namespace Internal.Runtime
 
         // Array of sections follows.
     };
-#pragma warning restore 0169
 #endif
 
     //
@@ -86,6 +89,7 @@ namespace Internal.Runtime
         TypeMapAssemblyTargets      = 126, // Added in V18.3
         WasmAsyncResumeInfo         = 127, // Added in V29
         AuxiliaryModuleMetadata     = 128, // Added in V34.1
+        WasmGCInfo                  = 129,
 
         //
         // NativeAOT ReadyToRun sections
