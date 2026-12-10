@@ -3,6 +3,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 using TestLibrary;
 
@@ -18,9 +19,13 @@ public class ExactSpellingTest
         public static extern int MarshalPointer_Int_InOut([In, Out] ref int intValue);
 
         [DllImport("ExactSpellingNative", CharSet = CharSet.Ansi, ExactSpelling = false)]
+        [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+        [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
         public static extern int Marshal_Int_InOut2([In, Out] int intValue);
 
         [DllImport("ExactSpellingNative", CharSet = CharSet.Ansi, ExactSpelling = false)]
+        [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+        [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
         public static extern int MarshalPointer_Int_InOut2([In, Out] ref int intValue);
     }
 
@@ -33,19 +38,26 @@ public class ExactSpellingTest
         public static extern int MarshalPointer_Int_InOut([In, Out] ref int intValue);
 
         [DllImport("ExactSpellingNative", CharSet = CharSet.Unicode, ExactSpelling = false)]
+        [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+        [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
         public static extern int Marshal_Int_InOut2([In, Out] int intValue);
 
         [DllImport("ExactSpellingNative", CharSet = CharSet.Unicode, ExactSpelling = false)]
+        [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+        [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
         public static extern int MarshalPointer_Int_InOut2([In, Out] ref int intValue);
     }
 
     class Auto
     {
         [DllImport("ExactSpellingNative", CharSet = CharSet.Auto, ExactSpelling = false)]
+        [SupportedOSPlatform("windows")]
         public static extern int Marshal_Int_InOut2([In, Out] int intValue);
     }
 
-    private static void ExactSpellingTrue()
+    [ActiveIssue("needs triage", TestRuntimes.Mono)]
+    [Fact]
+    public static void ExactSpellingTrue()
     {
         int intManaged = 1000;
         int intNative = 2000;
@@ -73,7 +85,10 @@ public class ExactSpellingTest
         Verify(intReturn, intNative, intRet4, int4);
     }
 
-    private static void ExactSpellingFalse_Windows()
+    [ActiveIssue("needs triage", TestRuntimes.Mono)]
+    [PlatformSpecific(TestPlatforms.Windows)]
+    [Fact]
+    public static void ExactSpellingFalse_Windows()
     {
         int intManaged = 1000;
         int intNative = 2000;
@@ -106,7 +121,10 @@ public class ExactSpellingTest
         Verify(intReturnUnicode, intManaged, intRet9, int9);
     }
 
-    private static void ExactSpellingFalse_NonWindows()
+    [ActiveIssue("needs triage", TestRuntimes.Mono)]
+    [SkipOnPlatform(TestPlatforms.Windows | TestPlatforms.Browser | TestPlatforms.Wasi, "Requires dynamic entry point resolution without Windows name probing.")]
+    [Fact]
+    public static void ExactSpellingFalse_NonWindows()
     {
         int intManaged = 1000;
         int intNative = 2000;
@@ -125,30 +143,6 @@ public class ExactSpellingTest
         Console.WriteLine("Method Ansi.MarshalPointer_Int_InOut2: ExactSpelling = false");
         int int8 = intManaged;
         Assert.Throws<EntryPointNotFoundException>(() => Ansi.MarshalPointer_Int_InOut2(ref int8));
-    }
-
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
-    [Fact]
-    public static int TestEntryPoint()
-    {
-        try
-        {
-            ExactSpellingTrue();
-            if (OperatingSystem.IsWindows())
-            {
-                ExactSpellingFalse_Windows();
-            }
-            else
-            {
-                ExactSpellingFalse_NonWindows();
-            }
-        }
-        catch (System.Exception ex)
-        {
-            Console.WriteLine(ex.ToString());
-            return 101;
-        }
-        return 100;
     }
 
     private static void Verify(int expectedReturnValue, int expectedParameterValue, int actualReturnValue, int actualParameterValue)
