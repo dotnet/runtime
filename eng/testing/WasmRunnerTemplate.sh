@@ -78,7 +78,7 @@ fi
 
 # The app doesn't inherit the host environment, so tell it when it runs in CI ([SkipOnCI], PlatformDetection.IsNotBrowserOnCI).
 if [[ -n "$HELIX_WORKITEM_ROOT" || -n "$DOTNET_CI" ]]; then
-    WasmXHarnessMonoArgs="${WasmXHarnessMonoArgs} --setenv=DOTNET_CI=true"
+    WasmXHarnessRuntimeArgs="${WasmXHarnessRuntimeArgs} --setenv=DOTNET_CI=true"
 fi
 
 echo PATH=$PATH
