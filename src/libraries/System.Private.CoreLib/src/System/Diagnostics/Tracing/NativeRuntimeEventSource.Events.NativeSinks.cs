@@ -353,6 +353,7 @@ namespace System.Diagnostics.Tracing
         public void IncreaseMemoryPressure(ulong BytesAllocated, ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.GCKeyword));
+            _ = ClrInstanceID;
             LogIncreaseMemoryPressure(BytesAllocated);
         }
 
@@ -360,6 +361,7 @@ namespace System.Diagnostics.Tracing
         public void DecreaseMemoryPressure(ulong BytesFreed, ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.GCKeyword));
+            _ = ClrInstanceID;
             LogDecreaseMemoryPressure(BytesFreed);
         }
 
