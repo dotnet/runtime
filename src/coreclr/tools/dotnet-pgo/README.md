@@ -25,6 +25,76 @@ static void FunctionCalledAtStartup()
 ## Consuming a .mibc file
 Invoke the `crossgen2` tool with the --mibc option, passing the .mibc file created by dotnet-pgo.
 
+When merging profiles for a specific set of assemblies, repeat `--include-reference` with each
+allowed assembly's simple name. The merge omits methods and weighted call targets that reference
+other assemblies. Type and method handles from other assemblies in retained instrumentation are
+encoded as unknown; the profile retains the sample counts and numeric counters.
+
+## Merging instrumentation allocations
+
+A trace can carry several instrumentation allocations for one method, for example
+when the runtime re-instruments a method with an incompatible schema. `create-mibc`
+sums the counters of allocations that recorded execution and ignores unexecuted
+ones. If both block and edge counters are present for a method, it keeps the edge
+counts if any are nonzero, otherwise it keeps the block counts. Histograms from
+both kinds of allocations are still merged.
+
+## Creating a .mibc file from a method list
+
+The `create-mibc-from-method-list` command creates a deterministic profile root set without collecting
+a trace. This is an exploratory, general-purpose way to construct profiles; it is not required for
+automatic hardware-intrinsic rooting in partial no-JIT compilations.
+
+The input is a JSON object with the following properties:
+
+- `runtime`, `os`, and `architecture`: non-empty strings written to the MIBC configuration.
+- `methods`: a non-empty array of method entries.
+- `methods[].type`: the assembly-qualified declaring type name. Constructed generic types must also
+  use assembly-qualified generic arguments.
+- `methods[].name`: the metadata method name.
+- `methods[].parameterTypes`: optional assembly-qualified parameter type names used to select an
+  overload. Omit only when the name and generic arity identify exactly one method.
+- `methods[].genericArguments`: optional assembly-qualified type names for a closed generic method
+  instantiation.
+
+All referenced assemblies, including `System.Private.CoreLib`, must be passed with `--reference`.
+Open generic types and methods are not supported. Duplicate resolved methods are rejected.
+
+```json
+{
+  "runtime": "CoreCLR",
+  "os": "linux",
+  "architecture": "x64",
+  "methods": [
+    {
+      "type": "Example.ProfileRoots, Example",
+      "name": "Parse",
+      "parameterTypes": [
+        "System.String, System.Private.CoreLib"
+      ]
+    },
+    {
+      "type": "Example.ProfileRoots, Example",
+      "name": "Create",
+      "genericArguments": [
+        "System.Int32, System.Private.CoreLib"
+      ],
+      "parameterTypes": [
+        "System.Int32, System.Private.CoreLib"
+      ]
+    }
+  ]
+}
+```
+
+```console
+dotnet-pgo create-mibc-from-method-list \
+  --method-list methods.json \
+  --reference System.Private.CoreLib.dll \
+  --reference Example.dll \
+  --output methods.mibc
+```
+
 ## Example tracing commands used to generate the input to this tool:
 Note, this tool requires MethodDetails events which are produced by the .NET 5.0 runtime, or by modifying the .NET Core 3 runtime to produce the event.
 

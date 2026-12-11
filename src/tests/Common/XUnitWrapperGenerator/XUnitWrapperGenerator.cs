@@ -258,8 +258,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
 
         if (buildAsMergedRunner)
         {
-            if ((targetOSLower is "ios" or "iossimulator" or "tvos" or "tvossimulator" or "maccatalyst" or "android")
-                    || ((targetOSLower is "browser") && configOptions.GlobalOptions.RuntimeFlavor().ToLowerInvariant() == "mono"))
+            if (targetOSLower is "ios" or "iossimulator" or "tvos" or "tvossimulator" or "maccatalyst" or "android")
             {
                 context.AddSource("XHarnessRunner.g.cs", GenerateXHarnessTestRunner(methods, aliasMap, assemblyName, targetOS));
             }
@@ -333,7 +332,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         foreach (ITestInfo test in testInfos)
         {
             currentTestExecutor++;
-            testExecutorBuilder.AppendLine($"void TestExecutor{currentTestExecutor}("
+            testExecutorBuilder.AppendLine($"{(test.IsAsync ? "async System.Threading.Tasks.Task" : "void")} TestExecutor{currentTestExecutor}("
                                            + "System.IO.StreamWriter tempLogSw, "
                                            + "System.IO.StreamWriter statsCsvSw"
                                            + (outOfProcessTestCount != 0
@@ -397,16 +396,16 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                 {
                     for (int i = 1; i <= currentTestExecutor; i++)
                     {
-                        builder.AppendLine($"TestExecutor{i}(unusedWriter, unusedWriter, outOfProcessPlanWriter);");
+                        builder.AppendLine($"{(testInfos[i - 1].IsAsync ? "await " : "")}TestExecutor{i}(unusedWriter, unusedWriter, outOfProcessPlanWriter);");
                     }
                 }
                 builder.AppendLine("return 100;");
             }
 
-            builder.AppendLine("if (System.OperatingSystem.IsBrowser() && !TestLibrary.OutOfProcessTest.IsUsingPrecomputedResults)");
+            builder.AppendLine("if ((System.OperatingSystem.IsBrowser() || System.OperatingSystem.IsWasi()) && !TestLibrary.OutOfProcessTest.IsUsingPrecomputedResults)");
             using (builder.NewBracesScope())
             {
-                builder.AppendLine(@"System.Console.Error.WriteLine(""Out-of-process tests require host-side orchestration on Browser."");");
+                builder.AppendLine(@"System.Console.Error.WriteLine(""Out-of-process tests require host-side orchestration on WebAssembly."");");
                 builder.AppendLine("return 1;");
             }
         }
@@ -425,9 +424,9 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
 
             for (int i = 1; i <= currentTestExecutor; i++)
             {
-                builder.AppendLine(outOfProcessTestCount != 0
+                builder.AppendLine((testInfos[i - 1].IsAsync ? "await " : "") + (outOfProcessTestCount != 0
                     ? $"TestExecutor{i}(tempLogSw, statsCsvSw, null);"
-                    : $"TestExecutor{i}(tempLogSw, statsCsvSw);");
+                    : $"TestExecutor{i}(tempLogSw, statsCsvSw);"));
             }
 
             builder.AppendLine("summary.WriteFooterToTempLog(tempLogSw);");
@@ -529,7 +528,8 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         }
         builder.AppendLine();
 
-        builder.AppendLine("XUnitWrapperLibrary.TestSummary RunTests(XUnitWrapperLibrary.TestFilter filter)");
+        bool hasAsyncTests = testInfos.Any(test => test.IsAsync);
+        builder.AppendLine($"{(hasAsyncTests ? "async " : "")}System.Threading.Tasks.Task<XUnitWrapperLibrary.TestSummary> RunTests(XUnitWrapperLibrary.TestFilter filter)");
 
         using (builder.NewBracesScope())
         {
@@ -572,14 +572,14 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                             }
 
                             currentTestExecutor++;
-                            testExecutorBuilder.AppendLine($"void TestExecutor{currentTestExecutor}("
+                            testExecutorBuilder.AppendLine($"{(test.IsAsync ? "async System.Threading.Tasks.Task" : "void")} TestExecutor{currentTestExecutor}("
                                                            + "XUnitWrapperLibrary.TestFilter filter, "
                                                            + "System.IO.StreamWriter tempLogSw, "
                                                            + "System.IO.StreamWriter statsCsvSw)");
                             testExecutorBuilder.AppendLine("{");
                             testExecutorBuilder.PushIndent();
 
-                            builder.AppendLine($"TestExecutor{currentTestExecutor}(filter, tempLogSw, statsCsvSw);");
+                            builder.AppendLine($"{(test.IsAsync ? "await " : "")}TestExecutor{currentTestExecutor}(filter, tempLogSw, statsCsvSw);");
                             testsLeftInCurrentTestExecutor = 1; // Break test executors into groups of 1, which empirically seems to work well
                         }
                         else
@@ -596,7 +596,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                     testExecutorBuilder.AppendLine();
                 }
             }
-            builder.AppendLine("return summary;");
+            builder.AppendLine(hasAsyncTests ? "return summary;" : "return System.Threading.Tasks.Task.FromResult(summary);");
 
             builder.Append(testExecutorBuilder);
         }
@@ -624,7 +624,9 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         builder.AppendLine("class __GeneratedMainWrapper");
         using (builder.NewBracesScope())
         {
-            builder.AppendLine("public static int Main()");
+            builder.AppendLine(testInfos.Any(test => test.IsAsync)
+                ? "public static async System.Threading.Tasks.Task<int> Main()"
+                : "public static int Main()");
             using (builder.NewBracesScope())
             {
                 if (reportOutOfProcessStatus)
@@ -756,7 +758,6 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                 case "Xunit.ActiveIssueAttribute":
                 case "Xunit.OuterLoopAttribute":
                 case "Xunit.PlatformSpecificAttribute":
-                case "Xunit.SkipOnMonoAttribute":
                 case "Xunit.SkipOnTargetFrameworkAttribute":
                 case "Xunit.SkipOnCoreClrAttribute":
                     filterAttributes.Add(attr);
@@ -776,7 +777,9 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
             {
                 // todo: emit diagnostic
             }
-            else if (method.IsStatic && method.ReturnType.SpecialType == SpecialType.System_Int32)
+            else if (method.IsStatic && (method.ReturnType.SpecialType == SpecialType.System_Int32
+                || (BasicTestMethod.IsAwaitable(method.ReturnType) && method.ReturnType is INamedTypeSymbol { Arity: 1 } taskType
+                    && taskType.TypeArguments[0].SpecialType == SpecialType.System_Int32)))
             {
                 // Support the old executable-based test design where an int return of 100 is success.
                 testInfos = ImmutableArray.Create((ITestInfo)new LegacyStandaloneEntryPointTestMethod(method, aliasMap[method.ContainingAssembly.MetadataName]));
@@ -854,11 +857,14 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                         }
                         else if (filterAttribute.AttributeConstructor.Parameters.Length == 4)
                         {
-                            testInfos = FilterForSkippedRuntime(
-                                FilterForSkippedTargetFrameworkMonikers(
-                                    DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options, skipReason),
-                                    (int)filterAttribute.ConstructorArguments[2].Value!, skipReason),
-                                (int)filterAttribute.ConstructorArguments[3].Value!, options, skipReason);
+                            var skippedFrameworks = (Xunit.TargetFrameworkMonikers)(int)filterAttribute.ConstructorArguments[2].Value!;
+                            // All dimensions must match. Leave platform checks to the decorator,
+                            // which can defer them to execution time for multi-platform builds.
+                            if (skippedFrameworks.HasFlag(Xunit.TargetFrameworkMonikers.Netcoreapp)
+                                && IsRuntimeSkipped((int)filterAttribute.ConstructorArguments[3].Value!))
+                            {
+                                testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options, skipReason);
+                            }
                         }
                         else
                         {
@@ -868,7 +874,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                                     testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options, skipReason);
                                     break;
                                 case "global::Xunit.TestRuntimes":
-                                    testInfos = FilterForSkippedRuntime(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options, skipReason);
+                                    testInfos = FilterForSkippedRuntime(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, skipReason);
                                     break;
                                 case "global::Xunit.TargetFrameworkMonikers":
                                     testInfos = FilterForSkippedTargetFrameworkMonikers(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, skipReason);
@@ -878,18 +884,6 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                             }
                         }
                     }
-                    break;
-                case "Xunit.SkipOnMonoAttribute":
-                    if (options.GlobalOptions.RuntimeFlavor().ToLowerInvariant() != "mono")
-                    {
-                        // If we're building tests not for Mono, we can skip handling the specifics of the SkipOnMonoAttribute.
-                        continue;
-                    }
-                    if (filterAttribute.ConstructorArguments.Length <= 1)
-                    {
-                        return ImmutableArray<ITestInfo>.Empty;
-                    }
-                    testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[1].Value!, options);
                     break;
                 case "Xunit.SkipOnPlatformAttribute":
                     testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[0].Value!, options);
@@ -901,12 +895,6 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                     testInfos = FilterForSkippedTargetFrameworkMonikers(testInfos, (int)filterAttribute.ConstructorArguments[0].Value!);
                     break;
                 case "Xunit.SkipOnCoreClrAttribute":
-                    if (options.GlobalOptions.RuntimeFlavor().ToLowerInvariant() != "coreclr")
-                    {
-                        // If we're building tests not for CoreCLR, we can skip handling the specifics of the SkipOnCoreClrAttribute.
-                        continue;
-                    }
-
                     Xunit.TestPlatforms skippedTestPlatforms = 0;
                     Xunit.RuntimeConfiguration skippedConfigurations = 0;
                     Xunit.RuntimeTestModes skippedTestModes = 0;
@@ -939,7 +927,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                         && skippedConfigurations == 0
                         && skippedTestPlatforms == 0)
                     {
-                        testInfos = FilterForSkippedRuntime(testInfos, (int)Xunit.TestRuntimes.CoreCLR, options);
+                        testInfos = FilterForSkippedRuntime(testInfos, (int)Xunit.TestRuntimes.CoreCLR);
                     }
                     testInfos = DecorateWithSkipOnCoreClrConfiguration(testInfos, skippedTestModes, skippedConfigurations, skippedTestPlatforms, options);
 
@@ -1012,7 +1000,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         }
         if (skippedTestModes.HasFlag(Xunit.RuntimeTestModes.InterpreterActive))
         {
-            conditions.Add($"!{ConditionClass}.IsCoreClrInterpreter");
+            conditions.Add($"!{ConditionClass}.IsInterpreter");
         }
 
         if (skippedTestModes.HasFlag(Xunit.RuntimeTestModes.AnyGCStress))
@@ -1130,19 +1118,9 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         return arg.ToCSharpString() + (arg.Type!.SpecialType == SpecialType.System_Single ? "F" : "");
     }
 
-    private static ImmutableArray<ITestInfo> FilterForSkippedRuntime(ImmutableArray<ITestInfo> testInfos, int skippedRuntimeValue, AnalyzerConfigOptionsProvider options, string? skipReason = null)
+    private static ImmutableArray<ITestInfo> FilterForSkippedRuntime(ImmutableArray<ITestInfo> testInfos, int skippedRuntimeValue, string? skipReason = null)
     {
-        Xunit.TestRuntimes skippedRuntimes = (Xunit.TestRuntimes)skippedRuntimeValue;
-        string runtimeFlavor = options.GlobalOptions.RuntimeFlavor().ToLowerInvariant();
-        if (runtimeFlavor == "mono" && skippedRuntimes.HasFlag(Xunit.TestRuntimes.Mono))
-        {
-            if (skipReason != null)
-            {
-                return ImmutableArray.CreateRange(testInfos.Select(t => (ITestInfo)new AlwaysSkippedTest(t, skipReason)));
-            }
-            return ImmutableArray<ITestInfo>.Empty;
-        }
-        else if (runtimeFlavor == "coreclr" && skippedRuntimes.HasFlag(Xunit.TestRuntimes.CoreCLR))
+        if (IsRuntimeSkipped(skippedRuntimeValue))
         {
             if (skipReason != null)
             {
@@ -1151,6 +1129,12 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
             return ImmutableArray<ITestInfo>.Empty;
         }
         return testInfos;
+    }
+
+    private static bool IsRuntimeSkipped(int skippedRuntimeValue)
+    {
+        Xunit.TestRuntimes skippedRuntimes = (Xunit.TestRuntimes)skippedRuntimeValue;
+        return skippedRuntimes.HasFlag(Xunit.TestRuntimes.CoreCLR);
     }
 
     private static ImmutableArray<ITestInfo> DecorateWithSkipOnPlatform(ImmutableArray<ITestInfo> testInfos, int v, AnalyzerConfigOptionsProvider options, string? skipReason = null)

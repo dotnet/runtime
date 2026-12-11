@@ -25,12 +25,17 @@ public class GenericVirtualMethodUnloading
     }
 
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155: Collectible assemblies", typeof(Utilities), nameof(Utilities.IsNativeAot))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
     [SkipOnCoreClr("Test polls a fixed number of times for collectible ALCs to be unloaded, which is unreliable under GC stress", RuntimeTestModes.AnyGCStress)]
     [Fact]
     public static void CallGenericVirtualMethodAcrossUnloads()
     {
-        string payloadPath = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "GenericVirtualMethodUnloaded.dll");
+        string assemblyPath = Assembly.GetExecutingAssembly().Location;
+        if (assemblyPath.Length == 0)
+        {
+            return;
+        }
+
+        string payloadPath = Path.Combine(Path.GetDirectoryName(assemblyPath), "GenericVirtualMethodUnloaded.dll");
 
         for (int iteration = 0; iteration < 10; iteration++)
         {

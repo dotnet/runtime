@@ -4,11 +4,14 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Versioning;
 using Xunit;
 
 unsafe partial class GenericsNative
 {
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<uint> GetVector128U(uint e00, uint e01, uint e02, uint e03);
 
     [DllImport(nameof(GenericsNative))]
@@ -24,22 +27,29 @@ unsafe partial class GenericsNative
     public static extern ref readonly Vector128<uint> GetVector128URef(uint e00, uint e01, uint e02, uint e03);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<uint> AddVector128U(Vector128<uint> lhs, Vector128<uint> rhs);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<uint> AddVector128Us(Vector128<uint>* pValues, int count);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<uint> AddVector128Us([MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] Vector128<uint>[] pValues, int count);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<uint> AddVector128Us(in Vector128<uint> pValues, int count);
 }
 
 public unsafe partial class GenericsTest
 {
     [Fact]
-    [ActiveIssue("https://github.com/dotnet/runtimelab/issues/177", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
     public static void TestVector128U()
     {
         Assert.Throws<MarshalDirectiveException>(() => GenericsNative.GetVector128U(1u, 2u, 3u, 4u));

@@ -197,6 +197,7 @@ HRESULT EEConfig::Init()
     tieredCompilation_CallCountThreshold = 1;
     tieredCompilation_BackgroundWorkerTimeoutMs = 0;
     tieredCompilation_CallCountingDelayMs = 0;
+    fTieredCompilation_R2RFirstCallDelays = true;
     tieredCompilation_DeleteCallCountingStubsAfter = 0;
 #endif
 
@@ -429,15 +430,15 @@ HRESULT EEConfig::sync()
     fStressLog        =  CLRConfig::GetConfigValue(CLRConfig::UNSUPPORTED_StressLog, fStressLog) != 0;
 
     {
-        NewArrayHolder<WCHAR> wszModifiableAssemblies;
+        WStringHolder wszModifiableAssemblies;
         IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_DOTNET_MODIFIABLE_ASSEMBLIES, &wszModifiableAssemblies));
         if (wszModifiableAssemblies)
         {
-            if (_wcsicmp(wszModifiableAssemblies, W("debug")) == 0)
+            if (u16_stricmp(wszModifiableAssemblies, W("debug")) == 0)
             {
                 modifiableAssemblies = MODIFIABLE_ASSM_DEBUG;
             }
-            else if (_wcsicmp(wszModifiableAssemblies, W("none")) == 0)
+            else if (u16_stricmp(wszModifiableAssemblies, W("none")) == 0)
             {
                 modifiableAssemblies = MODIFIABLE_ASSM_NONE;
             }
@@ -488,7 +489,7 @@ HRESULT EEConfig::sync()
 
     if (fReadyToRun)
     {
-        NewArrayHolder<WCHAR> wszReadyToRunExcludeList;
+        WStringHolder wszReadyToRunExcludeList;
         IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ReadyToRunExcludeList, &wszReadyToRunExcludeList));
         if (wszReadyToRunExcludeList)
             pReadyToRunExcludeList = new AssemblyNamesList(wszReadyToRunExcludeList);
@@ -713,6 +714,7 @@ HRESULT EEConfig::sync()
 
         tieredCompilation_CallCountingDelayMs =
             Configuration::GetKnobDWORDValue(W("System.Runtime.TieredCompilation.CallCountingDelayMs"), CLRConfig::EXTERNAL_TC_CallCountingDelayMs);
+        fTieredCompilation_R2RFirstCallDelays = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_TC_R2RFirstCallDelays) != 0;
 
         bool hasSingleProcessor = GetCurrentProcessCpuCount() == 1;
         if (hasSingleProcessor)
@@ -946,14 +948,12 @@ HRESULT EEConfig::ParseTypeList(_In_z_ LPWSTR str, TypeNamesList** out)
     if (str == NULL)
         return S_OK;
 
+    WStringHolder typeNames(str);
     NewHolder<TypeNamesList> newTypeNameList(new (nothrow) TypeNamesList());
     if (newTypeNameList != NULL)
         IfFailRet(newTypeNameList->Init(str));
 
-    delete [] str;
-
-    newTypeNameList.SuppressRelease();
-    *out = newTypeNameList;
+    *out = newTypeNameList.Detach();
 
     return (*out != NULL)?S_OK:E_OUTOFMEMORY;
 }
@@ -1084,7 +1084,6 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
                 if (tn->typeName == NULL)
                     return E_OUTOFMEMORY;
 
-                tn.SuppressRelease();
                 MAKE_UTF8PTR_FROMWIDE_NOTHROW(temp, currentType);
                 if (temp == NULL)
                     return E_OUTOFMEMORY;
@@ -1093,7 +1092,7 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
                 tn->typeName[length] = '\0';
 
                 tn->next = pNames;
-                pNames = tn;
+                pNames = tn.Detach();
 
                 typeFound = false;
                 length = 0;
@@ -1122,7 +1121,6 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
         if (tn->typeName == NULL)
             return E_OUTOFMEMORY;
 
-        tn.SuppressRelease();
         MAKE_UTF8PTR_FROMWIDE_NOTHROW(temp, currentType);
         if (temp == NULL)
             return E_OUTOFMEMORY;
@@ -1131,7 +1129,7 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
         tn->typeName[length] = '\0';
 
         tn->next = pNames;
-        pNames = tn;
+        pNames = tn.Detach();
     }
     return S_OK;
 }
@@ -1147,8 +1145,6 @@ TypeNamesList::~TypeNamesList()
 
     while (pNames)
     {
-        delete [] pNames->typeName;
-
         TypeName *tmp = pNames;
         pNames = pNames->next;
 

@@ -25,7 +25,6 @@ parameters:
   useContinueOnErrorDuringBuild: false
   shouldContinueOnError: false
   isOfficialBuild: false
-  runtimeFlavor: 'coreclr'
   runtimeVariant: ''
   helixQueues: ''
   enablePublishTestResults: false
@@ -148,7 +147,6 @@ jobs:
             osSubgroup: ${{ parameters.osSubgroup }}
             archType: ${{ parameters.archType }}
             buildConfig: ${{ parameters.buildConfig }}
-            runtimeFlavor: ${{ parameters.runtimeFlavor }}
             runtimeVariant: ${{ parameters.runtimeVariant }}
             helixQueues: ${{ parameters.helixQueues }}
             targetRid: ${{ parameters.targetRid }}
@@ -206,7 +204,6 @@ jobs:
               osSubgroup: ${{ parameters.osSubgroup }}
               archType: ${{ parameters.archType }}
               buildConfig: ${{ parameters.buildConfig }}
-              runtimeFlavor: ${{ parameters.runtimeFlavor }}
               runtimeVariant: ${{ parameters.runtimeVariant }}
               helixQueues: ${{ parameters.helixQueues }}
               targetRid: ${{ parameters.targetRid }}
@@ -254,7 +251,6 @@ jobs:
               osSubgroup: ${{ parameters.osSubgroup }}
               archType: ${{ parameters.archType }}
               buildConfig: ${{ parameters.buildConfig }}
-              runtimeFlavor: ${{ parameters.runtimeFlavor }}
               runtimeVariant: ${{ parameters.runtimeVariant }}
               helixQueues: ${{ parameters.helixQueues }}
               targetRid: ${{ parameters.targetRid }}
@@ -273,3 +269,11 @@ jobs:
         - powershell: ./eng/collect_vsinfo.ps1 -ArchiveRunName postbuild_log
           displayName: Collect vslogs on exit
           condition: always()
+
+    - template: /eng/pipelines/coreclr/templates/prune-roslyn-cache.yml
+      parameters:
+        osGroup: ${{ parameters.osGroup }}
+
+    - template: /eng/pipelines/coreclr/templates/purge-illink-cache.yml
+      parameters:
+        osGroup: ${{ parameters.osGroup }}

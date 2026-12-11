@@ -60,7 +60,9 @@ namespace ILCompiler.ObjectWriter
 
         private static readonly ObjectNodeSection GfidsSection = new ObjectNodeSection(".gfids$y", SectionType.ReadOnly);
         private static readonly ObjectNodeSection DebugTypesSection = new ObjectNodeSection(".debug$T", SectionType.ReadOnly);
+#if !READYTORUN
         private static readonly ObjectNodeSection DebugSymbolSection = new ObjectNodeSection(".debug$S", SectionType.ReadOnly);
+#endif
 
         public CoffObjectWriter(NodeFactory factory, ObjectWritingOptions options, OutputInfoBuilder outputInfoBuilder = null)
             : base(factory, options, outputInfoBuilder)
@@ -162,6 +164,9 @@ namespace ILCompiler.ObjectWriter
         protected internal override void UpdateSectionAlignment(int sectionIndex, int alignment)
         {
             Debug.Assert(alignment > 0 && BitOperations.IsPow2((uint)alignment));
+            if (alignment > 8192)
+                throw new NotSupportedException($"Section alignment of {alignment} bytes exceeds the COFF maximum of 8192 bytes");
+
             int minimumAlignment = (BitOperations.Log2((uint)alignment) + 1) << 20;
             int currentAlignment = (int)(_sections[sectionIndex].Header.SectionCharacteristics & SectionCharacteristics.AlignMask);
 

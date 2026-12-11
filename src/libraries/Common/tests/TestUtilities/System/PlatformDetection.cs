@@ -28,19 +28,11 @@ namespace System
         public static bool IsNotInHelix => !IsInHelix;
 
         public static bool IsNetCore => Environment.Version.Major >= 5 || RuntimeInformation.FrameworkDescription.StartsWith(".NET Core", StringComparison.OrdinalIgnoreCase);
-        public static bool IsMonoRuntime => Type.GetType("Mono.RuntimeStructs") != null;
-        public static bool IsNotMonoRuntime => !IsMonoRuntime;
-        public static bool IsInterpreter => IsMonoInterpreter || IsCoreClrInterpreter;
+        public static bool IsInterpreter => GetIsRunningOnInterpreter();
         public static bool IsNotInterpreter => !IsInterpreter;
-        public static bool IsMonoInterpreter => GetIsRunningOnMonoInterpreter();
-        public static bool IsNotMonoInterpreter => !IsMonoInterpreter;
-        public static bool IsMonoAOT => Environment.GetEnvironmentVariable("MONO_AOT_MODE") == "aot";
-        public static bool IsNotMonoAOT => Environment.GetEnvironmentVariable("MONO_AOT_MODE") != "aot";
-        public static bool IsNativeAot => IsNotMonoRuntime && !IsReflectionEmitSupported;
+        public static bool IsNativeAot => !IsReflectionEmitSupported;
         public static bool IsNotNativeAot => !IsNativeAot;
-        public static bool IsCoreCLR => IsNotMonoRuntime && IsNotNativeAot;
-        public static bool IsCoreClrInterpreter => GetIsRunningOnCoreClrInterpreter();
-        public static bool IsNotCoreClrInterpreter => !IsCoreClrInterpreter;
+        public static bool IsCoreCLR => IsNotNativeAot;
         public static bool IsFreeBSD => RuntimeInformation.IsOSPlatform(OSPlatform.Create("FREEBSD"));
         public static bool IsNetBSD => RuntimeInformation.IsOSPlatform(OSPlatform.Create("NETBSD"));
         public static bool IsOpenBSD => RuntimeInformation.IsOSPlatform(OSPlatform.Create("OPENBSD"));
@@ -80,11 +72,15 @@ namespace System
         public static bool IsX64Process => RuntimeInformation.ProcessArchitecture == Architecture.X64;
         public static bool IsX86Process => RuntimeInformation.ProcessArchitecture == Architecture.X86;
         public static bool IsNotX86Process => !IsX86Process;
-        public static bool IsArgIteratorSupported => IsMonoRuntime || (IsWindows && !IsNativeAot);
+        public static bool IsArgIteratorSupported => IsWindows && !IsNativeAot;
         public static bool IsArgIteratorNotSupported => !IsArgIteratorSupported;
         public static bool Is32BitProcess => IntPtr.Size == 4;
         public static bool Is64BitProcess => IntPtr.Size == 8;
         public static bool IsNotWindows => !IsWindows;
+
+        // Test expectation for floating-point operations, not a platform-wide guarantee.
+        // Bitcasts and other explicitly bit-preserving operations should still be tested exactly.
+        public static bool IsNaNPayloadPreservationExpected => !IsRiscV64Process && !IsWasm;
 
         private static volatile int s_isPrivilegedProcess = -1;
         public static bool IsPrivilegedProcess
@@ -103,7 +99,7 @@ namespace System
 
         public static bool IsNotPrivilegedProcess => !IsPrivilegedProcess;
 
-        public static bool IsMarshalGetExceptionPointersSupported => !IsMonoRuntime && !IsNativeAot;
+        public static bool IsMarshalGetExceptionPointersSupported => !IsNativeAot;
 
         private static readonly Lazy<bool> s_isCheckedRuntime = new Lazy<bool>(() => AssemblyConfigurationEquals("Checked"));
         private static readonly Lazy<bool> s_isReleaseRuntime = new Lazy<bool>(() => AssemblyConfigurationEquals("Release"));
@@ -175,7 +171,7 @@ namespace System
         private static readonly Lazy<bool> s_isBinaryFormatterSupported = new Lazy<bool>(DetermineBinaryFormatterSupport);
         public static bool IsBinaryFormatterSupported => s_isBinaryFormatterSupported.Value;
 
-        public static bool IsStartingProcessesSupported => !IsiOS && !IstvOS;
+        public static bool IsStartingProcessesSupported => !IsiOS && !IstvOS && !IsWasi;
 
         public static bool IsLinqSpeedOptimized => !IsLinqSizeOptimized;
         public static bool IsLinqSizeOptimized => s_linqIsSizeOptimized.Value;
@@ -214,8 +210,8 @@ namespace System
             return !(bool)typeof(LambdaExpression).GetMethod("get_CanCompileToIL").Invoke(null, Array.Empty<object>());
         }
 
-        // Drawing is not supported on non windows platforms in .NET 7.0+ and on Mono.
-        public static bool IsDrawingSupported => IsWindows && IsNotWindowsNanoServer && IsNotWindowsServerCore && IsNotMonoRuntime;
+        // Drawing is not supported on non-Windows platforms in .NET 7.0+.
+        public static bool IsDrawingSupported => IsWindows && IsNotWindowsNanoServer && IsNotWindowsServerCore;
 
         public static bool IsAsyncFileIOSupported => !IsBrowser && !IsWasi;
 
@@ -223,7 +219,7 @@ namespace System
 
         public static bool IsInContainer => GetIsInContainer();
         public static bool IsNotInContainer => !IsInContainer;
-        public static bool SupportsComInterop => IsWindows && IsNotMonoRuntime && !IsNativeAot; // matches definitions in clr.featuredefines.props
+        public static bool SupportsComInterop => IsWindows && !IsNativeAot; // matches definitions in clr.featuredefines.props
 
 #if NET
         public static bool IsBuiltInComEnabled => SupportsComInterop
@@ -242,7 +238,7 @@ namespace System
         public static bool SupportsSsl3 => GetSsl3Support();
         public static bool SupportsSsl2 => IsWindows && !PlatformDetection.IsWindows10Version1607OrGreater;
 
-        public static bool SupportsDirtyAccessViolations => !PlatformDetection.IsMonoRuntime && !PlatformDetection.IsCoreClrInterpreter && !PlatformDetection.IsWasm;
+        public static bool SupportsDirtyAccessViolations => !PlatformDetection.IsInterpreter && !PlatformDetection.IsWasm;
 
 #if NET
         public static bool IsReflectionEmitSupported => RuntimeFeature.IsDynamicCodeSupported;
@@ -253,7 +249,7 @@ namespace System
 
         public static bool IsInvokingStaticConstructorsSupported => !IsNativeAot;
         public static bool IsInvokingFinalizersSupported => !IsNativeAot;
-        public static bool IsTypeEquivalenceSupported => !IsNativeAot && !IsMonoRuntime && IsWindows;
+        public static bool IsTypeEquivalenceSupported => !IsNativeAot && IsWindows;
 
         public static bool IsMetadataUpdateSupported => !IsBuiltWithAggressiveTrimming;
 
@@ -261,14 +257,14 @@ namespace System
         // heavily on Reflection.Emit
         public static bool IsXmlDsigXsltTransformSupported => !PlatformDetection.IsInAppContainer && IsReflectionEmitSupported;
 
-        public static bool IsPreciseGcSupported => !IsMonoRuntime;
+        public static bool IsPreciseGcSupported => true;
 
         public static bool IsRareEnumsSupported => !IsNativeAot;
 
         public static bool IsNotIntMaxValueArrayIndexSupported => s_largeArrayIsNotSupported.Value;
 
         public static bool IsAssemblyLoadingSupported => !IsNativeAot;
-        public static bool IsNonBundledAssemblyLoadingSupported => IsAssemblyLoadingSupported && !IsMonoAOT;
+        public static bool IsNonBundledAssemblyLoadingSupported => IsAssemblyLoadingSupported;
         public static bool IsMethodBodySupported => !IsBuiltWithAggressiveTrimming;
         public static bool IsDebuggerTypeProxyAttributeSupported => !IsNativeAot;
         public static bool HasAssemblyFiles => !string.IsNullOrEmpty(typeof(PlatformDetection).Assembly.Location);
@@ -276,6 +272,7 @@ namespace System
         public static bool IsSingleFile => !HasAssemblyFiles;
 
         public static bool IsReadyToRunCompiled => Environment.GetEnvironmentVariable("TEST_READY_TO_RUN_MODE") == "1";
+        public static bool IsWasmReadyToRun => IsWasm && IsReadyToRunCompiled;
 
         private static volatile Tuple<bool> s_lazyNonZeroLowerBoundArraySupported;
         public static bool IsNonZeroLowerBoundArraySupported
@@ -378,6 +375,8 @@ namespace System
         public static bool SupportsAlpn => s_supportsAlpn.Value;
         public static bool SupportsClientAlpn => SupportsAlpn || IsOSX || IsMacCatalyst || IsiOS || IstvOS;
         public static bool SupportsHardLinkCreation => !IsAndroid && !IsLinuxBionic;
+        // macOS FSEvents and OpenBSD libinotify don't preserve the order of FileSystemWatcher events for different paths.
+        public static bool IsFileSystemWatcherEventOrderPreserved => !IsOSX && !IsMacCatalyst && !IsOpenBSD;
 
         private static readonly Lazy<bool> s_supportsTls10 = new Lazy<bool>(GetTls10Support);
         private static readonly Lazy<bool> s_supportsTls11 = new Lazy<bool>(GetTls11Support);
@@ -385,6 +384,8 @@ namespace System
         private static readonly Lazy<bool> s_supportsTls13 = new Lazy<bool>(GetTls13Support);
         private static readonly Lazy<bool> s_sendsCAListByDefault = new Lazy<bool>(GetSendsCAListByDefault);
         private static readonly Lazy<bool> s_supportsSha3 = new Lazy<bool>(GetSupportsSha3);
+        private static readonly Lazy<bool> s_isTlsSupported = new Lazy<bool>(GetIsTlsSupported);
+        private static readonly Lazy<bool> s_isMD5Supported = new Lazy<bool>(GetIsMD5Supported);
 
         public static bool SupportsTls10 => s_supportsTls10.Value;
         public static bool SupportsTls11 => s_supportsTls11.Value;
@@ -394,6 +395,10 @@ namespace System
         public static bool SupportsSendingCustomCANamesInTls => UsesAppleCrypto || IsOpenSslSupported || (PlatformDetection.IsWindows && SendsCAListByDefault);
         public static bool SupportsSha3 => s_supportsSha3.Value;
         public static bool DoesNotSupportSha3 => !s_supportsSha3.Value;
+
+        // Whether System.Net.Security (SslStream) is usable in the current process.
+        public static bool IsTlsSupported => s_isTlsSupported.Value;
+        public static bool IsMD5Supported => s_isMD5Supported.Value;
 
         private static readonly Lazy<bool> s_largeArrayIsNotSupported = new Lazy<bool>(IsLargeArrayNotSupported);
 
@@ -473,8 +478,6 @@ namespace System
                 return false;
             }
         }
-
-        public static bool IsRuntimeAsyncSupported => !IsMonoRuntime;
 
         private static Version GetICUVersion()
         {
@@ -743,19 +746,10 @@ namespace System
             return false;
         }
 
-        private static bool GetIsRunningOnMonoInterpreter()
-        {
-#if NET
-            return IsMonoRuntime && RuntimeFeature.IsDynamicCodeSupported && !RuntimeFeature.IsDynamicCodeCompiled;
-#else
-            return false;
-#endif
-        }
-
         private static string GetEnvironmentVariableValue(string name, string defaultValue = "0") =>
             Environment.GetEnvironmentVariable("DOTNET_" + name) ?? Environment.GetEnvironmentVariable("COMPlus_" + name) ?? defaultValue;
 
-        private static bool GetIsRunningOnCoreClrInterpreter()
+        private static bool GetIsRunningOnInterpreter()
         {
             if (IsCoreCLR)
             {
@@ -821,6 +815,39 @@ namespace System
             }
 
             return false;
+        }
+
+        private static bool GetIsTlsSupported()
+        {
+#if NET
+            // Probe rather than check the platform, so that platforms which only support TLS
+            // through an optional runtime feature report the capability correctly.
+            try
+            {
+                _ = new System.Net.Security.SslClientAuthenticationOptions();
+                return true;
+            }
+            catch (PlatformNotSupportedException)
+            {
+                return false;
+            }
+#else
+            return true;
+#endif
+        }
+
+        private static bool GetIsMD5Supported()
+        {
+            try
+            {
+                using System.Security.Cryptography.MD5 md5 = System.Security.Cryptography.MD5.Create();
+                md5.ComputeHash(Array.Empty<byte>());
+                return true;
+            }
+            catch (Exception ex) when (ex is PlatformNotSupportedException or System.Security.Cryptography.CryptographicException)
+            {
+                return false;
+            }
         }
 
         private static bool DetermineBinaryFormatterSupport()

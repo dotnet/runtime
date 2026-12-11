@@ -4034,6 +4034,50 @@ namespace System.Tests
             Assert.Equal(expected, string.Join(separator, values, startIndex, count));
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(1, 0)]
+        [InlineData(1, 1)]
+        [InlineData(2, 0)]
+        [InlineData(2, 1)]
+        [InlineData(4000, 0)]
+        [InlineData(4000, 1)]
+        [OuterLoop]
+        public static void Join_StringArray_ConcurrencySafe(int separatorLength, int mutationIndex)
+        {
+            string separator = new string(',', separatorLength);
+            string value = new string('x', separatorLength);
+            var values = new string?[3];
+            string withoutValue = separator + separator;
+            string withValue = mutationIndex == 0 ? value + withoutValue : separator + value + separator;
+
+            using var cts = new CancellationTokenSource();
+            using var barrier = new Barrier(2);
+            Task mutator = Task.Run(() =>
+            {
+                barrier.SignalAndWait();
+                while (!cts.IsCancellationRequested)
+                {
+                    Volatile.Write(ref values[mutationIndex], value);
+                    Volatile.Write(ref values[mutationIndex], null);
+                }
+            });
+
+            try
+            {
+                barrier.SignalAndWait();
+                for (int i = 0; i < 10000; i++)
+                {
+                    string result = string.Join(separator, values);
+                    Assert.True(result == withoutValue || result == withValue);
+                }
+            }
+            finally
+            {
+                cts.Cancel();
+                mutator.GetAwaiter().GetResult();
+            }
+        }
+
         [Fact]
         public static void Join_String_NullValues_ThrowsArgumentNullException()
         {
@@ -7699,7 +7743,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotInvariantGlobalization))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34577", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public static unsafe void NormalizationTest() // basic test; more tests in globalization tests
         {
             // U+0063  LATIN SMALL LETTER C

@@ -75,22 +75,16 @@ namespace System.Text.Json.Serialization
 
         public void Read(PipeReader utf8Json) => throw new NotImplementedException();
 
-        public void GetReader(JsonReaderState jsonReaderState, out Utf8JsonReader reader)
+        public Utf8JsonReader GetReader(JsonReaderState jsonReaderState)
         {
             if (_sequence.IsSingleSegment)
             {
-                reader = new Utf8JsonReader(
-#if NET
+                return new Utf8JsonReader(
                     _sequence.FirstSpan,
-#else
-                    _sequence.First.Span,
-#endif
                     IsFinalBlock, jsonReaderState);
             }
-            else
-            {
-                reader = new Utf8JsonReader(_sequence, IsFinalBlock, jsonReaderState);
-            }
+
+            return new Utf8JsonReader(_sequence, IsFinalBlock, jsonReaderState);
         }
 
         private void ProcessReadBytes()
@@ -104,7 +98,7 @@ namespace System.Text.Json.Serialization
                 {
                     if (_sequence.First.Length >= JsonConstants.Utf8Bom.Length)
                     {
-                        if (_sequence.First.Span.StartsWith(JsonConstants.Utf8Bom))
+                        if (_sequence.FirstSpan.StartsWith(JsonConstants.Utf8Bom))
                         {
                             _sequence = _sequence.Slice((byte)JsonConstants.Utf8Bom.Length);
                         }

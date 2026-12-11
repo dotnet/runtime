@@ -16,7 +16,6 @@
 
 #include <metamodelrw.h>
 #include "../inc/mdlog.h"
-#include "utsem.h"
 #include "rwutil.h"
 #include "sigparser.h"
 
@@ -121,19 +120,14 @@ struct CaNamedArg;
 //
 
 class RegMeta :
+#ifdef FEATURE_METADATA_PUBLIC_INTERFACES
     public IMetaDataImport2,
     public IMetaDataAssemblyImport,
     public IMetaDataTables2
-
     , public IMetaDataInfo
 
 #ifdef FEATURE_METADATA_EMIT
-#ifndef FEATURE_METADATA_EMIT_PORTABLE_PDB
     , public IMetaDataEmit2
-#else
-    , public IMetaDataEmit3
-    , public IILAsmPortablePdbWriter
-#endif
     , public IMetaDataAssemblyEmit
 #endif
 
@@ -147,24 +141,27 @@ class RegMeta :
     , public IGetIMDInternalImport
 #endif
 
-#if defined(FEATURE_METADATA_EMIT) && defined(FEATURE_METADATA_INTERNAL_APIS)
-    , public IMetaDataEmitHelper
-#endif
-
     , public IMDCommon
+#else
+#ifdef FEATURE_METADATA_EMIT_ALL
+    public IMetaDataFilter,
+#endif
+#ifdef FEATURE_METADATA_INTERNAL_APIS
+    public IMetaDataHelper,
+    public IMDInternalEmit,
+    public IGetIMDInternalImport,
+#endif
+    public IMDCommon
+#endif
 {
     friend class CImportTlb;
     friend class MDInternalRW;
     friend class MDInternalRO;
     friend HRESULT TranslateSigHelper(
             IMDInternalImport*      pImport,
-            IMDInternalImport*      pAssemImport,
-            const void*             pbHashValue,
-            ULONG                   cbHashValue,
             PCCOR_SIGNATURE         pbSigBlob,
             ULONG                   cbSigBlob,
-            IMetaDataAssemblyEmit*  pAssemEmit,
-            IMetaDataEmit*          emit,
+            IMDInternalEmit*        emit,
             CQuickBytes*            pqkSigEmit,
             ULONG*                  pcbSig);
 public:
@@ -1084,56 +1081,6 @@ public:
         DWORD        reserved,                // [IN] For future use (e.g. non-type parameters)
         mdToken      rtkConstraints[]);     // [IN] Array of type constraints (TypeDef,TypeRef,TypeSpec)
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-//*****************************************************************************
-// IMetaDataEmit3 methods
-//*****************************************************************************
-    STDMETHODIMP GetReferencedTypeSysTables(// S_OK or error.
-        ULONG64      *refTables,            // [OUT] Bit vector of referenced type system metadata tables.
-        ULONG        refTableRows[],        // [OUT] Array of number of rows for each referenced type system table.
-        const ULONG  maxTableRowsSize,      // [IN]  Max size of the rows array.
-        ULONG        *tableRowsSize);       // [OUT] Actual size of the rows array.
-
-    STDMETHODIMP DefinePdbStream(           // S_OK or error.
-        PORT_PDB_STREAM* pdbStream);        // [IN] Portable pdb stream data.
-
-    STDMETHODIMP DefineDocument(            // S_OK or error.
-        char        *docName,               // [IN] Document name (string will be tokenized).
-        GUID        *hashAlg,               // [IN] Hash algorithm GUID.
-        BYTE        *hashVal,               // [IN] Hash value.
-        ULONG       hashValSize,            // [IN] Hash value size.
-        GUID        *lang,                  // [IN] Language GUID.
-        mdDocument  *docMdToken);           // [OUT] Token of the defined document.
-
-    STDMETHODIMP DefineSequencePoints(      // S_OK or error.
-        ULONG       docRid,                 // [IN] Document RID.
-        BYTE        *sequencePtsBlob,       // [IN] Sequence point blob.
-        ULONG       sequencePtsBlobSize);   // [IN] Sequence point blob size.
-
-    STDMETHODIMP DefineLocalScope(          // S_OK or error.
-        ULONG       methodDefRid,           // [IN] Method RID.
-        ULONG       importScopeRid,         // [IN] Import scope RID.
-        ULONG       firstLocalVarRid,       // [IN] First local variable RID (of the continous run).
-        ULONG       firstLocalConstRid,     // [IN] First local constant RID (of the continous run).
-        ULONG       startOffset,            // [IN] Start offset of the scope.
-        ULONG       length);                // [IN] Scope length.
-
-    STDMETHODIMP DefineLocalVariable(       // S_OK or error.
-        USHORT      attribute,              // [IN] Variable attribute.
-        USHORT      index,                  // [IN] Variable index (slot).
-        char        *name,                  // [IN] Variable name.
-        mdLocalVariable *locVarToken);      // [OUT] Token of the defined variable.
-
-//*****************************************************************************
-// IILAsmPortablePdbWriter methods
-//*****************************************************************************
-    STDMETHODIMP ComputeSha256PdbStreamChecksum(                                        // S_OK or error.
-        HRESULT (*computeSha256)(BYTE* pSrc, DWORD srcSize, BYTE* pDst, DWORD dstSize), // [IN]
-        BYTE (&checksum)[32]);                                                          // [OUT] 256-bit Pdb checksum
-
-    STDMETHODIMP ChangePdbStreamGuid(       // S_OK or error.
-        REFGUID newGuid);                   // [IN] GUID to use as the PDB GUID
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
 
 //*****************************************************************************
 // IMetaDataAssemblyEmit
@@ -1235,7 +1182,7 @@ public:
 #ifdef FEATURE_METADATA_INTERNAL_APIS
 
 //*****************************************************************************
-// IMetaDataEmitHelper
+// IMDInternalEmit
 //*****************************************************************************
     STDMETHODIMP DefineMethodSemanticsHelper(
         mdToken     tkAssociation,          // [IN] property or event token
@@ -1253,21 +1200,6 @@ public:
         mdToken     tkEventType,            // [IN] a reference (mdTypeRef or mdTypeRef) to the Event class
         mdEvent     *pmdEvent);             // [OUT] output event token
 
-    STDMETHODIMP AddDeclarativeSecurityHelper(
-        mdToken     tk,                     // [IN] Parent token (typedef/methoddef)
-        DWORD       dwAction,               // [IN] Security action (CorDeclSecurity)
-        void const  *pValue,                // [IN] Permission set blob
-        DWORD       cbValue,                // [IN] Byte count of permission set blob
-        mdPermission*pmdPermission);        // [OUT] Output permission token
-
-    STDMETHODIMP SetResolutionScopeHelper(  // Return hresult.
-        mdTypeRef   tr,                     // [IN] TypeRef record to update
-        mdToken     rs);                    // [IN] new ResolutionScope
-
-    STDMETHODIMP SetManifestResourceOffsetHelper(  // Return hresult.
-        mdManifestResource mr,              // [IN] The manifest token
-        ULONG       ulOffset);              // [IN] new offset
-
     STDMETHODIMP SetTypeParent(             // Return hresult.
         mdTypeDef   td,                     // [IN] Type definition
         mdToken     tkExtends);             // [IN] parent type
@@ -1276,22 +1208,12 @@ public:
         mdTypeDef   td,                     // [IN] Type definition
         mdToken     tkInterface);           // [IN] interface type
 
-//*****************************************************************************
-// IMDInternalEmit
-//*****************************************************************************
-
     STDMETHODIMP ChangeMvid(                // S_OK or error.
         REFGUID newMvid);                   // GUID to use as the MVID
 
     STDMETHOD(SetMDUpdateMode)(
         ULONG updateMode, ULONG *pPreviousUpdateMode);
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    STDMETHODIMP GetPathSeparator(          // S_OK or error.
-        char        *path,                  // [IN] Path string to search.
-        char        *separator,             // [OUT] Separator used in path string, NULL if none.
-        ULONG       *partsCount);           // [OUT] Number of parts separated by the separator.
-#endif
 
 //*****************************************************************************
 // IMetaDataHelper
@@ -1302,14 +1224,14 @@ public:
 
     STDMETHODIMP_(IUnknown *) GetCachedInternalInterface(BOOL fWithLock);   // S_OK or error
     STDMETHODIMP SetCachedInternalInterface(IUnknown *pUnk);    // S_OK or error
-    STDMETHODIMP SetReaderWriterLock(UTSemReadWrite * pSem)
+    STDMETHODIMP SetReaderWriterLock(minipal_rwlock * pLock)
     {
-        _ASSERTE(m_pSemReadWrite == NULL);
-        m_pSemReadWrite = pSem;
-        INDEBUG(m_pStgdb->m_MiniMd.Debug_SetLock(m_pSemReadWrite);)
+        _ASSERTE(m_pReadWriteLock == NULL);
+        m_pReadWriteLock = pLock;
+        INDEBUG(if (pLock != NULL) { m_pStgdb->m_MiniMd.Debug_EnableLockCheck(); })
         return NOERROR;
     }
-    STDMETHODIMP_(UTSemReadWrite *) GetReaderWriterLock() { return m_pSemReadWrite; }
+    STDMETHODIMP_(minipal_rwlock *) GetReaderWriterLock() { return m_pReadWriteLock; }
 
 #ifndef FEATURE_METADATA_EMIT
     // This method is also part of IMetaDataEmit interface, do not declare it twice
@@ -1340,6 +1262,7 @@ public:
 // IMetaDataTables
 //*****************************************************************************
 
+#ifdef FEATURE_METADATA_PUBLIC_INTERFACES
     // Fills size (*pcbStringsHeapSize) of internal strings heap (#String).
     // Returns S_OK or error code. Fills *pcbStringsHeapSize with 0 on error.
     // Implements public API code:IMetaDataTables::GetStringHeapSize.
@@ -1518,7 +1441,7 @@ public:
         const void ** ppvData,          // [out] Pointer to the start of the mapped file.
         ULONGLONG *   pcbData,          // [out] Size of the mapped memory region..
         DWORD *       pdwMappingType);  // [out] Type of file mapping (code:CorFileMapping).
-
+#endif
 
 //*****************************************************************************
 // IMDCommon methods
@@ -1577,9 +1500,6 @@ public:
 
     HRESULT CreateNewMD();
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    HRESULT CreateNewPortablePdbMD();
-#endif
 
     HRESULT OpenExistingMD(
         LPCWSTR     szDatabase,             // Name of database.
@@ -1614,9 +1534,6 @@ protected:
 
     HRESULT PreSave();
 
-    // Define a TypeRef given the name.
-    enum eCheckDups {eCheckDefault=0, eCheckNo=1, eCheckYes=2};
-
     HRESULT _DefinePermissionSet(
         mdToken     tk,                     // [IN] the object to be decorated.
         DWORD       dwAction,               // [IN] CorDeclSecurity.
@@ -1628,8 +1545,7 @@ protected:
         mdToken     tkResolutionScope,      // [IN] ModuleRef or AssemblyRef.
         const void  *szName,                // [IN] Name of the TypeRef.
         BOOL        isUnicode,              // [IN] Specifies whether the URL is unicode.
-        mdTypeRef   *ptk,                   // [OUT] Put mdTypeRef here.
-        eCheckDups  eCheck=eCheckDefault);  // [IN] Specifies whether to check for duplicates.
+        mdTypeRef   *ptk);                  // [OUT] Put mdTypeRef here.
 
     // Define MethodSemantics
     HRESULT _DefineMethodSemantics(         // S_OK or error.
@@ -1934,9 +1850,6 @@ protected:
 #undef MiniMdTable
 #define MiniMdTable(x) HRESULT Validate##x(RID rid);
     MiniMdTables()
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    PortablePdbMiniMdTables()
-#endif
 
     // Validate a record in a generic sense using Meta-Meta data.
     STDMETHODIMP ValidateRecord(ULONG ixTbl, ULONG ulRow);
@@ -1996,8 +1909,8 @@ protected:
     IMDInternalImport   *m_pInternalImport;
 #endif //FEATURE_METADATA_INTERNAL_APIS
 
-    UTSemReadWrite      *m_pSemReadWrite;
-    unsigned    m_fOwnSem : 1;
+    minipal_rwlock      *m_pReadWriteLock;
+    unsigned    m_fOwnLock : 1;
     unsigned    m_bRemap : 1;               // If true, there is a token mapper.
     unsigned    m_bSaveOptimized : 1;       // If true, save optimization has been done.
     unsigned    m_hasOptimizedRefToDef : 1; // true if we have performed ref to def optimization

@@ -13,16 +13,15 @@
 #include "corimage.h"
 #include "metadata.h"
 
-
-class UTSemReadWrite;
-
 // Creation function to get IMetaDataDispenser(Ex) interface.
 STDAPI CreateMetaDataDispenser(
     REFIID riid,
     void ** pMetaDataDispenserOut);
 
+#ifdef FEATURE_ISYM_READER
 // Helper function to get a do-nothing IMetaDataImport2 instance for DIA.
 IMetaDataImport2* GetNoopMetaDataImport2();
+#endif // FEATURE_ISYM_READER
 
 // Helper function to get an Internal interface with an in-memory metadata section
 STDAPI  GetMDInternalInterface(
@@ -112,58 +111,10 @@ DECLARE_INTERFACE_(IMetaDataHelper, IUnknown)
 
     STDMETHOD_(IUnknown *, GetCachedInternalInterface)(BOOL fWithLock) PURE;    // S_OK or error
     STDMETHOD(SetCachedInternalInterface)(IUnknown * pUnk) PURE;    // S_OK or error
-    STDMETHOD_(UTSemReadWrite*, GetReaderWriterLock)() PURE;   // return the reader writer lock
-    STDMETHOD(SetReaderWriterLock)(UTSemReadWrite * pSem) PURE;
+    STDMETHOD_(minipal_rwlock*, GetReaderWriterLock)() PURE;   // return the reader writer lock
+    STDMETHOD(SetReaderWriterLock)(minipal_rwlock * pLock) PURE;
 };  // IMetaDataHelper
 
-
-EXTERN_GUID(IID_IMetaDataEmitHelper, 0x5c240ae4, 0x1e09, 0x11d3, 0x94, 0x24, 0x0, 0x0, 0xf8, 0x8, 0x34, 0x60);
-
-#undef  INTERFACE
-#define INTERFACE IMetaDataEmitHelper
-DECLARE_INTERFACE_(IMetaDataEmitHelper, IUnknown)
-{
-    // emit helper functions
-    STDMETHOD(DefineMethodSemanticsHelper)(
-        mdToken     tkAssociation,          // [IN] property or event token
-        DWORD       dwFlags,                // [IN] semantics
-        mdMethodDef md) PURE;               // [IN] method to associated with
-
-    STDMETHOD(SetFieldLayoutHelper)(                // Return hresult.
-        mdFieldDef  fd,                     // [IN] field to associate the layout info
-        ULONG       ulOffset) PURE;         // [IN] the offset for the field
-
-    STDMETHOD(DefineEventHelper) (
-        mdTypeDef   td,                     // [IN] the class/interface on which the event is being defined
-        LPCWSTR     szEvent,                // [IN] Name of the event
-        DWORD       dwEventFlags,           // [IN] CorEventAttr
-        mdToken     tkEventType,            // [IN] a reference (mdTypeRef or mdTypeRef) to the Event class
-        mdEvent     *pmdEvent) PURE;        // [OUT] output event token
-
-    STDMETHOD(AddDeclarativeSecurityHelper) (
-        mdToken     tk,                     // [IN] Parent token (typedef/methoddef)
-        DWORD       dwAction,               // [IN] Security action (CorDeclSecurity)
-        void const  *pValue,                // [IN] Permission set blob
-        DWORD       cbValue,                // [IN] Byte count of permission set blob
-        mdPermission*pmdPermission) PURE;   // [OUT] Output permission token
-
-    STDMETHOD(SetResolutionScopeHelper)(    // Return hresult.
-        mdTypeRef   tr,                     // [IN] TypeRef record to update
-        mdToken     rs) PURE;               // [IN] new ResolutionScope
-
-    STDMETHOD(SetManifestResourceOffsetHelper)(  // Return hresult.
-        mdManifestResource mr,              // [IN] The manifest token
-        ULONG       ulOffset) PURE;         // [IN] new offset
-
-    STDMETHOD(SetTypeParent)(               // Return hresult.
-        mdTypeDef   td,                     // [IN] Type definition
-        mdToken     tkExtends) PURE;        // [IN] parent type
-
-    STDMETHOD(AddInterfaceImpl)(            // Return hresult.
-        mdTypeDef   td,                     // [IN] Type definition
-        mdToken     tkInterface) PURE;      // [IN] interface type
-
-};  // IMetaDataEmitHelper
 
 //////////////////////////////////////////////////////////////////////////////
 // enum CorElementTypeZapSig defines some additional internal ELEMENT_TYPE's
@@ -243,115 +194,6 @@ typedef enum CorOpenFlagsInternal
 
 #define COR_MODULE_CLASS    "<Module>"
 #define COR_WMODULE_CLASS   W("<Module>")
-
-//*****************************************************************************
-//*****************************************************************************
-//
-// CeeGen interfaces for generating in-memory Common Language Runtime files
-//
-//*****************************************************************************
-//*****************************************************************************
-
-typedef void* HCEESECTION;
-
-typedef enum {
-    sdNone = 0,
-    sdReadOnly = IMAGE_SCN_MEM_READ | IMAGE_SCN_CNT_INITIALIZED_DATA,
-    sdReadWrite = sdReadOnly | IMAGE_SCN_MEM_WRITE,
-    sdExecute = IMAGE_SCN_MEM_READ | IMAGE_SCN_CNT_CODE | IMAGE_SCN_MEM_EXECUTE
-} CeeSectionAttr;
-
-//
-// Relocation types.
-//
-
-typedef enum {
-    // generate only a section-relative reloc, nothing into .reloc section
-    srRelocAbsolute,
-
-    // generate a .reloc for a pointer sized location,
-    // This is transformed into BASED_HIGHLOW or BASED_DIR64 based on the platform
-    srRelocHighLow,
-
-    // generate a token map relocation, nothing into .reloc section
-    srRelocMapToken,
-
-    // Generate only a section-relative reloc, nothing into .reloc
-    // section.  This reloc is relative to the file position of the
-    // section, not the section's virtual address.
-    srRelocFilePos,
-
-    // A sentinel value to help ensure any additions to this enum are reflected
-    // in PEWriter.cpp's RelocName array.
-    srRelocSentinel,
-
-} CeeSectionRelocType;
-
-typedef union {
-    USHORT highAdj;
-} CeeSectionRelocExtra;
-
-//-------------------------------------
-//--- ICeeGenInternal
-//-------------------------------------
-// {8C26FC02-BE39-476D-B835-E17EDD120246}
-EXTERN_GUID(IID_ICeeGenInternal, 0x8c26fc02, 0xbe39, 0x476d, 0xb8, 0x35, 0xe1, 0x7e, 0xdd, 0x12, 0x2, 0x46);
-#undef  INTERFACE
-#define INTERFACE ICeeGenInternal
-DECLARE_INTERFACE_(ICeeGenInternal, IUnknown)
-{
-    STDMETHOD(EmitString) (
-        _In_
-        LPWSTR lpString,                    // [IN] String to emit
-        ULONG * RVA) PURE;                   // [OUT] RVA for string emitted string
-
-    STDMETHOD(AllocateMethodBuffer) (
-        ULONG cchBuffer,                    // [IN] Length of buffer to create
-        UCHAR * *lpBuffer,                   // [OUT] Returned buffer
-        ULONG * RVA) PURE;                   // [OUT] RVA for method
-
-    STDMETHOD(GetMethodBuffer) (
-        ULONG RVA,                          // [IN] RVA for method to return
-        UCHAR * *lpBuffer) PURE;             // [OUT] Returned buffer
-
-    STDMETHOD(GenerateCeeFile) () PURE;
-
-    STDMETHOD(GetIlSection) (
-        HCEESECTION * section) PURE;
-
-    STDMETHOD(GetStringSection) (
-        HCEESECTION * section) PURE;
-
-    STDMETHOD(AddSectionReloc) (
-        HCEESECTION section,
-        ULONG offset,
-        HCEESECTION relativeTo,
-        CeeSectionRelocType relocType) PURE;
-
-    // use these only if you have special section requirements not handled
-    // by other APIs
-    STDMETHOD(GetSectionCreate) (
-        const char* name,
-        DWORD flags,
-        HCEESECTION * section) PURE;
-
-    STDMETHOD(GetSectionDataLen) (
-        HCEESECTION section,
-        ULONG * dataLen) PURE;
-
-    STDMETHOD(GetSectionBlock) (
-        HCEESECTION section,
-        ULONG len,
-        ULONG align = 1,
-        void** ppBytes = 0) PURE;
-
-    STDMETHOD(ComputePointer) (
-        HCEESECTION section,
-        ULONG RVA,                          // [IN] RVA for method to return
-        UCHAR * *lpBuffer) PURE;             // [OUT] Returned buffer
-
-    STDMETHOD(SetInitialGrowth) (DWORD growth) PURE;
-};
 
 //
 // IGetIMDInternalImport

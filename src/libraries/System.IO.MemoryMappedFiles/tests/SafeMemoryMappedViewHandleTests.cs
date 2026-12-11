@@ -66,6 +66,21 @@ namespace System.IO.MemoryMappedFiles.Tests
             Assert.NotNull(handle);
         }
 
+        [Fact]
+        public void EmptyViewHasNativeMappingButZeroLogicalLength()
+        {
+            using MemoryMappedFile mmf = MemoryMappedFile.CreateNew(null, 4096);
+            using MemoryMappedViewStream view = mmf.CreateViewStream(4096, 0);
+
+            Assert.Equal(0, view.Length);
+
+            // For compatibility with Windows, an empty logical view exposes a native page through its handle.
+            SafeMemoryMappedViewHandle viewHandle = view.SafeMemoryMappedViewHandle;
+            Assert.True(viewHandle.ByteLength > 0);
+            viewHandle.Write(viewHandle.ByteLength - 1, (byte)42);
+            Assert.Equal(42, viewHandle.Read<byte>(viewHandle.ByteLength - 1));
+        }
+
         [LibraryImport("libc")]
         private static unsafe partial SafeMemoryMappedViewHandle mmap(IntPtr addr, nint lengthint, int prot, int flags, int fd, nuint offset);
     }

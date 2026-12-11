@@ -166,7 +166,7 @@ void Compiler::lvaInitTypeRef()
         info.compArgsCount++;
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (!opts.IsReversePInvoke())
     {
         // Managed Wasm ABI passes stack pointer as first arg...
@@ -331,7 +331,7 @@ void Compiler::lvaInitTypeRef()
     // emitter when the varNum is greater that 32767 (see emitLclVarAddr::initLclVarAddr)
     lvaAllocOutgoingArgSpaceVar();
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     lvaAllocWasmStackPtr();
 #endif
 
@@ -360,7 +360,7 @@ void Compiler::lvaInitArgs(bool hasRetBuffArg)
 
     unsigned varNum = 0;
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (!opts.IsReversePInvoke())
     {
         // Wasm stack pointer is first arg
@@ -427,7 +427,7 @@ void Compiler::lvaInitArgs(bool hasRetBuffArg)
     lvaInitVarArgsHandle(&varNum);
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (!opts.IsReversePInvoke())
     {
         // Wasm portable entry point is the very last arg
@@ -470,7 +470,7 @@ void Compiler::lvaInitThisPtr(unsigned* curVarNum)
 
     lvaArg0Var = info.compThisArg = *curVarNum;
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     noway_assert(info.compThisArg == 1);
 #else
     noway_assert(info.compThisArg == 0);
@@ -504,7 +504,7 @@ void Compiler::lvaInitRetBuffArg(unsigned* curVarNum, bool useFixedRetBufReg)
     (*curVarNum)++;
 }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
 
 //-----------------------------------------------------------------------------
 // lvaInitWasmStackPtr: set up the wasm stack pointer argument
@@ -539,6 +539,10 @@ void Compiler::lvaAllocWasmStackPtr()
         LclVarDsc* varDsc              = lvaGetDesc(lvaWasmSpArg);
         varDsc->lvType                 = TYP_I_IMPL;
         varDsc->lvImplicitlyReferenced = 1;
+        // The prolog loads $sp from the __stack_pointer global (see genAllocLclFrame), so this local
+        // is explicitly initialized. Without this the optimizer treats its use-before-def as zero-init
+        // and value-numbers it to 0, folding the shadow-SP argument of outgoing calls to a null base.
+        varDsc->lvHasExplicitInit = 1;
     }
 }
 
@@ -550,21 +554,22 @@ void Compiler::lvaAllocWasmStackPtr()
 //
 // Notes:
 //   The managed calling convention for Wasm passes a pointer to the portable entry point as the last arg.
-//   This arg is currently unused in the JIT, and we may not need to model it.
+//   Ordinary managed methods store this argument as their unwindable frame identity.
 //
 void Compiler::lvaInitWasmPortableEntryPtr(unsigned* curVarNum)
 {
     if (opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PORTABLE_ENTRY_POINTS))
     {
-        LclVarDsc* varDsc = lvaGetDesc(*curVarNum);
-        varDsc->lvType    = TYP_I_IMPL;
-        varDsc->lvIsParam = 1;
-        varDsc->lvOnFrame = true;
+        lvaWasmPortableEntryPointArg = *curVarNum;
+        LclVarDsc* varDsc            = lvaGetDesc(*curVarNum);
+        varDsc->lvType               = TYP_I_IMPL;
+        varDsc->lvIsParam            = 1;
+        varDsc->lvOnFrame            = true;
         (*curVarNum)++;
     }
 }
 
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
 //-----------------------------------------------------------------------------
 // lvaInitUserArgs:
@@ -1275,12 +1280,12 @@ unsigned Compiler::compMap2ILvarNum(unsigned varNum) const
         return (unsigned)ICorDebugInfo::ASYNC_CONTINUATION_ILNUM;
     }
 
-#if defined(TARGET_WASM)
-    if (varNum == lvaWasmSpArg)
+#if defined(TARGET_WASMARCH)
+    if ((varNum == lvaWasmSpArg) || (varNum == lvaWasmPortableEntryPointArg))
     {
         return (unsigned)ICorDebugInfo::UNKNOWN_ILNUM;
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     unsigned originalVarNum = varNum;
 
@@ -1309,8 +1314,13 @@ unsigned Compiler::compMap2ILvarNum(unsigned varNum) const
         varNum--;
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (lvaWasmSpArg != BAD_VAR_NUM && originalVarNum > lvaWasmSpArg && lvaGetDesc(lvaWasmSpArg)->lvIsParam)
+    {
+        varNum--;
+    }
+
+    if ((lvaWasmPortableEntryPointArg != BAD_VAR_NUM) && (originalVarNum > lvaWasmPortableEntryPointArg))
     {
         varNum--;
     }
@@ -2488,11 +2498,12 @@ bool Compiler::lvaIsArgAccessedViaVarArgsCookie(unsigned lclNum)
 // lvaIsImplicitByRefLocal: Is the local an "implicit byref" parameter?
 //
 // We term structs passed via pointers to shadow copies "implicit byrefs".
-// They are used on Windows x64 for structs 3, 5, 6, 7, > 8 bytes in size,
-// and on ARM64/LoongArch64 for structs larger than 16 bytes.
+// They are used on Windows x64, ARM64, LoongArch64, RISC-V and WebAssembly; see
+// "By-value value types passed by reference" in clr-abi.md for the exact rules.
 //
-// They are "byrefs" because the VM sometimes uses memory allocated on the
-// GC heap for the shadow copies.
+// The shadow copies must be outside the GC heap, so stores into them do not
+// require write barriers and the pointers need not be GC reported (see
+// lvaGetImplicitByRefParamType). The caller is responsible for GC reporting their contents.
 //
 // Arguments:
 //    lclNum - The local in question
@@ -2508,11 +2519,25 @@ bool Compiler::lvaIsImplicitByRefLocal(unsigned lclNum) const
     {
         assert(varDsc->lvIsParam);
 
-        assert(varTypeIsStruct(varDsc) || varDsc->TypeIs(TYP_BYREF));
+        assert(varTypeIsStruct(varDsc) || varDsc->TypeIs(TYP_I_IMPL, TYP_BYREF));
         return true;
     }
 #endif // FEATURE_IMPLICIT_BYREFS
     return false;
+}
+
+//------------------------------------------------------------------------
+// lvaGetImplicitByRefParamType: Get the type implicit byref parameters are
+//    retyped to by fgRetypeImplicitByRefArgs.
+//
+// Return Value:
+//    TYP_I_IMPL since the storage is never on the GC heap. Async methods use
+//    TYP_BYREF so that derived addresses are not kept live across suspension
+//    points, as the storage is different after resumption.
+//
+var_types Compiler::lvaGetImplicitByRefParamType()
+{
+    return impInlineRoot()->compIsAsync() ? TYP_BYREF : TYP_I_IMPL;
 }
 
 //------------------------------------------------------------------------
@@ -2924,6 +2949,27 @@ unsigned Compiler::lvaLclStackHomeSize(unsigned varNum)
         return genTypeStSz(varType) * sizeof(int);
     }
 
+#ifdef TARGET_ARM64
+    if (lvaIsUnknownSizeLocal(varNum))
+    {
+        assert(lvaIsOSRLocal(varNum));
+        unsigned size = 0;
+        switch (varDsc->lvType)
+        {
+            case TYP_SIMD:
+                size = getRuntimeVectorTByteLength();
+                break;
+            case TYP_MASK:
+                size = getRuntimeVectorTByteLength() / 8;
+                break;
+            default:
+                unreached();
+        }
+        assert(size != 0);
+        return size;
+    }
+#endif
+
     if (varDsc->lvIsParam && !varDsc->lvIsStructField)
     {
         // If this parameter was passed on the stack then we often reuse that
@@ -2951,6 +2997,15 @@ unsigned Compiler::lvaLclStackHomeSize(unsigned varNum)
         return 16;
     }
 #endif // defined(FEATURE_SIMD) && !defined(TARGET_64BIT)
+
+#if defined(FEATURE_SIMD)
+    // A promoted field of an OSR local lives at its exact offset within the parent's
+    // home on the Tier0 frame, so its home is not padded out to 16 bytes.
+    if (varDsc->TypeIs(TYP_SIMD12) && varDsc->lvIsOSRLocal && varDsc->lvIsStructField)
+    {
+        return varDsc->lvExactSize();
+    }
+#endif // defined(FEATURE_SIMD)
 
     return roundUp(varDsc->lvExactSize(), TARGET_POINTER_SIZE);
 }
@@ -4399,6 +4454,15 @@ void Compiler::lvaAssignFrameOffsets(FrameLayoutState curState)
     {
         assert(curState == FINAL_FRAME_LAYOUT);
         unkSizeFrame.Finalize();
+
+        if (compUsesUnknownSizeFrame)
+        {
+            JITDUMP("*** Final UnknownSizeFrame ***\n");
+            JITDUMP("Total Size in VL: %d\n", unkSizeFrame.VectorBlockSize());
+            JITDUMP("Vector Count    : %d\n", unkSizeFrame.nVector);
+            JITDUMP("Mask Count      : %d\n", unkSizeFrame.nMask);
+            JITDUMP("Start offset    : %d\n", -codeGen->genTotalFrameSize());
+        }
     }
 #endif
 }
@@ -4483,7 +4547,7 @@ void Compiler::lvaFixVirtualFrameOffsets()
 
         JITDUMP("--- delta bump %d for FP frame\n", delta);
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     else
     {
         // The FP always points at the bottom of the fixed portion of the frame.
@@ -4512,7 +4576,7 @@ void Compiler::lvaFixVirtualFrameOffsets()
         // Can't be relative to EBP unless we have an EBP
         noway_assert(!varDsc->lvFramePointerBased || codeGen->doubleAlignOrFramePointerUsed());
 
-        if (lvaIsUnknownSizeLocal(lclNum))
+        if (lvaLocalIsOnUnknownSizeFrame(lclNum))
         {
             continue;
         }
@@ -4717,7 +4781,7 @@ void Compiler::lvaAssignVirtualFrameOffsetsToArgs()
         int startOffset;
         if (lvaGetRelativeOffsetToCallerAllocatedSpaceForParameter(lclNum, &startOffset))
         {
-            assert(!lvaIsUnknownSizeLocal(lclNum));
+            assert(!lvaLocalIsOnUnknownSizeFrame(lclNum));
 
             dsc->SetStackOffset(startOffset + relativeZero);
             JITDUMP("Set V%02u to offset %d\n", lclNum, startOffset);
@@ -5246,7 +5310,7 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
             }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // These Wasm locals must be allocated last.
             if ((lclNum == lvaWasmVirtualIP) || (lclNum == lvaWasmResumeIP) || (lclNum == lvaWasmFunctionIndex))
             {
@@ -5337,7 +5401,7 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
 
                 continue;
             }
-            else if (lvaIsUnknownSizeLocal(lclNum))
+            else if (lvaLocalIsOnUnknownSizeFrame(lclNum))
             {
                 // Reserve dynamic stack space for this variable.
                 lvaAllocUnknownSizeLocal(lclNum);
@@ -5365,7 +5429,8 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
             if (varDsc->lvIsParam)
             {
 #ifdef TARGET_ARM64
-                if (info.compIsVarArgs && varDsc->lvIsRegArg && (lclNum != info.compRetBuffArg))
+                if (info.compIsVarArgs && varDsc->lvIsRegArg && (lclNum != info.compRetBuffArg) &&
+                    (lclNum != lvaSecretStubArg))
                 {
                     const ABIPassingInformation& abiInfo =
                         lvaGetParameterABIInfo(varDsc->lvIsStructField ? varDsc->lvParentLcl : lclNum);
@@ -5586,7 +5651,7 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
     }
 #endif // FEATURE_FIXED_OUT_ARGS
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // These Wasm locals must be allocated last
     //
     if (lvaWasmResumeIP != BAD_VAR_NUM)
@@ -5663,7 +5728,7 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
     {
         codeGen->SetSaveFpLrWithAllCalleeSavedRegisters(false); // Disable using new frames
     }
-    else if ((opts.compJitSaveFpLrWithCalleeSavedRegisters == 2) || (opts.compJitSaveFpLrWithCalleeSavedRegisters == 3))
+    else if (opts.compJitSaveFpLrWithCalleeSavedRegisters == 2)
     {
         codeGen->SetSaveFpLrWithAllCalleeSavedRegisters(true); // Force using new frames
     }
@@ -5781,7 +5846,7 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(unsigned lclNum, unsigned size, i
     noway_assert(lclNum != BAD_VAR_NUM);
 
     LclVarDsc* lcl = lvaGetDesc(lclNum);
-#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
     // Align >=8 byte locals to 8 bytes.
     //
     // Before final frame layout, assume the worst case, that every >=8 byte local will need
@@ -5855,7 +5920,7 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(unsigned lclNum, unsigned size, i
         }
 #endif
     }
-#endif // TARGET_64BIT || TARGET_WASM
+#endif // TARGET_64BIT || TARGET_WASMARCH
 
     /* Reserve space on the stack by bumping the frame size */
 
@@ -6069,21 +6134,12 @@ void Compiler::lvaAlignFrame()
 
         // Align the stack with STACK_ALIGN value.
         int adjustFrameSize = compLclFrameSize;
-#if defined(UNIX_X86_ABI)
-        bool isEbpPushed = codeGen->isFramePointerUsed();
-#if DOUBLE_ALIGN
-        isEbpPushed |= genDoubleAlign();
-#endif
-        // we need to consider spilled register(s) plus return address and/or EBP
-        int adjustCount = compCalleeRegsPushed + 1 + (isEbpPushed ? 1 : 0);
-        adjustFrameSize += (adjustCount * REGSIZE_BYTES) % STACK_ALIGN;
-#endif
         if ((adjustFrameSize % STACK_ALIGN) != 0)
         {
             lvaIncrementFrameSize(STACK_ALIGN - (adjustFrameSize % STACK_ALIGN));
         }
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // Keep the stack aligned to STACK_ALIGN.
     unsigned pad = 0;
     if ((compLclFrameSize % STACK_ALIGN) != 0)
@@ -6132,7 +6188,7 @@ void Compiler::lvaAssignFrameOffsetsToPromotedStructs()
         // This is not true for the System V systems since there is no
         // outgoing args space. Assign the dependently promoted fields properly.
 
-#if defined(UNIX_AMD64_ABI) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_WASM)
+#if defined(UNIX_AMD64_ABI) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_WASMARCH)
         // ARM: lo/hi parts of a promoted long arg need to be updated.
         //
         // For System V platforms there is no outgoing args space.
@@ -6151,7 +6207,7 @@ void Compiler::lvaAssignFrameOffsetsToPromotedStructs()
         // OSR/Swift must also assign offsets here.
         //
         const bool mustProcessParams = opts.IsOSR() || (info.compCallConv == CorInfoCallConvExtension::Swift);
-#endif // defined(UNIX_AMD64_ABI) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_WASM)
+#endif // defined(UNIX_AMD64_ABI) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_WASMARCH)
 
         if (varDsc->lvIsStructField && (!varDsc->lvIsParam || mustProcessParams))
         {
@@ -6340,7 +6396,7 @@ void Compiler::lvaDumpFrameLocation(unsigned lclNum, int minLength)
     int       printed = 0;
 
 #ifdef TARGET_ARM64
-    if (lvaIsUnknownSizeLocal(lclNum))
+    if (lvaLocalIsOnUnknownSizeFrame(lclNum))
     {
         LclVarDsc* varDsc = lvaGetDesc(lclNum);
         offset            = unkSizeFrame.GetAddressingOffset(varDsc);
@@ -6569,6 +6625,10 @@ void Compiler::lvaDumpEntry(unsigned lclNum, FrameLayoutState curState, size_t r
     if (lvaIsOSRLocal(lclNum) && varDsc->lvOnFrame)
     {
         printf(" tier0-frame");
+    }
+    if (lvaLocalIsOnUnknownSizeFrame(lclNum))
+    {
+        printf(" unknown-size-frame");
     }
     if (varDsc->lvIsHoist)
     {

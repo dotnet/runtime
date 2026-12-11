@@ -8,17 +8,18 @@
 class LoaderAllocator;
 class MethodDesc;
 class DynamicMethodDesc;
+class ClosedStaticRetBufPortableEntryPoint;
 
 // Initialize the global pregenerated string thunk hash table.
 // Must be called during EE startup before any R2R module loading.
 // No-op on non-WASM platforms.
 void InitializePregeneratedStringThunkHash();
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 // Look up a pregenerated thunk by its string key.
 // Returns NULL if the string is not found in the table.
 PCODE LookupPregeneratedThunkByString(const char* str);
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 // Process a READYTORUN_FIXUP_InjectStringThunks fixup, adding new entries to the global hash.
 // On non-WASM platforms this is a no-op.
@@ -33,6 +34,10 @@ void InitializePendingThunkResolutionLock();
 // Add a MethodDesc to its LoaderAllocator's pending list under the global lock.
 // Registers the LoaderAllocator if not already registered.
 void AddPendingPortableEntryPointThunkUnderLock(LoaderAllocator* pLoaderAllocator, MethodDesc* pMD);
+
+void AddPendingClosedStaticRetBufThunkUnderLock(
+    LoaderAllocator* pLoaderAllocator,
+    ClosedStaticRetBufPortableEntryPoint* pEntryPoint);
 
 void ClearPendingThunkResolutionUnderLock(DynamicMethodDesc* pMD);
 

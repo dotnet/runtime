@@ -89,7 +89,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 throw new NotImplementedException();
             }
 
-            rid = (rid << 2);
+            rid <<= 2;
 
             // TypeDef is encoded with low bits 00
             // TypeRef is encoded with low bits 01
@@ -303,7 +303,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     {
                         EmitElementType(CorElementType.ELEMENT_TYPE_CANON_ZAPSIG);
                     }
-                    else if (typeDesc is AsyncContinuationType act)
+                    else if (typeDesc is AsyncContinuationType)
                     {
                         // We should never try to encode a continuation on this path
                         throw new InvalidOperationException();
@@ -601,7 +601,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return _builder.ToObjectData();
         }
 
-        public SignatureContext EmitFixup(NodeFactory factory, ReadyToRunFixupKind fixupKind, IEcmaModule targetModule, SignatureContext outerContext)
+        public SignatureContext EmitFixup(NodeFactory factory, ReadyToRunFixupKind fixupKind, IEcmaModule targetModule, SignatureContext outerContext, bool hasStableToken = false)
         {
             if (targetModule == outerContext.LocalContext)
             {
@@ -611,7 +611,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             else
             {
                 EmitByte((byte)(fixupKind | ReadyToRunFixupKind.ModuleOverride));
-                if (!(targetModule is Internal.TypeSystem.Ecma.MutableModule) && !factory.CompilationModuleGroup.VersionsWithModule((ModuleDesc)targetModule))
+                if (!hasStableToken && !(targetModule is Internal.TypeSystem.Ecma.MutableModule) && !factory.CompilationModuleGroup.VersionsWithModule((ModuleDesc)targetModule))
                 {
                     throw new InternalCompilerErrorException("Attempt to use token from a module not within the version bubble");
                 }
@@ -628,7 +628,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public ArraySignatureBuilder()
         {
-            _builder = new ArrayBuilder<byte>();
+            _builder = default(ArrayBuilder<byte>);
         }
 
         public override void EmitByte(byte data)

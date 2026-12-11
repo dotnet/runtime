@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// This task is replicated in dotnet/sdk at src/Tasks/Microsoft.NET.Build.Tasks/PrepareForReadyToRunCompilation.cs.
+// Keep both copies synchronized.
+
 #nullable disable
 
 using System.Reflection;
@@ -80,7 +83,7 @@ namespace Microsoft.NET.Build.Tasks
                 if (ReadyToRunUseCrossgen2 && !string.IsNullOrEmpty(Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS)))
                     return Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS) == "windows";
                 else
-                    return RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+                    return OperatingSystem.IsWindows();
             }
         }
 
@@ -92,7 +95,7 @@ namespace Microsoft.NET.Build.Tasks
                 if (ReadyToRunUseCrossgen2 && !string.IsNullOrEmpty(Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS)))
                     return Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS) == "linux";
                 else
-                    return RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+                    return OperatingSystem.IsLinux();
             }
         }
 

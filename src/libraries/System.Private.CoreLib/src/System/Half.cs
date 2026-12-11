@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.Arm;
@@ -581,10 +582,7 @@ namespace System
         /// <summary>Explicitly converts a <see cref="decimal" /> value to its nearest representable half-precision floating-point value.</summary>
         /// <param name="value">The value to convert.</param>
         /// <returns><paramref name="value" /> converted to its nearest representable half-precision floating-point value.</returns>
-        // Round through double, not float: decimal -> double is correctly rounded and double (53-bit significand)
-        // -> Half is an innocuous double rounding (53 >= 2 * 11 + 2), so the result is correctly rounded. Going
-        // through float (24-bit significand) is not, because 24 only meets the 2 * 11 + 2 bound with no margin.
-        public static explicit operator Half(decimal value) => (Half)(double)value;
+        public static explicit operator Half(decimal value) => decimal.VarHalfFromDec(in value);
 
         /// <summary>Explicitly converts a <see cref="double" /> value to its nearest representable half-precision floating-point value.</summary>
         /// <param name="value">The value to convert.</param>
@@ -1346,10 +1344,12 @@ namespace System
         public static Half Ceiling(Half x) => (Half)MathF.Ceiling((float)x);
 
         /// <inheritdoc cref="IFloatingPoint{TSelf}.ConvertToInteger{TInteger}(TSelf)" />
+        [SuppressReadyToRunCanonicalRooting]
         public static TInteger ConvertToInteger<TInteger>(Half value)
             where TInteger : IBinaryInteger<TInteger> => TInteger.CreateSaturating(value);
 
         /// <inheritdoc cref="IFloatingPoint{TSelf}.ConvertToIntegerNative{TInteger}(TSelf)" />
+        [SuppressReadyToRunCanonicalRooting]
         public static TInteger ConvertToIntegerNative<TInteger>(Half value)
             where TInteger : IBinaryInteger<TInteger> => TInteger.CreateSaturating(value);
 
@@ -1808,6 +1808,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.CreateChecked{TOther}(TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         public static Half CreateChecked<TOther>(TOther value)
             where TOther : INumberBase<TOther>
         {
@@ -1827,6 +1828,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.CreateSaturating{TOther}(TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         public static Half CreateSaturating<TOther>(TOther value)
             where TOther : INumberBase<TOther>
         {
@@ -1846,6 +1848,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.CreateTruncating{TOther}(TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         public static Half CreateTruncating<TOther>(TOther value)
             where TOther : INumberBase<TOther>
         {
@@ -1959,6 +1962,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertFromChecked{TOther}(TOther, out TSelf)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<Half>.TryConvertFromChecked<TOther>(TOther value, out Half result)
         {
             return TryConvertFrom(value, out result);
@@ -1966,6 +1970,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertFromSaturating{TOther}(TOther, out TSelf)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<Half>.TryConvertFromSaturating<TOther>(TOther value, out Half result)
         {
             return TryConvertFrom(value, out result);
@@ -1973,12 +1978,14 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertFromTruncating{TOther}(TOther, out TSelf)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<Half>.TryConvertFromTruncating<TOther>(TOther value, out Half result)
         {
             return TryConvertFrom(value, out result);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         private static bool TryConvertFrom<TOther>(TOther value, out Half result)
             where TOther : INumberBase<TOther>
         {
@@ -2048,6 +2055,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertToChecked{TOther}(TSelf, out TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<Half>.TryConvertToChecked<TOther>(Half value, [MaybeNullWhen(false)] out TOther result)
         {
             // In order to reduce overall code duplication and improve the inlinabilty of these
@@ -2116,6 +2124,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertToSaturating{TOther}(TSelf, out TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<Half>.TryConvertToSaturating<TOther>(Half value, [MaybeNullWhen(false)] out TOther result)
         {
             return TryConvertTo(value, out result);
@@ -2123,12 +2132,14 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertToTruncating{TOther}(TSelf, out TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<Half>.TryConvertToTruncating<TOther>(Half value, [MaybeNullWhen(false)] out TOther result)
         {
             return TryConvertTo(value, out result);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         private static bool TryConvertTo<TOther>(Half value, [MaybeNullWhen(false)] out TOther result)
             where TOther : INumberBase<TOther>
         {
@@ -2172,24 +2183,13 @@ namespace System
             }
             else if (typeof(TOther) == typeof(uint))
             {
-#if MONO
-                uint actualResult = (value == PositiveInfinity) ? uint.MaxValue :
-                                    (value <= Zero) ? uint.MinValue : (uint)value;
-#else
                 uint actualResult = (uint)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
             else if (typeof(TOther) == typeof(ulong))
             {
-#if MONO
-                ulong actualResult = (value == PositiveInfinity) ? ulong.MaxValue :
-                                     (value <= Zero) ? ulong.MinValue :
-                                     IsNaN(value) ? 0 : (ulong)value;
-#else
                 ulong actualResult = (ulong)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
@@ -2202,12 +2202,7 @@ namespace System
             }
             else if (typeof(TOther) == typeof(nuint))
             {
-#if MONO
-                nuint actualResult = (value == PositiveInfinity) ? nuint.MaxValue :
-                                     (value <= Zero) ? nuint.MinValue : (nuint)value;
-#else
                 nuint actualResult = (nuint)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
@@ -2423,7 +2418,7 @@ namespace System
         static int IBinaryFloatParseAndFormatInfo<Half>.MinFastFloatDecimalExponent => -26;
         static int IBinaryFloatParseAndFormatInfo<Half>.MaxFastFloatDecimalExponent => 4;
 
-        static int IBinaryFloatParseAndFormatInfo<Half>.MinExponentRoundToEven => -21;
+        static int IBinaryFloatParseAndFormatInfo<Half>.MinExponentRoundToEven => -22;
         static int IBinaryFloatParseAndFormatInfo<Half>.MaxExponentRoundToEven => 5;
 
         static int IBinaryFloatParseAndFormatInfo<Half>.MaxExponentFastPath => 4;

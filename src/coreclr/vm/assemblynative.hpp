@@ -20,20 +20,15 @@ class CustomAssemblyBinder;
 class AssemblyNative
 {
 public:
-
     static Assembly* LoadFromPEImage(AssemblyBinder* pBinder, PEImage *pImage, bool excludeAppPaths = false);
-
-    // static FCALLs
-    FCDECL0(static FC_BOOL_RET, IsTracingEnabled);
-
-    //
-    // instance FCALLs
-    //
-
-    FCDECL1(static FC_BOOL_RET, GetIsDynamic, Assembly* pAssembly);
-
-    FCDECL1(static FC_BOOL_RET, GetIsCollectible, Assembly* pAssembly);
 };
+
+extern "C"
+{
+    FCDECL0(FC_BOOL_RET, AssemblyLoadContext_IsTracingEnabled);
+    FCDECL1(FC_BOOL_RET, RuntimeAssembly_GetIsDynamic, Assembly* pAssembly);
+    FCDECL1(FC_BOOL_RET, RuntimeAssembly_GetIsCollectible, Assembly* pAssembly);
+}
 
 extern "C" uint32_t QCALLTYPE AssemblyNative_GetAssemblyCount();
 
@@ -41,6 +36,8 @@ extern "C" void QCALLTYPE AssemblyNative_GetEntryAssembly(QCall::ObjectHandleOnS
 
 
 extern "C" void QCALLTYPE AssemblyNative_GetExecutingAssembly(QCall::StackCrawlMarkHandle stackMark, QCall::ObjectHandleOnStack retAssembly, QCallExceptionStatus* qcallError);
+
+extern "C" void QCALLTYPE AssemblyNative_GetAssemblyFromHandle(Assembly* pAssembly, QCall::ObjectHandleOnStack retAssembly, QCallExceptionStatus* qcallError);
 
 
 extern "C" void QCALLTYPE AssemblyNative_GetLocale(QCall::AssemblyHandle pAssembly, QCall::StringHandleOnStack retString, QCallExceptionStatus* qcallError);
@@ -113,7 +110,7 @@ extern "C" INT_PTR QCALLTYPE AssemblyNative_InitializeAssemblyLoadContext(INT_PT
 
 extern "C" void QCALLTYPE AssemblyNative_PrepareForAssemblyLoadContextRelease(INT_PTR ptrNativeAssemblyBinder, INT_PTR ptrManagedStrongAssemblyLoadContext, QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE AssemblyNative_InternalLoad(NativeAssemblyNameParts* pAssemblyName, QCall::ObjectHandleOnStack requestingAssembly, QCall::StackCrawlMarkHandle stackMark,BOOL fThrowOnFileNotFound, QCall::ObjectHandleOnStack assemblyLoadContext, QCall::ObjectHandleOnStack retAssembly, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE AssemblyNative_Load(NativeAssemblyNameParts* pAssemblyName, QCall::ObjectHandleOnStack requestingAssembly, QCall::StackCrawlMarkHandle stackMark,BOOL fThrowOnFileNotFound, QCall::ObjectHandleOnStack assemblyLoadContext, QCall::ObjectHandleOnStack retAssembly, QCallExceptionStatus* qcallError);
 
 extern "C" void QCALLTYPE AssemblyNative_LoadFromPath(INT_PTR ptrNativeAssemblyBinder, LPCWSTR pwzILPath, QCall::ObjectHandleOnStack retLoadedAssembly, QCallExceptionStatus* qcallError);
 
@@ -126,7 +123,7 @@ extern "C" void QCALLTYPE AssemblyNative_LoadFromInMemoryModule(INT_PTR ptrNativ
 extern "C" INT_PTR QCALLTYPE AssemblyNative_GetLoadContextForAssembly(QCall::AssemblyHandle pAssembly, QCallExceptionStatus* qcallError);
 
 
-extern "C" BOOL QCALLTYPE AssemblyNative_InternalTryGetRawMetadata(QCall::AssemblyHandle assembly, UINT8 **blobRef, INT32 *lengthRef, QCallExceptionStatus* qcallError);
+extern "C" BOOL QCALLTYPE AssemblyNative_TryGetRawMetadata(QCall::AssemblyHandle assembly, UINT8 **blobRef, INT32 *lengthRef, QCallExceptionStatus* qcallError);
 
 extern "C" void QCALLTYPE AssemblyNative_TraceResolvingHandlerInvoked(LPCWSTR assemblyName, LPCWSTR handlerName, LPCWSTR alcName, LPCWSTR resultAssemblyName, LPCWSTR resultAssemblyPath, QCallExceptionStatus* qcallError);
 

@@ -5,7 +5,7 @@ description: >
   per-component build and test commands, Windows/PowerShell equivalents, running
   individual tests, and troubleshooting. USE FOR: any build or test invocation in
   this repo, and before making code changes under CCA. DO NOT USE FOR: CI pipeline
-  triage (use ci-pipeline-monitor) or benchmarking (use performance-benchmark).
+  triage (use ci-pipeline-monitor) or benchmarking (use microbenchmark for method/API-level measurements or aspnet-benchmark for end-to-end ASP.NET Core/HTTP load testing).
 ---
 
 # Building & Testing in dotnet/runtime
@@ -44,9 +44,8 @@ Pick the row matching the files you will modify:
 | Files Changed | Component | Baseline Build |
 |---------------|-----------|----------------|
 | `src/coreclr/` | CoreCLR | `./build.sh clr+libs+host` |
-| `src/mono/` | Mono | `./build.sh mono+libs` |
 | `src/libraries/` (no Browser/WASM or WASI targets) | Libraries | `./build.sh clr+libs -rc release` |
-| `src/libraries/` with Browser/WASM or WASI targets in the affected `.csproj` | WASM/WASI Libraries | `./build.sh mono+libs -os browser` |
+| `src/libraries/` with Browser/WASM or WASI targets in the affected `.csproj` | WASM/WASI Libraries | `./build.sh clr+libs -os browser` |
 | `src/native/corehost/`, `src/installer/` | Host | `./build.sh clr+libs+host -rc release -lc release` |
 | `src/tools`, `src/native/managed` | Tools | `./build.sh clr+libs -rc release` |
 | `src/tasks` | Build Tasks | None — `./build.sh tasks` is self-contained |
@@ -77,7 +76,6 @@ A path under `artifacts/` whose absence means the baseline is missing.
 |-----------|----------|
 | Libraries | `artifacts/bin/testhost/` and `artifacts/bin/microsoft.netcore.app.runtime.<RID>/<config>/`. Building a single library usually works without one; running its tests does not. |
 | CoreCLR | `artifacts/bin/coreclr/<OS>.<arch>.<config>/`, plus `artifacts/tests/coreclr/<OS>.<arch>.<config>/Tests/Core_Root/` to run tests |
-| Mono | `artifacts/bin/mono/<OS>.<arch>.<config>/`, plus `artifacts/tests/coreclr/<OS>.<arch>.<config>/Tests/Core_Root/` to run tests (Mono reuses the Core_Root layout) |
 | WASM Libraries | `artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/<config>/` |
 | Host | `artifacts/bin/coreclr/<OS>.<arch>.<config>/` and `artifacts/bin/testhost/` |
 | Tools | `artifacts/bin/coreclr/<OS>.<arch>.<config>/` and `artifacts/bin/testhost/` |
@@ -103,7 +101,7 @@ code 0, and all tests must pass with zero failures.
 | Component | Workflow |
 |-----------|----------|
 | Libraries, WASM/WASI Libraries | [`components/libraries.md`](components/libraries.md) |
-| CoreCLR, Mono | [`components/runtime.md`](components/runtime.md) |
+| CoreCLR | [`components/runtime.md`](components/runtime.md) |
 | Runtime Tests (`src/tests`) | [`components/runtime-tests.md`](components/runtime-tests.md) |
 | Host, Tools, Build Tasks | [`components/host-and-tools.md`](components/host-and-tools.md) |
 

@@ -79,7 +79,7 @@ namespace System.IO.Pipes
                 outBufferSize, null, inheritability, 0);
         }
 
-        // This overload is used in Mono to implement public constructors.
+        // This overload centralizes validation and creation for public constructors.
         private void Create(string pipeName, PipeDirection direction, int maxNumberOfServerInstances,
                 PipeTransmissionMode transmissionMode, PipeOptions options, int inBufferSize, int outBufferSize,
                 PipeSecurity? pipeSecurity, HandleInheritability inheritability, PipeAccessRights additionalAccessRights)
@@ -320,6 +320,7 @@ namespace System.IO.Pipes
             Debug.Assert(IsAsync);
 
             ConnectionValueTaskSource? vts = Interlocked.Exchange(ref _reusableConnectionValueTaskSource, null) ?? new ConnectionValueTaskSource(this);
+            vts._pipeStream = this;
             try
             {
                 vts.PrepareForOperation();

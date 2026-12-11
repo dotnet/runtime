@@ -2,7 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using TestLibrary;
 using Xunit;
 
 namespace MarshalArrayAsField.ByValArray;
@@ -541,6 +544,7 @@ public class Test
     static extern bool TakeLPCSTRArraySeqStructByVal([In]S_LPCSTRArray_Seq s, int size);
 
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern bool TakeBSTRArraySeqStructByVal([In]S_BSTRArray_Seq s, int size);
 
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
@@ -578,6 +582,7 @@ public class Test
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern bool TakeLPCSTRArraySeqClassByVal([In]C_LPCSTRArray_Seq s, int size);
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern bool TakeBSTRArraySeqClassByVal([In]C_BSTRArray_Seq s, int size);
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern bool TakeStructArraySeqClassByVal([In]C_StructArray_Seq s, int size);
@@ -612,6 +617,7 @@ public class Test
     static extern bool TakeLPCSTRArrayExpStructByVal([In]S_LPCSTRArray_Exp s, int size);
 
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern bool TakeBSTRArrayExpStructByVal([In]S_BSTRArray_Exp s, int size);
 
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
@@ -643,6 +649,7 @@ public class Test
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern bool TakeLPCSTRArrayExpClassByVal([In]C_LPCSTRArray_Exp s, int size);
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern bool TakeBSTRArrayExpClassByVal([In]C_BSTRArray_Exp s, int size);
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern bool TakeStructArrayExpClassByVal([In]C_StructArray_Exp s, int size);
@@ -675,6 +682,7 @@ public class Test
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern C_LPSTRArray_Seq S_LPSTRArray_Ret();
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     static extern C_BSTRArray_Seq S_BSTRArray_Ret();
     [DllImport("MarshalArrayByValArrayNative", CallingConvention = CallingConvention.Cdecl)]
     static extern C_StructArray_Seq S_StructArray_Ret();
@@ -704,6 +712,7 @@ public class Test
     [DllImport("MarshalArrayByValArrayNative", EntryPoint = "S_LPSTRArray_Ret")]
     static extern C_LPSTRArray_Exp S_LPSTRArray_Ret2();
     [DllImport("MarshalArrayByValArrayNative", EntryPoint = "S_BSTRArray_Ret")]
+    [SupportedOSPlatform("windows")]
     static extern C_BSTRArray_Exp S_BSTRArray_Ret2();
     [DllImport("MarshalArrayByValArrayNative", EntryPoint = "S_StructArray_Ret")]
     static extern C_StructArray_Exp S_StructArray_Ret2();
@@ -1179,8 +1188,8 @@ public class Test
     }
 
     [Fact]
-    [SkipOnMono("needs triage")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static int TestEntryPoint()
     {
         try
@@ -1200,5 +1209,170 @@ public class Test
             Console.WriteLine($"\nTEST FAIL: {e.Message}");
             return 101;
         }
+    }
+}
+
+public unsafe class PointerArrayFieldTests
+{
+    private const int ArrayLength = 5;
+
+    [StructLayout(LayoutKind.Sequential, Size = 16)]
+    private struct Pointee
+    {
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointerFields
+    {
+        public nuint Before;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public byte*[] Bytes;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public long*[] Longs;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public float*[] Floats;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public bool*[] Booleans;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public char*[] Characters;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public void*[] Voids;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public Pointee*[] Structures;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public byte**[] Pointers;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public nint[] Integers;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public nuint[] UnsignedIntegers;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public delegate* unmanaged[Cdecl]<void>[] UnmanagedFunctions;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = ArrayLength)]
+        public delegate*<void>[] ManagedFunctions;
+        public nuint After;
+    }
+
+    [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/124219", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
+    public static void CopyFixedArrays() => CopyFixedArraysCore(nullFields: false);
+
+    [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/124219", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/134628", typeof(Utilities), nameof(Utilities.IsNativeAot))]
+    public static void CopyNullFixedArrays() => CopyFixedArraysCore(nullFields: true);
+
+    private static void CopyFixedArraysCore(bool nullFields)
+    {
+        nuint sentinel = IntPtr.Size == 8 ? unchecked((nuint)0x123456789ABCDEF0UL) : 0x9ABCDEF0u;
+        PointerFields value = new PointerFields
+        {
+            Before = sentinel,
+            Bytes = new byte*[ArrayLength],
+            Longs = new long*[ArrayLength],
+            Floats = new float*[ArrayLength],
+            Booleans = new bool*[ArrayLength],
+            Characters = new char*[ArrayLength],
+            Voids = new void*[ArrayLength],
+            Structures = new Pointee*[ArrayLength],
+            Pointers = new byte**[ArrayLength],
+            Integers = new nint[ArrayLength],
+            UnsignedIntegers = new nuint[ArrayLength],
+            UnmanagedFunctions = new delegate* unmanaged[Cdecl]<void>[ArrayLength],
+            ManagedFunctions = new delegate*<void>[ArrayLength],
+            After = ~sentinel
+        };
+
+        Array[] expected = GetArrays(value);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            Span<nuint> contents = Contents(expected[i]);
+            for (int j = 0; j < contents.Length; j++)
+            {
+                contents[j] = j == 1 ? 0 : expected[i] switch
+                {
+                    delegate* unmanaged[Cdecl]<void>[] => (nuint)(delegate* unmanaged[Cdecl]<void>)&UnmanagedTarget,
+                    delegate*<void>[] => (nuint)(delegate*<void>)&ManagedTarget,
+                    _ => sentinel + (nuint)(i * ArrayLength + j)
+                };
+            }
+
+            contents[ArrayLength - 1] = 21;
+        }
+
+        if (nullFields)
+        {
+            value = new PointerFields { Before = sentinel, After = ~sentinel };
+        }
+
+        int slotCount = 2 + expected.Length * ArrayLength;
+        Assert.Equal(slotCount * IntPtr.Size, Marshal.SizeOf<PointerFields>());
+        nuint* allocation = (nuint*)NativeMemory.Alloc((nuint)(slotCount + 2), (nuint)IntPtr.Size);
+        try
+        {
+            new Span<nuint>(allocation, slotCount + 2).Fill(sentinel);
+            nint address = (nint)(allocation + 1);
+            Marshal.StructureToPtr(value, address, fDeleteOld: false);
+            Span<nuint> native = new Span<nuint>((void*)address, slotCount);
+            Assert.Equal(sentinel, allocation[0]);
+            Assert.Equal(sentinel, allocation[slotCount + 1]);
+            Assert.Equal(value.Before, native[0]);
+            Assert.Equal(value.After, native[slotCount - 1]);
+
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Span<nuint> expectedContents = Contents(expected[i]);
+                for (int j = 0; j < ArrayLength; j++)
+                {
+                    int slot = 1 + i * ArrayLength + j;
+                    Assert.Equal(nullFields ? 0 : expectedContents[j], native[slot]);
+                    native[slot] = nullFields ? 0 : expectedContents[ArrayLength - j - 1];
+                }
+            }
+
+            PointerFields result = Marshal.PtrToStructure<PointerFields>(address);
+            Assert.Equal(value.Before, result.Before);
+            Assert.Equal(value.After, result.After);
+            Array[] actual = GetArrays(result);
+            for (int i = 0; i < actual.Length; i++)
+            {
+                Assert.NotNull(actual[i]);
+                Assert.Equal(expected[i].GetType(), actual[i].GetType());
+                Assert.Equal(ArrayLength, actual[i].Length);
+                Span<nuint> actualContents = Contents(actual[i]);
+                Span<nuint> expectedContents = Contents(expected[i]);
+                for (int j = 0; j < ArrayLength; j++)
+                {
+                    Assert.Equal(nullFields ? 0 : expectedContents[ArrayLength - j - 1], actualContents[j]);
+                }
+            }
+
+            Marshal.DestroyStructure<PointerFields>(address);
+            Assert.Equal(sentinel, allocation[0]);
+            Assert.Equal(sentinel, allocation[slotCount + 1]);
+        }
+        finally
+        {
+            NativeMemory.Free(allocation);
+        }
+    }
+
+    private static Array[] GetArrays(PointerFields value)
+        => new Array[]
+        {
+            value.Bytes, value.Longs, value.Floats, value.Booleans, value.Characters, value.Voids,
+            value.Structures, value.Pointers, value.Integers, value.UnsignedIntegers,
+            value.UnmanagedFunctions, value.ManagedFunctions
+        };
+
+    private static Span<nuint> Contents(Array values)
+        => MemoryMarshal.CreateSpan(ref Unsafe.As<byte, nuint>(ref MemoryMarshal.GetArrayDataReference(values)), values.Length);
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static void UnmanagedTarget()
+    {
+    }
+
+    private static void ManagedTarget()
+    {
     }
 }

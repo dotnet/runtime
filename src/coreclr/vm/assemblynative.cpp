@@ -31,7 +31,7 @@
 #include "../binder/inc/bindertracing.h"
 #include "../binder/inc/defaultassemblybinder.h"
 
-extern "C" void QCALLTYPE AssemblyNative_InternalLoad(NativeAssemblyNameParts* pAssemblyNameParts,
+extern "C" void QCALLTYPE AssemblyNative_Load(NativeAssemblyNameParts* pAssemblyNameParts,
                                                       QCall::ObjectHandleOnStack requestingAssembly,
                                                       QCall::StackCrawlMarkHandle stackMark,
                                                       BOOL fThrowOnFileNotFound,
@@ -530,7 +530,7 @@ extern "C" void QCALLTYPE AssemblyNative_GetForwardedType(QCall::AssemblyHandle 
     END_QCALL;
 }
 
-FCIMPL1(FC_BOOL_RET, AssemblyNative::GetIsDynamic, Assembly* pAssembly)
+FCIMPL1(FC_BOOL_RET, RuntimeAssembly_GetIsDynamic, Assembly* pAssembly)
 {
     CONTRACTL
     {
@@ -765,7 +765,7 @@ extern "C" void QCALLTYPE AssemblyNative_GetModules(QCall::AssemblyHandle pAssem
     END_QCALL;
 }
 
-FCIMPL1(FC_BOOL_RET, AssemblyNative::GetIsCollectible, Assembly* pAssembly)
+FCIMPL1(FC_BOOL_RET, RuntimeAssembly_GetIsCollectible, Assembly* pAssembly)
 {
     CONTRACTL
     {
@@ -1134,6 +1134,20 @@ extern "C" void QCALLTYPE AssemblyNative_GetFullName(QCall::AssemblyHandle pAsse
     END_QCALL;
 }
 
+extern "C" void QCALLTYPE AssemblyNative_GetAssemblyFromHandle(Assembly* pAssembly, QCall::ObjectHandleOnStack retAssembly, QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
+
+    _ASSERTE(pAssembly != nullptr);
+
+    BEGIN_QCALL;
+
+    GCX_COOP();
+    retAssembly.Set(pAssembly->GetExposedObject());
+
+    END_QCALL;
+}
+
 extern "C" void QCALLTYPE AssemblyNative_GetExecutingAssembly(QCall::StackCrawlMarkHandle stackMark, QCall::ObjectHandleOnStack retAssembly, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
@@ -1303,7 +1317,7 @@ extern "C" INT_PTR QCALLTYPE AssemblyNative_GetLoadContextForAssembly(QCall::Ass
 }
 
 // static
-extern "C" BOOL QCALLTYPE AssemblyNative_InternalTryGetRawMetadata(
+extern "C" BOOL QCALLTYPE AssemblyNative_TryGetRawMetadata(
     QCall::AssemblyHandle assembly,
     UINT8 **blobRef,
     INT32 *lengthRef,
@@ -1330,7 +1344,7 @@ extern "C" BOOL QCALLTYPE AssemblyNative_InternalTryGetRawMetadata(
 }
 
 // static
-FCIMPL0(FC_BOOL_RET, AssemblyNative::IsTracingEnabled)
+FCIMPL0(FC_BOOL_RET, AssemblyLoadContext_IsTracingEnabled)
 {
     FCALL_CONTRACT;
 

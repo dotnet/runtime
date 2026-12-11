@@ -125,17 +125,6 @@ public:
     //   true if the initialization succeeded, false if it did not
     bool CreateAutoEventNoThrow(bool initialState);
 
-    // Initializes this event to be a host-unaware manual reset event with the
-    // given initial state.
-    // Returns:
-    //   true if the initialization succeeded, false if it did not
-    bool CreateOSManualEventNoThrow(bool initialState);
-
-    // Initializes this event to be a host-unaware auto-resetting event with the
-    // given initial state.
-    // Returns:
-    //   true if the initialization succeeded, false if it did not
-    bool CreateOSAutoEventNoThrow(bool initialState);
 };
 
 // GC thread function prototype
@@ -419,6 +408,10 @@ public:
     //  Size of the cache
     static size_t GetCacheSizePerLogicalCpu(bool trueSize = true);
 
+    // Check if the OS supports setting the calling thread's affinity to a specific processor.
+    // The server GC relies on this, together with CanGetCurrentProcessorNumber, to map processors to heaps.
+    static bool CanSetThreadAffinity();
+
     // Sets the calling thread's affinity to only run on the processor specified.
     // Parameters:
     //  procNo - The requested affinity for the calling thread.
@@ -426,6 +419,9 @@ public:
     // Return:
     //  true if setting the affinity was successful, false otherwise.
     static bool SetThreadAffinity(uint16_t procNo);
+
+    // Restore the main thread's current affinity on platforms where GC threads inherit affinity.
+    static bool ResetThreadAffinity();
 
     // Boosts the calling thread's thread priority to a level higher than the default
     // for new threads.

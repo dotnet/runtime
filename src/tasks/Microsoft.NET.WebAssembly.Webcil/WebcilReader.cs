@@ -421,6 +421,10 @@ public sealed partial class WebcilReader : IDisposable
 
     public void Dispose()
     {
+        // The provider owns a memory-mapped section over _stream; leaving it to the finalizer keeps the file
+        // mapped inside long-lived MSBuild task hosts and later writers fail with "user-mapped section open".
+        _metadataReaderProvider?.Dispose();
+        _metadataReaderProvider = null;
         _stream.Dispose();
     }
 
@@ -428,7 +432,7 @@ public sealed partial class WebcilReader : IDisposable
     /// Reads payloadSize and (for ReadyToRun images) tableSize from data segment 0 of a
     /// webcil-in-wasm image, without instantiating it. tableSize &gt; 0 indicates an R2R image.
     /// The webcil payload lives in a later data segment, so only the small size header is read.
-    /// All multi-byte integers in the wasm binary format are little-endian. See docs/design/mono/webcil.md.
+    /// All multi-byte integers in the wasm binary format are little-endian. See docs/design/features/webcil.md.
     /// </summary>
     public static bool TryReadWebcilInWasmSizes(string path, out int payloadSize, out int tableSize, out string? failureReason)
     {
@@ -575,7 +579,7 @@ public sealed partial class WebcilReader : IDisposable
             if (!TryReadPassiveDataSegment (out long _, out long _))
                 return false;
 
-            if (!TryReadPassiveDataSegment (out long _, out long segmentStart))
+            if (!TryReadDataSegment (allowActive: true, out long _, out long segmentStart))
                 return false;
 
             HasWebcil = true;

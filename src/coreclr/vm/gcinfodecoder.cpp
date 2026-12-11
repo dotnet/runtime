@@ -374,7 +374,7 @@ TGcInfoDecoder<GcInfoEncoding>::TGcInfoDecoder(
     m_SafePointIndex = m_NumSafePoints;
 #endif
 
-    if (slimHeader)
+    if (slimHeader || !GcInfoEncoding::HAS_INTERRUPTIBLE_RANGES)
     {
         m_NumInterruptibleRanges = 0;
     }
@@ -736,6 +736,7 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
 {
 
     unsigned executionAborted = (inputFlags & ExecutionAborted);
+    bool reportUntrackedOnly = false;
 
     // In order to make ARM more x86-like we only ever report the leaf frame
     // of any given function. We accomplish this by having the stackwalker
@@ -776,6 +777,12 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
             m_Reader.DecodeVarLengthUnsigned( GcInfoEncoding::INTERRUPTIBLE_RANGE_DELTA1_ENCBASE );
             m_Reader.DecodeVarLengthUnsigned( GcInfoEncoding::INTERRUPTIBLE_RANGE_DELTA2_ENCBASE );
         }
+    }
+    else if constexpr (!GcInfoEncoding::HAS_INTERRUPTIBLE_RANGES)
+    {
+        // Outside of safe points only untracked slots can be reported. Report them for aborted
+        // frames too: an aborted funclet shares them with parent frames that are skipped.
+        reportUntrackedOnly = true;
     }
     else
     {
@@ -829,6 +836,9 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
 
     slotDecoder.DecodeSlotTable(m_Reader);
 
+    if (reportUntrackedOnly)
+        goto ReportUntracked;
+
     {
         UINT32 numSlots = slotDecoder.GetNumTracked();
 
@@ -838,8 +848,7 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
 #ifdef PARTIALLY_INTERRUPTIBLE_GC_SUPPORTED
 
         UINT32 numBitsPerOffset = 0;
-        // Duplicate the encoder's heuristic to determine if we have indirect live
-        // slot table (similar to the chunk pointers)
+        // Read whether the live slot table uses indirection.
         if ((m_NumSafePoints > 0) && m_Reader.ReadOneFast())
         {
             numBitsPerOffset = (UINT32) m_Reader.DecodeVarLengthUnsigned(GcInfoEncoding::POINTER_SIZE_ENCBASE) + 1;
@@ -896,13 +905,18 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
                 m_Reader.Skip(m_SafePointIndex * numSlots);
             }
 
-            for(UINT32 slotIndex = 0; slotIndex < numSlots; slotIndex++)
+            UINT32 slotIndex = 0;
+            while (slotIndex < numSlots)
             {
-                if(m_Reader.ReadOneFast())
+                UINT32 bitsRead;
+                size_t word = m_Reader.ReadWord(numSlots - slotIndex, bitsRead);
+                while (word != 0)
                 {
+                    UINT32 bitOffset = BitOperations::TrailingZeroCount(word);
+                    word &= word - 1;
                     ReportSlotToGC(
                             slotDecoder,
-                            slotIndex,
+                            slotIndex + bitOffset,
                             pRD,
                             reportScratchSlots,
                             inputFlags,
@@ -910,12 +924,13 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
                             hCallBack
                             );
                 }
+                slotIndex += bitsRead;
             }
             goto ReportUntracked;
         }
         else
         {
-            m_Reader.Skip(m_NumSafePoints * numSlots);
+            m_Reader.Skip(m_NumSafePoints * (numBitsPerOffset ? numBitsPerOffset : numSlots));
             if(m_NumInterruptibleRanges == 0)
                 goto ReportUntracked;
         }
@@ -983,10 +998,17 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
             }
             else
             {
-                for(UINT32 i = 0; i < numSlots; i++)
+                UINT32 slotsRemaining = numSlots;
+                while (slotsRemaining > 0)
                 {
-                    if(m_Reader.ReadOneFast())
+                    UINT32 bitsRead;
+                    size_t word = m_Reader.ReadWord(slotsRemaining, bitsRead);
+                    while (word != 0)
+                    {
+                        word &= word - 1;
                         numCouldBeLiveSlots++;
+                    }
+                    slotsRemaining -= bitsRead;
                 }
             }
             _ASSERTE(numCouldBeLiveSlots > 0);
@@ -1010,8 +1032,7 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
             {
                 if (fSimple)
                 {
-                    while(!couldBeLiveReader.ReadOneFast())
-                        slotIndex++;
+                    slotIndex += couldBeLiveReader.SkipZerosAndReadOne();
                 }
                 else if (cnt > 0)
                 {
@@ -2197,15 +2218,19 @@ template <typename GcInfoEncoding> OBJECTREF* TGcInfoDecoder<GcInfoEncoding>::Ge
         _ASSERTE( GC_FRAMEREG_REL == spBase );
         _ASSERTE( NO_STACK_BASE_REGISTER != m_StackBaseRegister );
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         // Wasm is a bit strange and when we do SetStackBaseRegister(REG_FPBASE)
         //  what that actually does is set it to REG_NA, which currently has the value 2.
         _ASSERTE( 2 == m_StackBaseRegister );
+#ifdef FEATURE_NATIVEAOT
+        TADDR pFrameReg = pRD->GetFP();
+#else
         TADDR pFrameReg = (TADDR)pRD->pCurrentContext->InterpreterFP;
+#endif
 
         pObjRef = (OBJECTREF*)(pFrameReg + spOffset);
 
-#else // TARGET_WASM
+#else // TARGET_WASMARCH
 
         SIZE_T * pFrameReg = (SIZE_T*) GetRegisterSlot(m_StackBaseRegister, pRD);
 
@@ -2220,7 +2245,7 @@ template <typename GcInfoEncoding> OBJECTREF* TGcInfoDecoder<GcInfoEncoding>::Ge
 #endif // TARGET_UNIX && !FEATURE_NATIVEAOT
 
         pObjRef = (OBJECTREF*)(*pFrameReg + spOffset);
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
     }
 
     return pObjRef;

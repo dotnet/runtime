@@ -257,19 +257,14 @@ namespace System
 
         /// <summary>The non-inclusive upper bound of <see cref="SmallNumberCache.Value"/>.</summary>
         /// <remarks>
-        /// This is a semi-arbitrary bound. For mono, which is often used for more size-constrained workloads,
-        /// we keep the size really small, supporting only single digit values.  For coreclr, we use a larger
-        /// value, still relatively small but large enough to accommodate common sources of numbers to strings, e.g. HTTP success status codes.
-        /// By being >= 255, it also accommodates all byte.ToString()s.  If no small numbers are ever formatted, we incur
-        /// the ~2400 bytes on 64-bit for the array itself.  If all small numbers are formatted, we incur ~11,500 bytes
+        /// This is a semi-arbitrary bound, small enough to limit memory use but large enough to accommodate
+        /// common sources of numbers to strings, such as HTTP success status codes. By being >= 255, it also
+        /// accommodates all byte.ToString()s. If no small numbers are ever formatted, we incur the ~2400 bytes
+        /// on 64-bit for the array itself. If all small numbers are formatted, we incur ~11,500 bytes
         /// on 64-bit for the array and all the strings.
         /// </remarks>
         private const int SmallNumberCacheLength =
-#if MONO
-            10;
-#else
             300;
-#endif
         private static class SmallNumberCache
         {
             /// <summary>Lazily-populated cache of strings for uint values in the range [0, <see cref="SmallNumberCacheLength"/>).</summary>
@@ -744,9 +739,8 @@ namespace System
                     vlb.AppendSpan(precision).Fill(TChar.CastFrom('0'));
                 }
 
-                // Exponent sign is always emitted ('+' or '-'), consistent with the 'E' format.
                 vlb.Append(TChar.CastFrom(fmt == 'X' ? 'P' : 'p'));
-                vlb.Append(TChar.CastFrom('+'));
+                vlb.Append(info.PositiveSignTChar<TChar>());
                 vlb.Append(TChar.CastFrom('0'));
 
                 return;
@@ -893,22 +887,18 @@ namespace System
                 }
             }
 
-            // Emit exponent: p+NNN or p-NNN
-            // The exponent sign is always ASCII '+'/'-' per IEEE 754 §5.12.3,
-            // independent of NumberFormatInfo (which only governs the leading value sign).
             vlb.Append(TChar.CastFrom(fmt == 'X' ? 'P' : 'p'));
 
             if (actualExponent >= 0)
             {
-                vlb.Append(TChar.CastFrom('+'));
+                vlb.Append(info.PositiveSignTChar<TChar>());
             }
             else
             {
-                vlb.Append(TChar.CastFrom('-'));
+                vlb.Append(info.NegativeSignTChar<TChar>());
                 actualExponent = -actualExponent;
             }
 
-            // Write exponent digits
             Debug.Assert(actualExponent >= 0);
             int digitCount = FormattingHelpers.CountDigits((uint)actualExponent);
             Span<TChar> exponentBuffer = vlb.AppendSpan(digitCount);
@@ -1012,8 +1002,9 @@ namespace System
             // When the number is known to be roundtrippable (either because we requested it be, or
             // because we know we have enough digits to satisfy roundtrippability), we should validate
             // that the number actually roundtrips back to the original result.
+            // This only applies to significant digits; fractional digits may include leading zeros.
 
-            Debug.Assert(((precision != -1) && (precision < TNumber.MaxRoundTripDigits)) || (TNumber.FloatToBits(value) == TNumber.FloatToBits(NumberToFloat<TNumber>(ref number))));
+            Debug.Assert(!isSignificantDigits || ((precision != -1) && (precision < TNumber.MaxRoundTripDigits)) || (TNumber.FloatToBits(value) == TNumber.FloatToBits(NumberToFloat<TNumber>(ref number))));
 
             if (fmt != 0)
             {

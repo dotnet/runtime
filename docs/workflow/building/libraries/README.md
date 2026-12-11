@@ -76,7 +76,7 @@ The libraries build has two logical components, the native build which produces 
 
 The build settings (BuildTargetFramework, TargetOS, Configuration, Architecture) are generally defaulted based on where you are building (i.e. which OS or which architecture) but we have a few shortcuts for the individual properties that can be passed to the build scripts:
 
-- `-framework|-f` identifies the target framework for the build. Possible values include `net11.0` (currently the latest .NET version) or `net481` (the latest .NET Framework version). (msbuild property `BuildTargetFramework`)
+- `-framework|-f` identifies the target framework for the build. Possible values include `net12.0` (currently the latest .NET version) or `net481` (the latest .NET Framework version). (msbuild property `BuildTargetFramework`)
 - `-os` identifies the OS for the build. It defaults to the OS you are running on but possible values include `windows`, `unix`, `linux`, or `osx`. (msbuild property `TargetOS`)
 - `-configuration|-c Debug|Release` controls the optimization level the compilers use for the build. It defaults to `Debug`. (msbuild property `Configuration`)
 - `-arch` identifies the architecture for the build. It defaults to `x64` but possible values include `x64`, `x86`, `arm`, or `arm64`. (msbuild property `TargetArchitecture`)
@@ -204,15 +204,6 @@ build.cmd clr.corelib+clr.nativecorelib+libs.pretest -rc Release
 
 When this `System.Private.CoreLib` will be built in Release mode, then it will be crossgen'd and we will update the testhost to the latest version of corelib.
 
-You can use the same workflow for mono runtime by using `mono.corelib+libs.pretest` subsets.
-
-### Building for Mono
-By default the libraries will attempt to build using the CoreCLR version of `System.Private.CoreLib.dll`. In order to build against the Mono version you need to use the `/p:RuntimeFlavor=Mono` argument.
-
-```cmd
-.\build.cmd libs /p:RuntimeFlavor=Mono
-```
-
 ### Building all for other OSes
 
 By default, building from the root will only build the libraries for the OS you are running on. One can
@@ -228,6 +219,27 @@ One can build in Debug or Release mode from the root by doing `./build.sh libs -
 ### Building other Architectures
 
 One can build 32- or 64-bit binaries or for any architecture by specifying in the root `./build.sh libs -arch [value]` or in a project `/p:TargetArchitecture=[value]` after the `dotnet build` command.
+
+### Building with static analysis and ILLink validation
+
+By default, code analyzers and ILLink trimming are disabled during local and PR product builds to improve build performance. They remain required merge gates in CI, and official product builds continue to run ILLink trimming validation. To enable these features locally, pass the following properties:
+
+- **Analyzers**: To run code analyzers during the build, use `/p:RunAnalyzersInBuild=true`:
+  ```bash
+  ./build.sh libs -c Release /p:RunAnalyzersInBuild=true
+  ```
+
+- **ILLink Trimming**: To run ILLink trimming during the build, use `/p:RunILLinkInBuild=true`:
+  ```bash
+  ./build.sh libs -c Release /p:RunILLinkInBuild=true
+  ```
+
+- **Both**: To enable both analyzers and trimming:
+  ```bash
+  ./build.sh libs -c Release /p:RunAnalyzersInBuild=true /p:RunILLinkInBuild=true
+  ```
+
+These features run in dedicated jobs in the global-build CI pipeline for relevant PRs, keeping them as merge gates without adding them to every product build.
 
 ## Working in Visual Studio
 

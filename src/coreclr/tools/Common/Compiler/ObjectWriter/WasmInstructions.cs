@@ -122,6 +122,8 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         End = 0x0B,
         Call = 0x10,
         CallIndirect = 0x11,
+        ReturnCall = 0x12,
+        ReturnCallIndirect = 0x13,
         LocalGet = 0x20,
         LocalSet = 0x21,
         LocalTee = 0x22,
@@ -129,6 +131,7 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         GlobalSet = 0x24,
         I32Const = 0x41,
         I64Const = 0x42,
+        I32Eqz = 0x45,
         I32Ge_s = 0x4E,
         I32Add = 0x6A,
         I32Sub = 0x6B,
@@ -136,6 +139,7 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         I64Load = 0x29,
         F32Load = 0x2A,
         F64Load = 0x2B,
+        I32Load16_u = 0x2F,
         I32Store = 0x36,
         I64Store = 0x37,
         F32Store = 0x38,
@@ -846,8 +850,44 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
 
         public static WasmExpr Add => new WasmBinaryExpr(WasmExprKind.I32Add);
         public static WasmExpr Sub => new WasmBinaryExpr(WasmExprKind.I32Sub);
+
+        // Adds a constant to the i32 on top of the stack. A zero is omitted, and since "x + c" is "x - (-c)",
+        // whichever form encodes the constant in fewer SLEB128 bytes is used (e.g. "x - (-64)" rather than "x + 64").
+        public static void AddConst(List<WasmExpr> expressions, int value)
+        {
+            if (value == 0)
+            {
+                return;
+            }
+
+            if ((value > 0) && (DwarfHelper.SizeOfSLEB128(-(long)value) < DwarfHelper.SizeOfSLEB128(value)))
+            {
+                expressions.Add(Const(-value));
+                expressions.Add(Sub);
+            }
+            else
+            {
+                expressions.Add(Const(value));
+                expressions.Add(Add);
+            }
+        }
+
+        // Subtracts a constant from the i32 on top of the stack, with the same choices as AddConst.
+        public static void SubConst(List<WasmExpr> expressions, int value)
+        {
+            if (value == int.MinValue)
+            {
+                expressions.Add(Const(value));
+                expressions.Add(Sub);
+                return;
+            }
+
+            AddConst(expressions, -value);
+        }
+        public static WasmExpr Eqz => new WasmUnaryExpr(WasmExprKind.I32Eqz);
         public static WasmExpr Ge_s => new WasmBinaryExpr(WasmExprKind.I32Ge_s);
         public static WasmExpr Load(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I32Load, 4, new WasmEncodableULong(offset));
+        public static WasmExpr Load16_u(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I32Load16_u, 2, new WasmEncodableULong(offset));
         public static WasmExpr LoadWithRVAOffset(ISymbolNode symbolNode) => new WasmMemoryArgInstruction<WasmEncodableSymbol>(WasmExprKind.I32Load, 4, new WasmEncodableSymbol(symbolNode, RelocType.WASM_MEMORY_ADDR_REL_LEB));
         public static WasmExpr Store(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I32Store, 4, new WasmEncodableULong(offset));
     }
@@ -896,11 +936,32 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         {
             return new WasmMemoryInitExpr(dataSegmentIndex, memoryIndex);
         }
+
+        public static WasmExpr Load(WasmValueType type, ulong offset) => type switch
+        {
+            WasmValueType.I32 => I32.Load(offset),
+            WasmValueType.I64 => I64.Load(offset),
+            WasmValueType.F32 => F32.Load(offset),
+            WasmValueType.F64 => F64.Load(offset),
+            WasmValueType.V128 => V128.Load(offset),
+            _ => throw new UnreachableException(),
+        };
+
+        public static WasmExpr Store(WasmValueType type, ulong offset) => type switch
+        {
+            WasmValueType.I32 => I32.Store(offset),
+            WasmValueType.I64 => I64.Store(offset),
+            WasmValueType.F32 => F32.Store(offset),
+            WasmValueType.F64 => F64.Store(offset),
+            WasmValueType.V128 => V128.Store(offset),
+            _ => throw new UnreachableException(),
+        };
     }
     internal static class ControlFlow
     {
         public static WasmExpr Unreachable => new WasmUnaryExpr(WasmExprKind.Unreachable);
         public static WasmExpr Call(ISymbolNode target) => new WasmLEBConstantReloc(WasmExprKind.Call, target, RelocType.WASM_FUNCTION_INDEX_LEB);
+        public static WasmExpr ReturnCall(ISymbolNode target) => new WasmLEBConstantReloc(WasmExprKind.ReturnCall, target, RelocType.WASM_FUNCTION_INDEX_LEB);
         public static WasmExpr CallIndirect(ISymbolNode funcType, uint tableIndex) => new WasmIndirectCallInstruction(WasmExprKind.CallIndirect, funcType, tableIndex);
     }
     internal static class Table
