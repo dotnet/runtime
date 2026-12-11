@@ -1413,6 +1413,11 @@ HRESULT PgoManager::getPgoInstrumentationResultsInstance(MethodDesc* pMD, BYTE**
         LoaderAllocatorPgoManager *laPgoManagerThis = (LoaderAllocatorPgoManager *)this;
         CrstHolder lock(&laPgoManagerThis->m_lock);
         found = laPgoManagerThis->m_pgoDataLookup.Lookup(pMD);
+#ifdef FEATURE_R2R_PGO
+        // R2R PGO chains additional schemas for a method on nextForMethod for offline export;
+        // live JIT consumption is unsupported until those allocations are merged or selected.
+        _ASSERTE(found == NULL || found->nextForMethod == nullptr);
+#endif
     }
 
     if (found == NULL)
