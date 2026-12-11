@@ -85,16 +85,10 @@ namespace System.Net.Http
                 var proxy = new CFProxy(proxyDict);
                 string? proxyType = proxy.ProxyType;
 
-                if (proxyType == CFProxy.kCFProxyTypeHTTP)
+                // kCFProxyTypeHTTPS describes an HTTP CONNECT proxy for HTTPS destinations, not TLS to the proxy.
+                if (proxyType == CFProxy.kCFProxyTypeHTTP || proxyType == CFProxy.kCFProxyTypeHTTPS)
                 {
                     proxyUris.Add(GetProxyUri(Uri.UriSchemeHttp, proxy));
-                    continue;
-                }
-
-                if (proxyType == CFProxy.kCFProxyTypeHTTPS)
-                {
-                    // PAC "PROXY" entries use kCFProxyTypeHTTPS for HTTPS targets, but still mean an HTTP proxy.
-                    proxyUris.Add(GetProxyUri(isPacResult ? Uri.UriSchemeHttp : Uri.UriSchemeHttps, proxy));
                     continue;
                 }
 
