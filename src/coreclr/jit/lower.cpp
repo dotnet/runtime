@@ -373,6 +373,16 @@ GenTree* Lowering::LowerNode(GenTree* node)
         case GT_STOREIND:
             return LowerStoreIndirCommon(node->AsStoreInd());
 
+        case GT_CNS_INT:
+            // TYP_REF constants are either null or frozen objects, which are never moved or collected,
+            // so they don't need to be reported to the GC.
+            if (node->TypeIs(TYP_REF))
+            {
+                assert(node->IsIconHandle(GTF_ICON_OBJ_HDL) || node->IsIntegralConst(0));
+                node->ChangeType(TYP_I_IMPL);
+            }
+            break;
+
         case GT_ADD:
         {
             GenTree* next = LowerAdd(node->AsOp());
@@ -6571,6 +6581,13 @@ GenTree* Lowering::LowerDelegateInvoke(GenTreeCall* call)
     GenTree* result     = new (m_compiler, GT_LEA) GenTreeAddrMode(TYP_BYREF, base, nullptr, 0, targetOffs);
     GenTree* callTarget = Ind(result);
 
+#ifdef TARGET_WASMARCH
+    // The instance load above is evaluated first and null-checks the delegate.
+    callTarget->gtFlags |= GTF_IND_NONFAULTING;
+    callTarget->AsIndir()->SetIndirExceptionFlags(m_compiler);
+    callTarget->SetHasOrderingSideEffect();
+#endif
+
     // don't need to sequence and insert this tree, caller will do it
 
     return callTarget;
@@ -7428,8 +7445,10 @@ GenTree* Lowering::LowerVirtualVtableCall(GenTreeCall* call)
     }
     else
     {
-        // Split off the thisPtr and store to a temporary variable.
-        if (vtableCallTemp == BAD_VAR_NUM)
+        // Split off the thisPtr and store to a temporary variable. The temp is shared between
+        // calls, so grab a new one if the type differs (e.g. a frozen object retyped to TYP_I_IMPL).
+        if ((vtableCallTemp == BAD_VAR_NUM) ||
+            (m_compiler->lvaGetDesc(vtableCallTemp)->TypeGet() != genActualType(thisPtr)))
         {
             vtableCallTemp = m_compiler->lvaGrabTemp(true DEBUGARG("virtual vtable call"));
         }
@@ -12400,7 +12419,8 @@ bool Lowering::TryDecomposeBlockStoreAsIndirs(GenTreeBlk* blkNode)
         return addr;
     };
 
-    const GenTreeFlags dstIndFlags = blkNode->gtFlags & GTF_IND_FLAGS;
+    GenTreeFlags dstIndFlags  = blkNode->gtFlags & GTF_IND_FLAGS;
+    bool         isFirstStore = true;
 
     auto emitStore = [&](unsigned offset, var_types scalarType, ClassLayout* runLayout) {
         const var_types valType = (runLayout != nullptr) ? TYP_STRUCT : scalarType;
@@ -12420,11 +12440,29 @@ bool Lowering::TryDecomposeBlockStoreAsIndirs(GenTreeBlk* blkNode)
             m_compiler->gtNewStoreValueNode(valType, runLayout, offsetAddr(dstAddrLclNum, dstAddrType, offset), srcVal,
                                             dstIndFlags);
 
+        if (!isFirstStore)
+        {
+            // Keep these after the accesses that null-checked the addresses.
+            if (srcVal->OperIsIndir())
+            {
+                srcVal->SetHasOrderingSideEffect();
+            }
+            if (store->OperIsIndir())
+            {
+                store->SetHasOrderingSideEffect();
+            }
+        }
+
         LIR::Range range = LIR::SeqTree(m_compiler, store);
         GenTree*   first = range.FirstNode();
         GenTree*   last  = range.LastNode();
         BlockRange().InsertBefore(blkNode, std::move(range));
         LowerRange(first, last);
+
+        // The first (offset 0) accesses null-check both addresses, so later ones cannot fault.
+        srcIndFlags |= GTF_IND_NONFAULTING;
+        dstIndFlags |= GTF_IND_NONFAULTING;
+        isFirstStore = false;
     };
 
     const unsigned slots = layout->GetSlotCount();

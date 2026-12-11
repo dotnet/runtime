@@ -74,7 +74,6 @@ namespace System.Threading
             }
         }
 
-#if !MONO
         private bool JoinInternal(int millisecondsTimeout)
         {
             // This method assumes the thread has been started
@@ -163,7 +162,6 @@ namespace System.Threading
                 waitHandle.DangerousRelease();
             }
         }
-#endif
         internal static int GetCurrentProcessorNumber()
         {
             Interop.Kernel32.PROCESSOR_NUMBER procNumber;

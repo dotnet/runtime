@@ -185,10 +185,8 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public Task JSExportWithPromiseArgument_DoesNotLeakProxies(string exportName, bool settled)
             => AssertNoLeak(count => JavaScriptTestHelper.InvokeExportWithPromiseNTimes(exportName, count, settled));
 
-        // CoreCLR only: its BindAssemblyExports marshals the failure back as a managed exception,
-        // while on Mono a missing assembly trips a native assert that aborts the runtime, leaving
-        // managed code nothing to catch.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        // BindAssemblyExports marshals the failure back as a managed exception.
+        [Fact]
         public Task FailingGetAssemblyExports_DoesNotLeakProxies()
             => AssertNoLeak(async count =>
             {

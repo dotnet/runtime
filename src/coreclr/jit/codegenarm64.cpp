@@ -3238,7 +3238,7 @@ void CodeGen::genLockedInstructions(GenTreeOp* treeNode)
 
     assert(treeNode->OperIs(GT_XCHG) || !varTypeIsSmall(treeNode->TypeGet()));
 
-    emitAttr dataSize = emitActualTypeSize(data);
+    emitAttr dataSize = emitActualTypeSize(treeNode);
 
     if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics))
     {
@@ -3416,7 +3416,7 @@ void CodeGen::genCodeForCmpXchg(GenTreeCmpXchg* treeNode)
     genConsumeRegs(data);
     genConsumeRegs(comparand);
 
-    emitAttr dataSize = emitActualTypeSize(data);
+    emitAttr dataSize = emitActualTypeSize(treeNode);
 
     if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics))
     {

@@ -2691,20 +2691,36 @@ public:
 };
 
 // Represents a reverse mapping from block back to its (most nested) containing loop.
+// Keyed by bbID, so it remains valid if blocks are later renumbered by a new DFS.
 class BlockToNaturalLoopMap
 {
     FlowGraphNaturalLoops* m_loops;
-    // Array from postorder num -> index of most-nested loop containing the
+    // Array from bbID -> index of most-nested loop containing the
     // block, or UINT_MAX if no loop contains it.
     unsigned* m_indices;
+    // Number of entries in m_indices; blocks with larger IDs were created after the map.
+    unsigned m_numIndices;
 
-    BlockToNaturalLoopMap(FlowGraphNaturalLoops* loops, unsigned* indices)
-        : m_loops(loops), m_indices(indices)
+    BlockToNaturalLoopMap(FlowGraphNaturalLoops* loops, unsigned* indices, unsigned numIndices)
+        : m_loops(loops), m_indices(indices), m_numIndices(numIndices)
     {
     }
 
 public:
     FlowGraphNaturalLoop* GetLoop(BasicBlock* block);
+
+    bool IsInLoop(FlowGraphNaturalLoop* loop, BasicBlock* block);
+
+    // Returns true if the block existed when the map was built.
+    bool IsKnownBlock(BasicBlock* block) const
+    {
+        return block->bbID < m_numIndices;
+    }
+
+    FlowGraphNaturalLoops* GetLoops() const
+    {
+        return m_loops;
+    }
 
     static BlockToNaturalLoopMap* Build(FlowGraphNaturalLoops* loops);
 
@@ -4488,6 +4504,7 @@ public:
     };
     jitstd::vector<WasmSpillSlot>* m_wasmSpillSlots = nullptr;
     BitVec* m_wasmGCRefCandidates = nullptr;
+    BitVec* m_wasmGCRefMultiDefs  = nullptr; // GC ref locals with more than one def (params are defined on entry)
     ArrayStack<BasicBlock*>* m_wasmLocalCopyBlocks = nullptr; // Blocks with local-to-local copies, set by lowering
     ArrayStack<BasicBlock*>* m_wasmRematBlocks     = nullptr; // Blocks with stores of invariant values, set by lowering
 #endif // defined(TARGET_WASMARCH)
@@ -7857,6 +7874,9 @@ protected:
     //   VNPhi's connect VN's to the SSA definition, so we can know if the SSA def occurs in the loop.
     bool optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNSet* recordedVNs);
 
+    // Conservatively check whether a loop computed for value numbering contains a block.
+    bool optVNLoopMayContainBlock(FlowGraphNaturalLoop* loop, BasicBlock* block);
+
     // Records the set of "side effects" of all loops: fields (object instance and static)
     // written to, and SZ-array element type equivalence classes updated.
     void optComputeLoopSideEffects();
@@ -9524,6 +9544,7 @@ public:
                                           BasicBlock*      block);
     GenTree* optAssertionPropLocal_RelOp(ASSERT_VALARG_TP assertions, GenTree* tree, Statement* stmt);
     bool     optIsNeverNegativeCheckedBound(ValueNum vn, ASSERT_VALARG_TP assertions);
+    bool     optIsBoundInvariantInLoopsOf(ValueNum vn, ValueNum bndVN);
     ValueNum optGetPreferredBoundForRange(ValueNum vn, ASSERT_VALARG_TP assertions);
     GenTree* optAssertionProp_Update(GenTree* newTree, GenTree* tree, Statement* stmt);
     GenTree* optNonNullAssertionProp_Call(ASSERT_VALARG_TP assertions, GenTreeCall* call);

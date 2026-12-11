@@ -102,9 +102,9 @@ The following shows how to run tests for a specific library
 
     Example: `WasmXHarnessArgsCli="--set-web-server-http-env=DOTNET_TEST_WEBSOCKETHOST"` -> becomes `dotnet xharness wasm test --set-web-server-http-env=DOTNET_TEST_WEBSOCKETHOST`
 
-- `$(WasmXHarnessMonoArgs)` - arguments and variables for mono
+- `$(WasmXHarnessRuntimeArgs)` - arguments and environment variables passed to the runtime and test application
 
-    Example: `WasmXHarnessMonoArgs="--runtime-arg=--trace=E --setenv=MONO_LOG_LEVEL=debug"`
+    Example: `WasmXHarnessRuntimeArgs="--setenv=DOTNET_MODIFIABLE_ASSEMBLIES=debug"`
 
 - `$(WasmTestAppArgs)` - arguments for the test app itself
 

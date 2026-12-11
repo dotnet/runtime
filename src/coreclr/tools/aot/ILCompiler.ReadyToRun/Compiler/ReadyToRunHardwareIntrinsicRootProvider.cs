@@ -24,7 +24,6 @@ namespace ILCompiler
             RootVectorAccelerationQuery("System.Runtime.Intrinsics"u8, "Vector512"u8);
 
             InstructionSetSupport specifiedInstructionSet = context.InstructionSetSupport;
-            TargetArchitecture targetArch = context.Target.Architecture;
 
             foreach (InstructionSet instructionSet in specifiedInstructionSet.SupportedFlags)
             {

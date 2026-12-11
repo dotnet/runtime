@@ -19,6 +19,7 @@
         '$(WasmEnableSIMD)' == 'false' or
         '$(WasmEnableExceptionHandling)' == 'false' or
         '$(InvariantTimezone)' == 'true' or
+        '$(WasmCustomTimezoneDataDirectory)' != '' or
         '$(WasmNativeStrip)' == 'false' or
         '$(WasmNativeDebugSymbols)' == 'true' or
         '$(WasmSingleFileBundle)' == 'false' or
@@ -35,7 +36,7 @@
     <UsingBrowserRuntimeWorkload Condition="'$(UsingBrowserRuntimeWorkload)' == ''">$(WasmNativeWorkloadAvailable)</UsingBrowserRuntimeWorkload>
   </PropertyGroup>
 
-  <!-- Trigger the workload acquisition flow when CoreCLR native items require it. -->
+  <!-- Trigger workload acquisition for CoreCLR native inputs, including inputs from late imports. -->
   <PropertyGroup>
     <_WasmCoreCLRNativeItemsNeedWorkload Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(TargetsCurrent)' == 'true' and '$(UseMonoRuntime)' == 'false' and
                                                      '$(UsingBrowserRuntimeWorkload)' != 'true' and '$(_BrowserWorkloadDisabled)' != 'true'">true</_WasmCoreCLRNativeItemsNeedWorkload>
@@ -47,7 +48,7 @@
   <Target Name="_WasmAddMissingWorkloadPackForNativeItems"
           BeforeTargets="_CheckForMissingWorkload;GetSuggestedWorkloads"
           Condition="'$(_WasmCoreCLRNativeItemsNeedWorkload)' == 'true' and
-                     (@(NativeFileReference->Count()) > 0 or @(NativeLibrary->Count()) > 0 or @(DirectPInvoke->Count()) > 0 or @(DirectPInvokeList->Count()) > 0)">
+                     ('$(WasmCustomTimezoneDataDirectory)' != '' or @(NativeFileReference->Count()) > 0 or @(NativeLibrary->Count()) > 0 or @(DirectPInvoke->Count()) > 0 or @(DirectPInvokeList->Count()) > 0)">
     <ItemGroup>
       <MissingWorkloadPack Include="Microsoft.NET.Runtime.WebAssembly.Sdk.${NetVersion}" Exclude="@(MissingWorkloadPack)" />
     </ItemGroup>
