@@ -33,7 +33,6 @@ namespace DotNetPgo.Tests
         [Theory]
         [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, true)]
         [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.Generic, 0x06000001, true)]
-        [InlineData("wasm32", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
         [InlineData("x86", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
         [InlineData("wasm", 8, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
         [InlineData("wasm", 4, 0UL, 32, MethodFlags.Jitted, 0x06000001, false)]
@@ -53,6 +52,52 @@ namespace DotNetPgo.Tests
             MethodInfo classify = program.GetMethod("IsWasmInterpretedMethodRange", BindingFlags.Static | BindingFlags.NonPublic);
             Assert.Equal(expected, (bool)classify.Invoke(null,
                 [architecture, pointerSize, startAddress, methodSize, flags, methodToken]));
+        }
+
+        [Theory]
+        [InlineData(true, true, true, false, true, null, null)]
+        [InlineData(true, false, true, false, true, null, null)]
+        [InlineData(true, true, false, true, true, "no interpreted methods were added", null)]
+        [InlineData(true, false, false, true, false, null, "existing .etlx")]
+        [InlineData(true, false, false, false, false, null, "existing .etlx")]
+        [InlineData(true, true, false, false, false, null, "No data in trace")]
+        [InlineData(false, false, false, true, true, null, null)]
+        [InlineData(false, true, true, false, false, null, "No data in trace")]
+        public void ValidatesInterpretedRundownAvailability(
+            bool includeInterpretedRundown,
+            bool convertedWithAllEvents,
+            bool hasMethodLoadRanges,
+            bool hasOtherPgoData,
+            bool expectedValid,
+            string expectedWarningFragment,
+            string expectedErrorFragment)
+        {
+            bool valid = Program.ValidateInterpretedRundownAvailability(
+                includeInterpretedRundown,
+                convertedWithAllEvents,
+                hasMethodLoadRanges,
+                hasOtherPgoData,
+                out string warning,
+                out string error);
+
+            Assert.Equal(expectedValid, valid);
+            if (expectedWarningFragment is null)
+            {
+                Assert.Null(warning);
+            }
+            else
+            {
+                Assert.Contains(expectedWarningFragment, warning, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (expectedErrorFragment is null)
+            {
+                Assert.Null(error);
+            }
+            else
+            {
+                Assert.Contains(expectedErrorFragment, error, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         [Fact]

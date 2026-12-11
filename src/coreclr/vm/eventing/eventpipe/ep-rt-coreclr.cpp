@@ -14,7 +14,7 @@
 #ifdef FEATURE_PGO
 #include "pgo.h"
 #endif
-#ifdef FEATURE_R2R_PGO
+#if defined(FEATURE_PGO) && defined(PERFTRACING_DISABLE_THREADS)
 #include "eventtrace.h"
 #endif
 
