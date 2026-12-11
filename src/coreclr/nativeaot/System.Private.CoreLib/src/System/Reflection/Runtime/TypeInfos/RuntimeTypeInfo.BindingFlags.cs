@@ -10,7 +10,7 @@ namespace System.Reflection.Runtime.TypeInfos
     {
         public ConstructorInfo[] GetConstructors(BindingFlags bindingAttr) => Query<ConstructorInfo>(ConstructorPolicies.Instance, bindingAttr).ToArray();
 
-        public ConstructorInfo GetConstructorImpl(BindingFlags bindingAttr, Binder binder, Type[] types, ParameterModifier[] modifiers)
+        public ConstructorInfo GetConstructorImpl(BindingFlags bindingAttr, Binder binder, CallingConventions callConvention, Type[] types, ParameterModifier[] modifiers)
         {
             Debug.Assert(types != null);
 
