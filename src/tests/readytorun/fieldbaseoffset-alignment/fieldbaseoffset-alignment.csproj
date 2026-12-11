@@ -7,6 +7,7 @@
     <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
     <!-- https://github.com/dotnet/runtime/issues/139032 only reproduces on x86. -->
     <CLRTestTargetUnsupported Condition="'$(TargetsWindows)' != 'true' or '$(TargetArchitecture)' != 'x86'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(EnableNativeSanitizers)' != ''">true</CLRTestTargetUnsupported>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="basea/basea.csproj" />
@@ -26,11 +27,14 @@ set "DOTNET_GCName="
 set "DOTNET_GCStress="
 set "DOTNET_HeapVerify="
 set "DOTNET_ReadyToRun="
+set "DOTNET_GCHeapAffinitizeRanges="
+set "DOTNET_TC_OnStackReplacement="
+set "DOTNET_TC_PartialCompilation="
 
 md IL_DLLS 2>NUL
 for %%A in (FieldAlignmentBaseA FieldAlignmentMiddleB FieldAlignmentDerivedC) do (
     if not exist IL_DLLS\%%A.dll (
-        copy /y %%A.dll IL_DLLS\%%A.dll
+        copy /y %%A.dll IL_DLLS\%%A.dll || exit /b 1
     )
     if not exist IL_DLLS\%%A.dll (
         echo FAILED to copy %%A.dll to IL_DLLS
@@ -40,7 +44,7 @@ for %%A in (FieldAlignmentBaseA FieldAlignmentMiddleB FieldAlignmentDerivedC) do
 
 REM Compile each library into its own ReadyToRun image and version bubble
 for %%A in (FieldAlignmentBaseA FieldAlignmentMiddleB FieldAlignmentDerivedC) do (
-    %Core_Root%\crossgen2\crossgen2.exe -O -r:%Core_Root%\*.dll -r:%25CD%\IL_DLLS\*.dll -o:%%A.dll IL_DLLS\%%A.dll
+    "%CORE_ROOT%\crossgen2\crossgen2.exe" -O "-r:%CORE_ROOT%\*.dll" "-r:%25CD%\IL_DLLS\*.dll" -o:%%A.dll IL_DLLS\%%A.dll
 
     set CrossGenStatus=!ERRORLEVEL!
     IF NOT !CrossGenStatus!==0 (

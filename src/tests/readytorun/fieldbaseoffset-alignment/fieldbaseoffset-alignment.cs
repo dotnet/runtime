@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using Xunit;
 
 // Regression test for https://github.com/dotnet/runtime/issues/139032.
 //
@@ -16,28 +17,17 @@ using System;
 // direct field accesses below, so they are the reference for the precompiled accessors.
 public static class FieldBaseOffsetAlignment
 {
-    static bool s_failed;
-
-    static void Check(string testName, bool passed)
-    {
-        if (!passed)
-        {
-            Console.WriteLine($"  FAILED: {testName}");
-            s_failed = true;
-        }
-    }
-
     static void TestDouble()
     {
         object tag = new object();
         DerivedDouble obj = new DerivedDouble { Tag = tag };
 
         obj.SetValue(42.5);
-        Check("DerivedDouble.SetValue stores the field", obj.Value == 42.5);
-        Check("DerivedDouble.SetValue preserves the following field", ReferenceEquals(obj.Tag, tag));
+        Assert.True(obj.Value == 42.5, "DerivedDouble.SetValue did not store the field correctly");
+        Assert.True(ReferenceEquals(obj.Tag, tag), "DerivedDouble.SetValue overwrote the following field");
 
         obj.Value = -1.25;
-        Check("DerivedDouble.GetValue loads the field", obj.GetValue() == -1.25);
+        Assert.True(obj.GetValue() == -1.25, "DerivedDouble.GetValue did not load the field correctly");
 
         // An overwritten object reference crashes the GC.
         GC.Collect();
@@ -50,11 +40,11 @@ public static class FieldBaseOffsetAlignment
         DerivedLong obj = new DerivedLong { Tag = tag };
 
         obj.SetValue(0x1122334455667788);
-        Check("DerivedLong.SetValue stores the field", obj.Value == 0x1122334455667788);
-        Check("DerivedLong.SetValue preserves the following field", ReferenceEquals(obj.Tag, tag));
+        Assert.True(obj.Value == 0x1122334455667788, "DerivedLong.SetValue did not store the field correctly");
+        Assert.True(ReferenceEquals(obj.Tag, tag), "DerivedLong.SetValue overwrote the following field");
 
         obj.Value = 42;
-        Check("DerivedLong.GetValue loads the field", obj.GetValue() == 42);
+        Assert.True(obj.GetValue() == 42, "DerivedLong.GetValue did not load the field correctly");
 
         GC.Collect();
         GC.KeepAlive(obj);
@@ -62,10 +52,16 @@ public static class FieldBaseOffsetAlignment
 
     public static int Main()
     {
+        // With just one inherited byte, the 4-byte field base needs another 4 bytes of
+        // padding before the runtime's 8-byte enum field.
+        var enumObj = new DerivedLongEnum { Value = LongEnum.Expected };
+        Assert.True(enumObj.GetValue() == LongEnum.Expected, "DerivedLongEnum.GetValue did not load the field correctly");
+        enumObj.SetValue(default);
+        Assert.True(enumObj.Value == default, "DerivedLongEnum.SetValue did not store the field correctly");
+
         TestDouble();
         TestLong();
 
-        Console.WriteLine(s_failed ? "FAILED" : "PASSED");
-        return s_failed ? 1 : 100;
+        return 100;
     }
 }

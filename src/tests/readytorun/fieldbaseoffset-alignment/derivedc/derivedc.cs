@@ -29,6 +29,22 @@ public class DerivedLong : MiddleB
     public void SetValue(long value) => Value = value;
 }
 
+public enum LongEnum : long
+{
+    Expected = 0x1122334455667788,
+}
+
+public class DerivedLongEnum : BaseA
+{
+    public LongEnum Value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public LongEnum GetValue() => Value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public void SetValue(LongEnum value) => Value = value;
+}
+
 public struct Aligned16
 {
     public Vector128<long> Inner;

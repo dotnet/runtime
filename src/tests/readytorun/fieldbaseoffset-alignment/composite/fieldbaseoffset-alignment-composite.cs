@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Runtime.Intrinsics;
+using Xunit;
 
 // Vector128<T> has 16-byte alignment, while the ReadyToRun field-base offset for a
 // reference type is only 8-byte aligned on 64-bit targets. Compiling this test and
@@ -14,17 +15,6 @@ using System.Runtime.Intrinsics;
 // which makes the type layout appear fixed and exercises FIELD_BASE_OFFSET encoding.
 public static class FieldBaseOffsetAlignmentComposite
 {
-    private static bool s_failed;
-
-    private static void Check(string name, bool passed)
-    {
-        if (!passed)
-        {
-            Console.WriteLine($"  FAILED: {name}");
-            s_failed = true;
-        }
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void TestAccessors()
     {
@@ -57,16 +47,16 @@ public static class FieldBaseOffsetAlignmentComposite
 
         object storedValue = valueField.GetValue(instance)!;
         Vector128<long> storedVector = (Vector128<long>)aligned16Type.GetField("Inner")!.GetValue(storedValue)!;
-        Check("precompiled setter stores the correct 16-byte field", storedVector == expected);
+        Assert.True(storedVector == expected, "The precompiled setter stored an incorrect 16-byte field");
         object actual = getter.Invoke(instance, null)!;
         Vector128<long> actualVector = (Vector128<long>)aligned16Type.GetField("Inner")!.GetValue(actual)!;
-        Check("precompiled getter returns the correct 16-byte field", actualVector == expected);
-        Check("precompiled setter preserves the following object reference", ReferenceEquals(tagField.GetValue(instance), tag));
+        Assert.True(actualVector == expected, "The precompiled getter returned an incorrect 16-byte field");
+        Assert.True(ReferenceEquals(tagField.GetValue(instance), tag), "The precompiled setter overwrote the following object reference");
 
         valueField.SetValue(instance, boxedValue);
         actual = getter.Invoke(instance, null)!;
         actualVector = (Vector128<long>)aligned16Type.GetField("Inner")!.GetValue(actual)!;
-        Check("precompiled getter agrees with the runtime field offset", actualVector == expected);
+        Assert.True(actualVector == expected, "The precompiled getter disagreed with the runtime field offset");
 
         GC.Collect();
         GC.KeepAlive(instance);
@@ -75,7 +65,6 @@ public static class FieldBaseOffsetAlignmentComposite
     public static int Main()
     {
         TestAccessors();
-        Console.WriteLine(s_failed ? "FAILED" : "PASSED");
-        return s_failed ? 1 : 100;
+        return 100;
     }
 }

@@ -37,7 +37,7 @@ namespace ILCompiler
                 if (field.IsStatic || !field.FieldType.IsValueType)
                     continue;
 
-                LayoutInt fieldAlignment = ((DefType)field.FieldType).InstanceFieldAlignment;
+                LayoutInt fieldAlignment = ((DefType)field.FieldType.UnderlyingType).InstanceFieldAlignment;
                 if (fieldAlignment.IsIndeterminate || fieldAlignment.AsInt > fieldBaseOffsetAlignment)
                     return true;
             }
