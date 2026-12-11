@@ -12,7 +12,6 @@ namespace System.Runtime.InteropServices.JavaScript
 {
     internal static partial class JSHostImplementation
     {
-#if !MONO
         [ThreadStatic]
         private static JSProxyContext.PendingJSExport? t_bindingExport;
 
@@ -145,10 +144,6 @@ namespace System.Runtime.InteropServices.JavaScript
             var (assemblyName, nameSpace, shortClassName, methodName) = ParseFQN(fullyQualifiedName);
             return BindManagedFunctionCore(assemblyName, nameSpace, shortClassName, methodName, signatureHash, signatures, callback);
         }
-#else
-        public static unsafe JSFunctionBinding BindManagedFunction(string fullyQualifiedName, int signatureHash, ReadOnlySpan<JSMarshalerType> signatures, delegate*<JSMarshalerArgument*, void> callback)
-            => throw new PlatformNotSupportedException();
-#endif
 
         // Older generators, including .NET 11, use reflection to locate the wrapper.
         [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "It's kept from trimming by DynamicDependencyAttribute in the generated code.")]
@@ -175,19 +170,6 @@ namespace System.Runtime.InteropServices.JavaScript
                 Environment.FailFast($"Can't find method wrapper {wrapperName} in {nameSpace}.{shortClassName} in {assemblyName} assembly");
             }
 
-#if MONO
-            Action<IntPtr> wrapper = (IntPtr args) =>
-            {
-                object boxedLegacyArgs = Pointer.Box((void*)args, typeof(JSMarshalerArgument*));
-                wrapperInfo.Invoke(null, new object?[] { boxedLegacyArgs });
-            };
-            var ctx = JSProxyContext.BindingContextOrMain();
-            int methodHandle = ctx.AllocJSExportHandle(wrapper);
-            var signature = GetMethodSignature(signatures, null, null);
-            JavaScriptImports.BindCSFunction(methodHandle, assemblyName, nameSpace, shortClassName, methodName, signatureHash, (IntPtr)signature.Header);
-            FreeMethodSignatureBuffer(signature);
-            return signature;
-#else
             RuntimeHelpers.PrepareMethod(wrapperInfo.MethodHandle);
             var callback = (delegate*<JSMarshalerArgument*, void>)wrapperInfo.MethodHandle.GetFunctionPointer();
 
@@ -195,10 +177,8 @@ namespace System.Runtime.InteropServices.JavaScript
                 return BindPendingJSExport(entry, fullyQualifiedName, signatureHash, callback);
 
             return BindManagedFunctionCore(assemblyName, nameSpace, shortClassName, methodName, signatureHash, signatures, callback);
-#endif
         }
 
-#if !MONO
         private static unsafe JSFunctionBinding BindPendingJSExport(JSProxyContext.PendingJSExport entry, string fullyQualifiedName, int signatureHash,
             delegate*<JSMarshalerArgument*, void> callback)
         {
@@ -234,6 +214,5 @@ namespace System.Runtime.InteropServices.JavaScript
 
             return signature;
         }
-#endif
     }
 }

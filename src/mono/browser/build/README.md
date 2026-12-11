@@ -4,7 +4,7 @@ This usually consists of taking the built assemblies, and related files, and gen
 
 Runtime discovery starts at the requested assembly, using its ReadyToRun type
 map when available and following explicit assembly-target edges. For trimmed
-publishes, see [rooting JSExport type maps](../../wasm/features.md#rooting-jsexport-type-maps).
+publishes, see [rooting JSExport type maps](../../../../docs/workflow/wasm-features.md#rooting-jsexport-type-maps).
 
 The Browser build supplies an external linker descriptor for the native
 `BindAssemblyExports` callback. This is separate from application type-map roots:
