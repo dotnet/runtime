@@ -499,7 +499,7 @@ if defined RunCrossGen2 (
     set __Crossgen2CacheStale=
     if defined HELIX_CORRELATION_PAYLOAD Exit /b 0
     if not exist "!compilationDoneFlagFile!" Exit /b 0
-    powershell -NoProfile -NonInteractive -Command "$d=(Get-Item -LiteralPath $env:compilationDoneFlagFile).LastWriteTimeUtc%3B $p=(Join-Path $env:CORE_ROOT 'crossgen2/*'),'*.dll','*.mibc'%3B if ($env:WholeProgramCompositeBuildMode) { $p+=(Join-Path $env:CORE_ROOT '*.dll') }%3B foreach ($m in [regex]::Matches(' ' + $env:ExtraCrossGen2Args + ' ' + $env:__Crossgen2CacheCompositeArgs, ' (?:--mibc|-m)(?:[:=]| +)([^ ]+)')) { $p+=$m.Groups[1].Value }%3B $n=Get-ChildItem -File -Path $p -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -gt $d } | Select-Object -First 1%3B if ($n) { Write-Host ('Crossgen2 cache is stale: ' + $n.FullName + ' is newer than ' + $env:compilationDoneFlagFile)%3B exit 3 }"
+    powershell -NoProfile -NonInteractive -Command "$d=(Get-Item -LiteralPath $env:compilationDoneFlagFile).LastWriteTimeUtc%3B $p=(Join-Path $env:CORE_ROOT 'crossgen2/*'),'*.dll','*.mibc'%3B if ($env:WholeProgramCompositeBuildMode) { $p+=(Join-Path $env:CORE_ROOT '*.dll') }%3B $q=[char]34%3B foreach ($m in [regex]::Matches(' ' + $env:ExtraCrossGen2Args + ' ' + $env:__Crossgen2CacheCompositeArgs, (' (?:--mibc|-m)(?:[:=]| +)(' + $q + '[^' + $q + ']+' + $q + '|[^ ]+)'))) { $p+=$m.Groups[1].Value.Trim($q) }%3B $n=Get-ChildItem -File -Path $p -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTimeUtc -gt $d } | Select-Object -First 1%3B if ($n) { Write-Host ('Crossgen2 cache is stale: ' + $n.FullName + ' is newer than ' + $env:compilationDoneFlagFile)%3B exit 3 }"
     if "!ERRORLEVEL!"=="3" set __Crossgen2CacheStale=1
     Exit /b 0
 :InvalidateCrossgen2Cache
