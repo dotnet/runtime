@@ -5,6 +5,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using static System.IO.Hashing.VectorHelper;
 
 namespace System.IO.Hashing
@@ -155,6 +156,14 @@ namespace System.IO.Hashing
             private Vector128<ulong> _k3k4;
             private ulong _k4;
             private Vector128<ulong> _muPoly;
+            private Vector512<ulong> _k1k2Wide;
+
+            // VPSHUFB operates independently in each 128-bit lane. Reversing
+            // each lane matches the existing Vector128.LoadReversed operation.
+            private static readonly Vector512<byte> s_reverseBytesWithin128 = Vector512.Create(
+                Vector128.Create(
+                    (byte)0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08,
+                    0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00));
 
             partial void InitializeVectorized(ref bool canVectorize)
             {
@@ -176,6 +185,14 @@ namespace System.IO.Hashing
                 _k4 = k4;
                 _muPoly = Vector128.Create(mu, reducedPolynomial);
 
+                if (Avx512BW.IsSupported && Pclmulqdq.V512.IsSupported)
+                {
+                    // Repeat the same pair of folding constants in all four
+                    // independent 128-bit lanes.
+                    _k1k2Wide = Vector512.Create(_k1k2);
+                }
+
+
                 canVectorize = true;
             }
 
@@ -196,6 +213,30 @@ namespace System.IO.Hashing
                 return vector.AsUInt64();
             }
 
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static Vector512<ulong> LoadReversed512(ReadOnlySpan<byte> source)
+            {
+                Vector512<byte> vector = Vector512.Create<byte>(source);
+
+                if (BitConverter.IsLittleEndian)
+                {
+                    vector = Avx512BW.Shuffle(vector, s_reverseBytesWithin128);
+                }
+
+                return vector.AsUInt64();
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static Vector512<ulong> FoldPolynomialPair512(
+                Vector512<ulong> target,
+                Vector512<ulong> source,
+                Vector512<ulong> constants)
+            {
+                target ^= Pclmulqdq.V512.CarrylessMultiply(source, constants, 0x11);
+                target ^= Pclmulqdq.V512.CarrylessMultiply(source, constants, 0x00);
+                return target;
+            }
+
             partial void UpdateVectorized(ref ulong crc, ReadOnlySpan<byte> source, ref int bytesConsumed)
             {
                 if (!_canVectorize || source.Length < Vector128<byte>.Count)
@@ -203,7 +244,79 @@ namespace System.IO.Hashing
                     return;
                 }
 
-                crc = UpdateVectorizedCore(crc, source, out bytesConsumed);
+                // The wide path has a fixed merge/reduction cost. Keep the
+                // existing path for short buffers and unsupported machines.
+                if (source.Length >= Vector512<byte>.Count * 4 &&
+                    Avx512BW.IsSupported && Pclmulqdq.V512.IsSupported)
+                {
+                    crc = UpdateVectorizedWideCore(crc, source, out bytesConsumed);
+                }
+                else
+                {
+                    crc = UpdateVectorizedCore(crc, source, out bytesConsumed);
+                }
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            private ulong UpdateVectorizedWideCore(ulong crc, ReadOnlySpan<byte> source, out int bytesConsumed)
+            {
+                ReadOnlySpan<byte> remaining = source;
+
+                // The caller selects this path only for inputs >= 256 bytes.
+                // The first 64 bytes initialize four independent 128-bit lanes.
+                Vector512<ulong> packed = LoadReversed512(remaining);
+                remaining = remaining.Slice(Vector512<byte>.Count);
+
+                // Inject the incoming CRC into the upper 64 bits of lane zero;
+                // all other lanes start with no CRC contribution.
+                Vector128<ulong> crcLane = ShiftLowerToUpper(Vector128.CreateScalar(crc));
+                Vector512<ulong> crcVector = Vector512.Create(
+                    Vector256.Create(crcLane, Vector128<ulong>.Zero),
+                    Vector256<ulong>.Zero);
+                packed ^= crcVector;
+
+                // One 512-bit VPCLMULQDQ pair now folds all four independent
+                // accumulators. This is the bulk loop replacing four separate
+                // Vector128 folding pairs.
+                while (remaining.Length >= Vector512<byte>.Count)
+                {
+                    Vector512<ulong> next = LoadReversed512(remaining);
+                    packed = FoldPolynomialPair512(next, packed, _k1k2Wide);
+                    remaining = remaining.Slice(Vector512<byte>.Count);
+                }
+
+                // Unpack and merge in the same order as the Vector128 path.
+                Vector256<ulong> lower = packed.GetLower();
+                Vector256<ulong> upper = packed.GetUpper();
+                Vector128<ulong> x1 = lower.GetLower();
+                Vector128<ulong> x2 = lower.GetUpper();
+                Vector128<ulong> x3 = upper.GetLower();
+                Vector128<ulong> x4 = upper.GetUpper();
+
+                x1 = FoldPolynomialPair(x2, x1, _k3k4);
+                x1 = FoldPolynomialPair(x3, x1, _k3k4);
+                x1 = FoldPolynomialPair(x4, x1, _k3k4);
+
+                while (remaining.Length >= Vector128<byte>.Count)
+                {
+                    x1 = FoldPolynomialPair(LoadReversed(remaining), x1, _k3k4);
+                    remaining = remaining.Slice(Vector128<byte>.Count);
+                }
+
+                // Fold 128→64 bits (forward: fold upper into lower).
+                x1 = CarrylessMultiplyLeftUpperRightLower(
+                        x1,
+                        Vector128.CreateScalar(_k4)) ^ ShiftLowerToUpper(x1);
+
+                // Existing Barrett reduction, unchanged.
+                Vector128<ulong> temp = x1;
+                x1 = CarrylessMultiplyLeftUpperRightLower(x1, _muPoly) ^
+                     (x1 & Vector128.Create(0UL, ~0UL));
+                x1 = CarrylessMultiplyUpper(x1, _muPoly);
+                x1 ^= temp;
+
+                bytesConsumed = source.Length - remaining.Length;
+                return x1.GetElement(0);
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
