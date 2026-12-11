@@ -223,6 +223,7 @@ function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: Mar
 
     // TODO: we could try to cache value -> existing JSHandle
     const wrapper: any = function delegateWrapper(args: JSMarshalerArguments) {
+        const exc = getArg(args, 0);
         const res = getArg(args, 1);
         const arg1 = getArg(args, 2);
         const arg2 = getArg(args, 3);
@@ -250,6 +251,8 @@ function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: Mar
                 resConverter(res, resJs);
             }
 
+        } catch (ex) {
+            marshalThrownToCs(exc, ex);
         } finally {
             jsInteropState.isPendingSynchronousCall = previousPendingSynchronousCall;
         }
