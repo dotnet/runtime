@@ -1372,7 +1372,11 @@ namespace System.Net.Security
                 // which may access properties like SslProtocol or CipherAlgorithm.
                 // During inline cert validation the handshake hasn't completed yet, so
                 // connectionInfo may not have been set by ProcessHandshakeSuccess.
-                if (connectionInfo.Protocol == 0 && securityContext is not null)
+                if (connectionInfo.Protocol == 0 && securityContext is not null
+#if TARGET_ANDROID
+                    && CanQueryConnectionInfoDuringCertificateValidation()
+#endif
+                    )
                 {
                     SslStreamPal.QueryContextConnectionInfo(securityContext, ref connectionInfo);
                 }

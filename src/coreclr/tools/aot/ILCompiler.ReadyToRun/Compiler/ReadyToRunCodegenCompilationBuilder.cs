@@ -36,7 +36,7 @@ namespace ILCompiler
 
     public sealed class ReadyToRunCodegenCompilationBuilder : CompilationBuilder
     {
-        private static bool _isJitInitialized = false;
+        private static bool _isJitInitialized;
 
         private readonly ReadyToRunCompilerContext _r2rContext;
         private readonly IEnumerable<string> _inputFiles;
@@ -49,7 +49,7 @@ namespace ILCompiler
         private string _perfMapPath;
         private int _perfMapFormatVersion;
         private bool _generateProfileFile;
-        Func<MethodDesc, string> _printReproInstructions;
+        private Func<MethodDesc, string> _printReproInstructions;
         private InstructionSetSupport _instructionSetSupport;
         private ProfileDataManager _profileData;
         private MethodLayoutAlgorithm _r2rMethodLayoutAlgorithm;
@@ -59,9 +59,10 @@ namespace ILCompiler
         private bool _hotColdSplitting;
         private bool _verifyGCModeTransitions;
         private WasmDebugInfo _wasmDebugInfo = WasmDebugInfo.NameSection;
+        private bool _enableDeferredWasmCalls = true;
         private CompositeImageSettings _compositeImageSettings;
         private ulong _imageBase;
-        private NodeFactoryOptimizationFlags _nodeFactoryOptimizationFlags = new NodeFactoryOptimizationFlags();
+        private NodeFactoryOptimizationFlags _nodeFactoryOptimizationFlags;
         private int _genericCycleDetectionDepthCutoff = -1;
         private int _genericCycleDetectionBreadthCutoff = -1;
         private ReadyToRunContainerFormat _format = ReadyToRunContainerFormat.PE;
@@ -89,7 +90,7 @@ namespace ILCompiler
 
         public override CompilationBuilder UseBackendOptions(IEnumerable<string> options)
         {
-            var builder = new ArrayBuilder<KeyValuePair<string, string>>();
+            var builder = default(ArrayBuilder<KeyValuePair<string, string>>);
 
             foreach (string param in options ?? Array.Empty<string>())
             {
@@ -228,6 +229,12 @@ namespace ILCompiler
             return this;
         }
 
+        public ReadyToRunCodegenCompilationBuilder UseDeferredWasmCalls(bool enable)
+        {
+            _enableDeferredWasmCalls = enable;
+            return this;
+        }
+
         public ReadyToRunCodegenCompilationBuilder UseCompositeImageSettings(CompositeImageSettings compositeImageSettings)
         {
             _compositeImageSettings = compositeImageSettings;
@@ -300,6 +307,10 @@ namespace ILCompiler
             {
                 flags |= ReadyToRunFlags.READYTORUN_FLAG_VerifyGCModeTransitions;
             }
+            if (_r2rContext.TargetIsSingleThreaded)
+            {
+                flags |= ReadyToRunFlags.READYTORUN_FLAG_SingleThreaded;
+            }
             flags |= _compilationGroup.GetReadyToRunFlags();
 
             NodeFactory factory = new NodeFactory(
@@ -324,8 +335,12 @@ namespace ILCompiler
             IComparer<DependencyNodeCore<NodeFactory>> comparer = new SortableDependencyNode.ObjectNodeComparer(CompilerComparer.Instance);
             DependencyAnalyzerBase<NodeFactory> graph = CreateDependencyGraph(factory, comparer);
 
-            
-            List<CorJitFlag> corJitFlags = new List<CorJitFlag> { CorJitFlag.CORJIT_FLAG_DEBUG_INFO };
+            List<CorJitFlag> corJitFlags = new List<CorJitFlag>();
+            if (!_nodeFactoryOptimizationFlags.StripDebugInfo)
+            {
+                corJitFlags.Add(CorJitFlag.CORJIT_FLAG_DEBUG_INFO);
+            }
+
             if (_hotColdSplitting)
             {
                 corJitFlags.Add(CorJitFlag.CORJIT_FLAG_PROCSPLIT);
@@ -344,17 +359,17 @@ namespace ILCompiler
 
                 case OptimizationMode.PreferSize:
                     corJitFlags.Add(CorJitFlag.CORJIT_FLAG_SIZE_OPT);
-                    corJitFlags.Add(CorJitFlag.CORJIT_FLAG_BBOPT);
+                    corJitFlags.Add(CorJitFlag.CORJIT_FLAG_PGO_OPT);
                     break;
 
                 case OptimizationMode.PreferSpeed:
                     corJitFlags.Add(CorJitFlag.CORJIT_FLAG_SPEED_OPT);
-                    corJitFlags.Add(CorJitFlag.CORJIT_FLAG_BBOPT);
+                    corJitFlags.Add(CorJitFlag.CORJIT_FLAG_PGO_OPT);
                     break;
 
                 default:
                     // Not setting a flag results in BLENDED_CODE.
-                    corJitFlags.Add(CorJitFlag.CORJIT_FLAG_BBOPT);
+                    corJitFlags.Add(CorJitFlag.CORJIT_FLAG_PGO_OPT);
                     break;
             }
 
@@ -374,6 +389,21 @@ namespace ILCompiler
                 compilationRoots.Add(new ReadyToRunJitHelperRootProvider(_r2rContext));
             }
 
+            bool deferredWasmCalls = false;
+            if (_enableDeferredWasmCalls &&
+                _context.Target.Architecture == TargetArchitecture.Wasm32 && _optimizationMode != OptimizationMode.None)
+            {
+                foreach (EcmaModule compilationModule in inputModules)
+                {
+                    if (compilationModule == _r2rContext.SystemModule)
+                    {
+                        deferredWasmCalls = true;
+                        break;
+                    }
+                }
+            }
+
+            factory.DeferredImportPlacement = deferredWasmCalls ? new List<Import>() : null;
             return new ReadyToRunCodegenCompilation(
                 graph,
                 factory,
@@ -401,7 +431,8 @@ namespace ILCompiler
                 _customPESectionAlignment,
                 _verifyTypeAndFieldLayout,
                 _format,
-                _wasmDebugInfo);
+                _wasmDebugInfo,
+                deferredWasmCalls);
         }
     }
 }

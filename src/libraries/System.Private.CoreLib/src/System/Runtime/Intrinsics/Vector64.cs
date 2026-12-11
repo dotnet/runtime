@@ -11,6 +11,7 @@ using System.Runtime.Intrinsics.Arm;
 namespace System.Runtime.Intrinsics
 {
     /// <summary>Provides a collection of static methods for creating, manipulating, and otherwise operating on 64-bit vectors.</summary>
+    [SuppressReadyToRunCanonicalRooting]
     public static class Vector64
     {
         internal const int Size = 8;
@@ -2830,7 +2831,6 @@ namespace System.Runtime.Intrinsics
         {
             if (IsHardwareAccelerated)
             {
-#if !MONO
                 if (typeof(T) == typeof(float))
                 {
                     return MaxNative(left.AsSingle(), right.AsSingle()).As<float, T>();
@@ -2839,7 +2839,6 @@ namespace System.Runtime.Intrinsics
                 {
                     return MaxNative(left.AsDouble(), right.AsDouble()).As<double, T>();
                 }
-#endif
                 return ConditionalSelect(GreaterThan(left, right), left, right);
             }
             else
@@ -2955,7 +2954,6 @@ namespace System.Runtime.Intrinsics
         {
             if (IsHardwareAccelerated)
             {
-#if !MONO
                 if (typeof(T) == typeof(float))
                 {
                     return MinNative(left.AsSingle(), right.AsSingle()).As<float, T>();
@@ -2964,7 +2962,6 @@ namespace System.Runtime.Intrinsics
                 {
                     return MinNative(left.AsDouble(), right.AsDouble()).As<double, T>();
                 }
-#endif
                 return ConditionalSelect(LessThan(left, right), left, right);
             }
             else

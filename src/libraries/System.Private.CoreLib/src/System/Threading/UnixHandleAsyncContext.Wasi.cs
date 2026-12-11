@@ -240,7 +240,11 @@ namespace System.Threading
 
                 nint entryPtr = default;
                 int socketType = 0;
-                IntPtr socketHandle = Handle.DangerousGetHandle();
+                // Registration happens when an operation is started on the handle,
+                // so the caller holds a strong reference to it and it can't be collected.
+                SafeHandle handle = Handle!;
+                Debug.Assert(handle != null);
+                IntPtr socketHandle = handle.DangerousGetHandle();
                 unsafe { error = Interop.Sys.GetWasiSocketDescriptor(socketHandle, &entryPtr, &socketType); }
                 if (error != Interop.Error.SUCCESS)
                 {
@@ -306,7 +310,8 @@ namespace System.Threading
         private static unsafe IList<int> BeforePollHook(object? state)
         {
             var asyncContext = (UnixHandleAsyncContext)state!;
-            if (asyncContext.Handle.IsClosed)
+            // The handle may have been collected (weakly referenced context, no pending operations).
+            if (asyncContext.Handle is not SafeHandle handle || handle.IsClosed)
             {
                 return [];
             }
@@ -314,7 +319,7 @@ namespace System.Threading
             List<int> pollableHandles = new();
             nint entryPtr = default;
             int socketType = 0;
-            IntPtr socketHandle = asyncContext.Handle.DangerousGetHandle();
+            IntPtr socketHandle = handle.DangerousGetHandle();
             var error = Interop.Sys.GetWasiSocketDescriptor(socketHandle, &entryPtr, &socketType);
             if (error != Interop.Error.SUCCESS)
             {
@@ -332,12 +337,29 @@ namespace System.Threading
                     switch (socket->state.tag)
                     {
                         case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECTING:
-                        case tcp_socket_state_tag.TCP_SOCKET_STATE_LISTENING:
                             pollableHandles.Add(EnsurePollable(SubscribeKindTcpSocket, socket->socket.handle, ref socket->socket_pollable.handle));
                             break;
+                        case tcp_socket_state_tag.TCP_SOCKET_STATE_LISTENING:
+                            // A listener with a queued connection stays ready until it's accepted, so only wait on it
+                            // while an accept is pending. Otherwise it keeps every poll from blocking.
+                            if (asyncContext._readQueue.IsWaiting)
+                            {
+                                pollableHandles.Add(EnsurePollable(SubscribeKindTcpSocket, socket->socket.handle, ref socket->socket_pollable.handle));
+                            }
+                            break;
                         case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECTED:
-                            pollableHandles.Add(EnsurePollable(SubscribeKindInputStream, socket->state.state.connected.input.handle, ref socket->state.state.connected.input_pollable.handle));
-                            pollableHandles.Add(EnsurePollable(SubscribeKindOutputStream, socket->state.state.connected.output.handle, ref socket->state.state.connected.output_pollable.handle));
+                            // Only wait on directions that have a pending operation. An idle connected socket's
+                            // output stream is almost always writable, so always subscribing to it would keep
+                            // the event loop from ever blocking. The hook runs before every poll, so operations
+                            // enqueued later are picked up on the next iteration.
+                            if (asyncContext._readQueue.IsWaiting)
+                            {
+                                pollableHandles.Add(EnsurePollable(SubscribeKindInputStream, socket->state.state.connected.input.handle, ref socket->state.state.connected.input_pollable.handle));
+                            }
+                            if (asyncContext._writeQueue.IsWaiting)
+                            {
+                                pollableHandles.Add(EnsurePollable(SubscribeKindOutputStream, socket->state.state.connected.output.handle, ref socket->state.state.connected.output_pollable.handle));
+                            }
                             break;
                         case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECT_FAILED:
                             asyncContext.HandleEventsInline(Sys.HandleEvents.Error);

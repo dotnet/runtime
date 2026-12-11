@@ -17,6 +17,7 @@ using Internal.Runtime;
 using Internal.Text;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
+using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
@@ -38,7 +39,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             _symbolNodeFactory = symbolNodeFactory;
         }
 
-        class PgoValueEmitter : IPgoEncodedValueEmitter<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>
+        private class PgoValueEmitter : IPgoEncodedValueEmitter<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>
         {
             public PgoValueEmitter(CompilationModuleGroup compilationGroup, ReadyToRunSymbolNodeFactory factory, bool actuallyCaptureOutput)
             {
@@ -58,15 +59,15 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
 
             public IReadOnlyList<Import> ReferencedImports => _imports;
-            List<long> _longs = new List<long>();
-            List<Import> _imports = new List<Import>();
-            Dictionary<TypeSystemEntityOrUnknown, int> _typeConversions = new Dictionary<TypeSystemEntityOrUnknown, int>();
-            Dictionary<TypeSystemEntityOrUnknown, int> _methodConversions = new Dictionary<TypeSystemEntityOrUnknown, int>();
-            int _unknownTypesFound = 0;
-            int _unknownMethodsFound = 0;
-            CompilationModuleGroup _compilationGroup;
-            ReadyToRunSymbolNodeFactory _symbolFactory;
-            bool _actuallyCaptureOutput;
+            private List<long> _longs = new List<long>();
+            private List<Import> _imports = new List<Import>();
+            private Dictionary<TypeSystemEntityOrUnknown, int> _typeConversions = new Dictionary<TypeSystemEntityOrUnknown, int>();
+            private Dictionary<TypeSystemEntityOrUnknown, int> _methodConversions = new Dictionary<TypeSystemEntityOrUnknown, int>();
+            private int _unknownTypesFound;
+            private int _unknownMethodsFound;
+            private CompilationModuleGroup _compilationGroup;
+            private ReadyToRunSymbolNodeFactory _symbolFactory;
+            private bool _actuallyCaptureOutput;
 
             public byte[] ToByteArray()
             {
@@ -186,7 +187,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         // Register some MDs that had synthesized PGO data created to be physically embedded by this node, and add
         // the appropriate dependencies of the embedding to a dependency list.
-        public void EmbedSynthesizedPgoDataForMethods(ref DependencyList dependencies, IEnumerable<MethodDesc> mds)
+        public void EmbedSynthesizedPgoDataForMethods(IDependencySink dependencies, IEnumerable<MethodDesc> mds)
         {
             PgoValueEmitter pgoEmitter = new PgoValueEmitter(_factory.CompilationModuleGroup, _symbolNodeFactory, false);
             foreach (MethodDesc md in mds)
@@ -204,12 +205,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             foreach (Import imp in pgoEmitter.ReferencedImports)
             {
-                dependencies ??= new DependencyList();
                 dependencies.Add(imp, "Dependency of synthesized PGO data");
             }
         }
 
-        protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+        protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
         {
             PgoValueEmitter pgoEmitter = new PgoValueEmitter(_factory.CompilationModuleGroup, _symbolNodeFactory, false);
             foreach (EcmaModule inputModule in _factory.CompilationModuleGroup.CompilationModuleSet)
@@ -223,13 +223,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     }
                 }
             }
-            DependencyListEntry[] symbols = new DependencyListEntry[pgoEmitter.ReferencedImports.Count];
-            for (int i = 0; i < symbols.Length; i++)
+            for (int i = 0; i < pgoEmitter.ReferencedImports.Count; i++)
             {
-                symbols[i] = new DependencyListEntry(pgoEmitter.ReferencedImports[i], "Pgo Instrumentation Data");
+                sink.Add(pgoEmitter.ReferencedImports[i], "Pgo Instrumentation Data");
             }
-
-            return new DependencyList(symbols);
         }
 
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)

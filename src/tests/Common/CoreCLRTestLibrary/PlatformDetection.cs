@@ -29,13 +29,13 @@ namespace TestLibrary
 
         public static bool IsSimulator => RuntimeInformation.RuntimeIdentifier.StartsWith("iossimulator") || RuntimeInformation.RuntimeIdentifier.StartsWith("tvossimulator");
 
-        public static bool IsBuiltInComEnabled => IsWindows && IsCoreCLR && !Utilities.IsCoreClrInterpreter
+        public static bool IsBuiltInComEnabled => IsWindows && IsCoreCLR && !Utilities.IsInterpreter
                                             && (AppContext.TryGetSwitch("System.Runtime.InteropServices.BuiltInComInterop.IsSupported", out bool isEnabled)
                                                 ? isEnabled
                                                 : true);
 
-        public static bool IsICorProfilerEnabled => !Utilities.IsNativeAot && !IsMonoRuntime;
-        public static bool IsICorProfilerEnterLeaveHooksEnabled => IsICorProfilerEnabled && !Utilities.IsCoreClrInterpreter;
+        public static bool IsICorProfilerEnabled => !Utilities.IsNativeAot;
+        public static bool IsICorProfilerEnterLeaveHooksEnabled => IsICorProfilerEnabled && !Utilities.IsInterpreter;
 
         public static bool IsRareEnumsSupported => !Utilities.IsNativeAot;
 
@@ -65,46 +65,17 @@ namespace TestLibrary
 
         public static bool IsNonZeroLowerBoundArrayNotSupported => !IsNonZeroLowerBoundArraySupported;
 
-        public static bool IsTypeEquivalenceSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsMonoRuntime;
-        public static bool IsVarArgSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsMonoRuntime && !Utilities.IsCoreClrInterpreter;
+        public static bool IsTypeEquivalenceSupported => IsWindows && !Utilities.IsNativeAot;
+        public static bool IsVarArgSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsInterpreter;
 
-        public static bool IsExceptionInteropSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsMonoRuntime && !Utilities.IsCoreClrInterpreter;
+        public static bool IsExceptionInteropSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsInterpreter;
 
-        public static bool IsMonoRuntime => Type.GetType("Mono.RuntimeStructs") != null;
-        public static bool IsCoreCLR => !IsMonoRuntime && Utilities.IsNotNativeAot;
-
-        static string _variant = Environment.GetEnvironmentVariable("DOTNET_RUNTIME_VARIANT");
-
-        public static bool IsMonoMiniJIT => _variant == "minijit";
-        public static bool IsMonoLLVMAOT => _variant == "llvmaot";
-        public static bool IsMonoLLVMFULLAOT => _variant == "llvmfullaot";
-        public static bool IsMonoMINIFULLAOT => _variant == "minifullaot";
-        public static bool IsMonoFULLAOT => IsMonoLLVMFULLAOT || IsMonoMINIFULLAOT;
-        public static bool IsMonoAnyAOT => IsMonoFULLAOT || IsMonoLLVMAOT;
-        public static bool IsMonoInterpreter
-        {
-            get
-            {
-                // If DOTNET_RUNTIME_VARIANT is not set,
-                // use the same logic as the libraries tests to detect the interpreter.
-                // This is useful for XHarness-based targets where we don't pass through our custom environment variables.
-                if (_variant is null)
-                {
-                    return IsMonoRuntime && RuntimeFeature.IsDynamicCodeSupported && !RuntimeFeature.IsDynamicCodeCompiled;
-                }
-                return _variant == "monointerpreter";
-            }
-        }
+        public static bool IsCoreCLR => Utilities.IsNotNativeAot;
 
         // These platforms have not had their infrastructure updated to support native test assets.
-        // WebAssembly has no dynamic loading, so a test only gets its native assets when the build
-        // produced a test-specific corerun with them linked in; the run script tells us when that
-        // happened.
         public static bool PlatformDoesNotSupportNativeTestAssets =>
-            OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsAndroid()
-            || ((OperatingSystem.IsBrowser() || OperatingSystem.IsWasi()) && !s_nativeTestAssetsLinked);
+            OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsAndroid();
 
-        private static readonly bool s_nativeTestAssetsLinked = IsEnvironmentVariableTrue("__TestNativeAssetsLinked");
         public static bool IsAppleMobile => OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst();
 
         // wasm properties
@@ -113,11 +84,17 @@ namespace TestLibrary
         public static bool IsWasm => IsBrowser || IsWasi;
         public static bool IsReadyToRunCompiled => Environment.GetEnvironmentVariable("TEST_READY_TO_RUN_MODE") == "1";
         public static bool IsWasmReadyToRun => IsWasm && IsReadyToRunCompiled;
+        // The test assemblies and CoreLib were compiled into one composite image.
+        public static bool IsWholeProgramComposite => IsReadyToRunCompiled && Environment.GetEnvironmentVariable("WholeProgramCompositeBuildMode") is not null;
+        public static bool IsNotWholeProgramComposite => !IsWholeProgramComposite;
+
+        public static bool SupportsNativeLibraryLoad => !IsWasm;
+
+        // CoreCLR on WebAssembly (FEATURE_PORTABLE_ENTRYPOINTS) cannot create native-callable entrypoints at run time,
+        // e.g. for Marshal.GetFunctionPointerForDelegate or a delegate passed to a P/Invoke.
+        public static bool IsDynamicEntrypointSupported => !(IsWasm && IsCoreCLR);
         public static bool IsNotMultithreadingSupported => !IsMultithreadingSupported;
         public static bool IsMultithreadingSupported => RuntimeFeature.IsMultithreadingSupported;
-
-        private static bool IsEnvironmentVariableTrue(string variableName) =>
-            Environment.GetEnvironmentVariable(variableName) is "true";
 
         public static bool IsUsingSynthesizedPgoData => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CrossGen2SynthesizePgo"));
     }

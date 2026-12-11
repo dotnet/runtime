@@ -68,7 +68,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
     public class PerfMapDebugDirectoryEntryNode : DebugDirectoryEntryNode
     {
-        const int PerfMapEntrySize =
+        private const int PerfMapEntrySize =
             sizeof(uint) +   // Magic
             SignatureSize + // Signature
             sizeof(uint) +   // Age
@@ -97,7 +97,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
             sb.Append(nameMangler.CompilationUnitPrefix);
-            sb.Append($"__PerfMapDebugDirectoryEntryNode_{_entryName.Replace('.','_')}");
+            sb.Append($"__PerfMapDebugDirectoryEntryNode_{_entryName.Replace('.', '_')}");
         }
 
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
@@ -147,7 +147,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
     public class NativeDebugDirectoryEntryNode : DebugDirectoryEntryNode
     {
-        const int RSDSSize =
+        private const int RSDSSize =
             sizeof(int) +   // Magic
             16 +            // Signature (guid)
             sizeof(int) +   // Age
@@ -171,7 +171,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
             sb.Append(nameMangler.CompilationUnitPrefix);
-            sb.Append($"__NativeDebugDirectory_{_pdbName.Replace('.','_')}");
+            sb.Append($"__NativeDebugDirectory_{_pdbName.Replace('.', '_')}");
         }
 
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
@@ -271,9 +271,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 sb.Append($"__RSDSChecksum");
             }
 
-            public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDependencies(NodeFactory context) => [];
-            public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory context) => [];
-            public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependencies(List<DependencyNodeCore<NodeFactory>> markedNodes, int firstNode, NodeFactory context) => [];
+            public override void AddConditionalDependencies(DependencySink sink, NodeFactory context) { }
+            public override void AddStaticDependencies(DependencySink sink, NodeFactory context) { }
+            public override void SearchDynamicDependencies(List<DependencyNodeCore<NodeFactory>> markedNodes, int firstNode, DependencySink sink, NodeFactory context) { }
             protected override string GetName(NodeFactory context)
             {
                 return "RSDSChecksum";

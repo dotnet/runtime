@@ -7,75 +7,89 @@ namespace System.Runtime.InteropServices
 {
     public partial struct GCHandle
     {
-        internal static IntPtr InternalAlloc(object? value, GCHandleType type)
+        internal static IntPtr AllocHandle(object? value, GCHandleType type)
         {
-            IntPtr handle = _InternalAlloc(value, type);
+            IntPtr handle = TryAlloc(value, type);
             if (handle == 0)
-                handle = InternalAllocWithGCTransition(value, type);
+                handle = AllocWithGCTransition(value, type);
             return handle;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr _InternalAlloc(object? value, GCHandleType type);
+        private static extern IntPtr TryAlloc(object? value, GCHandleType type);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IntPtr InternalAllocWithGCTransition(object? value, GCHandleType type)
-            => _InternalAllocWithGCTransition(ObjectHandleOnStack.Create(ref value), type);
+        private static IntPtr AllocWithGCTransition(object? value, GCHandleType type)
+            => AllocWithGCTransition(ObjectHandleOnStack.Create(ref value), type);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_InternalAllocWithGCTransition")]
-        private static partial IntPtr _InternalAllocWithGCTransition(ObjectHandleOnStack value, GCHandleType type);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_AllocWithGCTransition")]
+        private static partial IntPtr AllocWithGCTransition(ObjectHandleOnStack value, GCHandleType type);
 
-        internal static void InternalFree(IntPtr handle)
+        internal static IntPtr AllocRefCountedHandle(object value)
         {
-            if (!_InternalFree(handle))
-                InternalFreeWithGCTransition(handle);
+            const int HNDTYPE_REFCOUNTED = 5;
+            return AllocHandle(value, (GCHandleType)HNDTYPE_REFCOUNTED);
+        }
+
+        internal static void FreeHandle(IntPtr handle)
+        {
+            if (!TryFree(handle))
+                FreeWithGCTransition(handle);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool _InternalFree(IntPtr handle);
+        private static extern bool TryFree(IntPtr handle);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void InternalFreeWithGCTransition(IntPtr dependentHandle)
-            => _InternalFreeWithGCTransition(dependentHandle);
+        private static void FreeWithGCTransition(IntPtr dependentHandle)
+            => FreeWithGCTransitionInternal(dependentHandle);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_InternalFreeWithGCTransition")]
-        private static partial void _InternalFreeWithGCTransition(IntPtr dependentHandle);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_FreeWithGCTransition")]
+        private static partial void FreeWithGCTransitionInternal(IntPtr dependentHandle);
 
 #if FEATURE_JAVAMARSHAL
-        internal static object? InternalGetBridgeWait(IntPtr handle)
+        internal static object? GetTargetWithBridgeWait(IntPtr handle)
         {
             object? target = null;
 
-            if (GCHandle.InternalTryGetBridgeWait(handle, ref target))
+            if (GCHandle.TryGetTargetWithBridgeWait(handle, ref target))
                 return target;
 
-            InternalGetBridgeWait(handle, ObjectHandleOnStack.Create(ref target));
+            return GetTargetWithBridgeWaitSlow(handle);
+        }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static object? GetTargetWithBridgeWaitSlow(IntPtr handle)
+        {
+            object? target = null;
+            GetTargetWithBridgeWait(handle, ObjectHandleOnStack.Create(ref target));
             return target;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool InternalTryGetBridgeWait(IntPtr handle, ref object? result);
+        private static extern bool TryGetTargetWithBridgeWait(IntPtr handle, ref object? result);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_InternalGetBridgeWait")]
-        private static partial void InternalGetBridgeWait(IntPtr handle, ObjectHandleOnStack result);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GCHandle_GetTargetWithBridgeWait")]
+        private static partial void GetTargetWithBridgeWait(IntPtr handle, ObjectHandleOnStack result);
 
 #endif
 #if DEBUG
         // The runtime performs additional checks in debug builds
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern object? InternalGet(IntPtr handle);
+        internal static object? GetTarget(IntPtr handle) => GetTargetWithDebugValidation(handle);
 #else
-        internal static unsafe object? InternalGet(IntPtr handle) => *(object*)handle;
+        internal static unsafe object? GetTarget(IntPtr handle) => *(object*)handle;
 #endif
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void InternalSet(IntPtr handle, object? value);
+        private static extern object? GetTargetWithDebugValidation(IntPtr handle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern object? InternalCompareExchange(IntPtr handle, object? value, object? oldValue);
+        internal static extern void SetTarget(IntPtr handle, object? value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern object? CompareExchangeTarget(IntPtr handle, object? value, object? oldValue);
     }
 }

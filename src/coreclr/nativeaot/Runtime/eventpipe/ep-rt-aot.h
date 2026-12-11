@@ -399,7 +399,7 @@ void
 ep_rt_provider_invoke_callback (
     EventPipeCallback callback_func,
     const uint8_t *source_id,
-    unsigned long is_enabled,
+    uint32_t is_enabled,
     uint8_t level,
     uint64_t match_any_keywords,
     uint64_t match_all_keywords,
@@ -591,7 +591,7 @@ inline
 void
 ep_rt_notify_profiler_provider_created (EventPipeProvider *provider)
 {
-    // Following mono's path of no-op
+    // NativeAOT does not require profiler provider notifications.
 }
 
 static
@@ -599,7 +599,7 @@ inline
 void
 ep_rt_session_stopping (void)
 {
-    // Following mono's path of no-op
+    // NativeAOT requires no additional work when a session stops.
 }
 
 /*
@@ -887,7 +887,7 @@ ep_rt_current_processor_get_number (void)
 {
     STATIC_CONTRACT_NOTHROW;
 
-    // Follows the mono implementation
+    // Processor number is unavailable.
     return 0xFFFFFFFF;
 }
 
@@ -1121,15 +1121,10 @@ ep_rt_temp_path_get (
     EP_ASSERT (buffer != NULL);
     EP_ASSERT (buffer_len > 0);
 
+    // Must match the out-of-process clients that compute the same names (Path.GetTempPath() rules).
     const ep_char8_t *path = getenv ("TMPDIR");
-    if (path == NULL){
-        path = getenv ("TMP");
-        if (path == NULL){
-            path = getenv ("TEMP");
-            if (path == NULL)
-                path = "/tmp/";
-        }
-    }
+    if (path == NULL || path[0] == '\0')
+        path = "/tmp/";
 
     int32_t result = snprintf (buffer, buffer_len, path[strlen(path) - 1] == '/' ? "%s" : "%s/", path);
     if (result <= 0 || (uint32_t)result >= buffer_len)

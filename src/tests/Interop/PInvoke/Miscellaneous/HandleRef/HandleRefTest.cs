@@ -30,8 +30,6 @@ public unsafe class HandleRefTest
     const int intNative = 2000;
     const int intReturn = 3000;
     const int stackGuard = 5000;
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     [Fact]
@@ -44,8 +42,6 @@ public unsafe class HandleRefTest
         Assert.Equal(intReturn, MarshalPointer_In(hr, stackGuard));
         Assert.Equal(intManaged, value);
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     [Fact]
@@ -58,8 +54,6 @@ public unsafe class HandleRefTest
         Assert.Equal(intReturn, MarshalPointer_InOut(hr, stackGuard));
         Assert.Equal(intNative, value);
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     [Fact]
@@ -72,8 +66,6 @@ public unsafe class HandleRefTest
         Assert.Equal(intReturn, MarshalPointer_Out(hr, stackGuard));
         Assert.Equal(intNative, value);
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     [Fact]
@@ -82,8 +74,6 @@ public unsafe class HandleRefTest
     {
         Assert.Throws<MarshalDirectiveException>(() => InvalidMarshalPointer_Return());
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     [Fact]

@@ -64,9 +64,7 @@ static bool blockNeedsGCPoll(BasicBlock* block)
 //                   with SuppressGCTransitionAttribute.
 //
 // Notes:
-//    When not optimizing, the method relies on BBF_HAS_SUPPRESSGC_CALL flag to
-//    find the basic blocks that require GC polls; when optimizing the tree nodes
-//    are scanned to find calls to methods with SuppressGCTransitionAttribute.
+//    The tree nodes are scanned to find calls to methods with SuppressGCTransitionAttribute.
 //
 //    This must be done after any transformations that would add control flow between
 //    calls.
@@ -91,21 +89,9 @@ PhaseStatus Compiler::fgInsertGCPolls()
     {
         compCurBB = block;
 
-        // When optimizations are enabled, we can't rely on BBF_HAS_SUPPRESSGC_CALL flag:
-        // the call could've been moved, e.g., hoisted from a loop, CSE'd, etc.
-        if (opts.OptimizationDisabled())
+        if (!blockNeedsGCPoll(block))
         {
-            if (!block->HasAnyFlag(BBF_HAS_SUPPRESSGC_CALL | BBF_NEEDS_GCPOLL))
-            {
-                continue;
-            }
-        }
-        else
-        {
-            if (!blockNeedsGCPoll(block))
-            {
-                continue;
-            }
+            continue;
         }
 
         result = PhaseStatus::MODIFIED_EVERYTHING;
@@ -484,10 +470,10 @@ void Compiler::fgSwitchToOptimized(const char* reason)
     JITDUMP("****\n**** JIT Tier0 jit request switching to Tier1 because: %s\n****\n", reason);
     assert(opts.jitFlags->IsSet(JitFlags::JIT_FLAG_TIER0));
     opts.jitFlags->Clear(JitFlags::JIT_FLAG_TIER0);
-    opts.jitFlags->Clear(JitFlags::JIT_FLAG_BBINSTR);
-    opts.jitFlags->Clear(JitFlags::JIT_FLAG_BBINSTR_IF_LOOPS);
+    opts.jitFlags->Clear(JitFlags::JIT_FLAG_PGO_INSTR);
+    opts.jitFlags->Clear(JitFlags::JIT_FLAG_PGO_INSTR_IF_LOOPS);
     opts.jitFlags->Clear(JitFlags::JIT_FLAG_OSR);
-    opts.jitFlags->Set(JitFlags::JIT_FLAG_BBOPT);
+    opts.jitFlags->Set(JitFlags::JIT_FLAG_PGO_OPT);
 
     // Leave a note for jit diagnostics
     compSwitchedToOptimized = true;
@@ -755,6 +741,8 @@ GenTreeCall* Compiler::fgGetStaticsCCtorHelper(CORINFO_CLASS_HANDLE cls, CorInfo
         case CORINFO_HELP_GET_NONGCTHREADSTATIC_BASE:
         case CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE:
         case CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE:
+        case CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_OPTIMIZED:
+        case CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_OPTIMIZED:
             // type = TYP_BYREF;
             break;
 
@@ -795,6 +783,8 @@ GenTreeCall* Compiler::fgGetStaticsCCtorHelper(CORINFO_CLASS_HANDLE cls, CorInfo
 
     if ((helper == CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED) ||
         (helper == CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED) ||
+        (helper == CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_OPTIMIZED) ||
+        (helper == CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_OPTIMIZED) ||
         (helper == CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED2) ||
         (helper == CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED2_NOJITOPT))
     {
@@ -873,9 +863,12 @@ void Compiler::fgSetPreferredInitCctor()
 //
 GenTreeCall* Compiler::fgGetSharedCCtor(CORINFO_CLASS_HANDLE cls)
 {
-#if defined(TARGET_WASM)
-    // Wasm does not support dynamically created helpers
-    return fgGetStaticsCCtorHelper(cls, CORINFO_HELP_INITCLASS);
+#if defined(TARGET_WASMARCH)
+    // CoreCLR Wasm does not support dynamically created helpers.
+    if (!IsNativeAot())
+    {
+        return fgGetStaticsCCtorHelper(cls, CORINFO_HELP_INITCLASS);
+    }
 #endif
 
 #ifdef FEATURE_READYTORUN
@@ -1134,7 +1127,7 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
     }
 
 #ifdef FEATURE_READYTORUN
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Wasm can't use the dynamically composed ReadyToRun delegate constructor helpers,
     // so ReadyToRun uses GetDelegateCtor below, like the JIT.
     if (IsAot() && IsTargetAbi(CORINFO_NATIVEAOT_ABI))
@@ -1188,7 +1181,7 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
             }
         }
         // ReadyToRun has this optimization for a non-virtual function pointers only for now.
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         else if ((oper == GT_FTN_ADDR) && (ldftnToken != nullptr))
         {
             JITDUMP("optimized\n");
@@ -2643,7 +2636,7 @@ PhaseStatus Compiler::fgAddInternal()
     CORINFO_JUST_MY_CODE_HANDLE* pDbgHandle = nullptr;
     CORINFO_JUST_MY_CODE_HANDLE  dbgHandle  = nullptr;
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
     if (opts.compDbgCode && !opts.jitFlags->IsSet(JitFlags::JIT_FLAG_IL_STUB))
     {
         dbgHandle = info.compCompHnd->getJustMyCodeHandle(info.compMethodHnd, &pDbgHandle);
@@ -3186,14 +3179,14 @@ PhaseStatus Compiler::fgCreateFunclets()
     // Setup the root FuncInfoDsc and prepare to start associating
     // FuncInfoDsc's with their corresponding EH region
     memset((void*)funcInfo, 0, funcCnt * sizeof(FuncInfoDsc));
-#if !HAS_FIXED_REGISTER_SET || defined(TARGET_WASM)
+#if !HAS_FIXED_REGISTER_SET || defined(TARGET_WASMARCH)
     for (unsigned i = 0; i < funcCnt; i++)
     {
 #if !HAS_FIXED_REGISTER_SET
         funcInfo[i].funStackPointerReg = REG_NA;
         funcInfo[i].funFramePointerReg = REG_NA;
 #endif
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         funcInfo[i].funWasmLocalDecls       = nullptr;
         funcInfo[i].funWasmExnRefLocalIndex = UINT_MAX;
 #endif
@@ -4196,7 +4189,7 @@ PhaseStatus Compiler::fgSetBlockOrder()
 
     if (fgHasCycleWithoutGCSafePoint())
     {
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
         // TODO-WASM: insert GC polls for loops, and arrange it so the
         // polling overhead is tolerable.
         //
@@ -4206,7 +4199,7 @@ PhaseStatus Compiler::fgSetBlockOrder()
         JITDUMP("Marking method as fully interruptible\n");
         SetInterruptible(true);
 
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
     }
 
     for (BasicBlock* const block : Blocks())
@@ -5874,9 +5867,10 @@ bool FlowGraphNaturalLoop::MatchLimit(unsigned iterVar, GenTree* test, NaturalLo
     // peeling the constant into LimitOffset and form-checking the base.
     // Morph canonicalizes commutative ops so that any constant operand sits on
     // op2, and folds `base ± 0`, so we only need to look for `base op2-cns`.
+    // An overflow-checked limit can throw instead of wrapping, so it is not peeled.
     int      peeledOffset = 0;
     GenTree* peeledBase   = nullptr;
-    if (limitOp->OperIs(GT_ADD, GT_SUB) && limitOp->TypeIs(TYP_INT))
+    if (limitOp->OperIs(GT_ADD, GT_SUB) && limitOp->TypeIs(TYP_INT) && !limitOp->gtOverflow())
     {
         GenTree* lop1 = limitOp->gtGetOp1();
         GenTree* lop2 = limitOp->gtGetOp2();
@@ -7539,23 +7533,55 @@ void FlowGraphDominanceFrontiers::Dump()
 //   block - The block
 //
 // Returns:
-//   Loop or nullptr if the block is not contained in any loop.
+//   Loop or nullptr if the block is not contained in any loop, or was created
+//   after the map was built.
+//
+// Remarks:
+//   The map is keyed by bbID, so it remains usable if a later DFS renumbers blocks.
 //
 FlowGraphNaturalLoop* BlockToNaturalLoopMap::GetLoop(BasicBlock* block)
 {
-    const FlowGraphDfsTree* dfs = m_loops->GetDfsTree();
-    if (!dfs->Contains(block))
+    if (!IsKnownBlock(block))
     {
         return nullptr;
     }
 
-    unsigned index = m_indices[block->bbPostorderNum];
+    unsigned index = m_indices[block->bbID];
     if (index == UINT_MAX)
     {
         return nullptr;
     }
 
     return m_loops->GetLoopByIndex(index);
+}
+
+//------------------------------------------------------------------------
+// BlockToNaturalLoopMap::IsInLoop: Check whether a block is contained in a loop.
+//
+// Parameters:
+//   loop  - The loop; must be one of the loops the map was built from
+//   block - The block; must have existed when the map was built
+//
+// Returns:
+//   True if the block is contained in the loop.
+//
+// Remarks:
+//   Unlike FlowGraphNaturalLoop::ContainsBlock this does not depend on
+//   bbPostorderNum, so it remains accurate if a later DFS renumbers blocks.
+//
+bool BlockToNaturalLoopMap::IsInLoop(FlowGraphNaturalLoop* loop, BasicBlock* block)
+{
+    assert(IsKnownBlock(block));
+
+    for (FlowGraphNaturalLoop* blockLoop = GetLoop(block); blockLoop != nullptr; blockLoop = blockLoop->GetParent())
+    {
+        if (blockLoop == loop)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 //------------------------------------------------------------------------
@@ -7569,12 +7595,12 @@ FlowGraphNaturalLoop* BlockToNaturalLoopMap::GetLoop(BasicBlock* block)
 //
 BlockToNaturalLoopMap* BlockToNaturalLoopMap::Build(FlowGraphNaturalLoops* loops)
 {
-    const FlowGraphDfsTree* dfs  = loops->GetDfsTree();
-    Compiler*               comp = dfs->GetCompiler();
-    unsigned*               indices =
-        dfs->GetPostOrderCount() == 0 ? nullptr : (new (comp, CMK_Loops) unsigned[dfs->GetPostOrderCount()]);
+    const FlowGraphDfsTree* dfs        = loops->GetDfsTree();
+    Compiler*               comp       = dfs->GetCompiler();
+    const unsigned          numIndices = comp->compBasicBlockID;
+    unsigned*               indices    = numIndices == 0 ? nullptr : (new (comp, CMK_Loops) unsigned[numIndices]);
 
-    for (unsigned i = 0; i < dfs->GetPostOrderCount(); i++)
+    for (unsigned i = 0; i < numIndices; i++)
     {
         indices[i] = UINT_MAX;
     }
@@ -7584,12 +7610,13 @@ BlockToNaturalLoopMap* BlockToNaturalLoopMap::Build(FlowGraphNaturalLoops* loops
     for (FlowGraphNaturalLoop* loop : loops->InReversePostOrder())
     {
         loop->VisitLoopBlocks([=](BasicBlock* block) {
-            indices[block->bbPostorderNum] = loop->GetIndex();
+            assert(block->bbID < numIndices);
+            indices[block->bbID] = loop->GetIndex();
             return BasicBlockVisit::Continue;
         });
     }
 
-    return new (comp, CMK_Loops) BlockToNaturalLoopMap(loops, indices);
+    return new (comp, CMK_Loops) BlockToNaturalLoopMap(loops, indices, numIndices);
 }
 
 #ifdef DEBUG
@@ -7608,14 +7635,16 @@ void BlockToNaturalLoopMap::Dump() const
         printf("block : loop index\n");
         for (unsigned i = 0; i < blockCount; i++)
         {
-            if (m_indices[i] == UINT_MAX)
+            BasicBlock* const block = dfs->GetPostOrder(i);
+            unsigned const    index = IsKnownBlock(block) ? m_indices[block->bbID] : UINT_MAX;
+            if (index == UINT_MAX)
             {
                 // Just leave the loop space empty if there is no enclosing loop
-                printf(FMT_BB " : \n", dfs->GetPostOrder(i)->bbNum);
+                printf(FMT_BB " : \n", block->bbNum);
             }
             else
             {
-                printf(FMT_BB " : " FMT_LP "\n", dfs->GetPostOrder(i)->bbNum, m_indices[i]);
+                printf(FMT_BB " : " FMT_LP "\n", block->bbNum, index);
             }
         }
     }

@@ -40,9 +40,13 @@ This command will:
 
 ### Browser Testing (Recommended)
 
-To enable the browser workflow, edit `src/coreclr/hosts/corerun/CMakeLists.txt` and set the `CORERUN_IN_BROWSER` variable to 1.
+To enable the browser workflow, pass `/p:CoreRunInBrowser=true` when building the `libs.pretest` subset.
 
-You will also need to ensure the `WASM_PRELOAD_DIR` (see `src/coreclr/hosts/corerun/CMakeLists.txt`) is populated during a build of `corerun` so the virtual file system is created. This will require the copying of the libraries (see Console Testing details below) and `HelloWorld.dll` into `./artifacts/bin/coreclr/browser.wasm.Debug/IL` and then the corerun project will then need to be rebuilt.
+To create the virtual file system, first build `clr+libs` as described above, then copy the libraries (see Console Testing details below) and `HelloWorld.dll` into `./artifacts/bin/coreclr/browser.wasm.Debug/IL`. Link the browser `corerun` with `-subset libs.pretest /p:CoreRunInBrowser=true`. Re-run `libs.pretest` with that property whenever you add or update files under `IL`.
+
+The browser populates the virtual file system from `corerun.data`, which contains the entire `IL` directory, including files the app does not use. To shrink `corerun.data`, remove unneeded files such as XML documentation from `IL` before relinking.
+
+Runtime tests that link their own native code check the effective linker settings on every build. Changing only those settings relinks the test's host without regenerating its managed-to-native call helpers.
 
 If you don't have `dotnet-serve` installed, you can install it as a global .NET tool with:
 
@@ -60,7 +64,7 @@ dotnet-serve --directory "artifacts/bin/coreclr/browser.wasm.Debug"
 dotnet-serve --directory "artifacts\bin\coreclr\browser.wasm.Debug"
 ```
 
-This will start a local HTTP server and you can open the provided URL in your browser. The entry point is the corerun.html file. If you don't see corerun.html, you didn't set the `CORERUN_IN_BROWSER` variable when building the `clr` subset.
+This will start a local HTTP server and you can open the provided URL in your browser. The entry point is the corerun.html file. If you don't see corerun.html, you didn't pass `/p:CoreRunInBrowser=true` when building.
 
 ### Console Testing
 
@@ -68,7 +72,7 @@ You can also run the runtime directly in Node.js:
 In script below please replace `/path/to/runtime/` by a **absolute unix path** to the actual runtime repo (even on Windows).
 
 ```bash
-cp ./artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/Debug/runtimes/browser-wasm/lib/net11.0/*.dll ./artifacts/bin/coreclr/browser.wasm.Debug/IL
+cp ./artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/Debug/runtimes/browser-wasm/lib/net12.0/*.dll ./artifacts/bin/coreclr/browser.wasm.Debug/IL
 cp helloworld.dll ./artifacts/bin/coreclr/browser.wasm.Debug/IL
 cd ./artifacts/bin/coreclr/browser.wasm.Debug/
 node --experimental-wasm-exnref ./corerun.js -c /path/to/runtime/artifacts/bin/coreclr/browser.wasm.Debug/IL /path/to/runtime/artifacts/bin/coreclr/browser.wasm.Debug/IL/helloworld.dll
@@ -79,7 +83,7 @@ node --experimental-wasm-exnref ./corerun.js -c /path/to/runtime/artifacts/bin/c
 You can also run the corehost directly in Node.js:
 
 ```bash
-cp ./artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/Debug/runtimes/browser-wasm/lib/net11.0/*.dll ./artifacts/bin/coreclr/browser.wasm.Debug/corehost
+cp ./artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/Debug/runtimes/browser-wasm/lib/net12.0/*.dll ./artifacts/bin/coreclr/browser.wasm.Debug/corehost
 cp helloworld.dll ./artifacts/bin/coreclr/browser.wasm.Debug/corehost
 cd ./artifacts/bin/coreclr/browser.wasm.Debug/corehost
 node --experimental-wasm-exnref ./main.mjs

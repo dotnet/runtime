@@ -59,7 +59,8 @@ namespace System.Net.Quic.Tests
             _certificates = setup;
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
+        [SkipOnCoreClr("Object lifetime assertions are unreliable under JIT stress", RuntimeTestModes.JitStress | RuntimeTestModes.JitStressRegs)]
         public async Task QuicRootedObjectGetReleased()
         {
             async Task<(WeakReference<QuicListener>, WeakReference<QuicConnection>, WeakReference<QuicConnection>, WeakReference<QuicStream>, WeakReference<QuicStream>)> GetWeakReferencesAsync()
@@ -138,7 +139,7 @@ namespace System.Net.Quic.Tests
             Assert.False(wrServerStream.TryGetTarget(out _));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         public async Task QuicRootedConnectionGetsReleased_ConnectFails()
         {
             WeakReference<QuicConnection> wrServerConnection = default;

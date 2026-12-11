@@ -384,7 +384,7 @@ void Lowering::ContainBlockStoreAddress(GenTreeBlk* blkNode, unsigned size, GenT
     assert(blkNode->OperIs(GT_STORE_BLK) && (blkNode->gtBlkOpKind == GenTreeBlk::BlkOpKindUnroll));
     assert(size < INT32_MAX);
 
-    if (addr->OperIs(GT_LCL_ADDR) && IsContainableLclAddr(addr->AsLclFld(), size))
+    if (addr->OperIs(GT_LCL_ADDR) && IsContainableLclAddr(addr->AsLclFld(), ValueSize(size)))
     {
         addr->SetContained();
         return;
@@ -1698,7 +1698,8 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
             {
                 GenTreeHWIntrinsic* opIntrin = op1->AsHWIntrinsic();
 
-                if (opIntrin->GetHWIntrinsicId() == NI_AVX512_TernaryLogic)
+                // An elided vector conversion can leave a differently sized operand.
+                if ((opIntrin->GetHWIntrinsicId() == NI_AVX512_TernaryLogic) && opIntrin->TypeIs(simdType))
                 {
                     GenTree* opControl = opIntrin->Op(4);
 
@@ -2755,7 +2756,13 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
                         break;
                 }
 
-                if (gatherIndex != node)
+                // Preserve mask-to-vector truncation so narrower consumers don't see upper mask bits.
+                bool isNarrowMaskConversion = node->Op(1)->OperIsConvertMaskToVector() &&
+                                              (node->GetHWIntrinsicId() == NI_Vector_GetLower ||
+                                               node->GetHWIntrinsicId() == NI_Vector_GetLower128) &&
+                                              (user->GetSimdSize() < node->Op(1)->AsHWIntrinsic()->GetSimdSize());
+
+                if ((gatherIndex != node) && !isNarrowMaskConversion)
                 {
                     GenTree* op1  = node->Op(1);
                     GenTree* next = node->gtNext;
@@ -2885,6 +2892,10 @@ GenTree* Lowering::LowerHWIntrinsicCmpOp(GenTreeHWIntrinsic* node, genTreeOps cm
                             node->Op(1) = nestedOp1;
                             node->Op(2) = nestedOp2;
 
+                            // nestedOp2 may have been contained by the AND, which doesn't imply it is safe
+                            // to contain by the PTEST (it's now evaluated later). Let PTEST decide again.
+                            nestedOp2->ClearContained();
+
                             BlockRange().Remove(op1);
                             BlockRange().Remove(op2);
 
@@ -2906,6 +2917,7 @@ GenTree* Lowering::LowerHWIntrinsicCmpOp(GenTreeHWIntrinsic* node, genTreeOps cm
 
                             node->Op(1) = nestedOp1;
                             node->Op(2) = nestedOp2;
+                            nestedOp2->ClearContained();
 
                             BlockRange().Remove(op1);
                             BlockRange().Remove(op2);
@@ -4106,9 +4118,10 @@ GenTree* Lowering::LowerHWIntrinsicCreate(GenTreeHWIntrinsic* node)
     GenTree* tmp2 = nullptr;
     GenTree* tmp3 = nullptr;
 
-    bool   isConstant     = GenTreeVecCon::IsHWIntrinsicCreateConstant<simd_t>(node, simdVal);
-    bool   isCreateScalar = HWIntrinsicInfo::IsVectorCreateScalar(intrinsicId);
-    size_t argCnt         = node->GetOperandCount();
+    simdmask_t cnsMask        = {};
+    bool       isConstant     = GenTreeVecCon::IsHWIntrinsicCreateConstant<simd_t>(node, simdVal, &cnsMask);
+    bool       isCreateScalar = HWIntrinsicInfo::IsVectorCreateScalar(intrinsicId);
+    size_t     argCnt         = node->GetOperandCount();
 
     if (isConstant)
     {
@@ -4586,6 +4599,17 @@ GenTree* Lowering::LowerHWIntrinsicCreate(GenTreeHWIntrinsic* node)
     }
 
     assert(simdType == TYP_SIMD16);
+
+    // If two or more of the operands are constants that are not all-bits-zero, we can materialize
+    // them as a vector constant and insert the remaining non-constant operands into it. This is both
+    // fewer nodes and typically cheaper than a chain of inserts starting from CreateScalarUnsafe. We
+    // only consider such constants because all-bits-zero lanes are effectively free to produce (for
+    // example, insertps can zero lanes as part of another insert), so materializing them into a
+    // constant can regress.
+    if (NonZeroConstantElementCount(&simdVal, cnsMask, simdBaseType) >= 2)
+    {
+        return LowerHWIntrinsicCreateWithInserts(node, &simdVal, cnsMask);
+    }
 
     // We will be constructing the following parts:
     //          /--*  op1  T
@@ -5312,6 +5336,13 @@ GenTree* Lowering::LowerHWIntrinsicWithElement(GenTreeHWIntrinsic* node)
     GenTree*            tmp2   = nullptr;
     GenTreeHWIntrinsic* result = node;
 
+    unsigned op1TempNum = BAD_VAR_NUM;
+    // Preserve the source vector across value-operand side effects.
+    if ((simdSize > 16) && op1->OperIs(GT_LCL_VAR) && !IsInvariantInRange(op1, op3))
+    {
+        op1TempNum = m_compiler->lvaGrabTemp(true DEBUGARG("WithElement source vector"));
+    }
+
     if (simdType == TYP_SIMD64)
     {
         // If we have a simd64 WithElement, we will spill the original
@@ -5334,7 +5365,7 @@ GenTree* Lowering::LowerHWIntrinsicWithElement(GenTreeHWIntrinsic* node)
 
         // TODO-CQ: move the tmp64 node closer to the final InsertVector128.
         LIR::Use op1Use(BlockRange(), &node->Op(1), node);
-        ReplaceWithLclVar(op1Use);
+        ReplaceWithLclVar(op1Use, op1TempNum);
         GenTree* tmp64 = node->Op(1);
 
         op1 = m_compiler->gtClone(tmp64);
@@ -5418,7 +5449,7 @@ GenTree* Lowering::LowerHWIntrinsicWithElement(GenTreeHWIntrinsic* node)
 
         // TODO-CQ: move the tmp32 node closer to the final InsertVector128.
         LIR::Use op1Use(BlockRange(), &node->Op(1), node);
-        ReplaceWithLclVar(op1Use);
+        ReplaceWithLclVar(op1Use, op1TempNum);
         GenTree* tmp32 = node->Op(1);
 
         op1 = m_compiler->gtClone(tmp32);
@@ -7570,10 +7601,12 @@ void Lowering::ContainCheckIndir(GenTreeIndir* node)
         // The address of an indirection that requires its address in a reg.
         // Skip any further processing that might otherwise make it contained.
     }
-    else if (addr->OperIs(GT_LCL_ADDR) && IsContainableLclAddr(addr->AsLclFld(), node->Size()))
+    else if (addr->OperIs(GT_LCL_ADDR) && !node->IsVolatile() &&
+             IsContainableLclAddr(addr->AsLclFld(), node->ValueSize()))
     {
         // These nodes go into an addr mode:
         // - GT_LCL_ADDR is a stack addr mode.
+        // Volatile accesses are not contained so that the emitter's stack move peephole cannot remove them.
         MakeSrcContained(node, addr);
     }
     else if (addr->IsCnsIntOrI())
@@ -7837,12 +7870,14 @@ void Lowering::ContainCheckStoreIndir(GenTreeStoreInd* node)
                     switch (tupleType)
                     {
                         case INS_TT_HALF_MEM:
+                        case INS_TT_HALF:
                         {
                             memSize = simdSize / 2;
                             break;
                         }
 
                         case INS_TT_QUARTER_MEM:
+                        case INS_TT_QUARTER:
                         {
                             memSize = simdSize / 4;
                             break;
@@ -8102,12 +8137,14 @@ void Lowering::ContainCheckDivOrMod(GenTreeOp* node)
     }
 #endif
 
-    // divisor can be an r/m, but the memory indirection must be of the same size as the divide
+    // divisor can be an r/m, but the memory operand must be of the same size as the divide,
+    // whether it is contained or reg-optional (a reg-optional local may be used from its stack home).
     if (IsContainableMemoryOp(divisor) && (divisor->TypeGet() == node->TypeGet()) && IsInvariantInRange(divisor, node))
     {
         MakeSrcContained(node, divisor);
     }
-    else if (divisorCanBeRegOptional && IsSafeToMarkRegOptional(node, divisor))
+    else if (divisorCanBeRegOptional && IsContainableMemoryOpSize(node, divisor) &&
+             IsSafeToMarkRegOptional(node, divisor))
     {
         // If there are no containable operands, we can make an operand reg optional.
         // Div instruction allows only divisor to be a memory op.
@@ -8287,6 +8324,9 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
     var_types op1Type = op1->TypeGet();
     var_types op2Type = op2->TypeGet();
 
+    // Pointer-sized operands (e.g. TYP_REF vs. a frozen object retyped to TYP_I_IMPL) compare at the same width.
+    const bool sameWidthTypes = (op1Type == op2Type) || (varTypeIsI(op1Type) && varTypeIsI(op2Type));
+
     // If either of op1 or op2 is floating point values, then we need to use
     // ucomiss or ucomisd to compare, both of which support the following form:
     //     ucomis[s|d] xmm, xmm/mem
@@ -8342,7 +8382,7 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
     // or in other backend.
 
     auto canCompareAtMemoryWidth = [this, cmp](GenTree* memoryOp, GenTree* otherOp) {
-        if (memoryOp->TypeGet() == otherOp->TypeGet())
+        if ((memoryOp->TypeGet() == otherOp->TypeGet()) || (varTypeIsI(memoryOp) && varTypeIsI(otherOp)))
         {
             return true;
         }
@@ -8366,7 +8406,7 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
     {
         // If the types are the same, or if the constant is of the correct size,
         // we can treat the MemoryOp as contained.
-        if (op1Type == op2Type)
+        if (sameWidthTypes)
         {
             TryMakeSrcContainedOrRegOptional(cmp, op1);
         }
@@ -8402,7 +8442,7 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
             }
         }
 
-        if ((op1Type == op2Type) && !op1->isContained() && !op2->isContained())
+        if (sameWidthTypes && !op1->isContained() && !op2->isContained())
         {
             // One of op1 or op2 could be marked as reg optional
             // to indicate that codegen can still generate code
@@ -8610,7 +8650,7 @@ bool Lowering::LowerRMWMemOp(GenTreeIndir* storeInd)
         // If it is a GT_LCL_VAR, it still needs the reg to hold the address.
         // We would still need a reg for GT_CNS_INT if it doesn't fit within addressing mode base.
         if (indirCandidateChild->OperIs(GT_LCL_ADDR) &&
-            IsContainableLclAddr(indirCandidateChild->AsLclFld(), storeInd->Size()))
+            IsContainableLclAddr(indirCandidateChild->AsLclFld(), storeInd->ValueSize()))
         {
             indirDst->SetContained();
         }
@@ -8962,6 +9002,7 @@ bool Lowering::IsContainableHWIntrinsicOp(GenTreeHWIntrinsic* parentNode, GenTre
                             break;
                         }
 
+                        case INS_TT_QUARTER:
                         case INS_TT_QUARTER_MEM:
                         {
                             expectedSize /= 4;
@@ -9543,7 +9584,7 @@ void Lowering::TryMakeSrcContainedOrRegOptional(GenTreeHWIntrinsic* parentNode, 
 void Lowering::ContainCheckHWIntrinsicAddr(GenTreeHWIntrinsic* node, GenTree* addr, unsigned size)
 {
     assert((genActualType(addr) == TYP_I_IMPL) || addr->TypeIs(TYP_BYREF));
-    if ((addr->OperIs(GT_LCL_ADDR) && IsContainableLclAddr(addr->AsLclFld(), size)) ||
+    if ((addr->OperIs(GT_LCL_ADDR) && IsContainableLclAddr(addr->AsLclFld(), ValueSize(size))) ||
         (addr->IsCnsIntOrI() && addr->AsIntConCommon()->FitsInAddrBase(m_compiler)))
     {
         MakeSrcContained(node, addr);
@@ -10555,8 +10596,8 @@ void Lowering::ContainCheckHWIntrinsic(GenTreeHWIntrinsic* node)
                                     var_types tgtSimdBaseType  = TYP_UNDEF;
                                     size_t    broadcastOpIndex = 0;
 
-                                    if (op2->isEmbeddedMaskingCompatible(m_compiler, tgtMaskSize, tgtSimdBaseType,
-                                                                         &broadcastOpIndex))
+                                    if (op2->isEmbeddedMaskingCompatible(m_compiler, simdSize, tgtMaskSize,
+                                                                         tgtSimdBaseType, &broadcastOpIndex))
                                     {
                                         if (tgtSimdBaseType != TYP_UNDEF)
                                         {

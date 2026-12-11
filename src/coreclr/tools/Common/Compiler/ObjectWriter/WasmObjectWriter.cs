@@ -6,10 +6,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using ILCompiler.DependencyAnalysis;
 using ILCompiler.DependencyAnalysis.Wasm;
 using ILCompiler.DependencyAnalysisFramework;
 using ILCompiler.ObjectWriter.WasmInstructions;
+using Internal.IL;
 using Internal.JitInterface;
 using Internal.Text;
 using Internal.TypeSystem;
@@ -21,6 +23,9 @@ namespace ILCompiler.ObjectWriter
     /// </summary>
     internal abstract partial class WasmObjectWriter : ObjectWriter
     {
+        private static readonly Utf8String s_compilerVersion = new(
+            Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>().InformationalVersion);
+
         private readonly Dictionary<ObjectNodeSection, WasmSectionType> _sectionToType = new()
         {
             { WasmObjectNodeSection.MemorySection, WasmSectionType.Memory },
@@ -61,6 +66,9 @@ namespace ILCompiler.ObjectWriter
         private readonly WasmFunctionBodyDeduplicator _functionBodyDeduplicator = new();
         private readonly Dictionary<Utf8String, int> _tableSlotIndices = [];
         private readonly List<Utf8String> _tableSlotFunctions = [];
+#if READYTORUN
+        private int? _runtimeFunctionTableStart;
+#endif
         private readonly List<FoldedFunctionAlias> _foldedFunctionAliases = [];
         /// <summary>
         /// Maps symbol names to their location in the object file. These definitions do not encode
@@ -78,6 +86,7 @@ namespace ILCompiler.ObjectWriter
         private int ActualFunctionCount => _wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Function);
 
         private protected virtual bool ShouldDeduplicateFunctionBodies => false;
+        private protected abstract string WasmProducerName { get; }
 
         private readonly struct FoldedFunctionAlias
         {
@@ -120,6 +129,44 @@ namespace ILCompiler.ObjectWriter
         {
         }
 
+        private protected void EmitProducersSection(Stream outputFileStream)
+        {
+            using MemoryStream payload = CreateProducersSectionPayload();
+            var section = new WasmCustomSection(payload, new Utf8String("producers"), sectionIndex: -1);
+            section.EmitToStream(outputFileStream);
+        }
+
+        private protected MemoryStream CreateProducersSectionPayload()
+        {
+            MemoryStream payload = new();
+            WriteULEB128(payload, 2);
+            WriteProducerField(payload, new Utf8String("processed-by"), new Utf8String(WasmProducerName), s_compilerVersion);
+            WriteProducerField(payload, new Utf8String("sdk"), new Utf8String(".NET"), s_compilerVersion);
+            payload.Position = 0;
+            return payload;
+        }
+
+        private static void WriteProducerField(Stream output, Utf8String field, Utf8String name, Utf8String version)
+        {
+            WriteName(output, field);
+            WriteULEB128(output, 1);
+            WriteName(output, name);
+            WriteName(output, version);
+        }
+
+        private protected static void WriteName(Stream output, Utf8String value)
+        {
+            WriteULEB128(output, (ulong)value.Length);
+            output.Write(value.AsSpan());
+        }
+
+        private protected static void WriteULEB128(Stream output, ulong value)
+        {
+            Span<byte> buffer = stackalloc byte[(int)DwarfHelper.SizeOfULEB128(value)];
+            int written = DwarfHelper.WriteULEB128(buffer, value);
+            output.Write(buffer.Slice(0, written));
+        }
+
         public override void EmitObject(
             Stream outputFileStream,
             IReadOnlyCollection<DependencyNode> nodes,
@@ -131,6 +178,12 @@ namespace ILCompiler.ObjectWriter
                 _functionBodyDeduplicator.Prepare(nodes, _nodeFactory, ShouldSkip);
             }
             base.EmitObject(outputFileStream, nodes, dumper, logger);
+#if READYTORUN
+            if (_nodeFactory.RuntimeFunctionsTable is { } runtimeFunctions)
+            {
+                logger.LogMessage($"Wasm runtime functions: {runtimeFunctions.WasmRuntimeFunctionCount} slots, {runtimeFunctions.WasmSkipCount - runtimeFunctions.WasmAlignmentSkipCount} skips, {runtimeFunctions.WasmAlignmentSkipCount} final alignment skips.");
+            }
+#endif
 
             bool ShouldSkip(ObjectNode node)
             {
@@ -158,7 +211,14 @@ namespace ILCompiler.ObjectWriter
                     }
 
                     int typeIndex = RegisterSignature(WasmLowering.GetSignature(function).FuncType);
-                    WriteImport(new WasmImport("env", name.ToString(), new WasmFunctionImportType(typeIndex)));
+                    string importModule = "env";
+                    string importName = name.ToString();
+                    if (function is INodeWithLinkageMetadata { LinkageMetadata: WasmLinkageMetadata import })
+                    {
+                        importModule = import.ImportModule.ToString();
+                        importName = import.ImportName.ToString();
+                    }
+                    WriteImport(new WasmImport(importModule, importName, new WasmFunctionImportType(typeIndex)), name);
                 }
             }
         }
@@ -178,7 +238,13 @@ namespace ILCompiler.ObjectWriter
         {
             WasmSectionType sectionType = GetWasmSectionType(section);
             SectionDataEmitter wasmSection;
-            if (sectionType == WasmSectionType.Data)
+            if (section.Type == SectionType.Debug)
+            {
+                Utf8String sectionName = new(section.Name);
+                wasmSection = new WasmCustomSection(sectionStream, sectionName, sectionIndex);
+                EmitSymbolDefinition(sectionIndex, sectionName);
+            }
+            else if (sectionType == WasmSectionType.Data)
             {
                 wasmSection = CreateDataSection(section, sectionIndex, sectionStream);
             }
@@ -236,6 +302,7 @@ namespace ILCompiler.ObjectWriter
                 // diagnostic output, but engine-level samples necessarily use the canonical name.
                 _wasmSymbolManager.AddAlias(methodName, canonicalName);
                 RegisterTableSlot(methodName, canonicalName);
+                RecordRuntimeFunctionPadding((ObjectNode)node, 0, canonicalName);
 
                 if (!alternateName.IsNull)
                 {
@@ -249,6 +316,7 @@ namespace ILCompiler.ObjectWriter
             WriteSignatureIndexForFunction(node);
             RegisterFunctionSymbol(methodName);
             RegisterTableSlot(methodName, methodName);
+            RecordRuntimeFunctionPadding((ObjectNode)node, 0, methodName);
 
             if (!alternateName.IsNull)
             {
@@ -332,8 +400,25 @@ namespace ILCompiler.ObjectWriter
                 Utf8String funcletName = GetFuncletName(new Utf8String(mangledNodeName), i);
                 RegisterFunctionSymbol(funcletName);
                 RegisterTableSlot(funcletName, funcletName);
+                RecordRuntimeFunctionPadding((ObjectNode)nodeWithFunclets, i + 1, funcletName);
                 RegisterStubIndexAndSignature(funcletSignature);
             }
+        }
+
+        private void RecordRuntimeFunctionPadding(ObjectNode node, int frameIndex, Utf8String functionName)
+        {
+#if READYTORUN
+            if (node is DependencyAnalysis.ReadyToRun.MethodWithGCInfo method)
+            {
+                int count = _nodeFactory.RuntimeFunctionsTable.GetWasmPaddingAfter(method, frameIndex, out int ordinal);
+                _runtimeFunctionTableStart ??= _tableSlotFunctions.Count - 1;
+                Debug.Assert(_tableSlotFunctions.Count - 1 - _runtimeFunctionTableStart.Value == ordinal);
+                for (int i = 0; i < count; i++)
+                {
+                    _tableSlotFunctions.Add(functionName);
+                }
+            }
+#endif
         }
 
         private protected static Utf8String GetFuncletName(Utf8String methodName, int index) =>
@@ -372,14 +457,19 @@ namespace ILCompiler.ObjectWriter
         /// <summary>
         /// Adds the given import entry, including its prefix (module/name/kind) and body (external ref).
         /// </summary>
-        private protected void WriteImport(WasmImport import)
+        private protected void WriteImport(WasmImport import, Utf8String symbolName = default)
         {
-            Utf8String symbolName = new(import.Name);
-            _wasmSymbolManager.AddImport(symbolName, GetIndexSpace(import.Kind), import.Index);
+            Utf8String importName = new(import.Name);
+            if (symbolName.IsNull)
+            {
+                symbolName = importName;
+            }
+            _wasmSymbolManager.AddImport(symbolName, GetIndexSpace(import.Kind), import.Index, hasExplicitName: !symbolName.Equals(importName));
 
             WasmImportSection section = GetOrCreateSection<WasmImportSection>(
                 WasmObjectNodeSection.ImportSection,
                 out SectionWriter writer);
+            writer.EmitSymbolDefinition(symbolName);
             section.WriteEntry(writer, import);
         }
 

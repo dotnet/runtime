@@ -69,12 +69,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return _wasmSignature.CompareTo(otherNode._wasmSignature);
         }
 
-        protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+        protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
         {
-            DependencyList dependencies = base.ComputeNonRelocationBasedDependencies(factory);
-            dependencies.Add(_targetTypeNode, "Wasm interpreter-to-R2R thunk requires target type node");
-            dependencies.Add(factory.WasmTypeNode(sigForInterpToR2RThunks), "Wasm interpreter-to-R2R thunk requires type for the function entry point");
-            return dependencies;
+            base.ComputeNonRelocationBasedDependencies(sink, factory);
+            sink.Add(_targetTypeNode, "Wasm interpreter-to-R2R thunk requires target type node");
+            sink.Add(factory.WasmTypeNode(sigForInterpToR2RThunks), "Wasm interpreter-to-R2R thunk requires type for the function entry point");
         }
 
         protected override void EmitCode(NodeFactory factory, ref Wasm.WasmEmitter instructionEncoder, bool relocsOnly)
@@ -112,8 +111,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             // Allocate frame space: sp -= FrameSize
             expressions.Add(Local.Get(localSavedSp));
-            expressions.Add(I32.Const(FrameSize));
-            expressions.Add(I32.Sub);
+            I32.SubConst(expressions, FrameSize);
             expressions.Add(Global.Set(WebCilObjectWriter.StackPointerGlobalIndex));
 
             // Write TERMINATE_R2R_STACK_WALK (1) into the framePointer at new SP
@@ -148,8 +146,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 {
                     // Byreference struct — pass a pointer into the incoming pArgs buffer
                     expressions.Add(Local.Get(LocalPArgs));
-                    expressions.Add(I32.Const(interpOffset));
-                    expressions.Add(I32.Add);
+                    I32.AddConst(expressions, interpOffset);
                 }
                 else
                 {
