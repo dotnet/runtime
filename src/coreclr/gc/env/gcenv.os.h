@@ -408,6 +408,10 @@ public:
     //  Size of the cache
     static size_t GetCacheSizePerLogicalCpu(bool trueSize = true);
 
+    // Check if the OS supports setting the calling thread's affinity to a specific processor.
+    // The server GC relies on this, together with CanGetCurrentProcessorNumber, to map processors to heaps.
+    static bool CanSetThreadAffinity();
+
     // Sets the calling thread's affinity to only run on the processor specified.
     // Parameters:
     //  procNo - The requested affinity for the calling thread.
@@ -415,6 +419,9 @@ public:
     // Return:
     //  true if setting the affinity was successful, false otherwise.
     static bool SetThreadAffinity(uint16_t procNo);
+
+    // Restore the main thread's current affinity on platforms where GC threads inherit affinity.
+    static bool ResetThreadAffinity();
 
     // Boosts the calling thread's thread priority to a level higher than the default
     // for new threads.

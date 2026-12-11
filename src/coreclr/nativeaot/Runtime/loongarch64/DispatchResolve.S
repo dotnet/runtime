@@ -13,12 +13,8 @@ LEAF_ENTRY RhpInterfaceDispatch, _TEXT
         // to a NullReferenceException at the callsite.
         ld.d    $zero, $a0, 0
 
-        // $t8 currently contains the indirection cell address.
-        // Calling convention of the universal thunk is:
-        //  $t7: target address for the thunk to call
-        //  $t8: parameter of the thunk's target
-        PREPARE_EXTERNAL_VAR RhpCidResolve, $t7
-        b       C_FUNC(RhpUniversalTransitionTailCall)
+        // $t8 contains the indirection cell address
+        b       C_FUNC(RhpInterfaceDispatchSlow)
 
 LEAF_END RhpInterfaceDispatch, _TEXT
 
@@ -33,3 +29,25 @@ LEAF_ENTRY RhpDispatchResolve, _TEXT
         b       C_FUNC(RhpResolveInterfaceMethod)
 
 LEAF_END RhpDispatchResolve, _TEXT
+
+// t8: interface dispatch cell, arguments passed in registers and stack space as normal
+    NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
+
+        // NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout
+        PROLOG_WITH_TRANSITION_BLOCK
+
+        // a0 still contains 'this'
+        ori     $a1, $t8, 0
+        bl      C_FUNC(RhpCidResolve)
+
+    ALTERNATE_ENTRY ReturnFromInterfaceDispatchSlow
+
+        // Move the result (the target address) to t3 so it doesn't get overridden when we restore the
+        // argument registers.
+        ori     $t3, $a0, 0
+
+        EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+
+        jirl    $r0, $t3, 0
+
+    NESTED_END RhpInterfaceDispatchSlow, _TEXT

@@ -74,8 +74,6 @@ extern "C" BOOL QCALLTYPE ObjCMarshal_TryInitializeReferenceTracker(
     _In_ QCall::ObjectHandleOnStack objectTrackingInfoTable,
     QCallExceptionStatus* qcallError);
 
-extern "C" void* QCALLTYPE ObjCMarshal_AllocateReferenceTrackingHandle(_In_ QCall::ObjectHandleOnStack obj, QCallExceptionStatus* qcallError);
-
 extern "C" void QCALLTYPE ObjCMarshal_GetOrCreateReferenceTrackingMemory(
     _In_ QCall::ObjectHandleOnStack obj,
     _Out_ int* memInSizeT,
@@ -149,6 +147,10 @@ public:
 #ifdef FEATURE_JAVAMARSHAL
 
     static bool IsGCBridgeActive();
+
+    static bool TryGetObjectFromHandleWithoutBridgeWait(
+        _In_ OBJECTHANDLE handle,
+        _Out_ Object** result);
 
     static void WaitForGCBridgeFinish();
 

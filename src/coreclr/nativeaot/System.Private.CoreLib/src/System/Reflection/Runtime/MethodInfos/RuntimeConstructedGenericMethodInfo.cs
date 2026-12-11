@@ -7,7 +7,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Runtime.General;
-using System.Reflection.Runtime.ParameterInfos;
 using System.Reflection.Runtime.TypeInfos;
 
 using Internal.Metadata.NativeFormat;
@@ -205,10 +204,17 @@ namespace System.Reflection.Runtime.MethodInfos
             }
         }
 
-        internal sealed override RuntimeParameterInfo[] GetRuntimeParameters(RuntimeMethodInfo contextMethod, out RuntimeParameterInfo returnParameter)
+        internal sealed override RuntimeParameterInfo[] GetRuntimeParameters(RuntimeMethodInfo contextMethod)
         {
-            return _genericMethodDefinition.GetRuntimeParameters(this, out returnParameter);
+            return _genericMethodDefinition.GetRuntimeParameters(this);
         }
+
+        internal sealed override RuntimeParameterInfo GetRuntimeReturnParameter(RuntimeMethodInfo contextMethod)
+        {
+            return _genericMethodDefinition.GetRuntimeReturnParameter(this);
+        }
+
+        internal Signature Signature => _lazySignature ??= _genericMethodDefinition.CreateSignature(_genericTypeArguments);
 
         internal sealed override RuntimeMethodInfo WithReflectedTypeSetToDeclaringType
         {
@@ -224,5 +230,6 @@ namespace System.Reflection.Runtime.MethodInfos
 
         private readonly RuntimeNamedMethodInfo _genericMethodDefinition;
         private readonly RuntimeTypeInfo[] _genericTypeArguments;
+        private volatile Signature _lazySignature;
     }
 }

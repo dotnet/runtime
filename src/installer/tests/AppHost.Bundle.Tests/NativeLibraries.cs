@@ -3,9 +3,11 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.DotNet.Cli.Build.Framework;
 using Microsoft.DotNet.CoreSetup.Test;
+using Microsoft.Extensions.DependencyModel;
 using Microsoft.NET.HostModel.Bundle;
 using Xunit;
 
@@ -85,6 +87,68 @@ namespace AppHost.Bundle.Tests
                 DllImportSearchPath.System32 => $"{name}-{nameof(DllImportSearchPath.System32)}",
                 _ => name
             };
+        }
+
+        [Theory]
+        [PlatformSpecific(TestPlatforms.Windows)] // C++/CLI is only supported on Windows.
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MixedModeAssembly(bool bundleNative)
+        {
+            const string IjwLibraryName = "ijw";
+            using SingleFileTestApp app = SingleFileTestApp.CreateSelfContained("HelloWorld");
+
+            // Add the C++/CLI test library as an app dependency, along with ijwhost that it imports
+            File.Copy(Path.Combine(RepoDirectoriesProvider.Default.HostTestArtifacts, $"{IjwLibraryName}.dll"), Path.Combine(app.NonBundledLocation, $"{IjwLibraryName}.dll"));
+            File.Copy(Path.Combine(RepoDirectoriesProvider.Default.HostArtifacts, "ijwhost.dll"), Path.Combine(app.NonBundledLocation, "ijwhost.dll"));
+            AddRuntimeAssemblyToDepsJson(Path.Combine(app.NonBundledLocation, $"{app.AppName}.deps.json"), IjwLibraryName);
+
+            string singleFile = app.Bundle(bundleNative ? BundleOptions.BundleNativeBinaries : BundleOptions.None, out Manifest manifest);
+            string extractionRoot = app.GetNewExtractionRootPath();
+            Command.Create(singleFile, "call_cpp_cli")
+                .CaptureStdErr()
+                .CaptureStdOut()
+                .EnvironmentVariable(Constants.BundleExtractBase.EnvironmentVariable, extractionRoot)
+                .Execute()
+                .Should().Pass()
+                .And.HaveStdOutContaining($"[C++/CLI] {IjwLibraryName}: AssemblyLoadContext = \"Default\"");
+
+            // Mixed-mode assemblies must be loaded from disk: next to the app, or extracted when native binaries are bundled
+            string expectedDirectory = bundleNative
+                ? app.GetExtractionDir(extractionRoot, manifest).FullName
+                : Path.GetDirectoryName(singleFile);
+            Assert.True(File.Exists(Path.Combine(expectedDirectory, $"{IjwLibraryName}.dll")));
+        }
+
+        private static void AddRuntimeAssemblyToDepsJson(string depsJson, string assemblyName)
+        {
+            DependencyContext context;
+            using (FileStream fileStream = File.OpenRead(depsJson))
+            using (DependencyContextJsonReader reader = new DependencyContextJsonReader())
+            {
+                context = reader.Read(fileStream);
+            }
+
+            DependencyContext newContext = new DependencyContext(
+                context.Target,
+                context.CompilationOptions,
+                context.CompileLibraries,
+                context.RuntimeLibraries.Append(new RuntimeLibrary(
+                    "project",
+                    assemblyName,
+                    "1.0.0",
+                    string.Empty,
+                    [new RuntimeAssetGroup(string.Empty, $"{assemblyName}.dll")],
+                    [],
+                    [],
+                    [],
+                    serviceable: false)),
+                context.RuntimeGraph);
+
+            using (FileStream fileStream = File.Create(depsJson))
+            {
+                new DependencyContextWriter().Write(newContext, fileStream);
+            }
         }
 
         public class SharedTestState : IDisposable

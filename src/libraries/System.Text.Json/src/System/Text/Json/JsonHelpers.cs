@@ -9,7 +9,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace System.Text.Json
 {
@@ -305,17 +304,32 @@ namespace System.Text.Json
         }
 
         /// <summary>
-        /// Gets a Regex instance for recognizing integer representations of enums.
+        /// Recognizes integer representations of enums without parsing their numeric value.
         /// </summary>
-        private const string IntegerRegexPattern = @"^\s*(?:\+|\-)?[0-9]+\s*$";
-        private const int IntegerRegexTimeoutMs = 200;
+        public static bool IsInteger(ReadOnlySpan<char> source)
+        {
+            source = source.Trim();
 
-#if NET
-        [GeneratedRegex(IntegerRegexPattern, RegexOptions.None, matchTimeoutMilliseconds: IntegerRegexTimeoutMs)]
-        public static partial Regex IntegerRegex { get; }
-#else
-        public static Regex IntegerRegex { get; } = new(IntegerRegexPattern, RegexOptions.Compiled, TimeSpan.FromMilliseconds(IntegerRegexTimeoutMs));
-#endif
+            if (!source.IsEmpty && (source[0] == '+' || source[0] == '-'))
+            {
+                source = source.Slice(1);
+            }
+
+            if (source.IsEmpty)
+            {
+                return false;
+            }
+
+            foreach (char c in source)
+            {
+                if (!char.IsAsciiDigit(c))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         /// <summary>
         /// Compares two valid UTF-8 encoded JSON numbers for decimal equality.
@@ -336,11 +350,9 @@ namespace System.Text.Json
                 out ReadOnlySpan<byte> rightFractional,
                 out int rightExponent);
 
-            int nDigits;
             if (leftIsNegative != rightIsNegative ||
                 leftExponent != rightExponent ||
-                (nDigits = (leftIntegral.Length + leftFractional.Length)) !=
-                            rightIntegral.Length + rightFractional.Length)
+                leftIntegral.Length + leftFractional.Length != rightIntegral.Length + rightFractional.Length)
             {
                 return false;
             }
@@ -520,43 +532,14 @@ namespace System.Text.Json
 
                 static int IndexOfLastLeadingZero(ReadOnlySpan<byte> span)
                 {
-#if NET
                     int firstNonZero = span.IndexOfAnyExcept((byte)'0');
                     return firstNonZero < 0 ? span.Length - 1 : firstNonZero - 1;
-#else
-                    for (int i = 0; i < span.Length; i++)
-                    {
-                        if (span[i] != '0')
-                        {
-                            return i - 1;
-                        }
-                    }
-
-                    return span.Length - 1;
-#endif
                 }
 
                 static int IndexOfFirstTrailingZero(ReadOnlySpan<byte> span)
                 {
-#if NET
                     int lastNonZero = span.LastIndexOfAnyExcept((byte)'0');
                     return lastNonZero == span.Length - 1 ? -1 : lastNonZero + 1;
-#else
-                    if (span.IsEmpty)
-                    {
-                        return -1;
-                    }
-
-                    for (int i = span.Length - 1; i >= 0; i--)
-                    {
-                        if (span[i] != '0')
-                        {
-                            return i == span.Length - 1 ? -1 : i + 1;
-                        }
-                    }
-
-                    return 0;
-#endif
                 }
             }
         }

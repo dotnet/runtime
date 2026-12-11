@@ -214,6 +214,54 @@ namespace System.Net.Mail.Tests
                 + " \"test\u00DC\" <test2@example.com>", result);
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotInvariantGlobalization))]
+        [InlineData("example\uFF1E.com")]
+        [InlineData("example\u3000.com")]
+        [InlineData("example\uFF1B.com")]
+        [InlineData("example\uFF20.com")]
+        [InlineData("example\uFF1C.com")]
+        [InlineData("example\uFF0C.com")]
+        [InlineData("example\uFF1A.com")]
+        [InlineData("example\uFF08.com")]
+        [InlineData("example\uFF09.com")]
+        [InlineData("evil.example\uFF1E\u3000NOTIFY\uFF1DSUCCESS\u3000ORCPT\uFF1Drfc822\uFF1Btarget\uFF20x.allowed.example")]
+        public void GetSmtpAddress_UnsafeIdnDomain_Throws(string domain)
+        {
+            Assert.True(MailAddress.TryCreate("user@" + domain, out MailAddress address));
+            Assert.Equal(domain, address.Host);
+
+            Assert.Throws<SmtpException>(() => address.GetSmtpAddress(allowUnicode: false));
+            Assert.Throws<SmtpException>(() => address.Encode(0, allowUnicode: false));
+            Assert.Equal("<user@" + domain + ">", address.GetSmtpAddress(allowUnicode: true));
+        }
+
+        [Theory]
+        [InlineData("example.com", "example.com")]
+        [InlineData("bucher.foo_bar", "bucher.foo_bar")]
+        [InlineData("b\u00FCcher.example", "xn--bcher-kva.example")]
+        [InlineData("[127.0.0.1]", "[127.0.0.1]")]
+        [InlineData("[IPv6:::1]", "[IPv6:::1]")]
+        public void GetSmtpAddress_ValidDomain_PreservesEncoding(string domain, string asciiDomain)
+        {
+            var address = new MailAddress("user@" + domain);
+
+            Assert.Equal("<user@" + asciiDomain + ">", address.GetSmtpAddress(allowUnicode: false));
+            Assert.Equal("user@" + asciiDomain, address.Encode(0, allowUnicode: false));
+            Assert.Equal("<user@" + domain + ">", address.GetSmtpAddress(allowUnicode: true));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotInvariantGlobalization))]
+        [InlineData("\uFF45xample.com", "example.com")]
+        [InlineData("example\u3002com", "example.com")]
+        [InlineData("b\u00FCcher.foo_bar", "xn--bcher-kva.foo_bar")]
+        public void GetSmtpAddress_ValidCompatibilityDomain_Normalizes(string domain, string asciiDomain)
+        {
+            var address = new MailAddress("user@" + domain);
+
+            Assert.Equal("<user@" + asciiDomain + ">", address.GetSmtpAddress(allowUnicode: false));
+            Assert.Equal("user@" + asciiDomain, address.Encode(0, allowUnicode: false));
+        }
+
         public static IEnumerable<object[]> DisplayNamesWithSpecialChars()
         {
             // displayName, expected encoded form (without the address suffix).

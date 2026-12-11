@@ -27,12 +27,7 @@ if(CLR_CMAKE_HOST_WIN32)
 endif(CLR_CMAKE_HOST_WIN32)
 
 if(CLR_CMAKE_HOST_UNIX)
-    if (NOT CLR_CMAKE_TARGET_WASI)
-        # ds-ipc-pal-socket.c needs UNIX/TCP sockets; re-enable once
-        # WASI PERFTRACING is wired. Tracked by https://github.com/dotnet/runtime/issues/130383
-
-        set(DEBUG_PAL_REFEREENCE_DIAGNOSTICSERVER ON)
-    endif()
+    set(DEBUG_PAL_REFEREENCE_DIAGNOSTICSERVER ON)
 
     add_definitions(-DPAL_IMPLEMENTATION)
     add_definitions(-D_POSIX_C_SOURCE=200809L)
@@ -45,7 +40,7 @@ if(CLR_CMAKE_HOST_UNIX)
       unix/processdescriptor.cpp
     )
 
-    if (NOT CLR_CMAKE_TARGET_ARCH_WASM)
+    if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
         list(APPEND DEBUG_PAL_SOURCES unix/wait.cpp)
         # Strict POSIX mode hides pipe2 on BSD even when the platform supports it.
         set_property(SOURCE unix/wait.cpp APPEND PROPERTY COMPILE_OPTIONS -U_POSIX_C_SOURCE)

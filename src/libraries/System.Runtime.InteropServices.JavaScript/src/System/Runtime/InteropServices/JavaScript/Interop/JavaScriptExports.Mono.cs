@@ -29,7 +29,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if FEATURE_WASM_MANAGED_THREADS
                 // when we arrive here, we are on the thread which owns the proxies
                 arg_exc.AssertCurrentThreadContext();
-                Debug.Assert(arg_res.slot.Type == MarshalerType.TaskPreCreated);
+                Debug.Assert(arg_res.slot.Kind == MarshalerKind.TaskPreCreated);
 #endif
 
                 arg_1.ToManaged(out IntPtr assemblyNamePtr);
@@ -363,6 +363,19 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 Environment.FailFast($"BindAssemblyExports: Unexpected synchronous failure (ManagedThreadId {Environment.CurrentManagedThreadId}): " + ex);
             }
+        }
+
+        // the arguments are passed positionally by mono_wasm_invoke_jsexport_by_handle, not as a marshaled frame
+        public static void CallJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer)
+        {
+            ref JSMarshalerArgument argException = ref argumentsBuffer[0]; // initialized by caller in alloc_stack_frame()
+            var ctx = argException.AssertCurrentThreadContext();
+            if (!ctx.TryGetJSExport(methodHandle, out var jsExport))
+            {
+                argException.ToJS(new InvalidOperationException("Unable to resolve JSExport by handle"));
+                return;
+            }
+            jsExport(new IntPtr(argumentsBuffer));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)] // profiler needs to find it executed under this name

@@ -29,7 +29,7 @@ bool PortableEntryPoint::HasInterpreterData(PCODE addr)
 
 void* PortableEntryPoint::GetActualCode(PCODE addr)
 {
-    STANDARD_VM_CONTRACT;
+    LIMITED_METHOD_CONTRACT;
 
     PortableEntryPoint* portableEntryPoint = ToPortableEntryPoint(addr);
     _ASSERTE_ALL_BUILDS(portableEntryPoint->HasNativeCode());
@@ -38,7 +38,7 @@ void* PortableEntryPoint::GetActualCode(PCODE addr)
 
 void PortableEntryPoint::SetActualCode(PCODE addr, void* actualCode)
 {
-    STANDARD_VM_CONTRACT;
+    LIMITED_METHOD_CONTRACT;
 
     PortableEntryPoint* portableEntryPoint = ToPortableEntryPoint(addr);
     _ASSERTE_ALL_BUILDS(actualCode != NULL);
@@ -250,7 +250,7 @@ void FlushCacheForDynamicMappedStub(void* code, SIZE_T size)
 BOOL DoesSlotCallPrestub(PCODE pCode)
 {
     LIMITED_METHOD_CONTRACT;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     /* On WASM slots never directly call the prestub. Instead we have the R2R to interpreter thunks
        which serve as the PreStub, but the characteristics are slightly different, and it appears this
        isn't necessary. */

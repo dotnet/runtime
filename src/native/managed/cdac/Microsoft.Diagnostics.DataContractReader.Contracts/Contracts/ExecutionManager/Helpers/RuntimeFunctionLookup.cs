@@ -7,20 +7,40 @@ namespace Microsoft.Diagnostics.DataContractReader.ExecutionManagerHelpers;
 
 internal sealed class RuntimeFunctionLookup
 {
-    public static RuntimeFunctionLookup Create(Target target)
-        => new RuntimeFunctionLookup(target);
+    public static RuntimeFunctionLookup Create(Target target, bool isWasm = false)
+        => new RuntimeFunctionLookup(target, isWasm);
 
+    private readonly bool _isWasm;
     private readonly uint _runtimeFunctionSize;
     private readonly Target _target;
 
-    private RuntimeFunctionLookup(Target target)
+    private RuntimeFunctionLookup(Target target, bool isWasm)
     {
         _target = target;
+        _isWasm = isWasm;
         _runtimeFunctionSize = Data.RuntimeFunction.GetSize(target);
     }
 
-    public uint GetFunctionLength(TargetPointer imageBase, Data.RuntimeFunction function)
+    public uint GetBeginAddress(TargetPointer function)
+        => _isWasm
+            ? _target.ProcessedData.GetOrAdd<Data.WasmRuntimeFunction>(function).BeginAddress
+            : _target.ProcessedData.GetOrAdd<Data.RuntimeFunction>(function).BeginAddress;
+
+    public uint GetUnwindData(TargetPointer function)
+        => _isWasm
+            ? _target.ProcessedData.GetOrAdd<Data.WasmRuntimeFunction>(function).UnwindData
+            : _target.ProcessedData.GetOrAdd<Data.RuntimeFunction>(function).UnwindData;
+
+    public bool IsSkip(TargetPointer function)
+        => _isWasm && _target.ProcessedData.GetOrAdd<Data.WasmRuntimeFunction>(function).IsSkip;
+
+    public bool IsFunclet(TargetPointer function)
+        => _isWasm && _target.ProcessedData.GetOrAdd<Data.WasmRuntimeFunction>(function).IsFunclet;
+
+    public uint GetFunctionLength(TargetPointer imageBase, TargetPointer functionAddress)
     {
+        Debug.Assert(!_isWasm);
+        Data.RuntimeFunction function = _target.ProcessedData.GetOrAdd<Data.RuntimeFunction>(functionAddress);
         if (function.EndAddress.HasValue)
             return function.EndAddress.Value - function.BeginAddress;
 
@@ -38,19 +58,23 @@ internal sealed class RuntimeFunctionLookup
 
     public bool TryGetRuntimeFunctionIndexForAddress(TargetPointer runtimeFunctions, uint numRuntimeFunctions, TargetPointer relativeAddress, out uint index)
     {
-        // NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod
-        uint start = 0;
-        uint end = numRuntimeFunctions - 1;
+        index = 0;
+        if (numRuntimeFunctions == 0)
+            return false;
+
         relativeAddress = CodePointerUtils.CodePointerFromAddress(relativeAddress, _target).AsTargetPointer;
 
-        // Entries are sorted.
-        return BinaryThenLinearSearch.Search(start, end, Compare, Match, out index);
+        if (_isWasm)
+            return TryGetWasmRuntimeFunctionIndexForAddress(runtimeFunctions, numRuntimeFunctions, relativeAddress, out index);
+
+        // NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod. Entries are sorted.
+        return BinaryThenLinearSearch.Search(0, numRuntimeFunctions - 1, Compare, Match, out index);
 
         bool Compare(uint index)
         {
             Data.RuntimeFunction func = GetRuntimeFunction(runtimeFunctions, index);
             return relativeAddress < func.BeginAddress;
-        };
+        }
 
         bool Match(uint index)
         {
@@ -67,14 +91,44 @@ internal sealed class RuntimeFunctionLookup
         }
     }
 
+    private bool TryGetWasmRuntimeFunctionIndexForAddress(TargetPointer runtimeFunctions, uint numRuntimeFunctions, TargetPointer relativeAddress, out uint index)
+    {
+        // NativeUnwindInfoLookupTable::LookupUnwindInfoForMethod
+        uint low = 0;
+        uint high = numRuntimeFunctions;
+        while (low < high)
+        {
+            uint middle = low + (high - low) / 2;
+            uint candidate = middle;
+            while (candidate > 0 && IsSkip(GetRuntimeFunctionAddress(runtimeFunctions, candidate)))
+                candidate--;
+
+            TargetPointer function = GetRuntimeFunctionAddress(runtimeFunctions, candidate);
+            if (!IsSkip(function) && relativeAddress >= GetBeginAddress(function))
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        index = 0;
+        if (low == 0)
+            return false;
+
+        index = low - 1;
+        while (index > 0 && IsSkip(GetRuntimeFunctionAddress(runtimeFunctions, index)))
+            index--;
+
+        return !IsSkip(GetRuntimeFunctionAddress(runtimeFunctions, index));
+    }
+
     public TargetPointer GetRuntimeFunctionAddress(TargetPointer runtimeFunctions, uint index)
     {
         return runtimeFunctions + (index * _runtimeFunctionSize);
     }
 
-    public Data.RuntimeFunction GetRuntimeFunction(TargetPointer runtimeFunctions, uint index)
+    private Data.RuntimeFunction GetRuntimeFunction(TargetPointer runtimeFunctions, uint index)
     {
-        TargetPointer addr = GetRuntimeFunctionAddress(runtimeFunctions, index);
-        return _target.ProcessedData.GetOrAdd<Data.RuntimeFunction>(addr);
+        TargetPointer address = GetRuntimeFunctionAddress(runtimeFunctions, index);
+        return _target.ProcessedData.GetOrAdd<Data.RuntimeFunction>(address);
     }
 }

@@ -2,7 +2,6 @@ parameters:
   buildConfig: ''
   osGroup: ''
   archType: ''
-  runtimeFlavor: 'coreclr'
 
 variables:
 

@@ -75,24 +75,6 @@ export CORE_ROOT=<path_to_folder_Core_Root>
 For more details about internals of the runtime tests, please refer to the [CoreCLR testing documents](../coreclr)
 
 ## Libraries tests
-### Desktop Mono
-Build and run library tests against Mono JIT or interpreter
-```
-$(REPO_ROOT)/dotnet.sh build /t:Test /p:RuntimeFlavor=mono /p:Configuration=<Release/Debug> $(REPO_ROOT)/src/libraries/<library>/tests
-```
-Alternatively, you could execute the following command from `$(REPO_ROOT)/src/mono`
-```
-make run-tests-corefx-<library>
-```
-For example, the following command is for running System.Runtime tests:
-```
-make run-tests-corefx-System.Runtime
-```
-
-### Debugging libraries tests on Desktop Mono
-
-See [debugging with VS Code](../../debugging/libraries/debugging-vscode.md#Debugging-Libraries-with-Visual-Studio-Code-running-on-Mono)
-
 ### Mobile targets and WebAssembly
 Build and run library tests against WebAssembly, Android or iOS. See instructions located in [Library testing document folder](../libraries/)
 

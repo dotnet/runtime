@@ -32,7 +32,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Void { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Void
+            Kind = MarshalerKind.Void
         });
 
         /// <summary>
@@ -41,7 +41,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Discard { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Discard
+            Kind = MarshalerKind.Discard
         });
 
         /// <summary>
@@ -50,7 +50,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType DiscardNoWait { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.DiscardNoWait
+            Kind = MarshalerKind.DiscardNoWait
         });
 
         /// <summary>
@@ -59,7 +59,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Boolean { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Boolean
+            Kind = MarshalerKind.Boolean
         });
 
         /// <summary>
@@ -68,7 +68,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Byte { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Byte
+            Kind = MarshalerKind.Byte
         });
 
         /// <summary>
@@ -77,7 +77,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Char { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Char
+            Kind = MarshalerKind.Char
         });
 
         /// <summary>
@@ -86,7 +86,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Int16 { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Int16
+            Kind = MarshalerKind.Int16
         });
 
 
@@ -96,7 +96,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Int32 { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Int32
+            Kind = MarshalerKind.Int32
         });
 
         /// <summary>
@@ -105,7 +105,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Int52 { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Int52
+            Kind = MarshalerKind.Int52
         });
 
         /// <summary>
@@ -114,7 +114,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType BigInt64 { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.BigInt64
+            Kind = MarshalerKind.BigInt64
         });
 
         /// <summary>
@@ -123,7 +123,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Double { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Double
+            Kind = MarshalerKind.Double
         });
 
         /// <summary>
@@ -132,7 +132,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Single { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Single
+            Kind = MarshalerKind.Single
         });
 
         /// <summary>
@@ -141,7 +141,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType IntPtr { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.IntPtr
+            Kind = MarshalerKind.IntPtr
         });
 
         /// <summary>
@@ -150,7 +150,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType JSObject { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.JSObject
+            Kind = MarshalerKind.JSObject
         });
 
         /// <summary>
@@ -159,7 +159,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Object { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Object
+            Kind = MarshalerKind.Object
         });
 
         /// <summary>
@@ -168,7 +168,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType String { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.String
+            Kind = MarshalerKind.String
         });
 
         /// <summary>
@@ -177,7 +177,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType Exception { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Exception
+            Kind = MarshalerKind.Exception
         });
 
         /// <summary>
@@ -186,7 +186,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType DateTime { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.DateTime
+            Kind = MarshalerKind.DateTime
         });
 
         /// <summary>
@@ -195,7 +195,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <returns>The marshaler metadata.</returns>
         public static JSMarshalerType DateTimeOffset { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.DateTimeOffset
+            Kind = MarshalerKind.DateTimeOffset
         });
 
         /// <summary>
@@ -208,14 +208,14 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckNullable(primitive);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Nullable,
-                ResultMarshalerType = primitive._signatureType.Type
+                Kind = MarshalerKind.Nullable,
+                ResultMarshalerKind = primitive._signatureType.Kind
             });
         }
 
         private static JSMarshalerType _task { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Task
+            Kind = MarshalerKind.Task
         });
 
         /// <summary>
@@ -237,8 +237,8 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckTask(result);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Task,
-                ResultMarshalerType = result._signatureType.Type
+                Kind = MarshalerKind.Task,
+                ResultMarshalerKind = result._signatureType.Kind
             });
         }
 
@@ -252,8 +252,8 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckArray(element);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Array,
-                Arg1MarshalerType = element._signatureType.Type
+                Kind = MarshalerKind.Array,
+                Arg1MarshalerKind = element._signatureType.Kind
             });
         }
 
@@ -270,8 +270,8 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckArraySegment(element);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.ArraySegment,
-                Arg1MarshalerType = element._signatureType.Type
+                Kind = MarshalerKind.ArraySegment,
+                Arg1MarshalerKind = element._signatureType.Kind
             });
         }
 
@@ -286,14 +286,14 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckArraySegment(element);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Span,
-                Arg1MarshalerType = element._signatureType.Type
+                Kind = MarshalerKind.Span,
+                Arg1MarshalerKind = element._signatureType.Kind
             });
         }
 
         private static JSMarshalerType _action { get; } = new JSMarshalerType(new JSFunctionBinding.JSBindingType
         {
-            Type = MarshalerType.Action
+            Kind = MarshalerKind.Action
         });
 
         /// <summary>
@@ -315,8 +315,8 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckTask(arg1);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Action,
-                Arg1MarshalerType = arg1._signatureType.Type
+                Kind = MarshalerKind.Action,
+                Arg1MarshalerKind = arg1._signatureType.Kind
             });
         }
 
@@ -332,9 +332,9 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckTask(arg2);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Action,
-                Arg1MarshalerType = arg1._signatureType.Type,
-                Arg2MarshalerType = arg2._signatureType.Type,
+                Kind = MarshalerKind.Action,
+                Arg1MarshalerKind = arg1._signatureType.Kind,
+                Arg2MarshalerKind = arg2._signatureType.Kind,
             });
         }
 
@@ -352,10 +352,10 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckTask(arg3);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Action,
-                Arg1MarshalerType = arg1._signatureType.Type,
-                Arg2MarshalerType = arg2._signatureType.Type,
-                Arg3MarshalerType = arg3._signatureType.Type,
+                Kind = MarshalerKind.Action,
+                Arg1MarshalerKind = arg1._signatureType.Kind,
+                Arg2MarshalerKind = arg2._signatureType.Kind,
+                Arg3MarshalerKind = arg3._signatureType.Kind,
             });
         }
 
@@ -369,8 +369,8 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckTask(result);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Function,
-                ResultMarshalerType = result._signatureType.Type,
+                Kind = MarshalerKind.Function,
+                ResultMarshalerKind = result._signatureType.Kind,
             });
         }
 
@@ -386,9 +386,9 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckTask(result);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Function,
-                Arg1MarshalerType = arg1._signatureType.Type,
-                ResultMarshalerType = result._signatureType.Type,
+                Kind = MarshalerKind.Function,
+                Arg1MarshalerKind = arg1._signatureType.Kind,
+                ResultMarshalerKind = result._signatureType.Kind,
             });
         }
 
@@ -406,10 +406,10 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckTask(result);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Function,
-                Arg1MarshalerType = arg1._signatureType.Type,
-                Arg2MarshalerType = arg2._signatureType.Type,
-                ResultMarshalerType = result._signatureType.Type,
+                Kind = MarshalerKind.Function,
+                Arg1MarshalerKind = arg1._signatureType.Kind,
+                Arg2MarshalerKind = arg2._signatureType.Kind,
+                ResultMarshalerKind = result._signatureType.Kind,
             });
         }
 
@@ -429,68 +429,68 @@ namespace System.Runtime.InteropServices.JavaScript
             CheckTask(result);
             return new JSMarshalerType(new JSFunctionBinding.JSBindingType
             {
-                Type = MarshalerType.Function,
-                Arg1MarshalerType = arg1._signatureType.Type,
-                Arg2MarshalerType = arg2._signatureType.Type,
-                Arg3MarshalerType = arg3._signatureType.Type,
-                ResultMarshalerType = result._signatureType.Type,
+                Kind = MarshalerKind.Function,
+                Arg1MarshalerKind = arg1._signatureType.Kind,
+                Arg2MarshalerKind = arg2._signatureType.Kind,
+                Arg3MarshalerKind = arg3._signatureType.Kind,
+                ResultMarshalerKind = result._signatureType.Kind,
             });
         }
 
         internal static void CheckNullable(JSMarshalerType underlyingType)
         {
-            MarshalerType underlying = underlyingType._signatureType.Type;
-            if (underlying == MarshalerType.Boolean
-                || underlying == MarshalerType.Byte
-                || underlying == MarshalerType.Int16
-                || underlying == MarshalerType.Int32
-                || underlying == MarshalerType.BigInt64
-                || underlying == MarshalerType.Int52
-                || underlying == MarshalerType.IntPtr
-                || underlying == MarshalerType.Double
-                || underlying == MarshalerType.Single
-                || underlying == MarshalerType.Char
-                || underlying == MarshalerType.DateTime
-                || underlying == MarshalerType.DateTimeOffset
+            MarshalerKind underlying = underlyingType._signatureType.Kind;
+            if (underlying == MarshalerKind.Boolean
+                || underlying == MarshalerKind.Byte
+                || underlying == MarshalerKind.Int16
+                || underlying == MarshalerKind.Int32
+                || underlying == MarshalerKind.BigInt64
+                || underlying == MarshalerKind.Int52
+                || underlying == MarshalerKind.IntPtr
+                || underlying == MarshalerKind.Double
+                || underlying == MarshalerKind.Single
+                || underlying == MarshalerKind.Char
+                || underlying == MarshalerKind.DateTime
+                || underlying == MarshalerKind.DateTimeOffset
                 ) return;
             throw new ArgumentException(SR.Format(SR.UnsupportedNullableType, underlying), nameof(underlyingType));
         }
 
         internal static void CheckArray(JSMarshalerType underlyingType)
         {
-            MarshalerType underlying = underlyingType._signatureType.Type;
-            if (underlying == MarshalerType.Byte
-                || underlying == MarshalerType.Int32
-                || underlying == MarshalerType.Double
-                || underlying == MarshalerType.Single
-                || underlying == MarshalerType.String
-                || underlying == MarshalerType.Object
-                || underlying == MarshalerType.JSObject
+            MarshalerKind underlying = underlyingType._signatureType.Kind;
+            if (underlying == MarshalerKind.Byte
+                || underlying == MarshalerKind.Int32
+                || underlying == MarshalerKind.Double
+                || underlying == MarshalerKind.Single
+                || underlying == MarshalerKind.String
+                || underlying == MarshalerKind.Object
+                || underlying == MarshalerKind.JSObject
                 ) return;
             throw new ArgumentException(SR.Format(SR.UnsupportedElementType, underlying), nameof(underlyingType));
         }
 
         internal static void CheckArraySegment(JSMarshalerType underlyingType)
         {
-            MarshalerType underlying = underlyingType._signatureType.Type;
-            if (underlying == MarshalerType.Byte
-                || underlying == MarshalerType.Int32
-                || underlying == MarshalerType.Double
-                || underlying == MarshalerType.Single
+            MarshalerKind underlying = underlyingType._signatureType.Kind;
+            if (underlying == MarshalerKind.Byte
+                || underlying == MarshalerKind.Int32
+                || underlying == MarshalerKind.Double
+                || underlying == MarshalerKind.Single
                 ) return;
             throw new ArgumentException(SR.Format(SR.UnsupportedElementType, underlying), nameof(underlyingType));
         }
 
         internal static void CheckTask(JSMarshalerType underlyingType)
         {
-            MarshalerType underlying = underlyingType._signatureType.Type;
+            MarshalerKind underlying = underlyingType._signatureType.Kind;
             // TODO maybe allow Task<byte[]> and Task<int[]> which don't need element marshaler
-            if (underlying == MarshalerType.Array
-                || underlying == MarshalerType.ArraySegment
-                || underlying == MarshalerType.Span
-                || underlying == MarshalerType.Task
-                || underlying == MarshalerType.Action
-                || underlying == MarshalerType.Function
+            if (underlying == MarshalerKind.Array
+                || underlying == MarshalerKind.ArraySegment
+                || underlying == MarshalerKind.Span
+                || underlying == MarshalerKind.Task
+                || underlying == MarshalerKind.Action
+                || underlying == MarshalerKind.Function
                 )
             {
                 throw new ArgumentException(SR.Format(SR.UnsupportedTaskResultType, underlying), nameof(underlyingType));

@@ -58,10 +58,36 @@
         "unix-arm64"
       ]
     },
+    "freebsd-ppc64le": {
+      "#import": [
+        "freebsd",
+        "unix-ppc64le"
+      ]
+    },
     "freebsd-x64": {
       "#import": [
         "freebsd",
         "unix-x64"
+      ]
+    },
+    "openharmony": {
+      "#import": [
+        "any"
+      ]
+    },
+    "openharmony-arm": {
+      "#import": [
+        "openharmony"
+      ]
+    },
+    "openharmony-arm64": {
+      "#import": [
+        "openharmony"
+      ]
+    },
+    "openharmony-x64": {
+      "#import": [
+        "openharmony"
       ]
     },
     "openbsd": {

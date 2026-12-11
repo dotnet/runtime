@@ -124,7 +124,7 @@ A prerequisite for building and running samples locally is to have CoreCLR succe
 To build `HelloAndroid`, run the following command from `<repo_root>`:
 
 ```
-make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> RUNTIME_FLAVOR=CoreCLR DEPLOY_AND_RUN=false run -C src/mono/sample/Android
+make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> DEPLOY_AND_RUN=false run -C src/mono/sample/Android
 ```
 
 On successful execution, the command will output the `HelloAndroid.apk` at:
@@ -140,7 +140,7 @@ Creating an emulator (ADV - Android Virtual Device) can be achieved through [And
 
 After its creation, the emulator needs to be booted up and running, so that we can run the `HelloAndroid` sample on it via:
 ```
-make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> RUNTIME_FLAVOR=CoreCLR DEPLOY_AND_RUN=true run -C src/mono/sample/Android
+make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> DEPLOY_AND_RUN=true run -C src/mono/sample/Android
 ```
 
 
@@ -170,7 +170,7 @@ To demonstrate building and running tests on CoreCLR Android, we will use the [A
 To build and run the test on Android with CoreCLR, run the following command from `<repo_root>`:
 
 ```
-./dotnet.sh build -c <Debug|Release> src/tests/FunctionalTests/Android/Device_Emulator/JIT/Android.Device_Emulator.JIT.Test.csproj /p:TargetOS=android /p:TargetArchitecture=<x64|arm64> /t:Test /p:RuntimeFlavor=coreclr
+./dotnet.sh build -c <Debug|Release> src/tests/FunctionalTests/Android/Device_Emulator/JIT/Android.Device_Emulator.JIT.Test.csproj /p:TargetOS=android /p:TargetArchitecture=<x64|arm64> /t:Test
 ```
 
 > [!NOTE]

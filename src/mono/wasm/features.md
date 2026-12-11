@@ -17,7 +17,7 @@ The WebAssembly version of .NET exposes a number of MSBuild properties that can 
 
 For a support matrix of WebAssembly features see [https://webassembly.org/roadmap/](https://webassembly.org/roadmap/). †
 
-For the full set of MSBuild properties that configure a client application's use of these features, see the top of [BrowserWasmApp.targets](../browser/build/BrowserWasmApp.targets). All of these properties must be placed in your application's `.csproj` file (inside of a `PropertyGroup`) to have any effect.
+For the full set of MSBuild properties that configure a client application's use of these features, see the top of [BrowserWasmApp.CoreCLR.targets](../browser/build/BrowserWasmApp.CoreCLR.targets). All of these properties must be placed in your application's `.csproj` file (inside of a `PropertyGroup`) to have any effect.
 
 Some of these properties require a unique build of the runtime, which means that changing them will produce a different set of `.wasm` and `.js` files for your application. Some of these properties also require you to install the [wasm-tools workload](#wasm-tools-workload).
 
@@ -92,11 +92,6 @@ If you are using more than 1GB, please make sure that you test it properly. Usin
 The JITerpreter is a browser-specific compiler which will optimize frequently executed code when running in interpreted (non-AOT) mode. While this significantly improves application performance, it will cause increased memory usage. You can disable it via `<BlazorWebAssemblyJiterpreter>false</BlazorWebAssemblyJiterpreter>`, and configure it in more detail via the use of runtime options.
 
 For more information including a list of relevant runtime options, see [jiterpreter.md](../../../docs/design/mono/jiterpreter.md).
-
-### AOT
-AOT compilation greatly improves application performance but will increase the size of the application, resulting in longer downloads and slower startup, so it is currently disabled by default. To enable it, use `<RunAOTCompilation>true</RunAOTCompilation>`. This is effective only when publishing the project. The resulting ahead-of-time compiled code will be included in your application's `dotnet.native.wasm` file.
-
-This feature only works if you have the [wasm-tools workload](#wasm-tools-workload) installed.
 
 ### IL trimming
 Trimming will remove unused code from your application, which reduces application startup time and memory usage. Trimming also reduces the amount of time spent during AOT compilation if it is in use. To enable trimming of managed code, use `<PublishTrimmed>true</PublishTrimmed>` and `<TrimMode>full</TrimMode>`.
@@ -202,7 +197,7 @@ See also [Cache-Control on MDN](https://developer.mozilla.org/en-US/docs/Web/HTT
 
 See also [ETag header on MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/ETag)
 
-In order to make sure that the application resources are consistent with each other, the .NET runtime will use `integrity` hashes for most the downloaded resources.
+In .NET 12, opt in to integrity checks for resources fetched by the runtime loader with `<WasmEnableIntegrityCheck>true</WasmEnableIntegrityCheck>`. This does not affect integrity checks in HTML preloads or import maps.
 
 See also [fetch integrity on MDN](https://developer.mozilla.org/en-US/docs/Web/API/Request/integrity)
 
@@ -429,6 +424,56 @@ globalThis.getDotnetRuntime(0).collectCpuSamples({durationSeconds: 60})
 ```
 
 The counters could be opened in VS or in `PerfView.exe`
+
+```js
+globalThis.getDotnetRuntime(0).collectPgoTrace()
+// stops and downloads automatically after 10s; pass a different duration with:
+globalThis.getDotnetRuntime(0).collectPgoTrace({durationSeconds: 30})
+```
+
+This captures a startup PGO trace on the CoreCLR interpreter. To arm the trace before the first
+managed method compiles, set `DOTNET_DiagnosticPorts=js://pgo`. The trace always contains the method
+list; to also capture **block counts** the interpreter must be instrumented, which is enabled with
+`DOTNET_InterpPGO=1`:
+
+```xml
+<ItemGroup>
+  <WasmEnvironmentVariable Include="DOTNET_DiagnosticPorts" Value="js://pgo" />
+  <WasmEnvironmentVariable Include="DOTNET_InterpPGO" Value="1" />
+</ItemGroup>
+```
+
+Instrumentation can be scoped to a subset of methods with `DOTNET_InterpPGOMethods` (standard MethodSet
+filter format; empty = all methods) to bound overhead during bring-up.
+
+Convert the downloaded `xxx.nettrace` into an `.mibc` with `dotnet-pgo` (installed via
+`dotnet tool install --global dotnet-pgo`, or from `artifacts/bin/coreclr/<host-os>.<arch>.<config>/dotnet-pgo/`
+in a runtime build):
+
+```console
+dotnet-pgo create-mibc --trace xxx.nettrace --reference <trimmed-IL-dlls>/*.dll --output app.mibc
+```
+
+The resulting `.mibc` drives a profile-guided crossgen2 build.
+
+#### Referencing the right (IL-trimmed) assemblies
+
+`--reference` must point at assemblies whose **MVID** matches the modules recorded in the trace, otherwise
+`dotnet-pgo` reports `Dll mismatch ...` (or `Unknown ModuleID` for the affected methods). On browser/wasm
+the assemblies loaded by the runtime are the **IL-trimmed** ones: `PublishTrimmed`/ILLink rewrites each
+assembly and **generates a fresh MVID**, then those trimmed DLLs are converted to the fingerprinted
+`*.wasm` files in `_framework` (webcil preserves the MVID byte-for-byte). So the trace records the
+**trimmed** MVIDs, which do **not** match the untrimmed assemblies in the runtime pack
+(`microsoft.netcore.app.runtime.browser-wasm/.../runtimes/browser-wasm/native/*.dll`).
+
+Point `--reference` at the ILLink trim output instead:
+
+- Published app: `obj/<Config>/<TFM>/browser-wasm/linked/*.dll`
+- In this repo's WASM samples: `artifacts/obj/mono/<App>/browser.wasm.<Config>/linked/*.dll`
+
+If a method's assembly is not among the references, `dotnet-pgo` skips it with an `Unknown ModuleID`
+warning; pass every trimmed assembly the app exercised to capture all of them. `dotnet-pgo dump --input app.mibc`
+lists the methods and their block counts.
 
 
 ### Profiling in the browser dev tools
