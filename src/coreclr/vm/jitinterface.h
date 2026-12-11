@@ -6,7 +6,7 @@
 
 #include "corjit.h"
 
-#if defined (TARGET_WASM)
+#if defined (TARGET_WASMARCH)
 // TODO: Set this value to 0 for Wasm
 #define MAX_UNCHECKED_OFFSET_FOR_NULL_OBJECT (1024 - 1)
 #elif defined (TARGET_UNIX)
@@ -96,10 +96,10 @@ EXTERN_C FCDECL1(PCODE, JIT_PatchpointForced, int ilOffset);
 
 EXTERN_C FCDECL0(void, RhpGcPoll);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 // WASM EventPipe CPU-sampling samplepoint helper (defined in vm/wasm/helpers.cpp).
 EXTERN_C FCDECL0(void, JIT_WasmProfSamplepoint);
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifdef FEATURE_IJW
 EXTERN_C FCDECL1(void*, JIT_GetStaticFieldAddr_Tls, FieldDesc* pField);
@@ -419,12 +419,20 @@ public:
 
     CORINFO_VIRTUAL ~CEEInfo()
     {
-        LIMITED_METHOD_CONTRACT;
+        CONTRACTL
+        {
+            NOTHROW;
+            GC_TRIGGERS;
+            MODE_ANY;
+        }
+        CONTRACTL_END;
 
 #if !defined(DACCESS_COMPILE)
         // Free all handles used by JIT
         if (m_pJitHandles != nullptr)
         {
+            // In preemptive mode, a GC relocating the handles' objects can write into a freed handle
+            GCX_COOP();
             OBJECTHANDLE* elements = m_pJitHandles->GetElements();
             unsigned count = m_pJitHandles->GetCount();
             for (unsigned i = 0; i < count; i++)
@@ -703,6 +711,8 @@ protected:
         PgoSource m_pgoSource = PgoSource::Unknown;
     };
     ComputedPgoData*        m_foundPgoData = nullptr;
+
+    const COR_ILMETHOD_DECODER* getILHeaderForPgo(MethodDesc* pMD, COR_ILMETHOD_DECODER* pDecoder);
 #endif
 
 #if defined(_DEBUG)
@@ -763,6 +773,7 @@ public:
     void WriteCodeBytes();
     void WriteCode(EECodeGenManager * jitMgr) CORINFO_OVERRIDE;
 
+#ifdef FEATURE_JIT_UNWIND_INFO
     void reserveUnwindInfo(bool isFunclet, bool isColdCode, uint32_t unwindSize) CORINFO_OVERRIDE;
 
     void allocUnwindInfo (
@@ -774,6 +785,7 @@ public:
             uint8_t * pUnwindBlock,          /* IN */
             CorJitFuncKind funcKind       /* IN */
             ) CORINFO_OVERRIDE;
+#endif // FEATURE_JIT_UNWIND_INFO
 
     void recordCallSite(
             uint32_t                     instrOffset,  /* IN */
@@ -1036,9 +1048,9 @@ struct VMHELPDEF
     const char* name;
 #endif // _DEBUG
 
-#if defined(_DEBUG) || defined(TARGET_WASM)
+#if defined(_DEBUG) || defined(TARGET_WASMARCH)
     bool _isDynamicHelper;
-#endif // _DEBUG || TARGET_WASM
+#endif // _DEBUG || TARGET_WASMARCH
 
     bool IsDynamicHelper(DynamicCorInfoHelpFunc* dynamicFtnNum) const;
 };

@@ -43,7 +43,7 @@ char* utf16_to_utf8(const wchar_t *srcstring)
 
     if (!nc)
     {
-        throw;
+        abort();
     }
 
     pszUTF8[nc] = '\0';
@@ -81,7 +81,7 @@ wchar_t* utf8_to_utf16(const char *utf8)
 
     if (!nc)
     {
-        throw;
+        abort();
     }
     //MultiByteToWideChar do not null terminate the string when cbMultiByte is not -1
     wszTextUTF16[nc] = '\0';
@@ -150,7 +150,7 @@ extern "C" DLL_EXPORT void __cdecl StringBuilderParameterInOut(/*[In,Out] String
         if (s[i] != pszTextutf8[i])
         {
             printf("[in] managed string do not match native string\n");
-            throw;
+            abort();
         }
     }
 
@@ -227,7 +227,7 @@ extern "C" DLL_EXPORT void __cdecl TestStructWithUtf8Field(struct FieldWithUtf8 
         if (pszNative[i] != pszManagedutf8[i])
         {
             printf("Native and managed string do not match.\n");
-            throw;
+            abort();
         }
     }
     free_utf8_string(pszNative);
@@ -266,7 +266,7 @@ extern "C" DLL_EXPORT void __cdecl StringParameterRef(/*ref*/ char **s, int inde
         if ((*s)[i] != pszTextutf8[i])
         {
             printf("[in] managed string do not match native string\n");
-            throw;
+            abort();
         }
     }
 

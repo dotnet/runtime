@@ -10,6 +10,7 @@
 ===========================================================*/
 
 #include "common.h"
+#include <minipal/debugger.h>
 
 #include <object.h>
 #include "ceeload.h"
@@ -370,7 +371,7 @@ static void GetStackFrames(DebugStackTrace::GetStackFramesData *pData)
     }
 }
 
-extern "C" void QCALLTYPE AsyncHelpers_AddContinuationToExInternal(
+extern "C" void QCALLTYPE AsyncHelpers_AddContinuationToEx(
     void* diagnosticIP,
     QCall::ObjectHandleOnStack exception,
     QCallExceptionStatus* qcallError)
@@ -398,7 +399,7 @@ extern "C" void QCALLTYPE AsyncHelpers_AddContinuationToExInternal(
     END_QCALL;
 }
 
-extern "C" void QCALLTYPE StackTrace_GetStackFramesInternal(
+extern "C" void QCALLTYPE StackTrace_GetStackFrames(
     QCall::ObjectHandleOnStack stackFrameHelper,
     BOOL fNeedFileInfo,
     QCall::ObjectHandleOnStack exception,

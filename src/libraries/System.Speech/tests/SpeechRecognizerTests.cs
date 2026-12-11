@@ -18,13 +18,11 @@ using Xunit;
 namespace SampleSynthesisTests
 {
     [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoNorServerCore))] // No SAPI on Nano or Server Core
-    [SkipOnMono("No SAPI on Mono")]
     public static class SpeechRecognizerTests
     {
         private static bool RecognizerInstalledAndEnabled()
         {
-            if (PlatformDetection.IsMonoRuntime ||
-                PlatformDetection.IsWindowsNanoServer ||
+            if (PlatformDetection.IsWindowsNanoServer ||
                 PlatformDetection.IsWindowsServerCore)
             {
                 return false;

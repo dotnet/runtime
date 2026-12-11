@@ -550,7 +550,7 @@ namespace System.Runtime.CompilerServices
         private static extern unsafe TailCallArgBuffer* GetTailCallArgBuffer();
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(QCall, EntryPoint = "TailCallHelp_AllocTailCallArgBufferInternal")]
+        [LibraryImport(QCall, EntryPoint = "TailCallHelp_AllocTailCallArgBuffer")]
         private static unsafe partial TailCallArgBuffer* AllocTailCallArgBufferInternal(int size);
 
         private const int TAILCALLARGBUFFER_ACTIVE = 0;
