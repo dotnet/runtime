@@ -10,28 +10,24 @@ using Xunit;
 using static LPTStrTestNative;
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 public partial class StringTests
 {
 }
 
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 public partial class StringBuilderTests
 {
 }
 
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 public partial class StringInStructTests
 {
 }
 
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
 public class LPTStrTest
 {
@@ -48,7 +44,33 @@ public class LPTStrTest
         Assert.True(Verify_NullTerminators_PastEnd_Out(nullTerminatorBuilder, length));
     }
 
+    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.Is64BitProcess))]
+    public static void StringBuilderNativeBufferSizeOverflow()
+    {
+        // The native buffer for a UTF-16 StringBuilder is Capacity * 2 + 4 bytes,
+        // with the extra null terminator at offset Capacity * 2 + 2.
+        // For this capacity that offset does not fit in an int32;
+        // the marshaler must throw instead of allocating a truncated buffer.
+        const int Capacity = 1_073_741_823;
+
+        StringBuilder sb;
+        try
+        {
+            sb = new StringBuilder(Capacity);
+        }
+        catch (OutOfMemoryException)
+        {
+            Console.WriteLine($"Skipping {nameof(StringBuilderNativeBufferSizeOverflow)}: unable to allocate a StringBuilder with capacity {Capacity}.");
+            return;
+        }
+
+        Assert.Equal(Capacity, sb.Capacity);
+        Assert.Throws<OverflowException>(() => Verify_NullTerminators_PastEnd(sb, 0));
+        GC.KeepAlive(sb);
+    }
+
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static void RunByValTStrTests()
     {
         Assert.True(MatchFuncNameAnsi(new ByValStringInStructAnsi { str = nameof(MatchFuncNameAnsi)}));

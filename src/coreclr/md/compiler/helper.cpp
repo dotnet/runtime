@@ -23,8 +23,8 @@
 //*****************************************************************************
 STDMETHODIMP RegMeta::TranslateSigWithScope(    // S_OK or error.
     IMetaDataAssemblyImport *pAssemImport, // [IN] importing assembly interface
-    const void  *pbHashValue,           // [IN] Hash Blob for Assembly.
-    ULONG       cbHashValue,            // [IN] Count of bytes.
+    const void  *,                      // [IN] Hash Blob for Assembly.
+    ULONG,                              // [IN] Count of bytes.
     IMetaDataImport *pImport,           // [IN] importing interface
     PCCOR_SIGNATURE pbSigBlob,          // [IN] signature in the importing scope
     ULONG       cbSigBlob,              // [IN] count of bytes of signature
@@ -37,22 +37,13 @@ STDMETHODIMP RegMeta::TranslateSigWithScope(    // S_OK or error.
 #ifdef FEATURE_METADATA_EMIT
     HRESULT     hr = S_OK;
 
-    IMDCommon   *pAssemImportMDCommon = NULL;
     IMDCommon   *pImportMDCommon = NULL;
 
-    ReleaseHolder<IMDInternalEmit> pInternalAssemEmit;
     ReleaseHolder<IMDInternalEmit> pInternalEmit;
-    RegMeta     *pRegMetaAssemEmit = NULL;
     RegMeta     *pRegMetaEmit = NULL;
 
     CQuickBytes qkSigEmit;
     ULONG       cbEmit;
-
-    if (pAssemEmit != NULL)
-    {
-        IfFailGo(pAssemEmit->QueryInterface(IID_IMDInternalEmit, (void **)&pInternalAssemEmit));
-        pRegMetaAssemEmit = static_cast<RegMeta*>((IMDInternalEmit *)pInternalAssemEmit);
-    }
 
     IfFailGo(pEmit->QueryInterface(IID_IMDInternalEmit, (void **)&pInternalEmit));
     pRegMetaEmit = static_cast<RegMeta*>((IMDInternalEmit *)pInternalEmit);
@@ -65,21 +56,11 @@ STDMETHODIMP RegMeta::TranslateSigWithScope(    // S_OK or error.
 
         _ASSERTE(pvTranslatedSig && pcbTranslatedSig);
 
-        if (pAssemImport)
-        {
-            IfFailGo(pAssemImport->QueryInterface(IID_IMDCommon, (void**)&pAssemImportMDCommon));
-        }
-        IMetaModelCommon *pAssemImportMetaModelCommon = pAssemImportMDCommon ? pAssemImportMDCommon->GetMetaModelCommon() : 0;
-
         IfFailGo(pImport->QueryInterface(IID_IMDCommon, (void**)&pImportMDCommon));
         IMetaModelCommon *pImportMetaModelCommon = pImportMDCommon->GetMetaModelCommon();
 
         IfFailGo( ImportHelper::MergeUpdateTokenInSig(  // S_OK or error.
-                pRegMetaAssemEmit ? &(pRegMetaAssemEmit->m_pStgdb->m_MiniMd) : 0, // The assembly emit scope.
                 &(pRegMetaEmit->m_pStgdb->m_MiniMd),    // The emit scope.
-                pAssemImportMetaModelCommon,            // Assembly where the signature is from.
-                pbHashValue,                            // Hash value for the import assembly.
-                cbHashValue,                            // Size in bytes.
                 pImportMetaModelCommon,                 // The scope where signature is from.
                 pbSigBlob,                              // signature from the imported scope
                 &qkSigEmit,                             // [OUT] translated signature
@@ -93,8 +74,6 @@ STDMETHODIMP RegMeta::TranslateSigWithScope(    // S_OK or error.
     }
 
 ErrExit:
-    if (pAssemImportMDCommon)
-        pAssemImportMDCommon->Release();
     if (pImportMDCommon)
         pImportMDCommon->Release();
 
@@ -242,61 +221,6 @@ ErrExit:
     return hr;
 } // RegMeta::AddInterfaceImpl
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-//*******************************************************************************
-// Helper to determine path separator and number of separated parts.
-//
-// Implements internal API code:IMDInternalEmit::GetPathSeparator.
-//*******************************************************************************
-HRESULT
-RegMeta::GetPathSeparator(
-    char    *path,
-    char    *separator,
-    ULONG   *partsCount)
-{
-    const char delimiters[] = { '\\', '/', '\0'};
-    ULONG tokens = 1;
-
-    // try first
-    char delim = delimiters[0];
-    char* charPtr = strchr(path, delim);
-
-    if (charPtr != NULL)
-    {
-        // count tokens
-        while (charPtr != NULL)
-        {
-            tokens++;
-            charPtr = strchr(charPtr + 1, delim);
-        }
-    }
-    else
-    {
-        // try second
-        delim = delimiters[1];
-        charPtr = strchr(path, delim);
-        if (charPtr != NULL)
-        {
-            // count tokens
-            while (charPtr != NULL)
-            {
-                tokens++;
-                charPtr = strchr(charPtr + 1, delim);
-            }
-        }
-        else
-        {
-            // delimiter not found - set to \0;
-            delim = delimiters[2];
-        }
-    }
-
-    *separator = delim;
-    *partsCount = tokens;
-
-    return S_OK;
-} // RegMeta::GetPathSeparator
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
 
 #endif //FEATURE_METADATA_EMIT && FEATURE_METADATA_INTERNAL_APIS
 
@@ -342,12 +266,7 @@ RegMeta::GetMetadata(
 HRESULT RegMeta::ChangeMvid(            // S_OK or error.
     REFGUID newMvid)                    // GUID to use as the MVID
 {
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    // ILAsm uses this API to produce a deterministic MVID.
-    return GetMiniMd()->ChangeMvid(newMvid);
-#else
     return E_NOTIMPL;
-#endif
 }
 
 //*******************************************************************************

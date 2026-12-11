@@ -143,7 +143,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         public void DefineNestedType_LongName_ThrowsArgumentException()
         {
             TypeBuilder type = Helpers.DynamicType(TypeAttributes.NotPublic);
@@ -151,7 +150,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         [InlineData(TypeAttributes.Public, "attr")]
         [InlineData(TypeAttributes.NotPublic, "attr")]
         [InlineData(TypeAttributes.Interface, "attr")]
@@ -165,7 +163,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         public void DefineNestedType_InvalidParent_ThrowsArgumentException()
         {
             TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
@@ -220,7 +217,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2389", TestRuntimes.Mono)]
         [MemberData(nameof(InvalidInterfaceType_TestData))]
         public void DefineNestedType_InvalidInterfaceType_ThrowsTypeLoadExceptionOnCreation(Type interfaceType)
         {
@@ -253,6 +249,25 @@ namespace System.Reflection.Emit.Tests
         {
             TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
             Assert.Throws<NotSupportedException>(() => type.AsType().GetNestedTypes(Helpers.AllFlags));
+        }
+
+        [Fact]
+        public void NestedTypeNotCreated_UsedByCreatedType_ThrowsWithHelpfulMessage()
+        {
+            TypeBuilder type = Helpers.DynamicType(TypeAttributes.Public);
+            TypeBuilder nestedType = type.DefineNestedType("NestedType", TypeAttributes.NestedPublic);
+            ConstructorBuilder constructor = nestedType.DefineDefaultConstructor(MethodAttributes.Public);
+
+            MethodBuilder method = type.DefineMethod("Method", MethodAttributes.Public | MethodAttributes.Static, typeof(object), Type.EmptyTypes);
+            ILGenerator ilGenerator = method.GetILGenerator();
+            ilGenerator.Emit(OpCodes.Newobj, constructor);
+            ilGenerator.Emit(OpCodes.Ret);
+
+            Type createdType = type.CreateType();
+
+            TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => createdType.GetMethod("Method").Invoke(null, null));
+            TypeLoadException typeLoadException = Assert.IsType<TypeLoadException>(ex.InnerException);
+            Assert.Contains("CreateType", typeLoadException.Message);
         }
     }
 }

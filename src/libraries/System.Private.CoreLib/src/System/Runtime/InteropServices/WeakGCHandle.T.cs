@@ -33,7 +33,7 @@ namespace System.Runtime.InteropServices
         /// <param name="trackResurrection">Whether to track the object when it's resurrected in the finalizer.</param>
         public WeakGCHandle(T target, bool trackResurrection = false)
         {
-            _handle = GCHandle.InternalAlloc(target, trackResurrection ? GCHandleType.WeakTrackResurrection : GCHandleType.Weak);
+            _handle = GCHandle.AllocHandle(target, trackResurrection ? GCHandleType.WeakTrackResurrection : GCHandleType.Weak);
         }
 
         private WeakGCHandle(IntPtr handle) => _handle = handle;
@@ -53,7 +53,7 @@ namespace System.Runtime.InteropServices
             IntPtr handle = _handle;
             GCHandle.CheckUninitialized(handle);
             // Skip the type check to provide lowest overhead.
-            T? obj = Unsafe.As<T>(GCHandle.InternalGet(handle));
+            T? obj = Unsafe.As<T>(GCHandle.GetTarget(handle));
             target = obj;
             return obj != null;
         }
@@ -65,7 +65,7 @@ namespace System.Runtime.InteropServices
         {
             IntPtr handle = _handle;
             GCHandle.CheckUninitialized(handle);
-            GCHandle.InternalSet(handle, target);
+            GCHandle.SetTarget(handle, target);
         }
 
         /// <summary>
@@ -77,7 +77,7 @@ namespace System.Runtime.InteropServices
         /// <para>This method doesn't validate the provided handle value. The caller must ensure the validity of the handle.</para>
         /// <para>
         /// The <see cref="IntPtr"/> representation of <see cref="WeakGCHandle{T}"/> is not
-        /// interchangable with <see cref="GCHandle"/>.
+        /// interchangeable with <see cref="GCHandle"/>.
         /// </para>
         /// </remarks>
         public static WeakGCHandle<T> FromIntPtr(IntPtr value) => new WeakGCHandle<T>(value);
@@ -89,7 +89,7 @@ namespace System.Runtime.InteropServices
         /// <returns>An <see cref="IntPtr"/> object that represents a <see cref="WeakGCHandle{T}"/> object.</returns>
         /// <remarks>
         /// The <see cref="IntPtr"/> representation of <see cref="WeakGCHandle{T}"/> is not
-        /// interchangable with <see cref="GCHandle"/>.
+        /// interchangeable with <see cref="GCHandle"/>.
         /// </remarks>
         public static IntPtr ToIntPtr(WeakGCHandle<T> value) => value._handle;
 
@@ -103,7 +103,7 @@ namespace System.Runtime.InteropServices
             if (handle != IntPtr.Zero)
             {
                 _handle = IntPtr.Zero;
-                GCHandle.InternalFree(handle);
+                GCHandle.FreeHandle(handle);
             }
         }
 

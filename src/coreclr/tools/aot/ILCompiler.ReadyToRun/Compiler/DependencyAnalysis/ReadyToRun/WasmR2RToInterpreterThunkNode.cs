@@ -81,11 +81,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return _wasmSignature.CompareTo(otherNode._wasmSignature);
         }
 
-        protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+        protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
         {
-            DependencyList dependencies = base.ComputeNonRelocationBasedDependencies(factory);
-            dependencies.Add(_typeNode, "Wasm R2R to interpreter thunk requires type node");
-            return dependencies;
+            base.ComputeNonRelocationBasedDependencies(sink, factory);
+            sink.Add(_typeNode, "Wasm R2R to interpreter thunk requires type node");
         }
 
         protected override void EmitCode(NodeFactory factory, ref Wasm.WasmEmitter instructionEncoder, bool relocsOnly)
@@ -118,10 +117,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             List<WasmExpr> expressions = new List<WasmExpr>();
 
-            // Allocate stack space: local.get 0; i32.const totalAlloc; i32.sub; local.set 0
+            // Allocate stack space: sp -= totalAlloc
             expressions.Add(Local.Get(0));
-            expressions.Add(I32.Const(totalAlloc));
-            expressions.Add(I32.Sub);
+            I32.SubConst(expressions, totalAlloc);
             expressions.Add(Local.Set(0));
 
             // Initialize TransitionBlock:
@@ -133,8 +131,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             //   Second 4 bytes (m_StackPointer) = original SP (local 0 + totalAlloc)
             expressions.Add(Local.Get(0));
             expressions.Add(Local.Get(0));
-            expressions.Add(I32.Const(totalAlloc));
-            expressions.Add(I32.Add);
+            I32.AddConst(expressions, totalAlloc);
             expressions.Add(I32.Store((ulong)(transitionBlockOffset + 4)));
 
             // Store all arguments into the transition block area
@@ -163,8 +160,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     // memory.copy: (dst, src, len) -> ()
                     // dst: base + currentOffset
                     expressions.Add(Local.Get(0));
-                    expressions.Add(I32.Const(currentOffset));
-                    expressions.Add(I32.Add);
+                    I32.AddConst(expressions, currentOffset);
                     // src: the byref pointer passed as the wasm local
                     expressions.Add(Local.Get(arg.WasmParamIndex));
                     // len: struct size
@@ -178,8 +174,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     {
                         // memory.fill: (dst, val, len) -> ()
                         expressions.Add(Local.Get(0));
-                        expressions.Add(I32.Const(currentOffset + structSize));
-                        expressions.Add(I32.Add);
+                        I32.AddConst(expressions, currentOffset + structSize);
                         expressions.Add(I32.Const(0));
                         expressions.Add(I32.Const(padding));
                         expressions.Add(Memory.Fill());
@@ -208,8 +203,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             else
             {
                 expressions.Add(Local.Get(0));
-                expressions.Add(I32.Const(localRetBufOffset));
-                expressions.Add(I32.Add);
+                I32.AddConst(expressions, localRetBufOffset);
                 expressions.Add(I32.Const(0));
                 expressions.Add(I32.Const(retBufSize));
                 expressions.Add(Memory.Fill());
@@ -221,8 +215,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             //   arg2: pointer to the collected arguments and transition block (base + transitionBlockOffset)
             expressions.Add(Local.Get(0));
-            expressions.Add(I32.Const(transitionBlockOffset));
-            expressions.Add(I32.Add);
+            I32.AddConst(expressions, transitionBlockOffset);
 
             //   arg3: size of arguments (excluding transition block)
             expressions.Add(I32.Const(sizeOfArgumentArray));
@@ -237,8 +230,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             {
                 // Pass pointer to local 8-byte return buffer
                 expressions.Add(Local.Get(0));
-                expressions.Add(I32.Const(localRetBufOffset));
-                expressions.Add(I32.Add);
+                I32.AddConst(expressions, localRetBufOffset);
             }
 
             // Extra local to save/restore the stack pointer global across the helper call

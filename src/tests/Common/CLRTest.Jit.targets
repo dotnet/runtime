@@ -135,7 +135,7 @@ IF DEFINED RunningIlasmRoundTrip (
           DependsOnTargets="GetDisasmCheckData">
     <PropertyGroup>
       <HasBashDisasmCheck>false</HasBashDisasmCheck>
-      <HasBashDisasmCheck Condition="'$(HasDisasmCheck)' == 'true' and '$(RuntimeFlavor)' == 'coreclr' and '$(TestBuildMode)' != 'nativeaot' and ('$(TargetOS)' == 'linux' or '$(TargetOS)' == 'osx') and ('$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64')">true</HasBashDisasmCheck>
+      <HasBashDisasmCheck Condition="'$(HasDisasmCheck)' == 'true' and '$(TestBuildMode)' != 'nativeaot' and ('$(TargetOS)' == 'linux' or '$(TargetOS)' == 'osx') and ('$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64')">true</HasBashDisasmCheck>
 
       <BashDisasmOutputFile Condition="'$(HasBashDisasmCheck)' == 'true'">$(scriptPath)__jit_disasm.out</BashDisasmOutputFile>
       <BashDisasmListOutputFile Condition="'$(HasBashDisasmCheck)' == 'true'">$(scriptPath)__jit_disasm_list.out</BashDisasmListOutputFile>
@@ -179,7 +179,7 @@ fi
           DependsOnTargets="GetDisasmCheckData">
     <PropertyGroup>
       <HasBatchDisasmCheck>false</HasBatchDisasmCheck>
-      <HasBatchDisasmCheck Condition="'$(HasDisasmCheck)' == 'true' and '$(RuntimeFlavor)' == 'coreclr' and '$(TestBuildMode)' != 'nativeaot'">true</HasBatchDisasmCheck>
+      <HasBatchDisasmCheck Condition="'$(HasDisasmCheck)' == 'true' and '$(TestBuildMode)' != 'nativeaot'">true</HasBatchDisasmCheck>
 
       <BatchDisasmOutputFile Condition="'$(HasBatchDisasmCheck)' == 'true'">$(scriptPath)__jit_disasm.out</BatchDisasmOutputFile>
       <BatchDisasmListOutputFile Condition="'$(HasBatchDisasmCheck)' == 'true'">$(scriptPath)__jit_disasm_list.out</BatchDisasmListOutputFile>
@@ -336,11 +336,13 @@ def is_managed_exe_assembly(file):
 print("")
 print("ILASM RoundTrips")
 
-use_managed_ilasm = os.environ.get("IlasmRoundTripUseManagedIlasm") == "1"
-if use_managed_ilasm:
-  ilasm_path = os.path.join(os.environ["CORE_ROOT"], "managed-ilasm", "ilasm")
+ilasm_path = os.path.join(os.environ["CORE_ROOT"], "ilasm")
+
+use_managed_ildasm = os.environ.get("IlasmRoundTripUseManagedIldasm") == "1"
+if use_managed_ildasm:
+  ildasm_path = os.path.join(os.environ["CORE_ROOT"], "managed-ildasm", "ildasm")
 else:
-  ilasm_path = os.path.join(os.environ["CORE_ROOT"], "ilasm")
+  ildasm_path = os.path.join(os.environ["CORE_ROOT"], "ildasm")
 
 if not os.path.exists("IL-RT"):
   os.mkdir("IL-RT")
@@ -350,11 +352,6 @@ for inputAssemblyName in glob.glob("*.dll"):
   ilasm_incompatible_marker = assemblyNameWithoutExtension + ".IlasmRoundTripIncompatible"
   if os.path.isfile(ilasm_incompatible_marker):
       print("Skipping ILASM round trip for " + inputAssemblyName)
-      continue
-
-  managed_ilasm_incompatible_marker = assemblyNameWithoutExtension + ".ManagedIlasmRoundTripIncompatible"
-  if use_managed_ilasm and os.path.isfile(managed_ilasm_incompatible_marker):
-      print("Skipping managed ILASM round trip for " + inputAssemblyName)
       continue
 
   if is_managed_assembly(inputAssemblyName):
@@ -373,7 +370,7 @@ for inputAssemblyName in glob.glob("*.dll"):
 
       shutil.copyfile(inputAssemblyName, targetAssemblyName)
 
-      ildasm_args = f'{os.environ["CORE_ROOT"]}/ildasm -raweh -unicode -out={disassemblyName} {targetAssemblyName}'
+      ildasm_args = f'{ildasm_path} -raweh -unicode -out={disassemblyName} {targetAssemblyName}'
       print(ildasm_args)
       proc = subprocess.Popen(ildasm_args, shell=True)
 
@@ -430,9 +427,11 @@ for inputAssemblyName in glob.glob("*.dll"):
       if not is_managed_debug_assembly(inputAssemblyName):
         ilasmSwitches = ilasmSwitches + " -DEBUG"
 
-      pdbName = inputAssemblyName.replace('.dll', '.pdb')
+      # Assemble to an image of its own and hash that image and the PDB that ilasm writes beside it.
+      pdbCheckAssemblyName = os.path.join("IL-RT", assemblyNameWithoutExtension + ".pdbcheck.dll")
+      pdbName = os.path.join("IL-RT", assemblyNameWithoutExtension + ".pdbcheck.pdb")
 
-      ilasm_args = f'{ilasm_path} -output={pdbName} {ilasmSwitches} {disassemblyName}'
+      ilasm_args = f'{ilasm_path} -output={pdbCheckAssemblyName} {ilasmSwitches} {disassemblyName}'
       print(ilasm_args)
       proc = subprocess.Popen(ilasm_args, shell=True)
 
@@ -446,9 +445,10 @@ for inputAssemblyName in glob.glob("*.dll"):
           print(f"ILASM failed with exit code {proc.returncode}")
           sys.exit(1)
 
+      imageHash = hash_file(pdbCheckAssemblyName)
       hash = hash_file(pdbName)
 
-      ilasm_args = f'{ilasm_path} -output={pdbName} {ilasmSwitches} {disassemblyName}'
+      ilasm_args = f'{ilasm_path} -output={pdbCheckAssemblyName} {ilasmSwitches} {disassemblyName}'
       print(ilasm_args)
       proc = subprocess.Popen(ilasm_args, shell=True)
 
@@ -461,6 +461,10 @@ for inputAssemblyName in glob.glob("*.dll"):
       if proc.returncode != 0:
           print(f"ILASM failed with exit code {proc.returncode}")
           sys.exit(1)
+
+      if imageHash != hash_file(pdbCheckAssemblyName):
+        print("ILASM determinism with -DEBUG failed")
+        sys.exit(1)
 
       if hash != hash_file(pdbName):
         print("ILASM PDB determinism failed")

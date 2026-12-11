@@ -106,6 +106,11 @@ namespace System.Formats.Tar
         internal DateTimeOffset _aTime;
         internal DateTimeOffset _cTime;
 
+        // Raw bytes of the GNU fields that are not exposed publicly: offset, longnames, unused, sparse, isextended and realsize.
+        // They are preserved for multi-volume and old GNU sparse entries read from a GNU archive, so they are written back unchanged into another GNU archive.
+        // Null when all of these bytes are zero or the entry type doesn't use them.
+        internal byte[]? _gnuUnusedBytes;
+
         // Constructor called when creating an entry with default common fields.
         internal TarHeader(TarEntryFormat format, string name = "", int mode = 0, DateTimeOffset mTime = default, TarEntryType typeFlag = TarEntryType.RegularFile)
         {
@@ -216,7 +221,10 @@ namespace System.Formats.Tar
         // Only updates if the format is PAX and the ExtendedAttributes dictionary has been initialized.
         // Uses the same logic as CollectExtendedAttributesFromStandardFieldsIfNeeded to determine
         // whether to add or remove the attribute.
-        internal void SyncNumericExtendedAttribute(string key, int value, int maxNonextendedValue)
+        // Unix uid_t and gid_t are unsigned: a negative value represents an id larger than int.MaxValue.
+        internal static long UidGidAsUnsigned(int value) => unchecked((uint)value);
+
+        internal void SyncNumericExtendedAttribute(string key, long value, int maxNonextendedValue)
         {
             if (_format == TarEntryFormat.Pax && _ea is not null)
             {
@@ -266,8 +274,8 @@ namespace System.Formats.Tar
             }
 
             AddOrRemoveNumericField(ea, PaxEaSize, _size, Octal12ByteFieldMaxValue, removeIfUnneeded);
-            AddOrRemoveNumericField(ea, PaxEaUid, _uid, Octal8ByteFieldMaxValue, removeIfUnneeded);
-            AddOrRemoveNumericField(ea, PaxEaGid, _gid, Octal8ByteFieldMaxValue, removeIfUnneeded);
+            AddOrRemoveNumericField(ea, PaxEaUid, UidGidAsUnsigned(_uid), Octal8ByteFieldMaxValue, removeIfUnneeded);
+            AddOrRemoveNumericField(ea, PaxEaGid, UidGidAsUnsigned(_gid), Octal8ByteFieldMaxValue, removeIfUnneeded);
             AddOrRemoveNumericField(ea, PaxEaDevMajor, _devMajor, Octal8ByteFieldMaxValue, removeIfUnneeded);
             AddOrRemoveNumericField(ea, PaxEaDevMinor, _devMinor, Octal8ByteFieldMaxValue, removeIfUnneeded);
 

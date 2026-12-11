@@ -36,7 +36,7 @@ Stop and explain the limitation instead of producing a misleading repro if the
 test fundamentally depends on any of these:
 
 - A native executable as the primary test process
-- NativeAOT, Mono, browser, WASI, Android, iOS, tvOS, or MacCatalyst hosting
+- NativeAOT, browser, WASI, Android, iOS, tvOS, or MacCatalyst hosting
 - A profiler, debugger, COM server, custom host, or externally installed tool
   that cannot be represented by a console app plus local files
 - A coordinated multi-process harness where invoking one managed method changes

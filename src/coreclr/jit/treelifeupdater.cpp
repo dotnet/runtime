@@ -17,6 +17,7 @@ TreeLifeUpdater<ForCodeGen>::TreeLifeUpdater(Compiler* m_compiler)
     , oldStackPtrsLife(VarSetOps::MakeEmpty(m_compiler))
 #endif // DEBUG
 {
+    m_compiler->compCurLifeTree = nullptr;
 }
 
 //------------------------------------------------------------------------
@@ -312,7 +313,7 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLife(GenTree* tree)
             UpdateLifeVar(tree, lcl);
             return GenTree::VisitResult::Continue;
         };
-        tree->VisitPhysicalLocalDefNodes(m_compiler, visitDef);
+        tree->AsCall()->VisitCallLocalDefNodes(m_compiler, visitDef);
     }
     else if (GeneralLclAddrHandling && tree->OperIs(GT_LCL_ADDR))
     {

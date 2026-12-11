@@ -2,7 +2,7 @@
   <ItemGroup>
     <InstallerProjectReference Include="Microsoft.NETCore.App/Microsoft.NETCore.App.Ref.sfxproj" />
     <InstallerProjectReference Include="Microsoft.NETCore.App/Microsoft.NETCore.App.Host.sfxproj" />
-    <InstallerProjectReference Include="Microsoft.NETCore.App/Microsoft.NETCore.App.Runtime.$(PrimaryRuntimeFlavor).sfxproj" />
+    <InstallerProjectReference Include="Microsoft.NETCore.App/Microsoft.NETCore.App.Runtime.CoreCLR.sfxproj" />
     <InstallerProjectReference Include="installers/*.proj" />
     <InstallerProjectReference Include="bundle/*.bundleproj" />
   </ItemGroup>

@@ -40,6 +40,8 @@ public class ExecutionManagerTests
         };
 
         types[DataType.RuntimeFunction] = TargetTestHelpers.CreateTypeInfo(emBuilder.RuntimeFunctionLayout);
+        if (emBuilder.WasmRuntimeFunctionGroupLayout is Layout groupLayout)
+            types[DataType.WasmRuntimeFunctionGroup] = TargetTestHelpers.CreateTypeInfo(groupLayout);
         types[DataType.UnwindInfo] = TargetTestHelpers.CreateTypeInfo(emBuilder.UnwindInfoLayout);
 
         return types;
@@ -332,8 +334,119 @@ public class ExecutionManagerTests
         }
     }
 
-    [Fact]
-    public void GetMethodDesc_R2R_WasmVirtualIPRangeList_ResolvesCapturedShape()
+    /// <summary>
+    /// Variable offsets are relative to the code that a method's entry point starts, as native
+    /// <c>ClrDataAccess::GetMethodVarInfo</c> computes with <c>GetInterpreterCodeFromEntryPointIfPresent</c>:
+    /// an interpreter precode or portable entry point maps to the code it runs (interpreter bytecode
+    /// or the R2R virtual IP), while a JIT entry point is already the code start.
+    /// </summary>
+    [Theory]
+    [InlineData(0x0040_0000ul, 0x0040_0000ul)]
+    [InlineData(0x0040_0000ul, 0x8001_0100ul)]
+    public void GetMethodVarInfo_CodeOffsetIsRelativeToDiagnosticCodeStart(ulong entryPoint, ulong codeStart)
+    {
+        const uint CodeOffset = 0x2;
+        TargetCodePointer pCode = new(codeStart + CodeOffset);
+        CodeBlockHandle codeBlock = new(new TargetPointer(0x7000));
+        NativeCodeVersionHandle nativeCodeVersion = NativeCodeVersionHandle.CreateSynthetic(new TargetPointer(0x1000));
+
+        Mock<IExecutionManager> executionManager = new();
+        executionManager.Setup(e => e.GetCodeBlockHandle(pCode)).Returns(codeBlock);
+        executionManager.Setup(e => e.GetDebugInfo(codeBlock, out It.Ref<bool>.IsAny)).Returns(TargetPointer.Null);
+        executionManager
+            .Setup(e => e.GetDiagnosticCodeStartFromEntryPoint(new TargetCodePointer(entryPoint)))
+            .Returns(new TargetCodePointer(codeStart));
+        Mock<ICodeVersions> codeVersions = new();
+        codeVersions.Setup(c => c.GetNativeCodeVersionForIP(pCode)).Returns(nativeCodeVersion);
+        codeVersions.Setup(c => c.GetNativeCode(nativeCodeVersion)).Returns(new TargetCodePointer(entryPoint));
+
+        Target target = new TestPlaceholderTarget.Builder(new MockTarget.Architecture { IsLittleEndian = true, Is64Bit = false })
+            .AddMockContract(executionManager)
+            .AddMockContract(codeVersions)
+            .AddMockContract(new Mock<IPlatformMetadata>())
+            .AddContract<IDebugInfo>(version: "c1")
+            .Build();
+
+        Assert.Empty(target.Contracts.DebugInfo.GetMethodVarInfo(pCode, out uint codeOffset));
+        Assert.Equal(CodeOffset, codeOffset);
+    }
+
+    [Theory]
+    [MemberData(nameof(StdArchAllVersions))]
+    public void GetDebugInfo_R2R_NoDebugInfoSection_ReturnsNull(string version, MockTarget.Architecture arch)
+    {
+        const ulong CodeRangeStart = 0x0a0a_0000u;
+        const uint CodeRangeSize = 0xc000u;
+        const ulong JitManagerAddress = 0x000b_ff00;
+        const ulong MethodDescAddress = 0x0101_aaa0;
+        const uint RuntimeFunction = 0x100;
+        const uint CodeOffset = 4;
+        // Make the low addresses readable, as linear address 0 is on wasm, so that dereferencing
+        // a null DebugInfoSection decodes zeros instead of failing the read.
+        const ulong ReadableZeroPageSize = 0x1000;
+
+        MockExecutionManagerBuilder emBuilder = new(version, arch, MockExecutionManagerBuilder.DefaultAllocationRange);
+        MockExecutionManagerBuilder.JittedCodeRange jittedCode = emBuilder.AllocateJittedCodeRange(CodeRangeStart, CodeRangeSize);
+        MockReadyToRunInfo r2rInfo = emBuilder.AddReadyToRunInfo([RuntimeFunction], []);
+        new MockHashMapBuilder(emBuilder.Builder).PopulatePtrMap(
+            r2rInfo.EntryPointToMethodDescMapAddress,
+            [(jittedCode.RangeStart + RuntimeFunction, MethodDescAddress)]);
+        MockLoaderModule r2rModule = emBuilder.AddReadyToRunModule(r2rInfo.Address);
+        MockRangeSection rangeSection = emBuilder.AddReadyToRunRangeSection(jittedCode, JitManagerAddress, r2rModule.Address);
+        _ = emBuilder.AddRangeSectionFragment(jittedCode, rangeSection.Address);
+        Assert.Equal(0ul, r2rInfo.DebugInfoSection);
+
+        TargetCodePointer methodStart = new(CodeRangeStart + RuntimeFunction);
+        TargetCodePointer pCode = new(CodeRangeStart + RuntimeFunction + CodeOffset);
+        NativeCodeVersionHandle nativeCodeVersion = NativeCodeVersionHandle.CreateSynthetic(new TargetPointer(MethodDescAddress));
+        Mock<ICodeVersions> codeVersions = new();
+        codeVersions.Setup(c => c.GetNativeCodeVersionForIP(pCode)).Returns(nativeCodeVersion);
+        codeVersions.Setup(c => c.GetNativeCode(nativeCodeVersion)).Returns(methodStart);
+
+        MockMemorySpace.MemoryContext memoryContext = emBuilder.Builder.GetMemoryContext();
+        Mock<IPrecodeStubs> precodeStubs = new();
+        precodeStubs.Setup(p => p.GetInterpreterCodeFromInterpreterPrecodeIfPresent(methodStart)).Returns(methodStart);
+        Target target = CreateTarget(emBuilder, configureTarget: targetBuilder => targetBuilder
+            .UseReader(ReadWithReadableZeroPage)
+            .AddGlobals((Constants.Globals.FeaturePortableEntrypoints, 0ul))
+            .AddContract<IFeatureFlags>(version: "c1")
+            .AddContract<IDebugInfo>(version: "c1")
+            .AddMockContract(codeVersions)
+            .AddMockContract(precodeStubs));
+        IExecutionManager em = target.Contracts.ExecutionManager;
+
+        CodeBlockHandle? handle = em.GetCodeBlockHandle(pCode);
+        Assert.NotNull(handle);
+        TargetPointer debugInfo = em.GetDebugInfo(handle.Value, out bool hasFlagByte);
+        Assert.Equal(TargetPointer.Null, debugInfo);
+        Assert.False(hasFlagByte);
+
+        IDebugInfo debugInfoContract = target.Contracts.DebugInfo;
+        Assert.False(debugInfoContract.HasDebugInfo(pCode));
+        Assert.Empty(debugInfoContract.GetMethodVarInfo(pCode, out uint varInfoCodeOffset));
+        Assert.Equal(CodeOffset, varInfoCodeOffset);
+        Assert.Empty(debugInfoContract.GetMethodNativeMap(pCode, preferUninstrumented: false, out uint nativeMapCodeOffset));
+        Assert.Equal(CodeOffset, nativeMapCodeOffset);
+
+        int ReadWithReadableZeroPage(ulong address, Span<byte> buffer)
+        {
+            if (address < ReadableZeroPageSize)
+            {
+                if (address + (ulong)buffer.Length > ReadableZeroPageSize)
+                    return -1;
+
+                buffer.Clear();
+                return 0;
+            }
+
+            return memoryContext.ReadFromTarget(address, buffer);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetMethodDesc_R2R_WasmVirtualIPRangeList_ResolvesCapturedShape(bool compositeComponent)
     {
         MockTarget.Architecture wasmArch = new() { IsLittleEndian = true, Is64Bit = false };
 
@@ -355,19 +468,28 @@ public class ExecutionManagerTests
             {
                 MockExecutionManagerBuilder.JittedCodeRange virtualIPRange =
                     emBuilder.AllocateJittedCodeRange(VirtualIPRangeStart, VirtualIPRangeSize);
-                MockReadyToRunInfo r2rInfo = emBuilder.AddReadyToRunInfo([0x80, FunctionBeginAddress, 0x200], []);
+                MockReadyToRunInfo r2rInfo = emBuilder.AddReadyToRunInfo([0x80, FunctionBeginAddress, 0x170], []);
                 r2rInfo.MinVirtualIP = VirtualIPRangeStart;
-                r2rInfo.LoadedImageBase = LoadedImageBase;
+
+                // A component assembly of a composite image leaves LoadedImageBase unset; the image base
+                // and entry point map belong to the composite image's ReadyToRunInfo.
+                MockReadyToRunInfo compositeInfo = r2rInfo;
+                if (compositeComponent)
+                {
+                    compositeInfo = emBuilder.AddReadyToRunInfo([0x80, FunctionBeginAddress, 0x170], []);
+                    r2rInfo.CompositeInfo = compositeInfo.Address;
+                }
+                compositeInfo.LoadedImageBase = LoadedImageBase;
                 runtimeFunctionsAddress = r2rInfo.RuntimeFunctions;
                 runtimeFunctionSize = emBuilder.RuntimeFunctionLayout.Size;
-                Assert.Equal(8, runtimeFunctionSize);
+                Assert.Equal(MockWasmRuntimeFunctions.EntrySize, runtimeFunctionSize);
                 Assert.DoesNotContain(emBuilder.RuntimeFunctionLayout.Fields, field => field.Name == "EndAddress");
                 Assert.DoesNotContain(emBuilder.ReadyToRunInfoLayout.Fields,
                     field => field.Name is "NumHotColdMap" or "HotColdMap" or "DelayLoadMethodCallThunks");
 
                 MockHashMapBuilder hashMapBuilder = new(emBuilder.Builder);
                 hashMapBuilder.PopulatePtrMap(
-                    r2rInfo.EntryPointToMethodDescMapAddress,
+                    compositeInfo.EntryPointToMethodDescMapAddress,
                     [(CapturedVirtualIP, ExpectedMethodDescAddress)]);
 
                 MockLoaderModule r2rModule = emBuilder.AddReadyToRunModule(r2rInfo.Address);
@@ -382,14 +504,14 @@ public class ExecutionManagerTests
         Assert.NotNull(handle);
         Assert.Equal(new TargetPointer(ExpectedMethodDescAddress), em.GetMethodDesc(handle.Value));
         Assert.Equal(new TargetPointer(CapturedVirtualIP), em.GetStartAddress(handle.Value));
-        Assert.Equal(new TargetPointer(LoadedImageBase), em.GetUnwindInfoBaseAddress(handle.Value));
+        Assert.Equal(new TargetPointer(MockWasmRuntimeFunctions.DefaultGCInfoBase), em.GetUnwindInfoBaseAddress(handle.Value));
         Assert.Equal(new TargetPointer(runtimeFunctionsAddress + (ulong)runtimeFunctionSize), em.GetUnwindInfo(handle.Value));
         Assert.Equal(new TargetPointer(moduleAddress), em.FindReadyToRunModule(new TargetPointer(CapturedVirtualIP)));
         Assert.Equal(CodeKind.ReadyToRun, em.GetCodeKind(virtualIP));
     }
 
     [Fact]
-    public void ReadyToRunInfo_WasmMissingOptionalFields_EnsureAllFieldsRead()
+    public void ReadyToRunInfo_WasmMissingOptionalFields_TryReadAllFields()
     {
         MockTarget.Architecture wasmArch = new() { IsLittleEndian = true, Is64Bit = false };
         MockExecutionManagerBuilder emBuilder = new(
@@ -407,20 +529,27 @@ public class ExecutionManagerTests
 
         Data.ReadyToRunInfo data =
             target.ProcessedData.GetOrAdd<Data.ReadyToRunInfo>(r2rInfo.Address);
-        ((Data.IReadableData)data).EnsureAllFieldsRead();
+        Assert.True(data.TryReadAllFields());
 
         Assert.Null(data.NumHotColdMap);
         Assert.Null(data.DelayLoadMethodCallThunks);
     }
 
-    [Fact]
-    public void GetGCInfo_R2R_WasmVirtualIPUsesLoadedImageBase()
+    [Theory]
+    [InlineData(10, 3u)]
+    [InlineData(11, 4u)]
+    [InlineData(20, 4u)]
+    [InlineData(21, 5u)]
+    [InlineData(32, 5u)]
+    [InlineData(33, 5u)]
+    public void GetGCInfo_R2R_WasmVirtualIPUsesGCInfoBase(ushort majorVersion, uint expectedGCVersion)
     {
         MockTarget.Architecture wasmArch = new() { IsLittleEndian = true, Is64Bit = false };
 
         const ulong VirtualIPRangeStart = 0x8001_0001;
         const uint FunctionBeginAddress = 0x108;
         const ulong LoadedImageBase = 0x0090_0000;
+        const ulong GCInfoBase = MockWasmRuntimeFunctions.DefaultGCInfoBase;
         const uint UnwindDataRva = 0x80;
         const ulong MethodDescAddress = 0x0101_aaa0;
         const ulong JitManagerAddress = 0x000b_ff00;
@@ -436,11 +565,11 @@ public class ExecutionManagerTests
         MockReadyToRunInfo r2rInfo = emBuilder.AddReadyToRunInfo([FunctionBeginAddress], []);
         r2rInfo.MinVirtualIP = VirtualIPRangeStart;
         r2rInfo.LoadedImageBase = LoadedImageBase;
-        r2rInfo.ReadyToRunHeader = emBuilder.AddReadyToRunHeader(majorVersion: 21).Address;
+        r2rInfo.ReadyToRunHeader = emBuilder.AddReadyToRunHeader(majorVersion).Address;
         emBuilder.SetRuntimeFunctionUnwindData(r2rInfo, index: 0, UnwindDataRva);
         emBuilder.Builder.AddHeapFragment(new MockMemorySpace.HeapFragment
         {
-            Address = LoadedImageBase + UnwindDataRva,
+            Address = GCInfoBase + UnwindDataRva,
             // Frame size 128, function length 32, followed by the GC info.
             Data = [0x80, 0x01, 0x20, ExpectedGCInfoByte],
             Name = "WASM unwind and GC info",
@@ -455,7 +584,7 @@ public class ExecutionManagerTests
 
         IGCInfoHandle gcInfoHandle = Mock.Of<IGCInfoHandle>();
         Mock<IGCInfo> gcInfoContract = new(MockBehavior.Strict);
-        gcInfoContract.Setup(c => c.DecodePlatformSpecificGCInfo(new TargetPointer(LoadedImageBase + UnwindDataRva + 3), 5))
+        gcInfoContract.Setup(c => c.DecodePlatformSpecificGCInfo(new TargetPointer(GCInfoBase + UnwindDataRva + 3), expectedGCVersion))
             .Returns(gcInfoHandle);
         gcInfoContract.Setup(c => c.GetCodeLength(gcInfoHandle)).Returns(32u);
         Target target = CreateTarget(
@@ -469,13 +598,42 @@ public class ExecutionManagerTests
 
         Assert.NotNull(handle);
         em.GetGCInfo(handle.Value, out TargetPointer gcInfo, out uint gcVersion);
-        Assert.Equal(new TargetPointer(LoadedImageBase + UnwindDataRva + 3), gcInfo);
-        Assert.Equal(5u, gcVersion);
+        Assert.Equal(new TargetPointer(GCInfoBase + UnwindDataRva + 3), gcInfo);
+        Assert.Equal(expectedGCVersion, gcVersion);
         Assert.Equal(ExpectedGCInfoByte, target.Read<byte>(gcInfo));
         em.GetMethodRegionInfo(handle.Value, out uint hotSize, out TargetPointer coldStart, out uint coldSize);
         Assert.Equal(32u, hotSize);
         Assert.Equal(TargetPointer.Null, coldStart);
         Assert.Equal(0u, coldSize);
+    }
+
+    [Fact]
+    public void GetUnwindInfoBaseAddress_R2R_WasmRejectsNullGCInfoBase()
+    {
+        const ulong VirtualIPRangeStart = 0x8001_0001;
+        const uint FunctionBeginAddress = 0x100;
+        const ulong MethodDescAddress = 0x0101_aaa0;
+        const ulong JitManagerAddress = 0x000b_ff00;
+        MockTarget.Architecture wasmArch = new() { IsLittleEndian = true, Is64Bit = false };
+        MockExecutionManagerBuilder emBuilder = new(
+            "c1", wasmArch, MockExecutionManagerBuilder.DefaultAllocationRange, isWasm: true);
+        MockExecutionManagerBuilder.JittedCodeRange virtualIPRange =
+            emBuilder.AllocateJittedCodeRange(VirtualIPRangeStart, 0x400);
+        MockReadyToRunInfo r2rInfo = emBuilder.AddReadyToRunInfo([FunctionBeginAddress], []);
+        r2rInfo.MinVirtualIP = VirtualIPRangeStart;
+        r2rInfo.LoadedImageBase = 0x0090_0000;
+        r2rInfo.GCInfoBase = 0;
+        new MockHashMapBuilder(emBuilder.Builder).PopulatePtrMap(
+            r2rInfo.EntryPointToMethodDescMapAddress,
+            [(VirtualIPRangeStart + FunctionBeginAddress, MethodDescAddress)]);
+        MockLoaderModule r2rModule = emBuilder.AddReadyToRunModule(r2rInfo.Address);
+        emBuilder.AddVirtualIPRangeSection(virtualIPRange, JitManagerAddress, r2rModule.Address);
+        IExecutionManager em = CreateTarget(emBuilder, targetArchitecture: RuntimeInfoArchitecture.Wasm).Contracts.ExecutionManager;
+        CodeBlockHandle? handle = em.GetCodeBlockHandle(new TargetCodePointer(VirtualIPRangeStart + FunctionBeginAddress));
+
+        Assert.NotNull(handle);
+        Assert.Throws<InvalidOperationException>(() => em.GetUnwindInfoBaseAddress(handle.Value));
+        Assert.Throws<InvalidOperationException>(() => em.GetGCInfo(handle.Value, out _, out _));
     }
 
     [Fact]
@@ -843,7 +1001,7 @@ public class ExecutionManagerTests
     }
 
     [Fact]
-    public void GetMethodDesc_R2R_WasmFuncletUsesMaskedBeginAddressAndControllingMethodDesc()
+    public void GetMethodDesc_R2R_WasmFuncletUsesGroupedBeginAddressAndControllingMethodDesc()
     {
         MockTarget.Architecture wasmArch = new() { IsLittleEndian = true, Is64Bit = false };
 
@@ -863,8 +1021,12 @@ public class ExecutionManagerTests
             {
                 MockExecutionManagerBuilder.JittedCodeRange virtualIPRange =
                     emBuilder.AllocateJittedCodeRange(VirtualIPRangeStart, 0x400);
-                MockReadyToRunInfo r2rInfo =
-                    emBuilder.AddReadyToRunInfo([RootBeginAddress, FlaggedFuncletBeginAddress, 0x180], []);
+                uint[] functions = new uint[34];
+                Array.Fill(functions, uint.MaxValue);
+                functions[0] = RootBeginAddress;
+                functions[32] = FlaggedFuncletBeginAddress;
+                functions[33] = 0x180;
+                MockReadyToRunInfo r2rInfo = emBuilder.AddReadyToRunInfo(functions, []);
                 r2rInfo.MinVirtualIP = VirtualIPRangeStart;
                 r2rInfo.LoadedImageBase = 0x0090_0000;
                 runtimeFunctionsAddress = r2rInfo.RuntimeFunctions;
@@ -890,7 +1052,7 @@ public class ExecutionManagerTests
         Assert.True(em.IsFunclet(funclet.Value));
         Assert.Equal(em.GetStartAddress(root.Value), em.GetStartAddress(funclet.Value));
         Assert.Equal(new TargetPointer(VirtualIPRangeStart + FuncletBeginAddress), em.GetFuncletStartAddress(funclet.Value));
-        Assert.Equal(new TargetPointer(runtimeFunctionsAddress + (ulong)runtimeFunctionSize), em.GetUnwindInfo(funclet.Value));
+        Assert.Equal(new TargetPointer(runtimeFunctionsAddress + 32 * (ulong)runtimeFunctionSize), em.GetUnwindInfo(funclet.Value));
     }
 
     [Theory]
@@ -1834,6 +1996,124 @@ public class ExecutionManagerTests
     private const ulong PortableInterpreterCode = 0x0061_0000;
     private const ulong PortableCodeRangeStart = 0x0a0a_0000;
 
+    [Theory]
+    [ClassData(typeof(MockTarget.StdArch))]
+    public void NonVirtualEntry2MethodDesc_PortableEntryPoint_ReturnsOwningMethodDesc(MockTarget.Architecture arch)
+    {
+        MockExecutionManagerBuilder emBuilder = new("c1", arch, MockExecutionManagerBuilder.DefaultAllocationRange);
+        TargetTestHelpers helpers = emBuilder.Builder.TargetTestHelpers;
+        TargetTestHelpers.LayoutResult layout = helpers.LayoutFields([
+            new(nameof(Data.PortableEntryPoint.ActualCode), DataType.pointer),
+            new(nameof(Data.PortableEntryPoint.MethodDesc), DataType.pointer),
+            new(nameof(Data.PortableEntryPoint.Flags), DataType.int32),
+        ]);
+        TargetPointer expectedMethodDesc = new(PortableMethodDescAddress);
+        MockMemorySpace.BumpAllocator allocator = emBuilder.Builder.CreateAllocator(0x0060_0000, 0x0061_0000);
+        MockMemorySpace.HeapFragment entryPoint = allocator.Allocate(layout.Stride, "PortableEntryPoint");
+        helpers.WritePointer(entryPoint.Data.AsSpan(layout.Fields[nameof(Data.PortableEntryPoint.MethodDesc)].Offset, helpers.PointerSize), expectedMethodDesc);
+
+        Target target = CreateTarget(emBuilder, configureTarget: targetBuilder => targetBuilder
+            .AddTypes(new Dictionary<DataType, Target.TypeInfo>
+            {
+                [DataType.PortableEntryPoint] = new() { Fields = layout.Fields, Size = layout.Stride },
+            })
+            .AddGlobals((Constants.Globals.FeaturePortableEntrypoints, 1))
+            .AddContract<IFeatureFlags>(version: "c1"));
+
+        Assert.Equal(expectedMethodDesc, target.Contracts.ExecutionManager.NonVirtualEntry2MethodDesc(new TargetCodePointer(entryPoint.Address)));
+    }
+
+    // The non-portable paths of NonVirtualEntry2MethodDesc, mirroring native NonVirtualEntry2MethodDesc
+    // (src/coreclr/vm/method.cpp): jitted code resolves through the jit manager, a precode range list
+    // resolves through the precode, and an address in no range section resolves to null.
+
+    [Theory]
+    [MemberData(nameof(StdArchAllVersions))]
+    public void NonVirtualEntry2MethodDesc_JittedCode_ReturnsMethodDesc(string version, MockTarget.Architecture arch)
+    {
+        const ulong codeRangeStart = 0x0a0a_0000u;
+        const uint codeRangeSize = 0xc000u;
+        const uint methodSize = 0x450;
+        const ulong jitManagerAddress = 0x000b_ff00;
+        const ulong expectedMethodDescAddress = 0x0101_aaa0;
+
+        MockExecutionManagerBuilder emBuilder = new(version, arch, MockExecutionManagerBuilder.DefaultAllocationRange);
+        MockExecutionManagerBuilder.JittedCodeRange jittedCode = emBuilder.AllocateJittedCodeRange(codeRangeStart, codeRangeSize);
+        ulong methodStart = emBuilder.AddJittedMethod(jittedCode, methodSize, expectedMethodDescAddress).CodeAddress;
+        NibbleMapTestBuilderBase nibBuilder = emBuilder.CreateNibbleMap(codeRangeStart, codeRangeSize);
+        nibBuilder.AllocateCodeChunk(new TargetCodePointer(methodStart), methodSize);
+        MockCodeHeapListNode codeHeapListNode = emBuilder.AddCodeHeapListNode(0, codeRangeStart, codeRangeStart + codeRangeSize, codeRangeStart, nibBuilder.NibbleMapFragment.Address);
+        MockRangeSection rangeSection = emBuilder.AddRangeSection(jittedCode, jitManagerAddress, codeHeapListNode.Address);
+        _ = emBuilder.AddRangeSectionFragment(jittedCode, rangeSection.Address);
+
+        // Strict: resolving jitted code must not consult the precode decoder.
+        Mock<IPrecodeStubs> precodeStubs = new(MockBehavior.Strict);
+        Target target = CreateTarget(emBuilder, configureTarget: targetBuilder => targetBuilder
+            .AddContract<IFeatureFlags>(version: "c1")
+            .AddMockContract(precodeStubs));
+
+        Assert.Equal(
+            new TargetPointer(expectedMethodDescAddress),
+            target.Contracts.ExecutionManager.NonVirtualEntry2MethodDesc(new TargetCodePointer(methodStart)));
+    }
+
+    [Theory]
+    [MemberData(nameof(StdArchAllVersions))]
+    public void NonVirtualEntry2MethodDesc_PrecodeRangeList_ReturnsPrecodeMethodDesc(string version, MockTarget.Architecture arch)
+    {
+        TargetCodePointer precode = new(PrecodeRangeStart + 0x100);
+        TargetPointer expectedMethodDesc = new(0x0101_aaa0);
+        Mock<IPrecodeStubs> precodeStubs = new(MockBehavior.Strict);
+        precodeStubs.Setup(p => p.GetMethodDescFromStubAddress(precode)).Returns(expectedMethodDesc);
+
+        Target target = CreatePrecodeRangeListTarget(version, arch, precodeStubs);
+
+        Assert.Equal(expectedMethodDesc, target.Contracts.ExecutionManager.NonVirtualEntry2MethodDesc(precode));
+    }
+
+    [Theory]
+    [MemberData(nameof(StdArchAllVersions))]
+    public void NonVirtualEntry2MethodDesc_RangeListAddressThatIsNotAPrecode_ReturnsNull(string version, MockTarget.Architecture arch)
+    {
+        TargetCodePointer notAPrecode = new(PrecodeRangeStart + 0x100);
+        Mock<IPrecodeStubs> precodeStubs = new(MockBehavior.Strict);
+        precodeStubs.Setup(p => p.GetMethodDescFromStubAddress(notAPrecode)).Throws(new InvalidOperationException("Invalid precode type"));
+
+        Target target = CreatePrecodeRangeListTarget(version, arch, precodeStubs);
+
+        Assert.Equal(TargetPointer.Null, target.Contracts.ExecutionManager.NonVirtualEntry2MethodDesc(notAPrecode));
+    }
+
+    [Theory]
+    [MemberData(nameof(StdArchAllVersions))]
+    public void NonVirtualEntry2MethodDesc_AddressInNoRangeSection_ReturnsNullWithoutDecoding(string version, MockTarget.Architecture arch)
+    {
+        // Strict with no setups: native returns NULL here without reading the address as a precode.
+        Mock<IPrecodeStubs> precodeStubs = new(MockBehavior.Strict);
+
+        Target target = CreatePrecodeRangeListTarget(version, arch, precodeStubs);
+
+        Assert.Equal(TargetPointer.Null, target.Contracts.ExecutionManager.NonVirtualEntry2MethodDesc(new TargetCodePointer(PrecodeRangeStart + PrecodeRangeSize + 0x100)));
+    }
+
+    private const ulong PrecodeRangeStart = 0x0b0b_0000u;
+    private const uint PrecodeRangeSize = 0x1000u;
+
+    private static Target CreatePrecodeRangeListTarget(string version, MockTarget.Architecture arch, Mock<IPrecodeStubs> precodeStubs)
+    {
+        const ulong jitManagerAddress = 0x000b_ff00;
+        const int stubCodeBlockKindFixupPrecode = 4; // STUB_CODE_BLOCK_FIXUPPRECODE
+
+        MockExecutionManagerBuilder emBuilder = new(version, arch, MockExecutionManagerBuilder.DefaultAllocationRange);
+        MockExecutionManagerBuilder.JittedCodeRange precodeRange = emBuilder.AllocateJittedCodeRange(PrecodeRangeStart, PrecodeRangeSize);
+        MockRangeSection rangeSection = emBuilder.AddRangeListRangeSection(precodeRange, jitManagerAddress, stubCodeBlockKindFixupPrecode);
+        _ = emBuilder.AddRangeSectionFragment(precodeRange, rangeSection.Address);
+
+        return CreateTarget(emBuilder, configureTarget: targetBuilder => targetBuilder
+            .AddContract<IFeatureFlags>(version: "c1")
+            .AddMockContract(precodeStubs));
+    }
+
     private sealed class PortableEntryPointFixture
     {
         public required Target Target { get; init; }
@@ -1896,7 +2176,7 @@ public class ExecutionManagerTests
 
         MockMemorySpace.HeapFragment section = allocator.Allocate(sectionLayout.Stride, "FunctionTableIndexRangeSection");
         helpers.Write(section.Data.AsSpan(sectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.MinFunctionTableIndex)].Offset, sizeof(uint)), PortableMinFunctionTableIndex);
-        helpers.Write(section.Data.AsSpan(sectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.NumRuntimeFunctions)].Offset, sizeof(uint)), 3u);
+        helpers.Write(section.Data.AsSpan(sectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.NumRuntimeFunctions)].Offset, sizeof(uint)), r2rInfo.NumRuntimeFunctions);
         helpers.WritePointer(section.Data.AsSpan(sectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.R2RModule)].Offset, helpers.PointerSize), module.Address);
         helpers.WritePointer(
             section.Data.AsSpan(sectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.Next)].Offset, helpers.PointerSize),

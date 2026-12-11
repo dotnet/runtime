@@ -1,12 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-//
+
 // util.hpp
 //
-
-//
 // Miscellaneous useful functions
-//
 
 #ifndef _H_UTIL
 #define _H_UTIL
@@ -18,6 +15,9 @@
 #include "posterror.h"
 #include <type_traits>
 #include "minipal/time.h"
+#ifdef HOST_UNIX
+#include <dlfcn.h>
+#endif
 
 #ifndef DACCESS_COMPILE
 #if defined(TARGET_WINDOWS) && defined(TARGET_ARM64)
@@ -205,9 +205,9 @@ typedef GCAssert<FALSE>                 GCAssertPreemp;
 // This occurs in two principal shapes:
 //
 //   - The holder spans a transition into managed execution from which an exception can be handled
-//     by an older managed frame. Examples include CallDescrWorker, interpreter-to-managed calls,
-//     and UnmanagedCallersOnlyCaller::InvokeDirect when invoking Ex::RhThrowEx, Ex::RhThrowHwEx,
-//     or Ex::RhRethrow. The foreign tag bypasses native typed catches while unwinding toward the
+//     by an older managed frame. Examples include interpreter-to-managed calls and
+//     UnmanagedCallersOnlyCaller::InvokeDirect when invoking Ex::RhThrowEx, Ex::RhThrowHwEx, or
+//     Ex::RhRethrow. The foreign tag bypasses native typed catches while unwinding toward the
 //     managed catch continuation.
 //
 //   - The holder's scope contains a complete INSTALL/UNINSTALL_UNWIND_AND_CONTINUE_HANDLER or
@@ -239,7 +239,7 @@ typedef GCAssert<FALSE>                 GCAssertPreemp;
 //
 // Do not confuse the exception-dispatcher macros above with
 // INSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME/_CONTEXT. The latter are guarded by
-// `#if defined(FEATURE_INTERPRETER) && !defined(HOST_WASM)`, are no-ops on WASM, and are unrelated
+// `#if defined(FEATURE_INTERPRETER) && !defined(HOST_WASMARCH)`, are no-ops on WASM, and are unrelated
 // to this hazard.
 //
 // It is always correct to use the plain GCX_ holder when none of the above applies; the region
@@ -251,7 +251,7 @@ typedef GCAssert<FALSE>                 GCAssertPreemp;
 // does not contain an early return, break, continue, or goto out of the region. Such a jump
 // skips the _END macro and leaks the mode transition; restructure the code to fall out of the
 // region instead (for example by assigning to a result variable declared before the _BEGIN).
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 // On WASM, this prevents the COOP transition from being triggered as part of RtlRestoreContext.
 // THERE MUST NOT BE A return, break, goto, or continue that escapes from a GCX_COOP_REGION_BEGIN/END block.
 #define GCX_COOP_REGION_BEGIN()         { GCX_COOP_NO_DTOR(); try { do {} while (0)
@@ -273,7 +273,7 @@ typedef GCAssert<FALSE>                 GCAssertPreemp;
 #define GCX_PREEMP_NO_DTOR_END()                        __gcHolder.Leave()
 #endif
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 // On WASM, this prevents the PREEMP transition from being triggered as part of RtlRestoreContext.
 // See the comment on GCX_COOP_REGION_BEGIN above for when the region form must be used instead of
 // the plain GCX_PREEMP holder.
@@ -307,7 +307,7 @@ typedef GCAssert<FALSE>                 GCAssertPreemp;
 #define GCX_MAYBE_COOP_NO_DTOR_END()    __gcHolder.Leave();
 #endif
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 // On WASM, this prevents the COOP transition from being triggered as part of RtlRestoreContext.
 // See the comment on GCX_COOP_REGION_BEGIN above for when the region form must be used instead of
 // the plain GCX_MAYBE_COOP holder.
@@ -528,53 +528,7 @@ HMODULE CLRLoadLibrary(LPCWSTR lpLibFileName);
 
 BOOL CLRFreeLibrary(HMODULE hModule);
 
-LPVOID
-CLRMapViewOfFile(
-    IN HANDLE hFileMappingObject,
-    IN DWORD dwDesiredAccess,
-    IN DWORD dwFileOffsetHigh,
-    IN DWORD dwFileOffsetLow,
-    IN SIZE_T dwNumberOfBytesToMap,
-    IN LPVOID lpBaseAddress = NULL);
-
-BOOL
-CLRUnmapViewOfFile(
-    IN LPVOID lpBaseAddress
-    ) noexcept;
-
-struct CLRMapViewTraits final
-{
-    using Type = void*;
-    static constexpr Type Default() { return NULL; }
-    static void Free(Type ptr) noexcept
-    {
-        STATIC_CONTRACT_WRAPPER;
-#ifndef DACCESS_COMPILE
-        if (ptr != NULL)
-            CLRUnmapViewOfFile(ptr);
-#endif
-    }
-};
-using CLRMapViewHolder = LifetimeHolder<CLRMapViewTraits>;
-
 BOOL IsIPInModule(PTR_VOID pModuleBaseAddress, PCODE ip);
-
-#ifdef TARGET_UNIX
-struct PALPEFileTraits final
-{
-    using Type = void*;
-    static constexpr Type Default() { return NULL; }
-    static void Free(Type ptr) noexcept
-    {
-        STATIC_CONTRACT_WRAPPER;
-#ifndef DACCESS_COMPILE
-        if (ptr != NULL)
-            PAL_LOADUnloadPEFile(ptr);
-#endif
-    }
-};
-using PALPEFileHolder = LifetimeHolder<PALPEFileTraits>;
-#endif // TARGET_UNIX
 
 #define SetupThreadForComCall(OOMRetVal)            \
     MAKE_CURRENT_THREAD_AVAILABLE_EX(GetThreadNULLOk()); \
@@ -601,7 +555,7 @@ struct NativeLibraryHandleTraits final
             return;
 
 #ifdef HOST_UNIX
-        PAL_FreeLibraryDirect(h);
+        dlclose(h);
 #else
         FreeLibrary(h);
 #endif
@@ -712,7 +666,6 @@ public:
     static void DoJITNotification(MethodDesc *MethodDescPtr, TADDR NativeCodeLocation);
     static void DoModuleLoadNotification(Module *Module);
     static void DoModuleUnloadNotification(Module *Module);
-    static void DoExceptionNotification(class Thread* ThreadPtr);
     static void DoGCNotification(const GcEvtArgs& evtargs);
     static void DoExceptionCatcherEnterNotification(MethodDesc *MethodDescPtr, DWORD nativeOffset);
 
@@ -852,5 +805,10 @@ inline UINT32 FastMod(UINT32 value, UINT32 divisor, UINT64 multiplier)
     return highbits;
 }
 #endif
+
+//******************************************************************************
+// Returns the number of processors that a process has been configured to run on
+//******************************************************************************
+int GetCurrentProcessCpuCount();
 
 #endif /* _H_UTIL */

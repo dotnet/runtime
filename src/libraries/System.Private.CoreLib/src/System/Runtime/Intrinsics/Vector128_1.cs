@@ -26,6 +26,7 @@ namespace System.Runtime.Intrinsics
     /// <summary>Represents a 128-bit vector of a specified numeric type that is suitable for low-level optimization of parallel algorithms.</summary>
     /// <typeparam name="T">The type of the elements in the vector.</typeparam>
     [Intrinsic]
+    [SuppressReadyToRunCanonicalRooting]
     [DebuggerDisplay("{DisplayString,nq}")]
     [DebuggerTypeProxy(typeof(Vector128DebugView<>))]
     [StructLayout(LayoutKind.Sequential, Size = Vector128.Size)]
@@ -386,7 +387,7 @@ namespace System.Runtime.Intrinsics
         public override bool Equals([NotNullWhen(true)] object? obj) => (obj is Vector128<T> other) && Equals(other);
 
         // Account for floating-point equality around NaN
-        // This is in a separate method so it can be optimized by the mono interpreter/jiterpreter
+        // Keep this in a separate method so runtimes can recognize and optimize it.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static bool EqualsFloatingPoint(Vector128<T> lhs, Vector128<T> rhs)

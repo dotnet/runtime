@@ -49,7 +49,6 @@ namespace Tracing.Tests.RundownValidation
         private const string LcgJumpStubChildEnvironmentVariable = "RundownValidation_LcgJumpStubChild";
 
         [ActiveIssue("https://github.com/dotnet/runtime/issues/83051: not supported in net8", typeof(Utilities), nameof(Utilities.IsNativeAot))]
-        [ActiveIssue("Can't find file dotnet-diagnostic-{pid}-*-socket", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsRiscv64Process))]
         [SkipOnCoreClr("This test is sensitive to JIT optimizations.", RuntimeTestModes.AnyJitOptimizationStress)]
         [SkipOnCoreClr("Tracing tests routinely time out with JIT stress and GC stress.", RuntimeTestModes.AnyGCStress)]
         [Fact]
@@ -97,7 +96,7 @@ namespace Tracing.Tests.RundownValidation
 
             if (result != 100 ||
                 !PlatformDetection.IsCoreCLR ||
-                Utilities.IsCoreClrInterpreter ||
+                Utilities.IsInterpreter ||
                 !RuntimeFeature.IsDynamicCodeCompiled ||
                 !OperatingSystem.IsWindows() ||
                 !PlatformDetection.Is64BitProcess ||
@@ -170,7 +169,7 @@ namespace Tracing.Tests.RundownValidation
                     !RuntimeFeature.IsDynamicCodeCompiled ||
                     (ValidateHelperEvents(rundownStubBlocks) &&
                         ValidateHelperEvents(rundownWriteBarriers) &&
-                        (Utilities.IsCoreClrInterpreter ||
+                        (Utilities.IsInterpreter ||
                             (ValidateHelperEvents(liveStubBlocks) &&
                                 HaveMatchingStubBlocks(liveStubBlocks, rundownStubBlocks))));
                 return hasRuntimeStart && hasMethodDCStopInit && hasMethodDCStopComplete &&
@@ -419,7 +418,7 @@ namespace Tracing.Tests.RundownValidation
                 Path.Combine(
                     AppContext.BaseDirectory,
                     typeof(RundownValidation).Assembly.GetName().Name + ".dll"));
-            process.StartInfo.UseShellExecute = false;
+            process.StartInfo.InheritedHandles = [];
             process.StartInfo.Environment[LcgJumpStubChildEnvironmentVariable] = "1";
             process.StartInfo.Environment["DOTNET_EnableEventPipe"] = "1";
             process.StartInfo.Environment["DOTNET_EventPipeConfig"] =
@@ -433,17 +432,16 @@ namespace Tracing.Tests.RundownValidation
             string tracePath = outputPathPattern.Replace("{pid}", process.Id.ToString());
             try
             {
-                if (!process.WaitForExit(5 * 60 * 1000))
+                ProcessExitStatus status = process.SafeHandle.WaitForExitOrKillOnTimeout(TimeSpan.FromMinutes(5));
+                if (status.Canceled)
                 {
-                    process.Kill();
-                    process.WaitForExit();
                     Logger.logger.Log("LCG jump-stub child process timed out.");
                     return -1;
                 }
 
-                if (process.ExitCode != 100 || !File.Exists(tracePath))
+                if (status.ExitCode != 100 || !File.Exists(tracePath))
                 {
-                    Logger.logger.Log($"LCG jump-stub child exited with {process.ExitCode}; trace exists: {File.Exists(tracePath)}.");
+                    Logger.logger.Log($"LCG jump-stub child exited with {status.ExitCode}; trace exists: {File.Exists(tracePath)}.");
                     return -1;
                 }
 

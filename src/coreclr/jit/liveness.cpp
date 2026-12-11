@@ -864,7 +864,7 @@ void Liveness<TLiveness>::PerNodeLocalVarLiveness(GenTree* tree)
                 MarkUseDef(lcl);
                 return GenTree::VisitResult::Continue;
             };
-            call->VisitPhysicalLocalDefNodes(m_compiler, visitDef);
+            call->VisitCallLocalDefNodes(m_compiler, visitDef);
             break;
         }
 
@@ -1556,13 +1556,13 @@ void Compiler::fgSetThrowHelpBlockLiveness(BasicBlock* block)
         VarSetOps::AddElemD(this, block->bbLiveOut, thisVarIndex);
     }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     LclVarDsc* wasmSpVarDsc = lvaGetDesc(lvaWasmSpArg);
     if (wasmSpVarDsc->lvTracked)
     {
         VarSetOps::AddElemD(this, block->bbLiveOut, wasmSpVarDsc->lvVarIndex);
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     if (block->HasPotentialEHSuccs(this))
     {
@@ -1785,7 +1785,7 @@ GenTreeLclVarCommon* Liveness<TLiveness>::ComputeLifeCall(VARSET_TP&       life,
         return GenTree::VisitResult::Continue;
     };
 
-    call->VisitPhysicalLocalDefNodes(m_compiler, visitDef);
+    call->VisitCallLocalDefNodes(m_compiler, visitDef);
 
     return partialDef;
 }
@@ -2624,7 +2624,7 @@ bool Liveness<TLiveness>::IsTrackedCallDefinition(LIR::Range& range, GenTree* no
                 return node == callDef ? GenTree::VisitResult::Abort : GenTree::VisitResult::Continue;
             };
 
-            return curNode->VisitPhysicalLocalDefNodes(m_compiler, visit) == GenTree::VisitResult::Abort;
+            return curNode->AsCall()->VisitCallLocalDefNodes(m_compiler, visit) == GenTree::VisitResult::Abort;
         }
     } while (curNode->OperIs(GT_FIELD_LIST) || curNode->OperIsPutArg());
 
@@ -2696,7 +2696,8 @@ bool Liveness<TLiveness>::TryRemoveNonLocalLIR(GenTree* node, LIR::Range* blockR
         // (as opposed to side effects of their children).
         // This default case should never include calls or stores.
         assert(!node->OperRequiresAsgFlag() && !node->OperIs(GT_CALL));
-        if (!node->gtSetFlags() && !node->OperMayThrow(m_compiler) && CanUncontainOrRemoveOperands(node))
+        if (!node->gtSetFlags() && !m_compiler->gtNodeHasSideEffects(node, GTF_OBS_EFFECT) &&
+            CanUncontainOrRemoveOperands(node))
         {
             JITDUMP("Removing dead node:\n");
             DISPNODE(node);

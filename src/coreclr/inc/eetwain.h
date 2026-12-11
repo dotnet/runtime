@@ -95,6 +95,7 @@ enum ICodeManagerFlags
     ReportFPBasedSlotsOnly
                     =   0x0200, // EnumGCRefs/EnumerateLiveSlots should only include
                                 // slots that are based on the frame pointer
+    GcRootScan      =   0x0400, // GC root scan: skip FP/vector context copies and report generic loader allocators
 };
 
 //*****************************************************************************
@@ -199,6 +200,8 @@ virtual bool HasTailCalls(EECodeInfo *pCodeInfo) = 0;
     the virtual register set. Same reference location cannot be enumerated
     multiple times (but all differenct references pointing to the same
     object have to be individually enumerated).
+    With GcRootScan, hCallBack is a GCCONTEXT and promotion also reports
+    the generic context's loader allocator.
     Returns success of operation.
 */
 virtual bool EnumGcRefs(PREGDISPLAY     pContext,
@@ -228,9 +231,11 @@ virtual OBJECTREF GetInstance(PREGDISPLAY     pContext,
 virtual PTR_VOID GetParamTypeArg(PREGDISPLAY     pContext,
                                  EECodeInfo *    pCodeInfo) = 0;
 
-// Returns the type of the context parameter (this, methodtable, methoddesc, or none)
+// Returns the type of the context parameter (this, methodtable, methoddesc, or none),
+// and optionally retrieves the generics token.
 virtual GenericParamContextType GetParamContextType(PREGDISPLAY     pContext,
-                                                    EECodeInfo *    pCodeInfo) = 0;
+                                                    EECodeInfo *    pCodeInfo,
+                                                    PTR_VOID *      ppGenericsToken = NULL) = 0;
 
 /*
     Returns the offset of the GuardStack cookie if it exists.
@@ -275,7 +280,7 @@ virtual unsigned int GetFrameSize(GCInfoToken gcInfoToken) = 0;
 
 /* Debugger API */
 
-virtual DWORD_PTR CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter) = 0;
+virtual UINT_PTR CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter) = 0;
 virtual void ResumeAfterCatch(CONTEXT *pContext, size_t targetSSP, bool fIntercepted) = 0;
 #if defined(HOST_AMD64) && defined(HOST_WINDOWS)
 virtual void UpdateSSP(PREGDISPLAY pRD) = 0;
@@ -426,18 +431,16 @@ virtual
 PTR_VOID GetParamTypeArg(PREGDISPLAY     pContext,
                          EECodeInfo *    pCodeInfo);
 
-// Returns the type of the context parameter (this, methodtable, methoddesc, or none)
+// Returns the type of the context parameter (this, methodtable, methoddesc, or none),
+// and optionally retrieves the generics token.
 virtual GenericParamContextType GetParamContextType(PREGDISPLAY     pContext,
-                                                    EECodeInfo *    pCodeInfo);
+                                                    EECodeInfo *    pCodeInfo,
+                                                    PTR_VOID *      ppGenericsToken = NULL);
 
 #ifdef USE_GC_INFO_DECODER
 /*
-    Returns the generics token.  This is used by GetInstance() and GetParamTypeArg() on WIN64.
+    Returns the generics token.  This is used by profiler stackwalking.
 */
-static
-PTR_VOID GetExactGenericsToken(PREGDISPLAY     pContext,
-                               EECodeInfo *    pCodeInfo);
-
 static
 PTR_VOID GetExactGenericsToken(TADDR           sp,
                                TADDR           fp,
@@ -490,7 +493,7 @@ unsigned int GetFrameSize(GCInfoToken gcInfoToken);
 
 #ifndef DACCESS_COMPILE
 
-virtual DWORD_PTR CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter);
+virtual UINT_PTR CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter);
 virtual void ResumeAfterCatch(CONTEXT *pContext, size_t targetSSP, bool fIntercepted);
 
 #if defined(HOST_AMD64) && defined(HOST_WINDOWS)
@@ -515,7 +518,7 @@ HRESULT FixContextForEnC(PCONTEXT        pCtx,
 #endif // #ifndef DACCESS_COMPILE
 
     virtual void EnsureCallerContextIsValid( PREGDISPLAY pRD, EECodeInfo * pCodeInfo = NULL, unsigned flags = 0);
-    static size_t GetCallerSp( PREGDISPLAY  pRD );
+    static size_t GetCallerSp( PREGDISPLAY  pRD, EECodeInfo * pCodeInfo, unsigned flags );
 #ifdef TARGET_X86
     static size_t GetResumeSp( PCONTEXT  pContext );
 #endif // TARGET_X86
@@ -600,7 +603,8 @@ PTR_VOID GetParamTypeArg(PREGDISPLAY     pContext,
                          EECodeInfo *    pCodeInfo);
 
 virtual GenericParamContextType GetParamContextType(PREGDISPLAY     pContext,
-                                                    EECodeInfo *    pCodeInfo);
+                                                    EECodeInfo *    pCodeInfo,
+                                                    PTR_VOID *      ppGenericsToken = NULL);
 
 virtual
 void * GetGSCookieAddr(PREGDISPLAY     pContext,
@@ -647,7 +651,7 @@ unsigned int GetFrameSize(GCInfoToken gcInfoToken)
 
 #ifndef DACCESS_COMPILE
 
-virtual DWORD_PTR CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter);
+virtual UINT_PTR CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter);
 virtual void ResumeAfterCatch(CONTEXT *pContext, size_t targetSSP, bool fIntercepted);
 #if defined(HOST_AMD64) && defined(HOST_WINDOWS)
 virtual void UpdateSSP(PREGDISPLAY pRD);

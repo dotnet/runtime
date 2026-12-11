@@ -10,6 +10,7 @@
 //
 
 #include "common.h"
+#include <minipal/thread.h>
 #include "CLREventBase.h"
 #include "vars.hpp"
 #include "eeconfig.h"
@@ -118,11 +119,11 @@ void _MulticoreJitTrace(const char * format, ...)
 
     int len;
 
-    len  =  sprintf_s(buffer,       ARRAY_SIZE(buffer),       "Mcj TID %04x: ", GetCurrentThreadId());
+    len  =  sprintf_s(buffer,       ARRAY_SIZE(buffer),       "Mcj TID %04zx: ", minipal_get_current_thread_id());
     len += _vsnprintf_s(buffer + len, ARRAY_SIZE(buffer) - len, format, args);
     len +=  sprintf_s(buffer + len, ARRAY_SIZE(buffer) - len, ", (time=%d ms)\r\n", (unsigned)minipal_lowres_ticks() - s_startTick);
 
-    OutputDebugStringA(buffer);
+    OutputDebugStringUtf8(buffer);
 #endif
 
     va_end(args);
@@ -401,13 +402,6 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
         }
 
         MethodDesc * pMethod = m_JitInfoArray[i].GetMethodDescAndClean();
-        if (pMethod->IsAsyncVariantMethod())
-        {
-            // TODO: (async) Multicore JIT https://github.com/dotnet/runtime/issues/115097
-            skipped++;
-            continue;
-        }
-
         if (m_JitInfoArray[i].IsGenericMethodInfo())
         {
             SigBuilder sigBuilder;
@@ -451,6 +445,11 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
             _ASSERTE(m_JitInfoArray[i].IsNonGenericMethodInfo());
 
             unsigned token = pMethod->GetMemberDef();
+            if (IsNilToken(token))
+            {
+                skipped++;
+                continue;
+            }
             m_JitInfoArray[i].PackTokenForNonGenericMethod(token);
         }
     }
@@ -546,6 +545,12 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
             // Method record
             DWORD data1 = m_JitInfoArray[i].GetRawMethodData1();
             unsigned data2 = m_JitInfoArray[i].GetRawMethodData2NonGeneric();
+
+            if (data2 == 0)
+            {
+                // Skipped method
+                continue;
+            }
 
             hr = WriteData(fp, &data1, sizeof(data1));
             if (SUCCEEDED(hr))
@@ -795,9 +800,9 @@ HRESULT MulticoreJitModuleEnumerator::EnumerateLoadedModules(AppDomain * pDomain
 
     AppDomain::AssemblyIterator appIt = pDomain->IterateAssembliesEx((AssemblyIterationFlags)(kIncludeLoaded | kIncludeExecution));
 
-    CollectibleAssemblyHolder<Assembly *> pAssembly;
+    CollectibleAssemblyHolder pAssembly;
 
-    while (appIt.Next(pAssembly.This()) && SUCCEEDED(hr))
+    while (appIt.Next(&pAssembly) && SUCCEEDED(hr))
     {
         {
             hr = HandleAssembly(pAssembly);
@@ -1062,7 +1067,7 @@ HRESULT MulticoreJitRecorder::StartProfile(const WCHAR * pRoot, const WCHAR * pF
                     minipal_sleep(g_MulticoreJitDelay);
                 }
 
-                player.SuppressRelease();
+                player.Detach();
             }
 
             MulticoreJitTrace(("ProcessProfile('%s') returns %x", m_fullFileName.GetUTF8(), hr1));
@@ -1320,13 +1325,7 @@ LONG g_nMulticoreAutoStart = 0;
 // Threading: calls into StartProfile
 void MulticoreJitManager::AutoStartProfile(AppDomain * pDomain)
 {
-    CONTRACTL
-    {
-        THROWS;
-        GC_TRIGGERS;
-        MODE_PREEMPTIVE;
-    }
-    CONTRACTL_END;
+    STANDARD_VM_CONTRACT;
 
     CLRConfigStringHolder wszProfile(CLRConfig::GetConfigValue(CLRConfig::INTERNAL_MultiCoreJitProfile));
 
@@ -1349,11 +1348,7 @@ void MulticoreJitManager::AutoStartProfile(AppDomain * pDomain)
 
 MulticoreJitManager::MulticoreJitManager()
 {
-    CONTRACTL
-    {
-        THROWS;
-    }
-    CONTRACTL_END;
+    STANDARD_VM_CONTRACT;
 
     m_pMulticoreJitRecorder = NULL;
     m_fSetProfileRootCalled = 0;
@@ -1547,7 +1542,7 @@ DWORD MulticoreJitManager::EncodeModuleHelper(void * pModuleContext, Module * pR
 //    wszProfile  - profile name
 //    ptrNativeAssemblyBinder - the binding context
 //
-extern "C" void QCALLTYPE MultiCoreJIT_InternalStartProfile(_In_z_ LPCWSTR wszProfile, INT_PTR ptrNativeAssemblyBinder, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE MultiCoreJIT_StartProfile(_In_z_ LPCWSTR wszProfile, INT_PTR ptrNativeAssemblyBinder, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -1566,7 +1561,7 @@ extern "C" void QCALLTYPE MultiCoreJIT_InternalStartProfile(_In_z_ LPCWSTR wszPr
 }
 
 
-extern "C" void QCALLTYPE MultiCoreJIT_InternalSetProfileRoot(_In_z_ LPCWSTR wszProfilePath, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE MultiCoreJIT_SetProfileRoot(_In_z_ LPCWSTR wszProfilePath, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 

@@ -519,8 +519,8 @@ int LinearScan::BuildNode(GenTree* tree)
                 buildInternalIntRegisterDefForNode(tree, availableIntRegs & ~SRBM_RAX);
                 BuildUse(addr, availableIntRegs & ~SRBM_RAX);
                 BuildUse(data, availableIntRegs & ~SRBM_RAX);
-                BuildDef(tree, SRBM_RAX);
                 buildInternalRegisterUses();
+                BuildDef(tree, SRBM_RAX);
                 srcCount = 2;
                 assert(dstCount == 1);
                 break;
@@ -665,7 +665,7 @@ int LinearScan::BuildNode(GenTree* tree)
             internalDef = buildInternalIntRegisterDefForNode(tree);
 #else  // !TARGET_64BIT
             assert(!varTypeIsLong(tree->AsIndexAddr()->Index()->TypeGet()));
-            switch (tree->AsIndexAddr()->gtElemSize)
+            switch (tree->AsIndexAddr()->GetElemSize())
             {
                 case 1:
                 case 2:

@@ -2071,7 +2071,6 @@ namespace System.Text
         /// </summary>
         internal static unsafe nuint WidenAsciiToUtf16(byte* pAsciiBuffer, char* pUtf16Buffer, nuint elementCount)
         {
-            // Intrinsified in mono interpreter
             nuint currentOffset = 0;
 
 #if NET

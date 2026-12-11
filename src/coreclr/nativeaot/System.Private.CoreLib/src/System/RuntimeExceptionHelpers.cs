@@ -74,9 +74,6 @@ namespace System
 
                         return outOfMemoryException;
 
-                    case ExceptionIDs.Arithmetic:
-                        return new ArithmeticException();
-
                     case ExceptionIDs.ArrayTypeMismatch:
                         return new ArrayTypeMismatchException();
 
@@ -95,6 +92,7 @@ namespace System
                     case ExceptionIDs.NullReference:
                         return new NullReferenceException();
 
+#if !TARGET_WASMARCH
                     case ExceptionIDs.AccessViolation:
                         FailFast("Access Violation: Attempted to read or write protected memory. This is often an indication that other memory is corrupt. The application will be terminated since this platform does not support throwing an AccessViolationException.");
                         return null;
@@ -113,6 +111,7 @@ namespace System
 
                     case ExceptionIDs.DataMisaligned:
                         return new DataMisalignedException();
+#endif
 
                     case ExceptionIDs.EntrypointNotFound:
                         return new EntryPointNotFoundException();
@@ -198,6 +197,11 @@ namespace System
 
         internal static void SerializeCrashInfo(RhFailFastReason reason, string? message, Exception? exception)
         {
+            if (!CrashInfo.IsSupported)
+            {
+                return;
+            }
+
             int previousState = Interlocked.CompareExchange(ref s_crashInfoPresent, -1, 0);
             if (previousState == 0)
             {
@@ -367,10 +371,15 @@ namespace System
 #if TARGET_WINDOWS
             Interop.Kernel32.RaiseFailFastException(new IntPtr(&exceptionRecord), pExContext, pExAddress == IntPtr.Zero ? FAIL_FAST_GENERATE_EXCEPTION_ADDRESS : 0);
 #else
-            RuntimeImports.RhCreateCrashDumpIfEnabled(new IntPtr(&exceptionRecord));
+            CreateCrashDumpIfEnabled(new IntPtr(&exceptionRecord));
             Interop.Sys.Abort();
 #endif
         }
+
+#if !TARGET_WINDOWS
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void CreateCrashDumpIfEnabled(IntPtr pExceptionRecord);
+#endif
 
         // This returns "true" once enough of the framework has been initialized to safely perform operations
         // such as filling in the stack frame and generating diagnostic support.
