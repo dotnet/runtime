@@ -615,13 +615,7 @@ bool GCInfo::gcIsUntrackedLocalOrNonEnregisteredArg(unsigned varNum)
         // Has this argument been fully enregistered?
         if (!varDsc->lvOnFrame)
         {
-            // If a CEE_JMP has been used, then we need to report all the arguments even if they are enregistered, since
-            // we will be using this value in JMP call.  Note that this is subtle as we require that argument offsets
-            // are always fixed up properly even if lvRegister is set .
-            if (!m_compiler->compJmpOpUsed)
-            {
-                return false;
-            }
+            return false;
         }
         else if (varDsc->lvIsRegArg && varDsc->lvTracked)
         {

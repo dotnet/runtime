@@ -176,7 +176,6 @@ private:
                                             GenCondition* code,
                                             bool          allowMultipleFlagChecks = true);
     GenTreeCC* LowerNodeCC(GenTree* node, GenCondition condition);
-    void       LowerJmpMethod(GenTree* jmp);
     void       LowerRet(GenTreeOp* ret);
     GenTree*   LowerStoreLocCommon(GenTreeLclVarCommon* lclVar);
     void       LowerRetStruct(GenTreeUnOp* ret);

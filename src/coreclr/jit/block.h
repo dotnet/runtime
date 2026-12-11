@@ -1790,14 +1790,12 @@ public:
 
     GenTree* lastNode() const;
 
-    bool endsWithJmpMethod(Compiler* comp) const;
-
     bool endsWithTailCall(Compiler*     comp,
                           bool          fastTailCallsOnly,
                           bool          tailCallsConvertibleToLoopOnly,
                           GenTreeCall** tailCall) const;
 
-    bool endsWithTailCallOrJmp(Compiler* comp, bool fastTailCallsOnly = false) const;
+    bool endsWithTailCall(Compiler* comp, bool fastTailCallsOnly = false) const;
 
     bool endsWithTailCallConvertibleToLoop(Compiler* comp, GenTreeCall** tailCall) const;
 

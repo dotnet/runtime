@@ -2972,7 +2972,7 @@ regMaskTP CodeGenInterface::genGetGSCookieTempRegs(bool tailCall, GenTreeCall* t
     {
         // For tailcall we may need ecx and edx for args. We could use eax, but
         // leave it free in case the tailcall needs something for the target.
-        // Since this is only for explicit tailcalls or CEE_JMP we can just use
+        // Since this is only for explicit tailcalls we can just use
         // a callee save.
         return RBM_ESI;
     }
@@ -7248,7 +7248,7 @@ void CodeGen::genReturn(GenTree* treeNode)
 
     // Reason for not materializing Leave callback as a GT_PROF_HOOK node after GT_RETURN:
     // In flowgraph and other places assert that the last node of a block marked as
-    // BBJ_RETURN is either a GT_RETURN, GT_JMP or a tail call.  It would be nice to
+    // BBJ_RETURN is either a GT_RETURN or a tail call.  It would be nice to
     // maintain such an invariant irrespective of whether profiler hook needed or not.
     // Also, there is not much to be gained by materializing it as an explicit node.
     //
@@ -7709,117 +7709,6 @@ void CodeGen::genCallPlaceRegArgs(GenTreeCall* call)
         }
     }
 #endif
-}
-
-//------------------------------------------------------------------------
-// genJmpPlaceArgs: Place all parameters into their initial (ABI-decided)
-// registers in preparation for a GT_JMP node.
-//
-// Arguments:
-//    jmp - The GT_JMP node
-//
-void CodeGen::genJmpPlaceArgs(GenTree* jmp)
-{
-    assert(jmp->OperIs(GT_JMP));
-    assert(m_compiler->compJmpOpUsed);
-
-    // First move any en-registered stack arguments back to the stack.
-    // At the same time any reg arg not in correct reg is moved back to its stack location.
-    //
-    // We are not strictly required to spill reg args that are not in the desired reg for a jmp call
-    // But that would require us to deal with circularity while moving values around.  Spilling
-    // to stack makes the implementation simple, which is not a bad trade off given Jmp calls
-    // are not frequent.
-    for (unsigned varNum = 0; varNum < m_compiler->info.compArgsCount; varNum++)
-    {
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(varNum);
-        // Promotion is currently disabled entirely for methods using CEE_JMP.
-        assert(!varDsc->lvPromoted);
-
-        if (varDsc->GetRegNum() == REG_STK)
-        {
-            continue;
-        }
-
-        var_types storeType = varDsc->GetStackSlotHomeType();
-        GetEmitter()->emitIns_S_R(ins_Store(storeType), emitTypeSize(storeType), varDsc->GetRegNum(), varNum, 0);
-
-        // Update lvRegNum life and GC info to indicate lvRegNum is dead and varDsc stack slot is going live.
-        // Note that we cannot modify varDsc->GetRegNum() here because another basic block may not be expecting it.
-        // Therefore manually update life of varDsc->GetRegNum().
-        regMaskTP tempMask = varDsc->lvRegMask();
-        regSet.RemoveMaskVars(tempMask);
-        gcInfo.gcMarkRegSetNpt(tempMask);
-        if (m_compiler->lvaIsGCTracked(varDsc))
-        {
-#ifdef DEBUG
-            if (!VarSetOps::IsMember(m_compiler, gcInfo.gcVarPtrSetCur, varDsc->lvVarIndex))
-            {
-                JITDUMP("\t\t\t\t\t\t\tVar V%02u becoming live\n", varNum);
-            }
-            else
-            {
-                JITDUMP("\t\t\t\t\t\t\tVar V%02u continuing live\n", varNum);
-            }
-#endif // DEBUG
-
-            VarSetOps::AddElemD(m_compiler, gcInfo.gcVarPtrSetCur, varDsc->lvVarIndex);
-        }
-    }
-
-#ifdef PROFILING_SUPPORTED
-    // At this point all arg regs are free.
-    // Emit tail call profiler callback.
-    genProfilingLeaveCallback(CORINFO_HELP_PROF_FCN_TAILCALL);
-#endif
-
-    // Next move any un-enregistered register arguments back to their register.
-    for (unsigned varNum = 0; varNum < m_compiler->info.compArgsCount; varNum++)
-    {
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(varNum);
-
-        const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(varNum);
-        for (const ABIPassingSegment& segment : abiInfo.Segments())
-        {
-            if (segment.IsPassedOnStack())
-            {
-                continue;
-            }
-
-            var_types stackType = genParamStackType(varDsc, segment);
-            GetEmitter()->emitIns_R_S(ins_Load(stackType), emitTypeSize(stackType), segment.GetRegister(), varNum,
-                                      segment.Offset);
-
-            // Update argReg life and GC Info to indicate varDsc stack slot is dead and argReg is going live.
-            // Note that we cannot modify varDsc->GetRegNum() here because another basic block may not be
-            // expecting it. Therefore manually update life of argReg.  Note that GT_JMP marks the end of the
-            // basic block and after which reg life and gc info will be recomputed for the new block in
-            // genCodeForBBList().
-            regSet.AddMaskVars(segment.GetRegisterMask());
-            gcInfo.gcMarkRegPtrVal(segment.GetRegister(), stackType);
-        }
-
-        if (m_compiler->lvaIsGCTracked(varDsc))
-        {
-#ifdef DEBUG
-            if (VarSetOps::IsMember(m_compiler, gcInfo.gcVarPtrSetCur, varDsc->lvVarIndex))
-            {
-                JITDUMP("\t\t\t\t\t\t\tVar V%02u becoming dead\n", varNum);
-            }
-            else
-            {
-                JITDUMP("\t\t\t\t\t\t\tVar V%02u continuing dead\n", varNum);
-            }
-#endif // DEBUG
-
-            VarSetOps::RemoveElemD(m_compiler, gcInfo.gcVarPtrSetCur, varDsc->lvVarIndex);
-        }
-    }
-
-    if (compFeatureVarArg() && m_compiler->info.compIsVarArgs)
-    {
-        genJmpPlaceVarArgs();
-    }
 }
 
 //----------------------------------------------------------------------------------

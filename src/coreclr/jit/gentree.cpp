@@ -3547,10 +3547,6 @@ AGAIN:
             }
 #endif // FEATURE_MASKED_HW_INTRINSICS
 
-            case GT_JMP:
-                add = tree->AsVal()->gtVal1;
-                break;
-
             default:
                 add = 0;
                 break;
@@ -11585,7 +11581,6 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
                 copy = new (this, oper) GenTree(oper, tree->gtType);
                 goto DONE;
 
-            case GT_JMP:
             case GT_RECORD_ASYNC_RESUME:
             case GT_ASYNC_RESUME_INFO:
             case GT_CONTINUATION_MEMBER_OFFSET:
@@ -12358,7 +12353,6 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_CNS_MSK:
 #endif // FEATURE_MASKED_HW_INTRINSICS
         case GT_MEMORYBARRIER:
-        case GT_JMP:
         case GT_JCC:
         case GT_SETCC:
         case GT_NO_OP:
@@ -14564,13 +14558,6 @@ void Compiler::gtDispLeaf(GenTree* tree, IndentStack* indentStack)
         case GT_LCL_ADDR:
             gtDispLocal(tree->AsLclVarCommon(), indentStack);
             break;
-
-        case GT_JMP:
-        {
-            printf(" %s", eeGetMethodFullName((CORINFO_METHOD_HANDLE)tree->AsVal()->gtVal1, true, true, buffer,
-                                              sizeof(buffer)));
-        }
-        break;
 
         case GT_LABEL:
             break;

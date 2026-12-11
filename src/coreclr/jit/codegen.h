@@ -1251,8 +1251,6 @@ protected:
     void        genCallInstruction(GenTreeCall* call X86_ARG(target_ssize_t stackArgBytes));
     void        genDefinePendingCallLabel(GenTreeCall* call);
     void        genCallPlaceRegArgs(GenTreeCall* call);
-    void        genJmpPlaceArgs(GenTree* jmp);
-    void        genJmpPlaceVarArgs();
     void        genCallFinally(BasicBlock* block);
 #if defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
     void genCodeForJumpCompare(GenTreeOpCC* tree);

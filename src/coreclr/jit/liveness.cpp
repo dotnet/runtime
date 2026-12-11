@@ -1430,21 +1430,6 @@ bool Liveness<TLiveness>::PerBlockAnalysis(BasicBlock* block, bool keepAliveThis
     /* Compute the 'liveOut' set */
     VarSetOps::ClearD(m_compiler, m_liveOut);
     m_memoryLiveOut = emptyMemoryKindSet;
-    if (block->endsWithJmpMethod(m_compiler))
-    {
-        // A JMP uses all the arguments, so mark them all
-        // as live at the JMP instruction
-        //
-        const LclVarDsc* varDscEndParams = m_compiler->lvaTable + m_compiler->info.compArgsCount;
-        for (LclVarDsc* varDsc = m_compiler->lvaTable; varDsc < varDscEndParams; varDsc++)
-        {
-            noway_assert(!varDsc->lvPromoted);
-            if (varDsc->lvTracked)
-            {
-                VarSetOps::AddElemD(m_compiler, m_liveOut, varDsc->lvVarIndex);
-            }
-        }
-    }
 
     if (TLiveness::IsEarly && m_compiler->opts.IsOSR() && block->HasFlag(BBF_RECURSIVE_TAILCALL))
     {
@@ -2492,7 +2477,6 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
             case GT_XCHG:
             case GT_CMPXCHG:
             case GT_MEMORYBARRIER:
-            case GT_JMP:
             case GT_STOREIND:
             case GT_BOUNDS_CHECK:
             case GT_STORE_BLK:

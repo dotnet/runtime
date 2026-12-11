@@ -942,17 +942,6 @@ public:
             VisitStmt(stmt);
         }
 
-        // We could check for GT_JMP inside the visitor, but this node is very
-        // rare so keeping it here avoids pessimizing the hot code.
-        if (block->endsWithJmpMethod(m_compiler))
-        {
-            // GT_JMP has implicit uses of all arguments.
-            for (unsigned lclNum = 0; lclNum < m_compiler->info.compArgsCount; lclNum++)
-            {
-                UpdateEarlyRefCount(lclNum, nullptr, nullptr);
-            }
-        }
-
         if (m_lclAddrAssertions != nullptr)
         {
             m_lclAddrAssertions->EndBlock(block);

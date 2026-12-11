@@ -495,10 +495,6 @@ GenTree* Lowering::LowerNode(GenTree* node)
             ContainCheckSelect(node->AsOp());
             break;
 
-        case GT_JMP:
-            LowerJmpMethod(node);
-            break;
-
         case GT_SWIFT_ERROR_RET:
         case GT_RETURN:
             LowerRet(node->AsOp());
@@ -5125,23 +5121,6 @@ GenTreeCC* Lowering::LowerNodeCC(GenTree* node, GenCondition condition)
     return cc;
 }
 
-// Lower "jmp <method>" tail call to insert PInvoke method epilog if required.
-void Lowering::LowerJmpMethod(GenTree* jmp)
-{
-    assert(jmp->OperIs(GT_JMP));
-
-    JITDUMP("lowering GT_JMP\n");
-    DISPNODE(jmp);
-    JITDUMP("============\n");
-
-    // If PInvokes are in-lined, we have to remember to execute PInvoke method epilog anywhere that
-    // a method returns.
-    if (m_compiler->compMethodRequiresPInvokeFrame())
-    {
-        InsertPInvokeMethodEpilog(m_compiler->compCurBB DEBUGARG(jmp));
-    }
-}
-
 // Lower GT_RETURN/GT_SWIFT_ERROR_RET node to insert PInvoke method epilog if required.
 void Lowering::LowerRet(GenTreeOp* ret)
 {
@@ -6973,15 +6952,15 @@ void Lowering::InsertPInvokeMethodEpilog(BasicBlock* returnBB DEBUGARG(GenTree* 
 
     JITDUMP("======= Inserting PInvoke method epilog\n");
 
-    // Method doing PInvoke calls has exactly one return block unless it has "jmp" or tail calls.
-    assert(returnBB->KindIs(BBJ_RETURN) || returnBB->endsWithTailCallOrJmp(m_compiler));
+    // Method doing PInvoke calls has exactly one return block unless it has tail calls.
+    assert(returnBB->KindIs(BBJ_RETURN) || returnBB->endsWithTailCall(m_compiler));
 
     LIR::Range& returnBlockRange = LIR::AsRange(returnBB);
 
     GenTree* insertionPoint = returnBlockRange.LastNode();
     assert(insertionPoint == lastExpr);
 
-    // Note: PInvoke Method Epilog (PME) needs to be inserted just before GT_RETURN, GT_JMP or GT_CALL node in execution
+    // Note: PInvoke Method Epilog (PME) needs to be inserted just before GT_RETURN or GT_CALL node in execution
     // order so that it is guaranteed that there will be no further PInvokes after that point in the method.
     //
     // Example1: GT_RETURN(op1) - say execution order is: Op1, GT_RETURN.  After inserting PME, execution order would be
@@ -6991,9 +6970,6 @@ void Lowering::InsertPInvokeMethodEpilog(BasicBlock* returnBB DEBUGARG(GenTree* 
     //           arg side effect computing nodes, Stk Args setup, Reg Args setup, GT_CALL
     //           After inserting PME execution order would be:
     //           arg side effect computing nodes, Stk Args setup, Reg Args setup, PME, GT_CALL
-    //
-    // Example3: GT_JMP.  After inserting PME execution order would be: PME, GT_JMP
-    //           That is after PME, args for GT_JMP call will be setup.
 
     // Pop the frame if necessary. This always happens in the epilog on 32-bit targets. For 64-bit targets, we only do
     // this in the epilog for IL stubs; for non-IL stubs the frame is popped after every PInvoke call.

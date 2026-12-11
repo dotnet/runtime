@@ -4245,7 +4245,7 @@ public:
 
         if (m_numSuccs == 0)
         {
-            if (block->endsWithTailCallOrJmp(comp, true))
+            if (block->endsWithTailCall(comp, true))
             {
                 // This tail call might combine with other tail calls to form a
                 // loop. Add a pseudo successor back to the entry to model
@@ -4257,7 +4257,7 @@ public:
         }
         else
         {
-            assert(!block->endsWithTailCallOrJmp(comp, true));
+            assert(!block->endsWithTailCall(comp, true));
         }
 
         if (m_numSuccs > ArrLen(m_successors))

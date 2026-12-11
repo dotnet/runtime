@@ -1268,33 +1268,17 @@ void BasicBlock::InitVarSets(Compiler* comp)
     bbMemoryLiveOut = emptyMemoryKindSet;
 }
 
-// Returns true if the basic block ends with GT_JMP
-bool BasicBlock::endsWithJmpMethod(Compiler* comp) const
-{
-    if (comp->compJmpOpUsed && (bbKind == BBJ_RETURN) && HasFlag(BBF_HAS_JMP))
-    {
-        GenTree* lastNode = this->lastNode();
-        assert(lastNode != nullptr);
-        return lastNode->OperIs(GT_JMP);
-    }
-
-    return false;
-}
-
-// Returns true if the basic block ends with either
-//  i) GT_JMP or
-// ii) tail call (implicit or explicit)
+// Returns true if the basic block ends with a tail call (implicit or explicit)
 //
 // Params:
 //    comp              - Compiler instance
 //    fastTailCallsOnly - Only consider fast tail calls excluding tail calls via helper.
 //
-bool BasicBlock::endsWithTailCallOrJmp(Compiler* comp, bool fastTailCallsOnly /*=false*/) const
+bool BasicBlock::endsWithTailCall(Compiler* comp, bool fastTailCallsOnly /*=false*/) const
 {
     GenTreeCall* tailCall                       = nullptr;
     bool         tailCallsConvertibleToLoopOnly = false;
-    return endsWithJmpMethod(comp) ||
-           endsWithTailCall(comp, fastTailCallsOnly, tailCallsConvertibleToLoopOnly, &tailCall);
+    return endsWithTailCall(comp, fastTailCallsOnly, tailCallsConvertibleToLoopOnly, &tailCall);
 }
 
 //------------------------------------------------------------------------------

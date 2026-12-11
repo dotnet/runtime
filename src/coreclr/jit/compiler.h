@@ -11322,7 +11322,6 @@ public:
     InlineResult* compInlineResult; // The result of importing the inlinee method.
 
     bool compDoAggressiveInlining     = false; // If true, mark every method as CORINFO_FLG_FORCEINLINE
-    bool compJmpOpUsed                = false; // Does the method do a JMP
     bool compLongUsed                 = false; // Does the method use TYP_LONG
     bool compFloatingPointUsed        = false; // Does the method use TYP_FLOAT or TYP_DOUBLE
     bool compTailCallUsed             = false; // Does the method do a tailcall

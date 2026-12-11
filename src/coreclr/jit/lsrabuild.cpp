@@ -2173,13 +2173,12 @@ void LinearScan::buildIntervals()
             const ParameterRegisterLocalMapping* mapping =
                 m_compiler->FindParameterRegisterLocalMappingByRegister(seg.GetRegister());
 
-            bool isParameterLive = !lcl->lvTracked || m_compiler->compJmpOpUsed || (lcl->lvRefCnt() != 0);
+            bool isParameterLive = !lcl->lvTracked || (lcl->lvRefCnt() != 0);
             bool isLive;
             if (mapping != nullptr)
             {
-                LclVarDsc* mappedLcl = m_compiler->lvaGetDesc(mapping->LclNum);
-                bool       isMappedLclLive =
-                    !mappedLcl->lvTracked || m_compiler->compJmpOpUsed || (mappedLcl->lvRefCnt() != 0);
+                LclVarDsc* mappedLcl       = m_compiler->lvaGetDesc(mapping->LclNum);
+                bool       isMappedLclLive = !mappedLcl->lvTracked || (mappedLcl->lvRefCnt() != 0);
                 if (mappedLcl->lvIsStructField)
                 {
                     // Struct fields are not saved into their parameter local
@@ -2218,12 +2217,10 @@ void LinearScan::buildIntervals()
         }
 
         // Only reserve a register if the argument is actually used.
-        // Is it dead on entry? If compJmpOpUsed is true, then the arguments
-        // have to be kept alive, so we have to consider it as live on entry.
         // Use lvRefCnt instead of checking bbLiveIn because if it's volatile we
         // won't have done dataflow on it, but it needs to be marked as live-in so
         // it will get saved in the prolog.
-        if (!m_compiler->compJmpOpUsed && (lclDsc->lvRefCnt() == 0) && !m_compiler->opts.compDbgCode)
+        if ((lclDsc->lvRefCnt() == 0) && !m_compiler->opts.compDbgCode)
         {
             continue;
         }
@@ -2520,22 +2517,7 @@ void LinearScan::buildIntervals()
 
             // Insert exposed uses for a lclVar that is live-out of 'block' but not live-in to the
             // next block, or any unvisited successors.
-            // This will address lclVars that are live on a backedge, as well as those that are kept
-            // live at a GT_JMP.
-            //
-            // Blocks ending with "jmp method" are marked as BBJ_HAS_JMP,
-            // and jmp call is represented using GT_JMP node which is a leaf node.
-            // Liveness phase keeps all the arguments of the method live till the end of
-            // block by adding them to liveout set of the block containing GT_JMP.
-            //
-            // The target of a GT_JMP implicitly uses all the current method arguments, however
-            // there are no actual references to them.  This can cause LSRA to assert, because
-            // the variables are live but it sees no references.  In order to correctly model the
-            // liveness of these arguments, we add dummy exposed uses, in the same manner as for
-            // backward branches.  This will happen automatically via expUseSet.
-            //
-            // Note that a block ending with GT_JMP has no successors and hence the variables
-            // for which dummy use ref positions are added are arguments of the method.
+            // This will address lclVars that are live on a backedge.
 
             VARSET_TP expUseSet(VarSetOps::MakeCopy(m_compiler, block->bbLiveOut));
             VarSetOps::IntersectionD(m_compiler, expUseSet, registerCandidateVars);

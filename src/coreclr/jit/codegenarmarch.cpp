@@ -339,10 +339,6 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             break;
 #endif // TARGET_ARM64
 
-        case GT_JMP:
-            genJmpPlaceArgs(treeNode);
-            break;
-
         case GT_CKFINITE:
             genCkfinite(treeNode);
             break;
@@ -3549,71 +3545,6 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
 }
 
 //------------------------------------------------------------------------
-// genJmpPlaceVarArgs:
-//   Generate code to place all varargs correctly for a JMP.
-//
-void CodeGen::genJmpPlaceVarArgs()
-{
-    assert(m_compiler->info.compIsVarArgs);
-
-#ifdef TARGET_ARM64
-    regMaskTP potentialArgs = RBM_ARG_REGS;
-
-    for (unsigned varNum = 0; varNum < m_compiler->info.compArgsCount; varNum++)
-    {
-        const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(varNum);
-        for (const ABIPassingSegment& segment : abiInfo.Segments())
-        {
-            if (segment.IsPassedInRegister())
-            {
-                potentialArgs &= ~segment.GetRegisterMask();
-            }
-        }
-    }
-
-    if (potentialArgs == RBM_NONE)
-    {
-        return;
-    }
-
-    // If we have more argument registers that weren't fixed args, then move
-    // them from their home (where we spilled them in the prolog) back to both
-    // the integer and float registers here. They may contain GC refs, so we
-    // cannot keep GC enabled while we do this.
-    GetEmitter()->emitDisableGC();
-
-    do
-    {
-        regNumber reg = genFirstRegNumFromMaskAndToggle(potentialArgs);
-
-        int regIndex = reg - REG_ARG_0;
-        assert((regIndex >= 0) && (regIndex < MAX_REG_ARG));
-
-        // In varargs methods we always save x0 to x7 as the first step in the
-        // prolog. They occupy the 8*8 bytes below the initial SP, with x7 at
-        // the top.
-        int loadOffset = (MAX_REG_ARG - regIndex) * -8;
-
-        if (isFramePointerUsed())
-        {
-            loadOffset -= genCallerSPtoFPdelta();
-        }
-        else
-        {
-            loadOffset -= genCallerSPtoInitialSPdelta();
-        }
-
-        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_PTRSIZE, reg, genFramePointerReg(), loadOffset);
-
-    } while (potentialArgs != RBM_NONE);
-
-    GetEmitter()->emitEnableGC();
-#else
-    unreached();
-#endif
-}
-
-//------------------------------------------------------------------------
 // genIntCastOverflowCheck: Generate overflow checking code for an integer cast.
 //
 // Arguments:
@@ -5147,20 +5078,6 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 
     bool jmpEpilog = block->HasFlag(BBF_HAS_JMP);
 
-    GenTree* lastNode = block->lastNode();
-
-    // Method handle and address info used in case of jump epilog
-    CORINFO_METHOD_HANDLE methHnd = nullptr;
-    CORINFO_CONST_LOOKUP  addrInfo;
-    addrInfo.addr       = nullptr;
-    addrInfo.accessType = IAT_VALUE;
-
-    if (jmpEpilog && lastNode->OperIs(GT_JMP))
-    {
-        methHnd = (CORINFO_METHOD_HANDLE)lastNode->AsVal()->gtVal1;
-        m_compiler->info.compCompHnd->getFunctionEntryPoint(methHnd, &addrInfo);
-    }
-
 #ifdef TARGET_ARM
     // We delay starting the unwind codes until we have an instruction which we know
     // needs an unwind code. In particular, for large stack frames in methods without
@@ -5204,30 +5121,6 @@ void CodeGen::genFnEpilog(BasicBlock* block)
         unwindStarted = true;
     }
 
-    if (jmpEpilog && lastNode->OperIs(GT_JMP) && addrInfo.accessType == IAT_RELPVALUE)
-    {
-        // IAT_RELPVALUE jump at the end is done using relative indirection, so,
-        // additional helper register is required.
-        // We use LR just before it is going to be restored from stack, i.e.
-        //
-        //     movw r12, laddr
-        //     movt r12, haddr
-        //     mov lr, r12
-        //     ldr r12, [r12]
-        //     add r12, r12, lr
-        //     pop {lr}
-        //     ...
-        //     bx r12
-
-        regNumber indCallReg = REG_R12;
-        regNumber vptrReg1   = REG_LR;
-
-        instGen_Set_Reg_To_Imm(EA_HANDLE_CNS_RELOC, indCallReg, (ssize_t)addrInfo.addr);
-        GetEmitter()->emitIns_Mov(INS_mov, EA_PTRSIZE, vptrReg1, indCallReg, /* canSkip */ false);
-        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_PTRSIZE, indCallReg, indCallReg, 0);
-        GetEmitter()->emitIns_R_R(INS_add, EA_PTRSIZE, indCallReg, vptrReg1);
-    }
-
     genPopCalleeSavedRegisters(jmpEpilog);
 
     if (regSet.rsMaskPreSpillRegs(true) != RBM_NONE)
@@ -5259,90 +5152,11 @@ void CodeGen::genFnEpilog(BasicBlock* block)
         noway_assert(block->KindIs(BBJ_RETURN));
         noway_assert(block->GetFirstLIRNode() != nullptr);
 
-        /* figure out what jump we have */
-        GenTree* jmpNode = lastNode;
-#if !FEATURE_FASTTAILCALL
-        noway_assert(jmpNode->OperIs(GT_JMP));
-#else  // FEATURE_FASTTAILCALL
-       // armarch
-       // If jmpNode is GT_JMP then gtNext must be null.
-       // If jmpNode is a fast tail call, gtNext need not be null since it could have embedded stmts.
-        noway_assert(!jmpNode->OperIs(GT_JMP) || (jmpNode->gtNext == nullptr));
-
-        // Could either be a "jmp method" or "fast tail call" implemented as epilog+jmp
-        noway_assert(jmpNode->OperIs(GT_JMP) || (jmpNode->OperIs(GT_CALL) && jmpNode->AsCall()->IsFastTailCall()));
-
-        // The next block is associated with this "if" stmt
-        if (jmpNode->OperIs(GT_JMP))
-#endif // FEATURE_FASTTAILCALL
-        {
-            // Simply emit a jump to the methodHnd. This is similar to a call so we can use
-            // the same descriptor with some minor adjustments.
-            assert(methHnd != nullptr);
-            assert(addrInfo.addr != nullptr);
-
-            EmitCallParams params;
-            params.methHnd = methHnd;
-
-            switch (addrInfo.accessType)
-            {
-                case IAT_VALUE:
-                    if (validImmForBL((ssize_t)addrInfo.addr))
-                    {
-                        // Simple direct call
-                        params.callType = EC_FUNC_TOKEN;
-                        params.addr     = addrInfo.addr;
-                        break;
-                    }
-
-                    // otherwise the target address doesn't fit in an immediate
-                    // so we have to burn a register...
-                    FALLTHROUGH;
-
-                case IAT_PVALUE:
-                    // Load the address into a register, load indirect and call  through a register
-                    // We have to use R12 since we assume the argument registers are in use
-                    params.callType = EC_INDIR_R;
-                    params.ireg     = REG_INDIRECT_CALL_TARGET_REG;
-                    instGen_Set_Reg_To_Imm(EA_HANDLE_CNS_RELOC, params.ireg, (ssize_t)addrInfo.addr);
-                    if (addrInfo.accessType == IAT_PVALUE)
-                    {
-                        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_PTRSIZE, params.ireg, params.ireg, 0);
-                        regSet.verifyRegUsed(params.ireg);
-                    }
-                    break;
-
-                case IAT_RELPVALUE:
-                {
-                    // Load the address into a register, load relative indirect and call through a register
-                    // We have to use R12 since we assume the argument registers are in use
-                    // LR is used as helper register right before it is restored from stack, thus,
-                    // all relative address calculations are performed before LR is restored.
-                    params.callType = EC_INDIR_R;
-                    params.ireg     = REG_R12;
-
-                    regSet.verifyRegUsed(params.ireg);
-                    break;
-                }
-
-                case IAT_PPVALUE:
-                default:
-                    NO_WAY("Unsupported JMP indirection");
-            }
-
-            // Simply emit a jump to the methodHnd. This is similar to a call so we can use
-            // the same descriptor with some minor adjustments.
-            //
-
-            params.isJump = true;
-            genEmitCallWithCurrentGC(params);
-        }
-#if FEATURE_FASTTAILCALL
-        else
-        {
-            genCallInstruction(jmpNode->AsCall());
-        }
-#endif // FEATURE_FASTTAILCALL
+        // A fast tail call implemented as epilog+jmp. gtNext need not be null since
+        // it could have embedded stmts.
+        GenTree* jmpNode = block->lastNode();
+        noway_assert(jmpNode->OperIs(GT_CALL) && jmpNode->AsCall()->IsFastTailCall());
+        genCallInstruction(jmpNode->AsCall());
     }
     else
     {
