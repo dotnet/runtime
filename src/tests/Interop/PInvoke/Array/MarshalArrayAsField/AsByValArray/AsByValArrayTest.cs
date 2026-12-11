@@ -1188,7 +1188,6 @@ public class Test
     }
 
     [Fact]
-    [SkipOnMono("needs triage")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static int TestEntryPoint()
@@ -1254,12 +1253,10 @@ public unsafe class PointerArrayFieldTests
     }
 
     [Fact]
-    [SkipOnMono("Native layout of fixed function-pointer arrays has not been validated on Mono.")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/124219", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
     public static void CopyFixedArrays() => CopyFixedArraysCore(nullFields: false);
 
     [Fact]
-    [SkipOnMono("Native layout of fixed function-pointer arrays has not been validated on Mono.")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/124219", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/134628", typeof(Utilities), nameof(Utilities.IsNativeAot))]
     public static void CopyNullFixedArrays() => CopyFixedArraysCore(nullFields: true);

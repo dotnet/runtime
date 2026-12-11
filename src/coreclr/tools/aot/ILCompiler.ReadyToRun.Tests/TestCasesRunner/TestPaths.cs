@@ -3,7 +3,6 @@
 
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 
 namespace ILCompiler.ReadyToRun.Tests.TestCasesRunner;
 
@@ -19,7 +18,7 @@ internal static class TestPaths
             ?? throw new InvalidOperationException($"Missing RuntimeHostConfigurationOption '{key}'. Was the project built with the correct properties?");
     }
 
-    private static string Crossgen2ExeName => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "crossgen2.exe" : "crossgen2";
+    private static string Crossgen2ExeName => OperatingSystem.IsWindows() ? "crossgen2.exe" : "crossgen2";
 
     public static string SystemPrivateCoreLibPath => Path.Combine(LibrariesDir, "System.Private.CoreLib.dll");
 

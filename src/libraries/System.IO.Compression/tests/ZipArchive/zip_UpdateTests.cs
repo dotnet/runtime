@@ -1813,6 +1813,186 @@ namespace System.IO.Compression.Tests
             await DisposeZipArchive(async, readArchive);
         }
 
+        public enum EmptyEntryUpdateScenario
+        {
+            DeleteEntryBeforeEmptyEntry,
+            TouchEntryBeforeEmptyEntryAndAppend,
+            TouchEmptyEntry,
+        }
+
+        public static IEnumerable<object[]> Get_EmptyEntryUpdateScenarios_Data()
+        {
+            foreach (EmptyEntryUpdateScenario scenario in Enum.GetValues<EmptyEntryUpdateScenario>())
+            {
+                foreach (bool async in _bools)
+                {
+                    yield return new object[] { scenario, async };
+                }
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Get_EmptyEntryUpdateScenarios_Data))]
+        public static async Task Update_EmptyDeflatedEntry_LocalAndCentralHeadersAgree(EmptyEntryUpdateScenario scenario, bool async)
+        {
+            // This is the exact archive attached to the original bug report
+            // (https://github.com/dotnet/runtime/issues/138223), kept verbatim so the test
+            // reproduces the reported scenario. It was created by Python's zipfile: "README.txt" followed
+            // by an empty "__init__.py", both marked as Deflate. The empty entry carries a 2-byte empty
+            // deflate payload. ZipArchive cannot produce such an archive itself, because it always writes
+            // empty entries as Stored with no data, so the bytes are embedded here instead.
+            byte[] zip = Convert.FromBase64String(
+                "UEsDBBQAAAAIAAAAIVDl1F0/BQAAAAMAAAAKAAAAUkVBRE1FLnR4dMvPSQEAUEsDBBQAAAAIAAAAIVAA" +
+                "AAAAAgAAAAAAAAALAAAAX19pbml0X18ucHkDAFBLAQIUAxQAAAAIAAAAIVDl1F0/BQAAAAMAAAAKAAAA" +
+                "AAAAAAAAAACAAQAAAABSRUFETUUudHh0UEsBAhQDFAAAAAgAAAAhUAAAAAACAAAAAAAAAAsAAAAAAAAA" +
+                "AAAAAIABLQAAAF9faW5pdF9fLnB5UEsFBgAAAAACAAIAcQAAAFgAAAAAAA==");
+            using MemoryStream ms = new MemoryStream();
+            ms.Write(zip);
+
+            await UpdateEmptyEntryAndVerifyHeaders(async, ms, scenario, password: null);
+        }
+
+        [Theory]
+        [MemberData(nameof(Get_EmptyEntryUpdateScenarios_Data))]
+        public static async Task Update_EmptyZipCryptoEntryWithoutDataDescriptor_LocalAndCentralHeadersAgree(EmptyEntryUpdateScenario scenario, bool async)
+        {
+            const string password = "PLACEHOLDER";
+            using MemoryStream ms = new MemoryStream();
+
+            ZipArchive createArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Create, leaveOpen: true);
+            await WriteEntryContents(async, createArchive.CreateEntry("README.txt"), "hi");
+            ZipArchiveEntry emptyEntry = createArchive.CreateEntry("__init__.py", password, ZipEncryptionMethod.ZipCrypto);
+            // Without a data descriptor, the ZipCrypto password check byte is the high byte of the CRC-32, which is 0
+            // for empty data. At midnight the DOS time is 0 too, so the check byte written by ZipArchive (derived from
+            // the time, because it uses a data descriptor) stays valid once the descriptor is removed.
+            emptyEntry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            await WriteEntryContents(async, emptyEntry, string.Empty, password);
+            await DisposeZipArchive(async, createArchive);
+
+            byte[] zip = RemoveLastEntryDataDescriptor(ms.ToArray());
+            AssertLocalAndCentralHeadersAgree(zip);
+            ms.SetLength(0);
+            ms.Write(zip);
+
+            await UpdateEmptyEntryAndVerifyHeaders(async, ms, scenario, password);
+        }
+
+        // Applies the update to an archive holding "README.txt" followed by the empty "__init__.py", then checks that
+        // the headers agree and that every entry, including "__init__.py", can still be read.
+        private static async Task UpdateEmptyEntryAndVerifyHeaders(bool async, MemoryStream ms, EmptyEntryUpdateScenario scenario, string password)
+        {
+            // The high byte of this DOS time is non-zero, so a ZipCrypto check byte that is wrongly derived from it
+            // instead of from the CRC-32 makes the correct password be rejected.
+            DateTimeOffset newTime = new DateTimeOffset(2024, 1, 1, 17, 0, 0, TimeSpan.Zero);
+
+            ms.Position = 0;
+            ZipArchive archive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            switch (scenario)
+            {
+                case EmptyEntryUpdateScenario.DeleteEntryBeforeEmptyEntry:
+                    archive.GetEntry("README.txt").Delete();
+                    break;
+                case EmptyEntryUpdateScenario.TouchEntryBeforeEmptyEntryAndAppend:
+                    archive.GetEntry("README.txt").LastWriteTime = newTime;
+                    archive.CreateEntry("added.txt");
+                    break;
+                case EmptyEntryUpdateScenario.TouchEmptyEntry:
+                    archive.GetEntry("__init__.py").LastWriteTime = newTime;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(scenario));
+            }
+            await DisposeZipArchive(async, archive);
+
+            AssertLocalAndCentralHeadersAgree(ms.ToArray());
+
+            ms.Position = 0;
+            ZipArchive readArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            Assert.NotNull(readArchive.GetEntry("__init__.py"));
+            foreach (ZipArchiveEntry entry in readArchive.Entries)
+            {
+                string entryPassword = entry.EncryptionMethod == ZipEncryptionMethod.None ? null : password;
+                Assert.Equal(entry.Length, (await ReadEntryContents(async, entry, entryPassword)).Length);
+            }
+            await DisposeZipArchive(async, readArchive);
+        }
+
+        // Offsets for small, non-Zip64, comment-less archives, from APPNOTE.TXT 4.3.7 (local file header),
+        // 4.3.12 (central directory header) and 4.3.16 (end of central directory). Both headers store the same
+        // 20 bytes in the same order (flags, compression method, last-modified time and date, CRC-32, compressed
+        // and uncompressed sizes), at offset 6 of the local header and offset 8 of the central directory header.
+        private const int EndOfCentralDirectorySize = 22;
+        private const int OffsetOfStartOfCentralDirectoryPosition = 16;
+        private const int SharedFieldsLength = 20;
+        private const int LocalHeaderSharedFieldsPosition = 6;
+        private const int CentralHeaderSharedFieldsPosition = 8;
+        private const int CrcAndSizesPositionInSharedFields = 8;
+        private const int CrcAndSizesLength = 12;
+        private const int FileNameLengthPosition = 28;
+        private const int RelativeOffsetOfLocalHeaderPosition = 42;
+        private const int CentralHeaderFixedSize = 46;
+
+        // Returns the central directory header and local header offsets of each entry, in central directory order.
+        private static List<(int CentralHeader, int LocalHeader, string Name)> GetEntryHeaderOffsets(byte[] zip)
+        {
+            ReadOnlySpan<byte> endOfCentralDirectorySignature = [0x50, 0x4B, 0x05, 0x06];
+            int eocd = zip.Length - EndOfCentralDirectorySize;
+            Assert.True(zip.AsSpan(eocd).StartsWith(endOfCentralDirectorySignature));
+            int cd = (int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(eocd + OffsetOfStartOfCentralDirectoryPosition));
+
+            List<(int, int, string)> headers = new();
+            while (cd < eocd)
+            {
+                // The file name, extra field and comment lengths are consecutive ushorts.
+                int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(cd + FileNameLengthPosition));
+                int extraLength = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(cd + FileNameLengthPosition + 2));
+                int commentLength = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(cd + FileNameLengthPosition + 4));
+                string name = Encoding.ASCII.GetString(zip, cd + CentralHeaderFixedSize, nameLength);
+                int lh = (int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(cd + RelativeOffsetOfLocalHeaderPosition));
+                headers.Add((cd, lh, name));
+
+                cd += CentralHeaderFixedSize + nameLength + extraLength + commentLength;
+            }
+
+            return headers;
+        }
+
+        private static void AssertLocalAndCentralHeadersAgree(byte[] zip)
+        {
+            foreach ((int cd, int lh, string name) in GetEntryHeaderOffsets(zip))
+            {
+                ReadOnlySpan<byte> local = zip.AsSpan(lh + LocalHeaderSharedFieldsPosition, SharedFieldsLength);
+                ReadOnlySpan<byte> central = zip.AsSpan(cd + CentralHeaderSharedFieldsPosition, SharedFieldsLength);
+                Assert.True(
+                    local.SequenceEqual(central),
+                    $"Local and central directory headers disagree for '{name}': local {Convert.ToHexString(local)}, central {Convert.ToHexString(central)}.");
+            }
+        }
+
+        // Turns the last entry, which ZipArchive wrote with a 32-bit data descriptor right before the central directory,
+        // into one without: the data descriptor flag is cleared in both headers, the CRC-32 and sizes are copied from the
+        // central directory header into the local header and the descriptor bytes are dropped.
+        private static byte[] RemoveLastEntryDataDescriptor(byte[] zip)
+        {
+            const int DataDescriptorSize = 16;
+            const ushort DataDescriptorFlag = 0x8;
+
+            (int cd, int lh, _) = GetEntryHeaderOffsets(zip)[^1];
+            int localFlags = lh + LocalHeaderSharedFieldsPosition;
+            int centralFlags = cd + CentralHeaderSharedFieldsPosition;
+            ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(centralFlags));
+            Assert.NotEqual(0, flags & DataDescriptorFlag);
+            BinaryPrimitives.WriteUInt16LittleEndian(zip.AsSpan(localFlags), (ushort)(flags & ~DataDescriptorFlag));
+            BinaryPrimitives.WriteUInt16LittleEndian(zip.AsSpan(centralFlags), (ushort)(flags & ~DataDescriptorFlag));
+            zip.AsSpan(centralFlags + CrcAndSizesPositionInSharedFields, CrcAndSizesLength).CopyTo(zip.AsSpan(localFlags + CrcAndSizesPositionInSharedFields));
+
+            int eocd = zip.Length - EndOfCentralDirectorySize;
+            int cdStart = (int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(eocd + OffsetOfStartOfCentralDirectoryPosition));
+            BinaryPrimitives.WriteUInt32LittleEndian(zip.AsSpan(eocd + OffsetOfStartOfCentralDirectoryPosition), (uint)(cdStart - DataDescriptorSize));
+
+            return [.. zip.AsSpan(0, cdStart - DataDescriptorSize), .. zip.AsSpan(cdStart)];
+        }
+
         [Theory]
         [InlineData(false, false, false)]
         [InlineData(false, false, true)]

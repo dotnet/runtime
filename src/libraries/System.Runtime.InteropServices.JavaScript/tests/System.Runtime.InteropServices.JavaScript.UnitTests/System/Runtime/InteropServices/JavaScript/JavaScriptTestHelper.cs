@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         // the methods in the region have signature for which we have optimized path in the call marshaler
         // it's the combination of number of arguments and void vs result
-        // see mono_wasm_bind_js_function and mono_wasm_bind_cs_function
+        // see JSFunctionBinding.BindJSFunction and JSFunctionBinding.BindManagedFunction
         #region Optimized
 
         public static int optimizedReached = 0;
@@ -864,6 +864,63 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("invokeFuncWithOffset", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial long invokeFuncOfLongLong([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<long, long> fn, [JSMarshalAs<JSType.Number>] long value, [JSMarshalAs<JSType.Number>] int offset);
+
+        // null delegates: C# passes them to JS (describe*), JS hands them to C# (returnNull*), [JSExport] returns them
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_Action([JSMarshalAs<JSType.Function>] Action? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_ActionOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_ActionOfIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Action<int, int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_ActionOfIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Action<int, int, int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_FuncOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Func<int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_FuncOfIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_FuncOfIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Func<int, int, int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_FuncOfIntIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number, JSType.Number>>] Func<int, int, int, int>? callback);
+
+        [JSImport("describeAndCallDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeAndCallDelegate_FuncOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Func<int>? callback);
+
+        [JSImport("returnNull", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function>]
+        internal static partial Action? returnNull_Action();
+
+        [JSImport("returnNull", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        internal static partial Func<int>? returnNull_FuncOfInt();
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        public static Func<int>? ReturnNullFuncOfInt()
+        {
+            return null;
+        }
+
+        [JSImport("describeExportResult", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeExportResult([JSMarshalAs<JSType.String>] string name);
 
         #endregion
 

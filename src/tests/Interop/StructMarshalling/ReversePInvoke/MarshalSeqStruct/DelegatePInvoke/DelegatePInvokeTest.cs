@@ -1442,7 +1442,6 @@ public class MarshalStructTest
 
     #endregion
 
-    [ActiveIssue("needs triage", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoInterpreter))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/53351", TestPlatforms.Android)]
     [ActiveIssue("needs triage", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     [Fact]

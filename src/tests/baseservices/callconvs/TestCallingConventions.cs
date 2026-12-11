@@ -171,7 +171,6 @@ public unsafe class Program
         }
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/123946", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     [SkipOnCoreClr("This test is not compatible with GC stress.", RuntimeTestModes.AnyGCStress)]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.SupportsNativeLibraryLoad))]
@@ -181,7 +180,7 @@ public unsafe class Program
         {
             BlittableFunctionPointers();
             // This requires pinvoke marshalling with calli which is not currently supported by the interpreter. See https://github.com/dotnet/runtime/issues/118965
-            if (!TestLibrary.Utilities.IsCoreClrInterpreter)
+            if (!TestLibrary.Utilities.IsInterpreter)
             {
                 NonblittableFunctionPointers();
             }
