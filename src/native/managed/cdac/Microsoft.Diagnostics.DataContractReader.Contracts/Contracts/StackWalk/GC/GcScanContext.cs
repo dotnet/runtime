@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using Microsoft.Diagnostics.DataContractReader.Contracts.Extensions;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers;
 
@@ -10,6 +11,8 @@ internal class GcScanContext
 {
 
     private readonly Target _target;
+    private readonly GCInteriorPointerResolver _interiorPointerResolver;
+
     public bool ResolveInteriorPointers { get; }
     public List<StackRefData> StackRefs { get; } = [];
     public TargetPointer StackPointer { get; private set; }
@@ -25,6 +28,7 @@ internal class GcScanContext
     {
         _target = target;
         ResolveInteriorPointers = resolveInteriorPointers;
+        _interiorPointerResolver = new GCInteriorPointerResolver(target);
     }
 
     public void UpdateScanContext(TargetPointer sp, TargetCodePointer ip, TargetPointer frame, StackRefData.SourceTypes? sourceTypeOverride = null)
@@ -59,6 +63,7 @@ internal class GcScanContext
         StackRefs.Add(new StackRefData
         {
             HasRegisterInformation = false,
+            IsInteriorPointer = false,
             Register = 0,
             Offset = 0,
             Address = 0,
@@ -88,14 +93,16 @@ internal class GcScanContext
 
         if (flags.HasFlag(GcScanFlags.GC_CALL_INTERIOR) && ResolveInteriorPointers)
         {
-            // TODO(stackref): handle interior pointers
-            // https://github.com/dotnet/runtime/issues/125728
-            throw new NotImplementedException();
+            TargetPointer interiorObj = GetInteriorPointer(obj);
+            if (interiorObj == TargetPointer.Null)
+                return;
+            obj = interiorObj;
         }
 
         StackRefData data = new()
         {
             HasRegisterInformation = true,
+            IsInteriorPointer = flags.HasFlag(GcScanFlags.GC_CALL_INTERIOR),
             Register = loc.Reg,
             Offset = loc.RegOffset,
             Address = addr,
@@ -109,21 +116,23 @@ internal class GcScanContext
         StackRefs.Add(data);
     }
 
+    private TargetPointer GetInteriorPointer(TargetPointer obj) => _interiorPointerResolver.Resolve(obj);
+
     public void GCReportCallback(TargetPointer ppObj, GcScanFlags flags)
     {
-        if (flags.HasFlag(GcScanFlags.GC_CALL_INTERIOR) && ResolveInteriorPointers)
-        {
-            // TODO(stackref): handle interior pointers
-            // https://github.com/dotnet/runtime/issues/125728
-            throw new NotImplementedException();
-        }
-
         // Read the object pointer from the stack slot.
         TargetPointer obj = _target.ReadPointer(ppObj);
+        if (flags.HasFlag(GcScanFlags.GC_CALL_INTERIOR) && ResolveInteriorPointers)
+        {
+            TargetPointer interiorObj = GetInteriorPointer(obj);
+            if (interiorObj != TargetPointer.Null)
+                obj = interiorObj;
+        }
 
         StackRefData data = new()
         {
             HasRegisterInformation = false,
+            IsInteriorPointer = flags.HasFlag(GcScanFlags.GC_CALL_INTERIOR),
             Register = 0,
             Offset = 0,
             Address = ppObj,

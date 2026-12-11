@@ -369,34 +369,13 @@ namespace Internal.IL
                 if (wrappedIL == null)
                     return null;
 
-                return new AsyncMethodIL(asyncVariantImpl, wrappedIL);
+                return AsyncMethodIL.Create(asyncVariantImpl, wrappedIL);
             }
             else
             {
                 Debug.Assert(!(method is PInvokeTargetNativeMethod), "Who is asking for IL of PInvokeTargetNativeMethod?");
                 return null;
             }
-        }
-
-        private sealed class AsyncMethodIL : MethodIL
-        {
-            private readonly AsyncMethodVariant _variant;
-            private readonly MethodIL _wrappedIL;
-
-            public AsyncMethodIL(AsyncMethodVariant variant, MethodIL wrappedIL)
-                => (_variant, _wrappedIL) = (variant, wrappedIL);
-
-            // This is the reason we need this class - the method that owns the IL is the variant.
-            public override MethodDesc OwningMethod => _variant;
-
-            // Everything else dispatches to the wrapped IL
-            public override MethodDebugInformation GetDebugInfo() => _wrappedIL.GetDebugInfo();
-            public override ILExceptionRegion[] GetExceptionRegions() => _wrappedIL.GetExceptionRegions();
-            public override byte[] GetILBytes() => _wrappedIL.GetILBytes();
-            public override LocalVariableDefinition[] GetLocals() => _wrappedIL.GetLocals();
-            public override object GetObject(int token, NotFoundBehavior notFoundBehavior = NotFoundBehavior.Throw) => _wrappedIL.GetObject(token, notFoundBehavior);
-            public override bool IsInitLocals => _wrappedIL.IsInitLocals;
-            public override int MaxStack => _wrappedIL.MaxStack;
         }
     }
 }

@@ -334,11 +334,7 @@ namespace ILCompiler
 
             public void LoadByMerging(IEnumerable<ProfileData> data)
             {
-                // Merge all data together
-                foreach (ProfileData profileData in data)
-                {
-                    ProfileData.MergeProfileData(_profileData, profileData);
-                }
+                ProfileData.MergeProfileData(_profileData, data);
 
                 // With the merged data find the set of methods to be placed within this module
                 foreach ((MethodDesc method, MethodProfileData profileData) in _profileData)

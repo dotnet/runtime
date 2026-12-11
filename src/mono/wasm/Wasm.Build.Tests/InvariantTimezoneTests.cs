@@ -27,15 +27,8 @@ namespace Wasm.Build.Tests
                 .UnwrapItemsAsArrays();
 
         [Theory]
-        [MemberData(nameof(InvariantTimezoneTestData), parameters: new object[] { /*aot*/ false, })]
-        [MemberData(nameof(InvariantTimezoneTestData), parameters: new object[] { /*aot*/ true })]
-        [TestCategory("native-mono")]
-        public async Task AOT_InvariantTimezone(Configuration config, bool aot, bool? invariantTimezone)
-            => await TestInvariantTimezone(config, aot, invariantTimezone);
-
-        [Theory]
         [MemberData(nameof(InvariantTimezoneTestData), parameters: new object[] { /*aot*/ false })]
-        [TestCategory("native-mono")]
+        [TestCategory("native")]
         public async Task RelinkingWithoutAOT(Configuration config, bool aot, bool? invariantTimezone)
             => await TestInvariantTimezone(config, aot, invariantTimezone, isNativeBuild: true);
 

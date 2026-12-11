@@ -84,6 +84,12 @@ FCIMPL0(void, RhpValidateExInfoStack)
 }
 FCIMPLEND
 
+FCIMPL0(ExInfo *, RhpGetCurrentExInfo)
+{
+    return ThreadStore::GetCurrentThread()->GetCurExInfo();
+}
+FCIMPLEND
+
 #ifdef TARGET_WINDOWS
 FCIMPL0(void, RhpFirstChanceExceptionNotification)
 {
@@ -268,8 +274,12 @@ static bool InWriteBarrierHelper(uintptr_t faultingIP)
 }
 
 EXTERN_C CODE_LOCATION RhpInterfaceDispatch;
+#if !defined(TARGET_ARM)
+EXTERN_C CODE_LOCATION RhpDispatchResolve;
+#endif
 #if defined(TARGET_ARM)
 EXTERN_C CODE_LOCATION RhpInterfaceDispatchAVLocation;
+EXTERN_C CODE_LOCATION RhpDispatchResolveAVLocation;
 #endif
 #if defined(TARGET_WINDOWS) && (defined(TARGET_AMD64) || defined(TARGET_ARM64))
 EXTERN_C CODE_LOCATION RhpInterfaceDispatchGuarded;
@@ -307,6 +317,26 @@ static bool InInterfaceDispatchHelper(uintptr_t faultingIP)
     return false;
 }
 
+static bool InInterfaceResolveHelper(uintptr_t faultingIP)
+{
+#ifndef FEATURE_PORTABLE_HELPERS
+#if defined(TARGET_ARM)
+    return faultingIP == (uintptr_t)&RhpDispatchResolveAVLocation;
+#else
+    uintptr_t interfaceResolveAVLocation = (uintptr_t)&RhpDispatchResolve;
+#if defined(HOST_AMD64) || defined(HOST_X86)
+    // Verify that the runtime is not linked with incremental linking enabled. Incremental linking
+    // wraps every method symbol with a jump stub that breaks the following check.
+    ASSERT(*(uint8_t*)interfaceResolveAVLocation != 0xE9); // jmp XXXXXXXX
+#endif
+
+    return interfaceResolveAVLocation == faultingIP;
+#endif
+#else
+    return false;
+#endif // FEATURE_PORTABLE_HELPERS
+}
+
 static uintptr_t UnwindSimpleHelperToCaller(
 #ifdef TARGET_UNIX
     PAL_LIMITED_CONTEXT * pContext
@@ -317,7 +347,9 @@ static uintptr_t UnwindSimpleHelperToCaller(
 {
 #if defined(_DEBUG)
     uintptr_t faultingIP = pContext->GetIp();
-    ASSERT(InWriteBarrierHelper(faultingIP) || InInterfaceDispatchHelper(faultingIP));
+    ASSERT(InWriteBarrierHelper(faultingIP) ||
+           InInterfaceDispatchHelper(faultingIP) ||
+           InInterfaceResolveHelper(faultingIP));
 #endif
 #if defined(HOST_AMD64) || defined(HOST_X86)
     // simulate a ret instruction
@@ -348,7 +380,14 @@ int32_t RhpHardwareExceptionHandler(uintptr_t faultCode, uintptr_t faultAddress,
 {
     uintptr_t faultingIP = palContext->GetIp();
 
-    ICodeManager * pCodeManager = GetRuntimeInstance()->GetCodeManagerForAddress((PTR_VOID)faultingIP);
+    // Signal handlers are installed before the runtime instance is created
+    RuntimeInstance * pRuntimeInstance = GetRuntimeInstance();
+    if (pRuntimeInstance == NULL)
+    {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    ICodeManager * pCodeManager = pRuntimeInstance->GetCodeManagerForAddress((PTR_VOID)faultingIP);
     bool translateToManagedException = false;
     if (pCodeManager != NULL)
     {
@@ -378,8 +417,9 @@ int32_t RhpHardwareExceptionHandler(uintptr_t faultCode, uintptr_t faultAddress,
         // Could still be an AV in one of our assembly helpers that we know how to handle.
         bool inWriteBarrierHelper = InWriteBarrierHelper(faultingIP);
         bool inInterfaceDispatchHelper = InInterfaceDispatchHelper(faultingIP);
+        bool inInterfaceResolveHelper = InInterfaceResolveHelper(faultingIP);
 
-        if (inWriteBarrierHelper || inInterfaceDispatchHelper)
+        if (inWriteBarrierHelper || inInterfaceDispatchHelper || inInterfaceResolveHelper)
         {
             if (faultAddress < NULL_AREA_SIZE)
             {
@@ -516,8 +556,9 @@ LONG WINAPI RhpVectoredExceptionHandler(PEXCEPTION_POINTERS pExPtrs)
         // Could still be an AV in one of our assembly helpers that we know how to handle.
         bool inWriteBarrierHelper = InWriteBarrierHelper(faultingIP);
         bool inInterfaceDispatchHelper = InInterfaceDispatchHelper(faultingIP);
+        bool inInterfaceResolveHelper = InInterfaceResolveHelper(faultingIP);
 
-        if (inWriteBarrierHelper || inInterfaceDispatchHelper)
+        if (inWriteBarrierHelper || inInterfaceDispatchHelper || inInterfaceResolveHelper)
         {
             if (pExPtrs->ExceptionRecord->ExceptionInformation[1] < NULL_AREA_SIZE)
             {
@@ -584,5 +625,26 @@ FCIMPL0(void, RhpFallbackFailFast)
     RhFailFast();
 }
 FCIMPLEND
+
+#ifndef FEATURE_PORTABLE_HELPERS
+
+// Called by the throw helpers (RhpThrowEx, RhpThrowExact, RhpRethrow and RhpThrowHwEx) to initialize the ExInfo
+// in their frame and link it into the ExInfo chain of the thread. Returns the previously active ExInfo.
+EXTERN_C ExInfo* FASTCALL RhpPushExInfo(ExInfo* pExInfo, PAL_LIMITED_CONTEXT* pContext, uint32_t kind)
+{
+    Thread* pThread = ThreadStore::GetCurrentThread();
+    ExInfo* pActiveExInfo = pThread->GetCurExInfo();
+
+    pExInfo->m_pExContext = pContext;
+    pExInfo->m_exception = nullptr;
+    pExInfo->m_kind = (ExKind)kind;
+    pExInfo->m_passNumber = 1;
+    pExInfo->m_idxCurClause = UINT32_MAX;
+    pThread->PushExInfo(pExInfo);
+
+    return pActiveExInfo;
+}
+
+#endif // !FEATURE_PORTABLE_HELPERS
 
 #endif // !DACCESS_COMPILE

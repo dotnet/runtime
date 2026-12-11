@@ -17,7 +17,8 @@ Copyright (c) .NET Foundation. All rights reserved.
     <IntermediateLinkDir Condition=" '$(IntermediateLinkDir)' == '' ">$(IntermediateOutputPath)linked\</IntermediateLinkDir>
     <IntermediateLinkDir Condition=" !HasTrailingSlash('$(IntermediateLinkDir)') ">$(IntermediateLinkDir)\</IntermediateLinkDir>
     <!-- Used to enable incremental build for the ILLink target. -->
-    <_LinkSemaphore>$(IntermediateLinkDir)Link.semaphore</_LinkSemaphore>
+    <_LinkSemaphore>$(IntermediateLinkDir.TrimEnd('\/')).semaphore</_LinkSemaphore>
+    <_TrimmerFeatureSettingsStamp>$(_LinkSemaphore).features</_TrimmerFeatureSettingsStamp>
   </PropertyGroup>
 
   <ItemGroup>
@@ -56,6 +57,8 @@ Copyright (c) .NET Foundation. All rights reserved.
     <Http3Support Condition="'$(Http3Support)' == ''">false</Http3Support>
     <!-- Linux Bionic doesn't ship GSSAPI, so enable managed implementation -->
     <_UseManagedNtlm Condition="'$(_UseManagedNtlm)' == '' and $(RuntimeIdentifier.StartsWith('linux-bionic'))">true</_UseManagedNtlm>
+    <!-- OpenHarmony also lacks GSSAPI/krb5 in its sysroot, so use the managed implementation -->
+    <_UseManagedNtlm Condition="'$(_UseManagedNtlm)' == '' and $(RuntimeIdentifier.StartsWith('openharmony'))">true</_UseManagedNtlm>
     <!-- Trim managed NTLM on Linux when it's not explicitly requested -->
     <_UseManagedNtlm Condition="'$(_UseManagedNtlm)' == '' and $(RuntimeIdentifier.StartsWith('linux'))">false</_UseManagedNtlm>
     <_ComObjectDescriptorSupport Condition="'$(_ComObjectDescriptorSupport)' == ''">false</_ComObjectDescriptorSupport>
@@ -137,10 +140,27 @@ Copyright (c) .NET Foundation. All rights reserved.
     if the output semaphore file is out of date with respect to the inputs.
     ============================================================
     -->
+  <!-- The adjacent semaphore must not keep a deleted output directory up to date. -->
+  <Target Name="_InvalidateLinkSemaphore"
+          BeforeTargets="_RunILLink"
+          Condition="!Exists('$(IntermediateLinkDir)')">
+    <Delete Files="$(_LinkSemaphore)" />
+  </Target>
+
   <UsingTask TaskName="ILLink" AssemblyFile="$(ILLinkTasksAssembly)" Condition="'$(ILLinkTasksAssembly)' != ''" TaskFactory="TaskHostFactory" />
+  <!-- Feature switch values can change without any file input changing. Keep the stamp
+       alongside the semaphore, outside the output directory that ILLink recreates. -->
+  <Target Name="_WriteTrimmerFeatureSettingsStamp"
+          DependsOnTargets="PrepareForILLink">
+    <WriteLinesToFile File="$(_TrimmerFeatureSettingsStamp)"
+                      Lines="@(_TrimmerFeatureSettings->'%(Identity)=%(Value)')"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+  </Target>
+
   <Target Name="_RunILLink"
-          DependsOnTargets="_ComputeManagedAssemblyToLink;PrepareForILLink"
-          Inputs="$(MSBuildAllProjects);@(ManagedAssemblyToLink);@(TrimmerRootDescriptor);@(ReferencePath)"
+          DependsOnTargets="_WriteTrimmerFeatureSettingsStamp"
+          Inputs="$(MSBuildAllProjects);@(ManagedAssemblyToLink);@(TrimmerRootDescriptor);@(ReferencePath);$(_TrimmerFeatureSettingsStamp)"
           Outputs="$(_LinkSemaphore)">
     <NETSdkInformation ResourceName="ILLinkRunning" />
     <!-- When running from Desktop MSBuild, DOTNET_HOST_PATH is not set.
@@ -151,7 +171,6 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_DotNetHostFileName Condition="$([MSBuild]::IsOSPlatform(`Windows`))">dotnet.exe</_DotNetHostFileName>
     </PropertyGroup>
 
-    <Delete Files="@(_LinkedResolvedFileToPublishCandidate)" />
     <ILLink AssemblyPaths="@(ManagedAssemblyToLink)"
             ReferenceAssemblyPaths="@(ReferencePath)"
             RootAssemblyNames="@(TrimmerRootAssembly)"

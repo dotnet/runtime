@@ -21,12 +21,14 @@ namespace System.Runtime.InteropServices.ObjectiveC
             System.StubHelpers.StubHelpers.SetPendingExceptionObject(exception);
         }
 
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjCMarshal_TrySetGlobalMessageSendCallback")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial bool TrySetGlobalMessageSendCallback(
             MessageSendFunction msgSendFunction,
             IntPtr func);
 
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjCMarshal_TryInitializeReferenceTracker")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static unsafe partial bool TryInitializeReferenceTracker(
@@ -52,12 +54,6 @@ namespace System.Runtime.InteropServices.ObjectiveC
 
             return result;
         }
-
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjCMarshal_AllocateReferenceTrackingHandle")]
-        private static partial IntPtr AllocateReferenceTrackingHandle(ObjectHandleOnStack obj);
-
-        private static IntPtr AllocateReferenceTrackingHandle(object obj)
-            => AllocateReferenceTrackingHandle(ObjectHandleOnStack.Create(ref obj));
 
         private static unsafe bool IsTrackedReferenceWithFinalizer(object obj)
             => RuntimeHelpers.GetMethodTable(obj)->IsTrackedReferenceWithFinalizer;

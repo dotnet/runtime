@@ -53,20 +53,15 @@ ASMCONSTANTS_C_ASSERT(ASM_ELEMENT_TYPE_R8 == ELEMENT_TYPE_R8);
 #define METHODDESC_REGNUM                    10
 #define METHODDESC_REGISTER                 r10
 
-#define PINVOKE_CALLI_TARGET_REGNUM          10
-#define PINVOKE_CALLI_TARGET_REGISTER       r10
-
-#define PINVOKE_CALLI_SIGTOKEN_REGNUM        11
-#define PINVOKE_CALLI_SIGTOKEN_REGISTER     r11
+#ifdef FEATURE_VARARGS
+#define PINVOKE_VARARG_SIGTOKEN_REGNUM       11
+#define PINVOKE_VARARG_SIGTOKEN_REGISTER    r11
+#endif // FEATURE_VARARGS
 
 #ifdef UNIX_AMD64_ABI
-// rdi, rsi, rdx, rcx, r8, r9
-#define SIZEOF_MAX_INT_ARG_SPILL  0x30
 // xmm0...xmm7
 #define SIZEOF_MAX_FP_ARG_SPILL             0x80
 #else
-// rcx, rdx, r8, r9
-#define SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES  0x20
 // xmm0...xmm3
 #define SIZEOF_MAX_FP_ARG_SPILL             0x40
 #endif
@@ -225,21 +220,11 @@ ASMCONSTANTS_C_ASSERT(SIZEOF__InterfaceInfo_t
 
 ASMCONSTANTS_C_ASSERT(MethodTableAuxiliaryData::enum_flag_Initialized == 0x1);
 
-#define                OFFSETOF__DynamicStaticsInfo__m_pMethodTable 0x10
-ASMCONSTANTS_C_ASSERT(OFFSETOF__DynamicStaticsInfo__m_pMethodTable
-                    == offsetof(DynamicStaticsInfo, m_pMethodTable));
-
-#define                OFFSETOF__DynamicStaticsInfo__m_pNonGCStatics 0x8
-ASMCONSTANTS_C_ASSERT(OFFSETOF__DynamicStaticsInfo__m_pNonGCStatics
-                    == offsetof(DynamicStaticsInfo, m_pNonGCStatics));
-
-#define                OFFSETOF__DynamicStaticsInfo__m_pGCStatics 0
-ASMCONSTANTS_C_ASSERT(OFFSETOF__DynamicStaticsInfo__m_pGCStatics
-                    == offsetof(DynamicStaticsInfo, m_pGCStatics));
-
+#ifdef FEATURE_VARARGS
 #define               OFFSETOF__VASigCookie__pPInvokeILStub     0x8
 ASMCONSTANTS_C_ASSERT(OFFSETOF__VASigCookie__pPInvokeILStub
                     == offsetof(VASigCookie, pPInvokeILStub));
+#endif // FEATURE_VARARGS
 
 #if defined(UNIX_AMD64_ABI) && !defined(HOST_WINDOWS)
 // Expression is too complicated, is currently:
@@ -479,33 +464,6 @@ ASMCONSTANTS_C_ASSERT(OFFSETOF__InlinedCallFrame__m_pCalleeSavedFP
 #define               OFFSETOF__InlinedCallFrame__m_pThread 0x30
 ASMCONSTANTS_C_ASSERT(OFFSETOF__InlinedCallFrame__m_pThread
                     == offsetof(InlinedCallFrame, m_pThread));
-
-#define CallDescrData__pSrc                0x00
-#define CallDescrData__numStackSlots       0x08
-#ifdef UNIX_AMD64_ABI
-#define CallDescrData__pArgumentRegisters  0x10
-#define CallDescrData__pFloatArgumentRegisters 0x18
-#define CallDescrData__fpReturnSize        0x20
-#define CallDescrData__pTarget             0x28
-#define CallDescrData__returnValue         0x30
-#else
-#define CallDescrData__dwRegTypeMap        0x10
-#define CallDescrData__fpReturnSize        0x18
-#define CallDescrData__pTarget             0x20
-#define CallDescrData__returnValue         0x28
-#endif
-
-ASMCONSTANTS_C_ASSERT(CallDescrData__pSrc                 == offsetof(CallDescrData, pSrc))
-ASMCONSTANTS_C_ASSERT(CallDescrData__numStackSlots        == offsetof(CallDescrData, numStackSlots))
-#ifdef UNIX_AMD64_ABI
-ASMCONSTANTS_C_ASSERT(CallDescrData__pArgumentRegisters   == offsetof(CallDescrData, pArgumentRegisters))
-ASMCONSTANTS_C_ASSERT(CallDescrData__pFloatArgumentRegisters == offsetof(CallDescrData, pFloatArgumentRegisters))
-#else
-ASMCONSTANTS_C_ASSERT(CallDescrData__dwRegTypeMap         == offsetof(CallDescrData, dwRegTypeMap))
-#endif
-ASMCONSTANTS_C_ASSERT(CallDescrData__fpReturnSize         == offsetof(CallDescrData, fpReturnSize))
-ASMCONSTANTS_C_ASSERT(CallDescrData__pTarget              == offsetof(CallDescrData, pTarget))
-ASMCONSTANTS_C_ASSERT(CallDescrData__returnValue          == offsetof(CallDescrData, returnValue))
 
 #ifdef UNIX_AMD64_ABI
 #define OFFSETOF__TransitionBlock__m_argumentRegisters    0x00

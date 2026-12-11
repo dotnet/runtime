@@ -154,8 +154,7 @@ export function dotnetUpdateInternalsSubscriber() {
             loadIcuData: table[2],
             initializeCoreCLR: table[3],
             registerPdbBytes: table[4],
-            instantiateWasm: table[5],
-            instantiateWebcilModule: table[6],
+            instantiateWebcilModule: table[5],
         };
         Object.assign(native, nativeLocal);
     }
@@ -209,7 +208,7 @@ export function dotnetUpdateInternalsSubscriber() {
             stringToUTF8: table[4],
             utf8ToStringRelaxed: table[5],
             zeroRegion: table[6],
-            isSharedArrayBuffer: table[7],
+            arrayBufferNeedsCopy: table[7],
             viewOrCopy: table[8],
             abortBackgroundTimers: table[9],
             abortPosix: table[10],

@@ -248,6 +248,8 @@ typedef struct {
 	int *gc_var_indexes;
 	int gc_var_indexes_len;
 	Address *gc_pin_area;
+	/* Saturating count (0-2) of definitions per vreg, used to decide if a ref move needs pinning */
+	guint8 *vreg_defcount;
 	LLVMValueRef il_state;
 	LLVMValueRef il_state_ret;
 } EmitContext;
@@ -1374,8 +1376,6 @@ resolve_patch (MonoCompile *cfg, MonoJumpInfoType type, gconstpointer target)
 	return res;
 }
 
-static LLVMValueRef emit_fpnarrow (EmitContext *ctx, LLVMValueRef v, LLVMTypeRef dtype);
-
 /*
  * convert_full:
  *
@@ -1412,23 +1412,6 @@ convert_full (EmitContext *ctx, LLVMValueRef v, LLVMTypeRef dtype, gboolean is_u
 			return LLVMBuildTrunc (ctx->builder, v, dtype, "");
 		if (stype == LLVMDoubleType () && dtype == LLVMFloatType ())
 			return LLVMBuildFPTrunc (ctx->builder, v, dtype, "");
-
-		/*
-		 * Narrowing a float/double to half (IEEE binary16) must preserve NaN. Route it
-		 * through emit_fpnarrow, which detects a NaN input explicitly and selects a
-		 * canonical quiet NaN, so a target that drops the NaN mantissa during the
-		 * fptrunc (yielding +/-Infinity) cannot turn a NaN into an infinity. Handles
-		 * both scalar and vector half destinations. Mono itself does not emit half
-		 * typed IR today, but keep the central converter correct and NaN-safe instead
-		 * of hitting g_assert_not_reached () below.
-		 */
-		if (dtype == LLVMHalfType () && (stype == LLVMFloatType () || stype == LLVMDoubleType ()))
-			return emit_fpnarrow (ctx, v, dtype);
-		if (LLVMGetTypeKind (stype) == LLVMVectorTypeKind && LLVMGetTypeKind (dtype) == LLVMVectorTypeKind &&
-			LLVMGetVectorSize (stype) == LLVMGetVectorSize (dtype) &&
-			LLVMGetElementType (dtype) == LLVMHalfType () &&
-			(LLVMGetElementType (stype) == LLVMFloatType () || LLVMGetElementType (stype) == LLVMDoubleType ()))
-			return emit_fpnarrow (ctx, v, dtype);
 
 #ifdef USE_OPAQUE_POINTERS
 		if (LLVMGetTypeKind (stype) == LLVMPointerTypeKind && LLVMGetTypeKind (dtype) == LLVMPointerTypeKind)
@@ -1468,75 +1451,6 @@ static LLVMValueRef
 convert (EmitContext *ctx, LLVMValueRef v, LLVMTypeRef dtype)
 {
 	return convert_full (ctx, v, dtype, FALSE);
-}
-
-/*
- * quiet_nan_for_fptype:
- *
- *   Return a constant quiet NaN matching the floating point type T. T can be a
- * scalar (half/float/double) or a vector of those.
- */
-#if LLVM_API_VERSION >= 2300
-static LLVMValueRef
-quiet_nan_for_fptype (LLVMTypeRef t)
-{
-	LLVMTypeRef elem_t = LLVMGetTypeKind (t) == LLVMVectorTypeKind ? LLVMGetElementType (t) : t;
-	guint64 bits;
-	LLVMTypeRef int_t;
-
-	switch (LLVMGetTypeKind (elem_t)) {
-	case LLVMHalfTypeKind:
-		bits = 0x7e00;                  /* IEEE binary16 quiet NaN */
-		int_t = LLVMInt16Type ();
-		break;
-	case LLVMFloatTypeKind:
-		bits = 0x7fc00000;              /* IEEE binary32 quiet NaN */
-		int_t = LLVMInt32Type ();
-		break;
-	default:
-		bits = 0x7ff8000000000000ULL;   /* IEEE binary64 quiet NaN */
-		int_t = LLVMInt64Type ();
-		break;
-	}
-
-	LLVMValueRef nan = LLVMConstBitCast (LLVMConstInt (int_t, bits, FALSE), elem_t);
-	if (LLVMGetTypeKind (t) == LLVMVectorTypeKind) {
-		unsigned int n = LLVMGetVectorSize (t);
-		LLVMValueRef elems [MAX_VECTOR_ELEMS];
-		g_assert (n <= MAX_VECTOR_ELEMS);
-		for (unsigned int i = 0; i < n; ++i)
-			elems [i] = nan;
-		nan = LLVMConstVector (elems, n);
-	}
-	return nan;
-}
-#endif
-
-/*
- * emit_fpnarrow:
- *
- *   Emit a floating point narrowing conversion (fptrunc) of V to DTYPE which is
- * guaranteed to preserve NaN.
- *
- * Background: the branchless software float->Half (IEEE binary16) conversion used
- * by System.Half is, starting with LLVM 23, recognized by the optimizer and may be
- * lowered to a hardware narrowing 'fptrunc <float> to <half>'. On some targets
- * (e.g. arm64) that narrowing drops the NaN mantissa, leaving an all-ones exponent
- * with a zero mantissa, i.e. +/-Infinity. The result is that operations which must
- * produce or propagate NaN end up yielding +/-inf. To stay robust against the
- * toolchain mis-handling NaN during FP narrowing, detect NaN inputs explicitly and
- * select a canonical quiet NaN of the destination type.
- */
-static LLVMValueRef
-emit_fpnarrow (EmitContext *ctx, LLVMValueRef v, LLVMTypeRef dtype)
-{
-	LLVMValueRef trunc = LLVMBuildFPTrunc (ctx->builder, v, dtype, "");
-#if LLVM_API_VERSION >= 2300
-	/* 'uno' (unordered) is true iff V is NaN, since a NaN is unordered with itself. */
-	LLVMValueRef is_nan = LLVMBuildFCmp (ctx->builder, LLVMRealUNO, v, v, "");
-	trunc = LLVMBuildSelect (ctx->builder, is_nan, quiet_nan_for_fptype (dtype), trunc, "");
-#endif
-	return trunc;
 }
 
 static void
@@ -4097,6 +4011,50 @@ emit_gc_pin (EmitContext *ctx, LLVMBuilderRef builder, int vreg)
 	LLVMValueRef indexes [] = { index0, index1 };
 	LLVMValueRef addr = LLVMBuildGEP2 (builder, ctx->gc_pin_area->type, ctx->gc_pin_area->value, indexes, 2, "");
 	emit_store (builder, convert (ctx, ctx->values [vreg], IntPtrType ()), addr, TRUE);
+}
+
+/*
+ * compute_vreg_defcounts:
+ *
+ *   Count the definitions of every vreg, saturating at 2, for move_needs_gc_pin ().
+ */
+static void
+compute_vreg_defcounts (EmitContext *ctx)
+{
+	MonoCompile *cfg = ctx->cfg;
+
+	ctx->vreg_defcount = g_new0 (guint8, cfg->next_vreg);
+	for (MonoBasicBlock *bb = cfg->bb_entry; bb; bb = bb->next_bb) {
+		for (MonoInst *ins = bb->code; ins; ins = ins->next) {
+			if (ins->dreg >= 0 && (guint32)ins->dreg < cfg->next_vreg &&
+				LLVM_INS_INFO (ins->opcode) [MONO_INST_DEST] != ' ' &&
+				ctx->vreg_defcount [ins->dreg] < 2)
+				ctx->vreg_defcount [ins->dreg] ++;
+		}
+	}
+}
+
+/*
+ * A ref OP_MOVE aliases its source instead of producing a new value, so it only needs a pin
+ * slot of its own when the source can stop being rooted while the alias is still live. A vreg
+ * with a single definition keeps its pin slot for the rest of the method, but an address-taken
+ * variable is rooted through slots holding the variable's current value, which this method or
+ * a callee can overwrite at any point.
+ *
+ * Reads MONO_INST_INDIRECT, so it must run after the OP_LDADDR pass in emit_method_inner ().
+ */
+static gboolean
+move_needs_gc_pin (EmitContext *ctx, MonoInst *ins)
+{
+	MonoCompile *cfg = ctx->cfg;
+	MonoInst *var;
+
+	if (!ctx->vreg_defcount || ins->sreg1 < 0 || (guint32)ins->sreg1 >= cfg->next_vreg)
+		return TRUE;
+	if (ctx->vreg_defcount [ins->sreg1] > 1)
+		return TRUE;
+	var = get_vreg_to_inst (cfg, ins->sreg1);
+	return var && (var->flags & (MONO_INST_VOLATILE | MONO_INST_INDIRECT | MONO_INST_IS_DEAD));
 }
 #endif
 
@@ -7120,7 +7078,7 @@ MONO_RESTORE_WARNING
 			values [ins->dreg] = LLVMBuildSIToFP (builder, lhs, LLVMFloatType (), "");
 			break;
 		case OP_FCONV_TO_R4:
-			values [ins->dreg] = emit_fpnarrow (ctx, lhs, LLVMFloatType ());
+			values [ins->dreg] = LLVMBuildFPTrunc (builder, lhs, LLVMFloatType (), "");
 			break;
 		case OP_RCONV_TO_R8:
 			values [ins->dreg] = LLVMBuildFPExt (builder, lhs, LLVMDoubleType (), dname);
@@ -7715,24 +7673,33 @@ MONO_RESTORE_WARNING
 		case OP_RMINNUM:
 		case OP_RMAXNUM: {
 			/*
-			 * IEEE 754-2008 minNum/maxNum (NaN-suppressing). Maps directly to
-			 * llvm.minnum/maxnum, which is what `float.MinNumber` /
+			 * IEEE 754-2019 minimumNumber/maximumNumber (NaN-suppressing and
+			 * sign-of-zero aware), as specified by `float.MinNumber` /
 			 * `double.MinNumber` (and the Max variants, surfaced via
-			 * INumber<TSelf> on the primitive Single/Double/Half types) specify.
-			 * On AArch64 this lowers to a single fminnm/fmaxnm instruction.
+			 * INumber<TSelf> on the primitive Single/Double/Half types).
+			 *
+			 * We compose this from llvm.minimum/maximum (sign-of-zero aware but
+			 * NaN-propagating) plus an explicit NaN fixup, rather than lowering
+			 * directly to an intrinsic: llvm.minnum/maxnum leave the sign of zero
+			 * unspecified (minnum(+0, -0) may return +0 on x86, see dotnet/runtime
+			 * #131130) and llvm.minimumnum/maximumnum are miscompiled by the x86
+			 * backend in the LLVM version we build against. When exactly one operand
+			 * is NaN we return the other; when both are NaN the NaN flows through.
 			 */
 			gboolean is_r4 = ins->opcode == OP_RMINNUM || ins->opcode == OP_RMAXNUM;
+			gboolean is_max = ins->opcode == OP_FMAXNUM || ins->opcode == OP_RMAXNUM;
 			LLVMTypeRef t = is_r4 ? LLVMFloatType () : LLVMDoubleType ();
-			LLVMValueRef args [2] = { convert (ctx, lhs, t), convert (ctx, rhs, t) };
-			IntrinsicId iid;
-			switch (ins->opcode) {
-			case OP_FMAXNUM: iid = INTRINS_MAXNUM; break;
-			case OP_FMINNUM: iid = INTRINS_MINNUM; break;
-			case OP_RMAXNUM: iid = INTRINS_MAXNUMF; break;
-			case OP_RMINNUM: iid = INTRINS_MINNUMF; break;
-			default: g_assert_not_reached (); break;
-			}
-			values [ins->dreg] = call_intrins (ctx, iid, args, dname);
+			LLVMValueRef l = convert (ctx, lhs, t);
+			LLVMValueRef r = convert (ctx, rhs, t);
+			LLVMValueRef args [2] = { l, r };
+			IntrinsicId iid = is_max ? (is_r4 ? INTRINS_MAXIMUMF : INTRINS_MAXIMUM)
+			                         : (is_r4 ? INTRINS_MINIMUMF : INTRINS_MINIMUM);
+			LLVMValueRef result = call_intrins (ctx, iid, args, "");
+			LLVMValueRef l_nan = LLVMBuildFCmp (builder, LLVMRealUNO, l, l, "");
+			LLVMValueRef r_nan = LLVMBuildFCmp (builder, LLVMRealUNO, r, r, "");
+			result = LLVMBuildSelect (builder, r_nan, l, result, "");
+			result = LLVMBuildSelect (builder, l_nan, r, result, dname);
+			values [ins->dreg] = result;
 			break;
 		}
 
@@ -12831,7 +12798,18 @@ MONO_RESTORE_WARNING
 				emit_volatile_store (ctx, ins->dreg);
 #ifdef TARGET_WASM
 			//if (vreg_is_ref (cfg, ins->dreg) && ctx->values [ins->dreg])
-			if (vreg_is_ref (cfg, ins->dreg) && ctx->values [ins->dreg] && ins->opcode != OP_MOVE && ins->opcode != OP_AOTCONST)
+			/*
+			 * OP_MOVE dests need pinning too. A MOVE emits no LLVM instruction, so the dest is an SSA
+			 * alias of the source and used to rely on the source staying rooted. That fails when the
+			 * source is an address-taken variable: emit_gc_pin skips those (they live in their stack
+			 * slot instead), so overwriting the variable drops the only root and leaves the alias
+			 * holding an object rooted nowhere. See dotnet/runtime#130592.
+			 *
+			 * OP_AOTCONST stays excluded - those dests are GOT loads of ldstr literals and type/method
+			 * handles, already rooted by the loader's interned tables.
+			 */
+			if (vreg_is_ref (cfg, ins->dreg) && ctx->values [ins->dreg] && ins->opcode != OP_AOTCONST &&
+				(ins->opcode != OP_MOVE || move_needs_gc_pin (ctx, ins)))
 				emit_gc_pin (ctx, builder, ins->dreg);
 #endif
 		}
@@ -12843,7 +12821,13 @@ MONO_RESTORE_WARNING
 		return;
 
 	if (!has_terminator && bb->next_bb && bb != cfg->bb_exit && (bb == cfg->bb_entry || bb->in_count > 0)) {
-		LLVMBuildBr (builder, get_bb (ctx, bb->next_bb));
+		MonoBasicBlock *next_bb = bb->next_bb;
+
+		while (next_bb && next_bb->in_count == 0)
+			next_bb = next_bb->next_bb;
+
+		if (next_bb)
+			LLVMBuildBr (builder, get_bb (ctx, next_bb));
 	}
 
 	if (bb == cfg->bb_exit && sig->ret->type == MONO_TYPE_VOID) {
@@ -12992,6 +12976,7 @@ free_ctx (EmitContext *ctx)
 	g_free (ctx->is_dead);
 	g_free (ctx->unreachable);
 	g_free (ctx->gc_var_indexes);
+	g_free (ctx->vreg_defcount);
 	g_free (ctx->param_etypes);
 	g_ptr_array_free (ctx->phi_values, TRUE);
 	g_free (ctx->bblocks);
@@ -13600,6 +13585,9 @@ emit_method_inner (EmitContext *ctx)
 	/*
 	 * Second pass: generate code.
 	 */
+#ifdef TARGET_WASM
+	compute_vreg_defcounts (ctx);
+#endif
 	// Emit entry point
 	entry_builder = create_builder (ctx);
 	entry_bb = get_bb (ctx, cfg->bb_entry);

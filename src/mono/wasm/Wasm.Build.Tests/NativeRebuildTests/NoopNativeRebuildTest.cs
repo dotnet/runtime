@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 
 namespace Wasm.Build.NativeRebuild.Tests
 {
-    [TestCategory("native-mono")]
+    [TestCategory("native")]
     public class NoopNativeRebuildTest : NativeRebuildTestsBase
     {
         public NoopNativeRebuildTest(ITestOutputHelper output, SharedBuildPerTestClassFixture buildContext)
@@ -37,6 +37,8 @@ namespace Wasm.Build.NativeRebuild.Tests
         }
 
         [Fact]
+        // TODO-WASM: https://github.com/dotnet/runtime/issues/135046
+        [TestCategory("mono")]
         public void NativeRelinkFailsWithInvariant()
         {
             Configuration config = Configuration.Release;

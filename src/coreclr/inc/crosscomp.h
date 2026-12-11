@@ -1,8 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-//
+
 // crosscomp.h - cross-compilation enablement structures.
-//
 
 #pragma once
 
@@ -412,9 +411,6 @@ enum
 // however, almost no one implements more than 4 of each.
 //
 
-#define LOONGARCH64_MAX_BREAKPOINTS     8
-#define LOONGARCH64_MAX_WATCHPOINTS     2
-
 #ifndef CONTEXT_UNWOUND_TO_CALL
 #define CONTEXT_UNWOUND_TO_CALL 0x20000000
 #endif
@@ -546,9 +542,6 @@ typedef struct _T_KNONVOLATILE_CONTEXT_POINTERS {
 // Specify the number of breakpoints and watchpoints that the OS
 // will track.
 //
-
-#define RISCV64_MAX_BREAKPOINTS     8
-#define RISCV64_MAX_WATCHPOINTS     2
 
 #ifndef CONTEXT_UNWOUND_TO_CALL
 #define CONTEXT_UNWOUND_TO_CALL 0x20000000
@@ -720,8 +713,14 @@ typedef struct _KNONVOLATILE_CONTEXT_POINTERS_EX
 #define T_KNONVOLATILE_CONTEXT_POINTERS KNONVOLATILE_CONTEXT_POINTERS
 #define PT_KNONVOLATILE_CONTEXT_POINTERS PKNONVOLATILE_CONTEXT_POINTERS
 
+#if defined(TARGET_WASMARCH) && !defined(HOST_WASMARCH)
+typedef struct _T_RUNTIME_FUNCTION {
+    DWORD Opaque;
+} T_RUNTIME_FUNCTION, *PT_RUNTIME_FUNCTION;
+#else
 #define T_RUNTIME_FUNCTION RUNTIME_FUNCTION
 #define PT_RUNTIME_FUNCTION PRUNTIME_FUNCTION
+#endif // TARGET_WASMARCH && !HOST_WASMARCH
 
 #endif
 

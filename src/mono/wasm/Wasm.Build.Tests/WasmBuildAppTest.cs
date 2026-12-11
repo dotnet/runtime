@@ -19,35 +19,11 @@ namespace Wasm.Build.Tests
         {}
 
         [Theory]
-        [MemberData(nameof(MainMethodTestData), parameters: new object[] { /*aot*/ true })]
-        [TestCategory("native-mono")]
-        public async Task TopLevelMain_AOT(Configuration config, bool aot)
-            => await TestMain("top_level",
-                    @"System.Console.WriteLine(""Hello, World!""); return await System.Threading.Tasks.Task.FromResult(42);",
-                    config, aot);
-
-        [Theory]
         [MemberData(nameof(MainMethodTestData), parameters: new object[] { /*aot*/ false })]
         public async Task TopLevelMain(Configuration config, bool aot)
             => await TestMain("top_level",
                     @"System.Console.WriteLine(""Hello, World!""); return await System.Threading.Tasks.Task.FromResult(42);",
                     config, aot);
-
-        [Theory]
-        [MemberData(nameof(MainMethodTestData), parameters: new object[] { /*aot*/ true })]
-        [TestCategory("native-mono")]
-        public async Task AsyncMain_AOT(Configuration config, bool aot)
-            => await TestMain("async_main", @"
-            using System;
-            using System.Threading.Tasks;
-
-            public class TestClass {
-                public static async Task<int> Main()
-                {
-                    Console.WriteLine(""Hello, World!"");
-                    return await Task.FromResult(42);
-                }
-            }", config, aot);
 
         [Theory]
         [MemberData(nameof(MainMethodTestData), parameters: new object[] { /*aot*/ false })]
@@ -63,22 +39,6 @@ namespace Wasm.Build.Tests
                     return await Task.FromResult(42);
                 }
             }", config, aot);
-
-        [Theory]
-        [MemberData(nameof(MainMethodTestData), parameters: new object[] { /*aot*/ true })]
-        [TestCategory("native-mono")]
-        public async Task NonAsyncMain_AOT(Configuration config, bool aot)
-            => await TestMain("non_async_main", @"
-                using System;
-                using System.Threading.Tasks;
-
-                public class TestClass {
-                    public static int Main()
-                    {
-                        Console.WriteLine(""Hello, World!"");
-                        return 42;
-                    }
-                }", config, aot);
 
         [Theory]
         [MemberData(nameof(MainMethodTestData), parameters: new object[] { /*aot*/ false })]
@@ -121,14 +81,8 @@ namespace Wasm.Build.Tests
             }";
 
         [Theory]
-        [MemberData(nameof(MainMethodTestData), parameters: new object[] { /*aot*/ true })]
-        [TestCategory("native-mono")]
-        public async Task Bug49588_RegressionTest_AOT(Configuration config, bool aot)
-            => await TestMain("bug49588_aot", s_bug49588_ProgramCS, config, aot);
-
-        [Theory]
         [MemberData(nameof(MainMethodTestData), parameters: new object[] { /*aot*/ false })]
-        [TestCategory("native-mono")]
+        [TestCategory("native")]
         public async Task Bug49588_RegressionTest_NativeRelinking(Configuration config, bool aot)
             => await TestMain("bug49588_native_relinking", s_bug49588_ProgramCS, config, aot,
                         extraArgs: "-p:WasmBuildNative=true",
@@ -136,7 +90,6 @@ namespace Wasm.Build.Tests
 
         [Theory]
         [BuildAndRun]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/97449")]
         public async Task PropertiesFromRuntimeConfigJson(Configuration config, bool aot)
             => await TestMain("runtime_config_json",
                         @"
@@ -160,7 +113,6 @@ namespace Wasm.Build.Tests
 
         [Theory]
         [BuildAndRun]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/97449")]
         public async Task PropertiesFromCsproj(Configuration config, bool aot)
             => await TestMain("csproj_properties",
                         @"

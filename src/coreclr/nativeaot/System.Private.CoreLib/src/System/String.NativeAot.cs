@@ -20,7 +20,7 @@ namespace System
 
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeImports.RuntimeLibrary, "RhNewString")]
+        [RuntimeImport(EntryPoint = "RhNewString")]
         private static extern unsafe string FastAllocateString(MethodTable *pMT, nint length);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

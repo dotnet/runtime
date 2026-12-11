@@ -114,13 +114,55 @@ LOCAL_LABEL(CacheMiss):
         EPILOG_POP  "{r3,r4,r5,r6,r8}"
         EPILOG_POP  "{r1,r2}"
 
-        // Push args for RhpUniversalTransitionTailCall:
-        // [sp+0] = extra arg (indirection cell), [sp+4] = target fn (RhpCidResolve)
-        PROLOG_STACK_ALLOC 8
-        str         r12, [sp, #0]
-        PREPARE_EXTERNAL_VAR RhpCidResolve, r12
-        str         r12, [sp, #4]
-
-        b           C_FUNC(RhpUniversalTransitionTailCall)
+        // r12 contains the indirection cell address
+        b           C_FUNC(RhpInterfaceDispatchSlow)
 
 NESTED_END RhpInterfaceDispatch, _TEXT
+
+// Resolve helper for the standard calling convention.
+// r0 = object instance, r1 = indirection cell address, result in r0.
+LEAF_ENTRY RhpDispatchResolve, _TEXT
+
+        // Load the MethodTable from the object instance in r0.
+        // The label marks the location of a potential nullref for the unwinder.
+        GLOBAL_LABEL RhpDispatchResolveAVLocation
+        ldr         r2, [r0]
+
+        ldr         r3, [r1]                // load cached MethodTable
+        cmp         r3, r2                  // is this the monomorphic MethodTable?
+        bne         LOCAL_LABEL(ResolveInterfaceMethod)
+
+        // dmb ensures that the Code load below sees the value written before
+        // MethodTable. ARM32 has no load-acquire instruction (LDAR is ARMv8 only).
+        dmb
+        ldr         r0, [r1, #4]            // return cached monomorphic resolved code address
+        bx          lr
+
+LOCAL_LABEL(ResolveInterfaceMethod):
+        b           C_FUNC(RhpResolveInterfaceMethod)
+
+LEAF_END RhpDispatchResolve, _TEXT
+
+// r12: interface dispatch cell, arguments passed in registers and stack space as normal
+NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
+
+        // NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout
+        PROLOG_WITH_TRANSITION_BLOCK
+
+        // r0 still contains 'this'
+        mov         r1, r12
+
+        // Make the ReturnFromInterfaceDispatchSlow label 4 byte aligned
+        .balign 4
+        bl          C_FUNC(RhpCidResolve)
+
+GLOBAL_LABEL ReturnFromInterfaceDispatchSlow
+
+        // Move the result (the target address) to r12 so it doesn't get overridden when we restore the
+        // argument registers. Additionally make sure the thumb2 bit is set.
+        orr         r12, r0, #1
+
+        EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+        EPILOG_BRANCH_REG r12
+
+NESTED_END RhpInterfaceDispatchSlow, _TEXT

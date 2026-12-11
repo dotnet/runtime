@@ -549,7 +549,7 @@ namespace System.IO.Compression.Tests
                         // Check 2: the field holds the expected value (and thus has been written to the file.)
                         Assert.NotNull(verifiedEntry);
                         Assert.Equal(expectedValues.EntryName, verifiedEntry.FullName);
-                        Assert.Equal(expectedValues.LastWriteTime, verifiedEntry.LastWriteTime);
+                        Assert.Equal(expectedValues.LastWriteTime.DateTime, verifiedEntry.LastWriteTime.DateTime);
                     }
 
                     // Check 3: no other data has been corrupted as a result
@@ -628,7 +628,7 @@ namespace System.IO.Compression.Tests
                         // Check 2: the field holds the expected value (and thus has been written to the file.)
                         Assert.NotNull(verifiedEntry);
                         Assert.Equal(expectedValues.EntryName, verifiedEntry.FullName);
-                        Assert.Equal(expectedValues.LastWriteTime, verifiedEntry.LastWriteTime);
+                        Assert.Equal(expectedValues.LastWriteTime.DateTime, verifiedEntry.LastWriteTime.DateTime);
                     }
 
                     // Check 3: no other data has been corrupted as a result
@@ -764,7 +764,7 @@ namespace System.IO.Compression.Tests
 
                         if (i == lastWriteTimeChangeIndex)
                         {
-                            Assert.Equal(expectedWriteTime, entry.LastWriteTime);
+                            Assert.Equal(expectedWriteTime.DateTime, entry.LastWriteTime.DateTime);
                         }
                     }
                 }
@@ -860,7 +860,7 @@ namespace System.IO.Compression.Tests
 
                         if (i == lastWriteTimeChangeIndex)
                         {
-                            Assert.Equal(expectedWriteTime, entry.LastWriteTime);
+                            Assert.Equal(expectedWriteTime.DateTime, entry.LastWriteTime.DateTime);
                         }
                     }
 
@@ -1596,7 +1596,7 @@ namespace System.IO.Compression.Tests
             }
 
             // Validate structural integrity — original entries must retain bit 3 and
-            // have CRC/sizes zeroed in the local header (values live in the data descriptor).
+            // have Zip64 placeholders in the local header (values live in the data descriptor).
             const uint LocalFileHeaderSignature = 0x04034b50;
             const uint DataDescriptorSignature = 0x08074b50;
             const ushort DataDescriptorBitFlag = 0x0008;
@@ -1616,17 +1616,28 @@ namespace System.IO.Compression.Tests
 
                 if (i < originalEntryCount)
                 {
-                    // Original entries must preserve bit 3 and have zeroed CRC/sizes in the local header.
+                    // Preserve bit 3 and the Zip64 declaration for the retained descriptor.
                     Assert.True((flags & DataDescriptorBitFlag) != 0, $"Entry {i}: bit 3 should be preserved.");
                     Assert.True(localCrc == 0, $"Entry {i}: local header CRC should be 0 when bit 3 is set.");
-                    Assert.True(localCompSize == 0, $"Entry {i}: local header compressed size should be 0 when bit 3 is set.");
-                    Assert.True(localUncompSize == 0, $"Entry {i}: local header uncompressed size should be 0 when bit 3 is set.");
+                    Assert.Equal(uint.MaxValue, localCompSize);
+                    Assert.Equal(uint.MaxValue, localUncompSize);
+                    Assert.Equal(45, BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(localHeaderOffset + 4)));
 
                     // Verify the data descriptor is present with the correct signature.
                     ushort fileNameLength = BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(localHeaderOffset + 26));
                     ushort extraFieldLength = BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(localHeaderOffset + 28));
+                    Assert.Equal(20, extraFieldLength);
+                    ReadOnlySpan<byte> extra = span.Slice(localHeaderOffset + 30 + fileNameLength, extraFieldLength);
+                    Assert.Equal(1, BinaryPrimitives.ReadUInt16LittleEndian(extra));
+                    Assert.Equal(16, BinaryPrimitives.ReadUInt16LittleEndian(extra.Slice(2)));
+                    Assert.Equal(0, BinaryPrimitives.ReadInt64LittleEndian(extra.Slice(4)));
+                    Assert.Equal(0, BinaryPrimitives.ReadInt64LittleEndian(extra.Slice(12)));
+
                     int descriptorOffset = localHeaderOffset + 30 + fileNameLength + extraFieldLength + (int)compressedSize;
                     Assert.Equal(DataDescriptorSignature, BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(descriptorOffset)));
+                    Assert.Equal((long)compressedSize, BinaryPrimitives.ReadInt64LittleEndian(span.Slice(descriptorOffset + 8)));
+                    Assert.Equal(entryData.Length + 1, BinaryPrimitives.ReadInt64LittleEndian(span.Slice(descriptorOffset + 16)));
+                    Assert.Equal(LocalFileHeaderSignature, BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(descriptorOffset + 24)));
                 }
                 else
                 {
@@ -1634,6 +1645,633 @@ namespace System.IO.Compression.Tests
                     Assert.True((flags & DataDescriptorBitFlag) == 0, $"Entry {i}: added entry should not have bit 3.");
                 }
             }
+        }
+
+        /// <summary>
+        /// Changing LastWriteTime on a ZipCrypto-encrypted entry in Update mode without reopening it
+        /// (with its password) to rewrite its data must not silently produce an archive whose correct
+        /// password is subsequently rejected: the password verification bytes baked into the ciphertext
+        /// are derived from the entry's LastWriteTime, so the stale ciphertext and the rewritten header
+        /// would otherwise disagree. Disposing the archive should throw instead.
+        /// </summary>
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task Update_ChangeLastWriteTimeOnZipCryptoEntryWithoutReencrypting_Throws(bool async, bool sameInstant)
+        {
+            const string password = "PLACEHOLDER";
+            using MemoryStream ms = new MemoryStream();
+
+            await CreateZipCryptoArchive(async, ms, password);
+
+            ms.Position = 0;
+            ZipArchive updateArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            ZipArchiveEntry entryToModify = updateArchive.GetEntry("a.txt");
+            Assert.NotNull(entryToModify);
+
+            // Only change the timestamp -- do not reopen the entry to rewrite its data.
+            DateTimeOffset originalTimestamp = entryToModify.LastWriteTime;
+            TimeSpan differentOffset = originalTimestamp.Offset == TimeSpan.Zero ? TimeSpan.FromHours(1) : TimeSpan.Zero;
+            DateTimeOffset newTimestamp = sameInstant
+                ? originalTimestamp.ToOffset(differentOffset)
+                : new DateTimeOffset(2026, 1, 1, 17, 0, 0, TimeSpan.Zero);
+            Assert.NotEqual(originalTimestamp.DateTime, newTimestamp.DateTime);
+            if (sameInstant)
+            {
+                Assert.Equal(originalTimestamp, newTimestamp);
+            }
+            entryToModify.LastWriteTime = newTimestamp;
+
+            await Assert.ThrowsAsync<NotSupportedException>(() => DisposeZipArchive(async, updateArchive));
+        }
+
+        [Theory]
+        [MemberData(nameof(Get_Booleans_Data))]
+        public async Task Update_ChangeLastWriteTimeOnLaterZipCryptoEntryWithoutReencrypting_DoesNotModifyArchive(bool async)
+        {
+            const string password = "PLACEHOLDER";
+            using MemoryStream ms = new MemoryStream();
+
+            ZipArchive createArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Create, leaveOpen: true);
+            ZipArchiveEntry firstEntry = createArchive.CreateEntry("first.txt", CompressionLevel.NoCompression);
+            await WriteEntryContents(async, firstEntry, "first");
+
+            ZipArchiveEntry encryptedEntry = createArchive.CreateEntry("encrypted.txt", password, ZipEncryptionMethod.ZipCrypto);
+            encryptedEntry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+            await WriteEntryContents(async, encryptedEntry, "secret");
+            await DisposeZipArchive(async, createArchive);
+
+            byte[] originalArchive = ms.ToArray();
+            ms.Position = 0;
+
+            ZipArchive updateArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            ZipArchiveEntry firstEntryToModify = updateArchive.GetEntry("first.txt");
+            Assert.NotNull(firstEntryToModify);
+            using Stream writeStream = async
+                ? await firstEntryToModify.OpenAsync(FileAccess.Write)
+                : firstEntryToModify.Open(FileAccess.Write);
+            using (StreamWriter writer = new StreamWriter(writeStream, leaveOpen: true))
+            {
+                writer.Write(new string('x', 1024));
+            }
+
+            ZipArchiveEntry encryptedEntryToModify = updateArchive.GetEntry("encrypted.txt");
+            Assert.NotNull(encryptedEntryToModify);
+            encryptedEntryToModify.LastWriteTime = new DateTimeOffset(2026, 1, 1, 17, 0, 0, TimeSpan.Zero);
+
+            await Assert.ThrowsAsync<NotSupportedException>(() => DisposeZipArchive(async, updateArchive));
+            Assert.False(writeStream.CanWrite);
+            Assert.Throws<NotSupportedException>(() => writeStream.WriteByte(0));
+            Assert.Equal(originalArchive, ms.ToArray());
+
+            ms.Position = 0;
+            ZipArchive readArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            ZipArchiveEntry firstEntryAfterFailure = readArchive.GetEntry("first.txt");
+            Assert.NotNull(firstEntryAfterFailure);
+            Assert.Equal("first", await ReadEntryContents(async, firstEntryAfterFailure));
+
+            ZipArchiveEntry encryptedEntryAfterFailure = readArchive.GetEntry("encrypted.txt");
+            Assert.NotNull(encryptedEntryAfterFailure);
+            Assert.Equal("secret", await ReadEntryContents(async, encryptedEntryAfterFailure, password));
+            await DisposeZipArchive(async, readArchive);
+        }
+
+        [Theory]
+        [InlineData(false, 0, 0, true)]
+        [InlineData(false, 0, 1, false)]
+        [InlineData(false, 0, 2, false)]
+        [InlineData(false, 1, 0, false)]
+        [InlineData(true, 0, 0, true)]
+        [InlineData(true, 0, 1, false)]
+        [InlineData(true, 0, 2, false)]
+        [InlineData(true, 1, 0, false)]
+        public async Task Update_ChangeLastWriteTimeWithoutChangingZipCryptoCheckByte_Succeeds(
+            bool async, int days, int seconds, bool changeOffset)
+        {
+            const string password = "PLACEHOLDER";
+            using MemoryStream ms = new MemoryStream();
+
+            await CreateZipCryptoArchive(async, ms, password);
+
+            ms.Position = 0;
+            ZipArchive updateArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            ZipArchiveEntry entryToModify = updateArchive.GetEntry("a.txt");
+            Assert.NotNull(entryToModify);
+
+            DateTimeOffset originalTimestamp = entryToModify.LastWriteTime;
+            TimeSpan differentOffset = originalTimestamp.Offset == TimeSpan.Zero ? TimeSpan.FromHours(1) : TimeSpan.Zero;
+            DateTimeOffset newTimestamp = changeOffset
+                ? new DateTimeOffset(originalTimestamp.DateTime, differentOffset)
+                : originalTimestamp.AddDays(days).AddSeconds(seconds);
+            entryToModify.LastWriteTime = newTimestamp;
+            Assert.NotEqual(originalTimestamp, entryToModify.LastWriteTime);
+            await DisposeZipArchive(async, updateArchive);
+
+            ms.Position = 0;
+            ZipArchive readArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            ZipArchiveEntry verify = readArchive.GetEntry("a.txt");
+            Assert.NotNull(verify);
+            DateTime expectedTimestamp = seconds == 1 ? originalTimestamp.DateTime : newTimestamp.DateTime;
+            Assert.Equal(expectedTimestamp, verify.LastWriteTime.DateTime);
+            Assert.Equal("hello", await ReadEntryContents(async, verify, password));
+            await DisposeZipArchive(async, readArchive);
+        }
+
+        /// <summary>
+        /// Changing LastWriteTime on a ZipCrypto-encrypted entry is allowed when the entry is also
+        /// reopened with its password to rewrite its data, since the data (and its password
+        /// verification bytes) gets re-encrypted using the new timestamp.
+        /// </summary>
+        [Theory]
+        [MemberData(nameof(Get_Booleans_Data))]
+        public async Task Update_ChangeLastWriteTimeOnZipCryptoEntryAndReencrypt_Succeeds(bool async)
+        {
+            const string password = "PLACEHOLDER";
+            using MemoryStream ms = new MemoryStream();
+
+            await CreateZipCryptoArchive(async, ms, password);
+
+            ms.Position = 0;
+            ZipArchive updateArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            ZipArchiveEntry entryToModify = updateArchive.GetEntry("a.txt");
+            Assert.NotNull(entryToModify);
+
+            DateTimeOffset newTimestamp = new DateTimeOffset(2026, 1, 1, 17, 0, 0, TimeSpan.Zero);
+            entryToModify.LastWriteTime = newTimestamp;
+            await WriteEntryContents(async, entryToModify, "hello", password);
+            await DisposeZipArchive(async, updateArchive);
+
+            ms.Position = 0;
+            ZipArchive readArchive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            ZipArchiveEntry verify = readArchive.GetEntry("a.txt");
+            Assert.NotNull(verify);
+            Assert.Equal(newTimestamp.DateTime, verify.LastWriteTime.DateTime);
+
+            Assert.Equal("hello", await ReadEntryContents(async, verify, password));
+            await DisposeZipArchive(async, readArchive);
+        }
+
+        [Theory]
+        [InlineData(false, false, false)]
+        [InlineData(false, false, true)]
+        [InlineData(false, true, false)]
+        [InlineData(false, true, true)]
+        [InlineData(true, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        [InlineData(true, true, true)]
+        public async Task Update_MetadataOnlyChange_PreservesLocalEntry(bool async, bool encrypted, bool changeTimestamp)
+        {
+            byte[] originalBytes = await File.ReadAllBytesAsync(zfile(encrypted ? "metadata-zipcrypto.zip" : "metadata-zip64.zip"));
+            int centralDirectoryOffset = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(originalBytes.AsSpan(originalBytes.Length - 6)));
+            ushort originalFlags = BinaryPrimitives.ReadUInt16LittleEndian(originalBytes.AsSpan(6));
+            Assert.Equal(encrypted ? 1 : 0, originalFlags);
+            if (!encrypted)
+            {
+                Assert.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(originalBytes.AsSpan(18)));
+                Assert.Equal(20, BinaryPrimitives.ReadUInt16LittleEndian(originalBytes.AsSpan(28)));
+            }
+
+            using MemoryStream ms = new MemoryStream();
+            ms.Write(originalBytes);
+            ms.Position = 0;
+            ZipArchive archive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            ZipArchiveEntry entry = archive.GetEntry("a.txt");
+            Assert.NotNull(entry);
+            DateTimeOffset timestamp = new DateTimeOffset(2026, 1, 1, 17, 0, 0, TimeSpan.Zero);
+            if (changeTimestamp)
+            {
+                entry.LastWriteTime = timestamp;
+            }
+            else
+            {
+                entry.ExternalAttributes = 0x12340020;
+            }
+            await DisposeZipArchive(async, archive);
+
+            byte[] updatedBytes = ms.ToArray();
+            Assert.Equal(originalBytes.Length, updatedBytes.Length);
+            Assert.Equal(originalFlags, BinaryPrimitives.ReadUInt16LittleEndian(updatedBytes.AsSpan(centralDirectoryOffset + 8)));
+            byte[] originalLocalEntries = originalBytes.AsSpan(0, centralDirectoryOffset).ToArray();
+            byte[] updatedLocalEntries = updatedBytes.AsSpan(0, centralDirectoryOffset).ToArray();
+            if (changeTimestamp)
+            {
+                const uint ExpectedDosTimestamp = 0x5C218800; // 2026-01-01 17:00:00.
+                Assert.Equal(ExpectedDosTimestamp, BinaryPrimitives.ReadUInt32LittleEndian(updatedLocalEntries.AsSpan(10)));
+                originalLocalEntries.AsSpan(10, 4).Clear();
+                updatedLocalEntries.AsSpan(10, 4).Clear();
+            }
+            Assert.Equal(originalLocalEntries, updatedLocalEntries);
+
+            ms.Position = 0;
+            archive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            entry = archive.GetEntry("a.txt");
+            Assert.NotNull(entry);
+            Assert.Equal(encrypted ? ZipEncryptionMethod.ZipCrypto : ZipEncryptionMethod.None, entry.EncryptionMethod);
+            Assert.Equal("hello", await ReadEntryContents(async, entry, encrypted ? "PLACEHOLDER" : null));
+            if (changeTimestamp)
+            {
+                Assert.Equal(timestamp.DateTime, entry.LastWriteTime.DateTime);
+            }
+            else
+            {
+                Assert.Equal(0x12340020, entry.ExternalAttributes);
+            }
+            await DisposeZipArchive(async, archive);
+        }
+
+        [Theory]
+        [MemberData(nameof(Get_Booleans_Data))]
+        public async Task Update_RelocatedZipCryptoEntry_PreservesEncryptionHeader(bool async)
+        {
+            byte[] originalBytes = await File.ReadAllBytesAsync(zfile("metadata-zipcrypto.zip"));
+            List<(int LocalHeaderOffset, uint CompressedSize)> originalEntries = ParseZipEntryHeaders(originalBytes, out _);
+            int originalOffset = originalEntries[1].LocalHeaderOffset;
+            int dataLength = 30 + "prefix.txt".Length + checked((int)originalEntries[1].CompressedSize);
+            byte[] originalLocalEntry = originalBytes.AsSpan(originalOffset, dataLength).ToArray();
+
+            using MemoryStream ms = new MemoryStream();
+            ms.Write(originalBytes);
+            ms.Position = 0;
+            ZipArchive archive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            archive.GetEntry("a.txt").Delete();
+            await DisposeZipArchive(async, archive);
+
+            byte[] updatedBytes = ms.ToArray();
+            Assert.Equal(originalLocalEntry, updatedBytes.AsSpan(0, dataLength).ToArray());
+            List<(int LocalHeaderOffset, uint CompressedSize)> updatedEntries = ParseZipEntryHeaders(updatedBytes, out int count);
+            Assert.Equal(1, count);
+            Assert.Equal(0, updatedEntries[0].LocalHeaderOffset);
+
+            ms.Position = 0;
+            archive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            ZipArchiveEntry entry = Assert.Single(archive.Entries);
+            Assert.Equal("prefix.txt", entry.FullName);
+            Assert.Equal("prefix", await ReadEntryContents(async, entry, "PLACEHOLDER"));
+            await DisposeZipArchive(async, archive);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task Update_MetadataOnlyChange_PreservesZipCryptoDataDescriptor(bool async, bool empty)
+        {
+            using MemoryStream ms = new MemoryStream();
+            ZipArchive archive = await CreateZipArchive(async, ms, ZipArchiveMode.Create, leaveOpen: true);
+            ZipArchiveEntry entry = archive.CreateEntry("a.txt", "PLACEHOLDER", ZipEncryptionMethod.ZipCrypto);
+            string contents = empty ? "" : "hello";
+            await WriteEntryContents(async, entry, contents);
+            await DisposeZipArchive(async, archive);
+            byte[] originalBytes = ms.ToArray();
+            int centralDirectoryOffset = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(originalBytes.AsSpan(originalBytes.Length - 6)));
+            Assert.Equal(9, BinaryPrimitives.ReadUInt16LittleEndian(originalBytes.AsSpan(6)));
+
+            ms.Position = 0;
+            archive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            entry = archive.GetEntry("a.txt");
+            Assert.NotNull(entry);
+            entry.ExternalAttributes = 0x20;
+            await DisposeZipArchive(async, archive);
+            Assert.Equal(originalBytes.AsSpan(0, centralDirectoryOffset).ToArray(), ms.ToArray().AsSpan(0, centralDirectoryOffset).ToArray());
+
+            ms.Position = 0;
+            archive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            entry = Assert.Single(archive.Entries);
+            Assert.Equal(contents, await ReadEntryContents(async, entry, "PLACEHOLDER"));
+            await DisposeZipArchive(async, archive);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task Update_RelocatedZipCryptoEntry_PreservesDataDescriptor(bool async, bool empty)
+        {
+            using MemoryStream ms = new MemoryStream();
+            ZipArchive archive = await CreateZipArchive(async, ms, ZipArchiveMode.Create, leaveOpen: true);
+            await WriteEntryContents(async, archive.CreateEntry("prefix.txt"), "prefix");
+            ZipArchiveEntry entry = archive.CreateEntry("a.txt", "PLACEHOLDER", ZipEncryptionMethod.ZipCrypto);
+            string contents = empty ? "" : "hello";
+            await WriteEntryContents(async, entry, contents);
+            await DisposeZipArchive(async, archive);
+
+            byte[] originalBytes = ms.ToArray();
+            List<(int LocalHeaderOffset, uint CompressedSize)> originalEntries = ParseZipEntryHeaders(originalBytes, out _);
+            int originalOffset = originalEntries[1].LocalHeaderOffset;
+            int headerLength = 30 + "a.txt".Length;
+            int centralDirectoryOffset = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(originalBytes.AsSpan(originalBytes.Length - 6)));
+            byte[] originalDataAndDescriptor = originalBytes.AsSpan(originalOffset + headerLength, centralDirectoryOffset - originalOffset - headerLength).ToArray();
+            Assert.Equal(9, BinaryPrimitives.ReadUInt16LittleEndian(originalBytes.AsSpan(originalOffset + 6)));
+
+            ms.Position = 0;
+            archive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            archive.GetEntry("prefix.txt").Delete();
+            await DisposeZipArchive(async, archive);
+
+            byte[] updatedBytes = ms.ToArray();
+            Assert.Equal(9, BinaryPrimitives.ReadUInt16LittleEndian(updatedBytes.AsSpan(6)));
+            Assert.Equal(originalDataAndDescriptor, updatedBytes.AsSpan(headerLength, originalDataAndDescriptor.Length).ToArray());
+            ms.Position = 0;
+            archive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            entry = Assert.Single(archive.Entries);
+            Assert.Equal(ZipEncryptionMethod.ZipCrypto, entry.EncryptionMethod);
+            Assert.Equal(contents, await ReadEntryContents(async, entry, "PLACEHOLDER"));
+            await DisposeZipArchive(async, archive);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task Update_RelocatedZipCryptoEntry_AtLargeOffset_PreservesDataDescriptor(bool async, bool empty)
+        {
+            using MemoryStream ms = new MemoryStream();
+            // Leave backed space before the archive for backward signature searches.
+            const int PaddingLength = 4096;
+            ms.Write(new byte[PaddingLength]);
+            using LargeOffsetStream largeOffsetStream = new LargeOffsetStream(ms);
+            long relocatedOffset = largeOffsetStream.Position;
+            ZipArchive archive = await CreateZipArchive(async, largeOffsetStream, ZipArchiveMode.Create, leaveOpen: true);
+            await WriteEntryContents(async, archive.CreateEntry("prefix.txt"), "prefix");
+            long originalOffset = largeOffsetStream.Position;
+            string contents = empty ? "" : "hello";
+            await WriteEntryContents(async, archive.CreateEntry("a.txt", "PLACEHOLDER", ZipEncryptionMethod.ZipCrypto), contents);
+            await DisposeZipArchive(async, archive);
+
+            archive = await CreateZipArchive(async, largeOffsetStream, ZipArchiveMode.Update, leaveOpen: true);
+            int headerLength = 30 + "a.txt".Length;
+            int originalDataOffset = checked((int)(originalOffset - LargeOffsetStream.Offset)) + headerLength;
+            int originalDataLength = checked((int)archive.GetEntry("a.txt").CompressedLength);
+            byte[] originalCompressedData = ms.ToArray().AsSpan(originalDataOffset, originalDataLength).ToArray();
+            archive.GetEntry("prefix.txt").Delete();
+            archive.GetEntry("a.txt").ExternalAttributes = 0x20;
+            await DisposeZipArchive(async, archive);
+
+            archive = await CreateZipArchive(async, largeOffsetStream, ZipArchiveMode.Read, leaveOpen: true);
+            ZipArchiveEntry entry = Assert.Single(archive.Entries);
+            Assert.Equal(0x20, entry.ExternalAttributes);
+            Assert.Equal(ZipEncryptionMethod.ZipCrypto, entry.EncryptionMethod);
+            Assert.Equal(contents, await ReadEntryContents(async, entry, "PLACEHOLDER"));
+
+            byte[] bytes = ms.ToArray().AsSpan(PaddingLength).ToArray();
+            Assert.True(originalOffset > relocatedOffset);
+            Assert.Equal(9, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(6)));
+            Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(18)));
+            Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(22)));
+            Assert.Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(28)));
+            Assert.Equal(originalCompressedData, bytes.AsSpan(headerLength, originalDataLength).ToArray());
+
+            int descriptorOffset = checked(headerLength + (int)entry.CompressedLength);
+            Assert.Equal(0x08074B50u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(descriptorOffset))); // Descriptor signature.
+            Assert.Equal((uint)entry.CompressedLength, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(descriptorOffset + 8)));
+            Assert.Equal((uint)entry.Length, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(descriptorOffset + 12)));
+            int centralOffset = descriptorOffset + 16;
+            Assert.Equal(0x02014B50u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(centralOffset))); // Central header signature.
+            Assert.Equal(
+                BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(centralOffset + 16)),
+                BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(descriptorOffset + 4)));
+            Assert.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(centralOffset + 42)));
+            int zip64Offset = centralOffset + 46 + "a.txt".Length;
+            Assert.Equal(1, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(zip64Offset)));
+            Assert.Equal(8, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(zip64Offset + 2)));
+            Assert.Equal(relocatedOffset, BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(zip64Offset + 4)));
+            await DisposeZipArchive(async, archive);
+        }
+
+        // Back only the archive records while reporting offsets beyond 4 GiB.
+        private sealed class LargeOffsetStream : WrappedStream
+        {
+            internal const long Offset = (long)uint.MaxValue + 1;
+
+            internal LargeOffsetStream(Stream stream) : base(stream, canRead: true, canWrite: true, canSeek: true)
+            {
+            }
+
+            public override long Length => base.Length + Offset;
+
+            public override long Position
+            {
+                get => base.Position + Offset;
+                set => base.Position = value - Offset;
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) =>
+                base.Seek(origin is SeekOrigin.Begin ? offset - Offset : offset, origin) + Offset;
+
+            public override void SetLength(long value) => base.SetLength(value - Offset);
+        }
+
+        public static IEnumerable<object[]> Get_AesUpdate_Data()
+        {
+            foreach (bool async in _bools)
+            foreach (int vendorVersion in new[] { 1, 2 })
+            foreach (bool stored in _bools)
+            {
+                yield return new object[] { async, vendorVersion, stored };
+            }
+        }
+
+        public static IEnumerable<object[]> Get_AesMetadataUpdate_Data()
+        {
+            foreach (object[] parameters in Get_AesUpdate_Data())
+            foreach (bool changeTimestamp in _bools)
+            foreach (bool relocate in _bools)
+            {
+                yield return new object[] { parameters[0], parameters[1], parameters[2], changeTimestamp, relocate, false };
+            }
+            foreach (bool async in _bools)
+            foreach (bool changeTimestamp in _bools)
+            foreach (bool relocate in _bools)
+            {
+                yield return new object[] { async, 1, false, changeTimestamp, relocate, true };
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Get_AesMetadataUpdate_Data))]
+        [SkipOnPlatform(TestPlatforms.Browser, "WinZip AES encryption is not supported on browser.")]
+        public async Task Update_MetadataOnlyChange_PreservesAesEntry(
+            bool async, int vendorVersion, bool stored, bool changeTimestamp, bool relocate, bool descriptor)
+        {
+            byte[] originalBytes = descriptor
+                ? await File.ReadAllBytesAsync(zfile("metadata-aes1-descriptor.zip"))
+                : await ReadAesMetadataArchiveAsync(vendorVersion, stored);
+            List<(int LocalHeaderOffset, uint CompressedSize)> originalEntries = ParseZipEntryHeaders(originalBytes, out _);
+            using MemoryStream ms = new MemoryStream();
+            ms.Write(originalBytes);
+            ms.Position = 0;
+            ZipArchive archive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            if (relocate)
+            {
+                archive.GetEntry("prefix.txt").Delete();
+            }
+            DateTimeOffset timestamp = new DateTimeOffset(2026, 1, 1, 17, 0, 0, TimeSpan.Zero);
+            foreach (string name in new[] { "a.txt", "empty.txt" })
+            {
+                ZipArchiveEntry entry = archive.GetEntry(name);
+                Assert.NotNull(entry);
+                if (changeTimestamp)
+                {
+                    entry.LastWriteTime = timestamp;
+                }
+                else
+                {
+                    entry.ExternalAttributes = 0x12340020;
+                }
+            }
+            await DisposeZipArchive(async, archive);
+
+            byte[] updatedBytes = ms.ToArray();
+            List<(int LocalHeaderOffset, uint CompressedSize)> updatedEntries = ParseZipEntryHeaders(updatedBytes, out int count);
+            Assert.Equal(relocate ? 2 : 3, count);
+            int originalCentralOffset = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(originalBytes.AsSpan(originalBytes.Length - 6))) + 46 + "prefix.txt".Length;
+            int centralOffset = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(updatedBytes.AsSpan(updatedBytes.Length - 6)));
+            if (!relocate)
+            {
+                centralOffset += 46 + "prefix.txt".Length;
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                int originalOffset = originalEntries[i + 1].LocalHeaderOffset;
+                int updatedOffset = updatedEntries[i + (relocate ? 0 : 1)].LocalHeaderOffset;
+                int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(originalBytes.AsSpan(originalOffset + 26));
+                int extraLength = BinaryPrimitives.ReadUInt16LittleEndian(originalBytes.AsSpan(originalOffset + 28));
+                int headerLength = 30 + nameLength + extraLength;
+                Assert.Equal(originalEntries[i + 1].CompressedSize, updatedEntries[i + (relocate ? 0 : 1)].CompressedSize);
+                Assert.Equal(relocate ? originalOffset - originalEntries[1].LocalHeaderOffset : originalOffset, updatedOffset);
+                byte[] originalLocalEntry = originalBytes.AsSpan(originalOffset, headerLength + checked((int)originalEntries[i + 1].CompressedSize) + (descriptor ? 16 : 0)).ToArray();
+                byte[] updatedLocalEntry = updatedBytes.AsSpan(updatedOffset, originalLocalEntry.Length).ToArray();
+                if (changeTimestamp)
+                {
+                    const uint ExpectedDosTimestamp = 0x5C218800; // 2026-01-01 17:00:00.
+                    Assert.Equal(ExpectedDosTimestamp, BinaryPrimitives.ReadUInt32LittleEndian(updatedLocalEntry.AsSpan(10)));
+                    originalLocalEntry.AsSpan(10, 4).Clear();
+                    updatedLocalEntry.AsSpan(10, 4).Clear();
+                }
+                Assert.Equal(originalLocalEntry, updatedLocalEntry);
+
+                Assert.Equal(
+                    BinaryPrimitives.ReadUInt32LittleEndian(originalBytes.AsSpan(originalCentralOffset + 16)),
+                    BinaryPrimitives.ReadUInt32LittleEndian(updatedBytes.AsSpan(centralOffset + 16)));
+                Assert.Equal(
+                    originalBytes.AsSpan(originalOffset + 30 + nameLength, extraLength).ToArray(),
+                    updatedBytes.AsSpan(centralOffset + 46 + nameLength, extraLength).ToArray());
+                centralOffset += 46 + nameLength + extraLength;
+                originalCentralOffset += 46 + nameLength + extraLength;
+            }
+
+            ms.Position = 0;
+            archive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            foreach (string name in new[] { "a.txt", "empty.txt" })
+            {
+                ZipArchiveEntry entry = archive.GetEntry(name);
+                Assert.NotNull(entry);
+                Assert.Equal(ZipEncryptionMethod.Aes256, entry.EncryptionMethod);
+                Assert.Equal(stored ? ZipCompressionMethod.Stored : ZipCompressionMethod.Deflate, entry.CompressionMethod);
+                Assert.Equal(name == "a.txt" ? "WinZip AES metadata preservation payload." : "", await ReadEntryContents(async, entry, "PLACEHOLDER"));
+                if (changeTimestamp)
+                {
+                    Assert.Equal(timestamp.DateTime, entry.LastWriteTime.DateTime);
+                }
+                else
+                {
+                    Assert.Equal(0x12340020, entry.ExternalAttributes);
+                }
+            }
+            await DisposeZipArchive(async, archive);
+        }
+
+        [Theory]
+        [InlineData(false, 1, false, false)]
+        [InlineData(false, 1, true, false)]
+        [InlineData(false, 2, false, false)]
+        [InlineData(false, 2, true, false)]
+        [InlineData(true, 1, false, false)]
+        [InlineData(true, 1, true, false)]
+        [InlineData(true, 2, false, false)]
+        [InlineData(true, 2, true, false)]
+        [InlineData(false, 1, false, true)]
+        [InlineData(true, 1, false, true)]
+        [SkipOnPlatform(TestPlatforms.Browser, "WinZip AES encryption is not supported on browser.")]
+        public async Task Update_AesEntry_ReencryptsAsAe2(bool async, int vendorVersion, bool stored, bool truncate)
+        {
+            using MemoryStream ms = new MemoryStream();
+            ms.Write(await ReadAesMetadataArchiveAsync(vendorVersion, stored));
+            ms.Position = 0;
+            ZipArchive archive = await CreateZipArchive(async, ms, ZipArchiveMode.Update, leaveOpen: true);
+            string contents = truncate ? "" : "WinZip AES metadata preservation payload. Updated contents.";
+            if (truncate)
+            {
+                Stream stream = await OpenEntryStream(async, archive.GetEntry("a.txt"), "PLACEHOLDER");
+                stream.SetLength(0);
+                await DisposeStream(async, stream);
+            }
+            else
+            {
+                await WriteEntryContents(async, archive.GetEntry("a.txt"), contents, "PLACEHOLDER");
+            }
+            await DisposeZipArchive(async, archive);
+
+            byte[] updatedBytes = ms.ToArray();
+            List<(int LocalHeaderOffset, uint CompressedSize)> entries = ParseZipEntryHeaders(updatedBytes, out _);
+            int localOffset = entries[1].LocalHeaderOffset;
+            int centralOffset = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(updatedBytes.AsSpan(updatedBytes.Length - 6))) + 46 + "prefix.txt".Length;
+            const int AesVendorVersionOffset = 4;
+            Assert.Equal(2, BinaryPrimitives.ReadUInt16LittleEndian(updatedBytes.AsSpan(localOffset + 30 + "a.txt".Length + AesVendorVersionOffset)));
+            Assert.Equal(2, BinaryPrimitives.ReadUInt16LittleEndian(updatedBytes.AsSpan(centralOffset + 46 + "a.txt".Length + AesVendorVersionOffset)));
+            Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(updatedBytes.AsSpan(localOffset + 14)));
+            Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(updatedBytes.AsSpan(centralOffset + 16)));
+
+            ms.Position = 0;
+            archive = await CreateZipArchive(async, ms, ZipArchiveMode.Read, leaveOpen: true);
+            Assert.Equal(ZipEncryptionMethod.Aes256, archive.GetEntry("a.txt").EncryptionMethod);
+            Assert.Equal(contents, await ReadEntryContents(async, archive.GetEntry("a.txt"), "PLACEHOLDER"));
+            Assert.Equal("", await ReadEntryContents(async, archive.GetEntry("empty.txt"), "PLACEHOLDER"));
+            await DisposeZipArchive(async, archive);
+        }
+
+        private static Task<byte[]> ReadAesMetadataArchiveAsync(int vendorVersion, bool stored) =>
+            File.ReadAllBytesAsync(zfile((vendorVersion, stored) switch
+            {
+                (1, true) => "metadata-aes1-stored.zip",
+                (1, false) => "metadata-aes1-deflate.zip",
+                (2, true) => "metadata-aes2-stored.zip",
+                (2, false) => "metadata-aes2-deflate.zip",
+                _ => throw new ArgumentOutOfRangeException(nameof(vendorVersion))
+            }));
+
+        private static async Task CreateZipCryptoArchive(bool async, Stream stream, string password)
+        {
+            ZipArchive archive = await CreateZipArchive(async, stream, ZipArchiveMode.Create, leaveOpen: true);
+            ZipArchiveEntry entry = archive.CreateEntry("a.txt", password, ZipEncryptionMethod.ZipCrypto);
+            entry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+            await WriteEntryContents(async, entry, "hello");
+            await DisposeZipArchive(async, archive);
+        }
+
+        private static async Task WriteEntryContents(bool async, ZipArchiveEntry entry, string contents, string password = null)
+        {
+            using Stream stream = password is null
+                ? await OpenEntryStream(async, entry)
+                : await OpenEntryStream(async, entry, password);
+            using StreamWriter writer = new StreamWriter(stream);
+            writer.Write(contents);
+        }
+
+        private static async Task<string> ReadEntryContents(bool async, ZipArchiveEntry entry, string password = null)
+        {
+            using Stream stream = password is null
+                ? await OpenEntryStream(async, entry)
+                : await OpenEntryStream(async, entry, password);
+            using StreamReader reader = new StreamReader(stream);
+
+            return reader.ReadToEnd();
         }
     }
 }

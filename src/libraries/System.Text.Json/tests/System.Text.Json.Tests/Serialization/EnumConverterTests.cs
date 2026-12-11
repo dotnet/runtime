@@ -20,6 +20,30 @@ namespace System.Text.Json.Serialization.Tests
         private static readonly JsonSerializerOptions s_optionsWithStringAndNoIntegerEnumConverter = new() { Converters = { new JsonStringEnumConverter(allowIntegerValues: false) } };
 
         [Theory]
+        [InlineData("\"+1\"", 1)]
+        [InlineData("\"  -1  \"", -1)]
+        [InlineData("\"0001\"", 1)]
+        [InlineData("\"-0\"", 0)]
+        [InlineData("\"\\u00A0+1\\u00A0\"", 1)]
+        public void QuotedIntegerEnumValuesRespectAllowIntegerValues(string json, int expectedValue)
+        {
+            DayOfWeek value = JsonSerializer.Deserialize<DayOfWeek>(json, s_optionsWithStringEnumConverter);
+            Assert.Equal((DayOfWeek)expectedValue, value);
+
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DayOfWeek>(json, s_optionsWithStringAndNoIntegerEnumConverter));
+        }
+
+        [Theory]
+        [InlineData("\"+\"")]
+        [InlineData("\"1 2\"")]
+        [InlineData("\"1.0\"")]
+        [InlineData("\"\\u0661\"")]
+        public void InvalidQuotedIntegerEnumValuesAreRejected(string json)
+        {
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DayOfWeek>(json, s_optionsWithStringEnumConverter));
+        }
+
+        [Theory]
         [InlineData(typeof(JsonStringEnumConverter), typeof(DayOfWeek))]
         [InlineData(typeof(JsonStringEnumConverter), typeof(MyCustomEnum))]
         [InlineData(typeof(JsonStringEnumConverter<DayOfWeek>), typeof(DayOfWeek))]
@@ -1259,6 +1283,7 @@ namespace System.Text.Json.Serialization.Tests
             Value
         }
 
+        [Flags]
         public enum EnumWithInvalidMemberName2
         {
             [JsonStringEnumMemberName("")]
@@ -1288,6 +1313,64 @@ namespace System.Text.Json.Serialization.Tests
         {
             [JsonStringEnumMemberName("Comma separators not allowed, in flags enums")]
             Value
+        }
+
+        [Theory]
+        [InlineData(YesOrNoOrEmpty.Yes, "\"y\"")]
+        [InlineData(YesOrNoOrEmpty.No, "\"n\"")]
+        [InlineData(YesOrNoOrEmpty.Empty, "\"\"")]
+        public static void EnumWithEmptyStringMemberName_NonFlags_RoundtripsAsExpected(YesOrNoOrEmpty value, string expectedJson)
+        {
+            string json = JsonSerializer.Serialize(value, s_optionsWithStringEnumConverter);
+            Assert.Equal(expectedJson, json);
+            Assert.Equal(value, JsonSerializer.Deserialize<YesOrNoOrEmpty>(json, s_optionsWithStringEnumConverter));
+        }
+
+        [Theory]
+        [InlineData("\"  \"")]
+        [InlineData("\"\\t\"")]
+        public static void EnumWithEmptyStringMemberName_NonFlags_ParsesWhitespaceAsEmptyMember(string json)
+        {
+            Assert.Equal(YesOrNoOrEmpty.Empty, JsonSerializer.Deserialize<YesOrNoOrEmpty>(json, s_optionsWithStringEnumConverter));
+        }
+
+        public enum YesOrNoOrEmpty
+        {
+            [JsonStringEnumMemberName("y")]
+            Yes,
+
+            [JsonStringEnumMemberName("n")]
+            No,
+
+            [JsonStringEnumMemberName("")]
+            Empty,
+        }
+
+        [Fact]
+        public static void EnumWithEmptyStringMemberName_Flags_Throws()
+        {
+            string expectedExceptionMessage = $"Enum type '{nameof(YesOrNoOrEmptyFlags)}' uses unsupported identifier ''.";
+
+            InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+                () => JsonSerializer.Serialize(YesOrNoOrEmptyFlags.Yes, s_optionsWithStringEnumConverter));
+            Assert.Contains(expectedExceptionMessage, ex.Message);
+
+            ex = Assert.Throws<InvalidOperationException>(
+                () => JsonSerializer.Deserialize<YesOrNoOrEmptyFlags>("\"y\"", s_optionsWithStringEnumConverter));
+            Assert.Contains(expectedExceptionMessage, ex.Message);
+        }
+
+        [Flags]
+        public enum YesOrNoOrEmptyFlags
+        {
+            [JsonStringEnumMemberName("y")]
+            Yes = 1,
+
+            [JsonStringEnumMemberName("n")]
+            No = 2,
+
+            [JsonStringEnumMemberName("")]
+            Empty = 4,
         }
 
         [Theory]

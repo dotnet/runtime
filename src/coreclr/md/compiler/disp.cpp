@@ -34,7 +34,6 @@ Disp::Disp() : m_cRef(0)
     m_OptionValue.m_ErrorIfEmitOutOfOrder = MDErrorOutOfOrderDefault;
     m_OptionValue.m_ThreadSafetyOptions = MDThreadSafetyDefault;
     m_OptionValue.m_GenerateTCEAdapters = FALSE;
-    m_OptionValue.m_ImportOption = MDImportOptionDefault;
     m_OptionValue.m_LinkerOption = MDAssembly;
     m_OptionValue.m_RuntimeVersion = NULL;
     m_OptionValue.m_MetadataVersion = MDDefaultVersion;
@@ -70,7 +69,7 @@ Disp::DefineScope(
     OptionValue optionForNewScope = m_OptionValue;
 
 
-    LOG((LF_METADATA, LL_INFO10, "Disp::DefineScope(0x%08x, 0x%08x, 0x%08x, 0x%08x)\n", rclsid, dwCreateFlags, riid, ppIUnk));
+    LOG((LF_METADATA, LL_INFO10, "Disp::DefineScope(0x%08x, 0x%08x, 0x%08x, %p)\n", rclsid.Data1, dwCreateFlags, riid.Data1, ppIUnk));
 
     if (dwCreateFlags)
         IfFailGo(E_INVALIDARG);
@@ -105,7 +104,7 @@ Disp::DefineScope(
     // Add the new RegMeta to the cache.
     IfFailGo(pMeta->AddToCache());
 
-    LOG((LOGMD, "{%08x} Created new emit scope\n", pMeta));
+    LOG((LOGMD, "{%p} Created new emit scope\n", (void*)pMeta));
 
 ErrExit:
     if (FAILED(hr))
@@ -208,13 +207,13 @@ Disp::OpenRawScope(
     // Add the new RegMeta to the cache.
     IfFailGo(pMeta->AddToCache());
 
-#if defined(_DEBUG)
+#if defined(_DEBUG) && defined(FEATURE_METADATA_PUBLIC_INTERFACES)
     if (CLRConfig::GetConfigValue(CLRConfig::INTERNAL_MD_RegMetaDump))
     {
         int DumpMD_impl(RegMeta *pMD);
         DumpMD_impl(pMeta);
     }
-#endif // _DEBUG
+#endif // _DEBUG && FEATURE_METADATA_PUBLIC_INTERFACES
 
 
 ErrExit:
@@ -240,7 +239,7 @@ HRESULT Disp::OpenScopeOnMemory(        // Return code.
     IUnknown    **ppIUnk)               // [out] Return interface on success.
 {
     HRESULT     hr;
-    LOG((LF_METADATA, LL_INFO10, "Disp::OpenScopeOnMemory(0x%08x, 0x%08x, 0x%08x, 0x%08x, 0x%08x)\n", pData, cbData, dwOpenFlags, riid, ppIUnk));
+    LOG((LF_METADATA, LL_INFO10, "Disp::OpenScopeOnMemory(%p, 0x%08x, 0x%08x, 0x%08x, %p)\n", (void*)pData, cbData, dwOpenFlags, riid.Data1, (void*)ppIUnk));
 
     IMDCommon *pMDCommon = NULL;
 
@@ -283,7 +282,7 @@ HRESULT Disp::OpenRawScopeOnMemory(        // Return code.
     // Always initialize the RegMeta's stgdb.
     IfFailGo(pMeta->OpenExistingMD(0 /* szFileName */, const_cast<void*>(pData), cbData, dwOpenFlags));
 
-    LOG((LOGMD, "{%08x} Opened new scope on memory, pData: %08x    cbData: %08x\n", pMeta, pData, cbData));
+    LOG((LOGMD, "{%p} Opened new scope on memory, pData: %p    cbData: %08x\n", (void*)pMeta, (void*)pData, cbData));
 
     // Return the requested interface.
     IfFailGo( pMeta->QueryInterface(riid, (void **) ppIUnk) );
@@ -291,13 +290,13 @@ HRESULT Disp::OpenRawScopeOnMemory(        // Return code.
     // Add the new RegMeta to the cache.
     IfFailGo(pMeta->AddToCache());
 
-#if defined(_DEBUG)
+#if defined(_DEBUG) && defined(FEATURE_METADATA_PUBLIC_INTERFACES)
     if (CLRConfig::GetConfigValue(CLRConfig::INTERNAL_MD_RegMetaDump))
     {
         int DumpMD_impl(RegMeta *pMD);
         DumpMD_impl(pMeta);
     }
-#endif // _DEBUG
+#endif // _DEBUG && FEATURE_METADATA_PUBLIC_INTERFACES
 
 ErrExit:
     if (FAILED(hr))
@@ -365,162 +364,6 @@ HRESULT Disp::OpenScopeOnITypeInfo(     // Return code.
     return E_NOTIMPL;
 } // Disp::OpenScopeOnITypeInfo
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-//*****************************************************************************
-// Create a brand new scope which will be used for portable PDB metadata.
-// This is based on the CLSID that was used to get the dispenser.
-//
-// The existing DefineScope method cannot be used for the purpose of PDB
-// metadata generation, since it internally creates module and type def table
-// entries.
-//*****************************************************************************
-__checkReturn
-HRESULT
-Disp::DefinePortablePdbScope(
-    REFCLSID   rclsid,          // [in] What version to create.
-    DWORD      dwCreateFlags,   // [in] Flags on the create.
-    REFIID     riid,            // [in] The interface desired.
-    IUnknown** ppIUnk)          // [out] Return interface on success.
-{
-#ifdef FEATURE_METADATA_EMIT
-    HRESULT     hr = S_OK;
-
-    RegMeta* pMeta = 0;
-    OptionValue optionForNewScope = m_OptionValue;
-
-    LOG((LF_METADATA, LL_INFO10, "Disp::DefinePortablePdbScope(0x%08x, 0x%08x, 0x%08x, 0x%08x)\n", rclsid, dwCreateFlags, riid, ppIUnk));
-
-    if (dwCreateFlags)
-        IfFailGo(E_INVALIDARG);
-
-    // Currently the portable PDB tables are treated as an extension to the MDVersion2
-    // TODO: this extension might deserve its own version number e.g. 'MDVersion3'
-    if (rclsid == CLSID_CLR_v2_MetaData)
-    {
-        optionForNewScope.m_MetadataVersion = MDVersion2;
-    }
-    else
-    {
-        // If it is a version we don't understand, then we cannot continue.
-        IfFailGo(CLDB_E_FILE_OLDVER);
-    }
-
-    // Create a new coclass for this.
-    pMeta = new (nothrow) RegMeta();
-    IfNullGo(pMeta);
-
-    IfFailGo(pMeta->SetOption(&optionForNewScope));
-
-    // Create the MiniMd-style scope for portable pdb
-    IfFailGo(pMeta->CreateNewPortablePdbMD());
-
-    // Get the requested interface.
-    IfFailGo(pMeta->QueryInterface(riid, (void**)ppIUnk));
-
-    // Add the new RegMeta to the cache.
-    IfFailGo(pMeta->AddToCache());
-
-    LOG((LOGMD, "{%08x} Created new emit scope\n", pMeta));
-
-ErrExit:
-    if (FAILED(hr))
-    {
-        if (pMeta != NULL)
-            delete pMeta;
-        *ppIUnk = NULL;
-    }
-
-    return hr;
-#else //!FEATURE_METADATA_EMIT
-    return E_NOTIMPL;
-#endif //!FEATURE_METADATA_EMIT
-} // Disp::DefineScope
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
-
-#ifdef FEATURE_METADATA_CUSTOM_DATA_SOURCE
-
-//*****************************************************************************
-// IMetaDataDispenserCustom
-//*****************************************************************************
-
-HRESULT Disp::OpenScopeOnCustomDataSource(  // S_OK or error
-    IMDCustomDataSource  *pCustomSource, // [in] The scope to open.
-    DWORD                dwOpenFlags,    // [in] Open mode flags.
-    REFIID               riid,           // [in] The interface desired.
-    IUnknown             **ppIUnk)       // [out] Return interface on success.
-{
-    HRESULT     hr;
-    LOG((LF_METADATA, LL_INFO10, "Disp::OpenScopeOnCustomDataSource(0x%08x, 0x%08x, 0x%08x, 0x%08x)\n", pCustomSource, dwOpenFlags, riid, ppIUnk));
-
-    IMDCommon *pMDCommon = NULL;
-
-    _ASSERTE(!IsOfReserved(dwOpenFlags));
-    if (ppIUnk == NULL)
-        IfFailGo(E_INVALIDARG);
-    *ppIUnk = NULL;
-    IfFailGo(OpenRawScopeOnCustomDataSource(pCustomSource, dwOpenFlags, IID_IMDCommon, (IUnknown**)&pMDCommon));
-    IfFailGo(DeliverScope(pMDCommon, riid, dwOpenFlags, ppIUnk));
-ErrExit:
-    if (pMDCommon)
-        pMDCommon->Release();
-
-    return hr;
-}
-
-
-//*****************************************************************************
-// Open a raw view of existing scope.
-//*****************************************************************************
-HRESULT Disp::OpenRawScopeOnCustomDataSource(        // Return code.
-    IMDCustomDataSource*  pDataSource,  // [in] scope data.
-    DWORD       dwOpenFlags,            // [in] Open mode flags.
-    REFIID      riid,                   // [in] The interface desired.
-    IUnknown    **ppIUnk)               // [out] Return interface on success.
-{
-    HRESULT     hr;
-
-    RegMeta     *pMeta = 0;
-
-    _ASSERTE(!IsOfReserved(dwOpenFlags));
-
-    // Create a new coclass for this guy.
-    pMeta = new (nothrow)RegMeta();
-    IfNullGo(pMeta);
-    IfFailGo(pMeta->SetOption(&m_OptionValue));
-
-
-    _ASSERTE(pMeta != NULL);
-    // Always initialize the RegMeta's stgdb.
-    // TODO
-    IfFailGo(pMeta->OpenExistingMD(pDataSource, dwOpenFlags));
-
-    LOG((LOGMD, "{%08x} Opened new scope on custom data source, pDataSource: %08x\n", pMeta, pDataSource));
-
-    // Return the requested interface.
-    IfFailGo(pMeta->QueryInterface(riid, (void **)ppIUnk));
-
-    // Add the new RegMeta to the cache.
-    IfFailGo(pMeta->AddToCache());
-
-#if defined(_DEBUG)
-    if (CLRConfig::GetConfigValue(CLRConfig::INTERNAL_MD_RegMetaDump))
-    {
-        int DumpMD_impl(RegMeta *pMD);
-        DumpMD_impl(pMeta);
-    }
-#endif // _DEBUG
-
-ErrExit:
-    if (FAILED(hr))
-    {
-        if (pMeta) delete pMeta;
-        *ppIUnk = 0;
-    }
-
-    return hr;
-} // Disp::OpenRawScopeOnCustomDataSource
-
-#endif
 
 //*****************************************************************************
 // IUnknown
@@ -549,16 +392,6 @@ HRESULT Disp::QueryInterface(REFIID riid, void **ppUnk)
         *ppUnk = (IMetaDataDispenser *) this;
     else if (riid == IID_IMetaDataDispenserEx)
         *ppUnk = (IMetaDataDispenserEx *) this;
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    else if (riid == IID_IMetaDataDispenserEx2)
-        *ppUnk = (IMetaDataDispenserEx2 *) this;
-    else if (riid == IID_IILAsmPortablePdbWriter)
-        *ppUnk = (IILAsmPortablePdbWriter *) this;
-#endif
-#ifdef FEATURE_METADATA_CUSTOM_DATA_SOURCE
-    else if (riid == IID_IMetaDataDispenserCustom)
-        *ppUnk = static_cast<IMetaDataDispenserCustom*>(this);
-#endif
     else
         return E_NOINTERFACE;
     AddRef();
@@ -597,7 +430,7 @@ Disp::SetOption(
 {
     HRESULT hr = S_OK;
 
-    LOG((LF_METADATA, LL_INFO10, "Disp::SetOption(0x%08x, 0x%08x)\n", optionid, pvalue));
+    LOG((LF_METADATA, LL_INFO10, "Disp::SetOption(0x%08x, %p)\n", optionid.Data1, (void*)pvalue));
 
     if (optionid == MetaDataCheckDuplicatesFor)
     {
@@ -647,6 +480,7 @@ Disp::SetOption(
         }
         m_OptionValue.m_NotifyRemap = (CorNotificationForTokenMovement)V_UI4(pvalue);
     }
+#endif //FEATURE_METADATA_EMIT_ALL || FEATURE_METADATA_EMIT_IN_DEBUGGER
     else if (optionid == MetaDataSetENC)
     {   // EnC update mode (also aliased as code:MetaDataSetUpdate)
         if (V_VT(pvalue) != VT_UI4)
@@ -657,14 +491,14 @@ Disp::SetOption(
         m_OptionValue.m_UpdateMode = V_UI4(pvalue);
     }
     else if (optionid == MetaDataImportOption)
-    {   // Allows enumeration of EnC deleted items by Import API
+    {   // Accepted for compatibility; importers now enumerate all records.
         if (V_VT(pvalue) != VT_UI4)
         {
             _ASSERTE(!"Invalid Variant Type value!");
             IfFailGo(E_INVALIDARG);
         }
-        m_OptionValue.m_ImportOption = (CorImportOptions) V_UI4(pvalue);
     }
+#if defined(FEATURE_METADATA_EMIT_ALL) || defined(FEATURE_METADATA_EMIT_IN_DEBUGGER)
     else if (optionid == MetaDataLinkerOptions)
     {   // Used only by code:RegMeta::UnmarkAll (code:IMetaDataFilter::UnmarkAll)
         if (V_VT(pvalue) != VT_UI4)
@@ -718,11 +552,12 @@ Disp::SetOption(
         }
         else
         {
-            INT32 len = WideCharToMultiByte(CP_UTF8, 0, V_BSTR(pvalue), -1, NULL, 0, NULL, NULL);
+            size_t cchVersion = u16_strlen(V_BSTR(pvalue)) + 1;
+            size_t len = minipal_get_length_utf16_to_utf8((const CHAR16_T*)V_BSTR(pvalue), cchVersion, 0);
             m_OptionValue.m_RuntimeVersion = new (nothrow) char[len];
             if (m_OptionValue.m_RuntimeVersion == NULL)
             IfFailGo(E_INVALIDARG);
-            WideCharToMultiByte(CP_UTF8, 0, V_BSTR(pvalue), -1, m_OptionValue.m_RuntimeVersion, len, NULL, NULL);
+            minipal_convert_utf16_to_utf8((const CHAR16_T*)V_BSTR(pvalue), cchVersion, m_OptionValue.m_RuntimeVersion, len, 0);
         }
     }
     else if (optionid == MetaDataInitialSize)
@@ -766,7 +601,7 @@ HRESULT Disp::GetOption(                // Return code.
 {
     HRESULT hr = S_OK;
 
-    LOG((LF_METADATA, LL_INFO10, "Disp::GetOption(0x%08x, 0x%08x)\n", optionid, pvalue));
+    LOG((LF_METADATA, LL_INFO10, "Disp::GetOption(0x%08x, %p)\n", optionid.Data1, (void*)pvalue));
 
     _ASSERTE(pvalue);
     if (optionid == MetaDataCheckDuplicatesFor)
@@ -792,11 +627,13 @@ HRESULT Disp::GetOption(                // Return code.
         V_VT(pvalue) = VT_UI4;
         V_UI4(pvalue) = m_OptionValue.m_NotifyRemap;
     }
+#endif //FEATURE_METADATA_EMIT_ALL || FEATURE_METADATA_EMIT_IN_DEBUGGER
     else if (optionid == MetaDataSetENC)
     {   // EnC update mode (also aliased as code:MetaDataSetUpdate)
         V_VT(pvalue) = VT_UI4;
         V_UI4(pvalue) = m_OptionValue.m_UpdateMode;
     }
+#if defined(FEATURE_METADATA_EMIT_ALL) || defined(FEATURE_METADATA_EMIT_IN_DEBUGGER)
     else if (optionid == MetaDataLinkerOptions)
     {   // Allows enumeration of EnC deleted items by Import API
         V_VT(pvalue) = VT_BOOL;

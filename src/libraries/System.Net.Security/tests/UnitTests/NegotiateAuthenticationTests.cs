@@ -8,9 +8,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Security;
 using System.Net.Test.Common;
+using System.Security.Authentication.ExtendedProtection;
 using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 
 namespace System.Net.Security.Tests
@@ -19,9 +21,11 @@ namespace System.Net.Security.Tests
     public class NegotiateAuthenticationTests
     {
         // Ubuntu 24 and 26 ship with broekn gss-ntlmssp 1.2
-        private static bool UseManagedNtlm => PlatformDetection.IsUbuntu24 || PlatformDetection.IsUbuntu26 || PlatformDetection.IsOpenSUSE16;
+        // RHEL 8 ships gss-ntlmssp 1.2 built against OpenSSL 1.1 which produces broken NTLM responses
+        private static bool UseManagedNtlm => PlatformDetection.IsUbuntu24 || PlatformDetection.IsUbuntu26 || PlatformDetection.IsOpenSUSE16 || (PlatformDetection.IsRedHatFamily && !PlatformDetection.IsOpenSsl3);
         private static bool IsNtlmAvailable => UseManagedNtlm || Capability.IsNtlmInstalled() || OperatingSystem.IsAndroid() || OperatingSystem.IsTvOS();
         private static bool IsNtlmUnavailable => !IsNtlmAvailable;
+        private static bool OSDoesNotSupportExtendedProtection => !ExtendedProtectionPolicy.OSSupportsExtendedProtection;
 
         private static NetworkCredential s_testCredentialRight = new NetworkCredential("rightusername", "rightpassword");
         private static NetworkCredential s_testCredentialWrong = new NetworkCredential("rightusername", "wrongpassword");
@@ -109,6 +113,20 @@ namespace System.Net.Security.Tests
             Assert.Equal(NegotiateAuthenticationStatusCode.ContinueNeeded, statusCode);
         }
 
+        [ConditionalTheory(typeof(Capability), nameof(Capability.IsNtlmServerAvailable))]
+        [InlineData("Negotiate")]
+        [InlineData("NTLM")]
+        [InlineData("nTlM")]
+        public void ServerPackage_Supported_NTLM(string package)
+        {
+            using NegotiateAuthentication server = new(new NegotiateAuthenticationServerOptions { Package = package });
+            byte[] clientBlob = Convert.FromHexString("4e544c4d535350000100000033828ae2000000000000000000000000000000000601b01d0000000f");
+            byte[]? serverBlob = server.GetOutgoingBlob(clientBlob, out NegotiateAuthenticationStatusCode statusCode);
+
+            Assert.Equal(NegotiateAuthenticationStatusCode.ContinueNeeded, statusCode);
+            Assert.NotNull(serverBlob);
+        }
+
         [ConditionalFact(typeof(NegotiateAuthenticationTests), nameof(IsNtlmUnavailable))]
         public void Package_Unsupported_NTLM()
         {
@@ -129,6 +147,72 @@ namespace System.Net.Security.Tests
             NegotiateAuthenticationStatusCode statusCode;
             negotiateAuthentication.GetOutgoingBlob((byte[]?)null, out statusCode);
             Assert.Equal(NegotiateAuthenticationStatusCode.UnknownCredentials, statusCode);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [SkipOnPlatform(TestPlatforms.Windows, "Managed NTLM is used only on non-Windows platforms")]
+        [InlineData("NTLM", "Default")]
+        [InlineData("NTLM", nameof(TokenImpersonationLevel.Identification))]
+        [InlineData("NTLM", nameof(TokenImpersonationLevel.Impersonation))]
+        [InlineData("NTLM", nameof(TokenImpersonationLevel.Delegation))]
+        [InlineData("Negotiate", "Default")]
+        [InlineData("Negotiate", nameof(TokenImpersonationLevel.Identification))]
+        [InlineData("Negotiate", nameof(TokenImpersonationLevel.Impersonation))]
+        [InlineData("Negotiate", nameof(TokenImpersonationLevel.Delegation))]
+        public void ManagedNtlm_AllowedImpersonationLevel(string package, string requestedLevel)
+        {
+            RemoteExecutor.Invoke(static (package, requestedLevel) =>
+            {
+                AppContext.SetSwitch("System.Net.Security.UseManagedNtlm", true);
+                var credential = new NetworkCredential("user", "PLACEHOLDER");
+                using var ntlmServer = new FakeNtlmServer(credential);
+                var negotiateServer = new FakeNegotiateServer(ntlmServer);
+                var options = new NegotiateAuthenticationClientOptions
+                {
+                    Package = package,
+                    Credential = credential,
+                    TargetName = "HTTP/foo",
+                    RequiredProtectionLevel = ProtectionLevel.Sign
+                };
+                if (requestedLevel != "Default")
+                {
+                    options.AllowedImpersonationLevel = Enum.Parse<TokenImpersonationLevel>(requestedLevel);
+                }
+
+                using var client = new NegotiateAuthentication(options);
+                byte[]? serverBlob = null;
+                for (int i = 0; i < 5; i++)
+                {
+                    byte[]? clientBlob = client.GetOutgoingBlob(serverBlob, out NegotiateAuthenticationStatusCode status);
+                    Assert.True(status is NegotiateAuthenticationStatusCode.ContinueNeeded or NegotiateAuthenticationStatusCode.Completed, status.ToString());
+                    if (clientBlob is not null)
+                    {
+                        serverBlob = package == "NTLM" ?
+                            ntlmServer.GetOutgoingBlob(clientBlob) :
+                            negotiateServer.GetOutgoingBlob(clientBlob);
+                    }
+
+                    if (status == NegotiateAuthenticationStatusCode.Completed)
+                    {
+                        break;
+                    }
+
+                    Assert.NotNull(serverBlob);
+                }
+
+                Assert.True(client.IsAuthenticated);
+                Assert.True(ntlmServer.IsAuthenticated);
+                if (package == "Negotiate")
+                {
+                    Assert.True(negotiateServer.IsAuthenticated);
+                }
+
+                bool identification = requestedLevel == nameof(TokenImpersonationLevel.Identification);
+                Assert.Equal(identification, (ntlmServer.InitialClientFlags & FakeNtlmServer.Flags.RequestIdenityToken) != 0);
+                Assert.Equal(
+                    identification ? TokenImpersonationLevel.Identification : TokenImpersonationLevel.Impersonation,
+                    client.ImpersonationLevel);
+            }, package, requestedLevel).Dispose();
         }
 
         [Fact]
@@ -216,6 +300,33 @@ namespace System.Net.Security.Tests
                 Assert.True(fakeNtlmServer.IsMICPresent);
                 Assert.Equal("HTTP/foo", fakeNtlmServer.ClientSpecifiedSpn);
             }
+        }
+
+        [ConditionalFact(typeof(NegotiateAuthenticationTests), nameof(IsNtlmAvailable))]
+        public void NtlmMutualAuthentication()
+        {
+            using FakeNtlmServer fakeNtlmServer = new FakeNtlmServer(s_testCredentialRight);
+            using NegotiateAuthentication ntAuth = new NegotiateAuthentication(
+                new NegotiateAuthenticationClientOptions
+                {
+                    Package = "NTLM",
+                    Credential = s_testCredentialRight,
+                    TargetName = "HTTP/foo",
+                    RequiredProtectionLevel = ProtectionLevel.Sign,
+                    RequireMutualAuthentication = true
+                });
+
+            byte[]? negotiateBlob = ntAuth.GetOutgoingBlob((byte[]?)null, out NegotiateAuthenticationStatusCode statusCode);
+            Assert.Equal(NegotiateAuthenticationStatusCode.ContinueNeeded, statusCode);
+            Assert.NotNull(negotiateBlob);
+
+            byte[]? challengeBlob = fakeNtlmServer.GetOutgoingBlob(negotiateBlob);
+            Assert.NotNull(challengeBlob);
+
+            byte[]? authenticateBlob = ntAuth.GetOutgoingBlob(challengeBlob, out statusCode);
+            Assert.Equal(NegotiateAuthenticationStatusCode.SecurityQosFailed, statusCode);
+            Assert.NotNull(authenticateBlob);
+            Assert.False(ntAuth.IsMutuallyAuthenticated);
         }
 
         [ConditionalFact(typeof(NegotiateAuthenticationTests), nameof(IsNtlmAvailable))]
@@ -434,6 +545,12 @@ namespace System.Net.Security.Tests
                 }
             }
             while (!ntAuth.IsAuthenticated);
+        }
+
+        [ConditionalFact(typeof(NegotiateAuthenticationTests), nameof(OSDoesNotSupportExtendedProtection))]
+        public void ExtendedProtectionPolicy_NotSupported_Throws()
+        {
+            Assert.Throws<PlatformNotSupportedException>(() => new NegotiateAuthentication(new NegotiateAuthenticationServerOptions { Policy = new ExtendedProtectionPolicy(PolicyEnforcement.Always) }));
         }
 
         public static IEnumerable<object[]> MalformedChallengeBlobs()

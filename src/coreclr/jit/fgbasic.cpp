@@ -165,13 +165,16 @@ void Compiler::fgConvertBBToThrowBB(BasicBlock* block)
     // Scrub this block from the pred lists of any successors
     bool profileInconsistent = false;
 
+    // A self-edge can change the block weight as we visit its successors.
+    weight_t const blockWeight = block->bbWeight;
+
     for (BasicBlock* const succBlock : block->Succs())
     {
         FlowEdge* const succEdge = fgRemoveAllRefPreds(succBlock, block);
 
         if (block->hasProfileWeight() && succBlock->hasProfileWeight())
         {
-            succBlock->decreaseBBProfileWeight(succEdge->getLikelyWeight());
+            succBlock->decreaseBBProfileWeight(succEdge->getLikelihood() * blockWeight);
             profileInconsistent |= (succBlock->NumSucc() > 0);
         }
     }
@@ -889,6 +892,7 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
         compInlineResult->NoteBool(InlineObservation::CALLEE_IS_FORCE_INLINE, isForceInline);
         compInlineResult->NoteBool(InlineObservation::CALLEE_IS_INTRINSIC_TYPE,
                                    (info.compClassAttr & CORINFO_FLG_INTRINSIC_TYPE) != 0);
+        compInlineResult->NoteBool(InlineObservation::CALLEE_IS_ASYNC, compIsAsync());
         compInlineResult->NoteInt(InlineObservation::CALLEE_IL_CODE_SIZE, codeSize);
 
         // Determine if call site is within a try.
@@ -1106,7 +1110,13 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 
                 if (isIntrinsic)
                 {
-                    ni = lookupNamedIntrinsic(methodHnd);
+                    ni = resolveNamedIntrinsic(methodHnd, lookupNamedIntrinsic(methodHnd));
+
+                    if (((ni == NI_System_Numerics_Intrinsic) || (ni == NI_System_Runtime_Intrinsics_Intrinsic)) &&
+                        gtIsRecursiveCall(methodHnd, false))
+                    {
+                        ni = NI_Throw_PlatformNotSupportedException;
+                    }
 
                     bool foldableIntrinsic = false;
 
@@ -1170,6 +1180,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                                 foldableIntrinsic = true;
                                 break;
 
+                            case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsRuntimeAsync:
+                                // RuntimeHelpers.IsRuntimeAsync is always folded into a const
+                                pushedStack.PushConstant();
+                                foldableIntrinsic = true;
+                                break;
+
                             // These are foldable if the first argument is a constant
                             case NI_PRIMITIVE_LeadingZeroCount:
                             case NI_PRIMITIVE_Log2:
@@ -1191,13 +1207,10 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                             case NI_ArmBase_Arm64_ReverseElementBits:
                             case NI_ArmBase_LeadingZeroCount:
                             case NI_ArmBase_ReverseElementBits:
-                            case NI_Vector64_Create:
-                            case NI_Vector64_CreateScalar:
-                            case NI_Vector64_CreateScalarUnsafe:
 #endif // TARGET_ARM64
-                            case NI_Vector128_Create:
-                            case NI_Vector128_CreateScalar:
-                            case NI_Vector128_CreateScalarUnsafe:
+                            case NI_Vector_Create:
+                            case NI_Vector_CreateScalar:
+                            case NI_Vector_CreateScalarUnsafe:
 #if defined(TARGET_XARCH)
                             case NI_AVX2_LeadingZeroCount:
                             case NI_AVX2_TrailingZeroCount:
@@ -1205,12 +1218,6 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                             case NI_AVX2_X64_TrailingZeroCount:
                             case NI_X86Base_PopCount:
                             case NI_X86Base_X64_PopCount:
-                            case NI_Vector256_Create:
-                            case NI_Vector512_Create:
-                            case NI_Vector256_CreateScalar:
-                            case NI_Vector512_CreateScalar:
-                            case NI_Vector256_CreateScalarUnsafe:
-                            case NI_Vector512_CreateScalarUnsafe:
                             case NI_X86Base_BitScanForward:
                             case NI_X86Base_X64_BitScanForward:
                             case NI_X86Base_BitScanReverse:
@@ -1425,67 +1432,21 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                             }
 
 #if defined(FEATURE_HW_INTRINSICS)
-#if defined(TARGET_ARM64)
-                            case NI_Vector64_As:
-                            case NI_Vector64_AsByte:
-                            case NI_Vector64_AsDouble:
-                            case NI_Vector64_AsInt16:
-                            case NI_Vector64_AsInt32:
-                            case NI_Vector64_AsInt64:
-                            case NI_Vector64_AsNInt:
-                            case NI_Vector64_AsNUInt:
-                            case NI_Vector64_AsSByte:
-                            case NI_Vector64_AsSingle:
-                            case NI_Vector64_AsUInt16:
-                            case NI_Vector64_AsUInt32:
-                            case NI_Vector64_AsUInt64:
-                            case NI_Vector64_op_UnaryPlus:
-#endif // TARGET_ARM64
-                            case NI_Vector128_As:
-                            case NI_Vector128_AsByte:
-                            case NI_Vector128_AsDouble:
-                            case NI_Vector128_AsInt16:
-                            case NI_Vector128_AsInt32:
-                            case NI_Vector128_AsInt64:
-                            case NI_Vector128_AsNInt:
-                            case NI_Vector128_AsNUInt:
-                            case NI_Vector128_AsSByte:
-                            case NI_Vector128_AsSingle:
-                            case NI_Vector128_AsUInt16:
-                            case NI_Vector128_AsUInt32:
-                            case NI_Vector128_AsUInt64:
-                            case NI_Vector128_AsVector4:
-                            case NI_Vector128_op_UnaryPlus:
-#if defined(TARGET_XARCH)
-                            case NI_Vector256_As:
-                            case NI_Vector256_AsByte:
-                            case NI_Vector256_AsDouble:
-                            case NI_Vector256_AsInt16:
-                            case NI_Vector256_AsInt32:
-                            case NI_Vector256_AsInt64:
-                            case NI_Vector256_AsNInt:
-                            case NI_Vector256_AsNUInt:
-                            case NI_Vector256_AsSByte:
-                            case NI_Vector256_AsSingle:
-                            case NI_Vector256_AsUInt16:
-                            case NI_Vector256_AsUInt32:
-                            case NI_Vector256_AsUInt64:
-                            case NI_Vector256_op_UnaryPlus:
-                            case NI_Vector512_As:
-                            case NI_Vector512_AsByte:
-                            case NI_Vector512_AsDouble:
-                            case NI_Vector512_AsInt16:
-                            case NI_Vector512_AsInt32:
-                            case NI_Vector512_AsInt64:
-                            case NI_Vector512_AsNInt:
-                            case NI_Vector512_AsNUInt:
-                            case NI_Vector512_AsSByte:
-                            case NI_Vector512_AsSingle:
-                            case NI_Vector512_AsUInt16:
-                            case NI_Vector512_AsUInt32:
-                            case NI_Vector512_AsUInt64:
-                            case NI_Vector512_op_UnaryPlus:
-#endif // TARGET_XARCH
+                            case NI_Vector_As:
+                            case NI_Vector_AsByte:
+                            case NI_Vector_AsDouble:
+                            case NI_Vector_AsInt16:
+                            case NI_Vector_AsInt32:
+                            case NI_Vector_AsInt64:
+                            case NI_Vector_AsNInt:
+                            case NI_Vector_AsNUInt:
+                            case NI_Vector_AsSByte:
+                            case NI_Vector_AsSingle:
+                            case NI_Vector_AsUInt16:
+                            case NI_Vector_AsUInt32:
+                            case NI_Vector_AsUInt64:
+                            case NI_Vector_AsVector4:
+                            case NI_Vector_op_UnaryPlus:
 #endif // FEATURE_HW_INTRINSICS
                             case NI_SRCS_UNSAFE_As:
                             case NI_SRCS_UNSAFE_AsRef:
@@ -1502,58 +1463,18 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                             }
 
 #if defined(FEATURE_HW_INTRINSICS)
-#if defined(TARGET_ARM64)
-                            case NI_Vector64_get_AllBitsSet:
-                            case NI_Vector64_get_E:
-                            case NI_Vector64_get_Epsilon:
-                            case NI_Vector64_get_NaN:
-                            case NI_Vector64_get_NegativeInfinity:
-                            case NI_Vector64_get_NegativeOne:
-                            case NI_Vector64_get_NegativeZero:
-                            case NI_Vector64_get_One:
-                            case NI_Vector64_get_Pi:
-                            case NI_Vector64_get_PositiveInfinity:
-                            case NI_Vector64_get_Tau:
-                            case NI_Vector64_get_Zero:
-#endif // TARGET_ARM64
-                            case NI_Vector128_get_AllBitsSet:
-                            case NI_Vector128_get_E:
-                            case NI_Vector128_get_Epsilon:
-                            case NI_Vector128_get_NaN:
-                            case NI_Vector128_get_NegativeInfinity:
-                            case NI_Vector128_get_NegativeOne:
-                            case NI_Vector128_get_NegativeZero:
-                            case NI_Vector128_get_One:
-                            case NI_Vector128_get_Pi:
-                            case NI_Vector128_get_PositiveInfinity:
-                            case NI_Vector128_get_Tau:
-                            case NI_Vector128_get_Zero:
-#if defined(TARGET_XARCH)
-                            case NI_Vector256_get_AllBitsSet:
-                            case NI_Vector256_get_E:
-                            case NI_Vector256_get_Epsilon:
-                            case NI_Vector256_get_NaN:
-                            case NI_Vector256_get_NegativeInfinity:
-                            case NI_Vector256_get_NegativeOne:
-                            case NI_Vector256_get_NegativeZero:
-                            case NI_Vector256_get_One:
-                            case NI_Vector256_get_Pi:
-                            case NI_Vector256_get_PositiveInfinity:
-                            case NI_Vector256_get_Tau:
-                            case NI_Vector256_get_Zero:
-                            case NI_Vector512_get_AllBitsSet:
-                            case NI_Vector512_get_E:
-                            case NI_Vector512_get_Epsilon:
-                            case NI_Vector512_get_NaN:
-                            case NI_Vector512_get_NegativeInfinity:
-                            case NI_Vector512_get_NegativeOne:
-                            case NI_Vector512_get_NegativeZero:
-                            case NI_Vector512_get_One:
-                            case NI_Vector512_get_Pi:
-                            case NI_Vector512_get_PositiveInfinity:
-                            case NI_Vector512_get_Tau:
-                            case NI_Vector512_get_Zero:
-#endif // TARGET_XARCH
+                            case NI_Vector_get_AllBitsSet:
+                            case NI_Vector_get_E:
+                            case NI_Vector_get_Epsilon:
+                            case NI_Vector_get_NaN:
+                            case NI_Vector_get_NegativeInfinity:
+                            case NI_Vector_get_NegativeOne:
+                            case NI_Vector_get_NegativeZero:
+                            case NI_Vector_get_One:
+                            case NI_Vector_get_Pi:
+                            case NI_Vector_get_PositiveInfinity:
+                            case NI_Vector_get_Tau:
+                            case NI_Vector_get_Zero:
 #endif // FEATURE_HW_INTRINSICS
                             {
                                 // These always produce a vector constant
@@ -1586,7 +1507,11 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                         }
                     }
 
-                    if (foldableIntrinsic)
+                    if (ni == NI_Throw_PlatformNotSupportedException)
+                    {
+                        compInlineResult->Note(InlineObservation::CALLEE_THROW_BLOCK);
+                    }
+                    else if (foldableIntrinsic)
                     {
                         compInlineResult->Note(InlineObservation::CALLSITE_FOLDABLE_INTRINSIC);
                         handled = true;
@@ -1602,7 +1527,8 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                     }
                 }
 
-                if ((codeAddr < codeEndp - sz) && (OPCODE)getU1LittleEndian(codeAddr + sz) == CEE_RET)
+                if ((ni != NI_Throw_PlatformNotSupportedException) && (codeAddr < codeEndp - sz) &&
+                    (OPCODE)getU1LittleEndian(codeAddr + sz) == CEE_RET)
                 {
                     // If the method has a call followed by a ret, assume that
                     // it is a wrapper method.
@@ -2155,23 +2081,26 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 
                 if (isInlining)
                 {
-                    if (varNum < impInlineInfo->argCnt)
+                    if (varNum >= impInlineInfo->argCnt)
                     {
-                        impInlineInfo->inlArgInfo[varNum].argHasStargOp = true;
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
                     }
+
+                    impInlineInfo->inlArgInfo[varNum].argHasStargOp = true;
                 }
                 else
                 {
+                    if (varNum >= info.compILargsCount)
+                    {
+                        BADCODE("bad argument number");
+                    }
+
                     // account for possible hidden param
                     varNum = compMapILargNum(varNum);
 
-                    // This check is only intended to prevent an AV.  Bad varNum values will later
-                    // be handled properly by the verifier.
-                    if (varNum < lvaTableCnt)
-                    {
-                        // In non-inline cases, note written-to arguments.
-                        lvaTable[varNum].lvHasILStoreOp = 1;
-                    }
+                    // In non-inline cases, note written-to arguments.
+                    lvaTable[varNum].lvHasILStoreOp = 1;
                 }
             }
             break;
@@ -2198,6 +2127,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
             STLOC:
                 if (isInlining)
                 {
+                    if (varNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     InlLclVarInfo& lclInfo = impInlineInfo->lclVarInfo[varNum + impInlineInfo->argCnt];
 
                     if (lclInfo.lclHasStlocOp)
@@ -2211,21 +2146,21 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 }
                 else
                 {
+                    if (varNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        BADCODE("bad local number");
+                    }
+
                     varNum += info.compArgsCount;
 
-                    // This check is only intended to prevent an AV.  Bad varNum values will later
-                    // be handled properly by the verifier.
-                    if (varNum < lvaTableCnt)
+                    // In non-inline cases, note written-to locals.
+                    if (lvaTable[varNum].lvHasILStoreOp)
                     {
-                        // In non-inline cases, note written-to locals.
-                        if (lvaTable[varNum].lvHasILStoreOp)
-                        {
-                            lvaTable[varNum].lvHasMultipleILStoreOp = 1;
-                        }
-                        else
-                        {
-                            lvaTable[varNum].lvHasILStoreOp = 1;
-                        }
+                        lvaTable[varNum].lvHasMultipleILStoreOp = 1;
+                    }
+                    else
+                    {
+                        lvaTable[varNum].lvHasILStoreOp = 1;
                     }
                 }
             }
@@ -2263,6 +2198,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 {
                     if (opcode == CEE_LDLOCA || opcode == CEE_LDLOCA_S)
                     {
+                        if (varNum >= info.compMethodInfo->locals.numArgs)
+                        {
+                            compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                            return;
+                        }
+
                         varType = impInlineInfo->lclVarInfo[varNum + impInlineInfo->argCnt].lclTypeInfo;
 
                         impInlineInfo->lclVarInfo[varNum + impInlineInfo->argCnt].lclHasLdlocaOp = true;
@@ -2270,6 +2211,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                     else
                     {
                         noway_assert(opcode == CEE_LDARGA || opcode == CEE_LDARGA_S);
+
+                        if (varNum >= impInlineInfo->argCnt)
+                        {
+                            compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                            return;
+                        }
 
                         varType = impInlineInfo->lclVarInfo[varNum].lclTypeInfo;
 
@@ -2404,7 +2351,14 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
             case CEE_LDARG_3:
                 if (makeInlineObservations)
                 {
-                    pushedStack.PushArgument(opcode - CEE_LDARG_0);
+                    unsigned argNum = opcode - CEE_LDARG_0;
+                    if (isInlining && (argNum >= impInlineInfo->argCnt))
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
+                    pushedStack.PushArgument(argNum);
                     handled = true;
                 }
                 break;
@@ -2421,6 +2375,12 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 
                 if (makeInlineObservations)
                 {
+                    if (isInlining && (varNum >= impInlineInfo->argCnt))
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     pushedStack.PushArgument(varNum);
                     handled = true;
                 }
@@ -2512,9 +2472,15 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
         // return blocks we don't know it returns as it may be counting unreachable code.
         // However we will still make the CALLEE_DOES_NOT_RETURN observation.
 
-        compInlineResult->NoteBool(InlineObservation::CALLEE_DOES_NOT_RETURN, retBlocks == 0);
+        // We never mark async calls as no-return, since suspensions do end up
+        // running suspension code in the caller. This is a bit conservative as
+        // we still know that the IL code won't run after, but this simplifies
+        // the reasoning about no-return calls throughout the JIT.
+        const bool doesNotReturn = (retBlocks == 0) && !compIsAsync();
 
-        if ((retBlocks == 0) && isInlining &&
+        compInlineResult->NoteBool(InlineObservation::CALLEE_DOES_NOT_RETURN, doesNotReturn);
+
+        if (doesNotReturn && isInlining &&
             info.compCompHnd->notifyMethodInfoUsage(impInlineInfo->iciCall->gtCallMethHnd))
         {
             // Mark the call node as "no return" as it can impact caller's code quality.
@@ -2678,6 +2644,12 @@ void Compiler::fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, boo
                     // Check for the double whammy of an incoming constant argument
                     // feeding a constant test.
                     unsigned varNum = FgStack::SlotTypeToArgNum(slot0);
+                    if (varNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     if (impInlineInfo->inlArgInfo[varNum].argIsInvariant)
                     {
                         compInlineResult->Note(InlineObservation::CALLSITE_CONSTANT_ARG_FEEDS_TEST);
@@ -2720,6 +2692,12 @@ void Compiler::fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, boo
             compInlineResult->Note(InlineObservation::CALLEE_ARG_FEEDS_TEST);
 
             unsigned varNum = FgStack::SlotTypeToArgNum(slot0);
+            if (varNum >= impInlineInfo->argCnt)
+            {
+                compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                return;
+            }
+
             if (impInlineInfo->inlArgInfo[varNum].argIsInvariant)
             {
                 compInlineResult->Note(InlineObservation::CALLSITE_CONSTANT_ARG_FEEDS_TEST);
@@ -2731,6 +2709,12 @@ void Compiler::fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, boo
             compInlineResult->Note(InlineObservation::CALLEE_ARG_FEEDS_TEST);
 
             unsigned varNum = FgStack::SlotTypeToArgNum(slot1);
+            if (varNum >= impInlineInfo->argCnt)
+            {
+                compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                return;
+            }
+
             if (impInlineInfo->inlArgInfo[varNum].argIsInvariant)
             {
                 compInlineResult->Note(InlineObservation::CALLSITE_CONSTANT_ARG_FEEDS_TEST);
@@ -2806,6 +2790,13 @@ void Compiler::fgLinkBasicBlocks()
         {
             case BBJ_COND:
             {
+                // The false target is the next block, so there must be one.
+                //
+                if (curBBdesc->IsLast())
+                {
+                    BADCODE("Fall thru the end of a method");
+                }
+
                 BasicBlock* const trueTarget  = fgLookupBB(curBBdesc->GetTargetOffs());
                 BasicBlock* const falseTarget = curBBdesc->Next();
                 FlowEdge* const   trueEdge    = fgAddRefPred<initializingPreds>(trueTarget, curBBdesc);
@@ -2839,11 +2830,6 @@ void Compiler::fgLinkBasicBlocks()
                 if (trueTarget->bbNum <= curBBdesc->bbNum)
                 {
                     fgMarkBackwardJump(trueTarget, curBBdesc);
-                }
-
-                if (curBBdesc->IsLast())
-                {
-                    BADCODE("Fall thru the end of a method");
                 }
 
                 break;
@@ -3565,9 +3551,9 @@ void Compiler::fgFindBasicBlocks()
 
             if (clause.Flags & CORINFO_EH_CLAUSE_FILTER)
             {
-                if (clause.FilterOffset > info.compILCodeSize)
+                if (clause.FilterOffset >= info.compILCodeSize)
                 {
-                    BADCODE("filter offset > codesize");
+                    BADCODE("filter offset >= codesize");
                 }
                 jumpTarget->bitVectSet(clause.FilterOffset);
             }
@@ -3739,6 +3725,18 @@ void Compiler::fgFindBasicBlocks()
             BADCODE3("end of hnd block beyond end of method for try", " at offset %04X", tryBegOff);
         }
 
+        // The method entry (IL offset 0) must not lie inside a handler or filter.
+        // Entry into these regions is controlled by the exception-handling mechanism
+        // (ECMA-335 I.12.4.2.8.1).
+        if (hndBegOff == 0)
+        {
+            BADCODE3("method entry inside handler for try", " at offset %04X", tryBegOff);
+        }
+        if ((clause.Flags & CORINFO_EH_CLAUSE_FILTER) && (filterBegOff == 0))
+        {
+            BADCODE3("method entry inside filter for try", " at offset %04X", tryBegOff);
+        }
+
         HBtab->ebdID              = impInlineRoot()->compEHID++;
         HBtab->ebdTryBegOffset    = tryBegOff;
         HBtab->ebdTryEndOffset    = tryEndOff;
@@ -3777,10 +3775,15 @@ void Compiler::fgFindBasicBlocks()
         if (clause.Flags & CORINFO_EH_CLAUSE_FILTER)
         {
             filtBB = HBtab->ebdFilter = fgLookupBB(clause.FilterOffset);
+            if (filtBB == nullptr)
+            {
+                BADCODE("Filter Clause is invalid");
+            }
             filtBB->SetCatchType(BBCT_FILTER);
             hndBegBB->SetCatchType(BBCT_FILTER_HANDLER);
 
-            // Mark all BBs that belong to the filter with the XTnum of the corresponding handler
+            // Find the end of the filter. The filter's blocks get their handler index after the EH table is
+            // sorted, below: fgSortEHTable may move this clause, and XTnum is only its pre-sort index.
             for (block = filtBB; /**/; block = block->Next())
             {
                 if (block == nullptr)
@@ -3788,9 +3791,6 @@ void Compiler::fgFindBasicBlocks()
                     BADCODE3("Missing endfilter for filter", " at offset %04X", filtBB->bbCodeOffs);
                     return;
                 }
-
-                // Still inside the filter
-                block->setHndIndex(XTnum);
 
                 if (block->KindIs(BBJ_EHFILTERRET))
                 {
@@ -3927,6 +3927,17 @@ void Compiler::fgFindBasicBlocks()
             if ((block != hndBegBB) && !hndBegBB->CatchTypeIs(BBCT_FINALLY))
             {
                 block->bbSetRunRarely();
+            }
+        }
+
+        // Mark all blocks in the filter, if there is one. The filter ends immediately before hndBegBB (checked
+        // above). Valid filters cannot contain nested EH regions, so assign each block this clause's sorted index.
+
+        if (HBtab->HasFilter())
+        {
+            for (block = HBtab->ebdFilter; block != hndBegBB; block = block->Next())
+            {
+                block->setHndIndex(XTnum);
             }
         }
 
@@ -5196,6 +5207,10 @@ BasicBlock* Compiler::fgRemoveBlock(BasicBlock* block, bool unreachable)
 
         // Unlink this block from the bbNext chain
         fgUnlinkBlockForRemoval(block);
+
+        // Retarget any surviving EH region whose 'last' block was this one.
+        assert(bPrev != nullptr);
+        ehUpdateLastBlocks(block, bPrev);
 
         // At this point the bbPreds and bbRefs had better be zero
         noway_assert((block->bbRefs == 0) && (block->bbPreds == nullptr));

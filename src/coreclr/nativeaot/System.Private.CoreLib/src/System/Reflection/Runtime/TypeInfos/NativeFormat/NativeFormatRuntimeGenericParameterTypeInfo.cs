@@ -6,7 +6,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
-using System.Reflection.Runtime.CustomAttributes;
 using System.Reflection.Runtime.General;
 using System.Reflection.Runtime.MethodInfos;
 using System.Reflection.Runtime.TypeInfos;
@@ -25,13 +24,9 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
             _genericParameter = genericParameter;
         }
 
-        public sealed override IEnumerable<CustomAttributeData> CustomAttributes
-        {
-            get
-            {
-                return RuntimeCustomAttributeData.GetCustomAttributes(Reader, _genericParameter.CustomAttributes);
-            }
-        }
+        internal sealed override MetadataReader GetMetadataReader() => Reader;
+
+        internal sealed override CustomAttributeHandleCollection GetCustomAttributeHandles() => _genericParameter.CustomAttributes;
 
         public sealed override GenericParameterAttributes GenericParameterAttributes
         {
@@ -76,11 +71,7 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
                 ArrayBuilder<QTypeDefRefOrSpec> constraints = new ArrayBuilder<QTypeDefRefOrSpec>(_genericParameter.Constraints.Count);
                 foreach (Handle constraintHandle in _genericParameter.Constraints)
                 {
-                    // We're skipping custom modifiers here because Roslyn generates
-                    // a modifier for the "unmanaged" constraint. This doesn't conform to the
-                    // ECMA-335 spec, but we need to deal with it. The modifier is not visible
-                    // to reflection.
-                    constraints.Add(new QTypeDefRefOrSpec(reader, constraintHandle.SkipCustomModifiers(reader)));
+                    constraints.Add(new QTypeDefRefOrSpec(reader, constraintHandle));
                 }
                 return constraints.ToArray();
             }

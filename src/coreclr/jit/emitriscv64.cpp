@@ -369,6 +369,8 @@ void emitter::emitIns_S_R_R(instruction ins, emitAttr attr, regNumber reg1, regN
         // If immediate does not fit to store immediate 12 bits, construct necessary value in rsRsvdReg()
         // and keep tmpReg hint value unchanged.
         assert(isValidSimm20((imm + 0x800) >> 12));
+        // The value being stored must not live in rsRsvdReg(), it would be overwritten by the address
+        assert(reg1 != codeGen->rsGetRsvdReg());
 
         emitIns_R_I(INS_lui, EA_PTRSIZE, codeGen->rsGetRsvdReg(), (imm + 0x800) >> 12);
         emitIns_R_R_R(INS_add, EA_PTRSIZE, codeGen->rsGetRsvdReg(), codeGen->rsGetRsvdReg(), reg2);
@@ -850,7 +852,7 @@ void emitter::emitIns_R_R_R(
         (INS_fadd_d <= ins && ins <= INS_fmax_d) || (INS_feq_s <= ins && ins <= INS_fle_s) ||
         (INS_feq_d <= ins && ins <= INS_fle_d) || (INS_lr_w <= ins && ins <= INS_amomaxu_d) ||
         (INS_sh1add <= ins && ins <= INS_sh3add_uw) || (INS_rol <= ins && ins <= INS_maxu) ||
-        (INS_bset <= ins && ins <= INS_binv))
+        (INS_bset <= ins && ins <= INS_binv) || (INS_czero_eqz <= ins && ins <= INS_czero_nez))
     {
 #ifdef DEBUG
         switch (ins)
@@ -962,6 +964,9 @@ void emitter::emitIns_R_R_R(
             case INS_bclr:
             case INS_bext:
             case INS_binv:
+
+            case INS_czero_eqz:
+            case INS_czero_nez:
                 break;
             default:
                 NYI_RISCV64("illegal ins within emitIns_R_R_R!");
@@ -1010,7 +1015,7 @@ bool emitter::tryEmitCompressedIns_R_R_R(
     instruction ins, emitAttr attr, regNumber rd, regNumber rs1, regNumber rs2, insOpts opt)
 {
     // TODO-RISCV64-RVC: Disable this early return once compresed instructions are allowed in prolog / epilog
-    if (m_compiler->compGeneratingProlog || m_compiler->compGeneratingEpilog)
+    if (emitGeneratingPrologOrFuncletProlog() || emitGeneratingEpilogOrFuncletEpilog())
     {
         return false;
     }
@@ -1634,7 +1639,7 @@ int emitter::emitLoadImmediate(emitAttr size, regNumber reg, ssize_t imm)
     int insCountLimit = prefMaxInsCount;
     // If we are currently generating prolog / epilog, we are currently not inside a method block, therefore, we should
     // not use the emitDataConst + emitIns_R_C combination.
-    if (m_compiler->compGeneratingProlog || m_compiler->compGeneratingEpilog)
+    if (emitGeneratingPrologOrFuncletProlog() || emitGeneratingEpilogOrFuncletEpilog())
     {
         insCountLimit = absMaxInsCount;
     }
@@ -1861,8 +1866,8 @@ int emitter::emitLoadImmediate(emitAttr size, regNumber reg, ssize_t imm)
     {
         if (doEmit)
         {
-            assert(!m_compiler->compGeneratingProlog && !m_compiler->compGeneratingEpilog);
-            auto constAddr = emitDataConst(&originalImm, sizeof(long), sizeof(long), TYP_LONG);
+            assert(!emitGeneratingPrologOrFuncletProlog() && !emitGeneratingEpilogOrFuncletEpilog());
+            auto constAddr = emitDataConst(&originalImm, sizeof(originalImm), sizeof(originalImm), TYP_LONG);
             emitIns_R_C(INS_ld, EA_PTRSIZE, reg, REG_NA, m_compiler->eeFindJitDataOffs(constAddr));
         }
         return -1;
@@ -1898,7 +1903,7 @@ void emitter::emitIns_Call(const EmitCallParams& params)
     /* Sanity check the arguments depending on callType */
 
     assert(params.callType < EC_COUNT);
-    assert(isGeneralRegister(params.ireg));
+    assert((params.callType == EC_FUNC_TOKEN) || isGeneralRegister(params.ireg));
     assert(params.callType < EC_INDIR_R || params.addr == nullptr);
 
     // RISCV64 never uses these
@@ -1927,19 +1932,6 @@ void emitter::emitIns_Call(const EmitCallParams& params)
         printf("\n");
     }
 #endif
-
-    ssize_t jalrOffset = 0;
-    if (params.callType == EC_FUNC_TOKEN && !IsAddressInRange(params.addr))
-    {
-        // Load upper bits of the absolute call address into a register:
-        // li   ireg, addr_upper
-        // jalr zero/ra, ireg, addr_lo12 (emitted below)
-        assert(params.addr != nullptr);
-        ssize_t imm = (ssize_t)params.addr;
-        jalrOffset  = (imm << (64 - 12)) >> (64 - 12); // low 12-bits, sign-extended
-        imm -= jalrOffset;
-        emitLoadImmediate<true>(EA_PTRSIZE, params.ireg, imm); // upper bits
-    }
 
     /*
         We need to allocate the appropriate instruction descriptor based
@@ -2006,18 +1998,18 @@ void emitter::emitIns_Call(const EmitCallParams& params)
     id->idInsOpt(INS_OPTS_C);
 
     /* Record the address: method, indirection, or funcptr */
-    if ((params.callType == EC_INDIR_R) || (params.callType == EC_FUNC_TOKEN && !IsAddressInRange(params.addr)))
+    if (params.callType == EC_INDIR_R)
     {
         /* This is an indirect call (either a virtual call or func ptr call) */
 
-        //      jalr zero/ra, ireg, offset
+        //      jalr zero/ra, ireg, 0
 
         id->idSetIsCallRegPtr();
 
         regNumber reg_jalr = params.isJump ? REG_R0 : REG_RA;
         id->idReg4(reg_jalr);
         id->idReg3(params.ireg); // NOTE: for EC_INDIR_R, using idReg3.
-        id->idSmallCns(jalrOffset);
+        id->idSmallCns(0);
         id->idCodeSize(4);
     }
     else
@@ -2026,10 +2018,12 @@ void emitter::emitIns_Call(const EmitCallParams& params)
 
         //      auipc t2/ra, offset-hi20
         //      jalr zero/ra, t2/ra, offset-lo12
+        //
+        // Always PC-relative, with a relocation for the VM to resolve: when the target is out of reach
+        // of the auipc + jalr pair the VM inserts a jump stub, as it does for arm64 and amd64 calls.
 
         assert(params.callType == EC_FUNC_TOKEN);
         assert(params.addr != nullptr);
-        assert(IsAddressInRange(params.addr));
 
         void* addr =
             (void*)(((size_t)params.addr) + (params.isJump ? 0 : 1)); // NOTE: low-bit0 is used for jalr ra/r0,rd,0
@@ -2876,15 +2870,6 @@ static unsigned UpperNBitsOfWordSignExtend(ssize_t word)
     return UpperNBitsOfWord<MaskSize>(word + kSignExtend);
 }
 
-template <uint8_t UpperMaskSize, uint8_t LowerMaskSize>
-static ssize_t DoubleWordSignExtend(ssize_t doubleWord)
-{
-    static constexpr size_t kLowerSignExtend = static_cast<size_t>(1) << (63 - LowerMaskSize);
-    static constexpr size_t kUpperSignExtend = static_cast<size_t>(1) << (63 - UpperMaskSize);
-
-    return doubleWord + (kLowerSignExtend | kUpperSignExtend);
-}
-
 /*static*/ unsigned emitter::TrimSignedToImm12(ssize_t imm12)
 {
     assert(isValidSimm12(imm12));
@@ -3534,7 +3519,7 @@ void emitter::emitDispBranchLabel(const instrDesc* id) const
     {
         return emitPrintLabel(id->idAddr()->iiaIGlabel);
     }
-    printf("L_M%03u_", FMT_BB, m_compiler->compMethodID, id->idAddr()->iiaBBlabel->bbNum);
+    printf("L_M%03u_" FMT_BB, m_compiler->compMethodID, id->idAddr()->iiaBBlabel->bbNum);
 }
 
 bool emitter::emitDispBranch(unsigned         opcode2,
@@ -4035,6 +4020,18 @@ void emitter::emitDispInsName(
                         return emitDispIllegalInstruction(code);
                     printf("binv           %s, %s, %s\n", rd, rs1, rs2);
                     return;
+                case 0b0000111:
+                    switch (opcode3)
+                    {
+                        case 0b101:
+                            printf("czero.eqz      %s, %s, %s\n", rd, rs1, rs2);
+                            return;
+                        case 0b111:
+                            printf("czero.nez      %s, %s, %s\n", rd, rs1, rs2);
+                            return;
+                        default:
+                            return emitDispIllegalInstruction(code);
+                    }
                 default:
                     return emitDispIllegalInstruction(code);
             }
@@ -4766,7 +4763,7 @@ void emitter::emitDispInsName(
         default:
         {
             printf("CODE: %#x\n", code);
-            printf("MajorOpcode: %d\n", GetMajorOpcode(code));
+            printf("MajorOpcode: %d\n", static_cast<int>(GetMajorOpcode(code)));
             NO_WAY("illegal ins within emitDisInsName!");
         }
     }

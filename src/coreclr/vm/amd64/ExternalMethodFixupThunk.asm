@@ -35,7 +35,7 @@ NESTED_ENTRY DelayLoad_Helper&suffix, _TEXT
 
         PROLOG_WITH_TRANSITION_BLOCK 8h, DoNotPushCalleeSavedFloatRegs, 10h, r8, r9
 
-        mov     qword ptr [rsp + SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES], frameFlags
+        mov     qword ptr [rsp + SIZEOF_ARGUMENT_SHADOW_SPACE], frameFlags
         lea     rcx, [rsp + __PWTB_TransitionBlock] ; pTransitionBlock
         mov     rdx, rax                            ; pIndirection
 

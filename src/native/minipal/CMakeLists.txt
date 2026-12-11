@@ -3,14 +3,23 @@ set(CMAKE_INCLUDE_CURRENT_DIR OFF)
 include(configure.cmake)
 
 set(SOURCES
+    conditionvariable.c
     cpufeatures.c
     descriptorlimit.c
+    entrypoints.c
+    environ.c
+    fileio.c
+    getexepath.c
     memorybarrierprocesswide.c
     mutex.c
+    ospagesize.c
     guid.c
+    instructioncache.c
     random.c
+    rwlock.c
     debugger.c
     strings.c
+    thread.c
     time.c
     unicodedata.c
     utf8.c
@@ -18,18 +27,13 @@ set(SOURCES
     log.c
 )
 
-# ospagesize is provided inline in the header on Windows and WASM; the .c file
-# only contains the POSIX implementation. Including it on those platforms would
-# produce a redefinition error (mono builds for wasi/browser set HOST_WASM but
-# not CLR_CMAKE_TARGET_ARCH_WASM, so check both). In cross-component builds
-# (e.g. host=x64, target=wasm) the code runs on the host, so we still need the
-# POSIX implementation; only skip when the HOST is actually wasm.
-if(NOT WIN32 AND NOT HOST_WASM AND NOT (CLR_CMAKE_TARGET_ARCH_WASM AND NOT CLR_CROSS_COMPONENTS_BUILD))
-    list(APPEND SOURCES ospagesize.c)
-endif()
-
 if(CLR_CMAKE_HOST_UNIX)
-    list(APPEND SOURCES cpucount.c)
+    list(APPEND SOURCES
+        cgroup.c
+        cpucount.c
+        cpuid.c
+        transportname.c
+    )
 endif()
 
 # Provide an object library for scenarios where we ship static libraries
@@ -38,7 +42,13 @@ include_directories(${CLR_SRC_NATIVE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 add_library(minipal_objects OBJECT ${SOURCES})
 
 if (WIN32)
-    target_link_libraries(minipal_objects PUBLIC bcrypt)
+    target_link_libraries(minipal_objects PUBLIC advapi32 bcrypt)
+endif()
+
+if (CLR_CMAKE_HOST_NETBSD)
+    # transportname.c reads the process start time with kvm_getproc2.
+    find_library(KVM kvm)
+    target_link_libraries(minipal_objects PUBLIC ${KVM})
 endif()
 
 # Add a copy of the minipal object library with interprocedural optimization disabled
@@ -48,7 +58,11 @@ add_library(aotminipal STATIC ${SOURCES})
 set_target_properties(aotminipal PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 
 if (WIN32)
-    target_link_libraries(aotminipal PUBLIC bcrypt)
+    target_link_libraries(aotminipal PUBLIC advapi32 bcrypt)
+endif()
+
+if (CLR_CMAKE_HOST_NETBSD)
+    target_link_libraries(aotminipal PUBLIC ${KVM})
 endif()
 
 # Provide a static library for our shared library and executable scenarios
@@ -60,12 +74,20 @@ if(CLR_CMAKE_HOST_ANDROID)
   target_link_libraries(minipal PRIVATE log)
 endif(CLR_CMAKE_HOST_ANDROID)
 
+set(SANITIZER_EXPORTS_FILE ${CMAKE_CURRENT_SOURCE_DIR}/sanitizer_exports.def)
+
 add_library(minipal_sanitizer_support OBJECT
     sansupport.c)
-# Exclude this target from the default build as we may not have sanitzer headers available
+
+set_source_files_properties(sansupport.c PROPERTIES OBJECT_DEPENDS ${SANITIZER_EXPORTS_FILE})
+
+if (MSVC)
+    target_link_options(minipal_sanitizer_support INTERFACE /DEF:${SANITIZER_EXPORTS_FILE})
+endif()
+# Exclude this target from the default build as we may not have sanitizer headers available
 # in a non-sanitized build.
 set_target_properties(minipal_sanitizer_support PROPERTIES EXCLUDE_FROM_ALL ON)
 
-if(CLR_CMAKE_TARGET_ARCH_WASM)
+if(CLR_CMAKE_TARGET_ARCH_WASMARCH)
     install(TARGETS minipal DESTINATION sharedFramework COMPONENT runtime)
-endif(CLR_CMAKE_TARGET_ARCH_WASM)
+endif(CLR_CMAKE_TARGET_ARCH_WASMARCH)

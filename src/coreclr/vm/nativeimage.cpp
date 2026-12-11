@@ -48,14 +48,14 @@ NativeImage::NativeImage(AssemblyBinder *pAssemblyBinder, ReadyToRunLoadedImage 
     CONTRACTL
     {
         THROWS;
-        CONSTRUCTOR_CHECK;
         STANDARD_VM_CHECK;
-        INJECT_FAULT(COMPlusThrowOM(););
     }
     CONTRACTL_END;
 
     m_pAssemblyBinder = pAssemblyBinder;
     m_pImageLayout = pImageLayout;
+    m_pReadyToRunInfo = nullptr;
+    m_pManifestMetadata = nullptr;
     m_fileName = imageFileName;
     m_eagerFixupsHaveRun = false;
     m_readyToRunCodeDisabled = false;
@@ -118,7 +118,7 @@ namespace
         SString path{ componentModulePath };
         SString::Iterator lastPathSeparatorIter = path.End();
         size_t pathDirLength = 0;
-        if (PEAssembly::FindLastPathSeparator(path, lastPathSeparatorIter))
+        if (path.FindBack(lastPathSeparatorIter, DIRECTORY_SEPARATOR_CHAR_A))
         {
             pathDirLength = (lastPathSeparatorIter - path.Begin()) + 1;
         }
@@ -139,14 +139,18 @@ namespace
             // Composite r2r PE image is not a part of anyone's identity.
             // We only need it to obtain the native image, which will be cached at AppDomain level.
             PEImageHolder pImage(PEImage::OpenImage(fullPath, MDInternalImport_NoCache, probeExtensionResult));
+#ifdef PEIMAGE_FLAT_LAYOUT_ONLY
+            PEImageLayout* loaded = pImage->GetOrCreateLayout(PEImageLayout::LAYOUT_FLAT);
+#else
             PEImageLayout* loaded = pImage->GetOrCreateLayout(PEImageLayout::LAYOUT_LOADED);
+#endif // PEIMAGE_FLAT_LAYOUT_ONLY
             // We will let pImage instance be freed after exiting this scope, but we will keep the layout,
             // thus the layout needs an AddRef, or it will be gone together with pImage.
             loaded->AddRef();
             peLoadedImage = loaded;
         }
 
-        if (peLoadedImage.IsNull())
+        if (peLoadedImage == NULL)
         {
             EX_TRY
             {
@@ -193,7 +197,7 @@ namespace
             }
             EX_END_CATCH
 
-            if (peLoadedImage.IsNull())
+            if (peLoadedImage == NULL)
             {
                 // Failed to locate the native composite R2R image
 #ifdef LOGGING
@@ -207,17 +211,28 @@ namespace
             }
         }
 
+#ifdef TARGET_WASMARCH
+        // On WebAssembly the runtime only loads flat webcil composites, which do not expose a named
+        // "RTR_HEADER" export the way PE R2R images do; obtain the R2R header from the decoder instead.
+        // PE R2R images (which rely on the export) cannot be loaded on WASM, so the export path is never
+        // taken here. A genuinely non-R2R image still fails validation below via the NULL header check.
+        if (peLoadedImage->HasReadyToRunHeader())
+            *header = peLoadedImage->GetReadyToRunHeader();
+#else // TARGET_WASMARCH
         *header = (READYTORUN_HEADER *)peLoadedImage->GetExport("RTR_HEADER");
+#endif // TARGET_WASMARCH
         if (*header == NULL)
         {
             COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
         }
 
-        return new ReadyToRunLoadedImage(
+        ReadyToRunLoadedImage* r2rImg = new ReadyToRunLoadedImage(
             (TADDR)peLoadedImage->GetBase(),
             peLoadedImage->GetVirtualSize(),
-            peLoadedImage.Extract(),
+            peLoadedImage,
             [](void* img) { delete (PEImageLayout*)img; });
+        peLoadedImage.Detach();
+        return r2rImg;
     }
 }
 
@@ -285,7 +300,7 @@ NativeImage *NativeImage::Open(
         COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
     }
 
-    NewHolder<NativeImage> image = new NativeImage(pAssemblyBinder, loadedImageHolder.Extract(), nativeImageFileName);
+    NewHolder<NativeImage> image(new NativeImage(pAssemblyBinder, loadedImageHolder.Detach(), nativeImageFileName));
     AllocMemTracker amTracker;
     image->Initialize(pHeader, pLoaderAllocator, &amTracker);
     pExistingImage = AppDomain::GetCurrentDomain()->SetNativeImage(nativeImageFileName, image);
@@ -293,7 +308,7 @@ NativeImage *NativeImage::Open(
     {
         // No pre-existing image, new image has been stored in the map
         amTracker.SuppressRelease();
-        return image.Extract();
+        return image.Detach();
     }
     // Return pre-existing image if it was loaded into the same ALC, null otherwise
     if (pExistingImage->GetAssemblyBinder() == pAssemblyBinder)

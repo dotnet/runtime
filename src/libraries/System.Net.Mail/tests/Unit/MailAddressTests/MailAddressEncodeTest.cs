@@ -129,15 +129,15 @@ namespace System.Net.Mail.Tests
         public void EncodeSingleMailAddress_WithAddressAndNonAsciiAndRangeOfChars_ShouldQEncode(Func<string, string, MailAddress> factory)
         {
             MailAddress testAddress = factory("test@example.com",
-                "\u00AE !#$%&'()+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~");
+                "\u00AE !\"#$%&'()+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~");
             string result = testAddress.Encode(0, false);
-            Assert.Equal("=?utf-8?Q?=C2=AE_=21=23=24=25=26=27=28=29=2B=2C=2D=2E=2F0123456789=3A?="
-                + "\r\n =?utf-8?Q?=3B=3C=3D=3E=3F=40ABCDEFGHIJKLMNOPQRSTUVWXYZ=5B=5C=5D=5E=5F?="
-                + "\r\n =?utf-8?Q?=60abcdefghijklmnopqrstuvwxyz=7B=7C=7D=7E?= <test@example.com>", result);
+            Assert.Equal("=?utf-8?Q?=C2=AE_=21=22=23=24=25=26=27=28=29=2B=2C=2D=2E=2F012345678?="
+                + "\r\n =?utf-8?Q?9=3A=3B=3C=3D=3E=3F=40ABCDEFGHIJKLMNOPQRSTUVWXYZ=5B=5C=5D?="
+                + "\r\n =?utf-8?Q?=5E=5F=60abcdefghijklmnopqrstuvwxyz=7B=7C=7D=7E?= <test@example.com>", result);
 
             result = testAddress.Encode(0, true);
             Assert.Equal(
-                "\"\u00AE !#$%&'()+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\" "
+                "\"\u00AE !\\\"#$%&'()+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\" "
                 + "<test@example.com>", result);
         }
 
@@ -212,6 +212,98 @@ namespace System.Net.Mail.Tests
             result = collection.Encode(0, true);
             Assert.Equal("\"test\" <test@example.com>, \"test\u00DC\" <test2@example.com>, test5@example2.com,"
                 + " \"test\u00DC\" <test2@example.com>", result);
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotInvariantGlobalization))]
+        [InlineData("example\uFF1E.com")]
+        [InlineData("example\u3000.com")]
+        [InlineData("example\uFF1B.com")]
+        [InlineData("example\uFF20.com")]
+        [InlineData("example\uFF1C.com")]
+        [InlineData("example\uFF0C.com")]
+        [InlineData("example\uFF1A.com")]
+        [InlineData("example\uFF08.com")]
+        [InlineData("example\uFF09.com")]
+        [InlineData("evil.example\uFF1E\u3000NOTIFY\uFF1DSUCCESS\u3000ORCPT\uFF1Drfc822\uFF1Btarget\uFF20x.allowed.example")]
+        public void GetSmtpAddress_UnsafeIdnDomain_Throws(string domain)
+        {
+            Assert.True(MailAddress.TryCreate("user@" + domain, out MailAddress address));
+            Assert.Equal(domain, address.Host);
+
+            Assert.Throws<SmtpException>(() => address.GetSmtpAddress(allowUnicode: false));
+            Assert.Throws<SmtpException>(() => address.Encode(0, allowUnicode: false));
+            Assert.Equal("<user@" + domain + ">", address.GetSmtpAddress(allowUnicode: true));
+        }
+
+        [Theory]
+        [InlineData("example.com", "example.com")]
+        [InlineData("bucher.foo_bar", "bucher.foo_bar")]
+        [InlineData("b\u00FCcher.example", "xn--bcher-kva.example")]
+        [InlineData("[127.0.0.1]", "[127.0.0.1]")]
+        [InlineData("[IPv6:::1]", "[IPv6:::1]")]
+        public void GetSmtpAddress_ValidDomain_PreservesEncoding(string domain, string asciiDomain)
+        {
+            var address = new MailAddress("user@" + domain);
+
+            Assert.Equal("<user@" + asciiDomain + ">", address.GetSmtpAddress(allowUnicode: false));
+            Assert.Equal("user@" + asciiDomain, address.Encode(0, allowUnicode: false));
+            Assert.Equal("<user@" + domain + ">", address.GetSmtpAddress(allowUnicode: true));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotInvariantGlobalization))]
+        [InlineData("\uFF45xample.com", "example.com")]
+        [InlineData("example\u3002com", "example.com")]
+        [InlineData("b\u00FCcher.foo_bar", "xn--bcher-kva.foo_bar")]
+        public void GetSmtpAddress_ValidCompatibilityDomain_Normalizes(string domain, string asciiDomain)
+        {
+            var address = new MailAddress("user@" + domain);
+
+            Assert.Equal("<user@" + asciiDomain + ">", address.GetSmtpAddress(allowUnicode: false));
+            Assert.Equal("user@" + asciiDomain, address.Encode(0, allowUnicode: false));
+        }
+
+        public static IEnumerable<object[]> DisplayNamesWithSpecialChars()
+        {
+            // displayName, expected encoded form (without the address suffix).
+            // Both '"' and '\' are RFC 5322 quoted-string specials and must be
+            // escaped as quoted-pairs ('\"' and '\\').
+            yield return new object[] { "Henry \"The Fonz\" Winkler", "\"Henry \\\"The Fonz\\\" Winkler\"" };
+            yield return new object[] { "with \" quote", "\"with \\\" quote\"" };
+            yield return new object[] { "with \\ backslash", "\"with \\\\ backslash\"" };
+            yield return new object[] { "with \\\" both", "\"with \\\\\\\" both\"" };
+            yield return new object[] { "C:\\path\\to\\file", "\"C:\\\\path\\\\to\\\\file\"" };
+            yield return new object[] { "\\", "\"\\\\\"" };
+            yield return new object[] { "\"", "\"\\\"\"" };
+        }
+
+        [Theory]
+        [MemberData(nameof(DisplayNamesWithSpecialChars))]
+        public void EncodeSingleMailAddress_WithDisplayNameContainingSpecials_ShouldEscapeAsQuotedPairs(string displayName, string expectedEncodedDisplayName)
+        {
+            string expected = $"{expectedEncodedDisplayName} <test@example.com>";
+
+            MailAddress ctorAddress = new MailAddress("test@example.com", displayName);
+            Assert.Equal(expected, ctorAddress.Encode(0, false));
+            Assert.Equal(expected, ctorAddress.Encode(0, true));
+            Assert.Equal(expected, ctorAddress.ToString());
+
+            Assert.True(MailAddress.TryCreate("test@example.com", displayName, out MailAddress tryCreateAddress));
+            Assert.Equal(expected, tryCreateAddress.Encode(0, false));
+            Assert.Equal(expected, tryCreateAddress.Encode(0, true));
+            Assert.Equal(expected, tryCreateAddress.ToString());
+        }
+
+        [Theory]
+        [MemberData(nameof(DisplayNamesWithSpecialChars))]
+        public void EncodeMultipleMailAddress_WithDisplayNameContainingSpecials_ShouldEscapeAsQuotedPairs(string displayName, string expectedEncodedDisplayName)
+        {
+            MailAddress testAddress = new MailAddress("test@example.com", displayName);
+            MailAddressCollection collection = new MailAddressCollection();
+            collection.Add(testAddress);
+
+            string expected = $"{expectedEncodedDisplayName} <test@example.com>";
+            Assert.Equal(expected, collection.Encode(0, false));
+            Assert.Equal(expected, collection.Encode(0, true));
         }
 
         [Fact]

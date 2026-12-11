@@ -117,7 +117,7 @@ cleanup_runtime_config (MonovmRuntimeConfigArguments *args, void *user_data)
 }
 
 int
-mono_droid_runtime_init (const char* executable, int managed_argc, char* managed_argv[])
+android_runtime_init (const char* executable, int managed_argc, char* managed_argv[])
 {
   
   ......

@@ -55,7 +55,6 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
             { "dotnet.native.js", true },
             { "dotnet.native.js.symbols", true },
             { "dotnet.native.wasm", true },
-            { "dotnet.native.worker.mjs", true },
             { "dotnet.runtime.js", true },
             { "dotnet.runtime.js.map", false },
             { "dotnet.diagnostics.js", true },
@@ -77,10 +76,6 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
            "dotnet.native.js",
            "dotnet.runtime.js",
         };
-        if (assertOptions.BuildOptions.RuntimeType is RuntimeVariant.MultiThreaded)
-        {
-            res.Add("dotnet.native.worker.mjs");
-        }
 
         if (!assertOptions.BuildOptions.IsPublish)
         {
@@ -91,12 +86,9 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         if (assertOptions.AssertSymbolsFile && assertOptions.ExpectSymbolsFile)
             res.Add("dotnet.native.js.symbols");
 
-        if (assertOptions.BuildOptions.EnableDiagnostics || EnvironmentVariables.RuntimeFlavor == "CoreCLR")
-        {
-            res.Add("dotnet.diagnostics.js");
-            if (!assertOptions.BuildOptions.IsPublish)
-                res.Add("dotnet.diagnostics.js.map");
-        }
+        res.Add("dotnet.diagnostics.js");
+        if (!assertOptions.BuildOptions.IsPublish)
+            res.Add("dotnet.diagnostics.js.map");
 
         return res;
     }
@@ -147,25 +139,12 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         if (!BuildTestBase.IsUsingWorkloads)
             return;
 
-        // Compare files with the runtime pack
         string objBuildDir = Path.Combine(ProjectDir!, "obj", assertOptions.Configuration.ToString(), assertOptions.BuildOptions.TargetFramework, "wasm", assertOptions.BuildOptions.IsPublish ? "for-publish" : "for-build");
-
-        string runtimeNativeDir = BuildTestBase.s_buildEnv.GetRuntimeNativeDir(assertOptions.BuildOptions.TargetFramework, assertOptions.BuildOptions.RuntimeType);
-
-        string srcDirForNativeFileToCompareAgainst = assertOptions.ExpectedFileType switch
-        {
-            NativeFilesType.FromRuntimePack => runtimeNativeDir,
-            NativeFilesType.Relinked => objBuildDir,
-            NativeFilesType.AOT => objBuildDir,
-            _ => throw new ArgumentOutOfRangeException(nameof(assertOptions.BuildOptions.ExpectedFileType))
-        };
-
+        var runtimePack = new RuntimePackAssets(assertOptions.RuntimePackDir ??
+            BuildTestBase.s_buildEnv.GetRuntimePackDir(assertOptions.BuildOptions.TargetFramework, assertOptions.BuildOptions.RuntimeType));
+        bool fromRuntimePack = assertOptions.ExpectedFileType == NativeFilesType.FromRuntimePack;
         string buildType = assertOptions.BuildOptions.IsPublish ? "publish" : "build";
-        var nativeFilesToCheck = new List<string>() { "dotnet.native.wasm", "dotnet.native.js" };
-        if (assertOptions.BuildOptions.RuntimeType == RuntimeVariant.MultiThreaded)
-        {
-            nativeFilesToCheck.Add("dotnet.native.worker.mjs");
-        }
+        string[] nativeFilesToCheck = ["dotnet.native.wasm", "dotnet.native.js"];
 
         foreach (string nativeFilename in nativeFilesToCheck)
         {
@@ -173,23 +152,14 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
             {
                 throw new XunitException($"Could not find {nativeFilename}. Actual files on disk: {string.Join($"{Environment.NewLine}  ", actualDotnetFiles.Values.Select(a => a.ActualPath).Order())}");
             }
-            // For any *type*, check against the expected path
-            TestUtils.AssertSameFile(Path.Combine(srcDirForNativeFileToCompareAgainst, nativeFilename),
-                           actualDotnetFiles[nativeFilename].ActualPath,
-                           buildType);
+            string packPath = RuntimePackAssets.GetNativePath(nativeFilename);
+            if (fromRuntimePack)
+                runtimePack.AssertFileSize(packPath, dotnetFile.ActualPath, buildType);
+            else
+                TestUtils.AssertSameFile(Path.Combine(objBuildDir, nativeFilename), dotnetFile.ActualPath, buildType);
 
             if (assertOptions.BuildOptions.ExpectedFileType != NativeFilesType.FromRuntimePack)
-            {
-                if (nativeFilename == "dotnet.native.worker.mjs")
-                {
-                    Console.WriteLine($"Skipping the verification whether {nativeFilename} is from the runtime pack. The check wouldn't be meaningful as the runtime pack file has the same size as the relinked file");
-                    continue;
-                }
-                // Confirm that it doesn't match the file from the runtime pack
-                TestUtils.AssertNotSameFile(Path.Combine(runtimeNativeDir, nativeFilename),
-                                   actualDotnetFiles[nativeFilename].ActualPath,
-                                   buildType);
-            }
+                runtimePack.AssertFileSize(packPath, dotnetFile.ActualPath, buildType, same: false);
         }
     }
 
@@ -198,7 +168,14 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         if (isUsingWorkloads && buildOutput is not null)
         {
             // In no-workload case, the path would be from a restored nuget
-            ProjectProviderBase.AssertRuntimePackPath(buildOutput, buildOptions.TargetFramework ?? DefaultTargetFramework, buildOptions.RuntimeType);
+            bool usesBootstrapBlazorTargetFramework =
+                buildOptions.TargetFramework == BuildTestBase.DefaultTargetFrameworkForBlazorTemplate &&
+                buildOptions.TargetFramework != BuildTestBase.DefaultTargetFramework;
+            ProjectProviderBase.AssertRuntimePackPath(
+                buildOutput,
+                buildOptions.TargetFramework,
+                buildOptions.RuntimeType,
+                compatibleTargetFramework: usesBootstrapBlazorTargetFramework ? BuildTestBase.DefaultTargetFramework : null);
         }
 
         // Capture the runtime-pack root the build actually used so downstream asserts (e.g. ICU
@@ -211,7 +188,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         }
         else if (string.IsNullOrEmpty(buildOptions.NonDefaultFrameworkDir))
         {
-            AssertBuildBundle(config, buildOptions, isUsingWorkloads, isNativeBuild);
+            AssertBuildBundle(config, buildOptions, isUsingWorkloads, isNativeBuild, runtimePackDir);
         }
         else
         {
@@ -233,7 +210,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
     ///   obj/{config}/{tfm}/webcil/                   → assembly .wasm files (webcil-converted)
     ///   obj/{config}/{tfm}/wasm/for-build/           → native assets only when native build (AOT/relink)
     /// </summary>
-    private void AssertBuildBundle(Configuration config, MSBuildOptions buildOptions, bool isUsingWorkloads, bool? isNativeBuild)
+    private void AssertBuildBundle(Configuration config, MSBuildOptions buildOptions, bool isUsingWorkloads, bool? isNativeBuild, string? runtimePackDir)
     {
         EnsureProjectDirIsSet();
 
@@ -249,11 +226,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         AssertFileNotExists(fxFrameworkDir, "dotnet.js", "fx/_framework");
 
         // --- Materialized framework assets: JS modules and source maps in fx/_framework/ ---
-        string[] materializedFiles = ["dotnet.runtime.js", "dotnet.runtime.js.map", "dotnet.js.map"];
-        if (buildOptions.EnableDiagnostics || EnvironmentVariables.RuntimeFlavor == "CoreCLR")
-        {
-            materializedFiles = [.. materializedFiles, "dotnet.diagnostics.js", "dotnet.diagnostics.js.map"];
-        }
+        string[] materializedFiles = ["dotnet.runtime.js", "dotnet.runtime.js.map", "dotnet.js.map", "dotnet.diagnostics.js", "dotnet.diagnostics.js.map"];
         foreach (string file in materializedFiles)
         {
             AssertFileExists(fxFrameworkDir, file);
@@ -263,14 +236,10 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         // --- Native assets: dotnet.native.* ---
         // For non-native builds, native files are materialized in fx/_framework/ from runtime pack.
         // For native builds (AOT/relink), they are rebuilt and placed in wasm/for-build/.
-        // CoreCLR WBT runs in NoWorkload mode but still performs per-app native relink via
-        // BrowserWasmApp.CoreCLR.targets (imported by data/Local.Directory.Build.targets), so
-        // treat CoreCLR as having native-rebuild capability regardless of isUsingWorkloads.
+        // WBT runs in NoWorkload mode but still performs per-app native relink via
+        // BrowserWasmApp.CoreCLR.targets (imported by data/Local.Directory.Build.targets).
         string[] nativeFiles = ["dotnet.native.js", "dotnet.native.wasm"];
-        bool hasNativeRebuildCapability = isUsingWorkloads || EnvironmentVariables.RuntimeFlavor == "CoreCLR";
-        var expectedFileType = hasNativeRebuildCapability
-            ? GetExpectedFileType(config, buildOptions.AOT, isPublish: false, isUsingWorkloads: isUsingWorkloads, isNativeBuild: isNativeBuild)
-            : NativeFilesType.FromRuntimePack;
+        var expectedFileType = GetExpectedFileType(config, buildOptions.AOT, isPublish: false, isUsingWorkloads: isUsingWorkloads, isNativeBuild: isNativeBuild);
         bool isNativeRebuild = expectedFileType is NativeFilesType.Relinked or NativeFilesType.AOT;
         string nativeDir = isNativeRebuild
             ? Path.Combine(objDir, "wasm", "for-build")
@@ -282,19 +251,6 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
             AssertFileNotExists(objDir, file, "obj root");
             if (!isNativeRebuild)
                 AssertFileNotExists(Path.Combine(objDir, "wasm", "for-build"), file, "wasm/for-build");
-        }
-
-        if (buildOptions.RuntimeType == RuntimeVariant.MultiThreaded)
-        {
-            // dotnet.native.worker.mjs is validated for location only and not compared against
-            // the runtime pack — the publish-path AssertBundle skips the runtime-pack comparison
-            // for the same reason (the runtime-pack file has the same size as the relinked file,
-            // so the check is not meaningful).
-            const string multiThreadedWorkerFile = "dotnet.native.worker.mjs";
-            AssertFileExists(nativeDir, multiThreadedWorkerFile);
-            AssertFileNotExists(objDir, multiThreadedWorkerFile, "obj root");
-            if (!isNativeRebuild)
-                AssertFileNotExists(Path.Combine(objDir, "wasm", "for-build"), multiThreadedWorkerFile, "wasm/for-build");
         }
 
         // --- Assembly files: webcil-converted in webcil/ or materialized DLLs in fx/_framework/ ---
@@ -327,18 +283,11 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
             }
         }
 
-        // --- Native file comparison against runtime pack ---
-        if (isUsingWorkloads)
+        if (isUsingWorkloads && expectedFileType == NativeFilesType.FromRuntimePack)
         {
-            string runtimeNativeDir = BuildTestBase.s_buildEnv.GetRuntimeNativeDir(tfm, buildOptions.RuntimeType);
+            var runtimePack = new RuntimePackAssets(runtimePackDir ?? BuildTestBase.s_buildEnv.GetRuntimePackDir(tfm, buildOptions.RuntimeType));
             foreach (string nativeFilename in nativeFiles)
-            {
-                string actualPath = Path.Combine(nativeDir, nativeFilename);
-                if (expectedFileType == NativeFilesType.FromRuntimePack)
-                {
-                    TestUtils.AssertSameFile(Path.Combine(runtimeNativeDir, nativeFilename), actualPath, "build");
-                }
-            }
+                runtimePack.AssertFileSize(RuntimePackAssets.GetNativePath(nativeFilename), Path.Combine(nativeDir, nativeFilename), "build");
         }
     }
 

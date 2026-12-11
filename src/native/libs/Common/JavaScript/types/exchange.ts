@@ -8,11 +8,11 @@ import type { resolveRunMainPromise, rejectRunMainPromise, getRunMainPromise, ab
 import type { addOnExitListener, exit, isExited, isRuntimeRunning, quitNow } from "../loader/exit";
 
 import type { initializeCoreCLR } from "../host/host";
-import type { instantiateWasm, installVfsFile, registerDllBytes, loadIcuData, registerPdbBytes, instantiateWebcilModule } from "../host/assets";
+import type { installVfsFile, registerDllBytes, loadIcuData, registerPdbBytes, instantiateWebcilModule } from "../host/assets";
 import type { createPromiseCompletionSource, getPromiseCompletionSource, isControllablePromise } from "../loader/promise-completion-source";
 import type { fetchSatelliteAssemblies, fetchLazyAssembly } from "../loader/assets";
 
-import type { isSharedArrayBuffer, viewOrCopy, zeroRegion } from "../../../System.Native.Browser/utils/memory";
+import type { arrayBufferNeedsCopy, viewOrCopy, zeroRegion } from "../../../System.Native.Browser/utils/memory";
 import type { stringToUTF16, stringToUTF16Ptr, stringToUTF8, stringToUTF8Ptr, utf16ToString, utf8ToStringRelaxed } from "../../../System.Native.Browser/utils/strings";
 import type { abortPosix, getExitStatus } from "../../../System.Native.Browser/utils/host";
 import type { abortBackgroundTimers, runBackgroundTimers } from "../../../System.Native.Browser/utils/scheduling";
@@ -114,7 +114,6 @@ export type BrowserHostExports = {
     loadIcuData: typeof loadIcuData
     initializeCoreCLR: typeof initializeCoreCLR
     registerPdbBytes: typeof registerPdbBytes
-    instantiateWasm: typeof instantiateWasm
     instantiateWebcilModule: typeof instantiateWebcilModule
 }
 
@@ -124,7 +123,6 @@ export type BrowserHostExportsTable = [
     typeof loadIcuData,
     typeof initializeCoreCLR,
     typeof registerPdbBytes,
-    typeof instantiateWasm,
     typeof instantiateWebcilModule,
 ]
 
@@ -168,7 +166,7 @@ export type BrowserUtilsExports = {
     stringToUTF8: typeof stringToUTF8,
     utf8ToStringRelaxed: typeof utf8ToStringRelaxed,
     zeroRegion: typeof zeroRegion,
-    isSharedArrayBuffer: typeof isSharedArrayBuffer,
+    arrayBufferNeedsCopy: typeof arrayBufferNeedsCopy,
     viewOrCopy: typeof viewOrCopy,
     abortBackgroundTimers: typeof abortBackgroundTimers,
     abortPosix: typeof abortPosix,
@@ -184,7 +182,7 @@ export type BrowserUtilsExportsTable = [
     typeof stringToUTF8,
     typeof utf8ToStringRelaxed,
     typeof zeroRegion,
-    typeof isSharedArrayBuffer,
+    typeof arrayBufferNeedsCopy,
     typeof viewOrCopy,
     typeof abortBackgroundTimers,
     typeof abortPosix,

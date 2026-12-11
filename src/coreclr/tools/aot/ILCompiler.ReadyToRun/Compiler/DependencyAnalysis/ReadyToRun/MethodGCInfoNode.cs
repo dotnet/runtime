@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Linq;
 using Internal.Text;
 using Internal.TypeSystem;
+using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
@@ -22,6 +23,18 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public override bool StaticDependenciesAreComputed => true;
 
         public override int ClassCode => 892356612;
+
+        public int GetWasmDataSize()
+        {
+            Debug.Assert(_methodNode.ColdCodeNode is null);
+            int size = _methodNode.GCInfo?.Length ?? 0;
+            foreach (FrameInfo frame in _methodNode.FrameInfos)
+            {
+                size = checked(size + frame.BlobData.Length);
+            }
+
+            return size;
+        }
 
         public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
@@ -312,7 +325,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return sb.ToString();
         }
 
-        public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory context) => null;
+        public override void AddStaticDependencies(DependencySink sink, NodeFactory context) { }
 
         public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
         {

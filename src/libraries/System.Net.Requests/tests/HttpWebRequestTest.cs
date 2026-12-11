@@ -2439,12 +2439,19 @@ namespace System.Net.Tests
                     async (uri) =>
                     {
                         HttpWebRequest request = WebRequest.CreateHttp(uri);
-                        request.ServicePoint.BindIPEndPointDelegate = (_, _, _) => new IPEndPoint(IPAddress.Loopback, 27277);
+                        int bindCount = 0;
+                        request.ServicePoint.BindIPEndPointDelegate = (_, _, retryCount) =>
+                        {
+                            Assert.Equal(0, retryCount);
+                            Interlocked.Increment(ref bindCount);
+                            return new IPEndPoint(IPAddress.Loopback, 0);
+                        };
                         var responseTask = bool.Parse(async) ? request.GetResponseAsync() : Task.Run(() => request.GetResponse());
                         using (var response = (HttpWebResponse)await responseTask)
                         {
                             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                         }
+                        Assert.Equal(1, Volatile.Read(ref bindCount));
                         tcs.SetResult();
                     },
                     async (server) =>
@@ -2453,7 +2460,8 @@ namespace System.Net.Tests
                             async connection =>
                             {
                                 var ipEp = (IPEndPoint)connection.Socket.RemoteEndPoint;
-                                Assert.Equal(27277, ipEp.Port);
+                                Assert.Equal(IPAddress.Loopback, ipEp.Address);
+                                Assert.NotEqual(0, ipEp.Port);
                                 await connection.SendResponseAsync();
                                 await tcs.Task;
                             });

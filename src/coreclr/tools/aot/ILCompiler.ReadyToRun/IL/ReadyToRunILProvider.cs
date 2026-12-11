@@ -102,6 +102,21 @@ namespace Internal.IL
         /// </summary>
         private MethodIL TryGetPerInstantiationIntrinsicMethodIL(MethodDesc method)
         {
+            // Per-instantiation intrinsics inspect compile-time metadata (fields, interfaces, constructors)
+            // of their generic arguments without emitting runtime layout or interface checks, so every
+            // non-canonical instantiation argument must version with the current compilation.
+            foreach (TypeDesc t in method.Instantiation)
+            {
+                if (!t.IsCanonicalSubtype(CanonicalFormKind.Any) && !_compilationModuleGroup.VersionsWithType(t))
+                    return null;
+            }
+
+            foreach (TypeDesc t in method.OwningType.Instantiation)
+            {
+                if (!t.IsCanonicalSubtype(CanonicalFormKind.Any) && !_compilationModuleGroup.VersionsWithType(t))
+                    return null;
+            }
+
             var mdType = method.OwningType as MetadataType;
             if (mdType == null)
                 return null;
@@ -244,7 +259,7 @@ namespace Internal.IL
                 if (asyncTargetMethodIL == null)
                     return null;
 
-                return new AsyncMethodIL(amv, asyncTargetMethodIL);
+                return AsyncMethodIL.Create(amv, asyncTargetMethodIL);
             }
             else if (method is MethodForInstantiatedType || method is InstantiatedMethod)
             {
@@ -264,6 +279,10 @@ namespace Internal.IL
             else if (method is AsyncResumptionStub ars)
             {
                 return ars.EmitIL();
+            }
+            else if (((CompilerTypeSystemContext)method.Context).IsUnboxingThunk(method))
+            {
+                return ((ILStubMethod)method).EmitIL();
             }
             else
             {
@@ -375,29 +394,6 @@ namespace Internal.IL
 
                 return _mutableModule.GetObject(System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(token), notFoundBehavior);
             }
-        }
-
-        public sealed class AsyncMethodIL : MethodIL, IEcmaMethodIL
-        {
-            private readonly AsyncMethodVariant _variant;
-            private readonly MethodIL _methodIL;
-
-            public AsyncMethodIL(AsyncMethodVariant variant, MethodIL methodIL)
-                => (_variant, _methodIL) = (variant, methodIL);
-
-            // This is the reason we need this class - the method that owns the IL is the variant.
-            public override MethodDesc OwningMethod => _variant;
-
-            // Everything else dispatches to the wrapped IL
-            public override MethodDebugInformation GetDebugInfo() => _methodIL.GetDebugInfo();
-            public override ILExceptionRegion[] GetExceptionRegions() => _methodIL.GetExceptionRegions();
-            public override byte[] GetILBytes() => _methodIL.GetILBytes();
-            public override LocalVariableDefinition[] GetLocals() => _methodIL.GetLocals();
-            public override object GetObject(int token, NotFoundBehavior notFoundBehavior = NotFoundBehavior.Throw) => _methodIL.GetObject(token, notFoundBehavior);
-            public override bool IsInitLocals => _methodIL.IsInitLocals;
-            public override int MaxStack => _methodIL.MaxStack;
-
-            public IEcmaModule Module => ((EcmaType)(_variant.OwningType)).Module;
         }
     }
 }

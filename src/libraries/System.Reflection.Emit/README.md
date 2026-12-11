@@ -18,8 +18,7 @@ The primary new feature under consideration is [AssemblyBuilder.Save()](https://
 ## Source
 
 * CoreClr-specific: [../../coreclr/System.Private.CoreLib/src/System/Reflection/Emit](../../coreclr/System.Private.CoreLib/src/System/Reflection/Emit)
-* Mono-specific: [../../mono/System.Private.CoreLib/src/System/Reflection/Emit](../../mono/System.Private.CoreLib/src/System/Reflection/Emit)
-* Shared between CoreClr and Mono: [../System.Private.CoreLib/src/System/Reflection/Emit](../System.Private.CoreLib/src/System/Reflection/Emit)
+* Shared implementation: [../System.Private.CoreLib/src/System/Reflection/Emit](../System.Private.CoreLib/src/System/Reflection/Emit)
 
 ## See also
 - [`System.Reflection.Emit.Lightweight`](../System.Reflection.Emit.Lightweight/README.md)

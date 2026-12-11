@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Formatters.Binary;
 using System.Text.RegularExpressions;
 using Microsoft.DotNet.RemoteExecutor;
@@ -2159,7 +2160,6 @@ namespace System.Tests
             }
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/19794", TestPlatforms.AnyUnix)]
         [Theory]
         [MemberData(nameof(SystemTimeZonesTestData))]
         public static void ToSerializedString_FromSerializedString_RoundTrips(TimeZoneInfo timeZone)
@@ -2168,6 +2168,328 @@ namespace System.Tests
             TimeZoneInfo deserializedTimeZone = TimeZoneInfo.FromSerializedString(serialized);
             Assert.Equal(timeZone, deserializedTimeZone);
             Assert.Equal(serialized, deserializedTimeZone.ToSerializedString());
+        }
+
+        [Fact]
+        public static void ToSerializedString_WindowsShapedRules_HasNoFullFidelityData()
+        {
+            // A time zone whose rules are already in the Windows-shaped public form must serialize
+            // without the full-fidelity trailer, keeping the string byte-identical to older runtimes.
+            TimeZoneInfo.TransitionTime start = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 15);
+            TimeZoneInfo.TransitionTime end = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), 10, 15);
+            TimeZoneInfo.AdjustmentRule rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+                DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), start, end);
+
+            TimeZoneInfo tz = TimeZoneInfo.CreateCustomTimeZone(
+                "Custom Standard Time", TimeSpan.FromHours(2), "Custom", "Custom Standard", "Custom Daylight",
+                new[] { rule });
+
+            string serialized = tz.ToSerializedString();
+            Assert.DoesNotContain('!', serialized);
+
+            TimeZoneInfo deserialized = TimeZoneInfo.FromSerializedString(serialized);
+            Assert.Equal(tz, deserialized);
+            Assert.Equal(serialized, deserialized.ToSerializedString());
+        }
+
+        private static void AssertAllRulesHaveNoDaylightTransitions(TimeZoneInfo tz, bool expected)
+        {
+            // AdjustmentRule.Equals (used by TimeZoneInfo.Equals) does not compare NoDaylightTransitions, so
+            // asserting zone equality cannot verify that this flag round-trips. Check it directly on the internal
+            // rules, which keep the flag on every platform (GetAdjustmentRules() projects it away on Unix).
+            FieldInfo rulesField = typeof(TimeZoneInfo).GetField("_adjustmentRules", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            PropertyInfo noDstProp = typeof(TimeZoneInfo.AdjustmentRule).GetProperty("NoDaylightTransitions", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var rules = (TimeZoneInfo.AdjustmentRule[])rulesField.GetValue(tz)!;
+            Assert.NotEmpty(rules);
+            foreach (TimeZoneInfo.AdjustmentRule rule in rules)
+            {
+                Assert.Equal(expected, (bool)noDstProp.GetValue(rule)!);
+            }
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming))]
+        public static void FullFidelitySerialization_RuleAndTransitionFields_AreKnown()
+        {
+            // The full-fidelity trailer serializes every instance field of AdjustmentRule and TransitionTime.
+            // If a field is added or removed, update SerializeFullFidelityRules / GetNextFullFidelityRules (and
+            // the transition serialization), bump FullFidelityRulesVersion, and then update the expected sets
+            // below. This guard exists so the format is not silently left incomplete when the types change.
+            AssertInstanceFieldNames(typeof(TimeZoneInfo.AdjustmentRule), new[]
+            {
+                "_dateStart", "_dateEnd", "_daylightDelta", "_daylightTransitionStart",
+                "_daylightTransitionEnd", "_baseUtcOffsetDelta", "_noDaylightTransitions",
+            });
+            AssertInstanceFieldNames(typeof(TimeZoneInfo.TransitionTime), new[]
+            {
+                "_timeOfDay", "_month", "_week", "_day", "_dayOfWeek", "_isFixedDateRule",
+            });
+        }
+
+        private static void AssertInstanceFieldNames(Type type, string[] expected)
+        {
+            string[] actual = type
+                .GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+                .Select(f => f.Name)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+            Assert.Equal(expected.OrderBy(n => n, StringComparer.Ordinal).ToArray(), actual);
+        }
+
+        [Fact]
+        public static void FromSerializedString_FullFidelityRules_RoundTripsExactly()
+        {
+            // Native (Unix) time zones store rules that the Windows-shaped public projection cannot
+            // represent losslessly: NoDaylightTransitions rules whose boundaries are exact UTC instants
+            // with a sub-day time component. These rules are carried in the full-fidelity trailer.
+            // This validates that once such rules are present, the round trip preserves them exactly on
+            // every platform.
+            TimeZoneInfo baseZone = TimeZoneInfo.CreateCustomTimeZone(
+                "FullFidelity", TimeSpan.FromHours(2), "FullFidelity", "FullFidelity");
+            string baseSerialized = baseZone.ToSerializedString();
+
+            DateTime dateStart = new DateTime(2000, 6, 1, 3, 30, 15, DateTimeKind.Utc);
+            DateTime dateEnd = new DateTime(2000, 10, 1, 2, 0, 0, DateTimeKind.Utc).AddTicks(-1);
+            TimeSpan daylightDelta = TimeSpan.FromHours(1);
+
+            // !<version>;<count>; then one rule:
+            // <startTicks>;<startKind>;<endTicks>;<endKind>;<daylightDeltaTicks>;<baseUtcOffsetDeltaTicks>;<noDst>;<transStart><transEnd>
+            // where a default (empty) transition is encoded as "D;".
+            string trailer =
+                $"!1;1;{dateStart.Ticks};{(int)DateTimeKind.Utc};{dateEnd.Ticks};{(int)DateTimeKind.Utc};{daylightDelta.Ticks};0;1;D;D;";
+
+            TimeZoneInfo zone = TimeZoneInfo.FromSerializedString(baseSerialized + trailer);
+
+            string reserialized = zone.ToSerializedString();
+            Assert.Contains('!', reserialized);
+
+            TimeZoneInfo roundTripped = TimeZoneInfo.FromSerializedString(reserialized);
+            Assert.Equal(zone, roundTripped);
+            Assert.Equal(reserialized, roundTripped.ToSerializedString());
+            AssertAllRulesHaveNoDaylightTransitions(roundTripped, expected: true);
+        }
+
+        [Fact]
+        public static void FromSerializedString_FullFidelityRules_PreservesSubMinuteBaseUtcOffsetDelta()
+        {
+            // A rule with a sub-minute BaseUtcOffsetDelta cannot be represented by the legacy format, whose
+            // offset is written in whole minutes. Such a rule must be carried in the full-fidelity trailer
+            // and round trip with its exact tick value preserved on every platform. This is the only field
+            // in the trailer that the legacy public projection also stores, so a mismatch here would go
+            // unnoticed without an explicit sub-minute value.
+            TimeZoneInfo baseZone = TimeZoneInfo.CreateCustomTimeZone(
+                "SubMinute", TimeSpan.FromHours(2), "SubMinute", "SubMinute");
+            string baseSerialized = baseZone.ToSerializedString();
+
+            DateTime dateStart = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            DateTime dateEnd = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(-1);
+            TimeSpan baseUtcOffsetDelta = TimeSpan.FromSeconds(90); // 1.5 minutes: not representable in the legacy whole-minute offset.
+
+            string trailer =
+                $"!1;1;{dateStart.Ticks};{(int)DateTimeKind.Utc};{dateEnd.Ticks};{(int)DateTimeKind.Utc};0;{baseUtcOffsetDelta.Ticks};1;D;D;";
+
+            TimeZoneInfo zone = TimeZoneInfo.FromSerializedString(baseSerialized + trailer);
+
+            string reserialized = zone.ToSerializedString();
+            // The sub-minute delta must force the full-fidelity trailer and appear in it with its exact ticks.
+            Assert.Contains('!', reserialized);
+            Assert.Contains($";{baseUtcOffsetDelta.Ticks};", reserialized.Substring(reserialized.IndexOf('!')));
+
+            // The legacy portion stores the offset in whole minutes; a reader that ignores the trailer (for
+            // example an older runtime) must still be able to parse it, so it must not contain a fractional
+            // minute value. Simulate that reader by stripping the trailer and parsing the legacy rules alone.
+            string legacyOnly = reserialized.Substring(0, reserialized.IndexOf('!'));
+            TimeZoneInfo legacyZone = TimeZoneInfo.FromSerializedString(legacyOnly);
+            Assert.NotNull(legacyZone);
+
+            TimeZoneInfo roundTripped = TimeZoneInfo.FromSerializedString(reserialized);
+            Assert.Equal(zone, roundTripped);
+            Assert.Equal(reserialized, roundTripped.ToSerializedString());
+            AssertAllRulesHaveNoDaylightTransitions(roundTripped, expected: true);
+        }
+
+        [Fact]
+        public static void ToSerializedString_FullFidelityRules_PreservesFixedAndFloatingTransitions()
+        {
+            // A rule whose boundaries are exact UTC instants cannot be represented by the Windows-shaped
+            // public projection, so it is carried in the full-fidelity trailer. This exercises the trailer
+            // encode and decode of both a fixed-date and a floating-date transition on every platform.
+            TimeZoneInfo.TransitionTime fixedStart = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 15);
+            TimeZoneInfo.TransitionTime floatingEnd = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 10, 5, DayOfWeek.Sunday);
+            TimeZoneInfo.AdjustmentRule rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+                new DateTime(2000, 1, 1, 1, 0, 0, DateTimeKind.Utc),
+                new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(-1),
+                TimeSpan.FromHours(1), fixedStart, floatingEnd);
+
+            TimeZoneInfo tz = TimeZoneInfo.CreateCustomTimeZone(
+                "Utc Boundary Time", TimeSpan.FromHours(2), "Utc Boundary", "Utc Boundary Standard", "Utc Boundary Daylight",
+                new[] { rule });
+
+            string serialized = tz.ToSerializedString();
+            Assert.Contains('!', serialized);
+            // The trailer must be stamped with the current version (1) so a reader can detect and skip a
+            // newer, unrecognized layout. This guards against changing the trailer layout without bumping
+            // the version constant.
+            Assert.StartsWith("!1;", serialized.Substring(serialized.IndexOf('!')));
+            // The fixed ('F') and floating ('W') transitions must be present in the full-fidelity trailer.
+            Assert.Contains(";F;", serialized);
+            Assert.Contains(";W;", serialized);
+
+            TimeZoneInfo deserialized = TimeZoneInfo.FromSerializedString(serialized);
+            Assert.Equal(tz, deserialized);
+            Assert.Equal(serialized, deserialized.ToSerializedString());
+        }
+
+        [Theory]
+        [InlineData("!x;")]
+        [InlineData("!1;x;")]
+        [InlineData("!1;0;")]
+        [InlineData("!1;2147483647;")]
+        [InlineData("!1;1;123;9;")]
+        [InlineData("!1;1;123;0;456;0;0;0;0;Z;D;")]
+        // A NoDaylightTransitions flag other than 0 or 1 is rejected rather than treated as true.
+        [InlineData("!1;1;0;0;630000000000000000;0;0;0;2;D;D;")]
+        // Valid dates but extreme delta ticks that overflow while CreateAdjustmentRule normalizes them.
+        [InlineData("!1;1;0;0;630000000000000000;0;9223372036854775807;9223372036854775807;1;D;D;")]
+        public static void FromSerializedString_MalformedFullFidelityTrailer_Throws(string trailer)
+        {
+            // The full-fidelity trailer is untrusted input. Any malformed marker, version, count, or token
+            // must surface as SerializationException, never as an unbounded allocation or an unexpected type.
+            TimeZoneInfo baseZone = TimeZoneInfo.CreateCustomTimeZone(
+                "Malformed", TimeSpan.FromHours(2), "Malformed", "Malformed");
+            string baseSerialized = baseZone.ToSerializedString();
+
+            Assert.Throws<SerializationException>(() => TimeZoneInfo.FromSerializedString(baseSerialized + trailer));
+            Assert.NotNull(TimeZoneInfo.FromSerializedString(baseSerialized));
+        }
+
+        [Fact]
+        public static void FromSerializedString_UnknownFullFidelityVersion_IsIgnored()
+        {
+            // A trailer written by a newer runtime (unrecognized version) must be ignored so the string
+            // still deserializes using the legacy rules, rather than throwing or misparsing newer data.
+            TimeZoneInfo baseZone = TimeZoneInfo.CreateCustomTimeZone(
+                "FutureVersion", TimeSpan.FromHours(2), "FutureVersion", "FutureVersion");
+            string baseSerialized = baseZone.ToSerializedString();
+
+            TimeZoneInfo zone = TimeZoneInfo.FromSerializedString(baseSerialized + "!99;whatever;data;");
+
+            Assert.Equal(baseZone, zone);
+        }
+
+        [Fact]
+        public static void ToSerializedString_LegacyRulesRemainValid_WhenFullFidelityTrailerIgnored()
+        {
+            // Internal rules with sub-day UTC boundaries can collapse onto the same calendar day in the
+            // legacy (date-only) format, which would make consecutive legacy rules overlap. A reader that
+            // ignores the full-fidelity trailer (for example an older runtime) validates the legacy rules
+            // for chronological order, so the serializer must keep them ordered. Simulate that reader by
+            // stripping the trailer and verifying the legacy rules alone still form a valid TimeZoneInfo.
+            TimeZoneInfo baseZone = TimeZoneInfo.CreateCustomTimeZone(
+                "Colliding", TimeSpan.FromHours(2), "Colliding", "Colliding");
+            string baseSerialized = baseZone.ToSerializedString();
+
+            // Two adjacent NoDaylightTransitions rules whose UTC boundaries land on the same calendar day
+            // (rule 1 ends at 2000-10-01 01:59:59.9999999Z, rule 2 starts at 2000-10-01 02:00:00Z). Both
+            // rules stay within a single calendar year so the Unix projection does not split them across
+            // years, and both carry a non-zero whole-minute BaseUtcOffsetDelta so the Unix projection keeps
+            // them (it drops NoDaylightTransitions rules only when every delta is zero). That way the legacy
+            // portion contains the two rules on every platform and the ordering check below is not vacuous.
+            DateTime rule1Start = new DateTime(2000, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+            DateTime rule1End = new DateTime(2000, 10, 1, 2, 0, 0, DateTimeKind.Utc).AddTicks(-1);
+            DateTime rule2Start = new DateTime(2000, 10, 1, 2, 0, 0, DateTimeKind.Utc);
+            DateTime rule2End = new DateTime(2000, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+            int utc = (int)DateTimeKind.Utc;
+            long baseUtcOffsetDeltaTicks = TimeSpan.FromHours(1).Ticks;
+
+            string trailer =
+                $"!1;2;{rule1Start.Ticks};{utc};{rule1End.Ticks};{utc};0;{baseUtcOffsetDeltaTicks};1;D;D;" +
+                $"{rule2Start.Ticks};{utc};{rule2End.Ticks};{utc};0;{baseUtcOffsetDeltaTicks};1;D;D;";
+
+            TimeZoneInfo zone = TimeZoneInfo.FromSerializedString(baseSerialized + trailer);
+            string serialized = zone.ToSerializedString();
+
+            int markerIndex = serialized.IndexOf('!');
+            Assert.True(markerIndex > 0);
+            string legacyOnly = serialized.Substring(0, markerIndex);
+
+            // Prove the serializer never emits overlapping legacy rules: extract the whole-day MM:dd:yyyy
+            // rule boundaries (two per rule) and verify each rule's start is on or before its end, and each
+            // rule ends strictly before the next rule starts. Without the ordering fix, the first rule's end
+            // and the second rule's start both land on 2000-10-01 and overlap, which an older reader rejects.
+            // Both rules survive the Unix projection, so the legacy portion carries at least the two rules
+            // (four dates) on every platform; asserting that minimum keeps the ordering check from passing
+            // vacuously.
+            List<DateTime> legacyDates = new List<DateTime>();
+            foreach (Match match in Regex.Matches(legacyOnly, @"\b\d{2}:\d{2}:\d{4}\b"))
+            {
+                legacyDates.Add(DateTime.ParseExact(match.Value, "MM:dd:yyyy", CultureInfo.InvariantCulture));
+            }
+            Assert.True(legacyDates.Count >= 4, "The legacy portion must contain at least the two colliding rules so the ordering check is exercised.");
+            Assert.Equal(0, legacyDates.Count % 2);
+            for (int i = 0; i + 1 < legacyDates.Count; i += 2)
+            {
+                Assert.True(legacyDates[i] <= legacyDates[i + 1], "A legacy rule's start date must not be after its end date.");
+                if (i + 2 < legacyDates.Count)
+                {
+                    Assert.True(legacyDates[i + 1] < legacyDates[i + 2], "Consecutive legacy rules must not overlap on the same calendar day.");
+                }
+            }
+
+            // Must not throw: the legacy rules must be chronologically valid on their own.
+            TimeZoneInfo legacyZone = TimeZoneInfo.FromSerializedString(legacyOnly);
+            Assert.NotNull(legacyZone);
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Windows)] // GetAdjustmentRules() returns NoDaylightTransitions rules verbatim only on Windows; Unix projects them to Windows-shaped rules.
+        public static void ToSerializedString_NoDaylightTransitionsRule_LegacyPortionPreservesMarker()
+        {
+            // A NoDaylightTransitions rule is carried in the full-fidelity trailer, but its legacy portion
+            // must also emit the NoDaylightTransitions marker so a reader that ignores the trailer (for
+            // example an older runtime) reconstructs a Linux-style rule and treats DateStart/DateEnd as an
+            // exact UTC window. Without the marker the same reader parses a Windows-style seasonal rule and
+            // interprets the placeholder transitions as local time, changing the calculated offsets.
+            //
+            // The legacy reader distinguishes the optional BaseUtcOffsetDelta and NoDaylightTransitions
+            // fields positionally, so a zero BaseUtcOffsetDelta must be written before the marker; otherwise
+            // a bare '1' is misread as a one-minute BaseUtcOffsetDelta. This rule uses a zero
+            // BaseUtcOffsetDelta to exercise that positional case.
+            TimeZoneInfo baseZone = TimeZoneInfo.CreateCustomTimeZone(
+                "NoDstMarker", TimeSpan.FromHours(2), "NoDstMarker", "NoDstMarker");
+            string baseSerialized = baseZone.ToSerializedString();
+
+            DateTime dateStart = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            DateTime dateEnd = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(-1);
+            TimeSpan daylightDelta = TimeSpan.FromHours(1);
+            int utc = (int)DateTimeKind.Utc;
+
+            // NoDaylightTransitions rule, zero BaseUtcOffsetDelta, default (empty) transitions.
+            string trailer =
+                $"!1;1;{dateStart.Ticks};{utc};{dateEnd.Ticks};{utc};{daylightDelta.Ticks};0;1;D;D;";
+
+            TimeZoneInfo zone = TimeZoneInfo.FromSerializedString(baseSerialized + trailer);
+            string serialized = zone.ToSerializedString();
+            Assert.Contains('!', serialized);
+
+            // Simulate a reader that ignores the full-fidelity trailer: strip it and parse the legacy rules alone.
+            string legacyOnly = serialized.Substring(0, serialized.IndexOf('!'));
+            TimeZoneInfo legacyZone = TimeZoneInfo.FromSerializedString(legacyOnly);
+            TimeZoneInfo.AdjustmentRule legacyRule = Assert.Single(legacyZone.GetAdjustmentRules());
+
+            // The marker must survive in the legacy portion so the rule keeps the UTC-window (Linux) dialect.
+            // Reverting the serializer change drops the marker and this reads false.
+            bool noDaylightTransitions = (bool)legacyRule.GetType()
+                .GetProperty("NoDaylightTransitions", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(legacyRule)!;
+            Assert.True(noDaylightTransitions, "The legacy portion must preserve the NoDaylightTransitions marker.");
+
+            // The marker must land in its own field, not be misread as a one-minute BaseUtcOffsetDelta.
+            Assert.Equal(TimeSpan.Zero, legacyRule.BaseUtcOffsetDelta);
+
+            // The full string (legacy portion plus trailer) must still round trip exactly.
+            TimeZoneInfo roundTripped = TimeZoneInfo.FromSerializedString(serialized);
+            Assert.Equal(zone, roundTripped);
+            Assert.Equal(serialized, roundTripped.ToSerializedString());
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBinaryFormatterSupported))]
@@ -2391,6 +2713,215 @@ namespace System.Tests
             }
         }
 
+        public static IEnumerable<object[]> PosixRuleAfterLastTransition_TestData()
+        {
+            // Southern hemisphere zone (Australia/Lord_Howe). The last explicit transition starts daylight saving time late in the year,
+            // which is how files generated with "zic -b fat" hand over to the POSIX rule.
+            yield return new object[]
+            {
+                "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0",
+                new[] { "2036-10-04T15:30:00,1", "2037-04-04T15:00:00,0", "2037-10-03T15:30:00,1" },
+                new[]
+                {
+                    "U,2037-10-03T15:29:59,10:30,False",
+                    "U,2037-10-03T15:30:00,11:00,True",
+                    "U,2037-12-31T12:59:59,11:00,True",
+                    "U,2037-12-31T13:00:00,11:00,True",
+                    "U,2038-01-01T00:00:00,11:00,True",
+                    "U,2038-04-03T14:59:59,11:00,True",
+                    "U,2038-04-03T15:00:00,10:30,False",
+                    "L,2037-12-31T23:30:00,2037-12-31T12:30:00",
+                    "L,2038-01-01T00:30:00,2037-12-31T13:30:00",
+                }
+            };
+
+            // Same zone, with the last explicit transition ending daylight saving time early in the year,
+            // which is how files generated with "zic -b slim" hand over to the POSIX rule.
+            yield return new object[]
+            {
+                "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0",
+                new[] { "2007-03-24T15:00:00,0", "2007-10-27T15:30:00,1", "2008-04-05T15:00:00,0" },
+                new[]
+                {
+                    "U,2008-04-05T14:59:59,11:00,True",
+                    "U,2008-04-05T15:00:00,10:30,False",
+                    "U,2008-07-01T00:00:00,10:30,False",
+                    "U,2008-10-04T15:29:59,10:30,False",
+                    "U,2008-10-04T15:30:00,11:00,True",
+                    "U,2008-12-31T13:00:00,11:00,True",
+                    "L,2008-07-01T12:00:00,2008-07-01T01:30:00",
+                    "L,2008-12-31T23:30:00,2008-12-31T12:30:00",
+                }
+            };
+
+            // Northern hemisphere zone (America/New_York), with the last explicit transition starting daylight saving time.
+            yield return new object[]
+            {
+                "EST5EDT,M3.2.0,M11.1.0",
+                new[] { "2006-04-02T07:00:00,1", "2006-10-29T06:00:00,0", "2007-03-11T07:00:00,1" },
+                new[]
+                {
+                    "U,2007-03-11T06:59:59,-05:00,False",
+                    "U,2007-03-11T07:00:00,-04:00,True",
+                    "U,2007-07-01T00:00:00,-04:00,True",
+                    "U,2007-11-04T05:59:59,-04:00,True",
+                    "U,2007-11-04T06:00:00,-05:00,False",
+                    "U,2008-03-09T07:00:00,-04:00,True",
+                    "L,2007-07-01T12:00:00,2007-07-01T16:00:00",
+                }
+            };
+        }
+
+        [Fact]
+        public static void FromSerializedString_PosixRuleAfterLastTransition_ContinuesRecurringTransitions()
+        {
+            TimeZoneInfo baseZone = TimeZoneInfo.CreateCustomTimeZone(
+                "LordHoweSerialized", new TimeSpan(10, 30, 0), "Lord Howe", "Lord Howe Standard Time");
+
+            DateTime standardStart = new DateTime(2037, 4, 4, 15, 0, 0, DateTimeKind.Utc);
+            DateTime daylightStart = new DateTime(2037, 10, 3, 15, 30, 0, DateTimeKind.Utc);
+            DateTime maxDate = DateTime.MaxValue;
+            int utc = (int)DateTimeKind.Utc;
+            int unspecified = (int)DateTimeKind.Unspecified;
+            long transitionTimeTicks = TimeSpan.FromHours(2).Ticks;
+            long daylightDeltaTicks = TimeSpan.FromMinutes(30).Ticks;
+
+            // Simulate Unix serialization: an exact UTC standard-time interval followed by a recurring
+            // rule that starts at the last explicit transition.
+            string trailer =
+                $"!1;2;{standardStart.Ticks};{utc};{daylightStart.AddTicks(-1).Ticks};{utc};0;0;1;D;D;" +
+                $"{daylightStart.Ticks};{utc};{maxDate.Ticks};{unspecified};{daylightDeltaTicks};0;0;" +
+                $"W;{transitionTimeTicks};10;1;{(int)DayOfWeek.Sunday};" +
+                $"W;{transitionTimeTicks};4;1;{(int)DayOfWeek.Sunday};";
+
+            TimeZoneInfo zone = TimeZoneInfo.FromSerializedString(baseZone.ToSerializedString() + trailer);
+
+            DateTimeOffset beforeAprilTransition = new DateTimeOffset(2038, 4, 3, 14, 59, 59, TimeSpan.Zero);
+            DateTimeOffset afterAprilTransition = new DateTimeOffset(2038, 4, 3, 15, 0, 0, TimeSpan.Zero);
+            DateTimeOffset handoffYearEnd = new DateTimeOffset(2037, 12, 31, 13, 0, 0, TimeSpan.Zero);
+
+            Assert.Equal(TimeSpan.FromHours(11), zone.GetUtcOffset(handoffYearEnd));
+            Assert.True(zone.IsDaylightSavingTime(handoffYearEnd));
+            Assert.True(zone.IsDaylightSavingTime(beforeAprilTransition));
+            Assert.Equal(TimeSpan.FromHours(10) + TimeSpan.FromMinutes(30), zone.GetUtcOffset(afterAprilTransition));
+            Assert.False(zone.IsDaylightSavingTime(afterAprilTransition));
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.AnyUnix)]
+        [MemberData(nameof(PosixRuleAfterLastTransition_TestData))]
+        public static void PosixRuleAfterLastTransition_ContinuesFromLastTransitionState(string posixRule, string[] transitions, string[] expectations)
+        {
+            string zoneFilePath = Path.GetTempPath() + Path.GetRandomFileName();
+            File.WriteAllBytes(zoneFilePath, CreateTZifFile(posixRule, transitions));
+
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo() { UseShellExecute = false };
+                psi.Environment.Add("TZ", zoneFilePath);
+
+                RemoteExecutor.Invoke(static (string expectationList) =>
+                {
+                    TimeZoneInfo local = TimeZoneInfo.Local;
+
+                    foreach (string expectation in expectationList.Split('|'))
+                    {
+                        string[] parts = expectation.Split(',');
+                        DateTime dateTime = DateTime.Parse(parts[1], CultureInfo.InvariantCulture);
+
+                        if (parts[0] == "U")
+                        {
+                            DateTimeOffset utc = new DateTimeOffset(dateTime, TimeSpan.Zero);
+                            Assert.True(TimeSpan.Parse(parts[2], CultureInfo.InvariantCulture) == local.GetUtcOffset(utc), $"Offset at {expectation}");
+                            Assert.True(bool.Parse(parts[3]) == local.IsDaylightSavingTime(utc), $"Daylight saving at {expectation}");
+                        }
+                        else
+                        {
+                            Assert.False(local.IsAmbiguousTime(dateTime), $"Ambiguous at {expectation}");
+                            Assert.Equal(DateTime.Parse(parts[2], CultureInfo.InvariantCulture), TimeZoneInfo.ConvertTimeToUtc(dateTime, local));
+                        }
+                    }
+                }, string.Join("|", expectations), new RemoteInvokeOptions { StartInfo = psi }).Dispose();
+            }
+            finally
+            {
+                try { File.Delete(zoneFilePath); } catch { } // don't fail the test if we couldn't delete the file.
+            }
+        }
+
+        // Creates a TZif version 2 file with the given transitions ("utc-time,type", where type 0 is standard time and 1 is daylight saving time)
+        // followed by the given POSIX rule. Both local time types are derived from the POSIX rule.
+        private static byte[] CreateTZifFile(string posixRule, string[] transitions)
+        {
+            Match match = Regex.Match(posixRule, @"^(?:<[^>]+>|[A-Za-z]+)([+-]?\d+(?::\d+)?)(?:<[^>]+>|[A-Za-z]+)([+-]?\d+(?::\d+)?)?,");
+            Assert.True(match.Success);
+            TimeSpan standardOffset = -ParseOffset(match.Groups[1].Value);
+            TimeSpan daylightOffset = match.Groups[2].Success ? -ParseOffset(match.Groups[2].Value) : standardOffset + TimeSpan.FromHours(1);
+
+            using MemoryStream stream = new MemoryStream();
+
+            // Version 1 header and data block with no transitions and a single local time type.
+            WriteHeader(stream, transitionCount: 0, typeCount: 1, abbreviationLength: 0);
+            stream.Write(new byte[6]);
+
+            WriteHeader(stream, transitions.Length, typeCount: 2, abbreviationLength: 4);
+            foreach (string transition in transitions)
+            {
+                DateTimeOffset time = new DateTimeOffset(DateTime.Parse(transition.Split(',')[0], CultureInfo.InvariantCulture), TimeSpan.Zero);
+                WriteBigEndian(stream, time.ToUnixTimeSeconds(), 8);
+            }
+            foreach (string transition in transitions)
+            {
+                stream.WriteByte(byte.Parse(transition.Split(',')[1], CultureInfo.InvariantCulture));
+            }
+
+            WriteLocalTimeType(stream, standardOffset, isDst: false, abbreviationIndex: 0);
+            WriteLocalTimeType(stream, daylightOffset, isDst: true, abbreviationIndex: 2);
+            stream.Write("S\0D\0"u8);
+            stream.Write(new byte[4]); // standard/wall and UT/local indicators
+
+            stream.WriteByte((byte)'\n');
+            stream.Write(System.Text.Encoding.ASCII.GetBytes(posixRule));
+            stream.WriteByte((byte)'\n');
+
+            return stream.ToArray();
+
+            static TimeSpan ParseOffset(string value)
+            {
+                bool negative = value.StartsWith('-');
+                string[] parts = value.TrimStart('+', '-').Split(':');
+                TimeSpan offset = new TimeSpan(int.Parse(parts[0], CultureInfo.InvariantCulture), parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 0, 0);
+                return negative ? -offset : offset;
+            }
+
+            static void WriteHeader(Stream stream, int transitionCount, int typeCount, int abbreviationLength)
+            {
+                stream.Write("TZif2"u8);
+                stream.Write(new byte[15]);
+                WriteBigEndian(stream, transitionCount == 0 ? 0 : typeCount, 4); // UT/local indicators
+                WriteBigEndian(stream, transitionCount == 0 ? 0 : typeCount, 4); // standard/wall indicators
+                WriteBigEndian(stream, 0, 4); // leap seconds
+                WriteBigEndian(stream, transitionCount, 4);
+                WriteBigEndian(stream, typeCount, 4);
+                WriteBigEndian(stream, abbreviationLength, 4);
+            }
+
+            static void WriteLocalTimeType(Stream stream, TimeSpan offset, bool isDst, byte abbreviationIndex)
+            {
+                WriteBigEndian(stream, (long)offset.TotalSeconds, 4);
+                stream.WriteByte(isDst ? (byte)1 : (byte)0);
+                stream.WriteByte(abbreviationIndex);
+            }
+
+            static void WriteBigEndian(Stream stream, long value, int byteCount)
+            {
+                for (int i = byteCount - 1; i >= 0; i--)
+                {
+                    stream.WriteByte((byte)(value >> (8 * i)));
+                }
+            }
+        }
+
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public static void ArbitraryTZ_UsedAsLocal()
@@ -2555,6 +3086,34 @@ namespace System.Tests
             }
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid))]
+        [InlineData("GMT+1", 1)]
+        [InlineData("GMT-1", -1)]
+        [InlineData("GMT+5", 5)]
+        [InlineData("GMT-5", -5)]
+        [InlineData("GMT+12", 12)]
+        [InlineData("GMT-12", -12)]
+        public static void AndroidGMTOffsetTimeZoneTest(string id, int expectedOffsetHours)
+        {
+            TimeZoneInfo tz = TimeZoneInfo.FindSystemTimeZoneById(id);
+            Assert.Equal(TimeSpan.FromHours(expectedOffsetHours), tz.BaseUtcOffset);
+            Assert.False(tz.SupportsDaylightSavingTime);
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid), nameof(PlatformDetection.IsIcuGlobalization))]
+        public static void AndroidGMTNameNotMistakenForGMTOffsetTimeZoneTest()
+        {
+            // "GMT Standard Time" is the Windows time zone for Great Britain (Europe/London)
+            // which observes daylight savings time. It should not be treated as a fixed-offset
+            // "GMT+/-" time zone.
+            Assert.True(TimeZoneInfo.TryFindSystemTimeZoneById("GMT Standard Time", out TimeZoneInfo tz));
+            Assert.True(tz.SupportsDaylightSavingTime);
+
+            // In summer, London observes BST (UTC+1)
+            var summerDate = new DateTime(2024, 6, 15, 12, 0, 0, DateTimeKind.Utc);
+            Assert.Equal(TimeSpan.FromHours(1), tz.GetUtcOffset(summerDate));
+        }
+
         public static bool SupportIanaNamesConversion => PlatformDetection.IsNotMobile && PlatformDetection.ICUVersion.Major >= 52;
         public static bool SupportIanaNamesConversionAndRemoteExecution => SupportIanaNamesConversion && RemoteExecutor.IsSupported;
         public static bool DoesNotSupportIanaNamesConversion => !SupportIanaNamesConversion;
@@ -2629,34 +3188,34 @@ namespace System.Tests
         }
 
         [ConditionalTheory(typeof(TimeZoneInfoTests), nameof(SupportIanaNamesConversion))]
-        [InlineData("Pacific Standard Time", "America/Vancouver", "CA")]
-        [InlineData("Pacific Standard Time", "America/Los_Angeles", "US")]
-        [InlineData("Pacific Standard Time", "America/Los_Angeles", "\u0600NotValidRegion")]
-        [InlineData("Central Europe Standard Time", "Europe/Budapest", "DJ")]
-        [InlineData("Central Europe Standard Time", "Europe/Budapest", "\uFFFFNotValidRegion")]
-        [InlineData("Central Europe Standard Time", "Europe/Prague", "CZ")]
-        [InlineData("Central Europe Standard Time", "Europe/Ljubljana", "SI")]
-        [InlineData("Central Europe Standard Time", "Europe/Bratislava", "SK")]
-        [InlineData("Central Europe Standard Time", "Europe/Tirane", "AL")]
-        [InlineData("Central Europe Standard Time", "Europe/Podgorica", "ME")]
-        [InlineData("Central Europe Standard Time", "Europe/Belgrade", "RS")]
+        [InlineData("Pacific Standard Time", "CA", "America/Vancouver", "America/Los_Angeles")]
+        [InlineData("Pacific Standard Time", "US", "America/Los_Angeles")]
+        [InlineData("Pacific Standard Time", "\u0600NotValidRegion", "America/Los_Angeles")]
+        [InlineData("Central Europe Standard Time", "DJ", "Europe/Budapest")]
+        [InlineData("Central Europe Standard Time", "\uFFFFNotValidRegion", "Europe/Budapest")]
+        [InlineData("Central Europe Standard Time", "CZ", "Europe/Prague")]
+        [InlineData("Central Europe Standard Time", "SI", "Europe/Ljubljana")]
+        [InlineData("Central Europe Standard Time", "SK", "Europe/Bratislava")]
+        [InlineData("Central Europe Standard Time", "AL", "Europe/Tirane")]
+        [InlineData("Central Europe Standard Time", "ME", "Europe/Podgorica")]
+        [InlineData("Central Europe Standard Time", "RS", "Europe/Belgrade")]
         // lowercased region name cases:
-        [InlineData("Cen. Australia Standard Time", "Australia/Adelaide", "au")]
-        [InlineData("AUS Central Standard Time", "Australia/Darwin", "au")]
-        [InlineData("E. Australia Standard Time", "Australia/Brisbane", "au")]
-        [InlineData("AUS Eastern Standard Time", "Australia/Sydney", "au")]
-        [InlineData("Tasmania Standard Time", "Australia/Hobart", "au")]
-        [InlineData("Romance Standard Time", "Europe/Madrid", "es")]
-        [InlineData("Romance Standard Time", "Europe/Madrid", "Es")]
-        [InlineData("Romance Standard Time", "Europe/Madrid", "eS")]
-        [InlineData("GMT Standard Time", "Europe/London", "gb")]
-        [InlineData("GMT Standard Time", "Europe/Dublin", "ie")]
-        [InlineData("W. Europe Standard Time", "Europe/Rome", "it")]
-        [InlineData("New Zealand Standard Time", "Pacific/Auckland", "nz")]
-        public static void IdsConversionsWithRegionTest(string windowsId, string ianaId, string region)
+        [InlineData("Cen. Australia Standard Time", "au", "Australia/Adelaide")]
+        [InlineData("AUS Central Standard Time", "au", "Australia/Darwin")]
+        [InlineData("E. Australia Standard Time", "au", "Australia/Brisbane")]
+        [InlineData("AUS Eastern Standard Time", "au", "Australia/Sydney")]
+        [InlineData("Tasmania Standard Time", "au", "Australia/Hobart")]
+        [InlineData("Romance Standard Time", "es", "Europe/Madrid")]
+        [InlineData("Romance Standard Time", "Es", "Europe/Madrid")]
+        [InlineData("Romance Standard Time", "eS", "Europe/Madrid")]
+        [InlineData("GMT Standard Time", "gb", "Europe/London")]
+        [InlineData("GMT Standard Time", "ie", "Europe/Dublin")]
+        [InlineData("W. Europe Standard Time", "it", "Europe/Rome")]
+        [InlineData("New Zealand Standard Time", "nz", "Pacific/Auckland")]
+        public static void IdsConversionsWithRegionTest(string windowsId, string region, params string[] ianaIds)
         {
             Assert.True(TimeZoneInfo.TryConvertWindowsIdToIanaId(windowsId, region, out string ianaConvertedId));
-            Assert.Equal(ianaId, ianaConvertedId);
+            Assert.Contains(ianaConvertedId, ianaIds);
         }
 
         // We test the existence of a specific English time zone name to avoid failures on non-English platforms.
@@ -2970,6 +3529,48 @@ namespace System.Tests
         {
             TimeZoneInfo timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
             Assert.Equal(expectedIsInvalid, timeZone.IsInvalidTime(testTime));
+        }
+
+        public static TheoryData<string, DateTime, DateTime> InvalidLocalTimeToUniversalTimeData => new()
+        {
+            // Spring-forward gap (invalid local times); expected UTC subtracts the standard offset.
+            // Each row lists the time zone, the invalid local wall-clock time, and the expected UTC result.
+
+            // UTC+1 standard offset.
+            { "Europe/Berlin", new DateTime(2026, 3, 29, 2, 30, 0), new DateTime(2026, 3, 29, 1, 30, 0) },
+            // UTC+0 standard offset.
+            { "Europe/Lisbon", new DateTime(2026, 3, 29, 1, 30, 0), new DateTime(2026, 3, 29, 1, 30, 0) },
+            { "Europe/London", new DateTime(2026, 3, 29, 1, 30, 0), new DateTime(2026, 3, 29, 1, 30, 0) },
+            // Negative (behind UTC) standard offset: EST is UTC-5, so UTC is ahead of the local wall clock.
+            { "America/New_York", new DateTime(2026, 3, 8, 2, 30, 0), new DateTime(2026, 3, 8, 7, 30, 0) },
+        };
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.AnyUnix)]
+        [MemberData(nameof(InvalidLocalTimeToUniversalTimeData))]
+        public static void ToUniversalTime_InvalidLocalTime_SubtractsStandardOffset(string timeZoneId, DateTime wallClock, DateTime expectedUtcWallClock)
+        {
+            // Regression test for https://github.com/dotnet/runtime/issues/134846.
+            // For a Local DateTime in the spring-forward gap (an invalid time), ToUniversalTime()
+            // must subtract the standard UTC offset. The expected result is asserted against an
+            // independent literal value and cross-checked with GetUtcOffset and DateTimeOffset.
+            RemoteExecutor.Invoke(static (id, ticks, expectedTicks) =>
+            {
+                Environment.SetEnvironmentVariable("TZ", id);
+                TimeZoneInfo.ClearCachedData();
+
+                TimeZoneInfo local = TimeZoneInfo.Local;
+                DateTime invalidLocal = DateTime.SpecifyKind(new DateTime(long.Parse(ticks)), DateTimeKind.Local);
+                DateTime expectedUtc = new DateTime(long.Parse(expectedTicks), DateTimeKind.Utc);
+                Assert.True(local.IsInvalidTime(invalidLocal), $"Expected an invalid time for '{id}'.");
+
+                Assert.Equal(expectedUtc, invalidLocal.ToUniversalTime());
+                Assert.Equal(expectedUtc, new DateTimeOffset(invalidLocal).UtcDateTime);
+
+                // The subtracted offset must match the standard (non-daylight) offset reported for this time.
+                TimeSpan offset = local.GetUtcOffset(invalidLocal);
+                Assert.Equal(expectedUtc, new DateTime(invalidLocal.Ticks - offset.Ticks, DateTimeKind.Utc));
+            }, timeZoneId, wallClock.Ticks.ToString(), expectedUtcWallClock.Ticks.ToString()).Dispose();
         }
 
         public static TheoryData<DateTime, string, bool> AmbiguousTimeTestData => new()
