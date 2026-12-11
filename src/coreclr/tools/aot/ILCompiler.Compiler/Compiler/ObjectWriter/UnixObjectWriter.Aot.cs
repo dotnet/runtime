@@ -61,12 +61,12 @@ namespace ILCompiler.ObjectWriter
         private protected virtual bool EmitCompactUnwinding(Utf8String startSymbolName, ulong length, byte[] blob) => false;
 
         /// <summary>
-        /// Whether frames also get the platform unwind information, without an LSDA, because the platform tools
-        /// only read it from the image. Otherwise their FDEs go to .debug_frame, which is stripped into the
-        /// symbol file. The runtime finds managed frames in the <see cref="CompactUnwindTableNode"/> or the
+        /// Whether frames also get the platform unwind information, without an LSDA, for native tools that only
+        /// read it from the image. Otherwise their FDEs go to .debug_frame, which is stripped into the symbol
+        /// file. The runtime finds managed frames in the <see cref="CompactUnwindTableNode"/> or the
         /// <see cref="CompactUnwindRecordsNode"/> records either way.
         /// </summary>
-        private protected virtual bool KeepsPlatformUnwindInfo => false;
+        private protected virtual bool KeepsPlatformUnwindInfo => _options.HasFlag(ObjectWritingOptions.PlatformUnwindInfo);
 
         /// <summary>
         /// Whether the blocks of the compact unwind table refer to the code through the symbol of the node

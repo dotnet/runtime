@@ -630,6 +630,7 @@ namespace ILCompiler
                 .UseSecurityMitigationOptions(securityMitigationOptions)
                 .UseDebugInfoProvider(debugInfoProvider)
                 .UseDwarf5(Get(_command.UseDwarf5))
+                .UsePlatformUnwindInfo(Get(_command.PlatformUnwindInfo))
                 .UseResilience(resilient);
 
             ICompilation compilation = builder.ToCompilation();
