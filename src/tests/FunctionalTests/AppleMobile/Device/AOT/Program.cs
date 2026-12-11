@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 public static class Program
 {
     [DllImport("__Internal")]
-    public static extern void mono_ios_set_summary (string value);
+    public static extern void set_summary (string value);
 
     [UnmanagedCallersOnly(EntryPoint = nameof(SayHello))]
     public static void SayHello()
@@ -19,7 +19,7 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        mono_ios_set_summary($"Starting functional test");
+        set_summary($"Starting functional test");
         Console.WriteLine("Done!");
         await Task.Delay(5000);
 

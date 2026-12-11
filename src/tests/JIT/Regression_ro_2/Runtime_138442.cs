@@ -154,7 +154,7 @@ public class Runtime_138442
         TestNotNull(new S<string> { Value = "d" });
     }
 
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [Fact]
     [SkipOnCoreClr("Requires optimized code", RuntimeTestModes.AnyJitStress)]
     public static void TestNoAllocation()
     {

@@ -8,7 +8,7 @@ using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis
 {
-    class DeferredTillPhaseNode : DependencyNodeCore<NodeFactory>
+    internal class DeferredTillPhaseNode : DependencyNodeCore<NodeFactory>
     {
         private readonly int _phase;
         private readonly List<DependencyNodeCore<NodeFactory>> _dependencies = new List<DependencyNodeCore<NodeFactory>>();
