@@ -16,6 +16,9 @@ public class ReflectionTest
         if (TestStaticBases() == Fail)
             return Fail;
 
+        if (TestRuntimeTypeIdentity() == Fail)
+            return Fail;
+
         if (TestSharedGenerics() == Fail)
             return Fail;
 
@@ -41,6 +44,23 @@ public class ReflectionTest
         if (MultiModuleLibrary.ReturnValue + MultiModuleLibrary.ThreadStaticInt != 100)
             return Fail;
         
+        return Pass;
+    }
+
+    public static int TestRuntimeTypeIdentity()
+    {
+        if (!ReferenceEquals(typeof(string), MultiModuleLibrary.TypeIdentity.GetStringType()))
+        {
+            Console.WriteLine("Library typeof(string) returned a different Type object.");
+            return Fail;
+        }
+
+        if (!ReferenceEquals(typeof(string), MultiModuleLibrary.TypeIdentity.GetCachedStringType()))
+        {
+            Console.WriteLine("Library's static readonly field contains a different Type object.");
+            return Fail;
+        }
+
         return Pass;
     }
 

@@ -1924,7 +1924,7 @@ namespace ILCompiler
                         return true;
                     }
                     return false;
-                case "GetTypeFromHandle" when IsSystemType(method.OwningType)
+                case "GetTypeFromHandle" when _compilationGroup.IsSingleFileCompilation && IsSystemType(method.OwningType)
                         && parameters[0] is RuntimeTypeHandleValue typeHandle:
                 {
                     if (!_internedTypes.TryGetValue(typeHandle.Type, out RuntimeTypeValue runtimeType))
