@@ -869,7 +869,16 @@ HRESULT MulticoreJitProfilePlayer::HandleNonGenericMethodInfoRecord(unsigned mod
 
             // Similar to Module::FindMethod + Module::FindMethodThrowing,
             // except it calls GetMethodDescFromMemberDefOrRefOrSpec with strictMetadataChecks=FALSE to allow generic instantiation
-            MethodDesc * pMethod = MemberLoader::GetMethodDescFromMemberDefOrRefOrSpec(pModule, token, NULL, FALSE, FALSE);
+            MethodDesc * pMethod = NULL;
+            EX_TRY
+            {
+                pMethod = MemberLoader::GetMethodDescFromMemberDefOrRefOrSpec(pModule, token, NULL, FALSE, FALSE);
+            }
+            EX_CATCH
+            {
+            }
+            EX_END_CATCH
+
             CompileMethodInfoRecord(pModule, pMethod, false);
         }
         else
