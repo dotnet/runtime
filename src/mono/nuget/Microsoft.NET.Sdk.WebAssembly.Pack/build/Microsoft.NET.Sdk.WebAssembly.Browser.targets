@@ -317,7 +317,9 @@ Copyright (c) .NET Foundation. All rights reserved.
   </Target>
 
   <!-- Resolve and classify build asset candidates.
-       This target always runs to ensure candidate items are populated for downstream consumers. -->
+       This target always runs to ensure candidate items are populated for downstream consumers.
+       Keep the pre-trimming candidates complete: publish reconciles these assets with the current
+       linker output, which may contain assemblies absent from a previous publish's linked directory. -->
   <Target Name="_ComputeWasmBuildCandidates" DependsOnTargets="ResolveReferences;PrepareResourceNames;ComputeIntermediateSatelliteAssemblies;_ResolveWasmConfiguration;_WasmNativeForBuild">
     <PropertyGroup>
       <_WasmNativeAssetFileNames>;@(WasmNativeAsset->'%(FileName)%(Extension)');@(WasmAssembliesFinal->'%(FileName)%(Extension)');</_WasmNativeAssetFileNames>
@@ -1088,9 +1090,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmResolvedFilesToPublish Include="@(ResolvedFileToPublish)"
         Condition="'%(ResolvedFileToPublish.CopyToPublishDirectory)' != 'Never'" />
     </ItemGroup>
-    <!-- When WasmAssembliesFinal contains only the project assembly on an incremental trimmed
-         publish, WasmAssembliesToBundle removes the linked closure from ResolvedFileToPublish.
-         Keep the R2R inputs as publish candidates so their staged images stay in boot. -->
+    <!-- Keep R2R inputs as publish candidates when final assemblies override the default closure. -->
     <ItemGroup Condition="'$(UseMonoRuntime)' == 'false' and '$(PublishReadyToRun)' == 'true' and @(WasmAssembliesFinal->Count()) > 0">
       <_WasmResolvedFilesToPublish Include="@(_WasmCompositeR2RInput)"
                                    Condition="'$(PublishReadyToRunComposite)' == 'true'" />
@@ -1117,6 +1117,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       EmitSymbolMap="$(WasmEmitSymbolMap)"
       IsWebcilEnabled="$(_WasmEnableWebcil)"
       FingerprintAssets="$(_WasmFingerprintAssets)"
+      SourceId="$(PackageId)"
+      BasePath="$(StaticWebAssetBasePath)"
     >
       <Output TaskParameter="NewCandidates" ItemName="_NewWasmPublishStaticWebAssets" />
       <Output TaskParameter="PromotedAssets" ItemName="_PromotedWasmPublishStaticWebAssets" />
@@ -1215,7 +1217,10 @@ Copyright (c) .NET Foundation. All rights reserved.
         RelatedAsset="" />
     </ItemGroup>
 
-    <DefineStaticWebAssets CandidateAssets="@(_NewWebcilPublishStaticWebAssetsCandidatesNoMetadata);@(_PromotedWasmPublishStaticWebAssets)">
+    <DefineStaticWebAssets
+      CandidateAssets="@(_NewWebcilPublishStaticWebAssetsCandidatesNoMetadata);@(_PromotedWasmPublishStaticWebAssets)"
+      FingerprintCandidates="$(_WasmFingerprintAssets)"
+      FingerprintPatterns="@(FingerprintPatterns);@(_WasmFingerprintPatterns)">
       <Output TaskParameter="Assets" ItemName="_NewWebcilPublishStaticWebAssets" />
     </DefineStaticWebAssets>
 

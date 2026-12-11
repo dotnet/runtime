@@ -19,6 +19,7 @@ namespace Microsoft.NET.Sdk.WebAssembly;
 //       we create a new "Publish" static web asset for the assembly.
 //     * If we find the assembly in the resolved files to publish and points to a new location, we assume this assembly has been updated (as part of linking)
 //       and we create a new "Publish" static web asset for the asembly pointing to the new location.
+//     * If a resolved assembly has no build static web asset, it was not present in the previous trimmed closure, so we create a publish asset for it.
 //     * If we don't find the assembly on the resolved files to publish it has been linked out from the app, so we don't add any new static web asset and we
 //       also avoid adding any existing related static web asset (satellite assemblies and compressed versions).
 //   * We update static web assets for satellite assemblies and compressed assets accordingly.
@@ -51,6 +52,12 @@ public class ComputeWasmPublishAssets : Task
 
     [Required]
     public string PublishPath { get; set; }
+
+    [Required]
+    public string SourceId { get; set; }
+
+    [Required]
+    public string BasePath { get; set; }
 
     public bool EnableThreads { get; set; }
 
@@ -111,6 +118,15 @@ public class ComputeWasmPublishAssets : Task
                 symbolAssets,
                 compressedRepresentations);
 
+            var assemblyAssetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var asset in assemblyAssets.Values)
+            {
+                string fileName = Path.GetFileName(GetItemSpecWithoutFingerprint(asset));
+                if (IsWebcilEnabled)
+                    fileName = Path.ChangeExtension(fileName, ".dll");
+                assemblyAssetNames.Add(fileName);
+            }
+
             ComputeUpdatedAssemblies(
                 satelliteAssemblyToPublish,
                 filesToRemove,
@@ -120,6 +136,39 @@ public class ComputeWasmPublishAssets : Task
                 compressedRepresentations,
                 newAssets,
                 promotedAssets);
+
+            foreach (var assembly in resolvedAssembliesToPublish)
+            {
+                if (assemblyAssetNames.Contains(assembly.Key))
+                    continue;
+
+                ITaskItem newAssemblyAsset = CreateNewPublishAsset(assembly.Value, "WasmResource", "runtime");
+                newAssets.Add(newAssemblyAsset);
+                filesToRemove.Add(assembly.Value);
+                Log.LogMessage(MessageImportance.Low, "Creating publish asset '{0}' because it was not present in the build assets.", assembly.Value.ItemSpec);
+
+                string assemblyName = Path.GetFileNameWithoutExtension(assembly.Key);
+                string symbolName = $"{assemblyName}.pdb";
+                if (resolvedSymbolsToPublish.TryGetValue(symbolName, out var symbol))
+                {
+                    newAssets.Add(CreateNewPublishAsset(symbol, "WasmResource", "symbol"));
+                    filesToRemove.Add(symbol);
+                }
+
+                foreach (var satellite in satelliteAssemblyToPublish)
+                {
+                    string satelliteName = Path.GetFileNameWithoutExtension(satellite.Key.Item2);
+                    const string ResourcesSuffix = ".resources";
+                    if (!satelliteName.EndsWith(ResourcesSuffix, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals($"{satelliteName.Substring(0, satelliteName.Length - ResourcesSuffix.Length)}.dll", assembly.Key, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    newAssets.Add(CreateNewPublishAsset(satellite.Value, "Culture", satellite.Key.Item1));
+                    filesToRemove.Add(satellite.Value);
+                }
+            }
 
             ProcessNativeAssets(
                 nativeAssets,
@@ -155,6 +204,27 @@ public class ComputeWasmPublishAssets : Task
         PromotedAssets = promotedAssets.ToArray();
 
         return !Log.HasLoggedErrors;
+    }
+
+    private ITaskItem CreateNewPublishAsset(ITaskItem file, string assetTraitName, string assetTraitValue)
+    {
+        string fullPath = file.GetMetadata("FullPath");
+        var newAsset = new TaskItem(fullPath, file.CloneCustomMetadata());
+        newAsset.SetMetadata("SourceId", SourceId);
+        newAsset.SetMetadata("SourceType", "Computed");
+        newAsset.SetMetadata("BasePath", BasePath);
+        newAsset.SetMetadata("AssetKind", "Publish");
+        newAsset.SetMetadata("AssetMode", "All");
+        newAsset.SetMetadata("AssetRole", "Primary");
+        newAsset.SetMetadata("AssetTraitName", assetTraitName);
+        newAsset.SetMetadata("AssetTraitValue", assetTraitValue);
+        newAsset.SetMetadata("ContentRoot", Path.GetDirectoryName(fullPath));
+        string relativePath = AssetsComputingHelper.GetCandidateRelativePath(file, FingerprintAssets, fingerprintDotNetJs: false);
+        newAsset.SetMetadata("RelativePath", relativePath);
+        newAsset.SetMetadata("RelatedAsset", "");
+        newAsset.SetMetadata("OriginalItemSpec", file.ItemSpec);
+        ApplyPublishProperties(newAsset);
+        return newAsset;
     }
 
     private void ProcessNativeAssets(
@@ -726,7 +796,7 @@ public class ComputeWasmPublishAssets : Task
 
             var fileName = candidate.GetMetadata("FileName");
             var extension = candidate.GetMetadata("Extension");
-            if (string.Equals(candidate.GetMetadata("AssetType"), "native", StringComparison.Ordinal) && (fileName == "dotnet" || fileName == "dotnet.native") && extension == ".wasm")
+            if (string.Equals(candidate.GetMetadata("AssetType"), "native", StringComparison.Ordinal) && extension == ".wasm")
             {
                 ResolveAsNativeAsset(Log, resolvedNativeAssetToPublish, candidate, extension);
                 continue;
