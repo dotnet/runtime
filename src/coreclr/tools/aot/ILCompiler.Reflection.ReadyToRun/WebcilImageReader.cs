@@ -391,11 +391,13 @@ namespace ILCompiler.Reflection.ReadyToRun
             while (offset < imageSpan.Length)
             {
                 byte sectionId = imageSpan[offset++];
-                uint sectionSize = ReadLebU32(imageSpan, ref offset);
-                int sectionEnd = offset + (int)sectionSize;
-
-                if (sectionEnd > imageSpan.Length)
+                uint sectionSize = ReadLebU32(imageSpan, ref offset, imageSpan.Length);
+                if (sectionSize > (uint)(imageSpan.Length - offset))
+                {
                     throw new BadImageFormatException($"WASM section {sectionId} size extends beyond image boundary");
+                }
+
+                int sectionEnd = offset + (int)sectionSize;
 
                 switch (sectionId)
                 {
@@ -418,27 +420,32 @@ namespace ILCompiler.Reflection.ReadyToRun
                 return [];
 
             offset = codeOffset;
-            uint funcCount = ReadLebU32(imageSpan, ref offset);
+            uint funcCount = ReadLebU32(imageSpan, ref offset, codeSectionEnd);
+            if (funcCount > (uint)(codeSectionEnd - offset))
+            {
+                throw new BadImageFormatException("WASM function count exceeds the code section size.");
+            }
+
             var cache = new WasmFunctionInfo[funcCount];
 
             for (uint i = 0; i < funcCount; i++)
             {
-                uint bodySize = ReadLebU32(imageSpan, ref offset);
-                int bodyEnd = offset + (int)bodySize;
-
-                if (bodyEnd > codeSectionEnd)
+                uint bodySize = ReadLebU32(imageSpan, ref offset, codeSectionEnd);
+                if (bodySize > (uint)(codeSectionEnd - offset))
                 {
                     // Truncate cache to the functions we could successfully parse
                     Array.Resize(ref cache, (int)i);
                     break;
                 }
 
+                int bodyEnd = offset + (int)bodySize;
+
                 // Read local declarations
                 var locals = new List<(uint Count, byte ValType)>();
-                uint localDeclCount = ReadLebU32(imageSpan, ref offset);
+                uint localDeclCount = ReadLebU32(imageSpan, ref offset, bodyEnd);
                 for (uint j = 0; j < localDeclCount && offset < bodyEnd; j++)
                 {
-                    uint count = ReadLebU32(imageSpan, ref offset);
+                    uint count = ReadLebU32(imageSpan, ref offset, bodyEnd);
                     if (offset >= bodyEnd)
                         break;
                     byte valType = imageSpan[offset++];
@@ -518,6 +525,26 @@ namespace ILCompiler.Reflection.ReadyToRun
             uint result = (uint)DwarfHelper.ReadULEB128(data.Slice(offset), out int bytesRead);
             offset += bytesRead;
             return result;
+        }
+
+        private static uint ReadLebU32(ReadOnlySpan<byte> data, ref int offset, int end)
+        {
+            uint result = 0;
+            for (int shift = 0; shift < 35; shift += 7)
+            {
+                if ((uint)offset >= (uint)end)
+                    throw new BadImageFormatException("Truncated WebAssembly LEB128 value.");
+
+                byte current = data[offset++];
+                if (shift == 28 && (current & 0xF0) != 0)
+                    throw new BadImageFormatException("Invalid WebAssembly 32-bit LEB128 value.");
+
+                result |= (uint)(current & 0x7F) << shift;
+                if ((current & 0x80) == 0)
+                    return result;
+            }
+
+            throw new BadImageFormatException("Invalid WebAssembly 32-bit LEB128 value.");
         }
 
         public int GetOffset(int rva)

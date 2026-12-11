@@ -19,6 +19,10 @@
   <Import Project="$(RepositoryEngineeringDir)DiaSymReaderNative.targets" />
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ILCompiler.ReadyToRun.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\Common\CommandLineHelpers.cs" Link="CommandLineHelpers.cs" />
     <Compile Include="..\Common\Compiler\ObjectWriter\WasmGlobalImports.cs" Link="Compiler\ObjectWriter\WasmGlobalImports.cs" />
   </ItemGroup>

@@ -3,12 +3,14 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using ILCompiler.ObjectWriter;
 using ILCompiler.Reflection.ReadyToRun;
 using Internal.ReadyToRunConstants;
 using Internal.Runtime;
@@ -341,17 +343,235 @@ namespace R2RDump
             }
 
             _writer.WriteLine();
-            var disasm = new WasmDisassembler(info.Image, info.InstructionOffset, info.InstructionLength, TryGetImportName);
-            _writer.Write(disasm.Disassemble());
+            ReadOnlySpan<byte> code = GetWasmInstructions(info);
+            var disassembly = new StringBuilder();
+            int rtfOffset = 0;
+            int indent = 0;
+            bool prevWasImageBaseGet = false;
+            while (rtfOffset < info.InstructionLength)
+            {
+                int instrSize = _disassembler.GetWasmInstruction(info.Image, info.InstructionOffset, info.InstructionLength, rtfOffset, out string instruction);
+                if (!TryParseWasmInstruction(instruction, out string mnemonic, out string operands))
+                {
+                    // CoreDisTools 1.7.0 cannot decode relaxed SIMD (0xFD sub-opcodes >= 0x100).
+                    DumpManagedWasmDisasm(info);
+                    return;
+                }
+
+                ReadOnlySpan<byte> instructionBytes = code.Slice(rtfOffset, instrSize);
+                string importName = TryGetWasmImportName(instructionBytes, prevWasImageBaseGet, out bool isImageBaseGet, out string globalName);
+                AppendWasmInstruction(disassembly, rtfOffset, mnemonic, operands, globalName, importName, ref indent);
+
+                rtfOffset += instrSize;
+                prevWasImageBaseGet = isImageBaseGet;
+            }
+
+            _writer.Write(disassembly);
+        }
+
+        private ReadOnlySpan<byte> GetWasmInstructions(WebcilImageReader.WasmFunctionInfo info)
+        {
+            if ((uint)info.InstructionOffset > (uint)info.Image.Length ||
+                (uint)info.InstructionLength > (uint)(info.Image.Length - info.InstructionOffset))
+            {
+                throw new BadImageFormatException("WebAssembly function body extends beyond the image.");
+            }
+
+            return info.Image.AsSpan(info.InstructionOffset, info.InstructionLength);
+        }
+
+        private void DumpManagedWasmDisasm(WebcilImageReader.WasmFunctionInfo info)
+        {
+            var disassembler = new WasmDisassembler(info.Image, info.InstructionOffset, info.InstructionLength, TryGetImportName);
+            _writer.Write(disassembler.Disassemble());
+        }
+
+        internal static bool TryParseWasmInstruction(string instruction, out string mnemonic, out string operands)
+        {
+            mnemonic = null;
+            operands = null;
+
+            int firstTab = instruction.IndexOf('\t');
+            if (firstTab < 0)
+            {
+                return false;
+            }
+
+            ReadOnlySpan<char> fields = instruction.AsSpan(firstTab + 1);
+            int newlineIndex = fields.IndexOfAny('\r', '\n');
+            if (newlineIndex >= 0)
+            {
+                fields = fields[..newlineIndex];
+            }
+
+            int secondTab = fields.IndexOf('\t');
+            if (secondTab < 0)
+            {
+                mnemonic = fields.Trim().ToString();
+                operands = string.Empty;
+            }
+            else
+            {
+                mnemonic = fields[..secondTab].Trim().ToString();
+                operands = fields[(secondTab + 1)..].Trim().ToString();
+            }
+
+            return mnemonic.Length > 0;
+        }
+
+        private string TryGetWasmImportName(ReadOnlySpan<byte> instruction, bool prevWasImageBaseGet, out bool isImageBaseGet, out string globalName)
+        {
+            isImageBaseGet = false;
+            globalName = null;
+            if (instruction.IsEmpty)
+            {
+                return null;
+            }
+
+            int immediateOffset = 1;
+            switch (instruction[0])
+            {
+                case 0x23:
+                case 0x24:
+                {
+                    if (!TryReadWasmU32(instruction, ref immediateOffset, out uint globalIndex))
+                    {
+                        return null;
+                    }
+
+                    isImageBaseGet = instruction[0] == 0x23 && globalIndex == WasmGlobalImports.ImageBaseGlobalIndex;
+                    globalName = globalIndex switch
+                    {
+                        WasmGlobalImports.StackPointerGlobalIndex => " // stackPointer",
+                        WasmGlobalImports.ImageBaseGlobalIndex => " // imageBase",
+                        WasmGlobalImports.TableBaseGlobalIndex => " // tableBase",
+                        WasmGlobalImports.AsyncContinuationGlobalIndex => " // asyncContinuation",
+                        _ => null,
+                    };
+                    return null;
+                }
+
+                case 0x41 when prevWasImageBaseGet:
+                    if (TryReadWasmI32(instruction, ref immediateOffset, out int constant) && constant >= 0)
+                    {
+                        return TryGetImportName(constant);
+                    }
+                    return null;
+
+                case 0x28 when prevWasImageBaseGet:
+                    if (TryReadWasmU32(instruction, ref immediateOffset, out uint alignment))
+                    {
+                        if ((alignment & 0x40) != 0 && !TryReadWasmU32(instruction, ref immediateOffset, out _))
+                        {
+                            return null;
+                        }
+
+                        if (TryReadWasmU32(instruction, ref immediateOffset, out uint offset) && offset is > 0 and <= int.MaxValue)
+                        {
+                            return TryGetImportName((int)offset);
+                        }
+                    }
+                    return null;
+
+                default:
+                    return null;
+            }
         }
 
         private string TryGetImportName(int rva)
         {
-            if (_r2r.ImportSignatures.TryGetValue(rva, out ReadyToRunSignature signature))
+            return _r2r.ImportSignatures.TryGetValue(rva, out ReadyToRunSignature signature)
+                ? signature.ToString(_model.SignatureFormattingOptions)
+                : null;
+        }
+
+        internal static bool TryReadWasmU32(ReadOnlySpan<byte> instruction, ref int offset, out uint value)
+        {
+            value = 0;
+            for (int shift = 0; shift < 35; shift += 7)
             {
-                return signature.ToString(_model.SignatureFormattingOptions);
+                if ((uint)offset >= (uint)instruction.Length)
+                {
+                    return false;
+                }
+
+                byte current = instruction[offset++];
+                if (shift == 28 && (current & 0xF0) != 0)
+                {
+                    return false;
+                }
+
+                value |= (uint)(current & 0x7F) << shift;
+                if ((current & 0x80) == 0)
+                {
+                    return true;
+                }
             }
-            return null;
+
+            return false;
+        }
+
+        internal static bool TryReadWasmI32(ReadOnlySpan<byte> instruction, ref int offset, out int value)
+        {
+            value = 0;
+            uint result = 0;
+            for (int shift = 0; shift < 35; shift += 7)
+            {
+                if ((uint)offset >= (uint)instruction.Length)
+                {
+                    return false;
+                }
+
+                byte current = instruction[offset++];
+                if (shift == 28 && ((current & 0x80) != 0 || ((current & 0x08) == 0 ? (current & 0x70) != 0 : (current & 0x70) != 0x70)))
+                {
+                    return false;
+                }
+
+                result |= (uint)(current & 0x7F) << shift;
+                if ((current & 0x80) == 0)
+                {
+                    if (shift < 28 && (current & 0x40) != 0)
+                    {
+                        result |= uint.MaxValue << (shift + 7);
+                    }
+
+                    value = unchecked((int)result);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void AppendWasmInstruction(StringBuilder builder, int offset, string mnemonic, string operands, string globalName, string importName, ref int indent)
+        {
+            bool isAlternative = mnemonic is "else" or "catch" or "catch_all" or "catch_ref" or "catch_all_ref";
+            if ((isAlternative || mnemonic == "end") && indent > 0)
+            {
+                indent--;
+            }
+
+            builder.Append("    ").Append(offset.ToString("X4", CultureInfo.InvariantCulture)).Append(": ");
+            builder.Append(' ', indent * 2).Append(mnemonic);
+            if (operands.Length > 0)
+            {
+                builder.Append(' ').Append(operands);
+            }
+            if (globalName is not null)
+            {
+                builder.Append(globalName);
+            }
+            if (importName is not null)
+            {
+                builder.Append(" // ").Append(importName);
+            }
+            builder.AppendLine();
+
+            if (isAlternative || mnemonic is "block" or "loop" or "if" or "try" or "try_table")
+            {
+                indent++;
+            }
         }
 
         private static IEnumerable<string> FormatValTypes(IReadOnlyList<byte> types)
