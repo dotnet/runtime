@@ -38,11 +38,7 @@ namespace ILCompiler.DependencyAnalysis
             // relocs to nodes we emit.
             sink.Add(factory.NecessaryTypeSymbol(_type), "NecessaryType for metadata type");
 
-            if (_type is MetadataType mdType)
-                ModuleUseBasedDependencyAlgorithm.AddDependenciesDueToModuleUse(sink, factory, mdType.Module);
-
-            // Ask the metadata manager if we have any dependencies due to the presence of the EEType.
-            factory.MetadataManager.GetDependenciesDueToEETypePresence(sink, factory, _type);
+            AddMetadataDependencies(sink, factory);
 
             // Reflection-visible valuetypes are considered constructed due to APIs like RuntimeHelpers.Box,
             // or Enum.ToObject.

@@ -40,10 +40,8 @@ namespace ILCompiler.DependencyAnalysis
             var metadataType = factory.MetadataTypeSymbol(_type);
             if (metadataType == this)
             {
-                if (_type is MetadataType metadata)
-                    ModuleUseBasedDependencyAlgorithm.AddDependenciesDueToModuleUse(sink, factory, metadata.Module);
-
-                factory.MetadataManager.GetDependenciesDueToEETypePresence(sink, factory, _type);
+                // Promotion makes this node responsible for the metadata node's dependencies.
+                AddMetadataDependencies(sink, factory);
             }
             else
             {

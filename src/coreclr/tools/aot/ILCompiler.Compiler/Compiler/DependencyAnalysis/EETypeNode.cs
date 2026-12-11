@@ -675,18 +675,21 @@ namespace ILCompiler.DependencyAnalysis
 
             if (!ConstructedEETypeNode.CreationAllowed(_type))
             {
-                // If necessary MethodTable is the highest load level for this type, ask the metadata manager
-                // if we have any dependencies due to presence of the EEType.
-                factory.MetadataManager.GetDependenciesDueToEETypePresence(sink, factory, _type);
-
-                // If necessary MethodTable is the highest load level, consider this a module use
-                if (_type is MetadataType mdType)
-                    ModuleUseBasedDependencyAlgorithm.AddDependenciesDueToModuleUse(sink, factory, mdType.Module);
+                // The necessary MethodTable is the highest load level for this type.
+                AddMetadataDependencies(sink, factory);
             }
 
             if (_type.IsFunctionPointer)
                 FunctionPointerMapNode.AddHashtableDependencies(sink, factory, (FunctionPointerType)_type);
 
+        }
+
+        protected void AddMetadataDependencies(DependencySink sink, NodeFactory factory)
+        {
+            if (_type is MetadataType mdType)
+                ModuleUseBasedDependencyAlgorithm.AddDependenciesDueToModuleUse(sink, factory, mdType.Module);
+
+            factory.MetadataManager.GetDependenciesDueToEETypePresence(sink, factory, _type);
         }
 
         protected override ObjectData GetDehydratableData(NodeFactory factory, bool relocsOnly)
