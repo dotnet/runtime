@@ -20,7 +20,7 @@ struct ProcessDescriptor
 
     static ProcessDescriptor FromCurrentProcess();
 #ifdef HOST_UNIX
-    // Called before starting the debugger transport and its worker thread.
+    // Called during runtime startup, before the diagnostic server or debugger transport names its IPC files.
     static DWORD InitializeApplicationGroupId();
 #endif // HOST_UNIX
     static ProcessDescriptor FromPid(DWORD pid)

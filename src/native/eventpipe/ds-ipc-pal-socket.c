@@ -73,6 +73,7 @@ typedef mode_t ds_ipc_mode_t;
 #else
 #ifdef FEATURE_CORECLR
 #include <pal.h>
+#include "processdescriptor.h"
 #endif
 
 #ifndef ep_return_null_if_nok
@@ -719,7 +720,13 @@ ipc_transport_get_default_name (
 	int32_t name_len)
 {
 #ifdef DS_IPC_PAL_AF_UNIX
+#if defined (EP_NO_RT_DEPENDENCY) && defined (FEATURE_CORECLR)
+	// Use the application group container in a macOS sandbox, as the debugger transport does.
+	const ProcessDescriptor pd = ProcessDescriptor::FromCurrentProcess ();
+	return minipal_get_transport_name (name, name_len, "dotnet-diagnostic", pd.m_Pid, pd.m_ApplicationGroupId, "socket");
+#else
 	return minipal_get_transport_name (name, name_len, "dotnet-diagnostic", (uint32_t)getpid (), NULL, "socket");
+#endif
 #else
 	return false;
 #endif
