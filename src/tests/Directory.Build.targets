@@ -205,19 +205,10 @@
        the SDK copies in this build. This has to happen during evaluation: the SDK checks for
        NativeProjectReference items before any target in the test tree could remove them. It follows the
        CLRTest.Execute.targets import, which can add the mock host policy reference. -->
-  <PropertyGroup>
-    <_NativeTestBuildsFullCMakeTree Condition="'$(TargetArchitecture)' != 'wasm' or '$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi'">true</_NativeTestBuildsFullCMakeTree>
-    <_NativeTestInterpreterSourceDir>$([MSBuild]::NormalizeDirectory('$(TestSourceDir)', 'JIT', 'interpreter'))</_NativeTestInterpreterSourceDir>
-  </PropertyGroup>
   <ItemGroup>
     <_NativeTestProjectReference Include="@(NativeProjectReference)" />
     <NativeProjectReference Remove="@(NativeProjectReference)"
                             Condition="'$(_CopyNativeProjectBinaries)' != 'true' or '$(_UseCMakeSdkNativeProjectReference)' == 'false'" />
-    <NativeProjectReference Update="@(NativeProjectReference)">
-      <_NativeTestIsInterpreterReference>$([System.String]::Copy('%(FullPath)').StartsWith('$(_NativeTestInterpreterSourceDir)'))</_NativeTestIsInterpreterReference>
-    </NativeProjectReference>
-    <NativeProjectReference Remove="@(NativeProjectReference->WithMetadataValue('_NativeTestIsInterpreterReference', 'False'))"
-                            Condition="'$(_NativeTestBuildsFullCMakeTree)' != 'true'" />
   </ItemGroup>
 
   <Import Project="$(MSBuildThisFileDirectory)Common\CLRTest.WasmNativeLibraries.targets" />
