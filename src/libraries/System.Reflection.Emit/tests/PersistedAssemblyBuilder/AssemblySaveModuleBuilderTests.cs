@@ -211,7 +211,6 @@ namespace System.Reflection.Emit.Tests
 
         [Fact]
         // Field RVA alignment is not working on mono
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/97172", TestRuntimes.Mono)]
         public void DefineInitializedData_EnsureAlignmentIsMinimumNeededForUseOfCreateSpan()
         {
             using (TempFile file = TempFile.Create())
@@ -302,7 +301,6 @@ namespace System.Reflection.Emit.Tests
 
         [Fact]
         // Standalone signature is not supported on mono
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/96389", TestRuntimes.Mono)]
         public void GetABCMetadataToken_Validations()
         {
             PersistedAssemblyBuilder ab = AssemblySaveTools.PopulateAssemblyBuilder(new AssemblyName("MyAssembly"));
@@ -574,7 +572,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/98013", TestRuntimes.Mono)]
         public static void GetArrayMethodTest()
         {
             using (TempFile file = TempFile.Create())

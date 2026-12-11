@@ -3075,6 +3075,15 @@ int Compiler::impBoxPatternMatch(CORINFO_RESOLVED_TOKEN* pResolvedToken,
         return -1;
     }
 
+    // Pops the Nullable<T> from the stack and returns "hasValue != 0" (i.e. "box(nullable) != null"),
+    // or "hasValue == 0" for GT_EQ.
+    auto popNullableHasValue = [this](genTreeOps oper = GT_NE) -> GenTree* {
+        GenTreeFlags indirFlags = GTF_EMPTY;
+        GenTree* addr = impGetNodeAddr(impPopStack().val, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, &indirFlags);
+        static_assert(OFFSETOF__CORINFO_NullableOfT__hasValue == 0);
+        return gtNewOperNode(oper, TYP_INT, gtNewIndir(TYP_UBYTE, addr, indirFlags), gtNewIconNode(0));
+    };
+
     switch (codeAddr[0])
     {
         case CEE_UNBOX_ANY:
@@ -3181,6 +3190,49 @@ int Compiler::impBoxPatternMatch(CORINFO_RESOLVED_TOKEN* pResolvedToken,
                     impPopStack();
                     impPushOnStack(gtNewTrue(), typeInfo(TYP_INT));
                     return 0;
+                }
+
+                if (info.compCompHnd->getBoxHelper(pResolvedToken->hClass) == CORINFO_HELP_BOX_NULLABLE)
+                {
+                    JITDUMP("\n Importing BOX; BR_TRUE/FALSE as nullableVT.hasValue\n")
+                    impPushOnStack(popNullableHasValue(), typeInfo(TYP_INT));
+                    return 0;
+                }
+            }
+            break;
+
+        case CEE_LDNULL:
+            // box + ldnull + ceq/cgt.un
+            if ((opts != BoxPatterns::IsByRefLike) && (codeAddr + 3 <= codeEndp))
+            {
+                const OPCODE cmpOpcode = impGetNonPrefixOpcode(codeAddr + 1, codeEndp);
+                if ((cmpOpcode != CEE_CEQ) && (cmpOpcode != CEE_CGT_UN))
+                {
+                    break;
+                }
+
+                if (opts == BoxPatterns::MakeInlineObservation)
+                {
+                    // Don't skip the IL: the scan doesn't know block boundaries here.
+                    compInlineResult->Note(InlineObservation::CALLEE_FOLDABLE_BOX);
+                    return 0;
+                }
+
+                const CorInfoHelpFunc boxHelper = info.compCompHnd->getBoxHelper(pResolvedToken->hClass);
+                if (boxHelper == CORINFO_HELP_BOX)
+                {
+                    JITDUMP("\n Importing BOX; LDNULL; CEQ/CGT_UN as constant\n")
+                    impSpillSideEffects(false, CHECK_SPILL_ALL DEBUGARG("spilling side-effects"));
+                    impPopStack();
+                    impPushOnStack(gtNewIconNode((cmpOpcode == CEE_CEQ) ? 0 : 1), typeInfo(TYP_INT));
+                    return 3;
+                }
+
+                if (boxHelper == CORINFO_HELP_BOX_NULLABLE)
+                {
+                    JITDUMP("\n Importing BOX; LDNULL; CEQ/CGT_UN as nullableVT.hasValue\n")
+                    impPushOnStack(popNullableHasValue((cmpOpcode == CEE_CEQ) ? GT_EQ : GT_NE), typeInfo(TYP_INT));
+                    return 3;
                 }
             }
             break;
@@ -3296,16 +3348,7 @@ int Compiler::impBoxPatternMatch(CORINFO_RESOLVED_TOKEN* pResolvedToken,
 
                             if (castResult == TypeCompareState::Must)
                             {
-                                GenTree* objToBox = impPopStack().val;
-
-                                // Spill struct to get its address (to access hasValue field)
-                                // Transfer any volatile/unaligned flags to the indirection
-                                GenTreeFlags indirFlags = GTF_EMPTY;
-                                objToBox =
-                                    impGetNodeAddr(objToBox, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, &indirFlags);
-
-                                static_assert(OFFSETOF__CORINFO_NullableOfT__hasValue == 0);
-                                impPushOnStack(gtNewIndir(TYP_UBYTE, objToBox, indirFlags), typeInfo(TYP_INT));
+                                impPushOnStack(popNullableHasValue(), typeInfo(TYP_INT));
 
                                 JITDUMP("\n Importing BOX; ISINST; BR_TRUE/FALSE as nullableVT.hasValue\n");
                                 return returnToken;
@@ -6926,11 +6969,22 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (compIsForInlining())
                 {
+                    if (lclNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     op1 = impInlineFetchArg(impInlineInfo->inlArgInfo[lclNum], impInlineInfo->lclVarInfo[lclNum]);
                     noway_assert(op1->OperIs(GT_LCL_VAR));
                     lclNum = op1->AsLclVar()->GetLclNum();
 
                     goto VAR_ST_VALID;
+                }
+
+                if (lclNum >= info.compILargsCount)
+                {
+                    BADCODE("Bad IL");
                 }
 
                 lclNum = compMapILargNum(lclNum); // account for possible hidden param
@@ -6969,6 +7023,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             LOC_ST:
                 if (compIsForInlining())
                 {
+                    if (lclNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     lclTyp = impInlineInfo->lclVarInfo[lclNum + impInlineInfo->argCnt].lclTypeInfo;
 
                     /* Have we allocated a temp for this local? */
@@ -7140,6 +7200,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (compIsForInlining())
                 {
+                    if (lclNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     // Get the local type
                     lclTyp = impInlineInfo->lclVarInfo[lclNum + impInlineInfo->argCnt].lclTypeInfo;
 
@@ -7165,13 +7231,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             LDARGA:
                 JITDUMP(" %u", lclNum);
 
-                if (lclNum >= info.compILargsCount)
-                {
-                    BADCODE("Bad IL");
-                }
-
                 if (compIsForInlining())
                 {
+                    if (lclNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     // In IL, LDARGA(_S) is used to load the byref managed pointer of struct argument,
                     // followed by a ldfld to load the field.
 
@@ -7184,6 +7251,11 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                     op1 = gtNewLclAddrNode(op1->AsLclVar()->GetLclNum(), 0, TYP_BYREF);
                     goto _PUSH_ADRVAR;
+                }
+
+                if (lclNum >= info.compILargsCount)
+                {
+                    BADCODE("Bad IL");
                 }
 
                 lclNum = compMapILargNum(lclNum); // account for possible hidden param
@@ -11531,7 +11603,7 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
 {
     if (compIsForInlining())
     {
-        if (ilArgNum >= info.compArgsCount)
+        if (ilArgNum >= impInlineInfo->argCnt)
         {
             compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
             return;
@@ -11553,7 +11625,7 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
     }
     else
     {
-        if (ilArgNum >= info.compArgsCount)
+        if (ilArgNum >= info.compILargsCount)
         {
             BADCODE("Bad IL");
         }
@@ -14571,6 +14643,8 @@ void Compiler::impInlineInitVars(InlineInfo* pInlineInfo)
 unsigned Compiler::impInlineFetchLocal(unsigned lclNum DEBUGARG(const char* reason))
 {
     assert(compIsForInlining());
+    assert(lclNum < info.compMethodInfo->locals.numArgs);
+    assert(lclNum < MAX_INL_LCLS);
 
     unsigned tmpNum = impInlineInfo->lclTmpNum[lclNum];
 

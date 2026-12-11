@@ -64,10 +64,10 @@ namespace ILCompiler
         private readonly Dictionary<ModuleDesc, CompilationUnitIndex> _moduleCompilationUnits = new Dictionary<ModuleDesc, CompilationUnitIndex>();
         private ProfileDataManager _profileData;
         private CompilationUnitIndex _nextCompilationUnit = CompilationUnitIndex.FirstDynamicallyAssigned;
-        private ModuleTokenResolver _tokenResolver = null;
+        private ModuleTokenResolver _tokenResolver;
         private ConcurrentDictionary<EcmaMethod, bool> _tokenTranslationFreeNonVersionable = new ConcurrentDictionary<EcmaMethod, bool>();
         private readonly Func<EcmaMethod, bool> _tokenTranslationFreeNonVersionableUncached;
-        private bool CompileAllPossibleCrossModuleCode = false;
+        private bool CompileAllPossibleCrossModuleCode;
         private InstructionSetSupport _instructionSetSupport;
         private readonly DirectPInvokeSet _directPInvokes;
         private readonly ConcurrentDictionary<EcmaModule, HashSet<string>> _wasmIncompatibleDirectEntryPoints = new();
@@ -174,6 +174,9 @@ namespace ILCompiler
 
         public sealed override bool ContainsMethodBody(MethodDesc method, bool unboxingStub)
         {
+            if (method is AsyncResumptionStub resumptionStub)
+                method = resumptionStub.TargetMethod;
+
             if (!ContainsMethodBodyCore(method, unboxingStub))
                 return false;
 
@@ -558,10 +561,7 @@ namespace ILCompiler
             //    for the native implementation.
 
             EcmaModule alternateGenericLocationModule = ComputeAlternateGenericLocationForR2RCodeFromInstantiation(methodDefiningModule, method.Instantiation);
-            if (alternateGenericLocationModule == null)
-            {
-                alternateGenericLocationModule = ComputeAlternateGenericLocationForR2RCodeFromInstantiation(methodDefiningModule, method.OwningType.Instantiation);
-            }
+            alternateGenericLocationModule ??= ComputeAlternateGenericLocationForR2RCodeFromInstantiation(methodDefiningModule, method.OwningType.Instantiation);
 
             if (alternateGenericLocationModule != null)
             {
@@ -569,7 +569,7 @@ namespace ILCompiler
             }
             return false;
 
-            EcmaModule ComputeAlternateGenericLocationForR2RCodeFromInstantiation(ModuleDesc definitionModule, Instantiation inst)
+            static EcmaModule ComputeAlternateGenericLocationForR2RCodeFromInstantiation(ModuleDesc definitionModule, Instantiation inst)
             {
                 foreach (var instArgFixed in inst)
                 {
@@ -653,7 +653,7 @@ namespace ILCompiler
 
         private bool IsNonVersionableWithILTokensThatDoNotNeedTranslationUncached(EcmaMethod method)
         {
-            bool result = false;
+            bool result;
             try
             {
 
@@ -811,7 +811,7 @@ namespace ILCompiler
 
             if (_typeRefsInCompilationModuleSet == null)
             {
-                lock(_compilationModuleSet)
+                lock (_compilationModuleSet)
                 {
                     if (_typeRefsInCompilationModuleSet == null)
                     {

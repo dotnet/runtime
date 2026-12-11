@@ -715,15 +715,6 @@ private:
     };
     CMethodSemanticsMap *m_pMethodSemanticsMap; // Possible array of method semantics pointers, ordered by method token.
 
-#ifndef DACCESS_COMPILE
-    class CMethodSemanticsMapSorter : public CQuickSort<CMethodSemanticsMap>
-    {
-    public:
-         CMethodSemanticsMapSorter(CMethodSemanticsMap *pBase, int iCount) : CQuickSort<CMethodSemanticsMap>(pBase, iCount) {}
-         virtual int Compare(CMethodSemanticsMap *psFirst, CMethodSemanticsMap *psSecond);
-    };
-#endif //!DACCESS_COMPILE
-
     class CMethodSemanticsMapSearcher : public CBinarySearch<CMethodSemanticsMap>
     {
     public:

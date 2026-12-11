@@ -819,8 +819,9 @@ void SetDependentHandleSecondary(OBJECTHANDLE handle, OBJECTREF objref)
     if (value)
         HndWriteBarrier(handle, objref);
 
-    // store the pointer
-    HndSetHandleExtraInfo(handle, HNDTYPE_DEPENDENT, (uintptr_t)value);
+    // Store the pointer with release semantics so object field writes are visible
+    // before the handle can publish the object to another thread.
+    HndSetHandleExtraInfoRelease(handle, HNDTYPE_DEPENDENT, (uintptr_t)value);
 }
 
 #ifdef FEATURE_VARIABLE_HANDLES

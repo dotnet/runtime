@@ -13,7 +13,6 @@ namespace System.Runtime.Tests
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(false)]
         [InlineData(true)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31853", TestRuntimes.Mono)]
         public void ProfileOptimization_CheckFileExists(bool stopProfile)
         {
             // Don't put this file into the normal per-test directory, because
