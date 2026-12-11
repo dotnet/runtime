@@ -65,13 +65,9 @@ namespace Microsoft.Extensions.Logging.Console
             }
         }
 
-        private void WriteInternal(IExternalScopeProvider? scopeProvider, TextWriter textWriter, string message, LogLevel logLevel,
+        private void WriteInternal(IExternalScopeProvider? scopeProvider, TextWriter textWriter, string? message, LogLevel logLevel,
             int eventId, string? exception, string category, DateTimeOffset stamp)
         {
-            message = ConsoleControlCharacterSanitizer.Sanitize(message)!;
-            exception = ConsoleControlCharacterSanitizer.Sanitize(exception);
-            category = ConsoleControlCharacterSanitizer.Sanitize(category)!;
-
             ConsoleColors logLevelColors = GetLogLevelConsoleColors(logLevel);
             string logLevelString = GetLogLevelString(logLevel);
 
@@ -98,7 +94,7 @@ namespace Microsoft.Extensions.Logging.Console
 
             // category and event id
             textWriter.Write(LoglevelPadding);
-            textWriter.Write(category);
+            ConsoleControlCharacterSanitizer.WriteSanitized(textWriter, category, " ");
             textWriter.Write('[');
 
 #if NET
@@ -133,27 +129,21 @@ namespace Microsoft.Extensions.Logging.Console
             }
         }
 
-        private static void WriteMessage(TextWriter textWriter, string message, bool singleLine)
+        private static void WriteMessage(TextWriter textWriter, string? message, bool singleLine)
         {
             if (!string.IsNullOrEmpty(message))
             {
                 if (singleLine)
                 {
                     textWriter.Write(' ');
-                    WriteReplacing(textWriter, Environment.NewLine, " ", message);
+                    ConsoleControlCharacterSanitizer.WriteSanitized(textWriter, message, " ");
                 }
                 else
                 {
                     textWriter.Write(_messagePadding);
-                    WriteReplacing(textWriter, Environment.NewLine, _newLineWithMessagePadding, message);
+                    ConsoleControlCharacterSanitizer.WriteSanitized(textWriter, message, _newLineWithMessagePadding);
                     textWriter.Write(Environment.NewLine);
                 }
-            }
-
-            static void WriteReplacing(TextWriter writer, string oldValue, string newValue, string message)
-            {
-                string newMessage = message.Replace(oldValue, newValue);
-                writer.Write(newMessage);
             }
         }
 
@@ -219,8 +209,7 @@ namespace Microsoft.Extensions.Logging.Console
                     {
                         state.Write(" => ");
                     }
-                    string? scopeMessage = ConsoleControlCharacterSanitizer.Sanitize(scope?.ToString());
-                    state.Write(scopeMessage);
+                    ConsoleControlCharacterSanitizer.WriteSanitized(state, scope?.ToString(), " ");
                 }, textWriter);
 
                 if (!paddingNeeded && !singleLine)

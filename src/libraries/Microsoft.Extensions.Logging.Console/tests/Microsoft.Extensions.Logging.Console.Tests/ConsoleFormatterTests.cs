@@ -31,7 +31,8 @@ namespace Microsoft.Extensions.Logging.Console.Test
             ConsoleLoggerOptions options = null,
             SimpleConsoleFormatterOptions simpleOptions = null,
             ConsoleFormatterOptions systemdOptions = null,
-            JsonConsoleFormatterOptions jsonOptions = null)
+            JsonConsoleFormatterOptions jsonOptions = null,
+            string loggerName = _loggerName)
         {
             // Arrange
             var sink = new ConsoleSink();
@@ -68,7 +69,7 @@ namespace Microsoft.Extensions.Logging.Console.Test
                 default:
                     throw new ArgumentOutOfRangeException(nameof(loggerOptions.FormatterName));
             }
-            var logger = new ConsoleLogger(_loggerName, consoleLoggerProcessor, formatter, new LoggerExternalScopeProvider(), loggerOptions);
+            var logger = new ConsoleLogger(loggerName, consoleLoggerProcessor, formatter, new LoggerExternalScopeProvider(), loggerOptions);
 
             return new SetupDisposeHelper(logger, sink, errorSink, levelAsString, writesPerMsg, consoleLoggerProcessor);
         }
@@ -201,18 +202,29 @@ namespace Microsoft.Extensions.Logging.Console.Test
             var logger = (ILogger)t.Logger;
             var sink = t.Sink;
 
-            // ESC and BS are C0 controls, DEL is U+007F and CSI is a C1 control (U+009B).
-            logger.LogInformation("Payload: {Value}", "prefix\u001b[31mtext\u0008\u007f\u009bend\r\n\tsuffix");
+            // ESC, BS, VT, and FF are C0 controls; DEL is U+007F; NEL (U+0085) and CSI (U+009B) are C1 controls;
+            // U+2028 and U+2029 are Unicode line/paragraph separators.
+            logger.LogInformation("Payload: {Value}", "prefix\u001b[31mtext\u0008\v\f\u007f\u0085\u009b\u2028\u2029end\r\n\tsuffix");
 
             string output = GetMessage(sink.Writes);
             Assert.DoesNotContain('\u001b', output);
             Assert.DoesNotContain('\u0008', output);
+            Assert.DoesNotContain('\v', output);
+            Assert.DoesNotContain('\f', output);
             Assert.DoesNotContain('\u007f', output);
+            Assert.DoesNotContain('\u0085', output);
             Assert.DoesNotContain('\u009b', output);
+            Assert.DoesNotContain('\u2028', output);
+            Assert.DoesNotContain('\u2029', output);
             Assert.Contains("\\u001B", output);
             Assert.Contains("\\u0008", output);
+            Assert.Contains("\\u000B", output);
+            Assert.Contains("\\u000C", output);
             Assert.Contains("\\u007F", output);
+            Assert.Contains("\\u0085", output);
             Assert.Contains("\\u009B", output);
+            Assert.Contains("\\u2028", output);
+            Assert.Contains("\\u2029", output);
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
@@ -248,11 +260,14 @@ namespace Microsoft.Extensions.Logging.Console.Test
             var logger = (ILogger)t.Logger;
             var sink = t.Sink;
 
+            logger.LogInformation("col1\tcol2");
             logger.LogInformation("Line1\nLine2\tIndented");
 
             string output = GetMessage(sink.Writes);
             Assert.DoesNotContain("\\u000A", output);
             Assert.DoesNotContain("\\u0009", output);
+            Assert.Contains("col1\tcol2", output);
+            Assert.Contains("Line2\tIndented", output);
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
@@ -273,6 +288,125 @@ namespace Microsoft.Extensions.Logging.Console.Test
             Assert.DoesNotContain('\u001b', output);
             Assert.DoesNotContain('\u0008', output);
             Assert.DoesNotContain('\u202E', output);
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(ConsoleFormatterNames.Simple, "\n", " ")]
+        [InlineData(ConsoleFormatterNames.Simple, "\r\n", " ")]
+        [InlineData(ConsoleFormatterNames.Simple, "\r", " ")]
+        [InlineData(ConsoleFormatterNames.Simple, "\n\r", "  ")]
+        [InlineData(ConsoleFormatterNames.Simple, "\r\r\n", "  ")]
+        [InlineData(ConsoleFormatterNames.Systemd, "\n", " ")]
+        [InlineData(ConsoleFormatterNames.Systemd, "\r\n", " ")]
+        [InlineData(ConsoleFormatterNames.Systemd, "\r", " ")]
+        [InlineData(ConsoleFormatterNames.Systemd, "\n\r", "  ")]
+        [InlineData(ConsoleFormatterNames.Systemd, "\r\r\n", "  ")]
+        public void Log_SingleLineAndSystemd_AllLineBreakVariants_AreReplacedWithSpaces(string formatterName, string lineBreak, string expectedReplacement)
+        {
+            using var t = SetUp(
+                new ConsoleLoggerOptions { FormatterName = formatterName },
+                new SimpleConsoleFormatterOptions { ColorBehavior = LoggerColorBehavior.Disabled, SingleLine = true },
+                new ConsoleFormatterOptions());
+            var logger = (ILogger)t.Logger;
+            var sink = t.Sink;
+            var exception = new Exception($"ex1{lineBreak}ex2");
+
+            logger.LogInformation(exception, "{Payload}", $"before{lineBreak}after");
+
+            string prefix = formatterName == ConsoleFormatterNames.Systemd ? "<6>test[0]" : "info: test[0]";
+            string expected = $"{prefix} before{expectedReplacement}after System.Exception: ex1{expectedReplacement}ex2{Environment.NewLine}";
+
+            Assert.Equal(expected, GetMessage(sink.Writes));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(ConsoleFormatterNames.Simple, false)]
+        [InlineData(ConsoleFormatterNames.Simple, true)]
+        [InlineData(ConsoleFormatterNames.Systemd, false)]
+        public void Log_ScopesAndCategory_LineBreaksAndControlCharacters_AreSanitized(string formatterName, bool singleLine)
+        {
+            using var t = SetUp(
+                new ConsoleLoggerOptions { FormatterName = formatterName },
+                new SimpleConsoleFormatterOptions { ColorBehavior = LoggerColorBehavior.Disabled, IncludeScopes = true, SingleLine = singleLine },
+                new ConsoleFormatterOptions { IncludeScopes = true },
+                loggerName: "My\r\nCat\regory\nName\u001b[31m");
+            var logger = (ILogger)t.Logger;
+            var sink = t.Sink;
+            string longSuffix = new string('x', 300);
+
+            using (logger.BeginScope("Tenant: {Tenant}", "acme\r\npart2\rpart3\nline\u2028sep\u2029par"))
+            using (logger.BeginScope(new CustomToStringScope($"custom\rscope\n{longSuffix}\u001b")))
+            using (logger.BeginScope(new CustomToStringScope(null)))
+            {
+                logger.LogInformation("Hello");
+            }
+
+            string nl = Environment.NewLine;
+            string sanitizedCategory = "My Cat egory Name\\u001B[31m";
+            string sanitizedScopes = $"Tenant: acme part2 part3 line\\u2028sep\\u2029par => custom scope {longSuffix}\\u001B => ";
+            string expected = formatterName == ConsoleFormatterNames.Systemd
+                ? $"<6>{sanitizedCategory}[0] => {sanitizedScopes} Hello{nl}"
+                : singleLine
+                    ? $"info: {sanitizedCategory}[0] => {sanitizedScopes} Hello{nl}"
+                    : $"info: {sanitizedCategory}[0]{nl}      => {sanitizedScopes}{nl}      Hello{nl}";
+
+            Assert.Equal(expected, GetMessage(sink.Writes));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(ConsoleFormatterNames.Simple, false)]
+        [InlineData(ConsoleFormatterNames.Simple, true)]
+        [InlineData(ConsoleFormatterNames.Systemd, false)]
+        public void LogRecords_BufferedLogRecord_LineBreaksAndControlCharacters_AreSanitized(string formatterName, bool singleLine)
+        {
+            using var t = SetUp(
+                new ConsoleLoggerOptions { FormatterName = formatterName },
+                new SimpleConsoleFormatterOptions { ColorBehavior = LoggerColorBehavior.Disabled, SingleLine = singleLine },
+                new ConsoleFormatterOptions(),
+                loggerName: "Buf\r\nCat\rName");
+            var logger = t.Logger;
+            var sink = t.Sink;
+
+            logger.LogRecords(new[]
+            {
+                new TestBufferedLogRecord(LogLevel.Information, new EventId(7), "msg1\rmsg2\nmsg3\r\nmsg4\u001b", "ex1\rex2\nex3")
+            });
+
+            string nl = Environment.NewLine;
+            string expected = formatterName == ConsoleFormatterNames.Systemd
+                ? $"<6>Buf Cat Name[7] msg1 msg2 msg3 msg4\\u001B ex1 ex2 ex3{nl}"
+                : singleLine
+                    ? $"info: Buf Cat Name[7] msg1 msg2 msg3 msg4\\u001B ex1 ex2 ex3{nl}"
+                    : $"info: Buf Cat Name[7]{nl}      msg1{nl}      msg2{nl}      msg3{nl}      msg4\\u001B{nl}      ex1{nl}      ex2{nl}      ex3{nl}";
+
+            Assert.Equal(expected, GetMessage(sink.Writes));
+        }
+
+        private sealed class CustomToStringScope
+        {
+            private readonly string _value;
+
+            public CustomToStringScope(string value) => _value = value;
+
+            public override string ToString() => _value;
+        }
+
+        private sealed class TestBufferedLogRecord : BufferedLogRecord
+        {
+            public TestBufferedLogRecord(LogLevel logLevel, EventId eventId, string formattedMessage, string exception)
+            {
+                LogLevel = logLevel;
+                EventId = eventId;
+                FormattedMessage = formattedMessage;
+                Exception = exception;
+                Timestamp = DateTimeOffset.UtcNow;
+            }
+
+            public override LogLevel LogLevel { get; }
+            public override EventId EventId { get; }
+            public override string FormattedMessage { get; }
+            public override string Exception { get; }
+            public override DateTimeOffset Timestamp { get; }
         }
 
         private class NullNameConsoleFormatter : ConsoleFormatter
@@ -364,6 +498,88 @@ namespace Microsoft.Extensions.Logging.Console.Test
         public override void Write<TState>(in LogEntry<TState> logEntry, IExternalScopeProvider scopeProvider, TextWriter textWriter)
         {
             ;
+        }
+    }
+
+    public class ConsoleControlCharacterSanitizerTests
+    {
+        [Fact]
+        public void WriteSanitized_AllBmpCharacters_EscapesControlsReplacesCrLfAndPreservesOthers()
+        {
+            var writer = new StringWriter();
+
+            for (int codePoint = 0; codePoint <= char.MaxValue; codePoint++)
+            {
+                writer.GetStringBuilder().Clear();
+                char c = (char)codePoint;
+                string input = new string(c, 1);
+
+                ConsoleControlCharacterSanitizer.WriteSanitized(writer, input, "<NL>");
+                string actual = writer.ToString();
+
+                string expected = c switch
+                {
+                    '\r' or '\n' => "<NL>",
+                    '\t' => "\t",
+                    <= '\u001F' or (>= '\u007F' and <= '\u009F') or '\u2028' or '\u2029' => $"\\u{codePoint:X4}",
+                    _ => input
+                };
+
+                Assert.Equal(expected, actual);
+            }
+        }
+
+        [Theory]
+        [InlineData(60)]
+        [InlineData(256)]
+        [InlineData(300)]
+        public void WriteSanitized_BufferGrowth_PreservesAllOutput(int count)
+        {
+            var writer = new StringWriter();
+
+            ConsoleControlCharacterSanitizer.WriteSanitized(writer, null, " ");
+            ConsoleControlCharacterSanitizer.WriteSanitized(writer, string.Empty, " ");
+            Assert.Equal(string.Empty, writer.ToString());
+
+            string controlInput = new string('\u001b', count);
+            ConsoleControlCharacterSanitizer.WriteSanitized(writer, controlInput, " ");
+            Assert.Equal(string.Concat(Enumerable.Repeat("\\u001B", count)), writer.ToString());
+
+            writer.GetStringBuilder().Clear();
+            string multiLineInput = new string('\n', count);
+            ConsoleControlCharacterSanitizer.WriteSanitized(writer, multiLineInput, "\n      ");
+            Assert.Equal(string.Concat(Enumerable.Repeat("\n      ", count)), writer.ToString());
+        }
+
+        [Theory]
+        [InlineData('\u0000', "\\u0000")]
+        [InlineData('\t', "\t")]
+        [InlineData('\n', "<NL>")]
+        [InlineData('\r', "<NL>")]
+        [InlineData('\u001b', "\\u001B")]
+        [InlineData('\u007f', "\\u007F")]
+        [InlineData('\u0085', "\\u0085")]
+        [InlineData('\u2028', "\\u2028")]
+        [InlineData('\u2029', "\\u2029")]
+        public void WriteSanitized_VectorLaneBoundariesAndNonAsciiSurrogates_MatchExpectedOutput(char target, string expectedTarget)
+        {
+            var writer = new StringWriter();
+            int[] positions = { 0, 7, 8, 15, 16, 31, 32, 63 };
+
+            foreach (int pos in positions)
+            {
+                char[] asciiBuffer = new string('a', 64).ToCharArray();
+                asciiBuffer[pos] = target;
+                writer.GetStringBuilder().Clear();
+                ConsoleControlCharacterSanitizer.WriteSanitized(writer, new string(asciiBuffer), "<NL>");
+                Assert.Equal(new string('a', pos) + expectedTarget + new string('a', 63 - pos), writer.ToString());
+
+                string prefix = new string('ž', pos) + "😀";
+                string suffix = new string('ž', 63 - pos);
+                writer.GetStringBuilder().Clear();
+                ConsoleControlCharacterSanitizer.WriteSanitized(writer, prefix + target + suffix, "<NL>");
+                Assert.Equal(prefix + expectedTarget + suffix, writer.ToString());
+            }
         }
     }
 }
