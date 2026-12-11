@@ -1598,6 +1598,7 @@ public:
     bool isEvexCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedBroadcastCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedMaskingCompatible(Compiler*  comp,
+                                     unsigned   tgtSimdSize,
                                      unsigned   tgtMaskSize,
                                      var_types& tgtSimdBaseType,
                                      size_t*    broadcastOpIndex = nullptr);
@@ -5009,6 +5010,10 @@ public:
     void ArgsComplete(Compiler* comp, GenTreeCall* call);
     void EvalArgsToTemps(Compiler* comp, GenTreeCall* call);
     void SetNeedsTemp(CallArg* arg);
+    bool IsArgEvaluatedBefore(CallArg& prevArg, CallArg& arg);
+#if defined(TARGET_WASM)
+    bool CanEvaluateWasmCallArgInPlace(CallArg* arg);
+#endif
     bool IsNonStandard(Compiler* comp, GenTreeCall* call, CallArg* arg);
 
     // clang-format off

@@ -83,7 +83,3 @@ Finally, you can build and run the sample:
 ```
 ./dotnet.sh build /p:TargetOS=wasi /p:Configuration=Debug /t:RunSample src/mono/sample/wasi/console
 ```
-
-### 4. Debug it
-
-For detailed WASI debugging instructions, see the [WebAssembly Debugging Reference](../../../docs/workflow/debugging/mono/wasm-debugging.md#for-wasi-applications).

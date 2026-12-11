@@ -1,9 +1,9 @@
 <Project>
   <Target Name="_WasmResolveNativeTestLibraries">
     <PropertyGroup>
-      <!-- Tests merged into a wrapper run from the wrapper's directory instead of their own.
-           Their native code stays unlinked, and checks that need it skip themselves through
-           PlatformDetection.PlatformDoesNotSupportNativeTestAssets. -->
+      <!-- Tests merged into a wrapper run from the wrapper's directory instead of their own. Their
+           archives are copied there (see CopyAllNativeProjectReferenceBinaries) and linked into the
+           wrapper instead. -->
       <_WasmNativeTestRunsFromOutDir Condition="'$(RequiresProcessIsolation)' == 'true' or
                                                '$(BuildAsStandalone)' == 'true' or
                                                '$(IsMergedTestRunnerAssembly)' == 'true'">true</_WasmNativeTestRunsFromOutDir>
@@ -11,7 +11,8 @@
 
     <ItemGroup>
       <!-- Native static libraries produced by the test's own CMake project(s), already staged into
-           $(OutDir) by CopyNativeProjectBinaries. -->
+           $(OutDir) by CopyNativeProjectBinaries. A merged wrapper also finds the archives of the
+           tests merged into it here, staged by CopyAllNativeProjectReferenceBinaries. -->
       <_WasmNativeTestLib Include="$(OutDir)*$(StaticLibSuffix)" />
 
       <!-- Every test archive with the module name [DllImport] uses for it: the archive name without

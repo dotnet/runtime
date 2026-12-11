@@ -26,11 +26,7 @@ namespace ILCompiler
                 }
             }
 
-            // Merge all data together
-            foreach (ProfileData profileData in _inputData)
-            {
-                ProfileData.MergeProfileData(_mergedProfileData, profileData);
-            }
+            ProfileData.MergeProfileData(_mergedProfileData, _inputData);
         }
 
         public MethodProfileData this[MethodDesc method]

@@ -266,8 +266,6 @@ namespace System.Resources.Extensions.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBinaryFormatterSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34495", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34008", TestPlatforms.Linux, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/50934", TestPlatforms.Android)]
         public static void BinaryFormattedResources()
         {
@@ -305,8 +303,6 @@ namespace System.Resources.Extensions.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBinaryFormatterSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34495", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34008", TestPlatforms.Linux, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/50934", TestPlatforms.Android)]
         public static void BinaryFormattedResourcesWithoutTypeName()
         {
@@ -343,7 +339,6 @@ namespace System.Resources.Extensions.Tests
             }
         }
         [ConditionalFact(typeof(PreserializedResourceWriterTests), nameof(AllowsCustomResourceTypes))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34495", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public static void TypeConverterByteArrayResources()
         {
             var values = TestData.ByteArrayConverter;
@@ -406,8 +401,6 @@ namespace System.Resources.Extensions.Tests
         }
 
         [ConditionalFact(typeof(PreserializedResourceWriterTests), nameof(AllowsCustomResourceTypes))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34495", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34008", TestPlatforms.Linux, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public static void StreamResources()
         {
             var values = TestData.Activator;
