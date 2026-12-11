@@ -40,7 +40,7 @@ namespace System.Threading.Tests
                     for (int i = 0; i < 400; i++) ;
                     cancellationTokenSource.Cancel();
                 }
-            );
+                );
 
             //Now wait.. the wait should abort and an exception should be thrown
             EnsureOperationCanceledExceptionThrown(() => mres.Wait(cancellationToken), cancellationToken);
