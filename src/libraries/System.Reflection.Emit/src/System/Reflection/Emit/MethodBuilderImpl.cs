@@ -294,13 +294,15 @@ namespace System.Reflection.Emit
 
             for (int i = 0; i < _parameterTypes.Length; i++)
             {
-                if (_parameterBuilders[i + 1] == null)
+                // Sequence 0 is reserved for the return parameter, so parameters start at 1.
+                int sequence = i + 1;
+                if (_parameterBuilders[sequence] == null)
                 {
-                    parameters[i] = new ParameterInfoWrapper(new ParameterBuilderImpl(this, i, ParameterAttributes.None, null), _parameterTypes[i]);
+                    parameters[i] = new ParameterInfoWrapper(new ParameterBuilderImpl(this, sequence, ParameterAttributes.None, null), _parameterTypes[i]);
                 }
                 else
                 {
-                    parameters[i] = new ParameterInfoWrapper(_parameterBuilders[i + 1], _parameterTypes[i]);
+                    parameters[i] = new ParameterInfoWrapper(_parameterBuilders[sequence], _parameterTypes[i]);
                 }
             }
 

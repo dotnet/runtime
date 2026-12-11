@@ -55,21 +55,11 @@ namespace Test76531
         public static void TestPreStubWorker()
         {
             File.Delete(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "dependencytodelete.dll"));
-            if (TestLibrary.Utilities.IsMonoRuntime)
+            // The exception is of different type with issue #76531.
+            Assert.Throws<TypeInitializationException>(() =>
             {
-                Assert.Throws<TypeLoadException>(() =>
-                {
-                    Test test = new ();
-                });
-            }
-            else
-            {
-                // The exception is of different type with issue #76531
-                Assert.Throws<TypeInitializationException>(() =>
-                {
-                    Test test = new ();
-                });
-            }
+                Test test = new ();
+            });
         }
 
         [ActiveIssue("Assembly.GetExecutingAssembly().Location returns NULL on WASM", TestPlatforms.Browser)]
