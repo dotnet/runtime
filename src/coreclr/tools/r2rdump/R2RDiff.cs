@@ -388,16 +388,21 @@ namespace R2RDump
         }
 
         /// <summary>
-        /// Wasm runtime functions are addressed by virtual IPs, so compare the function bodies they map to.
-        /// Identical instruction bytes produce identical disassembly.
+        /// Wasm runtime functions are addressed by virtual IPs, so compare the rendered function bodies they map to,
+        /// including signatures, locals and each image's import annotations.
         /// </summary>
         private bool WasmFunctionBodiesMatch(MethodPair methodPair)
         {
+            if (_leftDumper is not TextDumper left || _rightDumper is not TextDumper right)
+            {
+                return false;
+            }
+
             for (int rtfIndex = 0; rtfIndex < methodPair.LeftMethod.RuntimeFunctions.Count; rtfIndex++)
             {
-                if (!TextDumper.TryGetWasmFunctionBody(_leftDumper.Reader, methodPair.LeftMethod.RuntimeFunctions[rtfIndex], out _, out _, out WebcilImageReader.WasmFunctionInfo left) ||
-                    !TextDumper.TryGetWasmFunctionBody(_rightDumper.Reader, methodPair.RightMethod.RuntimeFunctions[rtfIndex], out _, out _, out WebcilImageReader.WasmFunctionInfo right) ||
-                    !TextDumper.GetWasmInstructions(left).SequenceEqual(TextDumper.GetWasmInstructions(right)))
+                string leftDisassembly = left.GetWasmDisassembly(methodPair.LeftMethod.RuntimeFunctions[rtfIndex]);
+                string rightDisassembly = right.GetWasmDisassembly(methodPair.RightMethod.RuntimeFunctions[rtfIndex]);
+                if (leftDisassembly is null || leftDisassembly != rightDisassembly)
                 {
                     return false;
                 }

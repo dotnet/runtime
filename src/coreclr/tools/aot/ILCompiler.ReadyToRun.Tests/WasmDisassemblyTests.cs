@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System;
-using System.Collections.Immutable;
 using ILCompiler.ReadyToRun.Tests.TestCasesRunner;
 using R2RDump;
 using Xunit;
@@ -13,15 +11,6 @@ namespace ILCompiler.ReadyToRun.Tests;
 [ConditionalClass(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
 public class WasmDisassemblyTests
 {
-    [Fact]
-    public void ManagedFallbackDecodesRelaxedSimd()
-    {
-        ImmutableArray<byte> code = [0xFD, 0x85, 0x02, 0x0B];
-        var disassembler = new WasmDisassembler(code, 0, code.Length);
-
-        Assert.Equal($"    0000: f32x4.relaxed_madd{Environment.NewLine}    0003: end{Environment.NewLine}", disassembler.Disassemble());
-    }
-
     [Theory]
     [InlineData("0: 28 00 7b\ti32.load\t123:p2align=0\n", "i32.load", "123:p2align=0")]
     [InlineData("0: 0b\tend\t\n", "end", "")]

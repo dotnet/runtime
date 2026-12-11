@@ -293,15 +293,32 @@ namespace R2RDump
             }
 
             _writer.WriteLine($"    ; WASM table index: {tableIndex}, function index: {functionIndex}");
+            _writer.Write(GetWasmFunctionDisassembly(info));
+        }
+
+        /// <summary>
+        /// Returns the signature, locals and instructions of the Wasm function for a runtime function,
+        /// or null if it can't be resolved. Omits the image-specific table and function indices.
+        /// </summary>
+        internal string GetWasmDisassembly(RuntimeFunction rtf)
+        {
+            return TryGetWasmFunctionBody(_r2r, rtf, out _, out _, out WebcilImageReader.WasmFunctionInfo info)
+                ? GetWasmFunctionDisassembly(info)
+                : null;
+        }
+
+        private string GetWasmFunctionDisassembly(WebcilImageReader.WasmFunctionInfo info)
+        {
+            var builder = new StringBuilder();
 
             // Print parameters with their local indices
             int localIdx = 0;
             if (info.ParamTypes.Count > 0)
             {
-                _writer.WriteLine("    ; Parameters:");
+                builder.AppendLine("    ; Parameters:");
                 foreach (byte paramType in info.ParamTypes)
                 {
-                    _writer.WriteLine($"    ;   [{localIdx}] {WasmValTypeName(paramType)}");
+                    builder.AppendLine($"    ;   [{localIdx}] {WasmValTypeName(paramType)}");
                     localIdx++;
                 }
             }
@@ -309,13 +326,13 @@ namespace R2RDump
             // Print locals with their local indices
             if (info.Locals.Count > 0)
             {
-                _writer.WriteLine("    ; Locals:");
+                builder.AppendLine("    ; Locals:");
                 foreach (var (count, valType) in info.Locals)
                 {
                     string typeName = WasmValTypeName(valType);
                     for (uint k = 0; k < count; k++)
                     {
-                        _writer.WriteLine($"    ;   [{localIdx}] {typeName}");
+                        builder.AppendLine($"    ;   [{localIdx}] {typeName}");
                         localIdx++;
                     }
                 }
@@ -325,10 +342,22 @@ namespace R2RDump
             if (info.ResultTypes.Count > 0)
             {
                 string resultStr = string.Join(", ", FormatValTypes(info.ResultTypes));
-                _writer.WriteLine($"    ; Results: {resultStr}");
+                builder.AppendLine($"    ; Results: {resultStr}");
             }
 
-            _writer.WriteLine();
+            builder.AppendLine();
+            if (_disassembler is null || !TryAppendNativeWasmDisassembly(builder, info))
+            {
+                // CoreDisTools 1.7.0 cannot decode relaxed SIMD (0xFD sub-opcodes >= 0x100).
+                var disassembler = new WasmDisassembler(info.Image, info.InstructionOffset, info.InstructionLength, TryGetImportName);
+                builder.Append(disassembler.Disassemble());
+            }
+
+            return builder.ToString();
+        }
+
+        private bool TryAppendNativeWasmDisassembly(StringBuilder builder, WebcilImageReader.WasmFunctionInfo info)
+        {
             ReadOnlySpan<byte> code = GetWasmInstructions(info);
             var disassembly = new StringBuilder();
             int rtfOffset = 0;
@@ -339,9 +368,7 @@ namespace R2RDump
                 int instrSize = _disassembler.GetWasmInstruction(info.Image, info.InstructionOffset, info.InstructionLength, rtfOffset, out string instruction);
                 if (!TryParseWasmInstruction(instruction, out string mnemonic, out string operands))
                 {
-                    // CoreDisTools 1.7.0 cannot decode relaxed SIMD (0xFD sub-opcodes >= 0x100).
-                    DumpManagedWasmDisasm(info);
-                    return;
+                    return false;
                 }
 
                 ReadOnlySpan<byte> instructionBytes = code.Slice(rtfOffset, instrSize);
@@ -352,7 +379,8 @@ namespace R2RDump
                 prevWasImageBaseGet = isImageBaseGet;
             }
 
-            _writer.Write(disassembly);
+            builder.Append(disassembly);
+            return true;
         }
 
         internal static bool TryGetWasmFunctionBody(ReadyToRunReader r2r, RuntimeFunction rtf, out uint tableIndex, out int functionIndex, out WebcilImageReader.WasmFunctionInfo info)
@@ -388,12 +416,6 @@ namespace R2RDump
             }
 
             return info.Image.AsSpan(info.InstructionOffset, info.InstructionLength);
-        }
-
-        private void DumpManagedWasmDisasm(WebcilImageReader.WasmFunctionInfo info)
-        {
-            var disassembler = new WasmDisassembler(info.Image, info.InstructionOffset, info.InstructionLength, TryGetImportName);
-            _writer.Write(disassembler.Disassemble());
         }
 
         internal static bool TryParseWasmInstruction(string instruction, out string mnemonic, out string operands)

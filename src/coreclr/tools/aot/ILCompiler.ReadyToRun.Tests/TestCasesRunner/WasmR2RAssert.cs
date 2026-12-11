@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using ILCompiler.Reflection.ReadyToRun;
 using Internal.ReadyToRunConstants;
@@ -46,6 +47,57 @@ internal static class WasmR2RAssert
             reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
         Assert.Equal(0, runtimeFunctionsSection.Size % RuntimeFunctionEntrySize);
         Assert.Equal(runtimeFunctionsSection.Size / RuntimeFunctionEntrySize, metadata.PrimaryModuleMethodCount);
+    }
+
+    public static void AssertWasmDisassembly(ReadyToRunReader reader)
+    {
+        RuntimeFunction[] functions = R2RAssert.GetAllMethods(reader).SelectMany(method => method.RuntimeFunctions).ToArray();
+        Assert.NotEmpty(functions);
+        DumpModel model = new() { Disasm = true, SignatureFormattingOptions = new() };
+        using Disassembler disassembler = new(reader, model);
+        TextDumper dumper = new(reader, TextWriter.Null, disassembler, model);
+        string end = $": end{Environment.NewLine}";
+        foreach (RuntimeFunction function in functions)
+        {
+            string disassembly = dumper.GetWasmDisassembly(function);
+            Assert.NotNull(disassembly);
+            Assert.DoesNotContain("Decode failure", disassembly);
+            Assert.EndsWith(end, disassembly);
+        }
+
+        // Replace a function body with a supported instruction followed by relaxed SIMD, which
+        // CoreDisTools 1.7.0 cannot decode, so the native decoder fails partway through the function.
+        RuntimeFunction patched = functions.First(function =>
+            TextDumper.TryGetWasmFunctionBody(reader, function, out _, out _, out WebcilImageReader.WasmFunctionInfo info) && info.InstructionLength >= 5);
+        Assert.True(TextDumper.TryGetWasmFunctionBody(reader, patched, out _, out _, out WebcilImageReader.WasmFunctionInfo body));
+        Span<byte> code = ImmutableCollectionsMarshal.AsArray(body.Image).AsSpan(body.InstructionOffset, body.InstructionLength);
+        byte[] original = code.ToArray();
+        try
+        {
+            code.Fill(0x01); // nop
+            code[1] = 0xFD; // f32x4.relaxed_madd
+            code[2] = 0x85;
+            code[3] = 0x02;
+            code[^1] = 0x0B; // end
+
+            AssertCompleteFunction(dumper.GetWasmDisassembly(patched));
+
+            // The public constructor has no native disassembler and uses the managed decoder.
+            using StringWriter writer = new(CultureInfo.InvariantCulture);
+            new TextDumper(reader, writer, model).DumpRuntimeFunction(patched);
+            AssertCompleteFunction(writer.ToString());
+        }
+        finally
+        {
+            original.CopyTo(code);
+        }
+
+        void AssertCompleteFunction(string disassembly)
+        {
+            Assert.Equal(1, disassembly.Split("0000: nop", StringSplitOptions.None).Length - 1);
+            Assert.Equal(1, disassembly.Split("0001: f32x4.relaxed_madd", StringSplitOptions.None).Length - 1);
+            Assert.Equal(1, disassembly.Split(end, StringSplitOptions.None).Length - 1);
+        }
     }
 
     public static void AssertRuntimeFunctionDump(ReadyToRunReader reader)
