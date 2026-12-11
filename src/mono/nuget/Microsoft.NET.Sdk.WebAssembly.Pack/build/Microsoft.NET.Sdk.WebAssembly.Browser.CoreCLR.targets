@@ -44,6 +44,101 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs);--opt-cross-module:*</PublishReadyToRunCrossgen2ExtraArgs>
   </PropertyGroup>
 
+  <Target Name="_WasmCoreClrSetDiagnosticsDefault"
+          BeforeTargets="_ResolveWasmConfiguration;_CoreCLRSetWasmBuildNativeDefaults;ReadWasmNativeAssetsFromFileSystem">
+    <Error Condition="'$(WasmNativeFlavor)' != '' and '$(WasmNativeFlavor)' != 'Development' and '$(WasmNativeFlavor)' != 'Production'"
+           Text="WasmNativeFlavor must be Development or Production. The current value is '$(WasmNativeFlavor)'." />
+    <PropertyGroup Condition="'$(EnableDiagnostics)' == ''">
+      <EnableDiagnostics Condition="'$(WasmNativeFlavor)' == 'Development'">true</EnableDiagnostics>
+      <EnableDiagnostics Condition="'$(WasmNativeFlavor)' == 'Production'">false</EnableDiagnostics>
+    </PropertyGroup>
+    <PropertyGroup>
+      <_WasmCoreClrDefaultedEnableDiagnostics Condition="'$(EnableDiagnostics)' == ''">true</_WasmCoreClrDefaultedEnableDiagnostics>
+      <EnableDiagnostics Condition="'$(EnableDiagnostics)' == '' and ('$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true' or
+                                                                      '$(WasmBuildOnlyAfterPublish)' == 'true' or '$(DeployOnBuild)' == 'true')">false</EnableDiagnostics>
+      <EnableDiagnostics Condition="'$(EnableDiagnostics)' == ''">true</EnableDiagnostics>
+    </PropertyGroup>
+    <Error Condition="'$(WasmPerformanceInstrumentation)' != '' and '$(EnableDiagnostics)' != 'true'"
+           Text="WasmPerformanceInstrumentation requires EnableDiagnostics=true or WasmNativeFlavor=Development." />
+  </Target>
+
+  <!-- Direct MSBuild publish can share a project instance with Build. Only replace an inferred default. -->
+  <Target Name="_WasmCoreClrSetPublishDiagnosticsDefault"
+          DependsOnTargets="_WasmCoreClrSetDiagnosticsDefault"
+          BeforeTargets="_ResolveWasmPublishConfiguration"
+          Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
+    <PropertyGroup>
+      <EnableDiagnostics Condition="'$(EnableDiagnostics)' == '' or '$(_WasmCoreClrDefaultedEnableDiagnostics)' == 'true'">false</EnableDiagnostics>
+    </PropertyGroup>
+    <Error Condition="'$(WasmPerformanceInstrumentation)' != '' and '$(EnableDiagnostics)' != 'true'"
+           Text="WasmPerformanceInstrumentation requires EnableDiagnostics=true or WasmNativeFlavor=Development." />
+    <ItemGroup Condition="'$(EnableDiagnostics)' != 'true'">
+      <WasmEnvironmentVariable Remove="@(WasmEnvironmentVariable->WithMetadataValue('_WasmFromDiagnosticPorts', 'true'))"
+                               MatchOnMetadata="_WasmFromDiagnosticPorts" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmCoreClrResolveNativeFlavorAssets"
+          DependsOnTargets="ResolveRuntimePackAssets;_ResolveWasmConfiguration">
+    <PropertyGroup>
+      <_WasmCoreClrDiagnosticsNativeDir>$([MSBuild]::NormalizeDirectory('$(_RuntimePackDir)', 'data', 'native-flavors', 'diagnostics'))</_WasmCoreClrDiagnosticsNativeDir>
+      <_WasmCoreClrProductionNativeDir>$(_RuntimePackNativeDir)</_WasmCoreClrProductionNativeDir>
+      <_WasmCoreClrProductionNativeDir Condition="'$(_WasmPrecompressedNativeDirectory)' != ''">$(_WasmPrecompressedNativeDirectory)</_WasmCoreClrProductionNativeDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WasmCoreClrPrelinkedNativeAsset Include="$(_WasmCoreClrProductionNativeDir)dotnet.native.wasm;
+                                               $(_WasmCoreClrProductionNativeDir)dotnet.native.js;
+                                               $(_RuntimePackNativeDir)dotnet.native.js.symbols"
+                                      Diagnostics="False" NativeFlavor="production" />
+      <_WasmCoreClrPrelinkedNativeAsset Include="$(_WasmCoreClrDiagnosticsNativeDir)dotnet.native.wasm;
+                                               $(_WasmCoreClrDiagnosticsNativeDir)dotnet.native.js;
+                                               $(_WasmCoreClrDiagnosticsNativeDir)dotnet.native.js.symbols"
+                                      Diagnostics="True" NativeFlavor="diagnostics" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmCoreClrSelectBuildNativeFlavor"
+          DependsOnTargets="_WasmCoreClrSetDiagnosticsDefault;_WasmCoreClrResolveNativeFlavorAssets"
+          BeforeTargets="_ComputeWasmBuildCandidates"
+          Condition="'$(WasmBuildNative)' != 'true'">
+    <ItemGroup>
+      <_WasmCoreClrPrelinkedBuildAsset Include="@(_WasmCoreClrPrelinkedNativeAsset->WithMetadataValue('Diagnostics', $([System.String]::Copy('$(EnableDiagnostics)').ToLowerInvariant().Equals('true'))))" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_WasmCoreClrPrelinkedBuildAsset.Identity)')"
+           Text="The CoreCLR browser native flavor is missing '%(_WasmCoreClrPrelinkedBuildAsset.Identity)'. Install wasm-tools and set WasmBuildNative=true, or use a runtime pack that contains this flavor." />
+    <ItemGroup>
+      <WasmNativeAsset Include="@(_WasmCoreClrPrelinkedBuildAsset)" RemoveMetadata="Diagnostics;NativeFlavor" PrelinkedNativeAsset="true" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Publish replacements must have per-project identities, just like relink outputs. -->
+  <Target Name="_WasmCoreClrSelectPublishNativeFlavor"
+          DependsOnTargets="_ResolveWasmPublishConfiguration;_WasmCoreClrResolveNativeFlavorAssets"
+          BeforeTargets="ProcessPublishFilesForWasm"
+          Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
+    <ItemGroup>
+      <WasmNativeAsset Remove="@(WasmNativeAsset->WithMetadataValue('PrelinkedNativeAsset', 'true'))" />
+      <_WasmCoreClrRelinkedWasm Include="@(WasmNativeAsset)" Condition="'%(WasmNativeAsset.Filename)%(WasmNativeAsset.Extension)' == 'dotnet.native.wasm'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_WasmCoreClrPrelinkedPublishDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'prelinked'))</_WasmCoreClrPrelinkedPublishDir>
+    </PropertyGroup>
+    <ItemGroup Condition="'@(_WasmCoreClrRelinkedWasm)' == ''">
+      <_WasmCoreClrPrelinkedPublishAsset Include="@(_WasmCoreClrPrelinkedNativeAsset->WithMetadataValue('Diagnostics', $([System.String]::Copy('$(EnableDiagnostics)').ToLowerInvariant().Equals('true'))))" />
+      <_WasmCoreClrPrelinkedPublishAsset Remove="@(_WasmCoreClrPrelinkedPublishAsset->WithMetadataValue('Extension', '.symbols'))"
+                                        Condition="'$(WasmEmitSymbolMap)' != 'true'" />
+    </ItemGroup>
+    <Error Condition="'@(_WasmCoreClrRelinkedWasm)' == '' and !Exists('%(_WasmCoreClrPrelinkedPublishAsset.Identity)')"
+           Text="The CoreCLR browser native flavor is missing '%(_WasmCoreClrPrelinkedPublishAsset.Identity)'. Install wasm-tools and set WasmBuildNative=true, or use a runtime pack that contains this flavor." />
+    <Copy SourceFiles="@(_WasmCoreClrPrelinkedPublishAsset)"
+          DestinationFiles="@(_WasmCoreClrPrelinkedPublishAsset->'$(_WasmCoreClrPrelinkedPublishDir)%(NativeFlavor)\%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(_WasmCoreClrRelinkedWasm)' == ''">
+      <Output TaskParameter="DestinationFiles" ItemName="WasmNativeAsset" />
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+
   <!-- Prebuilt R2R probe directory for ConvertDllsToWebcil. PublishTrimmed is deliberately not consulted:
        publish always crossgens the whole closure, so framework and app R2R both come from obj/R2R. Only the
        dev-loop build differs - it never crossgens, so its BCL comes from the runtime pack's R2R images.

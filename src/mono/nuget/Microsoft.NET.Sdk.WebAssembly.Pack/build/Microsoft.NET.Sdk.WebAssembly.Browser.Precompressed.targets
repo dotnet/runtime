@@ -88,7 +88,7 @@
     <DefinePrecompressedWasmAssets
         Representations="@(_WasmPrecompressedNativeRepresentations);@(_WasmPrecompressedAssemblyRepresentations)"
         Assets="@(StaticWebAsset)" Endpoints="@(StaticWebAssetEndpoint)"
-        FrameworkAssets="@(_WasmFrameworkAssets)" MaterializedFrameworkAssets="@(_WasmMaterializedFrameworkAssets)">
+        FrameworkAssets="@(_WasmOriginalFrameworkAssets)" MaterializedFrameworkAssets="@(_WasmMaterializedFrameworkAssets)">
       <Output TaskParameter="GzipAssets" ItemName="_WasmPrecompressedGzipAssets" />
     </DefinePrecompressedWasmAssets>
     <UpdatePackageStaticWebAssets

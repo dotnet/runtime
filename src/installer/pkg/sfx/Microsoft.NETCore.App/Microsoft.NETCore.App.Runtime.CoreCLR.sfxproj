@@ -21,8 +21,15 @@
 
   <ItemGroup>
     <LinuxPackageDependency Include="dotnet-hostfxr-$(MajorVersion).$(MinorVersion);dotnet-runtime-deps-$(MajorVersion).$(MinorVersion)" Version="$(InstallerPackageVersion)" />
-    <ProjectReference Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj"
-                      Condition="'$(TargetOS)' == 'browser' and '$(MSBuildRestoreSessionId)' != ''" />
+    <BrowserHostProject Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj;
+                                 $(SharedNativeRoot)corehost\browserhost\browserhost.diagnostics.proj"
+                        Condition="'$(TargetOS)' == 'browser'"
+                        AdditionalProperties="Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
+    <!-- BuildBrowserHost runs these references before the native assets are collected. -->
+    <ProjectReference Include="@(BrowserHostProject)"
+                      BuildReference="false"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="$(RepoTasksDir)Microsoft.NET.Sdk.WebAssembly.Pack.Tasks\Microsoft.NET.Sdk.WebAssembly.Pack.Tasks.csproj"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(TasksConfiguration)"
@@ -100,9 +107,21 @@
   <Target Name="BuildBrowserHost"
           BeforeTargets="ResolveLibrariesNativeRuntimeFilesFromLocalBuild"
           Condition="'$(TargetOS)' == 'browser'">
-    <MSBuild Projects="$(SharedNativeRoot)corehost\browserhost\browserhost.proj"
-             Targets="Build"
-             Properties="Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
+    <MSBuild Projects="@(BrowserHostProject)" Targets="Build" />
+  </Target>
+
+  <Target Name="AddBrowserHostNativeFlavorsToPackage"
+          BeforeTargets="_GenerateFrameworkList"
+          DependsOnTargets="BuildBrowserHost"
+          Condition="'$(TargetOS)' == 'browser'">
+    <ItemGroup>
+      <FilesToPackage Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.js"
+                      TargetPath="data/native-flavors/diagnostics/dotnet.native.js" />
+      <FilesToPackage Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.js.symbols"
+                      TargetPath="data/native-flavors/diagnostics/dotnet.native.js.symbols" />
+      <FilesToPackage Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.wasm"
+                      TargetPath="data/native-flavors/diagnostics/dotnet.native.wasm" />
+    </ItemGroup>
   </Target>
 
   <PropertyGroup>

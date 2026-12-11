@@ -152,7 +152,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
             {
                 throw new XunitException($"Could not find {nativeFilename}. Actual files on disk: {string.Join($"{Environment.NewLine}  ", actualDotnetFiles.Values.Select(a => a.ActualPath).Order())}");
             }
-            string packPath = RuntimePackAssets.GetNativePath(nativeFilename);
+            string packPath = GetPrelinkedNativeAssetPath(nativeFilename, assertOptions.BuildOptions);
             if (fromRuntimePack)
                 runtimePack.AssertFileSize(packPath, dotnetFile.ActualPath, buildType);
             else
@@ -287,7 +287,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         {
             var runtimePack = new RuntimePackAssets(runtimePackDir ?? BuildTestBase.s_buildEnv.GetRuntimePackDir(tfm, buildOptions.RuntimeType));
             foreach (string nativeFilename in nativeFiles)
-                runtimePack.AssertFileSize(RuntimePackAssets.GetNativePath(nativeFilename), Path.Combine(nativeDir, nativeFilename), "build");
+                runtimePack.AssertFileSize(GetPrelinkedNativeAssetPath(nativeFilename, buildOptions), Path.Combine(nativeDir, nativeFilename), "build");
         }
     }
 
