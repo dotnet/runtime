@@ -53,7 +53,6 @@ Copyright (c) .NET Foundation. All rights reserved.
           DependsOnTargets="_ResolveWasmConfiguration">
     <PropertyGroup>
       <_WasmRuntimePackR2RDir Condition="'$(_WasmRuntimePackR2RDir)' == '' and '$(_RuntimePackNativeDir)' != ''">$([MSBuild]::NormalizeDirectory('$(_RuntimePackNativeDir)', 'r2r'))</_WasmRuntimePackR2RDir>
-      <!-- Computed unconditionally: the trimmed-closure restriction below needs it with ReadyToRun off too. -->
       <_WasmCoreClrUnderPublish Condition="'$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true' or '$(WasmBuildOnlyAfterPublish)' == 'true'">true</_WasmCoreClrUnderPublish>
     </PropertyGroup>
     <PropertyGroup Condition="'$(PublishReadyToRun)' == 'true'">
@@ -125,14 +124,14 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <!-- In any trimmed publish flow the served bundle must contain ONLY the linker's trimmed closure, sourced
-       from the trimmed output. Mixing it with the runtime pack's full copy-local set is wrong with or without
-       ReadyToRun: it mixes version bubbles (runtime MVID fault at startup) and lets an untrimmed assembly call
-       a member ILLink removed from the trimmed framework (MissingMethodException).
-       Outer build only - the nested publish worker owns the trimming, and rewriting its ReferenceCopyLocalPaths
-       ahead of ILLink would corrupt the link. No-op when the linker has not run. -->
+  <!-- A build staging an existing trimmed publish must use the linked assemblies and their matching
+       symbols. Untrimmed IL could reference removed members or have MVIDs that do not match the R2R images.
+       Do not restrict build candidates during a new publish: the linked directory may still reflect
+       the previous publish, and asset selection needs candidates for the current linker's output. -->
   <Target Name="_WasmCoreClrRestrictBuildToTrimmedClosure"
-          Condition="'$(_WasmEnableWebcil)' == 'true' and '$(PublishTrimmed)' == 'true'"
+          Condition="'$(_WasmEnableWebcil)' == 'true' and '$(PublishTrimmed)' == 'true' and
+                     '$(WasmBuildOnlyAfterPublish)' == 'true' and '$(_IsPublishing)' != 'true' and
+                     '$(DeployOnBuild)' != 'true' and '$(WasmBuildingForNestedPublish)' != 'true'"
           DependsOnTargets="_WasmCoreClrSelectR2RDirectories"
           BeforeTargets="_ComputeWasmBuildCandidates">
     <PropertyGroup>
@@ -143,7 +142,7 @@ Copyright (c) .NET Foundation. All rights reserved.
            untrimmed IntermediateAssembly, so only that path needs the repoint below. -->
       <_WasmCoreClrHasFinalAssemblies Condition="'@(WasmAssembliesFinal)' != ''">true</_WasmCoreClrHasFinalAssemblies>
     </PropertyGroup>
-    <ItemGroup Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true' and Exists('$(_WasmTrimmedClosureDir)')">
+    <ItemGroup Condition="Exists('$(_WasmTrimmedClosureDir)')">
       <!-- Limit trimmed references to build asset selection; publishing must process the original assemblies. -->
       <_WasmCoreClrOriginalBuildReferences Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
       <_WasmCoreClrOriginalFinalAssemblies Include="@(WasmAssembliesFinal)" />
@@ -174,7 +173,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       <WasmAssembliesFinal Include="@(IntermediateAssembly->'$(_WasmTrimmedClosureDir)%(FileName).dll')"
                            Condition="'$(_WasmCoreClrHasFinalAssemblies)' != 'true' and Exists('$(_WasmTrimmedClosureDir)%(IntermediateAssembly.FileName).dll')" />
     </ItemGroup>
-    <PropertyGroup Condition="'$(_WasmCoreClrUnderPublish)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true' and Exists('$(_WasmTrimmedClosureDir)')">
+    <PropertyGroup Condition="Exists('$(_WasmTrimmedClosureDir)')">
       <_WasmCoreClrRestoreBuildReferences>true</_WasmCoreClrRestoreBuildReferences>
     </PropertyGroup>
   </Target>

@@ -74,6 +74,18 @@ For this, the builds get cached using `ProjectInfo` as the key.
 - `SHOW_BUILD_OUTPUT` - will show the build output to the console
 - `SKIP_PROJECT_CLEANUP` - won't remove the temporary project directories generated for the tests
 
+## Incremental publish coverage
+
+`RebuildTests.IncrementalPublish_TrimmedClosureChanges` checks CoreCLR no-workload
+Release publishing as the trimmed assembly closure grows, stays unchanged, and
+shrinks. It compares the current generated boot configuration with the linked
+closure, verifies deployed assembly files, and runs each published app in the
+browser. The closure-growth publish uses direct MSBuild with
+`BuildingInsideVisualStudio=true` and `WasmBuildOnlyAfterPublish=true` to cover
+the IDE-style target invocation as well as `dotnet publish`. Its minimal fixture
+excludes unrelated JavaScript exports so those exports do not root
+`System.Console` before the source change.
+
 ## Appsettings coverage
 
 `AppSettingsTests` covers environment selection for build and publish, including
