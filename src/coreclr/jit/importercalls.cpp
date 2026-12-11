@@ -1549,7 +1549,7 @@ DONE_CALL:
             pInfo->ilOffset                                       = rawILOffset;
             pInfo->probeIndex                                     = 0;
             call->AsCall()->gtHandleHistogramProfileCandidateInfo = pInfo;
-            compCurBB->SetFlags(BBF_HAS_VALUE_PROFILE);
+            compCurBB->SetFlags(BBF_MAY_HAVE_VALUE_PROFILE);
         }
     }
 
@@ -10735,7 +10735,7 @@ void Compiler::impConsiderCallProbe(GenTreeCall* call, IL_OFFSET ilOffset)
 
     // Flag block as needing scrutiny
     //
-    compCurBB->SetFlags(BBF_HAS_HISTOGRAM_PROFILE);
+    compCurBB->SetFlags(BBF_MAY_HAVE_HISTOGRAM_PROFILE);
 }
 
 //------------------------------------------------------------------------
