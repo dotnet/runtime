@@ -40,7 +40,7 @@ public unsafe class Runtime_58874
         public Test* Pointer => (Test*)((byte*)_addr + 0x1000 - sizeof(Test));
         public void Dispose()
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 const int MEM_RELEASE = 0x8000;
                 VirtualFree(_addr, 0, MEM_RELEASE);
@@ -54,7 +54,7 @@ public unsafe class Runtime_58874
         public static EndOfPage Create()
         {
             void* mem;
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 const int MEM_COMMIT = 0x1000;
                 const int MEM_RESERVE = 0x2000;

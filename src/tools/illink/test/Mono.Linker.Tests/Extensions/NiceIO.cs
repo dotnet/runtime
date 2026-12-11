@@ -31,14 +31,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Mono.Linker.Tests.Extensions
 {
     public class NPath : IEquatable<NPath>, IComparable
     {
-        private static readonly StringComparison PathStringComparison = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ?
+        private static readonly StringComparison PathStringComparison = OperatingSystem.IsWindows() ?
             StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         private readonly string[] _elements;

@@ -324,31 +324,43 @@ namespace System.Text.Json
 
         /// <summary>
         /// Walks the stack cleaning up any leftover I(Async)Disposables
-        /// in the event of an exception on async serialization
+        /// when async serialization terminates early.
         /// </summary>
-        public readonly async ValueTask DisposePendingDisposablesOnExceptionAsync()
+        public readonly async ValueTask DisposePendingDisposablesAsync()
         {
             Exception? exception = null;
-
-            exception = await DisposeFrame(Current.CollectionEnumerator, Current.AsyncEnumerator, exception).ConfigureAwait(false);
 
             if (_stack is not null)
             {
                 Debug.Assert(_continuationCount == 0 || _count < _continuationCount);
                 int currentIndex = _count - _indexOffset;
                 int stackSize = Math.Max(currentIndex, _continuationCount);
-                for (int i = 0; i < stackSize; i++)
+
+                if (currentIndex < 0 && _continuationCount > 0)
+                {
+                    currentIndex = 0;
+                }
+
+                if (currentIndex < 0 || currentIndex >= stackSize)
+                {
+                    exception = await DisposeFrame(Current.CollectionEnumerator, Current.AsyncEnumerator, exception).ConfigureAwait(false);
+                }
+
+                for (int i = stackSize - 1; i >= 0; i--)
                 {
                     if (i == currentIndex)
                     {
-                        // Matches the entry in Current, skip to avoid double disposal.
-                        Debug.Assert(_stack[i].CollectionEnumerator is null || ReferenceEquals(Current.CollectionEnumerator, _stack[i].CollectionEnumerator));
-                        Debug.Assert(_stack[i].AsyncEnumerator is null || ReferenceEquals(Current.AsyncEnumerator, _stack[i].AsyncEnumerator));
-                        continue;
+                        exception = await DisposeFrame(Current.CollectionEnumerator, Current.AsyncEnumerator, exception).ConfigureAwait(false);
                     }
-
-                    exception = await DisposeFrame(_stack[i].CollectionEnumerator, _stack[i].AsyncEnumerator, exception).ConfigureAwait(false);
+                    else
+                    {
+                        exception = await DisposeFrame(_stack[i].CollectionEnumerator, _stack[i].AsyncEnumerator, exception).ConfigureAwait(false);
+                    }
                 }
+            }
+            else
+            {
+                exception = await DisposeFrame(Current.CollectionEnumerator, Current.AsyncEnumerator, exception).ConfigureAwait(false);
             }
 
             if (exception is not null)
