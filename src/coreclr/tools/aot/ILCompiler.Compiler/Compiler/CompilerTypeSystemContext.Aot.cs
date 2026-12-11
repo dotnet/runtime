@@ -130,7 +130,8 @@ namespace ILCompiler
         {
             Debug.Assert(field.IsStatic);
 
-            if (field.IsThreadStatic)
+            // WebAssembly NativeAOT doesn't support multithreading. Thread statics are regular statics there.
+            if (field.IsThreadStatic && !Target.IsWasm)
                 return StaticBaseKind.ThreadGC;
 
             TypeDesc fieldType = field.FieldType;
