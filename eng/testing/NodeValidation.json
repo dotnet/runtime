@@ -1,0 +1,37 @@
+{
+  "node": "24.24.0",
+  "embeddedUndici": "7.30.4",
+  "npm": "11.21.3",
+  "npmUndici": "6.29.1",
+  "npmUndiciFetchSha256": "3e0b6aa3b09d5265f5cdebe5196376a809178776aed52eeba73788341df57a48",
+  "nodeCommit": "a12f07752ec65e69c3f8013dc1e15396b7006c57",
+  "nodePackageVersion": "10.0.0-alpha.1.26609.3",
+  "binaries": {
+    "linux-arm64": "ced864d412a6e93f8dbddf38b1ebc9fa15c96056a197759c59e9e1d9394d2bd4",
+    "linux-musl-arm64": "cf00e0f8b80a867efe75fe06431641524bee19c3b5924ba24cb94edc2c792fe1",
+    "linux-musl-x64": "d6308584a45f59f10e81eeb1534245fbc910a65a894e370bdecbe114b9d1cc3e",
+    "linux-x64": "efffcffee3c96c35115b3172bfa045028bc1a2eb7da80239aeaba7f2b608de98",
+    "osx-arm64": "cc443eeb14dfef34617d1184b374c006b00334ff1cfbdf1d9229f6a9f95019e0",
+    "osx-x64": "78d20c1b3bbdf9bc5ae9df4f1d986290c949e94ae3b80585ca7dcf0bccf4b243",
+    "win-arm64": "1ac8d4c0c00b15adb1f8ed0f2b11f4da31a9e6830d9879305f5bce38da6001a9",
+    "win-x64": "1d5eaf8a8a1d83e2e1f754ff406c62833326f401c1cf84ef1a630bfef5125132"
+  },
+  "workload": {
+    "vmrCommit": "5c8f6eb64eb9d57df48be471a8435456bc4d17a7",
+    "vmrBuild": 3157681,
+    "nodePackages": {
+      "linux-arm64": "Microsoft.NET.Runtime.Emscripten.3.1.56.Node.linux-arm64",
+      "linux-musl-arm64": "Microsoft.NET.Runtime.Emscripten.3.1.56.Node.linux-musl-arm64",
+      "linux-musl-x64": "Microsoft.NET.Runtime.Emscripten.3.1.56.Node.linux-musl-x64",
+      "linux-x64": "Microsoft.NET.Runtime.Emscripten.3.1.56.Node.linux-x64",
+      "osx-arm64": "Microsoft.NET.Runtime.Emscripten.3.1.56.Node.osx-arm64",
+      "osx-x64": "Microsoft.NET.Runtime.Emscripten.3.1.56.Node.osx-x64",
+      "win-arm64": "Microsoft.NET.Runtime.Emscripten.3.1.56.Node.win-arm64",
+      "win-x64": "Microsoft.NET.Runtime.Emscripten.3.1.56.Node.win-x64"
+    },
+    "nodePackVersion": "10.0.17",
+    "manifestPackage": "Microsoft.NET.Workload.Emscripten.Current.Manifest-10.0.100",
+    "manifestVersion": "10.0.117",
+    "manifestJsonSha256": "f31f859a7be62591bfc4ce8ad51003f241b5cd0443ec798f973b6ae8dde066ae"
+  }
+}
