@@ -448,6 +448,9 @@ Copyright (c) .NET Foundation. All rights reserved.
                            Condition="'%(RuntimePackAsset.AssetType)' == 'pgodata' and '%(RuntimePackAsset.Extension)' == '.mibc' and '$(PublishReadyToRunUseRuntimePackOptimizationData)' == 'true'" />
     </ItemGroup>
 
+    <NETSdkWarning Condition="'$(_PublishReadyToRunAuxiliaryModules)' == 'true' and '$(PublishReadyToRunComposite)' != 'true'"
+                   ResourceName="ReadyToRunAuxiliaryModulesRequireComposite" />
+
     <PrepareForReadyToRunCompilation CrossgenTool="@(CrossgenTool)"
                                      Crossgen2Tool="@(Crossgen2Tool)"
                                      OutputPath="$(_ReadyToRunOutputPath)"
@@ -458,6 +461,7 @@ Copyright (c) .NET Foundation. All rights reserved.
                                      IncludeSymbolsInSingleFile="$(IncludeSymbolsInSingleFile)"
                                      ReadyToRunUseCrossgen2="$(PublishReadyToRunUseCrossgen2)"
                                      Crossgen2Composite="$(PublishReadyToRunComposite)"
+                                     AuxiliaryModules="$(_PublishReadyToRunAuxiliaryModules)"
                                      Crossgen2ContainerFormat="$(PublishReadyToRunContainerFormat)"
                                      PublishReadyToRunCompositeExclusions="@(PublishReadyToRunCompositeExclusions)"
                                      PublishReadyToRunCompositeRoots="@(PublishReadyToRunCompositeRoots)">
@@ -513,7 +517,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_ReadyToRunCompilerArgumentsCacheFile>$(IntermediateOutputPath)$(MSBuildProjectName).ReadyToRunCompilerArguments.cache</_ReadyToRunCompilerArgumentsCacheFile>
     </PropertyGroup>
 
-    <Hash ItemsToHash="$(PublishReadyToRunCrossgen2ExtraArgs);$(_PublishReadyToRunCrossgen2ExtraArgs);InstructionSet=$(_ReadyToRunInstructionSetArgs);Composite=$(PublishReadyToRunComposite);ContainerFormat=$(PublishReadyToRunContainerFormat);UseCrossgen2=$(PublishReadyToRunUseCrossgen2);PerfmapFormatVersion=$(PublishReadyToRunPerfmapFormatVersion)">
+    <Hash ItemsToHash="$(PublishReadyToRunCrossgen2ExtraArgs);$(_PublishReadyToRunCrossgen2ExtraArgs);InstructionSet=$(_ReadyToRunInstructionSetArgs);Composite=$(PublishReadyToRunComposite);ContainerFormat=$(PublishReadyToRunContainerFormat);UseCrossgen2=$(PublishReadyToRunUseCrossgen2);AuxiliaryModules=$(_PublishReadyToRunAuxiliaryModules);PerfmapFormatVersion=$(PublishReadyToRunPerfmapFormatVersion)">
       <Output TaskParameter="HashResult" PropertyName="_ReadyToRunCompilerArgumentsHash" />
     </Hash>
 
@@ -527,7 +531,7 @@ Copyright (c) .NET Foundation. All rights reserved.
   <UsingTask Condition="'$(Crossgen2TasksOverriden)' != 'true'" TaskName="RunReadyToRunCompiler" AssemblyFile="$(MicrosoftNETBuildTasksAssembly)" />
   <Target Name="_CreateR2RImages"
           Inputs="$(MSBuildAllProjects);@(CrossgenTool);@(Crossgen2Tool);@(_ReadyToRunCompilerInputs);@(_ReadyToRunCompileList);@(_ReadyToRunCompositeBuildInput);@(_ReadyToRunPgoFiles);$(_ReadyToRunCompilerArgumentsCacheFile)"
-          Outputs="%(_ReadyToRunCompileList.OutputR2RImage);%(_ReadyToRunCompileList.OutputPDBImage)">
+          Outputs="%(_ReadyToRunCompileList.OutputR2RImage);%(_ReadyToRunCompileList.OutputPDBImage);%(_ReadyToRunCompileList.OutputAuxiliaryR2RImage);%(_ReadyToRunCompileList.OutputAuxiliaryPerfMap)">
 
     <RunReadyToRunCompiler CrossgenTool="@(CrossgenTool)"
                            Crossgen2Tool="@(Crossgen2Tool)"
@@ -554,6 +558,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <ItemGroup>
       <_ReadyToRunCompilationFailures Condition="'$(_ReadyToRunCompilerExitCode)' != '' And $(_ReadyToRunCompilerExitCode) != 0"
                                       Include="@(_ReadyToRunCompileList)" />
+      <FileWrites Include="@(_ReadyToRunCompileList->'%(OutputAuxiliaryR2RImage)');@(_ReadyToRunCompileList->'%(OutputAuxiliaryPerfMap)')" />
     </ItemGroup>
   </Target>
 

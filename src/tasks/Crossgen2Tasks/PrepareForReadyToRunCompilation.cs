@@ -24,6 +24,7 @@ namespace Microsoft.NET.Build.Tasks
         public bool ReadyToRunUseCrossgen2 { get; set; }
         public bool Crossgen2Composite { get; set; }
         public string Crossgen2ContainerFormat { get; set; }
+        public bool AuxiliaryModules { get; set; }
 
         [Required]
         public string OutputPath { get; set; }
@@ -197,13 +198,7 @@ namespace Microsoft.NET.Build.Tasks
                         }
                         else
                         {
-                            using (FileStream fs = new(file.ItemSpec, FileMode.Open, FileAccess.Read))
-                            {
-                                PEReader pereader = new(fs);
-                                MetadataReader mdReader = pereader.GetMetadataReader();
-                                Guid mvid = mdReader.GetGuid(mdReader.GetModuleDefinition().Mvid);
-                                perfmapExtension = ".ni.{" + mvid + "}.map";
-                            }
+                            perfmapExtension = GetLegacyPerfmapExtension(file.ItemSpec);
                         }
 
                         outputPDBImage = Path.ChangeExtension(outputR2RImage, perfmapExtension);
@@ -295,6 +290,13 @@ namespace Microsoft.NET.Build.Tasks
                 r2rCompilationEntry.SetMetadata(MetadataKeys.OutputR2RImage, compositeR2RImage);
                 r2rCompilationEntry.SetMetadata(MetadataKeys.CreateCompositeImage, "true");
                 r2rCompilationEntry.RemoveMetadata(MetadataKeys.OriginalItemSpec);
+                string auxiliaryImage = null;
+                if (AuxiliaryModules)
+                {
+                    auxiliaryImage = Path.ChangeExtension(compositeR2RImage, ".1.wasm");
+                    r2rCompilationEntry.SetMetadata(MetadataKeys.AuxiliaryModulesEnabled, "true");
+                    r2rCompilationEntry.SetMetadata(MetadataKeys.OutputAuxiliaryR2RImage, auxiliaryImage);
+                }
 
                 if (EmitSymbols)
                 {
@@ -310,9 +312,17 @@ namespace Microsoft.NET.Build.Tasks
                     }
                     else
                     {
-                        string perfmapExtension = (_perfmapFormatVersion >= 1 ? ".ni.r2rmap" : ".ni.{composite}.map");
+                        string perfmapExtension = _perfmapFormatVersion >= 1 ? ".ni.r2rmap"
+                            : r2rCompositeInputList.Count + r2rCompositeUnrootedInput.Count == 1
+                                ? GetLegacyPerfmapExtension(r2rCompositeInputList[0].ItemSpec)
+                                : ".ni.{composite}.map";
                         compositePDBImage = Path.ChangeExtension(compositeR2RImage, perfmapExtension);
                         compositePDBRelativePath = Path.ChangeExtension(compositeR2RImageRelativePath, perfmapExtension);
+
+                        if (auxiliaryImage is not null)
+                        {
+                            r2rCompilationEntry.SetMetadata(MetadataKeys.OutputAuxiliaryPerfMap, Path.ChangeExtension(auxiliaryImage, perfmapExtension));
+                        }
                     }
 
                     if (compositePDBImage != null && ReadyToRunUseCrossgen2 && !_crossgen2IsVersion5)
@@ -340,6 +350,15 @@ namespace Microsoft.NET.Build.Tasks
 
                 r2rFilesPublishList.Add(compositeR2RFileToPublish);
             }
+        }
+
+        private static string GetLegacyPerfmapExtension(string assemblyPath)
+        {
+            using FileStream stream = File.OpenRead(assemblyPath);
+            using PEReader reader = new(stream);
+            MetadataReader metadata = reader.GetMetadataReader();
+            Guid moduleVersionId = metadata.GetGuid(metadata.GetModuleDefinition().Mvid);
+            return ".ni.{" + moduleVersionId + "}.map";
         }
 
         private TaskItem CreateReadyToRunFileToPublish(

@@ -129,6 +129,9 @@ namespace Microsoft.NET.Build.Tasks
         public const string IsVersion5 = "IsVersion5";
         public const string CreateCompositeImage = "CreateCompositeImage";
         public const string PerfmapFormatVersion = "PerfmapFormatVersion";
+        public const string OutputAuxiliaryR2RImage = "OutputAuxiliaryR2RImage";
+        public const string OutputAuxiliaryPerfMap = "OutputAuxiliaryPerfMap";
+        public const string AuxiliaryModulesEnabled = "AuxiliaryModulesEnabled";
         public const string RequiresNativeLink = "RequiresNativeLink";
         public const string NativeLinkerInputPath = "NativeLinkerInputPath";
 
