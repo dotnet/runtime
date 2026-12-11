@@ -23,7 +23,7 @@ The two types have similar mechanisms for disabling, but the runtime tests have 
 You need to determine under which configuration you wish to disable the test:
 - For all configurations
 - For just one processor architecture (x86, x64, arm32, arm64)
-- For just one runtime (coreclr, mono) or mono runtime variant (monointerpreter, llvmaot, llvmfullaot)
+- For just one runtime form (CoreCLR or NativeAOT)
 - For just one operating system (Windows, Linux, macOS, Android, iOS)
 - For a particular run type:
    - GCStress
@@ -46,7 +46,6 @@ expedient to disable the test more broadly than possibly required.
 The runtime tests use an XUnit-based model for test execution. There are [a number of attributes provided for filtering](../testing/libraries/filtering-tests.md)
 based on different test modes. Here are some examples of attributes that can be applied to tests to prevent them from running in certain configurations:
 
-- Prevent a test from running on Mono: `[SkipOnMono]`
 - Prevent a test from running on CoreCLR: `[SkipOnCoreClr]`
 - Prevent a test from running on NativeAOT: `[ConditionalFact("", typeof(TestLibrary.Utilities), nameof(Utilities.IsNotNativeAot))]` instead of `[Fact]`
 - Prevent a test from running under GCStress: `[SkipOnCoreClr("Reason", RuntimeTestModes.AnyGCStress)]`
@@ -96,4 +95,4 @@ More information about writing/adding tests to src/tests can be found [here](../
 
 Information on disabling libraries tests is found [here](../testing/libraries/filtering-tests.md).
 
-In particular, look at `ActiveIssueAttribute`, `SkipOnCoreClrAttribute`, and `SkipOnMonoAttribute`.
+In particular, look at `ActiveIssueAttribute` and `SkipOnCoreClrAttribute`.
