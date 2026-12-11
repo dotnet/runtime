@@ -22,9 +22,10 @@ namespace System.IO
         private long _positionInSuperStream;
         private readonly long _endInSuperStream;
         private readonly Stream _superStream;
+        private readonly bool _disposeSuperStream;
         private bool _isDisposed;
 
-        public SubReadStream(Stream superStream, long startPosition, long maxLength)
+        public SubReadStream(Stream superStream, long startPosition, long maxLength, bool disposeSuperStream = false)
         {
             ArgumentNullException.ThrowIfNull(superStream);
             if (!superStream.CanRead)
@@ -39,6 +40,7 @@ namespace System.IO
             _positionInSuperStream = startPosition;
             _endInSuperStream = startPosition + maxLength;
             _superStream = superStream;
+            _disposeSuperStream = disposeSuperStream;
         }
 
         public override long Length
@@ -277,11 +279,18 @@ namespace System.IO
             cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) :
             Task.CompletedTask;
 
-        // Close the stream for reading. Note that this does NOT close the super stream (since
-        // this stream is just a 'chunk' of the super stream).
+        // Leave shared super streams open unless ownership was explicitly transferred.
         protected override void Dispose(bool disposing)
         {
-            _isDisposed = true;
+            if (!_isDisposed)
+            {
+                _isDisposed = true;
+                if (disposing && _disposeSuperStream)
+                {
+                    _superStream.Dispose();
+                }
+            }
+
             base.Dispose(disposing);
         }
     }

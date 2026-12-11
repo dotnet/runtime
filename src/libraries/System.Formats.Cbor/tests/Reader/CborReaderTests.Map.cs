@@ -217,6 +217,33 @@ namespace System.Formats.Cbor.Tests
             reader.ReadEndMap();
         }
 
+        [Fact]
+        public static void ReadMap_LargeMapFollowedBySmallMap()
+        {
+            const int KeyCount = 10_001;
+            var writer = new CborWriter(CborConformanceMode.Lax);
+            writer.WriteStartArray(2);
+            writer.WriteStartMap(KeyCount);
+
+            for (int i = 0; i < KeyCount; i++)
+            {
+                writer.WriteInt32(i);
+                writer.WriteNull();
+            }
+
+            writer.WriteEndMap();
+            writer.WriteStartMap(1);
+            writer.WriteInt32(0);
+            writer.WriteNull();
+            writer.WriteEndMap();
+            writer.WriteEndArray();
+
+            var reader = new CborReader(writer.Encode(), CborConformanceMode.Strict);
+            reader.SkipValue();
+
+            Assert.Equal(CborReaderState.Finished, reader.PeekState());
+        }
+
         [Theory]
         [InlineData(CborConformanceMode.Canonical, new object[] { 1, 2, 3, 0 }, "a40101020203030000")]
         [InlineData(CborConformanceMode.Ctap2Canonical, new object[] { 1, 2, 3, 0 }, "a40101020203030000")]

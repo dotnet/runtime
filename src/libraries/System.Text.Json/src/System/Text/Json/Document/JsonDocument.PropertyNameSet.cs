@@ -22,6 +22,7 @@ namespace System.Text.Json
             private HashSet<ReadOnlyMemory<byte>>? _hashSet;
 
             private const int ArraySetThreshold = 16;
+            private const int MaxRetainedHashSetCount = 10_000;
             private int _arraySetCount;
             private bool _useArraySet = true;
 
@@ -133,7 +134,18 @@ namespace System.Text.Json
 
             internal void Reset()
             {
-                _hashSet?.Clear();
+                if (_hashSet is { } hashSet)
+                {
+                    if (hashSet.Count <= MaxRetainedHashSetCount)
+                    {
+                        hashSet.Clear();
+                    }
+                    else
+                    {
+                        _hashSet = null;
+                    }
+                }
+
                 _arraySetCount = 0;
             }
 

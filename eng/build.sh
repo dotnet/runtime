@@ -587,18 +587,32 @@ arguments+=("/p:CMakeArgs=\"$cmakeargs\"" ${extraargs[@]+"${extraargs[@]}"})
 
 if [[ "$bootstrap" == "1" ]]; then
   # Strip build actions other than -restore and -build from the arguments for the bootstrap build.
+  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack, and
+  # /p:BuildTargetFramework=* (from --framework) as the bootstrap tools need their own target frameworks.
   bootstrapArguments=()
   for argument in "${arguments[@]}"; do
     add=1
-    for flag in --sign --publish --pack --test -sign -publish -pack -test; do
+    for flag in --sign --publish --pack --test -sign -publish -pack -test /p:BuildAllConfigurations=true; do
       if [[ "$argument" == "$flag" ]]; then
         add=0
       fi
     done
+    if [[ "$argument" == /p:BuildTargetFramework=* ]]; then
+      add=0
+    fi
     if [[ $add == 1 ]]; then
       bootstrapArguments+=("$argument")
     fi
   done
+
+  # The bootstrap build only needs to restore and build. Explicitly disable the other actions
+  # as they can be implied by other switches, i.e. -productBuild and -sourceBuild imply -pack.
+  bootstrapArguments+=("/p:Pack=false" "/p:Sign=false" "/p:Publish=false")
+
+  # Don't trim the libraries in the bootstrap build. Its outputs are only consumed by tools that are
+  # NativeAOT compiled or published trimmed, which trim the whole program again.
+  bootstrapArguments+=("/p:ILLinkTrimAssembly=false")
+  bootstrapArguments+=("/p:ApiCompatValidateAssemblies=false")
 
   # Set a different path for prebuilt usage tracking for the bootstrap build.
   "$scriptroot/common/build.sh" ${bootstrapArguments[@]+"${bootstrapArguments[@]}"} /p:Subset=bootstrap /p:TrackPrebuiltUsageReportFile="$scriptroot/../artifacts/log/bootstrap-prebuilt-usage.xml" -bl:"$scriptroot/../artifacts/log/$bootstrapConfig/bootstrap.binlog"

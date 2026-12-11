@@ -179,12 +179,13 @@
     <MicrosoftExtensionsLoggingVersion>3.1.7</MicrosoftExtensionsLoggingVersion>
     <MicrosoftSymbolStoreVersion>1.0.406601</MicrosoftSymbolStoreVersion>
     <!-- WiX 5+ dependencies for MSI generation -->
-    <MicrosoftWixVersion>6.0.3-dotnet.6</MicrosoftWixVersion>
-    <MicrosoftWixToolsetUIWixextVersion>6.0.3-dotnet.6</MicrosoftWixToolsetUIWixextVersion>
-    <MicrosoftWixToolsetDependencyWixextVersion>6.0.3-dotnet.6</MicrosoftWixToolsetDependencyWixextVersion>
-    <MicrosoftWixToolsetUtilWixextVersion>6.0.3-dotnet.6</MicrosoftWixToolsetUtilWixextVersion>
-    <MicrosoftWixToolsetBalWixextVersion>6.0.3-dotnet.6</MicrosoftWixToolsetBalWixextVersion>
-    <MicrosoftWixToolsetHeatVersion>6.0.3-dotnet.6</MicrosoftWixToolsetHeatVersion>
+    <MicrosoftWixVersion>7.0.2-dotnet.15</MicrosoftWixVersion>
+    <MicrosoftWixToolsetUIWixextVersion>7.0.2-dotnet.15</MicrosoftWixToolsetUIWixextVersion>
+    <MicrosoftWixToolsetDependencyWixextVersion>7.0.2-dotnet.15</MicrosoftWixToolsetDependencyWixextVersion>
+    <MicrosoftWixToolsetUtilWixextVersion>7.0.2-dotnet.15</MicrosoftWixToolsetUtilWixextVersion>
+    <MicrosoftWixToolsetBalWixextVersion>7.0.2-dotnet.15</MicrosoftWixToolsetBalWixextVersion>
+    <!-- Heat is unavailable in WiX 7. -->
+    <MicrosoftWixToolsetHeatVersion>6.0.3-dotnet.19</MicrosoftWixToolsetHeatVersion>
     <!-- Unicode Character Database version consumed from System.Private.Runtime.UnicodeData -->
     <UnicodeUcdVersion>18.0</UnicodeUcdVersion>
   </PropertyGroup>

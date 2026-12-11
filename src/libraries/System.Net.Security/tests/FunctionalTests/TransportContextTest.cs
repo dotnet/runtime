@@ -29,6 +29,20 @@ namespace System.Net.Security.Tests
 
                     TransportContext context = client.TransportContext;
                     CheckTransportContext(context);
+
+                    using ChannelBinding clientEndpointBinding = context.GetChannelBinding(ChannelBindingKind.Endpoint);
+                    using ChannelBinding serverEndpointBinding = server.TransportContext.GetChannelBinding(ChannelBindingKind.Endpoint);
+                    CheckChannelBinding(ChannelBindingKind.Endpoint, clientEndpointBinding);
+                    CheckChannelBinding(ChannelBindingKind.Endpoint, serverEndpointBinding);
+
+                    Assert.NotNull(clientEndpointBinding);
+                    Assert.NotNull(serverEndpointBinding);
+                    Assert.Equal(clientEndpointBinding.Size, serverEndpointBinding.Size);
+                    var clientBindingBytes = new byte[clientEndpointBinding.Size];
+                    var serverBindingBytes = new byte[serverEndpointBinding.Size];
+                    Marshal.Copy(clientEndpointBinding.DangerousGetHandle(), clientBindingBytes, 0, clientBindingBytes.Length);
+                    Marshal.Copy(serverEndpointBinding.DangerousGetHandle(), serverBindingBytes, 0, serverBindingBytes.Length);
+                    Assert.Equal(clientBindingBytes, serverBindingBytes);
                 }
             }
         }
