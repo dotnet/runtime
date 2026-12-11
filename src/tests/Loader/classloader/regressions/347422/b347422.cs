@@ -17,7 +17,6 @@ public interface IFoo{}
 public class Casting
 {
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/194", typeof(Utilities), nameof(Utilities.IsNativeAot))]
-	[ActiveIssue("needs triage", TestRuntimes.Mono)]
 	[Fact]
 	public static int TestEntryPoint()
 	{

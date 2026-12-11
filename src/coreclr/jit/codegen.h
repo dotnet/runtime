@@ -322,7 +322,7 @@ protected:
 #endif
 
 #if defined(TARGET_WASMARCH)
-    void genJumpToThrowHlpBlk(SpecialCodeKind codeKind);
+    void genJumpToThrowHlpBlk(SpecialCodeKind codeKind, bool unconditional = false);
     void genCodeForBinaryOverflow(GenTreeOp* node);
 #else
     void genJumpToThrowHlpBlk(emitJumpKind jumpKind, SpecialCodeKind codeKind, BasicBlock* failBlk = nullptr);

@@ -61,7 +61,6 @@
 			.custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
 			    01 00 00 00
 			)
-			.custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [mscorlib]System.Type, string[]) = {string('https://github.com/dotnet/runtime/issues/82859') type([TestLibrary]TestLibrary.PlatformDetection) string[2] ('IsMonoMiniJIT' 'IsArm64Process') }
 			.entrypoint
 			.maxstack  6
 			.locals (int32 V_0, int32)

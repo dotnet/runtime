@@ -141,6 +141,7 @@ EXTERN RhExceptionHandling_FailedAllocation     : PROC
 EXTERN RhThrowHwEx                              : PROC
 EXTERN RhThrowEx                                : PROC
 EXTERN RhRethrow                                : PROC
+EXTERN RhpPushExInfo                            : PROC
 EXTERN RhpGcPoll2                               : PROC
 
 EXTERN RhpTrapThreads       : DWORD

@@ -15,7 +15,6 @@ namespace IntelHardwareIntrinsicTest._Sse41
 {
     public partial class Program
     {
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/75767", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoLLVMAOT))]
         [Fact]
         public static unsafe void DotProduct()
         {

@@ -313,21 +313,6 @@ namespace System.Text.Json.Serialization.Metadata
 
                 object? value = namedArgument.TypedValue.Value;
 
-                // Mono materializes array-valued named arguments directly, while CoreCLR wraps
-                // each element in a CustomAttributeTypedArgument.
-                if (value is Type[] materializedDerivedTypes)
-                {
-                    foreach (Type? derivedType in materializedDerivedTypes)
-                    {
-                        if (derivedType is null)
-                        {
-                            return null;
-                        }
-                    }
-
-                    return materializedDerivedTypes;
-                }
-
                 if (value is not IList<CustomAttributeTypedArgument> derivedTypeArguments)
                 {
                     return null;
@@ -786,7 +771,7 @@ namespace System.Text.Json.Serialization.Metadata
                     continue;
                 }
 
-                // Trimmed parameter names are reported as null in CoreCLR or "" in Mono.
+                // Trimmed parameter names may be reported as null or empty.
                 if (string.IsNullOrEmpty(reflectionInfo.Name))
                 {
                     Debug.Assert(typeInfo.Converter.ConstructorInfo.DeclaringType != null);
