@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CLRTestPriority>0</CLRTestPriority>
+    <CLRTestTargetUnsupported Condition="'$(TargetOS)' != 'osx' or '$(TargetArchitecture)' != 'arm64'">true</CLRTestTargetUnsupported>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <!-- Reverse the two GC-static atoms to exercise their MethodTable pointers after linking. -->
+    <LinkerArg Include="-Wl,-order_file,$(MSBuildProjectDirectory)/order.txt" />
+  </ItemGroup>
+</Project>
