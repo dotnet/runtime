@@ -97,7 +97,8 @@ namespace Microsoft.Win32.SafeHandles
         // Character devices may support non-blocking and may support random access.
         internal bool SupportsNonBlocking
             => UnixHandleAsyncContext.IsSupported // Needed for readiness notifications.
-                && Type is FileHandleType.Socket or FileHandleType.Pipe or FileHandleType.CharacterDevice;
+                && Type is FileHandleType.Socket or FileHandleType.Pipe or FileHandleType.CharacterDevice
+                && !IsMacOSFifo; // see SafeFileHandle.OSX.cs.
         internal bool UseThreadPoolForAsync
             => !SupportsNonBlocking;
 

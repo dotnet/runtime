@@ -534,6 +534,15 @@ PALEXPORT int32_t SystemNative_FcntlSetIsNonBlocking(intptr_t fd, int32_t isNonB
 PALEXPORT int32_t SystemNative_FcntlGetIsNonBlocking(intptr_t fd, int32_t* isNonBlocking);
 
 /**
+ * Gets whether a file descriptor of type S_IFIFO (a pipe) refers to a fifo rather than
+ * to an anonymous pipe.  The result is unspecified for file descriptors that are not of
+ * type S_IFIFO.
+ *
+ * Returns 0 for success, -1 for failure. Sets errno for failure.
+ */
+PALEXPORT int32_t SystemNative_PipeIsFifo(intptr_t fd, int32_t* isFifo);
+
+/**
  * Create a directory. Implemented as a shim to mkdir(2).
  *
  * Returns 0 for success, -1 for failure. Sets errno for failure.

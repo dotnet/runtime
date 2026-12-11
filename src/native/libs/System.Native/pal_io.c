@@ -813,6 +813,37 @@ int32_t SystemNative_FcntlGetIsNonBlocking(intptr_t fd, int32_t* isNonBlocking)
     return 0;
 }
 
+int32_t SystemNative_PipeIsFifo(intptr_t fd, int32_t* isFifo)
+{
+    if (isFifo == NULL)
+    {
+        return Error_EFAULT;
+    }
+
+#ifdef F_GETPATH // defined on macOS only
+    // On macOS, a fifo is a vnode backed by a pair of connected sockets, while an
+    // anonymous pipe(2) has no vnode.  fcntl(F_GETPATH) dispatches on the file
+    // descriptor's type and fails with EBADF when it is not backed by a vnode, so the
+    // call distinguishes the two.  On any other failure (e.g. F_GETPATH on an unlinked
+    // fifo), report a fifo so that a fifo is never misidentified as a pipe.
+    char path[PATH_MAX];
+    if (fcntl(ToFileDescriptor(fd), F_GETPATH, path) == 0)
+    {
+        *isFifo = 1;
+    }
+    else
+    {
+        *isFifo = (errno == EBADF) ? 0 : 1;
+    }
+    return 0;
+#else
+    // The macOS-specific query is not supported on this platform.
+    (void)fd;
+    errno = ENOTSUP;
+    return -1;
+#endif
+}
+
 int32_t SystemNative_MkDir(const char* path, int32_t mode)
 {
     int32_t result;
