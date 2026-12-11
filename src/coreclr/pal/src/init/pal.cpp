@@ -120,6 +120,7 @@ static DWORD g_initializeDLLFlags = PAL_INITIALIZE_DLL;
 
 static int Initialize(DWORD flags);
 static LPWSTR INIT_GetCurrentEXEPath();
+static PAL_ERROR INIT_ApplicationGroupId();
 
 /*++
 Function:
@@ -344,6 +345,13 @@ Initialize(
         if (FALSE == DBG_init_channels())
         {
             palError = ERROR_PALINIT_DBG_CHANNELS;
+            goto CLEANUP0a;
+        }
+
+        palError = INIT_ApplicationGroupId();
+        if (NO_ERROR != palError)
+        {
+            ERROR("Invalid DOTNET_SANDBOX_APPLICATION_GROUP_ID\n");
             goto CLEANUP0a;
         }
 
@@ -878,4 +886,56 @@ static LPWSTR INIT_GetCurrentEXEPath()
     }
 
     return return_value;
+}
+
+/*++
+Function:
+  INIT_ApplicationGroupId
+
+Abstract:
+    Initializes the application group ID used to name the debugger IPC objects of a sandboxed process.
+
+Return:
+    NO_ERROR if no group is configured or the group is valid, otherwise an error code
+--*/
+static PAL_ERROR INIT_ApplicationGroupId()
+{
+#ifdef __APPLE__
+    static char s_applicationGroupId[MAX_APPLICATION_GROUP_ID_LENGTH + 1];
+
+    const char *applicationGroupId = getenv("DOTNET_SANDBOX_APPLICATION_GROUP_ID");
+    if (nullptr != applicationGroupId)
+    {
+        size_t length = strlen(applicationGroupId);
+        if (length > MAX_APPLICATION_GROUP_ID_LENGTH)
+        {
+            return ERROR_BAD_LENGTH;
+        }
+
+        // "out" is the longest suffix used with this name, so every transport and runtime event pipe name fits.
+        char path[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+        PAL_GetTransportPipeName(path, gPID, applicationGroupId, "out");
+        if (path[0] == '\0')
+        {
+            return ERROR_FILENAME_EXCED_RANGE;
+        }
+
+        // In a sandbox, IPC files must be in the application group container because $TMPDIR is unique to each process.
+        char *separator = strrchr(path, '/');
+        _ASSERTE(separator != nullptr);
+        *separator = '\0';
+        struct stat statInfo;
+        if (stat(path, &statInfo) != 0 || !S_ISDIR(statInfo.st_mode))
+        {
+            return ERROR_PATH_NOT_FOUND;
+        }
+
+        // The transport can reconnect after the environment has changed.
+        memcpy(s_applicationGroupId, applicationGroupId, length + 1);
+        gApplicationGroupId = s_applicationGroupId;
+        gApplicationGroupIdLength = (int)length;
+    }
+#endif // __APPLE__
+
+    return NO_ERROR;
 }
