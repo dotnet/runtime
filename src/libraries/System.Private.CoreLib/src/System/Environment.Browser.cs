@@ -10,8 +10,8 @@ namespace System
         // Emscripten VFS mounts at / and is the only drive
         public static string[] GetLogicalDrives() => DriveInfoInternal.GetLogicalDrives();
 
-        // In the mono runtime, this maps to gethostname, which returns 'emscripten'.
-        // Returning the value here allows us to exclude more of the runtime.
+        // Emscripten's gethostname returns "emscripten". Returning a fixed value here avoids
+        // pulling hostname interop into the browser runtime.
         public static string MachineName => "localhost";
 
         // Matching what we returned for an earlier release.  There isn't an established equivalent
@@ -34,11 +34,5 @@ namespace System
         /// </summary>
         /// <returns>Path of the executable that started the currently executing process</returns>
         private static string? GetProcessPath() => null;
-
-#if !MONO
-        // This is only used for delegate created from native host
-        private static string[] GetCommandLineArgsNative() => [];
-#endif
-
     }
 }

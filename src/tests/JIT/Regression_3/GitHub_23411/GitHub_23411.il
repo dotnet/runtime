@@ -201,10 +201,6 @@
     .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
         01 00 00 00
     )
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestRuntimes) = {
-        string('https://github.com/dotnet/runtime/issues/82859')
-        int32(0x2) // Mono
-    }
     .entrypoint
     // Code size       59 (0x3b)
     .maxstack  8

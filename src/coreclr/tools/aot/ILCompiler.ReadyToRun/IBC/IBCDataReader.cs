@@ -32,7 +32,7 @@ namespace ILCompiler.IBC
         #endregion
 
         #region Minify Utilities
-        uint ReadTokenWithMemory(ref uint lastToken)
+        private uint ReadTokenWithMemory(ref uint lastToken)
         {
             if (!minified)
             {
@@ -60,7 +60,7 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        uint ReadFlagWithLookup()
+        private uint ReadFlagWithLookup()
         {
             if (!minified)
             {
@@ -72,9 +72,9 @@ namespace ILCompiler.IBC
             {
                 return reader.ReadUInt32();
             }
-            else if (seenFlags.ContainsKey(index))
+            else if (seenFlags.TryGetValue(index, out uint flags))
             {
-                return seenFlags[index];
+                return flags;
             }
             else
             {
@@ -121,7 +121,7 @@ namespace ILCompiler.IBC
         #endregion
 
         #region File-level Structures
-        void ReadHeader(out Guid mvid, out uint majorVersion, out uint minorVersion, out bool partialNGen)
+        private void ReadHeader(out Guid mvid, out uint majorVersion, out uint minorVersion, out bool partialNGen)
         {
             // minified should always be false here, so ReadSizeAndGetStart would
             // work. However, since the header's size is always written in the
@@ -166,7 +166,6 @@ namespace ILCompiler.IBC
                 {
                     throw new IBCException("Minified flag is set but the file's version should not support it.");
                 }
-                remaining -= sizeof(uint);
             }
 
             SeekTo(startPosition + size);
@@ -180,7 +179,7 @@ namespace ILCompiler.IBC
                 (majorVersion < IBC.Constants.CompatibleMajorVersion) ||
                 ((majorVersion == IBC.Constants.CompatibleMajorVersion) && (minorVersion < IBC.Constants.CompatibleMinorVersion)))
             {
-                throw new IBCException(String.Format("Version mismatch: {0}.{1} not between {2}.{3} and {4}.{5}",
+                throw new IBCException(string.Format("Version mismatch: {0}.{1} not between {2}.{3} and {4}.{5}",
                     majorVersion,
                     minorVersion,
                     IBC.Constants.CompatibleMajorVersion,
@@ -190,7 +189,7 @@ namespace ILCompiler.IBC
             }
         }
 
-        void ReadFooter()
+        private void ReadFooter()
         {
             uint endToken = reader.ReadUInt32();
             if (endToken != IBC.Constants.FooterMagicNumber)
@@ -205,7 +204,7 @@ namespace ILCompiler.IBC
             public long Length;
         }
 
-        Dictionary<SectionFormat, SectionInfo> ReadSectionTable(out long highestValidOffset)
+        private Dictionary<SectionFormat, SectionInfo> ReadSectionTable(out long highestValidOffset)
         {
             uint NumberOfEntries = reader.ReadUInt32();
             var result = new Dictionary<SectionFormat, SectionInfo>();
@@ -239,7 +238,7 @@ namespace ILCompiler.IBC
         #endregion
 
         #region Scenario Section
-        IBC.ScenarioRunData ReadScenarioRun()
+        private IBC.ScenarioRunData ReadScenarioRun()
         {
             var result = new IBC.ScenarioRunData();
 
@@ -255,7 +254,7 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        IBC.ScenarioData ReadScenario()
+        private IBC.ScenarioData ReadScenario()
         {
             long startPosition = CurrentPosition;
 
@@ -282,7 +281,7 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        List<IBC.ScenarioData> ReadScenarioSection(ref uint totalRuns)
+        private List<IBC.ScenarioData> ReadScenarioSection(ref uint totalRuns)
         {
             var result = new List<IBC.ScenarioData>();
 
@@ -299,7 +298,7 @@ namespace ILCompiler.IBC
         #endregion
 
         #region Basic Block Section
-        void ReadBlocks(List<IBC.BasicBlockData> blockList, uint numberOfBlocks)
+        private void ReadBlocks(List<IBC.BasicBlockData> blockList, uint numberOfBlocks)
         {
             for (int i = 0; i < numberOfBlocks; ++i)
             {
@@ -310,7 +309,7 @@ namespace ILCompiler.IBC
             }
         }
 
-        IBC.MethodData ReadMethod()
+        private IBC.MethodData ReadMethod()
         {
             var result = new IBC.MethodData();
 
@@ -340,7 +339,7 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        IBC.MethodData ReadV1Method()
+        private IBC.MethodData ReadV1Method()
         {
             var result = new IBC.MethodData();
             result.ILSize = 0;
@@ -358,7 +357,7 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        List<IBC.MethodData> ReadBasicBlockSection(ref uint totalRuns)
+        private List<IBC.MethodData> ReadBasicBlockSection(ref uint totalRuns)
         {
             var result = new List<IBC.MethodData>();
             uint numberOfMethods;
@@ -401,7 +400,7 @@ namespace ILCompiler.IBC
         #endregion
 
         #region Token Sections
-        List<IBC.TokenData> ReadTokenSection(SectionFormat section)
+        private List<IBC.TokenData> ReadTokenSection(SectionFormat section)
         {
             var result = new List<IBC.TokenData>();
 
@@ -429,7 +428,7 @@ namespace ILCompiler.IBC
         #endregion
 
         #region Blob Stream Section
-        IBC.BlobEntry.PoolEntry ReadPoolPayload()
+        private IBC.BlobEntry.PoolEntry ReadPoolPayload()
         {
             var result = new IBC.BlobEntry.PoolEntry();
 
@@ -441,7 +440,7 @@ namespace ILCompiler.IBC
 
         // The trimFirstByte parameter is for reading method signatures in V1
         // files, which contain an unneeded one-byte prefix.
-        IBC.BlobEntry.SignatureEntry ReadSignaturePayload(bool trimFirstByte)
+        private IBC.BlobEntry.SignatureEntry ReadSignaturePayload(bool trimFirstByte)
         {
             var result = new IBC.BlobEntry.SignatureEntry();
 
@@ -458,12 +457,12 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        IBC.BlobEntry.SignatureEntry ReadSignaturePayload()
+        private IBC.BlobEntry.SignatureEntry ReadSignaturePayload()
         {
             return ReadSignaturePayload(false);
         }
 
-        IBC.BlobEntry.ExternalNamespaceEntry ReadExternalNamespacePayload()
+        private IBC.BlobEntry.ExternalNamespaceEntry ReadExternalNamespacePayload()
         {
             var result = new IBC.BlobEntry.ExternalNamespaceEntry();
 
@@ -473,7 +472,7 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        IBC.BlobEntry.ExternalTypeEntry ReadExternalTypePayload()
+        private IBC.BlobEntry.ExternalTypeEntry ReadExternalTypePayload()
         {
             var result = new IBC.BlobEntry.ExternalTypeEntry();
 
@@ -487,7 +486,7 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        IBC.BlobEntry.ExternalSignatureEntry ReadExternalSignaturePayload()
+        private IBC.BlobEntry.ExternalSignatureEntry ReadExternalSignaturePayload()
         {
             var result = new IBC.BlobEntry.ExternalSignatureEntry();
 
@@ -497,7 +496,7 @@ namespace ILCompiler.IBC
             return result;
         }
 
-        IBC.BlobEntry.ExternalMethodEntry ReadExternalMethodPayload()
+        private IBC.BlobEntry.ExternalMethodEntry ReadExternalMethodPayload()
         {
             var result = new IBC.BlobEntry.ExternalMethodEntry();
 
@@ -615,7 +614,7 @@ namespace ILCompiler.IBC
             return blob;
         }
 
-        List<IBC.BlobEntry> ReadBlobStreamSection()
+        private List<IBC.BlobEntry> ReadBlobStreamSection()
         {
             var blobs = new List<IBC.BlobEntry>();
             IBC.BlobEntry blob = null;
@@ -638,9 +637,8 @@ namespace ILCompiler.IBC
         #region Top Level
         private void IfPresent(Dictionary<SectionFormat, SectionInfo> sectionTable, SectionFormat section, Action f)
         {
-            if (sectionTable.ContainsKey(section))
+            if (sectionTable.TryGetValue(section, out SectionInfo info))
             {
-                SectionInfo info = sectionTable[section];
                 SeekTo(info.Offset);
                 f();
             }

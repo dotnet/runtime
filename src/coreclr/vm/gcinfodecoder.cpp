@@ -848,8 +848,7 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
 #ifdef PARTIALLY_INTERRUPTIBLE_GC_SUPPORTED
 
         UINT32 numBitsPerOffset = 0;
-        // Duplicate the encoder's heuristic to determine if we have indirect live
-        // slot table (similar to the chunk pointers)
+        // Read whether the live slot table uses indirection.
         if ((m_NumSafePoints > 0) && m_Reader.ReadOneFast())
         {
             numBitsPerOffset = (UINT32) m_Reader.DecodeVarLengthUnsigned(GcInfoEncoding::POINTER_SIZE_ENCBASE) + 1;
@@ -931,7 +930,7 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
         }
         else
         {
-            m_Reader.Skip(m_NumSafePoints * numSlots);
+            m_Reader.Skip(m_NumSafePoints * (numBitsPerOffset ? numBitsPerOffset : numSlots));
             if(m_NumInterruptibleRanges == 0)
                 goto ReportUntracked;
         }
@@ -2219,7 +2218,7 @@ template <typename GcInfoEncoding> OBJECTREF* TGcInfoDecoder<GcInfoEncoding>::Ge
         _ASSERTE( GC_FRAMEREG_REL == spBase );
         _ASSERTE( NO_STACK_BASE_REGISTER != m_StackBaseRegister );
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         // Wasm is a bit strange and when we do SetStackBaseRegister(REG_FPBASE)
         //  what that actually does is set it to REG_NA, which currently has the value 2.
         _ASSERTE( 2 == m_StackBaseRegister );
@@ -2231,7 +2230,7 @@ template <typename GcInfoEncoding> OBJECTREF* TGcInfoDecoder<GcInfoEncoding>::Ge
 
         pObjRef = (OBJECTREF*)(pFrameReg + spOffset);
 
-#else // TARGET_WASM
+#else // TARGET_WASMARCH
 
         SIZE_T * pFrameReg = (SIZE_T*) GetRegisterSlot(m_StackBaseRegister, pRD);
 
@@ -2246,7 +2245,7 @@ template <typename GcInfoEncoding> OBJECTREF* TGcInfoDecoder<GcInfoEncoding>::Ge
 #endif // TARGET_UNIX && !FEATURE_NATIVEAOT
 
         pObjRef = (OBJECTREF*)(*pFrameReg + spOffset);
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
     }
 
     return pObjRef;

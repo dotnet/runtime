@@ -1377,7 +1377,7 @@ public class WasmArgumentLayoutTests
 
             string table = File.ReadAllText(Path.Combine(options.OutputDirectory, "callhelpers-pinvoke.cpp"));
             Assert.Contains("const void* ResolveRuntimeHelperEntrypoint(const char* name)", table);
-            Assert.Contains("DllImportEntry(Native_Test)", table);
+            Assert.Contains("{ \"Native_Test\", (void*)&direct_pinvoke::Native_Test }", table);
             Assert.DoesNotContain("{\"QCall\",", table);
             Assert.DoesNotContain("QCall_Unavailable", table);
             Assert.Contains("static const Entry s_RuntimeHelpers", table);
@@ -1465,7 +1465,7 @@ public class WasmArgumentLayoutTests
             Assert.True(exitCode == 0, log.ToString());
 
             string table = File.ReadAllText(Path.Combine(options.OutputDirectory, "callhelpers-pinvoke.cpp"));
-            Assert.Contains("DllImportEntry(Native_Test)", table);
+            Assert.Contains("{ \"Native_Test\", (void*)&direct_pinvoke::Native_Test }", table);
             Assert.Contains("const void* ResolveRuntimeHelperEntrypoint(const char* name)", table);
             Assert.DoesNotContain("static const Entry s_RuntimeHelpers", table);
             Assert.DoesNotContain("QCall_NonCoreLib", table);
@@ -1516,11 +1516,11 @@ public class WasmArgumentLayoutTests
             Assert.NotEmpty(names);
             Assert.Equal(names.Order(StringComparer.Ordinal), names);
             Assert.Equal(names.Length, names.Distinct(StringComparer.Ordinal).Count());
-            Assert.Contains("GCHandle_InternalGetWithDebugValidation", names);
-            Assert.Contains("DependentHandle_InternalGetTargetWithDebugValidation", names);
+            Assert.Contains("GCHandle_GetTargetWithDebugValidation", names);
+            Assert.Contains("DependentHandle_GetTargetWithDebugValidation", names);
             Assert.Contains("MarshalNative_GetIsInCooperativeGCModeFunctionPointer", names);
-            Assert.DoesNotContain("GCHandle_InternalGet", names);
-            Assert.DoesNotContain("DependentHandle_InternalGetTarget", names);
+            Assert.DoesNotContain("GCHandle_GetTarget", names);
+            Assert.DoesNotContain("DependentHandle_GetTarget", names);
             Assert.Contains("{ \"MathF_ModF\", (void*)&RuntimeHelper_MathF_ModF }", table);
             Assert.DoesNotContain("(void*)&QCall_", table);
 
