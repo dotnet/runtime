@@ -1419,7 +1419,11 @@ namespace Internal.JitInterface
             // Add an early CanInline check to see if referring to the IL of the target methods is
             // permitted from within this MethodBeingCompiled, the full CanInline check will be performed
             // later.
+#if READYTORUN
+            if (!CanInlineInCurrentMethod(MethodBeingCompiled, method))
+#else
             if (!_compilation.CanInline(MethodBeingCompiled, method))
+#endif
                 return false;
 
 
@@ -1471,7 +1475,11 @@ namespace Internal.JitInterface
                 }
             }
 
+#if READYTORUN
+            if (CanInlineInCurrentMethod(callerMethod, calleeMethod))
+#else
             if (_compilation.CanInline(callerMethod, calleeMethod))
+#endif
             {
                 // No restrictions on inlining
                 return CorInfoInline.INLINE_PASS;
@@ -5255,7 +5263,7 @@ namespace Internal.JitInterface
                     ComputeJitPgoInstrumentationSchema(ObjectToHandle, pgoResultsSchemas, out var nativeSchemas, _cachedMemoryStream
 #if READYTORUN
                         // A speculative guard must not cause an otherwise compilable method to fall back.
-                        , _compilation.CompilationModuleGroup.VersionsWithTypeReference
+                        , CanReferenceTypeProfileTarget
                         , _compilation.NodeFactory.Target.IsWasm ? CanReferenceDelegateProfileTarget : null
 #else
                         , _compilation.CanReferenceConstructedMethodTable

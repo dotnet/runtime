@@ -157,8 +157,34 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             // Optimize some of the fixups into a more compact form.
             // The compact token forms cannot carry signature flags, so instantiating and unboxing
             // stubs must use the full method signature.
-            ReadyToRunFixupKind fixupKind = _fixupKind;
-            bool optimized = false;
+            MethodWithToken method = GetEncodedMethod(factory, out ReadyToRunFixupKind fixupKind, out bool optimized);
+
+            dataBuilder.ValidateMethod(method);
+            SignatureContext innerContext = dataBuilder.EmitFixup(factory, fixupKind, method.Token.Module, factory.SignatureContext);
+
+            if (optimized && method.Token.TokenType == CorTokenType.mdtMethodDef)
+            {
+                dataBuilder.EmitMethodDefToken(method.Token);
+            }
+            else if (optimized && method.Token.TokenType == CorTokenType.mdtMemberRef)
+            {
+                dataBuilder.EmitMethodRefToken(method.Token);
+            }
+            else
+            {
+                dataBuilder.EmitMethodSignature(method, enforceDefEncoding: false, enforceOwningType: false, innerContext, IsInstantiatingStub);
+            }
+
+            return dataBuilder.ToObjectData();
+        }
+
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            validator.CheckMethod(GetEncodedMethod(factory, out _, out _));
+
+        private MethodWithToken GetEncodedMethod(NodeFactory factory, out ReadyToRunFixupKind fixupKind, out bool optimized)
+        {
+            fixupKind = _fixupKind;
+            optimized = false;
             if (_method.Method.IsPrimaryMethodDesc() && !IsInstantiatingStub && !_method.Unboxing
                 && _method.ConstrainedType == null && fixupKind == ReadyToRunFixupKind.MethodEntry)
             {
@@ -180,25 +206,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 }
             }
 
-            MethodWithToken method = GetEncodedMethod(factory, _method, optimized);
-
-            dataBuilder.ValidateMethod(method);
-            SignatureContext innerContext = dataBuilder.EmitFixup(factory, fixupKind, method.Token.Module, factory.SignatureContext);
-
-            if (optimized && method.Token.TokenType == CorTokenType.mdtMethodDef)
-            {
-                dataBuilder.EmitMethodDefToken(method.Token);
-            }
-            else if (optimized && method.Token.TokenType == CorTokenType.mdtMemberRef)
-            {
-                dataBuilder.EmitMethodRefToken(method.Token);
-            }
-            else
-            {
-                dataBuilder.EmitMethodSignature(method, enforceDefEncoding: false, enforceOwningType: false, innerContext, IsInstantiatingStub);
-            }
-
-            return dataBuilder.ToObjectData();
+            return GetEncodedMethod(factory, _method, optimized);
         }
 
         internal static MethodWithToken GetEncodedMethod(NodeFactory factory, MethodWithToken method, bool optimized = false)

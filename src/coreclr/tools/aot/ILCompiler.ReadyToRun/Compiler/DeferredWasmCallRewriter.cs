@@ -11,6 +11,7 @@ using ILCompiler.ObjectWriter;
 using ILCompiler.ObjectWriter.WasmInstructions;
 using Internal.JitInterface;
 using Internal.Text;
+using Internal.TypeSystem;
 
 namespace ILCompiler;
 
@@ -117,14 +118,98 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
 
     // A direct call uses the first import-time token for its target, which may
     // differ from this call's fallback token. Apply the same token substitution
-    // as signature emission to validate the signature that would actually be used.
+    // as signature emission to validate the signature that would actually be used,
+    // and ensure the target's own precode fixups (and any already-direct callees)
+    // can also be promoted to module-eager during CoreLib loading.
     internal static bool IsEagerCallSafe(
         NodeFactory factory, DeferredWasmCallNode call,
         Dictionary<MethodWithGCInfo, DelayLoadMethodImport> activationImports)
     {
+        if (factory.CompilationModuleGroup is not null && !CoreLibFixupValidator.RequiresCoreLibOnlyEagerFixups(factory))
+        {
+            return true;
+        }
+
         MethodWithToken token = (activationImports is null ? call.Fallback : activationImports[call.Target]).MethodWithToken;
         var validator = new CoreLibFixupValidator((Internal.TypeSystem.Ecma.IEcmaModule)call.Method.Context.SystemModule);
-        return validator.CheckMethod(MethodFixupSignature.GetEncodedMethod(factory, token));
+        return validator.CheckMethod(MethodFixupSignature.GetEncodedMethod(factory, token)) &&
+            AreMethodFixupsCoreLibSafe(factory, call.Target, validator);
+    }
+
+    private static bool AreMethodFixupsCoreLibSafe(
+        NodeFactory factory, MethodWithGCInfo rootTarget, CoreLibFixupValidator validator)
+    {
+        HashSet<MethodWithGCInfo> visited = null;
+        Stack<MethodWithGCInfo> pending = null;
+        MethodWithGCInfo current = rootTarget;
+
+        while (true)
+        {
+            if (current.GuaranteedPrecodeFixups is Import[] guaranteedFixups)
+            {
+                foreach (Import fixup in guaranteedFixups)
+                {
+                    if (!ValidateFixupAndQueueTarget(fixup))
+                    {
+                        return false;
+                    }
+                }
+            }
+            else
+            {
+                foreach (ISymbolNode fixupNode in current.Fixups)
+                {
+                    if (fixupNode is Import fixup && !ValidateFixupAndQueueTarget(fixup))
+                    {
+                        return false;
+                    }
+                }
+
+                foreach (Relocation relocation in current.CodeRelocations)
+                {
+                    if (relocation.RelocType == RelocType.WASM_FUNCTION_INDEX_LEB &&
+                        relocation.Target is MethodWithGCInfo directTarget &&
+                        directTarget != current)
+                    {
+                        QueueMethod(directTarget);
+                    }
+                }
+            }
+
+            if (pending is null || !pending.TryPop(out current))
+            {
+                return true;
+            }
+        }
+
+        bool ValidateFixupAndQueueTarget(Import fixup)
+        {
+            if (!fixup.Signature.ValidateForCoreLib(factory, validator))
+            {
+                return false;
+            }
+
+            if (fixup.Signature is MethodFixupSignature { IsReadyToRunEntry: true } entrySignature)
+            {
+                MethodDesc target = entrySignature.Method.GetCanonMethodTarget(CanonicalFormKind.Specific);
+                if (factory.CompilationModuleGroup?.ContainsMethodBody(target, unboxingStub: false) == true)
+                {
+                    QueueMethod(factory.CompiledMethodNode(target));
+                }
+            }
+
+            return true;
+        }
+
+        void QueueMethod(MethodWithGCInfo method)
+        {
+            visited ??= [rootTarget];
+            if (visited.Add(method))
+            {
+                pending ??= new Stack<MethodWithGCInfo>();
+                pending.Push(method);
+            }
+        }
     }
 
     // An eager caller promotes its precode imports, even when the target is not

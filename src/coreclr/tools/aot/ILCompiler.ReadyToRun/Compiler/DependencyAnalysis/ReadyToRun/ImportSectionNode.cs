@@ -61,18 +61,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             if (!_materializedSignature)
             {
-                bool requireCoreLibOnly = false;
-                if (IsEager)
-                {
-                    foreach (var module in r2rFactory.CompilationModuleGroup.CompilationModuleSet)
-                    {
-                        if (module == r2rFactory.TypeSystemContext.SystemModule)
-                        {
-                            requireCoreLibOnly = true;
-                            break;
-                        }
-                    }
-                }
+                bool requireCoreLibOnly = IsEager && CoreLibFixupValidator.RequiresCoreLibOnlyEagerFixups(r2rFactory);
 
                 _signatureList.MergeSortAllowDuplicates(new SortableDependencyNode.ObjectNodeComparer(CompilerComparer.Instance));
 

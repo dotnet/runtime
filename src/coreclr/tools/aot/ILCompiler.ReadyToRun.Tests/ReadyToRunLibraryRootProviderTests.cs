@@ -319,13 +319,107 @@ public class ReadyToRunLibraryRootProviderTests
     }
 
     [Theory]
-    [InlineData(true, false, false, true)]
-    [InlineData(true, true, false, true)]
-    [InlineData(false, true, false, true)]
-    [InlineData(false, false, false, false)]
-    [InlineData(true, true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void MandatoryEagerCoreLibMethodsRejectExternalInlineAndProfileTargets(
+        bool isJitHelper, bool isStartupEager, bool allowExternal)
+    {
+        string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(workingDirectory);
+        try
+        {
+            string assemblyPath = Path.Combine(workingDirectory, "External.dll");
+            new R2RTestCaseCompiler([TestPaths.SystemPrivateCoreLibPath]).CompileAssembly(
+                "External",
+                ["""
+                    namespace Tests
+                    {
+                        public class ExternalType
+                        {
+                            public virtual int Run() => 42;
+                        }
+                    }
+                    """],
+                assemblyPath);
+            ReadyToRunCompilerContext context = CreateContext(assemblyPath, TargetArchitecture.Wasm32);
+            EcmaModule coreLib = (EcmaModule)context.SystemModule;
+            EcmaModule externalModule = (EcmaModule)context.GetModuleForSimpleName("External");
+            ReadyToRunSingleAssemblyCompilationModuleGroup group = new(new ReadyToRunCompilationModuleGroupConfig
+            {
+                Context = context,
+                IsCompositeBuildMode = true,
+                CompilationModuleSet = [coreLib, externalModule],
+                VersionBubbleModuleSet = [coreLib, externalModule],
+                CrossModuleInlineable = [coreLib, externalModule],
+                InstructionSetSupport = context.InstructionSetSupport,
+            });
+            context.SetCompilationGroup(group);
+            group.ApplyProfileGuidedOptimizationData(null, partial: false);
+            group.Resolver.SetModuleIndexLookup(_ => 1);
+
+            MethodDesc coreLibCaller = context.GetWellKnownType(WellKnownType.Object).GetMethod("GetHashCode"u8, null);
+            MethodDesc coreLibCallee = context.GetWellKnownType(WellKnownType.String).GetMethod("GetHashCode"u8, null);
+            MetadataType externalType = externalModule.GetType("Tests"u8, "ExternalType"u8);
+            MethodDesc externalMethod = externalType.GetMethod("Run"u8, null);
+
+            NodeFactory factory = (NodeFactory)RuntimeHelpers.GetUninitializedObject(typeof(NodeFactory));
+            SetField(factory, "<Target>k__BackingField", context.Target);
+            SetField(factory, "<TypeSystemContext>k__BackingField", context);
+            SetField(factory, "<CompilationModuleGroup>k__BackingField", group);
+            factory.Resolver = group.Resolver;
+
+            ReadyToRunCodegenCompilation compilation = (ReadyToRunCodegenCompilation)RuntimeHelpers.GetUninitializedObject(
+                typeof(ReadyToRunCodegenCompilation));
+            SetField(compilation, "_nodeFactory", factory);
+            SetField(compilation, "<CompilationModuleGroup>k__BackingField", group);
+
+            DeferredWasmCallProcessor processor = (DeferredWasmCallProcessor)RuntimeHelpers.GetUninitializedObject(
+                typeof(DeferredWasmCallProcessor));
+            SetField(processor, "_compilation", compilation);
+            SetField(processor, "_startupEagerMethods", isStartupEager ? new HashSet<MethodDesc> { coreLibCaller } : new HashSet<MethodDesc>());
+            SetField(compilation, "<DeferredWasmCalls>k__BackingField", processor);
+
+            FieldInfo jitConfigField = typeof(JitConfigProvider).GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
+            if (jitConfigField.GetValue(null) is null)
+            {
+                jitConfigField.SetValue(null, new JitConfigProvider([], []));
+            }
+
+            MethodWithGCInfo callerNode = new(coreLibCaller) { IsJitHelper = isJitHelper };
+            CorInfoImpl corInfo = (CorInfoImpl)RuntimeHelpers.GetUninitializedObject(typeof(CorInfoImpl));
+            SetField(corInfo, "_compilation", compilation);
+            SetField(corInfo, "_methodCodeNode", callerNode);
+
+            MethodInfo canInline = typeof(CorInfoImpl).GetMethod("CanInlineInCurrentMethod", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            MethodInfo canRefType = typeof(CorInfoImpl).GetMethod("CanReferenceTypeProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            MethodInfo canRefDelegate = typeof(CorInfoImpl).GetMethod("CanReferenceDelegateProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            Assert.True((bool)canInline.Invoke(corInfo, [coreLibCaller, coreLibCallee])!);
+            Assert.Equal(allowExternal, (bool)canInline.Invoke(corInfo, [coreLibCaller, externalMethod])!);
+
+            Assert.True((bool)canRefType.Invoke(corInfo, [context.GetWellKnownType(WellKnownType.String)])!);
+            Assert.Equal(allowExternal, (bool)canRefType.Invoke(corInfo, [externalType])!);
+
+            Assert.True((bool)canRefDelegate.Invoke(corInfo, [coreLibCallee])!);
+            Assert.Equal(allowExternal, (bool)canRefDelegate.Invoke(corInfo, [externalMethod])!);
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false, false, true, true)]
+    [InlineData(true, true, false, true, true)]
+    [InlineData(false, true, false, true, true)]
+    [InlineData(false, false, false, true, false)]
+    [InlineData(true, true, true, true, false)]
+    [InlineData(false, true, true, false, true)]
+    [InlineData(false, false, true, false, false)]
     public void DeferredCallWithUnsafeActivationUsesIndirectCallWhenEager(
-        bool targetEager, bool finalizingEager, bool safeActivation, bool expectIndirect)
+        bool targetEager, bool finalizingEager, bool safeActivation, bool safeTargetFixup, bool expectIndirect)
     {
         string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(workingDirectory);
@@ -416,12 +510,20 @@ public class ReadyToRunLibraryRootProviderTests
                  new(RelocType.WASM_FUNCTION_INDEX_LEB, 13, call)], 1, [caller]));
             caller.InitializeFrameInfos([new(default, 0, code.Length, [])]);
 
+            Import unsafeTargetFixup = new(lazyTable,
+                new TypeFixupSignature(ReadyToRunFixupKind.TypeHandle, externalType));
+            factory.EagerImports = eagerTable;
+            if (!safeTargetFixup)
+            {
+                target.Fixups.Add(unsafeTargetFixup);
+            }
+
             target.SetCode(new ObjectNode.ObjectData(new byte[1], [], 1, [target]));
             DeferredWasmCallFinalizationPlan plan = DeferredWasmCallFinalizationPlan.Create(
                 [caller, target], factory, (_, deferredCall) =>
                     DeferredWasmCallRewriter.IsEagerCallSafe(factory, deferredCall, activationImports));
             DeferredWasmCallFinalizationPlan eagerPlan = plan.CreateEagerPlan([callerMethod]);
-            if (safeActivation)
+            if (safeActivation && safeTargetFixup)
             {
                 Assert.Same(method, Assert.Single(eagerPlan.GetMethodsAtLevel(0)));
                 Assert.Same(callerMethod, Assert.Single(eagerPlan.GetMethodsAtLevel(1)));
@@ -453,20 +555,29 @@ public class ReadyToRunLibraryRootProviderTests
                 factory.CompleteDeferredImportPlacement();
                 eagerTable.MaterializeSignature(factory);
                 Assert.False(fallback.Table.IsEager);
+                Assert.Same(lazyTable, unsafeTargetFixup.Table);
             }
             else
             {
                 Assert.Same(target, caller.GetDirectCallTarget(1));
-                Import guaranteed = Assert.Single(caller.GetGuaranteedPrecodeFixups(new HashSet<Import>()));
+                Import[] guaranteed = caller.GetGuaranteedPrecodeFixups(new HashSet<Import>());
                 if (targetEager)
                 {
-                    Assert.True(guaranteed.Table.IsEager);
+                    Import single = Assert.Single(guaranteed);
+                    Assert.True(single.Table.IsEager);
                     Assert.Empty(caller.Fixups);
+                }
+                else if (safeTargetFixup)
+                {
+                    Assert.Same(lazyImport, Assert.Single(caller.Fixups));
+                    Assert.Same(lazyImport, Assert.Single(guaranteed));
                 }
                 else
                 {
-                    Assert.Same(lazyImport, Assert.Single(caller.Fixups));
-                    Assert.Same(lazyImport, guaranteed);
+                    Assert.Equal(2, guaranteed.Length);
+                    Assert.Contains(lazyImport, guaranteed);
+                    Assert.Contains(unsafeTargetFixup, guaranteed);
+                    Assert.Same(lazyTable, unsafeTargetFixup.Table);
                 }
             }
         }
@@ -474,9 +585,20 @@ public class ReadyToRunLibraryRootProviderTests
         {
             Directory.Delete(workingDirectory, recursive: true);
         }
+    }
 
-        static void SetField(object instance, string name, object value) =>
-            instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(instance, value);
+    private static void SetField(object instance, string name, object value)
+    {
+        for (Type? type = instance.GetType(); type is not null; type = type.BaseType)
+        {
+            if (type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic) is { } field)
+            {
+                field.SetValue(instance, value);
+                return;
+            }
+        }
+
+        throw new MissingFieldException(instance.GetType().FullName, name);
     }
 
     [Theory]

@@ -20,6 +20,18 @@ internal sealed class CoreLibFixupValidator(IEcmaModule coreLib) : ISignatureTyp
 
     internal string Failure => _failure;
 
+    internal static bool RequiresCoreLibOnlyEagerFixups(NodeFactory factory)
+    {
+        foreach (ModuleDesc module in factory.CompilationModuleGroup.CompilationModuleSet)
+        {
+            if (module == factory.TypeSystemContext.SystemModule)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private bool Reject(string dependency)
     {
         _failure ??= dependency;
@@ -68,20 +80,23 @@ internal sealed class CoreLibFixupValidator(IEcmaModule coreLib) : ISignatureTyp
         return Reject($"type {type}");
     }
 
-    internal bool CheckMethod(MethodWithToken method)
+    internal bool CheckMethod(MethodWithToken method) =>
+        CheckToken(method.Token) &&
+        CheckType(method.OwningType) &&
+        CheckType(method.ConstrainedType) &&
+        CheckMethodDesc(method.Method);
+
+    internal bool CheckMethodDesc(MethodDesc method)
     {
-        if (!CheckToken(method.Token) ||
-            !CheckType(method.OwningType) ||
-            !CheckType(method.Method.OwningType) ||
-            !CheckType(method.ConstrainedType))
+        if (!CheckType(method.OwningType))
         {
             return false;
         }
 
         // A generic method definition encodes its token, not its formal parameters.
-        if (!method.Method.IsGenericMethodDefinition)
+        if (!method.IsGenericMethodDefinition)
         {
-            foreach (TypeDesc argument in method.Method.Instantiation)
+            foreach (TypeDesc argument in method.Instantiation)
             {
                 if (!CheckType(argument))
                     return false;

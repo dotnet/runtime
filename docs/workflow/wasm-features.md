@@ -462,8 +462,9 @@ managed execution, use:
 ```
 
 The publish property does not enable interpreter counters; leave `DOTNET_InterpPGO` off
-for R2R training. If both the interpreter and R2R code record counters for the same
-method, `dotnet-pgo` warns and omits that method's counters.
+for R2R training. If both the interpreter and R2R code record instrumentation for the
+same method, `dotnet-pgo` merges their histograms and retains the R2R edge counts when
+any edge count is nonzero (falling back to the interpreter block counts otherwise).
 
 Convert the downloaded `xxx.nettrace` into an `.mibc` with `dotnet-pgo` (installed via
 `dotnet tool install --global dotnet-pgo`, or from `artifacts/bin/coreclr/<host-os>.<arch>.<config>/dotnet-pgo/`

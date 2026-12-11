@@ -46,6 +46,12 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 258608008;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            (_runtimeLookupKind != CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_THISOBJ || validator.CheckType(_methodContext.ContextType)) &&
+            (_methodArgument is null || validator.CheckMethod(_methodArgument)) &&
+            (_typeArgument is null || validator.CheckType(_typeArgument)) &&
+            (_fieldArgument is null || validator.CheckField(_fieldArgument));
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             if (relocsOnly)

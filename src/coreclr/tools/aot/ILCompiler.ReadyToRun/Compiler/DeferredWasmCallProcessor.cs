@@ -74,6 +74,7 @@ internal sealed class DeferredWasmCallProcessor
     private NodeFactory NodeFactory => _compilation.NodeFactory;
     private Logger Logger => _compilation.Logger;
     internal bool IsFinalizingEagerMethods => _finalizingEagerMethods;
+    internal bool IsStartupEagerMethod(MethodDesc method) => _startupEagerMethods.Contains(method);
 
     internal DeferredWasmCallProcessor(
         ReadyToRunCodegenCompilation compilation, DependencyAnalyzerBase<NodeFactory> dependencyGraph)
