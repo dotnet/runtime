@@ -99,7 +99,7 @@ namespace System.Runtime
             return pTargetCode;
         }
 
-#if TARGET_WASMARCH || TARGET_X86
+#if TARGET_WASMARCH
         [RuntimeExport("RhpDispatchResolve")]
         private static IntPtr RhpDispatchResolve(object pObject, IntPtr pCell)
         {

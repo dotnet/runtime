@@ -276,7 +276,7 @@ static bool InWriteBarrierHelper(uintptr_t faultingIP)
 #if !defined(TARGET_X86)
 EXTERN_C CODE_LOCATION RhpInterfaceDispatch;
 #endif
-#if !defined(TARGET_ARM) && !defined(TARGET_X86)
+#if !defined(TARGET_ARM)
 EXTERN_C CODE_LOCATION RhpDispatchResolve;
 #endif
 #if defined(TARGET_ARM)
@@ -289,7 +289,7 @@ EXTERN_C CODE_LOCATION RhpInterfaceDispatchGuarded;
 
 static bool InInterfaceDispatchHelper(uintptr_t faultingIP)
 {
-    // x86 resolves interface calls with the managed helpers shared with wasm
+    // x86 resolves interface calls with RhpDispatchResolve, see InInterfaceResolveHelper
 #if !defined(FEATURE_PORTABLE_HELPERS) && !defined(TARGET_X86)
     static uintptr_t interfaceDispatchAVLocations[] =
     {
@@ -324,7 +324,7 @@ static bool InInterfaceDispatchHelper(uintptr_t faultingIP)
 
 static bool InInterfaceResolveHelper(uintptr_t faultingIP)
 {
-#if !defined(FEATURE_PORTABLE_HELPERS) && !defined(TARGET_X86)
+#ifndef FEATURE_PORTABLE_HELPERS
 #if defined(TARGET_ARM)
     return faultingIP == (uintptr_t)&RhpDispatchResolveAVLocation;
 #else
@@ -338,9 +338,8 @@ static bool InInterfaceResolveHelper(uintptr_t faultingIP)
     return interfaceResolveAVLocation == faultingIP;
 #endif
 #else
-    UNREFERENCED_PARAMETER(faultingIP);
     return false;
-#endif // !FEATURE_PORTABLE_HELPERS && !TARGET_X86
+#endif // FEATURE_PORTABLE_HELPERS
 }
 
 static uintptr_t UnwindSimpleHelperToCaller(
