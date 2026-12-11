@@ -9,7 +9,7 @@ import type { BoundMarshalerToJs, JSHandle, JSMarshalerArgument, JSMarshalerArgu
 import { GCHandleNull, JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
 import {
     arrayElementSize, csToJsMarshalers, jsinteropDoc, getMarshalerToCsByKind,
-    getArg, getArgBool, getArgDate, getArgElementKind, getArgF32, getArgF64, getArgGcHandle, getArgI16, getArgI32, getArgI52, getArgI64Big, getArgIntptr,
+    getArg, getArgBool, getArgCacheToken, getArgDate, getArgElementKind, getArgF32, getArgF64, getArgGcHandle, getArgI16, getArgI32, getArgI52, getArgI64Big, getArgIntptr,
     getArgJsHandle, getArgLength, getArgKind, getArgU16, getArgU8,
     getMarshalerToJsByKind, getSignatureArg1Kind, getSignatureArg2Kind, getSignatureArg3Kind, getSignatureResKind,
     setArgKind, setJsHandle,
@@ -37,6 +37,7 @@ export function initializeMarshalersToJs(): void {
         csToJsMarshalers.set(MarshalerKind.IntPtr, _marshalIntptrToJs);
         csToJsMarshalers.set(MarshalerKind.Double, _marshalDoubleToJs);
         csToJsMarshalers.set(MarshalerKind.String, marshalStringToJs);
+        csToJsMarshalers.set(MarshalerKind.StringHandle, marshalStringToJs);
         csToJsMarshalers.set(MarshalerKind.Exception, marshalExceptionToJs);
         csToJsMarshalers.set(MarshalerKind.JSException, marshalExceptionToJs);
         csToJsMarshalers.set(MarshalerKind.JSObject, _marshalJsObjectToJs);
@@ -336,10 +337,36 @@ function createTaskHolder(resConverter?: MarshalerToJs) {
     return holder;
 }
 
+// strings decoded from a MarshalerKind.StringHandle argument, indexed by the id part of the token, see JSStringCache.cs
+const stringCacheIdMask = (1 << 10) - 1;
+const cachedStrings: string[] = new Array(stringCacheIdMask + 1);
+const cachedStringTokens = new Int32Array(stringCacheIdMask + 1);
+
+function marshalStringHandleToJs(arg: JSMarshalerArgument): string {
+    const token = getArgCacheToken(arg);
+    const id = token & stringCacheIdMask;
+    if (cachedStringTokens[id] === token) {
+        return cachedStrings[id];
+    }
+    // the GCHandle keeps the string alive until the next call starts, so read it through the handle
+    // hardcoded wasm32 string layout: MethodTable* at 0, length at 4, chars at 8 (RuntimeHelpers.OffsetToStringData)
+    const handle = (getArgIntptr(arg) & ~1) >>> 0; // the low bit marks a pinned handle
+    const str = dotnetApi.getHeapU32(<any>handle);
+    const length = dotnetApi.getHeapI32(<any>(str + 4));
+    const chars = str + 8;
+    const value = dotnetBrowserUtilsExports.utf16ToString(<any>chars, <any>(chars + length * 2));
+    cachedStrings[id] = value;
+    cachedStringTokens[id] = token;
+    return value;
+}
+
 export function marshalStringToJs(arg: JSMarshalerArgument): string | null {
     const kind = getArgKind(arg);
     if (kind == MarshalerKind.None) {
         return null;
+    }
+    if (kind == MarshalerKind.StringHandle) {
+        return marshalStringHandleToJs(arg);
     }
     const buffer = getArgIntptr(arg);
     const len = getArgLength(arg) * 2;

@@ -91,7 +91,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 }
                 else
                 {
+#if ENABLE_JS_INTEROP_BY_VALUE
+                    // offset 4 carries the exception's GCHandle, so the message can't go through the string cache
+                    ToJSByValue(cpy.Message);
+#else
                     ToJS(cpy.Message);
+#endif
                     slot.Kind = MarshalerKind.Exception;
 
                     var ctx = ToJSContext;

@@ -321,6 +321,11 @@ export function setGcHandle(arg: JSMarshalerArgument, gcHandle: GCHandle): void 
     setArgProxyContext(arg);
 }
 
+export function getArgCacheToken(arg: JSMarshalerArgument): number {
+    dotnetAssert.check(arg, "Null arg");
+    return dotnetApi.getHeapI32(<any>arg + JSMarshalerArgumentOffsets.CacheToken);
+}
+
 export function getArgLength(arg: JSMarshalerArgument): number {
     dotnetAssert.check(arg, "Null arg");
     return <any>dotnetApi.getHeapI32(<any>arg + JSMarshalerArgumentOffsets.Length);

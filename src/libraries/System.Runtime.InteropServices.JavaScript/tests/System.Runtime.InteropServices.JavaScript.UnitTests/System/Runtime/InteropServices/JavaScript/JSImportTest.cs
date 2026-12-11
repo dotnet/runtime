@@ -1130,6 +1130,97 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 , "string");
         }
 
+        // Short strings to JS go through JSStringCache, which has 1023 slots: JS reads a string through its GCHandle
+        // and keeps the decoded string per slot until a token with a newer generation arrives for that slot.
+        private const int StringCacheSlots = 1023;
+
+        private static string[] ShortStrings(int count, string prefix)
+        {
+            var values = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                values[i] = prefix + i;
+            }
+            return values;
+        }
+
+        [Fact]
+        public void JsImportStringCacheEvictsWithinOneCall()
+        {
+            // one call carries more distinct short strings than the cache has slots, so it reuses slots of its own arguments
+            string[] expected = ShortStrings(3 * StringCacheSlots, "within");
+            Assert.Equal(expected, JavaScriptTestHelper.echo1_StringArray(expected));
+            Assert.Equal(expected, JavaScriptTestHelper.echo1_StringArray(expected));
+        }
+
+        [Fact]
+        public void JsImportStringCacheEvictsAcrossCalls()
+        {
+            string[] values = ShortStrings(StringCacheSlots + 500, "across");
+            for (int round = 0; round < 3; round++)
+            {
+                foreach (string value in values)
+                {
+                    Assert.Equal(value, JavaScriptTestHelper.echo1_String(value));
+                }
+            }
+            // the first strings were evicted, and come back in recycled slots
+            for (int i = 0; i < 10; i++)
+            {
+                Assert.Equal(values[i], JavaScriptTestHelper.echo1_String(values[i]));
+            }
+        }
+
+        [Fact]
+        public void JsImportStringCacheHits()
+        {
+            string value = "hit" + Random.Shared.Next();
+            // equal content in another string object takes the same slot
+            string copy = new string(value.AsSpan());
+            for (int i = 0; i < 100; i++)
+            {
+                Assert.Equal(value, JavaScriptTestHelper.echo1_String(i % 2 == 0 ? value : copy));
+            }
+            Assert.Equal(string.Empty, JavaScriptTestHelper.echo1_String(string.Empty));
+            string longest = new string('x', 64);
+            Assert.Equal(longest, JavaScriptTestHelper.echo1_String(longest));
+            string tooLong = new string('y', 65);
+            Assert.Equal(tooLong, JavaScriptTestHelper.echo1_String(tooLong));
+            string nonAscii = "é中😀";
+            Assert.Equal(nonAscii, JavaScriptTestHelper.echo1_String(nonAscii));
+        }
+
+        [Fact]
+        public void JsImportStringCacheSameStringTwiceInOneCall()
+        {
+            string[] expected = new[] { "twice", "once", "twice", null, "twice", string.Empty, string.Empty };
+            Assert.Equal(expected, JavaScriptTestHelper.echo1_StringArray(expected));
+        }
+
+        [Fact]
+        public void JsImportStringCacheThroughObjectAndExport()
+        {
+            string value = "object" + Random.Shared.Next();
+            Assert.Equal(value, JavaScriptTestHelper.echo1_Object(value));
+            // JS passes the string to a JSExport, whose result comes back to JS through the cache as well
+            Assert.Equal(value, JavaScriptTestHelper.invoke1_String(value, nameof(JavaScriptTestHelper.EchoString)));
+            Assert.Equal(value, JavaScriptTestHelper.invoke1_String(value, nameof(JavaScriptTestHelper.EchoString)));
+        }
+
+        [Fact]
+        public async Task JsImportStringCacheTaskResult()
+        {
+            string value = "task" + Random.Shared.Next();
+            var tcs = new TaskCompletionSource<object>();
+            Task<object> echo = JavaScriptTestHelper.echopromise_Object(tcs.Task);
+            // more strings than slots before the task resolves, so the value lands in a recycled slot
+            string[] filler = ShortStrings(2 * StringCacheSlots, "filler");
+            Assert.Equal(filler, JavaScriptTestHelper.echo1_StringArray(filler));
+            tcs.SetResult(value);
+            Assert.Equal(value, await echo);
+            Assert.Equal(value, await JavaScriptTestHelper.echopromise_Object(Task.FromResult<object>(value)));
+        }
+
         [Fact]
         public void JsImportNative()
         {

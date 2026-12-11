@@ -42,6 +42,7 @@ namespace System.Runtime.InteropServices.JavaScript
         TaskResolved,
         TaskRejected,
         TaskPreCreated,
+        StringHandle,
 #endif
     }
 }
