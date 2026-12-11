@@ -933,7 +933,7 @@ This optional browser-wasm section describes the auxiliary modules that hold par
 |---|---|
 | `EntryPointsFilenameRVA` | RVA of the auxiliary EntryPoints module's name. |
 | `EntryPointsModuleActivationStatus` | Nonzero when the auxiliary EntryPoints tables are valid to read. |
-| `PrimaryModuleMethodCount` | Number of `RuntimeFunctions` slots (including funclets and group padding) belonging to the primary module, excluding the trailing entry used for virtual IP calculations. |
+| `PrimaryModuleMethodCount` | Number of `RuntimeFunctions` slots (including funclets and group padding) belonging to the primary module. The trailing sentinel and minimum function-table index are not counted. |
 | `AuxiliaryModuleCount` | Number of entries that follow the header. |
 
 Each of the `AuxiliaryModuleCount` entries that follow has four 32-bit fields:
