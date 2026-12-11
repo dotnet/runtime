@@ -1553,8 +1553,8 @@ static unsigned DumpWodV3(const BYTE* pWod)
         case WOD_OP_SET_FPREG:
         {
             const WOD_SET_FPREG* wod = (const WOD_SET_FPREG*)pWod;
-            printf("Register: %s (%u)  Offset: %u * 16 = 0x%X\n", getRegName((unsigned)wod->Register),
-                   wod->Register, wod->Offset, wod->Offset * 16);
+            printf("Register: %s (%u)  Offset: %u * 16 = 0x%X\n", getRegName((unsigned)wod->Register), wod->Register,
+                   wod->Offset, wod->Offset * 16);
             break;
         }
         case WOD_OP_ALLOC_HUGE:
