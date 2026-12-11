@@ -399,29 +399,22 @@ namespace Microsoft.Extensions.DependencyInjection.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public void GetService_DisposeOnSameThread_ThrowsAndDoesNotHangAndDisposeGetsCalled()
+        public async Task GetService_DisposeOnSameThread_ThrowsAndDoesNotHangAndDisposeGetsCalled()
         {
-            // Arrange
             var services = new ServiceCollection();
             var disposableResource = new Disposable();
             services.AddSingleton<DisposeServiceProviderInCtorDisposable>(sp =>
                 new DisposeServiceProviderInCtorDisposable(disposableResource, sp));
 
             var sp = CreateServiceProvider(services);
-            bool doesNotHang = Task.Run(() =>
-            {
+            // Use a dedicated thread so thread-pool starvation does not look like a disposal deadlock.
+            Task resolution = Task.Factory.StartNew(() =>
                 SingleThreadedSynchronizationContext.Run(() =>
                 {
-                    // Act
-                    Assert.Throws<ObjectDisposedException>(() =>
-                    {
-                        // ctor disposes ServiceProvider
-                        var service = sp.GetRequiredService<DisposeServiceProviderInCtorDisposable>();
-                    });
-                });
-            }).Wait(TimeSpan.FromSeconds(10));
+                    Assert.Throws<ObjectDisposedException>(() => sp.GetRequiredService<DisposeServiceProviderInCtorDisposable>());
+                }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-            Assert.True(doesNotHang);
+            await resolution.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.True(disposableResource.Disposed);
         }
 
