@@ -2356,6 +2356,25 @@ VOID ParseFilterDataClientSequenceNumber(
 }
 #endif // !defined(HOST_UNIX)
 
+// Forwards the provider's enabled level and keywords to the GC, which keeps its own copy.
+static void RecordGCEventStateChange(DOTNET_TRACE_CONTEXT * ctx, bool isPublicProvider)
+{
+    LIMITED_METHOD_CONTRACT;
+
+#if !defined(HOST_UNIX)
+    // On Windows, consolidate level and keywords across event pipe and ETW contexts -
+    // ETW may still want to see events that event pipe doesn't care about and vice versa
+    GCEventKeyword keywords = static_cast<GCEventKeyword>(ctx->EventPipeProvider.EnabledKeywordsBitmask |
+                                                          ctx->EtwProvider->MatchAnyKeyword);
+    GCEventLevel level = static_cast<GCEventLevel>(max(ctx->EventPipeProvider.Level,
+                                                       ctx->EtwProvider->Level));
+#else
+    GCEventKeyword keywords = static_cast<GCEventKeyword>(ctx->EventPipeProvider.EnabledKeywordsBitmask);
+    GCEventLevel level = static_cast<GCEventLevel>(ctx->EventPipeProvider.Level);
+#endif
+    GCHeapUtilities::RecordEventStateChange(isPublicProvider, keywords, level);
+}
+
 // Common handler for all ETW or EventPipe event notifications. Based on the provider that
 // was enabled/disabled, this implementation forwards the event state change onto GCHeapUtilities
 // which will inform the GC to update its local state about what events are enabled.
@@ -2416,18 +2435,7 @@ VOID EtwCallbackCommon(
     if ((ControlCode == EVENT_CONTROL_CODE_ENABLE_PROVIDER || ControlCode == EVENT_CONTROL_CODE_DISABLE_PROVIDER) &&
         (ProviderIndex == DotNETRuntime || ProviderIndex == DotNETRuntimePrivate))
     {
-#if !defined(HOST_UNIX)
-        // On Windows, consolidate level and keywords across event pipe and ETW contexts -
-        // ETW may still want to see events that event pipe doesn't care about and vice versa
-        GCEventKeyword keywords = static_cast<GCEventKeyword>(ctxToUpdate->EventPipeProvider.EnabledKeywordsBitmask |
-                                                              ctxToUpdate->EtwProvider->MatchAnyKeyword);
-        GCEventLevel level = static_cast<GCEventLevel>(max(ctxToUpdate->EventPipeProvider.Level,
-                                                           ctxToUpdate->EtwProvider->Level));
-#else
-        GCEventKeyword keywords = static_cast<GCEventKeyword>(ctxToUpdate->EventPipeProvider.EnabledKeywordsBitmask);
-        GCEventLevel level = static_cast<GCEventLevel>(ctxToUpdate->EventPipeProvider.Level);
-#endif
-        GCHeapUtilities::RecordEventStateChange(bIsPublicTraceHandle, keywords, level);
+        RecordGCEventStateChange(ctxToUpdate, bIsPublicTraceHandle);
     }
 
     // Special check for a profiler requested GC.
