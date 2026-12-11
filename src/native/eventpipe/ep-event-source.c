@@ -48,6 +48,8 @@ const ep_char8_t* _ep_arch_info = "loongarch64";
 const ep_char8_t* _ep_arch_info = "ppc64le";
 #elif defined(TARGET_RISCV64)
 const ep_char8_t* _ep_arch_info = "riscv64";
+#elif defined(TARGET_WASM)
+const ep_char8_t* _ep_arch_info = "wasm";
 #else
 const ep_char8_t* _ep_arch_info = "Unknown";
 #endif
