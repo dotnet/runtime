@@ -40,11 +40,11 @@ namespace Wasm.Build.Tests
 
             string nativeBuildDir = Path.Combine(_projectDir, "obj", config.ToString(), DefaultTargetFramework, "wasm", "for-publish");
             string symbols = File.ReadAllText(Path.Combine(nativeBuildDir, "dotnet.native.js.symbols"));
-            Assert.Equal(useQCall, symbols.Contains("GCInterface_GetTotalMemory", StringComparison.Ordinal));
+            Assert.Equal(useQCall, symbols.Contains("GC_GetTotalMemory", StringComparison.Ordinal));
 
             string table = File.ReadAllText(Path.Combine(nativeBuildDir, "callhelpers-pinvoke.cpp"));
             Assert.Contains("const void* ResolveRuntimeHelperEntrypoint(const char* name)", table);
-            Assert.Equal(useQCall, table.Contains("{ \"GCInterface_GetTotalMemory\",", StringComparison.Ordinal));
+            Assert.Equal(useQCall, table.Contains("{ \"GC_GetTotalMemory\",", StringComparison.Ordinal));
             Assert.DoesNotContain("{\"QCall\",", table);
 
             RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
@@ -74,7 +74,7 @@ namespace Wasm.Build.Tests
             string table = File.ReadAllText(Path.Combine(nativeBuildDir, "callhelpers-pinvoke.cpp"));
             Assert.Contains("const void* ResolveRuntimeHelperEntrypoint(const char* name)", table);
             Assert.DoesNotContain("{\"QCall\",", table);
-            foreach (string entryPoint in new[] { "GCInterface_GetTotalMemory", "Math_Asinh" })
+            foreach (string entryPoint in new[] { "GC_GetTotalMemory", "Math_Asinh" })
             {
                 Assert.Equal(useEntryPoints, symbols.Split('\n').Any(line => line.TrimEnd('\r').EndsWith($":{entryPoint}", StringComparison.Ordinal)));
                 Assert.Equal(useEntryPoints, table.Contains($"{{ \"{entryPoint}\",", StringComparison.Ordinal));
@@ -98,7 +98,7 @@ namespace Wasm.Build.Tests
 
             symbols = File.ReadAllText(Path.Combine(nativeBuildDir, "dotnet.native.js.symbols"));
             table = File.ReadAllText(Path.Combine(nativeBuildDir, "callhelpers-pinvoke.cpp"));
-            foreach (string entryPoint in new[] { "GCInterface_GetTotalMemory", "Math_Asinh" })
+            foreach (string entryPoint in new[] { "GC_GetTotalMemory", "Math_Asinh" })
             {
                 Assert.Contains(symbols.Split('\n'), line => line.TrimEnd('\r').EndsWith($":{entryPoint}", StringComparison.Ordinal));
                 Assert.Contains($"{{ \"{entryPoint}\",", table);

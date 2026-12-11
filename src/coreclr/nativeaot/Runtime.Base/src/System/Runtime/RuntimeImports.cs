@@ -11,9 +11,7 @@ namespace System.Runtime
 {
     internal static class RuntimeImports
     {
-        private const string RuntimeLibrary = "*";
-
-        [RuntimeImport(RuntimeLibrary, "RhpGetModuleSection")]
+        [RuntimeImport(EntryPoint = "RhpGetModuleSection")]
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         private static extern IntPtr RhGetModuleSection(ref TypeManagerHandle module, ReadyToRunSectionType section, out int length);
 
@@ -23,16 +21,16 @@ namespace System.Runtime
         }
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhpCreateTypeManager")]
+        [RuntimeImport(EntryPoint = "RhpCreateTypeManager")]
         internal static extern unsafe TypeManagerHandle RhpCreateTypeManager(IntPtr osModule, IntPtr moduleHeader, IntPtr* pClasslibFunctions, int nClasslibFunctions);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhpRegisterOsModule")]
+        [RuntimeImport(EntryPoint = "RhpRegisterOsModule")]
         internal static extern unsafe IntPtr RhpRegisterOsModule(IntPtr osModule);
 
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhNewObject")]
+        [RuntimeImport(EntryPoint = "RhNewObject")]
         internal static extern unsafe object RhNewObject(MethodTable* pEEType);
 
         // Move memory which may be on the heap which may have object references in it.
@@ -41,12 +39,12 @@ namespace System.Runtime
         // NOTE: it is only ok to use this directly when copying small chunks of memory (like boxing a struct)
         //       otherwise use helpers from System.Buffer to avoid running uninterruptible code for too long
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhBulkMoveWithWriteBarrier")]
+        [RuntimeImport(EntryPoint = "RhBulkMoveWithWriteBarrier")]
         internal static extern unsafe void RhBulkMoveWithWriteBarrier(ref byte dmem, ref byte smem, uint size);
 
         // Allocate handle.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhpHandleAlloc")]
+        [RuntimeImport(EntryPoint = "RhpHandleAlloc")]
         private static extern IntPtr RhpHandleAlloc(Object value, GCHandleType type);
 
         internal static IntPtr RhHandleAlloc(Object value, GCHandleType type)

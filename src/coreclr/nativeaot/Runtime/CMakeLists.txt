@@ -63,7 +63,6 @@ set(COMMON_RUNTIME_SOURCES
     SyncClean.cpp
     thread.cpp
     threadstore.cpp
-    UniversalTransitionHelpers.cpp
     yieldprocessornormalized.cpp
 
     ${GC_DIR}/gceventstatus.cpp
@@ -311,7 +310,6 @@ if(NOT FEATURE_PORTABLE_HELPERS)
     ${ARCH_SOURCES_DIR}/GcProbe.${ASM_SUFFIX}
     ${RUNTIME_DIR}/${ARCH_SOURCES_DIR}/MiscStubs.${ASM_SUFFIX}
     ${ARCH_SOURCES_DIR}/PInvoke.${ASM_SUFFIX}
-    ${ARCH_SOURCES_DIR}/UniversalTransition.${ASM_SUFFIX}
     ${RUNTIME_DIR}/${ARCH_SOURCES_DIR}/WriteBarriers.${ASM_SUFFIX}
   )
 
@@ -392,6 +390,10 @@ if (CLR_CMAKE_TARGET_UNIX)
 
   if (CLR_CMAKE_TARGET_ARCH_AMD64)
     add_definitions(-DUNIX_AMD64_ABI)
+    if (CLR_CMAKE_TARGET_LINUX AND NOT CLR_CMAKE_TARGET_LINUX_MUSL)
+      # Currently the _xstate is not available on Alpine Linux
+      add_definitions(-DXSTATE_SUPPORTED)
+    endif()
   elseif (CLR_CMAKE_TARGET_ARCH_ARM)
     add_definitions(-DUNIX_ARM_ABI)
   endif()

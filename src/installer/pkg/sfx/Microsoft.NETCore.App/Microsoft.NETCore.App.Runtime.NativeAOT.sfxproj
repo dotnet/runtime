@@ -1,6 +1,5 @@
-<Project TreatAsLocalProperty="RuntimeFlavor;BuildNativeAOTRuntimePack;LibrariesRuntimeFlavor">
+<Project TreatAsLocalProperty="BuildNativeAOTRuntimePack">
   <PropertyGroup>
-    <RuntimeFlavor>CoreCLR</RuntimeFlavor>
     <BuildNativeAOTRuntimePack>true</BuildNativeAOTRuntimePack>
     <UseMibcProjectReference>true</UseMibcProjectReference>
     <OutDirName>naot-pack</OutDirName>
@@ -22,7 +21,6 @@
   <PropertyGroup>
     <CoreLibConfiguration>$(CoreCLRConfiguration)</CoreLibConfiguration>
     <CoreLibProject>$([MSBuild]::NormalizePath('$(CoreClrProjectRoot)', 'nativeaot', 'System.Private.CoreLib', 'src', 'System.Private.CoreLib.csproj'))</CoreLibProject>
-    <LibrariesRuntimeFlavor>CoreCLR</LibrariesRuntimeFlavor>
     <UseRuntimeManagedProjectReferences>true</UseRuntimeManagedProjectReferences>
   </PropertyGroup>
 
@@ -31,7 +29,7 @@
     <ProjectReference Include="$(CoreClrProjectRoot)nativeaot\System.Private.*\src\*.csproj"
                       AdditionalProperties="BuildAllProjects=true"
                       Exclude="$(CoreLibProject)"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_NativeAotRuntimeAssembly"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreCLRConfiguration)"
