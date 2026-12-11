@@ -247,6 +247,16 @@ namespace System.IO.Hashing.Tests
             hash.Append(data.Slice(1));
 
             Assert.Equal(expected, hash.GetCurrentHashAsUInt64());
+
+            // Also split after a complete wide-path update. For longer inputs,
+            // the second append re-enters the Vector512 path using the CRC
+            // produced by the first Vector512 update.
+            int split = Math.Min(256, length);
+            Crc64 multiAppendHash = new Crc64(parameterSet);
+            multiAppendHash.Append(data.Slice(0, split));
+            multiAppendHash.Append(data.Slice(split));
+
+            Assert.Equal(expected, multiAppendHash.GetCurrentHashAsUInt64());
         }
 
         private static ulong ComputeForwardCrcReference(

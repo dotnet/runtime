@@ -192,7 +192,6 @@ namespace System.IO.Hashing
                     _k1k2Wide = Vector512.Create(_k1k2);
                 }
 
-
                 canVectorize = true;
             }
 
