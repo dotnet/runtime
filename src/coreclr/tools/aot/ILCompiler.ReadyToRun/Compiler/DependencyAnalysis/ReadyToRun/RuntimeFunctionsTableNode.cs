@@ -168,6 +168,17 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
         }
 
+        public int GetWasmTableSlotCount(MethodWithGCInfo method)
+        {
+            int count = method.FrameInfos.Length;
+            for (int frame = 0; frame < method.FrameInfos.Length; frame++)
+            {
+                count = checked(count + GetWasmPaddingAfter(method, frame, out _));
+            }
+
+            return count;
+        }
+
         public int GetWasmPaddingAfter(MethodWithGCInfo method, int frame, out int ordinal)
         {
             GetIndex(method);
