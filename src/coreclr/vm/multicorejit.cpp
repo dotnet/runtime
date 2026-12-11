@@ -400,13 +400,6 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
         }
 
         MethodDesc * pMethod = m_JitInfoArray[i].GetMethodDescAndClean();
-        if (pMethod->IsAsyncVariantMethod())
-        {
-            // TODO: (async) Multicore JIT https://github.com/dotnet/runtime/issues/115097
-            skipped++;
-            continue;
-        }
-
         if (m_JitInfoArray[i].IsGenericMethodInfo())
         {
             SigBuilder sigBuilder;
@@ -450,6 +443,11 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
             _ASSERTE(m_JitInfoArray[i].IsNonGenericMethodInfo());
 
             unsigned token = pMethod->GetMemberDef();
+            if (IsNilToken(token))
+            {
+                skipped++;
+                continue;
+            }
             m_JitInfoArray[i].PackTokenForNonGenericMethod(token);
         }
     }
@@ -545,6 +543,12 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
             // Method record
             DWORD data1 = m_JitInfoArray[i].GetRawMethodData1();
             unsigned data2 = m_JitInfoArray[i].GetRawMethodData2NonGeneric();
+
+            if (data2 == 0)
+            {
+                // Skipped method
+                continue;
+            }
 
             hr = WriteData(fp, &data1, sizeof(data1));
             if (SUCCEEDED(hr))
