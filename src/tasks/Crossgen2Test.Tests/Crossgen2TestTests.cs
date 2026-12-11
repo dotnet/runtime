@@ -138,6 +138,17 @@ public sealed class Crossgen2TestTests : IDisposable
     }
 
     [Fact]
+    public void UnopenableMissingInputsAreRecordedAsAbsent()
+    {
+        // The name is too long to open (an IOException other than FileNotFoundException), like a path on an unavailable drive.
+        string missing = Path.Combine(_directory, new string('x', 300) + ".pdb");
+        Assert.False(File.Exists(missing));
+        string withMissing = InvocationCache.ComputeKey(new InvocationDescription(InvocationInputs.FromFiles(TestInput, missing), [], InvocationOutputs.FromFiles()));
+        string without = InvocationCache.ComputeKey(new InvocationDescription(InvocationInputs.FromFiles(TestInput), [], InvocationOutputs.FromFiles()));
+        Assert.NotEqual(without, withMissing);
+    }
+
+    [Fact]
     public void NativeReferencesParticipateWithoutBypassingCache()
     {
         string path = Path.Combine(_directory, "test", "native.dll");

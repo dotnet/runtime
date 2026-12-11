@@ -132,6 +132,10 @@ internal static class Crossgen2Cache
             {
                 // Missing symbol candidates are declared so their absence participates in the key.
             }
+            catch (IOException) when (!File.Exists(path))
+            {
+                // Like a missing file, the compiler skips candidates on unavailable devices.
+            }
         }
     }
 
@@ -160,13 +164,7 @@ internal static class Crossgen2Cache
                 else
                 {
                     // Unix-style CodeView paths in Windows assemblies are rooted on the compiler's current drive.
-                    string rootedPdb = Path.GetFullPath(pdb, Path.GetFullPath(workingDirectory));
-                    // A path on a drive that doesn't exist (such as the build machine's) cannot be opened
-                    // by the compiler, and opening it throws an IOException rather than FileNotFoundException.
-                    if (Directory.Exists(Path.GetPathRoot(rootedPdb)))
-                    {
-                        yield return (rootedPdb, identity);
-                    }
+                    yield return (Path.GetFullPath(pdb, Path.GetFullPath(workingDirectory)), identity);
                 }
             }
             yield return (Path.Combine(Path.GetDirectoryName(assembly)!, Path.GetFileName(pdb)), identity);
