@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.DotnetRuntime.Extensions;
 using Microsoft.CodeAnalysis.Text;
@@ -64,7 +65,7 @@ namespace Microsoft.Extensions.Logging.Generators
                 .Any(m => m.IsStatic &&
                           m.Parameters.Length == 2 &&
                           m.Parameters[0].Type.Name == "IFormatProvider" &&
-                          m.Parameters[1].RefKind == RefKind.Ref);
+                          m.Parameters[1].RefKind == RefKind.Ref) && ((CSharpCompilation)compilation).LanguageVersion > LanguageVersion.CSharp9;
 
             // Get a semantic model to pass to Parser (used to access compilation)
             var firstClass = receiver.ClassDeclarations.FirstOrDefault();
