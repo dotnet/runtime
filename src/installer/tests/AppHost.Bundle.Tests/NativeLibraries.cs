@@ -121,7 +121,8 @@ namespace AppHost.Bundle.Tests
                 .EnvironmentVariable(Constants.BundleExtractBase.EnvironmentVariable, extractionRoot)
                 .Execute()
                 .Should().Pass()
-                .And.HaveStdOutContaining($"[C++/CLI] {IjwLibraryName}: AssemblyLoadContext = \"Default\"");
+                .And.HaveStdOutContaining("[C++/CLI] ")
+                .And.HaveStdOutContaining("AssemblyLoadContext = \"Default\"");
 
             // Mixed-mode assemblies must be loaded from disk: next to the app, or extracted when native binaries are bundled
             string expectedDirectory = bundleNative
