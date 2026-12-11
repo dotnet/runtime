@@ -298,8 +298,7 @@ namespace ILCompiler.ObjectWriter
                 if (section.IsInFile)
                 {
                     outputFileStream.Position = (long)section.FileOffset;
-                    section.Stream.Position = 0;
-                    section.Stream.CopyTo(outputFileStream);
+                    section.WriteData(outputFileStream);
                 }
             }
 
@@ -499,8 +498,8 @@ namespace ILCompiler.ObjectWriter
                         // Combine both sources of the addend before selecting an anchor. Do the
                         // arithmetic in 64 bits so malformed input fails instead of wrapping.
                         long inlineAddend = checked((long)BinaryPrimitives.ReadInt32LittleEndian(data) + addend);
-                        long storedAddend = PrepareRelptr32Addend(section, offset, inlineAddend);
-                        BinaryPrimitives.WriteInt32LittleEndian(data, checked((int)storedAddend));
+                        // The source atom is known once EmitSymbolTable receives all symbol definitions.
+                        (section.RelativePointers ??= new()).Add((offset, inlineAddend));
                     }
                     else
                     {
@@ -536,15 +535,44 @@ namespace ILCompiler.ObjectWriter
             IDictionary<Utf8String, SymbolDefinition> definedSymbols,
             SortedSet<Utf8String> undefinedSymbols)
         {
-            // Emit the sparse anchors after the section symbols created by EmitSectionsAndLayout
+            // With MH_SUBSECTIONS_VIA_SYMBOLS the linker can move each named atom independently.
+            // Collect the source atoms before choosing the base for each relative pointer.
+            var sourceSymbols = definedSymbols
+                .Where(pair => _sections[pair.Value.SectionIndex] is { RelativePointers: not null, IsDwarfSection: false })
+                .ToLookup(pair => _sections[pair.Value.SectionIndex], pair => (Offset: pair.Value.Value, Name: pair.Key));
+
+            // Emit synthetic anchors after the section symbols created by EmitSectionsAndLayout
             // and before the remaining local symbols so all later symbol indexes account for them.
             uint symbolIndex = (uint)_symbolTable.Count;
             Utf8StringBuilder relocAnchorNameBuilder = new Utf8StringBuilder();
             int anchorOrdinal = 0;
             foreach (MachSection section in _sections)
             {
-                foreach (RelocAnchor anchor in section.RelocAnchors)
+                if (section.RelativePointers is not { } pointers)
+                    continue;
+
+                // Merge symbols and fixups in offset order so named and synthetic anchors are only appended.
+                // For aliases at the same offset, use the lexicographically last UTF-8 name.
+                using var symbols = sourceSymbols[section].OrderBy(s => s.Offset).ThenBy(s => s.Name).GetEnumerator();
+                bool hasSymbol = symbols.MoveNext();
+                pointers.Sort((a, b) => a.Offset.CompareTo(b.Offset));
+                for (int i = 0; i < pointers.Count; i++)
                 {
+                    (long offset, long inlineAddend) = pointers[i];
+                    while (hasSymbol && symbols.Current.Offset <= offset)
+                    {
+                        var (symbolOffset, name) = symbols.Current;
+                        section.RelocAnchors[symbolOffset] = new RelocAnchor(name);
+                        hasSymbol = symbols.MoveNext();
+                    }
+                    pointers[i] = (offset, checked((int)PrepareRelptr32Addend(section, offset, inlineAddend)));
+                }
+
+                for (int i = 0; i < section.RelocAnchors.Count; i++)
+                {
+                    if (!section.RelocAnchors.GetValueAtIndex(i).Name.IsNull)
+                        continue;
+
                     relocAnchorNameBuilder.Clear();
                     _symbolTable.Add(new MachSymbol
                     {
@@ -552,7 +580,7 @@ namespace ILCompiler.ObjectWriter
                         // omitting N_EXT from Type keeps the anchors local to this object.
                         Name = relocAnchorNameBuilder.Append("lreloc_anchor"u8).Append(anchorOrdinal++).ToUtf8String(),
                         Section = section,
-                        Value = section.VirtualAddress + (ulong)anchor.Offset,
+                        Value = section.VirtualAddress + (ulong)section.RelocAnchors.GetKeyAtIndex(i),
                         // ld-classic starts an atom at every symbol. A boundary at the first byte
                         // of the relocation cannot split the fixup, and N_NO_DEAD_STRIP preserves
                         // the newly split tail. Do not use N_ALT_ENTRY: ld-classic still creates an
@@ -562,7 +590,7 @@ namespace ILCompiler.ObjectWriter
                     });
                     // Relocation emission uses this recorded index instead of relying on the
                     // anchors occupying a contiguous range in the symbol table.
-                    anchor.SymbolIndex = symbolIndex++;
+                    section.RelocAnchors.SetValueAtIndex(i, new RelocAnchor(default, symbolIndex++));
                 }
             }
             _dySymbolTable.LocalSymbolsIndex = 0;
@@ -661,10 +689,9 @@ namespace ILCompiler.ObjectWriter
         // preceding anchor cannot encode that value in ld-prime's signed 20-bit field.
         private static long PrepareRelptr32Addend(MachSection section, long offset, long inlineAddend)
         {
-            // RELPTR32 relocations are processed in increasing offset order, so the last anchor in
-            // the list is the nearest one preceding this relocation.
-            List<RelocAnchor> anchors = section.RelocAnchors;
-            long anchorOffset = anchors.Count > 0 ? anchors[^1].Offset : 0;
+            // The final anchor is the nearest one at or before this relocation.
+            int count = section.RelocAnchors.Count;
+            long anchorOffset = count == 0 ? 0 : section.RelocAnchors.GetKeyAtIndex(count - 1);
             long storedAddend = checked(inlineAddend - (offset - anchorOffset));
 
             // Reuse the nearest preceding anchor while its adjusted addend remains encodable.
@@ -679,45 +706,20 @@ namespace ILCompiler.ObjectWriter
             // just check with assert.
             Debug.Assert(FitsInSigned20Bits(inlineAddend), "The RELPTR32 addend cannot fit in ld-prime's signed 20-bit inline encoding.");
 
-            anchors.Add(new RelocAnchor(offset));
+            if (anchorOffset != offset)
+                section.RelocAnchors.Add(offset, default);
             return inlineAddend;
         }
 
-        // Returns the symbol for the greatest anchor at or before offset. Anchors are appended in
-        // relocation order, so this reconstructs the anchor used by PrepareRelptr32Addend. The
-        // section symbol serves as the implicit anchor at offset zero.
         private uint GetRelocAnchorSymbolIndex(int sectionIndex, long offset)
         {
             MachSection section = _sections[sectionIndex];
-            List<RelocAnchor> anchors = section.RelocAnchors;
-            int anchorIndex = section.CachedRelocAnchorIndex;
+            int index = section.FindRelocAnchor(offset);
+            if (index < 0)
+                return (uint)sectionIndex;
 
-            // Search again when the cached predecessor no longer brackets the relocation offset.
-            if ((anchorIndex >= 0 && anchors[anchorIndex].Offset > offset) ||
-                (anchorIndex + 1 < anchors.Count && anchors[anchorIndex + 1].Offset <= offset))
-            {
-                // Find the greatest anchor offset less than or equal to the relocation offset.
-                int lower = 0;
-                int upper = anchors.Count - 1;
-                while (lower <= upper)
-                {
-                    int middle = lower + ((upper - lower) / 2);
-                    if (anchors[middle].Offset <= offset)
-                    {
-                        lower = middle + 1;
-                    }
-                    else
-                    {
-                        upper = middle - 1;
-                    }
-                }
-
-                anchorIndex = upper;
-                section.CachedRelocAnchorIndex = anchorIndex;
-            }
-
-            // If no synthetic anchor precedes the relocation, use the implicit section-base anchor.
-            return anchorIndex >= 0 ? anchors[anchorIndex].SymbolIndex : (uint)sectionIndex;
+            RelocAnchor anchor = section.RelocAnchors.GetValueAtIndex(index);
+            return anchor.Name.IsNull ? anchor.SymbolIndex : _symbolNameToIndex[anchor.Name];
         }
 
         private void EmitRelocationsX64(int sectionIndex, List<SymbolicRelocation> relocationList)
@@ -1072,20 +1074,8 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        // A sparse, section-relative symbol used as the SUBTRACTOR base for RELPTR32 relocations.
-        private sealed class RelocAnchor
-        {
-            // Offset of the relocation source that caused this anchor to be created.
-            public long Offset { get; }
-
-            // Assigned when EmitSymbolTable materializes the anchor as a Mach-O symbol.
-            public uint SymbolIndex { get; set; }
-
-            public RelocAnchor(long offset)
-            {
-                Offset = offset;
-            }
-        }
+        // A named anchor is resolved through the symbol table. A synthetic anchor gets its index during emission.
+        private readonly record struct RelocAnchor(Utf8String Name, uint SymbolIndex = 0);
 
         private sealed class MachSection
         {
@@ -1114,10 +1104,23 @@ namespace ILCompiler.ObjectWriter
 
             public IList<MachRelocation> Relocations => relocationCollection ??= new List<MachRelocation>();
 
-            // Synthetic anchors are appended in strictly increasing section-relative order.
-            public List<RelocAnchor> RelocAnchors { get; } = new();
-            // Predecessor anchor index cached by GetRelocAnchorSymbolIndex; -1 represents the section symbol.
-            public int CachedRelocAnchorIndex { get; set; } = -1;
+            public List<(long Offset, long Addend)> RelativePointers;
+            public SortedList<long, RelocAnchor> RelocAnchors { get; } = new();
+
+            public int FindRelocAnchor(long offset)
+            {
+                int lower = 0;
+                int upper = RelocAnchors.Count;
+                while (lower < upper)
+                {
+                    int middle = lower + (upper - lower) / 2;
+                    if (RelocAnchors.GetKeyAtIndex(middle) <= offset)
+                        lower = middle + 1;
+                    else
+                        upper = middle;
+                }
+                return lower - 1;
+            }
 
             public Stream Stream => dataStream;
             public byte SectionIndex { get; set; }
@@ -1134,6 +1137,43 @@ namespace ILCompiler.ObjectWriter
                 this.IsDwarfSection = segmentName == "__DWARF";
                 this.dataStream = stream;
                 this.relocationCollection = null;
+            }
+
+            public void WriteData(Stream output)
+            {
+                dataStream.Position = 0;
+                if (RelativePointers is { Count: > 0 } pointers)
+                {
+                    // Apply the sorted fixups as we copy, keeping room for a field that straddles a buffer boundary.
+                    long length = dataStream.Length;
+                    long lastOffset = pointers[^1].Offset;
+                    if (lastOffset > length - sizeof(int))
+                        throw new EndOfStreamException($"RELPTR32 at offset 0x{lastOffset:X} extends past {SegmentName},{SectionName} (size 0x{length:X}).");
+
+                    Span<byte> buffer = stackalloc byte[4096];
+                    int index = 0;
+                    while (index < pointers.Count)
+                    {
+                        long start = dataStream.Position;
+                        int count = (int)Math.Min(length - start, buffer.Length - (sizeof(int) - 1));
+                        dataStream.ReadExactly(buffer[..count]);
+
+                        while (index < pointers.Count && pointers[index].Offset < start + count)
+                        {
+                            (long offset, long addend) = pointers[index++];
+                            int field = (int)(offset - start);
+                            if (field + sizeof(int) > count)
+                            {
+                                dataStream.ReadExactly(buffer[count..(field + sizeof(int))]);
+                                count = field + sizeof(int);
+                            }
+                            BinaryPrimitives.WriteInt32LittleEndian(buffer[field..], (int)addend);
+                        }
+
+                        output.Write(buffer[..count]);
+                    }
+                }
+                dataStream.CopyTo(output);
             }
 
             public void WriteHeader(Stream stream)
