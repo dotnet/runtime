@@ -3,11 +3,14 @@
 
 using System;
 using System.Collections.Immutable;
+using ILCompiler.ReadyToRun.Tests.TestCasesRunner;
 using R2RDump;
 using Xunit;
 
 namespace ILCompiler.ReadyToRun.Tests;
 
+// Like WasmR2RAssert, these tests load R2RDump, which is only deployed with the test assembly on the Wasm legs.
+[ConditionalClass(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
 public class WasmDisassemblyTests
 {
     [Fact]
