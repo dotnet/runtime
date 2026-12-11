@@ -284,28 +284,14 @@ namespace R2RDump
 
         private void DumpWasmDisasm(RuntimeFunction rtf)
         {
-            var webcilReader = (WebcilImageReader)_r2r.CompositeReader;
-
-            // The function table index for this runtime function is minFunctionTableIndex + rtf.Id.
-            // The elem section maps table indices to global function indices.
-            uint minTableIndex = _r2r.WasmMinFunctionTableIndex;
-            uint tableIndex = checked(minTableIndex + (uint)rtf.Id);
-            int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
-
-            if (functionIndex < 0)
+            if (!TryGetWasmFunctionBody(_r2r, rtf, out uint tableIndex, out int functionIndex, out WebcilImageReader.WasmFunctionInfo info))
             {
-                _writer.WriteLine($"    ; WASM table index: {tableIndex} (could not resolve to function body)");
+                _writer.WriteLine(functionIndex < 0
+                    ? $"    ; WASM table index: {tableIndex} (could not resolve to function body)"
+                    : $"    ; WASM table index: {tableIndex}, function index: {functionIndex} (function body not found)");
                 return;
             }
 
-            var body = webcilReader.GetWasmFunctionBody(functionIndex);
-            if (body is null)
-            {
-                _writer.WriteLine($"    ; WASM table index: {tableIndex}, function index: {functionIndex} (function body not found)");
-                return;
-            }
-
-            var info = body.Value;
             _writer.WriteLine($"    ; WASM table index: {tableIndex}, function index: {functionIndex}");
 
             // Print parameters with their local indices
@@ -369,7 +355,31 @@ namespace R2RDump
             _writer.Write(disassembly);
         }
 
-        private ReadOnlySpan<byte> GetWasmInstructions(WebcilImageReader.WasmFunctionInfo info)
+        internal static bool TryGetWasmFunctionBody(ReadyToRunReader r2r, RuntimeFunction rtf, out uint tableIndex, out int functionIndex, out WebcilImageReader.WasmFunctionInfo info)
+        {
+            var webcilReader = (WebcilImageReader)r2r.CompositeReader;
+
+            // The function table index for this runtime function is minFunctionTableIndex + rtf.Id.
+            // The elem section maps table indices to global function indices.
+            tableIndex = checked(r2r.WasmMinFunctionTableIndex + (uint)rtf.Id);
+            functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
+            info = default;
+            if (functionIndex < 0)
+            {
+                return false;
+            }
+
+            WebcilImageReader.WasmFunctionInfo? body = webcilReader.GetWasmFunctionBody(functionIndex);
+            if (body is null)
+            {
+                return false;
+            }
+
+            info = body.Value;
+            return true;
+        }
+
+        internal static ReadOnlySpan<byte> GetWasmInstructions(WebcilImageReader.WasmFunctionInfo info)
         {
             if ((uint)info.InstructionOffset > (uint)info.Image.Length ||
                 (uint)info.InstructionLength > (uint)(info.Image.Length - info.InstructionOffset))
