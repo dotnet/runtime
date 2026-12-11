@@ -19,11 +19,15 @@
   </ItemGroup>
 
   <Target Name="BuildHotReloadDeltaGenerator" BeforeTargets="HotReloadDeltaGeneratorComputeScriptInputsOutputs">
+    <PropertyGroup Condition="'$(_WillCLRTestProjectBuild)' != 'true'">
+      <_HotReloadDeltaGeneratorShouldRun>false</_HotReloadDeltaGeneratorShouldRun>
+    </PropertyGroup>
     <MSBuild Projects="$(RepoRoot)src\tools\hotreload-delta-gen\Microsoft.DotNet.HotReload.Utils.Generator.BuildTool\Microsoft.DotNet.HotReload.Utils.Generator.BuildTool.csproj;
                        $(RepoRoot)src\tools\hotreload-delta-gen\Microsoft.DotNet.HotReload.Utils.Generator.Tasks\Microsoft.DotNet.HotReload.Utils.Generator.Tasks.csproj"
              Targets="Build"
              BuildInParallel="$(BuildInParallel)"
-             Properties="Configuration=$(Configuration)" />
+             Properties="Configuration=$(Configuration)"
+             Condition="'$(_WillCLRTestProjectBuild)' == 'true'" />
   </Target>
 
   <Import Project="$(RepositoryEngineeringDir)testing\hotreload-delta-gen.targets" />
