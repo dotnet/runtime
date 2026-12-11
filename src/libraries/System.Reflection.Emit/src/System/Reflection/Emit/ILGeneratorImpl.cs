@@ -286,7 +286,7 @@ namespace System.Reflection.Emit
                 throw new ArgumentException(SR.Argument_InvalidOpCode, nameof(opcode));
             }
         }
-    
+
         public void EmitOpcode(OpCode opcode)
         {
             ThrowIfInvalidOpCode(opcode);
