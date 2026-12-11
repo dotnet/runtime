@@ -7,6 +7,6 @@
     <Optimize>True</Optimize>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="simple.il" />
+    <Compile Include="rvasimple.il" />
   </ItemGroup>
 </Project>
