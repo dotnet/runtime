@@ -11,13 +11,19 @@ namespace ILCompiler
 {
     public partial class CompilerTypeSystemContext
     {
-        public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode)
+        public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode, bool targetIsSingleThreaded = false)
             : base(details)
         {
             _virtualMethodAlgorithm = new AsyncAwareVirtualMethodResolutionAlgorithm(this);
             _continuationTypeHashtable = new(this);
             _genericsMode = genericsMode;
+            _targetIsSingleThreaded = targetIsSingleThreaded;
         }
+
+        /// <summary>
+        /// When true, the target runtime has only one thread and lays out [ThreadStatic] fields as regular statics.
+        /// </summary>
+        public bool TargetIsSingleThreaded => _targetIsSingleThreaded;
 
         internal DefType GetClosestDefType(TypeDesc type)
         {
@@ -63,11 +69,10 @@ namespace ILCompiler
             bool targetIsSingleThreaded,
             InstructionSetSupport instructionSetSupport,
             CompilerTypeSystemContext oldTypeSystemContext)
-            : base(details, genericsMode)
+            : base(details, genericsMode, targetIsSingleThreaded)
         {
             BubbleIncludesCoreModule = bubbleIncludesCoreModule;
             TargetAllowsRuntimeCodeGeneration = targetAllowsRuntimeCodeGeneration;
-            TargetIsSingleThreaded = targetIsSingleThreaded;
             InstructionSetSupport = instructionSetSupport;
             _r2rFieldLayoutAlgorithm = new ReadyToRunMetadataFieldLayoutAlgorithm(targetIsSingleThreaded);
             _systemObjectFieldLayoutAlgorithm = new SystemObjectFieldLayoutAlgorithm(_r2rFieldLayoutAlgorithm);
@@ -106,11 +111,6 @@ namespace ILCompiler
         public InstructionSetSupport InstructionSetSupport { get; }
 
         public bool TargetAllowsRuntimeCodeGeneration { get; }
-
-        /// <summary>
-        /// When true, the target runtime has only one thread and lays out [ThreadStatic] fields as regular statics.
-        /// </summary>
-        public bool TargetIsSingleThreaded { get; }
 
         public override FieldLayoutAlgorithm GetLayoutAlgorithmForType(DefType type)
         {

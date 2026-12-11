@@ -49,10 +49,12 @@ namespace ILCompiler
 
         public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode, DelegateFeature delegateFeatures,
             int genericCycleDepthCutoff = DefaultGenericCycleDepthCutoff,
-            int genericCycleBreadthCutoff = DefaultGenericCycleBreadthCutoff)
+            int genericCycleBreadthCutoff = DefaultGenericCycleBreadthCutoff,
+            bool targetIsSingleThreaded = false)
             : base(details)
         {
             _genericsMode = genericsMode;
+            _targetIsSingleThreaded = targetIsSingleThreaded;
 
             _virtualMethodAlgorithm = new AsyncAwareVirtualMethodResolutionAlgorithm(this);
 
@@ -130,8 +132,8 @@ namespace ILCompiler
         {
             Debug.Assert(field.IsStatic);
 
-            // WebAssembly NativeAOT doesn't support multithreading. Thread statics are regular statics there.
-            if (field.IsThreadStatic && !Target.IsWasm)
+            // Single-threaded targets lay out thread statics as regular statics.
+            if (field.IsThreadStatic && !_targetIsSingleThreaded)
                 return StaticBaseKind.ThreadGC;
 
             TypeDesc fieldType = field.FieldType;
