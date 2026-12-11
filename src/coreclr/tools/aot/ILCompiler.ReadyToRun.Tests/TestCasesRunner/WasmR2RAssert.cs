@@ -186,12 +186,12 @@ internal static class WasmR2RAssert
         }
     }
 
-    public static void AssertAuxiliaryPerfMaps(ReadyToRunReader reader)
+    public static void AssertAuxiliaryPerfMaps(ReadyToRunReader reader, string primaryMethod, string auxiliaryMethod)
     {
         string primaryPath = reader.Filename;
         string auxiliaryPath = Path.ChangeExtension(primaryPath, ".1.wasm");
-        AssertPerfMap(primaryPath, "FixupLeaf", "AddIntegers");
-        AssertPerfMap(auxiliaryPath, "AddIntegers", "FixupLeaf");
+        AssertPerfMap(primaryPath, primaryMethod, auxiliaryMethod);
+        AssertPerfMap(auxiliaryPath, auxiliaryMethod, primaryMethod);
 
         static void AssertPerfMap(string modulePath, string expectedMethod, string otherModuleMethod)
         {

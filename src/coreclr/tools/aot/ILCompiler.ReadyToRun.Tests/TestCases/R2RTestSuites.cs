@@ -195,8 +195,30 @@ public class R2RTestSuites
                     Validate = reader =>
                     {
                         WasmR2RAssert.AssertAuxiliaryModule(reader, checkSymbolMaps: true);
-                        WasmR2RAssert.AssertAuxiliaryPerfMaps(reader);
+                        WasmR2RAssert.AssertAuxiliaryPerfMaps(reader, "FixupLeaf", "AddIntegers");
                     },
+                },
+            ]));
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryPerfMapsCoverLeafOnlyCode()
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryPerfMapsCoverLeafOnlyCode),
+            SourceResourceNames = ["Webcil/PerfMapLeafMethods.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryPerfMapsCoverLeafOnlyCode),
+            [
+                new(nameof(AuxiliaryPerfMapsCoverLeafOnlyCode), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules", "--wasm-debug-info=name", "--perfmap", "--perfmap-format-version", "1"],
+                    MibcMethods = [new(input.AssemblyName, "PerfMapLeafMethods", "AddOne")],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader => WasmR2RAssert.AssertAuxiliaryPerfMaps(reader, "AddOne", "AddTwo"),
                 },
             ]));
     }

@@ -258,9 +258,16 @@ namespace ILCompiler.ObjectWriter
             Stream resolvedCode = codeSection.ContentReadStream;
             resolvedCode.Position = 0;
 
-            // Parse the code blobs to find the first
             List<CodeBlob> codeBlobs = ParseCodeBlobs(resolvedCode);
             auxiliaryCodeSectionOffset = codeBlobs[primaryFunctionCount].EntryStart;
+
+            if (_outputInfoBuilder is not null && _codeOffsetMap.Count == 0)
+            {
+                // Relocation-free code still needs entry boundaries to split the perf map.
+                _codeOffsetMap.Add(0, 0);
+                foreach (CodeBlob blob in codeBlobs)
+                    _codeOffsetMap.Add(blob.End, blob.End);
+            }
 
             MemoryStream primaryCodeSectionData = new(new byte[auxiliaryCodeSectionOffset]);
             CopyStream(resolvedCode, primaryCodeSectionData, sourceOffset: 0, auxiliaryCodeSectionOffset);

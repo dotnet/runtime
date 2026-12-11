@@ -656,8 +656,8 @@ namespace ILCompiler.ObjectWriter
         }
 
         // Maps each code-section entry boundary's pre-shrink content offset to its final (post-shrink)
-        // offset, populated during ResolveCodeRelocations so method node offsets and lengths can be
-        // corrected for the R2R perfmap.
+        // offset, populated during relocation resolution or partitioning so the R2R perfmap can
+        // report the correct method offsets and lengths.
         private readonly Dictionary<ulong, ulong> _codeOffsetMap = new();
 
         private Dictionary<int, List<SymbolicRelocation>> _resolvableRelocations = new();
