@@ -2766,16 +2766,16 @@ namespace System
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
         protected override MethodInfo? GetMethodImpl(
-            string name, BindingFlags bindingAttr, Binder? binder,
-            CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+            string name, BindingFlags bindingAttr, Binder? binder, CallingConventions callConv,
+            Type[]? types, ParameterModifier[]? modifiers)
         {
             return GetMethodImplCommon(name, GenericParameterCountAny, bindingAttr, binder, types, modifiers);
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
         protected override MethodInfo? GetMethodImpl(
-            string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder,
-            CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+            string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConv,
+            Type[]? types, ParameterModifier[]? modifiers)
         {
             return GetMethodImplCommon(name, genericParameterCount, bindingAttr, binder, types, modifiers);
         }
@@ -2817,8 +2817,8 @@ namespace System
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
         protected override ConstructorInfo? GetConstructorImpl(
-            BindingFlags bindingAttr, Binder? binder,
-            CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
+            BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention,
+            Type[] types, ParameterModifier[]? modifiers)
         {
             ListBuilder<ConstructorInfo> candidates = GetConstructorCandidates(null, bindingAttr, types, false);
 

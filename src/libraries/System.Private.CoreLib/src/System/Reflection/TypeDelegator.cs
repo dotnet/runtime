@@ -63,7 +63,7 @@ namespace System.Reflection
         protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder,
                 CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
         {
-            return typeImpl.GetConstructor(bindingAttr, binder, types, modifiers);
+            return typeImpl.GetConstructor(bindingAttr, binder, callConvention, types, modifiers);
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
@@ -78,7 +78,7 @@ namespace System.Reflection
             if (types == null)
                 return typeImpl.GetMethod(name, bindingAttr);
             else
-                return typeImpl.GetMethod(name, bindingAttr, binder, types, modifiers);
+                return typeImpl.GetMethod(name, bindingAttr, binder, callConvention, types, modifiers);
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
