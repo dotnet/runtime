@@ -7,7 +7,6 @@ using System.Collections.Immutable;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Linq;
-using System.Runtime.InteropServices;
 using Microsoft.DotNet.CoreSetup;
 using Microsoft.DotNet.CoreSetup.Test;
 using Microsoft.NET.HostModel.MachO;
@@ -92,7 +91,7 @@ public class MachObjectTests
         }
 
         // If we're on mac, we can use the live built binaries to test against
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        if (OperatingSystem.IsMacOS())
         {
             foreach (var filePath in liveBuiltHosts)
             {
