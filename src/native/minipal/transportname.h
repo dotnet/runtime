@@ -29,15 +29,6 @@ extern "C" {
 bool minipal_get_process_id_disambiguation_key(uint32_t pid, uint64_t* key);
 
 /**
- * Get the Apple application group ID from DOTNET_SANDBOX_APPLICATION_GROUP_ID. The variable is read once,
- * and the value is kept for the lifetime of the process, so that all IPC transports use the same one.
- *
- * @param applicationGroupId Receives the group ID, or NULL if it isn't set or the platform isn't Apple.
- * @return false if the variable is longer than MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH, true otherwise.
- */
-bool minipal_get_application_group_id(const char** applicationGroupId);
-
-/**
  * Build an IPC transport name in the temporary directory (or, on Apple, the application group container):
  * <dir>/<prefix>-<pid>-<disambiguation key>-<suffix>. These names are a contract with dbgshim and the
  * diagnostics tools.
