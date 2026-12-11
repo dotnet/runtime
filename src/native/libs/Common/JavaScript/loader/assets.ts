@@ -240,7 +240,7 @@ async function fetchWebcil(assetInternal: AssetEntryInternal, trackForStartup: b
         // Memory exists before Emscripten is ready to allocate the WebCIL payload.
         await nativeModulePromiseController.promise;
         const memory = dotnetNativeBrowserExports.getWasmMemory();
-        await dotnetBrowserHostExports.instantiateWebcilModule(module, memory, assetInternal.virtualPath!, assetInternal.tableSize, assetInternal.payloadSize);
+        await dotnetBrowserHostExports.instantiateWebcilModule(module, memory, assetInternal.virtualPath!, assetInternal.tableSize, assetInternal.payloadSize, assetInternal.isBundle);
     } finally {
         onDownloadedAsset(assetInternal);
     }
@@ -685,7 +685,7 @@ function normalizeVirtualPath(asset: AssetEntryInternal): void {
     dotnetAssert.check(asset.virtualPath, "Asset must have virtualPath");
     // Component stubs probe for the composite owner by its crossgen2 name (<entry>.r2r.wasm), so it keeps
     // its .wasm virtual path; it is not a managed assembly (see initializeCoreCLR's TPA).
-    if (!asset.isCompositeImage) {
+    if (!asset.isCompositeImage && !asset.isBundle) {
         asset.virtualPath = asset.virtualPath!.replace(/\.wasm$/, ".dll");
     }
     asset.virtualPath = asset.virtualPath.startsWith("/")
