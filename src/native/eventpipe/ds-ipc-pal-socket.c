@@ -720,7 +720,12 @@ ipc_transport_get_default_name (
 {
 #ifdef DS_IPC_PAL_AF_UNIX
 	// In a macOS sandbox, the socket must be in the application group container to be reachable from outside.
-	return minipal_get_transport_name (name, name_len, "dotnet-diagnostic", (uint32_t)getpid (), getenv ("DOTNET_SANDBOX_APPLICATION_GROUP_ID"), "socket");
+#ifdef __APPLE__
+	const ep_char8_t *application_group_id = getenv ("DOTNET_SANDBOX_APPLICATION_GROUP_ID");
+#else
+	const ep_char8_t *application_group_id = NULL;
+#endif
+	return minipal_get_transport_name (name, name_len, "dotnet-diagnostic", (uint32_t)getpid (), application_group_id, "socket");
 #else
 	return false;
 #endif
