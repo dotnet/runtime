@@ -3741,8 +3741,11 @@ void CodeGen::genCompareInt(GenTreeOp* treeNode)
 
     if (value != nullptr)
     {
+        // A conditional branch tests an i32 for nonzero, so "x != 0" needs no
+        // compare when x is an i32 (including 32-bit object refs and byrefs).
+        //
         const bool canUseValueDirectly = treeNode->OperIs(GT_NE) && ((treeNode->gtFlags & GTF_RELOP_JMP_USED) != 0) &&
-                                         (genActualType(value->TypeGet()) == TYP_INT);
+                                         (ActualTypeToWasmValueType(value->TypeGet()) == WasmValueType::I32);
 
         if (!canUseValueDirectly)
         {
