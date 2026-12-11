@@ -51,6 +51,9 @@ namespace Internal.TypeSystem
         internal TypeBuilderState TypeBuilderState { get; set; }
 
 #if DEBUG
+        // A debug name must be available even when reflection metadata for the descriptor is trimmed.
+        public override string ToString() => ExceptionTypeNameFormatter.Instance.FormatName(this);
+
         public string DebugName { get; set; }
 #endif
 
