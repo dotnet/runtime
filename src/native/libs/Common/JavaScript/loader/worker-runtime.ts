@@ -19,8 +19,7 @@ import type { WorkerError } from "./worker-errors";
 import { restoreWorkerModules } from "./worker-config";
 import { getAppSettingsFiles, getAppSettingsBytes } from "../appsettings";
 import {
-    createSignalingBuffer, SignalState, CommandId, OFFSET_COMMAND_RESULT, OFFSET_COMMAND_SIGNAL,
-    OFFSET_COMMAND_PROMISE_ID, OFFSET_WORKER_STATE, OFFSET_WORKER_ERROR_LENGTH, writeSharedError, wakeMain,
+    createSignalingBuffer, SignalState, CommandId, OFFSET_WORKER_STATE, OFFSET_WORKER_ERROR_LENGTH, writeSharedError, wakeMain,
 } from "./shared-signaling";
 
 export interface WorkerInitMessage { type: "init"; config: LoaderConfig; downloadOnly?: boolean }
@@ -35,7 +34,7 @@ export type WorkerToMainMessage =
     | { type: "error", error: WorkerError }
     | WorkerResourceRequest
     | { type: "output"; stream: "out" | "err"; text: string }
-    | { type: "command-completed"; promiseId: number }
+    | { type: "command-completed"; promiseId: number; exitCode: number }
     | { type: "diagnostic-download"; chunks: Uint8Array[] }
     | { type: "download-progress"; loaded: number; total: number };
 
@@ -58,6 +57,7 @@ export async function bootstrapWorkerRuntime(message: WorkerInitMessage, bootCon
     let runtime: RuntimeAPI;
     let commandRunning = false;
     let closing = false;
+    let finalExitCode: number | undefined;
     let failed = false;
     let starting = false;
     const builder = new HostBuilder();
@@ -115,26 +115,33 @@ export async function bootstrapWorkerRuntime(message: WorkerInitMessage, bootCon
             attached.resolve();
             return;
         }
-        if (request.type !== "command" || closing) return;
+        if (request.type !== "command" || failed) return;
+        if (closing) {
+            // An explicit exit may replace a command whose terminal reply is already in transit.
+            if (request.commandId === CommandId.EXIT && finalExitCode !== undefined) {
+                self.postMessage({ type: "command-completed", promiseId: request.promiseId, exitCode: finalExitCode } satisfies WorkerToMainMessage);
+            }
+            return;
+        }
         if (commandRunning && request.commandId !== CommandId.EXIT) {
             fail(new Error("runInWorker: another command is already running"));
             return;
         }
         commandRunning = true;
         void execute(request).then(result => {
-            if (closing && request.commandId !== CommandId.EXIT) return;
-            Atomics.store(signal, OFFSET_COMMAND_RESULT, result);
-            Atomics.store(signal, OFFSET_COMMAND_PROMISE_ID, request.promiseId);
-            Atomics.store(signal, OFFSET_COMMAND_SIGNAL, SignalState.DONE);
+            if (failed || (closing && request.commandId !== CommandId.EXIT)) return;
             commandRunning = false;
             if (request.commandId !== CommandId.RUN_MAIN) {
                 closing = true;
+                finalExitCode = result;
                 Atomics.store(signal, OFFSET_WORKER_STATE, SignalState.DONE);
             }
             wakeMain(signal);
             // The UI terminates the worker only after this FIFO output barrier is handled.
-            self.postMessage({ type: "command-completed", promiseId: request.promiseId } satisfies WorkerToMainMessage);
-        }, fail);
+            self.postMessage({ type: "command-completed", promiseId: request.promiseId, exitCode: result } satisfies WorkerToMainMessage);
+        }, error => {
+            if (!closing || request.commandId === CommandId.EXIT) fail(error);
+        });
     });
 
     async function execute(command: WorkerCommandMessage): Promise<number> {

@@ -14,7 +14,7 @@ import { HostBuilder } from "./host-builder";
 import { initPolyfillsEarly } from "./polyfills";
 import { exit as loaderExit } from "./exit";
 import { dotnetInitializeModule } from ".";
-import { ENVIRONMENT_IS_WEB_WORKER, ENVIRONMENT_IS_SIDECAR } from "./per-module";
+import { isRuntimeWorker } from "./bootstrap";
 import { waitForInitMessage, bootstrapWorkerRuntime } from "./worker-runtime";
 import { dotnetApi } from "../cross-module";
 
@@ -31,13 +31,9 @@ const exit = (exitCode: number, reason: any): void => {
 
 let _dotnet: DotnetHostBuilder | undefined;
 const bootConfig: LoaderConfig = /*! dotnetBootConfig */{};
-if (ENVIRONMENT_IS_WEB_WORKER && !ENVIRONMENT_IS_SIDECAR) {
-    // Dedicated worker spawned by runInWorker: wait for init message
-    // from main thread, then bootstrap the runtime with shared WebAssembly.Memory.
-    // ENVIRONMENT_IS_SIDECAR workers (Emscripten pthreads) continue normal startup.
+if (isRuntimeWorker) {
     const initMsg = await waitForInitMessage();
     await bootstrapWorkerRuntime(initMsg, bootConfig);
-    // dotnet export is undefined in worker context
 } else {
     _dotnet = new HostBuilder() as DotnetHostBuilder;
     _dotnet.withConfig(bootConfig);

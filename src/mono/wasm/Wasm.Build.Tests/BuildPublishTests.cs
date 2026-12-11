@@ -29,11 +29,7 @@ namespace Wasm.Build.Tests
         [TestCategory("native"), TestCategory("workload")]
         public Task SharedMemoryIsAppOwnedAndOptInNativeRelink() => SharedMemoryIsAppOwnedAndOptInCore(nativeRelink: true);
 
-        [Fact]
-        [TestCategory("no-workload")]
-        public Task DefaultWorkerHosting() => SharedMemoryIsAppOwnedAndOptInCore(nativeRelink: false, useDefault: true);
-
-        private async Task SharedMemoryIsAppOwnedAndOptInCore(bool nativeRelink, bool useDefault = false)
+        private async Task SharedMemoryIsAppOwnedAndOptInCore(bool nativeRelink)
         {
             const Configuration Config = Configuration.Debug;
             ProjectInfo info = CreateWasmTemplateProject(Template.WasmBrowser, Config, "shared_opt_in", addFrameworkArg: true,
@@ -73,10 +69,29 @@ namespace Wasm.Build.Tests
                 }
                 """);
             File.WriteAllText(Path.Combine(_projectDir, "wwwroot", "appsettings.json"), """{"source":"file"}""");
+            File.WriteAllText(Path.Combine(_projectDir, "wwwroot", "application-worker.js"), """
+                const { dotnet } = await import(new URL(location.href).searchParams.get("loader"));
+                self.postMessage(typeof dotnet.create);
+                """);
             UpdateFile(Path.Combine("wwwroot", "main.js"), $$"""
                 import { dotnet, exit } from "./_framework/dotnet.js";
                 const shared = new URLSearchParams(location.search).get("shared") === "true";
                 const check = (value, message) => { if (!value) throw new Error(message); };
+                const appWorkerUrl = new URL(import.meta.resolve("./application-worker.js"));
+                appWorkerUrl.searchParams.set("loader", import.meta.resolve("./_framework/dotnet.js"));
+                const appWorker = new Worker(appWorkerUrl, { type: "module" });
+                let workerTimeout;
+                try {
+                    const message = await new Promise((resolve, reject) => {
+                        appWorker.onmessage = event => resolve(event.data);
+                        appWorker.onerror = reject;
+                        workerTimeout = setTimeout(() => reject(new Error("The loader did not finish in an application-owned worker")), 30000);
+                    });
+                    check(message === "function", "The loader did not expose a builder in an application-owned worker");
+                } finally {
+                    clearTimeout(workerTimeout);
+                    appWorker.terminate();
+                }
                 const builder = dotnet.withConfig({ logExitCode: true, exitOnUnhandledError: true });
                 const settingsText = '{"source":"provider","value":42}';
                 const checkSettings = () => {
@@ -142,7 +157,7 @@ namespace Wasm.Build.Tests
             var provider = new WasmSdkBasedProjectProvider(_testOutput, DefaultTargetFramework);
             foreach (bool shared in new[] { true, false, true })
             {
-                string workerArg = useDefault && shared ? "" : $"-p:WasmRunInWorker={shared.ToString().ToLowerInvariant()} ";
+                string workerArg = shared ? "-p:WasmRunInWorker=true " : "";
                 string args = $"{workerArg}-p:WasmBuildNative={nativeRelink.ToString().ToLowerInvariant()} -p:UsingBrowserRuntimeWorkload={IsUsingWorkloads.ToString().ToLowerInvariant()}";
                 BuildProject(info, Config, new BuildOptions(UseCache: false,
                     ExtraMSBuildArgs: args + " -p:WasmBuildOnlyAfterPublish=false"), isNativeBuild: nativeRelink);
@@ -151,9 +166,28 @@ namespace Wasm.Build.Tests
                 PublishProject(info, Config, new PublishOptions(UseCache: false, ExtraMSBuildArgs: args), isNativeBuild: nativeRelink);
                 RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(Config,
                     BrowserQueryString: new System.Collections.Specialized.NameValueCollection { ["shared"] = shared ? "true" : "false" },
-                    ExtraArgs: shared && !useDefault ? "--web-server-use-cop" : ""));
+                    ExtraArgs: shared ? "--web-server-use-cop" : ""));
                 Assert.Contains("Opt-in scalar worker interop passed", result.TestOutput);
             }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        [TestCategory("no-workload")]
+        public void NoBuildPublishRejectsWorkerModeChange(bool buildInWorker)
+        {
+            const Configuration Config = Configuration.Debug;
+            ProjectInfo info = CreateWasmTemplateProject(Template.WasmBrowser, Config, "worker_publish_no_build", addFrameworkArg: true);
+            string buildMode = buildInWorker ? "true" : "false";
+            string publishMode = buildInWorker ? "false" : "true";
+            BuildProject(info, Config, new BuildOptions(ExtraMSBuildArgs: $"-p:WasmBuildNative=false -p:WasmRunInWorker={buildMode}"), isNativeBuild: false);
+            (_, string output) = PublishProject(info, Config, new PublishOptions(UseCache: false, ExpectSuccess: false,
+                ExtraMSBuildArgs: $"--no-build -p:WasmBuildNative=false -p:WasmRunInWorker={publishMode}"), isNativeBuild: false);
+            Assert.Contains("WasmRunInWorker differs from the preceding build. Publish without --no-build", output);
+            string sameMode = buildInWorker ? " -p:WasmRunInWorker=true" : "";
+            PublishProject(info, Config, new PublishOptions(UseCache: false,
+                ExtraMSBuildArgs: $"--no-build -p:WasmBuildNative=false{sameMode}"), isNativeBuild: false);
         }
 
         [Theory]

@@ -114,7 +114,8 @@ test("worker boot resolves the shared UI culture after config callbacks and befo
             },
         });
         const assets = Object.fromEntries([
-            "fetchAssembly", "fetchIcu", "fetchNativeSymbols", "fetchPdb", "fetchSatelliteAssemblies",
+            "fetchStartupAssembly", "startupDownloadsReceived", "trackStartupDownload", "sealStartupDownloads",
+            "fetchIcu", "fetchNativeSymbols", "fetchPdb", "fetchSatelliteAssemblies",
             "fetchVfs", "fetchMainWasm", "loadDotnetModule", "loadJSModule", "verifyAllAssetsDownloaded",
             "callLibraryInitializerOnRuntimeReady", "callLibraryInitializerOnRuntimeConfigLoaded",
             "prefetchAllResources", "prefetchJSModuleLinks", "resolveAllDownloadsQueued", "fetchAppSettings",
@@ -124,14 +125,14 @@ test("worker boot resolves the shared UI culture after config callbacks and befo
         }]));
         const load = createWorkerModuleLoader(context, {
             "./assets": { ...assets, nativeModulePromiseController: {} },
-            "./bootstrap": { scriptUrl: "https://example.test/dotnet.js", validateEngineFeatures: async () => {} },
+            "./bootstrap": { runtimeWorkerUrl: "https://example.test/dotnet.js?version=1#dotnet-runtime-worker", validateEngineFeatures: async () => {} },
             "./callbacks": { loaderCallbacks: callbacks },
             "./cross-module": {
                 dotnetApi: {}, dotnetInternals: {}, dotnetRuntimeExports: {}, dotnetBrowserUtilsExports: {},
                 dotnetBrowserHostExports: {}, dotnetAssert: {}, Module: {},
                 dotnetLogger: { debug() {}, error() {} },
             },
-            "./exit": { runtimeState: {}, exit() {} },
+            "./exit": { runtimeState: {}, exit() {}, isExited: () => false },
             "./per-module": { ENVIRONMENT_IS_WEB: true, browserVirtualAppBase: "/" },
             "./polyfills": { initPolyfillsLoader: async () => {} },
             "./types": { GlobalizationMode: { Invariant: "invariant", Sharded: "sharded", All: "all", Custom: "custom" } },
@@ -231,13 +232,15 @@ test("native worker forwards stdout and stderr during preload and startup", asyn
                 { type: "output", stream: "err", text: "native stderr" },
                 { type: "output", stream: "out", text: "" },
                 { type: "output", stream: "err", text: "first line\nsecond line \u{1f30d}" },
-                { type: "command-completed", promiseId: 42 },
+                { type: "command-completed", promiseId: 42, exitCode: 0 },
             ]);
-            assert.equal(Atomics.load(signal, shared.OFFSET_COMMAND_SIGNAL), shared.SignalState.DONE);
-            assert.equal(Atomics.load(signal, shared.OFFSET_COMMAND_PROMISE_ID), 42);
-            assert.equal(Atomics.load(signal, shared.OFFSET_COMMAND_RESULT), 0);
             assert.equal(Atomics.load(signal, shared.OFFSET_WORKER_STATE),
                 commandName === "RUN_MAIN" ? shared.SignalState.IDLE : shared.SignalState.DONE);
+            if (commandName === "RUN_MAIN_AND_EXIT") {
+                messages.length = 0;
+                onCommand({ data: { type: "command", commandId: shared.CommandId.EXIT, promiseId: 43, exitCode: 7 } });
+                assert.deepEqual(messages, [{ type: "command-completed", promiseId: 43, exitCode: 0 }]);
+            }
         }
     }
 });
@@ -267,7 +270,7 @@ test("UI dispatches worker output to configured callbacks and surfaces callback 
                 return [];
             } },
             "./icu": { getIcuResourceName() {} },
-            "./bootstrap": { scriptUrl: "https://example.test/dotnet.js" },
+            "./bootstrap": { runtimeWorkerUrl: "https://example.test/dotnet.js#dotnet-runtime-worker" },
             "./cross-module": {
                 dotnetApi: {}, dotnetInternals: {}, dotnetRuntimeExports: {}, dotnetBrowserUtilsExports: {}, Module,
                 dotnetLogger: { debug() {}, error: (...args) => errors.push(args) },
@@ -305,15 +308,18 @@ test("UI dispatches worker output to configured callbacks and surfaces callback 
     }
 });
 
-test("worker startup failure notifies normal exit listeners before teardown and preserves successful exit codes", async () => {
-    for (const [scenario, completionFirst] of [
-        ["symbols 404"], ["symbols network"], ["symbols preload"], ["initializer failure"],
-        ["exit", false], ["exit", true], ["runMainAndExit", false], ["runMainAndExit", true],
-        ["cancel runMain", false], ["cancel runMain", true],
+test("worker exits preserve failure reasons, output order, and successful exit codes", async () => {
+    for (const scenario of [
+        "symbols 404", "symbols network", "symbols preload", "initializer failure",
+        "exit", "runMainAndExit", "main failure", "cancel runMain", "cancel runMainAndExit", "sync timeout",
     ]) {
         const events = [];
         const beforeAttach = scenario.startsWith("symbols");
         const failed = beforeAttach || scenario === "initializer failure";
+        const mainFailed = scenario === "main failure";
+        const syncTimeout = scenario === "sync timeout";
+        const expectedExitCode = failed || mainFailed || syncTimeout ? 1 : scenario === "runMainAndExit" ? 7 : 0;
+        const timeoutError = new Error("Synchronous worker timed out");
         let failure = beforeAttach
             ? new TypeError(scenario === "symbols 404" ? "Required native symbols returned 404" : "Failed to fetch native symbols")
             : new Error("UI initializer failed");
@@ -338,8 +344,9 @@ test("worker startup failure notifies normal exit listeners before teardown and 
                 body: { appendChild: element => events.push(`exit element ${element.innerHTML}`) },
             },
             Worker: class {
-                constructor() {
+                constructor(url) {
                     worker = this;
+                    assert.equal(url, "https://example.test/dotnet.js?version=1#dotnet-runtime-worker");
                     assert.equal(events.filter(value => value === "diagnostics subscribed").length, 1);
                     assert.equal(events.filter(value => value === "logging proxy").length, 1);
                     assert.equal(dotnetInternals[0].role, "ui");
@@ -358,28 +365,30 @@ test("worker startup failure notifies normal exit listeners before teardown and 
                         type: "ready", runtimeBuildInfo: {}, workerProxyCounts: [], appSettings: [],
                     } }));
                     if (message.type === "command") {
-                        const completeShared = () => {
-                            assert.equal(events.includes("terminate"), false);
-                            Atomics.store(signal, shared.OFFSET_COMMAND_RESULT, 0);
-                            Atomics.store(signal, shared.OFFSET_COMMAND_PROMISE_ID, message.promiseId);
-                            Atomics.store(signal, shared.OFFSET_COMMAND_SIGNAL, shared.SignalState.DONE);
+                        if (syncTimeout) return;
+                        if (mainFailed) {
+                            const error = new RangeError("Managed Main failed");
+                            shared.writeSharedError(signal, shared.OFFSET_WORKER_ERROR_LENGTH, error, "native worker");
+                            Atomics.store(signal, shared.OFFSET_WORKER_STATE, shared.SignalState.ERROR);
                             shared.wakeMain(signal);
-                        };
-                        if (message.commandId === shared.CommandId.RUN_MAIN) {
-                            completeShared();
                             setTimeout(() => this.onmessage?.({ data: {
-                                type: "command-completed", promiseId: message.promiseId,
+                                type: "error", error: { name: error.name, message: error.message, stack: "managed stack" },
                             } }), 0);
                             return;
                         }
-                        const deliverMessages = () => {
+                        const cancel = scenario.startsWith("cancel ");
+                        if (cancel && message.commandId !== shared.CommandId.EXIT) {
+                            // A stale completion must not resolve the replacement exit command.
+                            setTimeout(() => this.onmessage?.({ data: {
+                                type: "command-completed", promiseId: message.promiseId, exitCode: 9,
+                            } }), 0);
+                            return;
+                        }
+                        setTimeout(() => {
                             this.onmessage?.({ data: { type: "output", stream: "out", text: "final stdout" } });
                             this.onmessage?.({ data: { type: "output", stream: "err", text: "final stderr" } });
-                            this.onmessage?.({ data: { type: "command-completed", promiseId: message.promiseId } });
-                            if (completionFirst) setTimeout(completeShared, 0);
-                        };
-                        if (!completionFirst) completeShared();
-                        setTimeout(deliverMessages, 0);
+                            this.onmessage?.({ data: { type: "command-completed", promiseId: message.promiseId, exitCode: expectedExitCode } });
+                        }, 0);
                     }
                 }
                 terminate() { events.push("terminate"); }
@@ -387,7 +396,7 @@ test("worker startup failure notifies normal exit listeners before teardown and 
         }), {
             "./run": { initializeLoaderConfig: async () => [[{}, Promise.resolve({})]] },
             "./icu": { getIcuResourceName() {} },
-            "./bootstrap": { scriptUrl: "https://example.test/dotnet.js" },
+            "./bootstrap": { runtimeWorkerUrl: "https://example.test/dotnet.js?version=1#dotnet-runtime-worker" },
             "./cross-module": {
                 dotnetApi, dotnetInternals, Module: {
                     out: text => events.push(text), err: text => events.push(text),
@@ -438,7 +447,13 @@ test("worker startup failure notifies normal exit listeners before teardown and 
             "./worker-assets": { serveWorkerResource() {} },
             "./worker-local": { createWorkerLocal() {} },
             "./worker-native": {
-                createNativeChannel: () => ({ invoke() {}, assertCallAvailable() {}, listen() {}, getStats() {},
+                createNativeChannel: (_signal, _buffer, _worker, _dispatch, onSyncTimeout) => ({
+                    invoke() {
+                        assert.ok(syncTimeout);
+                        onSyncTimeout(timeoutError);
+                        throw timeoutError;
+                    },
+                    assertCallAvailable() {}, listen() {}, getStats() {},
                     stop() { stopped = true; events.push("stop channel"); } }),
                 NativeOperation: {}, RuntimeOperation: {},
             },
@@ -455,7 +470,7 @@ test("worker startup failure notifies normal exit listeners before teardown and 
         loaderExports.addOnExitListener = addOnExitListener;
         addOnExitListener((code, reason) => {
             assert.equal(stopped, false);
-            assert.equal(code, failed ? 1 : 0);
+            assert.equal(code, expectedExitCode);
             if (beforeAttach) {
                 assert.equal(reason.name, failure.name);
                 assert.equal(reason.message, failure.message);
@@ -467,6 +482,7 @@ test("worker startup failure notifies normal exit listeners before teardown and 
                 assert.equal(runtimeState.creatingRuntime, true);
                 if (!beforeAttach) dotnetApi.exit(7);
             }
+            if (syncTimeout) assert.equal(reason, timeoutError);
             events.push("exit listener");
             return false;
         });
@@ -486,8 +502,8 @@ test("worker startup failure notifies normal exit listeners before teardown and 
             if (scenario === "exit") {
                 api.exit(0);
                 while (!events.includes("terminate")) await new Promise(resolve => setImmediate(resolve));
-            } else if (scenario === "cancel runMain") {
-                const main = api.runMain();
+            } else if (scenario.startsWith("cancel ")) {
+                const main = scenario === "cancel runMain" ? api.runMain() : api.runMainAndExit();
                 await Promise.resolve();
                 await assert.rejects(api.runMain(), /another command is already running/);
                 await assert.rejects(api.runMainAndExit(), /another command is already running/);
@@ -497,12 +513,19 @@ test("worker startup failure notifies normal exit listeners before teardown and 
                 await rejected;
                 while (!events.includes("terminate")) await new Promise(resolve => setImmediate(resolve));
                 assert.equal(dotnetInternals[0].exitError, reason);
-            } else assert.equal(await api.runMainAndExit(), 0);
+            } else if (mainFailed) {
+                await assert.rejects(api.runMainAndExit(), { name: "RangeError", message: "Managed Main failed", stack: "managed stack" });
+            } else if (syncTimeout) {
+                const rejected = assert.rejects(api.runMain(), error => error === timeoutError);
+                assert.throws(() => dotnetInternals[0].invoke(10), error => error === timeoutError);
+                await rejected;
+                await assert.rejects(api.runMainAndExit(), error => error === timeoutError);
+            } else assert.equal(await api.runMainAndExit(), expectedExitCode);
         }
         assert.equal(events.filter(value => value === "exit listener").length, 1);
         assert.equal(events.filter(value => value === "terminate").length, 1);
-        assert.ok(events.indexOf("exit listener") < events.indexOf("terminate"));
-        if (!failed) {
+        assert.equal(events.indexOf("exit listener") < events.indexOf("terminate"), !syncTimeout);
+        if (!failed && !mainFailed && !syncTimeout) {
             assert.equal(events.filter(value => value === "final stdout").length, 1);
             assert.equal(events.filter(value => value === "final stderr").length, 1);
             assert.ok(events.indexOf("final stdout") < events.indexOf("exit listener"));
@@ -511,7 +534,7 @@ test("worker startup failure notifies normal exit listeners before teardown and 
         if (beforeAttach) assert.equal(events.includes("stop channel"), false);
         else assert.ok(events.indexOf("exit listener") < events.indexOf("stop channel"));
         assert.equal(dotnetInternals[0].memory instanceof WebAssembly.Memory, !beforeAttach);
-        assert.equal(runtimeState.exitCode, failed ? 1 : 0);
+        assert.equal(runtimeState.exitCode, expectedExitCode);
         assert.equal(runtimeState.creatingRuntime, false);
         assert.equal(worker.onmessage, null);
         assert.equal(events.filter(value => value === `WASM EXIT ${runtimeState.exitCode}`).length, 1);
@@ -979,8 +1002,47 @@ test("boot runInWorker selects hosting without a builder method or timeout-optio
         await module.evaluate();
         const builder = new module.namespace.HostBuilder();
         assert.equal(builder.withWorker, undefined);
+        assert.equal(builder.withConfigSrc("obsolete.json"), builder);
         assert.equal(await builder.create(), api);
         assert.deepEqual(calls, [expected]);
+    }
+});
+
+test("the loader starts only its own worker and preserves the cache query for dependent modules", async () => {
+    const url = "https://example.test/dotnet.js?v=1";
+    const suffix = "#dotnet-runtime-worker";
+    for (const [worker, sidecar, fragment, dedicated] of [
+        [false, false, "", false],
+        [false, false, suffix, false],
+        [true, false, "", false],
+        [true, false, "#unrelated", false],
+        [true, false, suffix, true],
+        [true, true, suffix, false],
+    ]) {
+        const calls = [];
+        const load = createWorkerModuleLoader(createContext({ URL }), {
+            "wasm-feature-detect": { exceptionsFinal() {}, simd() {} },
+            "./per-module": { ENVIRONMENT_IS_NODE: false, ENVIRONMENT_IS_SHELL: false,
+                ENVIRONMENT_IS_WEB_WORKER: worker, ENVIRONMENT_IS_SIDECAR: sidecar, globalThisAny: {} },
+            "./cross-module": { dotnetAssert: {} },
+            "./config": { loaderConfig: {} },
+            "./host-builder": { HostBuilder: class { withConfig() { calls.push("builder"); } } },
+            "./polyfills": { initPolyfillsEarly() {} },
+            "./exit": { exit() {} },
+            ".": { dotnetInitializeModule() {} },
+            "./worker-runtime": {
+                waitForInitMessage: () => { calls.push("init"); },
+                bootstrapWorkerRuntime: () => { calls.push("worker"); },
+            },
+            "../cross-module": { dotnetApi: {} },
+        }, (specifier, source) => specifier === "./bootstrap" ? source.replace("import.meta.url", JSON.stringify(url + fragment)) : source);
+        const root = await load("./dotnet");
+        await root.evaluate();
+        assert.deepEqual(calls, dedicated ? ["init", "worker"] : ["builder"]);
+        assert.equal(root.namespace.dotnet === undefined, dedicated);
+        const { runtimeWorkerUrl, locateFile } = (await load("./bootstrap")).namespace;
+        assert.equal(runtimeWorkerUrl, url + suffix);
+        assert.equal(locateFile("dotnet.runtime.js", true), "https://example.test/dotnet.runtime.js?v=1");
     }
 });
 
@@ -1459,7 +1521,7 @@ async function fixture(options = {}) {
         execArgv: ["--experimental-vm-modules"], workerData: options,
     });
     const [{ signalBuffer, nativeBuffer, memory }] = await once(worker, "message");
-    const context = createContext({ Atomics, SharedArrayBuffer, Error, setTimeout, clearTimeout });
+    const context = createContext({ Atomics, SharedArrayBuffer, Error, performance, setTimeout, clearTimeout });
     const load = createWorkerModuleLoader(context, { "../types": {} }, (specifier, source) =>
         seedNativeRequestIds(specifier, source, options.seed));
     const module = await load("./worker-native");
@@ -1495,6 +1557,36 @@ test("native operations carry scalar parameters and existing shared frames, not 
     } finally {
         await f.stop();
     }
+});
+
+test("a vanished native worker times out without releasing its in-flight request", async () => {
+    let reads = 0;
+    const atomics = Object.create(Atomics);
+    atomics.load = (words, index) => {
+        assert.ok(++reads < 5000, "The synchronous pump did not time out");
+        return Atomics.load(words, index);
+    };
+    const times = [0, 29999, 30000];
+    const load = createWorkerModuleLoader(createContext({
+        Atomics: atomics, SharedArrayBuffer, Error,
+        performance: { now: () => times.shift() },
+    }), { "../types": {} });
+    const shared = await load("./shared-signaling");
+    const native = await load("./worker-native");
+    await native.evaluate();
+    const signal = new Int32Array(shared.namespace.createSignalingBuffer());
+    const buffer = native.namespace.createNativeCallBuffer();
+    let terminalError, inFlight;
+    const channel = native.namespace.createNativeChannel(signal, buffer, false, () => assert.fail("Unexpected callback"), error => {
+        terminalError = error;
+        inFlight = new Int32Array(buffer).slice();
+        assert.throws(() => channel.assertCallAvailable(), failure => failure === error);
+    });
+
+    assert.throws(() => channel.invoke(10, 1024), /synchronous native call timed out after 30000 ms/);
+    assert.deepEqual(times, []);
+    assert.throws(() => channel.invoke(10), error => error === terminalError);
+    assert.deepEqual(new Int32Array(buffer), inFlight);
 });
 
 test("normal callback dispatch supports nested native calls and sibling queue reuse", async () => {

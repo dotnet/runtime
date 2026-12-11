@@ -383,7 +383,9 @@ namespace Microsoft.NET.Sdk.WebAssembly
                     string subFolderWithSeparator = subFolder != null ? $"{subFolder}/" : string.Empty;
                     if (workerOnly || uiOnly)
                     {
-                        string condition = workerOnly ? "typeof importScripts === \"function\"" : "typeof importScripts !== \"function\"";
+                        // Application-owned workers can initialize their own runtime; only the runtime's worker skips UI initializers.
+                        string condition = workerOnly ? "typeof importScripts === \"function\"" :
+                            "!(typeof importScripts === \"function\" && typeof globalThis.dotnetSidecar === \"undefined\" && new URL(import.meta.url).hash === \"#dotnet-runtime-worker\")";
                         string url = JsonSerializer.Serialize($"./{subFolderWithSeparator}{a.Key}", JsonOptions);
                         imports.Add($"const {escaped} = {condition} ? import({url}) : undefined;");
                         asset.moduleExports = EncodeJavascriptVariableInJson(escaped);

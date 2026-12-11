@@ -4,16 +4,13 @@
 export const enum SignalState { IDLE, PENDING, DONE, ERROR, READY, EXECUTING }
 export const enum CommandId { NONE, RUN_MAIN, EXIT, RUN_MAIN_AND_EXIT }
 
-export const SIGNALING_VERSION = 17;
+export const SIGNALING_VERSION = 18;
 export const OFFSET_VERSION = 0;
 export const OFFSET_MEMORY_GENERATION = 1;
 export const OFFSET_WAKEUP_MAIN = 2;
 export const OFFSET_WAKEUP_WORKER = 3;
-export const OFFSET_COMMAND_SIGNAL = 4;
-export const OFFSET_COMMAND_RESULT = 5;
-export const OFFSET_COMMAND_PROMISE_ID = 6;
-export const OFFSET_WORKER_STATE = 7;
-export const OFFSET_WORKER_ERROR_LENGTH = 8;
+export const OFFSET_WORKER_STATE = 4;
+export const OFFSET_WORKER_ERROR_LENGTH = 5;
 const errorCapacity = 4096;
 const bufferSize = OFFSET_WORKER_ERROR_LENGTH + 1 + errorCapacity;
 let nextPromiseId = 1;

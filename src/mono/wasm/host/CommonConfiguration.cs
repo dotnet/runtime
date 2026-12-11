@@ -24,7 +24,7 @@ internal sealed class CommonConfiguration
     public bool Silent { get; private set; } = true;
     public bool UseStaticWebAssets { get; private set; }
     // Temporary worker-default coverage: isolate all browser app-host responses.
-    public bool ApplyCopHeaders { get; private set; } = true;
+    public bool ApplyCopHeaders { get; private set; }
     public string? RuntimeConfigPath { get; private set; }
 
     private string? hostArg;
@@ -49,7 +49,7 @@ internal sealed class CommonConfiguration
             { "extra-host-arg=", "Extra argument to be passed to the host", hostArgsList.Add },
             { "no-silent", "Verbose output from WasmAppHost", _ => Silent = false },
             { "use-staticwebassets", "Use static web assets, needed for projects targeting WebAssembly SDK", _ => UseStaticWebAssets = true },
-            { "apply-cop-headers", "Apply COOP/COEP headers, required for multi-threaded apps", _ => ApplyCopHeaders = true }
+            { "apply-cop-headers", "Apply COOP/COEP headers, required for multi-threaded and dedicated-worker apps", _ => ApplyCopHeaders = true }
         };
 
         RemainingArgs = options.Parse(args);

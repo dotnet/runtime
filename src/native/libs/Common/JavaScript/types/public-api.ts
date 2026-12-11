@@ -13,6 +13,10 @@ export interface DotnetHostBuilder {
      */
     withConfig(config: LoaderConfig): DotnetHostBuilder;
     /**
+     * @deprecated This method is no longer supported and will be removed in a future version.
+     */
+    withConfigSrc(configSrc: string): DotnetHostBuilder;
+    /**
      * "command line" arguments for the Main() method.
      * @param args
      */
@@ -223,9 +227,10 @@ export type LoaderConfig = {
 };
 export type WorkerOptions = {
     /**
-     * Timeout in milliseconds for the worker to initialize and respond.
-     * If the worker doesn't post a "ready" message within this time, create() rejects and the worker is terminated.
-     * Default is 30000 (30 seconds).
+     * Timeout in milliseconds to receive the worker's preload or ready message after
+     * spawning the worker or resuming a preload. Excludes UI work before spawning
+     * or after the reply, and is separate from the synchronous interop deadline.
+     * Default is 30000 (30 seconds); 0 disables the startup timeout.
      */
     timeoutMs?: number;
 };

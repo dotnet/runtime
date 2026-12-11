@@ -20,11 +20,14 @@ public class EnvVariablesTests : WasmTemplateTestsBase
     {
     }
 
-    [Fact]
-    public async Task RunSimpleAppEnvVariables()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunSimpleAppEnvVariables(bool applyCopHeaders)
     {
         Configuration config = Configuration.Release;
-        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "EnvVariablesTest");
+        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "EnvVariablesTest",
+            extraProperties: applyCopHeaders ? "<WasmHostArguments>--apply-cop-headers</WasmHostArguments>" : "");
 
         BuildProject(info, config, new BuildOptions(AssertAppBundle: false), isNativeBuild: false);
 
@@ -32,10 +35,12 @@ public class EnvVariablesTests : WasmTemplateTestsBase
         {
             ExecuteAfterLoaded = async (_, page) =>
             {
-                Assert.True(await page.EvaluateAsync<bool>("crossOriginIsolated"));
+                Assert.Equal(applyCopHeaders, await page.EvaluateAsync<bool>("crossOriginIsolated"));
                 var response = await page.APIRequest.GetAsync(page.Url);
-                Assert.Equal("same-origin", response.Headers["cross-origin-opener-policy"]);
-                Assert.Equal("require-corp", response.Headers["cross-origin-embedder-policy"]);
+                response.Headers.TryGetValue("cross-origin-opener-policy", out string? coop);
+                response.Headers.TryGetValue("cross-origin-embedder-policy", out string? coep);
+                Assert.Equal(applyCopHeaders ? "same-origin" : null, coop);
+                Assert.Equal(applyCopHeaders ? "require-corp" : null, coep);
                 await response.DisposeAsync();
             }
         };

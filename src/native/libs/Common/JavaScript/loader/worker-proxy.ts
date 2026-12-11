@@ -3,7 +3,7 @@
 
 import type { LoaderConfig, RuntimeAPI, VoidPtr } from "./types";
 import { InternalExchangeIndex } from "../types";
-import { scriptUrl } from "./bootstrap";
+import { runtimeWorkerUrl } from "./bootstrap";
 import { dotnetApi, dotnetInternals, dotnetRuntimeExports, dotnetBrowserUtilsExports, dotnetLogger, Module } from "./cross-module";
 import { exit, runtimeState } from "./exit";
 import { loaderCallbacks } from "./callbacks";
@@ -19,9 +19,7 @@ import type { WorkerError } from "./worker-errors";
 import { createPromiseCompletionSource } from "./promise-completion-source";
 import { createNativeChannel, NativeOperation, RuntimeOperation } from "./worker-native";
 import {
-    SignalState, CommandId, MemoryViewManager, allocatePromiseId, OFFSET_VERSION, SIGNALING_VERSION,
-    OFFSET_COMMAND_SIGNAL, OFFSET_COMMAND_PROMISE_ID, OFFSET_COMMAND_RESULT, OFFSET_WAKEUP_MAIN,
-    OFFSET_WORKER_STATE, OFFSET_WORKER_ERROR_LENGTH, readSharedError, wakeMain,
+    CommandId, MemoryViewManager, allocatePromiseId, OFFSET_VERSION, SIGNALING_VERSION, wakeMain,
 } from "./shared-signaling";
 import type { WorkerToMainMessage, WorkerCommandMessage } from "./worker-runtime";
 
@@ -64,7 +62,7 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
         const diagnosticsModule = await loadDotnetModule(resources.jsModuleDiagnostics[0]);
         await diagnosticsModule.dotnetInitializeModule<void>(dotnetInternals);
     }
-    const worker = new Worker(scriptUrl, { type: "module" });
+    const worker = new Worker(runtimeWorkerUrl, { type: "module" });
     const ready = createPromiseCompletionSource<RuntimeAPI>();
     const downloaded = createPromiseCompletionSource<RuntimeAPI>();
     void ready.promise.catch(error => dotnetLogger.debug(() => `Worker readiness failed: ${error}`));
@@ -73,8 +71,7 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
     let signal: Int32Array | undefined;
     let channel: ReturnType<typeof createNativeChannel> | undefined;
     let exited: Error | undefined;
-    let pending: AbortController | undefined;
-    let commandCompletion: { promiseId: number; resolve(): void } | undefined;
+    let pending: { promiseId: number; resolve(code: number): void; reject(error: Error): void } | undefined;
     let exitRequested = false;
     let uiAttached = false;
     const resourceAbort = new AbortController();
@@ -82,9 +79,10 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
     const armTimeout = () => timeoutMs > 0 ? setTimeout(() => terminate(new Error("runInWorker: worker startup timed out")), timeoutMs) : undefined;
     let timeout = armTimeout();
 
-    function terminate(error: Error, exitCode = 1): void {
+    function terminate(error: Error, exitCode = 1, abortInFlight = false): void {
         if (exited) return;
         exited = error;
+        if (abortInFlight) worker.terminate();
         try {
             exit(runtimeState.exitCode ?? exitCode, error);
         } catch {
@@ -102,11 +100,11 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
                 dotnetLogger.error("runInWorker: UI proxy cleanup failed", cleanupError);
             }
         }
-        pending?.abort(error);
+        pending?.reject(error);
         worker.onmessage = null;
         worker.onerror = null;
         worker.onmessageerror = null;
-        worker.terminate();
+        if (!abortInFlight) worker.terminate();
         ready.reject(error);
         downloaded.reject(error);
         if (signal) wakeMain(signal);
@@ -137,7 +135,7 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
                 default: throw new Error("runInWorker: unknown runtime callback");
             }
             return 0;
-        });
+        }, error => terminate(error, 1, true));
         const native = channel;
         const frames: VoidPtr[] = [];
         Object.assign(Module, {
@@ -196,12 +194,13 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
             runMainAndExit: async (assembly?: string, args?: string[]) => {
                 if (exited) throw exited;
                 if (pending) throw new Error("runInWorker: another command is already running");
-                let code = 1;
                 try {
-                    code = await send(CommandId.RUN_MAIN_AND_EXIT, assembly, args);
-                    return code;
-                } finally {
+                    const code = await send(CommandId.RUN_MAIN_AND_EXIT, assembly, args);
                     terminate(new Error("runInWorker: runtime exited"), code);
+                    return code;
+                } catch (error) {
+                    if (!exitRequested) terminate(error instanceof Error ? error : new Error(String(error)));
+                    throw error;
                 }
             },
             exit: (code: number, reason?: unknown) => {
@@ -211,10 +210,10 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
                     : new Error(reason === undefined ? `runInWorker: runtime exited with code ${code}` : String(reason));
                 const context = dotnetInternals[InternalExchangeIndex.WorkerRuntimeContext];
                 if (context) context.exitError = error;
-                pending?.abort(error);
+                pending?.reject(error);
                 pending = undefined;
-                void send(CommandId.EXIT, undefined, undefined, code, serializeWorkerError(error)).then(() => {
-                    terminate(error, code);
+                void send(CommandId.EXIT, undefined, undefined, code, serializeWorkerError(error)).then(exitCode => {
+                    terminate(error, exitCode);
                 }, failure => {
                     dotnetLogger.error("runInWorker: exit failed", failure);
                     terminate(error);
@@ -235,48 +234,16 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
         if (exited) throw exited;
         if (!signal) throw new Error("runInWorker: native transport is not attached");
         if (pending) throw new Error("runInWorker: another command is already running");
-        const activeSignal = signal;
-        const controller = new AbortController();
-        pending = controller;
         const promiseId = allocatePromiseId();
-        const completed = createPromiseCompletionSource<void>();
-        const completion = { promiseId, resolve: completed.resolve };
-        commandCompletion = completion;
-        const abortCompletion = () => completed.reject(controller.signal.reason);
-        controller.signal.addEventListener("abort", abortCompletion, { once: true });
-        Atomics.store(activeSignal, OFFSET_COMMAND_SIGNAL, SignalState.PENDING);
+        const completed = createPromiseCompletionSource<number>();
+        const completion = { promiseId, resolve: completed.resolve, reject: completed.reject };
+        pending = completion;
         const command: WorkerCommandMessage = { type: "command", commandId, promiseId, mainAssemblyName, args, exitCode, reason };
         try {
             worker.postMessage(command);
-            const result = new Promise<number>((resolve, reject) => {
-                const check = () => {
-                    if (controller.signal.aborted) {
-                        reject(controller.signal.reason); return;
-                    }
-                    const generation = Atomics.load(activeSignal, OFFSET_WAKEUP_MAIN);
-                    if (Atomics.load(activeSignal, OFFSET_COMMAND_PROMISE_ID) === promiseId
-                        && Atomics.load(activeSignal, OFFSET_COMMAND_SIGNAL) === SignalState.DONE) {
-                        resolve(Atomics.load(activeSignal, OFFSET_COMMAND_RESULT));
-                        return;
-                    }
-                    if (Atomics.load(activeSignal, OFFSET_WORKER_STATE) === SignalState.ERROR) {
-                        reject(readSharedError(activeSignal, OFFSET_WORKER_ERROR_LENGTH));
-                        return;
-                    }
-                    const wait = Atomics.waitAsync(activeSignal, OFFSET_WAKEUP_MAIN, generation);
-                    if (wait.async) void wait.value.then(check);
-                    else setTimeout(check, 0);
-                };
-                controller.signal.addEventListener("abort", check, { once: true });
-                check();
-            });
-            // Shared DONE can wake the UI before queued output; the FIFO message drains it.
-            const [code] = await Promise.all([result, completed.promise]);
-            return code;
+            return await completed.promise;
         } finally {
-            controller.signal.removeEventListener("abort", abortCompletion);
-            if (pending === controller) pending = undefined;
-            if (commandCompletion === completion) commandCompletion = undefined;
+            if (pending === completion) pending = undefined;
         }
     }
 
@@ -291,7 +258,7 @@ async function createWorkerSession(config: LoaderConfig, preload: boolean): Prom
                 terminate(error instanceof Error ? error : new Error(String(error)));
             }
         } else if (message.type === "command-completed") {
-            if (commandCompletion?.promiseId === message.promiseId) commandCompletion.resolve();
+            if (pending?.promiseId === message.promiseId) pending.resolve(message.exitCode);
         } else if (message.type === "diagnostic-download") {
             try {
                 const download = dotnetInternals[InternalExchangeIndex.WorkerRuntimeContext]?.downloadDiagnosticData;

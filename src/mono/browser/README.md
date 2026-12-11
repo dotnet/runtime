@@ -79,11 +79,10 @@ entrypoint. These exclusions do not remove interpreter signature thunks.
 
 ## Experimental CoreCLR dedicated worker hosting
 
-The dedicated-worker prototype requires both build-time and runtime opt-in:
+Opt in to the dedicated-worker prototype at build time:
 
 ```xml
 <PropertyGroup>
-  <UseMonoRuntime>false</UseMonoRuntime>
   <WasmRunInWorker>true</WasmRunInWorker>
 </PropertyGroup>
 ```
@@ -96,19 +95,20 @@ The build emits `runInWorker: true` into the boot configuration. Start it with
 Shared native and ReadyToRun images are staged into the application's intermediate
 directory before asset fingerprinting and integrity computation. The runtime pack
 is not modified. Worker builds decode precompressed pack inputs instead of reusing
-compressed assets for non-shared memory. Ordinary builds with this property set to
-false retain non-shared memory and do not require these isolation headers. Changing the property restages the
-application assets; do not patch files in the NuGet cache or published output.
-For this temporary coverage experiment, `WasmRunInWorker` defaults to true for
-Browser/CoreCLR. Set it to false to opt out. Revert the temporary default commit
-before shipping; only CoreCLR Browser is supported. V8/Node test harnesses
+compressed assets for non-shared memory. Ordinary builds (the default) retain
+non-shared memory and do not require isolation headers. When changing the property,
+rebuild or publish without `--no-build` to restage the application assets; do not
+patch files in the NuGet cache or published output. Only CoreCLR Browser is
+supported. V8/Node test harnesses
 explicitly select ordinary execution, including when a shared-asset archive is
 reused by browser and shell CI lanes.
 The property controls both worker startup and shared
 asset staging for build and publish. `withConfig({ runInWorker: true })` can
 select worker startup only when the application already carries shared assets.
-`workerOptions.timeoutMs` optionally adjusts startup timeout but does not enable
-worker hosting. The former `withWorker()` API is removed.
+`workerOptions.timeoutMs` limits the wait for the worker's preload or ready message
+after it is spawned or resumed. It excludes UI work before spawning or after the
+reply and does not change the separate synchronous interop deadline.
+The former `withWorker()` API is removed.
 Browser ReadyToRun images must be produced by a compiler that includes a maximum
 in their memory imports. Older unbounded images fail shared staging explicitly.
 
@@ -124,7 +124,8 @@ the newer Blazor Gateway, which does not yet provide isolation headers on its
 HTML endpoints.
 
 Bundlers must keep the loader as a separate entry point and support code-split
-dynamic imports. The native worker starts from the loader module URL, not the
+dynamic imports. The native worker starts from the loader module URL with the
+`#dotnet-runtime-worker` fragment, not the
 application entry point; native modules and UI initializers must remain in their
 own realms.
 
@@ -229,6 +230,10 @@ The UI event loop runs independently from managed execution on the worker.
 does not prevent UI timers or Promise continuations from running between calls.
 Within a single synchronous export, the UI spin loop still services only interop
 requests and does not pump arbitrary microtasks.
+The UI stops waiting after 30 seconds, including time spent in nested native
+calls. This is a fatal error: the worker is terminated and the transport is not
+reused. The deadline does not preempt application JavaScript callbacks or apply
+to asynchronous managed work.
 Native Task completion first acknowledges worker readiness, then commits the
 normal UI PromiseHolder and frame. Cancellation can still win before that commit,
 without losing or reusing its handle.

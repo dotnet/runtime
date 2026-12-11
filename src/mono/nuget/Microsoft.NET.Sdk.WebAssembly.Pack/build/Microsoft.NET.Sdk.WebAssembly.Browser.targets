@@ -12,8 +12,6 @@ Copyright (c) .NET Foundation. All rights reserved.
 <Project ToolsVersion="14.0" TreatAsLocalProperty="_WasmFilesystemUsageDetected">
 
   <PropertyGroup>
-    <!-- Temporary coverage experiment; revert this default before shipping worker hosting. -->
-    <WasmRunInWorker Condition="'$(WasmRunInWorker)' == '' and '$(UseMonoRuntime)' == 'false'">true</WasmRunInWorker>
     <_UseBlazorDevServer>$(RunArguments.Contains('blazor-devserver.dll').ToString().ToLower())</_UseBlazorDevServer>    
 
     <_TargetingNET80OrLater>false</_TargetingNET80OrLater>
@@ -200,6 +198,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmCopyOutputSymbolsToOutputDirectory Condition="'$(_WasmCopyOutputSymbolsToOutputDirectory)'==''">true</_WasmCopyOutputSymbolsToOutputDirectory>
       <_WasmEnableThreads>$(WasmEnableThreads)</_WasmEnableThreads>
       <_WasmEnableThreads Condition="'$(_WasmEnableThreads)' == ''">false</_WasmEnableThreads>
+      <_WasmWorkerMode>false</_WasmWorkerMode>
+      <_WasmWorkerMode Condition="'$(WasmRunInWorker)' == 'true'">true</_WasmWorkerMode>
       <_WasmEmitTypeScriptDefinitions>$(WasmEmitTypeScriptDefinitions)</_WasmEmitTypeScriptDefinitions>
       <_WasmEmitTypeScriptDefinitions Condition="'$(WasmEmitTypeScriptDefinitions)' == ''">false</_WasmEmitTypeScriptDefinitions>
 
@@ -892,7 +892,12 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_GenerateBuildWasmBootJson" DependsOnTargets="_WriteBuildWasmBootJsonFile"
     Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
 
+    <WriteLinesToFile File="$(IntermediateOutputPath)wasm-build-hosting-mode.stamp"
+                      Lines="$(_WasmWorkerMode)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
     <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)wasm-build-hosting-mode.stamp" />
       <!-- Track boot JSON for clean operations even when _WriteBuildWasmBootJsonFile was skipped -->
       <FileWrites Include="$(_WasmBuildBootJsonPath)" />
       <!-- Track the completion stamp here too: when _WriteBuildWasmBootJsonFile is skipped on
@@ -1047,6 +1052,17 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_ResolveWasmPublishConfiguration"
     DependsOnTargets="_ResolveWasmConfiguration"
     Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
+    <!-- A no-build publish can reuse the native image from the build. Its memory mode must match. -->
+    <ReadLinesFromFile File="$(IntermediateOutputPath)wasm-build-hosting-mode.stamp" Condition="'$(NoBuild)' == 'true'">
+      <Output TaskParameter="Lines" ItemName="_WasmBuildWorkerMode" />
+    </ReadLinesFromFile>
+    <PropertyGroup Condition="'$(NoBuild)' == 'true'">
+      <!-- Builds from before worker mode was introduced used ordinary memory. -->
+      <_WasmBuildWorkerMode Condition="'@(_WasmBuildWorkerMode)' == ''">false</_WasmBuildWorkerMode>
+      <_WasmBuildWorkerMode Condition="'@(_WasmBuildWorkerMode)' != ''">@(_WasmBuildWorkerMode)</_WasmBuildWorkerMode>
+    </PropertyGroup>
+    <Error Condition="'$(NoBuild)' == 'true' and '$(_WasmBuildWorkerMode)' != '$(_WasmWorkerMode)'"
+           Text="WasmRunInWorker differs from the preceding build. Publish without --no-build or rebuild with the same WasmRunInWorker value." />
     <!-- Direct MSBuild publish does not set _IsPublishing, and build may have already resolved configuration. -->
     <PropertyGroup>
       <StackTraceLineNumberSupport Condition="'$(StackTraceLineNumberSupport)' == ''">false</StackTraceLineNumberSupport>

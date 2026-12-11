@@ -15,6 +15,8 @@ const errorCapacity = 4096;
 const entrySize = 8 + errorCapacity;
 const queueSize = 2 + queueCapacity + capacity * entrySize;
 const bufferSize = 2 * queueSize;
+const syncCallTimeoutMs = 30000;
+const pollsPerClockRead = 64;
 
 export const enum NativeOperation {
     GetManagedStackTrace,
@@ -70,6 +72,7 @@ export function createNativeCallBuffer(): SharedArrayBuffer {
 export function createNativeChannel(
     signal: Int32Array, buffer: SharedArrayBuffer, worker: boolean,
     dispatch: (operation: number, first: number, second: number) => number,
+    onSyncTimeout?: (error: Error) => void,
 ) {
     if (buffer.byteLength !== bufferSize * 4) throw new Error("runInWorker: incompatible native call buffer");
     const calls = new Int32Array(buffer);
@@ -79,6 +82,9 @@ export function createNativeChannel(
     const wakeOther = worker ? wakeMain : wakeWorker;
     const deferred: number[] = [];
     let stopped: Error | undefined;
+    let syncTimeoutError: Error | undefined;
+    let syncDeadline: number | undefined;
+    let pollsUntilClockRead = pollsPerClockRead;
     let nextId = 1;
     let dispatchDepth = 0;
     let sent = 0;
@@ -121,9 +127,11 @@ export function createNativeChannel(
                 if (calls[offset + 7] !== 0) throw new Error("runInWorker: Task preparation failed");
             }
             const result = dispatch(calls[offset + 2], calls[offset + 3], calls[offset + 4]);
+            if (syncTimeoutError) throw syncTimeoutError;
             Atomics.store(calls, offset + 5, result);
             Atomics.store(calls, offset, SignalState.DONE);
         } catch (error) {
+            if (syncTimeoutError) throw syncTimeoutError;
             const text = error instanceof Error ? error.message : String(error);
             const message = text.length <= errorCapacity ? text : "runInWorker: native transport error exceeds shared error capacity";
             for (let index = 0; index < message.length; index++) calls[offset + 8 + index] = message.charCodeAt(index);
@@ -131,8 +139,10 @@ export function createNativeChannel(
             Atomics.store(calls, offset, SignalState.ERROR);
         } finally {
             dispatchDepth--;
-            received++;
-            wakeOther(signal);
+            if (!syncTimeoutError) {
+                received++;
+                wakeOther(signal);
+            }
         }
     }
 
@@ -142,6 +152,15 @@ export function createNativeChannel(
             while (deferred.length) execute(deferred.shift()!);
         }
         for (;;) {
+            if (syncDeadline !== undefined && --pollsUntilClockRead === 0) {
+                pollsUntilClockRead = pollsPerClockRead;
+                if (performance.now() >= syncDeadline) {
+                    const error = new Error(`runInWorker: synchronous native call timed out after ${syncCallTimeoutMs} ms`);
+                    syncTimeoutError = stopped = error;
+                    onSyncTimeout?.(error);
+                    throw error;
+                }
+            }
             const tail = Atomics.load(calls, incoming + 1) >>> 0;
             if (tail === (Atomics.load(calls, incoming) >>> 0)) return;
             const slot = Atomics.load(calls, incoming + 2 + tail % queueCapacity);
@@ -176,7 +195,13 @@ export function createNativeChannel(
         const id = nextId;
         let preparationError: unknown;
         nextId = (nextId + 1) | 0;
+        // Nested calls consume the same deadline rather than extending it.
+        const startsDeadline = !worker && syncDeadline === undefined;
         try {
+            if (startsDeadline) {
+                syncDeadline = performance.now() + syncCallTimeoutMs;
+                pollsUntilClockRead = pollsPerClockRead;
+            }
             const head = Atomics.load(calls, outgoing) >>> 0;
             const tail = Atomics.load(calls, outgoing + 1) >>> 0;
             if (((head - tail) >>> 0) >= queueCapacity) throw new Error("runInWorker: native dispatch queue is full");
@@ -194,8 +219,10 @@ export function createNativeChannel(
                 if (state === SignalState.READY) {
                     try {
                         beforeInvoke?.();
+                        if (syncTimeoutError) throw syncTimeoutError;
                         Atomics.store(calls, offset, SignalState.EXECUTING);
                     } catch (error) {
+                        if (syncTimeoutError) throw syncTimeoutError;
                         preparationError = error;
                         calls[offset + 7] = 1;
                         Atomics.store(calls, offset, SignalState.EXECUTING);
@@ -223,7 +250,9 @@ export function createNativeChannel(
             if (state !== SignalState.DONE) throw new Error("runInWorker: invalid native completion");
             return calls[offset + 5];
         } finally {
-            Atomics.store(calls, offset, SignalState.IDLE);
+            // Worker termination does not acknowledge the outstanding frame.
+            if (!syncTimeoutError) Atomics.store(calls, offset, SignalState.IDLE);
+            if (startsDeadline) syncDeadline = undefined;
         }
     }
 
@@ -236,6 +265,8 @@ export function createNativeChannel(
             if (wait.async) void wait.value.then(() => listen(onFailure));
             else setTimeout(() => listen(onFailure), 0);
         } catch (error) {
+            // A remote terminal state can race with process(); the UI receives its structured result by message.
+            if (!worker && Atomics.load(signal, OFFSET_WORKER_STATE) !== SignalState.IDLE) return;
             onFailure(error instanceof Error ? error : new Error(String(error)));
         }
     }
@@ -243,6 +274,7 @@ export function createNativeChannel(
     return {
         invoke, process, listen, assertCallAvailable,
         stop: (error: Error) => {
+            if (stopped) return;
             stopped = error; wakeOther(signal);
         },
         getStats: () => ({ sent, received, dispatchDepth, deferred: deferred.length }),

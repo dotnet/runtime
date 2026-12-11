@@ -34,7 +34,8 @@ namespace Wasm.Build.Tests
             ReplaceMainJsWithMinimalRunMain();
 
             PublishProject(info, config, new PublishOptions(AssertAppBundle: false), isNativeBuild: true);
-            await RunForPublishWithWebServer(new BrowserRunOptions(config, ExpectedExitCode: 55));
+            await RunForPublishWithWebServer(new BrowserRunOptions(config, ExpectedExitCode: 55,
+                ExtraArgs: runInWorker ? "--web-server-use-cop" : ""));
         }
 
         [Theory]

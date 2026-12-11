@@ -97,7 +97,7 @@ namespace Wasm.Build.Tests;
             if (runInWorker)
             {
                 Assert.Contains("typeof importScripts === \"function\" ? import(\"./dotnet.native.js\")", imports);
-                Assert.Contains("typeof importScripts !== \"function\" ? import(\"./initializer.js\")", imports);
+                Assert.Contains("new URL(import.meta.url).hash === \"#dotnet-runtime-worker\") ? import(\"./initializer.js\")", imports);
             }
             else
             {
