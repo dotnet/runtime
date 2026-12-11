@@ -1,7 +1,6 @@
 <Project>
   <PropertyGroup>
     <WasmPInvokeModulesPropsPath Condition="'$(WasmPInvokeModulesPropsPath)' == ''">$(MSBuildThisFileDirectory)WasmPInvokeModules.props</WasmPInvokeModulesPropsPath>
-    <WasmAppRuntimeFlavor>CoreCLR</WasmAppRuntimeFlavor>
   </PropertyGroup>
   <Import Project="$(WasmPInvokeModulesPropsPath)" />
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.ComputeWasmPInvokeModules"
@@ -20,32 +19,35 @@
                                FrameworkModules="@(WasmCoreClrFrameworkPInvokeModule)">
       <Output TaskParameter="Modules" ItemName="_WasiReadyToRunPInvokeModule" />
     </ComputeWasmPInvokeModules>
+    <ItemGroup>
+      <_WasiReadyToRunPInvokeModule Include="@(DirectPInvoke)" />
+    </ItemGroup>
     <PropertyGroup>
       <_WasiReadyToRunPInvokeManifest>$([MSBuild]::NormalizePath('$(IntermediateOutputPath)', 'R2R', 'pinvoke-modules.txt'))</_WasiReadyToRunPInvokeManifest>
-      <_PublishReadyToRunCrossgen2ExtraArgs>$(_PublishReadyToRunCrossgen2ExtraArgs);@(_WasiReadyToRunPInvokeModule->'--directpinvoke:%(Identity)', ';')</_PublishReadyToRunCrossgen2ExtraArgs>
+      <_PublishReadyToRunCrossgen2ExtraArgs>$(_PublishReadyToRunCrossgen2ExtraArgs);@(_WasiReadyToRunPInvokeModule->'--directpinvoke:%(Identity)', ';');@(DirectPInvokeList->'--directpinvokelist:%(FullPath)', ';')</_PublishReadyToRunCrossgen2ExtraArgs>
     </PropertyGroup>
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_WasiReadyToRunPInvokeManifest)'))" />
     <WriteLinesToFile File="$(_WasiReadyToRunPInvokeManifest)"
-                      Lines="@(_WasiReadyToRunPInvokeModule)"
+                      Lines="@(_WasiReadyToRunPInvokeModule);@(DirectPInvokeList->'%(FullPath)')"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
-      <_ReadyToRunCompilerInputs Include="$(_WasiReadyToRunPInvokeManifest)" />
+      <_ReadyToRunCompilerInputs Include="$(_WasiReadyToRunPInvokeManifest);@(DirectPInvokeList)" />
       <FileWrites Include="$(_WasiReadyToRunPInvokeManifest)" />
     </ItemGroup>
   </Target>
 
   <!--
-    CoreCLR-WASI app-builder targets. Sibling of Mono's WasiApp.targets, mirroring the
-    browser split (BrowserWasmApp.targets vs BrowserWasmApp.CoreCLR.targets).
+    CoreCLR-WASI app-builder targets.
 
     Performs a per-app native link of the shipping wasihost corehost (libWasiHost.a, from
     src/native/corehost/wasihost) so reverse P/Invoke thunks for the app/test
     [UnmanagedCallersOnly] methods are covered (the baked libcoreclr_gen_static.a
     only covers framework top-level UCO callbacks). Runs crossgen2's portable call-helpers
-    generator (TargetOS=wasi) over the bundle, compiles the generated callhelpers with the wasi-sdk
-    clang, and links libWasiHost.a from the runtime-pack static archives + the app callhelper .o
-    (replacing libcoreclr_gen_static.a) via wasm-component-ld. The WIT worlds of framework
+    generator (TargetOS=wasi) over the bundle, compiles the generated callhelpers and runtime
+    configuration properties with the wasi-sdk clang, and links libWasiHost.a from the runtime-pack
+    static archives + the per-app objects (replacing libcoreclr_gen_static.a) via wasm-component-ld.
+    The WIT worlds of framework
     libraries that import WASI interfaces directly (@(NetCoreAppComponentType), e.g. the
     wasi:http world System.Net.Http uses) are passed as component-type link flags; wasmtime
     gets -S http from eng/testing/tests.wasi.targets.
@@ -68,7 +70,6 @@
              TaskFactory="TaskHostFactory" />
 
   <PropertyGroup>
-    <WasmAppRuntimeFlavor>CoreCLR</WasmAppRuntimeFlavor>
     <UseMonoRuntime Condition="'$(UseMonoRuntime)' == ''">false</UseMonoRuntime>
     <RequiresCrossgen2Pack Condition="'$(RequiresCrossgen2Pack)' == ''">true</RequiresCrossgen2Pack>
     <!-- The Mono per-app clang relink (WasmBuildNative) is not used; CoreCLR links the
@@ -132,6 +133,7 @@
       <_WasiR2ROutputDir>$([MSBuild]::NormalizeDirectory('$(_ReadyToRunOutputPath)'))</_WasiR2ROutputDir>
       <_WasiR2RCompositePath>@(_WasiR2RCompositeCompilation->'%(OutputR2RImage)')</_WasiR2RCompositePath>
       <_WasiR2RImageBufferSource>$([MSBuild]::NormalizePath('$(_WasmIntermediateOutputPath)', 'corerun-relink', 'r2r-image-buffer.cpp'))</_WasiR2RImageBufferSource>
+      <_WasiR2RImageBufferTemplate>$(MSBuildThisFileDirectory)wasi-r2r-image-buffer.cpp.in</_WasiR2RImageBufferTemplate>
     </PropertyGroup>
     <Error Condition="!Exists('$(_WasiR2RCompositePath)')"
            Text="The ReadyToRun composite was not found at '$(_WasiR2RCompositePath)'." />
@@ -145,10 +147,13 @@
       <!-- The composite starts at table slot 1, so the host's functions begin immediately after it. -->
       <WasiCompositeR2RTableBase>$([MSBuild]::Add($(_WasiR2RTableSlotCount), 1))</WasiCompositeR2RTableBase>
     </PropertyGroup>
+    <ReadLinesFromFile File="$(_WasiR2RImageBufferTemplate)">
+      <Output TaskParameter="Lines" ItemName="_WasiR2RImageBufferTemplateLine" />
+    </ReadLinesFromFile>
     <WriteLinesToFile File="$(_WasiR2RImageBufferSource)"
+                      Lines="@(_WasiR2RImageBufferTemplateLine->Replace('${WasiR2RImageSize}', '$(_WasiR2RPayloadSize)'))"
                       Overwrite="true"
-                      WriteOnlyWhenDifferent="true"
-                      Lines="#include &lt;cstdint&gt;&#xD;&#xA;namespace wasi_r2r {&#xD;&#xA;extern &quot;C&quot; {&#xD;&#xA;alignas(16) uint8_t g_wasi_r2r_image[$(_WasiR2RPayloadSize)] = {}%3B&#xD;&#xA;uint32_t g_wasi_r2r_image_cap = sizeof(g_wasi_r2r_image)%3B&#xD;&#xA;}&#xD;&#xA;}&#xD;&#xA;extern &quot;C&quot; __attribute__((export_name(&quot;wasi_r2r_image_cap&quot;))) uint32_t wasi_r2r_image_cap() { return sizeof(wasi_r2r::g_wasi_r2r_image)%3B }" />
+                      WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <FileWrites Include="$(_WasiR2RImageBufferSource)" />
     </ItemGroup>
@@ -170,10 +175,6 @@
     </ItemGroup>
   </Target>
 
-  <!-- CoreCLR-WASI doesn't relink with emcc, so the Mono emcc prop blob (wasm-props.json)
-       isn't in the pack; no-op _ReadWasmProps so the build doesn't fail looking for it. -->
-  <Target Name="_ReadWasmProps" />
-
   <!-- The framework, including System.Private.CoreLib.dll, comes from the resolved runtime pack
        through the publish list, so trimming and ReadyToRun see the whole closure. Place
        icudt.dat next to the managed assemblies (CORE_ROOT) so the wasihost corehost, which
@@ -192,12 +193,6 @@
           SourceFiles="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)icudt.dat"
           DestinationFolder="$(WasmAppDir)managed"
           SkipUnchangedFiles="true" />
-    <!-- The wasihost corehost reads the app's runtimeconfig properties from runtimeconfig.bin
-         next to the entry assembly and passes them to the runtime. -->
-    <Copy Condition="'$(_ParsedRuntimeConfigFilePath)' != '' and Exists('$(_ParsedRuntimeConfigFilePath)')"
-          SourceFiles="$(_ParsedRuntimeConfigFilePath)"
-          DestinationFolder="$(WasmAppDir)managed"
-          SkipUnchangedFiles="true" />
   </Target>
 
   <!-- ============================ Per-app wasihost link ============================ -->
@@ -205,23 +200,35 @@
   <!-- Check overrides after all imports; the SDK resolver cannot use the in-repo crossgen2 layout.
        Keep CallTarget separate so its output items reach the relink target. -->
   <Target Name="_WasiResolvePortableCallHelpersGenerator"
-          BeforeTargets="_WasiCoreCLRRelinkCoreRun"
+          BeforeTargets="_WasiCoreCLRGenerateRelinkCallHelpers"
           Condition="'$(WasmGenerateAppBundle)' == 'true' and '$(WasmSingleFileBundle)' != 'true'"
           DependsOnTargets="ResolveFrameworkReferences">
     <CallTarget Targets="ResolveReadyToRunCompilers"
                 Condition="'$(Crossgen2Path)' == '' and '$(Crossgen2InBuildDir)' == '' and '$(Crossgen2ToolPath)' == '' and '@(ResolvedCrossgen2Pack)' != ''" />
   </Target>
 
-  <Target Name="_WasiCoreCLRRelinkCoreRun"
-          AfterTargets="_WasiCoreCLRPrepareManagedDir"
-          DependsOnTargets="_WasiCoreCLRSetRuntimePaths;_SetupWasiSdk;_WasiCoreCLRInspectReadyToRunComposite"
-          Condition="'$(WasmGenerateAppBundle)' == 'true' and '$(WasmSingleFileBundle)' != 'true'">
+  <!--
+    The relink is split into reusable steps so other CoreCLR-WASI hosts (for example corerun, see
+    src/coreclr/hosts/corerun/wasm/corerun.proj) can link with the same toolchain settings:
+      _WasiCoreCLRInitializeRelink           - toolchain, paths and compile flags.
+      _WasiCoreCLRGenerateRelinkCallHelpers  - per-app callhelper tables (adds @(_WasiCallHelperSource)).
+      _WasiCoreCLRCompileRelinkSources       - compiles @(_WasiCallHelperSource) with the runtime ABI flags
+                                               and @(_WasiRelinkNativeSource) with the user flags; the objects
+                                               are added to @(_WasiRelinkObject).
+      _WasiCoreCLRLinkHost                   - links $(_WasiRelinkHostArchive) with @(_WasiRelinkObject)
+                                               into $(_WasiRelinkOutput).
+  -->
+  <Target Name="_WasiCoreCLRInitializeRelink"
+          DependsOnTargets="_WasiCoreCLRSetRuntimePaths;_SetupWasiSdk">
 
     <Error Condition="'$(_IsToolchainMissing)' == 'true'"
-           Text="$(_ToolchainMissingErrorMessage) The wasi-sdk is required to link the wasihost corehost for the CoreCLR-WASI test host." />
+           Text="$(_ToolchainMissingErrorMessage) The wasi-sdk is required to link the CoreCLR-WASI host." />
 
     <PropertyGroup>
-      <_WasiRelinkObjDir>$([MSBuild]::NormalizeDirectory('$(_WasmIntermediateOutputPath)', 'corerun-relink'))</_WasiRelinkObjDir>
+      <_WasiRelinkObjDir Condition="'$(_WasiRelinkObjDir)' == ''">$([MSBuild]::NormalizeDirectory('$(_WasmIntermediateOutputPath)', 'corerun-relink'))</_WasiRelinkObjDir>
+      <_WasiRelinkObjDir>$([MSBuild]::EnsureTrailingSlash('$(_WasiRelinkObjDir)'))</_WasiRelinkObjDir>
+      <_WasiClang>$(WASI_SDK_PATH)bin/clang</_WasiClang>
+      <_WasiClang Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(_WasiClang).exe</_WasiClang>
       <_WasiClangxx>$(WASI_SDK_PATH)bin/clang++</_WasiClangxx>
       <_WasiClangxx Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(_WasiClangxx).exe</_WasiClangxx>
       <_WasiComponentLd>$(WasiSdkBinPath)wasm-component-ld</_WasiComponentLd>
@@ -231,6 +238,7 @@
       <_WasiPInvokeTablePath>$(_WasiRelinkObjDir)callhelpers-pinvoke.cpp</_WasiPInvokeTablePath>
       <_WasiReversePInvokeTablePath>$(_WasiRelinkObjDir)callhelpers-reverse.cpp</_WasiReversePInvokeTablePath>
       <_WasiInterpToNativeTablePath>$(_WasiRelinkObjDir)callhelpers-interp-to-managed.cpp</_WasiInterpToNativeTablePath>
+      <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$(_WasiRelinkObjDir)runtimeconfig.cpp</_WasiRuntimeConfigPropertiesSourcePath>
 
       <!-- Curated header set for the generated callhelpers (mirrors browser's
            _EmccCFlagsGenerated): force-include coreclr_compat.h + -I the dirs with
@@ -256,7 +264,10 @@
 
     <Error Condition="!Exists('$(_WasiCoreClrCompatHeader)')"
            Text="coreclr_compat.h not found at $(_WasiCoreClrCompatHeader). For out-of-tree/pack builds set %24(CORECLR_COMPAT_HEADER) to the staged header (and CORECLR_VM_WASM_INCLUDE_DIR/MINIPAL_INCLUDE_DIR for the include dirs); see #128362." />
+  </Target>
 
+  <Target Name="_WasiCoreCLRGenerateRelinkCallHelpers"
+          DependsOnTargets="_WasiCoreCLRInitializeRelink">
     <!-- 1. Generate the per-app callhelper tables over the bundled managed closure.
          The bundle can carry native payloads named .dll, and the generator reads managed
          metadata, so narrow the list the same way the browser targets do. -->
@@ -274,6 +285,9 @@
                                FrameworkModules="@(WasmCoreClrFrameworkPInvokeModule)">
       <Output TaskParameter="Modules" ItemName="_WasiPInvokeModules" />
     </ComputeWasmPInvokeModules>
+    <ItemGroup>
+      <_WasiPInvokeModules Include="@(DirectPInvoke)" />
+    </ItemGroup>
 
     <FilterManagedAssemblies Assemblies="@(_WasiBundledFile)">
       <Output TaskParameter="ManagedAssemblies" ItemName="_WasiManagedAssemblies" />
@@ -303,6 +317,7 @@
       <_Crossgen2GeneratorArg Include="--targetarch:wasm" />
       <_Crossgen2GeneratorArg Include="--generate-portable-callhelpers:$(_WasiRelinkObjDir)" />
       <_Crossgen2GeneratorArg Include="@(_WasiPInvokeModules->'--directpinvoke:%(Identity)')" />
+      <_Crossgen2GeneratorArg Include="@(DirectPInvokeList->'--directpinvokelist:%(FullPath)')" />
       <_Crossgen2GeneratorArg Include="@(_WasiManagedAssemblies->'%(FullPath)')" />
     </ItemGroup>
 
@@ -312,9 +327,28 @@
 
     <ItemGroup>
       <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_WasiPInvokeTablePath);$(_WasiReversePInvokeTablePath);$(_WasiInterpToNativeTablePath)" />
+      <_WasiCallHelperSource Include="$(_WasiPInvokeTablePath)"        ObjectFile="$(_WasiRelinkObjDir)callhelpers-pinvoke.o" />
+      <_WasiCallHelperSource Include="$(_WasiReversePInvokeTablePath)" ObjectFile="$(_WasiRelinkObjDir)callhelpers-reverse.o" />
+      <_WasiCallHelperSource Include="$(_WasiInterpToNativeTablePath)" ObjectFile="$(_WasiRelinkObjDir)callhelpers-interp-to-managed.o" />
     </ItemGroup>
+  </Target>
 
-    <!-- 2. Compile the three generated callhelper sources with the wasi-sdk clang.
+  <!-- The app's runtime configuration properties and, for ReadyToRun, the image buffer. -->
+  <Target Name="_WasiCoreCLRAddAppRelinkSources"
+          DependsOnTargets="_WasiCoreCLRInitializeRelink">
+    <Error Condition="!Exists('$(_WasiRuntimeConfigPropertiesSourcePath)')"
+           Text="Generated runtime configuration properties source not found at '$(_WasiRuntimeConfigPropertiesSourcePath)'." />
+    <ItemGroup>
+      <_WasiCallHelperSource Include="$(_WasiRuntimeConfigPropertiesSourcePath)" ObjectFile="$(_WasiRelinkObjDir)runtimeconfig.o" />
+      <_WasiCallHelperSource Include="$(_WasiR2RImageBufferSource)"
+                             ObjectFile="$(_WasiRelinkObjDir)r2r-image-buffer.o"
+                             Condition="'$(PublishReadyToRun)' == 'true'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasiCoreCLRWriteCallHelpersCompileRsp"
+          Condition="'@(_WasiCallHelperSource)' != ''">
+    <!-- 2. Compile the generated sources with the wasi-sdk clang.
          The generated .cpp #include the real <callhelpers.hpp>/<minipal/*.h>; the
          force-included coreclr_compat.h supplies the prerequisite types/macros the
          in-tree PCH would otherwise provide. -->
@@ -356,11 +390,12 @@
       <_WasiRelinkCompileFlags Include="-DHOST_32BIT=1" />
       <_WasiRelinkCompileFlags Include="-DHOST_UNIX" />
       <_WasiRelinkCompileFlags Include="-DHOST_WASM" />
+      <_WasiRelinkCompileFlags Include="-DHOST_WASMARCH" />
       <_WasiRelinkCompileFlags Include="-DTARGET_32BIT" />
       <_WasiRelinkCompileFlags Include="-DTARGET_UNIX" />
       <_WasiRelinkCompileFlags Include="-DTARGET_WASI" />
       <_WasiRelinkCompileFlags Include="-DTARGET_WASM" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_WASM32" />
+      <_WasiRelinkCompileFlags Include="-DTARGET_WASMARCH" />
       <_WasiRelinkCompileFlags Include="-DUNICODE" />
       <_WasiRelinkCompileFlags Include="-D_UNICODE" />
       <_WasiRelinkCompileFlags Include="-DURTBLDENV_FRIENDLY=Retail" />
@@ -376,24 +411,59 @@
       <_WasiRelinkCompileFlags Include="-I&quot;$(_WasiMinipalIncludeRoot.TrimEnd('\/').Replace('\','/'))&quot;" />
     </ItemGroup>
     <WriteLinesToFile Lines="@(_WasiRelinkCompileFlags)" File="$(_WasiRelinkCompileRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-
     <ItemGroup>
-      <_WasiCallHelperSource Include="$(_WasiPInvokeTablePath)"        ObjectFile="$(_WasiRelinkObjDir)callhelpers-pinvoke.o" />
-      <_WasiCallHelperSource Include="$(_WasiReversePInvokeTablePath)" ObjectFile="$(_WasiRelinkObjDir)callhelpers-reverse.o" />
-      <_WasiCallHelperSource Include="$(_WasiInterpToNativeTablePath)" ObjectFile="$(_WasiRelinkObjDir)callhelpers-interp-to-managed.o" />
-      <_WasiCallHelperSource Include="$(_WasiR2RImageBufferSource)"
-                             ObjectFile="$(_WasiRelinkObjDir)r2r-image-buffer.o"
-                             Condition="'$(PublishReadyToRun)' == 'true'" />
+      <FileWrites Include="$(_WasiRelinkCompileRsp)" />
     </ItemGroup>
+  </Target>
 
+  <Target Name="_WasiCoreCLRCompileCallHelpers"
+          DependsOnTargets="_WasiCoreCLRWriteCallHelpersCompileRsp"
+          Condition="'@(_WasiCallHelperSource)' != ''"
+          Inputs="@(_WasiCallHelperSource);$(_WasiRelinkCompileRsp);$(_WasiClangxx);$(_WasiCoreClrCompatHeader);$(_WasiVmWasmIncludeDir)callhelpers.hpp;$(_WasiMinipalIncludeRoot)minipal\entrypoints.h;$(_WasiMinipalIncludeRoot)minipal\utils.h"
+          Outputs="@(_WasiCallHelperSource->'%(ObjectFile)')">
     <Exec Command="&quot;$(_WasiClangxx)&quot; &quot;@$(_WasiRelinkCompileRsp)&quot; -c &quot;%(_WasiCallHelperSource.Identity)&quot; -o &quot;%(_WasiCallHelperSource.ObjectFile)&quot;"
           WorkingDirectory="$(_WasiRelinkObjDir)" />
+  </Target>
 
-    <!-- 3. Link the wasihost host: host archive (libWasiHost.a) + runtime-pack static libs + the
-         app callhelper .o (replacing libcoreclr_gen_static.a) + the wasi:http world. Lib
-         set/order (incl. the duplicated libminipal.a and mid-list -lstdc++) mirrors the corerun
-         CMake link line; wasm-ld archive resolution is order-sensitive. -->
+  <Target Name="_WasiCoreCLRCompileRelinkSources"
+          DependsOnTargets="_WasiCoreCLRInitializeRelink;_WasiCoreCLRCompileCallHelpers">
+    <!-- Additional native sources (for example a test's native library) are compiled with the
+         plain wasi-sdk flags rather than the runtime ABI flags above. -->
+    <PropertyGroup>
+      <_WasiRelinkUserCompileRsp>$(_WasiRelinkObjDir)compile-user.rsp</_WasiRelinkUserCompileRsp>
+    </PropertyGroup>
+    <ItemGroup Condition="'@(_WasiRelinkNativeSource)' != ''">
+      <_WasiRelinkUserCompileFlags Include="--target=wasm32-unknown-wasip2" />
+      <_WasiRelinkUserCompileFlags Include="--sysroot=&quot;$(_WasiSysroot.Replace('\','/'))&quot;" />
+      <_WasiRelinkUserCompileFlags Include="$(_WasiRelinkOptFlag)" />
+      <_WasiRelinkUserCompileFlags Include="-DNDEBUG" Condition="'$(Configuration)' == 'Release'" />
+      <_WasiRelinkUserCompileFlags Include="-fwasm-exceptions" />
+      <_WasiRelinkUserCompileFlags Include="-mllvm" />
+      <_WasiRelinkUserCompileFlags Include="-wasm-use-legacy-eh=false" />
+      <_WasiRelinkNativeSource Condition="'%(_WasiRelinkNativeSource.ObjectFile)' == ''" ObjectFile="$(_WasiRelinkObjDir)%(FileName).o" />
+      <_WasiRelinkNativeSource Condition="'%(_WasiRelinkNativeSource.Extension)' == '.c'" Compiler="$(_WasiClang)" />
+      <_WasiRelinkNativeSource Condition="'%(_WasiRelinkNativeSource.Extension)' != '.c'" Compiler="$(_WasiClangxx)" />
+    </ItemGroup>
+    <WriteLinesToFile Condition="'@(_WasiRelinkNativeSource)' != ''"
+                      Lines="@(_WasiRelinkUserCompileFlags)" File="$(_WasiRelinkUserCompileRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Condition="'@(_WasiRelinkNativeSource)' != ''"
+          Command="&quot;%(_WasiRelinkNativeSource.Compiler)&quot; &quot;@$(_WasiRelinkUserCompileRsp)&quot; %(_WasiRelinkNativeSource.CompileFlags) -c &quot;%(_WasiRelinkNativeSource.FullPath)&quot; -o &quot;%(_WasiRelinkNativeSource.ObjectFile)&quot;"
+          WorkingDirectory="$(_WasiRelinkObjDir)" />
+
     <ItemGroup>
+      <_WasiRelinkObject Include="@(_WasiCallHelperSource->'%(ObjectFile)')" />
+      <_WasiRelinkObject Include="@(_WasiRelinkNativeSource->'%(ObjectFile)')" />
+      <FileWrites Include="$(_WasiRelinkUserCompileRsp)" Condition="'@(_WasiRelinkNativeSource)' != ''" />
+      <FileWrites Include="@(_WasiCallHelperSource->'%(ObjectFile)');@(_WasiRelinkNativeSource->'%(ObjectFile)')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasiCoreCLRResolveLinkLibraries">
+    <PropertyGroup>
+      <_WasiRelinkHostArchive Condition="'$(_WasiRelinkHostArchive)' == ''">$(WasiCoreCLRHostNativeDir)libWasiHost.a</_WasiRelinkHostArchive>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WasiRelinkWit Include="@(NetCoreAppComponentType->'$(MicrosoftNetCoreAppRuntimePackRidNativeDir)%(Identity).wit')" />
       <!-- libWasiHost.a is whole-archive-wrapped below (not here) so main()/_start are
            pulled: wasm-ld only pulls archive members for strong refs, and main is weakly
            referenced by __main_void. -->
@@ -403,20 +473,15 @@
       <_WasiHostLibsPre Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.a" />
       <_WasiHostLibsPre Condition="'$(InvariantTimezone)' == 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.Invariant.a" />
       <_WasiHostLibsPre Condition="'$(InvariantTimezone)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.a" />
-      <!-- app callhelper .o goes here, in place of libcoreclr_gen_static.a -->
-      <_WasiHostLibsPre Include="%(_WasiCallHelperSource.ObjectFile)" />
-      <_WasiHostLibsPre Include="$(WasiCoreCLRNativeRuntimeDir)libnativeresourcestring.a" />
-      <!-- Not linking libgcinfo_unix_wasm.a (browser does): it's the gcinfo ENCODER
-           (GcInfoArrayList, JIT/crossgen emit) the interp/R2R host never uses, so its refs
-           in libcoreclr_static.a gc-strip. The DECODER for GC stackwalks
-           (TGcInfoDecoder<Wasm32GcInfoEncoding>) is in libcoreclr_static.a. Mirrors the
-           corerun executable link, which also omits it. -->
+      <_WasiHostLibsAfterObjects Include="$(WasiCoreCLRNativeRuntimeDir)libnativeresourcestring.a" />
+      <!-- libgcinfo_unix_wasm.a is the gcinfo encoder, which the interp/R2R host never uses;
+           the decoder for GC stackwalks is in libcoreclr_static.a. -->
       <!-- Globalization + ICU only when not invariant, matching browser and the generator's
            globalization P/Invoke handling (ignored/omitted above when invariant). -->
-      <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Globalization.Native.a" />
-      <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicuuc.a" />
-      <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicui18n.a" />
-      <_WasiHostLibsPre Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicudata.a" />
+      <_WasiHostLibsAfterObjects Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Globalization.Native.a" />
+      <_WasiHostLibsAfterObjects Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicuuc.a" />
+      <_WasiHostLibsAfterObjects Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicui18n.a" />
+      <_WasiHostLibsAfterObjects Condition="'$(InvariantGlobalization)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicudata.a" />
 
       <!-- Linked after -lstdc++ -->
       <_WasiHostLibsPost Include="$(WasiCoreCLRNativeRuntimeDir)libcoreclrminipal.a" />
@@ -429,10 +494,16 @@
       <_WasiHostLibsPost Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libbrotlidec.a" />
       <_WasiHostLibsPost Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libbrotlicommon.a" />
     </ItemGroup>
+  </Target>
 
+  <Target Name="_WasiCoreCLRLinkHost"
+          DependsOnTargets="_WasiCoreCLRInitializeRelink;_WasiCoreCLRResolveLinkLibraries">
+    <!-- 3. Link the host: host archive (libWasiHost.a by default) + runtime-pack static libs + the
+         per-app objects (replacing libcoreclr_gen_static.a) + the wasi:http world. The duplicated
+         libminipal.a and mid-list -lstdc++ preserve order-dependent wasm-ld archive resolution. -->
     <PropertyGroup>
-      <_WasiRelinkOutput>$(_WasiRelinkObjDir)corerun</_WasiRelinkOutput>
-      <_WasiPublishedHost>$(WasmAppDir)managed\corerun</_WasiPublishedHost>
+      <_WasiRelinkOutput Condition="'$(_WasiRelinkOutput)' == ''">$(_WasiRelinkObjDir)corerun</_WasiRelinkOutput>
+      <_WasiRelinkEnableCompositeR2RImports Condition="'$(_WasiRelinkEnableCompositeR2RImports)' == ''">$(PublishReadyToRun)</_WasiRelinkEnableCompositeR2RImports>
       <!-- Table slots 1..N-1 are reserved for the composite's ACTIVE element segment, which the engine
            installs at instantiation - so the table must already be large enough. Reserve by the
            element segment's slot count, independently of how many function definitions those slots reference. -->
@@ -447,13 +518,13 @@
       <!-- Keep the runtime-owned continuation global available so an R2R composite can import
            webcil.asyncContinuation from the per-app-linked host. -->
       <_WasiRelinkLinkFlags Include="-Wl,--export=__async_continuation" />
-      <!-- The remaining imports a composed composite needs from its host. The per-app host carries the
-           probe (wasi_r2r_probe.hpp, via libWasiHost.a), so without them the probe is present but can
+      <!-- The remaining imports a composed composite needs from its host. The host carries the
+           probe (wasi_r2r_probe.hpp), so without them the probe is present but can
            never be satisfied and the app silently interprets everything. -->
-      <_WasiRelinkLinkFlags Include="-Wl,--table-base=$(WasiCompositeR2RTableBase)" Condition="'$(PublishReadyToRun)' == 'true'" />
-      <_WasiRelinkLinkFlags Include="-Wl,--export-table" Condition="'$(PublishReadyToRun)' == 'true'" />
-      <_WasiRelinkLinkFlags Include="-Wl,--export=__stack_pointer" Condition="'$(PublishReadyToRun)' == 'true'" />
-      <_WasiRelinkLinkFlags Include="-Wl,--export=__coreclr_wasm_rtlrestorecontext_tag" Condition="'$(PublishReadyToRun)' == 'true'" />
+      <_WasiRelinkLinkFlags Include="-Wl,--table-base=$(WasiCompositeR2RTableBase)" Condition="'$(_WasiRelinkEnableCompositeR2RImports)' == 'true'" />
+      <_WasiRelinkLinkFlags Include="-Wl,--export-table" Condition="'$(_WasiRelinkEnableCompositeR2RImports)' == 'true'" />
+      <_WasiRelinkLinkFlags Include="-Wl,--export=__stack_pointer" Condition="'$(_WasiRelinkEnableCompositeR2RImports)' == 'true'" />
+      <_WasiRelinkLinkFlags Include="-Wl,--export=__coreclr_wasm_rtlrestorecontext_tag" Condition="'$(_WasiRelinkEnableCompositeR2RImports)' == 'true'" />
       <_WasiRelinkLinkFlags Include="-fwasm-exceptions" />
       <_WasiRelinkLinkFlags Include="-mllvm" />
       <_WasiRelinkLinkFlags Include="-wasm-use-legacy-eh=false" />
@@ -465,29 +536,38 @@
       <_WasiRelinkLinkFlags Include="-Wl,-z,stack-size=8388608" />
       <_WasiRelinkLinkFlags Include="-Wl,--initial-memory=134217728" />
       <_WasiRelinkLinkFlags Include="-Wl,--max-memory=4294967296" />
-      <_WasiRelinkLinkFlags Include="@(NetCoreAppComponentType->'-Wl,--component-type,&quot;$(MicrosoftNetCoreAppRuntimePackRidNativeDir)%(Identity).wit&quot;')" />
+      <_WasiRelinkLinkFlags Include="@(_WasiRelinkWit->'-Wl,--component-type,&quot;%(Identity)&quot;')" />
+      <_WasiRelinkLinkFlags Include="@(_WasiRelinkExtraLinkFlag)" />
       <!-- Host archive first, whole-archive so main()/_start are included. -->
       <_WasiRelinkLinkFlags Include="-Wl,--whole-archive" />
-      <_WasiRelinkLinkFlags Include="&quot;$(WasiCoreCLRHostNativeDir)libWasiHost.a&quot;" />
+      <_WasiRelinkLinkFlags Include="&quot;$(_WasiRelinkHostArchive)&quot;" />
       <_WasiRelinkLinkFlags Include="-Wl,--no-whole-archive" />
-      <_WasiRelinkLinkFlags Include="@(_WasiHostLibsPre->'&quot;%(Identity)&quot;')" />
+      <_WasiRelinkLinkFlags Include="@(_WasiHostLibsPre->'&quot;%(Identity)&quot;');@(_WasiRelinkObject->'&quot;%(Identity)&quot;');@(_WasiHostLibsAfterObjects->'&quot;%(Identity)&quot;')" />
       <_WasiRelinkLinkFlags Include="-lstdc++" />
       <_WasiRelinkLinkFlags Include="@(_WasiHostLibsPost->'&quot;%(Identity)&quot;')" />
       <_WasiRelinkLinkFlags Include="-o &quot;$(_WasiRelinkOutput.Replace('\','/'))&quot;" />
     </ItemGroup>
     <WriteLinesToFile Lines="@(_WasiRelinkLinkFlags->Replace('\','/'))" File="$(_WasiRelinkLinkRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
 
-    <Message Text="Linking CoreCLR-WASI wasihost host with per-app callhelper thunks ..." Importance="High" />
+    <Message Text="Linking CoreCLR-WASI host $(_WasiRelinkOutput) ..." Importance="High" />
     <Exec Command="&quot;$(_WasiClangxx)&quot; &quot;@$(_WasiRelinkLinkRsp)&quot;"
           WorkingDirectory="$(_WasiRelinkObjDir)" />
+
+    <ItemGroup>
+      <FileWrites Include="$(_WasiRelinkLinkRsp);$(_WasiRelinkOutput)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasiCoreCLRRelinkCoreRun"
+          AfterTargets="_WasiCoreCLRPrepareManagedDir"
+          DependsOnTargets="_WasiCoreCLRInspectReadyToRunComposite;_WasiCoreCLRInitializeRelink;_WasiCoreCLRGenerateRelinkCallHelpers;_WasiCoreCLRAddAppRelinkSources;_WasiCoreCLRCompileRelinkSources;_WasiCoreCLRLinkHost"
+          Condition="'$(WasmGenerateAppBundle)' == 'true' and '$(WasmSingleFileBundle)' != 'true'">
+    <PropertyGroup>
+      <_WasiPublishedHost>$(WasmAppDir)managed\corerun</_WasiPublishedHost>
+    </PropertyGroup>
     <Copy Condition="'$(PublishReadyToRun)' != 'true'"
           SourceFiles="$(_WasiRelinkOutput)"
           DestinationFiles="$(_WasiPublishedHost)" />
-
-    <ItemGroup>
-      <FileWrites Include="$(_WasiRelinkCompileRsp);$(_WasiRelinkLinkRsp)" />
-      <FileWrites Include="%(_WasiCallHelperSource.ObjectFile)" />
-    </ItemGroup>
   </Target>
 
   <Target Name="_WasiCoreCLRComposeReadyToRun"

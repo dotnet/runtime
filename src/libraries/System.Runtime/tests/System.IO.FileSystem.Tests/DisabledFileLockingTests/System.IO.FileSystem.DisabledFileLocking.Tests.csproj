@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- TODO: Remove once migrated to unsafe-v2. -->
+    <MemorySafetyRulesVersion>1</MemorySafetyRulesVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IncludeRemoteExecutor>true</IncludeRemoteExecutor>
     <!-- file locking can't be disabled on Windows -->
     <TargetFramework>$(NetCoreAppCurrent)-unix</TargetFramework>
 
-    <WasmXHarnessMonoArgs Condition="'$(TargetOS)' == 'browser'">--working-dir=/test-dir</WasmXHarnessMonoArgs>
+    <WasmXHarnessRuntimeArgs Condition="'$(TargetOS)' == 'browser'">--working-dir=/test-dir</WasmXHarnessRuntimeArgs>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetOS)' == 'browser'">
     <WasmFilesToIncludeFromPublishDir Include="$(AssemblyName).dll" TargetDir="test-dir" />
@@ -17,6 +19,7 @@
     <Compile Include="..\FileSystemTest.cs" />
     <Compile Include="..\FileSystemTest.Unix.cs" />
     <Compile Include="..\UnseekableFileStream.cs" />
+    <Compile Include="..\ThrowingMemoryManager.cs" />
     <Compile Include="..\FileStream\**\*.cs" />
     <Compile Include="..\PortedCommon\DllImports.cs" />
     <Compile Include="..\PortedCommon\IOInputs.cs" />

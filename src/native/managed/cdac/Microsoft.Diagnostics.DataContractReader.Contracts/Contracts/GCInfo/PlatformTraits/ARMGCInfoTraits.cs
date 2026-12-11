@@ -5,7 +5,7 @@ using System;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class ARMGCInfoTraits : IGCInfoTraits
+internal sealed class ARMGCInfoTraits : IGCInfoTraits
 {
     public static bool UsesStackPointerAsAmbientSP => true;
 
@@ -42,6 +42,10 @@ internal class ARMGCInfoTraits : IGCInfoTraits
     public static int NUM_INTERRUPTIBLE_RANGES_ENCBASE => 2;
 
     public static bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA => true;
+
+    public static int SIZE_OF_RETURN_KIND_IN_FAT_HEADER => 2;
+    public static int PSP_SYM_STACK_SLOT_ENCBASE => 5;
+    public static int SECURITY_OBJECT_STACK_SLOT_ENCBASE => 5;
 
     // Preserved (non-scratch): r4-r11 (and r14/LR is special)
     // Scratch: r0-r3, r12, r14

@@ -20,10 +20,10 @@ public class Async2Pgo
 
     internal static async Task<int> AsyncEntryPoint()
     {
-        int[] arr = Enumerable.Range(0, TestLibrary.Utilities.IsCoreClrInterpreter ? 100 : 10_000).ToArray();
+        int[] arr = Enumerable.Range(0, TestLibrary.Utilities.IsInterpreter ? 100 : 10_000).ToArray();
 
         int sum = 0;
-        int jCount = TestLibrary.Utilities.IsCoreClrInterpreter ? 10 : 100;
+        int jCount = TestLibrary.Utilities.IsInterpreter ? 10 : 100;
         for (int i = 0; i < 4; i++)
         {
             for (int j = 0; j < jCount; j++)

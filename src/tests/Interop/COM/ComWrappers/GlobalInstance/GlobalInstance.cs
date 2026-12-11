@@ -7,6 +7,7 @@ namespace ComWrappersTests.GlobalInstance
     using System.Collections;
     using System.Runtime.CompilerServices;
     using System.Runtime.InteropServices;
+    using System.Runtime.Versioning;
 
     using ComWrappersTests.Common;
     using TestLibrary;
@@ -35,6 +36,7 @@ namespace ComWrappersTests.GlobalInstance
                 [MarshalAs(UnmanagedType.IUnknown)] out object ret);
 
             [DllImport(nameof(MockReferenceTrackerRuntime))]
+            [SupportedOSPlatform("windows")]
             extern public static int UpdateTestObjectAsIDispatch(
                 [MarshalAs(UnmanagedType.IDispatch)] object testObj,
                 int i,

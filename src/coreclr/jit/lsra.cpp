@@ -9787,6 +9787,18 @@ void LinearScan::resolveEdge(BasicBlock*      fromBlock,
             sourceIntervals[sourceReg] = nullptr;
             location[sourceReg]        = REG_NA;
 
+#ifdef TARGET_ARM
+            if ((fromReg == sourceReg) && (source[fromReg] == REG_NA) && (interval->registerType == TYP_DOUBLE))
+            {
+                assert(genIsValidDoubleReg(fromReg));
+                if (!targetRegsFromStack.IsRegNumInMask(fromReg) ||
+                    (stackToRegIntervals[fromReg]->registerType != TYP_DOUBLE))
+                {
+                    addOtherHalfRegToReady(REG_NEXT(fromReg));
+                }
+            }
+#endif // TARGET_ARM
+
             // Do we have a free targetReg?
             if (fromReg == sourceReg)
             {
