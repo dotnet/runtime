@@ -614,6 +614,30 @@ namespace System.Tests
             double d2Neg = (double)value2Neg;
             Assert.Equal(-expected2, d2Neg);
         }
+
+        public static IEnumerable<object[]> ExplicitConversionToSingle_TestData()
+        {
+            Int128 one = Int128.One;
+
+            yield return new object[] { Int128.Zero, 0.0f };
+            yield return new object[] { Int128.MaxValue, float.ScaleB(1.0f, 127) };
+            yield return new object[] { Int128.MinValue, -float.ScaleB(1.0f, 127) };
+
+            // Sligthy off from halfway, away from zero: rounds away from zero
+            yield return new object[] { (one << 63) + (one << 39) + 1, float.ScaleB(0x80_0001, 40) };
+            yield return new object[] { -((one << 63) + (one << 39) + 1), -float.ScaleB(0x80_0001, 40) };
+            yield return new object[] { (one << 100) + (one << 76) + 1, float.ScaleB(0x80_0001, 77) };
+            yield return new object[] { -((one << 100) + (one << 76) + 1), -float.ScaleB(0x80_0001, 77) };
+            yield return new object[] { (one << 126) + (one << 102) + 1, float.ScaleB(0x80_0001, 103) };
+            yield return new object[] { -((one << 126) + (one << 102) + 1), -float.ScaleB(0x80_0001, 103) };
+        }
+
+        [Theory]
+        [MemberData(nameof(ExplicitConversionToSingle_TestData))]
+        public static void ExplicitConversionToSingle(Int128 value, float expected)
+        {
+            Assert.Equal(expected, (float)value);
+        }
     }
 }
 

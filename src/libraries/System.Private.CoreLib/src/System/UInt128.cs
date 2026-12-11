@@ -397,7 +397,61 @@ namespace System
         /// <summary>Explicitly converts a 128-bit unsigned integer to a <see cref="float" /> value.</summary>
         /// <param name="value">The value to convert.</param>
         /// <returns><paramref name="value" /> converted to a <see cref="float" />.</returns>
-        public static explicit operator float(UInt128 value) => (float)(double)(value);
+        public static explicit operator float(UInt128 value)
+        {
+            // This code is based on `u128_to_f64_round` from m-ou-se/floatconv, adapted to produce a float
+            // Copyright (c) 2020 Mara Bos <m-ou.se@m-ou.se>. All rights reserved.
+            //
+            // Licensed under the BSD 2 - Clause "Simplified" License
+            // See THIRD-PARTY-NOTICES.TXT for the full license text
+
+            const double TwoPow91 = 2475880078570760549798248448.0;
+            const double TwoPow104 = 20282409603651670423947251286016.0;
+            const double TwoPow128 = 340282366920938463463374607431768211456.0;
+
+            const ulong TwoPow91Bits = 0x45A0000000000000;
+            const ulong TwoPow104Bits = 0x4670000000000000;
+            const ulong TwoPow128Bits = 0x47F0000000000000;
+
+            if (value._upper == 0)
+            {
+                // For values between 0 and ulong.MaxValue, we just use the existing conversion
+                return value._lower;
+            }
+
+            // For values greater than ulong.MaxValue we place a fixed 52-bit window of the uint128 within the
+            // mantissa of a double and subtract the implicit bit again. Any bits below the window are or'd back
+            // into its lowest bit so rounding stays correct. That lowest bit is always below the rounding bit
+            // of float, so the double is exact and the only rounding happens when converting it to float.
+
+            if ((value._upper >> 27) == 0) // value < (2^91)
+            {
+                // For values less than 2^91 the window covers bits 39 to 90 and the lower 39 bits are
+                // or'd into its lowest bit.
+
+                ulong m = (value._upper << 25) | (value._lower >> 39) | ((value._lower << 25) != 0 ? 1UL : 0UL);
+                double d = BitConverter.UInt64BitsToDouble(TwoPow91Bits | m) - TwoPow91;
+                return (float)d;
+            }
+            else if ((value._upper >> 40) == 0) // value < (2^104)
+            {
+                // For values less than 2^104 the window covers bits 52 to 103 and the lower 52 bits are
+                // or'd into its lowest bit.
+
+                ulong m = (value._upper << 12) | (value._lower >> 52) | ((value._lower << 12) != 0 ? 1UL : 0UL);
+                double d = BitConverter.UInt64BitsToDouble(TwoPow104Bits | m) - TwoPow104;
+                return (float)d;
+            }
+            else
+            {
+                // For values greater than 2^104 the window covers bits 76 to 127 and the lower 76 bits are
+                // or'd into its lowest bit.
+
+                ulong m = (value._upper >> 12) | (((value._upper << 52) | value._lower) != 0 ? 1UL : 0UL);
+                double d = BitConverter.UInt64BitsToDouble(TwoPow128Bits | m) - TwoPow128;
+                return (float)d;
+            }
+        }
 
         /// <summary>Explicitly converts a 128-bit unsigned integer to a <see cref="ushort" /> value.</summary>
         /// <param name="value">The value to convert.</param>
