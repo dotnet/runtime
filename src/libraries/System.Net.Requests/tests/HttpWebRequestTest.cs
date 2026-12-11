@@ -1412,7 +1412,9 @@ namespace System.Net.Tests
 
         [Theory]
         [InlineData("http://original.example/", "http://redirected.example:8080/", null, "original.example", "redirected.example:8080")]
-        [InlineData("http://original.example:8080/", "http://redirected.example/", "virtual.example", "virtual.example:80", "virtual.example:80")]
+        [InlineData("http://original.example:8080/", "http://redirected.example/", "virtual.example", "virtual.example", "redirected.example")]
+        [InlineData("http://original.example:8080/", "http://original.example:8080/redirected", "virtual.example", "virtual.example", "virtual.example")]
+        [InlineData("http://original.example/", "http://original.example:8080/", "virtual.example:80", "virtual.example:80", "original.example:8080")]
         public async Task Host_AfterRedirect_UsesCustomHostOrRedirectedAddress(string originalUrl, string redirectedUrl, string customHost, string expectedInitialHost, string expectedRedirectedHost)
         {
             await LoopbackServer.CreateClientAndServerAsync(async proxyUri =>
@@ -1435,7 +1437,7 @@ namespace System.Net.Tests
                 HttpRequestData requestData = await server.HandleRequestAsync(HttpStatusCode.Redirect, new[] { new HttpHeaderData("Location", redirectedUrl) });
                 Assert.Equal(expectedInitialHost, requestData.GetSingleHeaderValue("Host"));
                 HttpRequestData redirectedRequestData = await server.HandleRequestAsync();
-                Assert.Equal(expectedRedirectedHost, redirectedRequestData.GetSingleHeaderValue("Host"));
+                Assert.Equal(customHost is null ? expectedRedirectedHost : expectedInitialHost, redirectedRequestData.GetSingleHeaderValue("Host"));
             });
         }
 

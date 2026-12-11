@@ -365,11 +365,17 @@ namespace System.Net
         {
             get
             {
-                Uri hostUri = _hostUri ?? Address;
-                Uri portUri = _hostUri is null ? hostUri : _requestUri;
-                return (_hostUri == null || !_hostHasPort) && portUri.IsDefaultPort ?
-                    hostUri.Host :
-                    $"{hostUri.Host}:{hostUri.Port}";
+                Uri hostUri = Address;
+                bool includePort = !hostUri.IsDefaultPort;
+                // Keep the custom host when the current host and port match the original URI.
+                if (_hostUri is not null &&
+                    Uri.Compare(_requestUri, hostUri, UriComponents.HostAndPort, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    hostUri = _hostUri;
+                    includePort = _hostHasPort;
+                }
+
+                return includePort ? $"{hostUri.Host}:{hostUri.Port}" : hostUri.Host;
             }
             set
             {
