@@ -16,6 +16,11 @@
 #endif
 #include <zlib.h>
 
+#if defined(__APPLE__) && !defined(ZLIBNG_VERSION)
+// Only link with the system zlib if we compiled against it, and not the in-tree zlib-ng.
+PAL_AUTOLINK_LIBRARY("z");
+#endif
+
 c_static_assert(PAL_Z_NOFLUSH == Z_NO_FLUSH);
 c_static_assert(PAL_Z_FINISH == Z_FINISH);
 

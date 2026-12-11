@@ -230,23 +230,22 @@ The .NET Foundation licenses this file to you under the MIT license.
       <StaticSslLibs Include="-Wl,-Bdynamic" Condition="'$(StaticExecutable)' != 'true'" />
     </ItemGroup>
 
+    <!--
+      CryptoKit, GSS, Network, Security, swiftCore, swiftFoundation and the system zlib aren't listed here,
+      because the object files in the native library archives that use them reference them using
+      auto-link entries (LC_LINKER_OPTION), so the native linker only links with them if those object files are used.
+    -->
     <ItemGroup Condition="'$(_IsApplePlatform)' == 'true'">
       <NativeFramework Include="CoreFoundation" />
-      <NativeFramework Include="CryptoKit" />
       <NativeFramework Include="Foundation" />
-      <NativeFramework Include="Network" />
-      <NativeFramework Include="Security" />
-      <!-- The library builds don't reference the GSS API on tvOS builds. -->
-      <NativeFramework Condition="!$(_targetOS.StartsWith('tvos'))" Include="GSS" />
     </ItemGroup>
 
     <ItemGroup>
       <NativeSystemLibrary Include="stdc++" Condition="'$(LinkStandardCPlusPlusLibrary)' == 'true'" />
       <NativeSystemLibrary Include="dl" Condition="'$(_targetOS)' != 'openbsd'" />
       <NativeSystemLibrary Include="objc" Condition="'$(_IsApplePlatform)' == 'true'" />
-      <NativeSystemLibrary Include="swiftCore" Condition="'$(_IsApplePlatform)' == 'true'" />
-      <NativeSystemLibrary Include="swiftFoundation" Condition="'$(_IsApplePlatform)' == 'true'" />
-      <NativeSystemLibrary Include="z" Condition="'$(UseSystemZlib)' == 'true'" />
+      <!-- On Apple platforms, System.IO.Compression.Native auto-links the system zlib if it was built against it (the runtime pack doesn't contain libz.a). -->
+      <NativeSystemLibrary Include="z" Condition="'$(UseSystemZlib)' == 'true' and ('$(_IsApplePlatform)' != 'true' or Exists('$(IlcFrameworkNativePath)libz.a'))" />
       <NativeSystemLibrary Include="brotlienc;brotlidec;brotlicommon" Condition="'$(UseSystemBrotli)' == 'true'" />
       <NativeSystemLibrary Include="zstd" Condition="'$(UseSystemZstd)' == 'true'" />
       <NativeSystemLibrary Include="rt" Condition="'$(_IsApplePlatform)' != 'true' and '$(_linuxLibcFlavor)' != 'bionic' and '$(_targetOS)' != 'openbsd'" />
