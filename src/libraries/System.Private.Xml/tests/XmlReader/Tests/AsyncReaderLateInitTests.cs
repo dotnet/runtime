@@ -105,7 +105,6 @@ namespace System.Xml.XmlReaderTests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/53987", TestRuntimes.Mono)]
         public static async Task SynchronizationContextCurrent_NotUsedForAsyncOperations()
         {
             var sc = new TrackingSynchronizationContext();

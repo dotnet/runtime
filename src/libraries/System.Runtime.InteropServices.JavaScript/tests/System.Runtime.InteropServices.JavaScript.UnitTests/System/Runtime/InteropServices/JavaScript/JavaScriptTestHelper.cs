@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         // the methods in the region have signature for which we have optimized path in the call marshaler
         // it's the combination of number of arguments and void vs result
-        // see mono_wasm_bind_js_function and mono_wasm_bind_cs_function
+        // see JSFunctionBinding.BindJSFunction and JSFunctionBinding.BindManagedFunction
         #region Optimized
 
         public static int optimizedReached = 0;

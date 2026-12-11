@@ -83,7 +83,7 @@
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\AsyncHelpers.RuntimeAsyncYielder.cs" />
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\AsyncProfiler.CoreCLR.cs" />
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\RuntimeAsyncTaskContinuation.cs" />
-    <!-- TODO: shared with CoreCLR; move to the libraries partition (excluded from Mono) -->
+    <!-- TODO: shared with CoreCLR; move to the libraries partition -->
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Reflection\ModifiedType.CoreCLR.cs" />
   </ItemGroup>
   <ItemGroup>

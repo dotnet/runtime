@@ -4,7 +4,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 
 using Microsoft.NET.HostModel.AppHost;
 
@@ -95,7 +94,7 @@ namespace Microsoft.DotNet.CoreSetup.Test
                 assemblyToCopyResourcesFrom: copyResources ? AppDll : null,
                 disableCetCompat: disableCetCompat,
                 dotNetSearchOptions: dotNetRootOptions,
-                enableMacOSCodeSign: macosCodesign ?? RuntimeInformation.IsOSPlatform(OSPlatform.OSX));
+                enableMacOSCodeSign: macosCodesign ?? OperatingSystem.IsMacOS());
         }
 
         public enum MockedComponent
