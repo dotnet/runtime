@@ -105,7 +105,14 @@ module doesn't have an entry for the method.
 
 ### RuntimeFunctions
 
-A single logical `RuntimeFunctions` section exists, spread across the primary module and auxiliary modules. The primary module contains contiguous entries for the methods it contains, as well as the last entry for the last function in the last aux module (and the unwind data it points to), and zeroed memory for auxiliary modules to fill in during activation. The last entry in the section allows the runtime to determine the total VirtualIP allocation required for the logical module. When a module is activated, it fills in its allotted range in the RuntimeFunctions table for activation of its methods.
+A single logical `RuntimeFunctions` section exists, spread across the primary module and auxiliary modules. The entire table is allocated space in the primary module. When a module is activated, it fills in its allotted part of the table for activation of its methods.
+
+The browser-wasm table is stored in groups of 32 entries, so data is deferred in whole groups. Two groups that contain auxiliary entries stay populated in the primary module, because the runtime reads them before activation:
+
+- The group containing the first auxiliary entry. VirtualIP lookup reads the begin address of the first entry of each range to choose the range to search.
+- The last group. Its last entry, and the unwind data that entry points to, lets the runtime determine the total VirtualIP allocation required for the logical module.
+
+The groups between them are zeroed in the primary module and copied in by the auxiliary module on activation. Unwind and GC info blobs used only by auxiliary methods are placed at the end of the `WasmGCInfo` data, and are deferred the same way. Blobs shared with primary methods, and the blob for the last entry, stay in the primary module.
 
 VirtualIP lookup must use a range-aware binary search that only searches the ranges of activated modules, using the AuxiliaryModuleMetadata activation info to determine active ranges.
 
@@ -128,11 +135,11 @@ Entries:                                     ┌─┤  3        │ Aux A      
                                                └───────────┴───────────────┘
 ```
 
-The entire table is allocated space in the primary module. Slots 0-2 are populated, slots 3-8 zeroed, and slot 9 (plus its unwind data) is populated for VirtualIP sizing. The method in slot 9 is still "owned" by Auxiliary module B, and is included in its MethodCount.
+The diagram shows ownership; group boundaries are omitted. The method in slot 9 is still "owned" by Auxiliary module B, and is included in its MethodCount, even though its group stays populated in the primary module for VirtualIP sizing. MethodCount counts table slots, including the skip entries that pad the last group, so the last auxiliary module's range always extends to the end of the table.
 
 ### MethodDefEntryPoints and InstanceMethodEntryPoints
 
-Each `MethodDefEntryPoints` section (one for each assembly in the R2R image), as well as the image-wide `InstanceMethodEntryPoints` section (shared by all assemblies in the R2R image), will have a partial copy in each of the primary module and the Auxiliary EntryPoints Module. Fixup lists for the entries in the Auxiliary EntryPoints Module exist in the auxiliary modules. The runtime must check both sections when the Auxiliary EntryPoints Module is downloaded. The primary module will allocate space for each section at the RVA designated in the Auxiliary Module Metadata. The entries for each method and their RuntimeFunctions index are present in the Auxiliary EntryPoints Module, but the fixup lists are placed in the auxiliary modules and copied during activation.
+Each `MethodDefEntryPoints` section (one for each assembly in the R2R image), as well as the image-wide `InstanceMethodEntryPoints` section (shared by all assemblies in the R2R image), will have a partial copy in each of the primary module and the Auxiliary EntryPoints Module. Fixup lists for the entries in the Auxiliary EntryPoints Module exist in the auxiliary modules. The runtime must check both sections when the Auxiliary EntryPoints Module is downloaded. The primary module will allocate space in empty `AuxiliaryMethodDefEntryPoints` and `AuxiliaryInstanceMethodEntryPoints` sections (section IDs 131 and 130, respectively). The entries for each method and their RuntimeFunctions index are present in the Auxiliary EntryPoints Module, but the fixup lists are placed in the auxiliary modules and copied during activation.
 
 ### ImportSection
 
@@ -154,6 +161,7 @@ The primary module contains:
 - Shared R2R-to-interpreter thunks, one per signature shape needed by auxiliary methods and methods that are not precompiled. An unactivated aux method's PEP points at the thunk for its signature.
 - An element segment defining the primary module's own callable methods and thunks. The slot range reserved for methods in auxiliary modules is left empty and is filled during activation of the auxiliary module.
 - `MethodDefEntryPoints` and `InstanceMethodEntryPoints` for the methods in the primary module.
+- Empty `AuxiliaryMethodDefEntryPoints` and `AuxiliaryInstanceMethodEntryPoints` sections to be filled in.
 
 ### Method activation behavior
 
@@ -183,13 +191,21 @@ It exports:
 
 ## Auxiliary EntryPoints Module
 
-The Auxiliary EntryPoints Module holds information about what methods have code in any auxiliary module. There is one AuxiliaryEntryPointsModule per logical R2R module. It contains one or more `MethodDefEntryPoints` sections (one for each assembly in the R2R image), and one `InstanceMethodEntryPoints` (for the entire image). Together, these hold a mapping from method to `RuntimeFunctions` index. Each section covers only the aux methods, excluding the fixup cell info. These sections tell which index in the `RuntimeFunctions` table to find information for the method, as well as which fixups to resolve. A single logical `RuntimeFunctions` is spread across the primary and auxiliary modules. Using the length of the primary module's `RuntimeFunctions` range, and the `MethodCount` field in each Auxiliary module metadata entry (see below), the owning auxiliary module can be determined.
+The Auxiliary EntryPoints Module holds information about what methods have code in any auxiliary module. There is one
+AuxiliaryEntryPointsModule per logical R2R module. It contains the data segments to fill in
+`AuxiliaryMethodDefEntryPoints` sections (one for each assembly in the R2R image), and the
+`AuxiliaryInstanceMethodEntryPoints` (for the entire image). Together, these hold a mapping from method to
+`RuntimeFunctions` index. Each section covers only the aux methods, excluding the fixup cell info. These sections tell
+which index in the `RuntimeFunctions` table to find information for the method, as well as which fixups to resolve. A
+single `RuntimeFunctions` table is allocated in the primary module with its data spread across the primary and auxiliary
+modules. Using the length of the primary module's `RuntimeFunctions` range, and the `MethodCount` field in each
+Auxiliary module metadata entry (see below), the owning auxiliary module can be determined.
 
 The EntryPoints sections in the Auxiliary EntryPoints Module will leave space for the fixup lists that will be filled in by the auxiliary module during activation. To enable auxiliary modules to activate before the Auxiliary EntryPoints Module, this space should not be overwritten during activation of the Auxiliary EntryPoints Module. Fixups for methods from the auxiliary module cannot be run until the module is activated and these indices are filled in. This enables the EntryPoints Module to be smaller, and allows methods without R2R code to be identified as interpreter-only sooner.
 
-### Auxiliary MethodDefEntryPoints format
+### AuxiliaryMethodDefEntryPoints format
 
-The auxiliary `MethodDefEntryPoints` section for each assembly may have code spread across multiple auxiliary modules. The AuxiliaryEntryPointsModule will hold the sparse array metadata (header and block-index array), as well as the `RuntimeFunctions` index and flags for each entry, and backwards-distance-encoded offset to the method's fixup list. The actual fixup list will be owned by the Auxiliary Module that holds the code for that method. Each auxiliary module will be allocated contiguous space for all its encoded fixup lists in a blob before the array. This enables the auxiliary module's `ActivateModule()` function to simply copy a data element to a known location.
+The `AuxiliaryMethodDefEntryPoints` section for each assembly may have code spread across multiple auxiliary modules. The AuxiliaryEntryPointsModule will hold the sparse array metadata (header and block-index array), as well as the `RuntimeFunctions` index and flags for each entry, and backwards-distance-encoded offset to the method's fixup list. The actual fixup list will be owned by the Auxiliary Module that holds the code for that method. Each auxiliary module will be allocated contiguous space for all its encoded fixup lists in a blob before the array. This enables the auxiliary module's `ActivateModule()` function to simply copy a data element to a known location.
 
 ```
 Lower addresses
@@ -208,9 +224,9 @@ Lower addresses
 Higher addresses
 ```
 
-### Auxiliary InstanceMethodEntryPoints format
+### AuxiliaryInstanceMethodEntryPoints format
 
-The AuxiliaryEntryPointsModule contains the `InstanceMethodEntryPoints` hash table metadata and the method records it points to. Each record contains the method signature, the encoded `RuntimeFunctions` index and flags, and, when fixups are required, a backward distance to its fixup list. Each auxiliary module has a contiguous reserved region before its method records for its encoded fixup lists. The auxiliary module copies only those lists into the reserved region during activation; the signatures, indices, flags, and distances are supplied by the AuxiliaryEntryPointsModule.
+The AuxiliaryEntryPointsModule contains the `AuxiliaryInstanceMethodEntryPoints` hash table metadata and the method records it points to. Each record contains the method signature, the encoded `RuntimeFunctions` index and flags, and, when fixups are required, a backward distance to its fixup list. Each auxiliary module has a contiguous reserved region before its method records for its encoded fixup lists. The auxiliary module copies only those lists into the reserved region during activation; the signatures, indices, flags, and distances are supplied by the AuxiliaryEntryPointsModule.
 
 ```
 Hash index (supplied by AuxiliaryEntryPointsModule)
@@ -249,8 +265,6 @@ Header:
 | Field | Meaning |
 |---|---|
 | `EntryPointsFilenameRVA` | RVA of the auxiliary EntryPoints module's name. |
-| `InstanceMethodEntryPointsRVA` | RVA of the auxiliary modules' InstanceMethodEntryPoints section |
-| `MethodDefEntryPointsInfoRVA` | RVA of an array of `(IMAGE_DATA_DIRECTORY CorHeader, IMAGE_DATA_DIRECTORY MethodDefEntryPointsRVA)` tuples that allow the runtime to find the auxiliary MethodDefEntryPoints section for each assembly in the composite module. |
 | `EntryPointsModuleActivationStatus` | Flag indicating whether the Auxiliary EntryPoints Module has completed activation and the auxiliary `InstanceMethodEntryPoints` and `MethodDefEntryPoints` tables are valid for reading. This also could be a flag on the ModuleDesc. |
 | `PrimaryModuleMethodCount` | The count of functions (including funclets) that have code and a `RuntimeFunctions` entry in the primary module. This doesn't include the final `RuntimeFunctions` entry used for VirtualIP calculations. |
 | `AuxiliaryModuleCount` | Count of auxiliary modules |

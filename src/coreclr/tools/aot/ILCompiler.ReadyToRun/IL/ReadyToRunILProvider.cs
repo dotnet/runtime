@@ -29,7 +29,7 @@ namespace Internal.IL
     {
         private CompilationModuleGroup _compilationModuleGroup;
         private MutableModule _manifestMutableModule;
-        private int _version = 0;
+        private int _version;
 
         public ReadyToRunILProvider(CompilationModuleGroup compilationModuleGroup)
         {
@@ -41,7 +41,7 @@ namespace Internal.IL
             _manifestMutableModule = module;
         }
 
-        void IncrementVersion()
+        private void IncrementVersion()
         {
             _version++;
         }
@@ -294,16 +294,16 @@ namespace Internal.IL
         /// A MethodIL Provider which provides tokens relative to a MutableModule. Used to implement cross
         /// module inlining of code in ReadyToRun files.
         /// </summary>
-        class ManifestModuleWrappedMethodIL : MethodIL, IEcmaMethodIL, IMethodTokensAreUseableInCompilation
+        private class ManifestModuleWrappedMethodIL : MethodIL, IEcmaMethodIL, IMethodTokensAreUseableInCompilation
         {
-            int _maxStack;
-            bool _isInitLocals;
-            MethodDesc _owningMethod;
-            ILExceptionRegion[] _exceptionRegions;
-            byte[] _ilBytes;
-            LocalVariableDefinition[] _locals;
+            private int _maxStack;
+            private bool _isInitLocals;
+            private MethodDesc _owningMethod;
+            private ILExceptionRegion[] _exceptionRegions;
+            private byte[] _ilBytes;
+            private LocalVariableDefinition[] _locals;
 
-            MutableModule _mutableModule;
+            private MutableModule _mutableModule;
 
             public ManifestModuleWrappedMethodIL() {}
 

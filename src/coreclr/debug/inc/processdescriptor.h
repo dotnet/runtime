@@ -19,6 +19,10 @@ struct ProcessDescriptor
     }
 
     static ProcessDescriptor FromCurrentProcess();
+#ifdef HOST_UNIX
+    // Called before starting the debugger transport and its worker thread.
+    static DWORD InitializeApplicationGroupId();
+#endif // HOST_UNIX
     static ProcessDescriptor FromPid(DWORD pid)
     {
         return Create(pid, nullptr);
