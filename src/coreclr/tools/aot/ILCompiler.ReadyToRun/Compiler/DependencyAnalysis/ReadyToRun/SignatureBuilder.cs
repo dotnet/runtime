@@ -18,7 +18,38 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
     public abstract class SignatureBuilder
     {
+        private CoreLibFixupValidator _coreLibValidator;
+
         public abstract void EmitByte(byte data);
+
+        internal void ValidateForCoreLib(IEcmaModule coreLib) => _coreLibValidator = new CoreLibFixupValidator(coreLib);
+
+        internal void ValidateModule(IEcmaModule module)
+        {
+            if (_coreLibValidator is not null && !_coreLibValidator.CheckModule(module))
+                ThrowInvalidEagerFixup();
+        }
+
+        internal void ValidateMethod(MethodWithToken method)
+        {
+            if (_coreLibValidator is not null && !_coreLibValidator.CheckMethod(method))
+                ThrowInvalidEagerFixup();
+        }
+
+        private void ValidateType(TypeDesc type)
+        {
+            if (_coreLibValidator is not null && !_coreLibValidator.CheckType(type))
+                ThrowInvalidEagerFixup();
+        }
+
+        private void ValidateToken(ModuleToken token)
+        {
+            if (_coreLibValidator is not null && !_coreLibValidator.CheckToken(token))
+                ThrowInvalidEagerFixup();
+        }
+
+        private void ThrowInvalidEagerFixup() =>
+            throw new InvalidOperationException($"Eager fixup for a CoreLib image depends on {_coreLibValidator.Failure}.");
 
         public void EmitBytes(byte[] data)
         {
@@ -182,6 +213,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public void EmitTypeSignature(TypeDesc typeDesc, SignatureContext context)
         {
+            ValidateType(typeDesc);
             if (typeDesc is RuntimeDeterminedType runtimeDeterminedType)
             {
                 switch (runtimeDeterminedType.RuntimeDeterminedDetailsType.Kind)
@@ -311,6 +343,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     else
                     {
                         ModuleToken token = context.GetModuleTokenForType((EcmaType)typeDesc);
+                        ValidateToken(token);
                         EmitModuleOverride(token.Module, context);
                         EmitElementType(CorElementType.ELEMENT_TYPE_CLASS);
                         EmitToken(token.Token);
@@ -328,6 +361,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
                     {
                         ModuleToken token = context.GetModuleTokenForType((EcmaType)typeDesc);
+                        ValidateToken(token);
                         EmitModuleOverride(token.Module, context);
                         EmitElementType(CorElementType.ELEMENT_TYPE_VALUETYPE);
                         EmitToken(token.Token);
@@ -341,6 +375,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         private void EmitModuleOverride(IEcmaModule module, SignatureContext context)
         {
+            ValidateModule(module);
             if (module != context.LocalContext)
             {
                 EmitElementType(CorElementType.ELEMENT_TYPE_MODULE_ZAPSIG);
@@ -424,6 +459,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             SignatureContext context,
             bool isInstantiatingStub)
         {
+            ValidateMethod(method);
             uint flags = 0;
             if (method.Unboxing)
             {
@@ -456,12 +492,14 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public void EmitMethodDefToken(ModuleToken methodDefToken)
         {
+            ValidateToken(methodDefToken);
             Debug.Assert(methodDefToken.TokenType == CorTokenType.mdtMethodDef);
             EmitUInt(methodDefToken.TokenRid);
         }
 
         public void EmitMethodRefToken(ModuleToken memberRefToken)
         {
+            ValidateToken(memberRefToken);
             Debug.Assert(memberRefToken.TokenType == CorTokenType.mdtMemberRef);
             EmitUInt(RidFromToken(memberRefToken.Token));
         }
@@ -541,6 +579,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public void EmitFieldSignature(FieldWithToken field, SignatureContext context)
         {
+            if (_coreLibValidator is not null && !_coreLibValidator.CheckField(field))
+                ThrowInvalidEagerFixup();
             uint fieldSigFlags = 0;
             TypeDesc ownerType = null;
             if (field.OwningTypeNotDerivedFromToken)
@@ -575,14 +615,20 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
     public class ObjectDataSignatureBuilder : SignatureBuilder
     {
         private ObjectDataBuilder _builder;
+        private readonly NodeFactory _factory;
 
         public ObjectDataSignatureBuilder(NodeFactory factory, bool relocsOnly)
         {
+            _factory = factory;
             _builder = new ObjectDataBuilder(factory, relocsOnly);
         }
 
         public void AddSymbol(ISymbolDefinitionNode symbol)
         {
+            if (symbol is Signature { RequireCoreLibOnly: true })
+            {
+                ValidateForCoreLib((IEcmaModule)_factory.TypeSystemContext.SystemModule);
+            }
             _builder.AddSymbol(symbol);
         }
 
@@ -603,6 +649,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public SignatureContext EmitFixup(NodeFactory factory, ReadyToRunFixupKind fixupKind, IEcmaModule targetModule, SignatureContext outerContext, bool hasStableToken = false)
         {
+            // User strings in the image's manifest metadata need no assembly load.
+            if (fixupKind != ReadyToRunFixupKind.StringHandle || targetModule != factory.ManifestMetadataTable?._mutableModule)
+                ValidateModule(targetModule);
             if (targetModule == outerContext.LocalContext)
             {
                 EmitByte((byte)fixupKind);
