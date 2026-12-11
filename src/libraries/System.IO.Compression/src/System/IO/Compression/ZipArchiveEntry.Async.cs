@@ -749,6 +749,11 @@ public partial class ZipArchiveEntry
                 // Check if we need to re-encrypt with ZipCrypto (only if we have cached key material)
                 if (Encryption == ZipEncryptionMethod.ZipCrypto && _derivedZipCryptoKeyMaterial != null)
                 {
+                    if (_uncompressedSize == 0)
+                    {
+                        UseStoredCompressionForEmptyEncryptedEntry();
+                    }
+
                     // Write local file header first (with encryption flag set)
                     // Pass isEmptyFile: false because even empty encrypted files have the 12-byte header
                     await WriteLocalFileHeaderAsync(isEmptyFile: false, forceWrite: true, preserveDataDescriptor: false, cancellationToken).ConfigureAwait(false);
@@ -799,6 +804,11 @@ public partial class ZipArchiveEntry
                     // 1. Write header with CompressionMethod = Aes (99)
                     // 2. Compress data with actual compression (Deflate/Stored)
                     // 3. Keep CompressionMethod = Aes for central directory
+
+                    if (_uncompressedSize == 0)
+                    {
+                        UseStoredCompressionForEmptyEncryptedEntry();
+                    }
 
                     // WriteLocalFileHeaderAsync will set CompressionMethod = Aes
                     bool usedZip64InLH = await WriteLocalFileHeaderAsync(isEmptyFile: false, forceWrite: true, preserveDataDescriptor: false, cancellationToken).ConfigureAwait(false);
@@ -880,7 +890,8 @@ public partial class ZipArchiveEntry
             else // _compressedBytes path - copying unchanged entry data
             {
                 bool emptyEncryptedEntry = _uncompressedSize == 0 && Encryption != ZipEncryptionMethod.None;
-                if (_uncompressedSize == 0 && !emptyEncryptedEntry)
+                bool isEmptyUnencryptedEntry = _uncompressedSize == 0 && !emptyEncryptedEntry;
+                if (isEmptyUnencryptedEntry)
                 {
                     // reset size to ensure proper central directory size header
                     _compressedSize = 0;
@@ -904,15 +915,20 @@ public partial class ZipArchiveEntry
                     // The original encryption flags are preserved when copying the existing ciphertext.
                     Encryption = ZipEncryptionMethod.None;
 
-                    await WriteLocalFileHeaderAsync(isEmptyFile: _uncompressedSize == 0 && !emptyEncryptedEntry, forceWrite: true,
+                    await WriteLocalFileHeaderAsync(isEmptyFile: isEmptyUnencryptedEntry, forceWrite: true,
                         preserveDataDescriptor: (savedFlags & BitFlagValues.DataDescriptor) != 0, cancellationToken).ConfigureAwait(false);
                 }
                 finally
                 {
-                    // Restore original state
+                    // Restore original state. Empty unencrypted entries keep the Stored method that
+                    // was written to the local header (their data is dropped), so the central
+                    // directory header stays consistent with it.
                     _generalPurposeBitFlag = savedFlags;
                     Encryption = savedEncryption;
-                    CompressionMethod = savedCompressionMethod;
+                    if (!isEmptyUnencryptedEntry)
+                    {
+                        CompressionMethod = savedCompressionMethod;
+                    }
                 }
 
                 // according to ZIP specs, zero-byte unencrypted files MUST NOT include file data

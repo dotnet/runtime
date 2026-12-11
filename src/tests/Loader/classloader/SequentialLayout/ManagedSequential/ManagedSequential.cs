@@ -7,7 +7,6 @@ using System.Runtime.InteropServices;
 using Xunit;
 using TestLibrary;
 
-[SkipOnMono("This test suite tests CoreCLR and Crossgen2/NativeAOT-specific layout rules.")]
 public unsafe class ManagedSequential
 {
     [StructLayout(LayoutKind.Sequential)]

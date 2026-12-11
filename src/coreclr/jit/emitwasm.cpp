@@ -58,6 +58,60 @@ bool emitter::isValidVectorIndex(uint8_t elemSize, uint8_t index)
 
 void emitter::emitIns(instruction ins)
 {
+    // "x + c" or "x - c" encodes shorter as "x - (-c)" or "x + (-c)" when -c needs fewer SLEB128 bytes than c
+    // (e.g. c == 64). That only happens for some positive constants, so negating cannot overflow.
+    //
+    const bool isI32AddSub = (ins == INS_i32_add) || (ins == INS_i32_sub);
+    const bool isI64AddSub = (ins == INS_i64_add) || (ins == INS_i64_sub);
+    if ((isI32AddSub || isI64AddSub) && m_compiler->opts.OptimizationEnabled() && emitCanPeepholeLastIns() &&
+        (emitLastIns->idIns() == (isI32AddSub ? INS_i32_const : INS_i64_const)) && !emitLastIns->idIsCnsReloc())
+    {
+        const cnsval_ssize_t cns = emitGetInsSC(emitLastIns);
+        if ((cns > 0) && (SizeOfSLEB128(-cns) < SizeOfSLEB128(cns)))
+        {
+            JITDUMP("\n -- rewriting '%s %lld' as '%s %lld'.\n",
+                    (ins == INS_i32_add || ins == INS_i64_add) ? "add" : "sub", (long long)cns,
+                    (ins == INS_i32_add || ins == INS_i64_add) ? "sub" : "add", (long long)-cns);
+
+            const unsigned oldSize = emitLastIns->idCodeSize();
+            if (emitLastIns->idIsLargeCns())
+            {
+                ((instrDescCns*)emitLastIns)->idcCnsVal = -cns;
+            }
+            else
+            {
+                emitLastIns->idSmallCns(-cns);
+            }
+
+            const unsigned savedSize = oldSize - emitLastIns->idCodeSize();
+            if (emitLastInsIG == emitCurIG)
+            {
+                emitCurIGsize -= savedSize;
+            }
+            else
+            {
+                emitLastInsIG->igSize -= static_cast<unsigned short>(savedSize);
+            }
+            emitLastInsIG->igFlags |= IGF_UPD_ISZ;
+
+            switch (ins)
+            {
+                case INS_i32_add:
+                    ins = INS_i32_sub;
+                    break;
+                case INS_i32_sub:
+                    ins = INS_i32_add;
+                    break;
+                case INS_i64_add:
+                    ins = INS_i64_sub;
+                    break;
+                default:
+                    ins = INS_i64_add;
+                    break;
+            }
+        }
+    }
+
     instrDesc* id  = emitNewInstrSmall(EA_8BYTE);
     insFormat  fmt = emitInsFormat(ins);
     id->idIns(ins);

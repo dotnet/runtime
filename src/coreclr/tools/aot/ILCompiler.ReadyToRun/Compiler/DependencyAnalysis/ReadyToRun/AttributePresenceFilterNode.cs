@@ -123,7 +123,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 {
                     _firstTypeHandle = handle;
                 }
-                return new DummyType();
+                return DummyType.Instance;
             }
 
             public DummyType GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
@@ -186,7 +186,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             public DummyType GetPrimitiveType(PrimitiveTypeCode typeCode)
             {
-                return new DummyType();
+                return DummyType.Instance;
             }
 
             public DummyType GetSZArrayType(DummyType elementType)
@@ -204,9 +204,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         #region Uninteresting dummy types
 
-        private class DummyType
+        private sealed class DummyType
         {
-            public static DummyType Instance = new DummyType();
+            public static readonly DummyType Instance = new DummyType();
+
+            private DummyType() { }
         }
 
         private class DummyGenericContext
@@ -330,7 +332,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
 
             // Resize the array.
-            bool tryAgainWithBiggerTable = false;
+            bool tryAgainWithBiggerTable;
             int countOfRetries = 0;
             ushort[] pTable;
             do
@@ -427,7 +429,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
                         // Find other bucket
                         fingerprintHash = (uint)fingerprint;
-                        bucketAIndex = bucketAIndex ^ (fingerprintHash % bucketCount);
+                        bucketAIndex ^= (fingerprintHash % bucketCount);
                         if (isEmptyEntryInBucket(bucketAIndex))
                         {
                             fillEmptyEntryInBucket(bucketAIndex, fingerprint);

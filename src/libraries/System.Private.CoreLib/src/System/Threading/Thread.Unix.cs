@@ -16,7 +16,6 @@ namespace System.Threading
 
         private static void SleepInternal(int millisecondsTimeout) => WaitSubsystem.Sleep(millisecondsTimeout);
 
-#if !MONO
         private bool JoinInternal(int millisecondsTimeout)
         {
             // This method assumes the thread has been started
@@ -64,7 +63,6 @@ namespace System.Threading
                 waitHandle.DangerousRelease();
             }
         }
-#endif
 
         // sched_getcpu / pthread_cpu_number_np don't exist on all platforms. On those where neither exists, the shim returns -1
         internal static int GetCurrentProcessorNumber() => Interop.Sys.SchedGetCpu();

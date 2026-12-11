@@ -749,7 +749,7 @@ void Rationalizer::RewriteHWIntrinsicBlendv(GenTree** use, Compiler::GenTreeStac
         unsigned  tgtMaskSize     = simdSize / genTypeSize(simdBaseType);
         var_types tgtSimdBaseType = TYP_UNDEF;
 
-        if (op2->isEmbeddedMaskingCompatible(m_compiler, tgtMaskSize, tgtSimdBaseType))
+        if (op2->isEmbeddedMaskingCompatible(m_compiler, simdSize, tgtMaskSize, tgtSimdBaseType))
         {
             // We are going to utilize the embedded mask, so we don't need to rewrite. However,
             // we want to fixup the simdBaseType here since it simplifies lowering and allows

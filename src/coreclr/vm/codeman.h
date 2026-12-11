@@ -659,14 +659,14 @@ public:
 
     // These are wrapper functions over the UnwindInfoTable functions that are specific to JIT compile code
     static void PublishUnwindInfoForMethod(TADDR baseAddress, T_RUNTIME_FUNCTION* methodUnwindData, int methodUnwindDataCount);
-    static void UnpublishUnwindInfoForMethod(TADDR entryPoint);
+    static void UnpublishUnwindInfoForMethod(TADDR entryPoint, size_t codeSize);
 
 #if defined(TARGET_AMD64) && defined(TARGET_WINDOWS)
 private:
     // These are lower level functions that assume you have found the list of UnwindInfoTable entries
     // These are used by the high-level method functions above
     void AddToUnwindInfoTable(T_RUNTIME_FUNCTION* data, int count);
-    static void RemoveFromUnwindInfoTable(UnwindInfoTable** unwindInfoPtr, TADDR baseAddress, TADDR entryPoint);
+    static void RemoveFromUnwindInfoTable(UnwindInfoTable** unwindInfoPtr, TADDR baseAddress, TADDR rangeStart, TADDR rangeEnd);
 
 public:
     ~UnwindInfoTable();
