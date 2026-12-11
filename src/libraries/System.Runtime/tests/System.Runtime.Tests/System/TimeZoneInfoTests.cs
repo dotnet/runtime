@@ -2725,6 +2725,31 @@ namespace System.Tests
             }
         }
 
+        [ConditionalFact(typeof(TimeZoneInfoTests), nameof(CanRunNJulianRuleTest))]
+        [PlatformSpecific(TestPlatforms.AnyUnix)]
+        public static void TZif_StandardOffsetBeyondMax_IsClamped()
+        {
+            // Standard offset -14:30 with daylight offset -13:30: the standard offset is out of range even though the daylight one is not.
+            string zoneFilePath = Path.GetTempPath() + Path.GetRandomFileName();
+            File.WriteAllBytes(zoneFilePath, [.. s_timeZoneFileContents, .. "\n<-1430>14:30<-1330>13:30,M3.2.0,M11.1.0\n"u8]);
+
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo() { UseShellExecute = false };
+                psi.Environment.Add("TZ", zoneFilePath);
+
+                RemoteExecutor.Invoke(() =>
+                {
+                    Assert.Equal(TimeSpan.FromHours(-14), TimeZoneInfo.Local.GetUtcOffset(new DateTime(2020, 1, 15, 0, 0, 0, DateTimeKind.Utc)));
+                    Assert.Equal(TimeSpan.FromHours(-13), TimeZoneInfo.Local.GetUtcOffset(new DateTime(2020, 7, 15, 0, 0, 0, DateTimeKind.Utc)));
+                }, new RemoteInvokeOptions { StartInfo = psi }).Dispose();
+            }
+            finally
+            {
+                try { File.Delete(zoneFilePath); } catch { } // don't fail the test if we couldn't delete the file.
+            }
+        }
+
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public static void ArbitraryTZ_UsedAsLocal()
