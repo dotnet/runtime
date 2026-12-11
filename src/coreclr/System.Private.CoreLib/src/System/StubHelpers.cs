@@ -533,8 +533,18 @@ namespace System.StubHelpers
 
     internal static partial class ObjectMarshaler
     {
+        // Automatic VARIANT marshalling requires built-in COM interop.
+        private static void ThrowIfBuiltInComNotSupported()
+        {
+            if (!Marshal.IsBuiltInComSupported)
+            {
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
+            }
+        }
+
         internal static void ConvertToNative(object objSrc, IntPtr pDstVariant)
         {
+            ThrowIfBuiltInComNotSupported();
             ConvertToNative(ObjectHandleOnStack.Create(ref objSrc), pDstVariant);
         }
 
@@ -549,6 +559,7 @@ namespace System.StubHelpers
             // has no narrower type assumption than ConvertToNative since a VT_VARIANT
             // array element can hold any VARIANT-compatible managed type.
             Debug.Assert(pDstVariant != IntPtr.Zero);
+            ThrowIfBuiltInComNotSupported();
             ConvertToNativeVariantArrayElement(ObjectHandleOnStack.Create(ref objSrc), pDstVariant);
         }
 
@@ -558,6 +569,7 @@ namespace System.StubHelpers
 
         internal static object ConvertToManaged(IntPtr pSrcVariant)
         {
+            ThrowIfBuiltInComNotSupported();
             object? retObject = null;
             ConvertToManaged(pSrcVariant, ObjectHandleOnStack.Create(ref retObject));
             return retObject!;

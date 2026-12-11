@@ -19,16 +19,12 @@ public partial class Test_VariantTest
     [Xunit.SkipOnCoreClrAttribute("Depends on marshalled calli", RuntimeTestModes.InterpreterActive)]
     public static int TestEntryPoint()
     {
-        bool testComMarshal=true;
+        // A registered ComWrappers instance doesn't enable automatic VARIANT marshalling
+        // when built-in COM interop is disabled.
         ComWrappers.RegisterForMarshalling(new ComWrappersImpl());
         try
         {
-            TestByValue(testComMarshal);
-            TestByRef(testComMarshal);
-            TestOut();
-            TestFieldByValue(testComMarshal);
-            TestFieldByRef(testComMarshal);
-            TestBSTRWithTrailingByte();
+            TestBuiltInComDisabled();
         }
         catch (Exception e)
         {

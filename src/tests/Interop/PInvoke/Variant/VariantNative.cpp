@@ -1154,3 +1154,17 @@ extern "C" BOOL DLL_EXPORT STDMETHODCALLTYPE VerifyBSTRWithTrailingByteInVariant
     }
     return TRUE;
 }
+
+extern "C" BOOL DLL_EXPORT STDMETHODCALLTYPE Marshal_Array_ByValue_Int32(VARIANT* values, int32_t count, int32_t expected)
+{
+    for (int32_t i = 0; i < count; ++i)
+    {
+        if (values[i].vt != VT_I4 || values[i].lVal != expected)
+        {
+            printf("Invalid element %d. Expected VT_I4 with the expected value.\n", i);
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
