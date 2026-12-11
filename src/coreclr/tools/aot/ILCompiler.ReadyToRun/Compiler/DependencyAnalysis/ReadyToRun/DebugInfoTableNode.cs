@@ -171,8 +171,6 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             int bitWidth = bitWidthForNativeDelta +
                           bitWidthForILOffset +
                           BitsForSourceType;
-            int totalBits = bitWidth * offsetMapping.Length;
-            int bytesNeededForArray = (totalBits + 7) / 8;
 
             byte bitsInProgress = 0;
             byte bitsInProgressCount = 0;

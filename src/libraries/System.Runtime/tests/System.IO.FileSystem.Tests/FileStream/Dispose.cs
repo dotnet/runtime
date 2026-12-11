@@ -515,7 +515,7 @@ namespace System.IO.Tests
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsPreciseGcSupported))]
-        [PlatformSpecific(TestPlatforms.Windows)]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Pipes are not supported on Browser or WASI.")]
         [InlineData(false, false, false)]
         [InlineData(false, true, false)]
         [InlineData(true, false, false)]

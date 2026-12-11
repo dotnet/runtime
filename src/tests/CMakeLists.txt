@@ -46,10 +46,7 @@ if(CLR_CMAKE_TARGET_ARCH_WASMARCH)
     # corerun instead (see src/tests/Common/CLRTest.WasmCorerun.targets).
     set(TEST_LIB_TYPE STATIC)
 
-    # That corerun is only produced for CoreCLR. The same tree is configured for the mono browser
-    # leg, so gate on the runtime flavor as well.
-    string(TOLOWER "${CMAKE_BUILD_RUNTIME_FLAVOR}" _TESTS_RUNTIME_FLAVOR)
-    if((CLR_CMAKE_TARGET_BROWSER OR CLR_CMAKE_TARGET_WASI) AND _TESTS_RUNTIME_FLAVOR STREQUAL "coreclr")
+    if(CLR_CMAKE_TARGET_BROWSER OR CLR_CMAKE_TARGET_WASI)
         set(_TESTS_WASM_BUILDS_CORERUN 1)
     endif()
 

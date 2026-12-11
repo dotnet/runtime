@@ -1,0 +1,45 @@
+<!-- Licensed to the .NET Foundation under one or more agreements.
+     The .NET Foundation licenses this file to you under the MIT license. -->
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)BrowserWasmApp.Native.targets" />
+
+  <!-- Default memory settings shared by the prebuilt browserhost and app-level relinking. -->
+  <PropertyGroup Condition="'$(TargetsBrowser)' == 'true'">
+    <BrowserHostInitialHeapSize Condition="'$(BrowserHostInitialHeapSize)' == ''">33554432</BrowserHostInitialHeapSize>
+    <BrowserHostMaximumHeapSize Condition="'$(BrowserHostMaximumHeapSize)' == ''">2147483648</BrowserHostMaximumHeapSize>
+    <BrowserHostStackSize Condition="'$(BrowserHostStackSize)' == ''">2MB</BrowserHostStackSize>
+  </PropertyGroup>
+
+  <!-- These settings are baked into the prebuilt CoreCLR runtime pack. Keep the BrowserHost names
+       distinct from the app-facing properties they are compared against. -->
+  <PropertyGroup Condition="'$(TargetsBrowser)' == 'true'">
+    <BrowserHostInvariantGlobalization Condition="'$(BrowserHostInvariantGlobalization)' == ''">false</BrowserHostInvariantGlobalization>
+    <BrowserHostInvariantTimezone Condition="'$(BrowserHostInvariantTimezone)' == ''">false</BrowserHostInvariantTimezone>
+    <BrowserHostEnableDiagnostics Condition="'$(BrowserHostEnableDiagnostics)' == ''">false</BrowserHostEnableDiagnostics>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">
+    <_CoreCLRPropertyThatTriggersRelinking Include="InvariantGlobalization" RuntimePackValue="$(BrowserHostInvariantGlobalization)" />
+    <_CoreCLRPropertyThatTriggersRelinking Include="InvariantTimezone" RuntimePackValue="$(BrowserHostInvariantTimezone)" />
+    <_CoreCLRPropertyThatTriggersRelinking Include="EnableDiagnostics" RuntimePackValue="$(BrowserHostEnableDiagnostics)" />
+    <_CoreCLRPropertyThatTriggersRelinking Include="WasmInitialHeapSize" RuntimePackValue="$(BrowserHostInitialHeapSize)" />
+    <_CoreCLRPropertyThatTriggersRelinking Include="EmccMaximumHeapSize" RuntimePackValue="$(BrowserHostMaximumHeapSize)" />
+    <_CoreCLRPropertyThatTriggersRelinking Include="EmccStackSize" RuntimePackValue="$(BrowserHostStackSize)" />
+  </ItemGroup>
+
+  <Target Name="GenerateEmccExports"
+          Condition="'$(TargetsBrowser)' == 'true'"
+          DependsOnTargets="_WasmGenerateEmccExports">
+    <ItemGroup>
+      <EmccExportedFunction Include="___stack_pointer" />
+      <EmccExportedFunction Include="___coreclr_wasm_rtlrestorecontext_tag" />
+      <EmccExportedFunction Include="___async_continuation" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_EmccExportedRuntimeMethods>@(EmccExportedRuntimeMethod -> '%(Identity)',',')</_EmccExportedRuntimeMethods>
+      <_EmccExportedFunctions>@(EmccExportedFunction -> '%(Identity)',',')</_EmccExportedFunctions>
+      <_EmccIncomingModuleJSAPIs>@(_EmccIncomingModuleJSAPI -> '%(Identity)',',')</_EmccIncomingModuleJSAPIs>
+    </PropertyGroup>
+  </Target>
+</Project>
