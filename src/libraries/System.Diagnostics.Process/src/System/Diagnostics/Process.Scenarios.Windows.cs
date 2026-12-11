@@ -26,7 +26,7 @@ namespace System.Diagnostics
             return await processHandle.WaitForExitOrKillOnCancellationAsync(cancellationToken, job.Terminate).ConfigureAwait(false);
         }
 
-        private static ProcessTextOutput RunAndCaptureTextWithDescendants(ProcessStartInfo startInfo, TimeSpan? timeout, long startTimestamp)
+        private static ProcessTextOutput RunAndCaptureTextWithDescendants(ProcessStartInfo startInfo, TimeSpan timeout, long startTimestamp)
         {
             using SafeJobHandle job = SafeJobHandle.Create(Interop.Kernel32.JOB_OBJECT_LIMIT_BREAKAWAY_OK);
             using Process process = StartForCapture(startInfo, job);

@@ -252,9 +252,9 @@ namespace System.Diagnostics
             ValidateTimeout(timeout);
 
             long startTimestamp = Stopwatch.GetTimestamp();
-            if (startInfo.KillDescendantsOnRunCancellation is true)
+            if (startInfo.KillDescendantsOnRunCancellation is true && timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
             {
-                return RunAndCaptureTextWithDescendants(startInfo, timeout, startTimestamp);
+                return RunAndCaptureTextWithDescendants(startInfo, timeout.Value, startTimestamp);
             }
 
             using Process process = Start(startInfo)!;
@@ -355,7 +355,7 @@ namespace System.Diagnostics
         {
             ValidateCaptureStartInfo(startInfo, nameof(RunAndCaptureTextAsync));
 
-            if (startInfo.KillDescendantsOnRunCancellation is true)
+            if (startInfo.KillDescendantsOnRunCancellation is true && cancellationToken.CanBeCanceled)
             {
                 return await RunAndCaptureTextWithDescendantsAsync(startInfo, cancellationToken).ConfigureAwait(false);
             }

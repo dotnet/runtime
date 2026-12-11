@@ -324,7 +324,7 @@ namespace System.Diagnostics
 
         /// <summary>
         /// Gets or sets a value indicating whether <c>Process.Run</c> methods terminate the process and its descendants,
-        /// rather than only the started process, when the operation times out, is canceled, or fails to capture output.
+        /// rather than only the started process, when the operation times out or is canceled.
         /// </summary>
         /// <remarks>
         /// <para>
