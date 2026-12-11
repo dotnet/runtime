@@ -1130,9 +1130,9 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 , "string");
         }
 
-        // Short strings to JS go through JSStringCache, which has 1023 slots: JS reads a string through its GCHandle
-        // and keeps the decoded string per slot until a token with a newer generation arrives for that slot.
-        private const int StringCacheSlots = 1023;
+        // Short strings to JS go through JSStringCache, 1024 slots picked by the string's identity hash: JS reads a string
+        // through its GCHandle and keeps the decoded string per slot until a token with a newer generation arrives for it.
+        private const int StringCacheSlots = 1024;
 
         private static string[] ShortStrings(int count, string prefix)
         {
@@ -1175,7 +1175,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public void JsImportStringCacheHits()
         {
             string value = "hit" + Random.Shared.Next();
-            // equal content in another string object takes the same slot
+            // equal content in another string object takes its own slot, or evicts the first one when the slots collide
             string copy = new string(value.AsSpan());
             for (int i = 0; i < 100; i++)
             {
@@ -1188,6 +1188,32 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(tooLong, JavaScriptTestHelper.echo1_String(tooLong));
             string nonAscii = "é中😀";
             Assert.Equal(nonAscii, JavaScriptTestHelper.echo1_String(nonAscii));
+        }
+
+        [Fact]
+        public void JsImportStringCacheCollidingSlots()
+        {
+            // find two strings whose identity hashes pick the same slot, so they keep evicting each other
+            var bySlot = new Dictionary<int, string>();
+            string first = string.Empty, second = string.Empty;
+            for (int i = 0; second.Length == 0; i++)
+            {
+                string candidate = "collide" + i;
+                int slot = RuntimeHelpers.GetHashCode(candidate) & (StringCacheSlots - 1);
+                if (bySlot.TryGetValue(slot, out string earlier))
+                {
+                    first = earlier;
+                    second = candidate;
+                }
+                bySlot[slot] = candidate;
+            }
+            for (int i = 0; i < 10; i++)
+            {
+                Assert.Equal(first, JavaScriptTestHelper.echo1_String(first));
+                Assert.Equal(second, JavaScriptTestHelper.echo1_String(second));
+            }
+            string[] both = new[] { first, second, first, second };
+            Assert.Equal(both, JavaScriptTestHelper.echo1_StringArray(both));
         }
 
         [Fact]
@@ -1213,7 +1239,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             string value = "task" + Random.Shared.Next();
             var tcs = new TaskCompletionSource<object>();
             Task<object> echo = JavaScriptTestHelper.echopromise_Object(tcs.Task);
-            // more strings than slots before the task resolves, so the value lands in a recycled slot
+            // twice as many strings as slots before the task resolves, so the value most likely lands in a recycled slot
             string[] filler = ShortStrings(2 * StringCacheSlots, "filler");
             Assert.Equal(filler, JavaScriptTestHelper.echo1_StringArray(filler));
             tcs.SetResult(value);

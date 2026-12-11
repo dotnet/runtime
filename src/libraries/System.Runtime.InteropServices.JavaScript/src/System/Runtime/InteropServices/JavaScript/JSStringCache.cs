@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace System.Runtime.InteropServices.JavaScript
 {
@@ -11,31 +12,23 @@ namespace System.Runtime.InteropServices.JavaScript
     // JS keeps the decoded string per slot and returns it when the token matches. Otherwise it reads the characters
     // straight from the managed string through the GCHandle, so JS never depends on having seen an earlier call.
     // Keep in sync with marshalStringHandleToJs in marshal-to-js.ts.
+    //
+    // The table is direct-mapped and keyed by object identity, not content: strings are immutable, so the same object
+    // always has the same content, and the identity hash costs the same for any length. Two equal strings in different
+    // objects take a slot each, and two strings whose identity hashes share the low bits evict each other.
     internal sealed class JSStringCache
     {
         internal const int MaxLength = 64;
         private const int IdBits = 10;
-        private const int Size = 1 << IdBits; // slot 0 is the sentinel of the LRU ring, ids are 1..Size-1
+        private const int Size = 1 << IdBits;
 
-        private readonly Dictionary<string, int> _ids = new Dictionary<string, int>(Size);
         private readonly string?[] _values = new string?[Size];
         private readonly IntPtr[] _handles = new IntPtr[Size];
+        // generation starts at 1, so a token is never 0, which is what JS has for a slot it never saw
         private readonly int[] _tokens = new int[Size];
-        // LRU ring through the sentinel: _next[0] is the most recently used slot, _prev[0] the least recently used
-        private readonly short[] _prev = new short[Size];
-        private readonly short[] _next = new short[Size];
         // Handles of evicted strings. An argument of the call being marshaled may still carry one and JS reads it
         // only after marshaling, so they are freed when the next call starts.
         private readonly List<IntPtr> _toFree = new List<IntPtr>();
-
-        public JSStringCache()
-        {
-            for (int i = 0; i < Size; i++)
-            {
-                _next[i] = (short)((i + 1) & (Size - 1));
-                _prev[i] = (short)((i - 1) & (Size - 1));
-            }
-        }
 
         // Called from JSMarshalerArgument.Initialize(), at the start of every generated JSImport stub.
         // By then JS has read every argument of the previous call, or that call never reached JS.
@@ -54,43 +47,25 @@ namespace System.Runtime.InteropServices.JavaScript
 
         internal void Lookup(string value, out IntPtr handle, out int token)
         {
-            if (!_ids.TryGetValue(value, out int id))
+            int id = RuntimeHelpers.GetHashCode(value) & (Size - 1);
+            if (!ReferenceEquals(_values[id], value))
             {
-                id = _prev[0];
-                string? old = _values[id];
-                if (old != null)
+                if (_values[id] != null)
                 {
-                    _ids.Remove(old);
                     _toFree.Add(_handles[id]);
                 }
                 _values[id] = value;
-                _ids.Add(value, id);
                 _handles[id] = GCHandle.ToIntPtr(GCHandle.Alloc(value, GCHandleType.Normal));
                 _tokens[id] = (((_tokens[id] >> IdBits) + 1) << IdBits) | id;
             }
-            MoveToFront(id);
             handle = _handles[id];
             token = _tokens[id];
-        }
-
-        private void MoveToFront(int id)
-        {
-            if (_next[0] == id)
-            {
-                return;
-            }
-            _next[_prev[id]] = _next[id];
-            _prev[_next[id]] = _prev[id];
-            _next[id] = _next[0];
-            _prev[id] = 0;
-            _prev[_next[0]] = (short)id;
-            _next[0] = (short)id;
         }
 
         internal void FreeAll()
         {
             BeginCall();
-            for (int id = 1; id < Size; id++)
+            for (int id = 0; id < Size; id++)
             {
                 if (_values[id] != null)
                 {
@@ -99,7 +74,6 @@ namespace System.Runtime.InteropServices.JavaScript
                     _handles[id] = IntPtr.Zero;
                 }
             }
-            _ids.Clear();
         }
     }
 }
