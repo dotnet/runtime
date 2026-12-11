@@ -112,7 +112,7 @@ namespace ILCompiler.PEWriter
             }
         }
 
-        private void DumpCallInfo(StreamWriter writer, IEnumerable<CallInfo> callInfos)
+        private static void DumpCallInfo(StreamWriter writer, IEnumerable<CallInfo> callInfos)
         {
             foreach (CallInfo callInfo in callInfos)
             {

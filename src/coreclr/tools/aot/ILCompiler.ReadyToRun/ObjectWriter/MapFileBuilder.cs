@@ -114,7 +114,7 @@ namespace ILCompiler.PEWriter
             writer.WriteLine($"Relocation count: {_outputInfoBuilder.RelocCounts.Values.Sum(),10}");
         }
 
-        private IEnumerable<NodeTypeStatistics> GetNodeTypeStatistics()
+        private List<NodeTypeStatistics> GetNodeTypeStatistics()
         {
             List<NodeTypeStatistics> nodeTypeStats = new List<NodeTypeStatistics>();
             Dictionary<Utf8String, int> statsNameIndex = new Dictionary<Utf8String, int>();
@@ -135,7 +135,7 @@ namespace ILCompiler.PEWriter
 
         private void WriteNodeTypeStatistics(StreamWriter writer)
         {
-            IEnumerable<NodeTypeStatistics> nodeTypeStats = GetNodeTypeStatistics();
+            List<NodeTypeStatistics> nodeTypeStats = GetNodeTypeStatistics();
 
             WriteTitle(writer, "Node Type Statistics");
             WriteTitle(writer, "    LENGTH |   %FILE |    AVERAGE |  COUNT | NODETYPE");
@@ -151,7 +151,7 @@ namespace ILCompiler.PEWriter
 
         private void WriteNodeTypeStatisticsCsv(StreamWriter writer)
         {
-            IEnumerable<NodeTypeStatistics> nodeTypeStats = GetNodeTypeStatistics();
+            List<NodeTypeStatistics> nodeTypeStats = GetNodeTypeStatistics();
 
             writer.WriteLine("Length,% Of File,Average Size,Count,Node Type");
             foreach (NodeTypeStatistics nodeStats in nodeTypeStats)
@@ -306,7 +306,7 @@ namespace ILCompiler.PEWriter
             return sectionNameHead;
         }
 
-        private void WriteTitle(StreamWriter writer, string title)
+        private static void WriteTitle(StreamWriter writer, string title)
         {
             writer.WriteLine();
             writer.WriteLine(title);

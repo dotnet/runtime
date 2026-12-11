@@ -90,15 +90,6 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        private WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
-        {
-            return new WasmInstructionGroup([
-                Global.Get(TableBaseGlobalIndex),
-                I32.Const(offset),
-                I32.Add,
-            ]);
-        }
-
         private static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
             new WasmFuncType(new([WasmValueType.I32]), new([])), // (func (destPtr i32) (result))
                 [
@@ -132,7 +123,7 @@ namespace ILCompiler.ObjectWriter
                 ]
         );
 
-        private long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
+        private static long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
         {
             for (int i = 0; i < sections.Length; i++)
             {
@@ -679,7 +670,7 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private bool IsWithinSection(long rva, WebcilSection section)
+        private static bool IsWithinSection(long rva, WebcilSection section)
         {
             return rva >= section.Header.VirtualAddress && rva < section.Header.VirtualAddress + section.Header.VirtualSize;
         }
@@ -693,7 +684,7 @@ namespace ILCompiler.ObjectWriter
 
         private readonly record struct CodeBlob(long Size, long Start, long End);
 
-        private List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
+        private static List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
         {
             List<CodeBlob> blobs = new();
             while (true)

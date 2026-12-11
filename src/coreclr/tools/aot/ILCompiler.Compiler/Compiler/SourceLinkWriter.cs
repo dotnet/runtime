@@ -18,7 +18,7 @@ namespace ILCompiler
 {
     public class SourceLinkWriter : ObjectDumper
     {
-        private readonly TextWriter _writer;
+        private readonly StreamWriter _writer;
         private readonly HashSet<string> _generatedSourceMappings;
         private readonly Dictionary<EcmaModule, SourceLinkMap> _sourceLinkMaps;
 

@@ -684,7 +684,7 @@ namespace ILCompiler
             TypeDesc canonicalOwner = declaringType.ConvertToCanonForm(CanonicalFormKind.Specific);
             if (!declaringType.IsInterface)
             {
-                for (TypeDesc current = constrainedType.BaseType; current != null; current = current.BaseType)
+                for (DefType current = constrainedType.BaseType; current != null; current = current.BaseType)
                 {
                     if (current.ConvertToCanonForm(CanonicalFormKind.Specific) == canonicalOwner)
                         return current;

@@ -1121,7 +1121,7 @@ namespace Internal.IL
                 1,
                 context.GetWellKnownType(WellKnownType.Void),
                 [context.GetWellKnownType(WellKnownType.Int32)]);
-            MethodDesc runtimeDeterminedResult = asyncHelpers
+            InstantiatedMethod runtimeDeterminedResult = asyncHelpers
                 .GetKnownMethod(isUnsafe ? "UnsafeAwaitAwaiterInContinuation"u8 : "AwaitAwaiterInContinuation"u8, signature)
                 .MakeInstantiatedMethod(awaiterType);
 
@@ -1493,7 +1493,7 @@ namespace Internal.IL
                 }
 
             addBase:
-                TypeDesc owningType = field.OwningType;
+                MetadataType owningType = field.OwningType;
                 if (owningType.IsRuntimeDeterminedSubtype)
                 {
                     _dependencies.Add(GetGenericLookupHelper(helperId, owningType), reason);

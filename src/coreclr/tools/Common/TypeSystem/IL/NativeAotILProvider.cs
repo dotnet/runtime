@@ -16,7 +16,7 @@ namespace Internal.IL
 {
     public sealed class NativeAotILProvider : ILProvider
     {
-        private static MethodIL TryGetRuntimeImplementedMethodIL(MethodDesc method)
+        private static MethodIL TryGetRuntimeImplementedMethodIL(EcmaMethod method)
         {
             // Provides method bodies for runtime implemented methods. It can return null for
             // methods that are treated specially by the codegen.
@@ -43,13 +43,11 @@ namespace Internal.IL
         /// It can return null if it's not an intrinsic recognized by the compiler,
         /// but an intrinsic e.g. recognized by codegen.
         /// </summary>
-        private static MethodIL TryGetIntrinsicMethodIL(MethodDesc method)
+        private static MethodIL TryGetIntrinsicMethodIL(EcmaMethod method)
         {
             Debug.Assert(method.IsIntrinsic);
 
-            MetadataType owningType = method.OwningType as MetadataType;
-            if (owningType == null)
-                return null;
+            EcmaType owningType = method.OwningType;
 
             if (owningType.Name == "Unsafe"u8)
             {

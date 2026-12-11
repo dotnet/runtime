@@ -609,7 +609,7 @@ namespace ILCompiler.PortableCallHelpers
             return $"    {importAttributes}{externKeyword}{MapType(returnType)} {symbolName ?? nativeSymbol} ({string.Join(", ", parameterTypes)}){symbolAlias};";
         }
 
-        private string FixedSymbolName(PInvokeCallback cb)
+        private static string FixedSymbolName(PInvokeCallback cb)
         {
             string paramTypes = cb.Parameters.Length > 0
                 ? string.Join("_", ParameterTypes(cb.Parameters).Select(TypeToNameType))
