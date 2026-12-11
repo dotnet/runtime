@@ -603,10 +603,8 @@ extern "C" int QCALLTYPE GC_WaitForFullGCApproach(int millisecondsTimeout, QCall
 
     BEGIN_QCALL;
 
-    GCX_COOP();
-
-    DWORD dwMilliseconds = ((millisecondsTimeout == -1) ? INFINITE : millisecondsTimeout);
-    result = GCHeapUtilities::GetGCHeap()->WaitForFullGCApproach(dwMilliseconds);
+    _ASSERTE(millisecondsTimeout >= -1);
+    result = GCHeapUtilities::GetGCHeap()->WaitForFullGCApproach(millisecondsTimeout);
 
     END_QCALL;
 
@@ -621,10 +619,8 @@ extern "C" int QCALLTYPE GC_WaitForFullGCComplete(int millisecondsTimeout, QCall
 
     BEGIN_QCALL;
 
-    GCX_COOP();
-
-    DWORD dwMilliseconds = ((millisecondsTimeout == -1) ? INFINITE : millisecondsTimeout);
-    result = GCHeapUtilities::GetGCHeap()->WaitForFullGCComplete(dwMilliseconds);
+    _ASSERTE(millisecondsTimeout >= -1);
+    result = GCHeapUtilities::GetGCHeap()->WaitForFullGCComplete(millisecondsTimeout);
 
     END_QCALL;
 

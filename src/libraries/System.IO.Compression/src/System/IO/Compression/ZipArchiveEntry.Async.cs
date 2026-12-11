@@ -749,6 +749,11 @@ public partial class ZipArchiveEntry
                 // Check if we need to re-encrypt with ZipCrypto (only if we have cached key material)
                 if (Encryption == ZipEncryptionMethod.ZipCrypto && _derivedZipCryptoKeyMaterial != null)
                 {
+                    if (_uncompressedSize == 0)
+                    {
+                        UseStoredCompressionForEmptyEncryptedEntry();
+                    }
+
                     // Write local file header first (with encryption flag set)
                     // Pass isEmptyFile: false because even empty encrypted files have the 12-byte header
                     await WriteLocalFileHeaderAsync(isEmptyFile: false, forceWrite: true, preserveDataDescriptor: false, cancellationToken).ConfigureAwait(false);
@@ -799,6 +804,11 @@ public partial class ZipArchiveEntry
                     // 1. Write header with CompressionMethod = Aes (99)
                     // 2. Compress data with actual compression (Deflate/Stored)
                     // 3. Keep CompressionMethod = Aes for central directory
+
+                    if (_uncompressedSize == 0)
+                    {
+                        UseStoredCompressionForEmptyEncryptedEntry();
+                    }
 
                     // WriteLocalFileHeaderAsync will set CompressionMethod = Aes
                     bool usedZip64InLH = await WriteLocalFileHeaderAsync(isEmptyFile: false, forceWrite: true, preserveDataDescriptor: false, cancellationToken).ConfigureAwait(false);
