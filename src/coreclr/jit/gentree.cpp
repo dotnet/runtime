@@ -832,7 +832,7 @@ bool GenTree::gtHasReg(Compiler* comp) const
             }
         }
     }
-    else if (IsMultiRegLclVar())
+    else if (IsMultiRegStoreLclVar())
     {
         assert(comp != nullptr);
         const GenTreeLclVar* lclNode  = AsLclVar();
@@ -906,7 +906,7 @@ int GenTree::GetRegisterDstCount(Compiler* compiler) const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegLclVar())
+    if (IsMultiRegStoreLclVar())
     {
         return AsLclVar()->GetFieldCount(compiler);
     }
@@ -957,7 +957,7 @@ bool GenTree::IsMultiRegNode() const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegLclVar())
+    if (IsMultiRegStoreLclVar())
     {
         return true;
     }
@@ -1001,7 +1001,7 @@ unsigned GenTree::GetMultiRegCount(Compiler* comp) const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegLclVar())
+    if (IsMultiRegStoreLclVar())
     {
         assert(comp != nullptr);
         return AsLclVar()->GetFieldCount(comp);
@@ -9282,32 +9282,9 @@ GenTreeFlags GenTree::OperEffects(Compiler* comp, ExceptionSetFlags* preciseExce
 //
 unsigned int GenTreeLclVar::GetFieldCount(Compiler* compiler) const
 {
-    assert(IsMultiReg());
+    assert(IsMultiRegStore());
     LclVarDsc* varDsc = compiler->lvaGetDesc(GetLclNum());
     return varDsc->lvFieldCnt;
-}
-
-//-----------------------------------------------------------------------------------
-// GetFieldTypeByIndex: Get a specific register's type, based on regIndex, that is produced
-//                    by this multi-reg node.
-//
-// Arguments:
-//     compiler - the current Compiler instance.
-//     idx      - which register type to return.
-//
-// Return Value:
-//     The register type assigned to this index for this node.
-//
-// Notes:
-//     This must be a multireg lclVar and 'regIndex' must be a valid index for this node.
-//
-var_types GenTreeLclVar::GetFieldTypeByIndex(Compiler* compiler, unsigned idx)
-{
-    assert(IsMultiReg());
-    LclVarDsc* varDsc      = compiler->lvaGetDesc(GetLclNum());
-    LclVarDsc* fieldVarDsc = compiler->lvaGetDesc(varDsc->lvFieldLclStart + idx);
-    assert(!fieldVarDsc->TypeIs(TYP_STRUCT)); // Don't expect struct fields.
-    return fieldVarDsc->TypeGet();
 }
 
 #if DEBUGGABLE_GENTREE
@@ -20669,7 +20646,7 @@ bool GenTree::canBeContained() const
 {
     assert(OperIsLIR());
 
-    if (IsMultiRegLclVar())
+    if (IsMultiRegStoreLclVar())
     {
         return false;
     }

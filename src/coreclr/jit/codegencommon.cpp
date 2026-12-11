@@ -791,7 +791,7 @@ void CodeGenInterface::genUpdateVarReg(LclVarDsc* varDsc, GenTree* tree, int reg
 {
     // This should only be called for multireg lclVars.
     assert(m_compiler->lvaEnregMultiRegVars);
-    assert(tree->IsMultiRegLclVar() || tree->OperIs(GT_COPY));
+    assert(tree->IsMultiRegStoreLclVar());
     varDsc->SetRegNum(tree->GetRegByIndex(regIndex));
 }
 
@@ -7522,14 +7522,13 @@ void CodeGen::genStructReturn(GenTree* treeNode)
         const GenTreeLclVar* lclVar = actualOp1->AsLclVar();
         const LclVarDsc*     varDsc = m_compiler->lvaGetDesc(lclVar);
         assert(varTypeIsSIMD(varDsc->GetRegisterType()));
-        assert(!lclVar->IsMultiReg());
 #endif // DEBUG
 
 #ifdef FEATURE_SIMD
         genSIMDSplitReturn(op1, &retTypeDesc);
 #endif // FEATURE_SIMD
     }
-    else if (actualOp1->OperIs(GT_LCL_VAR) && !actualOp1->AsLclVar()->IsMultiReg())
+    else if (actualOp1->OperIs(GT_LCL_VAR))
     {
         GenTreeLclVar* lclNode = actualOp1->AsLclVar();
         LclVarDsc*     varDsc  = m_compiler->lvaGetDesc(lclNode);
@@ -7584,6 +7583,7 @@ void CodeGen::genStructReturn(GenTree* treeNode)
     }
     else
     {
+        assert(actualOp1->IsMultiRegCall());
         for (unsigned i = 0; i < regCount; ++i)
         {
             var_types type    = retTypeDesc.GetReturnRegType(i);
@@ -7598,24 +7598,10 @@ void CodeGen::genStructReturn(GenTree* treeNode)
                 // reg is valid).
                 fromReg = actualOp1->GetRegByIndex(i);
             }
-            if (fromReg == REG_NA)
-            {
-                // This is a spilled field of a multi-reg lclVar.
-                // We currently only mark a lclVar operand as RegOptional, since we don't have a way
-                // to mark a multi-reg tree node as used from spill (GTF_NOREG_AT_USE) on a per-reg basis.
-                LclVarDsc* varDsc = m_compiler->lvaGetDesc(actualOp1->AsLclVar());
-                assert(varDsc->lvPromoted);
-                unsigned fieldVarNum = varDsc->lvFieldLclStart + i;
-                assert(m_compiler->lvaGetDesc(fieldVarNum)->lvOnFrame);
-
-                GetEmitter()->emitIns_R_S(ins_Load(type), emitTypeSize(type), toReg, fieldVarNum, 0);
-            }
-            else
-            {
-                // Note that ins_Copy(fromReg, type) will return the appropriate register to copy
-                // between register files if needed.
-                inst_Mov(type, toReg, fromReg, /* canSkip */ true);
-            }
+            assert(fromReg != REG_NA);
+            // Note that ins_Copy(fromReg, type) will return the appropriate register to copy
+            // between register files if needed.
+            inst_Mov(type, toReg, fromReg, /* canSkip */ true);
         }
     }
 #else // !FEATURE_MULTIREG_RET
@@ -7901,7 +7887,7 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
     // The code generator would move r3  to r1, leave r2 alone, and then load the spilled value into r3.
 
     unsigned offset        = 0;
-    bool     isMultiRegVar = lclNode->IsMultiRegLclVar();
+    bool     isMultiRegVar = lclNode->IsMultiRegStoreLclVar();
     bool     hasRegs       = false;
 
     if (isMultiRegVar)
@@ -8174,36 +8160,12 @@ regNumber CodeGen::genRegCopy(GenTree* treeNode, unsigned multiRegIndex)
     {
         // We shouldn't specify a no-op move.
         assert(sourceReg != targetReg);
-        var_types type;
-        if (op1->IsMultiRegLclVar())
-        {
-            LclVarDsc* parentVarDsc = m_compiler->lvaGetDesc(op1->AsLclVar());
-            unsigned   fieldVarNum  = parentVarDsc->lvFieldLclStart + multiRegIndex;
-            LclVarDsc* fieldVarDsc  = m_compiler->lvaGetDesc(fieldVarNum);
-            type                    = fieldVarDsc->TypeGet();
-            inst_Mov(type, targetReg, sourceReg, /* canSkip */ false);
-            if (!op1->AsLclVar()->IsLastUse(multiRegIndex) && fieldVarDsc->GetRegNum() != REG_STK)
-            {
-                // The old location is dying
-                genUpdateRegLife(fieldVarDsc, /*isBorn*/ false, /*isDying*/ true DEBUGARG(op1));
-                gcInfo.gcMarkRegSetNpt(genRegMask(sourceReg));
-                genUpdateVarReg(fieldVarDsc, treeNode);
 
-                // Report the home change for this variable
-                varLiveKeeper->siUpdateVariableLiveRange(fieldVarDsc, fieldVarNum);
-
-                // The new location is going live
-                genUpdateRegLife(fieldVarDsc, /*isBorn*/ true, /*isDying*/ false DEBUGARG(treeNode));
-            }
-        }
-        else
-        {
-            type = op1->GetRegTypeByIndex(multiRegIndex);
-            inst_Mov(type, targetReg, sourceReg, /* canSkip */ false);
-            // We never spill after a copy, so to produce the single register, we simply need to
-            // update the GC info for the defined register.
-            gcInfo.gcMarkRegPtrVal(targetReg, type);
-        }
+        var_types type = op1->GetRegTypeByIndex(multiRegIndex);
+        inst_Mov(type, targetReg, sourceReg, /* canSkip */ false);
+        // We never spill after a copy, so to produce the single register, we simply need to
+        // update the GC info for the defined register.
+        gcInfo.gcMarkRegPtrVal(targetReg, type);
         return targetReg;
     }
     else

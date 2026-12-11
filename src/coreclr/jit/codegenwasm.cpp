@@ -3007,7 +3007,7 @@ void CodeGen::genCodeForLclFld(GenTreeLclFld* tree)
 //
 void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
 {
-    assert(tree->OperIs(GT_LCL_VAR) && !tree->IsMultiReg());
+    assert(tree->OperIs(GT_LCL_VAR));
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree);
 
     // Unlike other targets, we can't "reload at the point of use", since that would require inserting instructions
