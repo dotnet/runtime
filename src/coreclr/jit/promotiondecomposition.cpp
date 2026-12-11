@@ -1409,176 +1409,6 @@ unsigned ReplaceVisitor::GetRemainderScratch(var_types type, jitstd::vector<unsi
     return lclNum;
 }
 
-//------------------------------------------------------------------------
-// TryCreateStoreLclVars:
-//   Try to rewrite a struct local store whose source is not handled by
-//   field-by-field decomposition into a GT_STORE_LCL_VARS defining the
-//   overlapping replacements and layout-based remainder scratch locals,
-//   with remainder stores back to dstLcl.
-//
-// Parameters:
-//   use         - [in, out] The store to rewrite.
-//   dstLcl      - The destination struct local store.
-//   dstFirstRep - First overlapping destination replacement.
-//   dstEndRep   - One past the last overlapping destination replacement.
-//
-// Returns:
-//   True if rewritten; false if unsupported.
-//
-bool ReplaceVisitor::TryCreateStoreLclVars(GenTree**            use,
-                                           GenTreeLclVarCommon* dstLcl,
-                                           Replacement*         dstFirstRep,
-                                           Replacement*         dstEndRep)
-{
-#if !HAS_FIXED_REGISTER_SET
-    return false;
-#endif
-
-    GenTree* store = *use;
-    GenTree* src   = store->Data()->gtEffectiveVal();
-    if (src->IsInitVal())
-    {
-        return false;
-    }
-
-    unsigned start = dstLcl->GetLclOffs();
-    unsigned end   = start + dstLcl->GetLayout(m_compiler)->GetSize();
-
-    DecompositionStatementList result;
-    EliminateCommasInBlockOp(store, &result);
-
-    // Describe destinations from the layout, in offset order. Lowering
-    // maps them to source registers directly or by extraction, or spills to the stack.
-    struct Remainder
-    {
-        unsigned  Local;
-        unsigned  Offset;
-        var_types Type;
-    };
-    jitstd::vector<Remainder>                        remainder(m_compiler->getAllocator(CMK_Promotion));
-    jitstd::vector<unsigned>                         usedScratch(m_compiler->getAllocator(CMK_Promotion));
-    jitstd::vector<GenTreeStoreLclVars::Destination> destinations(m_compiler->getAllocator(CMK_ASTNode));
-    AggregateInfo*                                   aggregate = m_aggregates.Lookup(dstLcl->GetLclNum());
-    ClassLayout*                                     layout    = m_compiler->lvaGetDesc(dstLcl)->GetLayout();
-    SegmentList                                      remaining =
-        aggregate->Unpromoted.Slice(SegmentList::Segment(start, end), m_compiler->getAllocator(CMK_Promotion));
-
-    // As in field-by-field decomposition, write back partial replacements if
-    // needed, store their overlapping bytes through the remainder, and read them back later.
-    auto handlePartialOverlap = [&](Replacement& rep) {
-        JITDUMP("*** Block operation partially overlaps with replacement V%02u (%s) of destination\n", rep.LclNum,
-                rep.Description);
-
-        if (NeedsWriteBack(rep))
-        {
-            result.AddStatement(Promotion::CreateWriteBack(m_compiler, dstLcl->GetLclNum(), rep));
-            ClearNeedsWriteBack(rep);
-        }
-
-        SetNeedsReadBack(rep);
-        remaining.Add(
-            SegmentList::Segment(max(start, rep.Offset), min(end, rep.Offset + genTypeSize(rep.AccessType))));
-    };
-
-    if (dstFirstRep->Offset < start)
-    {
-        handlePartialOverlap(*dstFirstRep);
-        dstFirstRep++;
-    }
-
-    if ((dstEndRep > dstFirstRep) && ((dstEndRep - 1)->Offset + genTypeSize((dstEndRep - 1)->AccessType) > end))
-    {
-        handlePartialOverlap(*(dstEndRep - 1));
-        dstEndRep--;
-    }
-
-    auto addRemainder = [&](unsigned offset, var_types type) {
-        unsigned lclNum = GetRemainderScratch(type, usedScratch);
-        remainder.push_back({lclNum, offset, type});
-        destinations.push_back({lclNum, offset - start});
-    };
-
-    // Use the largest naturally aligned chunk up to pointer size that
-    // fits in the gap, preserving GC slot types. Covering padding is safe.
-    auto addRemainders = [&](unsigned gapStart, unsigned gapEnd) {
-        unsigned offset = gapStart;
-        while (remaining.NextOffset(offset, &offset) && (offset < gapEnd))
-        {
-            unsigned  slot = offset / TARGET_POINTER_SIZE;
-            var_types type = TYP_UBYTE;
-            if (((offset % TARGET_POINTER_SIZE) == 0) && layout->IsGCPtr(slot))
-            {
-                type = layout->GetGCPtrType(slot);
-            }
-            else if (!layout->IsGCPtr(slot))
-            {
-                for (unsigned width = TARGET_POINTER_SIZE; width > 1; width /= 2)
-                {
-                    if (((offset % width) == 0) && (offset + width <= gapEnd))
-                    {
-                        type = width == 8 ? TYP_LONG : width == 4 ? TYP_INT : TYP_USHORT;
-                        break;
-                    }
-                }
-            }
-
-            addRemainder(offset, type);
-            offset += genTypeSize(type);
-        }
-    };
-
-    unsigned offset = start;
-    for (Replacement* rep = dstFirstRep; rep != dstEndRep; rep++)
-    {
-        addRemainders(offset, rep->Offset);
-        destinations.push_back({rep->LclNum, rep->Offset - start});
-        ClearNeedsReadBack(*rep);
-        SetNeedsWriteBack(*rep);
-        offset = rep->Offset + genTypeSize(rep->AccessType);
-    }
-
-    addRemainders(offset, end);
-
-    GenTreeStoreLclVars* defs =
-        m_compiler->gtNewStoreLclVarsNode(src, destinations.data(), static_cast<unsigned>(destinations.size()));
-
-    auto createRemainderStore = [=](const Remainder& rem) {
-        GenTree* value = m_compiler->gtNewLclvNode(rem.Local, genActualType(rem.Type));
-        m_compiler->lvaSetVarDoNotEnregister(dstLcl->GetLclNum() DEBUGARG(DoNotEnregisterReason::LocalField));
-        return m_compiler->gtNewStoreLclFldNode(dstLcl->GetLclNum(), rem.Type, rem.Offset, value);
-    };
-
-    // Morph requires the GT_STORE_LCL_VARS containing a tail-call candidate to remain
-    // the statement root, so create standalone statements instead of nested GT_COMMAs.
-    if (src->IsCall() && src->AsCall()->CanTailCall())
-    {
-        assert(use == m_currentStmt->GetRootNodePointer());
-        result.InsertBefore(m_compiler, m_currentBlock, m_currentStmt);
-
-        *use                   = defs;
-        Statement* insertAfter = m_currentStmt;
-        for (const Remainder& rem : remainder)
-        {
-            Statement* stmt = m_compiler->fgNewStmtFromTree(createRemainderStore(rem));
-            m_compiler->fgInsertStmtAfter(m_currentBlock, insertAfter, stmt);
-            insertAfter = stmt;
-        }
-    }
-    else
-    {
-        result.AddStatement(defs);
-        for (const Remainder& rem : remainder)
-        {
-            result.AddStatement(createRemainderStore(rem));
-        }
-
-        *use = result.ToCommaTree(m_compiler);
-    }
-
-    m_madeChanges = true;
-    return true;
-}
-
 // HandleStructStore:
 //   Handle a store that may be between struct locals with replacements.
 //
@@ -1768,6 +1598,176 @@ bool ReplaceVisitor::TryDecomposeStructStore(GenTree**            use,
     plan.Finalize(&result);
 
     *use          = result.ToCommaTree(m_compiler);
+    m_madeChanges = true;
+    return true;
+}
+
+//------------------------------------------------------------------------
+// TryCreateStoreLclVars:
+//   Try to rewrite a struct local store whose source is not handled by
+//   field-by-field decomposition into a GT_STORE_LCL_VARS defining the
+//   overlapping replacements and layout-based remainder scratch locals,
+//   with remainder stores back to dstLcl.
+//
+// Parameters:
+//   use         - [in, out] The store to rewrite.
+//   dstLcl      - The destination struct local store.
+//   dstFirstRep - First overlapping destination replacement.
+//   dstEndRep   - One past the last overlapping destination replacement.
+//
+// Returns:
+//   True if rewritten; false if unsupported.
+//
+bool ReplaceVisitor::TryCreateStoreLclVars(GenTree**            use,
+                                           GenTreeLclVarCommon* dstLcl,
+                                           Replacement*         dstFirstRep,
+                                           Replacement*         dstEndRep)
+{
+#if !HAS_FIXED_REGISTER_SET
+    return false;
+#endif
+
+    GenTree* store = *use;
+    GenTree* src   = store->Data()->gtEffectiveVal();
+    if (src->IsInitVal())
+    {
+        return false;
+    }
+
+    unsigned start = dstLcl->GetLclOffs();
+    unsigned end   = start + dstLcl->GetLayout(m_compiler)->GetSize();
+
+    DecompositionStatementList result;
+    EliminateCommasInBlockOp(store, &result);
+
+    // Describe destinations from the layout, in offset order. Lowering
+    // maps them to source registers directly or by extraction, or spills to the stack.
+    struct Remainder
+    {
+        unsigned  Local;
+        unsigned  Offset;
+        var_types Type;
+    };
+    jitstd::vector<Remainder>                        remainder(m_compiler->getAllocator(CMK_Promotion));
+    jitstd::vector<unsigned>                         usedScratch(m_compiler->getAllocator(CMK_Promotion));
+    jitstd::vector<GenTreeStoreLclVars::Destination> destinations(m_compiler->getAllocator(CMK_ASTNode));
+    AggregateInfo*                                   aggregate = m_aggregates.Lookup(dstLcl->GetLclNum());
+    ClassLayout*                                     layout    = m_compiler->lvaGetDesc(dstLcl)->GetLayout();
+    SegmentList                                      remaining =
+        aggregate->Unpromoted.Slice(SegmentList::Segment(start, end), m_compiler->getAllocator(CMK_Promotion));
+
+    // As in field-by-field decomposition, write back partial replacements if
+    // needed, store their overlapping bytes through the remainder, and read them back later.
+    auto handlePartialOverlap = [&](Replacement& rep) {
+        JITDUMP("*** Block operation partially overlaps with replacement V%02u (%s) of destination\n", rep.LclNum,
+                rep.Description);
+
+        if (NeedsWriteBack(rep))
+        {
+            result.AddStatement(Promotion::CreateWriteBack(m_compiler, dstLcl->GetLclNum(), rep));
+            ClearNeedsWriteBack(rep);
+        }
+
+        SetNeedsReadBack(rep);
+        remaining.Add(
+            SegmentList::Segment(max(start, rep.Offset), min(end, rep.Offset + genTypeSize(rep.AccessType))));
+    };
+
+    if (dstFirstRep->Offset < start)
+    {
+        handlePartialOverlap(*dstFirstRep);
+        dstFirstRep++;
+    }
+
+    if ((dstEndRep > dstFirstRep) && ((dstEndRep - 1)->Offset + genTypeSize((dstEndRep - 1)->AccessType) > end))
+    {
+        handlePartialOverlap(*(dstEndRep - 1));
+        dstEndRep--;
+    }
+
+    auto addRemainder = [&](unsigned offset, var_types type) {
+        unsigned lclNum = GetRemainderScratch(type, usedScratch);
+        remainder.push_back({lclNum, offset, type});
+        destinations.push_back({lclNum, offset - start});
+    };
+
+    // Use the largest naturally aligned chunk up to pointer size that
+    // fits in the gap, preserving GC slot types. Covering padding is safe.
+    auto addRemainders = [&](unsigned gapStart, unsigned gapEnd) {
+        unsigned offset = gapStart;
+        while (remaining.NextOffset(offset, &offset) && (offset < gapEnd))
+        {
+            unsigned  slot = offset / TARGET_POINTER_SIZE;
+            var_types type = TYP_UBYTE;
+            if (((offset % TARGET_POINTER_SIZE) == 0) && layout->IsGCPtr(slot))
+            {
+                type = layout->GetGCPtrType(slot);
+            }
+            else if (!layout->IsGCPtr(slot))
+            {
+                for (unsigned width = TARGET_POINTER_SIZE; width > 1; width /= 2)
+                {
+                    if (((offset % width) == 0) && (offset + width <= gapEnd))
+                    {
+                        type = width == 8 ? TYP_LONG : width == 4 ? TYP_INT : TYP_USHORT;
+                        break;
+                    }
+                }
+            }
+
+            addRemainder(offset, type);
+            offset += genTypeSize(type);
+        }
+    };
+
+    unsigned offset = start;
+    for (Replacement* rep = dstFirstRep; rep != dstEndRep; rep++)
+    {
+        addRemainders(offset, rep->Offset);
+        destinations.push_back({rep->LclNum, rep->Offset - start});
+        ClearNeedsReadBack(*rep);
+        SetNeedsWriteBack(*rep);
+        offset = rep->Offset + genTypeSize(rep->AccessType);
+    }
+
+    addRemainders(offset, end);
+
+    GenTreeStoreLclVars* defs =
+        m_compiler->gtNewStoreLclVarsNode(src, destinations.data(), static_cast<unsigned>(destinations.size()));
+
+    auto createRemainderStore = [=](const Remainder& rem) {
+        GenTree* value = m_compiler->gtNewLclvNode(rem.Local, genActualType(rem.Type));
+        m_compiler->lvaSetVarDoNotEnregister(dstLcl->GetLclNum() DEBUGARG(DoNotEnregisterReason::LocalField));
+        return m_compiler->gtNewStoreLclFldNode(dstLcl->GetLclNum(), rem.Type, rem.Offset, value);
+    };
+
+    // Morph requires the GT_STORE_LCL_VARS containing a tail-call candidate to remain
+    // the statement root, so create standalone statements instead of nested GT_COMMAs.
+    if (src->IsCall() && src->AsCall()->CanTailCall())
+    {
+        assert(use == m_currentStmt->GetRootNodePointer());
+        result.InsertBefore(m_compiler, m_currentBlock, m_currentStmt);
+
+        *use                   = defs;
+        Statement* insertAfter = m_currentStmt;
+        for (const Remainder& rem : remainder)
+        {
+            Statement* stmt = m_compiler->fgNewStmtFromTree(createRemainderStore(rem));
+            m_compiler->fgInsertStmtAfter(m_currentBlock, insertAfter, stmt);
+            insertAfter = stmt;
+        }
+    }
+    else
+    {
+        result.AddStatement(defs);
+        for (const Remainder& rem : remainder)
+        {
+            result.AddStatement(createRemainderStore(rem));
+        }
+
+        *use = result.ToCommaTree(m_compiler);
+    }
+
     m_madeChanges = true;
     return true;
 }
