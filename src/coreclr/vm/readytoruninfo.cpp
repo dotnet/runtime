@@ -1402,19 +1402,6 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
             offset = (uint)-1;
     }
 
-#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
-    if (offset == (uint)-1 && m_pAuxiliaryModuleMetadata != nullptr &&
-        VolatileLoad(&m_pAuxiliaryModuleMetadata->EntryPointsModuleActivationStatus) == 0)
-    {
-        if (pMD->GetModule() == m_pModule)
-        {
-            pConfig->SetAuxiliaryActivationFlag(&m_pAuxiliaryModuleMetadata->EntryPointsModuleActivationStatus);
-        }
-        goto done;
-    }
-    // TODO: Lookup in auxiliary EntryPoints module's MethodDefEntryPoints and InstanceMethodEntryPoints
-#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
-
     if (offset == (uint)-1)
         goto done;
 
