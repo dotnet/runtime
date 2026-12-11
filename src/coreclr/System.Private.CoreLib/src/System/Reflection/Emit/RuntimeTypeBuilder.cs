@@ -675,12 +675,12 @@ namespace System.Reflection.Emit
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
         protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder,
-            CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
+                CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
         {
             if (!IsCreated())
                 throw new NotSupportedException(SR.NotSupported_TypeNotYetCreated);
 
-            return m_bakedRuntimeType.GetConstructor(bindingAttr, binder, types, modifiers);
+            return m_bakedRuntimeType.GetConstructor(bindingAttr, binder, callConvention, types, modifiers);
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
@@ -705,7 +705,7 @@ namespace System.Reflection.Emit
             }
             else
             {
-                return m_bakedRuntimeType.GetMethod(name, bindingAttr, binder, types, modifiers);
+                return m_bakedRuntimeType.GetMethod(name, bindingAttr, binder, callConvention, types, modifiers);
             }
         }
 
