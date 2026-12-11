@@ -41,19 +41,29 @@ public class BlazorMultiThreadingTests : BlazorWasmTestBase
             File.WriteAllText(csproj, text.Replace("11.0.0-preview.4.26211.102", BlazorPackageVersion));
         }
 
-        // Swaps in a locally built Microsoft.AspNetCore.Components.WebAssembly.dll to try aspnetcore fixes.
+        // Swaps in locally built Blazor assemblies (';'-separated paths) to try aspnetcore fixes.
         string? patchedBlazor = Environment.GetEnvironmentVariable("MTPROBE_PATCHED_BLAZOR");
         if (!string.IsNullOrEmpty(patchedBlazor))
         {
+            var swaps = new System.Text.StringBuilder();
+            foreach (string dll in patchedBlazor.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                swaps.Append($"""
+                        <_MtProbeOriginal Include="@(RuntimeCopyLocalItems)" Condition="'%(Filename)%(Extension)' == '{Path.GetFileName(dll)}'" />
+                        <RuntimeCopyLocalItems Remove="@(_MtProbeOriginal)" />
+                        <RuntimeCopyLocalItems Include="@(_MtProbeOriginal->'{dll}')" />
+                        <_MtProbeSwapped Include="@(_MtProbeOriginal)" />
+                        <_MtProbeOriginal Remove="@(_MtProbeOriginal)" />
+
+                    """);
+            }
             string text = File.ReadAllText(info.ProjectFilePath);
             File.WriteAllText(info.ProjectFilePath, text.Replace("</Project>", $"""
                   <Target Name="MtProbeSwapBlazor" AfterTargets="ResolvePackageAssets">
                     <ItemGroup>
-                      <_MtProbeOriginal Include="@(RuntimeCopyLocalItems)" Condition="'%(Filename)%(Extension)' == 'Microsoft.AspNetCore.Components.WebAssembly.dll'" />
-                      <RuntimeCopyLocalItems Remove="@(_MtProbeOriginal)" />
-                      <RuntimeCopyLocalItems Include="@(_MtProbeOriginal->'{patchedBlazor}')" />
+                {swaps}
                     </ItemGroup>
-                    <Message Importance="high" Text="MTPROBE swapped @(_MtProbeOriginal) -> {patchedBlazor}" />
+                    <Message Importance="high" Text="MTPROBE swapped @(_MtProbeSwapped) -> {patchedBlazor}" />
                   </Target>
                 </Project>
                 """));
@@ -179,6 +189,25 @@ public class BlazorMultiThreadingTests : BlazorWasmTestBase
             """);
 
         BlazorPublish(info, config, new PublishOptions(RuntimeType: singleThreaded ? RuntimeVariant.SingleThreaded : RuntimeVariant.MultiThreaded, AssertAppBundle: false));
+
+        // Overwrites the published (fingerprinted) blazor.webassembly.js with a locally built Web.JS bundle.
+        string? patchedBlazorJs = Environment.GetEnvironmentVariable("MTPROBE_PATCHED_BLAZOR_JS");
+        if (!string.IsNullOrEmpty(patchedBlazorJs))
+        {
+            string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
+            foreach (string file in Directory.GetFiles(frameworkDir, "blazor.webassembly*"))
+            {
+                if (file.EndsWith(".js", StringComparison.Ordinal))
+                {
+                    File.Copy(patchedBlazorJs, file, overwrite: true);
+                    _testOutput.WriteLine($"MTPROBE swapped {file} -> {patchedBlazorJs}");
+                }
+                else if (file.EndsWith(".gz", StringComparison.Ordinal) || file.EndsWith(".br", StringComparison.Ordinal))
+                {
+                    File.Delete(file);
+                }
+            }
+        }
 
         var runs = singleThreaded
             ? new (string name, NameValueCollection query)[]
