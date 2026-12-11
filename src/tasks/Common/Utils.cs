@@ -48,67 +48,6 @@ internal static class Utils
         => !File.Exists(inFile) || !File.Exists(outFile) ||
                 (File.GetLastWriteTimeUtc(inFile) > File.GetLastWriteTimeUtc(outFile));
 
-    public static (int exitCode, string output) RunShellCommand(
-                                        TaskLoggingHelper logger,
-                                        string command,
-                                        IDictionary<string, string> envVars,
-                                        string workingDir,
-                                        bool silent=false,
-                                        bool logStdErrAsMessage=false,
-                                        MessageImportance debugMessageImportance=MessageImportance.Low,
-                                        string? label=null)
-    {
-        string scriptFileName = CreateTemporaryBatchFile(command);
-        // The script path lives under the temp directory, which is typically inside the user
-        // profile (e.g. C:\Users\John(US)\AppData\Local\Temp\...). If that path contains cmd
-        // special characters such as '(' or ')', `cmd /c "<path>"` strips the surrounding quotes
-        // (because it sees special chars between the two quotes) and then mis-parses the now
-        // unquoted path at the first parenthesis. Use `/S` together with an extra pair of quotes
-        // so cmd strips only the outermost quotes and runs the still-quoted path verbatim.
-        (string shell, string args) = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-                                                    ? ("cmd", $"/S /c \"\"{scriptFileName}\"\"")
-                                                    : ("/bin/sh", $"\"{scriptFileName}\"");
-
-        string msgPrefix = label == null ? string.Empty : $"[{label}] ";
-        logger.LogMessage(debugMessageImportance, $"{msgPrefix}Running {command} via script {scriptFileName}:", msgPrefix);
-        logger.LogMessage(debugMessageImportance, File.ReadAllText(scriptFileName), msgPrefix);
-
-        return TryRunProcess(logger,
-                             shell,
-                             args,
-                             envVars,
-                             workingDir,
-                             silent: silent,
-                             logStdErrAsMessage: logStdErrAsMessage,
-                             label: label,
-                             debugMessageImportance: debugMessageImportance);
-
-        static string CreateTemporaryBatchFile(string command)
-        {
-            string extn = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ".cmd" : ".sh";
-            string file = Path.Combine(Path.GetTempPath(), $"tmp{Guid.NewGuid():N}{extn}");
-
-            using StreamWriter sw = new(file);
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                // set encoding to UTF-8 -> full Unicode support is needed for usernames -
-                // `command` contains tmp dir path with the username
-                sw.WriteLine(@"%SystemRoot%\System32\chcp.com 65001>nul");
-                sw.WriteLine("setlocal");
-                sw.WriteLine("set errorlevel=dummy");
-                sw.WriteLine("set errorlevel=");
-            }
-            else
-            {
-                // Use sh rather than bash, as not all 'nix systems necessarily have Bash installed
-                sw.WriteLine("#!/bin/sh");
-            }
-
-            sw.WriteLine(command);
-            return file;
-        }
-    }
-
     public static string RunProcess(
         TaskLoggingHelper logger,
         string path,
@@ -144,7 +83,8 @@ internal static class Utils
         bool logStdErrAsMessage = false,
         MessageImportance debugMessageImportance=MessageImportance.High,
         string? label=null,
-        Action<Stream>? inputProvider = null)
+        Action<Stream>? inputProvider = null,
+        Encoding? outputEncoding = null)
     {
         string msgPrefix = label == null ? string.Empty : $"[{label}] ";
         logger.LogMessage(debugMessageImportance, $"{msgPrefix}Running: {path} {args}");
@@ -156,7 +96,11 @@ internal static class Utils
             CreateNoWindow = true,
             RedirectStandardError = true,
             RedirectStandardOutput = true,
-            RedirectStandardInput = inputProvider != null,
+            // Always redirect stdin so that, after the optional inputProvider runs, it can be closed to
+            // send EOF. This prevents a child process that reads stdin from blocking on inherited stdin.
+            RedirectStandardInput = true,
+            StandardOutputEncoding = outputEncoding,
+            StandardErrorEncoding = outputEncoding,
             Arguments = args,
         };
 
@@ -214,6 +158,7 @@ internal static class Utils
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         inputProvider?.Invoke(process.StandardInput.BaseStream);
+        process.StandardInput.Close();
         process.WaitForExit();
 
         logger.LogMessage(debugMessageImportance, $"{msgPrefix}Exit code: {process.ExitCode}");

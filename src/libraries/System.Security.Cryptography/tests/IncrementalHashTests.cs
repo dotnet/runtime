@@ -392,6 +392,30 @@ namespace System.Security.Cryptography.Tests
                 () => IncrementalHash.CreateHMAC(new HashAlgorithmName("SHA0"), Array.Empty<byte>()));
         }
 
+        [Theory]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [InlineData("SHAKE128")]
+        [InlineData("SHAKE256")]
+        public static void CreateHash_RejectsShakeAsUnknownAlgorithm(string algorithmName)
+        {
+            CryptographicException exception = Assert.Throws<CryptographicException>(
+                () => IncrementalHash.CreateHash(new HashAlgorithmName(algorithmName)));
+
+            Assert.Contains(algorithmName, exception.Message);
+        }
+
+        [Theory]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [InlineData("SHAKE128")]
+        [InlineData("SHAKE256")]
+        public static void CreateHMAC_RejectsShakeAsUnknownAlgorithm(string algorithmName)
+        {
+            CryptographicException exception = Assert.Throws<CryptographicException>(
+                () => IncrementalHash.CreateHMAC(new HashAlgorithmName(algorithmName), Array.Empty<byte>()));
+
+            Assert.Contains(algorithmName, exception.Message);
+        }
+
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.DoesNotSupportSha3))]
         [InlineData("SHA3-256")]
         [InlineData("SHA3-384")]
