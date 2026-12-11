@@ -49,7 +49,7 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
-    <_NativeTestUsesTargetToolchain Condition="'$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi' or '$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'">true</_NativeTestUsesTargetToolchain>
+    <_NativeTestUsesTargetToolchain Condition="'$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi' or '$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic' or '$(TargetOS)' == 'openharmony'">true</_NativeTestUsesTargetToolchain>
 
     <CMakeCompilerToolchain Condition="'$(CppCompilerAndLinker)' != ''">$(CppCompilerAndLinker)</CMakeCompilerToolchain>
     <CMakeCompilerToolchain Condition="'$(CppCompilerAndLinker)' == '' and '$(__Compiler)' != ''">$(__Compiler)</CMakeCompilerToolchain>
@@ -109,12 +109,19 @@
   <Target Name="PrepareNativeTestBuild" DependsOnTargets="$(_NativeTestPrepareDependsOn)">
     <Error Condition="('$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic') and '$(ANDROID_NDK_ROOT)' == ''"
            Text="The ANDROID_NDK_ROOT environment variable must point to the Android NDK root." />
-    <Error Condition="'$(CROSSCOMPILE)' == '1' and '$(HostOS)' != 'osx' and '$(ROOTFS_DIR)' == ''"
+    <Error Condition="'$(TargetOS)' == 'openharmony' and '$(OHOS_NDK_HOME)' == ''"
+           Text="The OHOS_NDK_HOME environment variable must point to the OpenHarmony NDK root." />
+    <Error Condition="'$(TargetOS)' == 'openharmony' and '$(OHOS_NDK_HOME)' != '' and !Exists('$(OHOS_NDK_HOME)/native/build/cmake/ohos.toolchain.cmake')"
+           Text="The OpenHarmony CMake toolchain file was not found at $(OHOS_NDK_HOME)/native/build/cmake/ohos.toolchain.cmake. Verify OHOS_NDK_HOME." />
+    <!-- Apple and OpenHarmony cross builds use their own SDK toolchains instead of a rootfs. -->
+    <Error Condition="'$(CROSSCOMPILE)' == '1' and '$(HostOS)' != 'osx' and '$(TargetOS)' != 'openharmony' and '$(ROOTFS_DIR)' == ''"
            Text="The ROOTFS_DIR environment variable must be set for a cross build." />
     <Error Condition="('$(TargetOS)' == 'osx' or '$(TargetOS)' == 'maccatalyst') and '$(TargetArchitecture)' != 'x64' and '$(TargetArchitecture)' != 'arm64'"
            Text="Unsupported Apple architecture: $(TargetArchitecture)" />
     <Error Condition="('$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic') and '$(TargetArchitecture)' != 'x86' and '$(TargetArchitecture)' != 'x64' and '$(TargetArchitecture)' != 'arm' and '$(TargetArchitecture)' != 'arm64'"
            Text="Unsupported Android architecture: $(TargetArchitecture)" />
+    <Error Condition="'$(TargetOS)' == 'openharmony' and '$(TargetArchitecture)' != 'x64' and '$(TargetArchitecture)' != 'arm' and '$(TargetArchitecture)' != 'arm64'"
+           Text="Unsupported OpenHarmony architecture: $(TargetArchitecture)" />
 
     <!-- Work around the CMake SDK not quoting CMAKE_INSTALL_PREFIX. -->
     <PropertyGroup>
@@ -129,6 +136,9 @@
       <_NativeTestAndroidAbi Condition="'$(TargetArchitecture)' == 'arm'">armeabi-v7a</_NativeTestAndroidAbi>
       <_NativeTestAndroidAbi Condition="'$(TargetArchitecture)' == 'arm64'">arm64-v8a</_NativeTestAndroidAbi>
       <_AndroidNdkRoot>$([System.String]::Copy('$(ANDROID_NDK_ROOT)').Replace('\', '/'))</_AndroidNdkRoot>
+      <_NativeTestOhosArch>x86_64</_NativeTestOhosArch>
+      <_NativeTestOhosArch Condition="'$(TargetArchitecture)' == 'arm'">armeabi-v7a</_NativeTestOhosArch>
+      <_NativeTestOhosArch Condition="'$(TargetArchitecture)' == 'arm64'">arm64-v8a</_NativeTestOhosArch>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(TargetOS)' == 'browser'">
@@ -161,7 +171,12 @@
 
       <CMakeArguments Include="-C &quot;$(RepositoryEngineeringDir)native/tryrun.cmake&quot;" Condition="'$(CROSSCOMPILE)' == '1'" />
       <CMakeArguments Include="-DCMAKE_SYSTEM_NAME=Darwin" Condition="'$(CROSSCOMPILE)' == '1' and '$(HostOS)' == 'osx'" />
-      <CMakeArguments Include="-DCMAKE_TOOLCHAIN_FILE=&quot;$(RepositoryEngineeringDir)common/cross/toolchain.cmake&quot;" Condition="'$(CROSSCOMPILE)' == '1' and '$(HostOS)' != 'osx'" />
+      <CMakeArguments Include="-DCMAKE_TOOLCHAIN_FILE=&quot;$(RepositoryEngineeringDir)common/cross/toolchain.cmake&quot;" Condition="'$(CROSSCOMPILE)' == '1' and '$(HostOS)' != 'osx' and '$(TargetOS)' != 'openharmony'" />
+
+      <CMakeArguments Include="-C &quot;$(RepositoryEngineeringDir)native/tryrun.cmake&quot;" Condition="'$(TargetOS)' == 'openharmony' and '$(CROSSCOMPILE)' != '1'" />
+      <CMakeArguments Include="-DCMAKE_TOOLCHAIN_FILE=&quot;$(OHOS_NDK_HOME)/native/build/cmake/ohos.toolchain.cmake&quot;" Condition="'$(TargetOS)' == 'openharmony'" />
+      <CMakeDefines Include="OHOS_NDK_HOME" Value="$(OHOS_NDK_HOME)" Condition="'$(TargetOS)' == 'openharmony'" />
+      <CMakeDefines Include="OHOS_ARCH" Value="$(_NativeTestOhosArch)" Condition="'$(TargetOS)' == 'openharmony'" />
 
       <CMakeDefines Include="CMAKE_OSX_ARCHITECTURES" Value="$(_NativeTestAppleArchitecture)" Condition="'$(TargetOS)' == 'osx' or '$(TargetOS)' == 'maccatalyst'" />
       <CMakeArguments Include="-C &quot;$(RepositoryEngineeringDir)native/tryrun_ios_tvos.cmake&quot;" Condition="'$(TargetOS)' == 'maccatalyst'" />
@@ -172,8 +187,8 @@
       <CMakeDefines Include="ANDROID_BUILD" Value="1" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
       <CMakeArguments Include="-C &quot;$(RepositoryEngineeringDir)native/tryrun.cmake&quot;" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
       <CMakeArguments Include="-DCMAKE_TOOLCHAIN_FILE=&quot;$(_AndroidNdkRoot)/build/cmake/android.toolchain.cmake&quot;" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
-      <CMakeDefines Include="ANDROID_PLATFORM" Value="android-24" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
-      <CMakeDefines Include="ANDROID_NATIVE_API_LEVEL" Value="24" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
+      <CMakeDefines Include="ANDROID_PLATFORM" Value="android-$(AndroidApiLevelMin)" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
+      <CMakeDefines Include="ANDROID_NATIVE_API_LEVEL" Value="$(AndroidApiLevelMin)" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
       <CMakeDefines Include="ANDROID_ABI" Value="$(_NativeTestAndroidAbi)" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
       <CMakeArguments Include="-DANDROID_CPP_FEATURES=&quot;no-rtti exceptions&quot;" Condition="'$(TargetOS)' == 'android' or '$(TargetOS)' == 'linux-bionic'" />
 
@@ -195,6 +210,42 @@
       <CMakeNativeToolArguments Include="-j" Condition="!$(CMakeGenerator.StartsWith('Visual Studio ')) and '$(CMakeGenerator)' != 'NMake Makefiles' and '$(NUMBER_OF_PROCESSORS)' != ''" />
       <CMakeNativeToolArguments Include="$(NUMBER_OF_PROCESSORS)" Condition="!$(CMakeGenerator.StartsWith('Visual Studio ')) and '$(CMakeGenerator)' != 'NMake Makefiles' and '$(NUMBER_OF_PROCESSORS)' != ''" />
     </ItemGroup>
+
+    <!-- CMake detects the compiler only on a build tree's first configure, and the CMake SDK fingerprint
+         covers only CMakeDefines and CMakeArguments. Like eng/native/gen-buildsys.sh, reconfigure from
+         scratch when the inputs that select the compiler change (e.g. switching between clang and gcc). -->
+    <ItemGroup>
+      <_NativeTestCompilerInput Include="Compiler=$(CMakeCompilerToolchain)" />
+      <_NativeTestCompilerInput Include="Generator=$(CMakeGenerator)" />
+      <_NativeTestCompilerInput Include="EMSDK_PATH=$(EMSDK_PATH)" />
+      <_NativeTestCompilerInput Include="WASI_SDK_PATH=$(RuntimeBuildWasiSdkPath)" />
+      <_NativeTestCompilerInput Include="@(CMakeArguments)" />
+    </ItemGroup>
+    <Hash ItemsToHash="@(_NativeTestCompilerInput)" IgnoreCase="false">
+      <Output TaskParameter="HashResult" PropertyName="_NativeTestCompilerInputsHash" />
+    </Hash>
+    <PropertyGroup>
+      <_NativeTestCompilerInputsFile>$(CMakeOutputDir)\.cmake\compiler-inputs.txt</_NativeTestCompilerInputsFile>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_NativeTestCompilerInputsFile)" Condition="Exists('$(_NativeTestCompilerInputsFile)')">
+      <Output TaskParameter="Lines" PropertyName="_NativeTestStoredCompilerInputsHash" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <_NativeTestReconfigureFresh Condition="Exists('$(CMakeOutputDir)\CMakeCache.txt') and '$(_NativeTestStoredCompilerInputsHash)' != '$(_NativeTestCompilerInputsHash)'">true</_NativeTestReconfigureFresh>
+    </PropertyGroup>
+    <Message Importance="high"
+             Text="CMake compiler inputs changed since $(CMakeOutputDir) was last configured; reconfiguring from scratch."
+             Condition="'$(_NativeTestReconfigureFresh)' == 'true'" />
+    <ItemGroup>
+      <CMakeArguments Include="--fresh" Condition="'$(_NativeTestReconfigureFresh)' == 'true'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RecordNativeTestCompilerInputs" AfterTargets="Configure">
+    <WriteLinesToFile File="$(_NativeTestCompilerInputsFile)"
+                      Lines="$(_NativeTestCompilerInputsHash)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
   </Target>
 
   <Target Name="BuildNativeTests"

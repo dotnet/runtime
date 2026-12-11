@@ -64,11 +64,10 @@ extends:
             timeoutInMinutes: 840
           ${{ if in(parameters.testGroup, 'jitstress-isas-x86', 'jitstress-isas-avx512') }}:
             timeoutInMinutes: 1260
-          jobParameters:
-            ${{ if in(parameters.testGroup, 'jitstress-isas-arm', 'jitstress-isas-avx512', 'jitstress-isas-x86') }}:
-              jitIsaStressScenarios: ${{ parameters.isaScenarios[parameters.testGroup] }}
           testRuns:
           - displayNameArgs: JitOuterloopTests
+            ${{ if in(parameters.testGroup, 'jitstress-isas-arm', 'jitstress-isas-avx512', 'jitstress-isas-x86') }}:
+              scenarios: ${{ parameters.isaScenarios[parameters.testGroup] }}
     - ${{ if in(parameters.testGroup, 'jitstress-isas-arm', 'jitstress-isas-avx512', 'jitstress-isas-x86') }}:
       - template: /eng/pipelines/coreclr/templates/jit-isas-libraries.yml
         parameters:

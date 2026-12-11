@@ -30,6 +30,13 @@ parameters:
     type: object
     default:
     - {}
+  # Steps to run before and after all of the test runs.
+  - name: preTestSteps
+    type: stepList
+    default: []
+  - name: postTestSteps
+    type: stepList
+    default: []
   - name: variables
     type: object
     default: []
@@ -54,12 +61,18 @@ jobs:
       timeoutInMinutes: ${{ parameters.timeoutInMinutes }}
       ${{ insert }}: ${{ parameters.jobParameters }}
       postBuildSteps:
+        - ${{ each step in parameters.preTestSteps }}:
+          - ${{ step }}
         - ${{ each testRun in parameters.testRuns }}:
           - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests-and-send-to-helix.yml
             parameters:
-              testGroup: ${{ parameters.testGroup }}
-              useHelixMonitor: ${{ parameters.useHelixMonitor }}
-              ${{ insert }}: ${{ testRun }}
+              testGroup: ${{ coalesce(testRun.testGroup, parameters.testGroup) }}
+              useHelixMonitor: ${{ coalesce(testRun.useHelixMonitor, parameters.useHelixMonitor) }}
+              ${{ each setting in testRun }}:
+                ${{ if notIn(setting.key, 'testGroup', 'useHelixMonitor') }}:
+                  ${{ setting.key }}: ${{ setting.value }}
+        - ${{ each step in parameters.postTestSteps }}:
+          - ${{ step }}
       extraVariablesTemplates:
         - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
           forwardedParameters: [testGroup, liveLibrariesBuildConfig]

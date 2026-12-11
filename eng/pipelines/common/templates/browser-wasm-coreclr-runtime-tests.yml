@@ -34,6 +34,8 @@ jobs:
           parameters:
             creator: dotnet-bot
             displayNameArgs: Interpreter
+            scenarios:
+            - normal
             testBuildArgs: -os browser /p:HostConfiguration=Release
             testRunNamePrefixSuffix: CoreCLR_$(_BuildConfig)
             useHelixMonitor: ${{ parameters.useHelixMonitor }}
@@ -46,6 +48,8 @@ jobs:
             displayNameArgs: R2R_CG2
             runAfterPreviousFailure: true
             readyToRun: true
+            scenarios:
+            - normal
             testBuildArgs: generatelayoutonly crossgen2 -os browser /p:HostConfiguration=Release
             testRunNamePrefixSuffix: CoreCLR_R2R_CG2_$(_BuildConfig)
             timeoutPerTestInMinutes: 30

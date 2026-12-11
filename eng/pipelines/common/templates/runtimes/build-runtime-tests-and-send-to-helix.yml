@@ -63,10 +63,26 @@ steps:
         continueOnError: true
       ${{ else }}:
         continueOnError: ${{ parameters.continueOnError }}
-      ${{ if eq(parameters.runAfterPreviousFailure, true) }}:
+      # A layout-only run reuses the managed tests built by an earlier run in this job, so it must not
+      # proceed when that build failed (a failed Helix submission for the earlier run is fine).
+      ${{ if and(contains(parameters.testBuildArgs, 'generatelayoutonly'), eq(parameters.runAfterPreviousFailure, true)) }}:
+        condition: and(succeededOrFailed(), eq(variables['_ProductBuildSucceeded'], 'true'), eq(variables['_ManagedRuntimeTestsBuilt'], 'true'), ${{ parameters.condition }})
+      ${{ elseif contains(parameters.testBuildArgs, 'generatelayoutonly') }}:
+        condition: and(succeeded(), eq(variables['_ManagedRuntimeTestsBuilt'], 'true'), ${{ parameters.condition }})
+      ${{ elseif eq(parameters.runAfterPreviousFailure, true) }}:
         condition: and(succeededOrFailed(), eq(variables['_ProductBuildSucceeded'], 'true'), ${{ parameters.condition }})
       ${{ else }}:
         condition: and(succeeded(), ${{ parameters.condition }})
+  - ${{ if and(not(contains(parameters.testBuildArgs, 'generatelayoutonly')), not(contains(parameters.testBuildArgs, 'skipmanaged'))) }}:
+    - ${{ if eq(parameters.osGroup, 'windows') }}:
+      - script: |
+          echo ##vso[task.setvariable variable=_ManagedRuntimeTestsBuilt]true
+        displayName: Mark managed runtime tests built (${{ parameters.displayNameArgs }})
+        condition: and(succeededOrFailed(), eq(variables['_RuntimeTestsBuilt_${{ parameters.displayNameArgs }}'], 'true'))
+    - ${{ if ne(parameters.osGroup, 'windows') }}:
+      - script: echo "##vso[task.setvariable variable=_ManagedRuntimeTestsBuilt]true"
+        displayName: Mark managed runtime tests built (${{ parameters.displayNameArgs }})
+        condition: and(succeededOrFailed(), eq(variables['_RuntimeTestsBuilt_${{ parameters.displayNameArgs }}'], 'true'))
   # Build the runtime tests above, but only include the Helix submission when sendToHelix is true.
   # Engines that cannot run the tests yet (e.g. browser/V8 without exnref support) still retain
   # build coverage without instantiating a send step.
@@ -164,38 +180,6 @@ steps:
             scenarios:
             - jitstress_random_1
             - jitstress_random_2
-          ${{ if eq(parameters.testGroup, 'jitstress-isas-arm') }}:
-            scenarios:
-            - jitstress_isas_nohwintrinsic
-          ${{ if eq(parameters.testGroup, 'jitstress-isas-x86') }}:
-            scenarios:
-            - jitstress_isas_nohwintrinsic
-            - jitstress_isas_x86_evex
-            - jitstress_isas_x86_noavx
-            - jitstress_isas_x86_noavx2
-            - jitstress_isas_x86_noavx512
-            - jitstress_isas_x86_vectort128
-            - jitstress_isas_x86_vectort512
-            - jitstress_isas_x86_noavx512_vectort128
-            - jitstress_isas_1_x86_evex
-            - jitstress_isas_1_x86_noavx
-            - jitstress_isas_1_x86_noavx2
-            - jitstress_isas_1_x86_noavx512
-            - jitstress_isas_1_x86_vectort128
-            - jitstress_isas_1_x86_vectort512
-            - jitstress_isas_1_x86_noavx512_vectort128
-            - jitstress_isas_2_x86_evex
-            - jitstress_isas_2_x86_noavx
-            - jitstress_isas_2_x86_noavx2
-            - jitstress_isas_2_x86_noavx512
-            - jitstress_isas_2_x86_vectort128
-            - jitstress_isas_2_x86_vectort512
-            - jitstress_isas_2_x86_noavx512_vectort128
-          ${{ if eq(parameters.testGroup, 'jitstress-isas-avx512') }}:
-            scenarios:
-            - jitstress_isas_x86_evex
-            - jitstress_isas_x86_noavx512
-            - jitstressregs0x2000
           ${{ if eq(parameters.testGroup, 'jitstressregs-x86') }}:
             scenarios:
             - jitstressregs1_x86_noavx

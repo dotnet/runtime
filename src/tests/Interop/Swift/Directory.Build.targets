@@ -14,7 +14,7 @@
     <ItemGroup>
       <_SwiftNativeProjectReferenceOutputs Include="%(_SwiftNativeProjectReferenceOutputDirectories.Identity)\*.dylib" />
     </ItemGroup>
-    <Error Text="No Swift native project output was found for $(ReferencedCMakeLists)."
+    <Error Text="No Swift native project output was found for @(_NativeTestProjectReference->'%(FullPath)')."
            Condition="'@(_SwiftNativeProjectReferenceOutputs)' == ''" />
     <Copy SourceFiles="@(_SwiftNativeProjectReferenceOutputs)"
           DestinationFiles="@(_SwiftNativeProjectReferenceOutputs->'$(OutDir)%(Filename)%(Extension)')"

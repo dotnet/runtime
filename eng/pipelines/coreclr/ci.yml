@@ -66,6 +66,15 @@ extends:
           - windows_arm64
           jobParameters:
             buildArgs: -s clr -c $(_BuildConfig)
+            # Validate that the native test assets build in this configuration.
+            postBuildSteps:
+              - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests.yml
+                parameters:
+                  testBuildArgs: skipmanaged skipgeneratelayout
+            extraVariablesTemplates:
+              - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
+                parameters:
+                  testGroup: outerloop
 
       #
       # Release builds
@@ -83,6 +92,15 @@ extends:
           - windows_x86
           jobParameters:
             buildArgs: -s clr -c $(_BuildConfig)
+            # Validate that the native test assets build in this configuration.
+            postBuildSteps:
+              - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests.yml
+                parameters:
+                  testBuildArgs: skipmanaged skipgeneratelayout
+            extraVariablesTemplates:
+              - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
+                parameters:
+                  testGroup: outerloop
 
       #
       # Checked builds
@@ -151,6 +169,11 @@ extends:
             liveLibrariesBuildConfig: Release
             timeoutInMinutes: 360
             postBuildSteps:
+              # The runtime test build needs the Emscripten SDK and tasks built in the runtime test configuration.
+              - template: /eng/pipelines/common/templates/global-build-step.yml
+                parameters:
+                  buildArgs: -s provision.emsdk+tasks -c $(buildConfigUpper)
+                  displayName: Provision Emscripten SDK and build tasks
               - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests-and-send-to-helix.yml
                 forwardedParameters:
                 - testGroup

@@ -278,116 +278,83 @@ extends:
       #
       # Collect SuperPMI data from CoreCLR runtime tests in isolated product jobs.
       #
-      - template: /eng/pipelines/common/platform-matrix.yml
+      - template: /eng/pipelines/coreclr/templates/runtime-test-jobs.yml
         parameters:
-          jobTemplate: /eng/pipelines/common/global-build-job.yml
-          helixQueuesTemplate: /eng/pipelines/coreclr/templates/helix-queues-setup.yml
           helixQueueGroup: superpmi
-          buildConfig: checked
           platforms:
           - windows_x64
           - linux_x64
+          buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
+          timeoutInMinutes: 600
+          useHelixMonitor: false
           jobParameters:
             nameSuffix: CoreCLRTests
-            testGroup: outerloop
-            liveLibrariesBuildConfig: Release
-            buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
-            timeoutInMinutes: 600
-            postBuildSteps:
-              - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests-and-send-to-helix.yml
-                forwardedParameters:
-                - testGroup
-                parameters:
-                  displayNameArgs: SuperPMIRuntimeTests
-                  SuperPmiCollect: true
-              - template: /eng/pipelines/coreclr/templates/finalize-superpmi-runtime-test-collection.yml
-                parameters:
-                  condition: and(always(), eq(variables['_ProductBuildSucceeded'], 'true'), eq(variables['_RuntimeTestsBuilt_SuperPMIRuntimeTests'], 'true'))
-            extraVariablesTemplates:
-              - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
-                forwardedParameters:
-                - testGroup
-                - liveLibrariesBuildConfig
             disableComponentGovernance: true # No shipping artifacts produced by this pipeline
+          testRuns:
+          - displayNameArgs: SuperPMIRuntimeTests
+            SuperPmiCollect: true
+          postTestSteps:
+            - template: /eng/pipelines/coreclr/templates/finalize-superpmi-runtime-test-collection.yml
+              parameters:
+                condition: and(always(), eq(variables['_ProductBuildSucceeded'], 'true'), eq(variables['_RuntimeTestsBuilt_SuperPMIRuntimeTests'], 'true'))
 
-      - template: /eng/pipelines/common/platform-matrix.yml
+      # Build an x64 SuperPMI on platforms other than x64.
+      - template: /eng/pipelines/coreclr/templates/runtime-test-jobs.yml
         parameters:
-          jobTemplate: /eng/pipelines/common/global-build-job.yml
-          helixQueuesTemplate: /eng/pipelines/coreclr/templates/helix-queues-setup.yml
           helixQueueGroup: superpmi
-          buildConfig: checked
           platforms:
           - windows_x86
           - windows_arm64
           - osx_arm64
+          buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
+          timeoutInMinutes: 600
+          useHelixMonitor: false
           jobParameters:
             nameSuffix: CoreCLRTests
-            testGroup: outerloop
-            liveLibrariesBuildConfig: Release
-            buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
-            timeoutInMinutes: 600
-            postBuildSteps:
-              - template: /eng/pipelines/common/templates/global-build-step.yml
-                parameters:
-                  buildArgs: -s clr.spmi -c $(_BuildConfig)
-                  archParameter: -arch x64
-                  displayName: Build SuperPMI
-              - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests-and-send-to-helix.yml
-                forwardedParameters:
-                - testGroup
-                parameters:
-                  displayNameArgs: SuperPMIRuntimeTests
-                  SuperPmiCollect: true
-              - template: /eng/pipelines/coreclr/templates/finalize-superpmi-runtime-test-collection.yml
-                parameters:
-                  condition: and(always(), eq(variables['_ProductBuildSucceeded'], 'true'), eq(variables['_RuntimeTestsBuilt_SuperPMIRuntimeTests'], 'true'))
-            extraVariablesTemplates:
-              - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
-                forwardedParameters:
-                - testGroup
-                - liveLibrariesBuildConfig
             disableComponentGovernance: true # No shipping artifacts produced by this pipeline
+          preTestSteps:
+            - template: /eng/pipelines/common/templates/global-build-step.yml
+              parameters:
+                buildArgs: -s clr.spmi -c $(_BuildConfig)
+                archParameter: -arch x64
+                displayName: Build SuperPMI
+          testRuns:
+          - displayNameArgs: SuperPMIRuntimeTests
+            SuperPmiCollect: true
+          postTestSteps:
+            - template: /eng/pipelines/coreclr/templates/finalize-superpmi-runtime-test-collection.yml
+              parameters:
+                condition: and(always(), eq(variables['_ProductBuildSucceeded'], 'true'), eq(variables['_RuntimeTestsBuilt_SuperPMIRuntimeTests'], 'true'))
 
-      - template: /eng/pipelines/common/platform-matrix.yml
+      # Linux arm builds the x64 SuperPMI in an x64 container, which needs access to the internal NuGet feeds.
+      - template: /eng/pipelines/coreclr/templates/runtime-test-jobs.yml
         parameters:
-          jobTemplate: /eng/pipelines/common/global-build-job.yml
-          helixQueuesTemplate: /eng/pipelines/coreclr/templates/helix-queues-setup.yml
           helixQueueGroup: superpmi
-          buildConfig: checked
           platforms:
           - linux_arm
           - linux_arm64
+          buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
+          timeoutInMinutes: 600
+          useHelixMonitor: false
           jobParameters:
             nameSuffix: CoreCLRTests
-            testGroup: outerloop
-            liveLibrariesBuildConfig: Release
-            buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
-            timeoutInMinutes: 600
-            postBuildSteps:
-              - task: NuGetAuthenticate@1
-                target: linux_x64
-              - template: /eng/pipelines/common/templates/global-build-step.yml
-                parameters:
-                  buildArgs: -s clr.spmi -c $(_BuildConfig)
-                  archParameter: -arch x64
-                  container: linux_x64
-                  displayName: Build SuperPMI
-              - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests-and-send-to-helix.yml
-                forwardedParameters:
-                - testGroup
-                parameters:
-                  displayNameArgs: SuperPMIRuntimeTests
-                  SuperPmiCollect: true
-              - template: /eng/pipelines/coreclr/templates/finalize-superpmi-runtime-test-collection.yml
-                parameters:
-                  condition: and(always(), eq(variables['_ProductBuildSucceeded'], 'true'), eq(variables['_RuntimeTestsBuilt_SuperPMIRuntimeTests'], 'true'))
-            extraVariablesTemplates:
-              - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
-                forwardedParameters:
-                - testGroup
-                - liveLibrariesBuildConfig
             disableComponentGovernance: true # No shipping artifacts produced by this pipeline
-
+          preTestSteps:
+            - task: NuGetAuthenticate@1
+              target: linux_x64
+            - template: /eng/pipelines/common/templates/global-build-step.yml
+              parameters:
+                buildArgs: -s clr.spmi -c $(_BuildConfig)
+                archParameter: -arch x64
+                container: linux_x64
+                displayName: Build SuperPMI
+          testRuns:
+          - displayNameArgs: SuperPMIRuntimeTests
+            SuperPmiCollect: true
+          postTestSteps:
+            - template: /eng/pipelines/coreclr/templates/finalize-superpmi-runtime-test-collection.yml
+              parameters:
+                condition: and(always(), eq(variables['_ProductBuildSucceeded'], 'true'), eq(variables['_RuntimeTestsBuilt_SuperPMIRuntimeTests'], 'true'))
       - template: /eng/pipelines/common/platform-matrix.yml
         parameters:
           jobTemplate: /eng/pipelines/coreclr/templates/superpmi-collect-job.yml

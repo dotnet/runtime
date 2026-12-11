@@ -31,3 +31,8 @@ extends:
         testRuns:
         - condition: not(and(eq(variables['osGroup'], 'osx'), eq(variables['archType'], 'x64')))
           displayNameArgs: GcLongRunningTests
+        # These tests do not run on osx_x64; only validate that the native test assets build.
+        - condition: and(eq(variables['osGroup'], 'osx'), eq(variables['archType'], 'x64'))
+          displayNameArgs: NativeTestAssets
+          testBuildArgs: skipmanaged skipgeneratelayout
+          sendToHelix: false
