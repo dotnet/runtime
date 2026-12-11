@@ -5266,6 +5266,12 @@ bool Compiler::shouldAlignLoop(FlowGraphNaturalLoop* loop, BasicBlock* top)
     }
 
     bool hasCall = loop->VisitLoopBlocks([](BasicBlock* block) {
+        // Ignore calls in cold blocks, e.g. GDV fallbacks.
+        if (block->isRunRarely())
+        {
+            return BasicBlockVisit::Continue;
+        }
+
         for (GenTree* tree : LIR::AsRange(block))
         {
             if (tree->IsCall())
