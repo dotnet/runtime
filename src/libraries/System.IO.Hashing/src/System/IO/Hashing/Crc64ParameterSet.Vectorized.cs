@@ -243,8 +243,8 @@ namespace System.IO.Hashing
                     return;
                 }
 
-                // The wide path has a fixed merge/reduction cost. Keep the
-                // existing path for short buffers and unsupported machines.
+                // The wide path has a fixed merge/reduction cost, so short
+                // buffers and unsupported machines retain the Vector128 path.
                 if (source.Length >= Vector512<byte>.Count * 4 &&
                     Avx512BW.IsSupported && Pclmulqdq.V512.IsSupported)
                 {
