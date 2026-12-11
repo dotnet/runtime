@@ -43,10 +43,6 @@ if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
     target_link_libraries(corerun PRIVATE minipal)
     add_dependencies(corerun coreclr_static)
 
-    if (TARGET coreclr_gen_static)
-        add_dependencies(corerun coreclr_gen_static)
-    endif()
-
     # Not installed as 'corerun/': the relinked WASI host is the file 'corerun' in the same directory.
     install_static_library(corerun corerun-static hosts)
     if (CLR_CMAKE_TARGET_BROWSER)

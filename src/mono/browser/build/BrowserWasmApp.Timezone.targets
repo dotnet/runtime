@@ -12,7 +12,7 @@
   </Target>
 
   <Target Name="_WasmCompileCustomTimezoneData"
-          BeforeTargets="_CoreCLRWriteLinkRsp"
+          BeforeTargets="_WasmWriteLinkRsp"
           Condition="'$(IsBrowserWasmProject)' == 'true' and '$(WasmCustomTimezoneDataDirectory)' != '' and '$(WasmBuildNative)' == 'true'">
     <PropertyGroup>
       <_WasmTimezoneSourceRoot Condition="'$(_WasmTimezoneSourceRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)', 'src', 'timezone'))</_WasmTimezoneSourceRoot>

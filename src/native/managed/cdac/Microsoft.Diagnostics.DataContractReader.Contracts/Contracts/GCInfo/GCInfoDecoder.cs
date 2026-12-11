@@ -789,12 +789,13 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
 
         int bitOffset = _liveStateBitOffset;
 
-        // Skip indirect live state table header and safe point data
+        // Skip the safe point live state table.
+        uint numBitsPerSafePoint = numTracked;
         if (_numSafePoints > 0 && _reader.ReadBits(1, ref bitOffset) != 0)
         {
-            _reader.DecodeVarLengthUnsigned(TTraits.POINTER_SIZE_ENCBASE, ref bitOffset);
+            numBitsPerSafePoint = _reader.DecodeVarLengthUnsigned(TTraits.POINTER_SIZE_ENCBASE, ref bitOffset) + 1;
         }
-        bitOffset += (int)(_numSafePoints * numTracked);
+        bitOffset += (int)(_numSafePoints * numBitsPerSafePoint);
 
         // Compute total interruptible length
         uint numInterruptibleLength = 0;
@@ -1210,13 +1211,7 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
             }
             else
             {
-                // Skip over safe point live state data.
-                // NOTE: The native code always skips numSafePoints * numTracked here,
-                // even when numBitsPerOffset != 0 (indirect table). This is technically
-                // wrong for the indirect case, but the encoder never produces both
-                // indirect safe points AND interruptible ranges, so it's unreachable.
-                // Match the native behavior for consistency.
-                bitOffset += (int)(_numSafePoints * numTracked);
+                bitOffset += (int)(_numSafePoints * (numBitsPerOffset != 0 ? numBitsPerOffset : numTracked));
 
                 if (_numInterruptibleRanges == 0)
                     return ReportUntrackedAndSucceed();

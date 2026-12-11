@@ -15,8 +15,7 @@ That is what this file does, once per test or merged runner that has native code
      plus the whole framework closure and emits callhelpers-{pinvoke,reverse,interp-to-managed}.cpp.
   2. src/coreclr/hosts/corerun/wasm/corerun.proj, the project that links CORE_ROOT/corerun(.js),
      compiles those sources and the test's native sources and links them, together with the test's
-     own static libraries, against the same archives, minus libcoreclr_gen_static.a, which holds
-     the framework-only tables that this build replaces.
+     own static libraries, against the same runtime and libraries archives.
 
 The result is <test output dir>/corerun.js (+ .wasm) on browser and <test output dir>/corerun.wasm
 on WASI, which the generated run script prefers over the shared host in CORE_ROOT.
@@ -193,10 +192,9 @@ tables and its native code, and corerun.proj performs the same relink as the pro
     <MakeDir Directories="$(_WasmCorerunDir)" />
 
     <ItemGroup>
-      <!-- The framework modules that CORE_ROOT/corerun.js already resolves. These generated sources
-           replace libcoreclr_gen_static.a wholesale, so the list has to name every module the
-           product's own tables cover: one missing becomes a DllNotFoundException at run time, in
-           the test rather than in the build. -->
+      <!-- The framework modules that CORE_ROOT/corerun.js already resolves. The list has to name
+           every module the product's own tables cover: one missing becomes a DllNotFoundException
+           at run time, in the test rather than in the build. -->
       <_WasmCorerunPInvokeModule Include="@(WasmCoreClrFrameworkPInvokeModule->WithMetadataValue('Browser', 'true'))"
                                   Condition="'$(TargetOS)' == 'browser'" />
       <_WasmCorerunPInvokeModule Include="@(WasmCoreClrFrameworkPInvokeModule->WithMetadataValue('Wasi', 'true'))"
