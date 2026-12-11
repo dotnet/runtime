@@ -66,7 +66,7 @@ internal static class WasmR2RAssert
         }
 
         // Replace a function body with a supported instruction followed by relaxed SIMD, which
-        // CoreDisTools 1.7.0 cannot decode, so the native decoder fails partway through the function.
+        // CoreDisTools decodes starting with 1.8.0.
         RuntimeFunction patched = functions.First(function =>
             TextDumper.TryGetWasmFunctionBody(reader, function, out _, out _, out WebcilImageReader.WasmFunctionInfo info) && info.InstructionLength >= 5);
         Assert.True(TextDumper.TryGetWasmFunctionBody(reader, patched, out _, out _, out WebcilImageReader.WasmFunctionInfo body));
@@ -82,10 +82,13 @@ internal static class WasmR2RAssert
 
             AssertCompleteFunction(dumper.GetWasmDisassembly(patched));
 
-            // The public constructor has no native disassembler and uses the managed decoder.
+            // The public constructor has no native disassembler, so it omits the instruction listing.
             using StringWriter writer = new(CultureInfo.InvariantCulture);
             new TextDumper(reader, writer, model).DumpRuntimeFunction(patched);
-            AssertCompleteFunction(writer.ToString());
+            string dump = writer.ToString();
+            Assert.Contains("; WASM table index:", dump);
+            Assert.Contains("; disassembler not available", dump);
+            Assert.DoesNotContain("0000: nop", dump);
         }
         finally
         {

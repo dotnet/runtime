@@ -346,17 +346,19 @@ namespace R2RDump
             }
 
             builder.AppendLine();
-            if (_disassembler is null || !TryAppendNativeWasmDisassembly(builder, info))
+            if (_disassembler is null)
             {
-                // CoreDisTools 1.7.0 cannot decode relaxed SIMD (0xFD sub-opcodes >= 0x100).
-                var disassembler = new WasmDisassembler(info.Image, info.InstructionOffset, info.InstructionLength, TryGetImportName);
-                builder.Append(disassembler.Disassemble());
+                builder.AppendLine("    ; disassembler not available");
+            }
+            else
+            {
+                AppendNativeWasmDisassembly(builder, info);
             }
 
             return builder.ToString();
         }
 
-        private bool TryAppendNativeWasmDisassembly(StringBuilder builder, WebcilImageReader.WasmFunctionInfo info)
+        private void AppendNativeWasmDisassembly(StringBuilder builder, WebcilImageReader.WasmFunctionInfo info)
         {
             ReadOnlySpan<byte> code = GetWasmInstructions(info);
             var disassembly = new StringBuilder();
@@ -368,7 +370,8 @@ namespace R2RDump
                 int instrSize = _disassembler.GetWasmInstruction(info.Image, info.InstructionOffset, info.InstructionLength, rtfOffset, out string instruction);
                 if (!TryParseWasmInstruction(instruction, out string mnemonic, out string operands))
                 {
-                    return false;
+                    disassembly.Append(instruction);
+                    break;
                 }
 
                 ReadOnlySpan<byte> instructionBytes = code.Slice(rtfOffset, instrSize);
@@ -380,7 +383,6 @@ namespace R2RDump
             }
 
             builder.Append(disassembly);
-            return true;
         }
 
         internal static bool TryGetWasmFunctionBody(ReadyToRunReader r2r, RuntimeFunction rtf, out uint tableIndex, out int functionIndex, out WebcilImageReader.WasmFunctionInfo info)
