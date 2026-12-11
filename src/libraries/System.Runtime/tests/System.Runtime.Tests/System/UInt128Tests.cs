@@ -538,5 +538,26 @@ namespace System.Tests
             double expected2 = 20282409603651670423947251286016.0;
             Assert.Equal(expected2, d2);
         }
+
+        public static IEnumerable<object[]> ExplicitConversionToHalf_TestData()
+        {
+            yield return new object[] { UInt128.Zero, Half.Zero };
+            yield return new object[] { UInt128.One, Half.One };
+            yield return new object[] { (UInt128)2049, (Half)2048 };
+            yield return new object[] { (UInt128)2051, (Half)2052 };
+            yield return new object[] { (UInt128)65504, Half.MaxValue };
+            yield return new object[] { (UInt128)65519, Half.MaxValue };
+            yield return new object[] { (UInt128)65520, Half.PositiveInfinity };
+            yield return new object[] { (UInt128)ulong.MaxValue, Half.PositiveInfinity };
+            yield return new object[] { new UInt128(1, 0), Half.PositiveInfinity };
+            yield return new object[] { UInt128.MaxValue, Half.PositiveInfinity };
+        }
+
+        [Theory]
+        [MemberData(nameof(ExplicitConversionToHalf_TestData))]
+        public static void ExplicitConversionToHalf(UInt128 value, Half expected)
+        {
+            Assert.Equal(expected, (Half)value);
+        }
     }
 }
