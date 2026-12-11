@@ -23,7 +23,6 @@
 #include "externalmemoryhandle.h"
 #include "loaderallocator.hpp"
 #include <limits.h>
-#include "ilformatter.h"
 
 #ifndef DACCESS_COMPILE
 

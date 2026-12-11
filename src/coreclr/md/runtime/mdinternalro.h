@@ -233,14 +233,6 @@ public:
         mdTypeRef classref,                 // given classref
         mdToken  *ptkResolutionScope);
 
-    // return the typeref token given the name.
-    __checkReturn
-    STDMETHODIMP FindTypeRefByName(
-        LPCSTR      szNamespace,            // [IN] Namespace for the TypeRef.
-        LPCSTR      szName,                 // [IN] Name of the TypeRef.
-        mdToken     tkResolutionScope,      // [IN] Resolution Scope fo the TypeRef.
-        mdTypeRef   *ptk);                  // [OUT] TypeRef token returned.
-
     // return the TypeDef properties
     __checkReturn
     STDMETHODIMP GetTypeDefProps(    // return hresult

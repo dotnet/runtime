@@ -25,7 +25,6 @@
 
 #include "vars.hpp"
 #include <limits.h>
-#include "ilformatter.h"
 #include "typeparse.h"
 #include "debuginfostore.h"
 #include "generics.h"

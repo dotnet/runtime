@@ -62,7 +62,3 @@ add_library_clr(mdcompiler-dbi ${MDCOMPILER_SOURCES})
 set_target_properties(mdcompiler-dbi PROPERTIES DBI_COMPONENT TRUE)
 target_compile_definitions(mdcompiler-dbi PRIVATE FEATURE_METADATA_PUBLIC_INTERFACES)
 target_precompile_headers(mdcompiler-dbi PRIVATE stdafx.h)
-
-add_library_clr(mdcompiler_nohost ${MDCOMPILER_SOURCES})
-target_compile_definitions(mdcompiler_nohost PRIVATE FEATURE_METADATA_PERMISSION_SETS FEATURE_METADATA_PUBLIC_INTERFACES SELF_NO_HOST)
-target_precompile_headers(mdcompiler_nohost PRIVATE stdafx.h)

@@ -344,9 +344,6 @@ endif(CLR_CMAKE_HOST_UNIX)
 add_subdirectory(utilcode)
 add_subdirectory(inc)
 
-if (CLR_CMAKE_BUILD_TOOLS)
-  add_subdirectory(ildasm)
-endif(CLR_CMAKE_BUILD_TOOLS)
 add_subdirectory(gcinfo)
 
 if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)

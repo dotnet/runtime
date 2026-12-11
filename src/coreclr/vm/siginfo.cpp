@@ -567,7 +567,7 @@ void Signature::PrettyPrint(const CHAR * pszMethodName,
                             IMDInternalImport * pIMDI) const
 {
     WRAPPER_NO_CONTRACT;
-    PrettyPrintSig(this->GetRawSig(), this->GetRawSigLen(), pszMethodName, pqbOut, pIMDI, NULL);
+    PrettyPrintSig(this->GetRawSig(), this->GetRawSigLen(), pszMethodName, pqbOut, pIMDI);
 }
 
 //---------------------------------------------------------------------------------------

@@ -130,7 +130,7 @@ void ILStubLinker::DumpIL_FormatToken(mdToken token, SString &strTokenFormatting
 
             IMDInternalImport * pIMDI = CoreLibBinder::GetModule()->GetMDImport();
             CQuickBytes sigStr;
-            PrettyPrintSig(pSig, cbSig, "", &sigStr, pIMDI, NULL);
+            PrettyPrintSig(pSig, cbSig, "", &sigStr, pIMDI);
 
             strTokenFormatting.SetUTF8((LPUTF8)sigStr.Ptr());
         }

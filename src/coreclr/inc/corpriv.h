@@ -10,7 +10,6 @@
 
 #include <daccess.h>
 #include "cor.h"
-#include "corimage.h"
 #include "metadata.h"
 
 // Creation function to get IMetaDataDispenser(Ex) interface.
