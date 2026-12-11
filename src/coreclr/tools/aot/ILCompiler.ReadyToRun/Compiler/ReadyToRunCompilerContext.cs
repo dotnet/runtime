@@ -9,7 +9,7 @@ using Debug = System.Diagnostics.Debug;
 
 namespace ILCompiler
 {
-    partial class CompilerTypeSystemContext
+    public partial class CompilerTypeSystemContext
     {
         public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode)
             : base(details)
@@ -195,14 +195,11 @@ namespace ILCompiler
         /// </summary>
         protected override RuntimeInterfacesAlgorithm GetRuntimeInterfacesAlgorithmForNonPointerArrayType(ArrayType type)
         {
-            if (_arrayOfTRuntimeInterfacesAlgorithm == null)
-            {
-                _arrayOfTRuntimeInterfacesAlgorithm = new SimpleArrayOfTRuntimeInterfacesAlgorithm(SystemModule);
-            }
+            _arrayOfTRuntimeInterfacesAlgorithm ??= new SimpleArrayOfTRuntimeInterfacesAlgorithm(SystemModule);
             return _arrayOfTRuntimeInterfacesAlgorithm;
         }
 
-        TypeDesc _asyncStateMachineBox;
+        private TypeDesc _asyncStateMachineBox;
         public TypeDesc AsyncStateMachineBoxType
         {
             get

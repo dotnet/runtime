@@ -29,7 +29,6 @@ namespace System.Text.Json.Schema.Tests
 
         [Theory]
         [MemberData(nameof(GetTestData))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/103694", TestRuntimes.Mono)]
         public void TestTypes_GeneratesExpectedJsonSchema(ITestData testData)
         {
             JsonSerializerOptions options = testData.SerializerOptions is { } opts

@@ -30,7 +30,6 @@ namespace Tracing.Tests.NonLossyBlockValidation
         private const int ProducerCount = 4;
 
         [ActiveIssue("WASM doesn't support diagnostics tracing", TestPlatforms.Browser)]
-        [ActiveIssue("Can't find file dotnet-diagnostic-{pid}-*-socket", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsRiscv64Process))]
         [Fact]
         public static int InvalidBufferingModeIsRejected()
         {
@@ -67,7 +66,6 @@ namespace Tracing.Tests.NonLossyBlockValidation
         }
 
         [ActiveIssue("WASM doesn't support diagnostics tracing", TestPlatforms.Browser)]
-        [ActiveIssue("Can't find file dotnet-diagnostic-{pid}-*-socket", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsRiscv64Process))]
         [Fact]
         public static int BlockModeDoesNotDropEvents()
         {

@@ -181,7 +181,7 @@
 #include "stringarraylist.h"
 #include "stubhelpers.h"
 #include "pregeneratedstringthunks.h"
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #include "wasm/helpers.hpp"
 #endif
 
@@ -255,6 +255,8 @@ HRESULT g_EEStartupStatus = S_OK;
 // the EE is fully able to execute arbitrary managed code.  To ensure the EE is fully started, call EnsureEEStarted rather than just
 // checking this flag.
 Volatile<BOOL> g_fEEStarted = FALSE;
+
+Volatile<BOOL> g_fDefaultDomainInitialized = FALSE;
 
 // The OS thread ID of the thread currently performing EE startup, or 0 if there is no such thread.
 size_t  g_startupThreadId = 0;
@@ -695,7 +697,7 @@ void EEStartupHelper()
 
         Thread::StaticInitialize();
 
-#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASM)
+#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASMARCH)
         InitCallStubGenerator();
 #endif // FEATURE_INTERPRETER
 
@@ -722,9 +724,9 @@ void EEStartupHelper()
         InitializePendingThunkResolutionLock();
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         InitializeWasmThunkCaches();
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifdef TARGET_UNIX
         ExecutableAllocator::InitPreferredRange();
@@ -910,7 +912,7 @@ void EEStartupHelper()
         // Initialize the debugging services. This must be done before any
         // EE thread objects are created, and before any classes or
         // modules are loaded.
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         InitializeDebugger(); // throws on error
 #endif
 #endif // DEBUGGING_SUPPORTED

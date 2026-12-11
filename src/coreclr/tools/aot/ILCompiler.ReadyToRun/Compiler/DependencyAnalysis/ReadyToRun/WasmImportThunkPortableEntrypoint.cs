@@ -78,7 +78,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 new WasmResultType(new[] { WasmValueType.I64 })),
             "llp");
 
-        public override ObjectData GetData(NodeFactory factory, System.Boolean relocsOnly = false)
+        public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             // The layout of this matches READYTORUN_IMPORT_THUNK_PORTABLE_ENTRYPOINT
 
