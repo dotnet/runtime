@@ -857,50 +857,6 @@ HRESULT ImportHelper::FindInterfaceImpl(
 
 
 
-//*******************************************************************************
-// Find the Permission by parent and action
-//*******************************************************************************
-HRESULT ImportHelper::FindPermission(
-    CMiniMdRW   *pMiniMd,               // [IN] the minimd to lookup
-    mdToken     tkParent,               // [IN] Token with the Permission
-    USHORT      usAction,               // [IN] The action of the permission
-    mdPermission *ppm)                  // [OUT] Put permission token here
-{
-    HRESULT hr;
-    DeclSecurityRec *pRec;
-    RID         ridStart, ridEnd;
-    RID         i;
-    mdToken     tkParentTmp;
-
-    _ASSERTE(ppm);
-
-    if ( pMiniMd->IsSorted(TBL_DeclSecurity) )
-    {
-
-        IfFailRet(pMiniMd->getDeclSecurityForToken(tkParent, &ridEnd, &ridStart));
-    }
-    else
-    {
-        ridStart = 1;
-        ridEnd = pMiniMd->getCountDeclSecuritys() + 1;
-    }
-    // loop through all permission
-    for (i = ridStart; i < ridEnd; i++)
-    {
-        IfFailRet(pMiniMd->GetDeclSecurityRecord(i, &pRec));
-        tkParentTmp = pMiniMd->getParentOfDeclSecurity(pRec);
-        if ( tkParentTmp != tkParent )
-            continue;
-        if (pRec->GetAction() == usAction)
-        {
-            *ppm = TokenFromRid(i, mdtPermission);
-            return S_OK;
-        }
-    }
-    return CLDB_E_RECORD_NOTFOUND;
-} // HRESULT ImportHelper::FindPermission()
-
-
 //*****************************************************************************
 // find a property record
 //*****************************************************************************

@@ -12,9 +12,10 @@
 #include "eeconfig.h" // This is here even for retail & free builds...
 #include "vars.hpp"
 #include <limits.h>
-#include "ilformatter.h"
 #include "debuginfostore.h"
 #include "../../vm/methoditer.h"
+
+#define INVALID_IL_OFFSET 0x80000000
 
 #ifndef DACCESS_COMPILE
 

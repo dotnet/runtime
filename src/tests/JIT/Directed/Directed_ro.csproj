@@ -96,7 +96,7 @@
     <MergedWrapperProjectReference Include="RVAInit\nested.ilproj" />
     <MergedWrapperProjectReference Include="RVAInit\oddsize.ilproj" />
     <MergedWrapperProjectReference Include="RVAInit\overlap.ilproj" />
-    <MergedWrapperProjectReference Include="RVAInit\simple.ilproj" />
+    <MergedWrapperProjectReference Include="RVAInit\rvasimple.ilproj" />
     <MergedWrapperProjectReference Include="RVAInit\simplearg.ilproj" />
     <MergedWrapperProjectReference Include="rvastatics\RVAOrderingTest.ilproj" />
     <MergedWrapperProjectReference Include="rvastatics\rvastatic1.ilproj" />

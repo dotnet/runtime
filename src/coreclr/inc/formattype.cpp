@@ -90,50 +90,13 @@ PCCOR_SIGNATURE PrettyPrintSignature(
     unsigned typeLen,                   // the length of 'typePtr'
     const char* name,                   // can be "", the name of the method for this sig 0 means local var sig
     CQuickBytes *out,                   // where to put the pretty printed string
-    IMDInternalImport *pIMDI,           // ptr to IMDInternalImport class with ComSig
-	_In_opt_z_ const char* inlabel,       // prefix for names (NULL if no names required)
-    BOOL printTyArity=FALSE);
+    IMDInternalImport *pIMDI);          // ptr to IMDInternalImport class with ComSig
 
 
 PCCOR_SIGNATURE PrettyPrintTypeOrDef(
     PCCOR_SIGNATURE typePtr,            // type to convert,
     CQuickBytes *out,                   // where to put the pretty printed string
     IMDInternalImport *pIMDI);          // ptr to IMDInternal class with ComSig
-
-//*****************************************************************************
-// Parse a length, return the length, size of the length.
-//*****************************************************************************
-ULONG GetLength(            // Length or -1 on error.
-    void const *pData,      // First byte of length.
-    int        *pSizeLen)   // Put size of length here, if not 0.
-{
-    LIMITED_METHOD_CONTRACT;
-
-    BYTE const *pBytes = reinterpret_cast<BYTE const*>(pData);
-
-    if(pBytes)
-    {
-        if ((*pBytes & 0x80) == 0x00)       // 0??? ????
-        {
-            if (pSizeLen) *pSizeLen = 1;
-            return (*pBytes & 0x7f);
-        }
-
-        if ((*pBytes & 0xC0) == 0x80)       // 10?? ????
-        {
-            if (pSizeLen) *pSizeLen = 2;
-            return ((*pBytes & 0x3f) << 8 | *(pBytes+1));
-        }
-
-        if ((*pBytes & 0xE0) == 0xC0)       // 110? ????
-        {
-            if (pSizeLen) *pSizeLen = 4;
-            return ((*pBytes & 0x1f) << 24 | *(pBytes+1) << 16 | *(pBytes+2) << 8 | *(pBytes+3));
-        }
-    }
-    if(pSizeLen) *pSizeLen = 0;
-    return 0;
-}
 
 
 /******************************************************************************/
@@ -142,9 +105,7 @@ const char* PrettyPrintSig(
     unsigned typeLen,                   // the length of 'typePtr'
     const char* name,                   // can be "", the name of the method for this sig 0 means local var sig
     CQuickBytes *out,                   // where to put the pretty printed string
-    IMDInternalImport *pIMDI,           // ptr to IMDInternalImport class with ComSig
-    const char* inlabel,                // prefix for names (NULL if no names required)
-    BOOL printTyArity)
+    IMDInternalImport *pIMDI)           // ptr to IMDInternalImport class with ComSig
 {
     STATIC_CONTRACT_THROWS;
 
@@ -154,9 +115,7 @@ const char* PrettyPrintSig(
                              typeLen,
                              name,
                              out,
-                             pIMDI,
-                             inlabel,
-                             printTyArity);
+                             pIMDI);
     }
     EX_CATCH
     {
@@ -177,9 +136,7 @@ PCCOR_SIGNATURE PrettyPrintSignature(
     unsigned typeLen,           // the length of 'typePtr'
     const char* name,           // can be "", the name of the method for this sig 0 means local var sig
     CQuickBytes *out,           // where to put the pretty printed string
-    IMDInternalImport *pIMDI,   // ptr to IMDInternalImport class with ComSig
-    const char* inlabel,        // prefix for names (NULL if no names required)
-    BOOL printTyArity)
+    IMDInternalImport *pIMDI)   // ptr to IMDInternalImport class with ComSig
 {
     CONTRACTL
     {
@@ -189,29 +146,9 @@ PCCOR_SIGNATURE PrettyPrintSignature(
     CONTRACTL_END;
 
     unsigned numArgs;
-    unsigned numTyArgs = 0;
     PCCOR_SIGNATURE typeEnd = typePtr + typeLen;
-    unsigned ixArg= 0; //arg index
-    char argname[1024];
-    char label[MAX_PREFIX_SIZE];
     const char* openpar = "(";
     const char* closepar = ")";
-    ParamDescriptor* pszArgName = NULL; // ptr to array of names (if provided by debug info)
-
-    if(inlabel && *inlabel) // check for *inlabel is totally unnecessary, added to pacify the PREFIX
-    {
-        strcpy_s(label,MAX_PREFIX_SIZE,inlabel);
-        ixArg = label[strlen(label)-1] - '0';
-        label[strlen(label)-1] = 0;
-        if(label[0] == '@') // it's pointer!
-        {
-#ifdef HOST_64BIT
-            pszArgName = (ParamDescriptor*)_atoi64(&label[1]);
-#else // !HOST_64BIT
-            pszArgName = (ParamDescriptor*)(size_t)atoi(&label[1]);
-#endif // HOST_64BIT
-        }
-    }
 
     // 0 means a local var sig
     if (name != 0)
@@ -234,15 +171,15 @@ PCCOR_SIGNATURE PrettyPrintSignature(
         }
 
         if (callConv & IMAGE_CEE_CS_CALLCONV_EXPLICITTHIS)
-            appendStr(out, KEYWORD("explicit "));
+            appendStr(out, "explicit ");
 
         if (callConv & IMAGE_CEE_CS_CALLCONV_HASTHIS)
-            appendStr(out, KEYWORD("instance "));
+            appendStr(out, "instance ");
 
         if (isCallConv(callConv, IMAGE_CEE_CS_CALLCONV_GENERICINST))
         {
-          openpar = LTN();
-          closepar = GTN();
+          openpar = "<";
+          closepar = ">";
         }
         else
         {
@@ -276,42 +213,22 @@ PCCOR_SIGNATURE PrettyPrintSignature(
                 name_cc = tmp;
             }
 
-            appendStr(out, KEYWORD(name_cc));
+            appendStr(out, name_cc);
         }
 
         if (callConv & IMAGE_CEE_CS_CALLCONV_GENERIC)
         {
-          numTyArgs = CorSigUncompressData(typePtr);
+          CorSigUncompressData(typePtr); // generic parameter count
         }
         numArgs = CorSigUncompressData(typePtr);
         if (!isCallConv(callConv, IMAGE_CEE_CS_CALLCONV_GENERICINST))
         {
                 // do return type
-            if(pszArgName)
-            {
-                argname[0] = 0;
-                DumpParamAttr(argname, ARRAY_SIZE(argname), pszArgName[ixArg+numArgs].attr);
-                appendStr(out,argname);
-            }
             typePtr = PrettyPrintTypeOrDef(typePtr, out, pIMDI);
-            if(pszArgName)
-            {
-                argname[0] = ' '; argname[1] = 0;
-                DumpMarshaling(pIMDI,argname, ARRAY_SIZE(argname), pszArgName[ixArg+numArgs].tok);
-                appendStr(out,argname);
-            }
             if(*name != 0)
             {
                 appendChar(out, ' ');
                 appendStr(out, name);
-            }
-            if((numTyArgs != 0)&&printTyArity)
-            {
-                appendStr(out,LTN());
-                appendChar(out,'[');
-                appendStrNum(out,numTyArgs);
-                appendChar(out,']');
-                appendStr(out,GTN());
             }
         }
     }
@@ -352,24 +269,7 @@ PCCOR_SIGNATURE PrettyPrintSignature(
                     break;
                 if (needComma)
                     appendChar(out, ',');
-                if(pszArgName)
-                {
-                    argname[0] = 0;
-                    DumpParamAttr(argname, ARRAY_SIZE(argname), pszArgName[ixArg].attr);
-                    appendStr(out,argname);
-                }
                 typePtr = PrettyPrintTypeOrDef(typePtr, out, pIMDI);
-                if(inlabel)
-                {
-                    if(pszArgName)
-                    {
-                        argname[0] = ' '; argname[1] = 0;
-                        DumpMarshaling(pIMDI,argname, ARRAY_SIZE(argname), pszArgName[ixArg].tok);
-                        strcat_s(argname, ARRAY_SIZE(argname), ProperName(pszArgName[ixArg++].name));
-                    }
-                    else sprintf_s(argname, ARRAY_SIZE(argname), " %s_%d", label,ixArg++);
-                    appendStr(out,argname);
-                }
                 --numArgs;
             }
         }
@@ -377,41 +277,16 @@ PCCOR_SIGNATURE PrettyPrintSignature(
         {
             if (numArgs <= 0)
                 break;
-            if(pszArgName)
-            {
-                if(pszArgName[ixArg].attr == 0xFFFFFFFF)
-                {
-                    CQuickBytes fake_out;
-                    typePtr = PrettyPrintTypeOrDef(typePtr, &fake_out, pIMDI);
-                    ixArg++;
-                    numArgs--;
-                    continue;
-                }
-            }
             if (needComma)
                 appendChar(out, ',');
-            if(pszArgName)
-            {
-                sprintf_s(argname,ARRAY_SIZE(argname),"[%d] ",pszArgName[ixArg].attr);
-                appendStr(out,argname);
-            }
             typePtr = PrettyPrintTypeOrDef(typePtr, out, pIMDI);
-            if(inlabel)
-            {
-                if(pszArgName)
-                {
-                    sprintf_s(argname,ARRAY_SIZE(argname)," %s",ProperLocalName(pszArgName[ixArg++].name));
-                }
-                else sprintf_s(argname,ARRAY_SIZE(argname)," %s_%d",label,ixArg++);
-                appendStr(out,argname);
-            }
             --numArgs;
         }
         needComma = true;
     }
         // Have we finished printing all the arguments?
     if (numArgs > 0) {
-        appendStr(out, ERRORMSG(" [SIGNATURE ENDED PREMATURELY]"));
+        appendStr(out, " [SIGNATURE ENDED PREMATURELY]");
     }
 
     appendStr(out, closepar);
@@ -435,31 +310,7 @@ PCCOR_SIGNATURE PrettyPrintTypeOrDef(
     }
     CONTRACTL_END;
 
-    PCCOR_SIGNATURE pBegin, pEnd=NULL;
-
-#ifdef __ILDASM__
-    ULONG L = (ULONG)(out->Size());
-#endif
-    pBegin = typePtr;
-    pEnd = PrettyPrintType(typePtr,out,pIMDI);
-#ifdef __ILDASM__
-    if(pEnd > pBegin) // PrettyPrintType can return NULL
-    {
-        DWORD i;
-        ULONG l = (ULONG)(pEnd - pBegin);
-        for(i=0; i < g_NumTypedefs; i++)
-        {
-            if(((*g_typedefs)[i].cb == l)
-               && (memcmp((*g_typedefs)[i].psig,pBegin,l)==0))
-            {
-                out->Shrink(L); // discard output of PrettyPrintType
-                appendStr(out, JUMPPT(ProperName((*g_typedefs)[i].szName),(*g_typedefs)[i].tkSelf));
-                break;
-            }
-        }
-    }
-#endif
-    return pEnd;
+    return PrettyPrintType(typePtr,out,pIMDI);
 }
 
 /******************************************************************************/
@@ -526,7 +377,7 @@ PCCOR_SIGNATURE PrettyPrintType(
             case ELEMENT_TYPE_TYPEDBYREF        :
                 str = "typedref"; goto APPEND;
             APPEND:
-                appendStr(out, KEYWORD((char*)str));
+                appendStr(out, (char*)str);
                 break;
 
             case ELEMENT_TYPE_VALUETYPE    :
@@ -537,14 +388,13 @@ PCCOR_SIGNATURE PrettyPrintType(
                 goto DO_CLASS;
 
             DO_CLASS:
-                appendStr(out, KEYWORD((char*)str));
+                appendStr(out, (char*)str);
                 typePtr += CorSigUncompressToken(typePtr, &tk);
                 if(IsNilToken(tk))
                 {
                     appendStr(out, "[ERROR! NIL TOKEN]");
                 }
                 else PrettyPrintClass(out, tk, pIMDI);
-                REGISTER_REF(g_tkRefUser,tk)
                 break;
 
             case ELEMENT_TYPE_SZARRAY    :
@@ -559,7 +409,7 @@ PCCOR_SIGNATURE PrettyPrintType(
                 unsigned rank = CorSigUncompressData(typePtr);
                     // <TODO> what is the syntax for the rank 0 case? </TODO>
                 if (rank == 0) {
-                    appendStr(out, ERRORMSG("[BAD: RANK == 0!]"));
+                    appendStr(out, "[BAD: RANK == 0!]");
                 }
                 else {
                     _ASSERTE(rank != 0);
@@ -610,31 +460,25 @@ PCCOR_SIGNATURE PrettyPrintType(
             case ELEMENT_TYPE_VAR        :
                 appendChar(out, '!');
                 n  = CorSigUncompressData(typePtr);
-#ifdef __ILDASM__
-                if(!PrettyPrintGP(g_tkVarOwner,out,n))
-#endif
-                    appendStrNum(out, n);
+                appendStrNum(out, n);
                 break;
 
             case ELEMENT_TYPE_MVAR        :
                 appendChar(out, '!');
                 appendChar(out, '!');
                 n  = CorSigUncompressData(typePtr);
-#ifdef __ILDASM__
-                if(!PrettyPrintGP(g_tkMVarOwner,out,n))
-#endif
-                    appendStrNum(out, n);
+                appendStrNum(out, n);
                 break;
 
             case ELEMENT_TYPE_FNPTR :
-                appendStr(out, KEYWORD("method "));
-                typePtr = PrettyPrintSignature(typePtr, 0x7FFF, "*", out, pIMDI, NULL);
+                appendStr(out, "method ");
+                typePtr = PrettyPrintSignature(typePtr, 0x7FFF, "*", out, pIMDI);
                 break;
 
             case ELEMENT_TYPE_GENERICINST :
             {
               typePtr = PrettyPrintTypeOrDef(typePtr, out, pIMDI);
-              appendStr(out, LTN());
+              appendStr(out, "<");
               unsigned numArgs = CorSigUncompressData(typePtr);
               bool needComma = false;
               while(numArgs--)
@@ -644,11 +488,10 @@ PCCOR_SIGNATURE PrettyPrintType(
                   typePtr = PrettyPrintTypeOrDef(typePtr, out, pIMDI);
                   needComma = true;
               }
-              appendStr(out, GTN());
+              appendStr(out, ">");
               break;
             }
 
-#ifndef __ILDASM__
             case ELEMENT_TYPE_INTERNAL :
             {
                 // ELEMENT_TYPE_INTERNAL <TypeHandle>
@@ -724,7 +567,6 @@ PCCOR_SIGNATURE PrettyPrintType(
                 appendStr(out, sz);
                 break;
             }
-#endif
 
 
                 // Modifiers or depedent types
@@ -735,7 +577,7 @@ PCCOR_SIGNATURE PrettyPrintType(
             ADDCLASSTOCMOD:
                 typePtr += CorSigUncompressToken(typePtr, &tk);
                 tmp.Shrink(0);
-                appendStr(&tmp, KEYWORD((char*)str));
+                appendStr(&tmp, (char*)str);
                 PrettyPrintClass(&tmp, tk, pIMDI);
                 appendChar(&tmp,')');
                 str = (const char *) asString(&tmp);
@@ -745,7 +587,7 @@ PCCOR_SIGNATURE PrettyPrintType(
             case ELEMENT_TYPE_PTR           :
                 str = "*"; goto MODIFIER;
             case ELEMENT_TYPE_BYREF         :
-                str = AMP(); goto MODIFIER;
+                str = "&"; goto MODIFIER;
             MODIFIER:
                 insertStr(&Appendix, str);
                 Reiterate = TRUE;
@@ -759,7 +601,7 @@ PCCOR_SIGNATURE PrettyPrintType(
                 {
                     char sz[64];
                     sprintf_s(sz,ARRAY_SIZE(sz),"/* UNKNOWN TYPE (0x%X)*/",typ);
-                    appendStr(out, ERRORMSG(sz));
+                    appendStr(out, sz);
                 }
                 break;
         } // end switch
@@ -790,25 +632,13 @@ const char* PrettyPrintClass(
     {
         char str[1024];
         sprintf_s(str,ARRAY_SIZE(str)," [ERROR: INVALID TOKEN 0x%8.8X] ",tk);
-        appendStr(out,ERRORMSG(str));
+        appendStr(out,str);
         return(asString(out));
     }
     switch(TypeFromToken(tk))
     {
         case mdtTypeRef:
         case mdtTypeDef:
-#ifdef __ILDASM__
-            DWORD ix;
-            for(ix = 0; ix < g_NumTypedefs; ix++)
-            {
-                if((*g_typedefs)[ix].tkTypeSpec == tk) break;
-            }
-            if(ix < g_NumTypedefs)
-            {
-                appendStr(out,JUMPPT(ProperName((*g_typedefs)[ix].szName),(*g_typedefs)[ix].tkSelf));
-            }
-            else
-#endif
             {
                 const char *nameSpace = 0;
                 const char *name = 0;
@@ -836,7 +666,6 @@ const char* PrettyPrintClass(
                         nameSpace = name = "Invalid TypeDef record";
                     }
                 }
-                MAKE_NAME_IF_NONE(name,tk);
                 if((tkEncloser == mdTokenNil) || RidFromToken(tkEncloser))
                 {
                     PrettyPrintClass(out,tkEncloser,pIMDI);
@@ -846,70 +675,26 @@ const char* PrettyPrintClass(
                         //nameSpace = ""; //don't print namespaces for nested classes!
                     }
                 }
-                if(TypeFromToken(tk)==mdtTypeDef)
+                if (nameSpace && *nameSpace)
                 {
-                    unsigned L = (unsigned)strlen(ProperName(name))+1;
-                    char* szFN = NULL;
-                    if(nameSpace && *nameSpace)
-                    {
-                        const char* sz = ProperName(nameSpace);
-                        L+= (unsigned)strlen(sz)+1;
-                        szFN = new char[L];
-                        sprintf_s(szFN,L,"%s.",sz);
-                    }
-                    else
-                    {
-                        szFN = new char[L];
-                        *szFN = 0;
-                    }
-                    strcat_s(szFN,L, ProperName(name));
-                    appendStr(out,JUMPPT(szFN,tk));
-                    VDELETE(szFN);
+                    appendStr(out, nameSpace);
+                    appendChar(out, '.');
                 }
-                else
-                {
-                    if (nameSpace && *nameSpace) {
-                        appendStr(out, ProperName(nameSpace));
-                        appendChar(out, '.');
-                    }
-
-                    appendStr(out, ProperName(name));
-                }
-                if(g_fDumpTokens)
-                {
-                    char tmp[16];
-                    sprintf_s(tmp,ARRAY_SIZE(tmp),"/*%08X*/",tk);
-                    appendStr(out,COMMENT(tmp));
-                }
+                appendStr(out, name);
             }
             break;
 
         case mdtAssemblyRef:
             {
                 LPCSTR szName = NULL;
-#ifdef __ILDASM__
-                if (rAsmRefName && (RidFromToken(tk) <= ulNumAsmRefs))
+                if (FAILED(pIMDI->GetAssemblyRefProps(tk,NULL,NULL,&szName,NULL,NULL,NULL,NULL)))
                 {
-                    szName = rAsmRefName[RidFromToken(tk)-1];
-                }
-                else
-#endif
-                {
-                    if (FAILED(pIMDI->GetAssemblyRefProps(tk,NULL,NULL,&szName,NULL,NULL,NULL,NULL)))
-                    {
-                        szName = NULL;
-                    }
+                    szName = NULL;
                 }
                 if ((szName != NULL) && ((*szName) != 0 ))
                 {
                     appendChar(out, '[');
-                    appendStr(out,JUMPPT(ProperName(szName),tk));
-                    if(g_fDumpTokens)
-                    {
-                        char tmp[16];
-                        sprintf_s(tmp,ARRAY_SIZE(tmp),"/*%08X*/",tk);
-                        appendStr(out,COMMENT(tmp));
-                    }
+                    appendStr(out,szName);
                     appendChar(out, ']');
                 }
             }
@@ -924,13 +709,7 @@ const char* PrettyPrintClass(
                 if ((szName != NULL) && ((*szName) != 0))
                 {
                     appendChar(out, '[');
-                    appendStr(out,JUMPPT(ProperName(szName),tk));
-                    if(g_fDumpTokens)
-                    {
-                        char tmp[16];
-                        sprintf_s(tmp,ARRAY_SIZE(tmp),"/* %08X */",tk);
-                        appendStr(out,COMMENT(tmp));
-                    }
+                    appendStr(out,szName);
                     appendChar(out, ']');
                 }
             }
@@ -945,14 +724,8 @@ const char* PrettyPrintClass(
                 if ((szName != NULL) && ((*szName) != 0))
                 {
                     appendChar(out, '[');
-                    appendStr(out,KEYWORD(".module "));
-                    appendStr(out,JUMPPT(ProperName(szName),tk));
-                    if(g_fDumpTokens)
-                    {
-                        char tmp[16];
-                        sprintf_s(tmp,ARRAY_SIZE(tmp),"/*%08X*/",tk);
-                        appendStr(out,COMMENT(tmp));
-                    }
+                    appendStr(out,".module ");
+                    appendStr(out,szName);
                     appendChar(out, ']');
                 }
             }
@@ -960,37 +733,17 @@ const char* PrettyPrintClass(
 
         case mdtTypeSpec:
             {
-#ifdef __ILDASM__
-                DWORD ix;
-                for(ix = 0; ix < g_NumTypedefs; ix++)
+                ULONG cSig;
+                PCCOR_SIGNATURE sig;
+                if (FAILED(pIMDI->GetSigFromToken(tk, &cSig, &sig)))
                 {
-                    if((*g_typedefs)[ix].tkTypeSpec == tk) break;
-                }
-                if(ix < g_NumTypedefs)
-                {
-                    appendStr(out,JUMPPT(ProperName((*g_typedefs)[ix].szName),(*g_typedefs)[ix].tkSelf));
+                    char tmp[64];
+                    sprintf_s(tmp, ARRAY_SIZE(tmp), "/*Invalid %08X record*/", tk);
+                    appendStr(out, tmp);
                 }
                 else
-#endif
                 {
-                    ULONG cSig;
-                    PCCOR_SIGNATURE sig;
-                    if (FAILED(pIMDI->GetSigFromToken(tk, &cSig, &sig)))
-                    {
-                        char tmp[64];
-                        sprintf_s(tmp, ARRAY_SIZE(tmp), "/*Invalid %08X record*/", tk);
-                        appendStr(out, COMMENT(tmp));
-                    }
-                    else
-                    {
-                        PrettyPrintType(sig, out, pIMDI);
-                    }
-                }
-                if(g_fDumpTokens)
-                {
-                    char tmp[16];
-                    sprintf_s(tmp,ARRAY_SIZE(tmp),"/*%08X*/",tk);
-                    appendStr(out,COMMENT(tmp));
+                    PrettyPrintType(sig, out, pIMDI);
                 }
             }
             break;
@@ -1002,582 +755,8 @@ const char* PrettyPrintClass(
             {
                 char str[128];
                 sprintf_s(str,ARRAY_SIZE(str)," [ERROR: INVALID TOKEN TYPE 0x%8.8X] ",tk);
-                appendStr(out,ERRORMSG(str));
+                appendStr(out,str);
             }
     }
     return(asString(out));
-}
-
-const char* TrySigUncompressAndDumpSimpleNativeType(
-        PCCOR_SIGNATURE pData,              // [IN] compressed data
-        ULONG       *pDataOut,              // [OUT] the expanded *pData
-        ULONG       &cbCur,
-        SString     &buf)
-{
-    const char* sz = NULL;
-    ULONG ulSize = CorSigUncompressData(pData, pDataOut);
-    if (ulSize != (ULONG)-1)
-    {
-        switch (*pDataOut)
-        {
-            case NATIVE_TYPE_VOID:      sz = " void"; break;
-            case NATIVE_TYPE_BOOLEAN:   sz = " bool"; break;
-            case NATIVE_TYPE_I1:        sz = " int8"; break;
-            case NATIVE_TYPE_U1:        sz = " unsigned int8"; break;
-            case NATIVE_TYPE_I2:        sz = " int16"; break;
-            case NATIVE_TYPE_U2:        sz = " unsigned int16"; break;
-            case NATIVE_TYPE_I4:        sz = " int32"; break;
-            case NATIVE_TYPE_U4:        sz = " unsigned int32"; break;
-            case NATIVE_TYPE_I8:        sz = " int64"; break;
-            case NATIVE_TYPE_U8:        sz = " unsigned int64"; break;
-            case NATIVE_TYPE_R4:        sz = " float32"; break;
-            case NATIVE_TYPE_R8:        sz = " float64"; break;
-            case NATIVE_TYPE_SYSCHAR:   sz = " syschar"; break;
-            case NATIVE_TYPE_VARIANT:   sz = " variant"; break;
-            case NATIVE_TYPE_CURRENCY:  sz = " currency"; break;
-            case NATIVE_TYPE_DECIMAL:   sz = " decimal"; break;
-            case NATIVE_TYPE_DATE:      sz = " date"; break;
-            case NATIVE_TYPE_BSTR:      sz = " bstr"; break;
-            case NATIVE_TYPE_LPSTR:     sz = " lpstr"; break;
-            case NATIVE_TYPE_LPWSTR:    sz = " lpwstr"; break;
-            case NATIVE_TYPE_LPTSTR:    sz = " lptstr"; break;
-            case NATIVE_TYPE_OBJECTREF: sz = " objectref"; break;
-            case NATIVE_TYPE_STRUCT:    sz = " struct"; break;
-            case NATIVE_TYPE_ERROR:     sz = " error"; break;
-            case NATIVE_TYPE_INT:       sz = " int"; break;
-            case NATIVE_TYPE_UINT:      sz = " uint"; break;
-            case NATIVE_TYPE_NESTEDSTRUCT: sz = " nested struct"; break;
-            case NATIVE_TYPE_BYVALSTR:  sz = " byvalstr"; break;
-            case NATIVE_TYPE_ANSIBSTR:  sz = " ansi bstr"; break;
-            case NATIVE_TYPE_TBSTR:     sz = " tbstr"; break;
-            case NATIVE_TYPE_VARIANTBOOL: sz = " variant bool"; break;
-            case NATIVE_TYPE_FUNC:      sz = " method"; break;
-            case NATIVE_TYPE_ASANY:     sz = " as any"; break;
-            case NATIVE_TYPE_LPSTRUCT:  sz = " lpstruct"; break;
-            case NATIVE_TYPE_PTR:
-            case NATIVE_TYPE_SAFEARRAY:
-            case NATIVE_TYPE_ARRAY:
-            case NATIVE_TYPE_FIXEDSYSSTRING:
-            case NATIVE_TYPE_FIXEDARRAY:
-            case NATIVE_TYPE_INTF:
-            case NATIVE_TYPE_IUNKNOWN:
-            case NATIVE_TYPE_IDISPATCH:
-            case NATIVE_TYPE_CUSTOMMARSHALER:
-            case NATIVE_TYPE_END:
-            case NATIVE_TYPE_MAX:
-                sz = ""; break;
-            default: sz = NULL;
-        }
-    }
-    if (sz)
-        cbCur += ulSize;
-    else
-        buf.Clear();
-
-    return sz;
-}
-
-bool TrySigUncompress(PCCOR_SIGNATURE pData,              // [IN] compressed data
-                      ULONG       *pDataOut,              // [OUT] the expanded *pData
-                      ULONG       &cbCur,
-                      SString     &buf)
-{
-    ULONG ulSize = CorSigUncompressData(pData, pDataOut);
-    if (ulSize == (ULONG)-1)
-    {
-        buf.Clear();
-        return false;
-    } else
-    {
-        cbCur += ulSize;
-        return true;
-    }
-}
-
-char* DumpMarshaling(IMDInternalImport* pImport,
-                     _Inout_updates_(cchszString) char* szString,
-                     DWORD cchszString,
-                     mdToken tok)
-{
-    CONTRACTL
-    {
-        THROWS;
-        GC_NOTRIGGER;
-    }
-    CONTRACTL_END;
-
-    PCCOR_SIGNATURE pSigNativeType = NULL;
-    ULONG           cbNativeType = 0;
-    SString         buf;
-    if (RidFromToken(tok) &&
-        SUCCEEDED(pImport->GetFieldMarshal( // return error if no native type associate with the token
-            tok,                // [IN] given fielddef
-            &pSigNativeType,    // [OUT] the native type signature
-            &cbNativeType)))    // [OUT] the count of bytes of *ppvNativeType
-    {
-        ULONG cbCur = 0;
-        ULONG ulData;
-        const char *sz = NULL;
-        BOOL  fAddAsterisk = FALSE, fAddBrackets = FALSE;
-        buf.AppendPrintf(" %s(", KEYWORD("marshal"));
-        while (cbCur < cbNativeType)
-        {
-            ulData = NATIVE_TYPE_MAX;
-            sz = TrySigUncompressAndDumpSimpleNativeType(&pSigNativeType[cbCur], &ulData, cbCur, buf);
-            if (!sz)
-                goto error;
-            if(*sz == 0)
-            {
-                switch (ulData)
-                {
-                case NATIVE_TYPE_PTR:
-                    sz = "";
-                    fAddAsterisk = TRUE;
-                    break;
-                case NATIVE_TYPE_SAFEARRAY:
-                    sz = "";
-                    buf.AppendASCII(KEYWORD(" safearray"));
-                    ulData = VT_EMPTY;
-                    if (cbCur < cbNativeType)
-                    {
-                        if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                            goto error;
-                    }
-                    switch(ulData & VT_TYPEMASK)
-                    {
-                        case VT_EMPTY:      sz=""; break;
-                        case VT_NULL:       sz=" null"; break;
-                        case VT_VARIANT:    sz=" variant"; break;
-                        case VT_CY:         sz=" currency"; break;
-                        case VT_VOID:       sz=" void"; break;
-                        case VT_BOOL:       sz=" bool"; break;
-                        case VT_I1:         sz=" int8"; break;
-                        case VT_I2:         sz=" int16"; break;
-                        case VT_I4:         sz=" int32"; break;
-                        case VT_I8:         sz=" int64"; break;
-                        case VT_R4:         sz=" float32"; break;
-                        case VT_R8:         sz=" float64"; break;
-                        case VT_UI1:        sz=" unsigned int8"; break;
-                        case VT_UI2:        sz=" unsigned int16"; break;
-                        case VT_UI4:        sz=" unsigned int32"; break;
-                        case VT_UI8:        sz=" unsigned int64"; break;
-                        case VT_PTR:        sz=" *"; break;
-                        case VT_DECIMAL:    sz=" decimal"; break;
-                        case VT_DATE:       sz=" date"; break;
-                        case VT_BSTR:       sz=" bstr"; break;
-                        case VT_LPSTR:      sz=" lpstr"; break;
-                        case VT_LPWSTR:     sz=" lpwstr"; break;
-                        case VT_UNKNOWN:    sz=" iunknown"; break;
-                        case VT_DISPATCH:   sz=" idispatch"; break;
-                        case VT_SAFEARRAY:  sz=" safearray"; break;
-                        case VT_INT:        sz=" int"; break;
-                        case VT_UINT:       sz=" unsigned int"; break;
-                        case VT_ERROR:      sz=" error"; break;
-                        case VT_HRESULT:    sz=" hresult"; break;
-                        case VT_CARRAY:     sz=" carray"; break;
-                        case VT_USERDEFINED:    sz=" userdefined"; break;
-                        case VT_RECORD:     sz=" record"; break;
-                        case VT_FILETIME:   sz=" filetime"; break;
-                        case VT_BLOB:       sz=" blob"; break;
-                        case VT_STREAM:     sz=" stream"; break;
-                        case VT_STORAGE:    sz=" storage"; break;
-                        case VT_STREAMED_OBJECT:    sz=" streamed_object"; break;
-                        case VT_STORED_OBJECT:      sz=" stored_object"; break;
-                        case VT_BLOB_OBJECT:        sz=" blob_object"; break;
-                        case VT_CF:         sz=" cf"; break;
-                        case VT_CLSID:      sz=" clsid"; break;
-                        default:            sz=NULL; break;
-                    }
-                    if(sz) buf.AppendASCII(KEYWORD(sz));
-                    else
-                    {
-                        // buf.AppendPrintf(ERRORMSG(" [ILLEGAL VARIANT TYPE 0x%X]"),ulData & VT_TYPEMASK);
-                        buf.Clear();
-                        goto error;
-                    }
-                    sz="";
-                    switch(ulData & (~VT_TYPEMASK))
-                    {
-                        case VT_ARRAY: sz = "[]"; break;
-                        case VT_VECTOR: sz = " vector"; break;
-                        case VT_BYREF: sz = "&"; break;
-                        case VT_BYREF|VT_ARRAY: sz = "&[]"; break;
-                        case VT_BYREF|VT_VECTOR: sz = "& vector"; break;
-                        case VT_ARRAY|VT_VECTOR: sz = "[] vector"; break;
-                        case VT_BYREF|VT_ARRAY|VT_VECTOR: sz = "&[] vector"; break;
-                    }
-                    buf.AppendASCII(KEYWORD(sz));
-                    sz="";
-
-                    // Extract the user defined sub type name.
-                    if (cbCur < cbNativeType)
-                    {
-                        LPUTF8 strTemp = NULL;
-                        int strLen = 0;
-                        int ByteCountLength = 0;
-                        strLen = GetLength(&pSigNativeType[cbCur], &ByteCountLength);
-                        cbCur += ByteCountLength;
-                        if(strLen)
-                        {
-                            strTemp = (LPUTF8)_alloca(strLen + 1);
-                            memcpy(strTemp, (LPUTF8)&pSigNativeType[cbCur], strLen);
-                            strTemp[strLen] = 0;
-                            buf.AppendPrintf(", \"%s\"", UnquotedProperName(strTemp));
-                            cbCur += strLen;
-                        }
-                    }
-                    break;
-
-                case NATIVE_TYPE_ARRAY:
-                    sz = "";
-                    fAddBrackets = TRUE;
-                    break;
-                case NATIVE_TYPE_FIXEDSYSSTRING:
-                    {
-                        sz = "";
-                        buf.AppendASCII(KEYWORD(" fixed sysstring"));
-                        buf.AppendASCII(" [");
-                        if (cbCur < cbNativeType)
-                        {
-                            if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                                goto error;
-                            buf.AppendPrintf("%d",ulData);
-                        }
-                        buf.AppendASCII("]");
-                    }
-                    break;
-                case NATIVE_TYPE_FIXEDARRAY:
-                    {
-                        sz = "";
-                        buf.AppendASCII(KEYWORD(" fixed array"));
-                        buf.AppendASCII(" [");
-                        if (cbCur < cbNativeType)
-                        {
-                            if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                                goto error;
-                            buf.AppendPrintf("%d",ulData);
-                        }
-                        buf.AppendASCII("]");
-                        if (cbCur < cbNativeType)
-                        {
-                            sz = TrySigUncompressAndDumpSimpleNativeType(&pSigNativeType[cbCur], &ulData, cbCur, buf);
-                            if (!sz)
-                                goto error;
-                        }
-                    }
-                    break;
-
-                case NATIVE_TYPE_INTF:
-                        buf.AppendASCII(KEYWORD(" interface"));
-                        goto DumpIidParamIndex;
-                case NATIVE_TYPE_IUNKNOWN:
-                        buf.AppendASCII(KEYWORD(" iunknown"));
-                        goto DumpIidParamIndex;
-                case NATIVE_TYPE_IDISPATCH:
-                         buf.AppendASCII(KEYWORD(" idispatch"));
-                     DumpIidParamIndex:
-                         sz = " ";
-                         if (cbCur < cbNativeType)
-                         {
-                             if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                                 goto error;
-                             buf.AppendPrintf("(%s = %d)",KEYWORD("iidparam"),ulData);
-                         }
-                         break;
-
-                case NATIVE_TYPE_CUSTOMMARSHALER:
-                    {
-                        LPUTF8 strTemp = NULL;
-                        int strLen = 0;
-                        int ByteCountLength = 0;
-                        BOOL fFourStrings = FALSE;
-
-                        sz = "";
-                        buf.AppendASCII(KEYWORD(" custom"));
-                        buf.AppendASCII(" (");
-                        // Extract the typelib GUID.
-                        strLen = GetLength(&pSigNativeType[cbCur], &ByteCountLength);
-                        cbCur += ByteCountLength;
-                        if(strLen)
-                        {
-                            fFourStrings = TRUE;
-                            strTemp = (LPUTF8)(new char[strLen + 1]);
-                            if(strTemp)
-                            {
-                                memcpy(strTemp, (LPUTF8)&pSigNativeType[cbCur], strLen);
-                                strTemp[strLen] = 0;
-                                buf.AppendPrintf("\"%s\",",UnquotedProperName(strTemp));
-                                cbCur += strLen;
-                                VDELETE(strTemp);
-                            }
-                        }
-                        if(cbCur >= cbNativeType)
-                        {
-                            // buf.AppendASCII(ERRORMSG("/* INCOMPLETE MARSHALER INFO */"));
-                            buf.Clear();
-                            goto error;
-                        }
-                        else
-                        {
-                            //_ASSERTE(cbCur < cbNativeType);
-
-                            // Extract the name of the native type.
-                            strLen = GetLength(&pSigNativeType[cbCur], &ByteCountLength);
-                            cbCur += ByteCountLength;
-                            if(fFourStrings)
-                            {
-                                if(strLen)
-                                {
-                                    strTemp = (LPUTF8)(new char[strLen + 1]);
-                                    if(strTemp)
-                                    {
-                                        memcpy(strTemp, (LPUTF8)&pSigNativeType[cbCur], strLen);
-                                        strTemp[strLen] = 0;
-                                        buf.AppendPrintf("\"%s\",",UnquotedProperName(strTemp));
-                                        cbCur += strLen;
-                                        VDELETE(strTemp);
-                                    }
-                                }
-                                else buf.AppendASCII("\"\",");
-                            }
-                            if(cbCur >= cbNativeType)
-                            {
-                                // buf.AppendASCII(ERRORMSG("/* INCOMPLETE MARSHALER INFO */"));
-                                buf.Clear();
-                                goto error;
-                            }
-                            else
-                            {
-                                //_ASSERTE(cbCur < cbNativeType);
-
-                                // Extract the name of the custom marshaler.
-                                strLen = GetLength(&pSigNativeType[cbCur], &ByteCountLength);
-                                cbCur += ByteCountLength;
-                                if(strLen)
-                                {
-                                    strTemp = (LPUTF8)(new char[strLen + 1]);
-                                    if(strTemp)
-                                    {
-                                        memcpy(strTemp, (LPUTF8)&pSigNativeType[cbCur], strLen);
-                                        strTemp[strLen] = 0;
-                                        buf.AppendPrintf("\"%s\",",UnquotedProperName(strTemp));
-                                        cbCur += strLen;
-                                        VDELETE(strTemp);
-                                    }
-                                }
-                                else buf.AppendASCII("\"\",");
-                                if(cbCur >= cbNativeType)
-                                {
-                                    // buf.AppendASCII(ERRORMSG("/* INCOMPLETE MARSHALER INFO */"));
-                                    buf.Clear();
-                                    goto error;
-                                }
-                                else
-                                {
-                                    // Extract the cookie string.
-                                    strLen = GetLength(&pSigNativeType[cbCur], &ByteCountLength);
-                                    cbCur += ByteCountLength;
-
-                                    if(cbCur+strLen > cbNativeType)
-                                    {
-                                        // buf.AppendASCII(ERRORMSG("/* INCOMPLETE MARSHALER INFO */"));
-                                        buf.Clear();
-                                        goto error;
-                                    }
-                                    else
-                                    {
-                                        if(strLen)
-                                        {
-                                            strTemp = (LPUTF8)(new (nothrow) char[strLen + 1]);
-                                            if(strTemp)
-                                            {
-                                                memcpy(strTemp, (LPUTF8)&pSigNativeType[cbCur], strLen);
-                                                strTemp[strLen] = 0;
-
-                                                buf.AppendASCII("\"");
-                                                // Copy the cookie string and transform the embedded nulls into \0's.
-                                                for (int i = 0; i < strLen - 1; i++, cbCur++)
-                                                {
-                                                    if (strTemp[i] == 0)
-                                                        buf.AppendASCII("\\0");
-                                                    else
-                                                    {
-                                                        buf.AppendPrintf("%c", strTemp[i]);
-                                                    }
-                                                }
-                                                buf.AppendPrintf("%c\"", strTemp[strLen - 1]);
-                                                cbCur++;
-                                                VDELETE(strTemp);
-                                            }
-                                        }
-                                        else
-                                            buf.AppendASCII("\"\"");
-                                        //_ASSERTE(cbCur <= cbNativeType);
-                                    }
-                                }
-                            }
-                        }
-                        buf.AppendASCII(")");
-                    }
-                    break;
-                default:
-                    {
-                        sz = "";
-                    }
-                } // end switch
-            }
-            if(*sz)
-            {
-                buf.AppendASCII(KEYWORD(sz));
-                if(fAddAsterisk)
-                {
-                    buf.AppendASCII("*");
-                    fAddAsterisk = FALSE;
-                }
-                if(fAddBrackets)
-                {
-                    ULONG ulSizeParam=(ULONG)-1,ulSizeConst=(ULONG)-1;
-                    buf.AppendASCII("[");
-                    fAddBrackets = FALSE;
-                    if (cbCur < cbNativeType)
-                    {
-                        if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                            goto error;
-                        ulSizeParam = ulData;
-                        if (cbCur < cbNativeType)
-                        {
-                            if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                                goto error;
-                            ulSizeConst = ulData;
-                            if (cbCur < cbNativeType)
-                            {
-                                // retrieve flags
-                                if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                                    goto error;
-                                if((ulData & 1) == 0) ulSizeParam = 0xFFFFFFFF;
-                            }
-                        }
-                    }
-                    if(ulSizeConst != 0xFFFFFFFF)
-                    {
-                        buf.AppendPrintf("%d",ulSizeConst);
-                        // if(ulSizeParam == 0) ulSizeParam = 0xFFFFFFFF; // don't need +0
-                    }
-                    if(ulSizeParam != 0xFFFFFFFF)
-                    {
-                        buf.AppendPrintf(" + %d",ulSizeParam);
-                    }
-                    buf.AppendASCII("]");
-                 }
-
-            }
-
-            if (ulData >= NATIVE_TYPE_MAX)
-                break;
-        } // end while (cbCur < cbNativeType)
-        // still can have outstanding asterisk or brackets
-        if(fAddAsterisk)
-        {
-            buf.AppendASCII("*");
-            fAddAsterisk = FALSE;
-        }
-        if(fAddBrackets)
-        {
-            ULONG ulSizeParam=(ULONG)-1,ulSizeConst=(ULONG)-1;
-            buf.AppendASCII("[");
-            fAddBrackets = FALSE;
-            if (cbCur < cbNativeType)
-            {
-                if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                    goto error;
-                ulSizeParam = ulData;
-                if (cbCur < cbNativeType)
-                {
-                    if (!TrySigUncompress(&pSigNativeType[cbCur], &ulData, cbCur, buf))
-                        goto error;
-                    ulSizeConst = ulData;
-                }
-            }
-            if(ulSizeConst != 0xFFFFFFFF)
-            {
-                buf.AppendPrintf("%d",ulSizeConst);
-                // if(ulSizeParam == 0) ulSizeParam = 0xFFFFFFFF; // don't need +0
-            }
-            if(ulSizeParam != 0xFFFFFFFF)
-            {
-                buf.AppendPrintf(" + %d",ulSizeParam);
-            }
-            buf.AppendASCII("]");
-        }
-        buf.AppendASCII(") ");
-    }// end if(SUCCEEDED
-error:
-    if (buf.IsEmpty() && cbNativeType != 0)
-    {
-        // There was something that we didn't grok in the signature.
-        // Just dump out the blob as hex
-        buf.AppendPrintf(" %s({", KEYWORD("marshal"));
-        while (cbNativeType--)
-            buf.AppendPrintf(" %2.2X", *pSigNativeType++);
-        buf.AppendASCII(" }) ");
-
-        char * tgt = szString + strlen(szString);
-        int sprintf_ret = sprintf_s(tgt, cchszString - (tgt - szString), "%s", buf.GetUTF8());
-        if (sprintf_ret == -1)
-        {
-            // Hit an error. Oh well, nothing to do...
-            return tgt;
-        }
-        else
-        {
-            return tgt + sprintf_ret;
-        }
-    }
-    else
-    {
-        char * tgt = szString + strlen(szString);
-        int sprintf_ret = sprintf_s(tgt, cchszString - (tgt - szString), "%s", buf.GetUTF8());
-        if (sprintf_ret == -1)
-        {
-            // There was an error, possibly with converting the Unicode characters.
-            buf.Clear();
-            if (cbNativeType != 0)
-                goto error;
-            return tgt; // Oh well, nothing to do...
-        }
-        else
-        {
-            return tgt + sprintf_ret;
-        }
-    }
-}
-
-char* DumpParamAttr(_Inout_updates_(cchszString) char* szString, DWORD cchszString, DWORD dwAttr)
-{
-    CONTRACTL
-    {
-        THROWS;
-        GC_NOTRIGGER;
-    }
-    CONTRACTL_END;
-
-    char *szptr = &szString[strlen(szString)];
-    char *was_szptr = szptr;
-    if(IsPdIn(dwAttr))
-    {
-        szptr+=sprintf_s(szptr,cchszString - (szptr - was_szptr), KEYWORD("[in]"));
-    }
-    if(IsPdOut(dwAttr))
-    {
-        szptr+=sprintf_s(szptr,cchszString - (szptr - was_szptr),KEYWORD("[out]"));
-    }
-    if(IsPdOptional(dwAttr))
-    {
-        szptr+=sprintf_s(szptr,cchszString - (szptr - was_szptr),KEYWORD("[opt]"));
-    }
-    if(szptr != was_szptr)
-    {
-        szptr+=sprintf_s(szptr,cchszString - (szptr - was_szptr)," ");
-    }
-    return szptr;
 }

@@ -746,109 +746,10 @@ STDMETHODIMP RegMeta::EnumPermissionSets(     // S_OK, S_FALSE, or error.
     ULONG       cMax,                   // [IN] Max Permissions to put.
     ULONG       *pcTokens)              // [OUT] Put # put here.
 {
-#ifndef FEATURE_METADATA_PERMISSION_SETS
     // Declarative security is not used by the runtime; behave as if there are no permission sets.
     if (pcTokens)
         *pcTokens = 0;
     return S_FALSE;
-#else // FEATURE_METADATA_PERMISSION_SETS
-    HRESULT             hr = NOERROR;
-
-    HENUMInternal       **ppmdEnum = reinterpret_cast<HENUMInternal **> (phEnum);
-    RID                 ridStart;
-    RID                 ridEnd;
-    RID                 index;
-    DeclSecurityRec     *pRec;
-    HENUMInternal       *pEnum = NULL;
-    bool                fCompareParent = false;
-    mdToken             typ = TypeFromToken(tk);
-    mdToken             tkParent;
-
-    LOCKREAD();
-
-    if ( *ppmdEnum == 0 )
-    {
-        // Does this token type even have security?
-        if (tk != 0 &&
-            !(typ == mdtTypeDef || typ == mdtMethodDef || typ == mdtAssembly))
-        {
-            if (pcTokens)
-                *pcTokens = 0;
-            hr = S_FALSE;
-            goto ErrExit;
-        }
-
-        // instantiating a new ENUM
-        CMiniMdRW       *pMiniMd = &(m_pStgdb->m_MiniMd);
-
-        if (!IsNilToken(tk))
-        {
-            // parent is provided for lookup
-            if ( pMiniMd->IsSorted( TBL_DeclSecurity ) )
-            {
-                IfFailGo(pMiniMd->getDeclSecurityForToken(tk, &ridEnd, &ridStart));
-            }
-            else
-            {
-                // table is not sorted. So we have to do a table scan
-                ridStart = 1;
-                ridEnd = pMiniMd->getCountDeclSecuritys() + 1;
-                fCompareParent = true;
-            }
-        }
-        else
-        {
-            ridStart = 1;
-            ridEnd = pMiniMd->getCountDeclSecuritys() + 1;
-        }
-
-        if (IsDclActionNil(dwActions) && !fCompareParent)
-        {
-            // create simple enumerator
-            IfFailGo( HENUMInternal::CreateSimpleEnum( mdtPermission, ridStart, ridEnd, &pEnum) );
-        }
-        else
-        {
-            // create the dynamic enumerator
-            IfFailGo( HENUMInternal::CreateDynamicArrayEnum( mdtPermission, &pEnum) );
-
-            for (index = ridStart; index < ridEnd; index++ )
-            {
-                IfFailGo(pMiniMd->GetDeclSecurityRecord(index, &pRec));
-                tkParent = pMiniMd->getParentOfDeclSecurity(pRec);
-                if ( (fCompareParent && tk != tkParent) ||
-                      IsNilToken(tkParent) )
-                {
-                    // We need to compare parent token and they are not equal so skip
-                    // over this row.
-                    //
-                    continue;
-                }
-                if ( IsDclActionNil(dwActions) ||
-                    ( (DWORD)(pMiniMd->getActionOfDeclSecurity(pRec))) ==  dwActions )
-                {
-                    // If we don't need to compare the action, just add to the enum.
-                    // Or we need to compare the action and the action values are equal, add to enum as well.
-                    //
-                    IfFailGo( HENUMInternal::AddElementToEnum(pEnum, TokenFromRid(index, mdtPermission) ) );
-                }
-            }
-        }
-
-        // set the output parameter
-        *ppmdEnum = pEnum;
-        pEnum = NULL;
-    }
-
-    // fill the output token buffer
-    hr = HENUMInternal::EnumWithCount(*ppmdEnum, cMax, rPermission, pcTokens);
-
-ErrExit:
-    HENUMInternal::DestroyEnumIfEmpty(ppmdEnum);
-    HENUMInternal::DestroyEnum(pEnum);
-
-    return hr;
-#endif // FEATURE_METADATA_PERMISSION_SETS
 } // STDMETHODIMP RegMeta::EnumPermissionSets()
 
 
@@ -1726,35 +1627,7 @@ STDMETHODIMP RegMeta::GetPermissionSetProps(
     void const  **ppvPermission,        // [OUT] permission blob.
     ULONG       *pcbPermission)         // [OUT] count of bytes of pvPermission.
 {
-#ifndef FEATURE_METADATA_PERMISSION_SETS
     return E_NOTIMPL;
-#else // FEATURE_METADATA_PERMISSION_SETS
-    HRESULT             hr = S_OK;
-
-    CMiniMdRW           *pMiniMd = NULL;
-    DeclSecurityRec     *pRecord = NULL;
-
-    LOCKREAD();
-
-    pMiniMd = &(m_pStgdb->m_MiniMd);
-    IfFailGo(pMiniMd->GetDeclSecurityRecord(RidFromToken(pm), &pRecord));
-
-    _ASSERTE(TypeFromToken(pm) == mdtPermission && RidFromToken(pm));
-
-    // If you want the BLOB, better get the BLOB size as well.
-    _ASSERTE(!ppvPermission || pcbPermission);
-
-    if (pdwAction)
-        *pdwAction = pMiniMd->getActionOfDeclSecurity(pRecord);
-
-    if (ppvPermission != NULL)
-    {
-        IfFailGo(pMiniMd->getPermissionSetOfDeclSecurity(pRecord, (const BYTE **)ppvPermission, pcbPermission));
-    }
-
-ErrExit:
-    return hr;
-#endif // FEATURE_METADATA_PERMISSION_SETS
 } // STDMETHODIMP RegMeta::GetPermissionSetProps()
 
 

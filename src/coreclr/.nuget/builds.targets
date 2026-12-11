@@ -14,10 +14,6 @@
     <_projectsToBuild Include="@(Project->WithMetadataValue('PackageTargetRuntime', '$(TargetRid)'))" />
     <_projectsToBuild Include="@(Project->WithMetadataValue('PackageTargetRuntime', ''))"
                       Condition="'$(BuildIdentityPackage)' == 'true'" />
-    <_projectsToBuild Include="@(Project->WithMetadataValue('PackageTargetRuntime', '$(NETCoreSdkRuntimeIdentifier)'))"
-                      Condition="'$(BuildHostILTools)' == 'true' and '$(IsILToolPackage)' == 'true'">
-      <AdditionalProperties>%(AdditionalProperties);PackCrossComponent=true</AdditionalProperties>
-    </_projectsToBuild>
     <ProjectReference Include="@(_projectsToBuild)" Targets="Build;Pack" />
   </ItemGroup>
 

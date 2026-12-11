@@ -51,7 +51,8 @@
     <ItemGroup Condition="'$(MinimalCoreRoot)' == 'true'">
       <RunTimeArtifactsExcludeFiles Include="ilasm.pdb" />
       <RunTimeArtifactsExcludeFiles Include="ILAssembler.pdb" />
-      <RunTimeArtifactsExcludeFiles Include="PDB/ildasm.pdb" />
+      <RunTimeArtifactsExcludeFiles Include="ildasm.pdb" />
+      <RunTimeArtifactsExcludeFiles Include="ILDisassembler.pdb" />
     </ItemGroup>
 
     <ItemGroup>
@@ -106,11 +107,6 @@
 
       <!-- XUnit runner harness assemblies that we don't want to mix in with the framework in Core_Root -->
       <RunTimeArtifactsIncludeFolders Include="xunit/" TargetDir="xunit/" />
-
-      <!-- Managed ildasm for testing (built by the tools.ildasm subset) -->
-      <RunTimeArtifactsIncludeFolders Include="managed-ildasm/" TargetDir="managed-ildasm/">
-        <IncludeSubFolders>True</IncludeSubFolders>
-      </RunTimeArtifactsIncludeFolders>
     </ItemGroup>
 
     <!-- Glob CoreCLR artifacts into _CoreRootArtifactSource items -->
