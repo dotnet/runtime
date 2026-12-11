@@ -2472,6 +2472,18 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
     TreeLifeUpdater<false> lifeUpdater(this);
     VarSetOps::AssignNoCopy(this, compCurLife, VarSetOps::MakeEmpty(this));
 
+    // Also note which GC ref locals have more than one def, for fgWasmSpillRefs.
+    VARSET_TP gcRefDefs     = VarSetOps::MakeEmpty(this);
+    VARSET_TP gcRefMultiDef = VarSetOps::MakeEmpty(this);
+    for (unsigned varIndex = 0; varIndex < lvaTrackedCount; varIndex++)
+    {
+        LclVarDsc* const varDsc = lvaGetDescByTrackedIndex(varIndex);
+        if (varTypeIsGC(varDsc->TypeGet()) && (varDsc->lvIsParam || varDsc->lvIsParamRegTarget))
+        {
+            VarSetOps::AddElemD(this, gcRefDefs, varIndex);
+        }
+    }
+
     for (BasicBlock* const block : Blocks())
     {
         VARSET_TP ehLive = VarSetOps::MakeEmpty(this);
@@ -2485,6 +2497,22 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
         VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
         for (GenTree* tree : LIR::AsRange(block))
         {
+            if (tree->OperIsLocalStore())
+            {
+                LclVarDsc* const varDsc = lvaGetDesc(tree->AsLclVarCommon());
+                if (varDsc->lvTracked && varTypeIsGC(varDsc->TypeGet()))
+                {
+                    if (VarSetOps::IsMember(this, gcRefDefs, varDsc->lvVarIndex))
+                    {
+                        VarSetOps::AddElemD(this, gcRefMultiDef, varDsc->lvVarIndex);
+                    }
+                    else
+                    {
+                        VarSetOps::AddElemD(this, gcRefDefs, varDsc->lvVarIndex);
+                    }
+                }
+            }
+
             // compCurLife should reflect liveness into this tree;
             VarSetOps::Assign(this, liveInto, compCurLife);
 
@@ -2535,6 +2563,9 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
 
     JITDUMP("Identified GC ref candidates:\n");
     JITDUMPEXEC(dumpConvertedVarSet(this, *m_wasmGCRefCandidates));
+
+    m_wasmGCRefMultiDefs  = new (this, CMK_WasmGCRefCandidates) BitVec();
+    *m_wasmGCRefMultiDefs = gcRefMultiDef;
 
     return PhaseStatus::MODIFIED_NOTHING;
 }
@@ -2627,6 +2658,20 @@ PhaseStatus Compiler::fgWasmSpillRefs()
                     {
                         JITDUMP("    ");
                         DISPNODE(def);
+
+                        // A read of a single-def local can instead give the local itself an up-to-date
+                        // pinned shadow-stack home (write-thru), which costs one store at its def.
+                        if (def->OperIs(GT_LCL_VAR))
+                        {
+                            LclVarDsc* const dsc = lvaGetDesc(def->AsLclVar());
+                            if (dsc->lvTracked && !dsc->IsAddressExposed() &&
+                                !VarSetOps::IsMember(this, *m_wasmGCRefMultiDefs, dsc->lvVarIndex))
+                            {
+                                JITDUMP("    V%02u gets a pinned home instead\n", def->AsLclVar()->GetLclNum());
+                                VarSetOps::RemoveElemD(this, *m_wasmGCRefCandidates, dsc->lvVarIndex);
+                                continue;
+                            }
+                        }
 
                         int spillSlot = -1;
                         // Find an existing spill slot of the right type (byref or ref) that isn't in use
