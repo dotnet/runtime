@@ -532,8 +532,9 @@ void ShimStackWalk::Populate()
 
     // top off the stackwalk with a thread start chain
     chainInfo.m_reason = CHAIN_THREAD_START;
-    // Keep the root sentinel above every target address, independent of the debugger's pointer size.
-    chainInfo.m_rootFP = static_cast<CORDB_ADDRESS>(-1);
+    // Keep the sentinel target-sized so same-architecture stack ranges are unchanged.
+    ULONG32 pointerSize = static_cast<CordbThread *>(m_pThread.GetValue())->GetProcess()->GetTargetInfo().pointerSize;
+    chainInfo.m_rootFP = pointerSize == 4 ? UINT32_MAX : UINT64_MAX;
     AppendChain(&chainInfo, &swInfo);
 }
 
@@ -1136,17 +1137,18 @@ void ShimStackWalk::AppendChain(ChainInfo * pChainInfo, StackWalkInfo * pStackWa
             CordbThread * pThread = static_cast<CordbThread *>(m_pThread.GetValue());
             ContextBuffer nativeContext = pChainInfo->GetLeafNativeContext();
             CORDB_ADDRESS sp = ReadCtxReg(pThread, nativeContext, REGISTER_STACK_POINTER);
-            IDacDbiInterface::TargetInfo targetInfo;
             // Dev11 324806: on ARM we use the caller's SP for a frame's ending delimiter so we cannot
             // subtract from the chain's ending delimiter else the frame might never be in range.
             // TODO: revisit overlapping ranges on ARM, it would be nice to make it consistent with the other architectures.
             CordbProcess * pProcess = static_cast<CordbProcess *>(m_pProcess->GetProcess());
-            if (pProcess != NULL &&
-                SUCCEEDED(pProcess->GetTargetInfo(&targetInfo)) &&
-                targetInfo.arch != IDacDbiInterface::kArchArm &&
-                targetInfo.arch != IDacDbiInterface::kArchArm64)
+            if (pProcess != NULL)
             {
-                sp -= targetInfo.pointerSize;
+                const IDacDbiInterface::TargetInfo & targetInfo = pProcess->GetTargetInfo();
+                if (targetInfo.arch != IDacDbiInterface::kArchArm &&
+                    targetInfo.arch != IDacDbiInterface::kArchArm64)
+                {
+                    sp -= targetInfo.pointerSize;
+                }
             }
             ContextBuffer managedContext = pChainInfo->GetLeafManagedContext();
             AppendChainWorker(pStackWalkInfo,

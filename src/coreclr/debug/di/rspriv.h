@@ -2886,7 +2886,7 @@ public:
 
     virtual bool IsThreadSuspendedOrHijacked(ICorDebugThread * pThread) = 0;
 
-    virtual HRESULT GetTargetInfo(IDacDbiInterface::TargetInfo * pTargetInfo) = 0;
+    virtual const IDacDbiInterface::TargetInfo & GetTargetInfo() const = 0;
 
 #ifdef FEATURE_INTEROP_DEBUGGING
     virtual bool IsUnmanagedThreadHijacked(ICorDebugThread * pICorDebugThread) = 0;
@@ -3638,7 +3638,7 @@ public:
                                               IUnknown ** ppLegacyDac);
 
     HRESULT ConvertJitRegNumToCorDebugRegister(ULONG32 jitRegNum, CorDebugRegister * pReg, BOOL * pIsAmbientSP = NULL);
-    HRESULT GetTargetInfo(IDacDbiInterface::TargetInfo * pTargetInfo);
+    const IDacDbiInterface::TargetInfo & GetTargetInfo() const;
 
     HRESULT GetStackwalkControlPCAdjustOffset(ULONG32 * pcbOffset);
 
@@ -4134,8 +4134,8 @@ private:
     // Keeps the native fallback DAC alive until the managed cDAC has been released.
     IUnknown *           m_pLegacyDac;
 
-    IDacDbiInterface::TargetInfo m_cachedTargetInfo;
-    bool                m_fHasCachedTargetInfo;
+    // Initialized with the DAC and immutable until the DAC is freed.
+    IDacDbiInterface::TargetInfo m_targetInfo;
 
     IEventChannel *     m_pEventChannel;
 
@@ -7751,11 +7751,12 @@ public:
     //                         correctly, we need to know whether to sign extend or zero extend. Currently, only
     //                         the RegValueHome virtual function uses this, but we may need it if we introduce
     //                         types that don't completely occupy the size of two registers.
-    //     output: updates the remote enregistered value on success
-    // Note: Throws E_FAIL for invalid input or various HRESULTs from an
-    //                         unsuccessful call to WriteProcessMemory
+    //     output: updates the supplied context; does not write target memory
     virtual
     void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned) = 0;
+
+    // Writes the memory component, if any, after the register context has been committed.
+    virtual void SetMemoryValue(MemoryRange newValue) {}
 
     // Gets an enregistered value and returns it to the caller
     // Arguments:
@@ -8083,6 +8084,8 @@ public:
     virtual
     void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned);
 
+    void SetMemoryValue(MemoryRange newValue) override;
+
     // Gets an enregistered value and returns it to the caller
     virtual
     void GetEnregisteredValue(MemoryRange valueOutBuffer);
@@ -8132,6 +8135,8 @@ public:
     // set the value of a remote enregistered value
     virtual
     void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned);
+
+    void SetMemoryValue(MemoryRange newValue) override;
 
     // Gets an enregistered value and returns it to the caller
     virtual
@@ -8983,9 +8988,8 @@ public:
                         MemoryRange                   localValue,
                         TargetBuffer                  remoteValue,
                         EnregisteredValueHomeHolder * ppRegAddr,
-                        VMPTR_OBJECTHANDLE            vmObjectHandle,
-                        ULONG32                       pointerSize);
-    CordbReferenceValue(CordbType * pType, ULONG32 pointerSize);
+                        VMPTR_OBJECTHANDLE            vmObjectHandle);
+    CordbReferenceValue(CordbType * pType);
     virtual ~CordbReferenceValue();
     virtual void Neuter();
 
@@ -9800,8 +9804,7 @@ class CordbHandleValue : public CordbValue, public ICorDebugHandleValue, public 
 public:
     CordbHandleValue(CordbAppDomain *appdomain,
                      CordbType *type,
-                     CorDebugHandleType handleType,
-                     ULONG32 pointerSize);
+                     CorDebugHandleType handleType);
     HRESULT Init(VMPTR_OBJECTHANDLE pHandle);
 
     virtual ~CordbHandleValue();

@@ -294,9 +294,8 @@ ICorDebugValue* CordbValue::CreateHeapValue(CordbAppDomain* pAppDomain, VMPTR_Ob
 
 CordbReferenceValue* CordbValue::CreateHeapReferenceValue(CordbAppDomain* pAppDomain, VMPTR_Object vmObj)
 {
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(pAppDomain->GetProcess()->GetTargetInfo(&targetInfo));
-    MemoryRange localReferenceDescription(&vmObj, targetInfo.pointerSize);
+    CORDB_ADDRESS objectAddress = vmObj.GetTargetAddress();
+    MemoryRange localReferenceDescription(&objectAddress, pAppDomain->GetProcess()->GetTargetInfo().pointerSize);
     RSSmartPtr<CordbReferenceValue> pRefValue;
     IfFailThrow(CordbReferenceValue::Build(pAppDomain,
                                            NULL,
@@ -373,12 +372,10 @@ ULONG32 CordbValue::GetSizeForType(CordbType * pType, BoxedValue boxing)
                                     }
                                     if (!isUnboxedVCObject)
                                     {
-                                        IDacDbiInterface::TargetInfo targetInfo;
-                                        IfFailThrow(pType->GetProcess()->GetTargetInfo(&targetInfo));
                                         // if it's not an unboxed value type (we're in the case
                                         // for compound types), then it's a reference
                                         // and we just want to return the size of a pointer
-                                        size = targetInfo.pointerSize;
+                                        size = pType->GetProcess()->GetTargetInfo().pointerSize;
                                     }
                                     else
                                     {
@@ -457,16 +454,7 @@ HRESULT CordbValue::InternalCreateHandle(CorDebugHandleType      handleType,
 
     // Create the ICorDebugHandleValue object
     HRESULT hr = S_OK;
-    RSInitHolder<CordbHandleValue> pHandle;
-    EX_TRY
-    {
-        // Construction registers the value for neutering, so target lookup must precede it.
-        IDacDbiInterface::TargetInfo targetInfo;
-        IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
-        pHandle.Assign(new (nothrow) CordbHandleValue(m_appdomain, m_type, handleType, targetInfo.pointerSize));
-    }
-    EX_CATCH_HRESULT(hr);
-    IfFailRet(hr);
+    RSInitHolder<CordbHandleValue> pHandle(new (nothrow) CordbHandleValue(m_appdomain, m_type, handleType));
 
     if (pHandle == NULL)
     {
@@ -745,15 +733,13 @@ bool CordbGenericValue::CopyLiteralData(BYTE *pBuffer)
 //                              remoteValue, or vmObjectHandle is non-NULL.
 //            vmObjectHandle  - a LS object handle holding the reference. This will be NULL if either
 //                              localValue, remoteValue, or ppRemoteRegAddr is non-NULL.
-//            pointerSize     - target pointer size in bytes, resolved before construction
 // Note: this may throw OOM
 CordbReferenceValue::CordbReferenceValue(CordbAppDomain *              pAppdomain,
                                          CordbType *                   pType,
                                          MemoryRange                   localValue,
                                          TargetBuffer                  remoteValue,
                                          EnregisteredValueHomeHolder * ppRemoteRegAddr,
-                                         VMPTR_OBJECTHANDLE            vmObjectHandle,
-                                         ULONG32                       pointerSize)
+                                         VMPTR_OBJECTHANDLE            vmObjectHandle)
     : CordbValue(pAppdomain, pType, remoteValue.pAddress, false,
             // We'd like to change this to be a ContinueList so it gets neutered earlier,
             // but it may be a breaking change
@@ -764,7 +750,7 @@ CordbReferenceValue::CordbReferenceValue(CordbAppDomain *              pAppdomai
     memset(&m_info, 0, sizeof(m_info));
 
     LOG((LF_CORDB,LL_EVERYTHING,"CRV::CRV: this:0x%p\n",this));
-    m_size = pointerSize;
+    m_size = GetProcess()->GetTargetInfo().pointerSize;
 
     // now instantiate the value home
     NewHolder<ValueHome> pHome;
@@ -789,17 +775,16 @@ CordbReferenceValue::CordbReferenceValue(CordbAppDomain *              pAppdomai
 } // CordbReferenceValue::CordbReferenceValue
 
 // CordbReferenceValue constructor that builds an empty reference value
-// from a type and the target pointer size. Used only for literal values for func evals.
+// from a type. Used only for literal values for func evals.
 // Arguments:
 //     input: pType - the type of the value
-//            pointerSize - target pointer size in bytes, resolved before construction
-CordbReferenceValue::CordbReferenceValue(CordbType * pType, ULONG32 pointerSize)
+CordbReferenceValue::CordbReferenceValue(CordbType * pType)
     : CordbValue(NULL, pType, (CORDB_ADDRESS)NULL, true, pType->GetAppDomain()->GetSweepableExitNeuterList())
 {
     memset(&m_info, 0, sizeof(m_info));
 
     // The only purpose of a literal value is to hold a RS literal value.
-    m_size = pointerSize;
+    m_size = GetProcess()->GetTargetInfo().pointerSize;
 
     // there is no value home for a literal
     m_valueHome.m_pHome = NULL;
@@ -995,11 +980,10 @@ HRESULT CordbReferenceValue::SetValue(CORDB_ADDRESS address)
     _ASSERTE((m_type != NULL) ||
              (!m_valueHome.ObjHandleIsNull() && (m_info.objRef == (CORDB_ADDRESS)NULL)));
 
-    IDacDbiInterface::TargetInfo targetInfo = {};
+    const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
 
     EX_TRY
     {
-        IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
         // If the target is 32-bit, we can't set a reference to a value that doesn't fit in 32 bits.
         if ((targetInfo.pointerSize == sizeof(ULONG32)) && (address > UINT32_MAX))
         {
@@ -1285,15 +1269,12 @@ HRESULT CordbReferenceValue::Build(CordbAppDomain *          appdomain,
     // Weak by default
     EX_TRY
     {
-        IDacDbiInterface::TargetInfo targetInfo;
-        IfFailThrow(appdomain->GetProcess()->GetTargetInfo(&targetInfo));
         RSSmartPtr<CordbReferenceValue> pRefValue(new CordbReferenceValue(appdomain,
                                                                           type,
                                                                           localValue,
                                                                           remoteValue,
                                                                           ppRemoteRegAddr,
-                                                                          vmObjectHandle,
-                                                                          targetInfo.pointerSize));
+                                                                          vmObjectHandle));
         IfFailThrow(pRefValue->InitRef(localValue));
 
         pRefValue->InternalAddRef();
@@ -1347,9 +1328,7 @@ HRESULT CordbReferenceValue::BuildFromGCHandle(
     {
         CORDB_ADDRESS _handleAddr;
         IfFailThrow(pProc->GetDAC()->GetHandleAddressFromVmHandle(gcHandle, &_handleAddr));
-        IDacDbiInterface::TargetInfo targetInfo;
-        IfFailThrow(pProc->GetTargetInfo(&targetInfo));
-        remoteValue.Init(_handleAddr, targetInfo.pointerSize);
+        remoteValue.Init(_handleAddr, pProc->GetTargetInfo().pointerSize);
     }
     EX_CATCH_HRESULT(hr);
     IfFailRet(hr);
@@ -1452,8 +1431,7 @@ void CordbReferenceValue::SanityCheckPointer (CorElementType type)
 void CordbReferenceValue::GetPointerData(CorElementType type, MemoryRange localValue)
 {
     HRESULT hr = S_OK;
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+    const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
     // Fill in the type since we will not be getting it from the DAC
     m_info.objTypeData.elementType = type;
     m_info.objRef = 0;
@@ -1615,8 +1593,7 @@ void CordbReferenceValue::GetTypedByRefData(CordbProcess *            pProcess,
 //  Note: Throws
 CORDB_ADDRESS CordbReferenceValue::GetObjectAddress(MemoryRange localValue)
 {
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+    const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
     CORDB_ADDRESS objectAddress = 0;
     if (localValue.StartAddress() != NULL)
     {
@@ -4258,12 +4235,10 @@ HRESULT CordbArrayValue::GetMonitorEventWaitList(ICorDebugThreadEnum **ppThreadE
 //         pAppdomain  - app domain to which the value belongs
 //         pType       - type information for the value
 //         handleType  - indicates whether we are constructing a strong or weak handle
-//         pointerSize - target pointer size in bytes, resolved before construction
 CordbHandleValue::CordbHandleValue(
     CordbAppDomain *   pAppdomain,
     CordbType *        pType,             // The type of object that we create handle on
-    CorDebugHandleType handleType,         // strong or weak handle
-    ULONG32           pointerSize)
+    CorDebugHandleType handleType)         // strong or weak handle
     : CordbValue(pAppdomain, pType, (CORDB_ADDRESS)NULL, false,
                     pAppdomain->GetSweepableExitNeuterList()
                 )
@@ -4272,7 +4247,7 @@ CordbHandleValue::CordbHandleValue(
     m_fCanBeValid = TRUE;
 
     m_handleType = handleType;
-    m_size = pointerSize;
+    m_size = GetProcess()->GetTargetInfo().pointerSize;
 } // CordbHandleValue::CordbHandleValue
 
 //-----------------------------------------------------------------------------
@@ -4428,8 +4403,7 @@ HRESULT CordbHandleValue::RefreshHandleValue()
 
     EX_TRY
     {
-        IDacDbiInterface::TargetInfo targetInfo;
-        IfFailThrow(pProcess->GetTargetInfo(&targetInfo));
+        const IDacDbiInterface::TargetInfo & targetInfo = pProcess->GetTargetInfo();
         IfFailThrow(pProcess->GetDAC()->GetHandleAddressFromVmHandle(m_vmHandle, &objectHandle));
         if (type != ELEMENT_TYPE_TYPEDBYREF)
         {

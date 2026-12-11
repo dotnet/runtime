@@ -54,14 +54,9 @@ ISOSDacInterface* / IXCLRDataProcess (COM-style API surface)
 
 ## Cross-bitness
 
-The dump enumerator retains all target context implementations by default.
-Builds intended exclusively for same-architecture inspection can set
-`TargetHostPlatformOnly=true` to trim the other implementations.
-
-Existing SOS interfaces with native-sized outputs retain their COM layouts.
-When a target value cannot fit in a caller-sized output, the API returns an
-overflow HRESULT instead of silently truncating it. A 64-bit diagnostic host
-is needed to retrieve those larger values through these interfaces.
+The dump enumerator trims non-host target context implementations by default.
+Cross-hosted validation builds can set `TargetHostPlatformOnly=false` to retain
+all target context implementations.
 
 The Windows `OutOfProcessFunctionTableCallback` exports support only
 same-architecture x64 or Arm64 targets. For other targets, use
@@ -110,9 +105,6 @@ project first, the `Test` target does not build the test assembly:
 > `-p:RuntimeConfiguration=Debug` and `-p:LibrariesConfiguration=Release` so the test
 > project resolves the correct shared framework. If everything is Debug, then just
 > `-c Debug` is sufficient.
-
-To test 32-bit native-sized outputs, such as SOS `nuint` fields, install an x86
-runtime under `.dotnet/x86` and pass `/p:TestArchitectures=x86`.
 
 ## End-to-end testing with WinDbg
 

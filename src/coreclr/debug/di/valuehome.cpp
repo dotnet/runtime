@@ -21,9 +21,7 @@ EnregisteredValueHome::EnregisteredValueHome(const CordbNativeFrame * pFrame):
 
 ULONG32 EnregisteredValueHome::GetRegisterSize() const
 {
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(m_pFrame->GetProcess()->GetTargetInfo(&targetInfo));
-    return targetInfo.pointerSize;
+    return m_pFrame->GetProcess()->GetTargetInfo().pointerSize;
 }
 
 // ----------------------------------------------------------------------------
@@ -256,20 +254,21 @@ void RegMemValueHome::SetEnregisteredValue(MemoryRange newValue, ContextBuffer c
     if (newValue.Size() != 2 * registerSize)
         ThrowHR(E_INVALIDARG);
 
-    // Split the new value into high and low parts.
     CORDB_REGISTER highPart = 0;
-    CORDB_REGISTER lowPart = 0;
-
-    memcpy(&lowPart, newValue.StartAddress(), registerSize);
     memcpy(&highPart, (BYTE *)newValue.StartAddress() + registerSize, registerSize);
 
-    // Update the proper registers.
     SetContextRegister(contextBuffer, m_reg1Info.m_kRegNumber, highPart); // throws
+} // RegMemValueHome::SetEnregisteredValue
+
+void RegMemValueHome::SetMemoryValue(MemoryRange newValue)
+{
+    const ULONG32 registerSize = GetRegisterSize();
+    if (newValue.Size() != 2 * registerSize)
+        ThrowHR(E_INVALIDARG);
 
     m_pFrame->GetProcess()->SafeWriteBuffer(
-        TargetBuffer(m_memAddr, registerSize), reinterpret_cast<BYTE *>(&lowPart));
-
-} // RegMemValueHome::SetEnregisteredValue
+        TargetBuffer(m_memAddr, registerSize), static_cast<const BYTE *>(newValue.StartAddress()));
+}
 
 // RegMemValueHome::GetEnregisteredValue
 // Gets an enregistered value and returns it to the caller (see EnregisteredValueHome::GetEnregisteredValue
@@ -320,19 +319,21 @@ void MemRegValueHome::SetEnregisteredValue(MemoryRange newValue, ContextBuffer c
     if (newValue.Size() != 2 * registerSize)
         ThrowHR(E_INVALIDARG);
 
-    // Split the new value into high and low parts.
-    CORDB_REGISTER highPart = 0;
     CORDB_REGISTER lowPart = 0;
-
     memcpy(&lowPart, newValue.StartAddress(), registerSize);
-    memcpy(&highPart, (BYTE *)newValue.StartAddress() + registerSize, registerSize);
 
-    // Update the proper registers.
     SetContextRegister(contextBuffer, m_reg1Info.m_kRegNumber, lowPart); // throws
+} // MemRegValueHome::SetEnregisteredValue
+
+void MemRegValueHome::SetMemoryValue(MemoryRange newValue)
+{
+    const ULONG32 registerSize = GetRegisterSize();
+    if (newValue.Size() != 2 * registerSize)
+        ThrowHR(E_INVALIDARG);
 
     m_pFrame->GetProcess()->SafeWriteBuffer(
-        TargetBuffer(m_memAddr, registerSize), reinterpret_cast<BYTE *>(&highPart));
-} // MemRegValueHome::SetEnregisteredValue
+        TargetBuffer(m_memAddr, registerSize), static_cast<const BYTE *>(newValue.StartAddress()) + registerSize);
+}
 
 // MemRegValueHome::GetEnregisteredValue
 // Gets an enregistered value and returns it to the caller (see EnregisteredValueHome::GetEnregisteredValue
@@ -665,13 +666,16 @@ void RegisterValueHome::SetEnregisteredValue(MemoryRange src, bool fIsSigned)
     // Set the thread's modified context.
     IfFailThrow(frame->m_pThread->SetManagedContext(updatedContext));
     memcpy(frame->GetContext().pContextBytes, updatedContext.pContextBytes, cbCtx);
+
+    // A failed context commit must not modify the stack half of a split value.
+    // The data target does not provide an atomic transaction across these writes.
+    m_pRemoteRegAddr->SetMemoryValue(src);
 } // RegisterValueHome::SetEnregisteredValue
 
 
 void RegisterValueHome::GetEnregisteredValue(MemoryRange dest)
 {
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(m_pProcess->GetTargetInfo(&targetInfo));
+    const IDacDbiInterface::TargetInfo & targetInfo = m_pProcess->GetTargetInfo();
     if (targetInfo.arch != IDacDbiInterface::kArchX86)
     {
         _ASSERTE(!"@TODO IA64/AMD64 -- Not Yet Implemented");
@@ -726,8 +730,7 @@ void HandleValueHome::GetValue(MemoryRange dest)
 {
     _ASSERTE((m_pProcess != NULL) && !m_vmObjectHandle.IsNull());
     CORDB_ADDRESS objPtr = 0;
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(m_pProcess->GetTargetInfo(&targetInfo));
+    const IDacDbiInterface::TargetInfo & targetInfo = m_pProcess->GetTargetInfo();
     IfFailThrow(m_pProcess->GetDAC()->GetHandleAddressFromVmHandle(m_vmObjectHandle, &objPtr));
 
     _ASSERTE(dest.Size() == targetInfo.pointerSize);
@@ -742,9 +745,7 @@ void HandleValueHome::SetValue(MemoryRange src, CordbType * pType)
 {
     _ASSERTE(!m_vmObjectHandle.IsNull());
 
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(m_pProcess->GetTargetInfo(&targetInfo));
-    _ASSERTE(src.Size() == targetInfo.pointerSize);
+    _ASSERTE(src.Size() == m_pProcess->GetTargetInfo().pointerSize);
 
     CORDB_ADDRESS newReference = 0;
     memcpy(&newReference, src.StartAddress(), src.Size());
@@ -850,10 +851,8 @@ RefRemoteValueHome ::RefRemoteValueHome (CordbProcess *                 pProcess
                                          TargetBuffer                   remoteValue):
    RemoteValueHome(pProcess, remoteValue)
 {
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(pProcess->GetTargetInfo(&targetInfo));
     // caller supplies remoteValue, to work w/ Func-eval.
-    _ASSERTE((!remoteValue.IsEmpty()) && (remoteValue.cbSize == targetInfo.pointerSize));
+    _ASSERTE((!remoteValue.IsEmpty()) && (remoteValue.cbSize == pProcess->GetTargetInfo().pointerSize));
 
 } // RefRemoteValueHome::RefRemoteValueHome
 
@@ -869,9 +868,7 @@ void RefRemoteValueHome::SetValue(MemoryRange src, CordbType * pType)
     // We had better have a remote address.
     _ASSERTE(!m_remoteValue.IsEmpty());
 
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailThrow(m_pProcess->GetTargetInfo(&targetInfo));
-    _ASSERTE(src.Size() == targetInfo.pointerSize);
+    _ASSERTE(src.Size() == m_pProcess->GetTargetInfo().pointerSize);
 
     CORDB_ADDRESS newReference = 0;
     memcpy(&newReference, src.StartAddress(), src.Size());

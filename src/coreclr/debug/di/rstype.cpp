@@ -1737,8 +1737,7 @@ HRESULT CordbType::ReturnedByValue()
     ULONG32 unboxedSize = 0;
     IfFailRet(GetUnboxedObjectSize(&unboxedSize));
 
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailRet(GetProcess()->GetTargetInfo(&targetInfo));
+    const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
     const ULONG32 registerSize = targetInfo.pointerSize;
     // A value type is returned in registers (and is therefore representable by
     // the managed-return-value debug info) only if it fits in the registers the
@@ -1753,14 +1752,10 @@ HRESULT CordbType::ReturnedByValue()
     if (unboxedSize > (registerSize == 8 ? 2 * registerSize : registerSize))
         return S_FALSE;
 
-    // Floating-point and unbound generic fields require the FP register-pair
-    // decoder in CordbJITILFrame::GetNativeVariable. Other builds must reject
-    // them even when the target has 64-bit registers.
-#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
-    const bool allowFloatFields = (unboxedSize > registerSize);
-#else
-    const bool allowFloatFields = false;
-#endif
+    const bool twoRegister = (registerSize == 8) && (unboxedSize > registerSize);
+    // Match the runtime architecture dispatch in CordbJITILFrame::GetNativeVariable.
+    const bool allowFloatFields = twoRegister &&
+        (targetInfo.arch == IDacDbiInterface::kArchAMD64 || targetInfo.arch == IDacDbiInterface::kArchArm64);
 
     // 64-bit targets support multi-field value classes (e.g. ValueTuple<T1, T2>)
     // returned across two registers.
@@ -1832,14 +1827,10 @@ HRESULT CordbType::ReturnedByValue()
                         // The field's type is a generic type parameter (e.g. the
                         // Item1/Item2 fields of ValueTuple<T1, T2>); the unbound field
                         // signature does not carry the instantiated type, so we cannot
-                        // tell whether it resolves to an FP type. Only permit it for the
-                        // two-register multi-reg forms, where both the all-FP and mixed
-                        // int/FP paths are implemented (and the read path fails gracefully
-                        // when the value is not actually register-returned). This is
-                        // required to support mixed int/fp returns such as
-                        // ValueTuple<double, int>, while avoiding the
-                        // unimplemented single-FP-register value-class path.
-                        if (!allowFloatFields)
+                        // tell whether it resolves to an FP type. Only permit two-register-sized
+                        // values because single-register FP value classes are not supported by
+                        // the location decoder.
+                        if (!twoRegister)
                             unsupported = true;
                         break;
 
@@ -1934,9 +1925,7 @@ CordbType::GetUnboxedObjectSize(ULONG32 *pObjectSize)
             case ELEMENT_TYPE_ARRAY:
             case ELEMENT_TYPE_SZARRAY:
             {
-                IDacDbiInterface::TargetInfo targetInfo;
-                IfFailRet(GetProcess()->GetTargetInfo(&targetInfo));
-                *pObjectSize = targetInfo.pointerSize;
+                *pObjectSize = GetProcess()->GetTargetInfo().pointerSize;
                 return S_OK;
             }
             default:

@@ -450,7 +450,7 @@ interface IDacDbiInterface : IUnknown
     HRESULT GetTargetContextSize([in] ULONG32 contextFlags, [out] ULONG32 * pSize);
 
     // CONTEXT register accessors. Each regs element is a CorDebugRegister value.
-    HRESULT WriteRegistersToContext([in] ContextBuffer contextBuffer, [in] const int * regs, [in] ULONG32 nRegs, [in] const TADDR * values);
+    HRESULT WriteRegistersToContext([in] ContextBuffer contextBuffer, [in] const int * regs, [in] ULONG32 nRegs, [in] const CORDB_REGISTER * values);
     HRESULT ReadRegistersFromContext([in] ContextBuffer contextBuffer, [in] const int * regs, [in] ULONG32 nRegs, [out] CORDB_REGISTER * pValues);
 
     // Returns the full availability bitmask for the target architecture in
