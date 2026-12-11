@@ -94,7 +94,6 @@ private:
     GenTreeLclVarCommon* ComputeLifeCall(VARSET_TP& life, VARSET_VALARG_TP keepAliveVars, GenTreeCall* call);
     bool                 ComputeLifeLocal(VARSET_TP& life, VARSET_VALARG_TP keepAliveVars, GenTree* lclVarNode);
     void                 ComputeLifeTrackedLocalUse(VARSET_TP& life, LclVarDsc& varDsc, GenTreeLclVarCommon* node);
-    void                 UndoLifeLocalUse(VARSET_TP& life, GenTreeLclVarCommon* node);
     bool                 ComputeLifeTrackedLocalDef(VARSET_TP&           life,
                                                     VARSET_VALARG_TP     keepAliveVars,
                                                     LclVarDsc&           varDsc,
@@ -1875,42 +1874,6 @@ void Liveness<TLiveness>::ComputeLifeTrackedLocalUse(VARSET_TP& life, LclVarDsc&
 }
 
 //------------------------------------------------------------------------
-// UndoLifeLocalUse:
-//    Undo the liveness effects of an already visited use of a local that is
-//    being removed: locals (or promoted fields) that the use brought to life
-//    are no longer live.
-//
-// Arguments:
-//    life - The live set that is being computed.
-//    node - The use being removed.
-//
-template <typename TLiveness>
-void Liveness<TLiveness>::UndoLifeLocalUse(VARSET_TP& life, GenTreeLclVarCommon* node)
-{
-    assert((node->gtFlags & GTF_VAR_DEF) == 0);
-    LclVarDsc* const varDsc = m_compiler->lvaGetDesc(node);
-
-    if (varDsc->lvTracked)
-    {
-        if ((node->gtFlags & GTF_VAR_DEATH) != 0)
-        {
-            VarSetOps::RemoveElemD(m_compiler, life, varDsc->lvVarIndex);
-        }
-    }
-    else if (varDsc->lvPromoted && (m_compiler->lvaGetPromotionType(varDsc) == Compiler::PROMOTION_TYPE_INDEPENDENT))
-    {
-        for (unsigned i = 0; i < varDsc->lvFieldCnt; i++)
-        {
-            LclVarDsc* const fieldVarDsc = m_compiler->lvaGetDesc(varDsc->lvFieldLclStart + i);
-            if (fieldVarDsc->lvTracked && node->IsLastUse(i))
-            {
-                VarSetOps::RemoveElemD(m_compiler, life, fieldVarDsc->lvVarIndex);
-            }
-        }
-    }
-}
-
-//------------------------------------------------------------------------
 // Compiler::fgComputeLifeTrackedLocalDef:
 //    Compute the changes to local var liveness due to a def of a tracked local var and return `true` if the def is a
 //    dead store.
@@ -2454,6 +2417,13 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                                 GenTree* data = store->AsIndir()->Data();
                                 data->SetUnusedValue();
 
+                                // If we already visited the data, it was treated as used: it may have kept a local
+                                // alive, or not been removed as an unused value. Rerun liveness to clean this up.
+                                if (dataVisited)
+                                {
+                                    m_livenessChanged = true;
+                                }
+
                                 if (data->isIndir())
                                 {
                                     Lowering::TransformUnusedIndirection(data->AsIndir(), m_compiler, block);
@@ -2473,12 +2443,6 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                                         next = data->gtPrev;
                                     }
                                     assert(end != data);
-
-                                    // If we already visited the data, it may have brought its local to life.
-                                    if (dataVisited)
-                                    {
-                                        UndoLifeLocalUse(life, data->AsLclVarCommon());
-                                    }
 
                                     blockRange.Delete(m_compiler, block, data);
                                     // fgStmtRemoved was already set by TryRemoveDeadStoreLIR
