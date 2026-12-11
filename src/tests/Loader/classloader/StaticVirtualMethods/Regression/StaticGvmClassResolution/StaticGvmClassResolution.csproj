@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="StaticGvmClassResolution.cs" />
+    <ProjectReference Include="ClassReceivers.ilproj" />
+  </ItemGroup>
+</Project>
