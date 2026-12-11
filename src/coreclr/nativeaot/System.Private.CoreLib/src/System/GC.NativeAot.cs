@@ -293,11 +293,11 @@ namespace System
             return (GCNotificationStatus)WaitForFullGCCompleteInternal(millisecondsTimeout);
         }
 
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int WaitForFullGCApproachInternal(int millisecondsTimeout);
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFullGCApproach")]
+        private static partial int WaitForFullGCApproachInternal(int millisecondsTimeout);
 
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int WaitForFullGCCompleteInternal(int millisecondsTimeout);
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFullGCComplete")]
+        private static partial int WaitForFullGCCompleteInternal(int millisecondsTimeout);
 
         /// <summary>
         /// Cancels an outstanding full GC notification.
