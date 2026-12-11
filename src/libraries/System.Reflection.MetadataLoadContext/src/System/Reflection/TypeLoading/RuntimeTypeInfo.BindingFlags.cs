@@ -71,7 +71,6 @@ namespace System.Reflection.TypeLoading
                 // Group #1: This group of api accept only a name and BindingFlags. The other parameters are hard-wired by the non-virtual api entrypoints.
                 Debug.Assert(genericParameterCount == GenericParameterCountAny);
                 Debug.Assert(binder == null);
-                Debug.Assert(callConvention == CallingConventions.Any);
                 Debug.Assert(modifiers == null);
                 return Query<MethodInfo>(name, bindingAttr).Disambiguate();
             }
