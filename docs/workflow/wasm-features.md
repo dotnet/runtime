@@ -374,6 +374,10 @@ For more details see also [the browser debugger documentation](../../src/mono/br
   <!-- alternatively all methods -->
   <WasmPerformanceInstrumentation>all</WasmPerformanceInstrumentation>
 
+  <!-- WasmDevToolsInstrumentation=true records a performance.measure entry per JS interop call (browser dev tools Performance tab). Off by default. Can also be enabled from JS with:
+  dotnet.withEnvironmentVariable("DOTNET_WasmDevToolsInstrumentation", "1") -->
+  <WasmDevToolsInstrumentation>true</WasmDevToolsInstrumentation>
+
   <!-- enables metrics https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.metrics -->
   <!-- this is existing switch also on other targets -->
   <MetricsSupport>true</MetricsSupport>

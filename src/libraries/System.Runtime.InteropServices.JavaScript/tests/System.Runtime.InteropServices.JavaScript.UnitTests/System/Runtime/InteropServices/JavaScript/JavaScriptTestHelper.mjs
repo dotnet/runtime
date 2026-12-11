@@ -633,6 +633,12 @@ export async function callJavaScriptLibrary(a, b) {
     return exports.JavaScriptLibrary.JavaScriptInterop.ExportedMethod(a, b);
 }
 
+export function getInteropMeasureCount() {
+    return typeof globalThis.performance?.getEntriesByType === "function"
+        ? globalThis.performance.getEntriesByType("measure").length
+        : -1;
+}
+
 export const instance = {}
 
 globalThis.javaScriptTestHelper = instance;
