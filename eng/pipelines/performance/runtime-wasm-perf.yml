@@ -35,6 +35,7 @@ extends:
       jobs:
       - template: /eng/pipelines/runtime-wasm-perf-jobs.yml@performance
         parameters:
+          runMono: true
           runtimeRepoAlias: self
           performanceRepoAlias: performance
           runProfile: 'v8'
