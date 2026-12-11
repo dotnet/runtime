@@ -112,11 +112,6 @@ namespace ILCompiler
         /// </summary>
         public bool TargetIsSingleThreaded { get; }
 
-        /// <summary>
-        /// Returns whether the target runtime treats the field as thread-static.
-        /// </summary>
-        public bool IsThreadStaticForTarget(FieldDesc field) => field.IsThreadStatic && !TargetIsSingleThreaded;
-
         public override FieldLayoutAlgorithm GetLayoutAlgorithmForType(DefType type)
         {
             if (type.IsObject)
@@ -174,19 +169,26 @@ namespace ILCompiler
             return type.GetMethods();
         }
 
-        protected override bool ComputeHasGCStaticBase(FieldDesc field)
+        protected override StaticBaseKind ComputeStaticBase(FieldDesc field)
         {
             Debug.Assert(field.IsStatic);
 
             TypeDesc fieldType = field.FieldType;
+            bool hasGCBase;
             if (fieldType.IsValueType)
             {
-                return !fieldType.IsPrimitive && !fieldType.IsEnum; // In CoreCLR, all structs are implicitly boxed i.e. stored as GC pointers
+                hasGCBase = !fieldType.IsPrimitive && !fieldType.IsEnum; // In CoreCLR, all structs are implicitly boxed i.e. stored as GC pointers
             }
             else
             {
-                return fieldType.IsGCPointer;
+                hasGCBase = fieldType.IsGCPointer;
             }
+
+            // Single-threaded targets lay out thread statics as regular statics.
+            if (field.IsThreadStatic && !TargetIsSingleThreaded)
+                return hasGCBase ? StaticBaseKind.ThreadGC : StaticBaseKind.ThreadNonGC;
+
+            return hasGCBase ? StaticBaseKind.GC : StaticBaseKind.NonGC;
         }
 
         /// <summary>

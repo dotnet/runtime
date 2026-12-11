@@ -126,18 +126,16 @@ namespace ILCompiler
                 return _metadataFieldLayoutAlgorithm;
         }
 
-        protected override bool ComputeHasGCStaticBase(FieldDesc field)
+        protected override StaticBaseKind ComputeStaticBase(FieldDesc field)
         {
             Debug.Assert(field.IsStatic);
 
             if (field.IsThreadStatic)
-                return true;
+                return StaticBaseKind.ThreadGC;
 
             TypeDesc fieldType = field.FieldType;
-            if (fieldType.IsValueType)
-                return ((DefType)fieldType).ContainsGCPointers;
-            else
-                return fieldType.IsGCPointer;
+            bool hasGCPointers = fieldType.IsValueType ? ((DefType)fieldType).ContainsGCPointers : fieldType.IsGCPointer;
+            return hasGCPointers ? StaticBaseKind.GC : StaticBaseKind.NonGC;
         }
 
         /// <summary>
