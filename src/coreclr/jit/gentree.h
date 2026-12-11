@@ -1598,6 +1598,7 @@ public:
     bool isEvexCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedBroadcastCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedMaskingCompatible(Compiler*  comp,
+                                     unsigned   tgtSimdSize,
                                      unsigned   tgtMaskSize,
                                      var_types& tgtSimdBaseType,
                                      size_t*    broadcastOpIndex = nullptr);

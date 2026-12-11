@@ -117,6 +117,7 @@ src/libraries/System.Text.RegularExpressions/src/System/Text/RegularExpressions/
 src/mono/mono/cil/opcode.def linguist-generated
 src/native/minipal/unicodedata.c linguist-generated
 src/tools/ilasm/src/ILAssembler/gen/CILLexer.cs linguist-generated
+src/tools/ildasm/src/ILDisassembler/OpcodeTable.Generated.cs linguist-generated
 src/tools/ilasm/src/ILAssembler/gen/CILParser.cs linguist-generated
 src/tools/ilasm/src/ILAssembler/gen/CIL.interp linguist-generated
 src/tools/ilasm/src/ILAssembler/gen/CILLexer.interp linguist-generated

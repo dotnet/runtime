@@ -181,13 +181,11 @@ namespace System.Threading.Tasks
         // task. This is to be used by the debugger ONLY. Task in this dictionary represent current active tasks.
         private static Dictionary<int, Task>? s_currentActiveTasks;
 
-#if !MONO
         // Dictionary that relates a runtime-async Task's ID to the timestamp when the current inflight invocation started.
         // Needed because Continuations that are inflight have already been dequeued from the chain.
         private static Dictionary<int, long>? s_runtimeAsyncTaskTimestamps;
         // Dictionary to store the timestamp when the logical invocation to which the Continuation belongs started.
         private static Dictionary<object, long>? s_runtimeAsyncContinuationTimestamps;
-#endif
         // These methods are a way to access the dictionary both from this class and for other classes that also
         // activate dummy tasks. Specifically the AsyncTaskMethodBuilder and AsyncTaskMethodBuilder<>
         internal static bool AddToActiveTasks(Task task)
@@ -221,7 +219,6 @@ namespace System.Threading.Tasks
             }
         }
 
-#if !MONO
         private static Dictionary<object, long> GetOrCreateRuntimeAsyncContinuationTimestamps()
         {
             return Volatile.Read(ref s_runtimeAsyncContinuationTimestamps) ??
@@ -353,7 +350,6 @@ namespace System.Threading.Tasks
                 }
             }
         }
-#endif
 
         // We moved a number of Task properties into this class.  The idea is that in most cases, these properties never
         // need to be accessed during the life cycle of a Task, so we don't want to instantiate them every time.  Once
@@ -3492,7 +3488,6 @@ namespace System.Threading.Tasks
 
             switch (continuationObject)
             {
-#if !MONO
                 // Runtime async continuation is very cheap to check for since
                 // it is sealed. Its semantics cannot be described by
                 // ITaskCompletionAction because it should be inlined when
@@ -3502,7 +3497,6 @@ namespace System.Threading.Tasks
                     tc.Execute(canInline: canInlineContinuations);
                     LogFinishCompletionNotification();
                     return;
-#endif
 
                 // Handle the single IAsyncStateMachineBox case.  This could be handled as part of the ITaskCompletionAction
                 // but we want to ensure that inlining is properly handled in the face of schedulers, so its behavior
@@ -3584,11 +3578,9 @@ namespace System.Threading.Tasks
                                 log.RunningContinuationList(Id, i, currentContinuation);
                             switch (currentContinuation)
                             {
-#if !MONO
                                 case RuntimeAsyncTaskContinuation tc:
                                     tc.Execute(canInline: false);
                                     break;
-#endif
 
                                 case IAsyncStateMachineBox stateMachineBox:
                                     AwaitTaskContinuation.RunOrScheduleAction(stateMachineBox, allowInlining: false);
@@ -3623,11 +3615,9 @@ namespace System.Threading.Tasks
 
                 switch (currentContinuation)
                 {
-#if !MONO
                     case RuntimeAsyncTaskContinuation tc:
                         tc.Execute(canInlineContinuations);
                         break;
-#endif
 
                     case IAsyncStateMachineBox stateMachineBox:
                         AwaitTaskContinuation.RunOrScheduleAction(stateMachineBox, canInlineContinuations);
