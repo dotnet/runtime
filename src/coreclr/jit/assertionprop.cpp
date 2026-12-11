@@ -1940,13 +1940,13 @@ void Compiler::optCreateComplementaryAssertion(AssertionIndex assertionIndex)
 
         if (candidateAssertion.GetOp1().KindIs(O1K_LCLVAR, O1K_VN))
         {
-            // "LCLVAR != CNS" is not a useful assertion (unless CNS is 0/1, or "VN & mask != CNS")
+            // "LCLVAR != CNS" is not a useful assertion unless CNS is 0/1 or LCLVAR is "VN & mask" (KnownBits).
+            const bool isMaskVN =
+                candidateAssertion.GetOp1().KindIs(O1K_VN) &&
+                vnStore->IsVNBinFuncWithConst<int64_t>(candidateAssertion.GetOp1().GetVN(), VNF_AND, nullptr, nullptr);
             if (candidateAssertion.GetOp2().KindIs(O2K_CONST_INT) &&
                 (candidateAssertion.GetOp2().GetIntConstant() != 0) &&
-                (candidateAssertion.GetOp2().GetIntConstant() != 1) &&
-                (optLocalAssertionProp || !candidateAssertion.GetOp1().KindIs(O1K_VN) ||
-                 !vnStore->IsVNBinFuncWithConst<int64_t>(candidateAssertion.GetOp1().GetVN(), VNF_AND, nullptr,
-                                                         nullptr)))
+                (candidateAssertion.GetOp2().GetIntConstant() != 1) && !isMaskVN)
             {
                 return;
             }

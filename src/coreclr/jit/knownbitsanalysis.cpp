@@ -831,8 +831,8 @@ KnownBits KnownBitsAnalysis::ComputeForFunc(const VNFuncApp& funcApp,
 
 //------------------------------------------------------------------------
 // MergeAssertions: Refine the known bits and the bounds of a value number using the
-//    "vn relop cns" and "vn relop otherVN" assertions. For the latter, the facts about
-//    "otherVN" come from its shape and its own "otherVN relop cns" assertions.
+//    "vn relop cns", "(vn & mask) relop cns" and "vn relop otherVN" assertions. For the latter,
+//    the facts about "otherVN" come from its shape and its own "otherVN relop cns" assertions.
 //
 // Arguments:
 //    vn         - the value number
@@ -928,6 +928,13 @@ void KnownBitsAnalysis::MergeAssertions(
 
 //------------------------------------------------------------------------
 // MergeMaskAssertion: Refine the known bits and bounds of "vn" from a "(vn & mask) relop cns" assertion.
+//
+// Arguments:
+//    vn        - the value number
+//    width     - the bit width of the value (32 or 64)
+//    assertion - the assertion, ignored if it's not about "vn & mask"
+//    pKnown    - [in, out] the known bits of "vn"
+//    pBounds   - [in, out] the bounds of "vn"
 //
 void KnownBitsAnalysis::MergeMaskAssertion(
     ValueNum vn, unsigned width, const Compiler::AssertionDsc& assertion, KnownBits* pKnown, Bounds* pBounds)
