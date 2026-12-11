@@ -104,7 +104,7 @@ namespace Internal.Runtime
 
                 m_pCurrent = m_pStart + sizeof(ObjHeader);
 
-                m_SegmentHandle = RuntimeImports.RhRegisterFrozenSegment(m_pStart, (nuint)m_pCurrent - (nuint)m_pStart, m_Size, m_Size);
+                m_SegmentHandle = GC.RegisterFrozenSegment(m_pStart, (nuint)m_pCurrent - (nuint)m_pStart, m_Size, m_Size);
                 if (m_SegmentHandle == IntPtr.Zero)
                 {
                     NativeMemory.Free(m_pStart);
@@ -134,7 +134,7 @@ namespace Internal.Runtime
 
                 m_pCurrent += objectSize;
 
-                RuntimeImports.RhUpdateFrozenSegment(m_SegmentHandle, m_pCurrent, m_pStart + m_Size);
+                GC.UpdateFrozenSegment(m_SegmentHandle, m_pCurrent, m_pStart + m_Size);
 
                 return obj;
             }

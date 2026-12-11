@@ -35,8 +35,6 @@
 
 #ifdef HOST_WINDOWS
 LONG WINAPI RhpVectoredExceptionHandler(PEXCEPTION_POINTERS pExPtrs);
-#else
-int32_t RhpHardwareExceptionHandler(uintptr_t faultCode, uintptr_t faultAddress, PAL_LIMITED_CONTEXT* palContext, uintptr_t* arg0Reg, uintptr_t* arg1Reg);
 #endif
 
 static bool DetectCPUFeatures();
@@ -107,13 +105,9 @@ static bool InitDLL(HANDLE hPalInstance)
         return false;
 
     // Note: The global exception handler uses RuntimeInstance
-#if !defined(FEATURE_PORTABLE_HELPERS)
-#ifdef HOST_WINDOWS
+#if !defined(FEATURE_PORTABLE_HELPERS) && defined(HOST_WINDOWS)
     AddVectoredExceptionHandler(1, RhpVectoredExceptionHandler);
-#else
-    PalSetHardwareExceptionHandler(RhpHardwareExceptionHandler);
 #endif
-#endif // !FEATURE_PORTABLE_HELPERS
 
 #ifdef STRESS_LOG
     uint32_t dwTotalStressLogSize = (uint32_t)g_pRhConfig->GetTotalStressLogSize();

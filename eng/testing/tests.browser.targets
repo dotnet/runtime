@@ -66,7 +66,7 @@
        its build-phase webcil conversion before ILLink/crossgen, so without suppression it would stage the
        UNTRIMMED framework into the served bin/ directory beside the outer build's trimmed R2R set. -->
   <Target Name="_WasmCoreClrSuppressNestedPublishAssetCopy"
-          Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(WasmBuildingForNestedPublish)' == 'true'"
+          Condition="'$(WasmBuildingForNestedPublish)' == 'true'"
           BeforeTargets="_ComputeWasmBuildCandidates">
     <PropertyGroup>
       <_WasmFrameworkCopyToOutputDirectory>Never</_WasmFrameworkCopyToOutputDirectory>
@@ -80,7 +80,7 @@
        build, metadata included, and the outer build would then define those assets in the manifest yet never
        copy them - the boot config requests a fingerprint that is not on disk and startup fails on a 500. -->
   <Target Name="_WasmCoreClrRestoreCopyToOutputDirectory"
-          Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(_WasmEnableWebcil)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true'"
+          Condition="'$(_WasmEnableWebcil)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true'"
           BeforeTargets="_ComputeWasmBuildCandidates">
     <ItemGroup>
       <ReferenceCopyLocalPaths Update="@(ReferenceCopyLocalPaths)"
@@ -99,7 +99,7 @@
     <WasmTestLogExitCode>true</WasmTestLogExitCode>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(PublishReadyToRun)' == 'true'">
+  <ItemGroup Condition="'$(PublishReadyToRun)' == 'true'">
     <WasmEnvironmentVariable Include="TEST_READY_TO_RUN_MODE" Value="1" />
   </ItemGroup>
 
@@ -164,7 +164,7 @@
 
     <_AppArgs Condition="'$(WasmTestAppArgs)' != ''">$(_AppArgs) $(WasmTestAppArgs)</_AppArgs>
 
-    <WasmXHarnessMonoArgs Condition="'$(XunitShowProgress)' == 'true'">$(WasmXHarnessMonoArgs) --setenv=XHARNESS_LOG_TEST_START=true</WasmXHarnessMonoArgs>
+    <WasmXHarnessRuntimeArgs Condition="'$(XunitShowProgress)' == 'true'">$(WasmXHarnessRuntimeArgs) --setenv=XHARNESS_LOG_TEST_START=true</WasmXHarnessRuntimeArgs>
     <WasmXHarnessMaxParallelThreads Condition="'$(WasmEnableThreads)' == 'true' and '$(WasmXHarnessMaxParallelThreads)' == ''">8</WasmXHarnessMaxParallelThreads>
   </PropertyGroup>
   <ItemGroup Condition="'$(WasmEnableThreads)' != 'true'">
@@ -194,9 +194,9 @@
     <_AppArgs Condition="'$(WasmEnableThreads)' == 'true'">$(_AppArgs) -threads</_AppArgs>
     -->
     <_AppArgs Condition="'$(WasmXHarnessMaxParallelThreads)' != ''">$(_AppArgs) -parallelThreads $(WasmXHarnessMaxParallelThreads)</_AppArgs>
-    <!-- There are two flavors of WasmXHarnessArgs and WasmXHarnessMonoArgs, one is MSBuild property and the other is environment variable -->
-    <RunScriptCommand Condition="'$(OS)' != 'Windows_NT'">$HARNESS_RUNNER $(_XHarnessArgs) %24XHARNESS_ARGS %24WasmXHarnessArgs -- $(WasmXHarnessMonoArgs) %24WasmXHarnessMonoArgs $(_AppArgs) %24WasmTestAppArgs</RunScriptCommand>
-    <RunScriptCommand Condition="'$(OS)' == 'Windows_NT'">%HARNESS_RUNNER% $(_XHarnessArgs) %XHARNESS_ARGS% %WasmXHarnessArgs%  -- $(WasmXHarnessMonoArgs) %WasmXHarnessMonoArgs% $(_AppArgs) %WasmTestAppArgs%</RunScriptCommand>
+    <!-- WasmXHarnessArgs and WasmXHarnessRuntimeArgs can each be supplied as an MSBuild property or an environment variable. -->
+    <RunScriptCommand Condition="'$(OS)' != 'Windows_NT'">$HARNESS_RUNNER $(_XHarnessArgs) %24XHARNESS_ARGS %24WasmXHarnessArgs -- $(WasmXHarnessRuntimeArgs) %24WasmXHarnessRuntimeArgs $(_AppArgs) %24WasmTestAppArgs</RunScriptCommand>
+    <RunScriptCommand Condition="'$(OS)' == 'Windows_NT'">%HARNESS_RUNNER% $(_XHarnessArgs) %XHARNESS_ARGS% %WasmXHarnessArgs%  -- $(WasmXHarnessRuntimeArgs) %WasmXHarnessRuntimeArgs% $(_AppArgs) %WasmTestAppArgs%</RunScriptCommand>
   </PropertyGroup>
 
   <Import Project="$(BrowserProjectRoot)build\WasmApp.InTree.props"

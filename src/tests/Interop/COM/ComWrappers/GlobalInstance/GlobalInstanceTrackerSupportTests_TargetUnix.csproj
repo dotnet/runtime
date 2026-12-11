@@ -1,13 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- No test-specific corerun on wasm: the generator or the wasm linker rejects this test's
-         native interop surface. Native-dependent tests skip instead. Tracked by https://github.com/dotnet/runtime/issues/131811 -->
-    <WasmBuildTestCorerun Condition="'$(TargetArchitecture)' == 'wasm'">false</WasmBuildTestCorerun>
     <!-- Needed for CLRTestTargetUnsupported, CMakeProjectReference -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- There is a Windows and a non-Windows version of this test to allow it to be compiled for all targets -->
     <CLRTestTargetUnsupported Condition="'$(TargetsWindows)' == 'true'">true</CLRTestTargetUnsupported>
+    <!-- MockReferenceTrackerRuntime throws C++ exceptions -->
+    <WasmNativeTestUsesCxxExceptions>true</WasmNativeTestUsesCxxExceptions>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="GlobalInstance.cs" />

@@ -16,17 +16,17 @@
     <RuntimeHeaders Include="$(SharedNativeRoot)"/>
   </ItemGroup>
 
-  <Import Project="$(MonoProjectRoot)\msbuild\android\build\AndroidBuild.props" />
+  <Import Project="$(RepositoryEngineeringDir)testing\Android\AndroidBuild.props" />
   <PropertyGroup>
     <!-- Import after SDK targets in order to override R2R-related targets in the SDK -->
-    <AfterMicrosoftNETSdkTargets>$(MonoProjectRoot)\msbuild\android\build\AndroidBuild.InTree.targets</AfterMicrosoftNETSdkTargets>
+    <AfterMicrosoftNETSdkTargets>$(RepositoryEngineeringDir)testing\Android\AndroidBuild.InTree.targets</AfterMicrosoftNETSdkTargets>
   </PropertyGroup>
 
   <Target Name="RunAppBundle"
           Condition="'$(ArchiveTests)' != 'true' and '$(DeployAndRun)' == 'true'"
           AfterTargets="_AfterAndroidBuild"
           DependsOnTargets="$(AndroidBuildDependsOn)" >
-    <Exec Command="&quot;$(DotNetTool)&quot; xharness android test --package-name=net.dot.HelloAndroid --instrumentation=net.dot.MonoRunner --app=&quot;$(AndroidBundleDir)/bin/HelloAndroid.apk&quot; --expected-exit-code=42 --output-directory=&quot;$(AndroidBundleDir)/log&quot;" />
+    <Exec Command="&quot;$(DotNetTool)&quot; xharness android test --package-name=net.dot.HelloAndroid --instrumentation=net.dot.RuntimeRunner --app=&quot;$(AndroidBundleDir)/bin/HelloAndroid.apk&quot; --expected-exit-code=42 --output-directory=&quot;$(AndroidBundleDir)/log&quot;" />
   </Target>
 
   <Target Name="CopySampleAppToHelixTestDir"

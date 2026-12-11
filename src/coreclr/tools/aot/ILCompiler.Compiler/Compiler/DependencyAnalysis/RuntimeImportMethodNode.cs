@@ -4,7 +4,6 @@
 using Internal.IL;
 using Internal.Text;
 using Internal.TypeSystem;
-using Internal.TypeSystem.Ecma;
 
 namespace ILCompiler.DependencyAnalysis
 {
@@ -15,8 +14,8 @@ namespace ILCompiler.DependencyAnalysis
     {
         private MethodDesc _method;
 
-        public RuntimeImportMethodNode(MethodDesc method, NameMangler nameMangler)
-            : this(method, nameMangler, new LinkageMetadata(new Utf8String(((EcmaMethod)method).GetRuntimeImportName())))
+        public RuntimeImportMethodNode(MethodDesc method, Utf8String importName, NameMangler nameMangler)
+            : this(method, nameMangler, new LinkageMetadata(importName))
         { }
 
         private RuntimeImportMethodNode(MethodDesc method, NameMangler nameMangler, LinkageMetadata linkageMetadata)

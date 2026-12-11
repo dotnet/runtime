@@ -4,7 +4,7 @@ applyTo: "**/*.c,**/*.cc,**/*.cpp,**/*.cxx,**/*.h,**/*.hpp,**/*.inc,**/*.S,**/*.
 
 # Native code (C/C++/asm) & interop
 
-Conventions for native runtime code (CoreCLR VM, JIT, `src/native`, Mono native). Also apply
+Conventions for native runtime code (CoreCLR VM, JIT, `src/native`). Also apply
 `conventions`, `tests` for test changes, and `core-runtime` for CoreCLR and native host changes.
 For JIT specifics see `jit`; for networking interop see `system-net-interop`.
 

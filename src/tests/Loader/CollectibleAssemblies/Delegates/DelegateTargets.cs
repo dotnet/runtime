@@ -21,8 +21,15 @@ public static class Util
     public static string Describe<T>(this string prefix) => prefix + typeof(T).Name;
 }
 
-// Creates delegates to static targets from shared generic code. When T is a reference type, the
-// target depends on the exact instantiation, which is only known at run time.
+public class InstanceUtil
+{
+    public string Name<T>() => "Inst:" + typeof(T).Name;
+
+    public virtual string VirtualName<T>() => "Virtual:" + typeof(T).Name;
+}
+
+// Creates delegates from shared generic code. When T is a reference type, the target depends on the
+// exact instantiation, which is only known at run time.
 public static class Factories
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -36,4 +43,11 @@ public static class Factories
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static Func<string> StaticVirtualMethod<T>() where T : IHasName => T.Name;
+
+    // Closed over an instance of a non-collectible type; only the method instantiation involves T.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Func<string> ClosedGenericInstanceMethod<T>(InstanceUtil target) => target.Name<T>;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Func<string> ClosedGenericVirtualMethod<T>(InstanceUtil target) => target.VirtualName<T>;
 }

@@ -254,6 +254,18 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
+        public void JsExportDefaultArraySegment()
+        {
+            ArraySegment<double> doubles = JavaScriptTestHelper.invoke1_ArraySegmentOfDouble(default, nameof(JavaScriptTestHelper.EchoArraySegmentOfDouble));
+            Assert.Null(doubles.Array);
+            Assert.Equal(0, doubles.Count);
+
+            ArraySegment<float> floats = JavaScriptTestHelper.invoke1_ArraySegmentOfSingle(default, nameof(JavaScriptTestHelper.EchoArraySegmentOfSingle));
+            Assert.Null(floats.Array);
+            Assert.Equal(0, floats.Count);
+        }
+
+        [Fact]
         public void JsExportArraySegmentOfDouble()
         {
             ArraySegment<double> segment = new ArraySegment<double>([1, 2, 3, double.MaxValue, double.MinValue, double.Pi, double.NegativeInfinity, double.PositiveInfinity, double.NaN]);
@@ -486,6 +498,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsExportCallback_NullFunction()
+        {
+            // a [JSExport] that returns a null delegate must give JS null, not a function that fails when it is called
+            Assert.Equal("null", JavaScriptTestHelper.describeExportResult(nameof(JavaScriptTestHelper.ReturnNullFuncOfInt)));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         public async Task JsExportFunctionDateTimeDateTime()
         {
             DateTime input = DateTime.Now;
@@ -516,6 +535,16 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             string result = await JavaScriptTestHelper.InvokeReturnCompletedTask();
             Assert.Equal("resolved", result);
+        }
+
+        // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error
+        [Theory]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnCompletedTaskFaultedWithJSException))]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnAsyncTaskThrowingJSExceptionSynchronously))]
+        [InlineData(nameof(JavaScriptTestHelper.ReturnPendingTaskFaultedWithJSException))]
+        public async Task JSExportTaskFaultedWithJSExceptionRejectsWithOriginalError(string exportName)
+        {
+            Assert.Equal("same", await JavaScriptTestHelper.InvokeExportDescribeRejection(exportName));
         }
 
         #region Assertion Errors

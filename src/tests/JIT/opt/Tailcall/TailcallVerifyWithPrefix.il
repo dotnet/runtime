@@ -2116,10 +2116,6 @@
         string('Depends on implicit tailcalls to be performed')
       int32(0x11E) // AnyJitOptimizationStress
     }
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.SkipOnMonoAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestPlatforms) = {
-        string('Depends on RyuJIT-specific tail-call expectations')
-        int32(-1) // Any
-    }
     .entrypoint
     .maxstack  1
 
@@ -3366,7 +3362,7 @@
     + "oid"
     IL_0005:  call       void [System.Console]System.Console::WriteLine(string)
     // This test assumes that regular calls will be converted to tail-calls when possible
-    call bool [TestLibrary]TestLibrary.Utilities::get_IsCoreClrInterpreter()
+    call bool [TestLibrary]TestLibrary.Utilities::get_IsInterpreter()
     ldc.i4.0
     beq IL_000a
     ldstr "Skipping test on interpreter, as it doesn't support converting regular calls into tail-calls"
@@ -3490,7 +3486,7 @@
     + "guments: None - ReturnType: void"
     IL_0023:  call       void [System.Console]System.Console::WriteLine(string)
     // This test assumes that regular calls will be converted to tail-calls when possible
-    call bool [TestLibrary]TestLibrary.Utilities::get_IsCoreClrInterpreter()
+    call bool [TestLibrary]TestLibrary.Utilities::get_IsInterpreter()
     ldc.i4.0
     beq IL_0028
     ldstr "Skipping test on interpreter, as it doesn't support converting regular calls into tail-calls"
@@ -3577,7 +3573,7 @@
     + "e: void; Callee: Arguments: string - ReturnType: void"
     IL_0023:  call       void [System.Console]System.Console::WriteLine(string)
     // This test assumes that regular calls will be converted to tail-calls when possible
-    call bool [TestLibrary]TestLibrary.Utilities::get_IsCoreClrInterpreter()
+    call bool [TestLibrary]TestLibrary.Utilities::get_IsInterpreter()
     ldc.i4.0
     beq IL_0028
     ldstr "Skipping test on interpreter, as it doesn't support converting regular calls into tail-calls"
