@@ -389,6 +389,26 @@ export async function invokeExportWithPromiseNTimes(exportName, count, settled) 
     await Promise.all(observed);
 }
 
+function valueOfKind(kind) {
+    switch (kind) {
+        case "undefined": return undefined;
+        case "null": return null;
+        case "string": return "text";
+        case "object": return { probe: 1 };
+        case "bigint": return 1n;
+        case "int16array": return new Int16Array(2);
+        default: throw new Error(`No such kind ${kind}`);
+    }
+}
+
+export function resolvePromiseWith(kind) {
+    return Promise.resolve(valueOfKind(kind));
+}
+
+export async function invokeExportWithPromiseResolvedWith(exportName, kind) {
+    await resolveExport(exportName)(resolvePromiseWith(kind));
+}
+
 // counterpart of thenvoid: JS never observes the promise it was handed
 export function dropArg(arg1) {
 }
