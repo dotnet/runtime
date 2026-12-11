@@ -600,6 +600,32 @@ public class MdArrayCloning
         Assert.Throws<IndexOutOfRangeException>(() => SumSzArrayBoundedRange(sourceBounds, data));
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Sum2DOwnBoundedRange(int[,] a)
+    {
+        int sum = 0;
+        for (int i = a.GetLowerBound(0); i < a.GetUpperBound(0); i++)
+            for (int j = a.GetLowerBound(1); j < a.GetUpperBound(1); j++)
+                sum += a[i, j] * (i - 9) * (j - 19);
+        return sum;
+    }
+
+    [Fact]
+    public static void Bounded_NonZeroLowerBound_OwnRange_ReadsCorrectElements()
+    {
+        var a = (int[,])Array.CreateInstance(typeof(int), new int[] { 3, 4 }, new int[] { 10, 20 });
+        int expected = 0;
+        for (int i = 10; i < 13; i++)
+            for (int j = 20; j < 24; j++)
+            {
+                a[i, j] = (i * 100) + j;
+                if ((i < 12) && (j < 23))
+                    expected += a[i, j] * (i - 9) * (j - 19);
+            }
+
+        Assert.Equal(expected, Sum2DOwnBoundedRange(a));
+    }
+
     [Fact]
     public static void NullArray_ZeroTrip_DoesNotThrow()
     {

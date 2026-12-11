@@ -2275,6 +2275,71 @@ void Compiler::optPerformStaticOptimizations(FlowGraphNaturalLoop*     loop,
                     JITDUMP("  MD bounds check already removed\n");
                     assert(innerComma->gtGetOp1()->OperIs(GT_NOP));
                 }
+
+                // With the check gone, the effective-index temp only feeds the address computation.
+                // Use its value directly so the invariant parts of the address are visible to hoisting.
+                // Cloning also checked that this dimension's lower bound is zero, unless the loop
+                // iterates the dimension's own bounded range.
+                NaturalLoopIterInfo* iterInfo = context->GetLoopIterInfo(loop->GetIndex());
+                const bool           lowerBoundIsZero =
+                    !iterInfo->HasMDArrayBoundedRangeLoop || (iterInfo->BoundedRangeArrLcl != mdInfo->arrLcl) ||
+                    (iterInfo->BoundedRangeDim != mdInfo->dim) || (iterInfo->BoundedRangeRank != mdInfo->rank);
+                GenTree*     outerComma = mdInfo->bndsChkComma;
+                FindLinkData link       = gtFindLink(mdInfo->stmt, outerComma);
+                if ((link.result != nullptr) && innerComma->gtGetOp1()->OperIs(GT_NOP) &&
+                    outerComma->gtGetOp1()->OperIs(GT_STORE_LCL_VAR))
+                {
+                    GenTree* effIdx = outerComma->gtGetOp1()->AsLclVar()->Data();
+                    if (lowerBoundIsZero)
+                    {
+                        effIdx = effIdx->gtGetOp1();
+                    }
+                    *link.result = effIdx;
+                }
+
+                // Cloning checked that the array is non-null, so element accesses based on it cannot fault.
+                // Keep them ordered after the cloning checks.
+                struct MarkNonFaultingVisitor : GenTreeVisitor<MarkNonFaultingVisitor>
+                {
+                    enum
+                    {
+                        DoPreOrder = true,
+                    };
+
+                    unsigned m_arrLcl;
+
+                    MarkNonFaultingVisitor(Compiler* comp, unsigned arrLcl)
+                        : GenTreeVisitor(comp)
+                        , m_arrLcl(arrLcl)
+                    {
+                    }
+
+                    fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
+                    {
+                        GenTree* node = *use;
+                        if (node->OperIs(GT_IND, GT_STOREIND))
+                        {
+                            GenTree* addr = node->AsIndir()->Addr();
+                            if (addr->OperIs(GT_ADD) && (IsArrLcl(addr->gtGetOp1()) || IsArrLcl(addr->gtGetOp2())))
+                            {
+                                node->gtFlags |= GTF_IND_NONFAULTING;
+                                node->SetHasOrderingSideEffect();
+                                node->gtFlags &= ~GTF_EXCEPT;
+                            }
+                        }
+                        return WALK_CONTINUE;
+                    }
+
+                    bool IsArrLcl(GenTree* tree)
+                    {
+                        return tree->OperIs(GT_LCL_VAR) && (tree->AsLclVar()->GetLclNum() == m_arrLcl);
+                    }
+                };
+
+                MarkNonFaultingVisitor visitor(this, mdInfo->arrLcl);
+                visitor.WalkTree(mdInfo->stmt->GetRootNodePointer(), nullptr);
+                gtUpdateStmtSideEffects(mdInfo->stmt);
+
                 DBEXEC(dynamicPath, optDebugLogLoopCloning(mdInfo->useBlock, mdInfo->stmt));
             }
             break;
