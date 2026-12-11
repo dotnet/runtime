@@ -1669,8 +1669,7 @@ bool ReplaceVisitor::TryCreateStoreLclVars(GenTree**            use,
         }
 
         SetNeedsReadBack(rep);
-        remaining.Add(
-            SegmentList::Segment(max(start, rep.Offset), min(end, rep.Offset + genTypeSize(rep.AccessType))));
+        remaining.Add(SegmentList::Segment(max(start, rep.Offset), min(end, rep.Offset + genTypeSize(rep.AccessType))));
     };
 
     if (dstFirstRep->Offset < start)
