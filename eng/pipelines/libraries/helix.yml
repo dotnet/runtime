@@ -1,5 +1,4 @@
 parameters:
-  runtimeFlavor: ''
   archType: ''
   buildConfig: ''
   helixBuildConfig: ''
@@ -22,12 +21,10 @@ parameters:
 steps:
 - script: $(_msbuildCommand) $(_warnAsErrorParamHelixOverride) -restore
           $(Build.SourcesDirectory)/src/libraries/sendtohelix.proj
-          /p:RuntimeFlavor=${{ parameters.runtimeFlavor }}
           /p:TargetArchitecture=${{ parameters.archType }}
           /p:TargetRuntimeIdentifier=${{ parameters.targetRid }}
           /p:Configuration=${{ coalesce(parameters.helixBuildConfig, parameters.buildConfig) }}
           /p:TargetOS=${{ parameters.osGroup }}
-          /p:MonoForceInterpreter=${{ parameters.interpreter }}
           /p:TestScope=${{ parameters.testScope }}
           /p:TestRunNamePrefixSuffix=${{ parameters.testRunNamePrefixSuffix }}
           /p:HelixBuild=$(Build.BuildNumber)

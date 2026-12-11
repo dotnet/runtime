@@ -8,7 +8,6 @@ set(MDRUNTIMERW_SOURCES
   stgtiggerstorage.cpp
   stgtiggerstream.cpp
   mdinternalrw.cpp
-  pdbheap.cpp
 )
 
 set(MDRUNTIMERW_HEADERS
@@ -30,9 +29,6 @@ set(MDRUNTIMERW_HEADERS
   ../inc/metamodel.h
   ../inc/metamodelro.h
   ../inc/metamodelrw.h
-  ../inc/pdbheap.h
-  ../inc/portablepdbmdds.h
-  ../inc/portablepdbmdi.h
   ../inc/rwutil.h
   ../inc/stgio.h
   ../inc/stgtiggerstorage.h
@@ -65,6 +61,6 @@ set_target_properties(mdruntimerw-dbi PROPERTIES DBI_COMPONENT TRUE)
 target_compile_definitions(mdruntimerw-dbi PRIVATE FEATURE_METADATA_PUBLIC_INTERFACES)
 target_precompile_headers(mdruntimerw-dbi PRIVATE stdafx.h)
 
-add_library_clr(mdruntimerw_ppdb ${MDRUNTIMERW_SOURCES})
-target_compile_definitions(mdruntimerw_ppdb PRIVATE FEATURE_METADATA_EMIT_ALL FEATURE_METADATA_EMIT_PORTABLE_PDB FEATURE_METADATA_PERSISTENCE FEATURE_METADATA_PUBLIC_INTERFACES SELF_NO_HOST)
-target_precompile_headers(mdruntimerw_ppdb PRIVATE stdafx.h)
+add_library_clr(mdruntimerw_nohost ${MDRUNTIMERW_SOURCES})
+target_compile_definitions(mdruntimerw_nohost PRIVATE FEATURE_METADATA_PERMISSION_SETS FEATURE_METADATA_PUBLIC_INTERFACES FEATURE_METADATA_INTERNAL_FIND_TYPEREF_BY_NAME SELF_NO_HOST)
+target_precompile_headers(mdruntimerw_nohost PRIVATE stdafx.h)

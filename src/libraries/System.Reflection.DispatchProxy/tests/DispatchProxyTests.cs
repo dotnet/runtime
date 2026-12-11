@@ -657,7 +657,6 @@ namespace DispatchProxyTests
         [InlineData(true, false)]
         [InlineData(false, true)]
         [InlineData(false, false)]
-        [SkipOnMono("Mono's AssemblyBuilder writes each custom modifier array in the order given.")]
         public static void Invoke_Method_With_Two_Custom_Modifiers_Of_One_Kind_Invokes_Correct_Method(bool isOptional, bool onReturn)
         {
             // System.Reflection.Emit generates the method so that two required or two optional custom modifiers sit on its return type or parameter.
@@ -683,7 +682,6 @@ namespace DispatchProxyTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [SkipOnMono("Mono's AssemblyBuilder writes each custom modifier array in the order given.")]
         public static void Invoke_Method_With_Custom_Modifiers_On_Return_And_Parameters_Invokes_Correct_Method(bool useGenericCreate)
         {
             // System.Reflection.Emit generates the method so that required and optional custom modifiers sit on its return type and its second parameter, and none on its first.
@@ -707,7 +705,6 @@ namespace DispatchProxyTests
         }
 
         [Fact]
-        [SkipOnMono("Mono's AssemblyBuilder writes each custom modifier array in the order given.")]
         public static void Invoke_Method_With_Custom_Modifiers_From_PersistedAssemblyBuilder_Invokes_Correct_Method()
         {
             // PersistedAssemblyBuilder writes the interface, so the proxy's signature must match one the runtime's AssemblyBuilder didn't write.
@@ -1019,10 +1016,364 @@ namespace DispatchProxyTests
             Assert.Equal(expected, result);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static unsafe void Invoke_Pointer_Parameter_Receives_Pointer(bool useGenericCreate)
+        {
+            int value = 42;
+            TestType_IPointerService proxy = CreateHelper<TestType_IPointerService, TestDispatchProxy>(useGenericCreate);
+
+            object received = null;
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                received = args[0];
+                return null;
+            };
+
+            proxy.Echo(&value);
+            Assert.Equal(typeof(int*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal((nint)(&value), (nint)Pointer.Unbox(received));
+
+            long longValue = 42;
+            proxy.EchoGeneric(&longValue);
+            Assert.Equal(typeof(long*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal((nint)(&longValue), (nint)Pointer.Unbox(received));
+
+            proxy.EchoGeneric<long>(null);
+            Assert.Equal(typeof(long*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal(0, (nint)Pointer.Unbox(received));
+
+            received = "Failed";
+            proxy.Echo(null);
+            Assert.Equal(typeof(int*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal(0, (nint)Pointer.Unbox(received));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static unsafe void Invoke_Pointer_Return_Accepts_Pointer_IntPtr_And_Null(bool useGenericCreate)
+        {
+            int value = 42;
+            int* p = &value;
+            TestType_IPointerService proxy = CreateHelper<TestType_IPointerService, TestDispatchProxy>(useGenericCreate);
+
+            object result = null;
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) => result;
+
+            result = Pointer.Box(p, typeof(int*));
+            Assert.Equal((nint)p, (nint)proxy.Echo(null));
+
+            result = (IntPtr)p;
+            Assert.Equal((nint)p, (nint)proxy.Echo(null));
+
+            result = null;
+            Assert.Equal(0, (nint)proxy.Echo(null));
+
+            result = Pointer.Box(null, typeof(int*));
+            Assert.Equal(0, (nint)proxy.Echo(p));
+
+            result = IntPtr.Zero;
+            Assert.Equal(0, (nint)proxy.Echo(p));
+
+            result = Pointer.Box((uint*)p, typeof(uint*));
+            Assert.Equal((nint)p, (nint)proxy.Echo(null));
+
+            result = Pointer.Box((long*)p, typeof(long*));
+            Assert.Throws<InvalidCastException>(() => { proxy.Echo(null); });
+
+            result = Pointer.Box(p, typeof(void*));
+            Assert.Throws<InvalidCastException>(() => { proxy.Echo(null); });
+
+            result = 42;
+            Assert.Throws<InvalidCastException>(() => { proxy.Echo(null); });
+
+            result = "42";
+            Assert.Throws<InvalidCastException>(() => { proxy.Echo(null); });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static unsafe void Invoke_Ref_Out_Pointer_Parameter(bool useGenericCreate)
+        {
+            int* values = stackalloc int[3];
+            TestType_IPointerService proxy = CreateHelper<TestType_IPointerService, TestDispatchProxy>(useGenericCreate);
+
+            object received = "Failed";
+            object written = null;
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                received = args[0];
+                args[0] = written;
+                return null;
+            };
+
+            int* p = values;
+            written = Pointer.Box(values + 1, typeof(int*));
+            proxy.Ref(ref p);
+            Assert.Equal(typeof(int*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal((nint)values, (nint)Pointer.Unbox(received));
+            Assert.Equal((nint)(values + 1), (nint)p);
+
+            written = (IntPtr)(values + 2);
+            proxy.Ref(ref p);
+            Assert.Equal((nint)(values + 1), (nint)Pointer.Unbox(received));
+            Assert.Equal((nint)(values + 2), (nint)p);
+
+            written = null;
+            proxy.Ref(ref p);
+            Assert.Equal(0, (nint)p);
+
+            proxy.Ref(ref p);
+            Assert.Equal(typeof(int*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal(0, (nint)Pointer.Unbox(received));
+
+            written = Pointer.Box((long*)values, typeof(long*));
+            Assert.Throws<InvalidCastException>(() => { proxy.Ref(ref p); });
+
+            written = 42;
+            Assert.Throws<InvalidCastException>(() => { proxy.Ref(ref p); });
+
+            written = (IntPtr)(values + 1);
+            proxy.Out(out p);
+            Assert.Equal((nint)(values + 1), (nint)p);
+
+            written = Pointer.Box(values, typeof(int*));
+            proxy.Out(out p);
+            Assert.Null(received);
+            Assert.Equal((nint)values, (nint)p);
+
+            written = null;
+            proxy.Out(out p);
+            Assert.Equal(0, (nint)p);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static unsafe void Invoke_Pointer_Method_Forwarded_To_MethodInfo_Invoke(bool useGenericCreate)
+        {
+            int* ints = stackalloc int[2];
+            long* longs = stackalloc long[2];
+            var target = new TestType_PointerService();
+            TestType_IPointerService proxy = CreateHelper<TestType_IPointerService, TestDispatchProxy>(useGenericCreate);
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) => method.Invoke(target, args);
+
+            Assert.Equal((nint)(ints + 1), (nint)proxy.Echo(ints));
+            Assert.Equal((nint)(longs + 1), (nint)proxy.EchoGeneric(longs));
+            Assert.Equal(sizeof(int), (nint)proxy.Echo(null));
+            Assert.Equal((nint)((byte*)ints + 1), (nint)proxy.EchoVoid(ints));
+            Assert.Equal((nint)(&ints + 1), (nint)proxy.EchoPointerPointer(&ints));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static unsafe void Invoke_Void_Pointer_Double_Pointer_And_In_Pointer(bool useGenericCreate)
+        {
+            int value = 42;
+            int* p = &value;
+            TestType_IPointerService proxy = CreateHelper<TestType_IPointerService, TestDispatchProxy>(useGenericCreate);
+
+            object received = null;
+            object result = null;
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                received = args[0];
+                return result;
+            };
+
+            result = Pointer.Box(p, typeof(void*));
+            Assert.Equal((nint)p, (nint)proxy.EchoVoid(p));
+            Assert.Equal(typeof(void*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal((nint)p, (nint)Pointer.Unbox(received));
+
+            result = Pointer.Box(p, typeof(int*));
+            Assert.Equal((nint)p, (nint)proxy.EchoVoid(null));
+            Assert.Equal(typeof(void*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal(0, (nint)Pointer.Unbox(received));
+
+            result = Pointer.Box(&p, typeof(int**));
+            Assert.Equal((nint)(&p), (nint)proxy.EchoPointerPointer(&p));
+            Assert.Equal(typeof(int**), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal((nint)(&p), (nint)Pointer.Unbox(received));
+
+            proxy.EchoPointerPointer(null);
+            Assert.Equal(typeof(int**), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal(0, (nint)Pointer.Unbox(received));
+
+            result = null;
+            proxy.In(in p);
+            Assert.Equal(typeof(int*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal((nint)(&value), (nint)Pointer.Unbox(received));
+            Assert.Equal((nint)(&value), (nint)p);
+
+            int* nullPointer = null;
+            proxy.In(in nullPointer);
+            Assert.Equal(typeof(int*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal(0, (nint)Pointer.Unbox(received));
+            Assert.Equal(0, (nint)nullPointer);
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void Invoke_Pointer_Parameter_In_Another_AssemblyLoadContext(bool useGenericCreate)
+        {
+            EchoPointerThroughProxy(useGenericCreate);
+
+            // Each new load context gets its own proxy assembly. Of the three proxies below, the first only
+            // boxes a pointer, which needs no access to UnboxPointer; the second unboxes only a returned pointer
+            // and the third only a ref pointer written back, so each must add that access to its own assembly.
+            InvokeInNewAssemblyLoadContext(nameof(PassPointerThroughProxy), useGenericCreate);
+            InvokeInNewAssemblyLoadContext(nameof(ReturnPointerThroughProxy), useGenericCreate);
+            InvokeInNewAssemblyLoadContext(nameof(WriteBackPointerThroughProxy), useGenericCreate);
+        }
+
+        private static void InvokeInNewAssemblyLoadContext(string methodName, bool useGenericCreate) =>
+            new AssemblyLoadContext(methodName)
+                .LoadFromAssemblyPath(typeof(DispatchProxyTests).Assembly.Location)
+                .GetType(typeof(DispatchProxyTests).FullName, true)
+                .GetMethod(methodName, BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, new object[] { useGenericCreate });
+
+        private static unsafe void EchoPointerThroughProxy(bool useGenericCreate)
+        {
+            int value = 42;
+            TestType_IPointerService proxy = CreateHelper<TestType_IPointerService, TestDispatchProxy>(useGenericCreate);
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) => args[0];
+            Assert.Equal((nint)(&value), (nint)proxy.Echo(&value));
+        }
+
+        private static unsafe void PassPointerThroughProxy(bool useGenericCreate)
+        {
+            int value = 42;
+            object received = null;
+            TestType_IPointerArgumentService proxy = CreateHelper<TestType_IPointerArgumentService, TestDispatchProxy>(useGenericCreate);
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                received = args[0];
+                return null;
+            };
+            proxy.Set(&value);
+            Assert.Equal(typeof(int*), Assert.IsType<Pointer>(received).PointerType);
+            Assert.Equal((nint)(&value), (nint)Pointer.Unbox(received));
+        }
+
+        private static unsafe void ReturnPointerThroughProxy(bool useGenericCreate)
+        {
+            int value = 42;
+            object result = Pointer.Box(&value, typeof(int*));
+            TestType_IPointerReturnService proxy = CreateHelper<TestType_IPointerReturnService, TestDispatchProxy>(useGenericCreate);
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) => result;
+            Assert.Equal((nint)(&value), (nint)proxy.Get());
+        }
+
+        private static unsafe void WriteBackPointerThroughProxy(bool useGenericCreate)
+        {
+            int value = 42;
+            int* p = null;
+            object written = Pointer.Box(&value, typeof(int*));
+            TestType_IPointerRefService proxy = CreateHelper<TestType_IPointerRefService, TestDispatchProxy>(useGenericCreate);
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                args[0] = written;
+                return null;
+            };
+            proxy.Ref(ref p);
+            Assert.Equal((nint)(&value), (nint)p);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void Invoke_RefReadOnly_Return_Method(bool useGenericCreate)
+        {
+            TestType_IRefReadOnlyReturnService proxy = CreateHelper<TestType_IRefReadOnlyReturnService, TestDispatchProxy>(useGenericCreate);
+            object returnValue = null;
+            bool echoArgument = true;
+            MethodInfo invokedMethod = null;
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                invokedMethod = method;
+                return method.IsGenericMethod && echoArgument ? args[0] : returnValue;
+            };
+
+            returnValue = 42;
+            ref readonly int intRef = ref proxy.GetInt();
+            Assert.Equal(nameof(TestType_IRefReadOnlyReturnService.GetInt), invokedMethod.Name);
+            Assert.Equal(42, intRef);
+
+            returnValue = 43;
+            Assert.Equal(43, proxy.GetInt());
+            Assert.Equal(42, intRef);
+
+            Assert.Equal(43, proxy.ReadOnlyProperty);
+            Assert.Equal("get_" + nameof(TestType_IRefReadOnlyReturnService.ReadOnlyProperty), invokedMethod.Name);
+
+            Assert.Equal(43, proxy.GetNullableInt());
+            returnValue = null;
+            Assert.Null(proxy.GetNullableInt());
+
+            Guid guid = new Guid("0f8fad5b-d9cb-469f-a165-70867728950e");
+            returnValue = guid;
+            Assert.Equal(guid, proxy.GetGuid());
+
+            returnValue = "Hello";
+            Assert.Equal("Hello", proxy.GetString());
+            returnValue = null;
+            Assert.Null(proxy.GetString());
+
+            Assert.Equal("Hello", proxy.Echo("Hello"));
+            Assert.Equal(42, proxy.Echo(42));
+            Assert.Equal(DayOfWeek.Monday, proxy.Echo(DayOfWeek.Monday));
+
+            returnValue = "Hello";
+            Assert.Throws<InvalidCastException>(() => proxy.GetInt());
+            returnValue = 42;
+            Assert.Throws<InvalidCastException>(() => proxy.GetString());
+            returnValue = null;
+            Assert.Throws<NullReferenceException>(() => proxy.GetInt());
+
+            echoArgument = false;
+            returnValue = "Hello";
+            Assert.Throws<InvalidCastException>(() => proxy.Echo(42));
+            returnValue = 42;
+            Assert.Throws<InvalidCastException>(() => proxy.Echo("Hello"));
+            returnValue = null;
+            Assert.Throws<NullReferenceException>(() => proxy.Echo(42));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void Invoke_Ref_Return_Method(bool useGenericCreate)
+        {
+            TestType_IRefReturnService proxy = CreateHelper<TestType_IRefReturnService, TestDispatchProxy>(useGenericCreate);
+            MethodInfo invokedMethod = null;
+            object returnValue = 42;
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                invokedMethod = method;
+                return returnValue;
+            };
+
+            ref int intRef = ref proxy.GetInt();
+            Assert.Equal(nameof(TestType_IRefReturnService.GetInt), invokedMethod.Name);
+            Assert.Equal(42, intRef);
+
+            intRef = 5;
+            Assert.Equal(42, (int)returnValue);
+            ref int secondRef = ref proxy.GetInt();
+            Assert.Equal(42, secondRef);
+            Assert.Equal(5, intRef);
+        }
+
         private static TestType_IHelloService CreateTestHelloProxy(bool useGenericCreate) =>
             CreateHelper<TestType_IHelloService, TestDispatchProxy>(useGenericCreate);
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/62503", TestRuntimes.Mono)]
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

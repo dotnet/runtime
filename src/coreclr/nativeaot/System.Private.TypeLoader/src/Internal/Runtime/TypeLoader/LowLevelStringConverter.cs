@@ -4,7 +4,6 @@
 
 using System;
 using System.Reflection.Runtime.General;
-using System.Text;
 
 using Internal.Metadata.NativeFormat;
 using Internal.Runtime.Augments;
@@ -15,40 +14,7 @@ namespace System
 {
     internal static class TypeLoaderFormattingHelpers
     {
-        public static string ToStringInvariant(this int arg)
-        {
-            return arg.LowLevelToString();
-        }
-
-        public static string ToStringInvariant(this uint arg)
-        {
-            return arg.LowLevelToString();
-        }
-
-        public static string ToStringInvariant(this byte arg)
-        {
-            return arg.LowLevelToString();
-        }
-
-        public static string ToStringInvariant(this ushort arg)
-        {
-            return arg.LowLevelToString();
-        }
-
-        public static string ToStringInvariant(this ulong arg)
-        {
-            return arg.LowLevelToString();
-        }
-
-        public static string ToStringInvariant(this float _)
-        {
-            return "FLOAT";
-        }
-
-        public static string ToStringInvariant(this double _)
-        {
-            return "DOUBLE";
-        }
+        public static string ToStringInvariant(this int arg) => arg.LowLevelToString();
     }
 }
 
@@ -59,59 +25,27 @@ namespace Internal.Runtime.TypeLoader
     /// Calling regular ToString() on these types goes through a lot of the CultureInfo machinery
     /// which is not low level enough for the type loader purposes.
     /// </summary>
-    internal static partial class LowLevelStringConverter
+    internal static class LowLevelStringConverter
     {
         private const string HexDigits = "0123456789ABCDEF";
 
-        private static string LowLevelToString(ulong arg, int shift)
+        private static string ToHexString(ulong value, int digits)
         {
-            StringBuilder sb = new StringBuilder(16);
-            while (shift > 0)
+            Span<char> buffer = stackalloc char[16];
+            for (int i = digits - 1; i >= 0; i--)
             {
-                shift -= 4;
-                int digit = (int)((arg >> shift) & 0xF);
-                sb.Append(HexDigits[digit]);
+                buffer[i] = HexDigits[(int)(value & 0xF)];
+                value >>= 4;
             }
-            return sb.ToString();
+
+            return new string(buffer.Slice(0, digits));
         }
 
-        public static string LowLevelToString(this LayoutInt arg)
-        {
-            if (arg.IsIndeterminate)
-                return "Indeterminate";
-            else
-                return ((uint)arg.AsInt).LowLevelToString();
-        }
+        public static string LowLevelToString(this int arg) => ToHexString((uint)arg, 8);
 
-        public static string LowLevelToString(this byte arg)
-        {
-            return LowLevelToString((ulong)arg, 4 * 2);
-        }
+        public static string LowLevelToString(this uint arg) => ToHexString(arg, 8);
 
-        public static string LowLevelToString(this ushort arg)
-        {
-            return LowLevelToString((ulong)arg, 4 * 4);
-        }
-
-        public static string LowLevelToString(this int arg)
-        {
-            return ((uint)arg).LowLevelToString();
-        }
-
-        public static string LowLevelToString(this uint arg)
-        {
-            return LowLevelToString((ulong)arg, 4 * 8);
-        }
-
-        public static string LowLevelToString(this ulong arg)
-        {
-            return LowLevelToString((ulong)arg, 4 * 16);
-        }
-
-        public static string LowLevelToString(this IntPtr arg)
-        {
-            return LowLevelToString((ulong)arg, IntPtr.Size * 8);
-        }
+        public static string LowLevelToString(this IntPtr arg) => ToHexString((ulong)arg, IntPtr.Size * 2);
 
         public static string LowLevelToString(this RuntimeTypeHandle rtth)
         {
@@ -127,11 +61,6 @@ namespace Internal.Runtime.TypeLoader
             }
 
             // Fallback implementation when no metadata available
-            return LowLevelToStringRawEETypeAddress(rtth);
-        }
-
-        public static string LowLevelToStringRawEETypeAddress(this RuntimeTypeHandle rtth)
-        {
             return "MethodTable:0x" + LowLevelToString(rtth.ToIntPtr());
         }
     }

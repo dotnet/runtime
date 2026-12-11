@@ -135,7 +135,7 @@ namespace ILCompiler
                 {
                     foreach (var inputFile in inputFilePathsArg)
                     {
-                        if (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0)
+                        if (string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))
                         {
                             versionBubbleIncludesCoreLib = true;
                             break;
@@ -146,7 +146,7 @@ namespace ILCompiler
                 {
                     foreach (var inputFile in unrootedInputFilePathsArg)
                     {
-                        if (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0)
+                        if (string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))
                         {
                             versionBubbleIncludesCoreLib = true;
                             break;
@@ -198,10 +198,7 @@ namespace ILCompiler
                         _allInputFilePaths.Add(inputFile.Key, inputFile.Value);
                         inputFilePaths.Add(inputFile.Key, inputFile.Value);
                         _referenceableModules.Add(module);
-                        if (compositeRootPath == null)
-                        {
-                            compositeRootPath = Path.GetDirectoryName(inputFile.Value);
-                        }
+                        compositeRootPath ??= Path.GetDirectoryName(inputFile.Value);
                     }
                     catch (TypeSystemException.BadImageFormatException)
                     {
@@ -219,10 +216,7 @@ namespace ILCompiler
                             _allInputFilePaths.Add(unrootedInputFile.Key, unrootedInputFile.Value);
                             unrootedInputFilePaths.Add(unrootedInputFile.Key, unrootedInputFile.Value);
                             _referenceableModules.Add(module);
-                            if (compositeRootPath == null)
-                            {
-                                compositeRootPath = Path.GetDirectoryName(unrootedInputFile.Value);
-                            }
+                            compositeRootPath ??= Path.GetDirectoryName(unrootedInputFile.Value);
                         }
                     }
                     catch (TypeSystemException.BadImageFormatException)
@@ -294,6 +288,7 @@ namespace ILCompiler
                 {
                     OutputDirectory = _generatePortableCallHelpers,
                     PInvokeModules = Get(_command.DirectPInvoke),
+                    PInvokeModuleLists = Get(_command.DirectPInvokeList),
                     // The normalized name, so that platform attributes match regardless of how
                     // --targetos was spelled on the command line.
                     TargetOS = targetOS.ToString().ToLowerInvariant(),
@@ -314,7 +309,7 @@ namespace ILCompiler
 
                     if (!_inputBubble)
                     {
-                        bool singleCompilationVersionBubbleIncludesCoreLib = versionBubbleIncludesCoreLib || (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0);
+                        bool singleCompilationVersionBubbleIncludesCoreLib = versionBubbleIncludesCoreLib || string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase);
 
                         typeSystemContext = new ReadyToRunCompilerContext(targetDetails, genericsMode, singleCompilationVersionBubbleIncludesCoreLib,
                             targetAllowsRuntimeCodeGeneration,
@@ -420,7 +415,7 @@ namespace ILCompiler
                                 if (!versionBubbleModulesHash.Contains(module))
                                 {
                                     if (crossModulePgoAssemblyName == "*" ||
-                                            (String.Compare(crossModulePgoAssemblyName, module.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase) == 0))
+                                            string.Equals(crossModulePgoAssemblyName, module.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase))
                                     {
                                         crossModuleInlineableCode.Add((EcmaModule)module);
                                     }
@@ -494,7 +489,7 @@ namespace ILCompiler
                     groupConfig.CrossModuleInlineable = crossModuleInlineableCode;
                     groupConfig.CompileAllPossibleCrossModuleCode = false;
                     groupConfig.InstructionSetSupport = instructionSetSupport;
-                    groupConfig.DirectPInvokeModules = Get(_command.DirectPInvoke);
+                    groupConfig.DirectPInvokes = new DirectPInvokeSet(typeSystemContext.Target, Get(_command.DirectPInvoke), Get(_command.DirectPInvokeList));
 
                     // Handle non-local generics command line option
                     ModuleDesc nonLocalGenericsHome = compileBubbleGenerics ? inputModules[0] : null;
@@ -517,7 +512,7 @@ namespace ILCompiler
                             nonLocalGenericsModule = Path.GetFileNameWithoutExtension(nonLocalGenericsModule);
                         foreach (var module in inputModules)
                         {
-                            if (String.Compare(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase) == 0)
+                            if (string.Equals(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase))
                             {
                                 matchFound = true;
                                 nonLocalGenericsHome = module;
@@ -530,7 +525,7 @@ namespace ILCompiler
                         {
                             foreach (var module in _referenceableModules)
                             {
-                                if (String.Compare(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase) == 0)
+                                if (string.Equals(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase))
                                 {
                                     matchFound = true;
                                     break;
@@ -686,7 +681,7 @@ namespace ILCompiler
                     DependencyTrackingLevel trackingLevel = dgmlLogFileName == null ?
                         DependencyTrackingLevel.None : (Get(_command.GenerateFullDgmlLog) ? DependencyTrackingLevel.All : DependencyTrackingLevel.First);
 
-                    NodeFactoryOptimizationFlags nodeFactoryFlags = new NodeFactoryOptimizationFlags();
+                    NodeFactoryOptimizationFlags nodeFactoryFlags = default(NodeFactoryOptimizationFlags);
                     nodeFactoryFlags.OptimizeAsyncMethods = Get(_command.AsyncMethodOptimization);
                     nodeFactoryFlags.TypeValidation = Get(_command.TypeValidation);
                     nodeFactoryFlags.DeterminismStress = Get(_command.DeterminismStress);
@@ -703,6 +698,7 @@ namespace ILCompiler
                         .UsePdbFile(Get(_command.Pdb), Get(_command.PdbPath))
                         .UsePerfMapFile(Get(_command.PerfMap), Get(_command.PerfMapPath), Get(_command.PerfMapFormatVersion))
                         .UseWasmDebugInfo(Get(_command.WasmDebugInfoOption))
+                        .UseDeferredWasmCalls(!Get(_command.DisableDeferredWasmCalls))
                         .UseProfileFile(jsonProfile != null)
                         .UseProfileData(profileDataManager)
                         .UseNodeFactoryOptimizationFlags(nodeFactoryFlags)
@@ -962,7 +958,6 @@ namespace ILCompiler
 
         // From wincrypt.h
         private const byte PublicKeyBlobId = 0x06;
-        private const byte PrivateKeyBlobId = 0x07;
 
         // internal for testing
         internal const int s_publicKeyHeaderSize = SnPublicKeyBlobSize - 1;

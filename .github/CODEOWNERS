@@ -62,7 +62,6 @@
 
 /src/mono/dlls @thaystg @steveisok @vitek-karas
 
-/src/native/public/mono @steveisok @vitek-karas
 /src/native/eventpipe @noahfalk @lateralusX @mdh1418
 /src/native/external/libunwind @janvorli @AaronRobinsonMSFT @dotnet/dotnet-diag
 /src/native/external/libunwind_extras @janvorli @AaronRobinsonMSFT @dotnet/dotnet-diag
@@ -82,17 +81,14 @@
 /src/libraries/System.Runtime.InteropServices.JavaScript @lewing @pavelsavara
 
 /src/mono/nuget/*WebAssembly*/ @lewing @akoeplinger
-/src/mono/nuget/*MonoTargets*/ @lewing @akoeplinger
 /src/mono/nuget/*BrowserDebugHost*/ @lewing @akoeplinger
 /src/mono/nuget/*Workload.Mono.Toolchain*/ @lewing @akoeplinger
-/src/mono/nuget/*MonoAOTCompiler*/ @lewing @akoeplinger
 
 /src/mono/wasm/Wasm* @maraf @ilonatommy
 /src/mono/wasm/testassets @maraf @ilonatommy
 /src/mono/wasi/testassets @maraf @ilonatommy
 /src/tasks/WasmAppBuilder/ @maraf @akoeplinger
 /src/tasks/WorkloadBuildTasks/ @akoeplinger
-/src/tasks/AotCompilerTask/ @akoeplinger
 /src/tasks/WasmBuildTasks/ @maraf @akoeplinger
 
 /eng/pipelines/**/*wasm* @akoeplinger

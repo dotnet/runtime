@@ -375,6 +375,7 @@ public:
 
     static TrackAllocation * GetTrackAllocation(TADDR codeStart);
     static HostCodeHeap* GetCodeHeap(TADDR codeStart);
+    static size_t GetCodeSize(TADDR codeStart);
 
     void DestroyCodeHeap();
 

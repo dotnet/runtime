@@ -67,6 +67,11 @@ namespace ILCompiler.DependencyAnalysis
                 return new StringImport(_codegenNodeFactory.StringImports, key);
             });
 
+            // TypeHandle keys use the resolved TypeDesc, not the original IL token.
+            // Thus typeof(T) specialized with T = int shares the typeof(int) import
+            // and encodes ELEMENT_TYPE_I4, not a context-dependent parameter token.
+            // Shared-generic dictionary lookups use GenericLookupHelper and retain
+            // their runtime lookup.
             _r2rHelpers = new NodeCache<ReadyToRunHelperKey, Import>(CreateReadyToRunHelper);
 
             _eagerReadyToRunMethodEntries = new NodeCache<MethodWithToken, Import>(method =>
@@ -76,12 +81,22 @@ namespace ILCompiler.DependencyAnalysis
                 // run first, since those are what establish whether it is even legal to use any
                 // R2R code in the module at all.
                 return new Import(
-                    _codegenNodeFactory.EagerImports,
+                    _codegenNodeFactory.EagerMethodImports,
                     _codegenNodeFactory.MethodSignature(
                         ReadyToRunFixupKind.MethodEntry_ReadyToRun,
                         method,
                         isInstantiatingStub: false),
                     sortLast: true);
+            });
+
+            _precodeReadyToRunMethodEntries = new NodeCache<MethodWithToken, Import>(method =>
+            {
+                return new PrecodeHelperImport(
+                    _codegenNodeFactory,
+                    _codegenNodeFactory.MethodSignature(
+                        ReadyToRunFixupKind.MethodEntry_ReadyToRun,
+                        method,
+                        isInstantiatingStub: false));
             });
 
             _instructionSetSupportFixups = new NodeCache<string, Import>(key =>
@@ -163,9 +178,12 @@ namespace ILCompiler.DependencyAnalysis
                     isPrecodeImportRequired: false,
                     isJumpableImportRequired: false);
 
+                // The runtime reads a GCRefMap before the fixup to avoid loading the target's signature layouts.
+                bool emitGCRefMap = !_codegenNodeFactory.Target.IsWasm && DelegateCtorSignature.CanEmitGCRefMap(ctorKey.Method);
+
                 return new DelayLoadHelperImport(
                     _codegenNodeFactory,
-                    _codegenNodeFactory.HelperImports,
+                    emitGCRefMap ? _codegenNodeFactory.DelegateCtorImports : _codegenNodeFactory.HelperImports,
                     ReadyToRunHelper.DelayLoad_Helper_ObjObj,
                     new DelegateCtorSignature(ctorKey.Type, targetMethodNode, ctorKey.Method));
             });
@@ -240,7 +258,7 @@ namespace ILCompiler.DependencyAnalysis
             return _importStrings.GetOrAdd(moduleToken);
         }
 
-        private struct ReadyToRunHelperKey
+        private struct ReadyToRunHelperKey : IEquatable<ReadyToRunHelperKey>
         {
             public readonly ReadyToRunHelperId Id;
             public readonly object Target;
@@ -329,12 +347,18 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private NodeCache<MethodWithToken, Import> _eagerReadyToRunMethodEntries;
+        private NodeCache<MethodWithToken, Import> _precodeReadyToRunMethodEntries;
         private NodeCache<string, Import> _instructionSetSupportFixups;
         private NodeCache<MethodWithGCInfo, Import> _resumptionStubEntryPointFixups;
 
         public Import EagerReadyToRunMethodEntry(MethodWithToken method)
         {
             return _eagerReadyToRunMethodEntries.GetOrAdd(method);
+        }
+
+        public Import PrecodeReadyToRunMethodEntry(MethodWithToken method)
+        {
+            return _precodeReadyToRunMethodEntries.GetOrAdd(method);
         }
 
         public Import PerMethodInstructionSetSupportFixup(InstructionSetSupport instructionSetSupport)
@@ -527,7 +551,7 @@ namespace ILCompiler.DependencyAnalysis
             return _rvaFieldAddressCache.GetOrAdd(fieldWithToken);
         }
 
-        private NodeCache<MethodAndCallSite, Import> _dispatchCells = new NodeCache<MethodAndCallSite, Import>();
+        private NodeCache<MethodAndCallSite, Import> _dispatchCells;
 
         public Import DispatchCell(MethodWithToken method, MethodDesc callingMethod)
         {
@@ -535,7 +559,7 @@ namespace ILCompiler.DependencyAnalysis
             return _dispatchCells.GetOrAdd(cellKey);
         }
 
-        private NodeCache<TypeAndMethod, Import> _delegateCtors = new NodeCache<TypeAndMethod, Import>();
+        private NodeCache<TypeAndMethod, Import> _delegateCtors;
 
         public Import DelegateCtor(TypeDesc delegateType, MethodWithToken method)
         {
@@ -580,7 +604,7 @@ namespace ILCompiler.DependencyAnalysis
             return _ecmaModuleFixupCache.GetOrAdd(module);
         }
 
-        struct MethodAndCallSite : IEquatable<MethodAndCallSite>
+        private struct MethodAndCallSite : IEquatable<MethodAndCallSite>
         {
             public readonly MethodWithToken Method;
             public readonly MethodDesc CallingMethod;
@@ -787,7 +811,7 @@ namespace ILCompiler.DependencyAnalysis
             }
         }
 
-        private NodeCache<PInvokeTargetKey, Import> _pInvokeTargetNodes = new NodeCache<PInvokeTargetKey, Import>();
+        private NodeCache<PInvokeTargetKey, Import> _pInvokeTargetNodes;
 
         public Import GetIndirectPInvokeTargetNode(MethodWithToken methodWithToken)
         {
