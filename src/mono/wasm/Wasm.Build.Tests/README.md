@@ -86,6 +86,13 @@ the IDE-style target invocation as well as `dotnet publish`. Its minimal fixture
 excludes unrelated JavaScript exports so those exports do not root
 `System.Console` before the source change.
 
+## Publish asset recovery coverage
+
+`RebuildTests.Publish_RecoveredAssetsPreserveMetadata` covers newly recovered
+native `.wasm` publish items, satellite culture paths supplied through either
+`Culture` or `DestinationSubDirectory`, and a custom satellite fingerprint
+pattern.
+
 ## Appsettings coverage
 
 `AppSettingsTests` covers environment selection for build and publish, including

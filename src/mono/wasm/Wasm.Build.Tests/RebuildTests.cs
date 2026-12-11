@@ -153,6 +153,81 @@ namespace Wasm.Build.Tests
             }
         }
 
+        [Theory, TestCategory("no-workload")]
+        [InlineData(Configuration.Release)]
+        public void Publish_RecoveredAssetsPreserveMetadata(Configuration config)
+        {
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "publish_recovered_assets",
+                extraProperties: """
+                    <WasmEnableWebcil>false</WasmEnableWebcil>
+                    <WasmFingerprintAssets>true</WasmFingerprintAssets>
+                    """,
+                extraItems: """
+                    <FingerprintPatterns Include="SatelliteAssemblies" Pattern="*.resources.dll" Expression="#[_{fingerprint}]!" />
+                    """);
+
+            string projectPath = Path.Combine(_projectDir, "WasmBasicTestApp.csproj");
+            string projectContents = File.ReadAllText(projectPath);
+            int projectEnd = projectContents.LastIndexOf("</Project>", StringComparison.Ordinal);
+            Assert.True(projectEnd >= 0, "Could not find the end of the test project file.");
+            projectContents = projectContents.Insert(projectEnd, """
+                <Target Name="_AddRecoveredPublishCandidates" BeforeTargets="ProcessPublishFilesForWasm">
+                  <ItemGroup>
+                    <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)/publish-candidates/TestAssembly.dll">
+                      <RelativePath>TestAssembly.dll</RelativePath>
+                      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                    </ResolvedFileToPublish>
+                    <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)/publish-candidates/fr/TestAssembly.resources.dll">
+                      <RelativePath>TestAssembly.resources.dll</RelativePath>
+                      <Culture>fr</Culture>
+                      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                    </ResolvedFileToPublish>
+                    <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)/publish-candidates/de/TestAssembly.resources.dll">
+                      <RelativePath>TestAssembly.resources.dll</RelativePath>
+                      <DestinationSubDirectory>de\</DestinationSubDirectory>
+                      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                    </ResolvedFileToPublish>
+                    <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)/publish-candidates/ordinary-native.wasm">
+                      <RelativePath>_framework/ordinary-native.wasm</RelativePath>
+                      <AssetType>native</AssetType>
+                      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                    </ResolvedFileToPublish>
+                  </ItemGroup>
+                </Target>
+                """);
+            File.WriteAllText(projectPath, projectContents);
+
+            string candidatesDir = Path.Combine(_projectDir, "publish-candidates");
+            Directory.CreateDirectory(Path.Combine(candidatesDir, "fr"));
+            Directory.CreateDirectory(Path.Combine(candidatesDir, "de"));
+            File.WriteAllText(Path.Combine(candidatesDir, "TestAssembly.dll"), "assembly");
+            File.WriteAllText(Path.Combine(candidatesDir, "fr", "TestAssembly.resources.dll"), "fr resources");
+            File.WriteAllText(Path.Combine(candidatesDir, "de", "TestAssembly.resources.dll"), "de resources");
+            File.WriteAllText(Path.Combine(candidatesDir, "ordinary-native.wasm"), "native wasm");
+
+            PublishProject(info, config, new PublishOptions(UseCache: false, Label: "recovered_assets"));
+
+            string publishDir = Path.Combine(GetBuildPaths(config, forPublish: true).BinDir, "publish");
+            string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
+            List<string> failures = [];
+            if (!File.Exists(Path.Combine(publishDir, "_framework", "ordinary-native.wasm")))
+                failures.Add("The native WebAssembly publish item was removed.");
+
+            foreach (string culture in new[] { "fr", "de" })
+            {
+                string cultureDir = Path.Combine(frameworkDir, culture);
+                string[] satellitePaths = Directory.Exists(cultureDir)
+                    ? Directory.GetFiles(cultureDir, "TestAssembly*.resources.dll")
+                    : [];
+                if (satellitePaths.Length != 1)
+                    failures.Add($"Expected one recovered satellite in '{cultureDir}', found {satellitePaths.Length}.");
+                else if (!Path.GetFileName(satellitePaths[0]).Contains("_", StringComparison.Ordinal))
+                    failures.Add($"The custom fingerprint pattern was not applied to '{satellitePaths[0]}'.");
+            }
+
+            Assert.Empty(failures);
+        }
+
         private void PublishWithVisualStudioMsBuild(ProjectInfo info, Configuration config)
         {
             string binlogPath = Path.Combine(_logPath, $"{info.ProjectName}-visual-studio-publish.binlog");

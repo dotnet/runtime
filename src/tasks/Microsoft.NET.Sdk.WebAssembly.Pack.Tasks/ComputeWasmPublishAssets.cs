@@ -220,11 +220,6 @@ public class ComputeWasmPublishAssets : Task
         newAsset.SetMetadata("AssetTraitValue", assetTraitValue);
         newAsset.SetMetadata("ContentRoot", Path.GetDirectoryName(fullPath));
         string relativePath = AssetsComputingHelper.GetCandidateRelativePath(file, FingerprintAssets, fingerprintDotNetJs: false);
-        if (FingerprintAssets)
-        {
-            string extension = Path.GetExtension(relativePath);
-            relativePath = relativePath.Insert(relativePath.Length - extension.Length, "#[.{fingerprint}]!");
-        }
         newAsset.SetMetadata("RelativePath", relativePath);
         newAsset.SetMetadata("RelatedAsset", "");
         newAsset.SetMetadata("OriginalItemSpec", file.ItemSpec);
@@ -801,7 +796,7 @@ public class ComputeWasmPublishAssets : Task
 
             var fileName = candidate.GetMetadata("FileName");
             var extension = candidate.GetMetadata("Extension");
-            if (string.Equals(candidate.GetMetadata("AssetType"), "native", StringComparison.Ordinal) && (fileName == "dotnet" || fileName == "dotnet.native") && extension == ".wasm")
+            if (string.Equals(candidate.GetMetadata("AssetType"), "native", StringComparison.Ordinal) && extension == ".wasm")
             {
                 ResolveAsNativeAsset(Log, resolvedNativeAssetToPublish, candidate, extension);
                 continue;
