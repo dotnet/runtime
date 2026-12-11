@@ -19,7 +19,7 @@
     <AfterMicrosoftNETSdkTargets Condition="Exists('$(MSBuildThisFileDirectory)WasiApp.ReadyToRun.targets')">$(AfterMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)WasiApp.ReadyToRun.targets</AfterMicrosoftNETSdkTargets>
   </PropertyGroup>
   <Import Project="$(Crossgen2SdkOverridePropsPath)"
-          Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(Crossgen2SdkOverridePropsPath)' != '' and Exists('$(Crossgen2SdkOverridePropsPath)')" />
+          Condition="'$(Crossgen2SdkOverridePropsPath)' != '' and Exists('$(Crossgen2SdkOverridePropsPath)')" />
 
   <PropertyGroup>
     <Platform>AnyCPU</Platform>

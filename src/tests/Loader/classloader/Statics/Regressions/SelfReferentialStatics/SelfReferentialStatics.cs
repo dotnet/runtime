@@ -47,7 +47,6 @@ public class SelfReferentialStatics
 
     [ActiveIssue("needs triage", typeof(PlatformDetection), nameof(PlatformDetection.IsSimulator))]
     [Fact]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/118472")]
     public static void TestEntryPoint()
     {
         var example = IExample.DefaultExample;

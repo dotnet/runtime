@@ -8,9 +8,9 @@ steps:
   - ${{ if eq(parameters.osGroup, 'android') }}:
     - ${{ if eq(parameters.runtimeType, 'coreclr') }}:
       # CoreCLR JIT build
-      - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false RUNTIME_FLAVOR=CoreCLR
+      - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false
         workingDirectory: $(Build.SourcesDirectory)/src/mono/sample/Android
-        displayName: Build HelloAndroid sample app RUNTIME_FLAVOR=CoreCLR
+        displayName: Build HelloAndroid sample app
       - task: PublishPipelineArtifact@1
         condition: succeeded()
         displayName: 'Publish binlog'
@@ -31,9 +31,9 @@ steps:
         displayName: clean bindir
 
       # CoreCLR JIT static linking build
-      - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false RUNTIME_FLAVOR=CoreCLR STATIC_LINKING=true
+      - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false STATIC_LINKING=true
         workingDirectory: $(Build.SourcesDirectory)/src/mono/sample/Android
-        displayName: Build HelloAndroid sample app RUNTIME_FLAVOR=CoreCLR STATIC_LINKING=true
+        displayName: Build HelloAndroid sample app STATIC_LINKING=true
       - task: PublishPipelineArtifact@1
         condition: succeeded()
         displayName: 'Publish binlog'
@@ -54,9 +54,9 @@ steps:
         displayName: clean bindir
 
       # CoreCLR R2R build
-      - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false RUNTIME_FLAVOR=CoreCLR R2R=true
+      - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false R2R=true
         workingDirectory: $(Build.SourcesDirectory)/src/mono/sample/Android
-        displayName: Build HelloAndroid sample app RUNTIME_FLAVOR=CoreCLR R2R=true
+        displayName: Build HelloAndroid sample app R2R=true
       - task: PublishPipelineArtifact@1
         condition: succeeded()
         displayName: 'Publish binlog'

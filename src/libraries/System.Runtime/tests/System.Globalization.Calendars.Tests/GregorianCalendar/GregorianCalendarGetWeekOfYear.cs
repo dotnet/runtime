@@ -20,7 +20,7 @@ namespace System.Globalization.Tests
         public static CalendarWeekRule RandomCalendarWeekRule() => (CalendarWeekRule)(s_randomDataGenerator.GetInt32(-55) % 3);
         public static DayOfWeek RandomDayOfWeek() => (DayOfWeek)(s_randomDataGenerator.GetInt32(-55) % 7);
 
-        public static IEnumerable<object[]> GetWeekOfYear_TestData()
+        public static IEnumerable<object[]> GetWeekOfYear_SubsequentGetDayOfYearIsCorrect_TestData()
         {
             int randomMonth = RandomMonth();
             int randomMonthNotFebruary = RandomMonthNotFebruary();
@@ -46,11 +46,13 @@ namespace System.Globalization.Tests
             // Any day in any month in any year
             int randomYear = RandomYear();
             yield return new object[] { new DateTime(randomYear, randomMonth, RandomDay(randomYear, randomMonth)), RandomCalendarWeekRule(), RandomDayOfWeek() };
+
+            yield return new object[] { new DateTime(1, 1, 1, 12, 0, 0), CalendarWeekRule.FirstFullWeek, DayOfWeek.Sunday };
         }
 
         [Theory]
-        [MemberData(nameof(GetWeekOfYear_TestData))]
-        public void GetWeekOfYear(DateTime time, CalendarWeekRule rule, DayOfWeek firstDayOfWeek)
+        [MemberData(nameof(GetWeekOfYear_SubsequentGetDayOfYearIsCorrect_TestData))]
+        public void GetWeekOfYear_SubsequentGetDayOfYearIsCorrect(DateTime time, CalendarWeekRule rule, DayOfWeek firstDayOfWeek)
         {
             Calendar calendar = new GregorianCalendar();
             Assert.Equal(GetDayOfYearHelper(calendar, time, rule, firstDayOfWeek), calendar.GetDayOfYear(time));
@@ -105,6 +107,32 @@ namespace System.Globalization.Tests
                     break;
             }
             return (weekOfYear - 1) * DaysPerWeek + offset + 1;
+        }
+
+        public static IEnumerable<object[]> GetWeekOfYear_ReturnsCorrectResult_TestData()
+        {
+            yield return new object[] { new DateTime(1, 1, 1), CalendarWeekRule.FirstDay, DayOfWeek.Sunday, 1 };
+            yield return new object[] { new DateTime(1, 1, 1, 12, 0, 0), CalendarWeekRule.FirstFullWeek, DayOfWeek.Sunday, 53 };
+            yield return new object[] { new DateTime(1, 12, 31), CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday, 53 };
+            yield return new object[] { new DateTime(1900, 3, 1), CalendarWeekRule.FirstDay, DayOfWeek.Sunday, 9 };
+            yield return new object[] { new DateTime(2000, 1, 1), CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Sunday, 52 };
+            yield return new object[] { new DateTime(2000, 3, 1), CalendarWeekRule.FirstFullWeek, DayOfWeek.Monday, 9 };
+            yield return new object[] { new DateTime(2021, 1, 1), CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday, 53 };
+            yield return new object[] { new DateTime(2023, 6, 15, 12, 0, 0), CalendarWeekRule.FirstDay, DayOfWeek.Wednesday, 25 };
+            yield return new object[] { new DateTime(2023, 12, 31, 23, 0, 0), CalendarWeekRule.FirstFullWeek, DayOfWeek.Saturday, 52 };
+            yield return new object[] { new DateTime(2024, 2, 29), CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Thursday, 9 };
+            yield return new object[] { new DateTime(2024, 3, 15, 6, 0, 0), CalendarWeekRule.FirstFullWeek, DayOfWeek.Sunday, 10 };
+            yield return new object[] { new DateTime(2024, 12, 31), CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday, 53 };
+            yield return new object[] { new DateTime(9999, 1, 1), CalendarWeekRule.FirstFullWeek, DayOfWeek.Saturday, 52 };
+            yield return new object[] { new DateTime(9999, 12, 31, 23, 0, 0), CalendarWeekRule.FirstDay, DayOfWeek.Sunday, 53 };
+        }
+
+        [Theory]
+        [MemberData(nameof(GetWeekOfYear_ReturnsCorrectResult_TestData))]
+        public void GetWeekOfYear_ReturnsCorrectResult(DateTime time, CalendarWeekRule rule, DayOfWeek firstDayOfWeek, int expectedWeekOfYear)
+        {
+            Calendar calendar = new GregorianCalendar();
+            Assert.Equal(expectedWeekOfYear, calendar.GetWeekOfYear(time, rule, firstDayOfWeek));
         }
     }
 }

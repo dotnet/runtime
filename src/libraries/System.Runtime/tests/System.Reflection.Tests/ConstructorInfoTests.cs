@@ -72,7 +72,6 @@ namespace System.Reflection.Tests
 
         [Theory]
         [MemberData(nameof(Invoke_StringConstructorWithExistingInstance_TestData))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134902", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         public void Invoke_StringConstructorWithExistingInstance(Type[] parameterTypes, object?[] arguments)
         {
             ConstructorInfo constructor = typeof(string).GetConstructor(parameterTypes)!;
@@ -88,7 +87,6 @@ namespace System.Reflection.Tests
         [InlineData(typeof(object[][]), new[] { 2, 3 })]
         [InlineData(typeof(object[,]), new[] { 2, 3 })]
         [InlineData(typeof(object[,]), new[] { 0, 2, 0, 3 })]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134902", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         public void Invoke_ArrayConstructorWithExistingInstance(Type arrayType, int[] lengths)
         {
             Type[] parameterTypes = new Type[lengths.Length];

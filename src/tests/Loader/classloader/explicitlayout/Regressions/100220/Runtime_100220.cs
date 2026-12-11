@@ -10,7 +10,6 @@ using Xunit;
 public static class Runtime_100220
 {
     [Fact]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/100220", TestRuntimes.Mono)]
     // Also, Mono needs RuntimeHelpers.GetRawObjectDataSize or equivalent to get an object size
     public static void TestEntryPoint()
     {

@@ -848,8 +848,7 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
 #ifdef PARTIALLY_INTERRUPTIBLE_GC_SUPPORTED
 
         UINT32 numBitsPerOffset = 0;
-        // Duplicate the encoder's heuristic to determine if we have indirect live
-        // slot table (similar to the chunk pointers)
+        // Read whether the live slot table uses indirection.
         if ((m_NumSafePoints > 0) && m_Reader.ReadOneFast())
         {
             numBitsPerOffset = (UINT32) m_Reader.DecodeVarLengthUnsigned(GcInfoEncoding::POINTER_SIZE_ENCBASE) + 1;
@@ -931,7 +930,7 @@ template <typename GcInfoEncoding> bool TGcInfoDecoder<GcInfoEncoding>::Enumerat
         }
         else
         {
-            m_Reader.Skip(m_NumSafePoints * numSlots);
+            m_Reader.Skip(m_NumSafePoints * (numBitsPerOffset ? numBitsPerOffset : numSlots));
             if(m_NumInterruptibleRanges == 0)
                 goto ReportUntracked;
         }

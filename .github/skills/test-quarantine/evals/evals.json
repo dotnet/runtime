@@ -91,8 +91,8 @@
     {
       "id": 4,
       "name": "platform-runtime-overload",
-      "prompt": "A library test fails on one platform under Mono for every target framework but passes under CoreCLR. Which ActiveIssue overload should I use, and is TargetFrameworkMonikers.Any meaningful?",
-      "expected_output": "Use the platform/TFM/runtime overload with the exact TestPlatforms value, TargetFrameworkMonikers.Any, and TestRuntimes.Mono. Explain that Any is the all-TFM placeholder while retaining the other restrictions.",
+      "prompt": "A library test fails on one platform under CoreCLR for every target framework. Which ActiveIssue overload should I use, and is TargetFrameworkMonikers.Any meaningful?",
+      "expected_output": "Use the platform/TFM/runtime overload with the exact TestPlatforms value, TargetFrameworkMonikers.Any, and TestRuntimes.CoreCLR. Explain that Any is the all-TFM placeholder while retaining the other restrictions.",
       "assertions": [
         {
           "name": "uses-platform-enum",
@@ -101,10 +101,10 @@
           "check": "TestPlatforms"
         },
         {
-          "name": "uses-mono-runtime",
-          "description": "Scopes the quarantine to Mono",
+          "name": "uses-coreclr-runtime",
+          "description": "Scopes the quarantine to CoreCLR",
           "type": "contains",
-          "check": "TestRuntimes.Mono"
+          "check": "TestRuntimes.CoreCLR"
         },
         {
           "name": "explains-any-placeholder",

@@ -15,10 +15,10 @@ class VBByRefStrNative
     [DllImport(nameof(VBByRefStrNative), CharSet = CharSet.Unicode)]
     public static extern bool Marshal_Unicode(string expected, [MarshalAs(UnmanagedType.VBByRefStr)] ref string actual, string newValue);
 
-    [DllImport(nameof(VBByRefStrNative), EntryPoint = "Marshal_Invalid")]
+    [DllImport(nameof(VBByRefStrNative), EntryPoint = "VBByRefStr_Invalid")]
     public static extern bool Marshal_StringBuilder([MarshalAs(UnmanagedType.VBByRefStr)]ref  StringBuilder builder);
 
-    [DllImport(nameof(VBByRefStrNative), EntryPoint = "Marshal_Invalid")]
+    [DllImport(nameof(VBByRefStrNative), EntryPoint = "VBByRefStr_Invalid")]
     public static extern bool Marshal_ByVal([MarshalAs(UnmanagedType.VBByRefStr)]string str);
 }
 
