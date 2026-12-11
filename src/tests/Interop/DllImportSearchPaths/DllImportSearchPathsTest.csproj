@@ -9,8 +9,8 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="../NativeLibrary/NativeLibraryToLoad/NativeLibraryToLoad.cs" />
-    <CMakeProjectReference Include="../NativeLibrary/NativeLibraryToLoad/CMakeLists.txt" />
-    <CMakeProjectReference Include="NativeLibraryWithDependency/CMakeLists.txt" />
+    <NativeProjectReference Include="../NativeLibrary/NativeLibraryToLoad/CMakeLists.txt" />
+    <NativeProjectReference Include="NativeLibraryWithDependency/CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(TestLibraryProjectPath)" />

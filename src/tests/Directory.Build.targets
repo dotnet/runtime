@@ -154,21 +154,9 @@
 
   <Import Project="ProjectReference.targets" Sdk="Microsoft.DotNet.CMake.Sdk" />
 
-  <Target Name="ResolveCMakeNativeProjectReference"
-          Condition="'@(CMakeProjectReference)' != '' and '$(_CopyNativeProjectBinaries)' == 'true'"
-          BeforeTargets="NormalizeNativeProjectReferences;BeforeResolveReferences;BeforeClean">
-    <PropertyGroup>
-      <_NativeTestBuildsFullCMakeTree Condition="'$(TargetArchitecture)' != 'wasm' or '$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi'">true</_NativeTestBuildsFullCMakeTree>
-      <_NativeTestInterpreterSourceDir>$([MSBuild]::NormalizeDirectory('$(TestSourceDir)', 'JIT', 'interpreter'))</_NativeTestInterpreterSourceDir>
-    </PropertyGroup>
-    <ItemGroup>
-      <NativeProjectReference Include="%(CMakeProjectReference.Identity)"
-                              Condition="$([System.String]::Copy(%(CMakeProjectReference.FileName)).ToUpperInvariant()) == 'CMAKELISTS' and
-                                         '$(_UseCMakeSdkNativeProjectReference)' != 'false' and
-                                         ('$(_NativeTestBuildsFullCMakeTree)' == 'true' or
-                                          $([System.String]::Copy('%(CMakeProjectReference.FullPath)').StartsWith('$(_NativeTestInterpreterSourceDir)')))" />
-    </ItemGroup>
-  </Target>
+  <!-- The SDK's CopyAllNativeProjectReferenceBinaries depends on this target. NativeProjectReference
+       items are filtered during evaluation (see below), so there is nothing left to resolve here. -->
+  <Target Name="ResolveCMakeNativeProjectReference" />
 
   <Target Name="ValidateNativeProjectReferenceOutputs"
           AfterTargets="CopyNativeProjectBinariesFromFileApi">
@@ -211,6 +199,26 @@
 
   <!-- Build shell or command scripts whenever we copy native binaries -->
   <Import Project="$(MSBuildThisFileDirectory)Common\CLRTest.Execute.targets" />
+
+  <!-- Tests declare every native project they use as a NativeProjectReference. Keep the full list in
+       _NativeTestProjectReference and leave in NativeProjectReference only the references whose outputs
+       the SDK copies in this build. This has to happen during evaluation: the SDK checks for
+       NativeProjectReference items before any target in the test tree could remove them. It follows the
+       CLRTest.Execute.targets import, which can add the mock host policy reference. -->
+  <PropertyGroup>
+    <_NativeTestBuildsFullCMakeTree Condition="'$(TargetArchitecture)' != 'wasm' or '$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi'">true</_NativeTestBuildsFullCMakeTree>
+    <_NativeTestInterpreterSourceDir>$([MSBuild]::NormalizeDirectory('$(TestSourceDir)', 'JIT', 'interpreter'))</_NativeTestInterpreterSourceDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <_NativeTestProjectReference Include="@(NativeProjectReference)" />
+    <NativeProjectReference Remove="@(NativeProjectReference)"
+                            Condition="'$(_CopyNativeProjectBinaries)' != 'true' or '$(_UseCMakeSdkNativeProjectReference)' == 'false'" />
+    <NativeProjectReference Update="@(NativeProjectReference)">
+      <_NativeTestIsInterpreterReference>$([System.String]::Copy('%(FullPath)').StartsWith('$(_NativeTestInterpreterSourceDir)'))</_NativeTestIsInterpreterReference>
+    </NativeProjectReference>
+    <NativeProjectReference Remove="@(NativeProjectReference->WithMetadataValue('_NativeTestIsInterpreterReference', 'False'))"
+                            Condition="'$(_NativeTestBuildsFullCMakeTree)' != 'true'" />
+  </ItemGroup>
 
   <Import Project="$(MSBuildThisFileDirectory)Common\CLRTest.WasmNativeLibraries.targets" />
 

@@ -10,7 +10,7 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="./CMakeLists.txt" />
+    <NativeProjectReference Include="./CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>

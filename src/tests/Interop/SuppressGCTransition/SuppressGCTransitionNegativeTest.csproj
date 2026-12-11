@@ -19,7 +19,7 @@
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
     <ProjectReference Include="SuppressGCTransitionUtil.ilproj" />
   </ItemGroup>
 </Project>

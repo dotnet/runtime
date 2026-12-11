@@ -44,30 +44,30 @@
     <Compile Include="PInvoke/Vector2_3_4/**/*.cs" />
 
     <!-- Reference the CMake projects for the directly-compiled-in tests -->
-    <CMakeProjectReference Include="SimpleStruct/**/CMakeLists.txt" />
-    <CMakeProjectReference Include="RefCharArray/**/CMakeLists.txt" />
-    <CMakeProjectReference Include="LayoutClass/**/CMakeLists.txt" />
-    <CMakeProjectReference Include="ArrayMarshalling/**/CMakeLists.txt" />
-    <CMakeProjectReference Include="MarshalAPI/**/CMakeLists.txt" />
-    <CMakeProjectReference Include="PInvoke/**/CMakeLists.txt" />
+    <NativeProjectReference Include="SimpleStruct/**/CMakeLists.txt" />
+    <NativeProjectReference Include="RefCharArray/**/CMakeLists.txt" />
+    <NativeProjectReference Include="LayoutClass/**/CMakeLists.txt" />
+    <NativeProjectReference Include="ArrayMarshalling/**/CMakeLists.txt" />
+    <NativeProjectReference Include="MarshalAPI/**/CMakeLists.txt" />
+    <NativeProjectReference Include="PInvoke/**/CMakeLists.txt" />
 
-    <WindowsOnlyCMakeProjectReference Include="PInvoke/Attributes/LCID/**/CMakeLists.txt" />
-    <WindowsOnlyCMakeProjectReference Include="PInvoke/BestFitMapping/**/CMakeLists.txt" />
-    <WindowsOnlyCMakeProjectReference Include="PInvoke/Variant/**/CMakeLists.txt" />
-    <WindowsOnlyCMakeProjectReference Include="PInvoke/Varargs/**/CMakeLists.txt" />
-    <WindowsOnlyCMakeProjectReference Include="PInvoke/NativeCallManagedComVisible/**/CMakeLists.txt" />
-    <WindowsOnlyCMakeProjectReference Include="PInvoke/IEnumerator/**/CMakeLists.txt" />
-    <WindowsOnlyCMakeProjectReference Include="PInvoke/CustomMarshalers/**/CMakeLists.txt" />
-    <WindowsOnlyCMakeProjectReference Include="ArrayMarshalling/SafeArray/**/CMakeLists.txt" />
+    <WindowsOnlyNativeProjectReference Include="PInvoke/Attributes/LCID/**/CMakeLists.txt" />
+    <WindowsOnlyNativeProjectReference Include="PInvoke/BestFitMapping/**/CMakeLists.txt" />
+    <WindowsOnlyNativeProjectReference Include="PInvoke/Variant/**/CMakeLists.txt" />
+    <WindowsOnlyNativeProjectReference Include="PInvoke/Varargs/**/CMakeLists.txt" />
+    <WindowsOnlyNativeProjectReference Include="PInvoke/NativeCallManagedComVisible/**/CMakeLists.txt" />
+    <WindowsOnlyNativeProjectReference Include="PInvoke/IEnumerator/**/CMakeLists.txt" />
+    <WindowsOnlyNativeProjectReference Include="PInvoke/CustomMarshalers/**/CMakeLists.txt" />
+    <WindowsOnlyNativeProjectReference Include="ArrayMarshalling/SafeArray/**/CMakeLists.txt" />
 
     <!--
       The CMake SDK resolves output artifacts for each referenced directory. Our Windows-only
       directories have no native outputs on other platforms, so remove those references there.
     -->
-    <CMakeProjectReference Condition="'$(TargetOS)' != 'windows'" Remove="@(WindowsOnlyCMakeProjectReference)" />
+    <NativeProjectReference Condition="'$(TargetOS)' != 'windows'" Remove="@(WindowsOnlyNativeProjectReference)" />
 
     <!-- Reference nested CMake projects from the merged wrapper so we don't need to be process-isolated to run them. -->
-    <CMakeProjectReference Include="StringMarshalling/**/CMakeLists.txt" />
+    <NativeProjectReference Include="StringMarshalling/**/CMakeLists.txt" />
   </ItemGroup>
 
   <Import Project="$(TestSourceDir)MergedTestRunner.targets" />

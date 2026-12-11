@@ -13,7 +13,7 @@
     <Compile Include="FunctionPointers.cs" />
     <Compile Include="RuntimeMarshallingDisabledAttribute.cs" />
     <Compile Include="DisabledRuntimeMarshallingNative.cs" />
-    <CMakeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(TestLibraryProjectPath)" />

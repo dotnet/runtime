@@ -9,7 +9,7 @@
     <Compile Include="hfa_testC.cs" />
     <ProjectReference Include="..\dll\common.csproj" />
     <ProjectReference Include="..\dll\hfa_nested_f32_managed.csproj" />
-    <CMakeProjectReference Include="..\dll\CMakeLists.txt" />
+    <NativeProjectReference Include="..\dll\CMakeLists.txt" />
     <ProjectReference Include="..\dll\hfa_nested_f32_common.csproj" />
   </ItemGroup>
   <ItemGroup>

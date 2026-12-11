@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <CrossGenTest>false</CrossGenTest> <!-- https://github.com/dotnet/runtime/issues/83942 -->
-    <!-- Needed for CMakeProjectReference -->
+    <!-- Needed for NativeProjectReference -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <!-- IjwNativeCallingManagedDll carries a DebuggableAttribute that routes its managed methods
          through the JIT getBoundaries -> ISymUnmanagedReader path (the second consumer of the no-op
@@ -16,8 +16,8 @@
     <Compile Include="NativeCallingManaged.cs" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="../IjwNativeCallingManagedDll/CMakeLists.txt" />
-    <CMakeProjectReference Include="../ijwhostmock/CMakeLists.txt" />
+    <NativeProjectReference Include="../IjwNativeCallingManagedDll/CMakeLists.txt" />
+    <NativeProjectReference Include="../ijwhostmock/CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>

@@ -3,7 +3,7 @@
 CLRTest.WasmCorerun.targets
 
 Builds a test-specific 'corerun' host for browser-wasm and wasi-wasm runtime tests whose managed
-code calls into native code supplied by the test itself through CMakeProjectReference or
+code calls into native code supplied by the test itself through NativeProjectReference or
 NativeFileReference.
 
 WebAssembly has no dynamic library loading, so a test's native library cannot be resolved at run
@@ -44,7 +44,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
   -->
   <Target Name="_WasmBuildTestCorerunAfterBuild"
           AfterTargets="Build"
-          Condition="('@(CMakeProjectReference)' != '' or '@(NativeFileReference)' != '' or '$(IsMergedTestRunnerAssembly)' == 'true' or Exists('$(OutDir)corerun.wasm')) and
+          Condition="('@(_NativeTestProjectReference)' != '' or '@(NativeFileReference)' != '' or '$(IsMergedTestRunnerAssembly)' == 'true' or Exists('$(OutDir)corerun.wasm')) and
                      '$(_WillCLRTestProjectBuild)' == 'true'"
           DependsOnTargets="WasmBuildTestCorerun" />
 

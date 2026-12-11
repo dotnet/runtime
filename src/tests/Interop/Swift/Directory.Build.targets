@@ -5,10 +5,10 @@
        artifacts by the CMake File API like regular macOS dylibs are. -->
   <Target Name="CopySwiftNativeProjectReferenceOutputs"
           AfterTargets="CopyAllNativeProjectReferenceBinaries"
-          Condition="'@(CMakeProjectReference)' != '' and '$(_CopyNativeProjectBinaries)' == 'true'">
+          Condition="'@(_NativeTestProjectReference)' != '' and '$(_CopyNativeProjectBinaries)' == 'true'">
     <MSBuild Projects="$(DefaultCMakeProject)"
              Targets="GetOutputPathForProjectReference"
-             Properties="ReferencedCMakeLists=%(CMakeProjectReference.FullPath)">
+             Properties="ReferencedCMakeLists=%(_NativeTestProjectReference.FullPath)">
       <Output TaskParameter="TargetOutputs" ItemName="_SwiftNativeProjectReferenceOutputDirectories" />
     </MSBuild>
     <ItemGroup>

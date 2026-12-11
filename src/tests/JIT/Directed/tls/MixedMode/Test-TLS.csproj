@@ -19,8 +19,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Test-TLS.cs" />
-    <CMakeProjectReference Include="cppcli\CMakeLists.txt" />
-    <CMakeProjectReference Include="..\..\..\..\Interop\IJW\ijwhostmock\CMakeLists.txt" />
+    <NativeProjectReference Include="cppcli\CMakeLists.txt" />
+    <NativeProjectReference Include="..\..\..\..\Interop\IJW\ijwhostmock\CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>
