@@ -224,12 +224,13 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false,
             ExtraMSBuildArgs: $"-p:WasmNativeFlavor={buildFlavor} -p:WasmEmitSymbolMap={!publishWithDiagnostics}"));
         string objDir = GetBuildPaths(config, forPublish: false).ObjDir;
-        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(objDir, "staticwebassets.build.json")));
-        string nativeJs = Assert.Single(manifest.RootElement.GetProperty("Assets").EnumerateArray()
-            .Select(asset => asset.GetProperty("Identity").GetString()!)
-            .Where(path => Path.GetFileName(path) == "dotnet.native.js"));
-        AssertPrelinkedNativeAssets(buildOutput, Path.GetDirectoryName(nativeJs)!,
-            expectDiagnostics: !publishWithDiagnostics, expectSymbolMap: !publishWithDiagnostics);
+        AssertBuildFlavor(buildOutput, !publishWithDiagnostics);
+        foreach (string flavor in new[] { publishFlavor, buildFlavor })
+        {
+            (_, string output) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false, UseCache: false,
+                ExtraMSBuildArgs: $"-p:WasmNativeFlavor={flavor} -p:WasmEmitSymbolMap={!publishWithDiagnostics}"));
+            AssertBuildFlavor(output, flavor == "Development");
+        }
 
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,
             ExtraMSBuildArgs: $"--no-build -p:WasmNativeFlavor={publishFlavor} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
@@ -247,6 +248,16 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         string? publishedDiagnosticPorts = null;
         bootConfig.environmentVariables?.TryGetValue("DOTNET_DiagnosticPorts", out publishedDiagnosticPorts);
         Assert.Equal(publishWithDiagnostics ? diagnosticPorts : null, publishedDiagnosticPorts);
+
+        void AssertBuildFlavor(string output, bool diagnostics)
+        {
+            using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(objDir, "staticwebassets.build.json")));
+            string nativeJs = Assert.Single(manifest.RootElement.GetProperty("Assets").EnumerateArray()
+                .Select(asset => asset.GetProperty("Identity").GetString()!)
+                .Where(path => Path.GetFileName(path) == "dotnet.native.js"));
+            AssertPrelinkedNativeAssets(output, Path.GetDirectoryName(nativeJs)!,
+                expectDiagnostics: diagnostics, expectSymbolMap: !publishWithDiagnostics);
+        }
     }
 
     private static void AssertPrelinkedNativeAssets(string output, string frameworkDir, bool expectDiagnostics, bool expectSymbolMap)

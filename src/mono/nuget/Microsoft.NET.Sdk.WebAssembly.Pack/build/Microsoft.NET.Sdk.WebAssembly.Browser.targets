@@ -334,11 +334,7 @@ Copyright (c) .NET Foundation. All rights reserved.
                                     Condition="'$(UseMonoRuntime)' == 'false' and '@(_DebugSymbolsIntermediatePath)' != '' and Exists('%(_WasmProjectAssemblyBuild.RootDir)%(_WasmProjectAssemblyBuild.Directory)%(_WasmProjectAssemblyBuild.FileName).pdb')" />
       <_WasmProjectAssemblyBuild Include="@(IntermediateAssembly)" Condition="@(_WasmProjectAssemblyBuild->Count()) == 0" />
       <_WasmBuildAssetCandidates Include="@(ReferenceCopyLocalPaths)" />
-      <_WasmPrelinkedNativeAsset Include="@(WasmNativeAsset->WithMetadataValue('PrelinkedNativeAsset', 'true'))" />
-      <_WasmBuildAssetCandidates Include="@(_WasmPrelinkedNativeAsset)" />
-      <_WasmBuildAssetCandidates Include="@(WasmNativeAsset)"
-                                 Exclude="@(_WasmPrelinkedNativeAsset)"
-                                 WasmNativeBuildOutput="true" />
+      <_WasmBuildAssetCandidates Include="@(WasmNativeAsset)" WasmNativeBuildOutput="true" />
       <_WasmBuildAssetCandidates Include="@(WasmAssembliesFinal)" />
       <_WasmBuildAssetCandidates Remove="@(_WasmProjectAssemblyBuild)" />
 
@@ -371,6 +367,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       EmitSymbolMap="$(WasmEmitSymbolMap)"
       FingerprintAssets="$(_WasmFingerprintAssets)"
       FingerprintDotnetJs="$(_WasmFingerprintDotnetJs)"
+      NativeFlavor="$(_WasmCoreClrNativeFlavor)"
+      RuntimePackDirectory="$(_RuntimePackDir)"
     >
       <Output TaskParameter="AssetCandidates" ItemName="_BuildAssetsCandidates" />
       <Output TaskParameter="FilesToRemove" ItemName="_WasmBuildFilesToRemove" />
@@ -586,11 +584,12 @@ Copyright (c) .NET Foundation. All rights reserved.
       <Output TaskParameter="Assets" ItemName="_WasmFrameworkAssets" />
     </DefineStaticWebAssets>
 
-    <!-- Materialization only replaces a destination when its source is newer. Use a separate
-         directory for Production native assets so a flavor switch can't reuse the other bytes. -->
+    <!-- Timestamp-based materialization needs distinct destinations when switching native flavors. -->
     <ItemGroup>
       <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)" MaterializationPath="$(IntermediateOutputPath)" />
-      <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(EnableDiagnostics)' != 'true'"
+      <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)"
+                            Condition="'$(_WasmCoreClrNativeFlavor)' == 'production' and
+                                       ('%(Filename)' == 'dotnet.native' or '%(Filename)%(Extension)' == 'dotnet.native.js.symbols')"
                             MaterializationPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'production'))" />
     </ItemGroup>
 
@@ -1124,11 +1123,15 @@ Copyright (c) .NET Foundation. All rights reserved.
       EmitSymbolMap="$(WasmEmitSymbolMap)"
       IsWebcilEnabled="$(_WasmEnableWebcil)"
       FingerprintAssets="$(_WasmFingerprintAssets)"
+      NativeFlavor="$(_WasmCoreClrNativeFlavor)"
+      RuntimePackDirectory="$(_RuntimePackDir)"
+      IntermediateOutputPath="$(IntermediateOutputPath)"
     >
       <Output TaskParameter="NewCandidates" ItemName="_NewWasmPublishStaticWebAssets" />
       <Output TaskParameter="PromotedAssets" ItemName="_PromotedWasmPublishStaticWebAssets" />
       <Output TaskParameter="FilesToRemove" ItemName="_PublishResolvedFilesToRemove" />
       <Output TaskParameter="PublishOnlyNativeAssets" ItemName="_WasmPublishOnlyNativeAsset" />
+      <Output TaskParameter="FileWrites" ItemName="FileWrites" />
     </ComputeWasmPublishAssets>
 
     <!-- Use per-project identities so multiple clients can publish assets from the same runtime pack. -->

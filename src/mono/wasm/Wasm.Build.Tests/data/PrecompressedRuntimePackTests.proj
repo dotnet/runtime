@@ -78,7 +78,7 @@
   </Target>
   <Target Name="_AddWasmStaticWebAssets" DependsOnTargets="_ComputeWasmBuildCandidates">
     <ItemGroup>
-      <_NativeCandidate Include="@(WasmNativeAsset)" Condition="'%(Filename)%(Extension)' == 'dotnet.native.wasm'"
+      <_NativeCandidate Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'dotnet.native.wasm'"
                         ContentRoot="%(RootDir)%(Directory)" RelativePath="_framework/dotnet.native#[.{fingerprint}]!.wasm" />
       <_NativeCandidate Update="@(_NativeCandidate)" Condition="'$(TestOptionalFingerprint)' == 'true'"
                         RelativePath="_framework/dotnet.native#[.{fingerprint}]?.wasm" />

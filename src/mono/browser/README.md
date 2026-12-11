@@ -297,6 +297,10 @@ runtime is available.
 (`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
 `WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
 
+The build and publish asset-computation tasks select the matching native Wasm,
+JavaScript and symbol map from the runtime pack. Actual native relink outputs
+take precedence; prelinked publish assets are staged with per-project identities.
+
 ## Upgrading Emscripten
 
 Bumping Emscripten version involves these steps:

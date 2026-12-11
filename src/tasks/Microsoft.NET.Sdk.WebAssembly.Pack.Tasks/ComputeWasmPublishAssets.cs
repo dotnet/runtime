@@ -67,6 +67,15 @@ public class ComputeWasmPublishAssets : Task
 
     public bool FingerprintAssets { get; set; }
 
+    public string NativeFlavor { get; set; }
+
+    public string RuntimePackDirectory { get; set; }
+
+    public string IntermediateOutputPath { get; set; }
+
+    [Output]
+    public ITaskItem[] FileWrites { get; set; } = [];
+
     [Output]
     public ITaskItem[] NewCandidates { get; set; }
 
@@ -88,6 +97,23 @@ public class ComputeWasmPublishAssets : Task
 
         try
         {
+            if (!string.IsNullOrEmpty(NativeFlavor) &&
+                !WasmAotAssets.Any(a => Path.GetFileName(a.ItemSpec) == "dotnet.native.wasm"))
+            {
+                ITaskItem[] prelinkedAssets = AssetsComputingHelper.GetPrelinkedNativeAssets(
+                    ResolvedFilesToPublish, RuntimePackDirectory, NativeFlavor, EmitSymbolMap);
+                string destination = Path.GetFullPath(Path.Combine(IntermediateOutputPath, "wasm", "prelinked", NativeFlavor));
+                Directory.CreateDirectory(destination);
+                foreach (ITaskItem asset in prelinkedAssets)
+                {
+                    string path = Path.Combine(destination, Path.GetFileName(asset.ItemSpec));
+                    Utils.CopyIfDifferent(asset.ItemSpec, path, useHash: false);
+                    asset.ItemSpec = path;
+                }
+                WasmAotAssets = prelinkedAssets;
+                FileWrites = prelinkedAssets;
+            }
+
             // We'll do a first pass over the resolved files to publish to figure out what files need to be removed
             // as well as categorize resolved files into different groups.
             var resolvedFilesToPublishToRemove = new Dictionary<string, ITaskItem>(StringComparer.Ordinal);
