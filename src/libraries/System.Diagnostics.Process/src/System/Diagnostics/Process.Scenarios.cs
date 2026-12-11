@@ -107,7 +107,7 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static ProcessExitStatus Run(ProcessStartInfo startInfo, TimeSpan? timeout = default)
         {
-            ValidateRunStartInfo(startInfo, nameof(Run));
+            ValidateRunStartInfo(startInfo, nameof(Run), captureText: false);
             ValidateTimeout(timeout);
 
             if (startInfo.KillDescendantsOnRunCancellation is true && timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
@@ -181,7 +181,7 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static async Task<ProcessExitStatus> RunAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken = default)
         {
-            ValidateRunStartInfo(startInfo, nameof(RunAsync));
+            ValidateRunStartInfo(startInfo, nameof(RunAsync), captureText: false);
 
             if (startInfo.KillDescendantsOnRunCancellation is true && cancellationToken.CanBeCanceled)
             {
@@ -255,7 +255,7 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static ProcessTextOutput RunAndCaptureText(ProcessStartInfo startInfo, TimeSpan? timeout = default)
         {
-            ValidateCaptureStartInfo(startInfo, nameof(RunAndCaptureText));
+            ValidateRunStartInfo(startInfo, nameof(RunAndCaptureText), captureText: true);
             ValidateTimeout(timeout);
 
             long startTimestamp = Stopwatch.GetTimestamp();
@@ -362,7 +362,7 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static async Task<ProcessTextOutput> RunAndCaptureTextAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken = default)
         {
-            ValidateCaptureStartInfo(startInfo, nameof(RunAndCaptureTextAsync));
+            ValidateRunStartInfo(startInfo, nameof(RunAndCaptureTextAsync), captureText: true);
 
             if (startInfo.KillDescendantsOnRunCancellation is true && cancellationToken.CanBeCanceled)
             {
@@ -445,11 +445,28 @@ namespace System.Diagnostics
             return startInfo;
         }
 
-        private static void ValidateRunStartInfo(ProcessStartInfo startInfo, string methodName)
+        private static void ValidateRunStartInfo(ProcessStartInfo startInfo, string methodName, bool captureText)
         {
             ThrowIfUseShellExecute(startInfo, methodName);
-            ThrowIfStartSuspended(startInfo, methodName);
-            ThrowIfRedirected(startInfo);
+
+#pragma warning disable CA1416 // StartSuspended getter works on all platforms
+            if (startInfo.StartSuspended)
+#pragma warning restore CA1416
+            {
+                throw new InvalidOperationException(SR.Format(SR.StartSuspendedNotSupportedForScenario, methodName));
+            }
+
+            if (captureText)
+            {
+                if (!startInfo.RedirectStandardOutput || !startInfo.RedirectStandardError)
+                {
+                    throw new InvalidOperationException(SR.Format(SR.RedirectStandardOutputAndErrorRequired, methodName));
+                }
+            }
+            else
+            {
+                ThrowIfRedirected(startInfo);
+            }
         }
 
         private static void ValidateTimeout(TimeSpan? timeout)
@@ -458,13 +475,6 @@ namespace System.Diagnostics
             {
                 _ = ProcessUtils.ToTimeoutMilliseconds(timeout.Value);
             }
-        }
-
-        private static void ValidateCaptureStartInfo(ProcessStartInfo startInfo, string methodName)
-        {
-            ThrowIfUseShellExecute(startInfo, methodName);
-            ThrowIfStartSuspended(startInfo, methodName);
-            ThrowIfNotRedirected(startInfo, methodName);
         }
 
         private static void ThrowIfRedirected(ProcessStartInfo startInfo)
@@ -482,24 +492,6 @@ namespace System.Diagnostics
             if (startInfo.UseShellExecute)
             {
                 throw new InvalidOperationException(SR.Format(SR.UseShellExecuteNotSupportedForScenario, methodName));
-            }
-        }
-
-        private static void ThrowIfStartSuspended(ProcessStartInfo startInfo, string methodName)
-        {
-#pragma warning disable CA1416 // StartSuspended getter works on all platforms
-            if (startInfo.StartSuspended)
-#pragma warning restore CA1416
-            {
-                throw new InvalidOperationException(SR.Format(SR.StartSuspendedNotSupportedForScenario, methodName));
-            }
-        }
-
-        private static void ThrowIfNotRedirected(ProcessStartInfo startInfo, string methodName)
-        {
-            if (!startInfo.RedirectStandardOutput || !startInfo.RedirectStandardError)
-            {
-                throw new InvalidOperationException(SR.Format(SR.RedirectStandardOutputAndErrorRequired, methodName));
             }
         }
     }
