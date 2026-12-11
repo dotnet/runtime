@@ -137,9 +137,9 @@ jobs:
         crossBuild: true
         ${{ insert }}: ${{ parameters.jobParameters }}
 
-# OpenHarmony arm64
+# OpenHarmony arm64 is opt-in and is not part of the 'all' platform group.
 
-- ${{ if or(containsValue(parameters.platforms, 'openharmony_arm64'), eq(parameters.platformGroup, 'all')) }}:
+- ${{ if containsValue(parameters.platforms, 'openharmony_arm64') }}:
   - template: xplat-setup.yml
     parameters:
       jobTemplate: ${{ parameters.jobTemplate }}
