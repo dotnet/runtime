@@ -52,6 +52,17 @@ export function isControllablePromise<T>(promise: Promise<T>): promise is Contro
     return (promise as any)[promiseCompletionSourceSymbol] !== undefined;
 }
 
+// For promises that are awaited late or abandoned when startup fails; the failure is reported through
+// the awaiter or exit(), not as an unhandled rejection.
+export function observeRejection<T>(promise: Promise<T>): Promise<T> {
+    void promise.catch(ignoreRejection);
+    return promise;
+}
+
+function ignoreRejection(): void {
+    // Reported elsewhere.
+}
+
 export function delay(ms: number): Promise<void> {
     return new Promise<void>(resolve => setTimeout(resolve, ms));
 }

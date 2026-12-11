@@ -234,13 +234,18 @@ RelopEvaluationResult KnownBitsAnalysis::EvalRelop(GenTreeOp* relop, ASSERT_VALA
     const ValueNum op1VN = m_compiler->optConservativeNormalVN(op1);
 
     // TP: equality tests are too common to analyze all of them, and we rarely fold
-    // anything but the tests of bit patterns (e.g. flag checks) and casts.
+    // anything but the tests of bit patterns (e.g. flag checks), casts and the like.
     if (relop->OperIs(GT_EQ, GT_NE) INDEBUG(&&!m_compiler->compStressCompile(Compiler::STRESS_KNOWNBITS_RELOPS, 50)))
     {
         VNFuncApp funcApp;
-        if (!m_vnStore->GetVNFunc(op1VN, &funcApp) || !funcApp.FuncIs(VNF_AND, VNF_OR, VNF_XOR, VNF_Cast, VNF_CastOvf))
+        if (!m_vnStore->GetVNFunc(op1VN, &funcApp) ||
+            !funcApp.FuncIs(VNF_AND, VNF_OR, VNF_XOR, VNF_Cast, VNF_CastOvf, VNF_LSH, VNF_RSH, VNF_RSZ, VNF_UMOD,
+                            VNF_ARR_LENGTH, VNF_MDArrLength, VNF_LeadingZeroCount, VNF_TrailingZeroCount, VNF_PopCount))
         {
-            return RelopEvaluationResult::Unknown;
+            if ((width != 64) || !m_compiler->optAssertionHasAssertionsForVN(op1VN))
+            {
+                return RelopEvaluationResult::Unknown;
+            }
         }
     }
 
@@ -347,6 +352,17 @@ bool KnownBitsAnalysis::IsInRange(GenTree* tree, int64_t lo, int64_t hi, ASSERT_
     const unsigned width = bounds.SMin.getBitWidth();
     assert((width == 64) || (FitsIn<int32_t>(lo) && FitsIn<int32_t>(hi)));
     return bounds.SMin.sge(APInt(width, (uint64_t)lo)) && bounds.SMax.sle(APInt(width, (uint64_t)hi));
+}
+
+//------------------------------------------------------------------------
+// IsAlwaysLessUnsigned: Check if "op1 u< op2" holds for all values of the operands.
+//
+bool KnownBitsAnalysis::IsAlwaysLessUnsigned(GenTree* op1, GenTree* op2, ASSERT_VALARG_TP assertions)
+{
+    Bounds b1{KnownBits(1)};
+    Bounds b2{KnownBits(1)};
+    return (GetWidth(op1->TypeGet()) == GetWidth(op2->TypeGet())) && ComputeBounds(op2, assertions, &b2) &&
+           !b2.UMin.isZero() && ComputeBounds(op1, assertions, &b1) && b1.UMax.ult(b2.UMin);
 }
 
 //------------------------------------------------------------------------
@@ -482,6 +498,7 @@ KnownBits KnownBitsAnalysis::Compute(ValueNum vn, unsigned width, ASSERT_VALARG_
         bounds.IntersectWith(Bounds(known));
         *pBounds = bounds;
     }
+
     return known;
 }
 
@@ -575,6 +592,14 @@ KnownBits KnownBitsAnalysis::ComputeForFunc(const VNFuncApp& funcApp,
 
     switch (func)
     {
+        case VNF_ARR_LENGTH:
+        case VNF_MDArrLength:
+        case VNF_MDARR_LENGTH:
+            pBounds->UMin = pBounds->SMin = APInt(width, 0);
+            pBounds->UMax = pBounds->SMax = APInt(width, CORINFO_Array_MaxLength);
+            known.Zero.setBitsFrom(31);
+            return known;
+
         case VNF_AND:
         case VNF_OR:
         case VNF_XOR:
@@ -586,14 +611,25 @@ KnownBits KnownBitsAnalysis::ComputeForFunc(const VNFuncApp& funcApp,
 
         case VNF_NOT:
         {
-            KnownBits op1 = Compute(funcApp.GetArg(0), width, assertions);
+            Bounds    b1{KnownBits(width)};
+            KnownBits op1 = Compute(funcApp.GetArg(0), width, assertions, &b1);
+            pBounds->UMin = ~b1.UMax;
+            pBounds->UMax = ~b1.UMin;
+            pBounds->SMin = ~b1.SMax;
+            pBounds->SMax = ~b1.SMin;
             std::swap(op1.Zero, op1.One);
             return op1;
         }
 
         case VNF_NEG:
         {
-            KnownBits op1 = Compute(funcApp.GetArg(0), width, assertions);
+            Bounds    b1{KnownBits(width)};
+            KnownBits op1 = Compute(funcApp.GetArg(0), width, assertions, &b1);
+            if (!b1.SMin.isMinSignedValue())
+            {
+                pBounds->SMin = -b1.SMax;
+                pBounds->SMax = -b1.SMin;
+            }
             return KnownBits::sub(KnownBits::makeConstant(APInt(width, 0)), op1);
         }
 
@@ -601,11 +637,36 @@ KnownBits KnownBitsAnalysis::ComputeForFunc(const VNFuncApp& funcApp,
         case VNF_SUB:
         {
             // Nothing is known about the result if nothing is known about one of the operands.
-            KnownBits op1 = Compute(funcApp.GetArg(0), width, assertions);
-            if (!op1.isUnknown())
+            Bounds    b1{KnownBits(width)};
+            KnownBits op1 = Compute(funcApp.GetArg(0), width, assertions, &b1);
+            if (!op1.isUnknown() || !b1.IsUnknown())
             {
-                KnownBits op2 = Compute(funcApp.GetArg(1), width, assertions);
-                return KnownBits::computeForAddSub(func == VNF_ADD, /* NSW */ false, /* NUW */ false, op1, op2);
+                const bool isAdd = func == VNF_ADD;
+                Bounds     b2{KnownBits(width)};
+                KnownBits  op2 = Compute(funcApp.GetArg(1), width, assertions, &b2);
+
+                // The signed/unsigned bounds hold if the corresponding extremes don't overflow.
+                bool        ovf1;
+                bool        ovf2;
+                const APInt sLo = isAdd ? b1.SMin.sadd_ov(b2.SMin, ovf1) : b1.SMin.ssub_ov(b2.SMax, ovf1);
+                const APInt sHi = isAdd ? b1.SMax.sadd_ov(b2.SMax, ovf2) : b1.SMax.ssub_ov(b2.SMin, ovf2);
+                if (!ovf1 && !ovf2)
+                {
+                    pBounds->SMin = sLo;
+                    pBounds->SMax = sHi;
+                }
+                const APInt uLo = isAdd ? b1.UMin.uadd_ov(b2.UMin, ovf1) : b1.UMin.usub_ov(b2.UMax, ovf1);
+                const APInt uHi = isAdd ? b1.UMax.uadd_ov(b2.UMax, ovf2) : b1.UMax.usub_ov(b2.UMin, ovf2);
+                if (!ovf1 && !ovf2)
+                {
+                    pBounds->UMin = uLo;
+                    pBounds->UMax = uHi;
+                }
+
+                if (!op1.isUnknown() && !op2.isUnknown())
+                {
+                    return KnownBits::computeForAddSub(isAdd, /* NSW */ false, /* NUW */ false, op1, op2);
+                }
             }
             break;
         }

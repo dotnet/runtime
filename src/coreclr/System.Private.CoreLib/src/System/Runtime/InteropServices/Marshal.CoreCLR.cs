@@ -221,13 +221,13 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Argument_MustBeRuntimeMethodInfo, nameof(m));
             }
 
-            InternalPrelink(IRuntimeMethodInfo.GetValue(rmi));
+            Prelink(IRuntimeMethodInfo.GetValue(rmi));
             GC.KeepAlive(rmi);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_Prelink")]
-        private static partial void InternalPrelink(RuntimeMethodHandleInternal m);
+        private static partial void Prelink(RuntimeMethodHandleInternal m);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern /* struct _EXCEPTION_POINTERS* */ IntPtr GetExceptionPointers();
@@ -654,11 +654,11 @@ namespace System.Runtime.InteropServices
         }
 
         public static void CleanupUnusedObjectsInCurrentContext()
-            => InternalCleanupUnusedObjectsInCurrentContext();
+            => CleanupUnusedObjectsInCurrentContextInternal();
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_CleanupUnusedObjectsInCurrentContext")]
-        private static partial void InternalCleanupUnusedObjectsInCurrentContext();
+        private static partial void CleanupUnusedObjectsInCurrentContextInternal();
 
         /// <safety>Returns a Boolean computed from runtime COM-cleanup state; it takes no arguments and dereferences no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -818,7 +818,7 @@ namespace System.Runtime.InteropServices
             if (Wrapper is null)
             {
                 // Create the wrapper for the specified type.
-                Wrapper = InternalCreateWrapperOfType(o, t);
+                Wrapper = CreateWrapperOfTypeInternal(o, t);
 
                 // Attempt to cache the wrapper on the object.
                 if (!SetComObjectData(o, t, Wrapper))
@@ -842,19 +842,19 @@ namespace System.Runtime.InteropServices
             return (TWrapper)CreateWrapperOfType(o, typeof(TWrapper))!;
         }
 
-        private static object InternalCreateWrapperOfType(object o, Type t)
+        private static object CreateWrapperOfTypeInternal(object o, Type t)
         {
             if (t is not RuntimeType rt)
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(t));
 
             object? retObject = null;
-            InternalCreateWrapperOfType(ObjectHandleOnStack.Create(ref o), new QCallTypeHandle(ref rt), ObjectHandleOnStack.Create(ref retObject));
+            CreateWrapperOfTypeInternal(ObjectHandleOnStack.Create(ref o), new QCallTypeHandle(ref rt), ObjectHandleOnStack.Create(ref retObject));
             return retObject!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_InternalCreateWrapperOfType")]
-        private static partial void InternalCreateWrapperOfType(ObjectHandleOnStack o, QCallTypeHandle rt, ObjectHandleOnStack retObject);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_CreateWrapperOfType")]
+        private static partial void CreateWrapperOfTypeInternal(ObjectHandleOnStack o, QCallTypeHandle rt, ObjectHandleOnStack retObject);
 
         /// <summary>
         /// check if the type is visible from COM.
@@ -1077,7 +1077,7 @@ namespace System.Runtime.InteropServices
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetDelegateForFunctionPointerInternal")]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetDelegateForFunctionPointer")]
         private static partial void GetDelegateForFunctionPointerInternal(IntPtr ptr, QCallTypeHandle t, ObjectHandleOnStack retDelegate);
 
         internal static IntPtr GetFunctionPointerForDelegateInternal(Delegate d)
@@ -1086,7 +1086,7 @@ namespace System.Runtime.InteropServices
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetFunctionPointerForDelegateInternal")]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetFunctionPointerForDelegate")]
         private static partial IntPtr GetFunctionPointerForDelegateInternal(ObjectHandleOnStack d);
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetIsInCooperativeGCModeFunctionPointer")]

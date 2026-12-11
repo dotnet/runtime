@@ -978,20 +978,8 @@ elseif(CLR_CMAKE_TARGET_ARCH_WASMARCH)
             ${ARCH_SOURCES_DIR}/browserprofiler.cpp
         )
     endif(CLR_CMAKE_TARGET_BROWSER)
-    if(CLR_CMAKE_TARGET_WASI)
-        set(WASM_THUNK_SUBDIR wasi)
-    else()
-        set(WASM_THUNK_SUBDIR browser)
-    endif()
-    set(VM_SOURCES_WKS_GEN
-        ${ARCH_SOURCES_DIR}/${WASM_THUNK_SUBDIR}/callhelpers-interp-to-managed.cpp
-        ${ARCH_SOURCES_DIR}/${WASM_THUNK_SUBDIR}/callhelpers-reverse.cpp
-    )
     if (GEN_PINVOKE)
         add_compile_definitions(GEN_PINVOKE=1)
-        list(APPEND VM_SOURCES_WKS_GEN
-            ${ARCH_SOURCES_DIR}/${WASM_THUNK_SUBDIR}/callhelpers-pinvoke.cpp
-        )
     endif(GEN_PINVOKE)
 endif()
 
@@ -1070,7 +1058,6 @@ if(CLR_CMAKE_TARGET_ARCH_I386)
 endif()
 
 convert_to_absolute_path(VM_SOURCES_WKS ${VM_SOURCES_WKS})
-convert_to_absolute_path(VM_SOURCES_WKS_GEN ${VM_SOURCES_WKS_GEN})
 convert_to_absolute_path(VM_SOURCES_WKS_ARCH_ASM ${VM_SOURCES_WKS_ARCH_ASM})
 convert_to_absolute_path(VM_SOURCES_DAC ${VM_SOURCES_DAC})
 convert_to_absolute_path(VM_SOURCES_WKS_SPECIAL ${VM_SOURCES_WKS_SPECIAL})

@@ -2,57 +2,57 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 // This file is included by each of the various string testing projects.
-// The StringType and Tests type aliases and the FUNCTION_NAME macro
-// must be defined for this file to compile.
+// The StringType and Tests type aliases and the FUNCTION_NAME and STRING_TEST_ENTRYPOINT macros
+// must be defined. Prefix entry points so the variants can be statically linked together.
 
 struct StringInStruct
 {
     StringType str;
 };
 
-extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE MatchFunctionName(StringType str)
+extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(MatchFunctionName)(StringType str)
 {
     return Tests::Compare(FUNCTION_NAME, str);
 }
 
-extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE MatchFunctionNameByRef(StringType* str)
+extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(MatchFunctionNameByRef)(StringType* str)
 {
     return Tests::Compare(FUNCTION_NAME, *str);
 }
 
-extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE MatchFunctionNameInStruct(StringInStruct str)
+extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(MatchFunctionNameInStruct)(StringInStruct str)
 {
     return Tests::Compare(FUNCTION_NAME, str.str);
 }
 
-extern "C" DLL_EXPORT void STDMETHODCALLTYPE ReverseInplace(StringType str)
+extern "C" DLL_EXPORT void STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(ReverseInplace)(StringType str)
 {
     Tests::ReverseInplace(str);
 }
 
-extern "C" DLL_EXPORT void STDMETHODCALLTYPE ReverseInplaceByrefInStruct(StringInStruct* str)
+extern "C" DLL_EXPORT void STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(ReverseInplaceByrefInStruct)(StringInStruct* str)
 {
     Tests::ReverseInplace(str->str);
 }
 
-extern "C" DLL_EXPORT void STDMETHODCALLTYPE ReverseInplaceByref(StringType* str)
+extern "C" DLL_EXPORT void STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(ReverseInplaceByref)(StringType* str)
 {
     Tests::ReverseInplace(*str);
 }
 
-extern "C" DLL_EXPORT void STDMETHODCALLTYPE Reverse(StringType str, StringType* result)
+extern "C" DLL_EXPORT void STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(Reverse)(StringType str, StringType* result)
 {
     Tests::Reverse(str, result);
 }
 
-extern "C" DLL_EXPORT StringType STDMETHODCALLTYPE ReverseAndReturn(StringType str)
+extern "C" DLL_EXPORT StringType STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(ReverseAndReturn)(StringType str)
 {
     StringType result;
     Tests::Reverse(str, &result);
     return result;
 }
 
-extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE VerifyReversed(StringType str, VerifyReversedCallback<StringType> f)
+extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(VerifyReversed)(StringType str, VerifyReversedCallback<StringType> f)
 {
     StringType result;
     Tests::Reverse(str, &result);
@@ -61,7 +61,7 @@ extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE VerifyReversed(StringType str, Veri
     return isReversed;
 }
 
-extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE ReverseInCallback(StringType str, ReverseCallback<StringType> f)
+extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(ReverseInCallback)(StringType str, ReverseCallback<StringType> f)
 {
     StringType callbackResult;
     f(str, &callbackResult);
@@ -73,7 +73,7 @@ extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE ReverseInCallback(StringType str, R
     return isReversed;
 }
 
-extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE ReverseInplaceInCallback(StringType str, ReverseInplaceCallback<StringType> f)
+extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(ReverseInplaceInCallback)(StringType str, ReverseInplaceCallback<StringType> f)
 {
     StringType nativeResult;
     Tests::Reverse(str, &nativeResult);
@@ -83,7 +83,7 @@ extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE ReverseInplaceInCallback(StringType
     return isReversed;
 }
 
-extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE ReverseInCallbackReturned(StringType str, ReverseCallbackReturned<StringType> f)
+extern "C" DLL_EXPORT BOOL STDMETHODCALLTYPE STRING_TEST_ENTRYPOINT(ReverseInCallbackReturned)(StringType str, ReverseCallbackReturned<StringType> f)
 {
     StringType callbackResult = f(str);
     StringType nativeResult;

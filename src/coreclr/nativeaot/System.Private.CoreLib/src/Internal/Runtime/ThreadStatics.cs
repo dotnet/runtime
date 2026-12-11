@@ -21,6 +21,12 @@ namespace Internal.Runtime
         [ThreadStatic]
         private static object t_inlinedThreadStaticBase;
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern ref object[][] GetThreadStaticStorage();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void RegisterInlinedThreadStaticRoot(ref object? root, TypeManagerHandle module);
+
         /// <summary>
         /// This method is called from a ReadyToRun helper to get base address of thread
         /// static storage for the given type.
@@ -41,7 +47,7 @@ namespace Internal.Runtime
             object threadStaticBase = AllocateThreadStaticStorageForType(typeManager, 0);
 
             // register the storage location with the thread for GC reporting.
-            RuntimeImports.RhRegisterInlinedThreadStaticRoot(ref threadStorage, typeManager);
+            RegisterInlinedThreadStaticRoot(ref threadStorage, typeManager);
 
             // assign the storage block to the storage variable and return
             threadStorage = threadStaticBase;
@@ -56,7 +62,7 @@ namespace Internal.Runtime
             int moduleIndex = pModuleData->ModuleIndex;
             Debug.Assert(moduleIndex >= 0);
 
-            object[][] perThreadStorage = RuntimeImports.RhGetThreadStaticStorage();
+            object[][] perThreadStorage = GetThreadStaticStorage();
             if (perThreadStorage != null && perThreadStorage.Length > moduleIndex)
             {
                 object[] perModuleStorage = perThreadStorage[moduleIndex];
@@ -82,7 +88,7 @@ namespace Internal.Runtime
 
             // Get the array that holds thread statics for the current thread, if none present
             // allocate a new one big enough to hold the current module data
-            ref object[][] threadStorage = ref RuntimeImports.RhGetThreadStaticStorage();
+            ref object[][] threadStorage = ref GetThreadStaticStorage();
             if (threadStorage == null)
             {
                 threadStorage = new object[moduleIndex + 1][];
