@@ -346,6 +346,30 @@ namespace System.Diagnostics.Tests
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(null)]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void RunAndCaptureText_InfiniteTimeout_WaitsForExitAfterOutputIsClosed(bool? killDescendants)
+        {
+            using Process template = CreateProcess(static () =>
+            {
+                new SafeFileHandle(Console.OpenStandardOutputHandle().DangerousGetHandle(), ownsHandle: true).Dispose();
+                new SafeFileHandle(Console.OpenStandardErrorHandle().DangerousGetHandle(), ownsHandle: true).Dispose();
+                Thread.Sleep(TimeSpan.FromSeconds(1));
+                return RemoteExecutor.SuccessExitCode;
+            });
+
+            template.StartInfo.RedirectStandardOutput = true;
+            template.StartInfo.RedirectStandardError = true;
+            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
+
+            ProcessTextOutput result = Process.RunAndCaptureText(template.StartInfo, Timeout.InfiniteTimeSpan);
+
+            Assert.False(result.ExitStatus.Canceled);
+            Assert.Equal(RemoteExecutor.SuccessExitCode, result.ExitStatus.ExitCode);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(false)]
         [InlineData(true)]
         public async Task RunAndCaptureText_WithFileName_CapturesOutput(bool useAsync)
@@ -449,29 +473,6 @@ namespace System.Diagnostics.Tests
                 Assert.ThrowsAny<TimeoutException>(() =>
                     Process.RunAndCaptureText(template.StartInfo, TimeSpan.FromMilliseconds(100)));
             }
-        }
-
-        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void RunAndCaptureText_InfiniteTimeout_WaitsForExitAfterOutputIsClosed(bool killDescendants)
-        {
-            using Process template = CreateProcess(static () =>
-            {
-                new SafeFileHandle(Console.OpenStandardOutputHandle().DangerousGetHandle(), ownsHandle: true).Dispose();
-                new SafeFileHandle(Console.OpenStandardErrorHandle().DangerousGetHandle(), ownsHandle: true).Dispose();
-                Thread.Sleep(500);
-                return RemoteExecutor.SuccessExitCode;
-            });
-
-            template.StartInfo.RedirectStandardOutput = true;
-            template.StartInfo.RedirectStandardError = true;
-            template.StartInfo.KillDescendantsOnRunCancellation = killDescendants;
-
-            ProcessTextOutput result = Process.RunAndCaptureText(template.StartInfo, Timeout.InfiniteTimeSpan);
-
-            Assert.Equal(RemoteExecutor.SuccessExitCode, result.ExitStatus.ExitCode);
-            Assert.False(result.ExitStatus.Canceled);
         }
 
         [Theory]
@@ -674,6 +675,32 @@ namespace System.Diagnostics.Tests
             {
                 Assert.Throws<InvalidOperationException>(() => Process.RunAndCaptureText(startInfo));
             }
+        }
+
+        [Theory]
+        [InlineData(nameof(Process.Run))]
+        [InlineData(nameof(Process.RunAsync))]
+        [InlineData(nameof(Process.RunAndCaptureText))]
+        [InlineData(nameof(Process.RunAndCaptureTextAsync))]
+        public async Task Run_StartSuspended_ThrowsInvalidOperationException(string methodName)
+        {
+            ProcessStartInfo startInfo = new("someprocess")
+            {
+                StartSuspended = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(() => methodName switch
+            {
+                nameof(Process.Run) => Task.FromResult<object>(Process.Run(startInfo)),
+                nameof(Process.RunAsync) => Process.RunAsync(startInfo),
+                nameof(Process.RunAndCaptureText) => Task.FromResult<object>(Process.RunAndCaptureText(startInfo)),
+                nameof(Process.RunAndCaptureTextAsync) => Process.RunAndCaptureTextAsync(startInfo),
+                _ => throw new ArgumentOutOfRangeException(nameof(methodName)),
+            });
+
+            Assert.Contains(nameof(ProcessStartInfo.StartSuspended), exception.Message);
         }
     }
 }

@@ -29,13 +29,13 @@ namespace TestLibrary
 
         public static bool IsSimulator => RuntimeInformation.RuntimeIdentifier.StartsWith("iossimulator") || RuntimeInformation.RuntimeIdentifier.StartsWith("tvossimulator");
 
-        public static bool IsBuiltInComEnabled => IsWindows && IsCoreCLR && !Utilities.IsCoreClrInterpreter
+        public static bool IsBuiltInComEnabled => IsWindows && IsCoreCLR && !Utilities.IsInterpreter
                                             && (AppContext.TryGetSwitch("System.Runtime.InteropServices.BuiltInComInterop.IsSupported", out bool isEnabled)
                                                 ? isEnabled
                                                 : true);
 
-        public static bool IsICorProfilerEnabled => !Utilities.IsNativeAot && !IsMonoRuntime;
-        public static bool IsICorProfilerEnterLeaveHooksEnabled => IsICorProfilerEnabled && !Utilities.IsCoreClrInterpreter;
+        public static bool IsICorProfilerEnabled => !Utilities.IsNativeAot;
+        public static bool IsICorProfilerEnterLeaveHooksEnabled => IsICorProfilerEnabled && !Utilities.IsInterpreter;
 
         public static bool IsRareEnumsSupported => !Utilities.IsNativeAot;
 
@@ -65,36 +65,12 @@ namespace TestLibrary
 
         public static bool IsNonZeroLowerBoundArrayNotSupported => !IsNonZeroLowerBoundArraySupported;
 
-        public static bool IsTypeEquivalenceSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsMonoRuntime;
-        public static bool IsVarArgSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsMonoRuntime && !Utilities.IsCoreClrInterpreter;
+        public static bool IsTypeEquivalenceSupported => IsWindows && !Utilities.IsNativeAot;
+        public static bool IsVarArgSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsInterpreter;
 
-        public static bool IsExceptionInteropSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsMonoRuntime && !Utilities.IsCoreClrInterpreter;
+        public static bool IsExceptionInteropSupported => IsWindows && !Utilities.IsNativeAot && !Utilities.IsInterpreter;
 
-        public static bool IsMonoRuntime => Type.GetType("Mono.RuntimeStructs") != null;
-        public static bool IsCoreCLR => !IsMonoRuntime && Utilities.IsNotNativeAot;
-
-        static string _variant = Environment.GetEnvironmentVariable("DOTNET_RUNTIME_VARIANT");
-
-        public static bool IsMonoMiniJIT => _variant == "minijit";
-        public static bool IsMonoLLVMAOT => _variant == "llvmaot";
-        public static bool IsMonoLLVMFULLAOT => _variant == "llvmfullaot";
-        public static bool IsMonoMINIFULLAOT => _variant == "minifullaot";
-        public static bool IsMonoFULLAOT => IsMonoLLVMFULLAOT || IsMonoMINIFULLAOT;
-        public static bool IsMonoAnyAOT => IsMonoFULLAOT || IsMonoLLVMAOT;
-        public static bool IsMonoInterpreter
-        {
-            get
-            {
-                // If DOTNET_RUNTIME_VARIANT is not set,
-                // use the same logic as the libraries tests to detect the interpreter.
-                // This is useful for XHarness-based targets where we don't pass through our custom environment variables.
-                if (_variant is null)
-                {
-                    return IsMonoRuntime && RuntimeFeature.IsDynamicCodeSupported && !RuntimeFeature.IsDynamicCodeCompiled;
-                }
-                return _variant == "monointerpreter";
-            }
-        }
+        public static bool IsCoreCLR => Utilities.IsNotNativeAot;
 
         // These platforms have not had their infrastructure updated to support native test assets.
         public static bool PlatformDoesNotSupportNativeTestAssets =>

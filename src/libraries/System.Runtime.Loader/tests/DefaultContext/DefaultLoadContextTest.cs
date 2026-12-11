@@ -83,9 +83,7 @@ namespace System.Runtime.Loader.Tests
             return null;
         }
 
-        // Does not apply to Mono AOT scenarios as it is expected the name of the .aotdata file matches
-        // the true name of the assembly and not the physical file name.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoAOT), nameof(PlatformDetection.HasAssemblyFiles))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/124344", typeof(PlatformDetection), nameof(PlatformDetection.IsAppleMobile), nameof(PlatformDetection.IsCoreCLR))]
         public void LoadInDefaultContext()
         {

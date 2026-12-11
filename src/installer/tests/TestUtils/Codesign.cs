@@ -1,9 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 namespace Microsoft.DotNet.CoreSetup
@@ -16,7 +16,7 @@ namespace Microsoft.DotNet.CoreSetup
 
         public static (int ExitCode, string StdErr) Run(string args, string binaryPath)
         {
-            Debug.Assert(RuntimeInformation.IsOSPlatform(OSPlatform.OSX));
+            Debug.Assert(OperatingSystem.IsMacOS());
             Debug.Assert(IsAvailable);
 
             ProcessStartInfo psi = new()

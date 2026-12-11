@@ -48,7 +48,8 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static int StartAndForget(ProcessStartInfo startInfo)
         {
-            ValidateNonCapturingStartInfo(startInfo, nameof(StartAndForget));
+            ThrowIfUseShellExecute(startInfo, nameof(StartAndForget));
+            ThrowIfRedirected(startInfo);
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo, fallbackToNull: true);
             return processHandle.ProcessId;
@@ -94,7 +95,9 @@ namespace System.Diagnostics
         /// <returns>The exit status of the process.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
-        /// <see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.
+        /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// </exception>
         /// <remarks>
         /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
@@ -104,7 +107,7 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static ProcessExitStatus Run(ProcessStartInfo startInfo, TimeSpan? timeout = default)
         {
-            ValidateNonCapturingStartInfo(startInfo, nameof(Run));
+            ValidateRunStartInfo(startInfo, nameof(Run));
             ValidateTimeout(timeout);
 
             if (startInfo.KillDescendantsOnRunCancellation is true && timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
@@ -166,7 +169,9 @@ namespace System.Diagnostics
         /// <returns>A task that represents the asynchronous operation. The value of the task contains the exit status of the process.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
-        /// <see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.
+        /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// </exception>
         /// <remarks>
         /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
@@ -176,7 +181,7 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static async Task<ProcessExitStatus> RunAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken = default)
         {
-            ValidateNonCapturingStartInfo(startInfo, nameof(RunAsync));
+            ValidateRunStartInfo(startInfo, nameof(RunAsync));
 
             if (startInfo.KillDescendantsOnRunCancellation is true && cancellationToken.CanBeCanceled)
             {
@@ -237,6 +242,8 @@ namespace System.Diagnostics
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
         /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
@@ -343,6 +350,8 @@ namespace System.Diagnostics
         /// <exception cref="InvalidOperationException">
         /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
         /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
         /// <remarks>
@@ -436,13 +445,11 @@ namespace System.Diagnostics
             return startInfo;
         }
 
-        private static void ValidateNonCapturingStartInfo(ProcessStartInfo startInfo, string methodName)
+        private static void ValidateRunStartInfo(ProcessStartInfo startInfo, string methodName)
         {
             ThrowIfUseShellExecute(startInfo, methodName);
-            if (startInfo.RedirectStandardInput || startInfo.RedirectStandardOutput || startInfo.RedirectStandardError)
-            {
-                throw new InvalidOperationException(SR.CantSetRedirectForSafeProcessHandleStart);
-            }
+            ThrowIfStartSuspended(startInfo, methodName);
+            ThrowIfRedirected(startInfo);
         }
 
         private static void ValidateTimeout(TimeSpan? timeout)
@@ -456,7 +463,16 @@ namespace System.Diagnostics
         private static void ValidateCaptureStartInfo(ProcessStartInfo startInfo, string methodName)
         {
             ThrowIfUseShellExecute(startInfo, methodName);
+            ThrowIfStartSuspended(startInfo, methodName);
             ThrowIfNotRedirected(startInfo, methodName);
+        }
+
+        private static void ThrowIfRedirected(ProcessStartInfo startInfo)
+        {
+            if (startInfo.RedirectStandardInput || startInfo.RedirectStandardOutput || startInfo.RedirectStandardError)
+            {
+                throw new InvalidOperationException(SR.CantSetRedirectForSafeProcessHandleStart);
+            }
         }
 
         private static void ThrowIfUseShellExecute(ProcessStartInfo startInfo, string methodName)
@@ -466,6 +482,16 @@ namespace System.Diagnostics
             if (startInfo.UseShellExecute)
             {
                 throw new InvalidOperationException(SR.Format(SR.UseShellExecuteNotSupportedForScenario, methodName));
+            }
+        }
+
+        private static void ThrowIfStartSuspended(ProcessStartInfo startInfo, string methodName)
+        {
+#pragma warning disable CA1416 // StartSuspended getter works on all platforms
+            if (startInfo.StartSuspended)
+#pragma warning restore CA1416
+            {
+                throw new InvalidOperationException(SR.Format(SR.StartSuspendedNotSupportedForScenario, methodName));
             }
         }
 

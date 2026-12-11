@@ -23,6 +23,8 @@
 #include <cstdio>
 #include <sys/mman.h>
 
+extern "C" uint32_t wasi_r2r_image_cap(void);
+
 namespace wasi_r2r
 {
 // A crossgen2-produced R2R webcil image is merged into the host module post-link (its native
@@ -31,10 +33,9 @@ namespace wasi_r2r
 // composite image's imageBase). The runtime then finds the R2R webcil via this probe, exactly the way
 // the browser host does via BrowserHost_ExternalAssemblyProbe.
 //
-// The buffer is defined outside this header: a ReadyToRun publish builds a strong definition sized
-// exactly to the composite, while the host archive carries a 64-byte weak fallback for non-R2R apps.
-extern "C" uint8_t g_wasi_r2r_image[];
-extern "C" uint32_t g_wasi_r2r_image_cap;
+// The image is an optional weak symbol: a ReadyToRun publish supplies a strong definition sized
+// exactly to the composite, while a non-R2R app leaves it undefined.
+extern "C" __attribute__((weak)) uint8_t g_wasi_r2r_image[];
 
 // The table index at which the composite's functions are installed. Under the reservation model the
 // host is linked with `-Wl,--table-base=<N+1>`, which moves the host's own address-taken functions up
@@ -154,8 +155,12 @@ static bool WasiStaticR2RProbe(const char* name, const char* const* dirs, size_t
     // read from the self-describing WbIL header (no baked constant), and validated against the buffer cap.
     if (WasiIsCompositeName(name))
     {
-        int64_t payloadSize = WasiWebcilPayloadSize(&g_wasi_r2r_image[0], g_wasi_r2r_image_cap);
-        if (payloadSize <= 0 || static_cast<size_t>(payloadSize) > g_wasi_r2r_image_cap)
+        if (&g_wasi_r2r_image == nullptr)
+            return false;
+
+        uint32_t imageCapacity = wasi_r2r_image_cap();
+        int64_t payloadSize = WasiWebcilPayloadSize(&g_wasi_r2r_image[0], imageCapacity);
+        if (payloadSize <= 0 || static_cast<size_t>(payloadSize) > imageCapacity)
             return false; // buffer not populated, or composite payload exceeds the cap
 
         // NOTE: the cap test above cannot protect this buffer -- the engine installs the segment before any
@@ -210,13 +215,11 @@ extern "C" __attribute__((export_name("wasi_r2r_image_base"))) uint32_t wasi_r2r
 // values; the WASI R2R composer reads them out of the linked binary and validates the composite
 // against them, so a mismatch is a build-time error instead of a wrong-function dispatch at runtime.
 // The capacity accessor is weak because a ReadyToRun publish supplies a strong definition alongside
-// the sized buffer.
-#ifndef CORERUN_WASI_R2R_STRONG_CAP
+// the sized buffer; without that buffer, the weak accessor reports zero capacity.
 extern "C" __attribute__((weak, export_name("wasi_r2r_image_cap"))) uint32_t wasi_r2r_image_cap(void)
 {
-    return wasi_r2r::g_wasi_r2r_image_cap;
+    return 0;
 }
-#endif // CORERUN_WASI_R2R_STRONG_CAP
 
 extern "C" __attribute__((export_name("wasi_r2r_table_base"))) uint32_t wasi_r2r_table_base(void)
 {

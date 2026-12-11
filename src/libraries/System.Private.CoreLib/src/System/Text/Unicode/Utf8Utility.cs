@@ -89,7 +89,6 @@ namespace System.Text.Unicode
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static uint ConvertAllAsciiBytesInUInt32ToUppercase(uint value)
         {
-            // Intrinsified in mono interpreter
             // ASSUMPTION: Caller has validated that input value is ASCII.
             Debug.Assert(AllBytesInUInt32AreAscii(value));
 

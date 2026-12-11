@@ -7,7 +7,7 @@
 ; Add new instruction set
 ; instructionset,<architecture>,<managed name>,<r2r name if different>,<R2R numeric value>, <jit instruction set name>, <public name>
 ;
-; The public name is intended to match with mono for specifying what the name of the instruction set is. These names match names produced by other compilers as well.
+; The public name is intended to match names produced by other compilers.
 ;
 ; Add jit 64bit architecture specific instruction set when instruction set is available
 ; instructionset64bit,<architecture>,<jit instruction set name>

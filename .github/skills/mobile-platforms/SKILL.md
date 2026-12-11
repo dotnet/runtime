@@ -38,8 +38,8 @@ These happen before tests run. The app bundle fails to build, sign, or package.
 
 | Platform | Build targets | App builder task |
 |---|---|---|
-| Apple | `src/mono/msbuild/apple/build/` | `src/tasks/AppleAppBuilder/` |
-| Android | `src/mono/msbuild/android/build/` | `src/tasks/AndroidAppBuilder/` |
+| Apple | `eng/testing/Apple/` | `src/tasks/AppleAppBuilder/` |
+| Android | `eng/testing/Android/` | `src/tasks/AndroidAppBuilder/` |
 
 Apple code signing uses `DevTeamProvisioning`: `-` for simulators, `adhoc` for MacCatalyst. If a signing error mentions provisioning profiles, check whether the right value is passed in the pipeline YAML.
 
