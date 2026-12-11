@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+    <!-- The libraries are compiled with Crossgen2 below; this assembly must stay JIT-compiled. -->
+    <CrossGenTest>false</CrossGenTest>
+    <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
+    <!-- https://github.com/dotnet/runtime/issues/139032 only reproduces on x86. -->
+    <CLRTestTargetUnsupported Condition="'$(TargetsWindows)' != 'true' or '$(TargetArchitecture)' != 'x86'">true</CLRTestTargetUnsupported>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="basea/basea.csproj" />
+    <ProjectReference Include="middleb/middleb.csproj" />
+    <ProjectReference Include="derivedc/derivedc.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildProjectName).cs" />
+  </ItemGroup>
+  <PropertyGroup>
+    <CLRTestBatchPreCommands><![CDATA[
+$(CLRTestBatchPreCommands)
+
+REM Suppress some DOTNET variables for the duration of Crossgen2 execution
+setlocal
+set "DOTNET_GCName="
+set "DOTNET_GCStress="
+set "DOTNET_HeapVerify="
+set "DOTNET_ReadyToRun="
+
+md IL_DLLS 2>NUL
+for %%A in (FieldAlignmentBaseA FieldAlignmentMiddleB FieldAlignmentDerivedC) do (
+    if not exist IL_DLLS\%%A.dll (
+        copy /y %%A.dll IL_DLLS\%%A.dll
+    )
+    if not exist IL_DLLS\%%A.dll (
+        echo FAILED to copy %%A.dll to IL_DLLS
+        exit /b 1
+    )
+)
+
+REM Compile each library into its own ReadyToRun image and version bubble
+for %%A in (FieldAlignmentBaseA FieldAlignmentMiddleB FieldAlignmentDerivedC) do (
+    %Core_Root%\crossgen2\crossgen2.exe -O -r:%Core_Root%\*.dll -r:%25CD%\IL_DLLS\*.dll -o:%%A.dll IL_DLLS\%%A.dll
+
+    set CrossGenStatus=!ERRORLEVEL!
+    IF NOT !CrossGenStatus!==0 (
+        ECHO Crossgen of %%A.dll failed with exitcode - !CrossGenStatus!
+        Exit /b 1
+    )
+)
+
+endlocal
+]]></CLRTestBatchPreCommands>
+  </PropertyGroup>
+</Project>

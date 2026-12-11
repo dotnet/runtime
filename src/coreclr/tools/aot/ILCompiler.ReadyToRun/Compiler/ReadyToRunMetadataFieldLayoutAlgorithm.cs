@@ -22,6 +22,28 @@ namespace ILCompiler
         {
             return ((ReadyToRunCompilerContext)type.Context).CalculateFieldBaseOffset(type);
         }
+
+        /// <summary>
+        /// Returns true if the offsets of the type's instance fields relative to <see cref="FieldBaseOffset"/>
+        /// depend on the size of the base type. This happens when a field requires more alignment than the
+        /// field base offset provides, such as 8-byte fields on x86 where the field base offset is only 4-byte aligned.
+        /// </summary>
+        public static bool FieldOffsetsDependOnBaseTypeSize(this MetadataType type)
+        {
+            int fieldBaseOffsetAlignment = ReadyToRunMetadataFieldLayoutAlgorithm.GetFieldBaseOffsetAlignment(type, type.RequiresAlign8());
+
+            foreach (FieldDesc field in type.GetFields())
+            {
+                if (field.IsStatic || !field.FieldType.IsValueType)
+                    continue;
+
+                LayoutInt fieldAlignment = ((DefType)field.FieldType).InstanceFieldAlignment;
+                if (fieldAlignment.IsIndeterminate || fieldAlignment.AsInt > fieldBaseOffsetAlignment)
+                    return true;
+            }
+
+            return false;
+        }
     }
 
     internal class ReadyToRunMetadataFieldLayoutAlgorithm : MetadataFieldLayoutAlgorithm
@@ -653,10 +675,15 @@ namespace ILCompiler
         {
             if (requiresAlignedBase || _compilationGroup.NeedsAlignmentBetweenBaseTypeAndDerived(baseType: (MetadataType)type.BaseType, derivedType: type))
             {
-                bool use8Align = (requiresAlign8 || type.BaseType.RequiresAlign8()) && type.Context.Target.Architecture != TargetArchitecture.X86;
-                LayoutInt alignment = new LayoutInt(use8Align ? 8 : type.Context.Target.PointerSize);
+                LayoutInt alignment = new LayoutInt(GetFieldBaseOffsetAlignment(type, requiresAlign8));
                 baseOffset = LayoutInt.AlignUp(baseOffset, alignment, type.Context.Target);
             }
+        }
+
+        internal static int GetFieldBaseOffsetAlignment(MetadataType type, bool requiresAlign8)
+        {
+            bool use8Align = (requiresAlign8 || type.BaseType.RequiresAlign8()) && type.Context.Target.Architecture != TargetArchitecture.X86;
+            return use8Align ? 8 : type.Context.Target.PointerSize;
         }
     }
 }

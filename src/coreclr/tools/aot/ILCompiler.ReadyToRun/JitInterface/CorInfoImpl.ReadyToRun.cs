@@ -3433,6 +3433,20 @@ namespace Internal.JitInterface
                 AddPrecodeFixup(_compilation.SymbolNodeFactory.CheckFieldOffset(ComputeFieldWithToken(field, ref pResolvedToken)));
                 // No-op other than generating the check field offset fixup
             }
+            else if (((MetadataType)pMT).FieldOffsetsDependOnBaseTypeSize())
+            {
+                PreventRecursiveFieldInlinesOutsideVersionBubble(field, callerMethod);
+
+                // A field of this type requires more alignment than the field base offset provides (for example,
+                // 8-byte fields on x86). The padding before such fields depends on the size of the base type,
+                // which can differ at runtime, so an offset relative to the field base offset is not reliable.
+                // See https://github.com/dotnet/runtime/issues/139032.
+
+                // ENCODE_FIELD_OFFSET
+                pResult->offset = 0;
+                pResult->fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_INSTANCE_WITH_BASE;
+                pResult->fieldLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.FieldOffset(ComputeFieldWithToken(field, ref pResolvedToken)));
+            }
             else
             {
                 PreventRecursiveFieldInlinesOutsideVersionBubble(field, callerMethod);

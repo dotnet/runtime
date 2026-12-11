@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>FieldAlignmentDerivedC</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="derivedc.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../basea/basea.csproj" />
+    <ProjectReference Include="../middleb/middleb.csproj" />
+  </ItemGroup>
+</Project>
