@@ -423,7 +423,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("echo1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int echo1_Int32([JSMarshalAs<JSType.Number>] int value);
-        // the number of performance.measure entries so far, or -1 when this JS engine can't tell (see JSInteropMeasureTest)
         [JSImport("getInteropMeasureCount", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int getInteropMeasureCount();

@@ -374,10 +374,7 @@ For more details see also [the browser debugger documentation](../../src/mono/br
   <!-- alternatively all methods -->
   <WasmPerformanceInstrumentation>all</WasmPerformanceInstrumentation>
 
-  <!-- records a performance.measure entry for every JSImport/JSExport call, so JS interop calls show up in the
-  browser dev tools Performance tab. Off by default, because every call then pays for the entry and the entries are retained.
-  Independent of WasmPerformanceInstrumentation, needs neither EnableDiagnostics nor a native build.
-  Same as <WasmEnvironmentVariable Include="DOTNET_WasmDevToolsInstrumentation" Value="1" /> or
+  <!-- WasmDevToolsInstrumentation=true records a performance.measure entry per JS interop call (browser dev tools Performance tab). Off by default. Can also be enabled from JS with:
   dotnet.withEnvironmentVariable("DOTNET_WasmDevToolsInstrumentation", "1") -->
   <WasmDevToolsInstrumentation>true</WasmDevToolsInstrumentation>
 
