@@ -17434,9 +17434,11 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         {
             // See if the previous instruction already cleared upper 4 bytes for us unintentionally
             if (canOptimize && (emitLastIns->idReg1() == dst) && (emitLastIns->idOpSize() == size) &&
-                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb, INS_add, INS_sub, INS_and, INS_orr, INS_eor, INS_bic,
+                                     INS_lsl, INS_lsr, INS_asr, INS_mul, INS_madd, INS_msub, INS_sdiv, INS_udiv,
+                                     INS_neg, INS_mvn, INS_csel, INS_csinc, INS_csneg, INS_cset, INS_ubfx, INS_ubfiz))
             {
-                JITDUMP("\n -- suppressing mov because ldr already cleared upper 4 bytes\n");
+                JITDUMP("\n -- suppressing mov because previous instruction already cleared upper 4 bytes\n");
                 return true;
             }
         }
