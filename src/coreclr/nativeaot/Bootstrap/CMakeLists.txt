@@ -21,3 +21,7 @@ add_subdirectory(dll)
 if (CLR_CMAKE_TARGET_WIN32)
   add_subdirectory(dllmain)
 endif()
+
+if (CLR_CMAKE_TARGET_BROWSER)
+  add_subdirectory(browserhost)
+endif()

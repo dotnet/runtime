@@ -5,5 +5,7 @@
 
   <ItemGroup>
     <Content Include="*.*" Exclude="$(MSBuildProjectFile)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(RepoRoot)src\mono\browser\build\BrowserWasmApp.Native.targets;$(RepoRoot)src\mono\browser\build\EmSdkRepo.Defaults.props"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

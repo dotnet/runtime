@@ -254,10 +254,17 @@ Exit /b !ERRORLEVEL!
 
            The target-specific build produces this host and deletes stale copies
            (see CLRTest.WasmCorerun.targets). -->
-      <BatchSelectTestCorerun Condition="'$(TargetOS)' == 'browser'"><![CDATA[
+      <BatchSelectTestCorerun Condition="'$(TargetOS)' == 'browser' and '$(TestBuildMode)' != 'nativeaot'"><![CDATA[
     IF EXIST "!CD!\corerun.js" (
         set "__CorerunJs=!CD!\corerun.js"
     )]]></BatchSelectTestCorerun>
+
+      <BatchBrowserNodeCommand><![CDATA[
+    ECHO corerun: !__CorerunJs!
+    set "__RunCmd=node --experimental-wasm-exnref --stack-size=8192 "!__CorerunJs!" -c "!__ManagedCoreRoot!" $(CoreRunArgs) "!__ExePathUnix!" %CLRTestExecutionArguments%"]]></BatchBrowserNodeCommand>
+      <!-- NativeAOT compiles the test into its own JavaScript host and WebAssembly module in the 'native' subdirectory -->
+      <BatchBrowserNodeCommand Condition="'$(TestBuildMode)' == 'nativeaot'"><![CDATA[
+    set "__RunCmd=node --experimental-wasm-exnref --stack-size=8192 "!CD!\native\!ExePath:~0,-4!.js" %CLRTestExecutionArguments%"]]></BatchBrowserNodeCommand>
 
       <!-- Browser tests default to running with Node.js. -->
       <BatchDefaultRunWithNodeJS Condition="'$(TargetOS)' == 'browser'"><![CDATA[
@@ -373,12 +380,10 @@ $(BatchSelectTestCorerun)
 
     ECHO Running with node
     ECHO CORE_ROOT: !CORE_ROOT!
-    ECHO corerun: !__CorerunJs!
     ECHO ExePath: !__ExePathUnix!
     ECHO CLRTestExecutionArguments: %CLRTestExecutionArguments%
     ECHO Timeout in ms: !__TestTimeout!
-    
-    set "__RunCmd=node --experimental-wasm-exnref --stack-size=8192 "!__CorerunJs!" -c "!__ManagedCoreRoot!" $(CoreRunArgs) "!__ExePathUnix!" %CLRTestExecutionArguments%"
+$(BatchBrowserNodeCommand)
     ECHO Running: !__RunCmd!
 
     IF EXIST "$(AssemblyName).HasOutOfProcessTests" (
