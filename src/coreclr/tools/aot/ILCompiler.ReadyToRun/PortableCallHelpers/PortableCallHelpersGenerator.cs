@@ -4,8 +4,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 
+using ILCompiler.DependencyAnalysis;
+using Internal.Text;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 using Internal.TypeSystem.Interop;
@@ -28,8 +29,8 @@ namespace ILCompiler.PortableCallHelpers
     }
 
     /// <summary>
-    /// Generates the C++ interop helpers the wasm interpreter needs: the static P/Invoke resolution
-    /// table, the native-to-managed reverse thunks, and the interpreter-to-native call thunks.
+    /// Generates the interop helpers the wasm interpreter needs as relocatable WebAssembly objects,
+    /// including the imports for P/Invokes marked with WasmImportLinkage.
     /// </summary>
     /// <remarks>
     /// This runs inside crossgen2 because the files it writes encode the wasm ABI - struct sizes,
@@ -44,9 +45,9 @@ namespace ILCompiler.PortableCallHelpers
     /// </remarks>
     public static class PortableCallHelpersGenerator
     {
-        public const string PInvokeFileName = "callhelpers-pinvoke.cpp";
-        public const string ReversePInvokeFileName = "callhelpers-reverse.cpp";
-        public const string InterpToNativeFileName = "callhelpers-interp-to-managed.cpp";
+        public const string CallHelpersObjectFileName = "callhelpers.o";
+
+        private const string CompilationUnitPrefix = "callhelpers";
 
         public static int Run(ReadyToRunCompilerContext context, PortableCallHelpersGeneratorOptions options, Logger logger)
         {
@@ -64,7 +65,7 @@ namespace ILCompiler.PortableCallHelpers
                 if (string.IsNullOrEmpty(options.TargetOS))
                     throw new LogAsErrorException("--generate-portable-callhelpers needs a target OS to match platform attributes against.");
 
-                Generate(context, options, log);
+                Generate(context, options, log, logger);
                 return 0;
             }
             catch (LogAsErrorException ex)
@@ -74,9 +75,9 @@ namespace ILCompiler.PortableCallHelpers
             }
         }
 
-        private static void Generate(ReadyToRunCompilerContext context, PortableCallHelpersGeneratorOptions options, InteropLogger log)
+        private static void Generate(ReadyToRunCompilerContext context, PortableCallHelpersGeneratorOptions options, InteropLogger log, Logger logger)
         {
-            ConfigureCompilationGroup(context);
+            ReadyToRunCompilationModuleGroupBase compilationGroup = ConfigureCompilationGroup(context);
 
             var collector = new PInvokeCollector(log, options.TargetOS);
             var internalCallCollector = new InternalCallSignatureCollector(log);
@@ -127,38 +128,46 @@ namespace ILCompiler.PortableCallHelpers
             foreach (PInvokeInfo entry in internalCallCollector.Entrypoints)
                 pinvokes.Add(entry);
 
-            WriteIfDifferent(Path.Combine(options.OutputDirectory, PInvokeFileName), log,
-                w => generator.EmitPInvokeTable(w, context.Target, context.SystemModule, options.PInvokeModules, pinvokes, options.PInvokeModuleLists));
-
-            WriteIfDifferent(Path.Combine(options.OutputDirectory, ReversePInvokeFileName), log,
-                w => generator.EmitNativeToInterp(w, callbacks));
+            PInvokeTableModel pinvokeTable = generator.BuildPInvokeTable(context.Target, context.SystemModule,
+                options.PInvokeModules, pinvokes, options.PInvokeModuleLists);
+            PInvokeTableGenerator.PrepareCallbacks(callbacks);
 
             foreach (KeyValuePair<string, MethodDesc> internalCall in internalCallCollector.Signatures)
                 signatures.TryAdd(internalCall.Key, internalCall.Value);
 
-            WriteIfDifferent(Path.Combine(options.OutputDirectory, InterpToNativeFileName), log,
-                w => InterpToNativeGenerator.Emit(w, signatures));
+            NodeFactory factory = CreateWasmObjectFactory(context, compilationGroup);
+            WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, CallHelpersObjectFileName), log,
+                s => WasmCallHelperObjects.Emit(s, context, factory, pinvokes, pinvokeTable, callbacks, signatures, log, logger));
         }
 
-        /// <summary>
-        /// Writes generated content to <paramref name="path"/> only when it differs from what is
-        /// already there, so that an unchanged file keeps its timestamp and does not retrigger the
-        /// native build that consumes it.
-        /// </summary>
-        private static void WriteIfDifferent(string path, InteropLogger log, Action<TextWriter> emit)
-        {
-            var buffer = new StringWriter { NewLine = Environment.NewLine };
-            emit(buffer);
-            string content = buffer.ToString();
+        private static NodeFactory CreateWasmObjectFactory(ReadyToRunCompilerContext context,
+            ReadyToRunCompilationModuleGroupBase compilationGroup)
+            => new NodeFactory(context, compilationGroup, profileDataManager: null,
+                new NativeAotNameMangler { CompilationUnitPrefix = new Utf8String(CompilationUnitPrefix) },
+                corHeaderNode: null, debugDirectoryNode: null,
+                win32Resources: new Win32Resources.ResourceData((EcmaModule)context.SystemModule, static (_, _, _) => false),
+                flags: default, new NodeFactoryOptimizationFlags(),
+                format: default, imageBase: 0, associatedModule: null,
+                genericCycleDepthCutoff: -1, genericCycleBreadthCutoff: -1);
 
-            if (File.Exists(path) && File.ReadAllText(path) == content)
+        /// <summary>
+        /// Writes a generated object to <paramref name="path"/> only when it differs from what is
+        /// already there, so that an unchanged file keeps its timestamp and does not retrigger the
+        /// native link that consumes it.
+        /// </summary>
+        private static void WriteObjectIfDifferent(string path, InteropLogger log, Action<Stream> emit)
+        {
+            using var buffer = new MemoryStream();
+            emit(buffer);
+            byte[] content = buffer.ToArray();
+            if (File.Exists(path) && content.AsSpan().SequenceEqual(File.ReadAllBytes(path)))
             {
                 log.Verbose($"{path} is unchanged.");
                 return;
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-            File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllBytes(path, content);
             log.Verbose($"Generated {path}.");
         }
 
@@ -173,13 +182,13 @@ namespace ILCompiler.PortableCallHelpers
         /// boundary, and there is no precompiled code here: the interpreter loads these assemblies
         /// and computes their layout itself. One bubble is what reports that layout.
         /// </remarks>
-        private static void ConfigureCompilationGroup(ReadyToRunCompilerContext context)
+        private static ReadyToRunCompilationModuleGroupBase ConfigureCompilationGroup(ReadyToRunCompilerContext context)
         {
             List<EcmaModule> modules = new(context.InputFilePaths.Count);
             foreach (string simpleName in context.InputFilePaths.Keys)
                 modules.Add(context.GetModuleForSimpleName(simpleName));
 
-            context.SetCompilationGroup(new ReadyToRunSingleAssemblyCompilationModuleGroup(new ReadyToRunCompilationModuleGroupConfig
+            var group = new ReadyToRunSingleAssemblyCompilationModuleGroup(new ReadyToRunCompilationModuleGroupConfig
             {
                 Context = context,
                 // "Many inputs, one output unit" is what composite mode means, and it is what makes
@@ -191,7 +200,9 @@ namespace ILCompiler.PortableCallHelpers
                 VersionBubbleModuleSet = modules,
                 CrossModuleInlineable = [],
                 InstructionSetSupport = context.InstructionSetSupport,
-            }));
+            });
+            context.SetCompilationGroup(group);
+            return group;
         }
     }
 }

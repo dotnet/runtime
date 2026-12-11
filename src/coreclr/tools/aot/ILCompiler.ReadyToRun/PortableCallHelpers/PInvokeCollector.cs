@@ -57,7 +57,7 @@ namespace ILCompiler.PortableCallHelpers
             // here or the emitted g_ReverseThunks key won't be found at lookup time (#130129).
             // This key drops the enclosing-type chain, so nested types with the same simple name in
             // different namespaces collide; the duplicate-key check in PInvokeTableGenerator
-            // (EmitNativeToInterp) turns that into a build error.
+            // (PrepareCallbacks) turns that into a build error.
             // Tracked by https://github.com/dotnet/runtime/issues/130739.
             Namespace = type.ContainingType is not null ? string.Empty : type.Namespace.ToString();
             MethodName = method.Name.ToString();

@@ -84,6 +84,12 @@ namespace ILCompiler.ObjectWriter
             _instructionSetSupport = instructionSetSupport;
         }
 
+        /// <summary>
+        /// Gets a value that indicates whether global function definitions are exported from the linked module.
+        /// </summary>
+        /// <remarks>Objects that only provide helpers to other objects keep their functions linkable without exporting them.</remarks>
+        public bool ExportDefinedFunctions { get; init; } = true;
+
         private protected override ObjectNodeSection GetEmitSection(ObjectNodeSection section)
         {
 #if !READYTORUN
@@ -378,7 +384,7 @@ namespace ILCompiler.ObjectWriter
             {
                 flags |= ExplicitNameSymbol;
             }
-            if (!symbol.IsImport && _definedSymbols.TryGetValue(symbol.Name, out SymbolDefinition definition) && definition.Global)
+            if (ExportDefinedFunctions && !symbol.IsImport && _definedSymbols.TryGetValue(symbol.Name, out SymbolDefinition definition) && definition.Global)
             {
                 flags |= ExportedSymbol;
             }
@@ -584,6 +590,9 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void WriteExports()
         {
+            if (!ExportDefinedFunctions)
+                return;
+
             WasmSection codeSection = GetOrCreateSection<WasmSection>(ObjectNodeSection.WasmCodeSection, out _);
             int codeSectionIndex = codeSection.SectionIndex;
             foreach (var symbol in _definedSymbols)
