@@ -9,26 +9,21 @@
 #include "processdescriptor.h"
 
 #ifdef __APPLE__
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-
-static char s_applicationGroupIdBuffer[MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH + 1];
-static const char *s_applicationGroupId;
 #endif // __APPLE__
 
 DWORD ProcessDescriptor::InitializeApplicationGroupId()
 {
 #ifdef __APPLE__
-    const char *applicationGroupId = getenv("DOTNET_SANDBOX_APPLICATION_GROUP_ID");
+    const char *applicationGroupId;
+    if (!minipal_get_application_group_id(&applicationGroupId))
+    {
+        return ERROR_BAD_LENGTH;
+    }
+
     if (applicationGroupId != nullptr)
     {
-        size_t length = strlen(applicationGroupId);
-        if (length > MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH)
-        {
-            return ERROR_BAD_LENGTH;
-        }
-
         // "out" is the longest suffix used with this name, so every transport and runtime event pipe name fits.
         char path[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
         if (!minipal_get_transport_name(path, sizeof(path), "clr-debug-pipe",
@@ -46,10 +41,6 @@ DWORD ProcessDescriptor::InitializeApplicationGroupId()
         {
             return ERROR_PATH_NOT_FOUND;
         }
-
-        // The transport can reconnect after managed code has changed the environment.
-        memcpy(s_applicationGroupIdBuffer, applicationGroupId, length + 1);
-        s_applicationGroupId = s_applicationGroupIdBuffer;
     }
 #endif // __APPLE__
     return ERROR_SUCCESS;
@@ -57,11 +48,10 @@ DWORD ProcessDescriptor::InitializeApplicationGroupId()
 
 ProcessDescriptor ProcessDescriptor::FromCurrentProcess()
 {
-#ifdef __APPLE__
-    return Create(minipal_get_current_process_id(), s_applicationGroupId);
-#else
-    return Create(minipal_get_current_process_id(), nullptr);
-#endif // __APPLE__
+    // Startup validated the group in InitializeApplicationGroupId, before any transport used it.
+    const char *applicationGroupId;
+    minipal_get_application_group_id(&applicationGroupId);
+    return Create(minipal_get_current_process_id(), applicationGroupId);
 }
 
 void GetTransportPipeName(

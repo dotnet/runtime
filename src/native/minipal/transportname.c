@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #ifdef __APPLE__
+#include <pthread.h>
 #include <pwd.h>
 #include <sys/sysctl.h>
 #define APPLICATION_CONTAINER_BASE_PATH_SUFFIX "/Library/Group Containers/"
@@ -39,6 +40,46 @@
 
 // The directory limit the debugger and diagnostics tools have always used (MAX_PATH).
 #define MAX_TRANSPORT_DIRECTORY_LENGTH 260
+
+#ifdef __APPLE__
+static pthread_once_t s_applicationGroupIdOnce = PTHREAD_ONCE_INIT;
+static char s_applicationGroupIdBuffer[MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH + 1];
+static const char* s_applicationGroupId;
+static bool s_applicationGroupIdValid = true;
+
+static void initialize_application_group_id(void)
+{
+    const char* applicationGroupId = getenv("DOTNET_SANDBOX_APPLICATION_GROUP_ID");
+    if (applicationGroupId == NULL)
+    {
+        return;
+    }
+
+    size_t length = strlen(applicationGroupId);
+    if (length > MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH)
+    {
+        s_applicationGroupIdValid = false;
+        return;
+    }
+
+    // Keep a copy, because managed code can change the environment.
+    memcpy(s_applicationGroupIdBuffer, applicationGroupId, length + 1);
+    s_applicationGroupId = s_applicationGroupIdBuffer;
+}
+#endif
+
+bool minipal_get_application_group_id(const char** applicationGroupId)
+{
+    assert(applicationGroupId != NULL);
+#ifdef __APPLE__
+    pthread_once(&s_applicationGroupIdOnce, initialize_application_group_id);
+    *applicationGroupId = s_applicationGroupId;
+    return s_applicationGroupIdValid;
+#else
+    *applicationGroupId = NULL;
+    return true;
+#endif
+}
 
 bool minipal_get_process_id_disambiguation_key(uint32_t pid, uint64_t* key)
 {
