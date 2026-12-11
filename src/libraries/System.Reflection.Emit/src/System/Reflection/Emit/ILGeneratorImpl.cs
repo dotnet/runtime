@@ -279,8 +279,17 @@ namespace System.Reflection.Emit
             _targetDepth = _currentStackDepth;
         }
 
+        private static void ThrowIfInvalidOpCode(OpCode opcode)
+        {
+            if (opcode.Name is null)
+            {
+                throw new ArgumentException(SR.Argument_InvalidOpCode, nameof(opcode));
+            }
+        }
+    
         public void EmitOpcode(OpCode opcode)
         {
+            ThrowIfInvalidOpCode(opcode);
             if (opcode == OpCodes.Localloc)
             {
                 _hasDynamicStackAllocation = true;
@@ -507,6 +516,7 @@ namespace System.Reflection.Emit
 
         public override void Emit(OpCode opcode, Label label)
         {
+            ThrowIfInvalidOpCode(opcode);
             if (_labelTable.TryGetValue(label, out LabelInfo? labelInfo))
             {
                 _il.Branch((ILOpCode)opcode.Value, labelInfo._metaLabel);
@@ -549,6 +559,7 @@ namespace System.Reflection.Emit
             }
 
             int tempVal = local.LocalIndex;
+            ThrowIfInvalidOpCode(opcode);
             string name = opcode.Name!;
 
             if (name.StartsWith("ldloca"))
