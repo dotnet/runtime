@@ -3599,6 +3599,7 @@ namespace System.Threading.Tasks.Tests
             await Task.Yield();
         }
 
+        [OuterLoop]
         [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
         public void StateMachineAsync_ConcurrentForcedFlush_DoesNotCorruptEventBuffers()
         {
@@ -3608,6 +3609,7 @@ namespace System.Threading.Tasks.Tests
                 _ => SendFlushCommand());
         }
 
+        [OuterLoop]
         [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
         public void StateMachineAsync_ConcurrentKeywordChanges_DoesNotCorruptEventBuffers()
         {

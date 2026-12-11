@@ -1497,6 +1497,7 @@ namespace System.Threading.Tasks.Tests
 
         // Chains of varying depth suspend through Task.Yield, so the thread pool resumes a chain while the suspending
         // thread may still be capturing its callstack, and callstacks of varying size hit buffer boundaries.
+        [OuterLoop]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_ConcurrentForcedFlush_DoesNotCorruptEventBuffers()
         {
@@ -1506,6 +1507,7 @@ namespace System.Threading.Tasks.Tests
                 _ => SendFlushCommand());
         }
 
+        [OuterLoop]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_ConcurrentKeywordChanges_DoesNotCorruptEventBuffers()
         {
@@ -1513,6 +1515,104 @@ namespace System.Threading.Tasks.Tests
                 AllRuntimeAsyncKeywords,
                 RuntimeAsync_EventBufferStress_Worker,
                 ToggleKeywords(AllRuntimeAsyncKeywords, RuntimeAsyncCoreKeywords));
+        }
+
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_AwaitTask(Task task)
+        {
+            await task;
+        }
+
+        // EventListener callbacks run synchronously on the flushing thread while the flush holds the context cache lock.
+        // A callback running async code on that thread must neither wait on its own context, nor fail when it creates the
+        // thread's first context while the flush is iterating the cache.
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RuntimeAsync_ListenerRunsAsyncCodeDuringForcedFlush_DoesNotHang(bool flushThreadHasContext)
+        {
+            using var firstProducerReady = new ManualResetEventSlim();
+            using var secondProducerReady = new ManualResetEventSlim();
+            using var flushDone = new ManualResetEventSlim();
+            Thread? flushThread = null;
+            ulong firstProducerOsThreadId = 0;
+            bool armed = false;
+            int reentered = 0;
+
+            using (var listener = CreateListener(AllRuntimeAsyncKeywords))
+            {
+                listener.RunWithCallback(e =>
+                {
+                    // Re-enter while the forced flush publishes the first producer's buffer, the second producer's
+                    // context comes later in the cache and is still blocked.
+                    if (Volatile.Read(ref armed) && Thread.CurrentThread == flushThread && e.EventId == AsyncEventsId &&
+                        e.Payload is { Count: > 0 } && e.Payload[0] is byte[] payload &&
+                        ParseEventBufferHeader(payload) is { } header && header.OsThreadId == Volatile.Read(ref firstProducerOsThreadId) &&
+                        Interlocked.Exchange(ref reentered, 1) == 0)
+                    {
+                        // Suspend and resume inline on the flushing thread, waiting on another thread could deadlock
+                        // with a context still blocked by this flush.
+                        var tcs = new TaskCompletionSource();
+                        _ = RuntimeAsync_AwaitTask(tcs.Task);
+                        tcs.SetResult();
+                    }
+                }, () =>
+                {
+                    // Producers keep live contexts with buffered events, so the forced flush publishes them while blocked.
+                    Thread StartProducer(ManualResetEventSlim ready, bool captureOsThreadId)
+                    {
+                        var producer = new Thread(() =>
+                        {
+                            if (captureOsThreadId)
+                            {
+                                Volatile.Write(ref firstProducerOsThreadId, GetCurrentOSThreadId());
+                            }
+
+                            do
+                            {
+                                RuntimeAsync_SingleYield().GetAwaiter().GetResult();
+                                ready.Set();
+                            }
+                            while (!flushDone.IsSet);
+                        })
+                        {
+                            IsBackground = true
+                        };
+                        producer.Start();
+                        return producer;
+                    }
+
+                    // Start in sequence so the first producer's context precedes the second's in the cache.
+                    Thread firstProducer = StartProducer(firstProducerReady, captureOsThreadId: true);
+                    firstProducerReady.Wait();
+                    Thread secondProducer = StartProducer(secondProducerReady, captureOsThreadId: false);
+                    secondProducerReady.Wait();
+
+                    flushThread = new Thread(() =>
+                    {
+                        if (flushThreadHasContext)
+                        {
+                            RuntimeAsync_SingleYield().GetAwaiter().GetResult();
+                        }
+
+                        Volatile.Write(ref armed, true);
+                        SendFlushCommand();
+                        Volatile.Write(ref armed, false);
+                    })
+                    {
+                        IsBackground = true
+                    };
+                    flushThread.Start();
+
+                    Assert.True(flushThread.Join(TimeSpan.FromSeconds(30)), "Forced flush didn't complete.");
+                    flushDone.Set();
+                    Assert.True(firstProducer.Join(TimeSpan.FromSeconds(30)), "First producer context was left blocked after the flush.");
+                    Assert.True(secondProducer.Join(TimeSpan.FromSeconds(30)), "Second producer context was left blocked after the flush.");
+                });
+            }
+
+            Assert.Equal(1, reentered);
         }
 
         // Requires threading:
