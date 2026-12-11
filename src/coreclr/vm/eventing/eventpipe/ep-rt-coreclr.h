@@ -1123,8 +1123,7 @@ ep_rt_queue_job (
 #ifdef HOST_BROWSER
 	// In single-threaded mode the job runs on the browser event loop. Run the callback inline the
 	// first time so the diagnostic server makes progress synchronously (e.g. it can connect and
-	// resume during startup suspension) and only defer a re-schedule if it isn't done yet. Mirrors
-	// the Mono ep_rt_queue_job in ep-rt-mono.h.
+	// resume during startup suspension) and only defer a re-schedule if it isn't done yet.
 	ep_rt_job_cb_t cb = (ep_rt_job_cb_t)job_func;
 	if (!cb (params))
 		SystemJS_DiagnosticServerQueueJob (cb, params);
@@ -1815,7 +1814,7 @@ ep_rt_diagnostics_command_line_get (void)
 	// mock value (the full path of the executing assembly) and the actual value isn't populated till the exec assembly phase.
 	// On Windows this does not apply as the value is retrieved directly from the OS any time it is requested.
 	// As a result, we cannot actually cache this value. We need to return the _current_ value.
-	// This function needs to handle freeing the string in order to make it consistent with Mono's version.
+	// This function owns the converted string and must free it when replacing the cached value.
 	// There is a rare chance this may be called on multiple threads, so we attempt to always return the newest value
 	// and conservatively leak the old value if it changed. This is extremely rare and should only leak 1 string.
 	extern ep_char8_t *volatile _ep_rt_coreclr_diagnostics_cmd_line;

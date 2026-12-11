@@ -204,7 +204,7 @@ namespace System.Threading
 
                     // Retry the operation.
                     // The node is not yet enqueued, so we can call TryCompleteOperation directly.
-                    if (node.TryCompleteOperation(asyncContext.Handle))
+                    if (node.TryCompleteOperation())
                     {
                         return AsyncResult.Completed;
                     }
@@ -463,14 +463,18 @@ namespace System.Threading
 
         private OperationQueue _readQueue;
         private OperationQueue _writeQueue;
-        internal SafeHandle Handle { get; private set; }
+        private readonly WeakReference<SafeHandle> _weakHandle;
+
         internal int ContextIndex = -1;
 
         internal bool IsDisposed => _writeQueue.IsStopped;
 
+        internal SafeHandle? Handle
+            => _weakHandle.TryGetTarget(out SafeHandle? target) ? target : null;
+
         public UnixHandleAsyncContext(SafeHandle handle)
         {
-            Handle = handle;
+            _weakHandle = new WeakReference<SafeHandle>(handle);
             _readQueue.Init();
             _writeQueue.Init();
         }

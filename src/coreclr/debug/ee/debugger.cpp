@@ -14222,6 +14222,13 @@ HRESULT Debugger::FuncEvalSetup(DebuggerIPCE_FuncEvalInfo *pEvalInfo,
     }
     CONTRACTL_END;
 
+    // Startup may execute managed code before binding paths and other runtime state are ready.
+    if (!g_fDefaultDomainInitialized.Load())
+    {
+        LOG((LF_CORDB, LL_INFO1000, "D::FES startup has not completed\n"));
+        return CORDBG_E_FUNC_EVAL_BAD_START_POINT;
+    }
+
     Thread *pThread = pEvalInfo->vmThreadToken.GetRawPtr();
 
 
