@@ -1864,7 +1864,6 @@ public:
         switch (gtOper)
         {
             case GT_LEA:
-            case GT_RETFILT:
             case GT_FIELD_ADDR:
                 return true;
             case GT_RETURN:
@@ -3212,7 +3211,7 @@ struct GenTreeOp : public GenTreeUnOp
         , gtOp2(nullptr)
     {
         // Unary operators with optional arguments:
-        assert(oper == GT_RETURN || oper == GT_RETFILT || OperIsBlk(oper));
+        assert(oper == GT_RETURN || OperIsBlk(oper));
     }
 
     // returns true if we will use the division by constant optimization for this node.
