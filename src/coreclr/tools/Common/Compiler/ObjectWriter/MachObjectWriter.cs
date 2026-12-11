@@ -808,7 +808,10 @@ namespace ILCompiler.ObjectWriter
                             Address = (int)symbolicRelocation.Offset,
                             SymbolOrSectionIndex = symbolIndex,
                             Length = 4,
-                            RelocationType = X86_64_RELOC_BRANCH,
+                            // RELPTR32 describes a data field even when its target is a method.
+                            RelocationType = symbolicRelocation.Type == IMAGE_REL_BASED_RELPTR32
+                                ? X86_64_RELOC_SIGNED
+                                : X86_64_RELOC_BRANCH,
                             IsExternal = true,
                             IsPCRelative = true,
                         });
