@@ -859,9 +859,13 @@ void KnownBitsAnalysis::MergeAssertions(
         const auto& op2 = assertion.GetOp2();
         if (assertion.GetOp1().GetVN() != vn)
         {
+            if (op2.KindIs(Compiler::O2K_CONST_INT) && !op2.HasIconFlag())
+            {
+                MergeMaskAssertion(vn, width, assertion, pKnown, pBounds);
+            }
             // "otherVN relop vn", e.g. the "idx u< len" bounds check for "len".
-            if (m_followVNAssertions && op2.KindIs(Compiler::O2K_VN_ADD_CNS) && (op2.GetVN() == vn) &&
-                (op2.GetCns() == 0) && !assertion.KindIs(Compiler::OAK_NOT_EQUAL))
+            else if (m_followVNAssertions && op2.KindIs(Compiler::O2K_VN_ADD_CNS) && (op2.GetVN() == vn) &&
+                     (op2.GetCns() == 0) && !assertion.KindIs(Compiler::OAK_NOT_EQUAL))
             {
                 Bounds otherBounds{KnownBits(width)};
                 m_followVNAssertions  = false;
@@ -911,9 +915,79 @@ void KnownBitsAnalysis::MergeAssertions(
         return true;
     });
 
+    if (!pKnown->hasConflict())
+    {
+        pBounds->IntersectWith(Bounds(*pKnown));
+    }
     pBounds->Normalize();
     if (pBounds->UMin.ule(pBounds->UMax))
     {
         *pKnown = pKnown->unionWith(KnownBitsRange::toKnownBits(pBounds->UMin, pBounds->UMax));
+    }
+}
+
+//------------------------------------------------------------------------
+// MergeMaskAssertion: Refine the known bits and bounds of "vn" from a "(vn & mask) relop cns" assertion.
+//
+void KnownBitsAnalysis::MergeMaskAssertion(
+    ValueNum vn, unsigned width, const Compiler::AssertionDsc& assertion, KnownBits* pKnown, Bounds* pBounds)
+{
+    const ValueNum lhsVN = assertion.GetOp1().GetVN();
+    ValueNum       andOpVN;
+    int64_t        maskVal;
+    if (!m_vnStore->IsVNBinFuncWithConst(lhsVN, VNF_AND, &andOpVN, &maskVal) || (andOpVN != vn) ||
+        (GetWidth(m_vnStore->TypeOfVN(lhsVN)) != width))
+    {
+        return;
+    }
+
+    const APInt     mask(width, (uint64_t)maskVal);
+    KnownBits       lhsKnown = *pKnown & KnownBits::makeConstant(mask);
+    const KnownBits cnsKnown = KnownBits::makeConstant(APInt(width, (uint64_t)assertion.GetOp2().GetIntConstant()));
+    if (lhsKnown.hasConflict())
+    {
+        return;
+    }
+
+    Bounds lhsBounds(lhsKnown);
+    if (assertion.KindIs(Compiler::OAK_EQUAL))
+    {
+        if (KnownBits::eq(lhsKnown, cnsKnown) == RelopEvaluationResult::False)
+        {
+            return;
+        }
+        lhsKnown  = cnsKnown;
+        lhsBounds = Bounds(cnsKnown);
+    }
+    else
+    {
+        lhsBounds.ApplyRelop(assertion.GetKind(), cnsKnown);
+        lhsBounds.Normalize();
+        if (!lhsBounds.UMin.ule(lhsBounds.UMax))
+        {
+            return;
+        }
+        lhsKnown = lhsKnown.unionWith(KnownBitsRange::toKnownBits(lhsBounds.UMin, lhsBounds.UMax));
+        if (assertion.KindIs(Compiler::OAK_NOT_EQUAL) &&
+            (KnownBits::eq(lhsKnown, cnsKnown) == RelopEvaluationResult::Unknown))
+        {
+            const APInt unknown = ~(lhsKnown.Zero | lhsKnown.One);
+            if (unknown.isPowerOf2())
+            {
+                lhsKnown.One |= unknown & cnsKnown.Zero;
+                lhsKnown.Zero |= unknown & cnsKnown.One;
+            }
+        }
+        else if (!lhsBounds.UMin.isZero() && (~lhsKnown.Zero).isPowerOf2())
+        {
+            lhsKnown.One |= ~lhsKnown.Zero;
+        }
+    }
+
+    pKnown->One |= lhsKnown.One;
+    pKnown->Zero |= lhsKnown.Zero & mask;
+    if (!lhsBounds.UMin.isZero())
+    {
+        pBounds->UMin = APInt::umax(pBounds->UMin, APInt(width, 1));
     }
 }
