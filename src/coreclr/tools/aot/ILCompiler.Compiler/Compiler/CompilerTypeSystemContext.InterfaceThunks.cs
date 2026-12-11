@@ -64,17 +64,26 @@ namespace ILCompiler
     public partial class CompilerTypeSystemContext
     {
         /// <summary>
-        /// For a shared (canonical) default interface method, gets a method that can be used to call the
-        /// method on a specific implementing class.
+        /// Gets the entry point for a canonical default method and the index of the interface supplying its context.
+        /// Static default interface methods receive the context explicitly. Instance defaults use a thunk to recover it from the receiver.
         /// </summary>
-        public MethodDesc GetDefaultInterfaceMethodImplementationThunk(MethodDesc targetMethod, TypeDesc implementingClass, DefType interfaceOnDefinition, out int interfaceIndex)
+        public MethodDesc GetDefaultInterfaceMethodImplementationTarget(MethodDesc targetMethod, TypeDesc implementingClass, DefType interfaceOnDefinition, out int interfaceIndex)
         {
-            Debug.Assert(targetMethod.IsSharedByGenericInstantiations);
-            Debug.Assert(!targetMethod.Signature.IsStatic);
             Debug.Assert(!targetMethod.HasInstantiation);
             Debug.Assert(interfaceOnDefinition.GetTypeDefinition() == targetMethod.OwningType.GetTypeDefinition());
             Debug.Assert(targetMethod.OwningType.IsInterface);
 
+            if (targetMethod.Signature.IsStatic)
+            {
+                // For a static default, the provider's index in the definition's interface list identifies the context to pass.
+                // An interface providing its own default supplies the context directly (index -1).
+                TypeDesc definition = implementingClass.GetTypeDefinition();
+                interfaceIndex = Array.IndexOf(definition.RuntimeInterfaces, interfaceOnDefinition);
+                Debug.Assert(interfaceIndex >= 0 || interfaceOnDefinition == definition.InstantiateAsOpen());
+                return targetMethod;
+            }
+
+            Debug.Assert(targetMethod.IsSharedByGenericInstantiations);
             bool useContextFromRuntime = false;
             if (implementingClass.IsInterface)
             {

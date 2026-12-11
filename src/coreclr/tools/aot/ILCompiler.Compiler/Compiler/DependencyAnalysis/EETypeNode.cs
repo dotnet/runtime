@@ -532,17 +532,8 @@ namespace ILCompiler.DependencyAnalysis
                                 MethodDesc defaultIntfMethod = implMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
                                 if (defaultIntfMethod.IsCanonicalMethod(CanonicalFormKind.Any))
                                 {
-                                    int providingInterfaceIndex;
-                                    if (isStaticInterfaceMethod)
-                                    {
-                                        providingInterfaceIndex = Array.IndexOf(defTypeDefinitionRuntimeInterfaces, providingInterfaceDefinitionType);
-                                        Debug.Assert(providingInterfaceIndex >= 0 || providingInterfaceDefinitionType == defTypeDefinition.InstantiateAsOpen());
-                                    }
-                                    else
-                                    {
-                                        // Instance default methods use a thunk to supply the generic context.
-                                        defaultIntfMethod = factory.TypeSystemContext.GetDefaultInterfaceMethodImplementationThunk(defaultIntfMethod, defType.ConvertToCanonForm(CanonicalFormKind.Specific), providingInterfaceDefinitionType, out providingInterfaceIndex);
-                                    }
+                                    // Instance default methods use a thunk to supply the generic context.
+                                    defaultIntfMethod = factory.TypeSystemContext.GetDefaultInterfaceMethodImplementationTarget(defaultIntfMethod, defType.ConvertToCanonForm(CanonicalFormKind.Specific), providingInterfaceDefinitionType, out int providingInterfaceIndex);
 
                                     // Both the thunk and static dispatch index into the interface list.
                                     // Keep the provider and preceding interfaces so the index remains valid.
