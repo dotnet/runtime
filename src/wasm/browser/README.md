@@ -207,7 +207,7 @@ Also check the [browser benchmark sample](../../samples/wasm/browser/browser-ben
 
 ## Wasm App Host
 
-[Use dotnet run to run wasm applications](host/README.md)
+[Use dotnet run to run wasm applications](../host/README.md)
 
 ## Templates
 
