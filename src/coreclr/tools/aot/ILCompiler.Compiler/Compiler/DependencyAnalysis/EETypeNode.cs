@@ -172,9 +172,7 @@ namespace ILCompiler.DependencyAnalysis
                     {
                         // The method could be implemented by a default interface method
                         var resolution = defType.ResolveInterfaceMethodToDefaultImplementationOnType(method, out _);
-                        // Interface GVM tables also record ambiguous and reabstracted slots.
-                        if (resolution == DefaultInterfaceMethodResolution.DefaultImplementation ||
-                            (type.IsInterface && resolution is DefaultInterfaceMethodResolution.Diamond or DefaultInterfaceMethodResolution.Reabstraction))
+                        if (resolution != DefaultInterfaceMethodResolution.None)
                         {
                             result |= VirtualMethodAnalysisFlags.InterestingForDynamicDependencies
                                 | VirtualMethodAnalysisFlags.NeedsGvmEntries;
