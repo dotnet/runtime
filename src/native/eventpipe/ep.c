@@ -938,8 +938,20 @@ stop_session (EventPipeSessionID id)
 		ep_provider_callback_data_queue_fini (provider_callback_data_queue);
 
 #ifdef EP_CHECKED_BUILD
-		if (ep_volatile_load_number_of_sessions () == 0 && ep_volatile_load_eventpipe_state () != EP_STATE_SHUTTING_DOWN)
-			EP_ASSERT (ep_rt_providers_validate_all_disabled ());
+		EP_LOCK_ENTER (section3)
+			if (ep_volatile_load_number_of_sessions () == 0 && ep_volatile_load_eventpipe_state () != EP_STATE_SHUTTING_DOWN) {
+				// Providers refresh their cached state from inside their callbacks, so it is only final once no callbacks are pending.
+				bool callbacks_pending = false;
+				DN_LIST_FOREACH_BEGIN (EventPipeProvider *, provider, ep_config_get ()->provider_list) {
+					if (provider->callbacks_pending != 0) {
+						callbacks_pending = true;
+						break;
+					}
+				} DN_LIST_FOREACH_END;
+				if (!callbacks_pending)
+					EP_ASSERT (ep_rt_providers_validate_all_disabled ());
+			}
+		EP_LOCK_EXIT (section3)
 #endif
 
 	EP_GCX_PREEMP_EXIT
@@ -1717,6 +1729,28 @@ ep_on_exit:
 
 ep_on_error:
 	provider = NULL;
+	ep_exit_error_handler ();
+}
+
+void
+ep_provider_apply_current_state (
+	EventPipeProvider *provider,
+	EventPipeProviderStateFunc state_func,
+	void *user_data)
+{
+	ep_return_void_if_nok (provider != NULL && state_func != NULL);
+
+	ep_requires_lock_not_held ();
+
+	EP_LOCK_ENTER (section1)
+		state_func (provider->sessions != 0, provider->keywords, provider->provider_level, user_data);
+	EP_LOCK_EXIT (section1)
+
+ep_on_exit:
+	ep_requires_lock_not_held ();
+	return;
+
+ep_on_error:
 	ep_exit_error_handler ();
 }
 
