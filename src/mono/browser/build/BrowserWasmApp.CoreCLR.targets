@@ -700,9 +700,10 @@
        Keep CallTarget separate so its output items reach the generator. -->
   <Target Name="_CoreCLRResolvePortableCallHelpersGenerator"
           BeforeTargets="_CoreCLRGenerateManagedToNative"
+          Condition="'$(Crossgen2Path)' == '' and '$(Crossgen2InBuildDir)' == '' and '$(Crossgen2ToolPath)' == ''"
           DependsOnTargets="ResolveFrameworkReferences">
     <CallTarget Targets="ResolveReadyToRunCompilers"
-                Condition="'$(Crossgen2Path)' == '' and '$(Crossgen2InBuildDir)' == '' and '$(Crossgen2ToolPath)' == '' and '@(ResolvedCrossgen2Pack)' != ''" />
+                Condition="'@(ResolvedCrossgen2Pack)' != ''" />
   </Target>
 
   <Target Name="_CoreCLRGenerateManagedToNative">

@@ -30,12 +30,11 @@ The generator rejects conflicting native lookup names and emits a deterministic,
 ordinally sorted table.
 
 The three generated sources (`callhelpers-pinvoke.cpp`, `callhelpers-reverse.cpp`,
-and `callhelpers-interp-to-managed.cpp`) replace `libcoreclr_gen_static.a` during
-app and runtime-test relinking. The native linker can then discard unused
+and `callhelpers-interp-to-managed.cpp`) are generated during host, app, and
+runtime-test relinking. The native linker can then discard unused
 static entrypoints and implementations, unless independent native references
-retain them. Prebuilt WASM runtimes use the checked-in full-framework helpers and
-the configuration-specific full native entrypoint table; other CoreCLR platforms
-also use that full table.
+retain them. Prebuilt WASM hosts generate their helpers from the full framework.
+Other CoreCLR platforms use a configuration-specific full native entrypoint table.
 
 The generator is available as
 `crossgen2 --generate-portable-callhelpers <output-dir> --targetos browser
@@ -44,7 +43,7 @@ For WASI, use `--targetos wasi`. Include the actual bundled CoreLib and use
 matching managed/native sources and target configuration. No separate manifest,
 SDK header, or build identity is required. See
 [Generating CoreCLR WebAssembly call helpers](../../coreclr/vm/wasm/generate-coreclr-helpers.md)
-for regenerating the checked-in full-framework sources.
+for the in-tree host generation paths.
 
 The nine signature-qualified String constructors and `String.FastAllocateString`
 remain in a separate, non-trimmable dynamic mechanism with unchanged dynamic IDs

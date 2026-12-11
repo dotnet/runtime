@@ -19,17 +19,13 @@
     <EmccStackSize>$(BrowserHostStackSize)</EmccStackSize>
   </PropertyGroup>
 
-  <!-- The runtime already generated the framework interop helpers. App relinks regenerate
-       these helpers for the app's assembly closure; the prebuilt host uses the runtime archive. -->
-  <ItemGroup>
-    <NativeFileReference Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcoreclr_gen_static.a" />
-  </ItemGroup>
-
   <Target Name="PrepareBrowserHost"
           DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild">
     <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetArchitecture)' != 'wasm'"
            Text="The prebuilt browserhost requires browser-wasm." />
     <ItemGroup>
+      <WasmAssembliesToBundle Include="@(RuntimeFiles->WithMetadataValue('IsNative', ''));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', ''))"
+                              Condition="'%(Extension)' == '.dll'" />
       <_BrowserHostNativeFile Include="@(RuntimeFiles->WithMetadataValue('IsNative', 'true'));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', 'true'))"
                               Exclude="$(LibrariesSharedFrameworkDir)dotnet.native.js"
                               Condition="'%(Extension)' == '.a' or '%(Extension)' == '.js'" />
@@ -49,6 +45,9 @@
                             _CoreCLRSetupEmscripten;
                             _CoreCLRResolveWasmOpt;
                             _CoreCLRPrepareForNativeBuild;
+                            _CoreCLRGenerateManagedToNative;
+                            _CoreCLRWriteCompileRsp;
+                            _CoreCLRCompileNativeSources;
                             _CoreCLRWriteLinkRsp;
                             _CoreCLRLinkNative;
                             _CoreCLRCompleteNativeBuild" />
