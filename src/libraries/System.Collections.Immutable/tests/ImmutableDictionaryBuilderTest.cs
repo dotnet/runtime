@@ -283,16 +283,52 @@ namespace System.Collections.Immutable.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void BuilderNullKeyLookupsThrowArgumentNullException(bool useCustomComparer)
+        public void BuilderIndexerNullKeyThrowsArgumentNullException(bool useCustomComparer)
+        {
+            ImmutableDictionary<string, int>.Builder builder = CreateBuilderWithComparer(useCustomComparer);
+            AssertExtensions.Throws<ArgumentNullException>("key", () => builder[null]);
+        }
+
+                [Theory]
+        [InlineData(false)]
+                [InlineData(true)]
+                        public void BuilderContainsKeyNullKeyThrowsArgumentNullException(bool useCustomComparer)
+        {
+            ImmutableDictionary<string, int>.Builder builder = CreateBuilderWithComparer(useCustomComparer);
+            AssertExtensions.Throws<ArgumentNullException>("key", () => builder.ContainsKey(null));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void BuilderRemoveNullKeyThrowsArgumentNullException(bool useCustomComparer)
+        {
+            ImmutableDictionary<string, int>.Builder builder = CreateBuilderWithComparer(useCustomComparer);
+            AssertExtensions.Throws<ArgumentNullException>("key", () => builder.Remove(null));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void BuilderTryGetValueNullKeyThrowsArgumentNullException(bool useCustomComparer)
+        {
+            ImmutableDictionary<string, int>.Builder builder = CreateBuilderWithComparer(useCustomComparer);
+            AssertExtensions.Throws<ArgumentNullException>("key", () => builder.TryGetValue(null, out _));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void BuilderTryGetKeyNullKeyThrowsArgumentNullException(bool useCustomComparer)
+        {
+            ImmutableDictionary<string, int>.Builder builder = CreateBuilderWithComparer(useCustomComparer);
+            AssertExtensions.Throws<ArgumentNullException>("equalKey", () => builder.TryGetKey(null, out _));
+        }
+
+        private static ImmutableDictionary<string, int>.Builder CreateBuilderWithComparer(bool useCustomComparer)
         {
             IEqualityComparer<string> comparer = useCustomComparer ? StringComparer.OrdinalIgnoreCase : EqualityComparer<string>.Default;
-            ImmutableDictionary<string, int>.Builder builder = ImmutableDictionary.CreateBuilder<string, int>(comparer);
-
-            AssertExtensions.Throws<ArgumentNullException>("key", () => builder[null]);
-            AssertExtensions.Throws<ArgumentNullException>("key", () => builder.ContainsKey(null));
-            AssertExtensions.Throws<ArgumentNullException>("key", () => builder.Remove(null));
-            AssertExtensions.Throws<ArgumentNullException>("key", () => builder.TryGetValue(null, out _));
-            AssertExtensions.Throws<ArgumentNullException>("equalKey", () => builder.TryGetKey(null, out _));
+            return ImmutableDictionary.CreateBuilder<string, int>(comparer);
         }
         
         protected override IImmutableDictionary<TKey, TValue> GetEmptyImmutableDictionary<TKey, TValue>()
