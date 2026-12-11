@@ -395,7 +395,6 @@ namespace System.Collections.Immutable
                 get
                 {
                     TValue value;
-                    Requires.NotNullAllowStructs(key, nameof(key));
                     if (!this.TryGetValue(key, out value!))
                     {
                         ThrowHelper.ThrowKeyNotFoundException(key);
