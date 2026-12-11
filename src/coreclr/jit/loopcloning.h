@@ -437,6 +437,7 @@ struct LC_Array
         None,
         ArrLen,
         LowerBound,
+        UpperBound, // MdArray only: LowerBound + (ArrLen - 1)
     };
 
     ArrType   type;     // The type of the array on which to invoke length operator.
@@ -462,6 +463,10 @@ struct LC_Array
         else if (oper == LowerBound)
         {
             printf(".LowerBound(%d)", dim);
+        }
+        else if (oper == UpperBound)
+        {
+            printf(".UpperBound(%d)", dim);
         }
     }
 #endif
@@ -676,6 +681,12 @@ public:
     {
         assert((type == Var) || (type == IndirOfLocal));
         return lclNum;
+    }
+
+    const LC_Array& GetArrAccess() const
+    {
+        assert(type == ArrAccess);
+        return arrAccess;
     }
 
 #ifdef DEBUG

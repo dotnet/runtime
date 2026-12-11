@@ -626,6 +626,86 @@ public class MdArrayCloning
         Assert.Equal(expected, Sum2DOwnBoundedRange(a));
     }
 
+    static int[,] MakeBounded2D(int len0, int len1, int lb0, int lb1)
+    {
+        var a = (int[,])Array.CreateInstance(typeof(int), new int[] { len0, len1 }, new int[] { lb0, lb1 });
+        for (int i = 0; i < len0; i++)
+            for (int j = 0; j < len1; j++)
+                a[lb0 + i, lb1 + j] = (i * 100) + j + 1;
+        return a;
+    }
+
+    [Theory]
+    [InlineData(10, 20)]
+    [InlineData(-3, -5)]
+    public static void BoundedLE_OwnRange_ReadsCorrectElements(int lb0, int lb1)
+    {
+        var a        = MakeBounded2D(3, 4, lb0, lb1);
+        int expected = 0;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 4; j++)
+                expected += (i * 100) + j + 1;
+
+        Assert.Equal(expected, Sum2DGetUpperBoundLE(a));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Sum1DGetUpperBoundLEStride2(int[,] a)
+    {
+        int sum = 0;
+        for (int i = a.GetLowerBound(0); i <= a.GetUpperBound(0); i += 2)
+            sum += a[i, a.GetLowerBound(1)];
+        return sum;
+    }
+
+    [Fact]
+    public static void BoundedLE_UpperBoundIsMaxValue_Throws()
+    {
+        // The IV wraps past int.MaxValue instead of exiting; the next access must throw.
+        var a = MakeBounded2D(1, 2, int.MaxValue, 0);
+        Assert.Throws<IndexOutOfRangeException>(() => Sum2DGetUpperBoundLE(a));
+    }
+
+    [Fact]
+    public static void BoundedLEStride2_IVOverflow_Throws()
+    {
+        var a = MakeBounded2D(2, 1, int.MaxValue - 1, 0);
+        Assert.Throws<IndexOutOfRangeException>(() => Sum1DGetUpperBoundLEStride2(a));
+    }
+
+    [Fact]
+    public static void BoundedLEStride2_ReadsCorrectElements()
+    {
+        var a = MakeBounded2D(5, 1, 10, 20);
+        Assert.Equal(1 + 201 + 401, Sum1DGetUpperBoundLEStride2(a));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Sum1DNotEqualLength(int[,] a)
+    {
+        int sum = 0;
+        for (int i = 0; i != a.GetLength(0); i++)
+            sum += a[i, 0];
+        return sum;
+    }
+
+    [Fact]
+    public static void NotEqualLength_ReadsCorrectElements()
+    {
+        var a = Make2D(5, 3);
+        int expected = 0;
+        for (int i = 0; i < 5; i++)
+            expected += a[i, 0];
+        Assert.Equal(expected, Sum1DNotEqualLength(a));
+    }
+
+    [Fact]
+    public static void NotEqualLength_NonZeroLowerBound_Throws()
+    {
+        var a = MakeBounded2D(5, 3, 10, 20);
+        Assert.Throws<IndexOutOfRangeException>(() => Sum1DNotEqualLength(a));
+    }
+
     [Fact]
     public static void NullArray_ZeroTrip_DoesNotThrow()
     {
