@@ -184,7 +184,32 @@ Copyright (c) .NET Foundation. All rights reserved.
     <Error Condition="'$(_LoadCustomIcuData)' == 'true' AND !Exists('$(_BlazorIcuDataFileName)')" Text="Could not find %24(BlazorIcuDataFileName)=$(BlazorIcuDataFileName), or when used as a path relative to the runtime pack (='$(_RuntimePackNativeDir)')."/>
   </Target>
 
-  <Target Name="_ResolveWasmConfiguration" DependsOnTargets="_ResolveGlobalizationConfiguration">
+  <!-- Trimming feature switches. Both the outer publish and the nested native publish trim into the same
+       directory, so they must resolve the same switches; keep this target free of boot configuration state. -->
+  <Target Name="_ResolveWasmFeatureSwitches">
+    <!-- Trim support for line number in stack traces by default -->
+    <PropertyGroup>
+      <StackTraceLineNumberSupport Condition="'$(StackTraceLineNumberSupport)' == '' and ('$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true' or '$(StackTraceSupport)' == 'false' or '$(DebugSymbols)' != 'true')">false</StackTraceLineNumberSupport>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(StackTraceLineNumberSupport)' == 'false'">
+      <RuntimeHostConfigurationOption Include="System.Diagnostics.StackTrace.IsLineNumberSupported" Value="false" Trim="true" />
+    </ItemGroup>
+    <!-- Avoid precompiling thousands of generic call instructions for the System.Linq.Expressions interpreter by default -->
+    <PropertyGroup>
+      <LinqExpressionsInterpreterPrecompiledCallSupport Condition="'$(LinqExpressionsInterpreterPrecompiledCallSupport)' == ''">false</LinqExpressionsInterpreterPrecompiledCallSupport>
+    </PropertyGroup>
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="System.Linq.Expressions.Interpreter.IsPrecompiledCallSupported" Value="$(LinqExpressionsInterpreterPrecompiledCallSupport)" Trim="true" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(WasmEnableThreads)' != 'true'">
+      <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported" Value="false" Trim="true" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(WasmEnableThreads)' == 'true'">
+      <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported" Value="true" Trim="true" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_ResolveWasmConfiguration" DependsOnTargets="_ResolveGlobalizationConfiguration;_ResolveWasmFeatureSwitches">
     <PropertyGroup>
       <_BlazorCacheBootResources>$(BlazorCacheBootResources)</_BlazorCacheBootResources>
       <_BlazorCacheBootResources Condition="'$(_BlazorCacheBootResources)' == '' and '$(_TargetingNET100OrLater)' != 'true'">true</_BlazorCacheBootResources>
@@ -241,27 +266,6 @@ Copyright (c) .NET Foundation. All rights reserved.
       <!-- Workaround for https://github.com/dotnet/sdk/issues/12114 -->
       <PublishDir Condition="'$(AppendRuntimeIdentifierToOutputPath)' != 'true' AND '$(PublishDir)' == '$(OutputPath)$(RuntimeIdentifier)\$(PublishDirName)\'">$(OutputPath)$(PublishDirName)\</PublishDir>
     </PropertyGroup>
-
-    <!-- Trim support for line number in stack traces by default -->
-    <PropertyGroup>
-      <StackTraceLineNumberSupport Condition="'$(StackTraceLineNumberSupport)' == '' and ('$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true' or '$(StackTraceSupport)' == 'false' or '$(DebugSymbols)' != 'true')">false</StackTraceLineNumberSupport>
-    </PropertyGroup>
-    <ItemGroup Condition="'$(StackTraceLineNumberSupport)' == 'false'">
-      <RuntimeHostConfigurationOption Include="System.Diagnostics.StackTrace.IsLineNumberSupported" Value="false" Trim="true" />
-    </ItemGroup>
-    <!-- Avoid precompiling thousands of generic call instructions for the System.Linq.Expressions interpreter by default -->
-    <PropertyGroup>
-      <LinqExpressionsInterpreterPrecompiledCallSupport Condition="'$(LinqExpressionsInterpreterPrecompiledCallSupport)' == ''">false</LinqExpressionsInterpreterPrecompiledCallSupport>
-    </PropertyGroup>
-    <ItemGroup>
-      <RuntimeHostConfigurationOption Include="System.Linq.Expressions.Interpreter.IsPrecompiledCallSupported" Value="$(LinqExpressionsInterpreterPrecompiledCallSupport)" Trim="true" />
-    </ItemGroup>
-    <ItemGroup Condition="'$(WasmEnableThreads)' != 'true'">
-      <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported" Value="false" Trim="true" />
-    </ItemGroup>
-    <ItemGroup Condition="'$(WasmEnableThreads)' == 'true'">
-      <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported" Value="true" Trim="true" />
-    </ItemGroup>
     <Warning Text="Custom Blazor cache has been removed and setting 'BlazorCacheBootResources' has no effect." Condition="'$(_BlazorCacheBootResources)' != 'false' and '$(_TargetingNET100OrLater)' == 'true'" />
   </Target>
 
@@ -1012,13 +1016,12 @@ Copyright (c) .NET Foundation. All rights reserved.
 
   <!-- Resolve satellite assemblies and runtime feature switches before trimming, including publishing without a build. -->
   <Target Name="_WasmPrepareForPublish"
-    DependsOnTargets="PrepareResourceNames;ComputeIntermediateSatelliteAssemblies;ResolveAssemblyReferences;_ResolveWasmPublishConfiguration"
+    DependsOnTargets="PrepareResourceNames;ComputeIntermediateSatelliteAssemblies;ResolveAssemblyReferences;_ResolveWasmPublishFeatureSwitches;_ResolveWasmPublishConfiguration"
     BeforeTargets="PrepareForPublish" />
 
-  <!-- Native-only nested publishes must not initialize boot configuration or its shared incremental outputs. -->
-  <Target Name="_ResolveWasmPublishConfiguration"
-    DependsOnTargets="_ResolveWasmConfiguration"
-    Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
+  <!-- Runs in the nested native publish too, so that its trim matches the outer publish. -->
+  <Target Name="_ResolveWasmPublishFeatureSwitches"
+    DependsOnTargets="_ResolveWasmFeatureSwitches">
     <!-- Direct MSBuild publish does not set _IsPublishing, and build may have already resolved configuration. -->
     <PropertyGroup>
       <StackTraceLineNumberSupport Condition="'$(StackTraceLineNumberSupport)' == ''">false</StackTraceLineNumberSupport>
@@ -1028,6 +1031,11 @@ Copyright (c) .NET Foundation. All rights reserved.
       <RuntimeHostConfigurationOption Include="System.Diagnostics.StackTrace.IsLineNumberSupported" Value="false" Trim="true" />
     </ItemGroup>
   </Target>
+
+  <!-- Native-only nested publishes must not initialize boot configuration or its shared incremental outputs. -->
+  <Target Name="_ResolveWasmPublishConfiguration"
+    DependsOnTargets="_ResolveWasmConfiguration"
+    Condition="'$(WasmBuildingForNestedPublish)' != 'true'" />
 
   <Target Name="_PrintWasmBrowserPublishOutputDirectory" AfterTargets="Publish" Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
     <Message Importance="High" Text="$(MSBuildProjectName) (wwwroot) -&gt; $([MSBuild]::NormalizeDirectory('$(PublishDir)', 'wwwroot'))" />

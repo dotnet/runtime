@@ -11,7 +11,6 @@ using TestLibrary;
 namespace DisabledRuntimeMarshalling;
 
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
-[ActiveIssue("https://github.com/dotnet/runtime/issues/64127", TestRuntimes.Mono)]
 public unsafe class PInvokes_AutoLayout
 {
     public static bool IsCoreClrWasmWithRuntimeMarshallingEnabled =>

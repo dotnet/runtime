@@ -157,7 +157,7 @@ The emulator can be launched with a variety of options. Run `emulator -help` to 
 
 ### Debugging the native runtime code using Android Studio
 
-See [Debugging the runtime and the sample app](../../building/coreclr/android.md#debugging-the-runtime-and-the-sample-app).
+See [Debugging CoreCLR on Android](../../debugging/android-debugging.md).
 
 ## Upgrading the Android NDK Version in CI Pipelines
 

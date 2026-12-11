@@ -171,7 +171,6 @@ public class Test
         GetZero_Exe();
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.SupportsNativeLibraryLoad))]
     public static int TestEntryPoint()
     {

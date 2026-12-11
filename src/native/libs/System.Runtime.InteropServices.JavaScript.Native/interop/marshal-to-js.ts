@@ -538,13 +538,12 @@ function _marshalArraySegmentToJs(arg: JSMarshalerArgument, elementKind?: Marsha
 
 export function resolveOrRejectPromise(args: JSMarshalerArguments): void {
     if (!isRuntimeRunning()) {
-        dotnetLogger.debug("This promise resolution/rejection can't be propagated to managed code, mono runtime already exited.");
+        dotnetLogger.debug("This promise resolution/rejection can't be propagated to managed code, .NET runtime already exited.");
         return;
     }
     args = fixupPointer(args, 0);
     const exc = getArg(args, 0);
     // TODO-MT: always false until threads are enabled, only the cross-thread post paths set it.
-    // Keep in sync with resolve_or_reject_promise in src/mono/browser/runtime.
     const receiverShouldFree = isReceiverShouldFree(args);
     try {
         assertRuntimeRunning();

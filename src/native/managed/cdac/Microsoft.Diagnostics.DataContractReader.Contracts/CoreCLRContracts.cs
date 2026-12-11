@@ -8,7 +8,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Contracts;
 
 /// <summary>
 /// Registers all CoreCLR contract implementations.
-/// External packages (NativeAOT, Mono, etc.) follow the same pattern
+/// Other runtimes, such as NativeAOT, follow the same pattern
 /// with their own static Register method.
 /// </summary>
 public static class CoreCLRContracts
