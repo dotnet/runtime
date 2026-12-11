@@ -2,8 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Immutable;
 using System.IO;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Xunit;
 
 namespace Microsoft.NET.Build.Tasks.Tests;
@@ -132,6 +135,38 @@ public sealed class Crossgen2TestTests : IDisposable
         Assert.StartsWith("@", command);
         Assert.Contains("test response.rsp", command);
         Assert.EndsWith(" --targetos:windows", command);
+    }
+
+    [Fact]
+    public void NativeReferencesParticipateWithoutBypassingCache()
+    {
+        string path = Path.Combine(_directory, "test", "native.dll");
+        File.WriteAllBytes(path, CreateNativeImage(1));
+        string original = InvocationCache.ComputeKey(Describe());
+        File.WriteAllBytes(path, CreateNativeImage(2));
+        Assert.NotEqual(original, InvocationCache.ComputeKey(Describe()));
+    }
+
+    private static byte[] CreateNativeImage(byte content)
+    {
+        var blob = new BlobBuilder();
+        new NativePEBuilder(content).Serialize(blob);
+        return blob.ToArray();
+    }
+
+    private sealed class NativePEBuilder(byte content) : PEBuilder(PEHeaderBuilder.CreateLibraryHeader(), deterministicIdProvider: null)
+    {
+        protected override ImmutableArray<Section> CreateSections()
+            => [new Section(".text", SectionCharacteristics.ContainsCode | SectionCharacteristics.MemRead)];
+
+        protected override PEDirectoriesBuilder GetDirectories() => new();
+
+        protected override BlobBuilder SerializeSection(string name, SectionLocation location)
+        {
+            var section = new BlobBuilder();
+            section.WriteByte(content);
+            return section;
+        }
     }
 
     private string TestInput => Path.Combine(_directory, "test", "test.dll");

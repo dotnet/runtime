@@ -102,7 +102,8 @@ internal static class Crossgen2Cache
             using var pe = new PEReader(stream);
             if (!pe.HasMetadata)
             {
-                throw new InvalidDataException($"Compiler assembly input has no managed metadata: '{path}'.");
+                // The compiler ignores native PE files; their content is already part of the key.
+                return;
             }
             MetadataReader metadata = pe.GetMetadataReader();
             if (metadata.AssemblyFiles.Count != 0)
