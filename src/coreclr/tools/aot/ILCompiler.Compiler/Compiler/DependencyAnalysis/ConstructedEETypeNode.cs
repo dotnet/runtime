@@ -37,7 +37,18 @@ namespace ILCompiler.DependencyAnalysis
             // Ensure that we track the metadata type symbol if we are working with a constructed type symbol.
             // The emitter will ensure we don't emit both, but this allows us assert that we only generate
             // relocs to nodes we emit.
-            sink.Add(factory.MetadataTypeSymbol(_type), "MetadataType for constructed type");
+            var metadataType = factory.MetadataTypeSymbol(_type);
+            if (metadataType == this)
+            {
+                if (_type is MetadataType metadata)
+                    ModuleUseBasedDependencyAlgorithm.AddDependenciesDueToModuleUse(sink, factory, metadata.Module);
+
+                factory.MetadataManager.GetDependenciesDueToEETypePresence(sink, factory, _type);
+            }
+            else
+            {
+                sink.Add(metadataType, "MetadataType for constructed type");
+            }
 
             DefType closestDefType = _type.GetClosestDefType();
 
