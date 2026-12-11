@@ -29,9 +29,10 @@ DWORD ProcessDescriptor::InitializeApplicationGroupId()
             return ERROR_BAD_LENGTH;
         }
 
+        // "out" is the longest suffix used with this name, so every transport and runtime event pipe name fits.
         char path[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
         if (!minipal_get_transport_name(path, sizeof(path), "clr-debug-pipe",
-                                       minipal_get_current_process_id(), applicationGroupId, "in"))
+                                       minipal_get_current_process_id(), applicationGroupId, "out"))
         {
             return ERROR_FILENAME_EXCED_RANGE;
         }
