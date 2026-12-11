@@ -65,7 +65,7 @@ namespace System.Net.Http
         private bool _inUse;
         private bool _detachedFromPool;
         private bool _canRetry;
-        private bool _connectionClose; // Connection: close was seen on last response
+        private bool _connectionClose; // The connection must not be reused after the current response.
 
         private volatile bool _disposed;
 
@@ -754,8 +754,11 @@ namespace System.Net.Http
                     }
                 }
 
-                // Determine whether we need to force close the connection when the request/response has completed.
-                if (response.Headers.ConnectionClose.GetValueOrDefault())
+                // Either peer can end persistence, and HTTP/1.0 responses must opt in (https://www.rfc-editor.org/rfc/rfc9112#section-9.3).
+                if (response.Headers.ConnectionClose == true ||
+                    (request.HasHeaders && request.Headers.ConnectionClose == true) ||
+                    (response.Version == HttpVersion.Version10 &&
+                     !response.Headers.ContainsParsedValue(KnownHeaders.Connection.Descriptor, "keep-alive")))
                 {
                     _connectionClose = true;
                 }
@@ -2136,9 +2139,6 @@ namespace System.Net.Http
             Debug.Assert(_readAheadTaskStatus == ReadAheadTask_NotStarted, "Expected SendAsync to reset the read-ahead task status.");
             Debug.Assert(_readBuffer.ActiveLength == 0, "Unexpected data in connection read buffer.");
 
-            // If we decided not to reuse the connection (either because the server sent Connection: close,
-            // or there was some other problem while processing the request that makes the connection unusable),
-            // don't put the connection back in the pool.
             if (_connectionClose)
             {
                 if (NetEventSource.Log.IsEnabled())

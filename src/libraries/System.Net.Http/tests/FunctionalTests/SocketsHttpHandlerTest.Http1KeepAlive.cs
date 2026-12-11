@@ -14,11 +14,12 @@ namespace System.Net.Http.Functional.Tests
         public SocketsHttpHandler_Http1KeepAlive_Test(ITestOutputHelper output) : base(output) { }
 
         [Fact]
-        public async Task Http10Response_ConnectionIsReusedFor10And11()
+        public async Task Http10ResponseWithKeepAlive_ConnectionIsReusedFor10And11()
         {
             await LoopbackServer.CreateClientAndServerAsync(async uri =>
             {
                 using HttpClient client = CreateHttpClient();
+                client.DefaultRequestHeaders.Connection.Add("keep-alive");
 
                 await client.SendAsync(CreateRequest(HttpMethod.Get, uri, HttpVersion.Version10, exactVersion: true));
                 await client.SendAsync(CreateRequest(HttpMethod.Get, uri, HttpVersion.Version11, exactVersion: true));
@@ -28,18 +29,50 @@ namespace System.Net.Http.Functional.Tests
             {
                 HttpRequestData request = await connection.ReadRequestDataAsync();
                 Assert.Equal(0, request.Version.Minor);
-                await connection.WriteStringAsync("HTTP/1.0 200 OK\r\nContent-Length: 1\r\n\r\n1");
+                await connection.WriteStringAsync("HTTP/1.0 200 OK\r\nConnection: Keep-Alive\r\nContent-Length: 1\r\n\r\n1");
                 connection.CompleteRequestProcessing();
 
                 request = await connection.ReadRequestDataAsync();
                 Assert.Equal(1, request.Version.Minor);
-                await connection.WriteStringAsync("HTTP/1.0 200 OK\r\nContent-Length: 1\r\n\r\n2");
+                await connection.WriteStringAsync("HTTP/1.0 200 OK\r\nConnection: Keep-Alive\r\nContent-Length: 1\r\n\r\n2");
                 connection.CompleteRequestProcessing();
 
                 request = await connection.ReadRequestDataAsync();
                 Assert.Equal(0, request.Version.Minor);
                 await connection.WriteStringAsync("HTTP/1.0 200 OK\r\nContent-Length: 1\r\n\r\n3");
             }));
+        }
+
+        [Theory]
+        [InlineData(true, "1.1")]
+        [InlineData(false, "1.0")]
+        public async Task NonPersistentExchange_NextRequestUsesNewConnection(bool requestClose, string responseVersion)
+        {
+            await LoopbackServer.CreateClientAndServerAsync(async uri =>
+            {
+                using HttpClient client = CreateHttpClient();
+
+                using HttpRequestMessage first = CreateRequest(HttpMethod.Get, uri, HttpVersion.Version11, exactVersion: true);
+                first.Headers.ConnectionClose = requestClose;
+                using HttpResponseMessage firstResponse = await client.SendAsync(first);
+                firstResponse.EnsureSuccessStatusCode();
+
+                using HttpResponseMessage secondResponse = await client.GetAsync(uri);
+                secondResponse.EnsureSuccessStatusCode();
+            },
+            async server =>
+            {
+                await server.AcceptConnectionAsync(async connection =>
+                {
+                    await connection.ReadRequestDataAsync();
+                    await connection.WriteStringAsync($"HTTP/{responseVersion} 200 OK\r\nContent-Length: 0\r\n\r\n");
+
+                    // Keep the socket open so a client that reuses it sends the next request here.
+                    Assert.Null(await connection.ReadLineAsync());
+                });
+
+                await server.AcceptConnectionSendResponseAndCloseAsync();
+            });
         }
 
         [OuterLoop("Uses Task.Delay")]
@@ -101,7 +134,7 @@ namespace System.Net.Http.Functional.Tests
                 await server.AcceptConnectionAsync(async connection =>
                 {
                     await connection.ReadRequestDataAsync();
-                    await connection.WriteStringAsync($"HTTP/1.{Random.Shared.Next(10)} 200 OK\r\nKeep-Alive: {keepAlive}\r\nContent-Length: 1\r\n\r\n1");
+                    await connection.WriteStringAsync($"HTTP/1.{Random.Shared.Next(10)} 200 OK\r\nConnection: keep-alive\r\nKeep-Alive: {keepAlive}\r\nContent-Length: 1\r\n\r\n1");
                     connection.CompleteRequestProcessing();
 
                     if (shouldReuseConnection)
