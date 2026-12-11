@@ -2755,45 +2755,13 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
 //
 PhaseStatus Compiler::fgInstrumentMethod()
 {
-    // If this is an inlinee that returns a value, and we don't have a return
-    // value temp, the return value tree may not be linked into the return block.
-    //
-    // Temporarily link it in so the passes below can operate on it as needed.
-    //
-    BasicBlock* retBB                 = nullptr;
-    Statement*  tempInlineeReturnStmt = nullptr;
-
-    if (compIsForInlining())
+    if (compIsForInlining() && (JitConfig.JitInstrumentInlinees() == 0))
     {
-        if (JitConfig.JitInstrumentInlinees() == 0)
-        {
-            JITDUMP("Inlinee instrumentation disabled by config\n");
-            return PhaseStatus::MODIFIED_NOTHING;
-        }
-
-        GenTreeRetExpr* const retExpr = impInlineInfo->inlineCandidateInfo->retExpr;
-
-        // If there's a retExpr but no gtSubstBB, we assume the retExpr is a temp
-        // and so not interesting to instrumentation.
-        //
-        if ((retExpr != nullptr) && (retExpr->gtSubstBB != nullptr))
-        {
-            assert(retExpr->gtSubstExpr != nullptr);
-            retBB                 = retExpr->gtSubstBB;
-            tempInlineeReturnStmt = fgNewStmtAtEnd(retBB, retExpr->gtSubstExpr);
-            JITDUMP("Temporarily adding ret expr [%06u] to " FMT_BB "\n", dspTreeID(retExpr->gtSubstExpr),
-                    retBB->bbNum);
-        }
+        JITDUMP("Inlinee instrumentation disabled by config\n");
+        return PhaseStatus::MODIFIED_NOTHING;
     }
 
-    PhaseStatus status = fgInstrumentMethodCore();
-
-    if (tempInlineeReturnStmt != nullptr)
-    {
-        fgRemoveStmt(retBB, tempInlineeReturnStmt);
-    }
-
-    return status;
+    return fgInstrumentMethodCore();
 }
 
 //------------------------------------------------------------------------

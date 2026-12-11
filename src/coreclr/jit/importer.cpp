@@ -905,7 +905,8 @@ GenTree* Compiler::impStoreStruct(GenTree*         store,
         }
 #endif // UNIX_AMD64_ABI
     }
-    else if (src->OperIs(GT_RET_EXPR))
+    // A substituted GT_RET_EXPR already has its return buffer attached.
+    else if (src->OperIs(GT_RET_EXPR) && (src->AsRetExpr()->gtSubstExpr == nullptr))
     {
         assert(src->AsRetExpr()->gtInlineCandidate->OperIs(GT_CALL));
         GenTreeCall* call = src->AsRetExpr()->gtInlineCandidate;
@@ -11720,14 +11721,6 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
     const bool isTailCall = (prefixFlags & PREFIX_TAILCALL) != 0;
 
 #ifdef DEBUG
-    // If we are importing an inlinee and have GC ref locals we always
-    // need to have a spill temp for the return value.  This temp
-    // should have been set up in advance, over in fgFindBasicBlocks.
-    if (compIsForInlining() && impInlineInfo->HasGcRefLocals() && (info.compRetType != TYP_VOID))
-    {
-        assert(lvaInlineeReturnSpillTemp != BAD_VAR_NUM);
-    }
-
     if (!compIsForInlining() && ((prefixFlags & (PREFIX_TAILCALL_EXPLICIT | PREFIX_TAILCALL_STRESS)) == 0) &&
         compStressCompile(STRESS_POISON_IMPLICIT_BYREFS, 25))
     {
@@ -11802,7 +11795,6 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
 #endif
 
             InlineCandidateInfo* inlCandInfo = impInlineInfo->inlineCandidateInfo;
-            GenTreeRetExpr*      inlRetExpr  = inlCandInfo->retExpr;
             // Make sure the type matches the original call.
 
             var_types returnType       = genActualType(op2->gtType);
@@ -11830,15 +11822,6 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
                 }
             }
 
-            // Below, we are going to set impInlineInfo->retExpr to the tree with the return
-            // expression. At this point, retExpr could already be set if there are multiple
-            // return blocks (meaning fgNeedReturnSpillTemp() == true) and one of
-            // the other blocks already set it. If there is only a single return block,
-            // retExpr shouldn't be set. However, this is not true if we reimport a block
-            // with a return. In that case, retExpr will be set, then the block will be
-            // reimported, but retExpr won't get cleared as part of setting the block to
-            // be reimported. The reimported retExpr value should be the same, so even if
-            // we don't unconditionally overwrite it, it shouldn't matter.
             if (info.compRetNativeType != TYP_STRUCT)
             {
                 // compRetNativeType is not TYP_STRUCT.
@@ -11898,60 +11881,6 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
                     }
                 }
 
-                if (fgNeedReturnSpillTemp())
-                {
-                    assert(info.compRetNativeType != TYP_VOID);
-
-                    // If this method returns a ref type, track the actual types seen in the returns.
-                    if (info.compRetType == TYP_REF)
-                    {
-                        bool                 isExact      = false;
-                        bool                 isNonNull    = false;
-                        CORINFO_CLASS_HANDLE returnClsHnd = gtGetClassHandle(op2, &isExact, &isNonNull);
-
-                        if (inlRetExpr->gtSubstExpr == nullptr)
-                        {
-                            // This is the first return, so best known type is the type
-                            // of this return value.
-                            impInlineInfo->retExprClassHnd        = returnClsHnd;
-                            impInlineInfo->retExprClassHndIsExact = isExact;
-                        }
-                        else
-                        {
-                            if (impInlineInfo->retExprClassHnd != returnClsHnd)
-                            {
-                                // This return site type differs from earlier seen sites,
-                                // so reset the info and we'll fall back to using the method's
-                                // declared return type for the return spill temp.
-                                impInlineInfo->retExprClassHnd        = nullptr;
-                                impInlineInfo->retExprClassHndIsExact = false;
-                            }
-                            else
-                            {
-                                // Same return type, but we may need to update exactness.
-                                impInlineInfo->retExprClassHndIsExact &= isExact;
-                            }
-                        }
-                    }
-
-                    impStoreToTemp(lvaInlineeReturnSpillTemp, op2, CHECK_SPILL_ALL);
-
-                    var_types lclRetType = lvaGetDesc(lvaInlineeReturnSpillTemp)->lvType;
-                    GenTree*  tmpOp2     = gtNewLclvNode(lvaInlineeReturnSpillTemp, lclRetType);
-
-                    op2 = tmpOp2;
-#ifdef DEBUG
-                    if (inlRetExpr->gtSubstExpr != nullptr)
-                    {
-                        // Some other block(s) have seen the CEE_RET first.
-                        // Better they spilled to the same temp.
-                        assert(inlRetExpr->gtSubstExpr->OperIs(GT_LCL_VAR));
-                        assert(inlRetExpr->gtSubstExpr->AsLclVarCommon()->GetLclNum() ==
-                               op2->AsLclVarCommon()->GetLclNum());
-                    }
-#endif
-                }
-
 #ifdef DEBUG
                 if (verbose)
                 {
@@ -11959,79 +11888,22 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
                     gtDispTree(op2);
                 }
 #endif
-
-                // Report the return expression
-                inlRetExpr->gtSubstExpr = op2;
             }
-            else
-            {
-                // compRetNativeType is TYP_STRUCT.
-                // This implies that struct return via RetBuf arg or multi-reg struct return.
-
-                GenTreeCall* iciCall = impInlineInfo->iciCall->AsCall();
-
-                // Assign the inlinee return into a spill temp.
-                if (fgNeedReturnSpillTemp())
-                {
-                    // in this case we have to insert multiple struct copies to the temp
-                    // and the retexpr is just the temp.
-                    assert(info.compRetNativeType != TYP_VOID);
-
-                    impStoreToTemp(lvaInlineeReturnSpillTemp, op2, CHECK_SPILL_ALL);
-                }
-
-                if (compMethodReturnsMultiRegRetType())
-                {
-                    assert(!iciCall->ShouldHaveRetBufArg());
-
-                    if (fgNeedReturnSpillTemp())
-                    {
-                        if (inlRetExpr->gtSubstExpr == nullptr)
-                        {
-                            // The inlinee compiler has figured out the type of the temp already. Use it here.
-                            inlRetExpr->gtSubstExpr =
-                                gtNewLclvNode(lvaInlineeReturnSpillTemp, lvaTable[lvaInlineeReturnSpillTemp].lvType);
-                        }
-                    }
-                    else
-                    {
-                        inlRetExpr->gtSubstExpr = op2;
-                    }
-                }
-                else // The struct was to be returned via a return buffer.
-                {
-                    assert(iciCall->gtArgs.HasRetBuffer());
-                    GenTree* dest = gtCloneExpr(iciCall->gtArgs.GetRetBufferArg()->GetEarlyNode());
-
-                    if (fgNeedReturnSpillTemp())
-                    {
-                        // If this is the first return we have seen set the retExpr.
-                        if (inlRetExpr->gtSubstExpr == nullptr)
-                        {
-                            inlRetExpr->gtSubstExpr =
-                                impStoreStructPtr(dest, gtNewLclvNode(lvaInlineeReturnSpillTemp, info.compRetType),
-                                                  CHECK_SPILL_ALL);
-                        }
-                    }
-                    else
-                    {
-                        inlRetExpr->gtSubstExpr = impStoreStructPtr(dest, op2, CHECK_SPILL_ALL);
-                    }
-                }
-            }
-
-            // If gtSubstExpr is an arbitrary tree then we may need to
-            // propagate mandatory "IR presence" flags to the BB it ends up in.
-            inlRetExpr->gtSubstBB = fgNeedReturnSpillTemp() ? nullptr : compCurBB;
         }
     }
 
     if (compIsForInlining())
     {
-        return true;
+        if (info.compRetType != TYP_VOID)
+        {
+            op1 = gtNewOperNode(GT_RETURN, genActualType(info.compRetType), op2);
+        }
+        else
+        {
+            op1 = new (this, GT_RETURN) GenTreeOp(GT_RETURN, TYP_VOID);
+        }
     }
-
-    if (info.compRetBuffArg != BAD_VAR_NUM)
+    else if (info.compRetBuffArg != BAD_VAR_NUM)
     {
         var_types retBuffType = lvaGetDesc(info.compRetBuffArg)->TypeGet();
         // Assign value to return buff (first param)
@@ -14683,10 +14555,7 @@ unsigned Compiler::impInlineFetchLocal(unsigned lclNum DEBUGARG(const char* reas
         // Sanity check that we're properly prepared for gc ref locals.
         if (varTypeIsGC(lclTyp))
         {
-            // Since there are gc locals we should have seen them earlier
-            // and if there was a return value, set up the spill temp.
             assert(impInlineInfo->HasGcRefLocals());
-            assert((info.compRetNativeType == TYP_VOID) || fgNeedReturnSpillTemp());
         }
         else
         {

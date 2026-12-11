@@ -1336,13 +1336,10 @@ public:
     }
 
     //------------------------------------------------------------------------
-    // HasTerminator: Check whether this block kind ends with an explicit terminator statement.
+    // HasTerminator: Check whether this block kind ends with an explicit terminator.
     //
     // Return Value:
     //    true for BBJ_EHFILTERRET, BBJ_COND, BBJ_SWITCH, and BBJ_RETURN; false otherwise.
-    //
-    // Notes:
-    //    BBJ_RETURN blocks in inlinees are an exception: impReturnInstruction does not emit GT_RETURN.
     //
     bool HasTerminator() const
     {

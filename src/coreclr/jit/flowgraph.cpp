@@ -544,8 +544,16 @@ PhaseStatus Compiler::fgImport()
     {
         if (block->HasFlag(BBF_IMPORTED))
         {
+            // TODO-Quirk: Preserve legacy importedILSize accounting for return-only inlinee blocks that need no
+            // return spill temp, so this refactor does not change inline budget decisions.
+            bool skipReturnOnlyInlineeBlock = compIsForInlining() && block->hasSingleStmt() &&
+                                              block->firstStmt()->GetRootNode()->OperIs(GT_RETURN) &&
+                                              ((info.compRetNativeType == TYP_VOID) ||
+                                               ((fgReturnCount <= 1) && !impInlineInfo->HasGcRefLocals() &&
+                                                ((info.compMethodInfo->options & CORINFO_ASYNC_SAVE_CONTEXTS) == 0)));
+
             // Assume if we generate any IR for the block we generate IR for the entire block.
-            if (block->firstStmt() != nullptr)
+            if ((block->firstStmt() != nullptr) && !skipReturnOnlyInlineeBlock)
             {
                 IL_OFFSET beginOffset = block->bbCodeOffs;
                 IL_OFFSET endOffset   = block->bbCodeOffsEnd;

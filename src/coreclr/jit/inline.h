@@ -701,9 +701,6 @@ struct InlineInfo
 
     InlineResult* inlineResult;
 
-    CORINFO_CLASS_HANDLE retExprClassHnd;
-    bool                 retExprClassHndIsExact;
-
     CORINFO_CONTEXT_HANDLE tokenLookupContextHandle; // The context handle that will be passed to
                                                      // impTokenLookupContextHandle in Inlinee's Compiler.
 
