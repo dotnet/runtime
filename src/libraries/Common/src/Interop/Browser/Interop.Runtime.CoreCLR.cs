@@ -32,9 +32,5 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_CancelPromise")]
         public static partial void CancelPromise(nint gcHandle);
-
-        // TODO-WASM: delete once we switch to CoreCLR only
-        [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_AssemblyGetEntryPoint")]
-        public static partial void AssemblyGetEntryPoint(IntPtr assemblyNamePtr, int auto_insert_breakpoint, void** monoMethodPtrPtr);
     }
 }

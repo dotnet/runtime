@@ -691,8 +691,6 @@ namespace System.Threading.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/49521", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/87718", TestRuntimes.Mono)]
         public static void InterruptWaitTest()
         {
             object obj = new();
@@ -715,9 +713,7 @@ namespace System.Threading.Tests
 
         // Validates that reentrant Monitor.Wait calls from a SynchronizationContext
         // message pump do not steal each other's pulse signals.
-        // The test is not applicable to Mono. Monitor.Wait is implemented natively and doesn't end up
-        // forwarding to SynchronizationContext.Wait, the reentrancy this test covers cannot occur.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public static void ReentrantWaitFromSyncContextTest()
         {
             // Since we set the SynchronizationContext for the current thread, we run

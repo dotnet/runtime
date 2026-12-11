@@ -19,7 +19,7 @@
     <EmsdkPackageVersion>$(MicrosoftNETRuntimeEmscriptenInternalPackageVersion)</EmsdkPackageVersion>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetsBrowser)' == 'true' or $(MonoGenerateOffsetsOSGroups.Contains('browser'))">
+  <PropertyGroup Condition="'$(TargetsBrowser)' == 'true'">
     <ShouldProvisionEmscripten Condition="'$(EMSDK_PATH)' == '' and !Exists('$(EmscriptenSdkStampFile)')">true</ShouldProvisionEmscripten>
     <EMSDK_PATH Condition="Exists('$(EmscriptenSdkStampFile)') and '$(EMSDK_PATH)' == ''">$(EmscriptenSdkCacheDir.Replace('\', '/'))</EMSDK_PATH>
   </PropertyGroup>
@@ -233,6 +233,6 @@ JS_ENGINES = [NODE_JS]
   </Target>
 
   <Target Name="AcquireEmscriptenSdk"
-          Condition="'$(TargetsBrowser)' == 'true' or $(MonoGenerateOffsetsOSGroups.Contains('browser'))"
+          Condition="'$(TargetsBrowser)' == 'true'"
           DependsOnTargets="AcquireEmscriptenSdkUnconditional" />
 </Project>
