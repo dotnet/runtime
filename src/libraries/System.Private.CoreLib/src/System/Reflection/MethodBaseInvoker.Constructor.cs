@@ -47,11 +47,7 @@ namespace System.Reflection
 
                 try
                 {
-#if MONO
-                    ret = InterpretedInvoke_Constructor(obj, pByRefStorage);
-#else
                     ret = InvokeDirectByRef(obj, pByRefStorage);
-#endif
                 }
                 catch (Exception e) when (wrapInTargetInvocationException)
                 {
@@ -72,11 +68,7 @@ namespace System.Reflection
         {
             try
             {
-#if MONO
-                return InterpretedInvoke_Constructor(obj, null);
-#else
                 return InvokeDirectByRef(obj, null);
-#endif
             }
             catch (Exception e) when (wrapInTargetInvocationException)
             {

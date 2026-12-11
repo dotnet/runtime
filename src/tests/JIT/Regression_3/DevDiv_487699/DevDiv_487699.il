@@ -112,11 +112,6 @@
         .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
             01 00 00 00
         )
-        .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [mscorlib]System.Type, string[]) = {
-            string('needs triage')
-            type([TestLibrary]TestLibrary.PlatformDetection)
-            string[2] ('IsMonoRuntime' 'IsArm64Process')
-        }
         .entrypoint
         .maxstack  10
                 

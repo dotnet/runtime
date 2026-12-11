@@ -68,6 +68,25 @@ namespace Wasm.Build.Tests
             AssertTargetSkipped(secondBinlog, "GeneratePublishWasmBootJson");
         }
 
+        [Fact]
+        public void IncrementalPublish_NativeRelink_TrimsOnce()
+        {
+            Configuration config = Configuration.Release;
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "incremental_pub_relink",
+                extraProperties: "<WasmBuildNative>true</WasmBuildNative>");
+            UpdateFile(Path.Combine("Common", "Program.cs"), s_mainReturns42);
+
+            // The nested native publish trims into the same directory as the outer publish,
+            // so it must resolve the same feature switches and reuse the trimmed assemblies.
+            (_, string firstBinlog) = BuildProjectWithoutAssert(config, info.ProjectName, new PublishOptions(Label: "first"));
+            _testOutput.WriteLine($"First publish binlog: {firstBinlog}");
+            Assert.Equal(1, CountExecutedTasks(firstBinlog, "ILLink"));
+
+            (_, string secondBinlog) = BuildProjectWithoutAssert(config, info.ProjectName, new PublishOptions(UseCache: false, Label: "second"));
+            _testOutput.WriteLine($"Second publish binlog: {secondBinlog}");
+            Assert.Equal(0, CountExecutedTasks(secondBinlog, "ILLink"));
+        }
+
         [Theory]
         [InlineData(Configuration.Debug)]
         [InlineData(Configuration.Release)]
@@ -273,6 +292,20 @@ namespace Wasm.Build.Tests
 
             Assert.True(found, $"Target '{targetName}' was not found in the binlog '{binlogPath}'.");
             Assert.True(ran, $"Target '{targetName}' was expected to run but it was skipped.");
+        }
+
+        private static int CountExecutedTasks(string binlogPath, string taskName)
+        {
+            var build = SL.BinaryLog.ReadBuild(binlogPath);
+            SL.BuildAnalyzer.AnalyzeBuild(build);
+
+            int count = 0;
+            build.VisitAllChildren<SL.Task>(t =>
+            {
+                if (t.Name == taskName)
+                    count++;
+            });
+            return count;
         }
 
         private static List<string> GetConvertedWebcilFiles(string binlogPath)
