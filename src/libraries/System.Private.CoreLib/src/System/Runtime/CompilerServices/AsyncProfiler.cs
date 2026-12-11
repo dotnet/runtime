@@ -395,7 +395,8 @@ namespace System.Runtime.CompilerServices
             // 16KB events pack cleanly into a 64KB ETW/EventPipe/UserEvents buffer.
             public static uint EventBufferSize { get; private set; } = 16 * 1024 - 256;
 
-            private static readonly Lock s_metadataRevisionLock = new();
+            // Taken while holding an AsyncThreadContext, use trivial waits so Thread.Interrupt can't leave the context InUse.
+            private static readonly Lock s_metadataRevisionLock = new(useTrivialWaits: true);
 
             private static uint s_metadataRevision;
 
@@ -1587,57 +1588,72 @@ namespace System.Runtime.CompilerServices
                 // Listener callbacks running on this thread can append to the cache, only visit contexts present now.
                 int count = s_cache.Count;
                 bool anyBlockedContexts = false;
-                for (int i = 0; i < count; i++)
+                try
                 {
-                    AsyncThreadContext context = s_cache[i].Context;
-                    if (context != currentContext && ShouldProcess(context, force, idleWriteTimestamp, idleReclaimBufferTimestamp))
+                    for (int i = 0; i < count; i++)
                     {
-                        context.BlockContext = true;
-                        anyBlockedContexts = true;
-                    }
-                }
-
-                if (!anyBlockedContexts)
-                {
-                    return;
-                }
-
-                // Pairs with the owning thread's InUse write followed by its BlockContext read, see AsyncThreadContext.InUse.
-                // After the barrier, either the owning thread's InUse write is visible below, or its BlockContext read
-                // observes the write above. Issue one barrier for all blocked contexts since it interrupts every processor.
-                Interlocked.MemoryBarrierProcessWide();
-
-                for (int i = 0; i < count; i++)
-                {
-                    AsyncThreadContext context = s_cache[i].Context;
-                    if (!context.BlockContext)
-                    {
-                        continue;
-                    }
-
-                    SpinWait sw = default;
-                    long timeout = Stopwatch.GetTimestamp() + spinWaitTimeout;
-                    while (context.InUse)
-                    {
-                        sw.SpinOnce();
-                        if (Stopwatch.GetTimestamp() > timeout)
+                        AsyncThreadContext context = s_cache[i].Context;
+                        if (context != currentContext && ShouldProcess(context, force, idleWriteTimestamp, idleReclaimBufferTimestamp))
                         {
-                            // AsyncThreadContext has been busy for too long, skip flushing this time.
-                            // NOTE, this should not happen under normal conditions, contexts are only
-                            // held InUse for a very short time writing events. If this do happen then
-                            // then write probably triggered a flush or thread have been preempted for
-                            // a long time while holding the context. Either way, skipping flush this time
-                            // should be ok, as the next flush will pick it up and flushing is best effort.
-                            break;
+                            context.BlockContext = true;
+                            anyBlockedContexts = true;
                         }
                     }
 
-                    if (!context.InUse)
+                    if (!anyBlockedContexts)
                     {
-                        FlushLiveContext(context, force, idleReclaimBufferTimestamp);
+                        return;
                     }
 
-                    context.BlockContext = false;
+                    // Pairs with the owning thread's InUse write followed by its BlockContext read, see AsyncThreadContext.InUse.
+                    // After the barrier, either the owning thread's InUse write is visible below, or its BlockContext read
+                    // observes the write above. Issue one barrier for all blocked contexts since it interrupts every processor.
+                    Interlocked.MemoryBarrierProcessWide();
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        AsyncThreadContext context = s_cache[i].Context;
+                        if (!context.BlockContext)
+                        {
+                            continue;
+                        }
+
+                        SpinWait sw = default;
+                        long timeout = Stopwatch.GetTimestamp() + spinWaitTimeout;
+                        while (context.InUse)
+                        {
+                            sw.SpinOnce();
+                            if (Stopwatch.GetTimestamp() > timeout)
+                            {
+                                // AsyncThreadContext has been busy for too long, skip flushing this time.
+                                // NOTE, this should not happen under normal conditions, contexts are only
+                                // held InUse for a very short time writing events. If this do happen then
+                                // then write probably triggered a flush or thread have been preempted for
+                                // a long time while holding the context. Either way, skipping flush this time
+                                // should be ok, as the next flush will pick it up and flushing is best effort.
+                                break;
+                            }
+                        }
+
+                        if (!context.InUse)
+                        {
+                            FlushLiveContext(context, force, idleReclaimBufferTimestamp);
+                        }
+
+                        context.BlockContext = false;
+                    }
+                }
+                finally
+                {
+                    // Blocked writers retry until BlockContext is cleared, make sure an exception (e.g. thread interrupt
+                    // while spinning) can't leave any context in the batch blocked.
+                    if (anyBlockedContexts)
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            s_cache[i].Context.BlockContext = false;
+                        }
+                    }
                 }
             }
 
@@ -1872,17 +1888,24 @@ namespace System.Runtime.CompilerServices
 
                 if (continuationObject is List<object?> list)
                 {
-                    // Task mutates its continuation list under lock(list) when adding or removing continuations,
-                    // so take the same lock to avoid racing with concurrent registrations or removals.
-                    lock (list)
+                    // Task mutates its continuation list under lock(list) when adding or removing continuations. Use TryEnter so
+                    // a contended list never waits (can't be interrupted while holding the AsyncThreadContext), skip it instead.
+                    if (Monitor.TryEnter(list))
                     {
-                        for (int i = 0; i < list.Count; i++)
+                        try
                         {
-                            IAsyncStateMachineBox? resolved = ResolveAsyncStateMachineBox(list[i]);
-                            if (resolved is not null)
+                            for (int i = 0; i < list.Count; i++)
                             {
-                                return resolved;
+                                IAsyncStateMachineBox? resolved = ResolveAsyncStateMachineBox(list[i]);
+                                if (resolved is not null)
+                                {
+                                    return resolved;
+                                }
                             }
+                        }
+                        finally
+                        {
+                            Monitor.Exit(list);
                         }
                     }
                 }
