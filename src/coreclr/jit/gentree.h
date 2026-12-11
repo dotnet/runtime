@@ -3530,10 +3530,11 @@ inline void GenTreeIntConCommon::SetLngValue(INT64 val)
     else
     {
         // Compile time asserts that these two fields overlap and have the same offsets:  gtIconVal and gtLconVal
-        static_assert(offsetof(GenTreeLngCon, gtLconVal) == offsetof(GenTreeIntCon, gtIconVal));
-        static_assert(sizeof(AsLngCon()->gtLconVal) == sizeof(AsIntCon()->gtIconVal));
+        static_assert(!TargetArchitecture::Is64Bit ||
+                      offsetof(GenTreeLngCon, gtLconVal) == offsetof(GenTreeIntCon, gtIconVal));
+        static_assert(!TargetArchitecture::Is64Bit || sizeof(AsLngCon()->gtLconVal) == sizeof(AsIntCon()->gtIconVal));
 
-        SetIconValue(ssize_t(val));
+        SetIconValue(static_cast<ssize_t>(val));
     }
 }
 
@@ -3563,11 +3564,7 @@ inline INT64 GenTreeIntConCommon::IntegralValue() const
 
 inline void GenTreeIntConCommon::SetIntegralValue(int64_t value)
 {
-    if (TargetArchitecture::Is64Bit)
-    {
-        SetIconValue(value);
-    }
-    else if (OperIs(GT_CNS_LNG))
+    if (TargetArchitecture::Is64Bit || OperIs(GT_CNS_LNG))
     {
         SetLngValue(value);
     }

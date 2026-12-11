@@ -3383,7 +3383,7 @@ GenTree* Compiler::optVNBasedFoldConstExpr(BasicBlock* block, GenTree* parent, G
                 // to be recorded as a relocation with the VM.
                 if (!opts.compReloc)
                 {
-                    conValTree = gtNewIconHandleNode(value, vnStore->GetHandleFlags(vnCns));
+                    conValTree = gtNewIconHandleNode(static_cast<size_t>(value), vnStore->GetHandleFlags(vnCns));
                 }
             }
             else

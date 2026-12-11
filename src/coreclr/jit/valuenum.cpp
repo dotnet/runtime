@@ -4343,7 +4343,7 @@ ValueNum ValueNumStore::EvalFuncForConstantArgs(var_types typ, VNFunc func, Valu
             switch (typ)
             {
                 case TYP_BYREF:
-                    result = VNForByrefCon(HostToTargetSizeT(resultVal));
+                    result = VNForByrefCon(HostToTargetSizeT(static_cast<size_t>(resultVal)));
                     break;
                 case TYP_LONG:
                     result = VNForLongCon(resultVal);
@@ -4565,7 +4565,7 @@ ValueNum ValueNumStore::EvalCastForConstantArgs(var_types typ, VNFunc func, Valu
                     return arg0VN;
                 case TYP_BYREF:
                     assert(typ == TYP_BYREF);
-                    return VNForByrefCon(HostToTargetSizeT(arg0Val));
+                    return VNForByrefCon(HostToTargetSizeT(static_cast<size_t>(arg0Val)));
                 case TYP_FLOAT:
                     assert(typ == TYP_FLOAT);
                     if (srcIsUnsigned)
@@ -16780,12 +16780,12 @@ void ValueNumStore::PeelOffsets(ValueNum* vn, target_ssize_t* offset)
         {
             // Ref/byref constants are stored as host size_t; GetConstantInt64 reads them as such.
             //
-            *offset += HostToTargetSSizeT(GetConstantInt64(app.GetArg(0)));
+            *offset += Int64BitsToTargetSSizeT(static_cast<uint64_t>(GetConstantInt64(app.GetArg(0))));
             *vn = app.GetArg(1);
         }
         else if (IsVNConstantNonHandle(app.GetArg(1)) && (app.GetArg(1) != VNForNull()))
         {
-            *offset += HostToTargetSSizeT(GetConstantInt64(app.GetArg(1)));
+            *offset += Int64BitsToTargetSSizeT(static_cast<uint64_t>(GetConstantInt64(app.GetArg(1))));
             *vn = app.GetArg(0);
         }
         else
