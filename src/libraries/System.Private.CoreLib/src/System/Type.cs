@@ -318,7 +318,7 @@ namespace System
         {
             ArgumentNullException.ThrowIfNull(name);
 
-            return GetMethodImpl(name, bindingAttr, null, null, null);
+            return GetMethodImpl(name, bindingAttr, null, CallingConventions.Any, null, null);
         }
 
         /// <summary>
