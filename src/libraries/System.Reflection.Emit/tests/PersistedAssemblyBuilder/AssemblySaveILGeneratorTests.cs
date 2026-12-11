@@ -604,6 +604,20 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
+        public void Emit_DefaultOpCode_ThrowsArgumentException()
+        {
+            AssemblySaveTools.PopulateAssemblyBuilderAndTypeBuilder(out TypeBuilder type);
+            ILGenerator il = type.DefineMethod("Method1", MethodAttributes.Public).GetILGenerator();
+            LocalBuilder local = il.DeclareLocal(typeof(int));
+            Label label = il.DefineLabel();
+            
+            Assert.Throws<ArgumentException>("opcode", () => il.Emit(default(OpCode), local));
+            Assert.Throws<ArgumentException>("opcode", () => il.Emit(default(OpCode)));
+            Assert.Throws<ArgumentException>("opcode", () => il.Emit(default(OpCode), (byte)0));
+            Assert.Throws<ArgumentException>("opcode", () => il.Emit(default(OpCode), label));
+        }
+        
+        [Fact]
         public void ReferenceFieldInIL()
         {
             using (TempFile file = TempFile.Create())
