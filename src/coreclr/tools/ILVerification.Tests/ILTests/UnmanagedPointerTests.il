@@ -230,6 +230,102 @@
         ret
     }
 
+    .method public hidebysig static void Merge.NativeIntAfterJoinPrefixedBranch_Invalid_PathStackUnexpected_Validation_Volatile.StackUnexpected(valuetype UnmanagedPointerRefStruct& r, int32& a, native int p, bool c) cil managed
+    {
+        // The branch that brings the native int carries a prefix; the import starts again inside that branch.
+        ldarg.0
+        ldflda int32& UnmanagedPointerRefStruct::P
+        ldarg.1
+        ldarg.3
+        brfalse.s OTHER
+        br.s JOIN
+    OTHER:
+        pop
+        ldarg.2
+        volatile.
+        br.s JOIN
+    JOIN:
+        stind.ref
+        ret
+    }
+
+    .method public hidebysig static native int Merge.NativeIntAfterJoinWithError_Invalid_StackUnexpected.PathStackUnexpected_Validation_Valid(int32& a, native int p, bool c) cil managed
+    {
+        // JOIN is imported with the managed pointer first, and its ret fails; the native int must drop that error.
+        ldarg.0
+        ldarg.2
+        brtrue.s OTHER
+        br.s JOIN
+    OTHER:
+        pop
+        ldarg.1
+    JOIN:
+        ret
+    }
+
+    .method public hidebysig static native int Merge.ByRefAfterJoin_Invalid_PathStackUnexpected_Validation_Valid(int32& a, native int p, bool c) cil managed
+    {
+        ldarg.1
+        ldarg.2
+        brtrue.s OTHER
+        br.s JOIN
+    OTHER:
+        pop
+        ldarg.0
+    JOIN:
+        ret
+    }
+
+    .method public hidebysig static void Merge.NativeIntAfterJoinPassedOn_Invalid_StackUnexpected.PathStackUnexpected_Validation_Valid(bool c, native int p, object& r) cil managed
+    {
+        // JOIN, imported with the managed pointer first, passed an object on to NEXT; with the native int, NEXT gets
+        // only an object reference of unknown class.
+        ldarg.2
+        ldarg.0
+        brtrue.s OTHER
+        br.s JOIN
+    OTHER:
+        pop
+        ldarg.1
+    JOIN:
+        ldind.ref
+        br.s NEXT
+    NEXT:
+        call void UnmanagedPointerTestsType::TakesString(string)
+        ret
+    }
+
+    .method public hidebysig static native int Merge.TryAfterJoinWithError_Invalid_StackUnexpected.TryNonEmptyStack.PathStackUnexpected_Validation_TryNonEmptyStack(bool c, native int p, int32& a) cil managed
+    {
+        // TRY is imported between JOIN's first import and the native int; its own error must stay.
+        ldarg.2
+        ldarg.0
+        brtrue.s OTHER
+        ldarg.0
+        brtrue.s TRY
+        br.s JOIN
+    TRY:
+        .try
+        {
+            pop
+            leave.s END
+        }
+        catch [System.Runtime]System.Object
+        {
+            pop
+            leave.s END
+        }
+    OTHER:
+        pop
+        ldarg.1
+    JOIN:
+        ret
+    END:
+        ldc.i4.0
+        conv.i
+        ret
+    }
+
     .method public hidebysig static void Constrained.NativeIntThis_Invalid_ConstrainedCallWithNonByRefThis.StackUnexpected_Validation_Valid(native int p) cil managed
     {
         ldarg.0
@@ -535,6 +631,62 @@
         ldftn instance class [System.Runtime]System.Type [System.Runtime]System.Object::GetType()
         newobj instance void class [System.Runtime]System.Func`1<class [System.Runtime]System.Type>::.ctor(object, native int)
         pop
+        ret
+    }
+
+    // JOIN is imported, with an error, before OTHER brings the unknown class; the error must not stay
+    .method public hidebysig static void Delegate.UnknownClassAfterJoinWithError_Invalid_DelegateCtor.StackByRef_Validation_Valid(bool c, native int p) cil managed
+    {
+        ldnull
+        ldarg.0
+        brtrue.s OTHER
+        br.s JOIN
+    OTHER:
+        pop
+        ldarg.1
+        ldind.ref
+    JOIN:
+        ldftn instance class [System.Runtime]System.Type [System.Runtime]System.Object::GetType()
+        newobj instance void class [System.Runtime]System.Func`1<class [System.Runtime]System.Type>::.ctor(object, native int)
+        pop
+        ret
+    }
+
+    .method public hidebysig static void Delegate.NullAfterJoin_Invalid_StackByRef_Validation_Valid(bool c, native int p) cil managed
+    {
+        ldarg.1
+        ldind.ref
+        ldarg.0
+        brtrue.s OTHER
+        br.s JOIN
+    OTHER:
+        pop
+        ldnull
+    JOIN:
+        ldftn instance class [System.Runtime]System.Type [System.Runtime]System.Object::GetType()
+        newobj instance void class [System.Runtime]System.Func`1<class [System.Runtime]System.Type>::.ctor(object, native int)
+        pop
+        ret
+    }
+
+    // Once JOIN's error is dropped, the blocks after JOIN are still verified
+    .method public hidebysig static native int Delegate.ErrorAfterJoinWithError_Invalid_DelegateCtor.StackByRef_Validation_StackUnexpected(bool c, native int p, int32& a) cil managed
+    {
+        ldnull
+        ldarg.0
+        brtrue.s OTHER
+        br.s JOIN
+    OTHER:
+        pop
+        ldarg.1
+        ldind.ref
+    JOIN:
+        ldftn instance class [System.Runtime]System.Type [System.Runtime]System.Object::GetType()
+        newobj instance void class [System.Runtime]System.Func`1<class [System.Runtime]System.Type>::.ctor(object, native int)
+        pop
+        br.s NEXT
+    NEXT:
+        ldarg.2
         ret
     }
 

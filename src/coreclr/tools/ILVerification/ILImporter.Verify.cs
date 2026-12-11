@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 using Internal.TypeSystem;
@@ -72,6 +73,10 @@ namespace Internal.IL
 
         int? _delegateCreateStart;
 
+        // Errors are held until the method is done, so that an import started again reports only its last pass.
+        readonly List<(ErrorArgument[] Args, VerifierError Error)> _errors = new();
+        bool _restartImport;
+
         class ExceptionRegion
         {
             public ILExceptionRegion ILRegion;
@@ -128,6 +133,22 @@ namespace Internal.IL
             public void IncrementErrorCount()
             {
                 ErrorCount++;
+            }
+
+            public bool WasImported;
+
+            // Entry values that a validation-only merge reached after the block was imported; kept when the import
+            // starts again.
+            public StackValue?[] RelaxedEntry;
+
+            public void ResetForRestart()
+            {
+                Next = null;
+                State = ImportState.Unmarked;
+                EntryStack = null;
+                IsThisInitialized = false;
+                ErrorCount = 0;
+                WasImported = false;
             }
         };
 
@@ -218,6 +239,19 @@ namespace Internal.IL
 
         public void Verify()
         {
+            try
+            {
+                ImportMethod();
+            }
+            finally
+            {
+                foreach (var (args, error) in _errors)
+                    ReportVerificationError(args, error);
+            }
+        }
+
+        void ImportMethod()
+        {
             // Check code size before any other processing
             FatalCheck(_ilBytes.Length > 0, VerifierError.CodeSizeZero);
 
@@ -233,7 +267,29 @@ namespace Internal.IL
             Check(!_basicBlocks[0].HandlerIndex.HasValue, VerifierError.FallthroughIntoHandler);
             Check(!_basicBlocks[0].FilterIndex.HasValue, VerifierError.FallthroughIntoFilter);
 
-            ImportBasicBlocks();
+            int errorsBeforeImport = _errors.Count;
+            while (true)
+            {
+                _restartImport = false;
+                try
+                {
+                    ImportBasicBlocks();
+                }
+                catch (VerificationException) when (_restartImport)
+                {
+                }
+
+                if (!_restartImport)
+                    break;
+
+                // The pass stopped inside an instruction, so clear what an instruction or block can leave set.
+                _errors.RemoveRange(errorsBeforeImport, _errors.Count - errorsBeforeImport);
+                _pendingPrefix = 0;
+                _constrained = null;
+                _currentBasicBlock = null;
+                foreach (BasicBlock block in _basicBlocks)
+                    block?.ResetForRestart();
+            }
         }
 
         private void FindEnclosingExceptionRegions()
@@ -505,7 +561,7 @@ namespace Internal.IL
             {
                 new ErrorArgument("Offset", _currentInstructionOffset)
             };
-            ReportVerificationError(args, error);
+            _errors.Add((args, error));
         }
 
         void Invalid(VerifierError error, object found)
@@ -518,7 +574,7 @@ namespace Internal.IL
                 new ErrorArgument("Offset", _currentInstructionOffset),
                 new ErrorArgument("Found", found.ToString())
             };
-            ReportVerificationError(args, error);
+            _errors.Add((args, error));
         }
 
         void Invalid(VerifierError error, object found, object expected)
@@ -532,7 +588,7 @@ namespace Internal.IL
                 new ErrorArgument("Found", found.ToString()),
                 new ErrorArgument("Expected", expected.ToString())
             };
-            ReportVerificationError(args, error);
+            _errors.Add((args, error));
         }
 
         // Check whether the condition is true. If not, report verification error and continue verification.
@@ -1291,7 +1347,7 @@ namespace Internal.IL
                 new ErrorArgument("Offset", _currentInstructionOffset),
                 new ErrorArgument("Token", token)
              };
-            ReportVerificationError(args, VerifierError.TokenResolve);
+            _errors.Add((args, VerifierError.TokenResolve));
             AbortBasicBlockVerification();
         }
 
@@ -1352,6 +1408,7 @@ namespace Internal.IL
 
         void StartImportingBasicBlock(BasicBlock basicBlock)
         {
+            basicBlock.WasImported = true;
             _currentInstructionOffset = basicBlock.StartOffset;
             _delegateCreateStart = null;
             _isThisInitialized = basicBlock.IsThisInitialized;
@@ -2169,8 +2226,7 @@ namespace Internal.IL
                         if (entryStack[i].Kind != StackValueKind.NativeInt)
                         {
                             entryStack[i] = StackValue.CreatePrimitive(StackValueKind.NativeInt);
-                            if (next.ErrorCount == 0 && next.State != BasicBlock.ImportState.IsPending)
-                                next.State = BasicBlock.ImportState.Unmarked; // Make sure block is reverified
+                            RelaxEntry(next, i);
                         }
                         continue;
                     }
@@ -2180,8 +2236,7 @@ namespace Internal.IL
                     if (entryStack[i].IsNullReference && !entryStack[i].IsUnknownClass && _stack[i].IsUnknownClass)
                     {
                         entryStack[i] = _stack[i];
-                        if (next.ErrorCount == 0 && next.State != BasicBlock.ImportState.IsPending)
-                            next.State = BasicBlock.ImportState.Unmarked; // Make sure block is reverified
+                        RelaxEntry(next, i);
                         continue;
                     }
 
@@ -2214,10 +2269,40 @@ namespace Internal.IL
                 for (int i = 0; i < entryStack.Length; i++)
                     entryStack[i] = _stack[i];
 
+                for (int i = 0; i < Math.Min(entryStack.Length, next.RelaxedEntry?.Length ?? 0); i++)
+                {
+                    if (next.RelaxedEntry[i] is StackValue relaxed &&
+                        (relaxed.Kind == StackValueKind.NativeInt ?
+                            ValidationOnly && IsNativeIntAndByRef(entryStack[i], relaxed) :
+                            entryStack[i].IsNullReference && !entryStack[i].IsUnknownClass))
+                    {
+                        entryStack[i] = relaxed;
+                    }
+                }
+
                 next.EntryStack = entryStack;
             }
 
             MarkBasicBlock(next);
+        }
+
+        // One of the two merges above changed an entry value of a block. A block already imported with the stricter
+        // value may have passed results on, so the value is kept and the import starts again from the first block.
+        // A value is kept only once, so the restarts end.
+        void RelaxEntry(BasicBlock block, int slot)
+        {
+            if (!block.WasImported)
+                return;
+
+            if ((block.RelaxedEntry?.Length ?? 0) < block.EntryStack.Length)
+                Array.Resize(ref block.RelaxedEntry, block.EntryStack.Length);
+
+            if (block.RelaxedEntry[slot] != null)
+                return;
+
+            block.RelaxedEntry[slot] = block.EntryStack[slot];
+            _restartImport = true;
+            AbortMethodVerification();
         }
 
         // A controlled-mutability managed pointer cannot become a native int (III.1.8.1.2.2).
