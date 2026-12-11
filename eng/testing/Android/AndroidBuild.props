@@ -1,0 +1,29 @@
+<Project>
+  <PropertyGroup>
+    <RuntimeIdentifier>$(TargetOS)-$(TargetArchitecture.ToLowerInvariant())</RuntimeIdentifier>
+
+    <_HostOS Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows</_HostOS>
+    <_HostOS Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_HostOS>
+    <_HostOS Condition="'$(_HostOS)' == ''">linux</_HostOS>
+
+    <_IsLibraryMode Condition="'$(UseNativeAOTRuntime)' != 'true' and '$(NativeLib)' != ''">true</_IsLibraryMode>
+
+    <StaticLinkedRuntime Condition="'$(StaticLinkedRuntime)' == ''">false</StaticLinkedRuntime>
+
+    <AndroidBuildAfterThisTarget Condition="'$(AndroidBuildAfterThisTarget)' == ''">Publish</AndroidBuildAfterThisTarget>
+
+    <AndroidBuildDependsOn>
+        _InitializeCommonProperties;
+        _BeforeAndroidBuild;
+        _AndroidResolveReferences;
+        _AndroidGenerateAppBundle;
+        _AfterAndroidBuild
+    </AndroidBuildDependsOn>
+    <AndroidBuildDependsOn Condition="'$(UseNativeAOTRuntime)' == 'true'">
+      CopyNativeBinary;
+      $(AndroidBuildDependsOn)
+    </AndroidBuildDependsOn>
+  </PropertyGroup>
+  <Import Project="$(RepoRoot)/eng/testing/Android/AndroidNdkCompiler.props" />
+
+</Project>

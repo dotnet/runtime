@@ -36,11 +36,6 @@ namespace System.Runtime.InteropServices
                 ManagedObjectWrapperHolder* holder = (ManagedObjectWrapperHolder*)&pObj;
                 return holder->_wrapper->IsRooted;
             }
-
-            private static IntPtr AllocateRefCountedHandle(ManagedObjectWrapperHolder holder)
-            {
-                return RuntimeImports.RhHandleAllocRefCounted(holder);
-            }
         }
 
         /// <summary>

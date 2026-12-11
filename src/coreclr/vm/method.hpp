@@ -2549,6 +2549,18 @@ public:
 
         m_shouldCountCalls = true;
     }
+
+    bool LoadedPrecompiledCode() const
+    {
+        WRAPPER_NO_CONTRACT;
+        return m_loadedPrecompiledCode;
+    }
+
+    void SetLoadedPrecompiledCode()
+    {
+        WRAPPER_NO_CONTRACT;
+        m_loadedPrecompiledCode = true;
+    }
 #endif
 
 public:
@@ -2643,6 +2655,7 @@ private:
 #ifdef FEATURE_TIERED_COMPILATION
 private:
     bool m_shouldCountCalls;
+    bool m_loadedPrecompiledCode;
 #endif
 
 private:

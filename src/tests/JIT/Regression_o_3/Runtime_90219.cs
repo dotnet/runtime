@@ -39,7 +39,6 @@ public class Runtime_90219
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155: Assembly.Load", typeof(Utilities), nameof(Utilities.IsNativeAot))]
     [ConditionalFact(typeof(Utilities), nameof(Utilities.HasAssemblyFiles))]
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155: Assembly.Load", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/90374", TestRuntimes.Mono)]
     public static int TestEntryPoint()
     {
         CollectibleALC alc = new CollectibleALC();

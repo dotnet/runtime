@@ -22,17 +22,6 @@
 // of silently interpreting everything. Requires corerun.hpp above (pal::try_map_file_readonly).
 #include "wasi_r2r_probe.hpp"
 
-namespace wasi_r2r
-{
-// A ReadyToRun publish supplies strong definitions sized from its composite. Keep non-R2R app links
-// working with a minimal placeholder.
-extern "C"
-{
-    alignas(16) __attribute__((weak)) uint8_t g_wasi_r2r_image[64] = {};
-    __attribute__((weak)) uint32_t g_wasi_r2r_image_cap = sizeof(g_wasi_r2r_image);
-}
-}
-
 #include <host_runtime_contract.h>
 
 using pal::char_t;
