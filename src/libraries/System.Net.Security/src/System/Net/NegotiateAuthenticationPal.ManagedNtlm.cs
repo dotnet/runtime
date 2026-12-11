@@ -30,6 +30,7 @@ namespace System.Net
             private readonly string? _spn;
             private readonly ChannelBinding? _channelBinding;
             private readonly ProtectionLevel _protectionLevel;
+            private readonly TokenImpersonationLevel _impersonationLevel;
 
             // State parameters
             private byte[]? _negotiateMessage;
@@ -283,7 +284,7 @@ namespace System.Net
             public override string Package => NegotiationInfoClass.NTLM;
             public override string? TargetName => _spn;
             public override IIdentity RemoteIdentity => throw new InvalidOperationException();
-            public override System.Security.Principal.TokenImpersonationLevel ImpersonationLevel => System.Security.Principal.TokenImpersonationLevel.Impersonation;
+            public override TokenImpersonationLevel ImpersonationLevel => _impersonationLevel;
 
             private ManagedNtlmNegotiateAuthenticationPal(NegotiateAuthenticationClientOptions clientOptions)
             {
@@ -291,6 +292,9 @@ namespace System.Net
                 _spn = clientOptions.TargetName;
                 _channelBinding = clientOptions.Binding;
                 _protectionLevel = clientOptions.RequiredProtectionLevel;
+                _impersonationLevel = clientOptions.AllowedImpersonationLevel == TokenImpersonationLevel.Identification ?
+                    TokenImpersonationLevel.Identification :
+                    TokenImpersonationLevel.Impersonation;
 
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"package={clientOptions.Package}, spn={_spn}, requiredProtectionLevel={_protectionLevel}");
             }
@@ -341,6 +345,10 @@ namespace System.Net
                     if (_protectionLevel == ProtectionLevel.EncryptAndSign)
                     {
                         requiredFlags |= Flags.NegotiateSeal;
+                    }
+                    if (_impersonationLevel == TokenImpersonationLevel.Identification)
+                    {
+                        requiredFlags |= Flags.RequestIdenityToken;
                     }
 
                     _negotiateMessage = new byte[sizeof(NegotiateMessage)];

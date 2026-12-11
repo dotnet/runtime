@@ -34,7 +34,7 @@ public static class Program
                 $"""
                 Usage:
                     DotnetFuzzing <Fuzzer name> [input file/directory]
-                    DotnetFuzzing prepare-onefuzz <output directory>
+                    DotnetFuzzing prepare <output directory>
 
                 Fuzzers available: {string.Join(", ", fuzzers.Select(t => t.Name))}
                 """);
@@ -46,7 +46,7 @@ public static class Program
             return;
         }
 
-        if (args[0].Equals("prepare-onefuzz", StringComparison.OrdinalIgnoreCase))
+        if (args[0].Equals("prepare", StringComparison.OrdinalIgnoreCase))
         {
             if (args.Length != 2)
             {
@@ -56,7 +56,7 @@ public static class Program
 
             string publishDirectory = Path.GetDirectoryName(typeof(Program).Assembly.Location) ?? Environment.CurrentDirectory;
 
-            await PrepareOneFuzzDeploymentAsync(fuzzers, publishDirectory, args[1]).ConfigureAwait(false);
+            await PrepareFuzzersAsync(fuzzers, publishDirectory, args[1]).ConfigureAwait(false);
             return;
         }
 
@@ -110,7 +110,7 @@ public static class Program
         });
     }
 
-    private static async Task PrepareOneFuzzDeploymentAsync(IFuzzer[] fuzzers, string publishDirectory, string outputDirectory)
+    private static async Task PrepareFuzzersAsync(IFuzzer[] fuzzers, string publishDirectory, string outputDirectory)
     {
         string[] dictionaries = Directory.GetFiles(Path.Combine(publishDirectory, "Dictionaries"))
             .Select(Path.GetFileName)
@@ -164,8 +164,6 @@ public static class Program
             string fuzzerDirectory = Path.Combine(outputDirectory, fuzzer.Name);
             Directory.CreateDirectory(fuzzerDirectory);
 
-            // NOTE: The expected fuzzer directory structure is currently flat.
-            // If we ever need to support subdirectories, OneFuzzConfig.json must also be updated to use PreservePathsJobDependencies.
             foreach (string file in Directory.GetFiles(publishDirectory))
             {
                 File.Copy(file, Path.Combine(fuzzerDirectory, Path.GetFileName(file)), overwrite: true);
@@ -197,11 +195,8 @@ public static class Program
 
             InstrumentAssemblies(fuzzer, fuzzerDirectory);
 
-            File.WriteAllText(Path.Combine(fuzzerDirectory, "OneFuzzConfig.json"), GenerateOneFuzzConfigJson(fuzzer));
             File.WriteAllText(Path.Combine(fuzzerDirectory, "local-run.bat"), GenerateLocalRunHelperScript(fuzzer));
         }
-
-        WorkaroundOneFuzzTaskNotAcceptingMultipleJobs(fuzzers);
     }
 
     private static IEnumerable<(string Assembly, string? Prefixes)> GetInstrumentationTargets(IFuzzer fuzzer)
@@ -325,76 +320,6 @@ public static class Program
         }
     }
 
-    private static string GenerateOneFuzzConfigJson(IFuzzer fuzzer)
-    {
-        // {setup_dir} is replaced by OneFuzz with the path to the fuzzer directory.
-        string? dictionaryArgument = fuzzer.Dictionary is not null
-            ? "\"-dict={setup_dir}/dictionary\","
-            : null;
-
-        // Make it easier to distinguish between long-running CI jobs and short-lived test submissions.
-        string nameSuffix = Environment.GetEnvironmentVariable("TF_BUILD") is null ? "-local" : "";
-
-        return
-            $$$"""
-            {
-              "ConfigVersion": 3,
-              "Entries": [
-                {
-                  "JobNotificationEmail": "dotnet-fuzz-updates@microsoft.com",
-                  "Skip": false,
-                  "Fuzzer": {
-                    "$type": "libfuzzer",
-                    "FuzzingHarnessExecutableName": "libfuzzer-dotnet.exe",
-                    "FuzzingTargetBinaries": [
-                      {{{string.Join(", ", GetInstrumentationTargets(fuzzer).Select(t => $"\"{t.Assembly}\""))}}}
-                    ],
-                    "CheckFuzzerHelp": false
-                  },
-                  "FuzzerTimeoutInSeconds": 120,
-                  "OneFuzzJobs": [
-                    {
-                      "ProjectName": "DotnetFuzzing",
-                      "TargetName": "{{{fuzzer.Name}}}{{{nameSuffix}}}",
-                      "TargetOptions": [
-                        "--target_path=DotnetFuzzing.exe",
-                        "--target_arg={{{fuzzer.Name}}}"
-                      ],
-                      "FuzzingTargetOptions": [
-                        {{{dictionaryArgument}}}
-                        "-timeout=60"
-                      ]
-                    }
-                  ],
-                  "JobDependencies": [
-                    ".\\*"
-                  ],
-                  "AdoTemplate": {
-                    "Org": "dnceng",
-                    "Project": "internal",
-                    "AssignedTo": "mizupan@microsoft.com",
-                    "AreaPath": "internal\\.NET Libraries",
-                    "IterationPath": "internal",
-                    "AdoFields": {
-                        "System.Title": "[{{ job.project }} {{ job.name }}]: {{ report.crash_site }}",
-                        "Custom.CustomField01": "{{ job.name }}-{{ report.minimized_stack_function_lines_sha256 }}"
-                    },
-                    "UniqueFields": [
-                      "Custom.CustomField01"
-                    ],
-                    "OnDuplicate": {
-                      "SetState": {
-                        "Resolved": "Active",
-                        "Closed": "Active"
-                      }
-                    }
-                  }
-                }
-              ]
-            }
-            """;
-    }
-
     private static string GenerateLocalRunHelperScript(IFuzzer fuzzer)
     {
         string script = $"%~dp0/libfuzzer-dotnet.exe --target_path=%~dp0/DotnetFuzzing.exe --target_arg={fuzzer.Name}";
@@ -419,45 +344,5 @@ public static class Program
         }
 
         return script;
-    }
-
-    private static void WorkaroundOneFuzzTaskNotAcceptingMultipleJobs(IFuzzer[] fuzzers)
-    {
-        string yamlPath = Environment.CurrentDirectory;
-        while (!File.Exists(Path.Combine(yamlPath, "DotnetFuzzing.slnx")))
-        {
-            yamlPath = Path.GetDirectoryName(yamlPath) ?? throw new Exception("Couldn't find DotnetFuzzing.slnx");
-        }
-
-        yamlPath = Path.Combine(yamlPath, "../../../eng/pipelines/libraries/fuzzing/deploy-to-onefuzz.yml");
-
-        string yaml = File.ReadAllText(yamlPath);
-
-        // At the moment OneFuzz can't handle a single deployment where multiple jobs share similar assemblies/pdbs.
-        // Generate a separate step for each fuzzer instead as a workaround.
-        string tasks = string.Join("\n\n", fuzzers.Select(fuzzer =>
-        {
-            return
-                $$"""
-                        - task: onefuzz-task@0
-                          inputs:
-                            onefuzzOSes: 'Windows'
-                          env:
-                            onefuzzDropDirectory: $(fuzzerProject)/deployment/{{fuzzer.Name}}
-                            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-                          displayName: Send {{fuzzer.Name}} to OneFuzz
-                """;
-        }));
-
-        const string StartMarker = "# ONEFUZZ_TASK_WORKAROUND_START";
-        const string EndMarker = "# ONEFUZZ_TASK_WORKAROUND_END";
-
-        int start = yaml.IndexOf(StartMarker, StringComparison.Ordinal) + StartMarker.Length;
-        int end = yaml.IndexOf(EndMarker, start, StringComparison.Ordinal);
-
-        yaml = string.Concat(yaml.AsSpan(0, start), $"\n{tasks}\n", yaml.AsSpan(end));
-        yaml = yaml.ReplaceLineEndings("\r\n");
-
-        File.WriteAllText(yamlPath, yaml);
     }
 }

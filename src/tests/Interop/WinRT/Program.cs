@@ -17,7 +17,6 @@ namespace WinRT
         private static bool ObjectIsI(object o) => o is I;
 
         [Fact]
-        [SkipOnMono("WinRT interop was never supported on Mono, so blocking loading WinRT types was never added.")]
         public static void CannotLoadWinRTType()
         {
             Assert.Throws<TypeLoadException>(() => ObjectIsI(new object()));
