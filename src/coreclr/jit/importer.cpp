@@ -19,17 +19,22 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 #include "corexcep.h"
 
-/*****************************************************************************
- *
- *  Pushes the given tree on the stack.
- */
-
-void Compiler::impPushOnStack(GenTree* tree, typeInfo ti)
+//------------------------------------------------------------------------
+// impPushOnStack: Push the given tree on the stack.
+//
+// Arguments:
+//    tree          - The tree to push
+//    ti            - The type info of the value
+//    checkMaxStack - Whether the push must stay within the IL's .maxstack. Pushes
+//                    that do not correspond to IL stack effects may exceed it as
+//                    long as they fit in the importer's stack.
+//
+void Compiler::impPushOnStack(GenTree* tree, typeInfo ti, bool checkMaxStack)
 {
     /* Check for overflow. If inlining, we may be using a bigger stack */
 
-    if ((stackState.esStackDepth >= info.compMaxStack) &&
-        (stackState.esStackDepth >= impStkSize || !compCurBB->HasFlag(BBF_IMPORTED)))
+    if ((!checkMaxStack || (stackState.esStackDepth >= info.compMaxStack)) &&
+        (stackState.esStackDepth >= impStkSize || (checkMaxStack && !compCurBB->HasFlag(BBF_IMPORTED))))
     {
         BADCODE("stack overflow");
     }
@@ -7390,14 +7395,6 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 assert(!compIsForInlining());
 
-                if (IsReadyToRun())
-                {
-                    // jmp is not supported on ReadyToRun
-                    // The call to the delayload method would not be properly set up to put the indirection cell address
-                    // in the correct register. See https://github.com/dotnet/runtime/issues/125252
-                    implReadyToRunUnsupported();
-                }
-
                 if ((info.compFlags & CORINFO_FLG_SYNCH) || block->hasTryIndex() || block->hasHndIndex())
                 {
                     /* CEE_JMP does not make sense in some "protected" regions. */
@@ -7444,20 +7441,32 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     BADCODE("Incompatible target for CEE_JMPs");
                 }
 
-                op1 = new (this, GT_JMP) GenTreeVal(GT_JMP, TYP_VOID, (size_t)resolvedToken.hMethod);
+                if (info.compIsVarArgs)
+                {
+                    // The variadic part of the incoming arguments cannot be forwarded by a call.
+                    IMPL_LIMITATION("CEE_JMP from a varargs method");
+                }
 
-                /* Mark the basic block as being a JUMP instead of RETURN */
+                // Import the jmp as an explicit tail call of the target that passes along the
+                // current values of this method's parameters. impImportCall takes the arguments
+                // from the parameters rather than the (empty) IL stack for CEE_JMP.
+                eeGetCallInfo(&resolvedToken, nullptr,
+                              CORINFO_CALLINFO_ALLOWINSTPARAM | CORINFO_CALLINFO_SECURITYCHECKS, &callInfo);
+                impHandleAccessAllowed(callInfo.accessAllowed, &callInfo.callsiteCalloutHelper);
 
-                block->SetFlags(BBF_HAS_JMP);
+                prefixFlags = compIsAsyncVersion() ? PREFIX_IS_ASYNC_VERSION_TAIL_AWAIT : PREFIX_TAILCALL_EXPLICIT;
+                impImportCall(CEE_JMP, &resolvedToken, nullptr, nullptr, prefixFlags, &callInfo, opcodeOffs);
 
-                /* Set this flag to make sure register arguments have a location assigned
-                 * even if we don't use them inside the method */
+                if ((prefixFlags & PREFIX_IS_ASYNC_VERSION_TAIL_AWAIT) != 0)
+                {
+                    // As for tail awaits of calls, a covariant result may need to be dropped.
+                    if ((info.compRetType == TYP_VOID) && (stackState.esStackDepth > 0))
+                    {
+                        impDiscardTopOfStack();
+                    }
+                }
 
-                compJmpOpUsed = true;
-
-                fgNoStructPromotion = true;
-
-                goto APPEND;
+                goto RET;
 
             case CEE_LDELEMA:
             {
@@ -11625,20 +11634,38 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
     }
     else
     {
-        if (ilArgNum >= info.compILargsCount)
-        {
-            BADCODE("Bad IL");
-        }
-
-        unsigned lclNum = compMapILargNum(ilArgNum); // account for possible hidden param
-
-        if (lclNum == info.compThisArg)
-        {
-            lclNum = lvaArg0Var;
-        }
-
-        impLoadVar(lclNum, offset);
+        GenTreeLclVar* arg = impCreateArgNode(ilArgNum DEBUGARG(offset));
+        impPushOnStack(arg, makeTypeInfoForLocal(arg->GetLclNum()));
     }
+}
+
+//------------------------------------------------------------------------
+// impCreateArgNode: create a node that reads the current value of an argument
+//
+// Arguments:
+//     ilArgNum -- The argument index as specified in IL
+//     offset   -- The offset to associate with the node
+//
+// Returns:
+//     The node
+//
+GenTreeLclVar* Compiler::impCreateArgNode(unsigned ilArgNum DEBUGARG(IL_OFFSET offset))
+{
+    assert(!compIsForInlining());
+
+    if (ilArgNum >= info.compILargsCount)
+    {
+        BADCODE("Bad IL");
+    }
+
+    unsigned lclNum = compMapILargNum(ilArgNum); // account for possible hidden param
+
+    if (lclNum == info.compThisArg)
+    {
+        lclNum = lvaArg0Var;
+    }
+
+    return impCreateLocalNode(lclNum DEBUGARG(offset));
 }
 
 // Load a local on the operand stack
@@ -12071,10 +12098,10 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
         op1 = new (this, GT_RETURN) GenTreeOp(GT_RETURN, TYP_VOID);
     }
 
-    // We must have imported a tailcall and jumped to RET
+    // We must have imported a tailcall (or jmp) and jumped to RET
     if (isTailCall)
     {
-        assert(stackState.esStackDepth == 0 && impOpcodeIsCallOpcode(opcode));
+        assert(stackState.esStackDepth == 0 && (impOpcodeIsCallOpcode(opcode) || (opcode == CEE_JMP)));
 
         opcode = CEE_RET; // To prevent trying to spill if CALL_SITE_BOUNDARIES
 

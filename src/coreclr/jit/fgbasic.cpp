@@ -2298,12 +2298,6 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 #if !defined(TARGET_X86) && !defined(TARGET_ARM)
                 if (!isInlining)
                 {
-                    // We transform this into a set of ldarg's + tail call and
-                    // thus may push more onto the stack than originally thought.
-                    // This doesn't interfere with verification because CEE_JMP
-                    // is never verifiable, and there's nothing unsafe you can
-                    // do with a an IL stack overflow if the JIT is expecting it.
-                    info.compMaxStack = max(info.compMaxStack, info.compILargsCount);
                     break;
                 }
 #endif // !TARGET_X86 && !TARGET_ARM
@@ -3228,11 +3222,20 @@ void Compiler::fgMakeBasicBlocks(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 
                 FALLTHROUGH;
 
-            case CEE_JMP:
-            // These are equivalent to a return from the current method
-            // But instead of directly returning to the caller we jump and
-            // execute something else in between
             case CEE_RET:
+                retBlocks++;
+                jmpKind = BBJ_RETURN;
+                break;
+
+            case CEE_JMP:
+                // This is equivalent to a return from the current method, but
+                // the target is executed in between. It is imported as an
+                // explicit tail call.
+                if (!compIsForInlining() && fgMayExplicitTailCall())
+                {
+                    compTailPrefixSeen = true;
+                }
+
                 retBlocks++;
                 jmpKind = BBJ_RETURN;
                 break;
