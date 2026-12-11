@@ -1484,6 +1484,37 @@ namespace System.Threading.Tasks.Tests
             AssertTrue(stream, bufferCount >= 3, $"Expected at least 3 buffer flushes, got {bufferCount}");
         }
 
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_EventBufferStress_Worker(CancellationToken stop)
+        {
+            var random = new Random();
+            while (!stop.IsCancellationRequested)
+            {
+                await RuntimeAsync_RecursiveChain(random.Next(1, 40));
+            }
+        }
+
+        // Chains of varying depth suspend through Task.Yield, so the thread pool resumes a chain while the suspending
+        // thread may still be capturing its callstack, and callstacks of varying size hit buffer boundaries.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public void RuntimeAsync_ConcurrentForcedFlush_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                AllRuntimeAsyncKeywords,
+                RuntimeAsync_EventBufferStress_Worker,
+                _ => SendFlushCommand());
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public void RuntimeAsync_ConcurrentKeywordChanges_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                AllRuntimeAsyncKeywords,
+                RuntimeAsync_EventBufferStress_Worker,
+                ToggleKeywords(AllRuntimeAsyncKeywords, RuntimeAsyncCoreKeywords));
+        }
+
         // Requires threading:
         // Deep recursive chains must execute in a single dispatch loop (no sync context)
         // to produce full-depth callstacks that trigger overflow.

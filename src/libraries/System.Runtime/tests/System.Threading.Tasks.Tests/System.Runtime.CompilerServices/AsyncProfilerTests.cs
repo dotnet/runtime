@@ -603,14 +603,168 @@ namespace System.Threading.Tasks.Tests
         private static void SendFlushCommand()
         {
             const int FlushCommand = 1;
+            if (FindAsyncProfilerEventSource() is EventSource source)
+            {
+                EventSource.SendCommand(source, (EventCommand)FlushCommand, null);
+            }
+        }
+
+        private static EventSource? FindAsyncProfilerEventSource()
+        {
             foreach (EventSource source in EventSource.GetSources())
             {
                 if (source.Name == AsyncProfilerEventSourceName)
                 {
-                    EventSource.SendCommand(source, (EventCommand)FlushCommand, null);
-                    return;
+                    return source;
                 }
             }
+
+            return null;
+        }
+
+        private static string? ValidateEventBuffer(ReadOnlySpan<byte> buffer)
+        {
+            EventBufferHeader? header = ParseEventBufferHeader(buffer);
+            if (header is null)
+            {
+                return $"Invalid header, length {buffer.Length}.";
+            }
+
+            if (header.Value.TotalSize != buffer.Length)
+            {
+                return $"Header size {header.Value.TotalSize} doesn't match payload length {buffer.Length}.";
+            }
+
+            int index = HeaderSize;
+            uint eventCount = 0;
+            while (index < buffer.Length)
+            {
+                AsyncEventID eventId = (AsyncEventID)buffer[index++];
+                ReadCompressedUInt64(buffer, ref index);
+                int payloadLength = ReadPayloadLengthPrefix(buffer, eventId, ref index);
+                int payloadStart = index;
+                if (!SkipEventPayload(eventId, buffer, ref index))
+                {
+                    return $"Unknown event id {(byte)eventId} at offset {payloadStart}.";
+                }
+
+                if (index - payloadStart != payloadLength)
+                {
+                    return $"Event {eventId} at offset {payloadStart} declares payload length {payloadLength} but has {index - payloadStart}.";
+                }
+
+                eventCount++;
+            }
+
+            if (index != buffer.Length)
+            {
+                return $"Last event ends at offset {index}, past payload length {buffer.Length}.";
+            }
+
+            if (eventCount != header.Value.EventCount)
+            {
+                return $"Header event count {header.Value.EventCount} doesn't match parsed event count {eventCount}.";
+            }
+
+            return null;
+        }
+
+        // Runs one worker per processor that keeps writing events while two driver threads repeatedly call
+        // driverIteration to flush or reconfigure the profiler, and validates every flushed event buffer.
+        // A flush or reset that touches a buffer while its owning thread is still writing to it shows up
+        // as a corrupt buffer, or as an exception thrown from the writer that faults a worker.
+        private static void RunEventBufferStress(EventKeywords keywords, Func<CancellationToken, Task> worker, Action<EventListener> driverIteration)
+        {
+            int bufferCount = 0;
+            int failureCount = 0;
+            string? firstFailure = null;
+
+            using (var listener = CreateListener(keywords))
+            {
+                listener.RunWithCallback(e =>
+                {
+                    if (e.EventId != AsyncEventsId || e.Payload is not { Count: >= 1 } || e.Payload[0] is not byte[] payload)
+                    {
+                        return;
+                    }
+
+                    Interlocked.Increment(ref bufferCount);
+
+                    string? failure;
+                    try
+                    {
+                        failure = ValidateEventBuffer(payload);
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex.ToString();
+                    }
+
+                    if (failure is not null)
+                    {
+                        Interlocked.Increment(ref failureCount);
+                        Interlocked.CompareExchange(ref firstFailure, failure, null);
+                    }
+                }, () =>
+                {
+                    using var stop = new CancellationTokenSource();
+
+                    Task[] workers = new Task[Environment.ProcessorCount];
+                    for (int i = 0; i < workers.Length; i++)
+                    {
+                        workers[i] = Task.Run(() => worker(stop.Token));
+                    }
+
+                    Thread[] drivers = new Thread[2];
+                    for (int i = 0; i < drivers.Length; i++)
+                    {
+                        drivers[i] = new Thread(() =>
+                        {
+                            while (!stop.IsCancellationRequested)
+                            {
+                                driverIteration(listener);
+                            }
+                        })
+                        {
+                            IsBackground = true
+                        };
+                        drivers[i].Start();
+                    }
+
+                    Thread.Sleep(TimeSpan.FromSeconds(3));
+                    stop.Cancel();
+
+                    foreach (Thread driver in drivers)
+                    {
+                        driver.Join();
+                    }
+
+                    Task.WaitAll(workers);
+                });
+            }
+
+            Assert.True(bufferCount > 0, "No event buffers were flushed.");
+            Assert.True(failureCount == 0, $"{failureCount} of {bufferCount} event buffers were corrupt. First failure: {firstFailure}");
+        }
+
+        // Alternates the listener between the given keyword sets and disabled, so every thread resets its
+        // context (flush, metadata, reset event) while workers keep writing events.
+        private static Action<EventListener> ToggleKeywords(params EventKeywords[] keywordSets)
+        {
+            return listener =>
+            {
+                if (FindAsyncProfilerEventSource() is not EventSource source)
+                {
+                    return;
+                }
+
+                foreach (EventKeywords keywords in keywordSets)
+                {
+                    listener.EnableEvents(source, EventLevel.Informational, keywords);
+                }
+
+                listener.DisableEvents(source);
+            };
         }
 
         private static ulong GetCurrentOSThreadId()

@@ -51,10 +51,12 @@ namespace System.Runtime.CompilerServices
             }
             else
             {
-                // Class (debug builds): StateMachine is a reference, dereference to get object data
-                if (stateMachine is not null)
+                // Class (debug builds): StateMachine is a reference, dereference to get object data.
+                // Read the field once, a concurrently completing box can clear it between reads.
+                TStateMachine? stateMachineObject = stateMachine;
+                if (stateMachineObject is not null)
                 {
-                    return Unsafe.As<byte, int>(ref Unsafe.AddByteOffset(ref RuntimeHelpers.GetRawData(stateMachine), (nint)s_resolveStateFieldOffset));
+                    return Unsafe.As<byte, int>(ref Unsafe.AddByteOffset(ref RuntimeHelpers.GetRawData(stateMachineObject), (nint)s_resolveStateFieldOffset));
                 }
             }
 

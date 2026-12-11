@@ -703,6 +703,11 @@ namespace System.Runtime.CompilerServices
 
             public uint ConfigRevision;
 
+            // InUse and BlockContext implement a Dekker-style handshake between the owning thread and the flush thread.
+            // The owning thread writes InUse and then reads BlockContext, while the flush thread writes BlockContext and
+            // then reads InUse. Volatile accesses do not order a write before a later read, so the flush thread issues a
+            // process-wide memory barrier between its write and read. This keeps the frequently acquired owning thread
+            // fence free, but it relies on the owning thread's volatile write staying ahead of its volatile read.
             public volatile bool InUse;
 
             public volatile bool BlockContext;
@@ -871,11 +876,16 @@ namespace System.Runtime.CompilerServices
             [MethodImpl(MethodImplOptions.NoInlining)]
             private static void WaitOnBlockedAsyncThreadContext(AsyncThreadContext context)
             {
-                context.InUse = false;
-                // Intentionally acquire and release CacheLock to wait for the flush thread
-                // to finish any work that is currently synchronized on this lock.
-                lock (AsyncThreadContextCache.CacheLock) { }
-                context.InUse = true;
+                // Re-check after waiting, another flush could have re-blocked this context.
+                do
+                {
+                    context.InUse = false;
+                    // Intentionally acquire and release CacheLock to wait for the flush thread
+                    // to finish any work that is currently synchronized on this lock.
+                    lock (AsyncThreadContextCache.CacheLock) { }
+                    context.InUse = true;
+                }
+                while (context.BlockContext);
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1505,15 +1515,35 @@ namespace System.Runtime.CompilerServices
                 // Spin wait timeout, 100 milliseconds.
                 long spinWaitTimeout = frequency / 10;
 
+                bool anyBlockedContexts = false;
                 foreach (AsyncThreadContextHolder contextHolder in s_cache)
                 {
                     AsyncThreadContext context = contextHolder.Context;
 
                     // Read LastEventTimestamp without atomics, could cause teared reads but not critical.
-                    long lastEventWriteTimestamp = context.LastEventTimestamp;
-                    if (force || lastEventWriteTimestamp < idleWriteTimestamp)
+                    if (force || context.LastEventTimestamp < idleWriteTimestamp)
                     {
                         context.BlockContext = true;
+                        anyBlockedContexts = true;
+                    }
+                }
+
+                if (!anyBlockedContexts)
+                {
+                    Config.EmitSyncClockEventIfNeeded();
+                    return;
+                }
+
+                // Pairs with the owning thread's InUse write followed by its BlockContext read, see AsyncThreadContext.InUse.
+                // After the barrier, either the owning thread's InUse write is visible below, or its BlockContext read
+                // observes the write above. Issue one barrier for all blocked contexts since it interrupts every processor.
+                Interlocked.MemoryBarrierProcessWide();
+
+                foreach (AsyncThreadContextHolder contextHolder in s_cache)
+                {
+                    AsyncThreadContext context = contextHolder.Context;
+                    if (context.BlockContext)
+                    {
                         SpinWait sw = default;
                         long timeout = Stopwatch.GetTimestamp() + spinWaitTimeout;
                         while (context.InUse)
@@ -1533,9 +1563,12 @@ namespace System.Runtime.CompilerServices
 
                         if (!context.InUse)
                         {
+                            // Evaluate before Flush, it resets LastEventTimestamp. The owning thread can't write events while blocked.
+                            bool reclaim = force || context.LastEventTimestamp < idleReclaimBufferTimestamp;
+
                             context.Flush();
 
-                            if (force || lastEventWriteTimestamp < idleReclaimBufferTimestamp)
+                            if (reclaim)
                             {
                                 context.Reclaim();
                             }
@@ -1750,12 +1783,17 @@ namespace System.Runtime.CompilerServices
 
                 if (continuationObject is List<object?> list)
                 {
-                    for (int i = 0; i < list.Count; i++)
+                    // Task mutates its continuation list under lock(list) when adding or removing continuations,
+                    // so take the same lock to avoid racing with concurrent registrations or removals.
+                    lock (list)
                     {
-                        IAsyncStateMachineBox? resolved = ResolveAsyncStateMachineBox(list[i]);
-                        if (resolved is not null)
+                        for (int i = 0; i < list.Count; i++)
                         {
-                            return resolved;
+                            IAsyncStateMachineBox? resolved = ResolveAsyncStateMachineBox(list[i]);
+                            if (resolved is not null)
+                            {
+                                return resolved;
+                            }
                         }
                     }
                 }
