@@ -92,7 +92,16 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(BuildNativeAOTRuntimePack)' != 'true'">
-      <RuntimeFiles Include="$(CoreCLRSharedFrameworkDir)*.*" />
+      <!-- Wasm compression libraries are supplied by libs.native rather than the runtime. -->
+      <_CoreCLRStaleWasmNativeLibrary Condition="'$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true'"
+                                      Include="$(CoreCLRSharedFrameworkDir)libSystem.IO.Compression.Native.a;
+                                               $(CoreCLRSharedFrameworkDir)libz.a" />
+      <_CoreCLRStaleWasmNativeLibrary Condition="'$(TargetsWasi)' == 'true'"
+                                      Include="$(CoreCLRSharedFrameworkDir)libbrotlicommon.a;
+                                               $(CoreCLRSharedFrameworkDir)libbrotlidec.a;
+                                               $(CoreCLRSharedFrameworkDir)libbrotlienc.a" />
+      <RuntimeFiles Include="$(CoreCLRSharedFrameworkDir)*.*"
+                    Exclude="@(_CoreCLRStaleWasmNativeLibrary)" />
       <RuntimeFiles Condition="'$(PgoInstrument)' == 'true'" Include="$(CoreCLRSharedFrameworkDir)PGD/*" />
       <CoreCLRCrossTargetFiles Condition="'$(CoreCLRCrossTargetComponentDir)' != ''" Include="$(CoreCLRCrossTargetComponentDir)*.*" IsNative="true" />
       <RuntimeFiles>
@@ -208,18 +217,6 @@
       <ExcludeNativeLibrariesRuntimeFiles Condition="'$(TargetsAndroid)' == 'true' and '$(BuildNativeAOTRuntimePack)' != 'true'"
                                           Include="$(LibrariesNativeArtifactsPath)libSystem.Security.Cryptography.Native.Android.a" />
 
-      <!-- Same situation on WASI with CoreCLR: System.IO.Compression.Native/CMakeLists.txt
-           installs libSystem.IO.Compression.Native.a, libz.a and the brotli libraries directly
-           into the CoreCLR sharedFramework directory for CLR_CMAKE_TARGET_WASI, where they are
-           picked up by RuntimeFiles. Exclude the libs.native copies to avoid duplicates.
-           This does not apply to NativeAOT, whose RuntimeFiles come from aotsdk instead. -->
-      <ExcludeNativeLibrariesRuntimeFiles Condition="'$(TargetsWasi)' == 'true' and '$(BuildNativeAOTRuntimePack)' != 'true'"
-                                          Include="$(LibrariesNativeArtifactsPath)libSystem.IO.Compression.Native.a;
-                                                   $(LibrariesNativeArtifactsPath)libz.a;
-                                                   $(LibrariesNativeArtifactsPath)libbrotlicommon.a;
-                                                   $(LibrariesNativeArtifactsPath)libbrotlidec.a;
-                                                   $(LibrariesNativeArtifactsPath)libbrotlienc.a" />
-
       <!-- Same situation on browser with CoreCLR: these libraries are always installed to both
            LibrariesNativeArtifactsPath (the top-level, flavor-agnostic native artifacts directory)
            and LibrariesSharedFrameworkDir/CoreCLRSharedFrameworkDir, from where the
@@ -275,8 +272,6 @@
         $(LibrariesSharedFrameworkDir)*.dat;
         "
         Exclude="$(LibrariesSharedFrameworkDir)libminipal.a;
-                 $(LibrariesSharedFrameworkDir)libSystem.IO.Compression.Native.a;
-                 $(LibrariesSharedFrameworkDir)libz.a;
                  $(LibrariesSharedFrameworkDir)dotnet.native.js;
                  $(LibrariesSharedFrameworkDir)libBrowserHost.js.map;
                  $(LibrariesSharedFrameworkDir)libSystem.Native.Browser.js.map;

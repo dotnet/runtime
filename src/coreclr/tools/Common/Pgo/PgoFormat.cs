@@ -768,7 +768,7 @@ namespace Internal.Pgo
                     continue;
                 }
 
-                T[] entries = (T[])table.DataObject;
+                T[] entries = GetHistogramEntries<T>(table);
                 length += entries.Length;
                 int inputSamples = CountSamples(entries, comparer);
                 if (inputSamples > 0)
@@ -799,7 +799,7 @@ namespace Internal.Pgo
                     continue;
                 }
 
-                T[] entries = (T[])table.DataObject;
+                T[] entries = GetHistogramEntries<T>(table);
                 int inputSamples = CountSamples(entries, comparer);
                 if (inputSamples == 0)
                 {
@@ -867,6 +867,17 @@ namespace Internal.Pgo
             }
 
             return result;
+
+            static TElement[] GetHistogramEntries<TElement>(PgoSchemaElem table)
+            {
+                if (table.DataHeldInDataLong)
+                {
+                    Debug.Assert(table.InstrumentationKind == PgoInstrumentationKind.ValueHistogram);
+                    return (TElement[])(object)new int[] { (int)table.DataLong };
+                }
+
+                return (TElement[])table.DataObject;
+            }
 
             static int CountSamples(T[] entries, EqualityComparer<T> comparer)
             {

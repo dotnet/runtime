@@ -2,153 +2,108 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 
 namespace ILDisassembler;
 
 /// <summary>
-/// Main entry point for IL disassembly.
-/// Reads a PE file and outputs IL assembly syntax.
+/// Disassembles a PE image, or the metadata and IL of a mixed-mode (C++/CLI) object file, into IL assembler source that
+/// ilasm can reassemble. Of a library (.lib) of such object files, it shows the metadata of each.
 /// </summary>
 public sealed class Disassembler : IDisposable
 {
-    private readonly PEReader _peReader;
-    private readonly MetadataReader _metadataReader;
-    private readonly string _filePath;
+    private readonly PEReader? _peReader;
     private readonly Options _options;
+    private readonly bool _objectFile;
 
-    public Disassembler(string filePath, Options? options = null)
+    /// <summary>The object files of a library, which has no <see cref="_peReader"/>.</summary>
+    private readonly List<(string Name, byte[]? Image)>? _archive;
+
+    /// <param name="peStream">
+    /// The PE image or, in a seekable stream, the object file or library. The disassembler takes ownership of the stream.
+    /// </param>
+    /// <param name="options">What to disassemble and how.</param>
+    public Disassembler(Stream peStream, Options? options = null)
     {
-        _filePath = filePath;
-        // TODO: Wire up options to control disassembly behavior (ShowBytes, ShowTokens, etc.)
         _options = options ?? new Options();
-        var stream = File.OpenRead(filePath);
-        // PEReader takes ownership of the stream and will dispose it when PEReader is disposed
-        _peReader = new PEReader(stream);
-
-        if (!_peReader.HasMetadata)
-        {
-            throw new InvalidOperationException("PE file does not contain metadata");
-        }
-
-        _metadataReader = _peReader.GetMetadataReader();
+        _peReader = Open(peStream, out _objectFile, out _archive);
     }
 
-    public Disassembler(Stream stream, Options? options = null)
+    private static PEReader? Open(Stream stream, out bool objectFile, out List<(string Name, byte[]? Image)>? archive)
     {
-        _filePath = "<stream>";
-        _options = options ?? new Options();
-        _peReader = new PEReader(stream);
-
-        if (!_peReader.HasMetadata)
+        objectFile = false;
+        archive = null;
+        if (stream.CanSeek)
         {
-            throw new InvalidOperationException("PE file does not contain metadata");
+            // Anything but a PE image (which starts with "MZ") may be an object file.
+            long start = stream.Position;
+            Span<byte> magic = stackalloc byte[2];
+            if (stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) == magic.Length && !magic.SequenceEqual("MZ"u8))
+            {
+                stream.Position = start;
+                byte[] file = new byte[stream.Length - start];
+                stream.ReadExactly(file);
+                if (ObjectFile.TryCreateImage(file, out byte[]? image))
+                {
+                    stream.Dispose();
+                    objectFile = true;
+                    return new PEReader(ImmutableCollectionsMarshal.AsImmutableArray(image));
+                }
+
+                if (ObjectFile.TryReadArchive(file, out List<(string Name, byte[]? Image)> members))
+                {
+                    stream.Dispose();
+                    archive = members;
+                    return null;
+                }
+            }
+
+            stream.Position = start;
         }
 
-        _metadataReader = _peReader.GetMetadataReader();
+        return new PEReader(stream);
     }
 
     /// <summary>
-    /// Disassembles the PE file to the specified output.
+    /// Disassembles the image to the specified output, writing error messages to the console.
     /// </summary>
-    public void Disassemble(TextWriter output)
+    /// <returns>true on success.</returns>
+    public bool Disassemble(TextWriter output) => Disassemble(output, Console.Error);
+
+    /// <summary>
+    /// Disassembles the image to the specified output.
+    /// </summary>
+    /// <returns>true on success.</returns>
+    public bool Disassemble(TextWriter output, TextWriter error)
     {
-        var writer = new ILWriter(output);
-
-        // Write header comment
-        writer.WriteComment($".NET IL Disassembler.  Version {typeof(Disassembler).Assembly.GetName().Version}");
-        writer.WriteLine();
-        writer.WriteComment($"Metadata version: {_metadataReader.MetadataVersion}");
-
-        // TODO: Support --headers option to output PE headers (.imagebase, .file alignment, .stackreserve, .corflags, .subsystem)
-        // TODO: Support --html option to wrap output in HTML tags
-        // TODO: Support --rtf option to wrap output in RTF format
-
-        // Disassemble in order:
-        // 1. Assembly extern references
-        WriteAssemblyRefs(writer);
-
-        // 2. Assembly definition
-        WriteAssemblyDef(writer);
-
-        // 3. Module definition
-        WriteModuleDef(writer);
-
-        // TODO: Output manifest resources (.mresource)
-        // TODO: Output file references (.file)
-        // TODO: Output exported types (.class extern)
-
-        // 4. Type definitions (classes, interfaces, etc.)
-        WriteTypeDefs(writer);
-    }
-
-    private void WriteAssemblyRefs(ILWriter writer)
-    {
-        foreach (var handle in _metadataReader.AssemblyReferences)
+        string inputFileName = _options.InputFileName ?? "<stream>";
+        if (_archive is not null)
         {
-            var assemblyRef = _metadataReader.GetAssemblyReference(handle);
-            var name = _metadataReader.GetString(assemblyRef.Name);
-            var version = assemblyRef.Version;
-
-            writer.WriteLine($".assembly extern {name}");
-            writer.WriteLine("{");
-            // TODO: Output .publickeytoken if present
-            // TODO: Output .culture if present
-            // TODO: Output .hash if present
-            writer.WriteLine($"  .ver {version.Major}:{version.Minor}:{version.Build}:{version.Revision}");
-            writer.WriteLine("}");
-        }
-    }
-
-    private void WriteAssemblyDef(ILWriter writer)
-    {
-        if (!_metadataReader.IsAssembly)
-        {
-            return;
+            return new Dasm(null, _options, inputFileName, output, error, objectFile: true).DumpArchive(_archive);
         }
 
-        var assemblyDef = _metadataReader.GetAssemblyDefinition();
-        var name = _metadataReader.GetString(assemblyDef.Name);
-        var version = assemblyDef.Version;
-
-        writer.WriteLine($".assembly {name}");
-        writer.WriteLine("{");
-        // TODO: Output .publickey if present
-        // TODO: Output .culture if present
-        // TODO: Output .hash algorithm if present
-        // TODO: Output custom attributes on assembly
-        writer.WriteLine($"  .ver {version.Major}:{version.Minor}:{version.Build}:{version.Revision}");
-        writer.WriteLine("}");
-    }
-
-    private void WriteModuleDef(ILWriter writer)
-    {
-        var moduleDef = _metadataReader.GetModuleDefinition();
-        var name = _metadataReader.GetString(moduleDef.Name);
-
-        writer.WriteLine($".module {name}");
-        writer.WriteComment($"MVID: {{{_metadataReader.GetGuid(moduleDef.Mvid)}}}");
-        // TODO: Output custom attributes on module
-    }
-
-    private void WriteTypeDefs(ILWriter writer)
-    {
-        // TODO: Support --typelist option to output full type list for round-trip
-        // TODO: Support --classlist option to output class list
-        // TODO: Support --visibility/--pubonly options to filter types
-        // TODO: Support --item option to disassemble specific item only
-        foreach (var handle in _metadataReader.TypeDefinitions)
+        bool headers = false;
+        foreach (IMetadataDisassembler d in _options.MetadataDisassemblers)
         {
-            var typeDef = _metadataReader.GetTypeDefinition(handle);
-            var typeWriter = new TypeDisassembler(_metadataReader, _peReader, typeDef);
-            typeWriter.Write(writer);
+            headers |= d.Phase == DisassemblyPhase.Headers;
         }
+
+        // An image without metadata only has headers to show.
+        if (!_peReader!.HasMetadata && !headers)
+        {
+            output.Write("\n" + "//  .NET IL Disassembler.  Version " + Dasm.ProductVersion + "\n\n");
+            error.WriteLine($"error : '{inputFileName}' has no valid CLR header and cannot be disassembled");
+            return false;
+        }
+
+        return new Dasm(_peReader!, _options, inputFileName, output, error, _objectFile).DumpFile();
     }
 
     public void Dispose()
     {
-        _peReader.Dispose();
+        _peReader?.Dispose();
     }
 }
