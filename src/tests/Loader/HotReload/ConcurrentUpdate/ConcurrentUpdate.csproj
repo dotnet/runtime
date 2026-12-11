@@ -8,7 +8,7 @@
     <EmitDebugInformation>true</EmitDebugInformation>
     <MetadataUpdaterSupport>true</MetadataUpdaterSupport>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DeltaScript Condition="'$(CLRTestTargetUnsupported)' != 'true'">deltascript.json</DeltaScript>
+    <DeltaScript Condition="'$(CLRTestTargetUnsupported)' != 'true' and '$(TestBuildMode)' != 'nativeaot'">deltascript.json</DeltaScript>
   </PropertyGroup>
 
   <ItemGroup>
