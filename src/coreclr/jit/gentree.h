@@ -3534,7 +3534,7 @@ inline void GenTreeIntConCommon::SetLngValue(INT64 val)
                       offsetof(GenTreeLngCon, gtLconVal) == offsetof(GenTreeIntCon, gtIconVal));
         static_assert(!TargetArchitecture::Is64Bit || sizeof(AsLngCon()->gtLconVal) == sizeof(AsIntCon()->gtIconVal));
 
-        SetIconValue(static_cast<ssize_t>(val));
+        SetIconValue(Int64ToTargetSSizeT(val));
     }
 }
 

@@ -4343,7 +4343,7 @@ ValueNum ValueNumStore::EvalFuncForConstantArgs(var_types typ, VNFunc func, Valu
             switch (typ)
             {
                 case TYP_BYREF:
-                    result = VNForByrefCon(HostToTargetSizeT(static_cast<size_t>(resultVal)));
+                    result = VNForByrefCon(Int64ToTargetSizeT(resultVal));
                     break;
                 case TYP_LONG:
                     result = VNForLongCon(resultVal);
@@ -4565,7 +4565,7 @@ ValueNum ValueNumStore::EvalCastForConstantArgs(var_types typ, VNFunc func, Valu
                     return arg0VN;
                 case TYP_BYREF:
                     assert(typ == TYP_BYREF);
-                    return VNForByrefCon(HostToTargetSizeT(static_cast<size_t>(arg0Val)));
+                    return VNForByrefCon(Int64ToTargetSizeT(arg0Val));
                 case TYP_FLOAT:
                     assert(typ == TYP_FLOAT);
                     if (srcIsUnsigned)

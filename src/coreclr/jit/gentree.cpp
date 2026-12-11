@@ -9831,7 +9831,7 @@ GenTree* Compiler::gtNewLconNode(int64_t value)
 {
     if (TargetArchitecture::Is64Bit)
     {
-        return new (this, GT_CNS_INT) GenTreeIntCon(TYP_LONG, static_cast<ssize_t>(value));
+        return new (this, GT_CNS_INT) GenTreeIntCon(TYP_LONG, Int64ToTargetSSizeT(value));
     }
     else
     {
@@ -10980,7 +10980,7 @@ void GenTreeIntCon::FixupInitBlkValue(var_types type)
             cns |= cns << 16;
             if (TargetArchitecture::Is64Bit && (size == 8))
             {
-                cns |= static_cast<size_t>(static_cast<uint64_t>(cns) << 32);
+                cns |= Int64ToTargetSizeT(static_cast<int64_t>(static_cast<uint64_t>(cns) << 32));
             }
 
             // Make the type match for evaluation types.

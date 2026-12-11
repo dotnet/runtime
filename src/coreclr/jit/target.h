@@ -1191,6 +1191,11 @@ struct TargetIntegerConversion<false>
         return static_cast<target_size_type>(value);
     }
 
+    static target_size_type Int64ToTargetSizeT(int64_t value)
+    {
+        return static_cast<target_size_type>(value);
+    }
+
     static target_ssize_type HostToTargetSSizeT(ssize_t value)
     {
         return static_cast<target_ssize_type>(value);
@@ -1231,6 +1236,11 @@ struct TargetIntegerConversion<true>
     static target_size_type HostToTargetSizeT(size_t value)
     {
         return HostToTargetIntegerUnsigned(value);
+    }
+
+    static target_size_type Int64ToTargetSizeT(int64_t value)
+    {
+        return HostToTargetIntegerUnsigned(static_cast<uint64_t>(value));
     }
 
     static target_ssize_type HostToTargetSSizeT(ssize_t value)
@@ -1277,6 +1287,18 @@ inline target_ssize_t HostToTargetSSizeT(ssize_t value)
 inline target_ssize_t Int64BitsToTargetSSizeT(uint64_t value)
 {
     return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::Int64BitsToTargetSSizeT(value);
+}
+
+inline target_size_t Int64ToTargetSizeT(int64_t value)
+{
+    assert(TargetArchitecture::Is64Bit);
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::Int64ToTargetSizeT(value);
+}
+
+inline target_ssize_t Int64ToTargetSSizeT(int64_t value)
+{
+    assert(TargetArchitecture::Is64Bit);
+    return Int64BitsToTargetSSizeT(static_cast<uint64_t>(value));
 }
 
 inline size_t TargetToSizeT(target_size_t value)
