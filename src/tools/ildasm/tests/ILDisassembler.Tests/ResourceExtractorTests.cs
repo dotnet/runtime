@@ -217,6 +217,11 @@ public class ResourceExtractorTests
 
             """, new TestImage().Build(nativeResources: new NativeResources(named: true)), Extract(files));
         Assert.Equal(["test.res"], files.Created.Keys);
+        Assert.Equal(
+            "0000000020000000FFFF0000FFFF0000" + "00000000000000000000000000000000" +
+            "050000002C000000" + "540059005000450000004E0041004D0045000000" + "00000000" + "0000" + "0904" + "00000000" + "00000000" +
+            "1020304050000000",
+            files.Content("test.res"));
     }
 
     [Fact]

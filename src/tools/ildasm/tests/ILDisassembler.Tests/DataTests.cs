@@ -493,8 +493,8 @@ public class DataTests
         {
             MetadataReader md = reader.GetMetadataReader();
             int tableOffset = md.GetTableMetadataOffset(TableIndex.FieldRva) + reader.PEHeaders.MetadataStartOffset;
-            Assert.Equal(md.GetFieldDefinition(f).GetRelativeVirtualAddress(), BitConverter.ToInt32(bytes, tableOffset));
-            BitConverter.GetBytes(0x7FFF0000).CopyTo(bytes, tableOffset);
+            Assert.Equal(md.GetFieldDefinition(f).GetRelativeVirtualAddress(), System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(tableOffset)));
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(tableOffset), 0x7FFF0000);
         }
 
         Disassembly.Verify("""

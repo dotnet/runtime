@@ -79,10 +79,11 @@ public class SecurityTests
                extends [System.Runtime]System.Object
         {
           .permissionset demand
-                     = {class 'N.Permission, N' = {field string 'Label' = string('text')
-        property bool 'Enabled' = bool(true)},
-                        class 'N.Other' = {field string 'Label' = string('text')
-        property bool 'Enabled' = bool(true)}}
+                    bytearray (2E 02 0F 4E 2E 50 65 72 6D 69 73 73 69 6F 6E 2C   // ...N.Permission,
+                               20 4E 19 02 53 0E 05 4C 61 62 65 6C 04 74 65 78   //  N..S..Label.tex
+                               74 54 02 07 45 6E 61 62 6C 65 64 01 07 4E 2E 4F   // tT..Enabled..N.O
+                               74 68 65 72 19 02 53 0E 05 4C 61 62 65 6C 04 74   // ther..S..Label.t
+                               65 78 74 54 02 07 45 6E 61 62 6C 65 64 01 )       // extT..Enabled.
         } // end of class N.C
 
 
@@ -90,7 +91,8 @@ public class SecurityTests
 
         // *********** DISASSEMBLY COMPLETE ***********************
 
-        """, Secured(DeclarativeSecurityAction.Demand, BinaryPermissionSet()));
+        """, Secured(DeclarativeSecurityAction.Demand, BinaryPermissionSet()),
+        new Options { PermissionSetDisassembler = ByteArrayCustomAttributeDisassembler.Instance });
 
     [Fact]
     public void BinaryPermissionSetVerbal() => Disassembly.Verify("""
